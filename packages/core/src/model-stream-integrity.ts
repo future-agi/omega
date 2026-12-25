@@ -170,11 +170,15 @@ const ANTHROPIC_ERROR_STATUS: Readonly<Record<string, number>> = Object.freeze({
 });
 
 /** The error an Anthropic Messages stream's `event: error` stands for, with the status its `type` maps to (500 when unknown). */
-export function anthropicStreamError(providerId: string, event: Readonly<Record<string, unknown>>): ModelProviderHttpError {
+export function anthropicStreamError(
+  providerId: string,
+  event: Readonly<Record<string, unknown>>,
+  maskDiagnostic: (text: string) => string = maskKnownCredentialValues
+): ModelProviderHttpError {
   const error = event.error !== null && typeof event.error === "object" ? (event.error as Record<string, unknown>) : {};
   const type = typeof error.type === "string" ? error.type : "";
   const status = ANTHROPIC_ERROR_STATUS[type] ?? 500;
-  return new ModelProviderHttpError(`Model provider ${providerId} failed: ${status} ${JSON.stringify(event)}`, status);
+  return new ModelProviderHttpError(streamErrorMessage(providerId, status, event, maskDiagnostic), status);
 }
 
 /**
@@ -248,17 +252,25 @@ export function streamErrorChunk(
 ): ModelProviderHttpError {
   const error = chunk.error !== null && typeof chunk.error === "object" ? (chunk.error as Record<string, unknown>) : {};
   const status = streamErrorStatus(error);
-  let message: string;
+  return new ModelProviderHttpError(streamErrorMessage(providerId, status, chunk, maskDiagnostic), status);
+}
+
+/** The masked message of a failure a stream reported in its body. */
+function streamErrorMessage(
+  providerId: string,
+  status: number,
+  chunk: Readonly<Record<string, unknown>>,
+  maskDiagnostic: (text: string) => string
+): string {
   try {
     // Mask leaves and keys before serialization adds another JSON escape layer. These are
     // diagnostic-only bytes: neither status extraction nor the original chunk is changed.
     const diagnostic = JSON.stringify(maskStreamErrorDiagnostic(chunk, maskDiagnostic));
-    message = maskDiagnostic(`Model provider ${providerId} failed: ${status} ${diagnostic}`);
+    return maskDiagnostic(`Model provider ${providerId} failed: ${status} ${diagnostic}`);
   } catch {
     // A masking refusal must not replace the typed status or keep the source failure as cause.
-    message = `Model provider failed: ${status} [diagnostic withheld].`;
+    return `Model provider failed: ${status} [diagnostic withheld].`;
   }
-  return new ModelProviderHttpError(message, status);
 }
 
 function maskStreamErrorDiagnostic(value: unknown, mask: (text: string) => string, depth = 0): unknown {

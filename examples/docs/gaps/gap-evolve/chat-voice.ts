@@ -53,7 +53,7 @@ const PHONE = {
   maxTurns: 2, latencyBudgetMs: 600, asrWerTolerance: 0.2, traits: []
 };
 
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const providers = [createProviderFromModel(model)];
   const mind = createLocalUnifiedMind(mkdtempSync(join(tmpdir(), "mind-"))); // (3)
 

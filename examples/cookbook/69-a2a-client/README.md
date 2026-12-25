@@ -57,7 +57,7 @@ Name the model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's
 Not run by CI:
 
 ```text
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/69-a2a-client/index.mjs
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/69-a2a-client/index.mjs
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/69-a2a-client/index.mjs
 ```
 
@@ -170,7 +170,7 @@ A JSON-RPC error from the peer is thrown as `A2AClientError`, and so is an HTTP 
 
 <details><summary>Source</summary>
 
-`sendMessage` (`packages/core/src/a2a-client.ts:1155-1164`); the message it builds (`packages/core/src/a2a-client.ts:1915-1937`); the exchange it returns (`packages/core/src/a2a-client.ts:1870-1913`); JSON-RPC errors (`packages/core/src/a2a-client.ts:3852-3856`); a thrown tool error as `ok: false` (`packages/core/src/tools.ts:912-972`).
+`sendMessage` (`packages/core/src/a2a-client.ts:1155-1164`); the message it builds (`packages/core/src/a2a-client.ts:1915-1937`); the exchange it returns (`packages/core/src/a2a-client.ts:1870-1913`); JSON-RPC errors (`packages/core/src/a2a-client.ts:3852-3856`); a thrown tool error as `ok: false` (`packages/core/src/tools.ts:926-992`).
 
 </details>
 

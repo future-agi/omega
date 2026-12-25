@@ -3,7 +3,7 @@
 import { ownField } from "./own-fields.js";
 import { omegaDocsUrl } from "./docs-urls.js";
 import { existsSync, statSync } from "node:fs";
-import path from "node:path"; import { heldServeMemory } from "./project-memory-store.js";
+import path from "node:path"; import { serveMemory } from "./project-memory-store.js";
 import {
   DEFAULT_SERVE_GRACE_MS, DEFAULT_SERVE_HOST, DEFAULT_SERVE_PORT, resolveServeToken, SERVE_TOKEN_ENV, ServeTokenError, startAgentServer,
   prepareManagedRevisionServer, type AgentServerOptions, type AgentServerHandle, type ManagedRevisionServer, type ServeToken
@@ -220,11 +220,11 @@ async function serveCommand(args: readonly string[], io: ServeCommandIo = DEFAUL
     return isOmegaCliUsageError(error) ? 2 : 1;
   } const warning = sharedTokenFileWarning(token); if (warning !== undefined) io.printError(`omega serve: ${warning}`);
   const options: AgentServerOptions = {
-    modelRefusal: servedModelRefusal(process.env),
+    modelRefusal: servedModelRefusal(process.env, (line) => io.printError(`omega serve: ${line}`), (line) => io.printError(`omega serve: ${line}`)),
     projectPath: parsed.projectPath, host: parsed.host, port: parsed.port, token: token.token ?? token.digest, storePath: parsed.storePath,
     ...serveTokenSourceOption(token),
     ...(parsed.runStoreUrl === undefined ? {} : { runStoreUrl: parsed.runStoreUrl }),
-    ...(parsed.memoryStorePath === undefined ? {} : { projectMemoryStorePath: parsed.memoryStorePath }), ...heldServeMemory(parsed.projectPath, parsed.memoryStorePath),
+    ...(parsed.memoryStorePath === undefined ? {} : { projectMemoryStorePath: parsed.memoryStorePath }), ...(await serveMemory(parsed.projectPath, parsed.memoryStorePath)),
     ...(Object.hasOwn(parsed, "studio") ? { studio: parsed.studio! } : {}), allowOrigins: parsed.allowOrigins, ...(parsed.publicOrigin === undefined ? {} : { publicOrigin: parsed.publicOrigin }), graceMs: parsed.graceMs, ...channelOptions(parsed),
     ...(parsed.contextRepairPolicyRecordStore === undefined ? {} : { contextRepairPolicies: { recordStore: parsed.contextRepairPolicyRecordStore, ...(parsed.contextStore === undefined ? {} : { contextStore: parsed.contextStore }) } })
   };

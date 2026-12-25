@@ -110,15 +110,15 @@ export const KNOWN_CHAT_COMMANDS: ReadonlySet<string> = new Set(
   [
     ...words(`
   ? about acceptance access accessibility actions activity add add-dir address after after-turn again agent agents
-  allowed-tools android animation answer app approve apps architect archive ask attach audit auth autofix-pr autonomy backend
+  allowed-tools android animation answer app approve apps architect archive artifact artifacts ask attach audit auth autofix-pr autonomy backend
   background bashes batch bg billing blame blocked blockers branch browser btw bug build cancel cancel-task capabilities capability
   cd changelog channel channels cheatsheet checkpoint checkpoint-fresh chrome claims claude-api clear cloud cls cockpit code code-review color
   commands commit compact compat components compress config connect connections connectors context continue continue-task copy
   copy-context correct cost credits daily-driver dashboard debug debug-config deep-research delegate delete desktop details
   diff disable docs doctor dogfood dogfood-tty dream drop effort enable eval evidence every evolve exit experimental export
-  extensions extra-usage fast feature features feedback fewer-permission-prompts find first-task focus forge forged forget
+  extensions extra-usage failover fast feature features feedback fewer-permission-prompts find first-task focus forge forged forget
   fork framework get-started getstarted git glance goal handoff handover hardware-cursor health heapdump help history home hooks ide image ime
-  import indicator init insights install-github-app install-slack-app instructions ios keybindings keymap keys language last last-reply
+  import incognito indicator ingest init insights install-github-app install-slack-app instructions ios keybindings keymap keys language last last-reply
   learn learned left links lint load loading login logout loop ls m1 m1-blockers m1-progress m1-release map map-refresh manage mcp memories
   memory mention menu merge-task messaging messaging-setup messaging-status migrate mobile mode model models modelswitch
   motion new next next-step notifications notify-status now offload onboard onboarding output-style overview parity passes
@@ -155,7 +155,7 @@ const MODEL_WORDS = words(`
   gemini gemma flash flashx pro ultra nano mini lite deepseek chat reasoner coder prover qwen qwq qvq max plus turbo long vl omni
   audio kimi moonshot moonshotai glm zai org minimax minimaxai mistral mistralai mixtral ministral magistral codestral
   devstral pixtral large medium small tiny llama meta maverick scout guard grok xai fast code build command cohere aya north
-  jamba labs nova amazon micro premier titan phi microsoft nemotron nvidia super sonar perplexity deep research reasoning
+  jamba ai labs nova amazon micro premier titan phi microsoft nemotron nvidia super sonar perplexity deep research reasoning
   solar upstage hcx hyperclova clova sarvam yi ernie hunyuan tencent seed doubao bytedance step stepfun granite ibm olmo
   allenai tulu smollm falcon exaone dbrx hermes nousresearch dolphin starcoder codellama internlm baichuan big pickle duo
   omega default echo local model azure deployment

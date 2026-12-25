@@ -92,6 +92,8 @@ async def seed(ctx, adapter, graph, directory):
     first = "copy-source-" + secrets.token_hex(24)
     state = {**p4b.thread_state(directory), "threadId": "source"}
     for prompt, count in ((first, 1), ("source-second", 2)):
+        # Each turn is a new run, as on the platform: a repeated run_id makes LangGraph resume the finished run.
+        state = {**state, "runId": "copy-run-" + str(count)}
         frames = await p4b.collect(adapter, graph, p4b.native_input(prompt), state)
         p4b.assert_output(p4b.terminal(frames)["output"], first, count, ctx.seam)
     # The existing SDK's regular 0644 DB inside a private directory is supported.

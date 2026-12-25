@@ -17117,31 +17117,40 @@ function optionalMetadata(metadata: JsonObject): { readonly metadata?: JsonObjec
 
 /**
  * The score, bar and baseline an optimizer result was decided on. `undefined` when the result does not
- * hold both limits the bar is made of (a hand-built result, or a file without `constraints`): a bar is
- * recorded only when it is known.
+ * hold both limits the bar is made of (a hand-built result, a file without `constraints`, or malformed
+ * baseline evidence): a bar is recorded only when it is known.
  */
 function optimizationCandidateVerdict(result: {
   readonly accepted: boolean;
-  readonly selected: { readonly candidate: { readonly id: string }; readonly score: number };
-  readonly baseline: { readonly candidate: { readonly id: string }; readonly score: number };
+  readonly selected?: { readonly candidate?: { readonly id?: unknown }; readonly score?: unknown };
+  readonly baseline?: { readonly candidate?: { readonly id?: unknown }; readonly score?: unknown };
   readonly constraints?: { readonly minScore?: number; readonly minImprovement?: number };
 }): JsonObject | undefined {
   const constraints = ownField(result, "constraints") ?? {};
   const minScore = ownField(constraints, "minScore");
   const minImprovement = ownField(constraints, "minImprovement");
-  const { score } = result.selected;
-  const baselineScore = result.baseline.score;
-  if (!isFiniteNumber(minScore) || !isFiniteNumber(minImprovement) || !isFiniteNumber(score) || !isFiniteNumber(baselineScore)) {
+  const selectedCandidateId = result.selected?.candidate?.id;
+  const baselineCandidateId = result.baseline?.candidate?.id;
+  const score = result.selected?.score;
+  const baselineScore = result.baseline?.score;
+  if (
+    typeof selectedCandidateId !== "string" ||
+    typeof baselineCandidateId !== "string" ||
+    !isFiniteNumber(minScore) ||
+    !isFiniteNumber(minImprovement) ||
+    !isFiniteNumber(score) ||
+    !isFiniteNumber(baselineScore)
+  ) {
     return undefined;
   }
   const improvementBar = baselineScore + minImprovement;
   const rawDelta = Number((score - baselineScore).toFixed(6));
   return {
-    candidateId: result.selected.candidate.id,
+    candidateId: selectedCandidateId,
     score,
     bar: Math.max(minScore, improvementBar),
     barLabel: minScore > improvementBar ? "minScore" : "baseline + minImprovement",
-    baseline: { id: result.baseline.candidate.id, score: baselineScore },
+    baseline: { id: baselineCandidateId, score: baselineScore },
     delta: Object.is(rawDelta, -0) ? 0 : rawDelta,
     won: result.accepted
   };

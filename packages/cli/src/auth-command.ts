@@ -1214,9 +1214,11 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
     } catch (error) {
       storeErrors.push(formatStoreError("update", "auth store backup", `${resolveGatewayAuthPath(env)}.bak`, error));
     }
+    const yes = takeBackEnvKeys(env);
+    if (yes.error !== undefined) storeErrors.push(yes.error);
     const scrubbedUpgradeBackups = [...new Set([backupsHome(store, env), connectHomeDir(env)])].reduce((sum, home) => sum + scrubConnectBackups(home), 0);
     const revokedRemote = removedGateway ? gatewayRemoteRevoked : oauthRevokedAny;
-    const removedLocal = removedVendors.length > 0 || scrubbedUpgradeBackups > 0;
+    const removedLocal = removedVendors.length > 0 || scrubbedUpgradeBackups > 0 || yes.line !== undefined;
     if (json) {
       if (storeErrors.length > 0) {
         writeJson({
@@ -1254,6 +1256,7 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
     } else if (scrubbedUpgradeBackups > 0 && storeErrors.length === 0) {
       writeOut(io, "Removed stored credentials from upgrade backups.\n");
     }
+    if (yes.line !== undefined) writeOut(io, `${yes.line}\n`);
     if (removedGateway && !gatewayRemoteRevoked) {
       writeErr(
         io,
@@ -1266,7 +1269,7 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
       }
       return 1;
     }
-    if (removedVendors.length === 0 && scrubbedUpgradeBackups === 0) {
+    if (!removedLocal) {
       writeOut(io, "No stored credentials; nothing removed.\n");
     }
     return 0;
@@ -1606,6 +1609,8 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
       storeErrors.push(formatStoreError("update", "auth store backup", `${resolveGatewayAuthPath(env)}.bak`, error));
     }
   }
+  const yes = takeBackEnvKeys(env, vendor);
+  if (yes.error !== undefined) storeErrors.push(yes.error);
   const removedAny = removedFromConnect || removedProviderAccounts > 0 || removedFromKeyring;
   if (removedAny) {
     // Repair global default backend in config.json if it pointed at the removed vendor so other projects stay usable.
@@ -1634,6 +1639,7 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
       }
     }
   }
+  if (!json && yes.line !== undefined) writeOut(io, `${yes.line}\n`);
   if (storeErrors.length > 0) {
     if (json) {
       writeJson({
@@ -1653,7 +1659,7 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
     return 1;
   }
   const scrubbedBackups = scrubConnectBackups(backupsHome(store, env), vendor);
-  const removedLocal = removedAny || scrubbedBackups > 0;
+  const removedLocal = removedAny || scrubbedBackups > 0 || yes.line !== undefined;
   if (json) {
     if (removedLocal) {
       writeJson({
@@ -1994,7 +2000,7 @@ async function storeApiKey(
   } else if (verification.status === "unsupported" && verification.note === undefined && vendor !== "ollama" && vendor !== "lmstudio") {
     writeOut(io, `Note: ${vendor} API key saved unverified (${verification.reason}). Run \`omega doctor --online\` to test.\n`);
   } else {
-    writeOut(io, resolved.ok ? `Backend ready: ${vendor} (${resolved.model}).\n` : `Note: ${resolved.reason}\n`);
+    writeOut(io, resolved.ok ? `Backend ready: ${vendor} (${defaultAtStart(vendor, resolved.model, env)}).\n` : `Note: ${resolved.reason}\n`);
     if (verification.status === "verified") {
       writeOut(io, `API key verified with ${vendor}.\n`);
     } else if (verification.status === "unsupported" && verification.note !== undefined) writeOut(io, `${verification.note}\n`);
@@ -2243,9 +2249,8 @@ async function oauthLogin(
   }
 
   // STEP 2: When Google OAuth has no configured client ID in an interactive session, route straight
-  // into the working API-key flow instead of aborting with exit 2 (preserving OAuth when
-  // OMEGA_OAUTH_GOOGLE_CLIENT_ID or --client-id is set, and preserving the existing non-TTY
-  // terms-gate / placeholder refusal behavior).
+  // into the working API-key flow instead of aborting with exit 2 (preserving OAuth when a client ID is set,
+  // and the non-TTY terms-gate / placeholder refusal). `--yes` asks nothing: it gets that refusal at once.
   const prompt = io.prompt ?? readLine;
   if (vendor === "google" && isPlaceholderOAuthClientId(provider)) {
     const canPrompt =
@@ -2260,13 +2265,14 @@ async function oauthLogin(
         provider: vendor,
         ...(attemptOrg !== undefined && attemptOrg.length > 0 ? { orgId: attemptOrg } : {})
       }).allowed;
-    if (canPrompt && apiKeyPolicyAllowed) {
+    if (canPrompt && options.yesPassed === true && options.acceptSubscriptionTerms !== true) { writeErr(io, placeholderOAuthClientIdRefusal(provider, vendor)); return 2; }
+    if (canPrompt && options.yesPassed !== true && apiKeyPolicyAllowed) {
       writeOut(
         io,
         "Google browser sign-in requires OMEGA_OAUTH_GOOGLE_CLIENT_ID; continuing with Google API key setup instead (https://aistudio.google.com/apikey).\n"
       );
       const key = await prompt("Paste your google API key (input hidden): ", { masked: true });
-      return await storeApiKey(io, store, env, vendor, key, options.yesPassed === true, false);
+      return await storeApiKey(io, store, env, vendor, key, false, false);
     }
   }
 
@@ -2314,7 +2320,10 @@ async function oauthLogin(
     }
   }
 
-  const signal = options.signal;
+  // A caller that stops the wait itself (the chat) brings its signal; in a shell, Ctrl-C is the signal.
+  const interrupt = options.signal === undefined ? interruptibleWait() : undefined;
+  const signal = options.signal ?? interrupt?.signal;
+  const cancelledCode = interrupt === undefined ? 1 : 130;
   const reportFailure = (failure: OAuthLoginFailure): void => {
     try {
       options.onFailure?.(failure);
@@ -2344,13 +2353,14 @@ async function oauthLogin(
         writeErr(
           io,
           `Headless code-paste OAuth for ${vendor} needs an interactive terminal to paste the authorization code. ` +
-            `Run \`omega login ${vendor} --oauth\` in a terminal, use --browser on a machine with a browser, or use \`omega login ${vendor} --api-key\`.\n`
+            `Run \`omega login ${vendor} --oauth\` in a terminal, use --browser on a machine with a browser, or use \`omega login ${vendor} --api-key\`.\n${otherSignInLine(vendor)}`
         );
         return 1;
       }
       result = await runCodePasteLogin({
         provider,
         prompt: (q) => prompt(q),
+        ...(signal !== undefined ? { signal } : {}),
         log: (line) => writeOut(io, line),
         ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
         ...(io.now !== undefined ? { now: io.now } : {})
@@ -2372,12 +2382,13 @@ async function oauthLogin(
       });
     }
 
+    interrupt?.release();
     if (signal?.aborted === true) {
       // Cancelled after the provider answered: the answer is dropped, never stored.
       reportFailure({ kind: "cancelled" });
       options.onFailureReason?.("cancelled");
       writeOut(io, "Login cancelled; nothing was stored.\n");
-      return 1;
+      return cancelledCode;
     }
     const storedAuthMode = result.authMode ?? provider.resultAuthMode ?? "oauth";
     const meta: Record<string, string> = {};
@@ -2457,10 +2468,11 @@ async function oauthLogin(
     writeOut(io, `Stored ${vendor} ${kindLabel} (${credential.secret.preview()}) in ${store.file}.\n`);
     return 0;
   } catch (error) {
-    if (signal?.aborted === true || isOAuthLoginCancelled(error)) {
+    if (signal?.aborted === true || isOAuthLoginCancelled(error) || (error instanceof PromptInterruptedError && error.signal === "SIGINT")) {
       reportFailure({ kind: "cancelled" });
+      options.onFailureReason?.("cancelled");
       writeOut(io, "Login cancelled; nothing was stored.\n");
-      return 1;
+      return cancelledCode;
     }
     const status = error instanceof OAuthError ? error.status : undefined;
     reportFailure(oauthLoginFailureOf(error, status));
@@ -2470,8 +2482,10 @@ async function oauthLogin(
       status === 403
         ? " — subscription login appears unavailable for this client/region; use `--api-key` instead."
         : "";
-    writeErr(io, `OAuth login failed: ${maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))}${maskCaughtErrorText(error, hint)}\n`);
+    writeErr(io, `OAuth login failed: ${maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))}${maskCaughtErrorText(error, hint)}\n${otherSignInLine(vendor)}`);
     return 1;
+  } finally {
+    interrupt?.release();
   }
 }
 
@@ -2839,6 +2853,14 @@ async function misplacedLoginKey(args: readonly string[], store: OmegaConnectSto
   return await keyUnlessStored(word, async () => Object.hasOwn((await store.load()).credentials, vendor));
 }
 import { detectReusableLoginEntries, reusableLoginDetectedNotice, reusableLoginLabel } from "./chat/reusable-login.js";
+import { interruptibleWait } from "./connect/wait-interrupt.js";
+import { otherChatGptSignIn } from "./connect/chatgpt-token-sharing.js";
+
+/** One more line under a failed sign-in, when the vendor has another way. */
+function otherSignInLine(vendor: ConnectVendor): string {
+  const other = otherChatGptSignIn(vendor);
+  return other.length > 0 ? `${other}\n` : "";
+}
 
 /** The store that a sign-out of one vendor deletes from: the one whose key a chat sends, so the saved profile's first. */
 async function signOutStore(rest: readonly string[], env: NodeJS.ProcessEnv, person: boolean): Promise<OmegaConnectStore> {
@@ -2878,3 +2900,5 @@ function backupsHome(store: OmegaConnectStore, env: NodeJS.ProcessEnv): string {
 }
 import { keyStoreFor, keyStores, noteSavedProfileHome, savedKeyStore, savedProfileHomes } from "./chat/key-stores.js";
 import { holdsKeyFor } from "./chat/key-homes.js";
+import { takeBackEnvKeys } from "./chat/unnamed-model.js";
+import { defaultAtStart } from "./chat/start-default-model.js";

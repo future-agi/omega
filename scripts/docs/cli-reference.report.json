@@ -3,8 +3,8 @@
   "cli": "packages/cli/dist/index.js",
   "heuristic": "A family's `--help` counts as EXECUTED when it creates files in its scratch working directory or scratch HOME, or does not exit within the timeout. Other signals (non-zero exit, printing the whole reference, never naming the command, a line over the help line limit) are listed per family. The page shows each public family's slice of `help --all`, and one sentence for each internal family.",
   "counts": {
-    "families": 100,
-    "publicFamilies": 100,
+    "families": 101,
+    "publicFamilies": 101,
     "internalFamilies": 0,
     "familiesWithAliases": 32,
     "eeLabelledFamilies": 9,
@@ -607,7 +607,7 @@
       "signals": [],
       "pageSource": "omega help --all",
       "expandedUsage": [
-        "omega society run --goal <text> [--route <route>] [--model <vendor:model>] [--max-agents <n>] [--max-depth <n>] [--max-seconds <n>] [--token-budget <n>] [--cost-budget-usd <usd>] [--max-output-tokens <n>] [--sandbox <auto|local|docker>] [--docker-image <image>] [--json] [--goal-file <path>] [--member-timeout <n>] [--max-concurrent-subtasks <n>] [--member-copies] [--copies-dir <path>] [--copies-max-files <n>] [--copies-max-mb <n>]"
+        "omega society run --goal <text> [--route <route>] [--model <vendor:model>] [--max-agents <n>] [--max-depth <n>] [--max-seconds <n>] [--token-budget <n>] [--cost-budget-usd <usd>] [--max-output-tokens <n>] [--sandbox <auto|local|docker>] [--docker-image <image>] [--json] [--goal-file <path>] [--member-timeout <n>] [--max-concurrent-subtasks <n>] [--member-copies] [--copies-dir <path>] [--copies-max-files <n>] [--copies-max-mb <n>] [--swarm <hub-url>] [--swarm-id <id>]"
       ],
       "collapsedUsage": []
     },
@@ -1090,7 +1090,7 @@
         "omega memory list [--store .omega/memory.json] [--scope workspace] [--user id] [--project id] [--workspace-id ws] [--org-id org] [--tenancy single-org|multi-tenant] [--provenance] [--json]",
         "omega memory search --query \"...\" [--scope workspace] [--user id] [--project id] [--org-id org] [--kind semantic] [--limit 8] [--strategy auto|focused|entity|relational|temporal|aggregate|off] [--tenancy single-org|multi-tenant] [--include-quarantined] [--json]",
         "omega memory delete <memoryId> [--verify|--erase] [--no-cascade] [--reason \"...\"] [--requested-by who] [--receipt-out receipt.json] [--tenancy single-org|multi-tenant] [--json]",
-        "omega memory erase [--user <id>] [--workspace-id <id>] [--sessions a,b] [--org-id <org>] [--store .omega/memory.json] [--receipt-dir .omega/erase-receipts] [--reason \"...\"] [--requested-by who] [--blocks] [--transcripts] [--session-store .omega/chat-sessions.json] [--dry-run] [--verbose] [--verify-receipts] [--json]",
+        "omega memory erase [--user <id>] [--workspace-id <id>] [--sessions a,b] [--org-id <org>] [--store <path>] [--receipt-dir .omega/erase-receipts] [--reason \"...\"] [--requested-by who] [--blocks] [--transcripts] [--session-store .omega/chat-sessions.json] [--dry-run] [--verbose] [--verify-receipts] [--json]",
         "omega memory block create --label \"core\" --content \"...\" --scope user [--namespace personal] [--agent-id agent] [--limit <n>] [--truncate] [--read-only] [--json]",
         "omega memory snapshot restore --bundle .omega/memory/baseline.json [--replace-operations] [--allow-fingerprint-mismatch] [--allow-org-rehome --actor-user-id <id>] [--json]",
         "omega memory consolidation receipt apply --receipt <receiptId|receipt.json> --bundle .omega/memory/baseline.json [--rehearsal rehearsal.json] [--mode dry_run|apply] [--json]",
@@ -1217,13 +1217,27 @@
       "createdInHome": [],
       "signals": [],
       "pageSource": "omega help --all",
-      "expandedUsage": [],
+      "expandedUsage": [
+        "omega worker --swarm https://hub[/swarm/v1/swarms/<id>] [--swarm-id <id>] [--join-token <swarm-token>] [--slots 1] [--labels k=v] [[--spec omega.agent.json] [--max-turns 200] | --code-worker [--claude-bin <path>] | --fake-executor] [--watch] [--max-runs <n>] [--idle-timeout-ms <ms>] [--worker-id <id>] [--json]"
+      ],
       "collapsedUsage": [
         {
           "line": "omega worker [options]",
           "reason": "two different usage entries of the family's --help have this synopsis"
         }
       ]
+    },
+    {
+      "family": "swarm",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
     },
     {
       "family": "sandbox",

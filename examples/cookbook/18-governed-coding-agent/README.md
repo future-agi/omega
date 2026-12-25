@@ -54,7 +54,7 @@ Name the model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's
 Not run by CI:
 
 ```text
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/18-governed-coding-agent/index.mjs
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/18-governed-coding-agent/index.mjs
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/18-governed-coding-agent/index.mjs
 ```
 
@@ -63,7 +63,7 @@ The live run gives the model one tool turn (`maxTurns: 1`) and stops at three mo
 
 <details><summary>Source</summary>
 
-Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6195-6259`).
+Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6165-6229`).
 
 </details>
 
@@ -148,7 +148,7 @@ export function workspaceApprover(ctx, workspace) {
 
 <details><summary>Source</summary>
 
-The approval rule: `packages/core/src/runtime.ts:11822-11826`. The boundary message after a refusal: `packages/core/src/runtime.ts:8955`, with its text in `packages/core/src/tool-approval-rejection.ts:10-15`. `ctx.memory.append`: `packages/core/src/harness-os/sdk/define-agent-process.ts:294`.
+The approval rule: `packages/core/src/runtime.ts:11822-11826`. The boundary message after a refusal: `packages/core/src/runtime.ts:8951`, with its text in `packages/core/src/tool-approval-rejection.ts:10-15`. `ctx.memory.append`: `packages/core/src/harness-os/sdk/define-agent-process.ts:294`.
 
 </details>
 

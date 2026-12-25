@@ -7,7 +7,7 @@ const isOverloaded = (error: unknown) =>
   [429, 503].includes(modelErrorHttpStatus(error) ?? 0); // (1)
 
 export async function main() {
-  const model = createRetryingModelProvider(createProviderFromModel("openai:gpt-4o-mini"), {
+  const model = createRetryingModelProvider(createProviderFromModel("openai:gpt-6-luna"), {
     maxRetries: 2, // (2)
     isAdditionalReplaySafe: isOverloaded
   });

@@ -37,8 +37,9 @@ function textOf(request: ModelRequest): string {
     .join("\n");
 }
 
-function planningModel() {
+function planningModel(files: readonly string[] = FILES, says: object = {}) {
   const memberPrompts: string[] = [];
+  const memberTools: string[][] = [];
   const provider: ModelProvider = {
     id: "scripted-model",
     supports: ["text"],
@@ -47,11 +48,12 @@ function planningModel() {
       const usage = { inputTokens: 10, outputTokens: 5, totalTokens: 15 };
       if (prompt.includes(DECOMPOSE_PROMPT)) {
         // A planner that follows its instructions: three lanes when held to a primary and two corroborators.
-        if (prompt.includes("at most two narrowly scoped corroborators"))
+        if (prompt.includes("narrowly scoped, and none that duplicates"))
           return { content: JSON.stringify(["review all files", "corroborate", "check"]), usage };
         return {
           content: JSON.stringify({
-            subtasks: FILES.map((file) => `Review ${file}`),
+            ...says,
+            subtasks: files.map((file) => `Review ${file}`),
             why: "one member per listed file",
           }),
           usage,
@@ -60,12 +62,14 @@ function planningModel() {
       if (prompt.includes("Integrate them into ONE final answer"))
         return { content: "No bugs found in the six files.", usage };
       memberPrompts.push(prompt);
+      memberTools.push((request.tools ?? []).map((tool) => tool.name));
       return { content: "Reviewed my file: no bugs found.", usage };
     },
   };
   return {
     provider,
     memberPrompts,
+    memberTools,
     resolveModel: async (): Promise<SocietyModelResolution> => ({ ok: true, provider }),
   };
 }
@@ -105,7 +109,12 @@ describe("omega society run --route elastic: the plan uses the width", () => {
     expect(result.code, result.err).toBe(0);
     const report = JSON.parse(result.out) as { members: unknown[]; plan?: unknown };
     expect(report.members).toHaveLength(6);
-    expect(report.plan).toEqual({ members: 6, maxAgents: 16, why: "one member per listed file" });
+    expect(report.plan).toEqual({
+      members: 6,
+      parts: 6,
+      maxAgents: 16,
+      why: "one member per listed file",
+    });
     expect(model.memberPrompts).toHaveLength(6);
     for (const prompt of model.memberPrompts) {
       expect(prompt).toContain("You own this part of the request");
@@ -129,8 +138,77 @@ describe("omega society run --route elastic: the plan uses the width", () => {
     expect(unlimited.code, unlimited.err).toBe(0);
     expect((JSON.parse(unlimited.out) as { plan?: unknown }).plan).toEqual({
       members: 6,
+      parts: 6,
       maxAgents: null,
       why: "one member per listed file",
     });
+  });
+});
+
+describe("omega society run --route elastic: small parts share a member", () => {
+  const MANY = Array.from({ length: 60 }, (_, i) => `item ${i + 1}`);
+  const shown = (prompts: readonly string[]): number =>
+    new Set(prompts.flatMap((prompt) => prompt.match(/Review item \d+/gu) ?? [])).size;
+
+  it("60 small parts run on 8 members, each part once, and one line says so before they start", async () => {
+    const model = planningModel(MANY);
+    const result = await run(
+      ["--goal", "Review the 60 items", "--route", "elastic"],
+      model.resolveModel,
+    );
+    expect(result.code, result.err).toBe(0);
+    expect(model.memberPrompts).toHaveLength(8);
+    expect(shown(model.memberPrompts)).toBe(60);
+    expect(result.err).toContain(
+      "[society] 8 members for 60 parts, small parts share a member. No budget is set: to set one, add --cost-budget-usd or --token-budget.\n",
+    );
+    expect(result.err.indexOf("8 members for 60 parts")).toBeLessThan(
+      result.err.indexOf(" started"),
+    );
+    expect(result.out).toContain(
+      "  Plan        : 8 members for 60 parts: one member per listed file\n",
+    );
+  });
+
+  it("says nothing of a budget when one is set", async () => {
+    const result = await run(
+      ["--goal", "Review the 60 items", "--route", "elastic", "--token-budget", "1000000"],
+      planningModel(MANY).resolveModel,
+    );
+    expect(result.err).toContain("8 members for 60 parts, small parts share a member.\n");
+  });
+
+  it.each([
+    [["--goal", "Review the 60 items", "--max-agents", "unlimited"], 60],
+    [["--goal", "Review the 60 items", "--max-agents", "30"], 30],
+    [["--goal", "Review the 60 items, one agent per item"], 60],
+    [["--goal", "Use 12 agents to review the 60 items"], 12],
+  ])("a number of members a person asks for is used as asked: %j", async (args, members) => {
+    const model = planningModel(MANY);
+    const result = await run([...args, "--route", "elastic", "--json"], model.resolveModel);
+    expect(result.code, result.err).toBe(0);
+    expect(model.memberPrompts).toHaveLength(members);
+    expect(shown(model.memberPrompts)).toBe(60);
+  });
+
+  it("a member whose part needs no file is sent no tools and no word of them", async () => {
+    const model = planningModel(["alpha", "beta"], { files: [2] });
+    await run(
+      ["--goal", "Review the two ideas", "--route", "elastic", "--json"],
+      model.resolveModel,
+    );
+    const tools = new Map(
+      model.memberPrompts.map((p, i) => [/Review (\w+)$/mu.exec(p)?.[1], model.memberTools[i]]),
+    );
+    expect(tools.get("alpha")).toEqual([]);
+    expect(tools.get("beta")?.slice().sort()).toEqual([
+      "file_list",
+      "file_read",
+      "find_files",
+      "grep",
+    ]);
+    const alpha = model.memberPrompts.find((prompt) => prompt.includes("Review alpha"));
+    expect(alpha).toContain("you have no tools");
+    expect(alpha).not.toMatch(/evidence-fetch|search tool/u);
   });
 });

@@ -5,6 +5,7 @@ import { connectHomeDir } from "../connect/store.js";
 import { VENDOR_PROFILES } from "../connect/vendor-metadata.js";
 import type { ConnectVendor } from "../connect/store.js";
 import {
+  asksOwnServer,
   readJsonFileSafely,
   removeSavedOldDefault,
   writeChatConfigFileAtomically,
@@ -68,6 +69,9 @@ function refusedDefaults(env: NodeJS.ProcessEnv): Record<string, unknown> {
   return typeof refused === "object" && refused !== null ? { ...refused } : {};
 }
 
+/** The chat's model at the Future AGI gateway in 1.9.0 when nothing named one. */
+export const GATEWAY_DEFAULT_IN_190 = "openai/gpt-5-mini";
+
 /** The default this person's last chat could use: the remembered one, or that of 1.9.0, which remembered none. */
 function lastDefaultModel(key: string, env: NodeJS.ProcessEnv): string | undefined {
   const known = rememberedDefaults(env);
@@ -76,7 +80,8 @@ function lastDefaultModel(key: string, env: NodeJS.ProcessEnv): string | undefin
   const usedBefore = existsSync(
     path.join(connectHomeDir(env), "trajectories", "trajectories.jsonl"),
   );
-  return usedBefore ? defaultModelIn190(key) : undefined;
+  if (!usedBefore) return undefined;
+  return key === "gateway" ? GATEWAY_DEFAULT_IN_190 : defaultModelIn190(key);
 }
 
 /**
@@ -103,6 +108,8 @@ export function defaultModelNotice(input: {
   // A ChatGPT sign-in has a default of its own, and OpenAI no longer lists the old one for it.
   const chatGpt = vendor === "openai-chatgpt" || standard !== VENDOR_PROFILES[vendor].defaultModel;
   const key = chatGpt ? "openai-chatgpt" : vendor;
+  const account = chatGpt && key.startsWith(vendor); // not the sign-in of another vendor
+  const place = account ? "for ChatGPT accounts" : `at ${label}`;
   if (requested === undefined) {
     const leftOut = takeLeftOutModel(config, vendor);
     if (leftOut !== undefined)
@@ -110,7 +117,7 @@ export function defaultModelNotice(input: {
     if (saved?.ended === true) {
       removeSavedOldDefault(saved);
       rememberDefaultModel(key, standard, input.env); // the line below names it
-      return `${saved.model} has ended at ${label}; using ${input.used}. To choose another: /model`;
+      return `${saved.model} has ended ${place}; using ${input.used}. To choose another: /model`;
     }
     if (input.used !== standard) return undefined;
     const last = lastDefaultModel(key, input.env) ?? standard;
@@ -120,9 +127,10 @@ export function defaultModelNotice(input: {
     const keep = !chatGpt && oldDefaultModel(vendor, last)?.ended === false;
     return `Omega's default for ${label} is now ${standard}; ${keep ? `keep the old one with /model ${last}` : "/model changes it"}`;
   }
-  if (requested !== config?.model) return undefined;
-  if (oldDefaultModel(vendor, requested)?.ended === true)
-    return `${requested} has ended at ${label}. To choose another: /model ${standard}`;
+  // A server at an address of the person's own has its own models.
+  if (requested !== config?.model || asksOwnServer(vendor, input.env)) return undefined;
+  if (oldDefaultModel(account ? key : vendor, requested)?.ended === true)
+    return `${requested} has ended ${place}. To choose another: /model ${standard}`;
   if (
     !input.interactive ||
     saved?.model !== requested ||
@@ -131,6 +139,17 @@ export function defaultModelNotice(input: {
   )
     return undefined;
   return `Your saved model ${requested} was Omega's default for ${label}; the default is now ${standard}. To switch: /model ${standard}`;
+}
+
+/** What to tell a person in an interactive chat on the Future AGI gateway whose default model is not the one of the last time. */
+export function gatewayDefaultModelNotice(
+  model: string,
+  env: NodeJS.ProcessEnv,
+): string | undefined {
+  const last = lastDefaultModel("gateway", env);
+  rememberDefaultModel("gateway", model, env);
+  if (last === undefined || last === model) return undefined;
+  return `Omega's default for the Future AGI gateway is now ${model}; /model changes it`;
 }
 
 /** Whether both list prices are known and `model` is not dearer than `than`: an offer must not raise a bill unsaid. */

@@ -37,7 +37,7 @@ import { approvals, docsCrew, engineer, workspaceSandbox } from "./members.ts";
 import { REPO_FILES, alignDocPaths, checkout, createRepo, tempDir } from "./repo.ts";
 import { readTrace, report, teamLog, type TeamLog } from "./trace.ts";
 
-export const MODEL = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini";
+export const MODEL = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna";
 export const REQUEST =
   "Share cards: src/share-card.js calls slugify, truncate and readingTime, which do not exist " +
   "yet. Implement the three helpers so the tests pass, and document each one under docs/.";

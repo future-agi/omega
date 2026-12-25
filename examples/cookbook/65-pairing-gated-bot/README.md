@@ -57,7 +57,7 @@ Name the model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's
 Not run by CI:
 
 ```text
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/65-pairing-gated-bot/index.mjs
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/65-pairing-gated-bot/index.mjs
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/65-pairing-gated-bot/index.mjs
 ```
 
@@ -152,7 +152,7 @@ A code is six characters from an alphabet without 0, O, 1, I or L, and it lives 
 
 <details><summary>Source</summary>
 
-The gate (`packages/gateway/src/gate.ts:75-108`); the home directory (`packages/gateway/src/fs-stores.ts:25-28`); the file names (`packages/gateway/src/fs-stores.ts:6-10`, `packages/gateway/src/fs-stores.ts:296-309`); the code alphabet (`packages/gateway/src/pairing.ts:42`), lifetime (`packages/gateway/src/pairing.ts:104`) and salted hash (`packages/gateway/src/pairing.ts:107`); atomic writes and modes (`packages/gateway/src/fs-stores.ts:47-53`); reads from the file each time (`packages/gateway/src/fs-stores.ts:56-64`).
+The gate (`packages/gateway/src/gate.ts:75-108`); the home directory (`packages/gateway/src/fs-stores.ts:25-28`); the file names (`packages/gateway/src/fs-stores.ts:6-10`, `packages/gateway/src/fs-stores.ts:336-349`); the code alphabet (`packages/gateway/src/pairing.ts:42`), lifetime (`packages/gateway/src/pairing.ts:104`) and salted hash (`packages/gateway/src/pairing.ts:107`); atomic writes and modes (`packages/gateway/src/fs-stores.ts:85-93`); reads from the file each time (`packages/gateway/src/fs-stores.ts:96-104`).
 
 </details>
 
@@ -190,7 +190,7 @@ Telegram does not sign webhook bodies. It sends back the `secret_token` you gave
 
 <details><summary>Source</summary>
 
-The gate replaces `authorize` (`packages/gateway/src/runner.ts:281-292`); de-duplication runs first (`packages/gateway/src/runner.ts:260-275`); a challenge is delivered as a reply (`packages/gateway/src/webhook-registry.ts:210-220`); the secret-token check (`packages/gateway/src/adapters/telegram.ts:69-71`, `packages/gateway/src/signature.ts:88-102`).
+The gate replaces `authorize` (`packages/gateway/src/runner.ts:281-292`); de-duplication runs first (`packages/gateway/src/runner.ts:260-275`); a challenge is delivered as a reply (`packages/gateway/src/webhook-registry.ts:210-220`); the secret-token check (`packages/gateway/src/adapters/telegram.ts:70-72`, `packages/gateway/src/signature.ts:88-102`).
 
 </details>
 

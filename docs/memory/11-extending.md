@@ -315,7 +315,7 @@ embedding term is added, never substituted (`packages/memory/src/stores/memory.t
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:11493-11519`.
+`packages/memory/src/stores/memory.ts:11496-11522`.
 
 </details>
 
@@ -426,7 +426,7 @@ dashboards on it, that is the number you are looking at.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:2576-2584`.
+`packages/memory/src/stores/memory.ts:2579-2587`.
 
 </details>
 
@@ -940,7 +940,7 @@ A fifth leg means, at minimum:
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:10668-10677`, `packages/memory/src/stores/memory.ts:10933-10953`, `packages/memory/src/stores/memory.ts:11655`, `packages/memory/src/stores/memory.ts:358-441`, `packages/memory/src/stores/memory.ts:2467`, `packages/memory/src/stores/memory.ts:3202`.
+`packages/memory/src/stores/memory.ts:10671-10680`, `packages/memory/src/stores/memory.ts:10936-10956`, `packages/memory/src/stores/memory.ts:11658`, `packages/memory/src/stores/memory.ts:358-441`, `packages/memory/src/stores/memory.ts:2470`, `packages/memory/src/stores/memory.ts:3205`.
 
 </details>
 
@@ -953,7 +953,7 @@ when comparing a bundle store's recall with an embedding-enabled store.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:4038`, `packages/memory/src/stores/memory.ts:4080-4084`.
+`packages/memory/src/stores/memory.ts:4041`, `packages/memory/src/stores/memory.ts:4083-4087`.
 
 </details>
 
@@ -1014,7 +1014,7 @@ Three properties of this workaround, stated so you can judge it:
 
   <details><summary>Source</summary>
 
-  `packages/memory/src/types.ts:1145`, `packages/memory/src/stores/memory.ts:10571`.
+  `packages/memory/src/types.ts:1145`, `packages/memory/src/stores/memory.ts:10574`.
 
   </details>
 
@@ -1067,18 +1067,18 @@ file".
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:2018-2063`, `packages/memory/src/ingest/pipeline.ts:71-80`.
+`packages/memory/src/stores/memory.ts:2021-2066`, `packages/memory/src/ingest/pipeline.ts:71-80`.
 
 </details>
 
 Two optional capabilities are detected structurally rather than declared:
 `SupportsMemoryOperationRedaction` (`packages/memory/src/stores/memory.ts`), probed by
-`supportsMemoryOperationRedaction` (`:2133`) — verifiable deletion uses it when
+`supportsMemoryOperationRedaction` (`:2136`) — verifiable deletion uses it when
 present and **reports when it is not**.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:2082-2085`, `packages/memory/src/memory-deletion.ts:171-177`.
+`packages/memory/src/stores/memory.ts:2085-2088`, `packages/memory/src/memory-deletion.ts:171-177`.
 
 </details>
 
@@ -1165,7 +1165,7 @@ current backend conformance.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:2467`.
+`packages/memory/src/stores/memory.ts:2470`.
 
 </details>
 
@@ -1252,7 +1252,7 @@ law, and a reader who goes looking for it will not find it on the barrel.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:11767`, `packages/memory/src/stores/memory.ts:10571`, `packages/memory/src/memory-vector-capability.ts:120`, `packages/memory/src/memory-vector-capability.ts:224`.
+`packages/memory/src/stores/memory.ts:11770`, `packages/memory/src/stores/memory.ts:10574`, `packages/memory/src/memory-vector-capability.ts:120`, `packages/memory/src/memory-vector-capability.ts:224`.
 
 </details>
 

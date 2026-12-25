@@ -11,7 +11,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Planner",
       instructions: "Read the item before you change it. Change only what the user asks for.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: monday
     },
     "Item 1234567890 is shipped. Post an update saying so.",

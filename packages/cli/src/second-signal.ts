@@ -254,3 +254,20 @@ export function createSecondSignal(
     stopped: () => update(),
   };
 }
+
+/**
+ * Removes a handler of `signals` while the process goes on, so that a later signal ends it by the system's own action.
+ * A SIGINT or SIGTERM that is waiting already does so too. A waiting SIGHUP does not: a closed terminal can send
+ * several. The handler must still be there: one added with `once` is gone when it runs.
+ */
+export function stopHandling(signals: readonly NodeJS.Signals[], handler: () => void): void {
+  const ending = signals.filter((name) => name !== "SIGHUP");
+  const remove = (): void => ending.forEach((name) => void process.off(name, end));
+  const end = (signal: NodeJS.Signals): void => {
+    remove();
+    process.kill(process.pid, signal);
+  };
+  for (const name of ending) process.on(name, end);
+  for (const name of signals) process.off(name, handler);
+  void signalsHandled().then(remove);
+}

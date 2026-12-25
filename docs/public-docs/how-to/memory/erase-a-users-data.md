@@ -56,7 +56,7 @@ export async function seedShop(store: FileMemoryStore) {
 
 <details><summary>Source</summary>
 
-The automatic write of a user message: `packages/core/src/runtime.ts:9794-9807`.
+The automatic write of a user message: `packages/core/src/runtime.ts:9793-9806`.
 
 </details>
 
@@ -88,7 +88,7 @@ export async function findUserData(
 
 <details><summary>Source</summary>
 
-Without an `identity`, `list()` filters by scope only in a `"single-org"` store (`packages/memory/src/stores/memory.ts:3521-3531`).
+Without an `identity`, `list()` filters by scope only in a `"single-org"` store (`packages/memory/src/stores/memory.ts:3524-3534`).
 
 </details>
 
@@ -159,7 +159,7 @@ export async function eraseUser(
 
 <details><summary>Source</summary>
 
-Links, delete with redaction, log scrub and re-read: `packages/memory/src/memory-deletion.ts:125-177`, `packages/memory/src/memory-deletion.ts:184-193`. The receipt's fields: `packages/memory/src/memory-deletion.ts:200-217`. On a store with a data key, a live record that holds the erased text keeps the receipt at `verified: false` when it has the erased record's owner, has no owner and is in the erased record's workspace or session, has no readable place, or has metadata that links it to the erased record or to another record of that owner; a record of another owner with no such link is not compared: `packages/memory/src/memory-deletion.ts:194`, `packages/memory/src/memory-deletion.ts:721-738`, `packages/memory/src/stores/memory-audit-erasure-copy.ts:1096-1101`. The keyed digest: `packages/memory/src/memory-deletion.ts:279-288`, `packages/memory/src/stores/memory-audit-digests.ts:85-101`.
+Links, delete with redaction, log scrub and re-read: `packages/memory/src/memory-deletion.ts:125-177`, `packages/memory/src/memory-deletion.ts:184-193`. The receipt's fields: `packages/memory/src/memory-deletion.ts:200-217`. On a store with a data key, a live record that holds the erased text keeps the receipt at `verified: false` when it has the erased record's owner, has no owner and is in the erased record's workspace or session, has no readable place, or has metadata that links it to the erased record or to another record of that owner; a record of another owner with no such link is not compared: `packages/memory/src/memory-deletion.ts:194`, `packages/memory/src/memory-deletion.ts:723-740`, `packages/memory/src/stores/memory-audit-erasure-copy.ts:1099-1104`. The keyed digest: `packages/memory/src/memory-deletion.ts:281-290`, `packages/memory/src/stores/memory-audit-digests.ts:85-101`.
 
 </details>
 
@@ -210,7 +210,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The file holds records, links and operations in one document (`packages/memory/src/stores/memory.ts:4086-4096`), and a scrub rewrites it (`packages/memory/src/stores/memory.ts:3605-3617`).
+The file holds records, links and operations in one document (`packages/memory/src/stores/memory.ts:4089-4099`), and a scrub rewrites it (`packages/memory/src/stores/memory.ts:3608-3620`).
 
 </details>
 <!-- /steps -->
@@ -235,7 +235,7 @@ Alice’s records and their link are gone. Neither file contains the phone numbe
 
 <details><summary>Source</summary>
 
-A delete without redaction keeps the record in its log entry (`packages/memory/src/stores/memory.ts:3591-3598`).
+A delete without redaction keeps the record in its log entry (`packages/memory/src/stores/memory.ts:3594-3601`).
 
 </details>
 
@@ -280,7 +280,7 @@ This procedure covers one store, not snapshots, exports, backups, derived record
 
 <details><summary>Source</summary>
 
-`packages/memory/src/memory-deletion.ts:148-195`. `put` stores a copy made by `createMemoryRecord` (`packages/memory/src/stores/memory.ts:2424-2460`), which mints a new id (`packages/memory/src/stores/memory.ts:10165-10173`).
+`packages/memory/src/memory-deletion.ts:148-195`. `put` stores a copy made by `createMemoryRecord` (`packages/memory/src/stores/memory.ts:2427-2463`), which mints a new id (`packages/memory/src/stores/memory.ts:10168-10176`).
 
 </details>
 
@@ -291,19 +291,29 @@ See [Erase a record](../../memory/cli.md#erase-a-record) for CLI use. Disabling 
 | From the command line | Run |
 | --- | --- |
 | Erase the records a user owns as one request, one receipt per record in `.omega/erase-receipts/`; exit 3 when a receipt reads `verified=false` ([Erase a user's records](../../memory/cli.md#erase-a-users-records)) | `omega memory erase --user alice --org-id shop --reason "GDPR Art. 17 request REQ-88" --requested-by dpo@shop.example` |
+| Erase a user's records and the local records of past chat turns (trajectories) that name the user, from every project; with `--org-id` those stay, because they name no organization, and the last line counts them | `omega memory erase --user dana --store .omega/chat-memory.json` |
 | List those records first and erase nothing | `omega memory erase --user alice --org-id shop --dry-run` |
 | Re-check the receipt folder against the store later, for example after a restart; exit 3 when a receipt fails ([Erase a user's records](../../memory/cli.md#erase-a-users-records)) | `omega memory erase --verify-receipts --receipt-dir .omega/erase-receipts` |
 | Erase what somebody stored through an `omega chat` project without `--user`: `--user` here matches `ownerId` only, and such a chat stores the project as `workspaceId` with no owner | `omega memory erase --workspace-id <project> --sessions <a,b> --store .omega/chat-memory.json` |
 | Erase the same project's memory blocks with its records, one receipt per block (`--blocks`) | `omega memory erase --workspace-id <project> --blocks --store .omega/chat-memory.json` |
-| Erase the saved chat sessions of a user of `omega chat --user <id>` with the user's records, local trajectories and scheduled tasks, one receipt per session (`--transcripts`; the sessions are in `.omega/chat-sessions.json` unless `--session-store` names another store) | `omega memory erase --user dana --transcripts --store .omega/chat-memory.json` |
-| Erase a chat project's records, blocks and saved sessions as one request; the last line reads `not erased here: nothing`, or counts the records of past turns and the scheduled tasks that stay | `omega memory erase --workspace-id <project> --blocks --transcripts --store .omega/chat-memory.json` |
+| Erase the saved chat sessions of a user of `omega chat --user <id>` with the user's records, local trajectories and scheduled tasks, one receipt per session (`--transcripts`; the sessions are in `.omega/chat-sessions.json`, and in the state folder when `OMEGA_STATE_DIR` or `chat.stateDir` is set, unless `--session-store` names the only store to erase from) | `omega memory erase --user dana --transcripts --store .omega/chat-memory.json` |
+| Erase a chat project's records, blocks and saved sessions as one request; the records of past turns of those sessions go too. The last line reads `not erased here: nothing`, or counts the records of past turns and the scheduled tasks that stay | `omega memory erase --workspace-id <project> --blocks --transcripts --store .omega/chat-memory.json` |
 | Erase one block by label, with its receipt (exit 3 when it reads `verified=false`) | `omega memory block delete --label <label> --workspace-id <project> --store .omega/chat-memory.json` |
+
+| The erase does not reach | What to do |
+| --- | --- |
+| Copies on a TrajectDB server. The last line names the address of a server that a chat sent records of past turns to, or that is set (`OMEGA_TRAJECTDB_URL`, `TRAJECTDB_URL`, or `chat.trajectdb.url` in `~/.omega/config.json`). The exit status stays 0 | Ask whoever runs that server to remove them. A server that an earlier release found by itself is not named: check `http://127.0.0.1:8090` if you ran one |
+| Entries of the shared brain (`~/.omega/brain/`) that cannot be matched. An entry names its chat session and no person, so what a society learned is erased only when its session and the message both match. The last line counts the other entries that name an erased session, and the checked answers and task splits, which name nothing. A folder given with `--brain-dir` is not looked at | Delete the file the last line names; that removes every entry in it. For a `--brain-dir` folder, run the erase with `OMEGA_BRAIN_DIR` set to it |
+| Pages made with `/share` from an erased session. The last line counts them with `--transcripts` | `/share revoke <id>` in the chat |
+| Tasks handed over with `/offload` or `/cloud` from an erased session: the task and the end of the conversation. The last line counts them with `--transcripts` | They stay in `.omega/handoff-runs.json` |
+| Files the chat wrote in the project, such as an `/export` or a `/deep-research` report. The erase does not look for them | Delete them yourself |
+| A chat that is still open: it keeps its conversation in memory and sends it with the next message | End the user's chats before you erase |
 
 A receipt with an `auditVerificationReason` names [what to run next](../../memory/erase-guard.md#when-a-receipt-reads-verified-false).
 
 <details><summary>Source</summary>
 
-The CLI calls `verifiablyDeleteMemory` for `--verify` and `--erase` (`packages/cli/src/memory-command.ts:737-781`). What each option leaves behind, and how the receipt reports it: `packages/memory/src/memory-deletion.ts:28-45`, `packages/memory/src/memory-deletion.ts:148-195`.
+The CLI calls `verifiablyDeleteMemory` for `--verify` and `--erase` (`packages/cli/src/memory-command.ts:762-806`). What each option leaves behind, and how the receipt reports it: `packages/memory/src/memory-deletion.ts:28-45`, `packages/memory/src/memory-deletion.ts:148-195`.
 
 </details>
 

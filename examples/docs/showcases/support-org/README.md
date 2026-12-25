@@ -33,7 +33,7 @@ From the repository root, after `pnpm install && pnpm build`:
 pnpm docs:snippets --only showcases/support-org        # every test, with no API key
 node --import tsx --import ./examples/docs/_shared/preload.ts \
   examples/docs/showcases/support-org/show.ts scenario    # the two days; also: release, trace
-OMEGA_LIVE_MODEL=openai:gpt-4o-mini OPENAI_API_KEY=... \
+OMEGA_LIVE_MODEL=openai:gpt-6-luna OPENAI_API_KEY=... \
   node --import tsx examples/docs/showcases/support-org/scenario.ts   # a real model
 OMEGA_LIVE_MODEL=openai-compatible:qwen2.5:7b-instruct OMEGA_LIVE_BASE_URL=http://localhost:11434/v1 \
   node --import tsx examples/docs/showcases/support-org/scenario.ts   # a model in Ollama

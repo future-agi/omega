@@ -19,9 +19,9 @@ export async function main() {
   const kickoff = (executionId?: string) => {
     const app = createOmega({ // a fresh app each time, as after a process restart
       journal: { store, runId: "billing" },
-      providers: [createProviderFromModel("openai:gpt-4o-mini")],
+      providers: [createProviderFromModel("openai:gpt-6-luna")],
       agents: [agent({ id: "clerk", name: "Clerk", instructions: "Refund when asked.",
-        model: "openai:gpt-4o-mini", tools: [refund] })]
+        model: "openai:gpt-6-luna", tools: [refund] })]
     });
     const crew = defineCrew({ app, tasks: [{ id: "refund", agent: "clerk",
       description: "Refund order {order}.", expectedOutput: "A confirmation." }] });

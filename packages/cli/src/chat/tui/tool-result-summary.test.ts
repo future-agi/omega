@@ -1,3 +1,4 @@
+import { statusToolCardDetail } from "../status-tool-card-summary.js";
 import { describe, expect, it } from "vitest";
 import { shellTerminationLabel, summarizeToolResult } from "./tool-result-summary.js";
 
@@ -111,5 +112,34 @@ describe("summarizeToolResult", () => {
     ["edit_file", { ok: false, path: "src/a.ts", editApplied: true, formatting: { status: "failed" } }, "failed"],
   ])("%s that reports ok: false in its own content → failed, with the reason when it gives one", (name, content, expected) => {
     expect(summarizeToolResult(name, content)).toBe(expected);
+  });
+});
+
+describe("the card of the forget tool", () => {
+  const text = "The user's boat is called Swift.";
+  it.each([
+    [{ ok: true, forgotten: 1, erased: [text], proof: [{ hash: "", verified: true }], note: "erased + verified absent" }, `erased for good: “${text}”`],
+    [{ ok: false, forgotten: 0, proof: [], reason: "which_memory", closest: [{ id: "m1", text }], note: "NOTHING was erased" }, "nothing erased: it is not clear which memory is meant"],
+    [{ ok: true, forgotten: 0, proof: [], note: "nothing matched" }, "nothing erased: no memory matches"],
+    [{ ok: false, forgotten: 0, proof: [], note: "could not read memory; nothing was forgotten" }, "nothing erased: memory could not be read"],
+    [{ ok: false, forgotten: 0, erased: [], proof: [], failed: [{ id: "m1", reason: "it is no longer stored" }], note: "" }, "not erased: it is no longer stored"],
+    [{ ok: true, forgotten: 1, erased: [text], proof: [{ hash: "", verified: false }], note: "erased, NOT verified absent" }, `erased, not confirmed: “${text}”`],
+    [{ ok: true, forgotten: 2, proof: [], note: "an answer of an older release" }, "erased for good: 2 memories"]
+  ])("says in plain words what happened: %#", (content, line) => {
+    expect(summarizeToolResult("forget", content)).toBe(line);
+    expect(statusToolCardDetail("forget", content)).toBe(line);
+  });
+
+  it("says on the collapsed card how many were erased when others were not, also when the call counts as failed", () => {
+    const partly = { ok: false, forgotten: 1, erased: [text], proof: [{ hash: "", verified: true }], failed: [{ id: "m3", reason: "its text has changed" }], note: "" };
+    expect(summarizeToolResult("forget", partly, false)).toBe("1 erased for good, 1 not erased");
+    expect(summarizeToolResult("forget", { error: "offline" }, false)).toBe("failed");
+  });
+
+  it("names every erased memory, every one that was not, and what is still stored", () => {
+    expect(statusToolCardDetail("forget", {
+      ok: false, forgotten: 2, erased: [text, "The boat trailer is in Kiel."], proof: [], failed: [{ id: "m3", reason: "its text has changed" }],
+      stillStored: [{ id: "m4", text }], note: ""
+    })).toBe([`erased for good: “${text}”`, "erased for good: “The boat trailer is in Kiel.”", "not erased: its text has changed", "still stored: 1 other memory says the same"].join("\n"));
   });
 });

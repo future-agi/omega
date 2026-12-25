@@ -78,7 +78,7 @@ export async function main() {
   }, {
     roles: ROLES,
     decompositionProvider: createMockDecompositionProvider(PLAN),
-    workerProvider: createProviderFromModel("openai:gpt-4o-mini"), // (1)
+    workerProvider: createProviderFromModel("openai:gpt-6-luna"), // (1)
     maxPeerRounds: 0
   });
   return { status: result.status, artifact: result.mergedArtifact };
@@ -92,7 +92,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`packages/core/src/society-runtime.ts:1724-1739` and `packages/core/src/society-runtime.ts:3128-3133`.
+`packages/core/src/society-runtime.ts:1770-1785` and `packages/core/src/society-runtime.ts:3182-3187`.
 
 </details>
 
@@ -126,7 +126,7 @@ export function workerErrors(result: SocietyRunResult): string[] {
 
 <details><summary>Source</summary>
 
-`packages/core/src/society-runtime.ts:4539-4547`.
+`packages/core/src/society-runtime.ts:4602-4610`.
 
 </details>
 
@@ -156,7 +156,7 @@ export async function main() {
   }, {
     roles: ROLES,
     decompositionProvider: createMockDecompositionProvider(PLAN),
-    workerProvider: createProviderFromModel("openai:gpt-4o-mini"),
+    workerProvider: createProviderFromModel("openai:gpt-6-luna"),
     maxPeerRounds: 0,
     termination: { maxWallClockMs: 10 * 60_000, perSubtaskMs: 3 * 60_000 } // (1)
   });
@@ -171,7 +171,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The defaults (`packages/core/src/society-runtime.ts:532-539`), the default with a worker (`packages/core/src/society-termination-defaults.ts:51-54`, `packages/core/src/society-termination-defaults.ts:94-104`), the wall-clock check (`packages/core/src/society-runtime.ts:6321-6323`) and each member's time (`packages/core/src/society-runtime.ts:6465-6467`).
+The defaults (`packages/core/src/society-runtime.ts:532-539`), the default with a worker (`packages/core/src/society-termination-defaults.ts:51-54`, `packages/core/src/society-termination-defaults.ts:94-104`), the wall-clock check (`packages/core/src/society-runtime.ts:6454-6456`) and each member's time (`packages/core/src/society-runtime.ts:6598-6600`).
 
 </details>
 
@@ -194,7 +194,7 @@ import { createDelegateSocietyTool, createProviderFromModel } from "@omega/core"
 
 export function main() {
   const delegate = createDelegateSocietyTool({
-    workerProvider: createProviderFromModel("openai:gpt-4o-mini"),
+    workerProvider: createProviderFromModel("openai:gpt-6-luna"),
     defaultDepth: 1, // (1)
     maxConcurrentSubtasks: 4
   });
@@ -336,7 +336,7 @@ git -C repo rev-parse --is-inside-work-tree
 
 <details><summary>Source</summary>
 
-The check (`packages/cli/src/code-worker-patch-capture-persistence.ts:373-380`), which runs after the worker has finished (`packages/cli/src/delegated-work-run-command.ts:444-466`, `packages/cli/src/delegated-work-run-command.ts:478-481`).
+The check (`packages/cli/src/code-worker-patch-capture-persistence.ts:374-381`), which runs after the worker has finished (`packages/cli/src/delegated-work-run-command.ts:444-466`, `packages/cli/src/delegated-work-run-command.ts:478-481`).
 
 </details>
 

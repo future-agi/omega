@@ -6,6 +6,7 @@
 import { managedRefusalAdvice } from "./managed-settings.js";
 import { isModelUnavailableError } from "./model-unavailable-error.js";
 import { saysKeyRefused } from "./key-refused-words.js";
+import { withoutStreamCounts } from "./stream-counts.js";
 import { safeTuiDetailText } from "./tui/error-safety.js";
 
 export { isModelUnavailableError };
@@ -40,7 +41,7 @@ export function classifiedTurnFailureHeadline(firstLine: string): ClassifiedTurn
 
 /** True when `code` appears as a whole number, not inside a port or an id (`:52999` is not a 529). */
 function hasStatusCode(message: string, code: string): boolean {
-  return new RegExp(`(^|[^0-9])${code}([^0-9]|$)`).test(message);
+  return new RegExp(`(^|[^0-9])${code}([^0-9]|$)`).test(withoutStreamCounts(message));
 }
 
 /** True when a turn-error message looks like a provider AUTH failure (401 / invalid credentials). */
@@ -511,6 +512,8 @@ function providerDiagnosticCause(status: number, message: string): Pick<Provider
     return { cause: "network", next: "check the endpoint and network, then resend" };
   }
   if (status === 404) {
+    const refusal = modelRequestRefusal(message);
+    if (refusal !== undefined) return MODEL_REQUEST_REFUSAL_DIAGNOSIS[refusal];
     return { cause: "model_or_endpoint_not_found", next: "check the model name and base URL" };
   }
   if (status === 400 || status === 422) {
@@ -776,7 +779,7 @@ const TLS_CERTIFICATE_VERIFICATION_MESSAGES: readonly RegExp[] = [
 ];
 import { regExpReplace, regExpTest } from "../own-fields.js";
 import { maskEchoedValue } from "../environment-variable-name.js";
-import { MODEL_REQUEST_REFUSAL_FIX, modelRequestRefusal } from "./model-request-refusal.js";
+import { MODEL_REQUEST_REFUSAL_DIAGNOSIS, MODEL_REQUEST_REFUSAL_FIX, modelRequestRefusal } from "./model-request-refusal.js";
 import { CONTEXT_WINDOW_FULL_FIX, isContextWindowFullError } from "./context-window-full.js";
 
 /**

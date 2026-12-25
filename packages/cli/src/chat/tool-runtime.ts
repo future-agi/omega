@@ -63,8 +63,9 @@ import { browserVisibilityNote, interactiveBrowserVisible } from "./browser-visi
 import type { ChatCommandIo, ChatConfirmRequest } from "./types.js";
 import type { ChatExecutedVerifierSandboxFactory } from "./omega-runtime.js";
 import { resolveTerminalBenchReleasePolicy } from "../terminal-bench-release-policy.js";
+import { resolveChatToolTimeoutPolicy, type ChatToolTimeoutPolicy } from "./tool-timeout-policy.js";
 import { withChatExplorationBudget } from "./exploration-budget.js";
-import { createWorkspaceBrowserDownloadAcceptor } from "./browser-upload-attachments.js";
+import { createWorkspaceBrowserDownloadAcceptor, uploadLibraryRoot } from "./browser-upload-attachments.js";
 import { webFetchUserAgentFromEnv } from "./web-fetch-settings.js";
 
 export interface ChatToolRuntime {
@@ -83,6 +84,8 @@ export interface ChatToolRuntime {
   readonly hardIsolationProven: boolean;
   /** The constructed default for terminal_exec and shell tools, captured for release evidence. */
   readonly terminalToolTimeoutMs: 0 | 60_000;
+  /** Resolved limits applied to every interactive tool call. */
+  readonly toolTimeoutPolicy: ChatToolTimeoutPolicy;
   readonly mentionSandbox: LocalSandbox;
   /** Rebuild provider-sensitive built-ins after a live model switch; callers merge these by tool name. */
   readonly rebuildToolsForProvider: (provider: ModelProvider) => readonly ToolDefinition[];
@@ -127,6 +130,8 @@ export interface ChatBrowserProviderHandle {
 export interface CreateChatToolRuntimeOptions {
   readonly provider: ModelProvider;
   readonly config: ChatConfig;
+  /** Raw launch arguments, used for timeout flags that override saved config. */
+  readonly args?: readonly string[];
   /**
    * The resolved browser origin policy, when the caller already holds one. Absent: resolved once from `config`. Either way the
    * object is returned as `ChatToolRuntime.browserOriginPolicy` so the TUI binding and the lanes attest the very policy the tools got.
@@ -135,7 +140,7 @@ export interface CreateChatToolRuntimeOptions {
   readonly workspaceRoot: string;
   /** Session-only plugin roots from --plugin-dir; never merged into the persistent registry. */
   readonly pluginDirectories?: readonly string[];
-  readonly io: Pick<ChatCommandIo, "env" | "fetch" | "mcpClientFactory" | "stdout" | "stderr" | "isTty" | "confirm" | "profile">;
+  readonly io: Pick<ChatCommandIo, "env" | "fetch" | "mcpClientFactory" | "stdout" | "stderr" | "isTty" | "confirm" | "profile" | "oneShot">;
   readonly json: boolean;
   readonly isTty: boolean;
   /** Opt in to rejecting non-essential cookies when web_fetch falls back to the browser. */
@@ -162,6 +167,8 @@ export interface CreateChatToolRuntimeOptions {
    */
   readonly delegateSociety?: ChatDelegateSocietyWiring;
   readonly getExtraReadDirs?: () => readonly string[];
+  /** Whether the chat is incognito now: browser uploads are then kept in memory, never in `.omega/artifacts`. */
+  readonly isIncognito?: () => boolean;
   readonly getExtraWritableDirs?: () => readonly string[];
   readonly beforeStatusWrite?: () => void;
   /** Extra tools to merge into the base set (e.g. the agent-callable schedule tool wired to the live scheduler). */
@@ -1295,6 +1302,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
   const browserOriginPolicy = options.browserOriginPolicy ?? browserOriginPolicyFromConfig(options.config);
   const browserCdpEndpoint = browserCdpEndpointFromConfig(options.config, runtimeEnv);
   const terminalBenchReleasePolicy = resolveTerminalBenchReleasePolicy(runtimeEnv);
+  const toolTimeoutPolicy = resolveChatToolTimeoutPolicy(options.args ?? [], options.config, terminalBenchReleasePolicy.terminalToolTimeoutMs);
   const releaseDocker = terminalBenchReleasePolicy.releaseGate
     ? releasePinnedDockerExecutable(runtimeEnv)
     : undefined;
@@ -1396,10 +1404,20 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
       browserHeadless: !browserVisible,
       ...(browserCdpEndpoint !== undefined ? { browserCdpEndpoint } : {}),
       ...browserPolicyOptions(browserOriginPolicy),
+      // The upload library lives in the workspace `.omega`, which a cloned repository can ship: it is read and
+      // written only in a trusted folder, and never while the chat is incognito.
+      ...(options.isIncognito?.() !== true && directoryTrustAllowsRelaxations({ workspaceRoot: options.workspaceRoot, env: runtimeEnv })
+        ? {
+          uploadPersistenceRoot: uploadLibraryRoot(options.workspaceRoot),
+          persistUploads: () => options.isIncognito?.() !== true
+        }
+        : {}),
       ...(options.config.browser?.profile !== undefined
         ? (() => {
             const profile = createChatBrowserProfile(options.config.browser.profile, runtimeEnv, options.workspaceRoot);
-            return profile === undefined ? {} : { browserProfile: profile };
+            if (profile === undefined || options.isIncognito?.() === true) return {};
+            // `/incognito` can start mid-chat: from then on nothing more of this browser session is saved.
+            return { browserProfile: { ...profile, save: async (...saved: Parameters<typeof profile.save>) => options.isIncognito?.() !== true && (await profile.save(...saved)) } };
           })()
         : {}),
       acceptDownloadAttachment: createWorkspaceBrowserDownloadAcceptor(options.workspaceRoot),
@@ -1434,6 +1452,10 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     if (linesOnTerminal && starting) startLines.push(note);
     else (options.io.stderr ?? process.stderr).write(`${note}\n`);
   };
+  const sayMissingMapServer = (note: string): void => {
+    const line = note.trim().split("\n", 1)[0]!.replace(/^[⚠·] /u, "").replace(/ · (?:install it, then )?restart chat to .*$/u, "");
+    (options.io.stderr ?? process.stderr).write(`omega chat: ${maskForDisplay(withProjectProfile(line, options.io.profile))}\n`);
+  };
   const mcp: ChatMcpBridgeResult = await loadMcpTools(
     pluginServers?.servers ?? [],
     options.io,
@@ -1443,12 +1465,17 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
       onLateTools: onLateMcpTools,
       // On a terminal the note about the server already says what is held back at the start.
       onSurfaceLine: (line, state) => { if (!(linesOnTerminal && starting && state === "held back")) say(line); },
+      ...(linesOnTerminal && options.io.oneShot !== true ? {} : { onMapServerMissing: sayMissingMapServer }),
       ...(options.elicitation !== undefined ? { elicitation: options.elicitation } : {}),
       ...(options.askPluginUnconfined !== undefined ? { askPluginUnconfined: options.askPluginUnconfined } : {}),
-      ...(options.config.mcpDeferLoading !== undefined ? { deferLoading: options.config.mcpDeferLoading } : {})
+      ...(options.config.mcpDeferLoading !== undefined ? { deferLoading: options.config.mcpDeferLoading } : {}),
+      ...(toolTimeoutPolicy.mcpTimeoutMs !== undefined ? { timeoutMs: toolTimeoutPolicy.mcpTimeoutMs } : {}),
+      ...(toolTimeoutPolicy.mcpTimeoutMsByServer !== undefined ? { timeoutMsByServer: toolTimeoutPolicy.mcpTimeoutMsByServer } : {}),
+      ...(toolTimeoutPolicy.mcpMaxTimeoutMs !== undefined ? { maxTimeoutMs: toolTimeoutPolicy.mcpMaxTimeoutMs } : {}),
+      ...(toolTimeoutPolicy.mcpMaxTimeoutMsByServer !== undefined ? { maxTimeoutMsByServer: toolTimeoutPolicy.mcpMaxTimeoutMsByServer } : {})
     }
   );
-  if (pluginServers !== undefined) mcp.notes.push(...pluginMcpSkipNotes(pluginServers.plugins, options.io.profile));
+  if (pluginServers !== undefined) for (const [at, note] of pluginMcpSkipNotes(pluginServers.plugins, options.io.profile).entries()) if (linesOnTerminal || options.json || pluginServers.plugins.skipped[at]?.pluginId !== "registry") mcp.notes.push(note); else say(note); // 1.9.0 said nothing of a registry it could not read
   if (pluginServers !== undefined) await listMissedSandboxApprovals(readPluginRegistry(runtimeEnv, () => undefined).plugins, runtimeEnv);
   for (const line of await untoldWithoutSandboxLines(pluginServers?.plugins.withoutSandbox ?? [], runtimeEnv, sandboxAdviser())) {
     say(`plugin ${line}`);
@@ -1592,8 +1619,9 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     // The default native reader needs no note; a chosen provider, or a fallback from one, does.
     if (resolvedFetch.requested === true || resolvedFetch.fallback === true) platformNotes.push(resolvedFetch.note);
     // gate web_fetch workspace artifact writes through chat's write-approval policy so
-    // remote response bodies never land in `.omega-artifacts/web-fetch/` without explicit consent.
+    // remote response bodies never land in `.omega-artifacts/web-fetch/` without explicit consent. Full access is that consent.
     const approveArtifactWrite = async (info: { readonly path: string; readonly bytes: number; readonly contentType?: string; readonly url: string }): Promise<boolean> => {
+      if (options.pageSavePreapproved?.(info.path) === true) return true;
       const confirmFn = options.browserConfirm?.() ?? options.io.confirm;
       if (confirmFn === undefined) return false;
       try {
@@ -1775,6 +1803,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     ...(executedVerifierSandboxFactory !== undefined ? { executedVerifierSandboxFactory } : {}),
     hardIsolationProven: benchmarkIsolation !== undefined,
     terminalToolTimeoutMs: terminalBenchReleasePolicy.terminalToolTimeoutMs,
+    toolTimeoutPolicy,
     mentionSandbox,
     rebuildToolsForProvider,
     useBaseToolsFrom,
@@ -1862,6 +1891,8 @@ import { isIsolatedLinuxContainer } from "./sandbox-policy.js";
 export interface CreateChatToolRuntimeOptions {
   /** True only when the operator explicitly requested full-access (`--dangerously-allow-all-tools`). */
   readonly fullAccess?: boolean;
+  /** Whether the session's current mode already approves saving a fetched page at this workspace path; read at each save, so `/mode` applies at once. Absent or false: the save asks. */
+  readonly pageSavePreapproved?: (path: string) => boolean;
   /** Optional sandbox policy overrides (network policy, egress allowlist, shell confinement). */
   readonly sandboxPolicyOptions?: import("./sandbox-policy.js").ChatSandboxPolicyOptions;
 }

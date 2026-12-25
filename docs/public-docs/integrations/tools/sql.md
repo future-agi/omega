@@ -95,7 +95,7 @@ export async function main(db = ordersDatabase()) {
   const result = await runAgent({
     name: "Analyst",
     instructions: "Answer from the orders database. Use sql_run_query with one SELECT.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools,
   }, "How many orders are still open?");
   console.log(result.content);
@@ -120,7 +120,7 @@ export async function closeOrder(db: DatabaseSync, approveTool: ToolApprovalHand
   return runAgent({
     name: "Operator",
     instructions: "Change the orders database only with sql_execute_statement.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools,
   }, "Mark order 3 as shipped.", { approveTool }); // (1)
 }

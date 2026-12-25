@@ -6,8 +6,8 @@ import { FakeRoom } from "../../fake-room.ts";
 import { main } from "./commit.ts";
 
 const exchanges = () => [
-  replyExchange("openai:gpt-4o-mini", { id: "01", toolCalls: [{ id: "call_1", name: "ticket_context", arguments: {} }] }),
-  replyExchange("openai:gpt-4o-mini", { id: "02", text: "Your refund for T-512 is being processed." })
+  replyExchange("openai:gpt-6-luna", { id: "01", toolCalls: [{ id: "call_1", name: "ticket_context", arguments: {} }] }),
+  replyExchange("openai:gpt-6-luna", { id: "02", text: "Your refund for T-512 is being processed." })
 ];
 
 test("commit metadata is recorded on realtime.turn.committed and wins over the session's metadata in the run", async () => {

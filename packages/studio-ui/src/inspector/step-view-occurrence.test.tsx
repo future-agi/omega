@@ -111,7 +111,8 @@ const stepPage = (run: RunModel, graph: StudioGraphDocument, nodeId: string, ste
 const stepView = (...args: Parameters<typeof stepPage>) => renderToStaticMarkup(stepPage(...args));
 const changedStepView = (...args: Parameters<typeof stepPage>) => {
   host = new ActionHost(() => stepPage(...args));
-  click(host, "state-diff-disclosure");
+  click(host, "step-menu");
+  click(host, "step-view-changes");
   return renderToStaticMarkup(host.tree);
 };
 /** The word of the status mark in the step view's title. */
@@ -183,6 +184,22 @@ describe("state changes belong to the displayed step occurrence", () => {
     const html = changedPart(changedStepView(runFromView(view), draftGraph, "draft", 4));
     expect(html).toContain('aria-label="Before at">&quot;wait-before-draft&quot;</pre>');
     expect(html).toContain('aria-label="After at">&quot;c3&quot;</pre>');
+  });
+
+  it("keeps What changed out of the step until its menu item opens it, and offers no such item when nothing changed", () => {
+    host = new ActionHost(() => stepPage(runFromView(drafted), draftGraph, "draft", 3));
+    expect(renderToStaticMarkup(host.tree)).not.toContain("What changed");
+    click(host, "step-menu");
+    click(host, "step-view-changes");
+    expect(renderToStaticMarkup(host.tree)).toContain("What changed in this step");
+    click(host, "step-menu");
+    click(host, "step-view-changes");
+    expect(renderToStaticMarkup(host.tree)).not.toContain('data-testid="step-state-diff"');
+    host.unmount();
+    const same: StudioRunView = { ...drafted, checkpoints: drafted.checkpoints.map((checkpoint) => ({ ...checkpoint, state: { same: true } })) };
+    host = new ActionHost(() => stepPage(runFromView(same), draftGraph, "draft", 3));
+    click(host, "step-menu");
+    expect(renderToStaticMarkup(host.tree)).not.toContain('data-testid="step-view-changes"');
   });
 
   it("offers Compare before and after, which opens the one Compare saved points drawer on this occurrence's two saved points", () => {

@@ -13,7 +13,7 @@ export async function main() {
   const desk = agent({
     name: "Refund desk",
     instructions: "Answer in one sentence.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     memory: { enabled: true, scopes: ["user", "org", "workspace"] }
   });
   const question = "What is the refund policy?";

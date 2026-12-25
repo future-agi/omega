@@ -53,7 +53,7 @@ import {
   type ModelProvider, type ModelRequest
 } from "@omega/core";
 import { declareRouteBilling } from "../providers/resolve-selection.js";
-import { FUTURE_AGI_TOPUP_URL } from "../auth/plans.js";
+import { FUTURE_AGI_TOPUP_URL } from "../auth/plans.js"; import { reportSends } from "./model-sends.js";
 
 /** The response header the gateway puts its billed cost of a reply that is not streamed in, in US dollars. */
 export const GATEWAY_COST_HEADER = "x-agentcc-cost";
@@ -463,10 +463,10 @@ export const GATEWAY_DEFAULT_MODEL = "omega-default";
 export const GATEWAY_FALLBACK_MODEL = `openai/${OPENAI_DEFAULT_MODELS.small}`;
 
 /**
- * The most output tokens {@link GATEWAY_FALLBACK_MODEL} writes in one answer. The gateway passes a higher `max_tokens`
- * on, and OpenAI refuses it, so Omega's own limits stop here. Change it together with the model.
+ * The most output tokens the fallback model before {@link GATEWAY_FALLBACK_MODEL} writes in one answer. The gateway
+ * passes a higher `max_tokens` on, and OpenAI refuses it, so Omega's own limits stop here. The newer model writes 128,000.
  */
-export const GATEWAY_FALLBACK_MAX_OUTPUT_TOKENS = 16_384;
+export const GATEWAY_PREVIOUS_FALLBACK_MAX_OUTPUT_TOKENS = 16_384;
 
 /**
  * The one resolver for the `model` a `--backend gateway` request names: the `--model` value when given, else
@@ -532,10 +532,10 @@ export function resolveGatewayAnthropicBaseUrl(env: NodeJS.ProcessEnv): string {
   return raw.replace(/\/+$/, "").replace(/\/v1(?:\/messages)?$/, "");
 }
 
-function parseOptionalPositiveTimeoutMs(raw: string | undefined): number | undefined {
+function parseOptionalTimeoutMs(raw: string | undefined): number | undefined {
   if (raw === undefined || raw.trim() === "") return undefined;
   const parsed = Number(raw);
-  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : undefined;
+  return Number.isFinite(parsed) ? Math.floor(parsed) : undefined;
 }
 
 export function createGatewayChatProvider(
@@ -546,32 +546,36 @@ export function createGatewayChatProvider(
     readonly fetch?: typeof fetch | undefined;
     readonly firstByteTimeoutMs?: number | undefined;
     readonly streamIdleTimeoutMs?: number | undefined;
-    readonly contextWindow?: number | undefined;
+    readonly contextWindow?: number | undefined; /** The caller knows that this is the Future AGI gateway. */ readonly futureAgi?: boolean;
   }
 ): ModelProvider {
   const modelId = resolveGatewayModelId(env, requestedModel);
   const replayReasoningRecentTurns = resolveGatewayReplayReasoningRecentTurns(env);
   // A limit the person set (`--max-output-tokens`, OMEGA_MAX_OUTPUT_TOKENS) is sent as it is.
   const modelOutputLimit =
-    modelId === GATEWAY_FALLBACK_MODEL && !env.OMEGA_MAX_OUTPUT_TOKENS?.trim() ? GATEWAY_FALLBACK_MAX_OUTPUT_TOKENS : undefined;
+    modelId === "openai/gpt-4o-mini" && !env.OMEGA_MAX_OUTPUT_TOKENS?.trim() ? GATEWAY_PREVIOUS_FALLBACK_MAX_OUTPUT_TOKENS : undefined;
+  // With OMEGA_OPENAI_API_MODE=chat: OpenAI takes tools for GPT-6 Luna on Chat Completions only with reasoning off.
+  const toolsWithoutReasoning = /(?:^|\/)gpt-6-luna\b/iu.test(modelId) && resolveOpenAIApiMode(env) === "chat";
   const withinModelOutput = (request: ModelRequest): ModelRequest =>
     modelOutputLimit !== undefined && (request.maxOutputTokens ?? 0) > modelOutputLimit
       ? { ...request, maxOutputTokens: modelOutputLimit }
-      : request;
+      : toolsWithoutReasoning && (request.tools?.length ?? 0) > 0 && !request.reasoningEffort
+        ? { ...request, reasoningEffort: "none" }
+        : request;
   const defaultMaxOutputTokens = modelOutputLimit ?? resolveGatewayDefaultMaxOutputTokens(env);
   const anthropicNative = resolveGatewayAnthropicNative(env);
-  const recordingFetch = gatewayCostRecordingFetch(options?.fetch ?? globalModelFetch());
+  const futureAgi = options?.futureAgi === true || env.OMEGA_MODEL_API_KEY?.trim().startsWith("sk-agentcc-") === true; const modelFetch = options?.fetch ?? globalModelFetch(); const recordingFetch = reportSends(gatewayCostRecordingFetch(futureAgi ? gatewayDispatchFetch(modelFetch, () => env.OMEGA_MODEL_API_KEY) : modelFetch));
   let inner: ModelProvider;
   let endpointId: string;
   if (anthropicNative) {
     const providerId = env.OMEGA_MODEL_PROVIDER_ID?.trim() || "gateway";
-    // Keep the legacy generic idle deadline for environment-only configuration, but do not turn a
-    // first-byte-only override into a body-idle deadline. The two explicit limits are independent.
-    const timeoutMs =
-      options?.streamIdleTimeoutMs ??
-      parseOptionalPositiveTimeoutMs(env.OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS) ??
-      (options?.firstByteTimeoutMs === undefined ? parseOptionalPositiveTimeoutMs(env.OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS) : undefined);
-    const totalTimeoutMs = parseOptionalPositiveTimeoutMs(env.OMEGA_MODEL_TOTAL_TIMEOUT_MS);
+    // An explicit option wins over the environment. 0 turns a watchdog off, so it also reaches the
+    // provider's general idle option; otherwise the provider's built-in default would win. A
+    // first-byte-only option does not become a body-idle deadline.
+    const streamIdleTimeoutMs = options?.streamIdleTimeoutMs ?? parseOptionalTimeoutMs(env.OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS);
+    const firstByteTimeoutMs = options?.firstByteTimeoutMs ?? parseOptionalTimeoutMs(env.OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS);
+    const timeoutMs = streamIdleTimeoutMs ?? (options?.firstByteTimeoutMs === undefined ? firstByteTimeoutMs : undefined);
+    const totalTimeoutMs = parseOptionalTimeoutMs(env.OMEGA_MODEL_TOTAL_TIMEOUT_MS);
     inner = new AnthropicMessagesProvider({
       id: providerId,
       model: modelId,
@@ -582,9 +586,9 @@ export function createGatewayChatProvider(
       promptCaching: true,
       fetch: recordingFetch,
       ...(timeoutMs !== undefined ? { timeoutMs } : {}),
-      ...(totalTimeoutMs !== undefined ? { totalTimeoutMs } : {}),
-      ...(options?.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: options.firstByteTimeoutMs } : {}),
-      ...(options?.streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs: options.streamIdleTimeoutMs } : {})
+      ...(firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs } : {}),
+      ...(streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs } : {}),
+      ...(totalTimeoutMs !== undefined ? { totalTimeoutMs } : {})
     });
     endpointId = "messages";
   } else {
@@ -623,7 +627,7 @@ export function createGatewayChatProvider(
         : "chat-completions";
   }
   const route = { providerId: "gateway", endpointId, modelId };
-  declareRouteBilling(route, "gateway");
+  declareRouteBilling(route, "gateway"); if (futureAgi) declareFutureAgiRoute(route);
   const provider: ModelProvider = {
     id: inner.id,
     get supports() { return inner.supports; },
@@ -669,5 +673,7 @@ export function gatewayCredential(stored: StoredGatewayAuth | undefined, env: No
 
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import { modelRetryOption } from "./retry-policy.js";
+import { gatewayDispatchFetch } from "@omega/core";
+import { declareFutureAgiRoute } from "../society/future-agi-route.js";
 import type { ProviderCredential } from "../connect/provider-credential.js";
 import { loadGatewayAuth, type StoredGatewayAuth } from "../gateway-auth-store.js";

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { expectGrowthWithLength } from "./growth-with-length.fixture.js";
 import {
   OMEGA_WORKER_PATCH_CAPTURE_PROTOCOL,
   OMEGA_WORKER_PATCH_COMPARISON_PROTOCOL,
@@ -515,4 +516,23 @@ describe("omega-worker-patch-capture/v0", () => {
       expect(capture.diffTruncated).toBe(true);
     });
   });
+});
+
+describe("rename fields of git numstat", () => {
+  it.each([
+    ["src/{old => new}/index.ts", "src/new/index.ts", "src/old/index.ts"],
+    ["src/{ => lib}/index.ts", "src/lib/index.ts", "src/index.ts"],
+    ["{a}/{b => c}.ts", "{a}/c.ts", "{a}/b.ts"],
+    ["{a => b => c}.ts", "c.ts", "a => b.ts"],
+    ["{a => b}/{c}.ts", "b}/{c.ts", "a.ts"],
+    ["old name.ts => new name.ts", "new name.ts", "old name.ts"]
+  ])("reads %s", (field, path, previousPath) => {
+    expect(parseGitNumstat(`1\t1\t${field}`)).toMatchObject([{ path, previousPath }]);
+  });
+
+  it("are read in time that grows with their length", async () => {
+    await expectGrowthWithLength((size) => {
+      expect(parseGitNumstat(`1\t1\t${"{ => ".repeat(size)}x`)).toHaveLength(1);
+    }, 100);
+  }, 30_000);
 });

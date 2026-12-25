@@ -47,7 +47,7 @@ An app made with `createOmega` is one workspace. Each agent that has another age
     name: "Travel Desk",
     description: "Knows each traveller's seat and train preferences.",
     instructions: "Answer from your notes.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     memory: { enabled: true, scopes: ["agent"] }, // (1)
     askPolicy: { from: ["trip-planner"] } // (2)
   });

@@ -9,7 +9,7 @@ import { main } from "./refund-desk.ts";
 
 test("refunds an order delivered 12 days ago, after looking it up", async () => {
   const model = scriptedModel({
-    id: "openai:gpt-4o-mini",
+    id: "openai:gpt-6-luna",
     turns: [
       {
         toolCalls: [{ id: "call_1", name: "lookup_order", arguments: { orderId: "A-100" } }] // (1)
@@ -41,7 +41,7 @@ test("refunds an order delivered 12 days ago, after looking it up", async () => 
 
 test("a tool that throws reaches the model as a failed result", async () => {
   const model = scriptedModel({
-    id: "openai:gpt-4o-mini",
+    id: "openai:gpt-6-luna",
     turns: [
       {
         toolCalls: [{ id: "call_1", name: "lookup_order", arguments: { orderId: "C-300" } }]
@@ -68,7 +68,7 @@ test("a tool that throws reaches the model as a failed result", async () => {
 
 test("an agent that calls the model more often than scripted fails the test", async () => {
   const model = scriptedModel({
-    id: "openai:gpt-4o-mini",
+    id: "openai:gpt-6-luna",
     turns: [
       {
         toolCalls: [{ id: "call_1", name: "lookup_order", arguments: { orderId: "B-200" } }]

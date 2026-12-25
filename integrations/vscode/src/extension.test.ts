@@ -203,6 +203,111 @@ describe("Omega VS Code / Cursor Extension", () => {
     expect(mock.writtenFiles.get("/workspace/demo/src/app.ts")).toBe("export const greeting = 'hello omega';\n");
   });
 
+  it("keeps characters whole when the server's bytes arrive one at a time", async () => {
+    const fromServer = new PassThrough();
+    const toServer = new PassThrough();
+    const client = new AcpClient({ streams: { input: fromServer, output: toServer } });
+    clients.push(client);
+    const send = async (message: Record<string, unknown>) => {
+      for (const byte of Buffer.from(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`)) {
+        fromServer.write(Buffer.from([byte]));
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+    };
+    toServer.once("data", (line: Buffer) => {
+      void send({ id: (JSON.parse(line.toString("utf8")) as { id: number }).id, result: { protocolVersion: 1 } });
+    });
+    await client.connect();
+    const text = "Zürich 咖啡 🏢";
+    const updates: unknown[] = [];
+    const titles: string[] = [];
+    client.on("update", (event: { update: { content: { text: string } } }) => updates.push(event.update.content.text));
+    client.on("permissionRequest", (event: { toolCall: { title: string } }) => titles.push(event.toolCall.title));
+
+    await send({ method: "session/update", params: { sessionId: "s", update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text } } } });
+    await send({ id: "p1", method: "session/request_permission", params: { sessionId: "s", toolCall: { toolCallId: "t", title: `Edit ${text}` }, options: [] } });
+
+    expect(updates).toEqual([text]);
+    expect(titles).toEqual([`Edit ${text}`]);
+  });
+
+  it("keeps characters whole in the server's stderr, and starts a new server without the last one's cut character", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-acp-cut-"));
+    const script = path.join(dir, "server.mjs");
+    // The first start ends inside a character; a second start answers as usual.
+    writeFileSync(script, `
+      import { existsSync, writeFileSync } from "node:fs";
+      const again = existsSync("started");
+      writeFileSync("started", "");
+      process.stdin.once("data", (line) => {
+        process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: JSON.parse(line).id, result: { protocolVersion: 1 } }) + "\\n");
+        if (again) return;
+        const bytes = Buffer.from("咖啡 🏢");
+        process.stderr.write(bytes.subarray(0, 4));
+        setTimeout(() => {
+          process.stderr.write(bytes.subarray(4));
+          process.stdout.write(bytes.subarray(0, 1), () => process.exit(0));
+        }, 200);
+      });
+    `);
+    try {
+      const client = new AcpClient({ command: process.execPath, args: [script], cwd: dir, requestTimeoutMs: 10_000 });
+      clients.push(client);
+      let stderr = "";
+      client.on("stderr", (text: string) => { stderr += text; });
+      const second = new Promise((resolve, reject) => {
+        client.once("exit", () => { client.connect().then(resolve, reject); });
+      });
+      await client.connect();
+      await second;
+      expect(client.isConnected).toBe(true);
+      expect(stderr).toBe("咖啡 🏢");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  // A child that outlives its parent and holds its stdout: POSIX only.
+  it.skipIf(process.platform === "win32")("starts a new server without what the last one's stdout still brings", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-acp-late-"));
+    const script = path.join(dir, "server.mjs");
+    // The first server ends at once; its child then writes half a character, before the second server answers.
+    writeFileSync(script, `
+      import { spawn } from "node:child_process";
+      import { existsSync, writeFileSync } from "node:fs";
+      const again = existsSync("started");
+      writeFileSync("started", "");
+      const late = "setTimeout(() => process.stdout.write(Buffer.from([0xe5]), () => require('node:fs').writeFileSync('ended', '')), 300)";
+      process.stdin.once("data", (line) => {
+        const answer = JSON.stringify({ jsonrpc: "2.0", id: JSON.parse(line).id, result: { protocolVersion: 1 } }) + "\\n";
+        if (again) {
+          const wait = setInterval(() => {
+            if (!existsSync("ended")) return;
+            clearInterval(wait);
+            setTimeout(() => process.stdout.write(answer), 200);
+          }, 20);
+          return;
+        }
+        process.stdout.write(answer, () => {
+          spawn(process.execPath, ["-e", late], { stdio: ["ignore", "inherit", "ignore"], detached: true }).unref();
+          setTimeout(() => process.exit(0), 50);
+        });
+      });
+    `);
+    try {
+      const client = new AcpClient({ command: process.execPath, args: [script], cwd: dir, requestTimeoutMs: 10_000 });
+      clients.push(client);
+      const second = new Promise((resolve, reject) => {
+        client.once("exit", () => { client.connect().then(resolve, reject); });
+      });
+      await client.connect();
+      await second;
+      expect(client.isConnected).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 20_000);
+
   it("lists ACP sessions, filters by workspace, and replays a selected transcript", async () => {
     const { client } = wireInMemoryAcp();
     await client.connect();

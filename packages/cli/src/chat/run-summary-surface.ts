@@ -1,7 +1,5 @@
-import { execFile } from "node:child_process";
 import { mkdir, readdir, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { promisify } from "node:util";
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import type { ChatBackgroundTask } from "./background-tasks.js";
 import type { ChatEditDelta, ChatCommandIo } from "./types.js";
@@ -12,8 +10,8 @@ import {
   type ChatWorkflowCockpitSummary,
 } from "./workflow-cockpit-summary.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
+import { execGit } from "./git-exec.js";
 
-const execFileAsync = promisify(execFile);
 const RUN_SUMMARY_PROTOCOL = "omega-chat-run-summary/v0" as const;
 const MAX_DISPLAY_ITEMS = 50;
 
@@ -207,15 +205,12 @@ async function readGitSnapshot(
 
 async function readGitFiles(workspaceRoot: string): Promise<readonly RunSummaryGitFile[]> {
   try {
-    const result = await execFileAsync(
-      "git",
-      ["status", "--porcelain=v1", "-z", "--untracked-files=all"],
-      {
-        cwd: workspaceRoot,
-        maxBuffer: 1024 * 1024,
-      },
-    );
-    return parsePorcelainZ(result.stdout);
+    const stdout = await execGit(["status", "--porcelain=v1", "-z", "--untracked-files=all"], {
+      cwd: workspaceRoot,
+      timeoutMs: 60_000,
+      maxBufferBytes: 1024 * 1024,
+    });
+    return parsePorcelainZ(stdout);
   } catch {
     return [];
   }
@@ -283,8 +278,12 @@ async function readGitCommits(
   const args = ["log", "--format=%H%x09%s"];
   if (startedAt !== undefined) args.push(`--since=${startedAt}`);
   try {
-    const result = await execFileAsync("git", args, { cwd: workspaceRoot, maxBuffer: 1024 * 1024 });
-    return result.stdout
+    const stdout = await execGit(args, {
+      cwd: workspaceRoot,
+      timeoutMs: 60_000,
+      maxBufferBytes: 1024 * 1024,
+    });
+    return stdout
       .split("\n")
       .filter((line) => line.length > 0)
       .map((line) => {

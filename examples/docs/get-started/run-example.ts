@@ -127,7 +127,7 @@ function withKeyCheck(error: unknown, model: string | undefined): string {
   // model argument, or the quickstart's default, stands in when it names only the model.
   const cause = causesOf(error).map(messageOf).join("\n");
   const route = /^Model provider (\S+) failed:/m.exec(cause)?.[1];
-  const [vendor, id] = (route?.includes(":") ? route : (model ?? `openai:${route ?? "gpt-4o-mini"}`)).split(":", 2);
+  const [vendor, id] = (route?.includes(":") ? route : (model ?? `openai:${route ?? "gpt-6-luna"}`)).split(":", 2);
   return vendor && id ? `${message} Check it: \`omega provider check ${vendor}/${id} --live\`.` : message;
 }
 

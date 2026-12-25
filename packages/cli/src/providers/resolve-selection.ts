@@ -45,7 +45,7 @@ import { azureApiKeyProvider, azureOpenAIEndpoint, hasUnfilledPart, snowflakeBas
 import { anthropicBaseUrlFromEnv } from "../connect/vendor-metadata.js";
 import { createCopilotOAuthFetch, type CopilotGitHubTokenSource } from "../connect/copilot-token-exchange.js";
 import { createGitLabOAuthFetch } from "../connect/gitlab-token-exchange.js";
-import { normalizeEnterpriseHost, resolveOAuthInferenceRoute } from "../connect/providers.js";
+import { ANTHROPIC_OAUTH_BETA, normalizeEnterpriseHost, resolveOAuthInferenceRoute } from "../connect/providers.js";
 import { OmegaProviderStore } from "./provider-store.js";
 import type { ProviderAccount, ProviderSecretMaterial } from "./account.js";
 import { carryModelProviderDefaults, modelProviderDeclaration } from "@omega/core"; import { withOllamaContextWindow } from "../connect/ollama-context.js";
@@ -79,6 +79,8 @@ export interface ResolveSelectionOptions {
   readonly streamIdleTimeoutMs?: number;
   /** Allow routing to a catalogued-deprecated model (an explicit user decision). */
   readonly allowDeprecated?: boolean;
+  /** Keeps the sign-in of an account fresh while the provider uses it. Without it the stored token is sent as it is. */
+  readonly signIn?: (account: ProviderAccount, material: SignInMaterial) => Promise<AccountSignIn | undefined>;
 }
 
 /**
@@ -135,9 +137,11 @@ export async function resolveModelSelection(
   } catch (error) {
     return { ok: false, code: "endpoint_not_configured", message: error instanceof Error ? error.message : String(error) };
   }
+  const signIn = binding.account !== undefined && binding.material.kind === "oauth" ? await options.signIn?.(binding.account, binding.material) : undefined;
   const provider = azure ?? buildTransport({
     route: addressed,
     material: binding.material,
+    ...(signIn !== undefined ? { signIn } : {}),
     env,
     ...(binding.account?.meta !== undefined ? { meta: binding.account.meta } : {}),
     ...(verbosity !== undefined ? { verbosity } : {}),
@@ -287,7 +291,7 @@ async function bindCredential(input: {
   if (preferred !== undefined && preferredMaterial !== undefined) {
     return { ok: true, material: preferredMaterial, account: preferred, credentialSource: "account" };
   }
-
+  const sharedKey = route.provider.id === "google" ? env.GOOGLE_API_KEY?.trim() : undefined; if (sharedKey) return { ok: true, material: { kind: "api-key", secret: new RedactedSecret(sharedKey, "google-env") }, credentialSource: "env" }; // last: the name may belong to another Google service
   // 6. A local keyless server needs no credential at all.
   if (route.provider.keyless === true) {
     return {
@@ -366,8 +370,8 @@ function bearer(material: ProviderSecretMaterial): (() => string) | undefined {
 }
 
 /**
- * The GitHub token a stored Copilot OAuth account holds, for the Copilot token exchange. This resolver only reads
- * credentials (the Connect path owns refresh and its compare-and-set write), so it never refreshes the GitHub token.
+ * The GitHub token a stored Copilot OAuth account holds, for the Copilot token exchange, when the caller gave no
+ * `signIn` to renew it: this resolver only reads credentials (connect/backend.ts owns the refresh and its write).
  */
 function storedGitHubTokenSource(material: Extract<ProviderSecretMaterial, { readonly kind: "oauth" }>): CopilotGitHubTokenSource {
   return {
@@ -393,6 +397,7 @@ function copilotChatBaseUrl(enterpriseHost: string | undefined, env: NodeJS.Proc
 function buildTransport(input: {
   readonly route: ResolvedRoute;
   readonly material: ProviderSecretMaterial;
+  readonly signIn?: AccountSignIn;
   readonly env?: NodeJS.ProcessEnv;
   readonly meta?: Readonly<Record<string, string>>;
   readonly fetch?: typeof fetch;
@@ -401,7 +406,7 @@ function buildTransport(input: {
   readonly reasoningEffort?: string;
   readonly verbosity?: ResponsesTextVerbosity;
 }): ModelProvider | undefined {
-  const { route, material } = input;
+  const { route, material, signIn } = input;
   const env = input.env ?? process.env;
   const token = bearer(material);
   if (token === undefined) return undefined;
@@ -425,7 +430,7 @@ function buildTransport(input: {
     ...(mergedDefaultHeaders !== undefined ? { defaultHeaders: mergedDefaultHeaders } : {}),
     ...(input.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: input.firstByteTimeoutMs } : {}),
     ...(input.streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs: input.streamIdleTimeoutMs } : {}),
-    ...(input.fetch !== undefined ? { fetch: input.fetch } : {})
+    ...(signIn !== undefined ? { fetch: signIn.fetch } : input.fetch !== undefined ? { fetch: input.fetch } : {})
   };
 
   // The Copilot chat API refuses the GitHub OAuth token a Copilot login stores: it takes a short-lived Copilot API token
@@ -439,7 +444,7 @@ function buildTransport(input: {
     : common.baseUrl;
   const copilotExchangeFetch = useCopilotExchange
     ? createCopilotOAuthFetch({
-        tokenManager: storedGitHubTokenSource(material),
+        tokenManager: signIn ?? storedGitHubTokenSource(material),
         baseFetch: input.fetch ?? fetch,
         compatBaseUrl: copilotBaseUrl ?? "",
         enterpriseHost,
@@ -451,7 +456,7 @@ function buildTransport(input: {
   const gitlabExchangeFetch = route.provider.id === "gitlab"
     ? createGitLabOAuthFetch({
         tokenManager: material.kind === "oauth"
-          ? storedGitHubTokenSource(material)
+          ? signIn ?? storedGitHubTokenSource(material)
           : {
               getToken: () => token(),
               ensureFresh: async () => undefined,
@@ -503,6 +508,8 @@ function buildTransport(input: {
         model: route.ref.modelId,
         authMode: material.kind === "oauth" ? "oauth" : "apiKey",
         token,
+        ...(material.kind === "oauth" ? { betas: [ANTHROPIC_OAUTH_BETA] } : {}),
+        ...(signIn !== undefined ? { token: async () => { await signIn.ensureFresh(); return signIn.getToken(); }, onUnauthorized: async () => { await signIn.refreshOnUnauthorized(); } } : {}),
         ...(resolvedAnthropicBase !== undefined && resolvedAnthropicBase.length > 0 ? { baseUrl: resolvedAnthropicBase } : {}),
         ...(input.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: input.firstByteTimeoutMs } : {}),
         ...(input.streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs: input.streamIdleTimeoutMs } : {}),
@@ -683,3 +690,10 @@ function boundCredential(binding: Extract<BindResult, { readonly ok: true }>, ro
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { providerAccountHeld, withProviderCredential, type ProviderCredential } from "../connect/provider-credential.js";
+
+type SignInMaterial = Extract<ProviderSecretMaterial, { readonly kind: "oauth" }>;
+
+/** The present token of a sign-in, and a `fetch` that sends it and renews it (connect/backend.ts `accountSignIn`). */
+export interface AccountSignIn extends CopilotGitHubTokenSource {
+  readonly fetch: typeof fetch;
+}

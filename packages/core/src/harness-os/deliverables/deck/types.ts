@@ -15,6 +15,8 @@
  * (`sha256-<hash>`), so the identity of a deck is a cryptographic fact about its content.
  */
 
+import type { DeliverableFacts, DeliverableFactsInput } from "../facts.js";
+
 /** Protocol/version stamp on every {@link DeckSpec}. Bump on a breaking shape change. */
 export const DECK_SPEC_VERSION = "omega-deck-spec/v1" as const;
 
@@ -134,7 +136,7 @@ export interface DeckSpecMetadata {
  * The complete, content-addressable specification of a deck. Deterministic by construction: no timestamps, no
  * random ids — the same structured content always serializes to the same bytes and therefore the same hash.
  */
-export interface DeckSpec {
+export interface DeckSpec extends DeliverableFacts {
   readonly version: typeof DECK_SPEC_VERSION;
   readonly title: string;
   readonly subtitle?: string;
@@ -144,7 +146,7 @@ export interface DeckSpec {
 }
 
 /** Request to generate a deck. Only `prompt` is required; the rest steer length/style. */
-export interface DeckGenerationInput {
+export interface DeckGenerationInput extends DeliverableFactsInput {
   /** The topic / brief. Free text — e.g. "a Series A pitch for an AI observability startup". */
   readonly prompt: string;
   /** Target slide count (clamped to a sane 4..16). The generator aims for this. */

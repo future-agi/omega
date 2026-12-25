@@ -68,11 +68,7 @@ function remembering(memo: SavedTextMemo, values: readonly string[], masked: Mas
     !sameSecretValues(memo.values, values) ||
     memo.heldChars > 4 * memo.documentChars + MEMO_SPARE_CHARS
   ) {
-    memo.values = [...values];
-    memo.forms = new Map();
-    memo.nameForms = new Map();
-    memo.written = createRedactionMemo();
-    memo.heldChars = 0;
+    startAgain(memo, values);
   }
   memo.documentChars = 0;
   return (text, name) => {
@@ -81,11 +77,28 @@ function remembering(memo: SavedTextMemo, values: readonly string[], masked: Mas
     const known = forms.get(text);
     if (known !== undefined) return known;
     const form = masked(text, name);
-    forms.set(text, form);
-    memo.written.forms.set(form, form);
-    memo.heldChars += text.length;
+    remember(memo, forms, text, form);
     return form;
   };
+}
+
+function startAgain(memo: SavedTextMemo, values: readonly string[]): void {
+  memo.values = [...values];
+  memo.forms = new Map();
+  memo.nameForms = new Map();
+  memo.written = createRedactionMemo();
+  memo.heldChars = 0;
+}
+
+function remember(
+  memo: SavedTextMemo,
+  forms: Map<string, string>,
+  text: string,
+  form: string,
+): void {
+  forms.set(text, form);
+  memo.written.forms.set(form, form);
+  memo.heldChars += text.length;
 }
 
 /** `text` with `values` hidden, also with hidden characters inside, then the shape rules. */
@@ -129,4 +142,26 @@ export function stringifyForSaving(
     stringifyRedacted([document, withPrivateKeys], [], undefined, memo.written),
   ) as unknown;
   return JSON.stringify(Array.isArray(swept) ? swept[0] : swept, null, space);
+}
+
+/**
+ * Masks strings of a document before the write that will hold them, so that this write finds them in `memo`. The result
+ * takes one text at a time; false means that `memo` started again with other values, and there is nothing left to do.
+ */
+export function maskingAhead(
+  memo: SavedTextMemo,
+  values: readonly string[],
+): (text: string) => boolean {
+  assertHeldSecretAdmission();
+  if (!sameSecretValues(memo.values, values)) startAgain(memo, values);
+  const forms = memo.forms;
+  return (text) => {
+    if (memo.forms !== forms) return false;
+    if (!forms.has(text)) {
+      remember(memo, forms, text, maskedForm(text, values));
+      // The document to come holds these strings; without this its write would take them for left-over ones and drop them.
+      memo.documentChars = Math.max(memo.documentChars, memo.heldChars);
+    }
+    return true;
+  };
 }

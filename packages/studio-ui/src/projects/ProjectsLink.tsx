@@ -6,7 +6,9 @@
 // header's own Deploy, Schedules and Stop or resume leave its row there too, so the list ends with them under a "Deployment" heading: each
 // opens the same panel as the header's button, and one the caller's list refuses is greyed with its reason on its own line under it
 // (out of the item's name: the item is "Deploy", described by its reason). The menu button's accessible name says Deployment too
-// ("Projects, Runs, Review and Deployment") where the group shows, so a screen reader hears it is there.
+// ("Projects, Runs, Review and Deployment") where the group shows, so a screen reader hears it is there. On a phone the header's Help
+// button leaves its row for the list's Help item, so the breadcrumb keeps the room to name the project and the agent. Inside an agent the
+// list has Monitor too, which leaves the row there.
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from "react";
 import { Icon } from "../icons/icons.js";
@@ -74,8 +76,16 @@ export function DeploymentItems({ choose, prefix = "header-menu", className = "h
   </span>;
 }
 
-/** `home`: inside an agent, where a phone's header has no Studio mark, the list starts with Home. */
-export function ProjectsLinks({ home = false }: { readonly home?: boolean } = {}): ReactElement {
+/** Monitor as a menu's item, inside an agent, where it leaves the header's row; none when the server lists no run analytics. */
+export function MonitorItem({ choose, prefix = "header-menu", className = "header-nav header-place" }: {
+  readonly choose: (action: HeaderAction) => void; readonly prefix?: string; readonly className?: string;
+}): ReactElement | null {
+  if (useOptionalConnection()?.connection.info?.capabilities?.includes("run-analytics") !== true) return null;
+  return <button type="button" data-testid={`${prefix}-monitor`} className={className} onClick={() => choose("monitor")}>Monitor</button>;
+}
+
+/** `home`: inside an agent, where a phone's header has no Studio mark, the list starts with Home. `onHelp` opens Help from the phone's list. */
+export function ProjectsLinks({ home = false, onHelp }: { readonly home?: boolean; readonly onHelp?: (() => void) | undefined } = {}): ReactElement {
   const [menu, setMenu] = useState(false);
   useBackCloses(menu, () => setMenu(false));
   const wrap = useRef<HTMLSpanElement>(null);
@@ -109,6 +119,9 @@ export function ProjectsLinks({ home = false }: { readonly home?: boolean } = {}
         <a className="header-nav header-place" href="#/projects" data-testid="projects-link">Projects</a>
         <a className="header-nav header-place" href="#/runs" data-testid="runs-open">Runs</a>
         <button ref={reviewOpener} type="button" className="header-nav header-place" data-testid="review-open" onClick={() => setReview(true)}>Review</button>
+        {home && menu && <MonitorItem className="header-nav header-place header-menu-monitor" choose={(action) => { menuButton.current?.focus(); openHeaderAction(action); }} />}
+        {onHelp !== undefined && <button type="button" className="header-nav header-place header-menu-help" data-testid="header-menu-help"
+          onClick={() => { menuButton.current?.focus(); onHelp(); }}>Help</button>}
         {/* The panel's own focus goes back to the menu button when it closes: the item it was opened from is gone. */}
         {menu && <DeploymentItems choose={(action) => { menuButton.current?.focus(); openHeaderAction(action); }} />}
       </span>

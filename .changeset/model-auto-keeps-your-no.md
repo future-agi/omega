@@ -1,0 +1,5 @@
+---
+"@omega/cli": patch
+---
+
+Fixed: at a terminal, `omega chat --model auto` and `/model auto` do not choose a provider whose key variable you said no to. A custom provider whose settings name that variable, as its key or in a header, is left out too. A provider whose key you saved with `omega providers add` is now chosen as well, and one that can not start with its key alone (Azure without a resource name) is passed over. With no key of your own and only a refused variable, nothing is sent: the full screen opens on connecting a model, `--no-tui` keeps your message and leads into setup, and a prompt argument, `--json` or a pipe on one side says so and names `omega setup`. `--model auto` with no provider connected at all starts the same way at a terminal; before, `--no-tui` could not start, and the full screen did not send after you connected one. `--backend <provider>`, or a backend saved in your settings, still decides which provider is used. Nothing changes for a run in CI, or one where neither input nor output is a terminal.

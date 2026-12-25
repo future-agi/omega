@@ -2,6 +2,7 @@ import { createConnection } from "node:net";
 import path from "node:path";
 import { listLiveSessions } from "./live-sessions.js";
 import { liveSessionsDir } from "./live-sessions.js";
+import { storableSessionName } from "./session-name.js";
 import { OPERATOR_CHANNEL_PROTOCOL } from "./tui/operator-channel.js";
 
 export interface ChatSendCommandIo {
@@ -37,7 +38,9 @@ export async function chatSendCommand(
   }
   const env = io.env ?? process.env;
   const sessionId = Object.hasOwn(parsed, "sessionId") ? parsed.sessionId : undefined;
-  const live = listLiveSessions({ env }).filter((entry) => entry.sessionId === sessionId);
+  // A running chat goes by the name it is saved under.
+  const saved = sessionId === undefined ? undefined : storableSessionName(sessionId);
+  const live = listLiveSessions({ env }).filter((entry) => entry.sessionId === saved);
   if (live.length === 0) {
     return sendFailure(
       io,

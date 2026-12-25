@@ -240,7 +240,7 @@ async function permissionsDecide(args: string[], approved: boolean): Promise<num
       }
       throw error;
     });
-  printPermissionDecision({
+  await signGivenYes(storePath, result.grants); printPermissionDecision({
     path: storePath,
     result,
     json: hasFlag(args, "--json")
@@ -283,12 +283,12 @@ function printPermissionRequestQueue(input: {
     `Requests: ${input.permissions.length}`,
     ...input.permissions.map(
       (permission) =>
-        `${printableName(`- ${permission.id} status=${permission.status} tool=${permission.toolName} run=${permission.runId} session=${permission.sessionId}`)}\n  ${consentText(storedTextLine(permission.reason), 1000)}\n  permissions=${printableName(permission.permissions.map((item) => item.id).join(",")) || "tool-approval"}` +
+        `${printableWholeLine(`- ${permission.id} status=${permission.status} tool=${permission.toolName} run=${permission.runId} session=${permission.sessionId}`)}\n  ${consentText(storedTextLine(permission.reason), 1000)}\n  permissions=${printableWholeLine(permission.permissions.map((item) => item.id).join(",")) || "tool-approval"}` +
         // Later calls folded into this request: approving it grants each of them too.
-        (permission.callers ?? []).map((caller) => `\n  also for ${printableName(describeCaller(caller))}`).join("")
+        (permission.callers ?? []).map((caller) => `\n  also for ${printableWholeLine(describeCaller(caller))}`).join("")
     )
   ];
-  process.stdout.write(`${wrapOutside(lines.join("\n"), terminalColumns())}\n`);
+  process.stdout.write(wrapWholeLines(lines));
 }
 
 function printPermissionGrantList(input: {
@@ -309,10 +309,10 @@ function printPermissionGrantList(input: {
     `Grants: ${input.grants.length}`,
     ...input.grants.map(
       (grant) =>
-        printableName(`- ${grant.id} status=${grant.status} tool=${grant.toolName} duration=${grant.duration} session=${grant.sessionId} request=${grant.requestId}`)
+        printableWholeLine(`- ${grant.id} status=${grant.status} tool=${grant.toolName} duration=${grant.duration} session=${grant.sessionId} request=${grant.requestId}`)
     )
   ];
-  process.stdout.write(`${wrapOutside(lines.join("\n"), terminalColumns())}\n`);
+  process.stdout.write(wrapWholeLines(lines));
 }
 
 function printPermissionDecision(input: {
@@ -329,18 +329,18 @@ function printPermissionDecision(input: {
     return;
   }
 
-  const lines = [
-    `Permission: ${input.result.request.id}`,
+  const lines = [ // ids, counts, paths and the reason given with the decision are whole here; the reason of a request may have been cut before it was stored
+    ...[`Permission: ${input.result.request.id}`,
     `Status: ${input.result.request.status}`,
     `Tool: ${input.result.request.toolName}`,
-    ...(input.result.request.callers ?? []).map((caller) => `Also for: ${describeCaller(caller)}`),
-    `Reason: ${storedTextLine(input.result.request.decisionReason ?? input.result.request.reason)}`,
+    ...(input.result.request.callers ?? []).map((caller) => `Also for: ${describeCaller(caller)}`)].map(laidOutWholeLine),
+    (input.result.request.decisionReason === undefined ? laidOutLine : laidOutWholeLine)(`Reason: ${storedTextLine(input.result.request.decisionReason ?? input.result.request.reason)}`),
     // Printed only for an approval that changes what the grant does, so a plain approval reads as before.
-    ...grantArgumentLines(input.result.grants),
-    `Grants: ${input.result.grants.length}`,
-    `Store: ${input.path}`
+    ...grantArgumentLines(input.result.grants).map(laidOutLine),
+    laidOutWholeLine(`Grants: ${input.result.grants.length}`),
+    laidOutWholeLine(`Store: ${input.path}`)
   ];
-  process.stdout.write(`${outsideLines(lines)}\n`);
+  process.stdout.write(wrapWholeLines(lines));
 }
 
 /**
@@ -619,5 +619,15 @@ function storedTextLine(value: string): string {
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { CONSENT_NAME_MAX, consentText, outsideLines, printableName, terminalColumns, wrapOutside } from "./consent-text.js";
+import { CONSENT_NAME_MAX, consentText, laidOutLine, laidOutWholeLine, printableName, printableWholeLine, wrapWholeLines } from "./consent-text.js";
 import { replaceControlCharsWithSpaces, sanitizeExternalTerminalText } from "./chat/terminal-text-sanitizer.js";
+
+/** Signs the yes just given, so that `omega run` counts it in this folder also before the folder is trusted (permission-yes.ts). The decision is saved already. */
+async function signGivenYes(storePath: string, grants: readonly PermissionGrantRecord[]): Promise<void> {
+  try {
+    const { signPermissionYes } = await import("./permission-yes.js");
+    await signPermissionYes(new FilePermissionStore(storePath), storePath, grants);
+  } catch {
+    process.stderr.write("omega permissions: the approval is saved, but it could not be signed with the key in Omega's home directory. `omega run` uses it in a folder you trust, or with --permission-store.\n");
+  }
+}

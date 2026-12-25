@@ -75,7 +75,7 @@ export function shouldRunCandidateVerification(input: CandidateVerifyDecisionInp
 
 /** A label line opening a candidate block field, e.g. `ALTERNATIVE 1:` or `CURRENT QUOTE:`. */
 const CANDIDATE_LABEL_RE =
-  /^(CURRENT ANSWER|CURRENT QUOTE|ALTERNATIVE(?:\s+\d+)?|QUOTE(?:\s+\d+)?)\s*:\s*(.*)$/iu;
+  /^(CURRENT ANSWER|CURRENT QUOTE|ALTERNATIVE(?:\s+\d+)?|QUOTE(?:\s+\d+)?)\s*:\s*(?!\s)(.*)$/iu;
 
 /** Values meaning "no alternative / no quote" — they carry no evidence and never verify. */
 const EMPTY_FIELD_RE = /^(?:none|n\/?a|no\s+alternative|no\s+change|same)[.\s]*$/iu;
@@ -98,7 +98,7 @@ export function parseCandidateVerifyResponse(text: string): readonly CandidateVe
       continue;
     }
     if (activeKey !== undefined && line.trim().length > 0) {
-      fields.set(activeKey, `${fields.get(activeKey) ?? ""}\n${line.trim()}`.trim());
+      fields.set(activeKey, fields.get(activeKey) ? `${fields.get(activeKey)}\n${line.trim()}` : line.trim());
     }
   }
   const candidates: CandidateVerifyCandidate[] = [];

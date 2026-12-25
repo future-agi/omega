@@ -8,7 +8,7 @@ import { defaultOpenBrowser } from "./auth-command.js";
 import { forgetEarlierMcpServer, holdBackMcpServerChanges, recordEarlierMcpServers } from "./chat/mcp-earlier-servers.js";
 import { acceptMcpSurface, repinMcpSurfaceAfterApproval } from "./chat/mcp-surface.js";
 import { mergePluginMcpServers } from "./chat/plugin-mcp-servers.js";
-import { readChatConfigFileForWrite, UnreadableConfigError } from "./chat/config.js";
+import { leftOutMcpServers, readChatConfigFileForWrite, UnreadableConfigError } from "./chat/config.js";
 import { processAncestry, type ProcessEntry } from "./chat/tool-call-ancestry.js";
 import { applyMcpToolToggle, buildMcpToolChecklist, type McpToolSelectionConfig } from "./chat/mcp-tool-selection.js";
 import { ownField, regExpReplace } from "./own-fields.js";
@@ -99,7 +99,7 @@ export class McpSettingsUnreadableError extends Error {
 
 export async function mcpCommand(args: readonly string[], io: McpCommandIo = {}): Promise<number> {
   try {
-    return await runMcpCommand(args, io);
+    return noted(await runMcpCommand(args, io), args, io);
   } catch (error) {
     // Printed here, not thrown on: the message names the file.
     if (error instanceof UnreadableConfigError) {
@@ -117,7 +117,7 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
   const sub = args[0];
   const rest = sub === "add" || sub === "add-json" ? longAddFlags(args.slice(1)) : args.slice(1);
   const scope: Scope = valueAfter(rest, "--scope") === "project" ? "project" : "user";
-  const file = scopeFile(scope, io);
+  const file = scopeFile(scope, io); const unread = unreadServerRefusal(sub, rest, file); if (unread !== undefined) { out(unread); return 1; }
 
   if (sub === undefined || sub === "list" || sub === "ls") {
     // W1-09 — fail closed on unknown flags (QA #6 class) instead of silently ignoring them.
@@ -126,7 +126,7 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
       out(unknownFlagError("omega mcp list", unknown, MCP_LIST_FLAGS, "listed"));
       return 2;
     }
-    const diskServers = readServers(file);
+    const diskServers = shownServers(file);
     const mergedServers = scope === "user"
       ? mergePluginMcpServers(diskServers, { env: io.env ?? process.env, displayOnly: true }).servers
       : diskServers;
@@ -427,7 +427,7 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
     servers[index] = updated;
     writeServers(file, servers, io);
     if (rest.includes("--json")) {
-      out(`${JSON.stringify({ protocol: "omega-mcp-edit/v1", scope, name: updated.name, changed: sets.map((set) => set.slice(0, set.indexOf("="))), server: shownEntry(updated) })}\n`);
+      out(`${JSON.stringify({ protocol: "omega-mcp-edit/v1", scope, name: updated.name, changed: sets.map((set) => set.slice(0, set.indexOf("="))), server: shownEntry(shownServers(file)[index] ?? updated) })}\n`);
     } else {
       out(`Updated MCP server '${updated.name}' (${scope} scope): ${sets.map((set) => set.slice(0, set.indexOf("="))).join(", ")}.\n`);
     }
@@ -443,7 +443,7 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
     }
     const json = rest.includes("--json");
     const name = positionals(rest)[0];
-    const diskEntry = readServers(file).find((s) => s.name === name);
+    const diskEntry = (writtenServers(file) ?? []).flatMap((s) => serverAsWritten(s) ?? []).find((s) => s.name === name);
     const pluginEntry = diskEntry === undefined && scope === "user"
       ? mergePluginMcpServers(readServers(file), { env: io.env ?? process.env, displayOnly: true }).plugins.servers.find((s) => s.name === name)
       : undefined;
@@ -689,9 +689,9 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
     const provider = extraScopes.length === 0
       ? resolved.provider
       : { ...resolved.provider, scopes: [...new Set([...(getMcpToken(entry.name, env)?.scopes ?? []), ...resolved.provider.scopes, ...extraScopes])] };
-    try {
+    const interrupt = interruptibleWait(); try {
       assertMcpTokensCanBeSaved(env); const result: McpLoginResult = await loginMcpServer({
-        server: entry.name,
+        server: entry.name, signal: interrupt.signal,
         provider,
         env,
         paste: rest.includes("--paste"),
@@ -704,9 +704,9 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
       out(json ? `${JSON.stringify({ protocol: "omega-mcp-login/v1", server: result.server, scopes: result.scopes, receipt: result.receipt.entryId })}\n` : `${mcpLoginReceiptLine(result)}\n`);
       return 0;
     } catch (error) {
-      out(`Login failed for '${maskEchoedSpan(entry.name)}': ${maskCaughtErrorText(error, error instanceof McpOAuthError ? error.message : error instanceof Error ? error.message : String(error))}\n${busyRedirectHint(error, entry)}`);
+      if (interrupt.signal.aborted) { out(`Login cancelled for '${maskEchoedSpan(entry.name)}'; no sign-in was stored.\n`); return 130; } else out(`Login failed for '${maskEchoedSpan(entry.name)}': ${maskCaughtErrorText(error, error instanceof McpOAuthError ? error.message : error instanceof Error ? error.message : String(error))}\n${busyRedirectHint(error, entry)}`);
       return 1;
-    }
+    } finally { interrupt.release(); }
   }
 
   // A server that changed a tool since it was first used has that tool held back until the user accepts the change.
@@ -876,7 +876,7 @@ export function removeMcpServers(drop: (entry: McpServerEntry) => boolean, scope
 
 /** Names of the MCP servers configured in the given scope. */
 export function configuredServerNames(scope: Scope, io: McpCommandIo = {}): readonly string[] {
-  return readServers(scopeFile(scope, io)).map((s) => s.name);
+  return (writtenServers(scopeFile(scope, io)) ?? []).flatMap((s) => s.name ?? []); // with those not understood: their names are taken too
 }
 
 /** The full configured server entries from disk (not just names) — used by in-session hot-reconnect (MCP.4). */
@@ -950,30 +950,57 @@ function redactServerSecrets(entry: McpServerEntry): McpServerEntry {
   };
 }
 
-/** `shown`, the text for `arg` with its credentials masked. An argument that is no text and has none stays what it is. */
-function unlessMasked(arg: string, shown: string): string {
-  return typeof arg === "string" || shown !== String(arg) ? shown : arg;
+/** The arguments of an entry with the words masked that `mask` masks. Arguments that were written by hand and are no list
+ *  of texts stay as they are, so that they can be seen and repaired, unless there is or may be a credential in them. */
+function maskedArguments(args: unknown, mask: (words: readonly string[]) => readonly string[]): unknown {
+  const isGroup = (value: unknown): boolean => value !== null && typeof value === "object";
+  if (typeof args === "string") {
+    // One text for all: with quotes in it nobody can tell where a value ends.
+    const same = [/\s+/u, /[\s,;[\]{}]+/u].every((between) => {
+      const words = args.split(between).filter((word) => word !== "");
+      return mask(words).every((word, index) => word === words[index]);
+    });
+    return same && !/["'`\\]/u.test(args) ? args : REDACTED_VALUE;
+  }
+  if (!Array.isArray(args)) return isGroup(args) ? REDACTED_VALUE : args;
+  // An empty place or a group is not the value of the option in front of it: the word behind it is masked too.
+  const isWord = (arg: unknown): boolean => arg !== null && !isGroup(arg);
+  const words = mask(args.filter(isWord).map(String));
+  let at = 0;
+  return args.map((arg: unknown) => {
+    if (!isWord(arg)) return arg === null ? null : REDACTED_VALUE;
+    const shown = words[at++]!;
+    return typeof arg === "string" || shown !== String(arg) ? shown : arg;
+  });
 }
-/** A copy of the entry with the credentials that are found in its command, arguments and address masked. A field that
+/** The settings of a server that are masked in a way of their own. */
+const SHOWN_ON_THEIR_OWN: ReadonlySet<string> = new Set(["name", "command", "args", "url", "env", "headers"]);
+/** A copy of the entry with the credentials that are found in it masked. A field that
  *  was written by hand and does not hold text stays as it is, so that it can be seen and repaired, unless it is one of
- *  these credentials, as the number in `["--password", 12345]` is. */
+ *  these credentials, as the number in `["--password", 12345]` is, or can hide one, as a list in the list can. */
 function withoutCredentials(entry: McpServerEntry): McpServerEntry {
   const secrets = createMcpSecretPlaceholders("omega_masked");
   const masked = (text: string): string => regExpReplace(text, /\$\{OMEGA_MASKED_\w+\}/gu, REDACTED_VALUE);
   const [command, args, url] = [ownField(entry, "command"), ownField(entry, "args"), ownField(entry, "url")];
+  const isGroup = (value: unknown): boolean => value !== null && typeof value === "object";
   // A key without a name of its own, such as one in the path of an address, is found by how it looks.
   const shown = shownServer({
     ...(typeof command === "string" ? { command: secrets.command(command) } : {}),
-    ...(Array.isArray(args) ? { args: secrets.args(args.map(String)) } : {}),
     ...(typeof url === "string" ? { url: secrets.url(url) } : {})
+  }), shownUrl = ownField(shown, "url");
+  const words = (texts: readonly string[]): readonly string[] =>
+    shownServer({ args: secrets.args([...texts]) }).args!.map(masked);
+  // Any other setting, also one Omega does not know: a credential in it is found by its name or by how it looks.
+  const others = Object.entries(entry).filter(([key]) => !SHOWN_ON_THEIR_OWN.has(key)).map(([key, value]) => {
+    const [text = "{}"] = secrets.args([JSON.stringify({ [key]: value })]);
+    return [key, (JSON.parse(masked(text)) as Record<string, unknown>)[key]] as const;
   });
   return {
     ...entry,
-    ...(shown.command !== undefined ? { command: masked(shown.command) } : {}),
-    ...(Array.isArray(args)
-      ? { args: args.map((arg, index) => unlessMasked(arg, masked(shown.args![index]!))) }
-      : {}),
-    ...(ownField(shown, "url") !== undefined ? { url: masked(ownField(shown, "url")!) } : {})
+    ...Object.fromEntries(others),
+    ...(shown.command !== undefined ? { command: masked(shown.command) } : isGroup(command) ? { command: REDACTED_VALUE } : {}),
+    ...(args !== undefined ? { args: maskedArguments(args, words) as string[] } : {}),
+    ...(shownUrl !== undefined ? { url: masked(shownUrl) } : isGroup(url) ? { url: REDACTED_VALUE } : {})
   };
 }
 
@@ -1018,7 +1045,7 @@ function withoutProgramPasswords(entry: McpServerEntry): McpServerEntry {
   return {
     ...entry,
     ...(typeof command === "string" ? { command: argument(command) } : {}),
-    ...(Array.isArray(args) ? { args: args.map((arg) => unlessMasked(arg, argument(String(arg)))) } : {})
+    ...(args !== undefined ? { args: maskedArguments(args, (words) => words.map(argument)) as string[] } : {})
   };
 }
 
@@ -1049,15 +1076,7 @@ function readRawToChange(file: string): Record<string, unknown> {
 
 /** Read the configured servers the way `pickChatConfig` does: `chat.mcpServers` if a chat object exists, else top-level. */
 export function readServers(file: string): McpServerEntry[] {
-  const raw = readRaw(file);
-  const host = raw.chat !== undefined && typeof raw.chat === "object" ? (raw.chat as Record<string, unknown>) : raw;
-  const list = host.mcpServers;
-  if (!Array.isArray(list)) return [];
-  return list.filter((e): e is McpServerEntry => {
-    if (e === null || typeof e !== "object") return false;
-    const entry = e as McpServerEntry;
-    return typeof entry.name === "string" && (typeof entry.command === "string" || typeof entry.url === "string");
-  });
+  return (writtenServers(file) ?? []).flatMap(({ server }) => server ?? []);
 }
 
 /** Adding a server by hand approves what it offers now, so its next start pins that. Project-scope servers never start. */
@@ -1068,15 +1087,14 @@ function repinAdded(name: string, scope: Scope, io: McpCommandIo): void {
 }
 
 function writeServers(file: string, servers: McpServerEntry[], io: McpCommandIo): void {
-  if (file === scopeFile("user", io)) recordEarlierMcpServers(io.env ?? process.env);
   const raw = readRawToChange(file);
-  // Preserve whichever shape the file already uses (nested `chat` object or flat), so we don't
-  // strand the value where pickChatConfig won't read it.
-  if (raw.chat !== undefined && typeof raw.chat === "object") {
-    (raw.chat as Record<string, unknown>).mcpServers = servers;
-  } else {
-    raw.mcpServers = servers;
-  }
+  // Preserve whichever shape the file already uses (nested `chat` object or flat; a list or a map of servers), so we
+  // don't strand the value where pickChatConfig won't read it, and keep the entries nobody asked to change.
+  const host = mcpServersHost(raw);
+  const next = Array.isArray(host) ? { refusal: '"chat" is a list' } : withMcpServers(host.mcpServers, servers);
+  if ("refusal" in next) throw new UnreadableConfigError(`nothing was written to ${file}: ${next.refusal}. Correct that file, then run this again.`);
+  host.mcpServers = next.value;
+  if (file === scopeFile("user", io)) recordEarlierMcpServers(io.env ?? process.env);
   mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   writeFileSync(file, JSON.stringify(raw, null, 2) + "\n", { mode: 0o600 });
 }
@@ -1443,6 +1461,8 @@ function collectOAuthConfig(args: readonly string[]): McpServerOAuthConfig | und
 /** Default paste-mode reader for `omega mcp login --paste`: prompt on the terminal and read one line. */
 async function defaultReadPaste(prompt: string): Promise<string> {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
+  // The question takes Ctrl-C from the terminal itself, so it is handed on to the sign-in that asked.
+  rl.once("SIGINT", () => { rl.close(); process.emit("SIGINT", "SIGINT"); });
   try {
     return await rl.question(prompt);
   } finally {
@@ -1565,6 +1585,7 @@ import { replacedMcpEntry, replacedMcpEntryNote, type ReplacedMcpEntry } from ".
 import { mcpJsonEntryProblem, mcpKeyValueProblem, mcpUrlProblem } from "./mcp-entry-check.js";
 import { clashingMcpServerName, findMcpServerByName, mcpNameClashReason } from "./chat/mcp-server-names.js";
 import { outsideLines, printableName, terminalColumns, wrapOutside } from "./consent-text.js";
+import { interruptibleWait } from "./connect/wait-interrupt.js";
 import { parseJsonText, readJsonFileSync, readTextFileSync } from "./json-file.js";
 
 /**
@@ -1616,4 +1637,43 @@ export function remoteTransport(url: string, transport: string | undefined): { t
 function signInTail(entry: McpServerEntry): string {
   const known = entry.authTokenEnv !== undefined || entry.headers !== undefined || entry.oauth !== undefined;
   return known ? "" : `If the server asks you to sign in: omega mcp login ${entry.name}\n`;
+}
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { mcpServersHost, serverAsShown, serverAsWritten, withMcpServers, writtenMcpServerNotes, writtenMcpServers, type WrittenMcpServer } from "./mcp-written-servers.js";
+
+function writtenServers(file: string): readonly WrittenMcpServer[] | undefined {
+  return writtenMcpServers(mcpServersHost(readRaw(file)).mcpServers);
+}
+
+/** The servers of a file as `omega mcp list` shows them, in the order and number of `readServers`. */
+function shownServers(file: string): readonly McpServerEntry[] {
+  return (writtenServers(file) ?? []).flatMap((entry) => serverAsShown(entry) ?? []);
+}
+
+const NAMES_ONE_SERVER = new Set(["get", "edit", "update", "enable", "disable", "tools", "test", "login", "logout", "remove", "rm"]);
+
+/** What to say about a named server that is in the file and not understood. A script that asked for JSON gets its usual answer and the note. */
+function unreadServerRefusal(sub: string | undefined, rest: readonly string[], file: string): string | undefined {
+  if (sub === undefined || !NAMES_ONE_SERVER.has(sub) || rest.includes("--json")) return undefined;
+  const name = positionals(rest)[0]?.toLowerCase();
+  const named = (writtenServers(file) ?? []).filter((entry) => entry.name?.toLowerCase() === name);
+  if (name === undefined || named.length === 0 || named.some((entry) => entry.server !== undefined)) return undefined;
+  return `${maskEchoedSpan(named[0]!.label)} in ${file} is not understood: ${named[0]!.problem}. Correct it there, then run this again.\n`;
+}
+
+/** Name, on stderr, what the settings file holds that Omega does not read. */
+function noted(code: number, args: readonly string[], io: McpCommandIo): number {
+  const flags = args[0] === "add" ? splitPassthrough(args).pre : args;
+  const file = scopeFile(valueAfter(flags, "--scope") === "project" ? "project" : "user", io);
+  const write = io.stderr ?? ((text: string) => process.stderr.write(text));
+  if (code !== 2 && !["help", "--help", "-h", "trust"].includes(args[0] ?? "list")) {
+    for (const note of writtenMcpServerNotes(mcpServersHost(readRaw(file)).mcpServers, file, maskEchoedSpan)) write(`${note}\n`);
+    for (const { message } of leftOutMcpServers(readRaw(file))) write(`note: ${message.replace("~/.omega/config.json", () => file)}\n`);
+  }
+  return code;
+}
+
+export interface McpCommandIo {
+  readonly stderr?: (text: string) => void;
 }

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FORM_QUIET_MS } from "./form-command.js";
-import { readTuiExitEpilogue } from "./exit-epilogue.js";
+import { createTuiExitLines } from "./exit-epilogue.js";
 import { ChatApp, IDLE_CTRL_C_EXIT_WINDOW_MS } from "./App.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { createMockTuiController } from "./mock-controller.js";
@@ -1962,6 +1962,21 @@ describe("ChatApp — process panel per-row cancel (Phase V.4)", () => {
     expect(lastFrame() ?? "").not.toContain("/Users/alice/.omega/connect.json");
   });
 
+  it("the newest output line of a background shell shows without its secrets and terminal codes", async () => {
+    const secret = "sk-ant-process-secret-424242";
+    const base = createMockTuiController({ schedule: (fn) => { fn(); } });
+    const controller = {
+      ...base,
+      listProcesses: () => [{ id: "job_1", kind: "shell" as const, label: "npm run dev", status: "running" as const, output: `\u001b[2Jready \u001b]0;renamed\u0007${secret} on 3000` }]
+    } as typeof base;
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await submitSlashLine(stdin, lastFrame, "/processes");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("↳ ready"));
+    expect(lastFrame() ?? "").not.toContain(secret);
+    expect(lastFrame() ?? "").not.toMatch(/\u001b\[2J|\u001b\]0;|renamed/u);
+  });
+
   it("'k' on a selected scheduled row cancels that scheduled task (not the active turn)", async () => {
     const cancelled: string[] = [];
     let interrupted = 0;
@@ -1999,19 +2014,24 @@ describe("ChatApp — process panel per-row cancel (Phase V.4)", () => {
     expect(lastFrame() ?? "").not.toContain("cancelled scheduled");
   });
 
-  it("the text at the end of the chat does not promise to resume a running background task: ending cancels it", async () => {
+  it.each([true, false])("the text at the end of the chat offers to resume a running background task only where that works: %s", async (canResume) => {
     const base = createMockTuiController({ schedule: (fn) => { fn(); } });
     const controller = {
       ...base,
-      listProcesses: () => [{ id: "bg-1", kind: "background-task" as const, label: "build the report", status: "running" as const }]
+      listProcesses: () => [{ id: "bg-1", kind: "background-task" as const, label: "build the report", status: "running" as const }],
+      canResumeInNextChat: () => canResume
     } as typeof base;
     const { lastFrame } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
-    const text = readTuiExitEpilogue(controller);
+    let text = "";
+    const lines = createTuiExitLines(controller, (said) => { text = said; }, () => false);
+    lines.hold();
+    lines.print();
     expect(text).toContain("background lane still running: bg-1");
     expect(text).toContain("build the report");
-    expect(text).toContain("it cannot be resumed. Start it again in the next session, for example with /background.");
-    expect(text).not.toMatch(/resume-task|resume:|stays saved/u);
+    const [resume, again] = ["Open this chat again to go on with /resume-task <id>.", "bg-1 cannot go on there: start that work again, for example with /background."];
+    expect(text).toContain(canResume ? resume : again);
+    expect(text).not.toContain(canResume ? "cannot" : "/resume-task");
   });
 
   it("'k' on a selected background-task row cancels THAT task, not the active turn (R23)", async () => {
@@ -2632,6 +2652,20 @@ describe("ChatApp — exit epilogue truthfulness (finding 32)", () => {
         "session saved — resume: omega chat --continue (or --session chat-epilogue-durable)"
       )
     );
+  });
+
+  it("claims no saved session after an incognito chat", async () => {
+    bindLiveChatSession({}, { sessionId: "chat-epilogue-incognito", recordId: "rec-epilogue-incognito" });
+    const controller = { ...createExitProbeController(), isIncognito: () => true };
+    const { frames } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
+    await tick();
+    controller.fire((h) => h.onMessage({ id: "u1", role: "user", text: "a private question" }));
+    await tick();
+    controller.fire((h) => h.onExit());
+    await pause();
+    expect(frames.join("\n")).toContain("a private question");
+    expect(frames.join("\n")).not.toContain("session saved");
+    expect(frames.join("\n")).not.toContain("--continue");
   });
 
   it("stays silent on a zero-turn exit — slash echoes are not saved turns (line-mode parity)", async () => {

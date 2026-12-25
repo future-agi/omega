@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { AgentSpec } from "@omega/core";
+import type { AgentSpec, DurableRunRecord } from "@omega/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { eraseChatSessions } from "./chat-session-erasure.js";
 import { resolveSessionRecord } from "./chat/session-controls.js";
@@ -69,6 +69,69 @@ describe("erasing a chat session's saved tool output", () => {
     expect(existsSync(written!.outputPath)).toBe(false);
     expect(existsSync(path.dirname(written!.outputPath))).toBe(false);
   });
+
+  const DELETES: readonly (readonly [
+    string,
+    (store: ChatSessionStoreV2, file: string, record: DurableRunRecord) => Promise<unknown>,
+  ])[] = [
+    ["a delete in the chat or the picker", (store, _file, { id }) => store.deleteRecord(id)],
+    ["a prune or `omega sessions rm`", (store, _file, { id }) => store.removeSessionRecords([id])],
+    [
+      "`omega memory erase`",
+      (_store, file, record) =>
+        eraseChatSessions(file, [record], mkdtempSync(path.join(path.dirname(file), "r-")), {
+          reason: "test",
+          requestedBy: "test",
+        }),
+    ],
+  ];
+  it.each(DELETES)(
+    "%s leaves no saved output and no search text, and keeps those of a session of the same name",
+    async (_name, remove) => {
+      const dir = mkdtempSync(path.join(tmpdir(), "omega-erase-tool-output-"));
+      dirs.push(dir);
+      const file = path.join(dir, "chat-sessions.json");
+      const store = new ChatSessionStoreV2(file, { notify: () => undefined });
+      const root = chatSessionStoreV2Root(file);
+      const outputRoot = path.join(root, TOOL_OUTPUT_DIRECTORY);
+      const save = async (userId: string, word: string) => {
+        const { id } = await resolveSessionRecord(store, AGENT, "main", "project-1", userId);
+        const { artifactId, outputPath } = writeToolOutputFile(
+          outputRoot,
+          "main",
+          `tool-${userId}`,
+          `the output of ${word}`,
+        )!;
+        const output = { artifactId, name: "terminal_exec", state: "ok" as const, outputPath };
+        await persistToolOutputArtifact(store, id, output);
+        await store.update(id, {
+          metadata: { transcript: [{ role: "user", content: `the ${word} question` }] },
+        });
+        return { record: (await store.get(id))!, outputPath };
+      };
+      const holding = (word: string): number =>
+        readdirSync(root, { recursive: true, withFileTypes: true })
+          .filter((entry) => entry.isFile())
+          .filter((entry) =>
+            readFileSync(path.join(entry.parentPath, entry.name), "utf8").includes(word),
+          ).length;
+      const ann = await save("ann", "pangolin");
+      const dana = await save("dana", "kinkajou");
+      expect((await store.searchCandidates("question", "project-1", "ann")).records).toHaveLength(
+        1,
+      );
+      expect(existsSync(path.join(root, "search-index.json"))).toBe(true);
+
+      await remove(store, file, ann.record);
+      expect(holding("pangolin")).toBe(0);
+      expect(existsSync(path.join(root, "search-index.json"))).toBe(false);
+      expect(readFileSync(dana.outputPath, "utf8")).toContain("the output of kinkajou");
+
+      await remove(store, file, dana.record);
+      expect(holding("kinkajou")).toBe(0);
+      expect(existsSync(path.dirname(dana.outputPath))).toBe(false);
+    },
+  );
 
   it("drops a restored card's saved path that is outside the store's tool-output directory", () => {
     const record = {

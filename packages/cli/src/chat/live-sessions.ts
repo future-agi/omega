@@ -58,6 +58,8 @@ export interface LiveSessionEntry {
   readonly approvalsTracked?: false;
   /** True only when this chat explicitly opted in to local cross-session messaging. */
   readonly messaging?: true;
+  /** This window adds its turns to a session that another one saves too; one without this can write over them. */
+  readonly mergesSaves?: true;
   /** The latest user input, bounded before it is written to disk. */
   readonly lastPrompt?: string;
   /** The latest settled assistant output, bounded before it is written to disk. */
@@ -173,6 +175,7 @@ export function registerLiveSession(input: RegisterLiveSessionInput): LiveSessio
     costUsd: 0,
     costPriced: false,
     pendingApprovals: 0,
+    mergesSaves: true,
     ...(input.controlSocket !== undefined ? { controlSocket: input.controlSocket } : {}),
     ...(input.model !== undefined ? { model: input.model } : {}),
     ...(worktree !== undefined ? { worktree } : {}),
@@ -296,39 +299,67 @@ export function processIsAlive(pid: number): boolean {
 
 /**
  * The running chat sessions on this machine, newest first. Entries whose process is gone are removed
- * (unless `prune` is false) and never listed.
+ * (unless `prune` is false) and never listed. The file name tells the process. One that cannot be read, or that names another
+ * process, stays while its process runs: it is the only sign of that chat, which may not write it again for long.
  */
 export function listLiveSessions(options: {
   readonly env?: NodeJS.ProcessEnv;
   readonly isAlive?: (pid: number) => boolean;
   readonly prune?: boolean;
+  /** Told of the folder, and of the entry of each running process, that is there and cannot be read: a chat may be open that is not listed. */
+  readonly onUnread?: (file: string, code: string) => void;
 } = {}): LiveSessionEntry[] {
   const dir = liveSessionsDir(options.env ?? process.env);
   const isAlive = options.isAlive ?? processIsAlive;
   let names: string[];
   try {
     names = readdirSync(dir);
-  } catch {
+  } catch (error) {
+    const code = systemCode(error);
+    if (code !== "ENOENT") options.onUnread?.(dir, code);
     return [];
   }
   const out: LiveSessionEntry[] = [];
   for (const name of names) {
     if (!/^\d+\.json$/.test(name)) continue;
     const file = path.join(dir, name);
-    const entry = readEntry(file);
-    if (entry === undefined || !isAlive(entry.pid)) {
+    const pid = Number.parseInt(name, 10);
+    if (!isAlive(pid)) {
       if (options.prune !== false) {
         try { rmSync(file, { force: true }); } catch { /* another reader removed it */ }
       }
       continue;
     }
-    out.push(entry);
+    const entry = readEntry(file);
+    if (entry?.pid === pid) {
+      out.push(entry);
+    } else if (options.onUnread !== undefined) {
+      const code = whyUnread(file);
+      if (code !== undefined) options.onUnread(file, code);
+    }
   }
   return out.sort((left, right) => right.startedAt.localeCompare(left.startedAt));
 }
 
+function olderWindowOf(sessionId: string, env: NodeJS.ProcessEnv): LiveSessionEntry | undefined {
+  return listLiveSessions({ env, prune: false }).find(
+    (entry) => entry.sessionId === sessionId && entry.pid !== process.pid && entry.mergesSaves !== true,
+  );
+}
+
+/** The line under "session saved" while a window that can still write over the session is open. */
+export function olderWindowExitNote(sessionId: string, env: NodeJS.ProcessEnv = process.env): string {
+  const older = olderWindowOf(sessionId, env);
+  return older === undefined
+    ? ""
+    : `An older version of Omega still has this session open (process ${older.pid}). Close it without sending a message there: its next save can remove the turns of this window.\n`;
+}
+
 /** Said when a chat opens a session that another running chat has open; undefined when none has. */
 export function sessionOpenElsewhereNote(sessionId: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const older = olderWindowOf(sessionId, env);
+  if (older !== undefined)
+    return `An older version of Omega has this session open too (process ${older.pid}). When it saves, it can remove the turns of this window. A /rewind or /compact there does not hold while this window is open. Close it first, or continue here on your own with /fork <name>.`;
   const other = listLiveSessions({ env, prune: false }).find((entry) => entry.sessionId === sessionId && entry.pid !== process.pid);
   return other === undefined
     ? undefined
@@ -370,6 +401,19 @@ export function anotherChatNotice(
     (checkout === undefined ? "" : " To give a chat its own copy, start it with omega chat --worktree <name>.");
 }
 
+/**
+ * The sessions open in other running chats, by id. Nothing here removes the saved record of one: that chat
+ * still writes to it.
+ */
+export function sessionsOpenElsewhere(options: {
+  readonly env?: NodeJS.ProcessEnv;
+  readonly pid?: number;
+  readonly isAlive?: (pid: number) => boolean;
+} = {}): ReadonlyMap<string, LiveSessionEntry> {
+  const { pid = process.pid, ...listOptions } = options;
+  return new Map(listLiveSessions({ ...listOptions, prune: false }).filter((entry) => entry.pid !== pid).map((entry) => [entry.sessionId, entry]));
+}
+
 function isWithin(root: string, candidate: string): boolean {
   const relative = path.relative(root, candidate);
   return relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
@@ -384,15 +428,20 @@ function realFolder(folder: string): string {
 }
 
 /** The git checkout that holds `folder`: the nearest folder with a `.git`, a file in a worktree or a submodule. */
-function checkoutRoot(folder: string): string | undefined {
+export function checkoutRoot(folder: string): string | undefined {
   for (let at = folder; ; at = path.dirname(at)) {
     if (existsSync(path.join(at, ".git"))) return at;
     if (path.dirname(at) === at) return undefined;
   }
 }
 
+/** True when the process that registered itself under this pid at `startedAt` has ended. */
+export function processIsGone(entry: Pick<LiveSessionEntry, "pid" | "startedAt">): boolean {
+  return !processIsAlive(entry.pid) || pidWasReused(entry, processStartTime);
+}
+
 /** A chat registers itself after its process starts, so a process that started later only has the pid of a chat that is gone. */
-function pidWasReused(entry: LiveSessionEntry, processStartedAt: (pid: number) => number | undefined): boolean {
+function pidWasReused(entry: Pick<LiveSessionEntry, "pid" | "startedAt">, processStartedAt: (pid: number) => number | undefined): boolean {
   const registeredAt = Date.parse(entry.startedAt);
   const startedAt = processStartedAt(entry.pid);
   return startedAt !== undefined && startedAt > registeredAt + PROCESS_START_SLACK_MS;
@@ -423,6 +472,21 @@ function processStartTime(pid: number): number | undefined {
   return undefined;
 }
 
+function systemCode(error: unknown): string {
+  return (error as NodeJS.ErrnoException | undefined)?.code ?? "UNKNOWN";
+}
+
+/** Why {@link readEntry} gave nothing: `INVALID` for a file that is no entry. Undefined when the file is gone by now, because that chat closed. */
+function whyUnread(file: string): string | undefined {
+  try {
+    readFileSync(file);
+    return "INVALID";
+  } catch (error) {
+    const code = systemCode(error);
+    return code === "ENOENT" ? undefined : code;
+  }
+}
+
 function readEntry(file: string): LiveSessionEntry | undefined {
   try {
     const raw: unknown = JSON.parse(readFileSync(file, "utf8"));
@@ -449,6 +513,7 @@ function readEntry(file: string): LiveSessionEntry | undefined {
       ...(typeof parsed.worktree === "string" ? { worktree: parsed.worktree } : {}),
       ...(parsed.approvalsTracked === false ? { approvalsTracked: false as const } : {}),
       ...(parsed.messaging === true ? { messaging: true as const } : {}),
+      ...(parsed.mergesSaves === true ? { mergesSaves: true as const } : {}),
       ...(typeof parsed.lastPrompt === "string" ? { lastPrompt: boundedLiveText(parsed.lastPrompt) } : {}),
       ...(typeof parsed.lastReply === "string" ? { lastReply: boundedLiveText(parsed.lastReply) } : {})
     };

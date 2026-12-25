@@ -8,7 +8,7 @@ import { runExample } from "./run-example.ts";
 // budget on any other vendor needs this entry. A price above the real one makes the cap stricter.
 const PRICE = { inputPerMillionUsd: 5, outputPerMillionUsd: 20 };
 
-export async function main(model = "openai:gpt-4o-mini") {
+export async function main(model = "openai:gpt-6-luna") {
   const result = await runAgent(
     {
       name: "Weather helper",

@@ -65,4 +65,74 @@ describe("story: /forget confirmation honesty (ChatApp)", () => {
     expect(lines[bravo]).not.toContain("proof");
     expect(lines[charlie]).not.toContain("proof");
   });
+
+  it("names the original file before the erase, and says once that it was kept", async () => {
+    const base = createMockTuiController({ schedule: (fn) => { fn(); } });
+    const kept = "  original file .omega/media-vault/scan.blob NOT erased: another memory still uses it";
+    const controller = {
+      ...base,
+      async previewForgetUserFact(_query: string) {
+        return ["page one", "page two"].map((content) => ({ id: content, content, derived: false, files: ["  original file scan.blob would be erased"] }));
+      },
+      async forgetUserFact(_query: string) {
+        return ["page one", "page two"].map((content) => ({ content, proofSha256: "", verified: false, files: [kept] }));
+      }
+    };
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={controller} initialStatus={STORY_STATUS} columns={110} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await submitSlashLine(stdin, lastFrame, "/forget page");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Confirm with /forget confirm"));
+    expect(lastFrame()!.match(/original file scan\.blob would be erased/gu)).toHaveLength(1);
+    await submitSlashLine(stdin, lastFrame, "/forget confirm");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("forgot 2 things"));
+    expect(lastFrame()!.match(/NOT erased: another memory still uses it/gu)).toHaveLength(1);
+    expect(lastFrame()).not.toContain("re-read-confirmed");
+  });
+
+  it.each(["/forget confirm", "/forget page --yes"])("passes the previewed facts on with %s, and says what was kept", async (yes) => {
+    const base = createMockTuiController({ schedule: (fn) => { fn(); } });
+    const asked: unknown[] = [];
+    const controller = {
+      ...base,
+      async previewForgetUserFact(_query: string) {
+        return [{ id: "mem-1", content: "page one", derived: false }];
+      },
+      async forgetUserFact(_query: string, shown?: readonly { readonly id: string; readonly content: string }[]) {
+        asked.push(shown);
+        return [
+          { content: "page one", proofSha256: "", verified: true },
+          { content: "page two", proofSha256: "", verified: false, kept: true as const }
+        ];
+      }
+    };
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={controller} initialStatus={STORY_STATUS} columns={110} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await submitSlashLine(stdin, lastFrame, "/forget page");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Confirm with /forget confirm"));
+    await submitSlashLine(stdin, lastFrame, yes);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("forgot 1 thing:"));
+    expect(asked).toEqual([[{ id: "mem-1", content: "page one" }]]);
+    expect(lastFrame()).toContain("1 fact came or changed after the preview and was kept");
+    expect(lastFrame()).not.toContain("page two");
+  });
+
+  it("says that a matching memory is of an ingested document, which it does not erase", async () => {
+    const base = createMockTuiController({ schedule: (fn) => { fn(); } });
+    const controller = {
+      ...base,
+      async previewForgetUserFact(_query: string) { return []; },
+      async forgetDocumentNote(query: string) { return `No remembered fact matches “${query}”, but a memory of an ingested document does.`; }
+    };
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={controller} initialStatus={STORY_STATUS} columns={110} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await submitSlashLine(stdin, lastFrame, "/forget badge");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("No remembered fact matches “badge”, but a memory of an ingested document does."));
+    expect(lastFrame()).not.toContain("nothing remembered matched");
+  });
 });

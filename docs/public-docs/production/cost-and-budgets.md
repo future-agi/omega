@@ -53,12 +53,12 @@ export async function main() {
     {
       name: "Order support",
       instructions: "Call lookup_order, then answer in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [lookupOrder]
     },
     "Where is order A-1042?",
     {
-      spendBudget: { maxRunUsd: 0.01, priceTable: { "openai:gpt-4o-mini": PRICE } }, // (1)
+      spendBudget: { maxRunUsd: 0.01, priceTable: { "openai:gpt-6-luna": PRICE } }, // (1)
       trace
     }
   );
@@ -125,7 +125,7 @@ import {
   type OmegaSpendBudgetPolicy
 } from "@omega/core";
 
-export const PRICES = { "openai:gpt-4o-mini": { inputPerMillionUsd: 5, outputPerMillionUsd: 20 } };
+export const PRICES = { "openai:gpt-6-luna": { inputPerMillionUsd: 5, outputPerMillionUsd: 20 } };
 
 const lookupOrder = tool({
   name: "lookup_order",
@@ -140,7 +140,7 @@ export async function runUnder(spendBudget: OmegaSpendBudgetPolicy): Promise<str
   const agent = {
     name: "Order support",
     instructions: "Call lookup_order, then answer in one sentence.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [lookupOrder]
   };
   const caps = () =>
@@ -194,10 +194,10 @@ export const BUDGETS: Record<string, OmegaSpendBudgetPolicy> = {
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/production/cost-and-budgets/options/OmegaSpendBudgetPolicy/output.ts limits -->
 ```text
 maxRunUsd 0.01:    answered; caps 372, 283; cost $0.000900
-maxRunUsd 0.0035:  refused before call 2: usd, limit 0.0035, projected 0.004345
+maxRunUsd 0.0035:  refused before call 2: usd, limit 0.0035, projected 0.00434
 maxRunTokens 2000: answered; caps 1024, 1024; cost $0.000900
-maxRunTokens 800:  refused before call 2: tokens, limit 800, projected 836
-both:              refused before call 2: tokens, limit 800, projected 836
+maxRunTokens 800:  refused before call 2: tokens, limit 800, projected 835
+both:              refused before call 2: tokens, limit 800, projected 835
 ```
 
 The input bound is deliberately high: it counts each byte of the serialized request as a token, plus a small framing allowance (64 tokens a request, 8 a message, 4 a part, 24 a call and a tool), and 400 more on Anthropic and Bedrock when the request declares tools, because those vendors add their own tool prompt. So a budget refuses sooner than the invoice would require, not later. The overcount is largest for a short prompt: on GPT-4.1 a one-line request is bounded at 205 tokens and billed as 21; with a tool, 484 and 59. Set `reserveOutputTokens` to the answer length you need.
@@ -226,7 +226,7 @@ export const BUDGETS: Record<string, OmegaSpendBudgetPolicy> = {
 ```text
 $0.05, default (1024): answered; caps 1024, 1024; cost $0.000900
 $0.05, 256:            answered; caps 256, 256; cost $0.000900
-1600 tokens, default:  answered; caps 1024, 765; cost $0.000900
+1600 tokens, default:  answered; caps 1024, 766; cost $0.000900
 1600 tokens, 256:      answered; caps 256, 256; cost $0.000900
 ```
 
@@ -239,7 +239,7 @@ Put your contracted rates in the table, and keep it next to the code that sets t
 const rates = { inputPerMillionUsd: 5, outputPerMillionUsd: 20 }; // placeholder rates
 
 export const BUDGETS: Record<string, OmegaSpendBudgetPolicy> = {
-  "listed": { maxRunUsd: 0.05, priceTable: { "openai:gpt-4o-mini": rates } },
+  "listed": { maxRunUsd: 0.05, priceTable: { "openai:gpt-6-luna": rates } },
   "not listed": { maxRunUsd: 0.05, priceTable: { "anthropic:claude-sonnet-4-6": rates } }, // (1)
   "no table": { maxRunUsd: 0.05 } // (2)
 };
@@ -249,7 +249,7 @@ export async function main() {
   for (const [label, budget] of Object.entries(BUDGETS)) {
     lines.push(`${`${label}:`.padEnd(12)}${await runUnder(budget)}`);
   }
-  lines.push(`built-in:   ${Object.keys(OMEGA_KNOWN_MODEL_PRICES).length} models (including openai:gpt-4o-mini, vertex:gemini-3.5-flash)`);
+  lines.push(`built-in:   ${Object.keys(OMEGA_KNOWN_MODEL_PRICES).length} models (including openai:gpt-6-luna, vertex:gemini-3.5-flash)`);
   const regional = knownModelPrice("vertex:gemini-3.5-flash@europe-west4"); // (3)
   lines.push(`regional:   ${JSON.stringify(regional)}`);
   for (const line of lines) console.log(line);
@@ -259,15 +259,15 @@ export async function main() {
 
 <!-- annotations -->
 1. The table prices another model, so this one cannot be checked and its first call is refused.
-2. No table: the built-in prices apply, and they do not know `openai:gpt-4o-mini`.
+2. No table: the built-in prices apply, and they do not know `openai:gpt-6-luna`.
 3. `knownModelPrice` also prices a regional Vertex AI id, at the regional rate. Its `cacheReadPerMillionUsd` is the rate for prompt tokens that Vertex AI reads from its cache, a tenth of the input rate.
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/production/cost-and-budgets/options/OmegaSpendBudgetPolicy/output.ts price-table -->
 ```text
 listed:     answered; caps 1024, 1024; cost $0.000900
 not listed: refused before call 1: usd, limit 0.05, projected 0
-no table:   answered; caps 1024, 1024; cost $0.000027
-built-in:   145 models (including openai:gpt-4o-mini, vertex:gemini-3.5-flash)
+no table:   answered; caps 1024, 1024; cost $0.000020
+built-in:   152 models (including openai:gpt-6-luna, vertex:gemini-3.5-flash)
 regional:   {"inputPerMillionUsd":1.65,"outputPerMillionUsd":9.9,"cacheReadPerMillionUsd":0.165}
 ```
 
@@ -290,7 +290,7 @@ export const BUDGETS: Record<string, OmegaSpendBudgetPolicy> = {
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/production/cost-and-budgets/options/OmegaSpendBudgetPolicy/output.ts mode -->
 ```text
-block:                  refused before call 1: tokens, limit 400, projected 513
+block:                  refused before call 1: tokens, limit 400, projected 512
 warn:                   answered; no caps; 2 warnings; no cost
 warn, within the limit: answered; no caps; no cost
 ```
@@ -299,7 +299,7 @@ warn, within the limit: answered; no caps; no cost
 
 <details><summary>Source</summary>
 
-The policy and its defaults (`packages/core/src/spend-budget.ts:149-175`). The block-mode reservation: a priced input bound, output caps from each limit and the reserve, and the refusals (`packages/core/src/spend-budget.ts:884-921`). The input bound counts the UTF-8 bytes of the provider's serialized request plus a framing allowance (`packages/core/src/spend-budget.ts:265-288`, `packages/core/src/provider-framing.ts:6-30`, `packages/core/src/models.ts:2462-2506`). Built-in and table prices (`packages/core/src/spend-budget.ts:124-138`, `packages/core/src/spend-budget.ts:666-673`, `packages/core/src/spend-budget.ts:1005-1025`). The reserve's precedence and its derivation from a provider's declared limit (`packages/core/src/spend-budget.ts:1476-1500`, `packages/core/src/model-output-reserve.ts:53-78`). Policy validation (`packages/core/src/spend-budget.ts:1502-1523`). Warn mode's estimate and events (`packages/core/src/spend-budget.ts:215-242`, `packages/core/src/spend-budget.ts:454-461`, `packages/core/src/runtime.ts:5429-5436`, `packages/core/src/runtime.ts:5655-5672`).
+The policy and its defaults (`packages/core/src/spend-budget.ts:149-175`). The block-mode reservation: a priced input bound, output caps from each limit and the reserve, and the refusals (`packages/core/src/spend-budget.ts:886-923`). The input bound counts the UTF-8 bytes of the provider's serialized request plus a framing allowance (`packages/core/src/spend-budget.ts:265-288`, `packages/core/src/provider-framing.ts:6-30`, `packages/core/src/models.ts:2460-2504`). Built-in and table prices (`packages/core/src/spend-budget.ts:124-138`, `packages/core/src/spend-budget.ts:666-673`, `packages/core/src/spend-budget.ts:1009-1029`). The reserve's precedence and its derivation from a provider's declared limit (`packages/core/src/spend-budget.ts:1480-1504`, `packages/core/src/model-output-reserve.ts:53-78`). Policy validation (`packages/core/src/spend-budget.ts:1506-1527`). Warn mode's estimate and events (`packages/core/src/spend-budget.ts:215-242`, `packages/core/src/spend-budget.ts:454-461`, `packages/core/src/runtime.ts:5398-5405`, `packages/core/src/runtime.ts:5624-5641`).
 
 </details>
 
@@ -333,12 +333,12 @@ A provider that streams stays streaming when bound. Its call reserves before the
 ```ts
 const policy = {
   maxRunUsd: 0.005, // (1)
-  priceTable: { "openai:gpt-4o-mini": { inputPerMillionUsd: 5, outputPerMillionUsd: 20 } }
+  priceTable: { "openai:gpt-6-luna": { inputPerMillionUsd: 5, outputPerMillionUsd: 20 } }
 };
 const agent = {
   name: "Support desk",
   instructions: "Answer in one sentence.",
-  model: "openai:gpt-4o-mini"
+  model: "openai:gpt-6-luna"
 };
 
 async function ask(spentSoFar?: OmegaSpend) {
@@ -398,7 +398,7 @@ export async function main(journalIsUp = true) {
     id: "tenant-acme",
     policy: {
       maxRunUsd: 0.01,
-      priceTable: { "openai:gpt-4o-mini": { inputPerMillionUsd: 5, outputPerMillionUsd: 20 } }
+      priceTable: { "openai:gpt-6-luna": { inputPerMillionUsd: 5, outputPerMillionUsd: 20 } }
     },
     onReserve: async (reservation) => {
       if (!journalIsUp) throw new Error("spend journal unavailable"); // (2)
@@ -408,7 +408,7 @@ export async function main(journalIsUp = true) {
       journal.push(`settle ${reservation.id} ${outcome} $${chargedSpend.usd.toFixed(6)}`);
     }
   });
-  const openai = createProviderFromModel("openai:gpt-4o-mini");
+  const openai = createProviderFromModel("openai:gpt-6-luna");
   const model = createSpendBudgetedModelProvider(openai, ledger);
   const agent = { name: "Support desk", instructions: "Answer in one sentence.", model: model.id };
   try {
@@ -428,7 +428,7 @@ export async function main(journalIsUp = true) {
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/production/cost-and-budgets/options/OmegaSpendBudgetLedgerOptions/output.ts hooks -->
 ```text
-reserve tenant-acme:attempt:1 $0.009995
+reserve tenant-acme:attempt:1 $0.009990
 settle tenant-acme:attempt:1 completed $0.000540
 run failed: spend journal unavailable
 ```
@@ -437,7 +437,7 @@ The first two lines are one run; the third is the same run with the journal down
 
 <details><summary>Source</summary>
 
-The options and the ledger (`packages/core/src/spend-budget.ts:708-746`). Validation (`packages/core/src/spend-budget.ts:1502-1532`). The reservation id and the hook order, including the rollback of a reservation whose hook throws (`packages/core/src/spend-budget.ts:895-920`, `packages/core/src/spend-budget.ts:926-989`). Observers are called and their errors dropped (`packages/core/src/spend-budget.ts:1032-1040`). A run uses the ledger its provider is bound to (`packages/core/src/runtime.ts:3976-3989`). Binding, the task signal and a call that is not sent (`packages/core/src/spend-budget.ts:1062-1111`, `packages/core/src/spend-budget.ts:1247-1277`). A streamed call (`packages/core/src/spend-budget.ts:1351-1399`). What a call that is not sent, fails or completes is charged (`packages/core/src/spend-budget.ts:936-949`).
+The options and the ledger (`packages/core/src/spend-budget.ts:710-748`). Validation (`packages/core/src/spend-budget.ts:1506-1536`). The reservation id and the hook order, including the rollback of a reservation whose hook throws (`packages/core/src/spend-budget.ts:897-922`, `packages/core/src/spend-budget.ts:928-993`). Observers are called and their errors dropped (`packages/core/src/spend-budget.ts:1036-1044`). A run uses the ledger its provider is bound to (`packages/core/src/runtime.ts:3944-3957`). Binding, the task signal and a call that is not sent (`packages/core/src/spend-budget.ts:1066-1115`, `packages/core/src/spend-budget.ts:1251-1281`). A streamed call (`packages/core/src/spend-budget.ts:1355-1403`). What a call that is not sent, fails or completes is charged (`packages/core/src/spend-budget.ts:938-951`).
 
 </details>
 
@@ -458,7 +458,7 @@ import {
 export async function main(): Promise<readonly TraceEvent[]> {
   const trace = new InMemoryTraceSink();
   const routes = () => [
-    createProviderFromModel("openai:gpt-4o-mini"),
+    createProviderFromModel("openai:gpt-6-luna"),
     createProviderFromModel("anthropic:claude-sonnet-4-6")
   ];
   const support = modelRouter({ id: "support-model", providers: routes() }); // (1)
@@ -770,7 +770,7 @@ The fields of a usage report are on [Model provider options](../components/model
 
 <details><summary>Source</summary>
 
-The run's usage (`packages/core/src/runtime.ts:4071-4093`, `packages/core/src/runtime.ts:9907`). The spend events, recorded only under a `block`-mode budget (`packages/core/src/runtime.ts:1988-1998`, `packages/core/src/runtime.ts:4032-4064`). A settled response carries its charge as `costUsd` (`packages/core/src/spend-budget.ts:1417-1431`). Settlement of partial or missing usage (`packages/core/src/spend-usage.ts:26-89`, `packages/core/src/spend-budget.ts:936-949`). `runJson`'s runs and their summed usage (`packages/core/src/framework.ts:7832-7867`, `packages/core/src/structured-output-repair.ts:124-133`). The `byModel` rows and their whole-picodollar sums (`packages/studio/src/summary/run-totals.ts:56-96`, `packages/studio/src/summary/run-totals.ts:146-152`, `packages/studio/src/summary/run-totals.ts:195`, `packages/studio-protocol/src/prices.ts:109-112`, `packages/studio-protocol/src/run-totals.ts:110-113`).
+The run's usage (`packages/core/src/runtime.ts:4039-4061`, `packages/core/src/runtime.ts:9906`). The spend events, recorded only under a `block`-mode budget (`packages/core/src/runtime.ts:1961-1971`, `packages/core/src/runtime.ts:4000-4032`). A settled response carries its charge as `costUsd` (`packages/core/src/spend-budget.ts:1421-1435`). Settlement of partial or missing usage (`packages/core/src/spend-usage.ts:26-89`, `packages/core/src/spend-budget.ts:938-951`). `runJson`'s runs and their summed usage (`packages/core/src/framework.ts:7832-7867`, `packages/core/src/structured-output-repair.ts:124-133`). The `byModel` rows and their whole-picodollar sums (`packages/studio/src/summary/run-totals.ts:56-96`, `packages/studio/src/summary/run-totals.ts:146-152`, `packages/studio/src/summary/run-totals.ts:195`, `packages/studio-protocol/src/prices.ts:109-112`, `packages/studio-protocol/src/run-totals.ts:110-113`).
 
 </details>
 
@@ -783,10 +783,10 @@ A `spendBudget` resets for each run. For a daily budget, a per-customer budget, 
 export async function main(questions: readonly string[] = QUESTIONS) {
   const ledger = createSpendBudgetLedger({
     id: "support-desk-2026-09-25", // (1)
-    policy: { maxRunUsd: 0.0025, priceTable: { "openai:gpt-4o-mini": PRICE } } // (2)
+    policy: { maxRunUsd: 0.0025, priceTable: { "openai:gpt-6-luna": PRICE } } // (2)
   });
   const model = createSpendBudgetedModelProvider(
-    createProviderFromModel("openai:gpt-4o-mini"),
+    createProviderFromModel("openai:gpt-6-luna"),
     ledger // (3)
   );
   const agent = { name: "Support desk", instructions: "Answer in one sentence.", model: model.id };
@@ -826,10 +826,10 @@ What happens as the budget runs out, printed by CI:
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/production/cost-and-budgets/shared-ledger-output.ts -->
 ```text
-run 1  reserved $0.002495 (cap 67)  charged $0.000540  left $0.001960
-run 2  reserved $0.001955 (cap 40)  charged $0.000540  left $0.001420
-run 3  reserved $0.001415 (cap 13)  charged $0.000540  left $0.000880
-run 4  refused (usd): needs at least $0.001175
+run 1  reserved $0.002490 (cap 67)  charged $0.000540  left $0.001960
+run 2  reserved $0.001950 (cap 40)  charged $0.000540  left $0.001420
+run 3  reserved $0.001410 (cap 13)  charged $0.000540  left $0.000880
+run 4  refused (usd): needs at least $0.001170
 ```
 
 Each run reserves its worst case against the remaining shared budget. Run 4 is refused before sending, although recorded usage would cost $0.00054. Size the budget for its final call's worst case, not the invoice.
@@ -850,7 +850,7 @@ A provider you wrap keeps working under a budget only when the wrapper carries t
 
 <details><summary>Source</summary>
 
-The nested-model tool ledger check, the other-ledger refusal and the calls to `admitHardSpendProvider` (`packages/core/src/runtime.ts:3975-4018`).
+The nested-model tool ledger check, the other-ledger refusal and the calls to `admitHardSpendProvider` (`packages/core/src/runtime.ts:3943-3986`).
 
 </details>
 
@@ -864,7 +864,7 @@ The nested-model tool ledger check, the other-ledger refusal and the calls to `a
 
 <details><summary>Source</summary>
 
-Per-route budgeting and the error a router does not fall back past (`packages/core/src/spend-budget.ts:1074-1081`, `packages/core/src/framework.ts:4945-4966`). The CLI's route commands and their default store (`packages/cli/src/model-command.ts:240-275`, `packages/cli/src/model-command.ts:1050-1087`, `packages/cli/src/model-command.ts:1614-1616`). `omega run`'s store, opt-out and stderr line (`packages/cli/src/run-route-policy.ts:31-65`, `packages/cli/src/cli-main.ts:1537-1556`).
+Per-route budgeting and the error a router does not fall back past (`packages/core/src/spend-budget.ts:1078-1085`, `packages/core/src/framework.ts:4945-4966`). The CLI's route commands and their default store (`packages/cli/src/model-command.ts:240-275`, `packages/cli/src/model-command.ts:1050-1087`, `packages/cli/src/model-command.ts:1614-1616`). `omega run`'s store, opt-out and stderr line (`packages/cli/src/run-route-policy.ts:31-65`, `packages/cli/src/cli-main.ts:1556-1575`).
 
 </details>
 
@@ -876,28 +876,35 @@ Per-route budgeting and the error a router does not fall back past (`packages/co
 - the task-tree planner and direct nodes of `run_task_tree`;
 - each model response of a background or task-tree lane, a retried or cancelled run included;
 - `delegate_to_society`, `plan_task_tree` and `wide_research`;
-- the check after a file edit, `/btw`, `/plan`, `/compact` and agents started by a slash command.
+- the built-in answer check, `/btw`, `/plan`, `/compact` and agents started by a slash command.
 
 Stopped, failed and resent requests count what was reported: Anthropic reports the prompt first, others at the end.
 
 In the full-screen interface, a society turn's recap and `/society-mode last` list the tokens per member.
 
-`omega chat --cost-budget-usd <n>` and `--token-budget <n>` set the session budgets. The chat warns near and past them, but does not stop the lead's turn, a lane, `delegate_to_society`, `plan_task_tree` or `wide_research`.
+`omega chat --cost-budget-usd <n>` and `--token-budget <n>` set the session budgets. The chat warns near and past them, but does not stop the lead's turn, a lane, `plan_task_tree` or `wide_research`.
 
-Checks precede members and synthesis/join; fixed societies also check before roster calls, preventing any model call when already over budget. Accounting follows the sentinel's billed tokens, including thinking, and prices. Line-mode `/new` resets `/cost`, not this check.
+Accounting follows the sentinel's billed tokens, including thinking, and prices. Line-mode `/new` resets `/cost`, not this check.
 
-Past budget, running members finish, but no new member, synthesis or join starts. Answers retain finished work and name `session token budget` or `session cost budget`; line mode counts stopped societies. Full-screen society turns ship partial work without another model call; task-tree leads still answer. Line-mode lead calls count after their turn.
+A society route, task-tree team or `delegate_to_society` call asks the budget before each model call, retries included; `--max-budget-usd` is asked by every call. A call without room waits, refused only once the budget is reached. Running calls can still pass it ([how far](../reference/cli/society.md)).
 
+Answers keep finished work and name `session token budget` or `session cost budget`. Full-screen society turns ship partial work without another model call; task-tree leads still answer. Line-mode lead calls count after their turn.
 
 The chat prices a turn by how its route is billed:
 
 - **A subscription login is billed by your plan.** A turn on a ChatGPT account login (`--backend openai`, or its alias `codex`) has no USD figure, even when the vendor lists a price for its model. `/cost` labels it `billed by your plan, not per token`. The route is recognised by its endpoint, so this holds for every model it runs. OpenAI with an API key, and Anthropic with the API key `omega login claude` stores, are billed per token, as below.
 - **The gateway bills each call itself.** A `--backend gateway` turn costs what the gateway reported for its calls, in US dollars, summed over the turn. A streamed reply, as the chat's calls are, reports it in its final chunk as `agentcc_metadata.cost`; a reply that is not streamed, in its `x-agentcc-cost` header. If any call of the turn came back without a cost, the turn has no USD figure, labelled `the gateway reported no cost for this call`. A gateway turn is not priced from its model's name, because the gateway bills from its own price table.
-- **Every other route is billed per token**, at a vendor list price from [Vendor list prices](../integrations/models/index.md#vendor-list-prices): Gemini 3.5 Flash on Vertex AI and on OpenRouter, and the Claude, GPT and Gemini API models listed there. Which row a turn takes depends on the route:
-  - A `vendor:model` provider id, such as the Vertex AI house route's, takes its own row. A regional Vertex AI id gets the regional rate.
-  - A `--backend <vendor>` or `--model <provider>/<model>` route takes that vendor's row for the model, not another vendor's. So `gemini-3.5-flash` on the Gemini API has no USD figure, though Vertex AI lists the model, and neither has a model on a vendor the table does not list, such as Apertis or AI/ML API.
-  - A route that names no vendor takes the one row whose model its provider id, or else `--model`, names, whichever vendor that row is for. Such routes are a custom endpoint from your config and a provider an embedding program passes in.
-  - A turn whose model has no row has no USD figure, labelled `price unknown for this model`.
+- **Every other route is billed per token**, at a vendor list price from [Vendor list prices](../integrations/models/index.md#vendor-list-prices). It has the default model, and others, of each provider that prints a price in US dollars per token. The table says which price a turn takes.
+
+| The turn | Its price |
+| --- | --- |
+| A `vendor:model` provider id, such as the Vertex AI house route's | Its own row in the list. A regional Vertex AI id gets the regional rate. |
+| `--backend <vendor>` or `--model <provider>/<model>` | That vendor's row for the model, not another vendor's. So `gemini-3.5-flash` on the Gemini API has no USD figure, though Vertex AI lists the model, and neither has a model on a vendor that list does not have, such as Apertis or AI21. |
+| A provider you added yourself, with a price in your own `~/.omega/models.json` | Your price first, because a list price for the same model name is another vendor's. Only a charge that OpenRouter reports for the call counts before it. |
+| Any other route that names no vendor: a custom endpoint from your config without a price of yours, or a provider an embedding program passes in | The one row marked "yes" under Built in whose model its provider id, or else `--model`, names, whichever vendor that row is for. |
+| A model with no row, on a route where OpenRouter says what it charged | What OpenRouter says, call by call. A call it reports no charge for costs your own price (the next row); without one the turn has no USD figure. On your own provider key OpenRouter charges only a fee and the provider bills the call itself, so the call costs the sum: the fee, and the provider's part when OpenRouter reports it, else your own price. For a model with a row, that fee comes on top of the list price. |
+| A model with no row, for each call without such a charge, and a price in your own `~/.omega/models.json`, for a provider Omega knows or one you added | Your price, used as you wrote it, for cached input, long prompts and dearer tiers too. You set it with `omega models add <model> --provider <provider> --input-price <usd> --output-price <usd>`, in US dollars per million tokens. At a provider Omega knows, its list price wins where there is one. Both prices have to be above 0. A project's `.omega/models.json` never sets a price, for `/cost` or for a budget, and when it gives the provider another address, your price is not used for it either. |
+| Any other turn | No USD figure, labelled `no list price known for <model>, your own models.json can set one`. When your file has a price that cannot be used, because it is 0 or the file has an error, the label says that instead. |
 
 OpenAI and Claude calls are priced [one by one](../integrations/models/index.md#how-omega-chat-prices-one-call).
 
@@ -907,7 +914,7 @@ Final-chunk 0 means unpriced, not $0.00: the gateway uses it for unpriced and fr
 
 Reported cached input uses its own rate and the vendor's counting method ([Read token usage](../how-to/agents/read-token-usage.md)). Chat Completions, Responses and Vertex AI Gemini include it within the prompt, which caps it. Anthropic reports it beside the input, so it is added. A reply that reports none is charged at the input rate.
 
-`/cost` adds up the turns, and the dollars are those of the priced turns only. `/cost --json` gives them as `usd`, to four decimal places. When some turns had no USD figure, it adds their number as `unpricedTurns` and why as `reason`, each reason once, separated by `; `.
+`/cost` adds up the turns, and the dollars are those of the priced turns only. `/cost --json` gives them as `usd`, to four decimal places. When some turns had no USD figure, it adds their number as `unpricedTurns` and why as `reason`, each reason once, separated by `; `. When Omega ends in the middle of a turn, for example in a crash, the cost of that turn is not in the total after you open the session again.
 
 The `/cost` text line gives the dollars to four decimal places below $1 and to cents from $1, then `(N turns unpriced)` when some turns had none (`(1 turn unpriced)` for one). A session with no priced turn shows the reason in place of the dollars. After `/model` moved to a model with no list price, for example:
 
@@ -925,10 +932,12 @@ A USD budget cannot count a turn that has no USD figure, so the chat says so. Th
 
 While a turn has no USD figure, the sentinel's status line shows tokens and no dollars.
 
+`--max-budget-usd` does not start on a route with no USD figure (exit 2). For a model with no price, the refusal lists models of the same provider that have one, and the command that sets your own price. When your own file has an error, it says to correct the file first.
+
 <details><summary>Source</summary>
 
-The flags (`packages/cli/src/chat/help-text.ts:74-75`). The session budget check (`packages/cli/src/chat-sentinel.ts:156-166`), and its notice for a turn a USD budget cannot count (`packages/cli/src/chat-sentinel.ts:77-85`). How a turn is priced by its route's billing (`packages/cli/src/chat/turn-cost.ts:253-317`). The ChatGPT account route by its endpoint, and a route built for a subscription login (`packages/cli/src/providers/resolve-selection.ts:612-645`, `packages/cli/src/providers/resolve-selection.ts:561-562`). The gateway's cost, from a stream's final chunk or a reply's header, summed per run (`packages/cli/src/chat/gateway-billed-cost.ts:1-42`, `packages/cli/src/chat/gateway-billed-cost.ts:61-89`, `packages/cli/src/chat/gateway-billed-cost.ts:117-197`, `packages/cli/src/chat/gateway-billed-cost.ts:203-217`, `packages/cli/src/chat/omega-runtime.ts:775`). The list prices, `OMEGA_MODEL_LIST_PRICES`, and how a per-token turn is priced with `accrueSpend`, by its provider id and the route it declares (`packages/core/src/model-list-prices.ts:112-284`, `packages/cli/src/chat/turn-cost.ts:154-241`, `packages/cli/src/chat/reasoning-effort-provider.ts:88-99`). The cached part of a Chat Completions or Responses prompt, a subset capped at the prompt count, and Anthropic's separate counts, added to it (`packages/core/src/models.ts:8863-8878`). The session total and its unpriced turns (`packages/cli/src/chat/turn-cost.ts:403-475`). The `/cost` record and line (`packages/cli/src/chat/cost-surface.ts:59-125`). The Future AGI Gateway sets `x-agentcc-cost` on non-streamed replies: the reply's headers carry the amount its cost plugin computed, as `%.6f` dollars, and a streamed reply's headers are written before the body. A stream's final chunk carries `agentcc_metadata` with `cost` and `latency_ms` when the request sends `x-agentcc-include-metadata` as `1` or `true`, and its `cost` is 0 when the plugin set none.
-How calls are counted (`packages/cli/src/chat/model-call-meter.ts:93-213`). The session accumulator and the budget a society checks, read from the sentinel's totals (`packages/cli/src/chat/turn-cost.ts:633-651`, `packages/cli/src/chat/turn-cost.ts:750-865`). A society turn's ledger, its attribution and the member check (`packages/cli/src/society/society-usage-ledger.ts:115-125`, `packages/cli/src/society/society-usage-ledger.ts:159-169`), wired into the static and elastic turns (`packages/cli/src/society/society-turn.ts:375-384`, `packages/cli/src/society/elastic-turn.ts:379-384`), checked again before the synthesis or join call (`packages/cli/src/society/society-turn.ts:501-508`, `packages/cli/src/society/elastic-turn.ts:517-522`), and before a static society's roster call (`packages/cli/src/society/society-turn.ts:457`). The full-screen interface ships a society the budget stopped as a partial (`packages/cli/src/chat/tui/live-controller.ts:11282-11292`). The task-tree planner and direct nodes (`packages/cli/src/chat/chat-autonomy-tools.ts:162-164`), the lanes (`packages/cli/src/chat/background-runtime.ts:1071-1083`), and the tool-capable members (`packages/cli/src/society/tool-member-runner.ts:399-403`, `packages/cli/src/society/tool-member-runner.ts:477-481`).
+The flags (`packages/cli/src/chat/help-text.ts:75-76`). The session budget check (`packages/cli/src/chat-sentinel.ts:156-166`), and its notice for a turn a USD budget cannot count (`packages/cli/src/chat-sentinel.ts:77-85`). How a turn is priced by its route's billing (`packages/cli/src/chat/turn-cost.ts:254-322`). The ChatGPT account route by its endpoint, and a route built for a subscription login (`packages/cli/src/providers/resolve-selection.ts:619-652`, `packages/cli/src/providers/resolve-selection.ts:568-569`). The gateway's cost, from a stream's final chunk or a reply's header, summed per run (`packages/cli/src/chat/gateway-billed-cost.ts:1-42`, `packages/cli/src/chat/gateway-billed-cost.ts:61-89`, `packages/cli/src/chat/gateway-billed-cost.ts:117-197`, `packages/cli/src/chat/gateway-billed-cost.ts:203-217`, `packages/cli/src/chat/omega-runtime.ts:779`). The list prices, `OMEGA_MODEL_LIST_PRICES`, and how a per-token turn is priced with `accrueSpend`, by its provider id and the route it declares (`packages/core/src/model-list-prices.ts:112-284`, `packages/cli/src/chat/turn-cost.ts:155-242`, `packages/cli/src/chat/reasoning-effort-provider.ts:88-99`). The person's own price, for a model with no list price (`packages/cli/src/chat/own-model-price.ts:20-48`, `packages/cli/src/chat/own-model-price.ts:64-83`), and what a refused cap says (`packages/cli/src/chat/hard-budget.ts:125-164`). The cached part of a Chat Completions or Responses prompt, a subset capped at the prompt count, and Anthropic's separate counts, added to it (`packages/core/src/models.ts:8962-8977`). The session total and its unpriced turns (`packages/cli/src/chat/turn-cost.ts:425-499`). The `/cost` record and line (`packages/cli/src/chat/cost-surface.ts:59-125`). The Future AGI Gateway sets `x-agentcc-cost` on non-streamed replies: the reply's headers carry the amount its cost plugin computed, as `%.6f` dollars, and a streamed reply's headers are written before the body. A stream's final chunk carries `agentcc_metadata` with `cost` and `latency_ms` when the request sends `x-agentcc-include-metadata` as `1` or `true`, and its `cost` is 0 when the plugin set none.
+How calls are counted (`packages/cli/src/chat/model-call-meter.ts:108-290`). The session accumulator and the budget a society checks, read from the sentinel's totals (`packages/cli/src/chat/turn-cost.ts:670-690`, `packages/cli/src/chat/turn-cost.ts:787-896`). A society turn's ledger, its attribution and the member check (`packages/cli/src/society/society-usage-ledger.ts:118-128`, `packages/cli/src/society/society-usage-ledger.ts:162-172`), wired into the static and elastic turns (`packages/cli/src/society/society-turn.ts:377-386`, `packages/cli/src/society/elastic-turn.ts:379-384`), checked again before the synthesis or join call (`packages/cli/src/society/society-turn.ts:503-510`, `packages/cli/src/society/elastic-turn.ts:529-534`), and before a static society's roster call (`packages/cli/src/society/society-turn.ts:459`). The full-screen interface ships a society the budget stopped as a partial (`packages/cli/src/chat/tui/live-controller.ts:11502-11512`). The task-tree planner and direct nodes (`packages/cli/src/chat/chat-autonomy-tools.ts:162-164`), the lanes (`packages/cli/src/chat/background-runtime.ts:1279-1291`), and the tool-capable members (`packages/cli/src/society/tool-member-runner.ts:399-403`, `packages/cli/src/society/tool-member-runner.ts:477-481`).
 
 </details>
 
@@ -954,7 +963,7 @@ A budget refusal is not retried: it stays refused. A failed call is charged its 
 
 <details><summary>Source</summary>
 
-The error class (`packages/core/src/spend-budget.ts:1601-1619`). Capability and limit refusals (`packages/core/src/spend-budget.ts:884-967`). Settlement refusals (`packages/core/src/spend-budget.ts:584-629`, `packages/core/src/spend-budget.ts:976-986`). A failed call is settled at its reservation, and a call the vendor refused releases it (`packages/core/src/spend-budget.ts:936-949`, `packages/core/src/spend-budget.ts:1266-1276`, `packages/core/src/spend-budget.ts:1343-1349`), and so is a stream with no completed response (`packages/core/src/spend-budget.ts:1383-1387`).
+The error class (`packages/core/src/spend-budget.ts:1605-1623`). Capability and limit refusals (`packages/core/src/spend-budget.ts:886-971`). Settlement refusals (`packages/core/src/spend-budget.ts:584-629`, `packages/core/src/spend-budget.ts:980-990`). A failed call is settled at its reservation, and a call the vendor refused releases it (`packages/core/src/spend-budget.ts:938-951`, `packages/core/src/spend-budget.ts:1270-1280`, `packages/core/src/spend-budget.ts:1347-1353`), and so is a stream with no completed response (`packages/core/src/spend-budget.ts:1387-1391`).
 
 </details>
 
@@ -994,7 +1003,7 @@ The error class (`packages/core/src/spend-budget.ts:1601-1619`). Capability and 
 >
 > - Past the chat's budgets no further member of a society route or task-tree team starts (a running member finishes), but the budgets do not stop a session or the lead's turn.
 >
-> - Its USD figures are vendor list prices, so a negotiated discount or a free tier does not show; on `--backend gateway` they are what the gateway reported, and a subscription login has none.
+> - Its USD figures are vendor list prices, or your own price for a model that has none and for a provider you added, so a negotiated discount or a free tier does not show; on `--backend gateway` they are what the gateway reported, and a subscription login has none.
 >
 > - Under a `block` budget, the OpenAI provider counts each image as a conservative upper bound on its tokens, up to 73,800 when it cannot read the image's size.
 >
@@ -1002,7 +1011,7 @@ The error class (`packages/core/src/spend-budget.ts:1601-1619`). Capability and 
 >
 <details><summary>Source</summary>
 
-The built-in prices, derived from the chat’s list prices (`packages/core/src/spend-budget.ts:107-138`), and the list prices, the one table (`packages/core/src/model-list-prices.ts:112-284`). The ledger keeps its spend in the object (`packages/core/src/spend-budget.ts:726-751`). A run uses its provider's ledger and, when its own `spendBudget` is stricter, adds a per-run ledger around the bound provider (`packages/core/src/runtime.ts:4027-4041`, `packages/core/src/runtime-spend-run-cap.ts:16-35`, `packages/core/src/spend-budget.ts:1113-1158`). Failures are counted under the longest route id they start with (`packages/core/src/optimization.ts:463-468`). The runtime reads the newest promoted record for the router, so a newer candidate does not hide it and a retired one stops applying (`packages/core/src/runtime.ts:2537-2569`, `packages/core/src/model-route-policies.ts:1159-1165`). The OpenAI provider's image bound (`packages/core/src/models.ts:2463-2505`). Cached tokens at their own rates (`packages/core/src/spend-budget.ts:46-105`).
+The built-in prices, derived from the chat’s list prices (`packages/core/src/spend-budget.ts:107-138`), and the list prices, the one table (`packages/core/src/model-list-prices.ts:112-284`). The ledger keeps its spend in the object (`packages/core/src/spend-budget.ts:728-753`). A run uses its provider's ledger and, when its own `spendBudget` is stricter, adds a per-run ledger around the bound provider (`packages/core/src/runtime.ts:3995-4009`, `packages/core/src/runtime-spend-run-cap.ts:16-35`, `packages/core/src/spend-budget.ts:1117-1162`). Failures are counted under the longest route id they start with (`packages/core/src/optimization.ts:463-468`). The runtime reads the newest promoted record for the router, so a newer candidate does not hide it and a retired one stops applying (`packages/core/src/runtime.ts:2537-2569`, `packages/core/src/model-route-policies.ts:1159-1165`). The OpenAI provider's image bound (`packages/core/src/models.ts:2461-2503`). Cached tokens at their own rates (`packages/core/src/spend-budget.ts:46-105`).
 
 </details>
 

@@ -122,8 +122,9 @@ describe.skipIf(process.platform === "win32" || !existsSync(CLI))(
         expect(run.found).toBe(true);
         expect(run.ended).toBe(true);
         expect(run.stderr).not.toMatch(/EIO|Unhandled|\bat .*node:/u);
-        // The full screen sees that its input ended and leaves as for a hangup; the line prompt just ends.
-        expect(input.args.length === 0 ? [0, 129] : [0]).toContain(run.code);
+        // The full screen sees that its input ended and leaves as for a hangup. The line prompt still has its last lines
+        // to print, and a write to a terminal that is gone ends a command with 129, so a script does not go on after it.
+        expect(input.args.length === 0 ? [0, 129] : [129]).toContain(run.code);
       },
       180_000,
     );

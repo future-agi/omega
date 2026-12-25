@@ -18,7 +18,7 @@ export function markRunOutputCap(request: ModelRequest): ModelRequest {
 /** The request as this provider can take it: without the run's own cap when no route behind the provider takes one. */
 export function withoutRefusedRunCap(provider: ModelProvider, request: ModelRequest): ModelRequest {
   const cap = (request as RunCappedRequest)[RUN_OUTPUT_CAP];
-  if (cap === undefined || cap !== request.maxOutputTokens || !alwaysRefusesOutputCap(provider))
+  if (cap === undefined || cap !== request.maxOutputTokens || !takesNoOutputCap(provider))
     return request;
   const { maxOutputTokens: _cap, ...open } = request;
   return carryProviderRequestMask(request, open);
@@ -57,10 +57,10 @@ export function mayRefuseOutputCap(provider: ModelProvider): boolean {
 }
 
 /**
- * Whether no route behind this provider takes an output cap: the provider itself, or every member of a chain. A cap a
- * person chose is left out only then, so a chain with one route that takes it still sends it there.
+ * Whether no route this provider can reach takes an output cap. A cap a person chose is left out only then: in a chain
+ * where one member takes it, that member still gets it.
  */
-export function alwaysRefusesOutputCap(provider: ModelProvider): boolean {
+export function takesNoOutputCap(provider: ModelProvider): boolean {
   const members: ModelProvider[] = [];
   try {
     provider[OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]?.((member) => {
@@ -68,9 +68,10 @@ export function alwaysRefusesOutputCap(provider: ModelProvider): boolean {
       return member;
     });
   } catch {
-    // The members read so far count; with none, the provider's own claim does.
+    // Its members stay unknown; what it says itself decides.
+    members.length = 0;
   }
-  return members.length === 0
-    ? provider.honorsMaxOutputTokens === false
-    : members.every(alwaysRefusesOutputCap);
+  return members.length > 0
+    ? members.every(takesNoOutputCap)
+    : provider.honorsMaxOutputTokens === false;
 }

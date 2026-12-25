@@ -253,9 +253,9 @@ test("the fake search ranks by shared words and never touches the network", () =
 
 test("the live model comes from OMEGA_LIVE_MODEL and names the missing key", () => {
   assert.throws(() => liveProvider({}), /Set OMEGA_LIVE_MODEL=<vendor:model>/);
-  assert.throws(() => liveProvider({ OMEGA_LIVE_MODEL: "openai:gpt-4o-mini" }), /needs OPENAI_API_KEY/);
-  const provider = liveProvider({ OMEGA_LIVE_MODEL: "openai:gpt-4o-mini", OPENAI_API_KEY: "test" });
-  assert.equal(provider.id, "openai:gpt-4o-mini");
+  assert.throws(() => liveProvider({ OMEGA_LIVE_MODEL: "openai:gpt-6-luna" }), /needs OPENAI_API_KEY/);
+  const provider = liveProvider({ OMEGA_LIVE_MODEL: "openai:gpt-6-luna", OPENAI_API_KEY: "test" });
+  assert.equal(provider.id, "openai:gpt-6-luna");
   const azureEndpoint = { AZURE_OPENAI_ENDPOINT: "https://my-resource.openai.azure.com" };
   assert.throws(() => liveProvider({ OMEGA_LIVE_MODEL: "azure:my-gpt-4o", ...azureEndpoint }), /azure:my-gpt-4o needs AZURE_OPENAI_API_KEY\./);
   assert.equal(liveProvider({ OMEGA_LIVE_MODEL: "azure:my-gpt-4o", ...azureEndpoint, AZURE_OPENAI_API_KEY: "test-key" }).id, "azure:my-gpt-4o");

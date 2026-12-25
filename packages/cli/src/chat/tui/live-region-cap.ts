@@ -68,28 +68,28 @@ export function inFlowBottom(region: DOMElement): number {
 
 /** Install the cap on the Ink root that owns `target.root()`; returns the uninstaller (a no-op when nothing was installed). */
 export function installLiveRegionCap(target: LiveRegionCapTarget): () => void {
-  const region = target.root();
-  const inkRoot = region !== null ? inkRootOf(region) : undefined;
+  const first = target.root();
+  const inkRoot = first !== null ? inkRootOf(first) : undefined;
   const layout = inkRoot?.onComputeLayout;
-  if (region === null || inkRoot === undefined || layout === undefined) return () => {};
-  let capped = false;
+  if (inkRoot === undefined || layout === undefined) return () => {};
+  let capped: DOMElement | undefined; // see the note on REPLACED BOXES at the end of this file
   const uncap = (): void => {
-    if (capped) {
-      region.yogaNode?.setMaxHeight(undefined);
-      region.yogaNode?.setPosition(YOGA_EDGE_TOP, undefined);
+    if (capped !== undefined && capped === target.root()) {
+      capped.yogaNode?.setMaxHeight(undefined);
+      capped.yogaNode?.setPosition(YOGA_EDGE_TOP, undefined);
     }
-    capped = false;
+    capped = undefined;
   };
   const cappedLayout = (): void => {
     uncap();
     layout();
-    const node = region.yogaNode;
+    const region = target.root(), node = region?.yogaNode;
     const limit = target.limit();
-    if (node === undefined || limit === undefined) return;
+    if (region === null || node === undefined || limit === undefined) return;
     if (node.getComputedHeight() <= limit) return;
     // The live block (when there is one) gives its rows first.
     node.setMaxHeight(limit);
-    capped = true;
+    capped = region;
     layout();
     // Past that, the chrome itself is taller than the limit: keep its bottom, move its top above the frame.
     const over = inFlowBottom(region) - node.getComputedHeight();
@@ -103,3 +103,7 @@ export function installLiveRegionCap(target: LiveRegionCapTarget): () => void {
     uncap();
   };
 }
+
+// REPLACED BOXES. A display error replaces the region's box by a new one, and the memory behind the old box's Yoga node is
+// given back then: a call on that node ended the process with "table index is out of bounds". So every layout asks for the
+// box again. In the commit that replaces it there is none, and nothing is capped.

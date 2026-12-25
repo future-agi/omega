@@ -12,7 +12,7 @@
       "packages/core/src/framework.ts:7580-7609": [{ "text": "}", "sha": "1e04bb11b27d" }],
       "packages/core/src/framework.ts:7754-7764": [{ "text": "// which always has `input`, so an object without `input` holding one of these keys (traceParent included)", "sha": "acafb88c3b1a" }],
       "packages/core/src/workflow-nested.ts:107-136": [{ "text": "/** Runs a `workflow` step: its child once, or resumed from where it stopped. */", "sha": "cf9b163d37f0" }],
-      "packages/core/src/workflow-nested.ts:246-323": [{ "text": "export async function runChild(", "sha": "55d1ca6b497f" }],
+      "packages/core/src/workflow-nested.ts:246-323": [{ "text": "export async function runChild(", "sha": "a40e36dedb72" }],
       "packages/core/src/workflow-scheduling.ts:13-20": [{ "text": "export function entryNodeIds(workflow: AgentWorkflow): string[] {", "sha": "1057b98030f6" }],
       "packages/core/src/workflow-scheduling.ts:90-112": [{ "text": "export function edgeMatches(edge: AgentWorkflowEdge, output: JsonValue | ContentPart[] | null): boolean {", "sha": "b9aec077a65f" }],
       "packages/core/src/workflow-validation.ts:347-517": [{ "text": "const ids = new Map<string, number>();", "sha": "ae44649b0bcb" }],
@@ -22,7 +22,7 @@
       "packages/core/src/workflow.ts:2207": [{ "text": "for (let attempt = 1; attempt <= retry.maxAttempts; attempt += 1) {", "sha": "28075ef68c7c" }],
       "packages/core/src/workflow.ts:2393-2395": [{ "text": "if (completed === undefined) {", "sha": "f0554d8f095e" }],
       "packages/core/src/workflow.ts:2439-2452": [{ "text": "await this.emit({", "sha": "29aa3530f7fe" }],
-      "packages/core/src/workflow.ts:2539-2897": [{ "text": "private async executeNode(", "sha": "3b9efab5e722" }],
+      "packages/core/src/workflow.ts:2539-2897": [{ "text": "private async executeNode(", "sha": "aa078b39b4bf" }],
       "packages/core/src/workflow.ts:2617-2626": [{ "text": "if (this.onCheckpoint !== undefined && state.persistence?.closing()) throw new Error(\"Workflow execution is closing.\");", "sha": "63ce7495f043" }],
       "packages/core/src/workflow.ts:3125-3136": [{ "text": "runner.parentLink = link;", "sha": "0d749e3ac4aa" }],
       "packages/core/src/workflow.ts:3175-3182": [{ "text": "const agentId = stringConfig(node, \"agentId\");", "sha": "c32e30f39335" }],
@@ -31,8 +31,8 @@
       "packages/core/src/workflow.ts:3771-3780": [{ "text": "function finalWorkflowOutput(workflow: AgentWorkflow, state: WorkflowExecutionState): JsonValue | ContentPart[] {", "sha": "9c82e661993d" }],
       "packages/core/src/workflow.ts:3936-4050": [{ "text": "function executeWaitNode(", "sha": "f5a129dfc157" }],
       "packages/core/src/workflow.ts:4650-4674": [{ "text": "function childRunsAtCheckpoint(checkpoint: AgentWorkflowCheckpoint, frontier: readonly string[]): Map<string, readonly AgentWorkflowChildRun[]> {", "sha": "92c864199333" }],
-      "packages/core/src/workflow.ts:4959-4968": [{ "text": "function workflowSubagentBudget(workflow: AgentWorkflow, input: AgentWorkflowRunInput, node: AgentWorkflowNode): JsonObject | undefined {", "sha": "f6d2c20f2680" }],
-      "packages/core/src/workflow.ts:4996-5000": [{ "text": "function workflowToolSandboxPolicy(workflow: AgentWorkflow, node: AgentWorkflowNode): SandboxPolicy {", "sha": "197b01cdec57" }]
+      "packages/core/src/workflow.ts:4961-4970": [{ "text": "function workflowSubagentBudget(workflow: AgentWorkflow, input: AgentWorkflowRunInput, node: AgentWorkflowNode): JsonObject | undefined {", "sha": "f6d2c20f2680" }],
+      "packages/core/src/workflow.ts:4998-5002": [{ "text": "function workflowToolSandboxPolicy(workflow: AgentWorkflow, node: AgentWorkflowNode): SandboxPolicy {", "sha": "197b01cdec57" }]
     }
   }
 }

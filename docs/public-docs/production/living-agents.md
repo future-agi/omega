@@ -33,7 +33,7 @@ import { FIRST_SPEC, HELD_OUT, LOOK_IT_UP, seededSampler, solverFor } from "./de
 
 const AT = "2026-09-27T09:00:00.000Z";
 
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const service = new LivingAgentService();
   service.deploy({ // (1)
     agentId: "order-desk",
@@ -434,7 +434,7 @@ Four clean wins out of four are too few for a 0.95 bar; twelve questions are eno
 
 <!-- include: examples/docs/gaps/gap-learn/living/ticks.ts#L6-L27 -->
 ```ts
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const service = new LivingAgentService();
   for (const [tenantScope, due] of [["acme", true], ["globex", false]] as const) {
     service.deploy({
@@ -485,7 +485,7 @@ Deploy the agent, seed its version store, and serve a day of traffic:
 
 <!-- include: examples/docs/gaps/gap-learn/living/three-deploys.ts#L44-L82 -->
 ```ts
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const lines: string[] = [];
   let agent: DeployedAgent = deployAgent({ // (1)
     agentId: "order-desk",

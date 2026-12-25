@@ -46,6 +46,9 @@ const CASES = [
   { name: "langgraph-python", label: "langgraph-run-parity", included: "sdks/python/omega_bridge/fixtures/langgraph-python/project/quickstart.py",
     title: "LangGraph runs respect native input, state, and resource lifetimes", ran: 4,
     args: langgraphBoundArgs("sdks/python/omega_bridge/test_langgraph_parity.py", "langgraph-parity.json") },
+  { name: "langgraph-python", label: "error-text", included: "sdks/python/omega_bridge/fixtures/langgraph-python/project/quickstart.py",
+    title: "an error names the field and the expectation, not the value", ran: 26,
+    args: () => ["sdks/python/omega_bridge/test_error_text.py"] },
 ];
 // Shown on their pages as inline code, not includes: reported as NOT_RUN with the reason, never counted as passing.
 const NOT_RUN = {

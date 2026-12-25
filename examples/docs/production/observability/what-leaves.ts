@@ -12,7 +12,7 @@ const profileDesk = {
   id: "profile-desk",
   name: "Profile desk",
   instructions: "Answer briefly.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   memory: { enabled: true, scopes: ["session" as const], writeUserMessages: true }
 };
 

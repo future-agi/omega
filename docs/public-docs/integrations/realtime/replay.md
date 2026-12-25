@@ -52,10 +52,10 @@ export async function main() {
       id: "desk",
       name: "Order desk",
       instructions: "Answer in one sentence.",
-      model: "openai:gpt-4o-mini"
+      model: "openai:gpt-6-luna"
     },
     runtime: new OmegaRuntime({
-      providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-4o-mini"))
+      providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-6-luna"))
     }),
     sessionId: "call-12",
     transport: describeRealtimeTransport("websocket"),
@@ -137,7 +137,7 @@ const agent: AgentSpec = {
   id: "order-desk",
   name: "Order desk",
   instructions: "Answer questions about orders in one sentence.",
-  model: "openai:gpt-4o-mini"
+  model: "openai:gpt-6-luna"
 };
 const runtime = () =>
   new OmegaRuntime({
@@ -287,10 +287,10 @@ export async function main() {
       id: "desk",
       name: "Order desk",
       instructions: "Answer in one sentence.",
-      model: "openai:gpt-4o-mini"
+      model: "openai:gpt-6-luna"
     },
     runtime: new OmegaRuntime({
-      providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-4o-mini"))
+      providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-6-luna"))
     }),
     turnHandling: { turnDetection: { mode: "stt" } }, // (1)
     steps: [
@@ -454,7 +454,7 @@ export async function main() {
       id: "desk",
       name: "Order desk",
       instructions: "Answer order questions in one sentence.",
-      model: "openai:gpt-4o-mini"
+      model: "openai:gpt-6-luna"
     },
     sessionId: "call-31",
     recordingMode: "content",
@@ -793,7 +793,7 @@ These read their source when the case runs, not when it is built:
 
 <details><summary>Source</summary>
 
-A case builder copies the binding you pass onto the case (`packages/core/src/portable-trace-replay.ts:385-393`). The driver's session is created in process at `packages/realtime-adapter/src/index.ts:964-990`. `recordingMode` is read only where input is appended (`packages/core/src/realtime.ts:1431-1439`). The completed output is a summary (`packages/core/src/realtime.ts:1550-1557`), model stream events carry summaries (`packages/core/src/streaming.ts:396-404`), and each delta keeps its text (`packages/core/src/realtime.ts:1613-1620`). A turn signal is recorded whole (`packages/core/src/realtime.ts:1648-1654`), and the replay reads the delta text back at `packages/core/src/realtime-replay.ts:210-224`.
+A case builder copies the binding you pass onto the case (`packages/core/src/portable-trace-replay.ts:385-393`). The driver's session is created in process at `packages/realtime-adapter/src/index.ts:964-990`. `recordingMode` is read only where input is appended (`packages/core/src/realtime.ts:1431-1439`). The completed output is a summary (`packages/core/src/realtime.ts:1550-1557`), model stream events carry summaries (`packages/core/src/streaming.ts:399-407`), and each delta keeps its text (`packages/core/src/realtime.ts:1613-1620`). A turn signal is recorded whole (`packages/core/src/realtime.ts:1648-1654`), and the replay reads the delta text back at `packages/core/src/realtime-replay.ts:210-224`.
 
 </details>
 

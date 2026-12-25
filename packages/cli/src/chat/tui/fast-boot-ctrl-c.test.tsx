@@ -12,6 +12,7 @@ const seen = vi.hoisted(() => ({
   app: undefined as unknown,
   ended: () => {},
   open: () => {},
+  questions: 0,
 }));
 
 vi.mock("ink", async (original) => ({
@@ -45,6 +46,13 @@ vi.mock("./entry.js", () => ({
   },
 }));
 
+vi.mock("./terminal-rewrap.js", async (original) => ({
+  ...(await original<typeof import("./terminal-rewrap.js")>()),
+  shouldAskTerminalAttributes: () => {
+    seen.questions += 1;
+    return false;
+  },
+}));
 const { tryRunFastChatTui } = await import("./fast-boot.js");
 
 const CTRL_C = "\u0003";
@@ -229,6 +237,15 @@ describe("Ctrl-C at the first chat screen, and again when the app has replaced i
     await openApp();
     await press(CTRL_C);
     expect(stop).not.toHaveBeenCalled();
+    unmount();
+  });
+
+  it("leaves the question what the terminal is to the app, so no answer is cut between two screens", async () => {
+    seen.questions = 0;
+    const { openApp, unmount } = await firstScreen();
+    expect(seen.questions).toBe(0);
+    await openApp();
+    expect(seen.questions).toBe(1);
     unmount();
   });
 });

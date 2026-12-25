@@ -13,7 +13,7 @@ async function runWith(contextCapture: "summary" | "rendered" | "off") {
   await memory.put({ scope: "global", content: "Seat 14A is free.", tags: [], importance: 0.5 });
   const contextVersions = new InMemoryContextVersionRegistry(); // (1)
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     memory,
     contextVersions,
     contextCapture, // (2)
@@ -21,7 +21,7 @@ async function runWith(contextCapture: "summary" | "rendered" | "off") {
       agent({
         name: "Seats",
         instructions: "Pick a free seat.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         memory: { enabled: true, scopes: ["global"], topK: 3 }
       })
     ]

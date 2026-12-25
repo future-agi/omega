@@ -11,6 +11,8 @@ export interface ModelCallRecord {
   readonly usage: ModelUsage;
   /** False when the attempt failed or was stopped after it reported usage. */
   readonly completed: boolean;
+  /** The provider reported no usage: `usage` is what the call probably used, the prompt and the part that came. */
+  readonly estimated?: true;
   /** The provider, model and route that served the call: what it is priced by. */
   readonly providerId: string;
   readonly model: string;
@@ -179,6 +181,12 @@ export function sumCallUsage(
 export interface ModelCallTerms {
   /** The service tier that served the call, else the one it asked for. */
   readonly serviceTier?: string;
+  /** What the vendor says it charged for the call (OpenRouter's `usage.cost`), unless the call ran on the person's own provider key. */
+  readonly chargedUsd?: number;
+  /** What OpenRouter charged for a call on the person's own provider key: its fee. The provider bills the call itself beside it. */
+  readonly chargedFeeUsd?: number;
+  /** What that provider charged for the call, when OpenRouter says it (`usage.cost_details.upstream_inference_cost`). */
+  readonly upstreamUsd?: number;
 }
 
 /** One call behind a usage object: its own token counts and terms. */

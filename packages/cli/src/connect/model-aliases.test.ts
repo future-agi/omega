@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { RuntimeContextManager, modelContextWindow, type ContextReviewInput } from "@omega/core";
+import { checkManagedModelPolicy } from "../chat/managed-settings.js";
 import { CONNECT_VENDORS, DEFAULT_MODELS, resolveConnectBackend } from "./backend.js";
 import { canonicalizeModelAlias, modelAliasNames } from "./model-aliases.js";
 import { OmegaConnectStore, type ConnectVendor } from "./store.js";
@@ -27,22 +28,29 @@ function review(estTokens: number): ContextReviewInput {
 describe("canonicalizeModelAlias (M7 model-name shorthand)", () => {
   it("maps anthropic shorthands to canonical ids", () => {
     expect(canonicalizeModelAlias("anthropic", "opus")).toBe("claude-opus-5-6");
-    expect(canonicalizeModelAlias("anthropic", "sonnet")).toBe("claude-sonnet-5-5");
+    expect(canonicalizeModelAlias("anthropic", "sonnet")).toBe("claude-sonnet-5-6");
     expect(canonicalizeModelAlias("anthropic", "haiku")).toBe("claude-haiku-5-5");
-    expect(canonicalizeModelAlias("anthropic", "fable")).toBe("claude-fable-5-1");
+    expect(canonicalizeModelAlias("anthropic", "fable")).toBe("claude-fable-5-2");
   });
 
-  it("resolves `fable` to the newest Claude Fable, claude-fable-5-1, and a route to it sizes the context window to its cited 1,000,000", async () => {
-    // Lead ruling 223: `fable` names Claude Fable 5.1, whose window Anthropic's pages give as "Context window 1M tokens"
+  it("a company list with only the older Sonnet refuses a typed `sonnet` and names the id it allows", () => {
+    const settings = { models: { allowlist: ["claude-sonnet-5-5"] } };
+    const check = (typed: string) => checkManagedModelPolicy(settings, canonicalizeModelAlias("anthropic", typed), "anthropic", typed);
+    expect(check("claude-sonnet-5-5")).toEqual({ allowed: true });
+    expect(check("sonnet")).toMatchObject({ allowed: false, reason: expect.stringMatching(/"claude-sonnet-5-6" is not permitted.*claude-sonnet-5-5/u) });
+  });
+
+  it("resolves `fable` to the newest Claude Fable, claude-fable-5-2, and a route to it sizes the context window to its cited 1,000,000", async () => {
+    // Lead ruling 223: `fable` names Claude Fable 5.2, whose window Anthropic's pages give as "Context window 1M tokens"
     // (MODEL_FAMILY_WINDOWS in @omega/core). At e0177305a it named Claude Fable 5, which then took the 180,000 default.
-    expect.soft(canonicalizeModelAlias("anthropic", " FABLE ")).toBe("claude-fable-5-1");
+    expect.soft(canonicalizeModelAlias("anthropic", " FABLE ")).toBe("claude-fable-5-2");
     expect.soft(modelContextWindow(`anthropic:${canonicalizeModelAlias("anthropic", "fable")}`)).toEqual({
       tokens: 1_000_000,
       source: "family",
-      model: "anthropic:claude-fable-5-1"
+      model: "anthropic:claude-fable-5-2"
     });
     // The route `/model fable` builds on the anthropic backend: Connect canonicalizes the shorthand, and a context
-    // manager sized from that provider takes Fable 5.1's window and asks for compaction at 70% of it, not before.
+    // manager sized from that provider takes Fable 5.2's window and asks for compaction at 70% of it, not before.
     const home = mkdtempSync(path.join(tmpdir(), "omega-fable-alias-"));
     const fixtureCredential = ["fixture", "anthropic", "credential"].join("-");
     try {
@@ -52,9 +60,9 @@ describe("canonicalizeModelAlias (M7 model-name shorthand)", () => {
         expect(resolved.reason).not.toContain(fixtureCredential);
         throw new Error(resolved.reason);
       }
-      expect.soft(resolved.model).toBe("claude-fable-5-1");
+      expect.soft(resolved.model).toBe("claude-fable-5-2");
       const manager = new RuntimeContextManager({ thresholds: THRESHOLDS, model: resolved.provider });
-      expect.soft(manager.window).toEqual({ tokens: 1_000_000, source: "family", model: "claude-fable-5-1" });
+      expect.soft(manager.window).toEqual({ tokens: 1_000_000, source: "family", model: "claude-fable-5-2" });
       expect(JSON.stringify(manager.window)).not.toContain(fixtureCredential);
       expect.soft((await manager.reviewTurn(review(699_999))).decision.action, "at 699,999").toBe("continue");
       expect.soft((await manager.reviewTurn(review(700_000))).decision.action, "at 700,000").toBe("compact");
@@ -81,12 +89,16 @@ describe("canonicalizeModelAlias (M7 model-name shorthand)", () => {
       expect.soft([...(listed.get(vendor) ?? [])].sort(), vendor).toEqual([...modelAliasNames(vendor)].sort());
     }
     // The `fable` row says it is the newest Claude Fable.
-    expect(rows.find((row) => row.includes("`fable`"))).toMatch(/`claude-fable-5-1`.*newest/);
+    expect(rows.find((row) => row.includes("`fable`"))).toMatch(/`claude-fable-5-2`.*newest/);
   });
 
   it("is case-insensitive and trims", () => {
     expect(canonicalizeModelAlias("anthropic", "  OPUS ")).toBe("claude-opus-5-6");
-    expect(canonicalizeModelAlias("openai", "GPT")).toBe("gpt-5.5");
+    expect(canonicalizeModelAlias("openai", "GPT5")).toBe("gpt-5.5");
+  });
+
+  it("`gpt` is OpenAI's default, so it moves with it", () => {
+    expect(canonicalizeModelAlias("openai", "GPT")).toBe(DEFAULT_MODELS.openai);
   });
 
   it("passes canonical ids through unchanged", () => {
@@ -117,6 +129,11 @@ describe("canonicalizeModelAlias (M7 model-name shorthand)", () => {
   it("passes unknown ids through unchanged (never guesses)", () => {
     expect(canonicalizeModelAlias("anthropic", "claude-9-ultra")).toBe("claude-9-ultra");
     expect(canonicalizeModelAlias("google", "google/gemini-3.5-flash")).toBe("google/gemini-3.5-flash");
+  });
+
+  it("passes a name that every JavaScript object has through as text", () => {
+    for (const name of ["constructor", "toString", "__proto__", "hasOwnProperty"])
+      expect(canonicalizeModelAlias("openai", name)).toBe(name);
   });
 
   it("has no shorthands for fast-moving catalog vendors (pass-through)", () => {

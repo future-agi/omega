@@ -14,7 +14,7 @@ const spec: AgentSpec = {
   id: "profile-desk",
   name: "Profile desk",
   instructions: "Answer briefly.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   memory: { enabled: true, scopes: ["session"], writeUserMessages: true }
 };
 const guard = "Confirm the customer's city before you use a remembered one.";

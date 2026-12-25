@@ -13,7 +13,7 @@ export async function main() {
   const support = {
     name: "Support",
     instructions: "Find the order, then answer.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [searchOrders]
   };
   return runAgent(support, "Where is my order? I am ana@example.com.", {

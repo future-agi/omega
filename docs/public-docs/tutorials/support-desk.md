@@ -116,7 +116,7 @@ The model reads the tool's name and description, decides to call it, and the run
 <!-- include: examples/docs/tutorials/support-desk/01-look-up-orders.ts#L36-L46 -->
 ```ts
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini") // (1)
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna") // (1)
 ) {
   const question = "Was I charged twice for order A-1042?";
   const result = await runAgent(billingAgent(provider.id), question, { providers: [provider] });
@@ -222,7 +222,7 @@ Pass the policy as `approveTool` on every run. Leave it out and every call to `i
 <!-- include: examples/docs/tutorials/support-desk/02-gate-refunds.ts#L58-L76 -->
 ```ts
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const results = [];
   for (const question of QUESTIONS) {
@@ -265,7 +265,7 @@ A refused call reaches the model as the tool result `{ approval: "rejected", rea
 
 <details><summary>Source</summary>
 
-Arguments are checked against the input schema before approval (`packages/core/src/runtime.ts:7289-7332`). Which annotations need approval: `toolApprovalReason` (`packages/core/src/runtime.ts:11796-11829`). With no handler the decision is a refusal (`packages/core/src/runtime.ts:11038-11054`), and every decision is recorded as a `tool.approval.resolved` trace event (`packages/core/src/runtime.ts:11084-11096`). A refused call's result: `rejectedToolResult` (`packages/core/src/runtime.ts:11915-11936`).
+Arguments are checked against the input schema before approval (`packages/core/src/runtime.ts:7259-7302`). Which annotations need approval: `toolApprovalReason` (`packages/core/src/runtime.ts:11796-11829`). With no handler the decision is a refusal (`packages/core/src/runtime.ts:11038-11054`), and every decision is recorded as a `tool.approval.resolved` trace event (`packages/core/src/runtime.ts:11084-11096`). A refused call's result: `rejectedToolResult` (`packages/core/src/runtime.ts:11915-11936`).
 
 </details>
 
@@ -368,7 +368,7 @@ The test checks what triage was shown: one tool, `omega_handoff`, whose `agent` 
 
 <details><summary>Source</summary>
 
-`omega_handoff` is offered only to an agent with `handoffs`, with the list as its enum (`packages/core/src/runtime.ts:4879-4888`, `packages/core/src/runtime.ts:11263-11304`), and a handoff request ends the run (`packages/core/src/runtime.ts:9197-9211`). The routing loop: the `maxHandoffs` default, the approval refusal, the carried history and input, and `handoffChain` (`packages/core/src/framework.ts:1940-2055`). `tools: []` as a closed list on `app.run` (`packages/core/src/framework.ts:5235-5256`), and a missing list as every tool (`packages/core/src/tools.ts:567-583`).
+`omega_handoff` is offered only to an agent with `handoffs`, with the list as its enum (`packages/core/src/runtime.ts:4848-4857`, `packages/core/src/runtime.ts:11263-11304`), and a handoff request ends the run (`packages/core/src/runtime.ts:9195-9209`). The routing loop: the `maxHandoffs` default, the approval refusal, the carried history and input, and `handoffChain` (`packages/core/src/framework.ts:1940-2055`). `tools: []` as a closed list on `app.run` (`packages/core/src/framework.ts:5235-5256`), and a missing list as every tool (`packages/core/src/tools.ts:574-590`).
 
 </details>
 
@@ -454,7 +454,7 @@ The nine messages are the customer's question, triage's handoff call and its res
 
 <details><summary>Source</summary>
 
-The history goes between the system prompt and the new message (`packages/core/src/runtime.ts:11232-11236`), and the run's `messages` go on its result (`packages/core/src/runtime.ts:9899`). A routed hop builds its history the same way, without the system message (`packages/core/src/framework.ts:2013-2017`, `packages/core/src/framework.ts:2030-2041`, `packages/core/src/framework.ts:5166-5200`).
+The history goes between the system prompt and the new message (`packages/core/src/runtime.ts:11232-11236`), and the run's `messages` go on its result (`packages/core/src/runtime.ts:9898`). A routed hop builds its history the same way, without the system message (`packages/core/src/framework.ts:2013-2017`, `packages/core/src/framework.ts:2030-2041`, `packages/core/src/framework.ts:5166-5200`).
 
 </details>
 

@@ -8,7 +8,7 @@ export type { BrowserCdpAttachFailureReason } from "./browser-error-codes.js";
 export type { BrowserWorkspaceBinding } from "./workspace-binding.js";
 export type { TrustedBrowserAttachment, TrustedBrowserAttachRequest, TrustedBrowserAttachResolver } from "./trusted-browser-attachment.js";
 export * from "./traject-hook.js";
-import { AsyncLocalStorage } from "node:async_hooks";
+import { AsyncScope } from "./async-scope.js";
 import { withBackgroundNetworkingOff } from "./chromium-background-networking.js";
 import { hostCalls, modelToolCalls, runtimeCalls } from "./denial-callers.js";
 import { createHmac, randomBytes, type Hmac } from "node:crypto";
@@ -64,7 +64,7 @@ async function loadPlaywright(): Promise<PlaywrightModule> {
         { cause: error }
       );
     }
-    throw error;
+    throw new Error(`Playwright, which the browser tools need, does not load. Repair it with \`npm i -g @future-agi/omega\`. It is installed, but: ${error instanceof Error ? error.message.split("\n", 1)[0] : String(error)}`, { cause: error });
   }
 }
 import {
@@ -1348,7 +1348,7 @@ export class OmegaPlaywrightBrowserToolsProvider {
   /** The address of the last navigation of each tab that failed or was refused: what a chrome-error document stands for. */
   private readonly navigationTargets = new WeakMap<object, string>();
   /** The window of the tool call this async chain belongs to; a nested provider call joins it instead of opening its own. */
-  private readonly denialWindows = new AsyncLocalStorage<DenialWindow>();
+  private readonly denialWindows = new AsyncScope<DenialWindow>();
   private activeOriginPolicyKey: string | undefined;
   /** CDP sessions that force an adopted Chromium context to bypass pre-existing service workers. */
   private readonly serviceWorkerBypassSessions = new Set<CDPSession>();
@@ -10926,6 +10926,14 @@ export function browserToolsReadiness(options: BrowserToolsReadinessOptions = {}
   const systemBrowser = systemChromiumExecutableCandidates(options.platform ?? process.platform, options.env ?? process.env)
     .find((candidate) => exists(candidate));
   const system = systemBrowser !== undefined ? { systemBrowser } : {};
+  if (options.resolve === undefined) {
+    // The same answer without loading Playwright, where its files and its browser folder settle it.
+    const program = playwrightChromiumProgram();
+    const version = program === undefined ? undefined : playwrightAsPublished();
+    if (version !== undefined) {
+      return { playwrightVersion: version, ...(program && exists(program) ? { chromiumExecutable: program } : {}), ...system };
+    }
+  }
   let playwrightVersion: string;
   let playwright: { readonly chromium?: { executablePath?: () => string } };
   try {
@@ -10947,4 +10955,5 @@ export function browserToolsReadiness(options: BrowserToolsReadinessOptions = {}
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { playwrightChromiumInstalled } from "./playwright-chromium-installed.js";
+import { playwrightAsPublished } from "./playwright-as-published.js";
+import { playwrightChromiumInstalled, playwrightChromiumProgram } from "./playwright-chromium-installed.js";

@@ -5,7 +5,7 @@ export const ANSWER = "A manager signs any refund over 500 USD.";
 
 /** One model turn. The request must carry the question; the pack rides in the system prompt. */
 export const REFUND_DESK = [
-  replyExchange("openai:gpt-4o-mini", { id: "01", text: ANSWER }, {
+  replyExchange("openai:gpt-6-luna", { id: "01", text: ANSWER }, {
     userIncludes: ["Who signs a refund approval?"],
     tools: []
   })

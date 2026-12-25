@@ -21,7 +21,7 @@
  */
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { lstat, mkdir, rename, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readdir, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
   createSocietyWorkDirectoryCopy,
@@ -42,6 +42,7 @@ import {
 } from "@omega/core";
 import type { ChatConfirmRequest } from "../chat/types.js";
 import { cutForDisplay } from "../display-cut.js";
+import { NO_GIT_FETCH, NO_GIT_PROGRAMS } from "../chat/git-programs.js";
 
 /** Where a run's folder is made, relative to the workspace root. */
 export const SOCIETY_COPIES_DIRECTORY = ".omega/society-copies";
@@ -134,7 +135,7 @@ export interface SocietyMemberCopiesRun {
    * nodes; `confirm` shows the card (absent: nobody can approve, so nothing is applied).
    */
   settle(input: {
-    readonly reports: readonly SocietyWorkDirectoryReport[];
+    readonly reports: readonly SocietyWorkDirectoryReport[]; readonly stopped?: readonly SocietyUnfinishedPart[];
     readonly confirm?: (request: ChatConfirmRequest) => Promise<boolean>;
   }): Promise<SocietyMemberCopiesOutcome>;
   /** On an error: what stayed, in one status line. Nothing is applied. */
@@ -164,7 +165,7 @@ const NO_REPOSITORY_GITFILE = "gitdir: /nonexistent/omega-society-copies-hold-no
 
 function runGit(cwd: string, args: readonly string[]): Promise<void> {
   return new Promise((resolve, reject) => {
-    execFile("git", ["-C", cwd, ...args], { timeout: 120_000 }, (error) => (error === null ? resolve() : reject(error)));
+    execFile("git", [...NO_GIT_PROGRAMS, "-C", cwd, ...args], { timeout: 120_000, env: { ...process.env, ...NO_GIT_FETCH } }, (error) => (error === null ? resolve() : reject(error)));
   });
 }
 
@@ -264,7 +265,9 @@ export function societyMemberCopiesApprovalRequest(input: {
   /** Staged changes that cannot be applied as the user's tree is now, with why. */
   readonly blocked?: readonly SocietyWorkDirectoryMergeFailure[];
   /** Members' changes that are not in the staged copy, with why. */
-  readonly leftOut?: readonly SocietyWorkDirectoryMergeFailure[];
+  readonly leftOut?: readonly SocietyWorkDirectoryMergeFailure[]; /** The parts the user stopped. */ readonly stopped?: readonly SocietyUnfinishedPart[];
+  /** Where work that was not merged is: the copies and files kept in the run's folder. */
+  readonly keptWork?: readonly string[];
 }): ChatConfirmRequest {
   const { run, diff, conflicts } = input;
   const lines = [
@@ -276,7 +279,7 @@ export function societyMemberCopiesApprovalRequest(input: {
     ...diff.removed.map((relative) => `  removed  ${relative}`),
   ];
   if (diffSize(diff) === 0) lines.push("  (none)");
-  const { blocked = [], leftOut = [] } = input;
+  const { blocked = [], leftOut = [], keptWork = [] } = input; lines.push(...stoppedLines(input.stopped ?? []));
   const named = (what: string) => (failure: SocietyWorkDirectoryMergeFailure): string => `  ${what} ${shownName(failure.path)}: ${shownName(failure.reason)}`;
   if (blocked.length > 0) {
     lines.push(`Cannot be applied (${blocked.length}): your tree keeps these paths, unless what stops them is gone when you approve.`);
@@ -286,6 +289,7 @@ export function societyMemberCopiesApprovalRequest(input: {
     lines.push(`Left out (${leftOut.length}): these changes by members are not in the staged copy, so approving does not apply them.`);
     lines.push(...leftOut.map(named("left out")));
   }
+  if (keptWork.length > 0) lines.push(keptWorkLine(keptWork).trim());
   if (conflicts.length > 0) {
     const folders = [...new Set(conflicts.flatMap((conflict) => conflict.conflictsDirectory !== undefined ? [conflict.conflictsDirectory] : []))];
     lines.push(`Open conflicts (${conflicts.length}): approving does not apply these members' versions. Your tree keeps these paths as they are, unless a later change to one is listed above.`);
@@ -357,7 +361,8 @@ export async function startSocietyMemberCopies(input: { readonly workspaceRoot: 
   /**
    * Merges a node's settled teams into its folder, each team's own settled teams first (a helper team the tree grew
    * after its parent's turn included). Teams copied from one state of the folder merge together, so two teams that
-   * changed one path differently are a conflict. A canceled team's copy is not merged. Every merged copy is removed.
+   * changed one path differently are a conflict. A canceled team's copy is not merged. Every copy is removed, except
+   * one that holds work found nowhere else (`keptCopy`).
    */
   const mergeSettledTeamsInto = async (nodeId: string): Promise<void> => {
     const folder = folderOf(nodeId);
@@ -366,12 +371,19 @@ export async function startSocietyMemberCopies(input: { readonly workspaceRoot: 
     if (folder === undefined || settled.length === 0) return;
     pendingTeams.set(nodeId, pending.filter((team) => !settled.includes(team)));
     for (const team of settled) await mergeSettledTeamsInto(team.nodeId);
-    const merging = settled.filter((team) => settledNodes.get(team.nodeId) !== "canceled");
-    for (const snapshot of [...new Set(merging.map((team) => team.snapshot))]) {
-      const group = merging.filter((team) => team.snapshot === snapshot);
+    await bringBack(settled, (team) => settledNodes.get(team.nodeId) === "canceled" ? "its team was stopped, so its copy was not merged" : undefined);
+    parentSnapshots.delete(nodeId);
+  };
+
+  const bringBack = async (teams: readonly PendingTeam[], notMergedReason: (team: PendingTeam) => string | undefined): Promise<void> => {
+    for (const snapshot of [...new Set(teams.map((team) => team.snapshot))]) {
+      const group = teams.filter((team) => team.snapshot === snapshot);
       const outcome = await mergeSocietyWorkDirectoryCopies({
         snapshot,
-        copies: group.map((team) => ({ subtaskId: `team ${team.nodeId}`, memberId: team.nodeId, copy: team.copy })),
+        copies: group.map((team) => {
+          const notMerged = notMergedReason(team);
+          return { subtaskId: `team ${team.nodeId}`, memberId: team.nodeId, copy: team.copy, ...(notMerged !== undefined ? { notMerged } : {}) };
+        }),
         waveIndex: teamWave++,
         options: runOptions,
         ...(teamConflictsDirectory !== undefined ? { conflictsDirectory: teamConflictsDirectory } : {}),
@@ -380,13 +392,13 @@ export async function startSocietyMemberCopies(input: { readonly workspaceRoot: 
       teamMerges.push(...outcome.merges);
       teamConflicts.push(...outcome.conflicts);
     }
-    parentSnapshots.delete(nodeId);
-    for (const team of settled) await removeSocietyWorkDirectoryCopy(team.copy);
+    for (const { copy } of teams) if (!teamMerges.some((merge) => merge.keptCopy === copy.path)) await removeSocietyWorkDirectoryCopy(copy);
   };
 
   const removeTeams = async (): Promise<void> => {
-    for (const [, teams] of pendingTeams) for (const team of teams) await removeSocietyWorkDirectoryCopy(team.copy);
+    const teams = [...pendingTeams.values()].flat();
     pendingTeams.clear();
+    await bringBack(teams, () => "its team had not finished, so its copy was not merged");
   };
 
   const stagedDiff = async (): Promise<SocietyStagedDiff> => diffOf(startSnapshot, await snapshotSocietyWorkDirectory(stagingRoot, options));
@@ -447,7 +459,7 @@ export async function startSocietyMemberCopies(input: { readonly workspaceRoot: 
       return { workDirectory: folder.path, memberWorkDirectories: { parentDirectory: folder.members, ...input.limits } };
     },
     stagedDiff,
-    settle: async ({ reports, confirm }) => {
+    settle: async ({ reports, confirm, stopped }) => {
       // A team the tree grew after the root's own turn settles before the run ends: its work comes back here.
       for (const [nodeId, folder] of folders) if (folder.path === stagingRoot) await mergeSettledTeamsInto(nodeId);
       await removeTeams();
@@ -464,11 +476,14 @@ export async function startSocietyMemberCopies(input: { readonly workspaceRoot: 
       const check = await apply(true);
       const blocked = [...check.conflicts.map((conflict) => ({ path: conflict.path, reason: heldReason(conflict) })), ...workOf(check.merges[0]?.failed)];
       const memberMerges = [...reports.flatMap((report) => report.merges), ...teamMerges];
+      const keptWork = keptWorkOf(memberMerges);
+      keptWork.push(...await unreportedWork([membersDirectory, ...[...folders.values()].map((folder) => folder.members)], reports, keptWork));
       const diff = diffOf(startSnapshot, staged, new Set(blocked.map((failure) => failure.path))), leftOut = leftOutOf(memberMerges, changedPaths(startSnapshot, staged));
       const neverMerged = [...new Set([...memberMerges, ...check.merges].flatMap((merge) => merge.failed ?? [])
         .filter((failure) => failure.neverMerged === true).map((failure) => failure.path))].sort();
       const leftOutLine = (leftOut.length > 0 ? ` Left out, as they could not be merged: ${failureList(leftOut)}.` : "")
-        + (neverMerged.length > 0 ? ` Never merged, so not brought in: ${neverMerged.slice(0, 3).map(shownName).join(", ")}${neverMerged.length > 3 ? ` and ${neverMerged.length - 3} more` : ""}.` : "");
+        + (neverMerged.length > 0 ? ` Never merged, so not brought in: ${neverMerged.slice(0, 3).map(shownName).join(", ")}${neverMerged.length > 3 ? ` and ${neverMerged.length - 3} more` : ""}.` : "")
+        + keptWorkLine(keptWork);
       const leftoverLine = `The run's folder could not be removed, so it is left at ${runDirectory}; you can delete it.`;
       const keptLine = (why: string): string => `${why}; your tree is as it was, and the staged copy is kept at ${stagingRoot}.`;
       if (diffSize(diff) === 0 && conflicts.length === 0 && blocked.length > 0) {
@@ -476,14 +491,15 @@ export async function startSocietyMemberCopies(input: { readonly workspaceRoot: 
           status: `${mergeLine(mergedCopies, conflicts)} ${keptLine(`Not applied: ${failureList(blocked)}`)}${leftOutLine}` };
       }
       if (diffSize(diff) === 0 && conflicts.length === 0) {
-        await removeSocietyWorkDirectoryCopy(staging);
-        const left = await removeRunDirectory(runDirectory) ? "" : ` ${leftoverLine}`;
+        const keep = keptWork.length > 0;
+        await removeSocietyWorkDirectoryCopy(staging); // It holds nothing the user's tree does not.
+        const left = keep || await removeRunDirectory(runDirectory) ? "" : ` ${leftoverLine}`;
         const unmerged = memberMerges.filter((merge) => leftOutOf([merge]).length > 0).length;
         const why = unmerged > 0 ? `A change in ${plural(unmerged, "member copy", "member copies")} could not be merged` : "No file changed";
         return { runId, mergedCopies, diff, conflicts, asked: false, approved: false, applied: [], heldBack: [], ...(leftOut.length > 0 ? { leftOut } : {}),
-          status: `${mergeLine(mergedCopies, conflicts)} ${why}, so nothing was applied.${leftOutLine}${left}` };
+          ...(keep ? { kept: runDirectory } : {}), status: `${mergeLine(mergedCopies, conflicts)} ${why}, so nothing was applied.${leftOutLine}${left}` };
       }
-      const request = societyMemberCopiesApprovalRequest({ run, diff, conflicts, mergedCopies, blocked, leftOut });
+      const request = societyMemberCopiesApprovalRequest({ run, diff, conflicts, mergedCopies, blocked, leftOut, keptWork, ...(stopped !== undefined ? { stopped } : {}) });
       let approved = false;
       if (confirm !== undefined) {
         try { approved = (await confirm(request)) === true; } catch { approved = false; }
@@ -504,7 +520,7 @@ export async function startSocietyMemberCopies(input: { readonly workspaceRoot: 
       const notApplied = [...applied.conflicts.filter((conflict) => conflict.underConflict !== undefined)
         .map((conflict) => ({ path: conflict.path, reason: heldReason(conflict) })), ...workOf(record?.failed)];
       const failed = record?.notMerged;
-      const keep = conflicts.length > 0 || heldBack.length > 0 || notApplied.length > 0 || failed !== undefined;
+      const keep = conflicts.length > 0 || heldBack.length > 0 || notApplied.length > 0 || failed !== undefined || keptWork.length > 0;
       let left = "";
       if (!keep) {
         await removeSocietyWorkDirectoryCopy(staging);
@@ -526,7 +542,7 @@ export async function startSocietyMemberCopies(input: { readonly workspaceRoot: 
       const message = error instanceof Error ? error.message : String(error);
       return { runId, mergedCopies: 0, diff: { added: [], changed: [], removed: [] }, conflicts: [], asked: false, approved: false,
         applied: [], heldBack: [], kept: runDirectory, stagingRoot,
-        status: `The member copies stopped (${cutForDisplay(message.replace(/\s+/gu, " "), 200)}); nothing more was applied to your tree, and the staged copy is kept at ${stagingRoot}.` };
+        status: `The member copies stopped (${cutForDisplay(message.replace(/\s+/gu, " "), 200)}); nothing more was applied to your tree, and the staged copy is kept at ${stagingRoot}.${keptWorkLine(keptWorkOf(teamMerges))}` };
     },
   };
   return run;
@@ -610,3 +626,36 @@ export interface SocietyMemberCopiesLimits {
 
 // Imported at the end so the cited lines above keep their numbers.
 import { hasHiddenApprovalText, stringifyTerminalSafeJson } from "../chat/terminal-text-sanitizer.js";
+
+/** The sentence that says where work is that was not merged; empty when there is none. */
+function keptWorkLine(keptWork: readonly string[]): string {
+  if (keptWork.length === 0) return "";
+  const more = keptWork.length > 5 ? `, and ${keptWork.length - 5} more in the run's folder` : "";
+  return ` Not merged, and kept for you to look at: ${keptWork.slice(0, 5).map(shownName).join(", ")}${more}.`;
+}
+
+/** Where the work is that was not merged: the copies that were kept, and the saved versions of single files. */
+function keptWorkOf(merges: readonly SocietyWorkDirectoryMerge[]): string[] {
+  return [...new Set(merges.flatMap((merge) => [
+    ...(merge.keptCopy !== undefined ? [merge.keptCopy] : []),
+    ...workOf(merge.failed).flatMap((failure) => (failure.savedPath !== undefined ? [failure.savedPath] : [])),
+  ]))];
+}
+
+/** The copies and saved versions left in the `members` folders that no report names: a step that broke off gives none. */
+async function unreportedWork(folders: readonly string[], reports: readonly SocietyWorkDirectoryReport[], known: readonly string[]): Promise<string[]> {
+  const named = new Set([...known, ...reports.flatMap((report) => (report.conflictsDirectory !== undefined ? [report.conflictsDirectory] : []))]);
+  const found = await Promise.all([...new Set(folders)].map(async (folder) =>
+    (await readdir(folder).catch(() => [])).filter((name) => name.startsWith("omega-society-")).map((name) => path.join(folder, name))));
+  return found.flat().filter((left) => !named.has(left)).sort();
+}
+/** The card's lines for the parts the user stopped: they are not done, and approving the card does not start them. */
+function stoppedLines(stopped: readonly SocietyUnfinishedPart[]): string[] {
+  if (stopped.length === 0) return [];
+  return [
+    `Stopped by you, so not done (${stopped.length}): approving does not start ${stopped.length === 1 ? "it" : "them"} again.`,
+    ...stopped.map((part) => `  not done ${shownName(cutForDisplay(part.part, 160))}${part.stopped === "waits" ? " (it needs a stopped part)" : ""}`),
+  ];
+}
+// Imported last (imports are hoisted) so the lines above do not move.
+import type { SocietyUnfinishedPart } from "./unfinished-parts.js";

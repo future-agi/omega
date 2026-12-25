@@ -4,7 +4,7 @@
 import { replyExchange, withReplay } from "@omega/core/testing";
 import { CASES, route } from "./when-routing-stops.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 const handOff = (id: string, to: string) =>
   replyExchange(MODEL, { id, toolCalls: [{ id: `call_${id}`, name: "omega_handoff", arguments: { agent: to, reason: `over to ${to}` } }] });
 

@@ -1,7 +1,7 @@
 // A cancel in a run where another step already failed, in Chromium, Firefox and WebKit against the BUILT
 // `omega dev`, on a copy of the Studio fixture project with one more entry, `check-draft`: `check` and `draft`
 // run in the same step on function models (deterministic); `check` fails on its own at once and `draft` waits.
-// Cancelling stops `draft`, which the page shows Cancelled, while `check` stays Failed, live and when the run
+// Cancelling stops `draft`, which the page shows Stopped, while `check` stays Failed, live and when the run
 // is opened again. Every non-loopback request is aborted and recorded (there must be none).
 
 import { readFileSync, writeFileSync } from "node:fs";
@@ -47,7 +47,7 @@ function addEntry(project: string): void {
 
 const runIdOf = (page: Page) => new URLSearchParams(new URL(page.url()).hash.split("?")[1] ?? "").get("run") ?? "";
 
-describe.each(e2eEngines())("Cancel in %s: only the step the cancel stopped is Cancelled (built omega dev; function models (deterministic))",
+describe.each(e2eEngines())("Cancel in %s: only the step the cancel stopped is Stopped (built omega dev; function models (deterministic))",
   (engine: EngineName) => {
     let ws: Awaited<ReturnType<typeof workspace>>;
     let dev: DevServer;
@@ -67,7 +67,7 @@ describe.each(e2eEngines())("Cancel in %s: only the step the cancel stopped is C
       if (ws !== undefined) await rm(ws.dir, { recursive: true, force: true });
     }, 60_000);
 
-    it("check failed on its own stays Failed; draft, which the cancel stopped, is Cancelled, live and when the run is opened again", async () => {
+    it("check failed on its own stays Failed; draft, which the cancel stopped, is Stopped, live and when the run is opened again", async () => {
       const watched = await watchedContext(browser);
       const page = await watched.context.newPage();
       await page.goto(dev.link);
@@ -96,8 +96,8 @@ describe.each(e2eEngines())("Cancel in %s: only the step the cancel stopped is C
       // The step view says the same: draft's step was cancelled (no error of its own), check's failed with its own error.
       await again.locator(`${S.node("draft")}[data-testid="studio-node"]`).click();
       await again.waitForSelector('[data-testid="step-view"][data-node-id="draft"]');
-      expect(await again.locator('[data-testid="step-view-title"]').innerText()).toContain("Cancelled");
-      expect(await again.locator('[data-testid="step-did-cancelled"]').innerText()).toBe("Cancelled before it finished.");
+      expect(await again.locator('[data-testid="step-view-title"]').innerText()).toContain("Stopped");
+      expect(await again.locator('[data-testid="step-did-cancelled"]').innerText()).toBe("Stopped before it finished.");
       await again.locator(`${S.node("check")}[data-testid="studio-node"]`).click();
       await again.waitForSelector('[data-testid="step-view"][data-node-id="check"]');
       expect(await again.locator('[data-testid="step-view-title"]').innerText()).toContain("Failed");

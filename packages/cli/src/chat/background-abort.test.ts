@@ -178,6 +178,9 @@ describe("cancel receipts", () => {
     });
     expect(text).toContain("worktree not released — checkout still on disk; the startup sweep retries.");
     expect(text).not.toContain("worktree released.");
+    const recoveryPatch = { path: "/repo/.omega/background-recovery/bg-2.patch", createdAt: "2026-07-04T00:00:00.000Z", files: 1, bytes: 9 };
+    expect(formatBackgroundCancelled({ ...task, recoveryPatch }, "running", false, { abortedInFlight: true, worktreeReleased: false }))
+      .toContain(`saved    : ${recoveryPatch.path} (to take it: git apply <patch>)`);
 
     const json = JSON.parse(formatBackgroundCancelled(task, "running", true, {
       abortedInFlight: true,

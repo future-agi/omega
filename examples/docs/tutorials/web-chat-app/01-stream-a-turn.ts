@@ -94,7 +94,7 @@ export function answer(provider: ModelProvider): Turn {
   };
 }
 
-export async function main(provider = createProviderFromModel("openai:gpt-4o-mini"), port = 3000) {
+export async function main(provider = createProviderFromModel("openai:gpt-6-luna"), port = 3000) {
   const server = createAppServer({ "POST /chat": chatRoute(answer(provider)) });
   console.log(`POST ${await listen(server, port)}/chat`);
   return server;

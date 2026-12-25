@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   autoModelCanEscalate,
   classifyAutoModelOutcome,
+  buildLineModeAutoModelCandidates,
   classifyAutoModelTask,
   createAutoModelOutcomeTracker,
   formatAutoModelTurnReceipt,
@@ -10,6 +11,35 @@ import {
   selectAutoModelForTurn,
   type AutoModelCandidate,
 } from "./auto-model-selector.js";
+import type { PersonAutoChoice } from "./unnamed-model.js";
+
+describe("the providers line mode chooses from", () => {
+  const configured = (own?: PersonAutoChoice, storeCreds = {}): readonly string[] =>
+    buildLineModeAutoModelCandidates({
+      storeCreds,
+      env: { OPENAI_API_KEY: "fake-env", GROQ_API_KEY: "fake-env" },
+      ...(own !== undefined ? { own } : {}),
+      isUnusedClaudeToken: () => false,
+      catalogModelsForVendor: () => [],
+    })
+      .filter((candidate) => candidate.configured)
+      .map((candidate) => candidate.vendor);
+
+  it("are those with a saved key or a set variable, without the refused ones and with every one the person saved", () => {
+    const script = configured();
+    expect(script).toEqual(expect.arrayContaining(["openai", "groq"]));
+    expect(script).not.toContain("anthropic");
+    const own: PersonAutoChoice = {
+      saved: new Map([["anthropic", "apiKey"]]),
+      refused: new Set(["openai"]),
+    };
+    const person = configured(own);
+    expect(person).toEqual(expect.arrayContaining(["anthropic", "groq"]));
+    expect(person).not.toContain("openai");
+    // A key saved for the provider itself still counts.
+    expect(configured(own, { openai: { authMode: "apiKey" } })).toContain("openai");
+  });
+});
 
 describe("auto-model-selector (item 3)", () => {
   const configuredCandidates: readonly AutoModelCandidate[] = [
@@ -133,6 +163,20 @@ describe("auto-model-selector (item 3)", () => {
     expect(unconfiguredPin.vendor).toBe("openai");
     expect(unconfiguredPin.model).toBe("gpt-5-mini");
     expect(unconfiguredPin.switched).toBe(false);
+  });
+
+  it("never picks a model for pictures, video or speech, however fast its name sounds", () => {
+    const pick = (vendor: string, defaultModel: string, models: readonly string[]) =>
+      selectAutoModelForTurn({
+        prompt: "hello",
+        candidates: [{ vendor, configured: true, defaultModel, models }],
+        currentVendor: vendor,
+        currentModel: defaultModel,
+      }).model;
+    expect(pick("xai", "grok-4", ["grok-4", "grok-imagine-video-1.5-lite"])).toBe("grok-4");
+    expect(
+      pick("google", "gemini-pro", ["gemini-flash-image", "gemini-flash-tts", "gemini-flash-lite"]),
+    ).toBe("gemini-flash-lite");
   });
 
   it("keeps a Gemini 3.x flash default on fast and balanced turns instead of moving to a 2.5 flash variant", () => {

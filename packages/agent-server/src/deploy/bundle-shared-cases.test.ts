@@ -5,7 +5,7 @@ import path from "node:path";
 import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { bundleProject, EXCLUDED_DIRECTORIES, EXCLUDED_FILES } from "./bundle.js";
-import { BUNDLE_CONTENT_SECRET_RULES } from "./secret-shapes.js";
+import { BUNDLE_CONTENT_SECRET_RULES, contentSecretShape } from "./secret-shapes.js";
 
 // The Python client (sdks/python/omega_client) bundles by the same rules and reads the same two files in its own test.
 // When this fails because a rule changed on purpose, change the Python rule too, then regenerate the vectors:
@@ -103,6 +103,17 @@ describe("bundle rules shared with the Python client", () => {
         label,
       ]),
     }).toEqual(rules);
+  });
+
+  it.each([
+    ["sk-ant-", "an API key"],
+    ["glpat-", "a GitLab token"],
+    ["xoxb-", "a Slack token"],
+    ["-----BEGIN ", undefined],
+    ["postgres://svc:", undefined],
+    ["", undefined],
+  ])("checks a file with a very long run of characters after '%s'", (start, label) => {
+    expect(contentSecretShape(Buffer.from(`${start}${"A".repeat(12 * 1024 * 1024)}`))).toBe(label);
   });
 });
 

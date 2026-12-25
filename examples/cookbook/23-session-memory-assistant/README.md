@@ -50,7 +50,7 @@ Name the model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's
 Not run by CI:
 
 ```text
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/23-session-memory-assistant/index.mjs
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/23-session-memory-assistant/index.mjs
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/23-session-memory-assistant/index.mjs
 ```
 
@@ -102,7 +102,7 @@ Before the run, the runtime searches the store with the user's input as the quer
 
 <details><summary>Source</summary>
 
-Recall is skipped unless the policy is enabled with a scope, and searches with the run's identity and `topK` (`packages/core/src/contexts.ts:184-258`). The automatic writes and their fields are at `packages/core/src/runtime.ts:9790-9843`. The session admission rule requires a matching session id and equal owners, with both owners absent counting as equal (`packages/memory/src/stores/memory.ts:12276-12286`). `memory: false` and `"off"` disable memory (`packages/core/src/framework.ts:7665-7667`). An enabled policy whose `scopes` list `session` gets the working-memory block and its update tool unless `workingMemory` is `false` (`packages/memory/src/types.ts:88-89`).
+Recall is skipped unless the policy is enabled with a scope, and searches with the run's identity and `topK` (`packages/core/src/contexts.ts:184-258`). The automatic writes and their fields are at `packages/core/src/runtime.ts:9789-9842`. The session admission rule requires a matching session id and equal owners, with both owners absent counting as equal (`packages/memory/src/stores/memory.ts:12279-12289`). `memory: false` and `"off"` disable memory (`packages/core/src/framework.ts:7665-7667`). An enabled policy whose `scopes` list `session` gets the working-memory block and its update tool unless `workingMemory` is `false` (`packages/memory/src/types.ts:88-89`).
 
 </details>
 
@@ -168,7 +168,7 @@ The user's question stays the only user message, which is why the scripted turn 
 
 <details><summary>Source</summary>
 
-The system message: `packages/core/src/runtime.ts:10857-10863`. The rendered block: `packages/memory/src/stores/memory.ts:4716-4741`.
+The system message: `packages/core/src/runtime.ts:10857-10863`. The rendered block: `packages/memory/src/stores/memory.ts:4719-4744`.
 
 </details>
 

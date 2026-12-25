@@ -83,7 +83,7 @@ Name the model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's
 Not run by CI:
 
 ```text
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/13-durable-approval-inbox/index.mjs
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/13-durable-approval-inbox/index.mjs
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/13-durable-approval-inbox/index.mjs
 ```
 
@@ -92,7 +92,7 @@ The first run uses the live model with one tool turn (`maxTurns: 1`) and at most
 
 <details><summary>Source</summary>
 
-The CLI's default store path: `packages/cli/src/permissions-command.ts:63`. Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6195-6207`).
+The CLI's default store path: `packages/cli/src/permissions-command.ts:63`. Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6165-6177`).
 
 </details>
 

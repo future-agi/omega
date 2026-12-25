@@ -10,10 +10,10 @@ const at = "2026-09-27T09:00:00.000Z";
 const five = ["a", "b", "c", "d", "e"].map((x) => failedCase(`Question ${x}?`, `answer ${x}`));
 const base: RunOmegaSelfLearningLoopInput = {
   experiences: five,
-  baseModel: "gpt-4o-mini",
+  baseModel: "gpt-6-luna",
   policy: { minRowsPerCapability: 5, minTotalRows: 5 },
   holdoutRatio: 0.4,
-  deps: { evaluate: createOmegaSelfLearningLoopEchoEvaluator("gpt-4o-mini") },
+  deps: { evaluate: createOmegaSelfLearningLoopEchoEvaluator("gpt-6-luna") },
   rowOptions: { createdAt: at },
   at
 };

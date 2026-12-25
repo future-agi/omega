@@ -6,7 +6,7 @@ import { InMemoryTraceSink, runAgent } from "@omega/core";
 import { replyExchange, withReplay } from "@omega/core/testing";
 import { cancelOrder, decide, main } from "./approval.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 const RECORDED = [
   replyExchange(MODEL, {
     id: "01",

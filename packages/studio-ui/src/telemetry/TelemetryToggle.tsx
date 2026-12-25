@@ -7,6 +7,7 @@ function envOverrideNote(source: string): string | undefined {
   if (source === "env:DO_NOT_TRACK") return "Disabled by DO_NOT_TRACK environment variable.";
   if (source === "env:OMEGA_OFFLINE") return "Disabled by OMEGA_OFFLINE environment variable.";
   if (source === "managed") return "Disabled by your organization's managed settings.";
+  if (source === "host") return "Off because the telemetry host set in OMEGA_POSTHOG_HOST or in managed settings cannot be used.";
   if (source === "env:CI") return "Disabled automatically in CI environments.";
   if (source === "env:test") return "Disabled automatically in test environments.";
   if (source === "browser:DNT") return "Disabled by your browser Do Not Track setting.";

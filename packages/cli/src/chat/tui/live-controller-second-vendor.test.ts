@@ -16,9 +16,11 @@ type Setup = {
   readonly second?: boolean;
   readonly third?: boolean;
   readonly offline?: boolean;
+  /** The first vendor is a gateway, which has a retry of its own. */
+  readonly gateway?: boolean;
   readonly messages?: number;
 };
-type Answer = number | "silent" | "lost" | "lost thinking" | "whole";
+type Answer = number | "silent" | "lost" | "lost thinking" | "lost after 403 events" | "whole";
 let home: string | undefined;
 let controller: ChatTuiController | undefined;
 afterEach(async () => {
@@ -55,6 +57,8 @@ function reply(answer: Answer, signal: AbortSignal | null | undefined): Promise<
     answer === "whole"
       ? [chunk({ role: "assistant", content: "All of it." }), chunk({}, "stop")]
       : [chunk({ role: "assistant", content: "" }), chunk({ reasoning_content: "Let me see" })];
+  if (answer === "lost after 403 events")
+    while (frames.length < 403) frames.push(chunk({ reasoning_content: "." }));
   const body = new ReadableStream<Uint8Array>({
     pull(stream) {
       const next = frames.shift();
@@ -70,7 +74,7 @@ function reply(answer: Answer, signal: AbortSignal | null | undefined): Promise<
 async function ask(
   answers: readonly Answer[],
   args: readonly string[] = [],
-  { second = true, third = false, offline = false, messages = 1 }: Setup = {},
+  { second = true, third = false, offline = false, gateway = false, messages = 1 }: Setup = {},
 ) {
   home = await mkdtemp(path.join(tmpdir(), "omega-second-vendor-"));
   const env: NodeJS.ProcessEnv = {
@@ -79,10 +83,13 @@ async function ask(
     OMEGA_HOME: home,
     CODEX_HOME: path.join(home, "codex-empty"),
     OMEGA_TELEMETRY: "0",
-    OPENROUTER_API_KEY: "fixture-first",
+    ...(gateway ? {} : { OPENROUTER_API_KEY: "fixture-first" }),
     ...(second ? { DEEPSEEK_API_KEY: "fixture-second" } : {}),
     ...(third ? { GROQ_API_KEY: "fixture-third" } : {}),
     ...(offline ? { OMEGA_OFFLINE: "1" } : {}),
+    ...(gateway
+      ? { OMEGA_MODEL_BASE_URL: "http://gateway.invalid/v1", OMEGA_MODEL_API_KEY: "fixture-first" }
+      : {}),
   };
   // The limit for a silent request is read from the process.
   vi.stubEnv("OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS", "150");
@@ -103,7 +110,7 @@ async function ask(
     io: { memory: new InMemoryMemoryStore(), workspace: home, env, fetch: fetchStub },
     args: [
       "--backend",
-      "openrouter",
+      gateway ? "gateway" : "openrouter",
       "--model",
       "openai/gpt-4o-mini",
       "--no-society-auto",
@@ -226,6 +233,25 @@ describe("a vendor in trouble whose call then ends in another way", { timeout: 9
   it("counts the next message from the start", async () => {
     // Runs in one chat: the first message uses the whole number up.
     const got = await ask([429, 429, 503], ["--max-retries", "1"], { messages: 2 });
+    expect(got).toEqual({ asked: "first second first second", answered: true });
+  });
+
+  // The gateway sends a cut answer again itself and then lets the 503 through. What it sent counts, no more.
+  it.each<[number, readonly Answer[], string, boolean]>([
+    [1, ["lost thinking", 503], "first first", false],
+    [2, ["lost thinking", 503, 401], "first first second first", true],
+    [3, ["lost thinking", 503, 401], "first first second first", true],
+    [3, ["lost thinking", 429, 401, 503, 503], "first first second first first", false],
+  ])("a gateway, --max-retries %i, %j: %s", async (most, answers, vendors, answered) => {
+    const got = await ask(answers, ["--max-retries", String(most)], { gateway: true });
+    expect(got).toEqual({ asked: vendors, answered });
+  });
+
+  it("asks the second vendor again after its answer was cut, however many events had come", async () => {
+    // The number of events is no status 403, which would say that the vendor refuses the key.
+    const got = await ask([429, "lost after 403 events", 429], ["--max-retries", "1"], {
+      messages: 2,
+    });
     expect(got).toEqual({ asked: "first second first second", answered: true });
   });
 

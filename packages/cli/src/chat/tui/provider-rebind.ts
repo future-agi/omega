@@ -12,7 +12,7 @@ import {
 } from "../../connect/backend.js";
 import { OmegaConnectStore, type ConnectVendor } from "../../connect/store.js";
 import { VENDOR_PROFILES } from "../../connect/vendor-metadata.js";
-import { resolveDefaultConnectBackend } from "../previous-default-model.js";
+import { resolveDefaultConnectBackend } from "../previous-default-model.js"; import { defaultAtStart } from "../start-default-model.js";
 import { chatAgent, chatToolsForProvider, type ChatOperatingEnvironment } from "../agent-runtime.js";
 import {
   resolveCustomProviderBackend,
@@ -147,8 +147,8 @@ export async function resolveTuiConnectProviderRebind(
     ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
   };
   const { defaultModel, modelEnv } = VENDOR_PROFILES[options.vendor];
-  const unnamed = options.onUnnamedNotice !== undefined && options.model === defaultModel &&
-    (options.env ?? process.env)[modelEnv] === undefined;
+  const unnamed = options.onUnnamedNotice !== undefined && (options.env ?? process.env)[modelEnv] === undefined &&
+    [defaultModel, defaultAtStart(options.vendor, defaultModel, options.env ?? process.env)].includes(options.model);
   const resolved = unnamed
     ? await resolveDefaultConnectBackend(request, options.onUnnamedNotice!)
     : await (options.resolveBackend ?? resolveConnectBackend)({ ...request, model: options.model });
@@ -300,6 +300,7 @@ export async function resolveTuiProviderRebind(
         ? loadChatConfig(options.workspaceRoot ?? process.cwd(), gatewayEnv).gateway?.contextWindow
         : undefined;
     const provider = withProviderCredential(createGatewayChatProvider(effectiveEnv, resolvedModel, {
+      futureAgi: effectiveEnv !== gatewayEnv,
       ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
       ...(gatewayContextWindow !== undefined ? { contextWindow: gatewayContextWindow } : {}),
     }), gatewayCredential(storedGateway, gatewayEnv));

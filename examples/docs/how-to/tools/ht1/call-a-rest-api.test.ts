@@ -49,7 +49,7 @@ test("at the default approval threshold the POST is asked about too", async (t) 
   try {
     await withReplay(fixture, () =>
       runAgent(
-        { name: "Order desk", instructions: "Refund.", model: "openai:gpt-4o-mini", tools: ordersTools(server.baseUrl) },
+        { name: "Order desk", instructions: "Refund.", model: "openai:gpt-6-luna", tools: ordersTools(server.baseUrl) },
         "Order A-2 arrived broken. Refund it in full.",
         { approveTool: (request) => (asked.push(request.toolName), { approved: true }) }
       )
@@ -72,7 +72,7 @@ test("an HTTP error fails the call, and its error carries the status and the bod
       replyExchange(MODELS.openai, { id: "02", text: "I could not reach the order system." }, { toolResultIncludes: ["HTTP 401"] })
     ];
     const { result } = await withReplay({ exchanges }, () =>
-      runAgent({ name: "Order desk", instructions: "Look it up.", model: "openai:gpt-4o-mini", tools: ordersTools(server.baseUrl) }, "Where is A-2?")
+      runAgent({ name: "Order desk", instructions: "Look it up.", model: "openai:gpt-6-luna", tools: ordersTools(server.baseUrl) }, "Where is A-2?")
     );
     const [call] = result.toolResults;
     assert.equal(call!.ok, false);
@@ -95,7 +95,7 @@ test("the key is read when a call is made, not when the tools are built", async 
       replyExchange(MODELS.openai, { id: "02", text: "A-2 is delivered." }, { toolResultIncludes: ['"status":200'] })
     ];
     await withReplay({ exchanges }, () =>
-      runAgent({ name: "Order desk", instructions: "Look it up.", model: "openai:gpt-4o-mini", tools }, "Where is A-2?")
+      runAgent({ name: "Order desk", instructions: "Look it up.", model: "openai:gpt-6-luna", tools }, "Where is A-2?")
     );
     assert.equal(server.requests[0]!.apiKey, CHECK_KEY);
   } finally {
@@ -116,7 +116,7 @@ test("with ORDERS_API_KEY unset the call fails before any request, naming the sc
       })
     ];
     const { result } = await withReplay({ exchanges }, () =>
-      runAgent({ name: "Order desk", instructions: "Look it up.", model: "openai:gpt-4o-mini", tools: ordersTools(server.baseUrl) }, "Where is A-2?")
+      runAgent({ name: "Order desk", instructions: "Look it up.", model: "openai:gpt-6-luna", tools: ordersTools(server.baseUrl) }, "Where is A-2?")
     );
     assert.equal(result.toolResults[0]!.ok, false);
     assert.equal(result.toolResults[0]!.error, "Missing OpenAPI credentials for required auth scheme(s): ordersKey");

@@ -15,7 +15,7 @@ const LINES = [
   "decision: promote, tools search_kb + search_faq_cache",
   "improved: held-out pass rate 0.33 -> 1.00 (3 tasks; now passing: cancel, refund)",
   "gate: held-out promotion gate pass (regressions 0 <= maxRegressions 0, net +2 >= minNetImprovement 1)",
-  "rollback: rollbackAgentSpecModification(outcome.applied) -> restores billing-bot spec fingerprint 9094d9c46ef4 (tools search_kb), prior to 90970ea09883"
+  "rollback: rollbackAgentSpecModification(outcome.applied) -> restores billing-bot spec fingerprint 58e2f361472b (tools search_kb), prior to b5b00f483a7e"
 ];
 
 test("two failed search_kb calls in the trace become a gated fallback-tool change", async (t) => {
@@ -37,14 +37,14 @@ test("the output ends with what improved, the gate that passed, and the rollback
   assert.equal(applied.gate.decision, "promote");
   assert.deepEqual([applied.gate.regressed.length, applied.gate.maxRegressions], [0, 0]);
   assert.deepEqual([applied.gate.netImprovement, applied.gate.minNetImprovement], [2, 1]);
-  assert.ok(applied.rollback.priorSpecFingerprint.startsWith("9094d9c46ef4"));
-  assert.ok(applied.rollback.resultSpecFingerprint.startsWith("90970ea09883"));
+  assert.ok(applied.rollback.priorSpecFingerprint.startsWith("58e2f361472b"));
+  assert.ok(applied.rollback.resultSpecFingerprint.startsWith("b5b00f483a7e"));
   assert.equal(result.restored.id, "billing-bot");
   process.stdout.write(`${last3.join("\n")}\n`);
 });
 
 test("empty criteria propose nothing and never consult the gate; a losing candidate changes nothing", () => {
-  const spec: AgentSpec = { id: "b", name: "B", instructions: "x", model: "openai:gpt-4o-mini", tools: ["search_kb"] };
+  const spec: AgentSpec = { id: "b", name: "B", instructions: "x", model: "openai:gpt-6-luna", tools: ["search_kb"] };
   const idle = selfImproveAgentSpec({
     spec,
     signals: { toolFailures: { search_kb: 9 } },

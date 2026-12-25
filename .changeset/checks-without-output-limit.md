@@ -8,4 +8,4 @@ Fixed: on a model service that takes no output limit, such as a ChatGPT sign-in,
 
 When a contract check you asked for did not check the work, `omega chat` now says so and why. A chat that keeps reading messages says at launch that `--contract-verifier on` has no effect there.
 
-Upgrade: with a ChatGPT sign-in, `--contract-verifier on` now makes up to 7 more model requests in a run that changed something, and `--verify-tree deep` up to 18. Before, it made none and said nothing. New in `@omega/core`: `mayRefuseOutputCap(provider)` tells whether a request with an output limit could reach a service that refuses it.
+Upgrade: with a ChatGPT sign-in, `--contract-verifier on` now makes up to 7 more model requests in a run that changed something, and `--verify-tree deep` up to 18, not counting the model's own repair after a failed check. Before, it made none and said nothing. New in `@omega/core`: `mayRefuseOutputCap(provider)` tells whether a request with an output limit could reach a service that refuses it.

@@ -53,7 +53,7 @@ export async function main(ledgerFile = ".omega/audit-log.json") {
     {
       name: "Support desk",
       instructions: "Read the ticket, then notify on-call with post_webhook.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [readTicket, postWebhook]
     },
     "Ticket T-42 just came in.",
@@ -115,13 +115,13 @@ Both stores take the same arguments:
 | `signingKey` | `Buffer` | none | The key every entry's hash is computed with, as HMAC-SHA256. Without it, entries carry plain SHA-256 hashes. |
 
 - **`new InMemoryOmegaAuditLogStore(signingKey?)`** keeps the ledger in the process. Use it in tests, and when something else persists the decisions.
-- **`new FileOmegaAuditLogStore(filePath, signingKey?)`** keeps it in a file. Each `record` rewrites the file through a temporary file, syncs it to disk and renames it, one record at a time. With a key it also writes a signed height anchor to `<filePath>.anchor`.
+- **`new FileOmegaAuditLogStore(filePath, signingKey?)`** keeps it in a file. Each `record` rewrites the file through a temporary file, syncs it to disk and renames it, one record at a time. With a key it also writes a signed height anchor to `<filePath>.anchor`. The store reads the file once and then keeps the entries and the file's text in memory, together two to three times the size of the file. Before each record it compares the file with the text it wrote last, byte for byte, and reads it again in full when they differ. The whole file is still written for each record, so a long ledger costs disk time.
 
 Pass a `signingKey` whenever someone who can write the file must not be able to rewrite history: without it, an edit that recomputes every hash verifies ([The audit ledger](#the-audit-ledger)). Keep the key where the agent cannot read or write it, and keep it for as long as the ledger must verify, because `verifyChain()` needs the same key. Use the same key every time you open the file: entries written without one fail a keyed check.
 
 <details><summary>Source</summary>
 
-The constructors, the write path and the anchor (`packages/core/src/audit-log-store.ts:200-262`, `packages/core/src/audit-log-store.ts:346-390`); the keyed and unkeyed hashes (`packages/core/src/audit-log-store.ts:178-198`).
+The constructors, the write path and the anchor (`packages/core/src/audit-log-store.ts:201-308`, `packages/core/src/audit-log-store.ts:415-515`); the keyed and unkeyed hashes (`packages/core/src/audit-log-store.ts:179-199`).
 
 </details>
 
@@ -244,7 +244,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`OmegaAuditLogFilter`, `OmegaAuditLogRecordOptions` and the sort (`packages/core/src/audit-log-store.ts:59-81`, `packages/core/src/audit-log-store.ts:120-176`); entry ids and the hashed fields (`packages/core/src/audit-log-store.ts:178-198`); `authorizeOmegaOperation` and its fingerprint (`packages/core/src/operation-authorization.ts:70-132`); the metadata the table sets (`packages/core/src/harness-os/syscall/table.ts:243-254`).
+`OmegaAuditLogFilter`, `OmegaAuditLogRecordOptions` and the sort (`packages/core/src/audit-log-store.ts:60-82`, `packages/core/src/audit-log-store.ts:121-177`); entry ids and the hashed fields (`packages/core/src/audit-log-store.ts:179-199`); `authorizeOmegaOperation` and its fingerprint (`packages/core/src/operation-authorization.ts:70-132`); the metadata the table sets (`packages/core/src/harness-os/syscall/table.ts:243-254`).
 
 </details>
 
@@ -279,7 +279,7 @@ A tool that declares no permissions is allowed without a check, and leaves no en
 
 <details><summary>Source</summary>
 
-The order of the checks and the refusal shape (`packages/core/src/runtime.ts:7720-7969`); one decision per grant, recorded before use (`packages/core/src/harness-os/syscall/table.ts:82-173`); the declaration boundary (`packages/core/src/harness-os/syscall/table.ts:1-28`).
+The order of the checks and the refusal shape (`packages/core/src/runtime.ts:7690-7939`); one decision per grant, recorded before use (`packages/core/src/harness-os/syscall/table.ts:82-173`); the declaration boundary (`packages/core/src/harness-os/syscall/table.ts:1-28`).
 
 </details>
 
@@ -343,7 +343,7 @@ An unkeyed ledger catches accidents, not someone who can rewrite the file. A key
 
 <details><summary>Source</summary>
 
-The entry (`packages/core/src/audit-log-store.ts:29-57`); `verifyChain` reads the file fresh (`packages/core/src/audit-log-store.ts:279-306`); the checks, the downgrade rule and the break reasons (`packages/core/src/audit-chain-verify.ts:32-36`, `packages/core/src/audit-chain-verify.ts:91-119`).
+The entry (`packages/core/src/audit-log-store.ts:30-58`); `verifyChain` reads the file fresh (`packages/core/src/audit-log-store.ts:325-352`); the checks, the downgrade rule and the break reasons (`packages/core/src/audit-chain-verify.ts:32-36`, `packages/core/src/audit-chain-verify.ts:91-119`).
 
 </details>
 
@@ -481,7 +481,7 @@ webhook posts: 0
 
 <details><summary>Source</summary>
 
-The table awaits `record` before deciding (`packages/core/src/harness-os/syscall/table.ts:125-132`); the runtime awaits the table with no guard (`packages/core/src/runtime.ts:7921-7931`); a keyed entry without a key (`packages/core/src/audit-chain-verify.ts:95-98`).
+The table awaits `record` before deciding (`packages/core/src/harness-os/syscall/table.ts:125-132`); the runtime awaits the table with no guard (`packages/core/src/runtime.ts:7891-7901`); a keyed entry without a key (`packages/core/src/audit-chain-verify.ts:95-98`).
 
 </details>
 

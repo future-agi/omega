@@ -286,7 +286,7 @@ describe("resolveTuiSlash", () => {
     expect(nine.kind === "usage" ? nine.text : "").toContain('"nine"');
     const verb = resolveTuiSlash("/society-config width 3");
     expect(verb.kind).toBe("usage");
-    expect(verb.kind === "usage" ? verb.text : "").toContain("/society-config [depth <0-4>|agents <n>]");
+    expect(verb.kind === "usage" ? verb.text : "").toContain("/society-config [depth <n|unlimited>|agents <n|unlimited>]");
     const h = spyHandlers();
     expect(routeChatSubmit("/society-config depth nine", h)).toBe("usage");
     expect(h.calls.societyConfig).toBeUndefined();
@@ -577,6 +577,12 @@ describe("routeChatSubmit", () => {
     const h = spyHandlers();
     expect(routeChatSubmit("/sessions", h)).toBe("sessions");
     expect(routeChatSubmit("/resume", h)).toBe("sessions");
+  });
+  it.each(["/sessions prune", "/sessions prune confirm", "/sessions prune --dry-run", "/sessions live"])("routes %s to the backend command", (line) => {
+    const h = spyHandlers();
+    expect(routeChatSubmit(line, h)).toBe("passthrough");
+    expect(h.calls.backendSlash).toEqual([line]);
+    expect(h.calls.sessions).toBeUndefined();
   });
   it("routes /resume <n|session-id> to the backend lifecycle resolver instead of dropping the target (finding 25)", () => {
     // The advertised argument form must really switch — the picker is only for the bare command.

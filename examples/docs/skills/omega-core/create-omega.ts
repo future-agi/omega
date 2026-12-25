@@ -7,7 +7,7 @@ export async function main() {
   const assistant = agent({
     name: "Assistant",
     instructions: "Answer in one short sentence. Use the memory context when it holds the answer.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     memory: {
       enabled: true,
       scopes: ["session"], // recall this session's earlier turns
@@ -17,7 +17,7 @@ export async function main() {
   });
   const app = createOmega({
     // createOmega does not infer providers from model strings: pass them.
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [assistant]
   });
 

@@ -15,7 +15,8 @@ test("child teams and the tree budget", async () => {
   assert.deepEqual(result.covered, { succeeded: true, terminationReason: "succeeded", failedChildren: ["team-2 failed, covered by verifyNode"] });
   assert.deepEqual(result.bestEffort, { succeeded: true, terminationReason: "succeeded", failedChildren: ["team-2 failed"] });
   assert.deepEqual(result.open.tree, { modelCalls: 3, tokens: 75, subtreeModelCalls: 9, subtreeTokens: 225 });
-  assert.equal(result.capped.modelCalls, 4);
-  assert.deepEqual(result.capped.tree, { modelCalls: 0, tokens: 0, subtreeModelCalls: 4, subtreeTokens: 100, tokenLimit: 60 });
-  assert.deepEqual(result.capped.teams, ["team-1: 50 tokens, terminated: tokens:60", "team-2: 50 tokens, terminated: tokens:60"]);
+  // The call that reaches the cap finishes, and no call starts after it: the second team makes none.
+  assert.equal(result.capped.modelCalls, 3);
+  assert.deepEqual(result.capped.tree, { modelCalls: 0, tokens: 0, subtreeModelCalls: 3, subtreeTokens: 75, tokenLimit: 60 });
+  assert.deepEqual(result.capped.teams, ["team-1: 75 tokens, succeeded", "team-2: 0 tokens, terminated: tokens:60"]);
 });

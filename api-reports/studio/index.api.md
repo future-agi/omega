@@ -272,6 +272,12 @@ export function completeRevisionBarrier(db: SqliteConnection, given: {
 }): RevisionBarrierCompletion;
 
 // @public
+export function confinedScriptNodeCommand(args: readonly string[]): ProcessCommand;
+
+// @public
+export function confinedSourceNodeCommand(args: readonly string[]): ProcessCommand;
+
+// @public
 interface CoreRecordFacts {
     // (undocumented)
     readonly id: string;
@@ -2803,6 +2809,7 @@ export interface StudioModelRefusal {
     // (undocumented)
     (model: StudioServedModel): string | undefined;
     readonly inForce?: () => boolean;
+    readonly onLoaded?: (reasons: readonly string[]) => void;
 }
 
 // @public (undocumented)

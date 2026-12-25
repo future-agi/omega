@@ -1,7 +1,7 @@
 // The one recorded model turn of the smallest example: the check script a verifier model writes.
 import { lastUserText, type ModelRequestView, type ReplyOptions } from "@omega/core/testing";
 
-export const MODEL = "openai:gpt-4o-mini";
+export const MODEL = "openai:gpt-6-luna";
 
 export const CHECK = [
   "#!/usr/bin/env bash",

@@ -1,3 +1,4 @@
+import type { TurnWithoutAnswer } from "./turn-without-answer.js";
 import type { WithControlPrompt } from "./terminal-io.js";
 import type { K1DisplayCarrier } from "./decision-surface-envelope.js";
 import type {
@@ -90,6 +91,8 @@ export interface ChatCommandIo {
   readonly sandboxShellMountNamespace?: () => SandboxMountNamespaceReport | undefined;
   /** Active reusable permission profile for this chat session, when selected. */
   readonly getPermissionProfile?: () => import("./permission-profiles.js").PermissionProfile | undefined;
+  /** The tool calls allowed with "session", shared with `/clear` and `/approve`. Absent: the gate keeps its own. */
+  readonly sessionToolApprovals?: import("./session-tool-approvals.js").SessionToolApprovals;
   /** Optional observer invoked on each tool approval decision for per-turn metrics. */
   readonly onToolApprovalDecision?: (event: { readonly toolName: string; readonly asked: boolean; readonly approved: boolean; readonly riskLevel?: string; readonly reason?: string }) => void;
   /** Optional observer invoked when an interactive approval prompt is shown (e.g. for line-mode notifications). */
@@ -124,9 +127,10 @@ export interface ChatConfirmRequest extends K1DisplayCarrier {
    * Omitted ⇒ a command line. `orchestration` = Omega planning/dispatching a task tree (`command` is a
    * plain-language sentence); `file_edit` = a file change (`command` names the file, `detail` is the diff);
    * `orchestration-script` = a `run_orchestration_script` call (`detail` is the card: every script line, escaped);
-   * `paid-route` = moving the chat from a subscription to a route that is billed per token.
+   * `paid-route` = moving the chat from a subscription to a route that is billed per token;
+   * `team-tool` = a call, or the first tests, of a tool the team wrote (`command` is its name and arguments).
    */
-  readonly kind?: "orchestration" | "file_edit" | "orchestration-script" | "paid-route";
+  readonly kind?: "orchestration" | "file_edit" | "orchestration-script" | "paid-route" | "team-tool";
   /** The reviewable body under `command` — for `file_edit`, a compact unified diff. */
   readonly detail?: string;
   /** Exact edit bytes used by an optional editor approval surface; never rendered or persisted. */
@@ -163,7 +167,7 @@ export interface ChatConfirmRequest extends K1DisplayCarrier {
    * "the operator chose deny" and "nobody answered" need different next steps. A surface that never
    * calls it leaves the gate's neutral wording ("did not confirm").
    */
-  readonly reportDecline?: (cause: ChatConfirmDeclineCause) => void; readonly ruleKey?: string;
+  readonly reportDecline?: (cause: ChatConfirmDeclineCause) => void; readonly ruleKey?: string; /** Set when the command runs in the background: how long it may run (background-shell-approval.ts). */ readonly backgroundLimitMs?: number;
 }
 
 /** Why a confirmation came back "no" (see {@link ChatConfirmRequest.reportDecline}). */
@@ -312,6 +316,8 @@ export interface ChatTurnRecord {
   readonly input: string;
   readonly events: readonly JsonObject[];
   readonly content: string;
+  /** Why the turn ended without an answer, when no error ended it. */
+  readonly noAnswer?: Pick<TurnWithoutAnswer, "kind" | "detail" | "fix">;
   /** The session this turn belongs to: `omega chat --session <id>` continues it. */
   readonly sessionId?: string;
   readonly completionFileCheck?: {
@@ -348,6 +354,8 @@ export interface ChatTurnRecord {
   readonly verifyGate?: RunOutput["verifyGate"];
   /** The shell commands run after the turn's last file-tool edit, from the tool log (chat/commands-after-edit.ts); absent when no file was edited. */
   readonly commandsAfterLastEdit?: ChatCommandsAfterEdit;
+  /** What the last deep verification check of a one-shot run said (`verdict`, and what failed): present only when one ran. */
+  readonly contractVerification?: JsonObject[string];
   /** CLTH v3.5 cross-family fusion telemetry when `OMEGA_FUSION_MODEL` is configured on a headless run. */
   readonly fusion?: ClthFusionTelemetry;
   /** Set when remote TrajectDB span ingest for this turn failed after retries. */

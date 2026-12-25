@@ -12,7 +12,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Planner",
       instructions: "Find the card for the topic the user names, then add the comment they ask for. Change nothing else.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: trello
     },
     "Find the card about the launch checklist and comment that the copy is approved.",

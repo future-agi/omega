@@ -49,6 +49,7 @@ import type { ChatTaskTreeReceiptRecord } from "../task-tree-receipts-tool.js";
 import { taskTreeBackgroundContinuationPrompt } from "../task-tree-continuation-hint.js";
 import { CHAT_WORKFLOW_STATUS_INSPECTION_PREFIX } from "../workflow-status-inspection-control.js";
 import { nodeHasStablePermissionModel } from "../forged-tools.js";
+import { saveApprovalRule } from "../approval-rules.js";
 import type { ChatTuiController, TuiApprovalRequest, TuiEventHandlers, TuiMessage, TuiStatus, TuiTool } from "./types.js";
 import { collectStream } from "./streamed-answer.test-helper.js";
 import type { RunningProcess } from "../process-registry.js";
@@ -2774,9 +2775,9 @@ class ViewImageRoundTripProvider implements ModelProvider {
 class TerminalToolProvider implements ModelProvider {
   readonly id = "fixture";
   readonly supports = ["text"] as const;
-  constructor(private readonly command: string, private readonly args: string[]) {}
+  constructor(private readonly command: string, private readonly args: string[], private readonly stdin?: string) {}
   private toolCall(): ToolCall {
-    return { id: "t1", name: "terminal_exec" as ToolCall["name"], arguments: { command: this.command, args: this.args } };
+    return { id: "t1", name: "terminal_exec" as ToolCall["name"], arguments: { command: this.command, args: this.args, ...(this.stdin !== undefined ? { stdin: this.stdin } : {}) } };
   }
   private currentTurnHasToolResult(request: ModelRequest): boolean {
     let lastUserIndex = 0;
@@ -3837,7 +3838,7 @@ class BackgroundTaskToolProvider implements ModelProvider {
     if (request.agent.id.startsWith("chat-sub-")) {
       return { content: "background artifact complete" };
     }
-    if (JSON.stringify(request).includes("bgtool-1")) {
+    if (request.messages.some((message) => message.role === "tool" && message.toolCallId === "bgtool-1")) {
       return { content: "background task started" };
     }
     return { content: "", toolCalls: [this.call()] };
@@ -5575,10 +5576,25 @@ describe("live TUI controller (real runtime turn)", () => {
     })).toBeUndefined();
   });
 
-  it("only removes the TUI provider deadline under the exact Terminal-Bench release contract", () => {
+  it("uses the configurable long-call deadline and preserves the exact Terminal-Bench release contract", () => {
     expect(resolveTuiProviderOperationDeadlinePolicy({})).toEqual({
-      providerOperationDeadlineMs: 300_000,
-      providerOperationDeadline: "300000ms"
+      providerOperationDeadlineMs: 600_000,
+      providerOperationDeadline: "600000ms",
+      providerOperationDeadlineLabel: "600000ms (default)"
+    });
+    expect(resolveTuiProviderOperationDeadlinePolicy({
+      OMEGA_MODEL_TOTAL_TIMEOUT_MS: "1200000"
+    })).toEqual({
+      providerOperationDeadlineMs: 1_200_000,
+      providerOperationDeadline: "configured",
+      providerOperationDeadlineLabel: "1200000ms (OMEGA_MODEL_TOTAL_TIMEOUT_MS)"
+    });
+    expect(resolveTuiProviderOperationDeadlinePolicy({
+      OMEGA_MODEL_TOTAL_TIMEOUT_MS: "0"
+    })).toEqual({
+      providerOperationDeadlineMs: undefined,
+      providerOperationDeadline: "disabled",
+      providerOperationDeadlineLabel: "off (OMEGA_MODEL_TOTAL_TIMEOUT_MS=0)"
     });
     expect(resolveTuiProviderOperationDeadlinePolicy({
       TUI_SIM_TERMINAL_BENCH_RELEASE_GATE: "1",
@@ -5587,24 +5603,12 @@ describe("live TUI controller (real runtime turn)", () => {
       OMEGA_TB_TOOL_TIMEOUT_MS: "0"
     })).toEqual({
       providerOperationDeadlineMs: undefined,
-      providerOperationDeadline: "none"
+      providerOperationDeadline: "none",
+      providerOperationDeadlineLabel: "off (Terminal-Bench release gate)"
     });
     expect(() => resolveTuiProviderOperationDeadlinePolicy({
       TUI_SIM_TERMINAL_BENCH_RELEASE_GATE: "1"
     })).toThrow("requires OMEGA_TB_LLM_CALL_TIMEOUT_MS=0");
-    expect(resolveTuiProviderOperationDeadlinePolicy({
-      OMEGA_TB_LLM_CALL_TIMEOUT_MS: "0"
-    })).toEqual({
-      providerOperationDeadlineMs: 300_000,
-      providerOperationDeadline: "300000ms"
-    });
-    expect(resolveTuiProviderOperationDeadlinePolicy({
-      TUI_SIM_TERMINAL_BENCH_RELEASE_GATE: "0",
-      OMEGA_TB_LLM_CALL_TIMEOUT_MS: "0"
-    })).toEqual({
-      providerOperationDeadlineMs: 300_000,
-      providerOperationDeadline: "300000ms"
-    });
   });
 
   it("rejects an injected provider before constructing or witnessing an exact-release runtime", async () => {
@@ -7989,6 +7993,14 @@ describe("live TUI controller (real runtime turn)", () => {
       caseName: "returns two conflicting FINAL ANSWER candidates",
       postToolAnswer: ["FINAL ANSWER: 999", "FINAL ANSWER: 20"].join("\n"),
     },
+    {
+      caseName: "breaks the line inside the first of two labels",
+      postToolAnswer: "FINAL\nANSWER: 999\nFINAL ANSWER: 20",
+    },
+    {
+      caseName: "leaves an unfinished label between two answers",
+      postToolAnswer: "FINAL ANSWER: 999\n\nFinal answer\nFINAL ANSWER: 20",
+    },
   ])("fails a supported typed submission closed when it $caseName", async ({ postToolAnswer }) => {
     const provider = new SupportedCandidateResolutionProvider();
     provider.typedPostToolAnswer = postToolAnswer;
@@ -10166,6 +10178,34 @@ describe("live TUI controller (real runtime turn)", () => {
     expect(provider.mainStreamAttempts).toBe(5);
     expect(answers()).toBe(2);
     expect(failures()).toBe(1);
+  }, 30000);
+
+  it("names the alternate that refused its model, not the restored original", async () => {
+    const provider = new BrownoutThenRecoveredAfterAlternateProvider({ alternateAttempted: false });
+    const c = collector();
+    let alternateModel: unknown;
+    const controller = createLiveTuiController({
+      io: {
+        provider,
+        memory: new InMemoryMemoryStore(),
+        workspace: workspaceRoot,
+        fetch: (async (_url: unknown, init?: RequestInit) => {
+          if (init?.body === undefined) return new Response("{}", { status: 404 });
+          alternateModel = JSON.parse(String(init.body)).model;
+          return Response.json({ error: { message: `No endpoints found for ${String(alternateModel)}.`, code: 404 } }, { status: 404 });
+        }) as typeof fetch,
+        env: { ...fileOmegaHome(), OMEGA_HOME: path.join(workspaceRoot, "failover-refused-model-home"), OPENROUTER_API_KEY: "fixture-key" },
+      },
+      args: ["--model", "fixture", "--max-retries", "1"],
+      workspaceRoot,
+    });
+    await controller.start(c.handlers);
+    controller.setWorkflowMode?.("direct");
+    controller.submit("answer me");
+    await vi.waitFor(() => expect(settledTurnCount(c.status)).toBe(1), { timeout: 15_000 });
+    const card = c.messages.find((message) => message.text.includes("Message failed"))?.text;
+    expect(card).toContain(`OpenRouter has no model "${String(alternateModel)}"`);
+    expect(card).not.toContain("fixture");
   }, 30000);
 
   it("rolls back an applied automatic failover before a direct-submit successor takes ownership", async () => {
@@ -13660,7 +13700,7 @@ describe("live TUI controller — permission persistence (Phase Y2 bug-fix)", ()
     const home = await mkdtemp(path.join(tmpdir(), "omega-tui-approval-home-"));
     trustTestWorkspace(process.cwd(), { ...process.env, OMEGA_HOME: home });
     const approvals: { id: string }[] = [];
-    const provider = new TerminalToolProvider("chmod", ["777", "/tmp/omega-perm-probe-xyz"]);
+    const provider = new TerminalToolProvider("chmod", ["777", "omega-perm-probe-xyz"]);
     const c = collector();
     const controller = createLiveTuiController({
       io: {
@@ -13695,6 +13735,41 @@ describe("live TUI controller — permission persistence (Phase Y2 bug-fix)", ()
     } finally {
       controller.stop();
       await rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
+  }, 30000);
+
+  // The gate asks about these calls each time, so the card must not offer a choice that the next call ignores.
+  it.each([
+    ["a path outside the workspace", new TerminalToolProvider("chmod", ["777", "/tmp/omega-perm-probe-xyz"]), "chmod 777 /tmp/omega-perm-probe-other", ["deny", "once", "always"]],
+    ["input the saved command does not name", new TerminalToolProvider("bash", [], "true"), "bash", ["deny", "once"]]
+  ] as const)("asks each time about %s, and the card does not offer `session`", async (_what, provider, savedRule, offered) => {
+    const home = await mkdtemp(path.join(tmpdir(), "omega-tui-approval-home-"));
+    const env = { ...process.env, OMEGA_HOME: home };
+    const workspaceRoot = await mkdtemp(path.join(tmpdir(), "omega-tui-approval-ws-"));
+    trustTestWorkspace(workspaceRoot, env);
+    saveApprovalRule({ workspaceRoot, pattern: savedRule, sessionId: "earlier", env });
+    const cards: TuiApprovalRequest[] = [];
+    const c = collector();
+    const controller = createLiveTuiController({
+      io: { provider, memory: new InMemoryMemoryStore(), workspace: workspaceRoot, env },
+      args: ["--model", "fixture"],
+      workspaceRoot
+    });
+    const settled = () => c.tools.filter((tool) => tool.name === "terminal_exec" && (tool.state === "ok" || tool.state === "failed"));
+    try {
+      c.handlers.onApproval = (req) => { cards.push(req); controller.resolveApproval(req.id, "once"); };
+      await controller.start(c.handlers);
+      for (const turn of [1, 2]) {
+        c.status.length = 0;
+        controller.submit(`run the command, turn ${turn}`);
+        await vi.waitFor(() => expect(settled()).toHaveLength(turn), { timeout: 8000 });
+        await vi.waitFor(() => expect(c.status.some((s) => s.busy === false && s.statusLabel === "ready")).toBe(true), { timeout: 8000 });
+      }
+      expect(cards.map((card) => card.allowedDecisions)).toEqual([offered, offered]);
+    } finally {
+      controller.stop();
+      await rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+      await rm(workspaceRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
     }
   }, 30000);
 });
@@ -14221,7 +14296,8 @@ describe("live TUI controller — agent-callable schedule tool (Phase V.4, gover
 
 describe("live TUI controller — agent-callable background task tool (task distribution)", () => {
   let ws: string;
-  beforeEach(async () => { ws = await mkdtemp(path.join(tmpdir(), "omega-bgtool-")); trustTestWorkspace(ws); });
+  // The folder name holds the call id on purpose: every request names the folder, and that must not read as a tool result.
+  beforeEach(async () => { ws = await mkdtemp(path.join(tmpdir(), "omega-bgtool-1")); trustTestWorkspace(ws); });
   afterEach(async () => { await removeTestWorkspace(ws); });
 
   it("the agent's start_background_task call is approval-gated, then starts a background lane", async () => {
@@ -14841,7 +14917,7 @@ describe("live TUI controller — background shutdown lifecycle", () => {
     await removeTestWorkspace(ws);
   });
 
-  it("stop starts cancellation immediately and shutdown awaits the exact worktree cleanup/checkpoint", async () => {
+  it("stop aborts a running lane immediately, and shutdown keeps its record and worktree for the next session", async () => {
     const provider = new HangingCoderBackgroundTaskProvider();
     const sessionStore = new InMemoryDurableRunStore();
     const c = collector();
@@ -14862,12 +14938,12 @@ describe("live TUI controller — background shutdown lifecycle", () => {
     expect(controller.shutdown).toBeTypeOf("function");
     await controller.shutdown?.();
 
-    expect(testBackgroundWorktreeRecords(ws).map(testBackgroundWorktreeKey).sort())
-      .toEqual(baseline.map(testBackgroundWorktreeKey).sort());
+    // Quitting leaves the lane resumable: `/resume-task` relaunches it in this same worktree.
+    expect(testBackgroundWorktreeRecords(ws)).toHaveLength(baseline.length + 1);
     const session = (await sessionStore.list()).find((record) => record.metadata?.chatSessionId === "live-shutdown");
     const tasks = session?.metadata?.backgroundTasks as readonly { status?: string; worktree?: unknown }[] | undefined;
-    expect(tasks?.[0]).toMatchObject({ status: "cancelled" });
-    expect(tasks?.[0]?.worktree).toBeUndefined();
+    expect(tasks?.[0]).toMatchObject({ status: "running" });
+    expect(tasks?.[0]?.worktree).toBeDefined();
   }, 30000);
 
   it.skipIf(process.platform === "win32").each([false, true])(

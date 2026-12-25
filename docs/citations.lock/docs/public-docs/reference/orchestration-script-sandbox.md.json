@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/reference/orchestration-script-sandbox.md": {
-      "packages/cli/src/chat/forged-tools.ts:100-103": [{ "text": "export function nodeHasStablePermissionModel(version: string = process.versions.node): boolean {", "sha": "892473ffd9d5" }],
-      "packages/cli/src/chat/forged-tools.ts:99-103": [{ "text": "/** True when this Node release has the stable (unflagged) `--permission` model: 22.13+, 23.5+, or 24+. */", "sha": "e13ba8c0af2d" }],
+      "packages/cli/src/chat/forged-tools.ts:102-106": [{ "text": "/** True when this Node release has the stable (unflagged) `--permission` model: 22.13+, 23.5+, or 24+. */", "sha": "e13ba8c0af2d" }],
+      "packages/cli/src/chat/forged-tools.ts:103-106": [{ "text": "export function nodeHasStablePermissionModel(version: string = process.versions.node): boolean {", "sha": "892473ffd9d5" }],
       "packages/cli/src/chat/orchestration-script-host.ts:1-19": [{ "text": "/**", "sha": "4b1925cb2bc1" }],
       "packages/cli/src/chat/orchestration-script-host.ts:315-335": [{ "text": "return {", "sha": "ce577759748d" }],
       "packages/cli/src/chat/orchestration-script-host.ts:469-473": [{ "text": "wallClock = setTimeout(", "sha": "ad0a58a6d231" }],
@@ -21,7 +21,7 @@
       "packages/cli/src/chat/orchestration-script-launcher-docker.ts:76-92": [{ "text": "/** The prefix of each orchestration container name; the sweep filters by it as well as by labels. */", "sha": "40c20928db81" }],
       "packages/cli/src/chat/orchestration-script-launcher.ts:17-26": [{ "text": "* RLIMIT_NPROC alone does not stop a fork: node needs most of its task budget for its own threads, and the slot a", "sha": "9bab8300dc6b" }],
       "packages/cli/src/chat/orchestration-script-launcher.ts:498-512": [{ "text": "export function findOrchestrationExecutable(name: string): string | undefined {", "sha": "280c7955fd23" }],
-      "packages/cli/src/chat/orchestration-script-launcher.ts:616-666": [{ "text": "function trustedFileOwner(uid: number): boolean {", "sha": "dca791b1a859" }],
+      "packages/cli/src/chat/orchestration-script-launcher.ts:616-666": [{ "text": "function trustedFileOwner(uid: number): boolean {", "sha": "23814cb50d5f" }],
       "packages/cli/src/chat/orchestration-script-launcher.ts:744-752": [{ "text": "export function orchestrationHomeProbeTarget(cwd: string): string {", "sha": "a0c6984f7e7d" }],
       "packages/cli/src/chat/orchestration-script-launcher.ts:755-766": [{ "text": "function appArmorUserNamespaceBlocker(): string | undefined {", "sha": "4d1d2400eff9" }],
       "packages/cli/src/chat/orchestration-script-launcher.ts:769-779": [{ "text": "export async function probeBwrapOrchestrationLauncher(", "sha": "f529208c751d" }],
@@ -37,7 +37,7 @@
       "packages/cli/src/chat/orchestration-script-slash.ts:390-397": [{ "text": "function sandboxLine(run: DiskRun): string | undefined {", "sha": "7e50303c7959" }],
       "packages/cli/src/chat/orchestration-script-tool.ts:387-403": [{ "text": "function toolResult(snapshot: OrchestrationRunSnapshot, journalPath: string | undefined): JsonObject {", "sha": "9de8fa19505e" }],
       "packages/cli/src/chat/stream-records.ts:198-208": [{ "text": "// A script run that did not end done: the outcome and code, then its whole message wrapped (a sandbox refusal ends", "sha": "81e8fdaacbf5" }],
-      "packages/cli/src/chat/tui/components/MessageLine.tsx:530-543": [{ "text": "{out!.lines.map((l, j) => {", "sha": "4932d6ce2b17" }],
+      "packages/cli/src/chat/tui/components/MessageLine.tsx:541-554": [{ "text": "{out!.lines.map((l, j) => {", "sha": "4932d6ce2b17" }],
       "packages/cli/src/chat/tui/components/MessageLine.tsx:60-63": [{ "text": "/** Recovery and next-step rows carry commands the operator must be able to copy in full. */", "sha": "a91609e43c3b" }]
     }
   }

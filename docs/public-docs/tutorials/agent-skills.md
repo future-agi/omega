@@ -203,7 +203,7 @@ Register the skill, name it on the agent, and pass the registry to the run:
 <!-- include: examples/docs/tutorials/agent-skills/02-give-it-to-an-agent.ts#L49-L62 -->
 ```ts
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   db = createShop()
 ) {
   const { skill } = await readSkill(SALES_ANALYTICS);
@@ -360,7 +360,7 @@ export function measure(
 <!-- include: examples/docs/tutorials/agent-skills/03-keep-what-helps.ts#L96-L122 -->
 ```ts
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   db = createShop(),
   rootDir = ".omega/agent-skills/harness"
 ) {
@@ -575,7 +575,7 @@ The teammate's app also has a `mark_refunded` tool, which writes to the database
 <!-- include: examples/docs/tutorials/agent-skills/05-sign-for-your-team.ts#L73-L92 -->
 ```ts
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   key = process.env.OMEGA_SKILL_SIGNING_KEY ?? "", // (1)
   db = createShop(),
   file = ".omega/agent-skills/sales-analytics.skill.json"
@@ -615,7 +615,7 @@ after an edit to the file: local.sales-analytics not installed: skill artifact s
 
 <details><summary>Source</summary>
 
-The signer and verifier are HMAC-SHA256 over the artifact's fingerprint (`packages/core/src/skill-signing.ts:116-125`, `packages/core/src/skill-signing.ts:151-170`). The authorizer allows only `allowedTools` and also requires `allowExec` or `allowNetwork` for a tool that declares those permissions; it denies every tool when the artifact fails verification (`packages/core/src/skill-artifact.ts:131-165`, `packages/core/src/skill-capability-gate.ts:62-82`); `createSkillSetAuthorizer` allows the union of several verified files' tools (`packages/core/src/skill-artifact.ts:195-208`); the deny reason is `packages/core/src/pre-action-authorization.ts:101`, and a denied call does not run, but the model receives a failed tool result (`packages/core/src/runtime.ts:7891-7911`). Also tested by `examples/docs/how-to/tools/ht2/package-and-sign-a-skill.test.ts`.
+The signer and verifier are HMAC-SHA256 over the artifact's fingerprint (`packages/core/src/skill-signing.ts:116-125`, `packages/core/src/skill-signing.ts:151-170`). The authorizer allows only `allowedTools` and also requires `allowExec` or `allowNetwork` for a tool that declares those permissions; it denies every tool when the artifact fails verification (`packages/core/src/skill-artifact.ts:131-165`, `packages/core/src/skill-capability-gate.ts:62-82`); `createSkillSetAuthorizer` allows the union of several verified files' tools (`packages/core/src/skill-artifact.ts:195-208`); the deny reason is `packages/core/src/pre-action-authorization.ts:101`, and a denied call does not run, but the model receives a failed tool result (`packages/core/src/runtime.ts:7861-7881`). Also tested by `examples/docs/how-to/tools/ht2/package-and-sign-a-skill.test.ts`.
 
 </details>
 
@@ -707,7 +707,7 @@ Then measure the new version with step 3's `measure`:
 <!-- include: examples/docs/tutorials/agent-skills/challenges/02-fix-the-draft.ts#L13-L27 -->
 ```ts
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   db = createShop(),
   rootDir = ".omega/agent-skills/harness"
 ) {

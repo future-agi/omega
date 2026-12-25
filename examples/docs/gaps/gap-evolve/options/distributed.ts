@@ -44,7 +44,7 @@ export async function main() {
   const lines: string[] = [];
   for (const [label, options] of Object.entries(cases)) {
     let seed = 7;
-    const [a, b] = ["openai:gpt-4o-mini", "groq:openai/gpt-oss-120b"];
+    const [a, b] = ["openai:gpt-6-luna", "groq:openai/gpt-oss-120b"];
     const models = createEvolutionaryModelPool([a!, b!]);
     const result = await runDistributedRsi([
       island("workers", a!, (c) => ({ ...c, workers: c.workers + 1 })),

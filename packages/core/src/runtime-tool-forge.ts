@@ -369,12 +369,12 @@ export { isEmptyResult } from "./forge-compile.js";
  * (a regex strip, not a parser): it removes `// …`, `/* … *\/`, and single/double/back-quoted literals.
  */
 function stripCommentsAndStrings(code: string): string {
-  return code
-    .replace(/\/\*[\s\S]*?\*\//g, " ") // block comments
+  const literal = (text: string, close: string): string => (close === "" ? text : '""'), commentsEnd = code.lastIndexOf("*/") + 2;
+  return (code.slice(0, commentsEnd).replace(/\/\*[\s\S]*?\*\//g, " ") + code.slice(commentsEnd)) // block comments
     .replace(/\/\/[^\n]*/g, " ") // line comments
-    .replace(/`(?:\\.|[^`\\])*`/g, '""') // template literals
-    .replace(/'(?:\\.|[^'\\])*'/g, '""') // single-quoted
-    .replace(/"(?:\\.|[^"\\])*"/g, '""'); // double-quoted
+    .replace(/`(?:\\.|[^`\\])*(`?)/g, literal) // template literals
+    .replace(/'(?:\\.|[^'\\])*('?)/g, literal) // single-quoted
+    .replace(/"(?:\\.|[^"\\])*("?)/g, literal); // double-quoted
 }
 
 /**

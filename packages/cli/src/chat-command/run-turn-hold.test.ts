@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   InMemoryTraceSink,
   OmegaRuntime,
@@ -11,6 +11,8 @@ import {
 } from "@omega/core";
 import { createChatActiveTurnActivity } from "../chat/active-turn-activity.js";
 import { emptyChatActiveTurnQueueSnapshot } from "../chat/active-turn-command-queue.js";
+import { holdAnswer } from "../chat/held-answer.js";
+import { SCHEMA_FAILURE_REASON } from "../chat/tui/live-controller-stream-draft.js";
 import * as turnRuntime from "./run-turn.js";
 
 interface TurnTrace {
@@ -309,5 +311,66 @@ describe("held-stream turn activity", () => {
       expect(completed.runError).toBeUndefined();
       expect(out.text()).not.toContain("Check objected");
     } finally { out.activity.stop(); }
+  });
+});
+
+describe("a reply that missed its format and ends in the start of a known value", () => {
+  // A made-up value, put together at run time.
+  const known = ["sk", "probe", "Zq9Xw7Lm2Rt5Vb8Nc4Hd"].join("-");
+  const good = '{"ok":1}';
+  const retracted = { kind: "model.stream.retracted", metadata: { reason: SCHEMA_FAILURE_REASON, retry: 1 } } as ModelStreamEvent;
+
+  /** One turn: `wrong` is withdrawn, and the good reply follows. Everything it writes is kept. */
+  async function play(wrong: string, how: "held" | "piped" | "json") {
+    let stdout = "";
+    let stderr = "";
+    const io = {
+      isTty: false,
+      stdout: { write: (text: string) => ((stdout += text), true) },
+      stderr: { write: (text: string) => ((stderr += text), true) },
+    } as unknown as Parameters<typeof holdAnswer>[0];
+    const held = how === "held" ? holdAnswer(io) : undefined;
+    const turn = await turnRuntime.runChatCommandTurnRuntime({
+      ...options,
+      activity: capture(80, true).activity,
+      io: held?.io ?? io,
+      ...(held !== undefined ? { held } : {}),
+      controller: new AbortController(),
+      json: how === "json",
+      run: async (hooks) => {
+        const say = (content: string) => hooks.onModelStreamEvent({ kind: "model.stream.delta", content });
+        hooks.onTraceEvent(traceEvent("trace", "run", "model.requested", { turn: 0 }));
+        say(wrong);
+        hooks.onModelStreamEvent(retracted);
+        say(good);
+        hooks.onModelStreamEvent({ kind: "model.stream.completed", response: { content: good } });
+        return result;
+      },
+    });
+    held?.settle();
+    expect(turn.runError).toBeUndefined();
+    return { stdout, stderr, turn };
+  }
+
+  beforeEach(() => { vi.stubEnv("OPENAI_API_KEY", known); });
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it.each([1, 5, 12])("a held answer is the good reply alone, after a start of %i characters", async (length) => {
+    const { stdout, stderr, turn } = await play(`{"a":"${known.slice(0, length)}`, "held");
+    expect(stdout).toBe(good);
+    expect(stderr).toBe("");
+    expect(turn).toMatchObject({ shown: good, streamed: good, completedContent: good });
+  });
+
+  it("a piped answer that is not held shows nothing of the start, on neither stream", async () => {
+    const { stdout, stderr } = await play(`half ${known.slice(0, 5)}`, "piped");
+    expect(stdout).toBe(`half ${good}`);
+    expect(stderr).not.toContain(known.slice(0, 5));
+  });
+
+  it("--json writes nothing itself, and its turn holds the good reply", async () => {
+    const { stdout, stderr, turn } = await play(`half ${known.slice(0, 5)}`, "json");
+    expect([stdout, stderr]).toEqual(["", ""]);
+    expect(turn).toMatchObject({ streamed: good, completedContent: good });
   });
 });

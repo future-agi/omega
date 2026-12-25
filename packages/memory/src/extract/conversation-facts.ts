@@ -411,10 +411,10 @@ export function admitConversationFacts(raw: unknown, input: ConversationFactInpu
 // ---- Opt-in assistant statements (assistantStatements: true). OFF never reaches this code. ----
 // Laws: the speech heuristics are deliberately lexical (English): questionLead, questionTag, ambiguousPeriod with listedAbbreviation (sentence boundaries), and recommendationWord (relation).
 
-const questionLead = /^\s*["'“‘(¿]*\s*(?:who|whom|whose|what|when|where|why|how|which|will|would|could|can|do|does|did|am|are|is|was|were|has|have|had|shall|should|may|might|must)(?:n['’]t)?\b/iu;
+const questionLead = /^\s*(?:["'“‘(¿]+\s*)?(?:who|whom|whose|what|when|where|why|how|which|will|would|could|can|do|does|did|am|are|is|was|were|has|have|had|shall|should|may|might|must)(?:n['’]t)?\b/iu;
 // A single word like “right” can be the object of the assertion. Require a tag delimiter,
 // or the distinctive contracted-auxiliary + subject syntax of “didn't you”.
-const questionTag = /(?:\s+(?:huh|eh)|[,—–]\s*(?:right|correct|yes|no|eh|huh)|(?:[,—–]\s*(?:did|do|are|is|will|would|can)|\b[a-z]+n['’]t)\s+(?:i|we|you|he|she|it|they))[.!]?\s*$/iu;
+const questionTag = /(?:(?<!\s)\s+(?:huh|eh)|[,—–]\s*(?:right|correct|yes|no|eh|huh)|(?:[,—–]\s*(?:did|do|are|is|will|would|can)|\b[a-z]+n['’]t)\s+(?:i|we|you|he|she|it|they))[.!]?\s*$/iu;
 const sentenceSegmenter = new Intl.Segmenter("en", { granularity: "sentence" });
 const listedAbbreviation = /(?:\.|\b(?:[a-z]|dr|mr|mrs|ms|mx|prof|rev|gen|lt|sgt|capt|sen|rep|no|sr|jr|st|vs|etc|fig|inc|ltd|dept|approx|pres|supt|brig|insp|sept|corp|univ|assoc|cmdr|cmdre|comdr|commdr|brigdr|lieut|col|gov|adm|maj|cpl|pvt|hon|fr|br|messrs|mme|mlle|esp|est|ave|blvd))\.$/iu;
 // ICU may split after a title, initial or unfamiliar abbreviation (“Cmdr. Morgan”, “Lieut. Dan”). A period is an
@@ -423,7 +423,7 @@ const listedAbbreviation = /(?:\.|\b(?:[a-z]|dr|mr|mrs|ms|mx|prof|rev|gen|lt|sgt
 // and an ambiguous boundary stores nothing. A longer capitalized word (“Oolong. Jasmine ...”) is an ordinary boundary.
 function ambiguousPeriod(part: string, next = ""): boolean {
   if (listedAbbreviation.test(part)) return true;
-  const word = /([\p{L}\p{N}.’'-]+)\.$/u.exec(part)?.[1];
+  const word = /(?<![\p{L}\p{N}.’'-])([\p{L}\p{N}.’'-]+)\.$/u.exec(part)?.[1];
   return word !== undefined && (word.includes(".") || !/[aeiouy]/iu.test(word) || /^\p{Lu}\p{Ll}{0,3}$/u.test(word) ||
     (/^\p{Lu}\p{Ll}{4}$/u.test(word) && /^\s*["'“‘(]*\p{Lu}/u.test(next)));
 }

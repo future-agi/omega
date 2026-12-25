@@ -27,7 +27,7 @@ export const digest = {
   id: "nightly-digest",
   name: "Nightly digest",
   instructions: "Read the alerts with read_alerts, then summarize them in three bullet points.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: ["read_alerts"]
 };
 export const schedule: OmegaDurableTaskSchedule = {
@@ -44,7 +44,7 @@ export async function tick(dir: string, now = new Date().toISOString()) {
   const store = await SqliteDurableRunStore.open(join(dir, "runs.sqlite"));
   try {
     const app = createOmega({
-      providers: [createProviderFromModel("openai:gpt-4o-mini")],
+      providers: [createProviderFromModel("openai:gpt-6-luna")],
       tools: [readAlerts]
     });
     const controller = new DurableRunController({ runtime: app.runtime, store });

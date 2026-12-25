@@ -43,7 +43,7 @@ Name the model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's
 Not run by CI:
 
 ```text
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/01-first-agent/index.mjs
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/01-first-agent/index.mjs
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/01-first-agent/index.mjs
 ```
 
@@ -78,7 +78,7 @@ Before `execute` runs, the runtime checks the model's arguments against the sche
 
 <details><summary>Source</summary>
 
-`tool()` passes `inputSchema` through `jsonSchema()`, which expands the shorthand into an object schema with every key required and no other keys (`packages/core/src/framework.ts:3416-3422`, `packages/core/src/framework.ts:3476-3482`, `packages/core/src/framework.ts:5308-5337`). The registry validates the arguments before the body and returns `Invalid input for <tool>: …` with `ok: false` (`packages/core/src/tools.ts:631-665`). An error thrown by the body becomes `ok: false` with the error's message (`packages/core/src/tools.ts:941-971`).
+`tool()` passes `inputSchema` through `jsonSchema()`, which expands the shorthand into an object schema with every key required and no other keys (`packages/core/src/framework.ts:3416-3422`, `packages/core/src/framework.ts:3476-3482`, `packages/core/src/framework.ts:5308-5337`). The registry validates the arguments before the body and returns `Invalid input for <tool>: …` with `ok: false` (`packages/core/src/tools.ts:638-672`). An error thrown by the body becomes `ok: false` with the error's message (`packages/core/src/tools.ts:955-991`).
 
 </details>
 
@@ -109,7 +109,7 @@ A model provider is any object with an `id`, a `supports` list of modalities and
 - Turn 1 asks for `get_weather` with `{ city: "Lisbon" }`.
 - Turn 2 is a function of the request, so it reads the tool result the runtime appended to the conversation and answers from it.
 
-`liveOrScripted` returns the scripted model unless `OMEGA_LIVE_MODEL` names a real one, such as `openai:gpt-4o-mini` or `vertex:gemini-3.5-flash`, and then it returns that model behind a call cap. The script is fixed: ask it about Oslo and it still asks for Lisbon. A live model reads the question.
+`liveOrScripted` returns the scripted model unless `OMEGA_LIVE_MODEL` names a real one, such as `openai:gpt-6-luna` or `vertex:gemini-3.5-flash`, and then it returns that model behind a call cap. The script is fixed: ask it about Oslo and it still asks for Lisbon. A live model reads the question.
 
 <details><summary>Source</summary>
 
@@ -170,7 +170,7 @@ The result is a `RunOutput`:
 > [!WARNING]
 > **Limits.**
 > - The scripted model plays a fixed script and reports no token usage, so the keyless run prints no `usage:` line. Only the live run shows what a real model decides.
-> - Live mode builds only the models `OMEGA_LIVE_MODEL` can name: any built-in `vendor:model` prefix `createProviderFromModel` routes, plus `vertex:` and `openai-compatible:`. For any other provider, pass it in `providers` yourself. In your own code you can also give the agent a `vendor:model` string such as `openai:gpt-4o-mini` and no `providers` ([First real model](../../../docs/public-docs/get-started/first-real-model.md)).
+> - Live mode builds only the models `OMEGA_LIVE_MODEL` can name: any built-in `vendor:model` prefix `createProviderFromModel` routes, plus `vertex:` and `openai-compatible:`. For any other provider, pass it in `providers` yourself. In your own code you can also give the agent a `vendor:model` string such as `openai:gpt-6-luna` and no `providers` ([First real model](../../../docs/public-docs/get-started/first-real-model.md)).
 
 <details><summary>Source</summary>
 
@@ -182,7 +182,7 @@ With no `providers` and a model string that contains `:`, `runAgent` builds the 
 
 - Add a city to `FORECASTS`, change the default `question` to ask about it, and run it on your provider.
 - Make `execute` throw. The run still returns: `toolResults` records the call with `ok: false` and the error message, and the next model call sees `{ "ok": false, "error": "…" }` where the result would be. The scripted turn 2 does not handle that case, so try it live.
-- Remove `providers: [model]` and set `model` to `"openai:gpt-4o-mini"`. With `OPENAI_API_KEY` set, `runAgent` builds the OpenAI provider from the string, and the run bills your OpenAI account.
+- Remove `providers: [model]` and set `model` to `"openai:gpt-6-luna"`. With `OPENAI_API_KEY` set, `runAgent` builds the OpenAI provider from the string, and the run bills your OpenAI account.
 
 ## Next
 

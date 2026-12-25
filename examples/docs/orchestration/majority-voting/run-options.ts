@@ -9,7 +9,7 @@ import {
 } from "@omega/core";
 
 export async function main() {
-  const model = createProviderFromModel("openai:gpt-4o-mini");
+  const model = createProviderFromModel("openai:gpt-6-luna");
   const voter = (id: string) => ({ id, name: id, instructions: `You are ${id}.`, model: model.id, tools: [] });
   const app = createOmega({ providers: [model], agents: [voter("ada"), voter("bo")] });
   const vote = createMajorityVoting({ app, voters: ["ada", "bo"] });

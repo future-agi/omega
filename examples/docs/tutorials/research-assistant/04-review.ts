@@ -73,7 +73,7 @@ export function replyOf(society: SocietyRunResult, subtaskId: string): string | 
   return typeof content === "string" ? content : undefined;
 }
 
-export async function main(model = "openai:gpt-4o-mini", web = liveWeb()) {
+export async function main(model = "openai:gpt-6-luna", web = liveWeb()) {
   const { outcomes, verified, searches } = await research(model, web);
   const rejected = outcomes.filter((outcome) => outcome.decision !== "promote").length;
   console.log(`claims: ${verified.length} verified, ${rejected} rejected`);

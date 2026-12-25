@@ -93,7 +93,7 @@ export function normalizeUsageForSettlement(
  * call did not use the caller's own provider key. A BYOK call reports OpenRouter's fee only, so it is priced from the table.
  * It does not lower a charge: the ledger takes the larger of this figure and its own price or reservation estimate.
  */
-function billedUsd(usage: ModelUsage | undefined): number | undefined {
+export function billedUsd(usage: ModelUsage | undefined): number | undefined {
   const cost = usage?.providerReportedCost;
   if (typeof cost !== "number" || !Number.isFinite(cost) || cost < 0 || cost > 1e6) return undefined;
   return usage?.providerReportedByok === true ? undefined : cost;

@@ -14,7 +14,7 @@ export function idsText(ids: readonly ShownId[]): string {
   return ids.map((id) => `${id.label}: ${id.value}`).join("\n");
 }
 
-/** The one button that copies every id shown (it sits in the Raw level's head line). */
+/** The one button that copies every id shown (it sits in the stream's options). */
 export function CopyIds({ ids }: { readonly ids: readonly ShownId[] }): ReactElement {
   const [said, setSaid] = useState<string | undefined>();
   const copy = async () => {

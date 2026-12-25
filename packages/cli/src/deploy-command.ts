@@ -2,7 +2,7 @@
 // (--local-docker) or through a control plane (--control-plane, the omega-deploy/1 contract). Parsing,
 // help and printing live here; the bundle, the deployers and the wire contract in @omega/agent-server.
 
-import { existsSync, lstatSync, mkdirSync, type Stats } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, type BigIntStats } from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline/promises";
 import { omegaDocsUrl } from "./docs-urls.js";
@@ -11,12 +11,14 @@ import { DEPLOY_PREVIEW_DISCLOSURE, deployRemoteCommand } from "./deploy-remote.
 import { cutForDisplay, maskForDisplay } from "./display-cut.js";
 import { ownField, regExpTest, setOwn } from "./own-fields.js";
 import {
+  allowedFileNotes,
   bundleSummaryLines,
   DEPLOY_REFERENCE_PAGE,
   deployShortHelp,
   dockerBinaryMissing,
   leftOutReason,
   noDockerLines,
+  outputFileReason,
   wantsFullDeployHelp,
   wantsShortDeployHelp,
   withDeployHelpIndex,
@@ -314,7 +316,7 @@ const baseDeployFlags: readonly DeployFlag[] = [
   {
     names: ["--allow-secret-file"],
     value: "<path>",
-    help: "explicitly allow a project-relative file past bundle content secret scanning (repeatable)",
+    help: "send this project-relative file without the check of its text, or although it is an earlier bundle (repeatable)",
     apply: (d, v) => {
       const list = (ownField(d, "allowSecretFiles") as string[] | undefined) ?? [];
       list.push(v);
@@ -1473,6 +1475,9 @@ async function runDeployCommand(args: readonly string[], io: DeployCommandIo): P
       return 1;
     }
     const root = project?.root ?? localProjectRoot(parsed);
+    if (project !== undefined)
+      for (const line of allowedFileNotes(root, (ownField(parsed, "allowSecretFiles") as string[] | undefined) ?? []))
+        io.printError(output.text(line));
     if (parsed.action === "deploy" && parsed.target !== "local-docker" && project !== undefined)
       refuseOverridesWithoutManifest(project.root, ownField(parsed, "buildOverrides"));
     const base = parsed.name ?? deploymentNameFrom(project?.name ?? localProjectName(root));
@@ -1485,6 +1490,7 @@ async function runDeployCommand(args: readonly string[], io: DeployCommandIo): P
         outputPath: parsed.out!,
         leaveOutEarlierBundles: true,
       });
+      const reasons = outputFileReason(project!.root, parsed.out!, bundle.excluded);
       writeBundleOut(parsed.out!, bundle.archive, destination);
       const summary = bundleSummaryLines({
         out: parsed.out!,
@@ -1505,7 +1511,7 @@ async function runDeployCommand(args: readonly string[], io: DeployCommandIo): P
         [
           summary.first,
           `  sha256 ${bundle.sha256}`,
-          ...excludedLines(bundle.excluded),
+          ...excludedLines(bundle.excluded, reasons),
           summary.next,
         ],
       );
@@ -2721,7 +2727,9 @@ export function excludedLines(
   return excluded.length === 0
     ? []
     : [
-        `  Left out        ${excluded.map((item) => `${item.path} (${reasons?.get(item.path) ?? leftOutReason(item)})`).join(", ")}`,
+        terminalText(
+          `  Left out        ${excluded.map((item) => `${item.path} (${reasons?.get(item.path) ?? leftOutReason(item)})`).join(", ")}`,
+        ),
       ];
 }
 
@@ -3034,6 +3042,7 @@ import { maskEchoedSpan } from "./environment-variable-name.js";
 import { createDeployOutputRedactor } from "./deploy-connection-output.js";
 
 // Imported last (imports are hoisted)
+import { terminalText } from "./deploy-endpoint-output.js";
 import { environmentCredential } from "./store-environment.js";
 
 // Imported last (imports are hoisted)
@@ -3043,7 +3052,7 @@ import { missingControlPlaneCredential } from "./deploy-legacy-token.js";
  * Writes the bundle to --out, creating its folder first as mkdir -p does. A folder that cannot be made, or a file
  * that cannot be written, is reported in words that name --out, never as a bare ENOENT.
  */
-function writeBundleOut(out: string, archive: Buffer, destination: Stats | undefined): void {
+function writeBundleOut(out: string, archive: Buffer, destination: BigIntStats | undefined): void {
   const folder = path.dirname(out);
   try {
     mkdirSync(folder, { recursive: true });

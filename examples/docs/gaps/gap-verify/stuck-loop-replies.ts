@@ -3,7 +3,7 @@
 // `heedsGuard: false` it keeps re-running the tests after the warning, and the hook stops the run.
 import type { ModelRequestView, ReplyOptions } from "@omega/core/testing";
 
-export const MODEL = "openai:gpt-4o-mini";
+export const MODEL = "openai:gpt-6-luna";
 export const FIXED = "Pinned rates-client to 2.9.1: 3.0.0 removed fetchRates. All 10 tests pass.";
 export const GAVE_UP = "CI is still red: fetchRates is missing. I stopped re-running the tests.";
 

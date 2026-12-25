@@ -20,6 +20,7 @@ import { OmegaConnectStore, isUnusedClaudeToken, type ConnectVendor } from "../.
 import { gatewayCompletionsBaseUrl, loadGatewayAuth } from "../../gateway-auth-store.js";
 import { OmegaProviderStore } from "../../providers/provider-store.js";
 import { loadCustomProviders } from "../custom-providers/with-overlay.js";
+import { toolServerVariable } from "../taken-env-keys.js";
 import {
   isTuiClaudeCodeBackend,
   isTuiConnectVendor,
@@ -178,16 +179,20 @@ export async function resolveLiveCredentialSnapshot(
       }
     }
 
-    // Tier 2: bare API key in environment variables (including vendor env aliases).
+    // Tier 2: bare API key in environment variables (including vendor env aliases). One under a name that other
+    // services use too (GOOGLE_API_KEY) comes after everything saved, as in `resolveConnectBackend`.
     const envKey = vendorEnvApiKey(normalized, env);
-    if (envKey !== undefined && envKey.value.trim().length > 0) {
+    const envSnapshot = (): LiveCredentialSnapshot | undefined => {
+      if (envKey === undefined || envKey.value.trim().length === 0) return undefined;
       registerSafeSecrets([envKey.value]);
       return {
         present: true,
         fingerprint: hashFingerprint(["connect-env", normalized, envKey.envVar, envKey.value]),
         source: "env",
       };
-    }
+    };
+    const ownEnvKey = envKey?.shared === true ? undefined : envSnapshot();
+    if (ownEnvKey !== undefined) return ownEnvKey;
 
     // Tier 3: zero-setup key file (`<store dir>/<vendor>.key` or alias key files).
     const fileKey = await readProviderKeyFile(
@@ -296,6 +301,9 @@ export async function resolveLiveCredentialSnapshot(
       // Best-effort fallback.
     }
 
+    const sharedEnvKey = envSnapshot(); // only a shared name is left here
+    if (sharedEnvKey !== undefined) return sharedEnvKey;
+
     // Tier 5: local keyless model servers (e.g. Ollama, LM Studio) — no API key required.
     const profile = VENDOR_PROFILES[normalized];
     if (profile?.keyless === true) {
@@ -379,7 +387,7 @@ export async function resolveLiveCredentialSnapshot(
       overlayKey !== undefined && overlayKey.ok
         ? overlayKey.key
         : overlayKey === undefined
-          ? env[definition.apiKeyEnv]?.trim()
+          ? toolServerVariable(env, definition.apiKeyEnv)?.trim()
           : undefined;
     if ((overlayKey === undefined || overlayKey.ok) && (key || definition.keyless === true)) {
       if (key !== undefined && key.length > 0) {

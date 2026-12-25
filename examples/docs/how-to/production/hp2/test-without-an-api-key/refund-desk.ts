@@ -29,7 +29,7 @@ export function createRefundDesk() {
   const desk = agent({
     name: "Refund desk",
     instructions: "Look the order up. Refund it only if it was delivered 30 days ago or less.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [lookupOrder, issueRefund]
   });
   return { desk, refunds };

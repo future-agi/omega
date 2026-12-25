@@ -82,7 +82,7 @@ export async function main() {
     {
       name: "Refund desk",
       instructions: "Refund the order the customer names, then tell them what happened.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [refundOrder]
     },
     "Please refund order 42. It cost 900 dollars.",
@@ -133,7 +133,7 @@ The run goes on after a refusal. The model can fix its arguments, try something 
 
 <details><summary>Source</summary>
 
-The checks run in this order inside the tool loop: the budget (`packages/core/src/runtime.ts:6953-7001`), the allowlist (`packages/core/src/runtime.ts:7021-7054`), the provider's result media (`packages/core/src/runtime.ts:7229-7269`), schema preflight (`packages/core/src/runtime.ts:7289-7332`, `packages/core/src/tools.ts:623-665`), the repeat guard (`packages/core/src/runtime.ts:7333-7381`), journal replay (`packages/core/src/runtime.ts:7382-7719`), approval (`packages/core/src/runtime.ts:7720-7763`), the pre-action authorizer (`packages/core/src/runtime.ts:7855-7912`) and the syscall table (`packages/core/src/runtime.ts:7900-7951`). A tool body that throws becomes `ok: false` (`packages/core/src/tools.ts:912-972`). The approval decision is `toolApprovalReason` then `approvalRequired` (`packages/core/src/runtime.ts:10920-10922`, `packages/core/src/runtime.ts:10932-10969`); with no handler the call is denied (`packages/core/src/runtime.ts:11038-11054`); the threshold defaults to `"high"` (`packages/core/src/runtime.ts:2460`). What the model reads: `packages/core/src/runtime.ts:7805-7819`, `packages/core/src/runtime.ts:11915-11936`, and the system note after a refusal (`packages/core/src/runtime.ts:8955`, `packages/core/src/tool-approval-rejection.ts:10-15`). Approval-bearing and non-read-only calls run serially (`packages/core/src/runtime.ts:8731-8780`).
+The checks run in this order inside the tool loop: the budget (`packages/core/src/runtime.ts:6923-6971`), the allowlist (`packages/core/src/runtime.ts:6991-7024`), the provider's result media (`packages/core/src/runtime.ts:7199-7239`), schema preflight (`packages/core/src/runtime.ts:7259-7302`, `packages/core/src/tools.ts:630-672`), the repeat guard (`packages/core/src/runtime.ts:7303-7351`), journal replay (`packages/core/src/runtime.ts:7352-7689`), approval (`packages/core/src/runtime.ts:7690-7733`), the pre-action authorizer (`packages/core/src/runtime.ts:7825-7882`) and the syscall table (`packages/core/src/runtime.ts:7870-7921`). A tool body that throws becomes `ok: false` (`packages/core/src/tools.ts:926-992`). The approval decision is `toolApprovalReason` then `approvalRequired` (`packages/core/src/runtime.ts:10920-10922`, `packages/core/src/runtime.ts:10932-10969`); with no handler the call is denied (`packages/core/src/runtime.ts:11038-11054`); the threshold defaults to `"high"` (`packages/core/src/runtime.ts:2460`). What the model reads: `packages/core/src/runtime.ts:7775-7789`, `packages/core/src/runtime.ts:11915-11936`, and the system note after a refusal (`packages/core/src/runtime.ts:8951`, `packages/core/src/tool-approval-rejection.ts:10-15`). Approval-bearing and non-read-only calls run serially (`packages/core/src/runtime.ts:8728-8777`).
 
 </details>
 
@@ -154,7 +154,7 @@ The example above replays recorded replies. `examples/docs/concepts/a/concepts.l
 
 <details><summary>Source</summary>
 
-A tool with no annotations needs no approval unless the runtime sets `unannotatedTools: "ask"` (`packages/core/src/runtime.ts:11436-11441`). A workflow tool node calls `runtime.tools.execute` directly, which validates the schema and runs the body (`packages/core/src/workflow.ts:2743-2894`, `packages/core/src/tools.ts:674-682`).
+A tool with no annotations needs no approval unless the runtime sets `unannotatedTools: "ask"` (`packages/core/src/runtime.ts:11436-11441`). A workflow tool node calls `runtime.tools.execute` directly, which validates the schema and runs the body (`packages/core/src/workflow.ts:2743-2894`, `packages/core/src/tools.ts:681-689`).
 
 </details>
 

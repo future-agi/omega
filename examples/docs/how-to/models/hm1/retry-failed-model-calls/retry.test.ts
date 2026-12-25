@@ -33,14 +33,14 @@ const quotaSpent = {
 const helper = { name: "Helper", instructions: "Answer in one sentence.", model: MODELS.openai };
 
 /** What a built-in provider throws for an HTTP failure: the status in a field, and in the message with the body. */
-const httpError = (status: number, body: string) => new ModelProviderHttpError(`Model provider openai:gpt-4o-mini failed: ${status} ${body}`, status);
+const httpError = (status: number, body: string) => new ModelProviderHttpError(`Model provider openai:gpt-6-luna failed: ${status} ${body}`, status);
 
 test("step 1: only an HTTP 429 from a provider counts as safe to send again, and not a spent quota", () => {
   assert.equal(isRateLimited(httpError(429, '{"error":{}}')), true);
   assert.equal(isRateLimited(httpError(500, '{"error":{}}')), false);
   assert.equal(isRateLimited(httpError(429, '{"error":{"code":"insufficient_quota"}}')), false);
   // The status is read from the error's fields: neither a message that names 429 nor a timeout of 429 ms is a 429.
-  assert.equal(isRateLimited(new Error('Model provider openai:gpt-4o-mini failed: 429 {"error":{}}')), false);
+  assert.equal(isRateLimited(new Error('Model provider openai:gpt-6-luna failed: 429 {"error":{}}')), false);
   const timeout = new DOMException("The operation was aborted due to timeout: the model call received nothing for 429 ms (timeoutMs, the idle limit).", "TimeoutError");
   assert.equal(isRateLimited(timeout), false);
   assert.equal(isRateLimited("not an error"), false);
@@ -51,7 +51,7 @@ test("step 1: a spent quota is thrown on the first request, with no retry", asyn
   const { result, requests } = await withReplay({ exchanges: [quotaSpent] }, () =>
     main().catch((error: unknown) => error)
   );
-  assert.match(String(result), /^Error: Model provider openai:gpt-4o-mini failed: 429 .*insufficient_quota/);
+  assert.match(String(result), /^Error: Model provider openai:gpt-6-luna failed: 429 .*insufficient_quota/);
   assert.equal(requests.length, 1);
   assert.equal(log.mock.calls.length, 0, "no retry line");
 });
@@ -61,7 +61,7 @@ test("step 2, annotation 2: without isAdditionalReplaySafe, a built-in provider'
   const { result, requests } = await withReplay({ exchanges: [rateLimited()] }, () =>
     runAgent(helper, "What is the capital of Portugal?", { providerFromModel: bare }).catch((error: unknown) => error)
   );
-  assert.match(String(result), /^Error: Model provider openai:gpt-4o-mini failed: 429 /);
+  assert.match(String(result), /^Error: Model provider openai:gpt-6-luna failed: 429 /);
   assert.equal(requests.length, 1, "one request: the 429 is transient but not marked safe to send again");
 });
 
@@ -84,7 +84,7 @@ test("maxRetries: 3 sends at most four requests, then the last 429 is thrown", a
   t.mock.method(Math, "random", () => 1);
   const log = t.mock.method(console, "log", () => {});
   const exchanges = [rateLimited(), rateLimited(), rateLimited(), rateLimited()];
-  await assert.rejects(withReplay({ exchanges }, main), /^Error: Model provider openai:gpt-4o-mini failed: 429 /);
+  await assert.rejects(withReplay({ exchanges }, main), /^Error: Model provider openai:gpt-6-luna failed: 429 /);
   assert.deepEqual(log.mock.calls.map((call) => call.arguments[0]), [
     "retry 1 in 500 ms",
     "retry 2 in 1000 ms",

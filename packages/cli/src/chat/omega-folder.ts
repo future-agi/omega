@@ -1,5 +1,5 @@
 import { lstat, readdir, stat } from "node:fs/promises";
-import { mkdirSync, readlinkSync, realpathSync } from "node:fs";
+import { mkdirSync, readdirSync, readlinkSync, realpathSync } from "node:fs";
 import path from "node:path";
 import {
   LocalSandbox,
@@ -79,6 +79,20 @@ function linksTo(target: string): readonly string[] {
   return links;
 }
 
+/** Where the links in this folder lead outside it, and the links on that way: a person may keep `config.json` with their dotfiles. */
+function linkedPlaces(folder: string): readonly string[] {
+  const own = realPath(folder);
+  try {
+    return readdirSync(own, { withFileTypes: true })
+      .filter((entry) => entry.isSymbolicLink())
+      .map((entry) => path.join(own, entry.name))
+      .flatMap((link) => [realPath(path.resolve(own, readlinkSync(link))), ...linksTo(link)])
+      .filter((place) => !inside(own, place));
+  } catch {
+    return []; // the folder is not there
+  }
+}
+
 /** Whether the workspace is the folder Omega uses in this environment. */
 function isOmegaFolder(root: string, env: NodeJS.ProcessEnv): boolean {
   return places(omegaHomeDirectory(env)).includes(realPath(root));
@@ -91,22 +105,28 @@ function isOmegaFolder(root: string, env: NodeJS.ProcessEnv): boolean {
  */
 export function sandboxCanWrite(sandbox: LocalSandbox, folders: readonly string[]): boolean {
   try {
-    const { shell } = sandbox.describeConfinement();
+    const shell = sandbox.describeShellWrites();
     if (shell.writeConfinement !== "enforced") return true;
-    const mount = shell.mountNamespace;
+    // Only a folder in a writable root needs this: it can take a tenth of a second.
+    let whole: ReturnType<LocalSandbox["describeConfinement"]> | undefined;
+    const mounted = () => (whole ??= sandbox.describeConfinement()).shell.mountNamespace;
     const rules = shell.mechanism === "macos-seatbelt" ? shell.kernelRules : undefined;
-    const isProtected = (root: string, folder: string): boolean =>
-      rules !== undefined
-        ? [
-            ...rules.secretPaths,
-            ...rules.toolchainConfigPaths,
-            ...rules.statePaths,
-            ...rules.readOnlyPaths,
-          ].includes(folder)
-        : mount?.enforced === true &&
-          // The folders above a hidden path are held in place, those above a read-only one are not.
-          (mount.hiddenPaths.includes(folder) ||
-            (path.dirname(folder) === root && mount.readOnlyPaths.includes(folder)));
+    const isProtected = (root: string, folder: string): boolean => {
+      if (rules !== undefined)
+        return [
+          ...rules.secretPaths,
+          ...rules.toolchainConfigPaths,
+          ...rules.statePaths,
+          ...rules.readOnlyPaths,
+        ].includes(folder);
+      const mount = mounted();
+      return (
+        mount?.enforced === true &&
+        // The folders above a hidden path are held in place, those above a read-only one are not.
+        (mount.hiddenPaths.includes(folder) ||
+          (path.dirname(folder) === root && mount.readOnlyPaths.includes(folder)))
+      );
+    };
     const roots = shell.writableRoots.map(realPath);
     return folders
       .flatMap((folder) => [...places(folder), ...linksTo(folder)])
@@ -131,7 +151,10 @@ export function chatCanWriteOmegaFolder(
   try {
     const env = options.env ?? process.env;
     const folders = [omegaHomeDirectory(env), omegaHomeDirectory({ ...env, OMEGA_HOME: "" })];
-    return sandboxCanWrite(new LocalSandbox(chatSandboxPolicy(workspaceRoot, options)), folders);
+    return sandboxCanWrite(
+      new LocalSandbox(chatSandboxPolicy(workspaceRoot, options)),
+      folders.flatMap((folder) => [folder, ...linkedPlaces(folder)]),
+    );
   } catch {
     return true;
   }
@@ -163,27 +186,32 @@ function makeMissingFolder(root: string, folder: string): void {
 /**
  * What a command's approval card says about Omega's own folder in this workspace, and whether every command asks there:
  * where the workspace is that folder, and where the sandbox protects single paths but not this one, such as a link.
- * `canAsk`: somebody can answer.
+ * `canAsk`: somebody can answer. `ownFolder`: the workspace is that folder, whether or not somebody can answer.
  */
 export function omegaFolderQuestion(
   sandbox: LocalSandbox,
   workspaceRoot: string | undefined,
   env: NodeJS.ProcessEnv = process.env,
   canAsk = false,
-): { readonly lines: readonly string[]; readonly everyTime: boolean } {
+): { readonly lines: readonly string[]; readonly everyTime: boolean; readonly ownFolder: boolean } {
   const folder = omegaHomeDirectory(env);
   const root = workspaceRoot === undefined ? undefined : realPath(workspaceRoot);
+  const held = [folder, ...linkedPlaces(folder)];
   if (
     root === undefined ||
-    ![...places(folder), ...linksTo(folder)].some((place) => inside(root, place))
+    !held.some((entry) =>
+      [...places(entry), ...linksTo(entry)].some((place) => inside(root, place)),
+    )
   )
-    return { lines: [], everyTime: false };
+    return { lines: [], everyTime: false, ownFolder: false };
   const holds = holdsSinglePaths(sandbox);
   if (holds && canAsk) makeMissingFolder(root, folder);
-  const canChange = sandboxCanWrite(sandbox, [folder]);
+  const canChange = sandboxCanWrite(sandbox, held);
+  const ownFolder = isOmegaFolder(root, env);
   return {
     lines: canChange ? [OMEGA_FOLDER_LINE] : [],
-    everyTime: canAsk && (isOmegaFolder(root, env) || (holds && canChange)),
+    everyTime: canAsk && (ownFolder || (holds && canChange)),
+    ownFolder,
   };
 }
 
@@ -197,12 +225,15 @@ export function writesToOmegaFolder(
   env: NodeJS.ProcessEnv = process.env,
 ): boolean {
   if (workspaceRoot === undefined) return false;
-  const folder = realPath(omegaHomeDirectory(env));
+  const omegaFolder = omegaHomeDirectory(env);
   const root = realPath(workspaceRoot);
-  return (
-    (root === folder || !inside(folder, root)) &&
-    places(path.resolve(root, target)).some((place) => inside(folder, place))
-  );
+  const written = places(path.resolve(root, target));
+  return [omegaFolder, ...linkedPlaces(omegaFolder)]
+    .map(realPath)
+    .some(
+      (held) =>
+        (root === held || !inside(held, root)) && written.some((place) => inside(held, place)),
+    );
 }
 
 async function fingerprint(target: string): Promise<string> {

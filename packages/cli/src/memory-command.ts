@@ -27,6 +27,7 @@ import { memoryPortableCommand } from "./memory-portable-command.js";
 import { ensureMemoryStoreMigrated, needsPlaintextMemoryMigration } from "./user-data-migration.js";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { folderWorkspaceId } from "./memory-folder-workspace.js";
 import {
   MemoryRestCycleRunner, memoryAdmissionVerdict,
   readBitemporalEnvelope,
@@ -163,13 +164,37 @@ const MEMORY_LINK_KINDS = ["about", "supports", "contradicts", "updates", "deriv
 // operator types at `memory ops --kind`, and a copy of the list silently refuses any kind the store
 // has learned since the copy was made.
 
+function hasRawOption(args: readonly string[], flag: string): boolean {
+  return args.some((arg) => arg === flag || arg.startsWith(`${flag}=`));
+}
+
+function rawOptionValue(args: readonly string[], flag: string): string | undefined {
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index]!;
+    if (arg.startsWith(`${flag}=`)) return arg.slice(flag.length + 1);
+    if (arg === flag) return args[index + 1];
+  }
+  return undefined;
+}
+
 type Mutable<T> = {
   -readonly [Key in keyof T]: T[Key];
 };
 
 export async function memoryCommand(args: string[], io: MemoryCommandIo = { stdout: process.stdout, stdin: process.stdin }): Promise<number> {
   const command = args[0];
-  const commandArgs = args.slice(1);
+  let commandArgs = args.slice(1);
+  if (command === "ingest") {
+    const defaults: string[] = [];
+    if (!hasRawOption(commandArgs, "--store")) {
+      defaults.push("--store", ".omega/chat-memory.json");
+    }
+    const scope = rawOptionValue(commandArgs, "--scope");
+    if ((scope === undefined || scope === "workspace") && !hasRawOption(commandArgs, "--workspace")) {
+      defaults.push("--workspace", await folderWorkspaceId(rawOptionValue(commandArgs, "--store") ?? ".omega/chat-memory.json"));
+    }
+    commandArgs = [...commandArgs, ...defaults];
+  }
   if (!command || command === "help" || command === "--help" || command === "-h") {
     printMemoryHelp(io);
     return 0;
@@ -475,7 +500,7 @@ ${renderCommandHelp(MEMORY_PUT_USAGE)}
   omega memory brief [--store .omega/memory.json] [--out OMEGA-MEMORY.md] [--max-tokens <n>] [--json]
   omega memory doctor [--store .omega/memory.json] [--fix] [--json]
   omega memory evolve [--store .omega/memory.json] [--dry-run] [--apply] [--json]
-  omega memory ingest <file> [--store .omega/memory.json] [--org-id org] [--workspace-id ws] [--json]
+  omega memory ingest <file> [--store .omega/chat-memory.json] [--workspace <id>] [--json]
   omega memory mcp [--store .omega/memory.json] [--scope <scope>] [--org <id>] [--workspace <id>] [--agent <id>] [--user <id>] [--list-tools] [--request <json>] [--json]
   omega memory multimodal <inspect|ingest|recall|erase> [options] [--json]
   omega memory proxy [--port <n>] [--upstream <url>] [--store .omega/memory.json]
@@ -506,7 +531,7 @@ async function memoryPut(args: string[], io: MemoryCommandIo): Promise<void> {
   const workspaceId =
     explicitWorkspaceId ??
     (explicitScope === undefined && scope === "workspace"
-      ? (path.basename(process.cwd()) || "workspace")
+      ? await folderWorkspaceId(storePathFromArgs(args))
       : undefined);
   const agentId = valueAfter(args, "--agent-id");
   const sessionId = valueAfter(args, "--session-id");
@@ -602,9 +627,9 @@ async function memorySearch(args: string[], io: MemoryCommandIo): Promise<number
   const ownerId = ownerIdFromArgs(args);
   const orgId = valueAfter(args, "--org-id");
   // A search naming no tenant and no scope reads the workspace a plain `memory put` in this folder writes to (the
-  // folder's name), when the store holds a record of it, and says so; otherwise the unnamed-tenant refusal stands.
+  // folder's name, or the chat's id for it in the chat's file), when the store holds a record of it, and says so; otherwise the unnamed-tenant refusal stands.
   const folderWorkspace = tenancy === "single-org" && flagList(args, "--scope", "--scopes").length === 0 &&
-    Object.values(memoryScopeBindingsFromArgs(args)).every((id) => id === undefined) ? path.basename(process.cwd()) || "workspace" : undefined;
+    Object.values(memoryScopeBindingsFromArgs(args)).every((id) => id === undefined) ? await folderWorkspaceId(storePathFromArgs(args)) : undefined;
   const inferredWorkspace = folderWorkspace !== undefined && (await store.list("workspace"))
     .some((record) => Object.hasOwn(record, "workspaceId") && record.workspaceId === folderWorkspace) ? folderWorkspace : undefined;
   const workspaceId = valueAfter(args, "--workspace-id") ?? inferredWorkspace;
@@ -795,23 +820,25 @@ async function memoryDelete(args: string[], io: MemoryCommandIo): Promise<number
   if (args.includes("--verify") || args.includes("--erase")) {
     const reason = valueAfter(args, "--reason");
     const requestedBy = valueAfter(args, "--requested-by");
-    const receipt = await verifiablyDeleteMemory(store, id, {
+    // The original file an ingest saved is part of the erase: the receipt is not verified while it is kept.
+    const before = (await rawStore.list(undefined, { allTenants: true })).find((record) => record.id === id);
+    const erased = await verifiablyDeleteMemory(store, id, {
       cascadeLinks: !args.includes("--no-cascade"), ...(store === rawStore ? {} : { verifyAttempts: 1 }),
       ...(reason !== undefined ? { reason } : {}),
       ...(requestedBy !== undefined ? { requestedBy } : {})
     });
-    const receiptJson = memoryDeletionReceiptToJson(receipt);
-    // `--receipt-out` keeps the erasure proof as a file an auditor can archive, instead of only printing it.
+    const { receipt, receiptJson, lines, kept } = await eraseOriginalFilesOfRecord(erased, before, rawStore, storePathFromArgs(args), store === rawStore);
+    // `--receipt-out` keeps the erasure proof as a file an auditor can archive. A receipt there that failed stays while a
+    // copy is left: an erase that finds nothing under the id is no answer to it.
     const receiptOut = valueAfter(args, "--receipt-out");
-    if (receiptOut !== undefined) {
-      await writeJsonFile(receiptOut, receiptJson);
-    }
+    const written = receiptOut === undefined ? undefined : await writeDeletionReceipt(receiptOut, receiptJson, store === rawStore ? rawStore : undefined);
+    if (written?.kept !== undefined) (io.stderr ?? process.stderr).write(`${written.kept}\n`);
     output(io, args, {
       store: storePathFromArgs(args),
       receipt: receiptJson,
-      ...(receiptOut !== undefined ? { receiptOut } : {})
-    }, [summarizeMemoryDeletionReceipt(receipt), ...(receiptOut !== undefined ? [`receipt written to ${receiptOut}`] : [])]);
-    return memoryDeleteEraseExitCode(receipt);
+      ...(receiptOut !== undefined ? { receiptOut, ...(written?.kept !== undefined ? { receiptKept: true } : {}) } : {})
+    }, [...lines, ...(written !== undefined && written.kept === undefined ? [`receipt written to ${receiptOut}`, ...(written.note !== undefined ? [written.note] : [])] : [])]);
+    return kept ? 3 : memoryDeleteEraseExitCode(receipt);
   }
   const deleted = await store.delete(id);
   output(io, args, { store: storePathFromArgs(args), id, deleted }, [`memory ${id} ${deleted ? "deleted" : store !== rawStore && seen !== undefined ? memoryDeleteKeptReason(seen, tenancy) : "not found"}`]); return 0; // a plain delete exits 0, an unknown id included
@@ -3871,7 +3898,7 @@ function memorySearchEmptyLine(args: string[]): string[] {
  * the exit status of `omega memory delete <id> --erase` (alias `--verify`), read from its receipt as
  * `omega memory erase` reads its own: 0 when the receipt reads verified=true, an id that is already gone included
  * (re-running the command re-checks or rewrites a receipt); 3 when the record was erased and the receipt reads
- * verified=false (a copy or a link left: a result to act on, not a refusal); 1 when nothing was erased and the
+ * verified=false (a copy or a link left: a result to act on, not a refusal; `kept` above: an original file); 1 when nothing was erased and the
  * receipt is not verified (a tenant view kept or refused the record, or the store file is hard-linked).
  */
 function memoryDeleteEraseExitCode(receipt: Pick<Awaited<ReturnType<typeof verifiablyDeleteMemory>>, "deleted" | "verified">): number {
@@ -3880,7 +3907,7 @@ function memoryDeleteEraseExitCode(receipt: Pick<Awaited<ReturnType<typeof verif
 }
 
 import { ownField } from "./own-fields.js";
-import { memoryEraseRecordKind } from "./memory-erase-command.js";
+import { eraseOriginalFilesOfRecord, memoryEraseRecordKind, writeDeletionReceipt } from "./memory-erase-command.js";
 
 /**
  * The suffix a human-readable `omega memory search` row ends with, so a stored chat turn does not read as a stored fact:

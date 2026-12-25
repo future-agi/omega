@@ -17,7 +17,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Browser, Page } from "playwright";
 import { calmViolations, openEntry, startRun, STUDIO_SELECTORS as S, waitForRunStatus, turnAction } from "../src/testing/page-objects.js";
 import {
-  artifactsDir, e2eEngines, killAllDevServers, launchEngine, startDev, watchedContext, workspace, type DevServer, type EngineName, type WatchedContext
+  artifactsDir, e2eEngines, killAllDevServers, launchEngine, startDev, watchedContext, workspace, settledLook, type DevServer, type EngineName, type WatchedContext
 } from "./harness.js";
 
 const AXE = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
@@ -85,6 +85,7 @@ describe.each(e2eEngines())("W6 decisions, receipts and breakpoints in %s (built
         await page.locator(S.themeToggle).click();
         await page.waitForFunction((prev) => (document.documentElement.dataset.theme ?? "") !== prev, before);
       }
+      await settledLook(page);
       await page.evaluate(AXE);
       const found = await page.evaluate(async () => {
         const axe = (window as unknown as { axe: { run(context: Document, options: object): Promise<{ violations: any[] }> } }).axe;

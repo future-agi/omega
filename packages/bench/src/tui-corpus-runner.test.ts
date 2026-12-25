@@ -160,6 +160,24 @@ describe("TUI corpus SQLite ledger", () => {
     } finally { await fixture.cleanup(); }
   });
 
+  it("keeps characters whole when the bytes of a worker's output arrive one at a time", async () => {
+    const reason = "Zürich 咖啡 🏢";
+    const run = async (stream: "stdout" | "stderr", text: string, exitCode: number) => await createSpawnedTuiCorpusTaskRunner({
+      command: process.execPath,
+      args: ["-e", `const bytes=Buffer.from("${Buffer.from(text).toString("hex")}","hex");let i=0;const timer=setInterval(()=>{if(i<bytes.length)process.${stream}.write(bytes.subarray(i,++i));else{clearInterval(timer);process.exitCode=${exitCode}}},5);`]
+    })({
+      task: { id: "pieces" },
+      claim: {
+        corpusIndex: 0, taskId: "pieces", taskSha256: "a".repeat(64), materialTaskSha256: "a".repeat(64),
+        attempt: 1, execution: 1, logicalShard: 0, leaseMs: 30_000,
+        lease: { id: "lease", owner: "owner", fence: 1, expiresAt: new Date().toISOString() }
+      },
+      campaign: { sourceCorpusSha256: "b".repeat(64), materialFingerprintAlgorithm: "canonical-json-sha256/v1" }
+    });
+    await expect(run("stdout", JSON.stringify({ status: "blocked_setup", reason }), 0)).resolves.toEqual({ status: "blocked_setup", reason });
+    await expect(run("stderr", reason, 1)).rejects.toThrow(`TUI corpus worker exited with code 1: ${reason}`);
+  });
+
   it("rejects executed evidence when the file hash does not match", async () => {
     const fixture = await createFixture([{ id: "evidence", prompt: "verify" }]);
     try {

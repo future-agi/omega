@@ -277,6 +277,20 @@ describe("ModelPicker two-level (M1)", () => {
     stdin.write(String.fromCharCode(27)); // Esc -> back to vendors
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("select model"));
   });
+
+  it("Tab toggles session-only scope and passes it with the selected model", async () => {
+    const onSelectModel = vi.fn();
+    const { stdin, lastFrame } = render(
+      <ModelPicker theme={defaultTuiTheme} options={options} currentVendor="anthropic" onSelect={() => {}} onSelectModel={onSelectModel} />
+    );
+    stdin.write("\r");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("project default"));
+    stdin.write("\t");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("session only"));
+    stdin.write("2");
+    stdin.write("\r");
+    await vi.waitFor(() => expect(onSelectModel).toHaveBeenCalledWith("anthropic", expect.any(String), true));
+  });
 });
 
 describe("ModelPicker cost-aware picking (W3-10)", () => {

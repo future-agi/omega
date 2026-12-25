@@ -13,6 +13,8 @@ interface SessionSaveState {
   readonly messages: number;
   /** Why the newest save failed; absent while the newest save succeeded. */
   readonly failure?: string;
+  /** User messages of the chat that the failed save would have written. */
+  readonly wanted?: number;
 }
 
 const savesByRecord = new Map<string, SessionSaveState>();
@@ -21,6 +23,18 @@ const userRows = (rows: readonly Pick<Message, "role">[]): number =>
   rows.filter((row) => row.role === "user").length;
 
 const noticesByStore = new WeakMap<object, Map<string, string | undefined>>();
+
+/** An older version saved this session and removed what this window had saved; the save that noticed it put that back. */
+export function noteOlderWindow(store: object, recordId: string): void {
+  const noticesByRecord = noticesByStore.get(store) ?? new Map<string, string | undefined>();
+  noticesByStore.set(store, noticesByRecord);
+  const key = `older:${recordId}`;
+  if (noticesByRecord.has(key)) return;
+  noticesByRecord.set(
+    key,
+    "An older version of Omega has this session open too. Each time it saves, it removes the turns of this window; the next save here puts them back. Close the older window first, or its last save stays. /fork <name> continues here on its own.",
+  );
+}
 
 /** Another window saved turns in this session. Queued once per record; the chat prints it with `takeSharedSessionNotice`. */
 export function noteTurnsFromAnotherWindow(
@@ -39,9 +53,14 @@ export function noteTurnsFromAnotherWindow(
 
 /** The notice to print now; undefined when there is none or it was already printed. */
 export function takeSharedSessionNotice(store: object, recordId: string): string | undefined {
-  const notice = noticesByStore.get(store)?.get(recordId);
-  if (notice !== undefined) noticesByStore.get(store)?.set(recordId, undefined);
-  return notice;
+  const notices = noticesByStore.get(store);
+  for (const key of [`older:${recordId}`, recordId]) {
+    const notice = notices?.get(key);
+    if (notice === undefined) continue;
+    notices?.set(key, undefined);
+    return notice;
+  }
+  return undefined;
 }
 
 /** The record holds exactly these rows: they were just read from it or written to it. */
@@ -52,11 +71,40 @@ export function noteTranscriptOnDisk(
   savesByRecord.set(recordId, { messages: userRows(rows) });
 }
 
-export function noteTranscriptNotSaved(recordId: string, warning: string): void {
+export function noteTranscriptNotSaved(
+  recordId: string,
+  rows: readonly Pick<Message, "role">[],
+  warning: string,
+): void {
   savesByRecord.set(recordId, {
     messages: savesByRecord.get(recordId)?.messages ?? 0,
     failure: warning,
+    wanted: userRows(rows),
   });
+}
+
+const runningSaves = new Map<string, Set<Promise<unknown>>>();
+
+export function noteTranscriptSaveRuns(recordId: string, save: Promise<unknown>): void {
+  const running = runningSaves.get(recordId) ?? new Set<Promise<unknown>>();
+  runningSaves.set(recordId, running.add(save));
+  const done = (): void => {
+    running.delete(save);
+    if (running.size === 0 && runningSaves.get(recordId) === running) runningSaves.delete(recordId);
+  };
+  save.then(done, done);
+}
+
+/** Whether a save of the record still runs, or the last one failed and the close tries once more: the exit line waits. */
+export function transcriptSaveIsOpen(recordId: string): boolean {
+  return runningSaves.has(recordId) || savesByRecord.get(recordId)?.failure !== undefined;
+}
+
+/** Settles when no save of the record runs any more; undefined when none runs now. */
+export function runningTranscriptSaves(recordId: string): Promise<void> | undefined {
+  const running = runningSaves.get(recordId);
+  if (running === undefined) return undefined;
+  return Promise.allSettled(running).then(() => runningTranscriptSaves(recordId));
 }
 
 /**
@@ -69,11 +117,17 @@ export function sessionExitLine(input: {
 }): string {
   if (input.recordId.startsWith("chat-ephemeral-")) return sessionNotSavedExitLine(input.recordId);
   const state = savesByRecord.get(input.recordId);
+  if (runningSaves.has(input.recordId) && state?.failure === undefined && state?.messages !== 0)
+    return `session saved only up to an earlier message (the last save did not finish before the chat closed) — ${input.resume}\n`;
   if (state === undefined || (state.failure === undefined && state.messages > 0))
     return `session saved — ${input.resume}\n`;
   if (state.messages === 0)
     return `session not saved — ${state.failure ?? "the chat closed before its first message was written"}, so there is nothing to resume\n`;
-  return `session saved only up to an earlier message (${state.failure}) — ${input.resume}\n`;
+  const missing = (state.wanted ?? 0) - state.messages;
+  const last = missing === 1 ? "message" : `${missing} messages`;
+  return missing > 0
+    ? `session saved without your last ${last} (${state.failure}) — ${input.resume}\n`
+    : `session saved only up to an earlier message (${state.failure}) — ${input.resume}\n`;
 }
 
 /**

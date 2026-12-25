@@ -59,7 +59,7 @@ export async function main() {
     {
       name: "Order desk",
       instructions: "Look up the order, then answer in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [lookupOrder]
     },
     "Where is order 42?",
@@ -128,7 +128,7 @@ Every step is also a trace event: `run.started`, `model.requested`, `model.respo
 
 <details><summary>Source</summary>
 
-The test beside the example runs it against two recorded OpenAI replies, with no key and no network, and checks `tool_choice` and the final-response note on the second request. The contract check runs before the first model call and throws when blocked (`packages/core/src/runtime.ts:3128`, `packages/core/src/agent-contract.ts:478-484`). The first messages are one system message built from the instructions, skill instructions and the rendered context pack, then `history`, then the input (`packages/core/src/runtime.ts:11228-11236`). The loop condition and the `maxTurns` default of 8 are at `packages/core/src/runtime.ts:4766-4770` and `packages/core/src/runtime.ts:2389`. The remaining-turns note is added when `turn >= maxTurns - 2` (`packages/core/src/runtime.ts:4990-5004`); the final-response note and `toolChoice: "none"` are at `packages/core/src/runtime.ts:5192-5203` and `packages/core/src/runtime.ts:5334-5338`, with its text at `packages/core/src/runtime.ts:899-900`. A tool call in the final turn is refused and retried once, then throws (`packages/core/src/runtime.ts:6195-6259`); an empty reply moves the run to the final call, and an empty final call throws (`packages/core/src/runtime.ts:6380-6455`). The final turn is scheduled after the last tool-calling turn at `packages/core/src/runtime.ts:9569-9571`. Read-only calls fan out only up to `toolConcurrency` (`packages/core/src/runtime.ts:8782-8829`). `RunOutput` is declared at `packages/core/src/types.ts:1601-1707`. The trace events are recorded at `packages/core/src/runtime.ts:3082` (`run.started`), `packages/core/src/runtime.ts:5448` (`model.requested`), `packages/core/src/runtime.ts:6059` (`model.responded`), `packages/core/src/runtime.ts:8177` (`tool.started`) and `packages/core/src/runtime.ts:10019` (`run.finished`).
+The test beside the example runs it against two recorded OpenAI replies, with no key and no network, and checks `tool_choice` and the final-response note on the second request. The contract check runs before the first model call and throws when blocked (`packages/core/src/runtime.ts:3128`, `packages/core/src/agent-contract.ts:478-484`). The first messages are one system message built from the instructions, skill instructions and the rendered context pack, then `history`, then the input (`packages/core/src/runtime.ts:11228-11236`). The loop condition and the `maxTurns` default of 8 are at `packages/core/src/runtime.ts:4735-4739` and `packages/core/src/runtime.ts:2368`. The remaining-turns note is added when `turn >= maxTurns - 2` (`packages/core/src/runtime.ts:4959-4973`); the final-response note and `toolChoice: "none"` are at `packages/core/src/runtime.ts:5161-5172` and `packages/core/src/runtime.ts:5303-5307`, with its text at `packages/core/src/runtime.ts:868-869`. A tool call in the final turn is refused and retried once, then throws (`packages/core/src/runtime.ts:6165-6229`); an empty reply moves the run to the final call, and an empty final call throws (`packages/core/src/runtime.ts:6350-6425`). The final turn is scheduled after the last tool-calling turn at `packages/core/src/runtime.ts:9567-9569`. Read-only calls fan out only up to `toolConcurrency` (`packages/core/src/runtime.ts:8779-8826`). `RunOutput` is declared at `packages/core/src/types.ts:1601-1707`. The trace events are recorded at `packages/core/src/runtime.ts:3082` (`run.started`), `packages/core/src/runtime.ts:5417` (`model.requested`), `packages/core/src/runtime.ts:6029` (`model.responded`), `packages/core/src/runtime.ts:8148` (`tool.started`) and `packages/core/src/runtime.ts:10018` (`run.finished`).
 
 </details>
 
@@ -148,7 +148,7 @@ The example above replays recorded replies. `examples/docs/concepts/a/concepts.l
 
 <details><summary>Source</summary>
 
-Every call in a tool-bearing reply is dispatched (`packages/core/src/runtime.ts:8792-8829`). `maxToolCalls` is an option of `OmegaRuntimeRunOptions` (`packages/core/src/runtime.ts:1485-1490`). Memory is recalled only while the first messages are built (`packages/core/src/runtime.ts:11119-11140`).
+Every call in a tool-bearing reply is dispatched (`packages/core/src/runtime.ts:8789-8826`). `maxToolCalls` is an option of `OmegaRuntimeRunOptions` (`packages/core/src/runtime.ts:1454-1459`). Memory is recalled only while the first messages are built (`packages/core/src/runtime.ts:11119-11140`).
 
 </details>
 

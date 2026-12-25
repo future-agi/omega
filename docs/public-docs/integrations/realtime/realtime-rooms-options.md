@@ -240,9 +240,9 @@ import {
 
 export async function main() {
   const session = new OmegaRealtimeSession({
-    agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-4o-mini" },
+    agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-6-luna" },
     runtime: new OmegaRuntime({
-      providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-4o-mini"))
+      providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-6-luna"))
     }),
     turnHandling: {
       turnDetection: { mode: "vad", minSpeechMs: 200, minSilenceMs: 400 }, // (1)
@@ -352,7 +352,7 @@ export async function main() {
   const bare = evaluateRealtimeTurnSignal(signal, { ...context, turnHandling: bareHandling });
 
   const session = new OmegaRealtimeSession({
-    agent: { id: "desk", name: "Desk", instructions: "x", model: "openai:gpt-4o-mini" },
+    agent: { id: "desk", name: "Desk", instructions: "x", model: "openai:gpt-6-luna" },
     turnHandling: RECORDED_ONLY
   });
   await session.start();
@@ -441,7 +441,7 @@ export const SIGNALS: readonly RealtimeTurnSignal[] = [
 
 export async function main() {
   const session = new OmegaRealtimeSession({
-    agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-4o-mini" },
+    agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-6-luna" },
     turnHandling: { turnDetection: { mode: "manual" } }
   });
   for (const signal of SIGNALS) {
@@ -582,9 +582,9 @@ import {
 
 export async function main() {
   const session = new OmegaRealtimeSession({
-    agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-4o-mini" },
+    agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-6-luna" },
     runtime: new OmegaRuntime({
-      providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-4o-mini"))
+      providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-6-luna"))
     })
   });
   await session.appendInput("My order arrived broken."); // (1)
@@ -641,7 +641,7 @@ export async function main() {
     filePart({ mimeType: "application/pdf" }) // (4)
   ];
   const session = new OmegaRealtimeSession({
-    agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-4o-mini" }
+    agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-6-luna" }
   });
   await session.appendInput(parts);
 
@@ -717,11 +717,11 @@ export async function main(turnMetadata: JsonObject = { ticketId: "T-512", queue
       id: "desk",
       name: "Desk",
       instructions: "Look up the ticket, then answer in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: ["ticket_context"]
     },
     runtime: new OmegaRuntime({
-      providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-4o-mini")),
+      providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-6-luna")),
       tools: new ToolRegistry().register(ticketContext)
     }),
     metadata: { queue: "billing" } // (1)
@@ -772,9 +772,9 @@ import {
 
 export async function main() {
   const session = new OmegaRealtimeSession({
-    agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-4o-mini" },
+    agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-6-luna" },
     runtime: new OmegaRuntime({
-      providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-4o-mini"))
+      providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-6-luna"))
     })
   });
   await session.appendInput("Read me the whole returns policy.");
@@ -825,7 +825,7 @@ import { OmegaRealtimeSession } from "@omega/core";
 
 export async function main() {
   const session = new OmegaRealtimeSession({
-    agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-4o-mini" }
+    agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-6-luna" }
   });
   const polled = await session.recordTransportStats({ latencyMs: 90, jitterMs: 3 }); // (1)
   const reported = await session.recordTransportStats(
@@ -885,7 +885,7 @@ export function joinRoom(room: RealtimeRoomLike) {
   const adapter = createRealtimeRoomDataChannelAdapter({
     room,
     allowedParticipantIdentities: ["caller"],
-    agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-4o-mini" },
+    agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-6-luna" },
     topic: "omega.realtime",
     incomingEventName: "data", // (2)
     channelId: "desk-channel", // (3)
@@ -1160,7 +1160,7 @@ export function bind(room: RealtimeRoomLike, extra: Partial<OmegaRoomRealtimeBin
   const adapter = createRealtimeRoomDataChannelAdapter({
     room,
     allowedParticipantIdentities: ["caller-ana"],
-    agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-4o-mini" }
+    agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-6-luna" }
   });
   return provider.createBinding({
     adapter,
@@ -1221,7 +1221,7 @@ export function bindBrowser(room: RealtimeRoomLike, mic: OmegaWebRealtimeTrackLi
   const adapter = createRealtimeRoomDataChannelAdapter({
     room,
     allowedParticipantIdentities: ["visitor"],
-    agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-4o-mini" }
+    agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-6-luna" }
   });
   const binding = web.createBinding({
     adapter,
@@ -1353,7 +1353,7 @@ export function answerCall(room: RealtimeRoomLike, trunkId = "eu-inbound") {
   const adapter = createRealtimeRoomDataChannelAdapter({
     room,
     allowedParticipantIdentities: ["+31612345678"],
-    agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-4o-mini" }
+    agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-6-luna" }
   });
   const binding = phone.createCallBinding({ // (3)
     adapter,
@@ -1702,7 +1702,7 @@ export function listen(room: RealtimeRoomLike, mic: Track) {
   const adapter = createRealtimeRoomDataChannelAdapter({
     room,
     allowedParticipantIdentities: ["caller-ana"],
-    agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-4o-mini" }
+    agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-6-luna" }
   });
   const subscription = adapter.subscribeMediaTrack({
     track: mic,
@@ -1896,7 +1896,7 @@ export async function sendClip(adapter: RealtimeRoomDataChannelAdapter, pcm: Uin
 
 <details><summary>Source</summary>
 
-`appendMediaFrame` is `packages/core/src/realtime.ts:2945-2970` and `commitMediaTurn` `packages/core/src/realtime.ts:2972-2978`. The part and its `media` record are built at `packages/core/src/realtime.ts:4677-4689` and `packages/core/src/realtime.ts:4718-4763`, and bytes are encoded at `packages/core/src/realtime.ts:4765-4776`. The runtime transcribes an audio part only when it carries `data` (`packages/core/src/speech-audio-parts.ts:69-71`, `packages/core/src/runtime.ts:10071-10109`).
+`appendMediaFrame` is `packages/core/src/realtime.ts:2945-2970` and `commitMediaTurn` `packages/core/src/realtime.ts:2972-2978`. The part and its `media` record are built at `packages/core/src/realtime.ts:4677-4689` and `packages/core/src/realtime.ts:4718-4763`, and bytes are encoded at `packages/core/src/realtime.ts:4765-4776`. The runtime transcribes an audio part only when it carries `data` (`packages/core/src/speech-audio-parts.ts:69-71`, `packages/core/src/runtime.ts:10070-10108`).
 
 </details>
 
@@ -2437,7 +2437,7 @@ export const deskRoom = createOmegaRoomRealtimeProvider({
   id: "desk-room",
   credentials: [{ id: "apiKey", use: "api_key", reference: { name: "ROOM_API_KEY" } }]
 });
-const agent = { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-4o-mini" };
+const agent = { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-6-luna" };
 
 export function certifyFromSecrets(room: RealtimeRoomLike, env: Record<string, string>) {
   return runOmegaRealtimeProviderConformanceKit({
@@ -2673,7 +2673,7 @@ export function certifyPhoneLine(line: PhoneLine) {
       adapter: createRealtimeRoomDataChannelAdapter({
         room: line.room,
         allowedParticipantIdentities: ["+15550100"],
-        agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-4o-mini" }
+        agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-6-luna" }
       }),
       call: { id: "probe-call", direction: "inbound", from: "+15550100", to: "+15550199" },
       tracks: [{ id: "caller", kind: "audio", track: line.callerTrack }], // (5)
@@ -2739,7 +2739,7 @@ export async function main(room: RealtimeRoomLike) {
     adapter: createRealtimeRoomDataChannelAdapter({
       room,
       allowedParticipantIdentities: ["caller"],
-      agent: { id: "desk", name: "Desk", instructions: "x", model: "openai:gpt-4o-mini" }
+      agent: { id: "desk", name: "Desk", instructions: "x", model: "openai:gpt-6-luna" }
     }),
     statsPollers: [{ id: "webrtc-stats", sample: () => [{ latencyMs: 30 }, { latencyMs: 35 }] }],
     interruptControllers: [{ id: "player", interrupt: () => {} }]
@@ -2841,7 +2841,7 @@ export async function main(room: RealtimeRoomLike) {
     adapter: createRealtimeRoomDataChannelAdapter({
       room,
       allowedParticipantIdentities: ["caller"],
-      agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-4o-mini" }
+      agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-6-luna" }
     }),
     statsPollers: [{
       id: "webrtc-stats",

@@ -1617,15 +1617,6 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ],
 [
 "society/roster.ts",
-".slice(0, MAX_ROSTER);",
-"not-display",
-1,
-[
-"BC-213"
-]
-],
-[
-"society/roster.ts",
 "return { base: insight.slice(0, at).trim(), roster: insight.slice(at + marker.length).trim(), verified };",
 "not-display",
 1,
@@ -1670,8 +1661,8 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ]
 ],
 [
-"society/run-society.ts",
-"successCriteria: [goal.slice(0, 120)],",
+"society/text-start.ts",
+"return text.slice(0, last >= 0xd800 && last <= 0xdbff ? units - 1 : units);",
 "not-display",
 1,
 [
@@ -2134,8 +2125,8 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ["eval-history-command.ts", "const equals = token.indexOf(\"=\"), flag = equals > 0 ? token.slice(0, equals) : token; // --flag=value or --flag value", "not-display", 1, ["BC-310"]],
 // memory-erase-command.ts:193: packages/cli/src/memory-erase-command.ts:193 slices the array of record ids to SHOWN (3, packages/cli/src/memory-erase-command.ts:71), so whole ids are listed and the rest counted by moreLine at :196; no id text is cut (fbb43f19).
 ["memory-erase-command.ts", "const shown = verbose ? ids : ids.slice(0, SHOWN);", "not-display", 1, ["BC-311"]],
-// memory-erase-command.ts:373: packages/cli/src/memory-erase-command.ts:373 slices the array of holder record ids to SHOWN_HOLDERS (3, packages/cli/src/memory-erase-command.ts:270) before joining them; whole ids are kept and no id text is cut (046a098c).
-["memory-erase-command.ts", "const named = holders.slice(0, SHOWN_HOLDERS).join(\", \");", "not-display", 1, ["BC-312"]],
+// memory-erase-command.ts:405: names the first three whole record ids and counts the others; slices an array to whole items; no text is cut.
+["memory-erase-command.ts", "const named = (ids: readonly string[]) => `${ids.slice(0, SHOWN_HOLDERS).join(\", \")}${ids.length > SHOWN_HOLDERS ? ` and ${ids.length - SHOWN_HOLDERS} more` : \"\"}`;", "not-display", 1, ["BC-312"]],
 // runs-command.ts:428: packages/cli/src/runs-command.ts:428 slices the array `dated` of `{ name, modified }` session entries to CHAT_SESSION_ROWS (10, packages/cli/src/runs-command.ts:384); whole entries are kept and no text is cut (505c6059).
 ["runs-command.ts", "for (const { name } of dated.slice(0, CHAT_SESSION_ROWS)) {", "not-display", 1, ["BC-313"]],
 // runs-list-table.ts:41: packages/cli/src/runs-list-table.ts:41 cuts the run id to 8 characters inside shortRunId, whose only caller (packages/cli/src/runs-list-table.ts:58) receives ids already masked whole: packages/cli/src/runs-command.ts:100 uses printable, which calls maskEchoedValue at packages/cli/src/runs-command.ts:91, and packages/cli/src/runs-remote.ts:771 uses human, which calls maskForDisplay at packages/cli/src/runs-remote.ts:481 (62f65f0b).
@@ -2281,7 +2272,7 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 // chat-command/launch-args.ts:38: splits a launch argument at = to read its flag name; the name is matched, never printed cut.
 ["chat-command/launch-args.ts", "const flag = equals < 0 ? token : token.slice(0, equals);", "not-display", 1, ["BC-403"]],
 // mcp-command.ts:355: names the fields --set changed: the part before =, a whole field name applyMcpEdits accepted; no text is cut.
-["mcp-command.ts", "out(`${JSON.stringify({ protocol: \"omega-mcp-edit/v1\", scope, name: updated.name, changed: sets.map((set) => set.slice(0, set.indexOf(\"=\"))), server: shownEntry(updated) })}\\n`);", "not-display", 1, ["BC-404"]],
+["mcp-command.ts", "out(`${JSON.stringify({ protocol: \"omega-mcp-edit/v1\", scope, name: updated.name, changed: sets.map((set) => set.slice(0, set.indexOf(\"=\"))), server: shownEntry(shownServers(file)[index] ?? updated) })}\\n`);", "not-display", 1, ["BC-404"]],
 // mcp-command.ts:357: names the fields --set changed: the part before =, a whole field name applyMcpEdits accepted; no text is cut.
 ["mcp-command.ts", "out(`Updated MCP server '${updated.name}' (${scope} scope): ${sets.map((set) => set.slice(0, set.indexOf(\"=\"))).join(\", \")}.\\n`);", "not-display", 1, ["BC-405"]],
 // mcp-command.ts:1054: splits a --set key=value to read the field name; the name is matched against the supported fields, never printed here.
@@ -2290,22 +2281,24 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ["society/member-output-check.ts", "const opening = text.slice(0, OPENING_CHARS);", "not-display", 1, ["BC-407"]],
 // society/member-output-check.ts:121: bounds the goal text the workspace check reads; only a yes or no comes out.
 ["society/member-output-check.ts", "if (goalSentences(goal.slice(0, 20_000)).some((sentence) => WORKSPACE_ASK.test(sentence)))", "not-display", 1, ["BC-408"]],
-// society/member-output-check.ts:125: bounds the goal text the path check reads; only a yes or no comes out.
-["society/member-output-check.ts", ".slice(0, 20_000)", "not-display", 1, ["BC-409"]],
-// society/member-output-check.ts:127: bounds how many goal words the path check reads; slices an array to whole items; no text is cut.
-["society/member-output-check.ts", ".slice(0, 2_000);", "not-display", 1, ["BC-410"]],
+// society/member-output-check.ts:123: bounds the goal text the path check reads; only a yes or no comes out.
+["society/member-output-check.ts", "for (const _ of workspacePathsNamed(goal.slice(0, 20_000), root)) return true;", "not-display", 1, ["BC-409"]],
+// society/member-output-check.ts:130: bounds how many goal words the path check reads; slices an array to whole items; no text is cut.
+["society/member-output-check.ts", "const tokens = text.split(/[\\s\"'`()[\\]{}<>,;|*]+/u).slice(0, 2_000);", "not-display", 1, ["BC-410"]],
 // web-command.ts:1141: bounds the recording's MIME type before the speech provider gets it; never shown.
 ["web-command.ts", "? parsed.mimeType.slice(0, 120)", "not-display", 1, ["BC-411"]],
 // web-command.ts:1405: the web page's own notification cuts the finished answer at 160 characters with no ellipsis; the page shows the whole answer. Browser script, so no helper here.
 ["web-command.ts", "try { new Notification(title, { body: String(body).slice(0, 160), tag: \"omega-turn\" }); } catch (e) {}", "browser-notification", 1, ["BC-412"]],
 // gateway/gateway-command.ts:156: reads the bot id, the token's public part before the colon, to scope the stored message claims; never printed.
 ["gateway/gateway-command.ts", "dedupeStore: createFsGatewayDedupeStore(env, { scope: `telegram:${botToken.slice(0, Math.max(0, botToken.indexOf(\":\")))}` }),", "not-display", 1, ["BC-413"]],
-// chat-command.ts:2836: leaves the last message out of the history given to the turn; slices an array to whole items; no text is cut.
-["chat-command.ts", "history: slashTurnReplacesLatestTurn && history.at(-1)?.role === \"user\" ? withCaveatsForModel(history.slice(0, -1)) : withCaveatsForModel(history),", "not-display", 1, ["BC-414"]],
+// chat-command.ts:2904: leaves the last message out of the history given to the turn; slices an array to whole items; no text is cut.
+["chat-command.ts", "history: slashTurnReplacesLatestTurn && history.at(-1)?.role === \"user\" ? modelHistory(history.slice(0, -1)) : modelHistory(history),", "not-display", 1, ["BC-414"]],
 // connect/local-server-probe.ts:115: asks a local server about its first hundred models; slices an array to whole items; no text is cut.
 ["connect/local-server-probe.ts", "for (const model of models.slice(0, 100)) {", "not-display", 1, ["BC-415"]],
 // connect/model-registry-overlay.ts:1754: takes the slashes off the end of a URL; nothing else is dropped.
 ["connect/model-registry-overlay.ts", "return url.slice(0, end);", "not-display", 1, ["BC-416"]],
+// connect/ollama-context.ts:291: takes the slashes off the end of the server's address; nothing else is dropped.
+["connect/ollama-context.ts", "return url.slice(0, end);", "not-display", 1, ["BC-516"]],
 // connect/overlay-yaml-edit.ts:79: reads a line of the registry file without its comment; the line itself is written back whole.
 ["connect/overlay-yaml-edit.ts", "const text = (comment < 0 ? full : full.slice(0, comment)).trimEnd();", "not-display", 1, ["BC-417"]],
 // connect/overlay-yaml-edit.ts:128: splits a line of the registry file at the colon to read its key; never printed cut.
@@ -2352,8 +2345,8 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ["run-spec-file.ts", "const lead = model.slice(0, backend.length + 1).toLowerCase();", "not-display", 1, ["BC-439"]],
 // society/final-answer.ts:86: asks about one whole sentence of the answer; the answer keeps every other one.
 ["society/final-answer.ts", "if (end === 1 || !isStatusPreambleSentence(text.slice(0, end))) break;", "not-display", 1, ["BC-440"]],
-// society/member-copies.ts:471: names three paths and counts the rest; slices an array to whole items; no text is cut.
-["society/member-copies.ts", "+ (neverMerged.length > 0 ? ` Never merged, so not brought in: ${neverMerged.slice(0, 3).map(shownName).join(\", \")}${neverMerged.length > 3 ? ` and ${neverMerged.length - 3} more` : \"\"}.` : \"\");", "not-display", 1, ["BC-441"]],
+// society/member-copies.ts:484: names three paths and counts the rest; slices an array to whole items; no text is cut.
+["society/member-copies.ts", "+ (neverMerged.length > 0 ? ` Never merged, so not brought in: ${neverMerged.slice(0, 3).map(shownName).join(\", \")}${neverMerged.length > 3 ? ` and ${neverMerged.length - 3} more` : \"\"}.` : \"\")", "not-display", 1, ["BC-441"]],
 // society/member-copies.ts:590: names ten paths and counts the rest; slices an array to whole items; no text is cut.
 ["society/member-copies.ts", "return `${failures.slice(0, 10).map((failure) => `${shownName(failure.path)} (${shownName(failure.reason)})`).join(\", \")}${more > 0 ? ` and ${more} more` : \"\"}`;", "not-display", 1, ["BC-442"]],
 // startup-progress.ts:67: looks for a flag before a bare --; slices an array to whole items; no text is cut.
@@ -2364,8 +2357,8 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ["connect/stored-secret-values.ts", "lastKeyFileNames = { identity, names: readdirSync(dir).filter((name) => /^[a-z0-9][a-z0-9-]*\\.key$/u.test(name)).sort().slice(0, KEY_FILES_MAX) };", "not-display", 1, ["BC-445"]],
 // environment-variable-name.ts:1154: takes off the end mark that the line before put on; the text is whole.
 ["environment-variable-name.ts", "return open.endsWith(COMPLETE_TEXT_END) ? open.slice(0, -COMPLETE_TEXT_END.length) : open;", "not-display", 1, ["BC-446"]],
-// environment-variable-name.ts:1162: bounds a provider's error at 65,536 characters before it is read; the three callers mask it after that with `mayBeCut`, which hides the start of a known value at the mark.
-["environment-variable-name.ts", "return text.length <= ERROR_TEXT_MAX ? text : `${text.slice(0, isHighSurrogate(text.charCodeAt(ERROR_TEXT_MAX - 1)) ? ERROR_TEXT_MAX - 1 : ERROR_TEXT_MAX)}\\u2026`;", "cut-before-mask", 1, ["BC-447"]],
+// environment-variable-name.ts:1162: bounds a provider's error at 65,536 characters before it is read, without the word at the mark; the three callers mask it after that with `mayBeCut`, which hides the start of a known value at the mark.
+["environment-variable-name.ts", "return text.length <= ERROR_TEXT_MAX ? text : `${text.slice(0, wordStart(text, ERROR_TEXT_MAX))}\\u2026`;", "cut-before-mask", 1, ["BC-447"]],
 // environment-variable-name.ts:1221: a piece of a masked answer; the end that can be the start of a known value waits for the next piece.
 ["environment-variable-name.ts", "return shown(text.slice(0, from), false);", "masked-before-cut", 1, ["BC-448"]],
 // environment-variable-name.ts:1240: the same masked piece; a period right after a hidden value waits, because the value can go on behind it.
@@ -2447,7 +2440,49 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 // model-provider-failure.ts:206: reads the provider in `provider:model`; it is compared with the known names and is whole.
 ["model-provider-failure.ts", "const prefix = colon > 0 ? id.slice(0, colon) : undefined;", "not-display", 1, ["BC-487"]],
 // welcome.ts:42: bounds the first word of a saved model name, which is no secret; it is read as terminal text first.
-["welcome.ts", ".slice(0, 80);", "internal-ncr", 1, ["BC-488"]]
+["welcome.ts", ".slice(0, 80);", "internal-ncr", 1, ["BC-488"]],
+// cli-main.ts:9499: splits a `--labels key=value` pair; the key is checked and sent whole.
+["cli-main.ts", "const key = pair.slice(0, separator).trim();", "not-display", 1, ["BC-489"]],
+// memory-erase-command.ts:606: names the first three whole ids and counts the others; slices an array to whole items; no text is cut.
+["memory-erase-command.ts", "const named = `${ids.slice(0, SHOWN_HOLDERS).join(\", \")}${ids.length > SHOWN_HOLDERS ? ` and ${ids.length - SHOWN_HOLDERS} more` : \"\"}`;", "not-display", 1, ["BC-490"]],
+// model-policy.ts:135: shows the first five refusal reasons and counts the others; slices an array to whole items; no text is cut.
+["model-policy.ts", ".slice(0, REFUSED_MODELS_SHOWN)", "not-display", 1, ["BC-491"]],
+// society/member-copies.ts:633: names the first five kept paths and counts the others; slices an array to whole items; no text is cut.
+["society/member-copies.ts", "return ` Not merged, and kept for you to look at: ${keptWork.slice(0, 5).map(shownName).join(\", \")}${more}.`;", "not-display", 1, ["BC-501"]],
+// society/unfinished-parts.ts:215: names the first parts that were not done and counts the others; slices an array to whole items; no text is cut.
+["society/unfinished-parts.ts", "const said = parts.slice(0, SAID_PARTS).map(({ team, part, reason }) => {", "not-display", 1, ["BC-502"]],
+// swarm-worker.ts:145: shortLine cuts text whose known credential values are masked whole first (withoutKnownValues, swarm-worker.ts:128, called at :141 and again at :140 after the folding); a mask that fails withholds the text.
+["swarm-worker.ts", ").slice(0, chars);", "masked-before-cut", 1, ["BC-492"]],
+// swarm-worker.ts:681: maskedHead reads the head and an edge of twice the longest known value, then masks it; a value the edge's end cuts lies in that edge, which :682 never keeps.
+["swarm-worker.ts", "const masked = mask(whole ? text : text.slice(0, chars + edge));", "masker-internal", 1, ["BC-493"]],
+// swarm-worker.ts:682: cuts `masked`, the text masked at swarm-worker.ts:681.
+["swarm-worker.ts", "return { text: whole ? masked : masked.slice(0, Math.max(0, masked.length - edge)), whole };", "masked-before-cut", 1, ["BC-494"]],
+// providers/custom-provider-refs.ts:61: takes the provider's name in front of the first "/" or ":" of what was typed; nothing is shown cut.
+["providers/custom-provider-refs.ts", "const name = (at < 0 ? raw : raw.slice(0, at)).trim();", "not-display", 1, ["BC-503"]],
+// providers/custom-provider-refs.ts:273: names the first six models and counts them all; slices an array to whole items; no text is cut.
+["providers/custom-provider-refs.ts", "const shown = def.models.slice(0, 6).join(\", \");", "not-display", 1, ["BC-504"]],
+// permission-yes.ts:71: takes the folder's half of a signature, to compare it; no text comes out.
+["permission-yes.ts", "const folder = signed.slice(0, 64);", "not-display", 1, ["BC-505"]],
+// memory-erase-command.ts:620: takes the ".json" off the names of the receipts; the ids are whole.
+["memory-erase-command.ts", "const checked: VerifiedReceiptFile[] = [], erasedIds = names.map((name) => name.slice(0, -\".json\".length)); // a record made from any of them counts as a copy", "not-display", 1, ["BC-506"]],
+// chat-command/joined-flags.ts:87: the dash and the letter of a short flag, compared with the known letters; not shown.
+["chat-command/joined-flags.ts", "const letter = token.slice(0, 2);", "not-display", 1, ["BC-507"]],
+// memory-erase-media.ts:142: the 64 hex digits of a stored file's name without its ending; the name was matched whole before.
+["memory-erase-media.ts", "const ref = `${path.basename(folder)}:${name.slice(0, 64)}`;", "not-display", 1, ["BC-508"]],
+// memory-erase-media.ts:163: a file path without its .blob ending, to find the .meta.json file beside it.
+["memory-erase-media.ts", "return `${file.slice(0, -\".blob\".length)}.meta.json`;", "not-display", 1, ["BC-509"]],
+// memory-erase-media.ts:202: names the first three whole ids and counts the others; slices an array to whole items; no text is cut.
+["memory-erase-media.ts", "? `memory ${named.slice(0, 3).join(\", \")}${named.length > 3 ? ` and ${named.length - 3} more` : \"\"} still uses it`", "not-display", 1, ["BC-510"]],
+// settings-not-sent.ts:24: an array slice: every setting name but the last, joined whole for a name list; no text is cut.
+["settings-not-sent.ts", "names.length === 1 ? names[0] : `${names.slice(0, -1).join(\", \")} or ${names.at(-1)}`;", "not-display", 1, ["BC-511"]],
+// skill-export.ts:65: caps the folder name made from a skill's name at 64 characters; content that looks like a credential is refused before.
+["skill-export.ts", ".slice(0, 64);", "not-display", 1, ["BC-512"]],
+// skill-export.ts:74: shortens that folder name to make room for a number when two skills would share it.
+["skill-export.ts", "candidate = `${base.slice(0, Math.max(1, 64 - String(suffix).length - 1))}-${suffix++}`;", "not-display", 1, ["BC-513"]],
+// swarm-worker.ts:690: clipTranscript cuts `text`, which maskedHead gave out masked (swarm-worker.ts:681).
+["swarm-worker.ts", "return `${text.slice(0, TRANSCRIPT_CHARS)}\\n[transcript cut at ${TRANSCRIPT_CHARS} characters]`;", "masked-before-cut", 1, ["BC-514"]],
+// own-memory-keys.ts:88: a file name made of half the hash of a path; nothing is shown.
+["own-memory-keys.ts", "`${createHash(\"sha256\").update(realMemoryFile(filePath)).digest(\"hex\").slice(0, 32)}.first`,", "not-display", 1, ["BC-515"]]
 ];
 /** Census sites bound to the helpers, with the helper calls each file holds (cutForDisplay/cutShaped/maskCutText/maskCapturedCut/maskForDisplay/displayText). */
 const HELPER_CALLS: Readonly<Record<string, number>> = {"deploy-agents-output.ts": 1, "bench-repair-artifacts-command.ts": 2, "update/checkout-rollback.ts": 1, "account-command.ts": 2, "bench-readiness-command.ts": 2, "capability-packs-command.ts": 2, "chat-command/run-turn.ts": 1, "chat-plan.ts": 1, "cli-main.ts": 3, "code-worker-case-file-read-model.ts": 1, "code-worker-chat-run-receipt.ts": 1, "code-worker-continuity-next-commands.ts": 1, "code-worker-delegated-session-persistence.ts": 1, "code-worker-interactive-session.ts": 1, "code-worker-mailbox-bridge.ts": 1, "code-worker-patch-capture-persistence.ts": 1, "code-worker-proof-learning-feedback.ts": 1, "code-worker-repl-command.ts": 1, "code-worker-supervisor-answer-response.ts": 1, "code-worker-tool-results.ts": 1, "hub/hub-command.ts": 1, "hub/registry/blocklist.ts": 2, "hub/registry/login.ts": 1, "hub/registry/outdated.ts": 3, "hub/registry/publish.ts": 2, "hub/registry/read.ts": 3, "hub/registry/resolve.ts": 1, "hub/registry/submissions.ts": 2, "plugin-command.ts": 3, "society-run-command.ts": 2, "society/elastic-turn.ts": 3, "society/execution-verifier.ts": 1, "society/fold-tree.ts": 6, "society/society-turn.ts": 3, "web-command.ts": 3, "web-turn-failure.ts": 1,

@@ -19,11 +19,12 @@ export function namer(model: string) {
 // Step 2: set the output limit on the provider.
 export function openai() {
   return structuredResponsesModel({
-    id: "openai:gpt-4o-mini", // (1)
+    id: "openai:gpt-6-luna", // (1)
     baseUrl: "https://api.openai.com/v1",
-    model: "gpt-4o-mini",
+    model: "gpt-6-luna",
     apiKey: process.env.OPENAI_API_KEY ?? "",
-    maxOutputTokens: 300 // (2)
+    maxOutputTokens: 300, // (2)
+    supportsTemperature: false // (3)
   });
 }
 
@@ -73,9 +74,9 @@ export function vertexGemini(tokenSource: () => Promise<string>, reasoningEffort
 // Variation: an idle limit on each call to the vendor.
 export function openaiWithDeadline(timeoutMs = 30_000) {
   return structuredResponsesModel({
-    id: "openai:gpt-4o-mini",
+    id: "openai:gpt-6-luna",
     baseUrl: "https://api.openai.com/v1",
-    model: "gpt-4o-mini",
+    model: "gpt-6-luna",
     apiKey: process.env.OPENAI_API_KEY ?? "",
     timeoutMs // (1)
   });

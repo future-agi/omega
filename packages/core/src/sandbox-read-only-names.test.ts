@@ -108,6 +108,7 @@ describe("antiLeak.readOnlyNames", () => {
     "git --git-dir=sub/.git rev-parse --git-dir",
     "cp sub/.git/HEAD copy.txt",
     "cp -p sub/.git/HEAD copy.txt",
+    "cp -rL sub/.git copy",
   ])("runs a command that only reads it, and asks nothing: %s", async (line) => {
     const inspection = await local().inspectCommand(bash(line));
     expect(inspection.refusal).toBeUndefined();
@@ -202,6 +203,9 @@ describe("antiLeak.readOnlyNames", () => {
     "cp -d sub/.git/HEAD copy.txt",
     "cp -P sub/.git/HEAD copy.txt",
     "cp --archive sub/.git copy",
+    "cp -r sub/.git copy",
+    "cp -Rp sub/.git copy",
+    "cp -f --recursive sub/.git copy",
   ])("reports a command that may read or change it, and runs it unasked: %s", async (line) => {
     for (const each of [local(), docker()]) {
       const inspection = await each.inspectCommand(bash(line));

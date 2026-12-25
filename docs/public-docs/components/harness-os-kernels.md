@@ -262,7 +262,7 @@ Only a `running` process can be stale; `paused` and `hibernating` are quiet on p
 <!-- include: examples/docs/gaps/gap-os/kernels/failover.ts#L13-L60 -->
 ```ts
 export async function main() {
-  const primary = createProviderFromModel("openai:gpt-4o-mini");
+  const primary = createProviderFromModel("openai:gpt-6-luna");
   const backup = createProviderFromModel("anthropic:claude-sonnet-4-6");
   const registry = createDeviceRegistry({
     seed: [primary, backup].map((provider, priority) => ({
@@ -322,19 +322,19 @@ export async function main() {
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/gaps/gap-os/kernels/failover-output.ts -->
 ```text
 call 1, OpenAI returns 503:
-  device openai:gpt-4o-mini: up -> down
-  failover openai:gpt-4o-mini -> anthropic:claude-sonnet-4-6
+  device openai:gpt-6-luna: up -> down
+  failover openai:gpt-6-luna -> anthropic:claude-sonnet-4-6
   answer: Yes, billing is up.
-  models, healthiest first: anthropic:claude-sonnet-4-6, openai:gpt-4o-mini
+  models, healthiest first: anthropic:claude-sonnet-4-6, openai:gpt-6-luna
 call 2, breaker open:
   answer: Yes, search is up.
-  models, healthiest first: anthropic:claude-sonnet-4-6, openai:gpt-4o-mini
+  models, healthiest first: anthropic:claude-sonnet-4-6, openai:gpt-6-luna
 call 3, after the cool-down:
-  device openai:gpt-4o-mini: down -> degraded
-  device openai:gpt-4o-mini: degraded -> up
+  device openai:gpt-6-luna: down -> degraded
+  device openai:gpt-6-luna: degraded -> up
   answer: Yes, login is up.
-  models, healthiest first: openai:gpt-4o-mini, anthropic:claude-sonnet-4-6
-breakers: openai:gpt-4o-mini=closed, anthropic:claude-sonnet-4-6=closed
+  models, healthiest first: openai:gpt-6-luna, anthropic:claude-sonnet-4-6
+breakers: openai:gpt-6-luna=closed, anthropic:claude-sonnet-4-6=closed
 ```
 
 A 5xx, 408, 409, 429, a timeout or a network error is an outage: it trips the breaker and the same call moves to the next provider. A 400, 401, 403, 404 or 422 would fail the same way everywhere, so it is thrown at once.
@@ -740,10 +740,10 @@ export async function main() {
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/gaps/gap-os/kernels/container-defaults.ts -->
 ```text
-docker run ... --network none --memory 512m --memory-swap 512m --cpus 1 --pids-limit 256 --read-only --tmpfs /tmp:rw,size=64m --cap-drop ALL --security-opt no-new-privileges ... alpine:latest node build.js
+docker run ... --network none --memory 512m --memory-swap 512m --cpus 1 --pids-limit 256 --read-only --tmpfs /tmp:rw,size=64m --tmpfs /omega-build:rw,exec,nosuid,nodev,size=256m --cap-drop ALL --security-opt no-new-privileges ... alpine:latest node build.js
 ```
 
-No network, a read-only root with a small `/tmp`, every Linux capability dropped, no privilege escalation, swap pinned to the memory cap, and caps on CPU and processes. With `user` unset, the provider adds `--user <your uid:gid>` on Linux when you are not root, uses the proven uid in `dedicated-uid` workspace deletion mode, and otherwise keeps the image's user, which is root for `alpine:latest`. Each is a setting you can change: [ContainerSandboxOptions](sandbox-options.md#containersandboxoptions). [The artifact store](../integrations/tools/built-in-toolkit.md#the-artifact-store) documents `createArtifactFs`.
+No network, a read-only root with a small `/tmp` and a folder for Go's build files, every Linux capability dropped, no privilege escalation, swap pinned to the memory cap, and caps on CPU and processes. With `user` unset, the provider adds `--user <your uid:gid>` on Linux when you are not root, uses the proven uid in `dedicated-uid` workspace deletion mode, and otherwise keeps the image's user, which is root for `alpine:latest`. Each is a setting you can change: [ContainerSandboxOptions](sandbox-options.md#containersandboxoptions). [The artifact store](../integrations/tools/built-in-toolkit.md#the-artifact-store) documents `createArtifactFs`.
 
 <details><summary>Source</summary>
 

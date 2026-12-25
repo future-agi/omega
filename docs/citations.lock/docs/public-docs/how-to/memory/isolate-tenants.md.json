@@ -5,12 +5,12 @@
     "docs/public-docs/how-to/memory/isolate-tenants.md": {
       "packages/core/src/contexts.ts:242-254": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
       "packages/core/src/contexts.ts:253": [{ "text": "sessionId: request.context.sessionId,", "sha": "69e11ba0577b" }],
-      "packages/memory/src/stores/memory.ts:10388-10415": [{ "text": "if (Array.isArray(object)) {", "sha": "9549fbd2dda2" }],
-      "packages/memory/src/stores/memory.ts:11945-11996": [{ "text": "* reporting a bare absence. `tenant_identity` is the fail-closed cross-tenant boundary", "sha": "0864cccef5dc" }],
-      "packages/memory/src/stores/memory.ts:12198-12211": [{ "text": "", "sha": "48f1a37fc3f3" }],
-      "packages/memory/src/stores/memory.ts:12220-12244": [{ "text": "", "sha": "27751bb5ed5d" }],
-      "packages/memory/src/stores/memory.ts:12245-12255": [{ "text": "// The organization is a boundary above every tenant-bound scope: two organizations can reuse a workspace,", "sha": "ada36efe792f" }],
-      "packages/memory/src/stores/memory.ts:12256-12259": [{ "text": "// tenant's memory.", "sha": "ce3420722871" }]
+      "packages/memory/src/stores/memory.ts:10391-10418": [{ "text": "if (Array.isArray(object)) {", "sha": "9549fbd2dda2" }],
+      "packages/memory/src/stores/memory.ts:11948-11999": [{ "text": "* reporting a bare absence. `tenant_identity` is the fail-closed cross-tenant boundary", "sha": "0864cccef5dc" }],
+      "packages/memory/src/stores/memory.ts:12201-12214": [{ "text": "", "sha": "48f1a37fc3f3" }],
+      "packages/memory/src/stores/memory.ts:12223-12247": [{ "text": "", "sha": "27751bb5ed5d" }],
+      "packages/memory/src/stores/memory.ts:12248-12258": [{ "text": "// The organization is a boundary above every tenant-bound scope: two organizations can reuse a workspace,", "sha": "ada36efe792f" }],
+      "packages/memory/src/stores/memory.ts:12259-12262": [{ "text": "// tenant's memory.", "sha": "ce3420722871" }]
     }
   }
 }

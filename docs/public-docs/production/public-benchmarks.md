@@ -105,9 +105,9 @@ Loading a task (`packages/bench/src/terminal-bench.ts:39-79`). The task's policy
 export async function main() {
   const task = await loadTerminalBenchTask(TASK_DIR);
   const cases: Record<string, TerminalBenchAgentOptions> = {
-    "model only": { model: "openai:gpt-4o-mini" }, // (1)
+    "model only": { model: "openai:gpt-6-luna" }, // (1)
     "all options": {
-      model: "openai:gpt-4o-mini", id: "desk-agent", name: "Desk agent", // (2)
+      model: "openai:gpt-6-luna", id: "desk-agent", name: "Desk agent", // (2)
       sandboxRoot: "/tmp/invoice-work", timeoutMs: 30_000, maxRepairIterations: 2 // (3)
     }
   };
@@ -348,7 +348,7 @@ sandboxRoot elsewhere: Terminal-Bench safe repair runtime currently requires san
 <!-- include: examples/docs/gaps/gap-evolve/options/tau.ts#L14-L33 -->
 ```ts
   const manifest = createTauBenchReferenceRunManifest({ // (1)
-    domains: ["airline"], agentLlm: "openai/gpt-4o-mini", userLlm: "openai/gpt-4o-mini",
+    domains: ["airline"], agentLlm: "openai/gpt-6-luna", userLlm: "openai/gpt-6-luna",
     numTrials: 2, maxConcurrency: 4, seed: 7, taskIds: ["t-1", "t-2"], saveToPrefix: "nightly"
   });
   const command = manifest.commands[0]!.command.join(" ");
@@ -375,7 +375,7 @@ sandboxRoot elsewhere: Terminal-Bench safe repair runtime currently requires san
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/gaps/gap-evolve/options/tau.ts -->
 ```text
-command: tau2 run --domain airline --agent llm_agent --agent-llm openai/gpt-4o-mini --user user_simulator --user-llm openai/gpt-4o-mini --num-trials 2 --task-split-name base --task-ids t-1 t-2 --max-concurrency 4 --seed 7 --save-to nightly_airline
+command: tau2 run --domain airline --agent llm_agent --agent-llm openai/gpt-6-luna --user user_simulator --user-llm openai/gpt-6-luna --num-trials 2 --task-split-name base --task-ids t-1 t-2 --max-concurrency 4 --seed 7 --save-to nightly_airline
 pass^k: 1,2
 minSuccessRate 0.8       fail: success rate 0.7500 is below required 0.8000
 minAverageReward 0.7     pass
@@ -450,7 +450,7 @@ export async function main() {
   lines.push(`defaults:    ${bundled.command.join(" ")}`);
   const custom = createSiaReferenceRunManifest({ // (2)
     task: "lawbench", maxGenerations: 3, runId: "nightly", backend: "openhands",
-    metaModel: "claude-sonnet-4-6", taskModel: "gpt-4o-mini", siaExecutable: "/opt/sia/bin/sia",
+    metaModel: "claude-sonnet-4-6", taskModel: "gpt-6-luna", siaExecutable: "/opt/sia/bin/sia",
     extraArgs: ["--seed", "3"], env: ["ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY"],
     workingDirectory: "/tmp/sia-work",
     sourceRepository: { url: "https://github.com/your-org/sia", commit: "abc1234" }
@@ -524,7 +524,7 @@ export async function main() {
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/gaps/gap-evolve/options/sia.ts -->
 ```text
 defaults:    sia --task gpqa --max_gen 5 --run_id 1 --backend claude
-all options: /opt/sia/bin/sia --task lawbench --max_gen 3 --run_id nightly --backend openhands --meta_model claude-sonnet-4-6 --task_model gpt-4o-mini --seed 3
+all options: /opt/sia/bin/sia --task lawbench --max_gen 3 --run_id nightly --backend openhands --meta_model claude-sonnet-4-6 --task_model gpt-6-luna --seed 3
   cwd sia-work, env ANTHROPIC_API_KEY, source https://github.com/your-org/sia@abc1234
 refused: SIA reference manifest requires exactly one of task or taskDir.
 refused: maxGenerations must be a positive integer.
@@ -573,7 +573,7 @@ eval result: sia-reference-7, "Triage SIA gate", score 0.8
 <!-- include: examples/docs/gaps/gap-evolve/options/official-gate.ts#L14-L54 -->
 ```ts
 export async function main() {
-  const plan = { runner: "tb", agent: "terminus", model: "openai/gpt-4o-mini",
+  const plan = { runner: "tb", agent: "terminus", model: "openai/gpt-6-luna",
     dataset: "terminal-bench-core==0.1.1" } as const;
   const full = createTerminalBenchOfficialRunManifest(plan);
   const subset = createTerminalBenchOfficialRunManifest({ // (1)
@@ -731,7 +731,7 @@ The prompt's integrity policy asks; the guarded sandbox enforces it, as the next
 
 <!-- include: examples/docs/gaps/gap-evolve/tb-task.ts#L21-L49 -->
 ```ts
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const taskDir = await mkdtemp(join(tmpdir(), "invoice-task-"));
   await cp(FIXTURE, taskDir, { recursive: true }); // (1)
   const task = await loadTerminalBenchTask(taskDir);
@@ -822,7 +822,7 @@ tau-bench scores an agent over repeated conversations with a simulated user. Ome
 ```ts
 export async function main() {
   const manifest = createTauBenchReferenceRunManifest({ // (1)
-    domains: ["retail"], agentLlm: "openai/gpt-4o-mini", userLlm: "openai/gpt-4o-mini", numTrials: 4
+    domains: ["retail"], agentLlm: "openai/gpt-6-luna", userLlm: "openai/gpt-6-luna", numTrials: 4
   });
   const command = manifest.commands[0]!.command.slice(0, 4).join(" ");
   console.log(`plan: ${command} ... (pass^k for k = ${manifest.passK})`);
@@ -946,7 +946,7 @@ Generation 3 ran but wrote no `results.json`, so it counts as executed, not eval
 
 <details><summary>Source</summary>
 
-The manifest (`packages/bench/src/sia-reference.ts:219-290`). The inspection and its findings (`packages/bench/src/sia-reference.ts:292-341`, `packages/bench/src/sia-reference.ts:723-750`). The import, generation status and summary (`packages/bench/src/sia-reference.ts:343-390`, `packages/bench/src/sia-reference.ts:545-589`). The gate (`packages/bench/src/sia-reference.ts:392-454`, `packages/bench/src/sia-reference.ts:591-627`). The commands (`packages/cli/src/cli-main.ts:10206-10209`).
+The manifest (`packages/bench/src/sia-reference.ts:219-290`). The inspection and its findings (`packages/bench/src/sia-reference.ts:292-341`, `packages/bench/src/sia-reference.ts:723-750`). The import, generation status and summary (`packages/bench/src/sia-reference.ts:343-390`, `packages/bench/src/sia-reference.ts:545-589`). The gate (`packages/bench/src/sia-reference.ts:392-454`, `packages/bench/src/sia-reference.ts:591-627`). The commands (`packages/cli/src/cli-main.ts:10404-10407`).
 
 </details>
 
@@ -962,7 +962,7 @@ const TASKS = [ // (1)
   { id: "t3", level: 2, question: "Which element has the symbol W?", gold: "Tungsten" }
 ];
 
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const solver = { name: "Solver", instructions: "Answer with only the final answer.", model };
   const summary = await runHeldOutEval({
     tasks: TASKS,
@@ -1040,7 +1040,7 @@ const RUNS = await privateCopy(new URL("./fixtures/tb-official/", import.meta.ur
 
 export async function main() {
   const manifest = createTerminalBenchOfficialRunManifest({ // (1)
-    runner: "tb", agent: "terminus", model: "openai/gpt-4o-mini",
+    runner: "tb", agent: "terminus", model: "openai/gpt-6-luna",
     dataset: "terminal-bench-core==0.1.1"
   });
   console.log(`plan: ${manifest.displayCommand} (${manifest.integrity.runKind} run)`);
@@ -1099,7 +1099,7 @@ export async function main() {
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/gaps/gap-evolve/official-runs.ts -->
 ```text
-plan: tb run --dataset terminal-bench-core==0.1.1 --model openai/gpt-4o-mini --agent terminus (leaderboard run)
+plan: tb run --dataset terminal-bench-core==0.1.1 --model openai/gpt-6-luna --agent terminus (leaderboard run)
 nightly-1: accuracy 0.5, runner succeeded, grading timeout_failure, gate fail (accuracy 0.5000 is below required 0.7000; integrity violations 1 exceeds allowed 0)
 nightly-2: accuracy 0.75, runner succeeded, grading failed, gate pass
 score loop: improved 0.5 -> 0.75 (target 0.9), next action: repair
@@ -1116,7 +1116,7 @@ Both receipts say `succeeded` because the runner exited 0. Grading is recorded a
 
 <details><summary>Source</summary>
 
-The manifest and run kinds (`packages/bench/src/official-adapter.ts:17-20`, `packages/bench/src/official-adapter.ts:162-415`, `packages/bench/src/official-adapter.ts:682-709`). The import (`packages/bench/src/official-results.ts:114-164`). The receipt and the grading status (`packages/bench/src/official-run-receipt.ts:15-89`, `packages/bench/src/official-run-receipt.ts:154-174`). The gate (`packages/bench/src/official-gate.ts:11-139`, `packages/bench/src/official-gate.ts:157-243`). The score-loop plan, proof posture and decision (`packages/bench/src/score-loop.ts:558-658`, `packages/bench/src/score-loop.ts:1331-1368`, `packages/bench/src/score-loop.ts:1429-1536`). The run-next receipt (`packages/bench/src/score-loop.ts:687-744`, `packages/bench/src/score-loop.ts:985-995`). Commands (`packages/cli/src/cli-main.ts:10227`, `packages/cli/src/cli-main.ts:10229-10230`, `packages/cli/src/cli-main.ts:10248`, `packages/cli/src/cli-main.ts:10255`).
+The manifest and run kinds (`packages/bench/src/official-adapter.ts:17-20`, `packages/bench/src/official-adapter.ts:162-415`, `packages/bench/src/official-adapter.ts:682-709`). The import (`packages/bench/src/official-results.ts:114-164`). The receipt and the grading status (`packages/bench/src/official-run-receipt.ts:15-89`, `packages/bench/src/official-run-receipt.ts:154-174`). The gate (`packages/bench/src/official-gate.ts:11-139`, `packages/bench/src/official-gate.ts:157-243`). The score-loop plan, proof posture and decision (`packages/bench/src/score-loop.ts:558-658`, `packages/bench/src/score-loop.ts:1331-1368`, `packages/bench/src/score-loop.ts:1429-1536`). The run-next receipt (`packages/bench/src/score-loop.ts:687-744`, `packages/bench/src/score-loop.ts:985-995`). Commands (`packages/cli/src/cli-main.ts:10425`, `packages/cli/src/cli-main.ts:10427-10428`, `packages/cli/src/cli-main.ts:10446`, `packages/cli/src/cli-main.ts:10453`).
 
 </details>
 
@@ -1167,7 +1167,7 @@ The example's test plans a real 1-trial stage from a manifest and a parity proof
 
 <details><summary>Source</summary>
 
-The stages (`packages/bench/src/official-campaign-plan.ts:25`, `packages/bench/src/official-campaign-stages.ts:26-61`). The plan (`packages/bench/src/official-campaign-plan.ts:147-263`). The command's usage (`packages/cli/src/cli-main.ts:10223-10225`). The presets (`packages/bench/src/policy-presets.ts:190-200`). The chaos suite (`packages/bench/src/chaos-suite.ts:84-126`).
+The stages (`packages/bench/src/official-campaign-plan.ts:25`, `packages/bench/src/official-campaign-stages.ts:26-61`). The plan (`packages/bench/src/official-campaign-plan.ts:147-263`). The command's usage (`packages/cli/src/cli-main.ts:10421-10423`). The presets (`packages/bench/src/policy-presets.ts:190-200`). The chaos suite (`packages/bench/src/chaos-suite.ts:84-126`).
 
 </details>
 

@@ -59,7 +59,7 @@ Name the model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's
 Not run by CI:
 
 ```text
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/30-gdpr-erasure/index.mjs
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/30-gdpr-erasure/index.mjs
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/30-gdpr-erasure/index.mjs
 ```
 
@@ -137,7 +137,7 @@ The check after the erasure asks again in the same session, `chat-1`, where an u
 
 <details><summary>Source</summary>
 
-With memory and `writeUserMessages` enabled, the runtime submits the user's semantic goal as a `session` record (`packages/core/src/runtime.ts:9791-9804`); screening or persistence can skip the write (`packages/core/src/runtime.ts:9756-9784`). A session-scoped record requires the same session id and equal owners, with both owners absent counting as equal (`packages/memory/src/stores/memory.ts:12276-12286`).
+With memory and `writeUserMessages` enabled, the runtime submits the user's semantic goal as a `session` record (`packages/core/src/runtime.ts:9790-9803`); screening or persistence can skip the write (`packages/core/src/runtime.ts:9755-9783`). A session-scoped record requires the same session id and equal owners, with both owners absent counting as equal (`packages/memory/src/stores/memory.ts:12279-12289`).
 
 </details>
 
@@ -248,13 +248,13 @@ A store without `redactMemoryOperations` never reads `verified: true`, and a ten
 
 <details><summary>Source</summary>
 
-The deletion flow is `packages/memory/src/memory-deletion.ts:125-218`. On a store with a data key, a live record that holds the erased text keeps the receipt at `verified: false` when it has the erased record's owner, has no owner and is in the erased record's workspace or session, has no readable place, or has metadata that links it to the erased record or to another record of that owner; a record of another owner with no such link is not compared: `packages/memory/src/memory-deletion.ts:194`, `packages/memory/src/memory-deletion.ts:721-738`, `packages/memory/src/stores/memory-audit-erasure-copy.ts:1096-1101`. The plain SHA-256 is at `packages/memory/src/memory-deletion.ts:112-117`, the receipt's keyed digest at `packages/memory/src/memory-deletion.ts:279-289` and the receipt field at `packages/memory/src/memory-deletion.ts:207`. The JSON form is `packages/memory/src/memory-deletion.ts:221-241`.
+The deletion flow is `packages/memory/src/memory-deletion.ts:125-218`. On a store with a data key, a live record that holds the erased text keeps the receipt at `verified: false` when it has the erased record's owner, has no owner and is in the erased record's workspace or session, has no readable place, or has metadata that links it to the erased record or to another record of that owner; a record of another owner with no such link is not compared: `packages/memory/src/memory-deletion.ts:194`, `packages/memory/src/memory-deletion.ts:723-740`, `packages/memory/src/stores/memory-audit-erasure-copy.ts:1099-1104`. The plain SHA-256 is at `packages/memory/src/memory-deletion.ts:112-117`, the receipt's keyed digest at `packages/memory/src/memory-deletion.ts:281-291` and the receipt field at `packages/memory/src/memory-deletion.ts:207`. The JSON form is `packages/memory/src/memory-deletion.ts:221-241`.
 
 A missing record sets `found: false`; `verified` still requires the record and its links to be absent, with no retained or unverifiable audit content and no reported physical residue. A store without `redactMemoryOperations` cannot verify erasure (`packages/memory/src/memory-deletion.ts:169-178`, `packages/memory/src/memory-deletion.ts:198`). A tenant view over the file store does not verify an id it may not delete: `packages/memory/src/internal/tenant-erasure-check.ts:18`, `packages/memory/src/internal/tenant-erasure-check.ts:36-61` and `packages/memory/src/memory-tenant-scoped-store.ts:316-320`.
 
-The operation-log scrub keeps only structural fields and digests (`packages/memory/src/stores/memory.ts:2137-2147`), with the file-store rewrite at `packages/memory/src/stores/memory.ts:3605-3617`. A `snapshot.*` entry counts once for each scrubbed copy of the record (`packages/memory/src/stores/memory.ts:2153-2157`).
+The operation-log scrub keeps only structural fields and digests (`packages/memory/src/stores/memory.ts:2140-2150`), with the file-store rewrite at `packages/memory/src/stores/memory.ts:3608-3620`. A `snapshot.*` entry counts once for each scrubbed copy of the record (`packages/memory/src/stores/memory.ts:2156-2160`).
 
-With the file cipher on, the file store keeps keyed digests. The rewrite resolves the data key and passes it to the digester (`packages/memory/src/stores/memory.ts:3466-3472`), and the key is resolved only for an enabled cipher (`packages/memory/src/stores/memory.ts:16330-16332`). Each kept digest is an HMAC-SHA256 under a subkey of that key (`packages/memory/src/stores/memory-audit-digests.ts:85-101`).
+With the file cipher on, the file store keeps keyed digests. The rewrite resolves the data key and passes it to the digester (`packages/memory/src/stores/memory.ts:3469-3475`), and the key is resolved only for an enabled cipher (`packages/memory/src/stores/memory.ts:16333-16335`). Each kept digest is an HMAC-SHA256 under a subkey of that key (`packages/memory/src/stores/memory-audit-digests.ts:85-101`).
 
 </details>
 
@@ -295,7 +295,7 @@ The recipe clears the Google credential variables: a delete never embeds, so the
 
 <details><summary>Source</summary>
 
-The command, its flags and its JSON output: `packages/cli/src/memory-command.ts:736-781`. The default store path and `--store`: `packages/cli/src/memory-command.ts:2168-2174`.
+The command, its flags and its JSON output: `packages/cli/src/memory-command.ts:761-806`. The default store path and `--store`: `packages/cli/src/memory-command.ts:2195-2201`.
 
 </details>
 
@@ -327,7 +327,7 @@ The command, its flags and its JSON output: `packages/cli/src/memory-command.ts:
 
 <details><summary>Source</summary>
 
-The in-process `memory.recalled` trace event includes the context summary's query (`packages/core/src/runtime.ts:10813-10817`, `packages/memory/src/stores/memory.ts:5325-5331`). This is not a claim about external telemetry export. A separate learning store is not reached (`packages/memory/src/memory-deletion.ts:15-17`). The audit-residue flag is set when redaction is declined or unsupported (`packages/memory/src/memory-deletion.ts:164-177`). Plain delete redaction replaces its own before-snapshot with a digest but does not scrub earlier put entries (`packages/memory/src/stores/memory.ts:280-289`). The management event log retains the original bytes after view-layer redaction (`packages/memory/src/mgmt/export.ts:6-8`).
+The in-process `memory.recalled` trace event includes the context summary's query (`packages/core/src/runtime.ts:10813-10817`, `packages/memory/src/stores/memory.ts:5328-5334`). This is not a claim about external telemetry export. A separate learning store is not reached (`packages/memory/src/memory-deletion.ts:15-17`). The audit-residue flag is set when redaction is declined or unsupported (`packages/memory/src/memory-deletion.ts:164-177`). Plain delete redaction replaces its own before-snapshot with a digest but does not scrub earlier put entries (`packages/memory/src/stores/memory.ts:280-289`). The management event log retains the original bytes after view-layer redaction (`packages/memory/src/mgmt/export.ts:6-8`).
 
 </details>
 

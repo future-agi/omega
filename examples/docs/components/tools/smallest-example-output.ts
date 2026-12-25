@@ -5,7 +5,7 @@
 import { replyExchange, withReplay } from "@omega/core/testing";
 import { main as example } from "./smallest-example.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 
 /** What OpenAI answers on the agent's two model calls: a check_stock call, then the answer. */
 export const RECORDED = [

@@ -55,7 +55,7 @@ Name the model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's
 Not run by CI:
 
 ```text
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/34-portable-memory-and-byo-backend/index.mjs
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/34-portable-memory-and-byo-backend/index.mjs
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/34-portable-memory-and-byo-backend/index.mjs
 ```
 
@@ -64,7 +64,7 @@ Only the last step calls a model, with `maxTurns: 1`: usually two calls, one to 
 
 <details><summary>Source</summary>
 
-The agent runs with `maxTurns: 1` at `examples/cookbook/34-portable-memory-and-byo-backend/index.mjs:186`, and the live model is capped at three calls at `examples/cookbook/34-portable-memory-and-byo-backend/index.mjs:170`. The answer-turn retry is at `packages/core/src/runtime.ts:6195-6259`.
+The agent runs with `maxTurns: 1` at `examples/cookbook/34-portable-memory-and-byo-backend/index.mjs:186`, and the live model is capped at three calls at `examples/cookbook/34-portable-memory-and-byo-backend/index.mjs:170`. The answer-turn retry is at `packages/core/src/runtime.ts:6165-6229`.
 
 </details>
 

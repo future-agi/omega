@@ -82,7 +82,7 @@ import {
   createStatusSlashCommand,
   type StatusSlashCommandInput
 } from "./status-surface.js";
-import { createStateSlashCommand, type ChatStateSlashCommandInput } from "./state-directory.js";
+import { createStateSlashCommand, type ChatStateSlashCommandInput } from "./state-move.js";
 import {
   createSetupSlashCommand,
   type ChatSetupSlashCommandInput
@@ -124,6 +124,7 @@ export interface ChatBuiltinSlashCommandRegistrationInput<Ctx> {
   readonly queue: QueueSlashCommandInput;
   readonly turnActions: TurnActionsSlashCommandInput;
   readonly help: Omit<ChatHelpSlashCommandInput, "getPalette">;
+  readonly artifacts: ChatSlashCommand<Ctx>;
   /** Line-mode `/schedule` writes real tasks under this workspace root (the store the tick drains). */
   readonly scheduleWorkspaceRoot?: string;
   /** The chat's `--user`, which owns the tasks `/schedule` creates. */
@@ -160,6 +161,7 @@ export interface ChatBuiltinSlashCommandRegistrationInput<Ctx> {
   readonly state?: ChatStateSlashCommandInput;
   readonly sessions: ChatSlashCommand<Ctx>;
   readonly configSafety: readonly ChatSlashCommand<Ctx>[];
+  readonly failover: ChatSlashCommand<Ctx>;
   readonly setup: ChatSetupSlashCommandInput;
   readonly readiness: ReadinessSlashCommandInput<Ctx>;
   readonly workflowGuide: WorkflowGuideSlashCommandInput;
@@ -188,6 +190,7 @@ export interface ChatBuiltinSlashCommandRegistrationInput<Ctx> {
   readonly clear: ChatSlashCommand<Ctx>;
   readonly editHistory: readonly ChatSlashCommand<Ctx>[];
   readonly memoryTransparency: ChatSlashCommand<Ctx>;
+  readonly memoryIngest: ChatSlashCommand<Ctx>;
   readonly memoryDream?: ChatSlashCommand<Ctx>;
   readonly memoryEvolve?: ChatSlashCommand<Ctx>;
   readonly trajectdb?: ChatSlashCommand<Ctx>;
@@ -246,6 +249,7 @@ export function createBuiltinSlashCommands<Ctx>(
       ...(input.help.getSurfaceCommands !== undefined ? { getSurfaceCommands: input.help.getSurfaceCommands } : {}),
       getPalette: () => registry.palette()
     }),
+    input.artifacts,
     createQuickstartSlashCommand<Ctx>({
       io: input.help.io,
       json: input.help.json,
@@ -301,6 +305,7 @@ export function createBuiltinSlashCommands<Ctx>(
     input.health.debug,
     input.capability.skills,
     ...input.configSafety,
+    input.failover,
     createSetupSlashCommand<Ctx>(input.setup),
     createM1ReleaseSlashCommand<Ctx>(readinessInput),
     createM1ReleaseNotesSlashCommand<Ctx>(readinessInput),
@@ -338,6 +343,7 @@ export function createBuiltinSlashCommands<Ctx>(
     input.clear,
     ...input.editHistory,
     input.memoryTransparency,
+    input.memoryIngest,
     ...(input.memoryDream !== undefined ? [input.memoryDream] : []),
     ...(input.memoryEvolve !== undefined ? [input.memoryEvolve] : []),
     ...(input.trajectdb !== undefined ? [input.trajectdb] : []),

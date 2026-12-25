@@ -74,7 +74,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Notes",
       instructions: "Read the document, then add one task for its most urgent action item.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools
     },
     "Read document 1AbCdEfGhIjKl and add a task to my default list for the next step.",

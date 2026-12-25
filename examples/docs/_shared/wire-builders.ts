@@ -25,7 +25,7 @@ export type { ReplyOptions, ToolCallReply, Wire } from "@omega/core/testing";
 /** The route variables the docs' replays read: `azure:` on the docs' resource, and nothing else. */
 const DOCS_ROUTE_ENV: Readonly<Record<string, string>> = Object.freeze({ [AZURE_ENDPOINT_ENV]: AZURE_DOCS_ENDPOINT });
 
-/** Split `"openai:gpt-4o-mini"` into its endpoint URL, wire format and the bare model name. */
+/** Split `"openai:gpt-6-luna"` into its endpoint URL, wire format and the bare model name. */
 export function vendorEndpoint(modelId: string): VendorEndpoint {
   return coreVendorEndpoint(modelId, { env: DOCS_ROUTE_ENV });
 }

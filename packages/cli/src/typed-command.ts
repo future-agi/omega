@@ -268,8 +268,8 @@ export function typedWordHint(
   if (word === ".") return "To chat in this folder, type: omega chat";
   if (/^[^"'`$%&|<>^]+$/u.test(word)) {
     const quoted = /^[\w.:\\/~-]+$/u.test(word) ? word : `"${word}"`;
-    if (/agent[^/\\]*\.json$/iu.test(word))
-      return `To run an agent file, type: omega run --spec ${quoted}`;
+    // A file whose own name holds "agent" and that ends in .json (isAgentFileName, at the end of this file).
+    if (isAgentFileName(word)) return `To run an agent file, type: omega run --spec ${quoted}`;
     if (/^\.\.?$|[\\/]/u.test(word) && isFolder(word))
       return `To chat in that folder, type: omega chat --workspace ${quoted}`;
   }
@@ -305,4 +305,19 @@ export function typedShapeHint(first: string, rest: readonly string[]): string |
   return rest.length >= 2 && [first, ...rest].every((word) => /^[^-]/u.test(word))
     ? ASK
     : undefined;
+}
+
+// Declared last so the lines above keep their numbers (docs cite them).
+
+/**
+ * Whether the last part of `word` (after its last `/` or `\`) holds "agent" and `word` ends in ".json", in any case.
+ * The same answer as `/agent[^/\\]*\.json$/iu`, in time linear in the word's length: that pattern backtracks on a long
+ * run of "agent". To a case-blind match the long s (U+017F) is an "s"; no other character lowers or folds to a letter
+ * of "agent" or "json".
+ */
+function isAgentFileName(word: string): boolean {
+  const lower = word.toLowerCase().replaceAll("\u017f", "s");
+  if (!lower.endsWith(".json")) return false;
+  const at = lower.lastIndexOf("agent", lower.length - ".json".length - "agent".length);
+  return at >= 0 && at > Math.max(lower.lastIndexOf("/"), lower.lastIndexOf("\\"));
 }

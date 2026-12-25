@@ -37,6 +37,17 @@ export function codexSupportedModels(env: NodeJS.ProcessEnv = process.env): read
   return [...new Set([...readCodexListedModels(env), ...CODEX_SUPPORTED_MODELS])];
 }
 
+/**
+ * The models to offer a ChatGPT sign-in, in {@link codexSupportedModels} order. OpenAI ended the ones left out for it: GPT-5.5 on
+ * 2026-10-14, GPT-5.6 Terra and Sol on 2026-12-23, except in workspaces with UAE inference residency
+ * (developers.openai.com/codex/models, read that day). Whoever still has one can name it.
+ */
+export function codexOfferedModels(env: NodeJS.ProcessEnv = process.env): readonly string[] {
+  return codexSupportedModels(env).filter((id) => !CODEX_ENDED_MODELS.includes(id));
+}
+
+const CODEX_ENDED_MODELS: readonly string[] = ["gpt-5.5", "gpt-5.6-terra", "gpt-5.6-sol"];
+
 /** True when `model` (bare or `openai/`-prefixed) is a Codex-backend model id. */
 export function isCodexSupportedModel(model: string, env: NodeJS.ProcessEnv = process.env): boolean {
   const bare = model.trim().replace(/^openai\//u, "");

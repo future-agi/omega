@@ -13,6 +13,7 @@
  */
 
 import { endsAsHangup, installBrokenPipeHandlers, isReaderGone } from "./broken-pipe.js";
+import { closedTerminalEndsProcess } from "./closed-terminal.js";
 
 const OVERRIDE_KEYS = [
   "constructor",
@@ -128,7 +129,7 @@ function handleClosedStdio(): void {
   closedStdioHandled = true;
   installBrokenPipeHandlers([process.stdout]);
   process.stderr.on("error", (error: NodeJS.ErrnoException) => {
-    if (endsAsHangup(error)) return;
+    if (closedTerminalEndsProcess(process.stderr, error) || endsAsHangup(error)) return;
     if (!isReaderGone(error)) {
       throw error;
     }

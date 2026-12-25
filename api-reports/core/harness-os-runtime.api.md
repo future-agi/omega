@@ -4526,6 +4526,7 @@ interface WorkQueueEvent {
     readonly protocol: typeof OMEGA_WORK_QUEUE_EVENT_PROTOCOL;
     readonly reason?: string;
     readonly seq: number;
+    readonly streamId?: string;
     // (undocumented)
     readonly type: WorkQueueEventType;
     readonly workerId?: string;

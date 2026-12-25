@@ -21,9 +21,9 @@ Run the erase with a receipt file: `omega memory delete <id> --erase --receipt-o
 | `Erasure is incomplete: a conversation fact derived from the erased record is still held in its tenant and scope.` | A record whose `metadata.fact` names the erased record as a source is still stored. | Find it with `omega memory list --json` (its `metadata.fact.sourceRecordIds` holds the erased id), erase it with its own `omega memory delete <its-id> --erase`, then run the first erase again. |
 | `the store behind the wrapper could not be resolved, so the content digest was not written` | The erase ran on a wrapper the package cannot follow to its store. | Run the erase on the store object, or on a tenant view from `createTenantScopedMemoryStore`. |
 
-When nothing else holds the text, the second run of the first erase prints `memory <id> not found (already absent) — verified erased`. If it reads `VERIFY FAILED ✗` again, check the next reason the same way.
+The second run of the first erase prints `memory <id> not found (already absent) — nothing found under this id; a copy of its text in another record may not show here` when it finds nothing under the id. It does not look for a copy in a tag or inside a longer text: check with `omega memory list --json` that no record still holds it. With `--receipt-out` it leaves the receipt that failed in its file while another record holds the whole text in its content or a tag, and names that record on stderr. If the second run reads `VERIFY FAILED ✗` again, check the next reason the same way.
 
-The sentences are defined at `packages/memory/src/stores/memory-audit-erasure-copy.ts:410`, `packages/memory/src/stores/memory-audit-erasure-copy.ts:151`, `packages/memory/src/memory-deletion.ts:401` and `packages/memory/src/stores/memory-audit-digests.ts:161`.
+The sentences are defined at `packages/memory/src/stores/memory-audit-erasure-copy.ts:410`, `packages/memory/src/stores/memory-audit-erasure-copy.ts:151`, `packages/memory/src/memory-deletion.ts:403` and `packages/memory/src/stores/memory-audit-digests.ts:161`.
 
 ## What the verify reads
 

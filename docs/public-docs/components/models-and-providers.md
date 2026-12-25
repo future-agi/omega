@@ -13,7 +13,7 @@ A model provider talks to a model vendor, and an agent chooses one by putting th
 
 ## When to use
 
-- **Pick a vendor with a string.** `openai:gpt-4o-mini` builds the provider ([Choose a vendor](#choose-a-vendor-with-a-model-string)).
+- **Pick a vendor with a string.** `openai:gpt-6-luna` builds the provider ([Choose a vendor](#choose-a-vendor-with-a-model-string)).
 - **A local or self-hosted model.** Any OpenAI-compatible endpoint ([OpenAI-compatible endpoints](#openai-compatible-endpoints-local-or-hosted), [Use a local model](../how-to/models/use-a-local-model.md)).
 - **Gemini on Google Cloud.** Use a service-account key ([Run Gemini on Vertex AI](#run-gemini-on-vertex-ai)).
 - **Calls fail sometimes.** Retry, or fall back to another provider ([Retry failed calls](#retry-failed-calls), [Fall back between providers](#fall-back-between-providers)).
@@ -47,7 +47,7 @@ const getWeather = tool({
 });
 
 export async function main(
-  models = ["openai:gpt-4o-mini", "anthropic:claude-sonnet-4-6", "google:gemini-3.5-flash"]
+  models = ["openai:gpt-6-luna", "anthropic:claude-sonnet-4-6", "google:gemini-3.5-flash"]
 ) {
   const answers: Record<string, string> = {};
   for (const model of models) {
@@ -78,7 +78,7 @@ Against recorded replies in each vendor's wire format, with no key and no networ
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/components/models-and-providers/switch-providers-output.ts -->
 ```text
-openai:gpt-4o-mini
+openai:gpt-6-luna
   wire: responses, key header: authorization
   request 1: POST https://api.openai.com/v1/responses
   request 2: POST https://api.openai.com/v1/responses
@@ -155,7 +155,7 @@ When an applied default can add a charge, `appliedDefaults` also carries `costs`
 
 <details><summary>Source</summary>
 
-The declaration: `packages/core/src/models.ts:7011-7012`, `packages/core/src/models.ts:704-791`; direct-route forwarding: `packages/core/src/models.ts:7246-7263`; gateway refusal: `packages/core/src/models.ts:10294-10299`; validation: `packages/core/src/open-router-options.ts:307-379`; hard-budget refusal: `packages/core/src/models.ts:1201-1203`.
+The declaration: `packages/core/src/models.ts:7011-7012`, `packages/core/src/models.ts:686-773`; direct-route forwarding: `packages/core/src/models.ts:7246-7263`; gateway refusal: `packages/core/src/models.ts:10323-10328`; validation: `packages/core/src/open-router-options.ts:307-379`; hard-budget refusal: `packages/core/src/models.ts:1183-1185`.
 
 </details>
 
@@ -163,7 +163,7 @@ The declaration: `packages/core/src/models.ts:7011-7012`, `packages/core/src/mod
 
 <details><summary>Source</summary>
 
-Option declaration: `packages/core/src/models.ts:10270-10284`; route selection and explicit catalogue ids: `packages/core/src/one-key-gateway.ts:518-579`; exact catalogue check: `packages/core/src/one-key-gateway.ts:1017-1021`.
+Option declaration: `packages/core/src/models.ts:10299-10313`; route selection and explicit catalogue ids: `packages/core/src/one-key-gateway.ts:518-579`; exact catalogue check: `packages/core/src/one-key-gateway.ts:1017-1021`.
 
 </details>
 
@@ -181,14 +181,14 @@ const ask = (provider: ModelProvider) =>
   );
 
 export async function main(keyFromYourVault: string, fetchThroughProxy: typeof fetch) {
-  const fromEnvironment = createProviderFromModel("openai:gpt-4o-mini"); // (2)
-  const withKey = createProviderFromModel("openai:gpt-4o-mini", {
+  const fromEnvironment = createProviderFromModel("openai:gpt-6-luna"); // (2)
+  const withKey = createProviderFromModel("openai:gpt-6-luna", {
     apiKey: keyFromYourVault // (3)
   });
-  const fromYourMap = createProviderFromModel("openai:gpt-4o-mini", {
+  const fromYourMap = createProviderFromModel("openai:gpt-6-luna", {
     env: { OPENAI_API_KEY: keyFromYourVault } // (4)
   });
-  const proxied = createProviderFromModel("openai:gpt-4o-mini", {
+  const proxied = createProviderFromModel("openai:gpt-6-luna", {
     fetch: fetchThroughProxy // (5)
   });
 
@@ -301,7 +301,7 @@ import { createProviderFromModel, createRetryingModelProvider, modelErrorHttpSta
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export async function main(status: (line: string) => void = console.log, sleep = wait) {
-  const openai = createRetryingModelProvider(createProviderFromModel("openai:gpt-4o-mini"), {
+  const openai = createRetryingModelProvider(createProviderFromModel("openai:gpt-6-luna"), {
     isAdditionalReplaySafe: (error) => modelErrorHttpStatus(error) === 429,
     onRetry: ({ attempt, delayMs }) => status(`retry ${attempt} in ${delayMs} ms`), // (1)
     sleep, // (2)
@@ -333,7 +333,7 @@ import {
 } from "@omega/core";
 
 export async function main() {
-  const openai = createRetryingModelProvider(createProviderFromModel("openai:gpt-4o-mini"), {
+  const openai = createRetryingModelProvider(createProviderFromModel("openai:gpt-6-luna"), {
     maxRetries: 2,
     isTransient: (error) => isTransientModelError(error) && modelErrorHttpStatus(error) !== 500, // (1)
     isAdditionalReplaySafe: (error) => [429, 503].includes(modelErrorHttpStatus(error) ?? 0) // (2)
@@ -354,7 +354,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The options and defaults: `packages/core/src/model-retry.ts:40-46`, `packages/core/src/model-retry.ts:112-226`. Jitter validation and the default random source: `packages/core/src/model-retry.ts:390-394`; the capped exponential delay, jitter and vendor floor: `packages/core/src/model-retry.ts:376-382`, `packages/core/src/model-retry.ts:348-357`. What counts as transient: `packages/core/src/model-retry.ts:334-356`, `packages/core/src/model-retry.ts:711-713`. The replay-safe rule and the retry loop: `packages/core/src/model-retry.ts:390-534`. Stream output barriers and the one-shot replacement decision: `packages/core/src/model-retry.ts:536-593`. The HTTP providers throw a `ModelProviderHttpError`, with the status in its `status` field and the status and body in its message: `packages/core/src/model-provider-http-error.ts:143-161`, `packages/core/src/models.ts:4954`, `packages/core/src/model-provider-http-error.ts:48-92`.
+The options and defaults: `packages/core/src/model-retry.ts:40-46`, `packages/core/src/model-retry.ts:112-226`. Jitter validation and the default random source: `packages/core/src/model-retry.ts:390-394`; the capped exponential delay, jitter and vendor floor: `packages/core/src/model-retry.ts:376-382`, `packages/core/src/model-retry.ts:348-357`. What counts as transient: `packages/core/src/model-retry.ts:334-356`, `packages/core/src/model-retry.ts:711-713`. The replay-safe rule and the retry loop: `packages/core/src/model-retry.ts:390-534`. Stream output barriers and the one-shot replacement decision: `packages/core/src/model-retry.ts:536-593`. The HTTP providers throw a `ModelProviderHttpError`, with the status in its `status` field and the status and body in its message: `packages/core/src/model-provider-http-error.ts:143-161`, `packages/core/src/models.ts:4952`, `packages/core/src/model-provider-http-error.ts:48-92`.
 
 </details>
 
@@ -397,7 +397,7 @@ export async function main(fallbackOnError: boolean) {
   const router = modelRouter({
     id: "support-model",
     providers: [
-      createProviderFromModel("openai:gpt-4o-mini"),
+      createProviderFromModel("openai:gpt-6-luna"),
       createProviderFromModel("anthropic:claude-sonnet-4-6")
     ],
     fallbackOnError // (1)
@@ -413,7 +413,7 @@ export async function main(fallbackOnError: boolean) {
 <!-- annotations -->
 1. The test fails OpenAI with a `500`: with `true` Anthropic answers, with `false` the call throws.
 
-With `fallbackOnError: false` the first failure ends the call with `Model router support-model failed through openai:gpt-4o-mini: …`. When every route fails, the error lists each one: `Model router support-model exhausted 2 route(s): …`.
+With `fallbackOnError: false` the first failure ends the call with `Model router support-model failed through openai:gpt-6-luna: …`. When every route fails, the error lists each one: `Model router support-model exhausted 2 route(s): …`.
 
 A route object has these fields:
 
@@ -533,7 +533,7 @@ A text question goes to the echo route. A question with an image skips it and re
 
 <details><summary>Source</summary>
 
-The options: `packages/core/src/framework.ts:1534-1658`. Route normalisation, presets, scoring and the modality filter: `packages/core/src/framework.ts:4707-4862`. Fallback, the failure messages and the budget exception: `packages/core/src/framework.ts:4471-4648`, `packages/core/src/framework.ts:4945-4970`. The routing record on `model.responded`: `packages/core/src/runtime.ts:6251-6261`, `packages/core/src/runtime.ts:11943-11987`.
+The options: `packages/core/src/framework.ts:1534-1658`. Route normalisation, presets, scoring and the modality filter: `packages/core/src/framework.ts:4707-4862`. Fallback, the failure messages and the budget exception: `packages/core/src/framework.ts:4471-4648`, `packages/core/src/framework.ts:4945-4970`. The routing record on `model.responded`: `packages/core/src/runtime.ts:6221-6231`, `packages/core/src/runtime.ts:11943-11987`.
 
 </details>
 
@@ -626,7 +626,7 @@ Every app registers the keyless `echo` provider, unless you pass your own `Provi
 
 <details><summary>Source</summary>
 
-The registry looks providers up by id and replaces one with the same id: `packages/core/src/models.ts:315-343`. Every app registers echo first unless you pass your own `ProviderRegistry`: `packages/core/src/framework.ts:5501-5513`. The contract error: `packages/core/src/agent-contract.ts:1007-1013`.
+The registry looks providers up by id and replaces one with the same id: `packages/core/src/models.ts:297-325`. Every app registers echo first unless you pass your own `ProviderRegistry`: `packages/core/src/framework.ts:5501-5513`. The contract error: `packages/core/src/agent-contract.ts:1007-1013`.
 
 </details>
 
@@ -652,7 +652,7 @@ A `vendor:model` string needs no provider object. `runAgent` builds one when it 
 - Other prefixes resolve through the models.dev catalog, then Omega's provider table. [models.dev providers](../integrations/models/models-dev.md) lists routes and key variables, including `alibaba:`, `togetherai:`, `minimax:` and Omega-only `sambanova:` and `deepinfra:`. An unmatched prefix throws `Unknown model vendor '<prefix>' in '<model>'` at run start.
 - The provider's id is the whole string, so it matches the agent's `model`.
 - A missing key is not caught up front: the request goes out without one and the vendor refuses it. `watsonx` and `sap-ai-core` are the exceptions: a missing key (or watsonx project) throws when the run starts.
-- Called yourself, `createProviderFromModel("gpt-4o-mini")` treats a bare name as OpenAI.
+- Called yourself, `createProviderFromModel("gpt-6-luna")` treats a bare name as OpenAI.
 
 To build the provider another way, with a key from your secret store instead of the vendor's variable, give `runAgent` a `providerFromModel` function:
 
@@ -721,7 +721,7 @@ export async function main(env: Record<string, string | undefined> = process.env
 
 <details><summary>Source</summary>
 
-The stream request and its default `stream_options`: `packages/core/src/models.ts:1382-1414`, `packages/core/src/models.ts:1705-1720`. `gatewayModel`: `packages/core/src/framework.ts:4689-4700`.
+The stream request and its default `stream_options`: `packages/core/src/models.ts:1369-1401`, `packages/core/src/models.ts:1703-1718`. `gatewayModel`: `packages/core/src/framework.ts:4689-4700`.
 
 </details>
 
@@ -785,7 +785,7 @@ To force one tool, set `toolChoice: { type: "tool", name }` on a model request. 
 
 <details><summary>Source</summary>
 
-Run option and recorded selection: `packages/core/src/runtime.ts:1376-1377`, `packages/core/src/types.ts:1159`. Configured models and the validator: `packages/core/src/model-selection.ts:39-67`. Named tool choice: `packages/core/src/named-tool-choice.ts:1-18`, `packages/core/src/models.ts:1627-1629`, `packages/core/src/models.ts:3214-3215`, `packages/core/src/cohere-chat.ts:211`, `packages/core/src/ollama-chat.ts:207`.
+Run option and recorded selection: `packages/core/src/runtime.ts:1345-1346`, `packages/core/src/types.ts:1159`. Configured models and the validator: `packages/core/src/model-selection.ts:39-67`. Named tool choice: `packages/core/src/named-tool-choice.ts:1-18`, `packages/core/src/models.ts:1625-1627`, `packages/core/src/models.ts:3212-3213`, `packages/core/src/cohere-chat.ts:211`, `packages/core/src/ollama-chat.ts:207`.
 
 </details>
 
@@ -805,7 +805,7 @@ export async function main() {
   const helper = agent({
     name: "Namer",
     instructions: "Answer with one name.",
-    model: "openai:gpt-4o-mini"
+    model: "anthropic:claude-sonnet-4-6"
   });
   const steady = { ...helper, spec: { ...helper.spec, temperature: 0.2 } }; // (1)
   const withTemperature = await runAgent(steady, "Name a bakery.");
@@ -834,15 +834,15 @@ Against recorded replies, the two requests carry:
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/components/models-and-providers/model-parameters-output.ts -->
 ```text
-openai: {"temperature":0.2} -> Crumb & Co.
+anthropic: {"temperature":0.2} -> Crumb & Co.
 gemini: {"reasoning_effort":"low"} -> Rise Up.
 ```
 
-A provider may drop a parameter its endpoint rejects. Anthropic sends no temperature while thinking is on. The output length of each call comes from the provider's options (`maxOutputTokens` on the Responses API, `maxTokens` on Anthropic), or from a spend budget, which caps each call. See [Cost and budgets](../production/cost-and-budgets.md).
+A provider may drop a parameter its endpoint rejects: a temperature for GPT-6, or for Anthropic's thinking. The output length of each call comes from the provider's options (`maxOutputTokens` on the Responses API, `maxTokens` on Anthropic), or from a spend budget, which caps each call. See [Cost and budgets](../production/cost-and-budgets.md).
 
 <details><summary>Source</summary>
 
-The runtime takes a request's `temperature` from the run's model settings, else from the spec, and sends the lower of a spend budget's per-call cap and the run's own `maxOutputTokens`; with no budget cap, the run's value goes as a default allowance: `packages/core/src/runtime.ts:5447-5495`. `agent()` copies a `temperature` option onto the spec (`packages/core/src/framework.ts`). How each provider sends them: `packages/core/src/models.ts:1610-1732`, `packages/core/src/models.ts:3196-3384`, `packages/core/src/models.ts:5286-5554`.
+The runtime takes a request's `temperature` from the run's model settings, else from the spec, and sends the lower of a spend budget's per-call cap and the run's own `maxOutputTokens`; with no budget cap, the run's value goes as a default allowance: `packages/core/src/runtime.ts:5416-5464`. `agent()` copies a `temperature` option onto the spec (`packages/core/src/framework.ts`). How each provider sends them: `packages/core/src/models.ts:1608-1730`, `packages/core/src/models.ts:3194-3382`, `packages/core/src/models.ts:5284-5554`.
 
 </details>
 
@@ -857,7 +857,7 @@ import { createProviderFromModel, createRetryingModelProvider, modelErrorHttpSta
 const isRateLimited = (error: unknown) => modelErrorHttpStatus(error) === 429;
 
 export async function main() {
-  const openai = createRetryingModelProvider(createProviderFromModel("openai:gpt-4o-mini"), {
+  const openai = createRetryingModelProvider(createProviderFromModel("openai:gpt-6-luna"), {
     maxRetries: 3, // (1)
     isAdditionalReplaySafe: isRateLimited, // (2)
     onRetry: ({ attempt, delayMs }) => console.log(`retry ${attempt} in ${delayMs} ms`) // (3)
@@ -955,7 +955,7 @@ export async function main() {
   const router = modelRouter({
     id: "support-model", // (1)
     providers: [
-      createProviderFromModel("openai:gpt-4o-mini"), // (2)
+      createProviderFromModel("openai:gpt-6-luna"), // (2)
       createProviderFromModel("anthropic:claude-sonnet-4-6")
     ]
   });
@@ -985,9 +985,9 @@ routerId: "support-model"
 providerId: "anthropic:claude-sonnet-4-6"
 attempt: 2
 policyId: "ordered"
-candidateProviderIds: ["openai:gpt-4o-mini","anthropic:claude-sonnet-4-6"]
-rankedProviderIds: ["openai:gpt-4o-mini","anthropic:claude-sonnet-4-6"]
-fallbackFailures: ["openai:gpt-4o-mini: Model provider openai:gpt-4o-mini failed: 500 {\"error\":{\"message\":\"Server error\"}}"]
+candidateProviderIds: ["openai:gpt-6-luna","anthropic:claude-sonnet-4-6"]
+rankedProviderIds: ["openai:gpt-6-luna","anthropic:claude-sonnet-4-6"]
+fallbackFailures: ["openai:gpt-6-luna: Model provider openai:gpt-6-luna failed: 500 {\"error\":{\"message\":\"Server error\"}}"]
 answer: Lisbon is the capital of Portugal.
 ```
 
@@ -1009,7 +1009,7 @@ A spend budget caps what one run may spend, in tokens or US dollars, and refuses
 // budget on any other vendor needs this entry. A price above the real one makes the cap stricter.
 const PRICE = { inputPerMillionUsd: 5, outputPerMillionUsd: 20 };
 
-export async function main(model = "openai:gpt-4o-mini") {
+export async function main(model = "openai:gpt-6-luna") {
   const result = await runAgent(
     {
       name: "Weather helper",
@@ -1046,7 +1046,7 @@ usage: {"inputTokens":100,"outputTokens":20,"totalTokens":120,"costUsd":0.0009}
 
 <details><summary>Source</summary>
 
-`packages/core/src/spend-budget.ts:108-137`, `packages/core/src/spend-budget.ts:148-174`. A table you pass replaces the built-in prices: `packages/core/src/spend-budget.ts:666-673`, `packages/core/src/spend-budget.ts:1005-1007`. The budget option and the router's per-route budgeting: `packages/core/src/runtime.ts:1988-1998`, `packages/core/src/framework.ts:4500-4506`, `packages/core/src/framework.ts:4945-4952`.
+`packages/core/src/spend-budget.ts:108-137`, `packages/core/src/spend-budget.ts:148-174`. A table you pass replaces the built-in prices: `packages/core/src/spend-budget.ts:666-673`, `packages/core/src/spend-budget.ts:1009-1011`. The budget option and the router's per-route budgeting: `packages/core/src/runtime.ts:1961-1971`, `packages/core/src/framework.ts:4500-4506`, `packages/core/src/framework.ts:4945-4952`.
 
 </details>
 
@@ -1060,9 +1060,9 @@ import { echoModel, runAgent } from "@omega/core";
 
 export async function main() {
   const result = await runAgent(
-    { name: "Helper", instructions: "Answer in one sentence.", model: "openai:gpt-4o-mini" },
+    { name: "Helper", instructions: "Answer in one sentence.", model: "openai:gpt-6-luna" },
     "What is the capital of Portugal?",
-    { providers: [echoModel("openai:gpt-4o-mini")] } // (1)
+    { providers: [echoModel("openai:gpt-6-luna")] } // (1)
   );
   console.log(result.content);
   return result;
@@ -1085,7 +1085,7 @@ Echo does not call tools, and prices its calls at zero under a spend budget. [Te
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:578-621`, `packages/core/src/framework.ts:4335-4352`, `packages/core/src/spend-budget.ts:1007`.
+`packages/core/src/models.ts:560-603`, `packages/core/src/framework.ts:4335-4352`, `packages/core/src/spend-budget.ts:1011`.
 
 </details>
 
@@ -1142,7 +1142,7 @@ Add `stream()` to stream ([Streaming](streaming.md#write-a-streaming-provider)).
 
 <details><summary>Source</summary>
 
-A request with a modality the provider does not support is refused before the call: `packages/core/src/runtime.ts:10567-10570`. The run's signal reaches each request: `packages/core/src/runtime.ts:2771-2772`, `packages/core/src/runtime.ts:5332`. Reported usage is summed over the run: `packages/core/src/runtime.ts:4082-4093`.
+A request with a modality the provider does not support is refused before the call: `packages/core/src/runtime.ts:10567-10570`. The run's signal reaches each request: `packages/core/src/runtime.ts:2771-2772`, `packages/core/src/runtime.ts:5301`. Reported usage is summed over the run: `packages/core/src/runtime.ts:4050-4061`.
 
 </details>
 
@@ -1192,7 +1192,7 @@ google  Google (Gemini)
 
 <details><summary>Source</summary>
 
-`packages/cli/src/providers/providers-command.ts:102-725`, `packages/cli/src/providers/resolve-selection.ts:1-16`, `packages/cli/src/chat/backend-resolution.ts:511-575`.
+`packages/cli/src/providers/providers-command.ts:102-725`, `packages/cli/src/providers/resolve-selection.ts:1-16`, `packages/cli/src/chat/backend-resolution.ts:525-589`.
 
 </details>
 
@@ -1252,7 +1252,7 @@ HTTP errors are `ModelProviderHttpError`s carrying `status`, `retryAfterMs` and 
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-contract.ts:1007-1013`, `packages/core/src/models.ts:10149-10157`, `packages/core/src/runtime.ts:10567-10570`, `packages/core/src/model-registry/models-dev-routes.ts:107-128`, `packages/core/src/models.ts:4954`, `packages/core/src/models.ts:295-303`, `packages/core/src/model-call-deadline.ts:78-329`, `packages/core/src/spend-budget.ts:1027-1030`, `packages/core/src/framework.ts:4539`, `packages/core/src/framework.ts:4959-4961`.
+`packages/core/src/agent-contract.ts:1007-1013`, `packages/core/src/models.ts:10178-10186`, `packages/core/src/runtime.ts:10567-10570`, `packages/core/src/model-registry/models-dev-routes.ts:107-128`, `packages/core/src/models.ts:4952`, `packages/core/src/models.ts:277-285`, `packages/core/src/model-call-deadline.ts:78-329`, `packages/core/src/spend-budget.ts:1031-1034`, `packages/core/src/framework.ts:4539`, `packages/core/src/framework.ts:4959-4961`.
 
 </details>
 
@@ -1274,7 +1274,7 @@ HTTP errors are `ModelProviderHttpError`s carrying `status`, `retryAfterMs` and 
 
 <details><summary>Source</summary>
 
-The providers and their routes: `packages/core/src/models.ts:6951-6966`, `packages/core/src/models.ts:7171-7264`. The request bodies the providers build: `packages/core/src/models.ts:1610-1732`, `packages/core/src/models.ts:3196-3384`, `packages/core/src/models.ts:5286-5554`. The text the providers read from a reply: `packages/core/src/models.ts:1320-1324`, `packages/core/src/models.ts:8619-8645`, `packages/core/src/models.ts:6261-6273`. Usage reads the input, output and total counts, and Anthropic's cache counts: `packages/core/src/models.ts:8826-8894`. What retry covers: `packages/core/src/model-retry.ts:390-422`. The request fields a provider receives: `packages/core/src/types.ts:363-468`. The run's sampling settings: `packages/core/src/runtime.ts:5474-5477`; a request's `topP`, `seed` and `stop`: `packages/core/src/types.ts:411-415`, sent by Chat Completions at `packages/core/src/chat-completions-sampling.ts:18-50`. The Chat Completions options: `packages/core/src/models.ts:696-959`. The run options carry no tool choice: `packages/core/src/types.ts:1504-1557`, `packages/core/src/framework.ts:611-627`, `packages/core/src/framework.ts:651-686`. `initialToolChoice` sets the first request's tool choice only: `packages/core/src/runtime.ts:1459-1464`, `packages/core/src/runtime.ts:5438-5440`. The router collects each route's stream: `packages/core/src/framework.ts:4541-4647`. The native Gemini provider renames tools on the way out and reads the model's names as they come: `packages/core/src/vertex-gemini-stream.ts:714-724`, `packages/core/src/vertex-gemini-stream.ts:555-564`. The `--backend vertex` credential variables and precedence: `packages/core/src/vertex-credentials.ts:3-18`, used at `packages/cli/src/chat/vertex-backend.ts:92-104`. The account store, its mode and the key written in clear: `packages/cli/src/providers/provider-store.ts:34-37`, `packages/cli/src/providers/secret-serde.ts:21-25`, `packages/cli/src/connect/store.ts:198-204`.
+The providers and their routes: `packages/core/src/models.ts:6951-6966`, `packages/core/src/models.ts:7171-7264`. The request bodies the providers build: `packages/core/src/models.ts:1608-1730`, `packages/core/src/models.ts:3194-3382`, `packages/core/src/models.ts:5284-5554`. The text the providers read from a reply: `packages/core/src/models.ts:1302-1306`, `packages/core/src/models.ts:8619-8645`, `packages/core/src/models.ts:6261-6273`. Usage reads the input, output and total counts, and Anthropic's cache counts: `packages/core/src/models.ts:8826-8894`. What retry covers: `packages/core/src/model-retry.ts:390-422`. The request fields a provider receives: `packages/core/src/types.ts:363-468`. The run's sampling settings: `packages/core/src/runtime.ts:5443-5446`; a request's `topP`, `seed` and `stop`: `packages/core/src/types.ts:411-415`, sent by Chat Completions at `packages/core/src/chat-completions-sampling.ts:18-50`. The Chat Completions options: `packages/core/src/models.ts:678-941`. The run options carry no tool choice: `packages/core/src/types.ts:1504-1557`, `packages/core/src/framework.ts:611-627`, `packages/core/src/framework.ts:651-686`. `initialToolChoice` sets the first request's tool choice only: `packages/core/src/runtime.ts:1428-1433`, `packages/core/src/runtime.ts:5407-5409`. The router collects each route's stream: `packages/core/src/framework.ts:4541-4647`. The native Gemini provider renames tools on the way out and reads the model's names as they come: `packages/core/src/vertex-gemini-stream.ts:714-724`, `packages/core/src/vertex-gemini-stream.ts:555-564`. The `--backend vertex` credential variables and precedence: `packages/core/src/vertex-credentials.ts:3-18`, used at `packages/cli/src/chat/vertex-backend.ts:92-104`. The account store, its mode and the key written in clear: `packages/cli/src/providers/provider-store.ts:34-37`, `packages/cli/src/providers/secret-serde.ts:21-25`, `packages/cli/src/connect/store.ts:198-204`.
 
 </details>
 

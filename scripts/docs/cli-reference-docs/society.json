@@ -1,5 +1,10 @@
 {
   "arguments": {
     "subcommand": "`run`, `optimize` or `form`."
+  },
+  "subcommandFlags": {
+    "run": {
+      "--swarm-id": "The swarm on the hub to run on, when the `--swarm` URL does not name it."
+    }
   }
 }

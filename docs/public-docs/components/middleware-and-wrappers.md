@@ -66,7 +66,7 @@ export function maskEmails(inner: ModelProvider): ModelProvider {
 }
 
 export async function main() {
-  const openai = maskEmails(createProviderFromModel("openai:gpt-4o-mini"));
+  const openai = maskEmails(createProviderFromModel("openai:gpt-6-luna"));
   const result = await runAgent(
     { name: "Support", instructions: "Help with account problems.", model: openai.id },
     "My login ada@example.com is locked. Can you help?",
@@ -123,7 +123,7 @@ A wrapper you write implements the same interface as what it wraps:
 
 <details><summary>Source</summary>
 
-A block-mode budget refuses a provider without `honorsMaxOutputTokens: true` or a `hardBudget` before dispatch (`packages/core/src/spend-budget.ts:778-794`). `modelProviderDeclaration` forwards `capabilities`, `limits` and `route` (`packages/core/src/model-provider-declaration.ts:48-68`), and the built-in retry wrapper forwards the same fields, the spend binding and a physical map (`packages/core/src/model-retry.ts:471-485`). The two symbols (`packages/core/src/types.ts:833-841`); the runtime's check for a bound provider (`packages/core/src/runtime.ts:3209-3233`, `packages/core/src/spend-budget.ts:1050-1055`), and a budget moved through a composite's physical map (`packages/core/src/spend-budget.ts:1061-1078`). `createSpendBudgetedModelProvider` binds a provider to one ledger (`packages/core/src/spend-budget.ts:1057-1072`), and a workflow awaits `onEvent` for each event (`packages/core/src/workflow.ts:3329-3338`).
+A block-mode budget refuses a provider without `honorsMaxOutputTokens: true` or a `hardBudget` before dispatch (`packages/core/src/spend-budget.ts:780-796`). `modelProviderDeclaration` forwards `capabilities`, `limits` and `route` (`packages/core/src/model-provider-declaration.ts:48-68`), and the built-in retry wrapper forwards the same fields, the spend binding and a physical map (`packages/core/src/model-retry.ts:471-485`). The two symbols (`packages/core/src/types.ts:833-841`); the runtime's check for a bound provider (`packages/core/src/runtime.ts:3209-3233`, `packages/core/src/spend-budget.ts:1054-1059`), and a budget moved through a composite's physical map (`packages/core/src/spend-budget.ts:1065-1082`). `createSpendBudgetedModelProvider` binds a provider to one ledger (`packages/core/src/spend-budget.ts:1061-1076`), and a workflow awaits `onEvent` for each event (`packages/core/src/workflow.ts:3329-3338`).
 
 </details>
 
@@ -341,7 +341,7 @@ export async function main() {
     {
       name: "Order support",
       instructions: "Call lookup_order, then answer.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [lookupOrder]
     },
     "Where is order A-1042?",
@@ -405,7 +405,7 @@ export async function main() {
     {
       name: "Order support",
       instructions: "Call lookup_order, then answer.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [lookupOrder]
     },
     "Where is order a-1042?",
@@ -451,7 +451,7 @@ The configured tool-call journal keys each call by the model's arguments, so a r
 
 <details><summary>Source</summary>
 
-The runtime option (`packages/core/src/runtime-middleware.ts:290-301`). One state map per run (`packages/core/src/runtime.ts:3160`). `beforeModel` runs on the assembled request (`packages/core/src/runtime.ts:5369-5371`), and `afterModel` after `onModelResponse` and before the run acts on the response (`packages/core/src/runtime.ts:6015-6020`). `beforeTool` runs before validation (`packages/core/src/runtime.ts:7270-7284`), so approval gets the edited call (`packages/core/src/runtime.ts:7271`); `afterTool` runs right after the tool, before the journal and the screening (`packages/core/src/runtime.ts:8507-8567`), and its media replaces the call's in the run's budget (`packages/core/src/tool-media-window.ts:92-151`). With `approvalRequired` also set, a call is serial unless every such middleware declares it leaves the call alone (`packages/core/src/runtime.ts:9151-9153`). The journal records name the middleware (`packages/core/src/runtime.ts:7386-7395`, `packages/core/src/runtime.ts:8568-8570`), and a replay reports the recorded lists (`packages/core/src/runtime.ts:7514-7515`, `packages/core/src/runtime-middleware.ts:889-902`). A composite's step goes through the same middleware (`packages/core/src/runtime.ts:8293`, `packages/core/src/nested-tool-call.ts:194-198`, `packages/core/src/nested-tool-call.ts:252-277`).
+The runtime option (`packages/core/src/runtime-middleware.ts:290-301`). One state map per run (`packages/core/src/runtime.ts:3160`). `beforeModel` runs on the assembled request (`packages/core/src/runtime.ts:5338-5340`), and `afterModel` after `onModelResponse` and before the run acts on the response (`packages/core/src/runtime.ts:5985-5990`). `beforeTool` runs before validation (`packages/core/src/runtime.ts:7240-7254`), so approval gets the edited call (`packages/core/src/runtime.ts:7241`); `afterTool` runs right after the tool, before the journal and the screening (`packages/core/src/runtime.ts:8478-8538`), and its media replaces the call's in the run's budget (`packages/core/src/tool-media-window.ts:92-151`). With `approvalRequired` also set, a call is serial unless every such middleware declares it leaves the call alone (`packages/core/src/runtime.ts:9149-9151`). The journal records name the middleware (`packages/core/src/runtime.ts:7356-7365`, `packages/core/src/runtime.ts:8539-8541`), and a replay reports the recorded lists (`packages/core/src/runtime.ts:7484-7485`, `packages/core/src/runtime-middleware.ts:889-902`). A composite's step goes through the same middleware (`packages/core/src/runtime.ts:8264`, `packages/core/src/nested-tool-call.ts:204-208`, `packages/core/src/nested-tool-call.ts:269-294`).
 
 </details>
 
@@ -470,7 +470,7 @@ const retryOn503 = (provider: ModelProvider) =>
   });
 
 export async function main(order: "retry-then-fallback" | "fallback-first") {
-  const openai = createProviderFromModel("openai:gpt-4o-mini", { retry: false });
+  const openai = createProviderFromModel("openai:gpt-6-luna", { retry: false });
   const anthropic = createProviderFromModel("anthropic:claude-sonnet-4-6", { retry: false });
   const model = order === "retry-then-fallback"
     ? modelRouter({ id: "support-model", providers: [retryOn503(openai), anthropic] }) // (2)
@@ -498,7 +498,7 @@ The inner wrapper handles a failure first, and the outer one sees only what the 
 
 <details><summary>Source</summary>
 
-The router tries its routes in order and does not fall back past a budget refusal (`packages/core/src/framework.ts:4471-4540`); the retry wrapper (`packages/core/src/model-retry.ts:390-593`); the runtime wraps the run's provider in the budget (`packages/core/src/runtime.ts:3975-3989`), which moves through the built-in wrappers to each physical provider (`packages/core/src/spend-budget.ts:1061-1078`).
+The router tries its routes in order and does not fall back past a budget refusal (`packages/core/src/framework.ts:4471-4540`); the retry wrapper (`packages/core/src/model-retry.ts:390-593`); the runtime wraps the run's provider in the budget (`packages/core/src/runtime.ts:3943-3957`), which moves through the built-in wrappers to each physical provider (`packages/core/src/spend-budget.ts:1065-1082`).
 
 </details>
 
@@ -529,7 +529,7 @@ export function perCustomer(standard: ModelProvider, premium: ModelProvider): Mo
 
 export async function main(metadata: { plan: string; language: string }) {
   const model = perCustomer(
-    createProviderFromModel("openai:gpt-4o-mini"),
+    createProviderFromModel("openai:gpt-6-luna"),
     createProviderFromModel("anthropic:claude-sonnet-4-6")
   );
   const result = await runAgent(
@@ -621,7 +621,7 @@ export async function main() {
     {
       name: "Support",
       instructions: "Answer briefly.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       memory: "session"
     },
     "My order number is A-1042.",
@@ -792,7 +792,7 @@ LangChain's custom middleware hooks map to these seams:
 
 <details><summary>Source</summary>
 
-A thrown tool error becomes a failed result (`packages/core/src/types.ts:2150-2154`). The `shell`, `grep` and `find_files` tools (`packages/core/src/baseline-bash-tools.ts:227`, `packages/core/src/baseline-bash-tools.ts:321`, `packages/core/src/baseline-bash-tools.ts:439`); the Anthropic caching flag (`packages/core/src/models.ts:3517-3524`). The system message is the first request message (`packages/core/src/runtime.ts:11232-11236`). The router's routes and policy (`packages/core/src/framework.ts:1530-1601`), and the `finalize` directive (`packages/core/src/runtime.ts:1249-1258`). A pre-action decision carries no arguments to change, and an approval decision carries edited arguments only for the approval gate to check and run (`packages/core/src/pre-action-authorization.ts:40-47`, `packages/core/src/types.ts:2836-2843`, `packages/core/src/types.ts:2835-2843`). `searchTools` (`packages/core/src/tool-search.ts:89-92`) and the toolkit's `tool_search` (`packages/core/src/agent-toolkit.ts:271`). The prebuilt middleware: `toolRetryMiddleware` (`packages/core/src/prebuilt-retry.ts:18`), `piiRedactionMiddleware` (`packages/core/src/prebuilt-middleware.ts:591`), `toolSelectionMiddleware` (`packages/core/src/tool-selection-middleware.ts:61`), `emulateTools` (`packages/core/src/tool-emulator.ts:52`) and `todoListMiddleware` (`packages/core/src/todo-list-middleware.ts:183`). The run limits (`packages/core/src/runtime.ts:1707`, `packages/core/src/runtime.ts:1699-1714`, `packages/core/src/runtime-middleware.ts:263-289`), and the middleware hooks with their per-run `state` (`packages/core/src/runtime-middleware.ts:11-20`, `packages/core/src/runtime-middleware.ts:125-257`).
+A thrown tool error becomes a failed result (`packages/core/src/types.ts:2150-2154`). The `shell`, `grep` and `find_files` tools (`packages/core/src/baseline-bash-tools.ts:227`, `packages/core/src/baseline-bash-tools.ts:321`, `packages/core/src/baseline-bash-tools.ts:439`); the Anthropic caching flag (`packages/core/src/models.ts:3515-3522`). The system message is the first request message (`packages/core/src/runtime.ts:11232-11236`). The router's routes and policy (`packages/core/src/framework.ts:1530-1601`), and the `finalize` directive (`packages/core/src/runtime.ts:1218-1227`). A pre-action decision carries no arguments to change, and an approval decision carries edited arguments only for the approval gate to check and run (`packages/core/src/pre-action-authorization.ts:40-47`, `packages/core/src/types.ts:2836-2843`, `packages/core/src/types.ts:2835-2843`). `searchTools` (`packages/core/src/tool-search.ts:89-92`) and the toolkit's `tool_search` (`packages/core/src/agent-toolkit.ts:271`). The prebuilt middleware: `toolRetryMiddleware` (`packages/core/src/prebuilt-retry.ts:18`), `piiRedactionMiddleware` (`packages/core/src/prebuilt-middleware.ts:591`), `toolSelectionMiddleware` (`packages/core/src/tool-selection-middleware.ts:61`), `emulateTools` (`packages/core/src/tool-emulator.ts:52`) and `todoListMiddleware` (`packages/core/src/todo-list-middleware.ts:183`). The run limits (`packages/core/src/runtime.ts:1676`, `packages/core/src/runtime.ts:1668-1683`, `packages/core/src/runtime-middleware.ts:263-289`), and the middleware hooks with their per-run `state` (`packages/core/src/runtime-middleware.ts:11-20`, `packages/core/src/runtime-middleware.ts:125-257`).
 
 </details>
 

@@ -95,7 +95,7 @@ export function researchTools(mirror: string) {
 
 <!-- include: examples/docs/gaps/gap-verify/research-answer.ts#L64-L82 -->
 ```ts
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const mirror = mkdtempSync(join(tmpdir(), "mirror-"));
   const log: string[] = [];
   const ledger = createEvidenceLedger();

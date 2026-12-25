@@ -16,13 +16,13 @@ test("fallbackOnError: true answers from the second route", async () => {
 
 test("fallbackOnError: false stops at the first failure and names the route", async () => {
   await assert.rejects(withReplay({ exchanges: [failure(500)] }, () => main(false)), {
-    message: 'Model router support-model failed through openai:gpt-4o-mini: Model provider openai:gpt-4o-mini failed: 500 {"error":{"message":"Server error"}}.'
+    message: 'Model router support-model failed through openai:gpt-6-luna: Model provider openai:gpt-6-luna failed: 500 {"error":{"message":"Server error"}}.'
   });
 });
 
 test("every route failing ends in one error that lists each failure", async () => {
   await assert.rejects(withReplay({ exchanges: [failure(500), anthropic500] }, () => main(true)), (error: Error) => {
-    assert.match(error.message, /^Model router support-model exhausted 2 route\(s\): openai:gpt-4o-mini: .*failed: 500 .*; anthropic:claude-sonnet-4-6: .*failed: 500 /);
+    assert.match(error.message, /^Model router support-model exhausted 2 route\(s\): openai:gpt-6-luna: .*failed: 500 .*; anthropic:claude-sonnet-4-6: .*failed: 500 /);
     return true;
   });
 });

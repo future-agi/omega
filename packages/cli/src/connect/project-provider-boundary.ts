@@ -142,6 +142,7 @@ export const OMEGA_SECRET_VARIABLES: ReadonlySet<string> = new Set([
   "OMEGA_SKILL_SIGNING_KEY",
   "OMEGA_STORE_KEY",
   "OMEGA_STUDIO_TOKEN",
+  "OMEGA_SWARM_TOKEN",
   "OMEGA_TB_OAUTH_REFRESH",
   "OMEGA_TB_OAUTH_TOKEN",
   "OMEGA_TELEMETRY_FLUSH_TOKEN",
@@ -197,7 +198,9 @@ export function projectProviderConflict(
   const taken = own?.doc?.providers?.[id] !== undefined || isInProvidersFile(id, env);
   return (
     ownFileProblem(registry, env) ??
-    (taken ? ownIdConflict(id) : keyConflict(provider, registry, env))
+    (taken
+      ? `${ownIdConflict(id)} (--id <name>), or leave out --project to change your own`
+      : keyConflict(provider, registry, env))
   );
 }
 

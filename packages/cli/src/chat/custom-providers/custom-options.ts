@@ -1,4 +1,5 @@
 import { overlayProviderConfigured } from "../../connect/model-registry-providers.js";
+import { toolServerVariable } from "../taken-env-keys.js";
 import type { TuiModelOption } from "../tui/types.js";
 import { loadCustomProviders } from "./with-overlay.js";
 
@@ -12,7 +13,7 @@ export function customProviderOptions(
     const configured =
       p.source === "models.json"
         ? overlayProviderConfigured(p, env)
-        : typeof env[p.apiKeyEnv] === "string" && env[p.apiKeyEnv]!.length > 0;
+        : (toolServerVariable(env, p.apiKeyEnv) ?? "").length > 0;
     const via = !configured
       ? "none"
       : p.keyless === true

@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { classifyGitRunFailure, formatReviewDiffFailure } from "./git-diff-failure.js";
 import { computeReviewDiff, parseReviewScope, type GitRunner } from "./git-diff.js";
@@ -8,7 +11,7 @@ function runner(options: {
   readonly insideWorkTree?: boolean;
 }): GitRunner {
   return (args) => {
-    if (args[0] === "--version") {
+    if (args[0] === "version") {
       if (options.hasGit === false) { throw new Error("spawn git ENOENT"); }
       return "git version 2.43.0\n";
     }
@@ -31,6 +34,15 @@ describe("git diff failure classification (OMEGA-QA-008)", () => {
     const result = await computeReviewDiff("/tmp/plain", parseReviewScope("--uncommitted"), runner({}));
     expect(result.ok).toBe(false);
     expect(result.cause).toBe("not-a-repository");
+  });
+
+  it("knows a folder without a repository from a machine without git, with the real git", async () => {
+    const folder = mkdtempSync(path.join(tmpdir(), "omega-no-repository-"));
+    try {
+      expect((await computeReviewDiff(folder, parseReviewScope("--uncommitted"))).cause).toBe("not-a-repository");
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   });
 
   it("says it needs a git repository, names the folder checked, and never says connection", async () => {

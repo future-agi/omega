@@ -5,6 +5,8 @@
  * NOT the UI — the `SocietyEvent` contract is the only thing the UI sees.
  */
 import {
+  createSwarmDispatchExecutor,
+  resolveRemoteSocietyFanOutConcurrency,
   resolveSocietyFanOutConcurrency,
   runSocietyTree,
   type Charter,
@@ -16,6 +18,8 @@ import {
   type SocietyTreeResult,
   type SocietyTreeStreamEvent,
   type JsonObject,
+  type SwarmDispatchExecutorOptions,
+  type SwarmDispatchHubClient,
 } from "@omega/core";
 import { createSocietyExecutionRecorder, type SocietyExecutionRecorder } from "./execution-diagnostics.js";
 import { createSocietyTreeFold, reportSocietyCheck } from "./fold-tree.js";
@@ -92,12 +96,12 @@ export interface SocietyRunOptions {
   /** Phase L2 (owner ask 2026-06-25) — a CAP-ONLY budget. Instead of prescribing the shape, give only ceilings:
    *  `maxAgents` (Darwinian carrying capacity) + `maxDepth` (recursion ceiling). The society then self-configures
    *  WITHIN the cap via the grow-on-struggle gate + survival selection (already in the engine) — it decides its own
-   *  depth/breadth, never exceeding the budget. Omitted → the prior defaults (depth 2, capacity 5). */
+   *  depth/breadth, never exceeding the budget. Omitted → depth 2 and no member limit. */
   readonly budget?: { readonly maxAgents?: number; readonly maxDepth?: number };
   /** Outer cancellation (TUI Esc/Ctrl-C). Forwarded to `runSocietyTree`, which propagates it into every
    *  society node and member execution — the whole run aborts, not just the outer turn. */
   readonly signal?: AbortSignal;
-  readonly getWorkBlockReason?: RunSocietyTreeOptions["getWorkBlockReason"];
+  readonly getWorkBlockReason?: RunSocietyTreeOptions["getWorkBlockReason"]; /** The run has a budget: a team that has begun its work gets its turns before a new one, so the money ends in finished parts. */ readonly startedTeamsFirst?: boolean;
   /** Host-side controls for pause, hold, stop and steer on the active tree. */
   readonly control?: RunSocietyTreeOptions["control"];
   /** Canonical replayable stream, before the legacy SocietyEvent translation. */
@@ -118,11 +122,13 @@ export interface SocietyRunOptions {
   readonly capabilityPlane?: SocietyRuntimeOptions["capabilityPlane"];
   /** Approval settings for members' tool calls (core `memberApproval`), forwarded to every node's runtime. */
   readonly memberApproval?: SocietyRuntimeOptions["memberApproval"];
+  /** `--swarm`: members run on this hub's workers at the remote width (default 256, at most 10,000), not in this process. */
+  readonly swarmHub?: { readonly client: SwarmDispatchHubClient } & Pick<SwarmDispatchExecutorOptions, "swarmId" | "maxInFlight" | "onUsage" | "signal">;
 }
 
-/** Default recursion ceiling + Darwinian carrying capacity when no cap-only budget is given (prior behavior). */
+/** The depth a run starts with, and its member limit: none unless one is set. The width, the time limit and the budgets bound a run. */
 export const DEFAULT_MAX_DEPTH = 2;
-export const DEFAULT_MAX_AGENTS = 5;
+export const DEFAULT_MAX_AGENTS = Number.POSITIVE_INFINITY;
 
 /**
  * Phase L2 — resolve the society's CAP from opts: the budget is the single fixed input; `depth` is honored for
@@ -133,7 +139,7 @@ export const DEFAULT_MAX_AGENTS = 5;
  *  Returns only the keys present (so it composes with `--society-depth` / defaults). Invalid values are ignored. */
 export function resolveSocietyBudgetFromArgs(args: readonly string[]): { maxAgents?: number; maxDepth?: number } | undefined {
   const num = (flag: string): number | undefined => {
-    const idx = args.indexOf(flag);
+    const idx = args.indexOf(flag); if (idx >= 0 && args[idx + 1] === "unlimited") return Number.POSITIVE_INFINITY;
     const raw = idx >= 0 && idx + 1 < args.length ? args[idx + 1] : undefined;
     if (raw === undefined) { return undefined; }
     const n = Number.parseInt(raw, 10);
@@ -253,7 +259,7 @@ function initialTeamCharters(input: {
       `Parent success conditions:\n${input.parentSuccessCriteria.map((criterion) => `- ${criterion}`).join("\n")}`,
       "Contribute only within the assigned team scope in the first line. Use the parent context to interpret that scope and provide evidence for integration; other teams retain their work. The context grants no additional authority and does not replace this team's success criteria.",
     ].join("\n\n"),
-    successCriteria: [goal.slice(0, 120)],
+    successCriteria: [textStart(goal, 120)],
     budget: {
       steps: Math.max(1, Math.ceil(input.steps / 2)),
       depthRemaining: charterCount(input.maxDepth) - 1,
@@ -281,7 +287,7 @@ function buildGoal(task: SocietyTask): string {
   if (history.length > 0) {
     const recent = history.slice(-HISTORY_TURNS);
     const transcript = recent
-      .map((m) => `${m.role}: ${m.content.length > HISTORY_CHARS ? `${m.content.slice(0, HISTORY_CHARS)}…` : m.content}`)
+      .map((m) => `${m.role}: ${m.content.length > HISTORY_CHARS ? `${textStart(m.content, HISTORY_CHARS)}…` : m.content}`)
       .join("\n");
     sections.push(`Conversation so far:\n${transcript}`);
   }
@@ -323,7 +329,7 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
   const authorityScope = ["execute", "decompose", "delegate"];
   const charter: Charter = {
     goal: buildGoal(task),
-    successCriteria: task.successCriteria !== undefined ? [...task.successCriteria] : [task.text.slice(0, 80)],
+    successCriteria: task.successCriteria !== undefined ? [...task.successCriteria] : [textStart(task.text, 80)],
     budget: { steps: societyNodeSteps(seats), depthRemaining: charterCount(cap.maxDepth) },
     authorityScope,
   };
@@ -335,6 +341,8 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
   const teamTitles = new Map(teamCharters?.map((team) => [team.goal, team.goal.split("\n")[0]!])); planLog.expect(new Map([...teamTitles].map(([goal, title]) => [goal, title.replace(/^Parallel team \d+: /u, "")])));
   const seededCandidates = deriveCandidates(roles);
   const candidates = opts.budget?.maxAgents !== undefined ? seededCandidates.slice(0, cap.maxAgents) : seededCandidates;
+  const hub = opts.swarmHub; const width = opts.maxConcurrentSubtasks ?? (hub !== undefined ? hub.maxInFlight ?? resolveRemoteSocietyFanOutConcurrency(process.env) : undefined); // members at once: a caller's width, else a hub's own profile
+  let hubRefusal: string | undefined; const swarmExecutor = hub === undefined ? undefined : createSwarmDispatchExecutor(hub.client, { ...hub, maxInFlight: width!, onRefused: (reason) => { hubRefusal ??= reason; } });
   const runtimeOptions: RunSocietyTreeOptions["runtimeOptions"] = {
     workerProvider: opts.provider,
     // DETERMINISTIC emergence by default (Phase L1, the real "stuck on forming" cure): chat previously fell back
@@ -360,7 +368,7 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
     // Bounded parallel waves — the shared core fan-out contract (same source as the direct delegate
     // tool): low enough that a rate-limited member path is not amplified, high enough that
     // independent subtasks overlap; an explicit caller value always wins.
-    maxConcurrentSubtasks: opts.maxConcurrentSubtasks ?? resolveSocietyFanOutConcurrency(process.env), ...societyRunWideLimiter(opts, cap.maxAgents),
+    maxConcurrentSubtasks: width ?? resolveSocietyFanOutConcurrency(process.env), ...societyRunWideLimiter(width === undefined ? opts : { ...opts, maxConcurrentSubtasks: width }, cap.maxAgents),
     // Core's default: above width 1 a planner's chain needs its reason, or the fallback lanes run and the answer says why.
     ...(opts.requireChainReason !== undefined ? { requireChainReason: opts.requireChainReason } : {}),
     ...(opts.capabilityPlane !== undefined ? { capabilityPlane: opts.capabilityPlane } : {}),
@@ -385,7 +393,7 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
             ].filter((part) => part.trim().length > 0).join("\n\n"),
           }),
         }
-      : {}),
+      : swarmExecutor !== undefined ? { workerExecutor: swarmExecutor } : {}),
   };
 
   const seen = new Set<string>();
@@ -443,7 +451,7 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
       const rawReason = event.metadata?.["reason"];
       const reason = typeof rawReason === "string" ? rawReason : undefined;
       if (action !== undefined && actor !== undefined && scope !== undefined && reason !== undefined) {
-        const taskId = str(event.metadata?.["taskId"]);
+        const taskId = str(event.metadata?.["taskId"]); const part = str(metadata["subtaskId"]); if ((action === "stopping" || action === "stopped") && scope === "member" && part !== undefined) planLog.stopPart(event.nodeId, part);
         out({ kind: "agent.control", nodeId: event.nodeId, action, actor, scope,
           ...(taskId === undefined ? {} : { taskId }), reason, at: Date.now() });
       }
@@ -482,7 +490,7 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
     ...(teamCharters !== undefined ? { initialSubSocietyCharters: teamCharters } : {}),
     ...(verifyNode !== undefined ? { verifyNode: async (input) => reportSocietyCheck(out, input.nodeId, await verifyNode(input)) } : {}),
     ...(opts.signal !== undefined ? { signal: opts.signal } : {}),
-    ...(opts.getWorkBlockReason !== undefined ? { getWorkBlockReason: opts.getWorkBlockReason } : {}),
+    ...(opts.getWorkBlockReason !== undefined || hub !== undefined ? { getWorkBlockReason: () => hubRefusal ?? opts.getWorkBlockReason?.() } : {}), // a hub that refused a member gets no new plan: the run ends with the answers it has
     ...(opts.control !== undefined ? { control: opts.control } : {}),
     ...(opts.beforeNode !== undefined ? { beforeNode: opts.beforeNode } : {}),
     ...(opts.afterNode !== undefined ? { afterNode: opts.afterNode } : {}),
@@ -503,18 +511,19 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
     && !verifyFailedNodeIds.has(result.rootNode.id)
     && (root.subtaskExecution ?? []).length > 0 && (root.subtaskExecution ?? []).every((lane) => lane.state === "done");
   const substitutedButFinished = fallbackFinished && failedTeams === undefined, finishedWithoutPlan = !substitutedButFinished && teamFinishedOnFallbackLanes(result.rootResult, result.rootNode.id, verifyFailedNodeIds, true), stopReason = (fallbackFinished ? failedTeams : undefined) ?? societyPlanFailureReason(result.rootResult, rootPlanFailure, failedTeams) ?? result.rootResult.terminationReason;
-  out({ kind: "rollup", nodeId: result.rootNode.id, summary: result.rootResult.succeeded ? "assembled" : substitutedButFinished ? "assembled from the fallback lanes" : stopReason });
+  const stoppedParts = planLog.stopped(), onlyStopped = stoppedParts.length > 0 && !result.rootResult.succeeded && result.rootResult.terminationReason.startsWith("stopped by "); // core: nothing else is missing
+  out({ kind: "rollup", nodeId: result.rootNode.id, summary: result.rootResult.succeeded ? "assembled" : onlyStopped ? "assembled without what you stopped" : substitutedButFinished ? "assembled from the fallback lanes" : stopReason });
   out({ kind: "final", text: finalText });
 
   return {
-    execution: diagnostics.snapshot(result.rootResult.succeeded || substitutedButFinished ? "returned" : "failed"),
+    execution: diagnostics.snapshot(result.rootResult.succeeded || substitutedButFinished || onlyStopped ? "returned" : "failed"),
     text: finalText,
     tree: folded.snapshot(),
     // DEFECT B — an early stop must be REPORTABLE, not invisible. The engine already knows why it
     // stopped (budget, stall rounds, degraded memory); this carries that up to the chat surface so the
     // reply can say so instead of silently returning a partial (or nothing).
-    ...(result.rootResult.succeeded || substitutedButFinished
-      ? {}
+    ...(result.rootResult.succeeded || substitutedButFinished || onlyStopped
+      ? stoppedParts.length > 0 ? { unfinished: stoppedParts } : {}
       : { stoppedEarly: stopReason ?? "the society stopped before completing", ...(finishedWithoutPlan ? { finishedWithoutPlan: true as const } : {}), ...unfinishedOf(planLog, result.rootResult) }),
     ...(planSubstituted ? { planSubstituted: true as const, ...(treeChainWithoutReason(result.rootResult) ? { chainWithoutReason: true as const } : {}) } : {}),
     ...(result.mesh !== undefined ? { mesh: result.mesh } : {})
@@ -543,7 +552,7 @@ function uncoveredTeamsReason(failedChildren: NodeResult["failedChildren"], dele
 /** The text on one line, cut to `max` characters with "..." at the end when it is longer. */
 function clipLine(text: string, max: number): string {
   const flat = text.replace(/\s+/g, " ").trim();
-  return flat.length <= max ? flat : `${flat.slice(0, max - 3)}...`;
+  return flat.length <= max ? flat : `${textStart(flat, max - 3)}...`;
 }
 
 /**
@@ -687,7 +696,7 @@ async function runSocietyWithMemberCopies(task: SocietyTask, opts: SocietyRunOpt
   let outcome: SocietyMemberCopiesOutcome;
   try {
     outcome = await copies.settle({
-      reports: tree !== undefined ? societyTreeWorkDirectoryReports(tree.rootResult) : [],
+      reports: tree !== undefined ? societyTreeWorkDirectoryReports(tree.rootResult) : [], stopped: (result.unfinished ?? []).filter((part) => part.stopped !== undefined),
       ...(opts.confirmMemberCopies !== undefined ? { confirm: opts.confirmMemberCopies } : {}),
     });
   } catch (error) {
@@ -704,18 +713,18 @@ import type { ChatConfirmRequest } from "../chat/types.js";
 import { societyTreeWorkDirectoryReports, startSocietyMemberCopies, type SocietyMemberCopiesIntegratorMode, type SocietyMemberCopiesLimits, type SocietyMemberCopiesOutcome, type SocietyMemberCopiesRun } from "./member-copies.js";
 
 /**
- * The members one team of the society tree seats by default: core's spanOfControl default (society-tree.ts). A larger
- * `budget.maxAgents` seats that many (`societyTreeSeatsOf`); unlimited seats any number.
+ * The members one team of the society tree seats under a member limit of up to 5: core's spanOfControl default
+ * (society-tree.ts). A larger limit seats that many (`societyTreeSeatsOf`); with no limit, the default, any number.
  */
 export const SOCIETY_TREE_SEATS = 5;
 
 /**
- * A node's subtask runs (its charter's steps): 16 up to the default 5 members, then 16 for every 5 members (rounded
+ * A node's subtask runs (its charter's steps): 16 up to 5 members, then 16 for every 5 members (rounded
  * up); with unlimited members, no per-node cap, so the run's budgets and time limit bound it.
  */
 export function societyNodeSteps(maxAgents: number): number {
   if (!Number.isFinite(maxAgents)) return Number.MAX_SAFE_INTEGER;
-  return Math.max(DEFAULT_STEPS, Math.ceil((DEFAULT_STEPS * maxAgents) / DEFAULT_MAX_AGENTS));
+  return Math.max(DEFAULT_STEPS, Math.ceil((DEFAULT_STEPS * maxAgents) / SOCIETY_TREE_SEATS));
 }
 
 /** A count for a charter (a safe whole number): unlimited is the largest one. */
@@ -723,7 +732,7 @@ function charterCount(count: number): number {
   return Number.isFinite(count) ? count : Number.MAX_SAFE_INTEGER;
 }
 
-/** The tree's seats per team and child teams at once: the default 5, or more when `maxAgents` or the seeded teams need more. */
+/** The tree's seats per team and child teams at once: 5, or more when `maxAgents` or the seeded teams need more. */
 function societyTreeSeatsOf(maxAgents: number, seededTeams: number): Partial<RunSocietyTreeOptions> {
   const seats = Math.max(maxAgents, seededTeams);
   return seats > SOCIETY_TREE_SEATS ? { spanOfControl: seats } : {};
@@ -742,7 +751,7 @@ import { createSocietyRunLimiter, DEFAULT_SOCIETY_WORKER_MAX_WALL_CLOCK_MS, OMEG
 const SOCIETY_NODE_MESSAGES = 1000;
 
 /**
- * A team's run limits past the default 5 members: its subtask runs and rounds (`societyNodeSteps`) and the messages its
+ * A team's run limits past 5 members: its subtask runs and rounds (`societyNodeSteps`) and the messages its
  * room may deliver (1000 for every 5 members, rounded up) grow with `maxAgents`; with unlimited members none caps a
  * team, so the run's budgets and time limit bound it. At 5 members or fewer, core's defaults, as before.
  */
@@ -750,27 +759,28 @@ export function societyNodeTermination(maxAgents: number): NonNullable<SocietyRu
   const steps = societyNodeSteps(maxAgents);
   if (steps <= DEFAULT_STEPS) return {};
   const maxMessages = Number.isFinite(maxAgents)
-    ? Math.max(SOCIETY_NODE_MESSAGES, Math.ceil((SOCIETY_NODE_MESSAGES * maxAgents) / DEFAULT_MAX_AGENTS))
+    ? Math.max(SOCIETY_NODE_MESSAGES, Math.ceil((SOCIETY_NODE_MESSAGES * maxAgents) / SOCIETY_TREE_SEATS))
     : Number.MAX_SAFE_INTEGER;
   return { maxSubtaskRuns: steps, maxRounds: steps, maxMessages };
 }
 
 /**
  * The run-wide member limit (core `createSocietyRunLimiter`), only when the width was set on purpose: a caller's
- * `maxConcurrentSubtasks` (`--max-concurrent-subtasks`), `OMEGA_SOCIETY_FAN_OUT_CONCURRENCY`, unlimited members, or more
- * than 4 seeded teams. Then at most that many model calls run at once across every team (their planning included) and
- * every society a member starts. Otherwise each team runs its own width at once, as before. Up to 4 teams have a width
- * each (4 x 4 = 16 calls at once by default), so a run of more teams, with no width set, shares that same total: it is
- * never slower than 4 teams were, and never sends more at once.
+ * `maxConcurrentSubtasks` (`--max-concurrent-subtasks`), `OMEGA_SOCIETY_FAN_OUT_CONCURRENCY` or `--max-agents unlimited`,
+ * or when no small member limit bounds the run. Then at most that many model calls run at once across every team (their planning included) and
+ * every society a member starts. With no width set the teams share the width of 4 teams (4 x 4 = 16 calls at once by
+ * default): up to 4 teams have a width each, and more take turns, so a run is never slower than 4 teams were. Under a
+ * member limit, a run of up to 4 teams keeps a width for each team, as before.
  */
 function societyRunWideLimiter(opts: SocietyRunOptions, maxAgents: number): Partial<SocietyRuntimeOptions> {
+  const order = { startedTeamsFirst: opts.startedTeamsFirst === true };
   const width = opts.maxConcurrentSubtasks ?? resolveSocietyFanOutConcurrency(process.env);
   const explicit = opts.maxConcurrentSubtasks !== undefined ||
     (process.env[OMEGA_SOCIETY_FAN_OUT_CONCURRENCY_ENV] ?? "").trim().length > 0 ||
-    !Number.isFinite(maxAgents);
-  if (explicit) return { runLimiter: createSocietyRunLimiter(width) };
-  if ((opts.maxParallelTeams ?? opts.parallelTeams?.length ?? 0) <= TEAMS_WITH_OWN_WIDTH) return {};
-  return { runLimiter: createSocietyRunLimiter(TEAMS_WITH_OWN_WIDTH * width) };
+    opts.budget?.maxAgents === Number.POSITIVE_INFINITY;
+  if (explicit) return { runLimiter: createSocietyRunLimiter(width, order) };
+  if (Number.isFinite(maxAgents) && (opts.maxParallelTeams ?? opts.parallelTeams?.length ?? 0) <= TEAMS_WITH_OWN_WIDTH) return {};
+  return { runLimiter: createSocietyRunLimiter(TEAMS_WITH_OWN_WIDTH * width, order) };
 }
 /**
  * One team's clock when the run was given more time than core's default for a society with a worker (30 minutes): the
@@ -825,7 +835,7 @@ export interface SocietyRunOptions {
 export interface SocietyResult {
   /** With `stoppedEarly`: a planning call failed, and that is all: every member of the fallback lanes did its work, which is in the text. */
   readonly finishedWithoutPlan?: true;
-  /** With `stoppedEarly`: the parts of the request the run did not finish, by name, each with its reason. */
+  /** The parts of the request the run did not finish, by name, each with its reason. Without `stoppedEarly`, the user stopped them, and nothing else is missing. */
   readonly unfinished?: readonly SocietyUnfinishedPart[];
 }
 /** The run's undone parts; a failed team another one covered is left out, and so is an empty list. */
@@ -836,6 +846,7 @@ function unfinishedOf(log: SocietyPlanLog, root: NodeResult): { readonly unfinis
 }
 // Imported last (imports are hoisted) so the lines above do not move.
 import { createSocietyPlanLog, societyPlanningFailure, type SocietyPlanLog, type SocietyUnfinishedPart } from "./unfinished-parts.js";
+import { textStart } from "./text-start.js";
 
 /** The members' host tools, merged into the `SocietyRunOptions` declared above (declared here so the cited lines keep their numbers). */
 export interface SocietyRunOptions {

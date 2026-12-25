@@ -9,6 +9,6 @@ test("the check prints the answer and the parameters the OpenAI request carried"
   assert.equal(result.content, ANSWER);
   assert.deepEqual(log.mock.calls.map((call) => call.arguments), [
     [`answer: ${ANSWER}`],
-    ["sent to api.openai.com: temperature 0.2, max_output_tokens 300"]
+    ["sent to api.openai.com: max_output_tokens 300"]
   ]);
 });

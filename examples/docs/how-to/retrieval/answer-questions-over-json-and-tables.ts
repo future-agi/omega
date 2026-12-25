@@ -38,4 +38,4 @@ export async function askJson(model: ModelProvider, question = "What does the bi
 }
 
 /** Uses OPENAI_API_KEY; the test replays scripted replies instead. */
-if (process.argv[1] === import.meta.filename) await main(createProviderFromModel("openai:gpt-4o-mini"));
+if (process.argv[1] === import.meta.filename) await main(createProviderFromModel("openai:gpt-6-luna"));

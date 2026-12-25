@@ -8,7 +8,7 @@ export async function main(workspace: string, verify = true) {
   const support = {
     name: "Support",
     instructions: "Answer in one sentence.",
-    model: "openai:gpt-4o-mini"
+    model: "openai:gpt-6-luna"
   };
   const input = { input: "Where is order A-1042?", sessionId: "task-7" };
   const verifier = { mode: "executed_spec", isolationUnavailable: "abstain" } as const; // (1)

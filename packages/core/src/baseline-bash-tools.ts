@@ -57,7 +57,7 @@ export interface BaselineBashToolOptions {
   readonly fileReadToolName?: string;
   /** Default command timeout in ms (default 60000). */ readonly defaultTimeoutMs?: number;
   /** Timeout for recursive file discovery. Defaults to defaultTimeoutMs; interactive callers can tighten it. */ readonly findFilesTimeoutMs?: number;
-  /** Offer background shell jobs: `shell` takes `background` and `wallClockMs`, and `shell_output` and `shell_kill` join the tools. A job runs in a `LocalSandbox` or a `DockerSandbox` and ends with its run. @default false */ readonly backgroundJobs?: boolean;
+  /** Offer background shell jobs: `shell` takes `background` and `wallClockMs`, and `shell_output` and `shell_kill` join the tools. A job runs in a `LocalSandbox` or a `DockerSandbox` and ends with its run, or with the session whose table the run's `shellJobs` option names. @default false */ readonly backgroundJobs?: boolean;
   /** With `backgroundJobs`: the jobs one run may have running at once, 1 to 16. @default 4 */ readonly maxBackgroundJobs?: number;
   /** Default working directory for shell/grep/find (default "."). */
   readonly cwd?: string;
@@ -216,7 +216,7 @@ function readEditBatch(input: JsonObject): FileEditRequest[] {
  * `options` whose prototype is neither `Object.prototype` nor `null` throws a `TypeError` rather than lose its fields. */
 export function createBaselineBashTools(options: BaselineBashToolOptions = {}): ToolDefinition[] {
   options = ownOptions(options, "createBaselineBashTools options"); const maxOut = options.maxOutputChars ?? DEFAULT_OUTPUT_CHARS; // P-POLL: own options only, failing closed
-  const timeoutMs = options.defaultTimeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const timeoutMs = resolvedDefaultTimeoutMs(options.defaultTimeoutMs);
   const findFilesTimeoutMs = options.findFilesTimeoutMs ?? timeoutMs;
   const baseCwd = options.cwd ?? ".";
   const configuredShell = options.shell; const shellName = describedShellName(configuredShell?.executable ?? process.env.OMEGA_SHELL);
@@ -235,14 +235,14 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
       // evidence.stdoutPreview is the head of `stdout`, already in the result; the saved-file paths are in its notice.
       projectResultForModel: withoutEvidenceFields(["stdoutPreview", "stdoutFile", "stderrFile"]),
       description:
-        `Run a full ${shellName} command line in the sandbox — supports pipes |, globs *, redirection >, and chaining &&. ` +
-        "Use this (not terminal_exec) when you need shell features. Returns exit code, stdout, and stderr.",
+        `Run a full ${shellName} command line in the sandbox: pipes |, globs *, redirection > and chaining &&. ` +
+        "Use this, not terminal_exec, for shell features.",
       inputSchema: {
         type: "object",
         properties: {
           command: { type: "string", description: `The ${shellName} command line to run (evaluated by \`${shellName} ${bashCommandFlag}\`).` },
-          cwd: { type: "string", description: "Working directory (default the sandbox root)." },
-          timeoutMs: { type: "number", description: `Milliseconds before the command is stopped (${timeoutMs > 0 ? `default ${timeoutMs}` : "no limit by default"}). A typecheck, test suite or build in a large repository can take several minutes: give it 600000.` },
+          cwd: { type: "string", description: "Default the sandbox root." },
+          timeoutMs: { type: "number", description: `Milliseconds before the command is stopped (${timeoutMs > 0 ? `default ${timeoutMs}` : "no limit by default"}). Give a typecheck, test suite or build in a large repository 600000.` },
           stdin: { type: "string" }, ...(options.backgroundJobs === true ? SHELL_BACKGROUND_PROPERTIES : {}),
         },
         required: ["command"],
@@ -327,22 +327,22 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
     defineTool({
       name: "grep",
       description:
-        "Search file CONTENTS across a path (recursive). Regex by default; pass literal:true for a plain string. " +
-        "Uses ripgrep when available (which respects .gitignore), else grep.",
+        "Search file CONTENTS under a path, recursively. `pattern` is a regex unless literal:true. " +
+        "Uses ripgrep, which respects .gitignore, when available.",
       inputSchema: {
         type: "object",
         properties: {
-          pattern: { type: "string", description: "The regex to search for (a literal string when literal:true)." },
-          path: { type: "string", description: "File or directory to search (default the working directory)." },
-          glob: { type: "string", description: "Only search files matching this glob, e.g. '*.ts' or 'src/**/*.rs'." },
+          pattern: { type: "string" },
+          path: { type: "string", description: "File or directory (default the working directory)." },
+          glob: { type: "string", description: "Only files matching this glob, e.g. 'src/**/*.rs'." },
           ignoreCase: { type: "boolean" },
-          literal: { type: "boolean", description: "Treat pattern as a literal string, not a regex." },
-          context: { type: "number", description: "Lines of context on each side of a match (max 20)." },
-          mode: { type: "string", enum: ["content", "files", "count"], description: "content (default) | files (paths only) | count (matches per file)." },
-          includeIgnored: { type: "boolean", description: "Also search files git ignores." },
-          includeHidden: { type: "boolean", description: "Also search dotfiles and dot-directories." },
-          maxMatches: { type: "number", description: "Cap on returned lines (default 500)." },
-          maxColumns: { type: "number", description: "Elide lines longer than this (default 400) so a minified file cannot flood the result." },
+          literal: { type: "boolean" },
+          context: { type: "number", description: "Lines around each match (max 20)." },
+          mode: { type: "string", enum: ["content", "files", "count"], description: "Default content; files: paths only; count: matches per file." },
+          includeIgnored: { type: "boolean", description: "Also files git ignores." },
+          includeHidden: { type: "boolean", description: "Also dotfiles and dot-directories." },
+          maxMatches: { type: "number", description: "Default 500 lines." },
+          maxColumns: { type: "number", description: "Cut longer lines (default 400)." },
         },
         required: ["pattern"],
         additionalProperties: false,
@@ -445,17 +445,17 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
     defineTool({
       name: "find_files",
       description:
-        "Find files by glob under a directory (recursive). Real glob semantics: '*.ts' matches any .ts at any " +
+        "Find files by glob under a directory, recursively. '*.ts' matches at any " +
         "depth, 'src/**/*.ts' is anchored at the search root, '**' crosses directories and '{a,b}' alternates. " +
-        "Files git ignores are excluded unless includeIgnored is set.",
+        "Files git ignores are left out unless includeIgnored.",
       inputSchema: {
         type: "object",
         properties: {
-          name: { type: "string", description: "A glob, e.g. '*.py', '**/*.test.ts', or 'src/**/config.*'." },
-          path: { type: "string", description: "Directory to search under (default the working directory)." },
-          maxResults: { type: "number", description: "Cap on returned paths (default 500)." },
-          includeIgnored: { type: "boolean", description: "Also return files git ignores (node_modules, build output, …)." },
-          includeHidden: { type: "boolean", description: "Also return dotfiles and files inside dot-directories." },
+          name: { type: "string" },
+          path: { type: "string", description: "Default the working directory." },
+          maxResults: { type: "number", description: "Default 500." },
+          includeIgnored: { type: "boolean" },
+          includeHidden: { type: "boolean", description: "Also dotfiles and dot-directories." },
         },
         required: ["name"],
         additionalProperties: false,
@@ -595,20 +595,20 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
       name: "edit_file", mutating: true, projectResultForModel: withoutEvidenceFields(["previousSha256"]), // for /undo
       description:
         "Replace selected text in a UTF-8 file, preserving the BOM and untouched line endings. " +
-        "Pass one oldString/newString, or an `edits` array to apply several hunks in ONE call — the batch is " +
-        "all-or-nothing. CRLF and CR files accept LF patterns. Byte reads are preferred; " +
-        "text-only reads reject binary or suspect decoded text. Each oldString must match once unless replaceAll is set.",
+        "Pass one oldString/newString, or several hunks as `edits` in ONE call, " +
+        "all-or-nothing. CRLF and CR files accept LF patterns. Binary or badly decoded text is refused. " +
+        "Each oldString must match once unless replaceAll is set.",
       inputSchema: {
         type: "object",
         properties: {
           path: { type: "string" },
           ...(options.multiFilePatch === true ? { operations: { type: "array", minItems: 1, maxItems: 32, description: "Use alone: sequential create/update overlay. All contents are preflighted before writes, and an apply failure rolls back every file already written. newString is create content; update requires oldString.", items: { type: "object", properties: { operation: { type: "string", enum: ["create", "update"] }, path: { type: "string" }, oldString: { type: "string" }, newString: { type: "string" } }, required: ["operation", "path", "newString"], additionalProperties: false } } } : {}),
-          oldString: { type: "string", description: "The exact text to replace (include enough context to be unique)." },
-          newString: { type: "string", description: "The replacement text." },
-          replaceAll: { type: "boolean", description: "Replace every occurrence (default false: require a unique match)." },
+          oldString: { type: "string", description: "The exact text to replace, with enough context to be unique." },
+          newString: { type: "string" },
+          replaceAll: { type: "boolean", description: "Replace every occurrence (default false)." },
           edits: {
             type: "array",
-            description: "Several hunks applied together against the ORIGINAL file. Use instead of oldString/newString.",
+            description: "Hunks matched against the ORIGINAL file, instead of oldString/newString.",
             items: {
               type: "object",
               properties: {
@@ -918,4 +918,12 @@ import { rememberFileContent } from "./file-last-seen.js";
  */
 function shellCallsRunAlone(): boolean {
   return false;
+}
+
+const APEX_DEFAULT_TIMEOUT_MS = 300_000;
+
+function resolvedDefaultTimeoutMs(explicit: number | undefined): number {
+  if (explicit !== undefined) return explicit;
+  const surface = (process.env["OMEGA_CHAT_TOOL_SURFACE"] ?? process.env["OMEGA_TOOL_SURFACE"] ?? "").trim().toLowerCase();
+  return surface === "apex" ? APEX_DEFAULT_TIMEOUT_MS : DEFAULT_TIMEOUT_MS;
 }

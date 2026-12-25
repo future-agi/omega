@@ -20,7 +20,7 @@ test("step 1: the shorthand map becomes a closed object schema with every key re
 
 test("step 2: the agent carries the tool and the model id", () => {
   assert.deepEqual(quoteDesk.tools.map((t) => t.name), ["quote_order"]);
-  assert.equal(quoteDesk.spec.model, "openai:gpt-4o-mini");
+  assert.equal(quoteDesk.spec.model, "openai:gpt-6-luna");
 });
 
 test("check that it works: the bad call is refused before execute, the retry runs", async (t) => {

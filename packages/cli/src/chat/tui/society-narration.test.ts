@@ -85,8 +85,10 @@ describe("X-6 (d) society run truth", () => {
       { kind: "agent.end", nodeId: "n1", agentId: "a1", ok: true, summary: "found it" },
       { kind: "agent.end", nodeId: "n2", agentId: "a2", ok: false, summary: "blocked" },
     ];
-    // A cap of 1 narrates one line; the observer still sees every event.
-    expect(drive(events, 1)).toHaveLength(1);
+    // A cap of 1 narrates one line, and one more says where the rest is; the observer still sees every event.
+    const lines = drive(events, 1).map((line) => line.text);
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toContain("⌃A shows all of them");
     expect(observe(events)).toMatchObject({
       planned: true,
       agentsStarted: 2,

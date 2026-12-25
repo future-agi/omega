@@ -55,13 +55,13 @@ const lookupOrder = tool({
 const support = {
   name: "Support",
   instructions: "Answer in one sentence. Use lookup_order for order questions.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: [lookupOrder]
 };
 
 export const BUDGET: OmegaSpendBudgetPolicy = {
   maxRunUsd: 0.05, // (1)
-  priceTable: { "openai:gpt-4o-mini": { inputPerMillionUsd: 5, outputPerMillionUsd: 20 } } // (2)
+  priceTable: { "openai:gpt-6-luna": { inputPerMillionUsd: 5, outputPerMillionUsd: 20 } } // (2)
 };
 ```
 
@@ -114,7 +114,7 @@ export function addUsage(total: ModelUsage, usage: ModelUsage | undefined): Mode
 
 <details><summary>Source</summary>
 
-`RunOutput.usage` (`packages/core/src/types.ts:1673-1674`) and how a run sums its calls, field by field (`packages/core/src/runtime.ts:4082-4093`). A priced call's usage gets `costUsd` (`packages/core/src/spend-budget.ts:1417-1431`). A budget with neither limit is refused (`packages/core/src/spend-budget.ts:1506-1508`), and so is a call to a model the table does not price (`packages/core/src/spend-budget.ts:1017-1025`). The output tokens a call reserves before it is sent (`packages/core/src/spend-budget.ts:1476-1500`).
+`RunOutput.usage` (`packages/core/src/types.ts:1673-1674`) and how a run sums its calls, field by field (`packages/core/src/runtime.ts:4050-4061`). A priced call's usage gets `costUsd` (`packages/core/src/spend-budget.ts:1421-1435`). A budget with neither limit is refused (`packages/core/src/spend-budget.ts:1510-1512`), and so is a call to a model the table does not price (`packages/core/src/spend-budget.ts:1021-1029`). The output tokens a call reserves before it is sent (`packages/core/src/spend-budget.ts:1480-1504`).
 
 </details>
 
@@ -159,7 +159,7 @@ A run that throws, such as a cancelled run, returns no `usage`, although its ear
 export async function countWithALedger(questions: readonly string[]) {
   const ledger = createSpendBudgetLedger({ id: "support-usage", policy: BUDGET });
   const model = createSpendBudgetedModelProvider(
-    createProviderFromModel("openai:gpt-4o-mini"),
+    createProviderFromModel("openai:gpt-6-luna"),
     ledger // (1)
   );
   for (const question of questions) {
@@ -177,12 +177,12 @@ export async function countWithALedger(questions: readonly string[]) {
 
 When the second call of a run fails with a 500, the ledger holds the first call at what the vendor reported and the failed one at its reservation. [Share one budget across runs](../../production/cost-and-budgets.md#share-one-budget-across-runs) covers ledgers.
 <!-- tab: The terminal chat -->
-`omega chat` prices its turns at the vendor list prices in [Vendor list prices](../../integrations/models/index.md#vendor-list-prices), by the route a turn ran on, not through `spendBudget`. A model with no list price there has no US-dollar figure, and neither has a turn on a subscription login; a `--backend gateway` turn costs what the gateway reported for it. [Costs in the terminal chat](../../production/cost-and-budgets.md#costs-in-the-terminal-chat) lists its budget flags.
+`omega chat` prices its turns at the vendor list prices in [Vendor list prices](../../integrations/models/index.md#vendor-list-prices), by the route a turn ran on, not through `spendBudget`. A model with no list price there, and a provider you added yourself, take the price in your own `models.json`, else it has no US-dollar figure, and neither has a turn on a subscription login; a `--backend gateway` turn costs what the gateway reported for it. [Costs in the terminal chat](../../production/cost-and-budgets.md#costs-in-the-terminal-chat) lists its budget flags.
 <!-- /tabs -->
 
 <details><summary>Source</summary>
 
-A failed call settled at its reservation (`packages/core/src/spend-budget.ts:936-948`). The chat prices a turn by its route's billing, then from `OMEGA_MODEL_LIST_PRICES`, and a turn with no price has none (`packages/cli/src/chat/turn-cost.ts:253-317`, `packages/cli/src/chat/turn-cost.ts:154-241`, `packages/core/src/model-list-prices.ts:112-284`).
+A failed call settled at its reservation (`packages/core/src/spend-budget.ts:938-950`). The chat prices a turn by its route's billing, then from `OMEGA_MODEL_LIST_PRICES`, and a turn with no price has none (`packages/cli/src/chat/turn-cost.ts:254-322`, `packages/cli/src/chat/turn-cost.ts:155-242`, `packages/core/src/model-list-prices.ts:112-284`).
 
 </details>
 

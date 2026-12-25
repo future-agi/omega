@@ -14,7 +14,7 @@ const PROMPTS = [
 test("runBatch sends one run per topic and prints each answer in input order", async (t) => {
   const log = t.mock.method(console, "log", () => {});
   const { requests } = await withRoutedReplay(
-    "openai:gpt-4o-mini",
+    "openai:gpt-6-luna",
     (view) => ({ text: `Answer to: ${lastUserText(view)}` }),
     () => import("./run-batch.ts")
   );

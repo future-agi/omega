@@ -71,7 +71,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Analyst",
       instructions: "Read the numbers before you summarize them. Record one trend_reviewed event when you finish.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: mixpanel
     },
     "How did signups trend from 2026-11-01 to 2026-11-07?",

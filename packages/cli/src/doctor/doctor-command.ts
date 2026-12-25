@@ -62,7 +62,7 @@ function rawMcpServers(parsed: Record<string, unknown> | undefined): readonly Do
   const chat = parsed["chat"] !== null && typeof parsed["chat"] === "object" ? (parsed["chat"] as Record<string, unknown>) : parsed;
   const servers = chat["mcpServers"];
   if (!Array.isArray(servers)) {
-    return undefined;
+    return servers === undefined ? undefined : writtenMcpServers(servers)?.map(({ server }) => server ?? {});
   }
   return servers.map((entry) => (entry !== null && typeof entry === "object" ? (entry as DoctorMcpEntry) : {}));
 }
@@ -106,7 +106,7 @@ export function collectDoctorChecks(env: NodeJS.ProcessEnv, workspaceRoot: strin
   const authStore = readJsonFile(authPath);
   const creds = connectStore.parsed?.["credentials"];
   const configuredVendors = creds !== null && typeof creds === "object" ? Object.keys(creds as Record<string, unknown>) : [];
-  const envFallbackVendors = CONNECT_VENDORS.filter((vendor) => vendorEnvApiKey(vendor, env) !== undefined);
+  const envFallbackVendors = CONNECT_VENDORS.filter((vendor) => ownEnvKey(vendor, env) !== undefined);
   // What the chat reads, with its warnings. Not the startup loader, which can migrate/write project files.
   const { user, project, config: mergedChatConfig, diagnostics: configWarnings } = readChatConfigScopes(workspaceRoot, env);
   const chatConfig: DoctorChatConfig | undefined = userConfigFile.parsed !== undefined || chatConfigFile.parsed !== undefined
@@ -163,7 +163,7 @@ export function collectDoctorChecks(env: NodeJS.ProcessEnv, workspaceRoot: strin
       } : {})
     };
   }), userMcpEntries, env);
-  return { results: withInitFindings(results, workspaceRoot), chatConfigPath };
+  return { results: withSharedKeyNote(withInitFindings(results, workspaceRoot, env), env), chatConfigPath };
 }
 
 /** The machine-readable report (`--json`, support bundles, and the chat `/doctor --json` receipt). */
@@ -216,7 +216,7 @@ export async function runDoctorCommand(
   const problem = doctorArgumentProblem(args);
   if (problem !== undefined) {
     (io.stderr ?? process.stderr).write(`omega doctor: ${maskEchoedSpan(problem)}\n${DOCTOR_USAGE}`);
-    return 2;
+    return exitFor("usage", 2);
   }
   const env = io.env ?? process.env;
   const workspaceRoot = io.workspace ?? process.cwd();
@@ -232,9 +232,9 @@ export async function runDoctorCommand(
   if (fix && fixable.length > 0) {
     for (const r of fixable) {
       if (r.fix.kind === "set-chat-backend") {
-        const outcome = applyChatBackendFix(chatConfigPath, r.fix.vendor);
+        const outcome = applyChatBackendFix(chatConfigPath, r.fix.vendor, readChatConfigScopes(workspaceRoot, env).user);
         fixLines.push(outcome.ok
-          ? `  ✓ fixed: ${r.fix.description} → wrote ${r.fix.vendor}/${outcome.model}${outcome.backupPath !== undefined ? ` (backed up to ${outcome.backupPath})` : ""}`
+          ? `  ✓ fixed: ${r.fix.description} → wrote ${r.fix.vendor}${outcome.model !== undefined ? `/${outcome.model}` : ", no model saved"}${outcome.backupPath !== undefined ? ` (backed up to ${outcome.backupPath})` : ""}`
           : `  ✗ could not fix: ${r.fix.description} — ${outcome.error ?? "unknown error"}`);
       }
     }
@@ -253,7 +253,7 @@ export async function runDoctorCommand(
   }
   if (json) {
     writeOut(io, `${JSON.stringify(buildDoctorReport(results))}\n`);
-    return results.some((r) => r.status === "fail") ? 1 : 0;
+    return verdictCode(results.some((r) => r.status === "fail") ? 1 : 0);
   }
 
   writeOut(io, "omega doctor — checking your setup\n\n");
@@ -272,7 +272,7 @@ export async function runDoctorCommand(
   const unverified = results.some((r) => r.id === "credentials" && r.status === "ok" && r.measured.includes("not checked"));
   const summary = failed ? "✗ problems found" : warned ? warningsFooter(results) : unverified ? "✓ local checks passed (API key unverified — run `omega doctor --online` to verify)" : "✓ all good";
   writeOut(io, `\n  ${summary}\n`);
-  return failed ? 1 : 0;
+  return verdictCode(failed ? 1 : 0);
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
@@ -322,7 +322,7 @@ async function runDoctorMachineOrServer(
       return 1;
     }
     writeOut(io, out);
-    return ok ? 0 : 1;
+    return verdictCode(ok ? 0 : 1);
   } catch (error) {
     if (error instanceof UsageError) return refuse(error.message);
     throw error;
@@ -370,12 +370,12 @@ function warningsFooter(results: readonly DoctorCheckResult[]): string {
  * whose `omega.agent.json` names the echo model says it needs none, and a sandbox `.omega/first-run.json` records as
  * not ready gets a project row. A missing or unreadable file changes nothing. Never throws.
  */
-function withInitFindings(results: readonly DoctorCheckResult[], workspaceRoot: string): readonly DoctorCheckResult[] {
+function withInitFindings(results: readonly DoctorCheckResult[], workspaceRoot: string, env: NodeJS.ProcessEnv): readonly DoctorCheckResult[] {
   const spec = readJsonFile(path.join(workspaceRoot, "omega.agent.json")).parsed;
   const specModel = spec === undefined ? undefined : ownField(spec, "model");
   const shown = results.map((result) => withEchoProjectConnection(result, specModel));
   const sandbox = checkInitSandbox(initPostureItems(workspaceRoot));
-  const featureRows = [
+  const featureRows = [checkModelRegistry(loadModelRegistry({ env, projectRoot: workspaceRoot }).files),
     checkProjectMemoryStore(readJsonFile(path.join(workspaceRoot, ".omega", "memory.json"))),
     checkProjectHooksConfig(readJsonFile(path.join(workspaceRoot, ".omega", "hooks.json"))),
     checkProjectSkillPacks(readJsonFile(path.join(workspaceRoot, ".omega", "skillpacks", "installations.json")))
@@ -399,7 +399,7 @@ function initPostureItems(workspaceRoot: string): readonly { readonly kind: stri
   }
 }
 
-import { checkInitSandbox, withEchoProjectConnection } from "./checks.js";
+import { checkInitSandbox, checkModelRegistry, withEchoProjectConnection } from "./checks.js";
 import { parseFirstRunProof } from "../first-run-command.js";
 
 // `omega doctor sandbox`, last so the lines the docs cite above stay where they are.
@@ -425,11 +425,11 @@ async function applyDoctorOnlineCredentialChecks(
   const idx = results.findIndex((r) => r.id === "credentials");
   if (idx < 0) return results;
   const current = results[idx]!;
-  if (current.status === "fail" || current.measured === "none connected") return results;
+  if (current.status === "fail") return results;
 
   const store = savedKeyStore(env);
   const loaded = await store.load().catch(() => undefined);
-  const candidates: Array<{ readonly vendor: ConnectVendor; readonly key: string }> = [];
+  const candidates: Array<{ readonly vendor: ConnectVendor; readonly key: string; readonly file?: boolean }> = [];
   const seen = new Set<string>();
   for (const vendor of CONNECT_VENDORS) {
     const stored = loaded?.credentials[vendor];
@@ -441,24 +441,24 @@ async function applyDoctorOnlineCredentialChecks(
         continue;
       }
     }
-    const envKey = vendorEnvApiKey(vendor, env)?.value.trim();
+    const ownKey = ownEnvKey(vendor, env)?.value.trim(), envKey = ownKey ?? await keyFileBesideSharedKey(vendor, env, store.dir);
     if (envKey !== undefined && envKey.length > 0 && !seen.has(vendor)) {
-      candidates.push({ vendor, key: envKey });
+      candidates.push({ vendor, key: envKey, file: ownKey === undefined });
       seen.add(vendor);
     }
   }
   if (candidates.length === 0) return results;
 
   const verified: string[] = [];
-  const rejected: Array<{ readonly vendor: ConnectVendor; readonly detail: string }> = [];
+  const rejected: Array<{ readonly vendor: ConnectVendor; readonly detail: string; readonly file: boolean }> = [];
   const offline: Array<{ readonly vendor: ConnectVendor; readonly reason: string }> = [];
-  for (const { vendor, key } of candidates) {
+  for (const { vendor, key, file = false } of candidates) {
     const verdict = await verifyVendorApiKey(vendor, key, { env, ...(customFetch !== undefined ? { fetch: customFetch } : {}) });
     if (verdict.status === "verified") {
       verified.push(vendor);
     } else if (verdict.status === "rejected") {
       const why = verdict.reason !== undefined ? `: ${maskEchoedSpan(verdict.reason)}` : "";
-      rejected.push({ vendor, detail: `${vendor} (HTTP ${verdict.httpStatus}${why})` });
+      rejected.push({ vendor, file, detail: `${vendor}${file ? " key file" : ""} (HTTP ${verdict.httpStatus}${why})` });
     } else if (verdict.status === "offline") {
       offline.push({ vendor, reason: verdict.reason });
     }
@@ -468,7 +468,7 @@ async function applyDoctorOnlineCredentialChecks(
   if (rejected.length > 0) {
     updated = {
       ...current,
-      status: "fail",
+      status: rejected.every((r) => r.file) ? "warn" : "fail", // a key file was never a reason for exit 1
       measured: `key rejected: ${rejected.map((r) => r.detail).join(", ")}`,
       fixCommand: `omega login ${rejected[0]!.vendor} --api-key`
     };
@@ -589,6 +589,7 @@ function checkStartCache(env: NodeJS.ProcessEnv): DoctorCheckResult | undefined 
     ...(inHome && below !== "" ? { fixHint: `delete ${path.join(shown.slice(0, shown.length - below.length), "compile-cache")}; the next chat makes it again` } : {})
   };
 }
+import { exitFor, verdictCode } from "../telemetry/exit-reason.js";
 
 // Imported last (hoisted) so the lines above keep their numbers.
 import { readJsonFileSync } from "../json-file.js";
@@ -618,3 +619,32 @@ export function chosenShell(env: NodeJS.ProcessEnv): DoctorShell {
     return { fixHint: "set OMEGA_SHELL to the path of bash.exe, or unset it to use bash", error: `OMEGA_SHELL is ${error.candidate}, which ${error.code === "unsupported" ? "is not bash or zsh" : "was not found"}` };
   }
 }
+import { loadModelRegistry } from "../connect/model-registry-overlay.js";
+
+// GOOGLE_API_KEY may be for Maps or another Google service. The doctor never sends it, never calls it a key of the google
+// provider and never moves a chat to Google with it: what it reports and returns is what it did when chat did not read that name.
+import { readProviderKeyFile } from "../connect/key-file.js";
+import { VENDOR_PROFILES } from "../connect/vendor-metadata.js";
+import { onlySharedKeySet } from "../startup-fast-path.js";
+
+/** The key the environment has that is surely meant for `vendor`. */
+function ownEnvKey(vendor: ConnectVendor, env: NodeJS.ProcessEnv): ReturnType<typeof vendorEnvApiKey> {
+  const key = vendorEnvApiKey(vendor, env);
+  return key?.shared === true ? undefined : key;
+}
+
+/** The key file a chat uses in place of a set GOOGLE_API_KEY. */
+async function keyFileBesideSharedKey(vendor: ConnectVendor, env: NodeJS.ProcessEnv, dir: string): Promise<string | undefined> {
+  if (vendorEnvApiKey(vendor, env)?.shared !== true) return undefined;
+  return await readProviderKeyFile(dir, vendor, VENDOR_PROFILES[vendor].aliases ?? []).catch(() => undefined);
+}
+
+/** "none connected" also says how to use a GOOGLE_API_KEY that is a Gemini key, when that is all there is. */
+function withSharedKeyNote(results: readonly DoctorCheckResult[], env: NodeJS.ProcessEnv): readonly DoctorCheckResult[] {
+  return results.map((row) => row.id === "credentials" && row.measured === "none connected" && onlySharedKeySet(env)
+    ? { ...row, measured: "none connected (GOOGLE_API_KEY is set and not checked: it may be for another Google service. If it is a Gemini key, run omega chat --backend google)" }
+    : row);
+}
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { writtenMcpServers } from "../mcp-written-servers.js";

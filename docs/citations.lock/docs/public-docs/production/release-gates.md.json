@@ -3,11 +3,11 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/production/release-gates.md": {
-      "packages/cli/src/cli-main.ts:1814-2010": [{ "text": "process.exitCode = interruptCode = code;", "sha": "d989ab62b6e1" }],
+      "packages/cli/src/cli-main.ts:1833-2031": [{ "text": "process.exitCode = interruptCode = code;", "sha": "910d0683994f" }],
       "packages/cli/src/framework-command.ts:557-587": [{ "text": "function verifiedFrameworkReceiptStatus(value: unknown, requireIntegrity = false): {", "sha": "5beddf5b771f" }],
       "packages/cli/src/proof-command.ts:202": [{ "text": "const ok = summary.integrity !== \"mismatch\" && (!requirePassed || summary.passed) && proofIntegrityRequirementMet(args, summary);", "sha": "07b9c87c33cf" }],
       "packages/cli/src/proof-command.ts:376-392": [{ "text": "function proofIntegrityLine(summary: OmegaProofReceiptStatusSummary, args: readonly string[]): string {", "sha": "1f8fb8934a05" }],
-      "packages/cli/src/proof-command.ts:56-88": [{ "text": "async function validateProofReceipt(args: readonly string[], io: ProofCommandIo): Promise<number> {", "sha": "5547a0559bd7" }, { "text": "async function validateProofReceipt(args: readonly string[], io: ProofCommandIo): Promise<number> {", "sha": "5547a0559bd7" }],
+      "packages/cli/src/proof-command.ts:56-88": [{ "text": "async function validateProofReceipt(args: readonly string[], io: ProofCommandIo): Promise<number> {", "sha": "983cc41d5c3b" }, { "text": "async function validateProofReceipt(args: readonly string[], io: ProofCommandIo): Promise<number> {", "sha": "983cc41d5c3b" }],
       "packages/cli/src/proof-command.ts:63": [{ "text": "const ok = validation.ok && summary?.integrity !== \"mismatch\" && passedRequirementMet && proofIntegrityRequirementMet(args, summary);", "sha": "f715fbacc1a8" }],
       "packages/cli/src/release-command.ts:1387-1391": [{ "text": "const dispatchResult = hasFlag(args, \"--dispatch\") || hasFlag(args, \"--send\")", "sha": "cad94c9efc3d" }],
       "packages/cli/src/release-command.ts:1434-1457": [{ "text": "async function releasePromote(args: string[], io: ReleaseCommandIo): Promise<number> {", "sha": "09bc446c4b04" }],
@@ -26,7 +26,7 @@
       "packages/cli/src/release-command.ts:4772-4779": [{ "text": "export const DIGEST_REQUIRED_EVIDENCE_FLAGS: ReadonlySet<string> = new Set([", "sha": "a4e6d4ded091" }],
       "packages/cli/src/release-command.ts:4809-4823": [{ "text": "async function readReleaseEvidenceJson(reader: ReleaseEvidenceReader, flag: string, filePath: string): Promise<unknown> {", "sha": "a33cf5fb6939" }],
       "packages/cli/src/release-command.ts:4856-4874": [{ "text": "function listedResultCounts(raw: JsonObject, keys: readonly string[]): { readonly passed: number; readonly failed: number } | undefined {", "sha": "eefe6f57a6ca" }],
-      "packages/cli/src/release-command.ts:591": [{ "text": "return release.status === \"blocked\" ? 1 : 0;", "sha": "0878d2c0bc33" }],
+      "packages/cli/src/release-command.ts:591": [{ "text": "return verdictCode(release.status === \"blocked\" ? 1 : 0);", "sha": "1405bb18b1f2" }],
       "packages/cli/src/release-command.ts:718-730": [{ "text": "async function releaseList(args: string[], io: ReleaseCommandIo): Promise<void> {", "sha": "4fb2934af4dc" }],
       "packages/core/src/agent-contract.ts:262-304": [{ "text": "export const OMEGA_AGENT_CONTRACT_POLICIES = {", "sha": "f22fa9ae699a" }],
       "packages/core/src/evidence-integrity.ts:59-61": [{ "text": "export function omegaEvidenceDigest(value: unknown): string {", "sha": "ff2be35e278a" }],

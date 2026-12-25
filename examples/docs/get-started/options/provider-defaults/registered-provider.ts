@@ -4,7 +4,7 @@ import { agent, createOmega, createProviderFromModel } from "@omega/core";
 import { getWeather } from "../../hello.ts";
 
 export async function main() {
-  const provider = createProviderFromModel("openai:gpt-4o-mini", { providerDefaults: false }); // (1)
+  const provider = createProviderFromModel("openai:gpt-6-luna", { providerDefaults: false }); // (1)
   const weather = agent({ name: "Weather helper", instructions: "Call get_weather, then answer in one sentence.", model: provider.id, tools: [getWeather] }); // (2)
   const app = createOmega({ providers: [provider], agents: [weather] }); // (3)
   return app.run("What's the weather in Lisbon today?");

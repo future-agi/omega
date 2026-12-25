@@ -49,7 +49,7 @@ Name the model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's
 Not run by CI:
 
 ```text
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/45-triage-handoff-desk/index.mjs
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/45-triage-handoff-desk/index.mjs
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/45-triage-handoff-desk/index.mjs
 ```
 
@@ -100,7 +100,7 @@ The runtime never runs `omega_handoff` as a tool:
 
 <details><summary>Source</summary>
 
-The tool is added only for agents with `handoffs`: `packages/core/src/runtime.ts:4879-4888`. Its schema: `packages/core/src/runtime.ts:11263-11304`. A call becomes a request, or an `ok: false` result: `packages/core/src/runtime.ts:7159-7196`, `packages/core/src/runtime.ts:11482-11502`. The run ends after the turn: `packages/core/src/runtime.ts:9197-9211`. The route policy: `packages/core/src/types.ts:1037-1091`.
+The tool is added only for agents with `handoffs`: `packages/core/src/runtime.ts:4848-4857`. Its schema: `packages/core/src/runtime.ts:11263-11304`. A call becomes a request, or an `ok: false` result: `packages/core/src/runtime.ts:7129-7166`, `packages/core/src/runtime.ts:11482-11502`. The run ends after the turn: `packages/core/src/runtime.ts:9195-9209`. The route policy: `packages/core/src/types.ts:1037-1091`.
 
 </details>
 
@@ -220,7 +220,7 @@ The approval check: `packages/core/src/framework.ts:2007-2025` and `packages/cor
 
 <details><summary>Source</summary>
 
-Missing tool list means every tool: `packages/core/src/tools.ts:567-583`, unless the app has more than one agent: `packages/core/src/agent-tool-allowlist.ts:31-33`, `packages/core/src/framework.ts:1888`. `tools: []` is closed: `packages/core/src/framework.ts:5235-5256`, `packages/core/src/workflow.ts:2650-2658`. `runJson` routes through the same loop: `packages/core/src/framework.ts:2297`. `runAgent` registers one agent: `packages/core/src/framework.ts:3000-3005`. Unregistered targets: `packages/core/src/framework.ts:1999-2006`.
+Missing tool list means every tool: `packages/core/src/tools.ts:574-590`, unless the app has more than one agent: `packages/core/src/agent-tool-allowlist.ts:31-33`, `packages/core/src/framework.ts:1888`. `tools: []` is closed: `packages/core/src/framework.ts:5235-5256`, `packages/core/src/workflow.ts:2650-2658`. `runJson` routes through the same loop: `packages/core/src/framework.ts:2297`. `runAgent` registers one agent: `packages/core/src/framework.ts:3000-3005`. Unregistered targets: `packages/core/src/framework.ts:1999-2006`.
 
 </details>
 

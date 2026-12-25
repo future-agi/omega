@@ -44,7 +44,7 @@ const charter = (goal: string, depthRemaining: number): Charter => ({
 });
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const teams = Object.keys(QUOTES).map((name) => charter(`Quote supplier ${name}`, 1));
   let nextId = 0;

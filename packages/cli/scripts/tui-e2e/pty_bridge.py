@@ -7,7 +7,8 @@ The program gets its own session with the pseudo-terminal as its controlling ter
 (TIOCSWINSZ), so it sees a real terminal, not a pipe. Bytes on this process's stdin are written to the
 terminal (the keys); every byte the program writes to its terminal is copied to this process's stdout.
 Closing stdin, or SIGTERM to this process, ends the program (SIGTERM to its process group, SIGKILL 3 s
-later). The program's environment and working directory are this process's own: the caller sets them.
+later). SIGHUP to this process closes the terminal, as closing its window does, and waits for the program to
+end by itself. The program's environment and working directory are this process's own: the caller sets them.
 On exit, "EXIT <status>" is written to stderr.
 """
 import os
@@ -50,9 +51,14 @@ def main():
             os._exit(127)
     fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
     signal.signal(signal.SIGTERM, lambda *_: (stop_child(pid), sys.exit(143)))
+    closing = []
+    signal.signal(signal.SIGHUP, lambda *_: closing.append(True))
     inputs = [fd, 0]
     status = None
     while True:
+        if closing:
+            os.close(fd)
+            break
         if status is None:
             try:
                 done, st = os.waitpid(pid, os.WNOHANG)

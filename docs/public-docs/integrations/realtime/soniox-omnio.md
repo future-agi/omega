@@ -69,7 +69,7 @@ import {
 } from "@omega/realtime-soniox-provider";
 
 export async function main(connectSocket?: OmegaSonioxOmnioSocketFactory) {
-  const model = process.env.OMEGA_MODEL ?? "openai:gpt-4o-mini";
+  const model = process.env.OMEGA_MODEL ?? "openai:gpt-6-luna";
   const omnio = createOmegaSonioxOmnioProvider(
     connectSocket !== undefined ? { connectSocket } : {},
   );

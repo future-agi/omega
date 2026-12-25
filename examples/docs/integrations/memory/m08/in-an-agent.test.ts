@@ -10,7 +10,7 @@ import { replyExchange, withReplay } from "@omega/core/testing";
 import { main } from "./in-an-agent.ts";
 import { BACKENDS } from "./stand-ins-backends.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 const RULE = "Invoices above 50,000 USD need a second signature.";
 const QUESTION = "Which invoices need a second signature?";
 

@@ -41,7 +41,7 @@ type Flavour = (typeof FLAVOURS)[number];
 /** The receipt's field set at C for a read-log-on erase, per flavour: a sealed store has a data key, so its receipt carries `contentSha256`. */
 const RECEIPT_KEYS: Record<Flavour["name"], string[]> = {
   clear: ["auditContentResidual", "auditEntriesRedacted", "cascadedLinkIds", "danglingLinkIds", "deleted", "deletedAt", "found", "physicalResidual", "protocol", "recordId", "scope", "tombstonesErased", "verified"],
-  sealed: ["auditContentResidual", "auditEntriesRedacted", "cascadedLinkIds", "contentSha256", "danglingLinkIds", "deleted", "deletedAt", "found", "physicalResidual", "protocol", "recordId", "scope", "tombstonesErased", "verified"]
+  sealed: ["auditContentResidual", "auditEntriesRedacted", "cascadedLinkIds", "contentSha256", "danglingLinkIds", "deleted", "deletedAt", "found", "ownerMark", "physicalResidual", "protocol", "recordId", "scope", "tombstonesErased", "verified"]
 };
 
 const open = (file: string, flavour: Flavour, extra: Record<string, unknown> = {}) =>

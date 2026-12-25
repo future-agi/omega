@@ -1,29 +1,44 @@
 /**
- * `omega chat` on the Future AGI gateway with no model named sends {@link GATEWAY_FALLBACK_MODEL}. Omega's own limits
- * (65,536 for a single prompt, 32,768 for a piped session) are more than that model writes, the gateway passes them on,
- * and OpenAI refuses the message. The stand-in gateway below refuses them with OpenAI's text.
+ * `omega chat` on a gateway of the person's own with no model named sends the small model before
+ * {@link GATEWAY_FALLBACK_MODEL} while OpenAI still has it. Omega's own limits (65,536 for a single prompt, 32,768 for a
+ * piped session) are more than that model writes, the gateway passes them on, and OpenAI refuses the message. The
+ * stand-in gateway below refuses them with OpenAI's text.
  */
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { InMemoryDurableRunStore, InMemoryMemoryStore } from "@omega/core";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { chatCommand } from "../chat-command.js";
 import { saveGatewayAuth } from "../gateway-auth-store.js";
 import {
-  GATEWAY_FALLBACK_MAX_OUTPUT_TOKENS,
   GATEWAY_FALLBACK_MODEL,
+  GATEWAY_PREVIOUS_FALLBACK_MAX_OUTPUT_TOKENS,
 } from "./gateway-billed-cost.js";
 
 const MODEL_WRITES_AT_MOST = 16_384;
 const GATEWAY_KEY = ["sk", "agentcc", "fallback", "limit", "fixture", "12345678"].join("-");
 const scratch = mkdtempSync(path.join(tmpdir(), "omega-gateway-fallback-limit-"));
-afterAll(() => rmSync(scratch, { recursive: true, force: true }));
+const PREVIOUS = "openai/gpt-4o-mini";
+beforeAll(
+  () =>
+    void vi.useFakeTimers({
+      toFake: ["Date"],
+      now: new Date("2026-12-23T12:00:00Z"),
+      shouldAdvanceTime: true,
+    }),
+);
+afterAll(() => {
+  vi.useRealTimers();
+  rmSync(scratch, { recursive: true, force: true });
+});
 
 interface SentRequest {
   readonly model?: string;
   readonly max_tokens?: number;
   readonly stream?: boolean;
+  readonly tools?: readonly unknown[];
+  readonly reasoning_effort?: string;
 }
 
 async function chat(
@@ -112,22 +127,20 @@ async function chat(
   return { code, sent, output: output.join("") };
 }
 
-describe("the output limit of the gateway's fallback model", () => {
+describe("the output limit of the gateway's fallback model before this one", () => {
   it("is the one of the model it belongs to", () => {
-    // A new model here needs its own limit, from its page in OpenAI's model list.
-    expect([GATEWAY_FALLBACK_MODEL, GATEWAY_FALLBACK_MAX_OUTPUT_TOKENS]).toEqual([
-      "openai/gpt-4o-mini",
-      MODEL_WRITES_AT_MOST,
-    ]);
+    expect(GATEWAY_PREVIOUS_FALLBACK_MAX_OUTPUT_TOKENS).toBe(MODEL_WRITES_AT_MOST);
+    // The present one writes 128,000 tokens, more than Omega asks for. A new model here needs a look at its page.
+    expect(GATEWAY_FALLBACK_MODEL).toBe("openai/gpt-6-luna");
   });
 
   it.each([
-    ["one prompt", ["say hi"], {}],
-    ["one prompt with --json", ["--json", "say hi"], {}],
-    ["a piped session", ["--no-tui"], { piped: "say hi\n" }],
+    ["one prompt", ["--model", PREVIOUS, "say hi"], {}],
+    ["one prompt with --json", ["--json", "--model", PREVIOUS, "say hi"], {}],
+    ["a piped session", ["--no-tui", "--model", PREVIOUS], { piped: "say hi\n" }],
     [
       "a gateway key instead of a sign-in",
-      ["--backend", "gateway", "say hi"],
+      ["--backend", "gateway", "--model", PREVIOUS, "say hi"],
       {
         signedIn: false,
         env: { AGENTCC_API_KEY: GATEWAY_KEY, AGENTCC_BASE_URL: "http://127.0.0.1:1/v1" },
@@ -141,7 +154,7 @@ describe("the output limit of the gateway's fallback model", () => {
       expect(output).toContain("hi there");
       expect(sent.length).toBeGreaterThan(0);
       for (const request of sent) {
-        expect(request.model).toBe(GATEWAY_FALLBACK_MODEL);
+        expect(request.model).toBe(PREVIOUS);
         expect(request.max_tokens).toBeLessThanOrEqual(MODEL_WRITES_AT_MOST);
       }
       expect(Math.max(...sent.map((request) => request.max_tokens ?? 0))).toBe(
@@ -152,8 +165,12 @@ describe("the output limit of the gateway's fallback model", () => {
   );
 
   it.each([
-    ["--max-output-tokens", ["--max-output-tokens", "20000", "say hi"], {}],
-    ["OMEGA_MAX_OUTPUT_TOKENS", ["say hi"], { OMEGA_MAX_OUTPUT_TOKENS: "20000" }],
+    ["--max-output-tokens", ["--model", PREVIOUS, "--max-output-tokens", "20000", "say hi"], {}],
+    [
+      "OMEGA_MAX_OUTPUT_TOKENS",
+      ["--model", PREVIOUS, "say hi"],
+      { OMEGA_MAX_OUTPUT_TOKENS: "20000" },
+    ],
   ] as const)(
     "does not change a limit set with %s: the refusal is shown",
     async (_name, args, env) => {
@@ -169,5 +186,24 @@ describe("the output limit of the gateway's fallback model", () => {
     const { sent } = await chat(["--model", "deepseek/deepseek-v4.1-flash", "say hi"]);
     expect(sent[0]?.model).toBe("deepseek/deepseek-v4.1-flash");
     expect(sent[0]?.max_tokens).toBeGreaterThan(MODEL_WRITES_AT_MOST);
+  }, 60_000);
+});
+
+describe("GPT-6 Luna on Chat Completions, where OpenAI takes its tools only with reasoning off", () => {
+  const CHAT_MODE = { OMEGA_OPENAI_API_MODE: "chat" };
+
+  it("is asked with reasoning off when OMEGA_OPENAI_API_MODE=chat sends the chat there", async () => {
+    const { sent } = await chat(["--model", GATEWAY_FALLBACK_MODEL, "say hi"], { env: CHAT_MODE });
+    const withTools = sent.filter((request) => (request.tools?.length ?? 0) > 0);
+    expect(withTools.length).toBeGreaterThan(0);
+    for (const request of withTools) expect(request.reasoning_effort).toBe("none");
+  }, 60_000);
+
+  it("leaves other models as they were", async () => {
+    const { sent } = await chat(["--model", "deepseek/deepseek-v4.1-flash", "say hi"], {
+      env: CHAT_MODE,
+    });
+    expect(sent.length).toBeGreaterThan(0);
+    for (const request of sent) expect(request.reasoning_effort).toBeUndefined();
   }, 60_000);
 });

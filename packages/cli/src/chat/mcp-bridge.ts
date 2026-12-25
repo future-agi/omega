@@ -575,8 +575,21 @@ export interface ChatMcpBridgeOptions extends ChatMcpSurfaceOptions {
    * `notes`, marked `connecting` in `diagnostics`, and settles later through `connecting`. Absent: wait for every server.
    */
   readonly waitMs?: number;
+  /**
+   * For a script: servers written as a map did not start before, so they may not hold it or add to its output. Each gets
+   * {@link MCP_MAP_SERVER_WAIT_MS} to answer, and one that is not there is named here instead of in `notes`.
+   */
+  readonly onMapServerMissing?: (line: string) => void;
   /** Omega MCP v3.1 — global deferLoading toggle (defaults to auto above 12 MCP tools unless false). */
   readonly deferLoading?: boolean;
+  /** Default MCP request timeout for servers without a per-server setting. */
+  readonly timeoutMs?: number;
+  /** Per-server MCP request timeout overrides. */
+  readonly timeoutMsByServer?: Readonly<Record<string, number>>;
+  /** Hard ceiling for MCP requests. */
+  readonly maxTimeoutMs?: number;
+  /** Per-server MCP request timeout ceilings. */
+  readonly maxTimeoutMsByServer?: Readonly<Record<string, number>>;
 }
 
 /** Context tools that became available after their server connected. */
@@ -643,6 +656,8 @@ function rawMcpToolName(tool: ToolDefinition, serverName: string): string {
 
 // Keep startup aligned with the MCP clients' default request timeout.
 const MCP_BRIDGE_STARTUP_BUDGET_MS = 30_000;
+/** How long a script waits for a server written as a map: as long as the full screen waits before it opens. */
+export const MCP_MAP_SERVER_WAIT_MS = 5_000;
 /** How long a connected server's resource and prompt lists may still take once its tools are there. */
 const MCP_CONTEXT_LISTS_GRACE_MS = 1_000;
 
@@ -807,7 +822,7 @@ async function bridgeChatMcpServer(
       rawClient,
       surface,
       (change) => {
-        surfaceChanges.push(change);
+        surfaceChanges.push(change); forgetSessionApprovalsOfServer(server.name);
         options.onSurfaceChange?.(change);
         // What changed since the last start is said once for the whole server, below.
         if (starting && (wait.late || (change.inUse && options.onSurfaceLine !== undefined))) return;
@@ -824,7 +839,7 @@ async function bridgeChatMcpServer(
       client.invalidateToolsList?.();
       void client.listTools().catch(() => undefined);
     };
-    openedClients.push(rawClient);
+    openedClients.push(rawClient); forgetSessionApprovalsOfServer(server.name); // a new connection can bring other tools
     options.onClient?.(rawClient, server.name);
     const importing = importMcpToolsWithStartupBudget(
       client,
@@ -989,11 +1004,13 @@ export async function loadChatMcpTools(
   const managedFiltered = filterMcpServersByManagedPolicy(managed.settings, servers);
   const managedNames = new Set((managed.settings.mcp?.servers ?? []).map((server) => server.name.toLowerCase()));
   const serverByName = new Map(servers.map((s) => [s.name, s]));
+  const inScript = (server: ChatMcpServerConfig): boolean => server.fromMap === true && options.onMapServerMissing !== undefined;
   for (const blocked of managedFiltered.blocked) {
     const orig = serverByName.get(blocked.name);
     const transport = (orig !== undefined && ownField(orig, "url")) ? "http" as const : "stdio" as const;
     const note = `  · ${blocked.name} blocked by managed settings — ${blocked.reason}`;
-    notes.push(note);
+    if (orig === undefined || !inScript(orig)) notes.push(note);
+    else options.onMapServerMissing?.(note);
     diagnostics.push({
       name: blocked.name,
       transport,
@@ -1016,8 +1033,11 @@ export async function loadChatMcpTools(
   const waits = admittedServers.map((): McpServerWait => ({ abandoned: false, late: false }));
   const bridges = admittedServers.map((server, index) => {
     const kept = nameClashes.get(server);
-    return kept !== undefined ? clashingServerOutcome(server, kept) : bridgeChatMcpServer(
-      server,
+    return kept !== undefined ? clashingServerOutcome(server, kept) : answerInTime(inScript(server), server, () => {
+      waits[index]!.abandoned = true;
+      void closeMcpClients(openedClients[index]!);
+    }, bridgeChatMcpServer(
+      withMcpRequestTimeout(server, options),
       io,
       options,
       env,
@@ -1031,7 +1051,7 @@ export async function loadChatMcpTools(
           : server.pluginId === undefined ? undefined : server.approvedEarlier === true)
       },
       waits[index]!
-    );
+    ));
   });
   const settled = await settleBridgesWithin(bridges, options.waitMs);
   for (const result of settled) {
@@ -1056,15 +1076,17 @@ export async function loadChatMcpTools(
   const collect = (
     outcome: ChatMcpServerBridgeOutcome,
     into: Pick<ChatMcpBridgeResult, "tools" | "notes" | "diagnostics">,
-    taken: ReadonlySet<string>
+    taken: ReadonlySet<string>,
+    server: ChatMcpServerConfig
   ): typeof into => {
-    into.notes.push(outcome.note);
+    const say = (note: string): void => { if (inScript(server)) options.onMapServerMissing?.(note); else into.notes.push(note); };
+    if (!inScript(server) || outcome.kind === "unavailable" || nameClashes.has(server)) say(outcome.note);
     if (outcome.kind === "imported") {
       const { client, contextToolNames, diagnostic, listWatch, serverName } = outcome;
       const key = mcpServerLiveKey(serverName);
       const own = outcome.tools.filter((tool) => !taken.has(tool.name));
       const refused = outcome.tools.filter((tool) => taken.has(tool.name));
-      into.notes.push(...refused.map((tool) => takenToolNote(serverName, tool.name, toolOwners.get(tool.name))));
+      for (const tool of refused) say(takenToolNote(serverName, tool.name, toolOwners.get(tool.name)));
       const createOffered = (offered: ReadonlySet<string>, usedNames: ReadonlySet<string>): ToolDefinition[] => createMcpContextTools(
         serverName,
         client,
@@ -1122,7 +1144,7 @@ export async function loadChatMcpTools(
   // The servers that answered in time, in the configured order: that order, not their speed, decides who gets a name.
   settled.forEach((result, index) => {
     if (result?.status === "fulfilled") {
-      collect(result.value, { tools, notes, diagnostics }, new Set([...(options.takenToolNames?.() ?? []), ...toolOwners.keys()]));
+      collect(result.value, { tools, notes, diagnostics }, new Set([...(options.takenToolNames?.() ?? []), ...toolOwners.keys()]), admittedServers[index]!);
     } else if (result === undefined) {
       const server = admittedServers[index]!;
       waits[index]!.late = true;
@@ -1130,7 +1152,7 @@ export async function loadChatMcpTools(
       notes.push(pending.note);
       diagnostics.push(pending);
       const answered = bridges[index]!.then((outcome) =>
-        (taken: ReadonlySet<string>) => forTerminal(collect(outcome, { tools: [], notes: [], diagnostics: [] }, taken)));
+        (taken: ReadonlySet<string>) => forTerminal(collect(outcome, { tools: [], notes: [], diagnostics: [] }, taken, server)));
       answered.catch(() => undefined); // a caller that never reads it (a start that failed) must not leave an unhandled rejection
       connecting.push({ server, cancel: () => { waits[index]!.abandoned = true; void closeMcpClients(openedClients[index]!); }, answered });
     }
@@ -1140,10 +1162,34 @@ export async function loadChatMcpTools(
     servers,
     ...(options.deferLoading !== undefined ? { configDeferLoading: options.deferLoading } : {})
   });
-  if (smartRouting.active) {
+  if (smartRouting.active && !servers.every(inScript)) {
     notes.push(`  · ${smartRouting.receipt}`);
   }
   return { ...forTerminal({ tools, notes, diagnostics }), smartRouting, ...(connecting.length > 0 ? { connecting } : {}) };
+}
+
+/** The bridge of a server; in a script, one written as a map is given up when it has not answered in time. */
+async function answerInTime(
+  inScript: boolean,
+  server: ChatMcpServerConfig,
+  giveUp: () => void,
+  bridge: Promise<ChatMcpServerBridgeOutcome>
+): Promise<ChatMcpServerBridgeOutcome> {
+  if (!inScript) return bridge;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<ChatMcpServerBridgeOutcome>((resolve) => {
+    timer = setTimeout(() => {
+      giveUp();
+      const { connecting: _connecting, ...pending } = connectingMcpDiagnostic(server);
+      const note = `  ⚠ MCP "${server.name}" did not answer within ${MCP_MAP_SERVER_WAIT_MS / 1_000} seconds, so this run goes on without it · omega mcp test ${server.name} waits longer`;
+      resolve({ kind: "unavailable", note, diagnostic: { ...pending, note, error: "did not answer in time", failure: "unavailable" } });
+    }, MCP_MAP_SERVER_WAIT_MS);
+  });
+  try {
+    return await Promise.race([bridge, late]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function closeMcpClients(clients: readonly McpClient[]): Promise<void> {
@@ -1178,6 +1224,16 @@ function connectingMcpDiagnostic(server: ChatMcpServerConfig): ChatMcpBridgeDiag
     error: "still connecting",
     connecting: true
   };
+}
+
+/** The server's request timeout: its own setting, else the per-server or global option, clamped to the ceiling. */
+function withMcpRequestTimeout(server: ChatMcpServerConfig, options: ChatMcpBridgeOptions): ChatMcpServerConfig {
+  const maxTimeoutMs = server.maxTimeoutMs ?? options.maxTimeoutMsByServer?.[server.name] ?? options.maxTimeoutMs;
+  const requestedTimeoutMs = server.timeoutMs ?? options.timeoutMsByServer?.[server.name] ?? options.timeoutMs;
+  const timeoutMs = maxTimeoutMs === undefined
+    ? requestedTimeoutMs
+    : Math.min(requestedTimeoutMs ?? maxTimeoutMs, maxTimeoutMs);
+  return timeoutMs === undefined ? server : { ...server, timeoutMs };
 }
 
 function registerMcpHeldValues(values: Iterable<string>): void {
@@ -1359,6 +1415,7 @@ export function createChatMcpClient(
   if (!isValidMcpRemoteTransport(server)) throw new TypeError(`MCP query authentication needs the Streamable HTTP transport, not "sse" or "auto".`);
   if (!isValidMcpNonSecretHeaders(server)) throw new TypeError("MCP HTTP non-secret header declarations are invalid.");
   const ordinaryHeaders = server.nonSecretHeaders ? { nonSecretHeaders: server.nonSecretHeaders } : {};
+  const requestTimeout = server.timeoutMs !== undefined ? { requestTimeoutMs: server.timeoutMs } : {};
   registerMcpEnvironmentValues(server.env ?? {});
   // Phase MCP 3b — a credential the user stored in-chat (mcp-secrets.json) fills a referenced env var that the
   // shell didn't set. Checked AFTER process.env (the shell still wins), so nothing changes for env-set users.
@@ -1375,7 +1432,7 @@ export function createChatMcpClient(
       const headers = Object.fromEntries(Object.entries(server.headers ?? {}).filter(([name]) => name.toLowerCase() !== "authorization"));
       const queryUrl = Object.hasOwn(server, "url") ? server.url : undefined;
       if (!queryUrl) throw new TypeError("MCP HTTP query authentication needs a URL.");
-      return new McpHttpClient({ url: queryUrl, headers, ...ordinaryHeaders, authQueryParam: server.authQueryParam,
+      return new McpHttpClient({ url: queryUrl, headers, ...ordinaryHeaders, ...requestTimeout, authQueryParam: server.authQueryParam,
         ...(authToken ? { authToken, redact: [authToken, encoded!] } : {}), ...callbacks });
     }
     let auth: { headers?: Record<string, string>; authToken?: string; authTokenProvider?: McpHttpAuthTokenProvider; redact?: string[] };
@@ -1392,7 +1449,7 @@ export function createChatMcpClient(
       auth = mcpHttpBearerAuth(server, env, authToken); // an OAuth bearer refreshes; any other stays static
     }
     const transport = Object.hasOwn(server, "transport") ? server.transport : undefined;
-    return createMcpRemoteClient({ url: server.url, ...auth, ...ordinaryHeaders, ...(transport === "sse" || transport === "auto" ? { transport } : {}), ...callbacks });
+    return createMcpRemoteClient({ url: server.url, ...auth, ...ordinaryHeaders, ...requestTimeout, ...(transport === "sse" || transport === "auto" ? { transport } : {}), ...callbacks });
   }
   // Phase MCP slice 3a — make the "set the env var" auth path work for stdio servers. The spawn gives the server only
   // a minimal host env (PATH, HOME, TMPDIR, LANG, …) plus `server.env` (core mcp.ts `buildMcpStdioEnvironment`), so a
@@ -1404,6 +1461,7 @@ export function createChatMcpClient(
   const client: McpStdioClient = words.attach(pluginMcpSandboxClient(server, env, {
     command: server.command ?? "", stderr: words.stderr, requestTimeoutMs: CHAT_MCP_STDIO_REQUEST_TIMEOUT_MS,
     ...(server.args ? { args: server.args } : {}),
+    ...requestTimeout,
     ...(server.cwd !== undefined ? { cwd: server.cwd } : {}),
     ...(resolvedEnv && Object.keys(resolvedEnv).length > 0 ? { env: resolvedEnv } : {}),
     // A plugin's server starts again by itself after it dies: every start checks the plugin, not only the first.
@@ -1423,8 +1481,8 @@ function currentMcpOAuthEntry(server: ChatMcpServerConfig, env: NodeJS.ProcessEn
   if ("oauth" in server) return direct;
   const raw = readJsonFileSafely(userChatConfigPath(env));
   const chat = raw?.chat !== null && typeof raw?.chat === "object" ? raw.chat as Record<string, unknown> : raw;
-  if (!Array.isArray(chat?.mcpServers)) return direct;
-  const matches = chat.mcpServers.filter((value: unknown): value is McpOAuthServerEntry =>
+  if (chat === undefined) return direct;
+  const matches = mcpServerEntries(chat.mcpServers).filter((value: unknown): value is McpOAuthServerEntry =>
     value !== null && typeof value === "object" && (value as McpOAuthServerEntry).name === server.name);
   if (matches.length !== 1) return direct;
   const match = matches[0]!;
@@ -1739,7 +1797,7 @@ function checkPluginStart(client: McpClient, pluginId: string, env: NodeJS.Proce
 }
 
 import { shownMcpError } from "../mcp-shown-server.js";
-import { mcpServerSaid, mcpServerWords } from "./mcp-server-words.js";
+import { mcpServerSaid, mcpServerWords } from "./mcp-server-words.js"; import { forgetSessionApprovalsOfServer } from "./session-tool-approvals.js";
 
 /**
  * How long one request to a local server may take. Real tools (a browser step, a test run, a build) pass the client's
@@ -1747,3 +1805,6 @@ import { mcpServerSaid, mcpServerWords } from "./mcp-server-words.js";
  */
 const CHAT_MCP_STDIO_REQUEST_TIMEOUT_MS = 120_000;
 import { toolServerVariable } from "./taken-env-keys.js"; // last, so the documented line numbers above stay
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { mcpServerEntries } from "../mcp-written-servers.js";

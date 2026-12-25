@@ -14,6 +14,7 @@
  * Hand this export name to the framework lane to register: `vizGenerator`.
  */
 
+import { readFacts } from "../facts.js";
 import type { DeliverableGenerator } from "../types.js";
 import { exportViz } from "./export.js";
 import { renderVizHtml } from "./render.js";
@@ -29,7 +30,8 @@ function readOptions(prompt: string, options?: Record<string, unknown>): VizGene
     prompt,
     ...(mode !== undefined ? { mode } : {}),
     ...(style !== undefined ? { style } : {}),
-    ...(maxCharts !== undefined ? { maxCharts } : {})
+    ...(maxCharts !== undefined ? { maxCharts } : {}),
+    ...readFacts(options)
   };
 }
 

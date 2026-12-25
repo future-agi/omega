@@ -560,10 +560,10 @@ export const ROWS: readonly Row[] = [
 ["core","weak-task-training-cohort.ts","rowId: `cur-wtd-${fingerprint.slice(0, 16)}`,","not-display",1,"The cut at packages/core/src/weak-task-training-cohort.ts:151 is of a sha256 hex fingerprint from stableFingerprint at packages/core/src/weak-task-training-cohort.ts:477, used as a row id."],
 ["core","weak-task-training-cohort.ts","cohortId: input.cohortId ?? `weak-task-cohort-${fingerprint.slice(0, 16)}`,","not-display",1,"The cut at packages/core/src/weak-task-training-cohort.ts:299 is of a sha256 hex fingerprint from stableFingerprint at packages/core/src/weak-task-training-cohort.ts:477, used as a cohort id."],
 ["core","worker-command-approval.ts","approvalId: ownField(input, \"approvalId\") ?? `worker-command-approval-${fingerprint.slice(0, 16)}`,","not-display",1,"packages/core/src/worker-command-approval.ts:253 cuts a sha256 hex digest from stableFingerprint (packages/core/src/worker-command-approval.ts:450) to build a generated approval id."],
-["core","worker-patch-capture.ts","captureId: input.captureId ?? `worker-patch-${fingerprint.slice(0, 16)}`,","not-display",1,"packages/core/src/worker-patch-capture.ts:433 cuts a sha256 hex fingerprint (packages/core/src/worker-patch-capture.ts:1394) into a generated capture id."],
-["core","worker-patch-capture.ts","comparisonId: options.comparisonId ?? `worker-patch-comparison-${fingerprint.slice(0, 16)}`,","not-display",1,"packages/core/src/worker-patch-capture.ts:595 cuts a sha256 hex fingerprint (packages/core/src/worker-patch-capture.ts:1394) into a generated comparison id."],
-["core","worker-patch-capture.ts","evalId: options.evalId ?? `worker-patch-policy-eval-${fingerprint.slice(0, 16)}`,","not-display",1,"packages/core/src/worker-patch-capture.ts:664 cuts a sha256 hex fingerprint (packages/core/src/worker-patch-capture.ts:1394) into a generated eval id."],
-["core","worker-patch-capture.ts","findingId: `worker-patch-policy-finding-${fingerprint.slice(0, 12)}`,","not-display",1,"packages/core/src/worker-patch-capture.ts:997 cuts a sha256 hex fingerprint (packages/core/src/worker-patch-capture.ts:1394) into a generated finding id."],
+["core","worker-patch-capture.ts","captureId: input.captureId ?? `worker-patch-${fingerprint.slice(0, 16)}`,","not-display",1,"packages/core/src/worker-patch-capture.ts:433 cuts a sha256 hex fingerprint (packages/core/src/worker-patch-capture.ts:1398) into a generated capture id."],
+["core","worker-patch-capture.ts","comparisonId: options.comparisonId ?? `worker-patch-comparison-${fingerprint.slice(0, 16)}`,","not-display",1,"packages/core/src/worker-patch-capture.ts:595 cuts a sha256 hex fingerprint (packages/core/src/worker-patch-capture.ts:1398) into a generated comparison id."],
+["core","worker-patch-capture.ts","evalId: options.evalId ?? `worker-patch-policy-eval-${fingerprint.slice(0, 16)}`,","not-display",1,"packages/core/src/worker-patch-capture.ts:664 cuts a sha256 hex fingerprint (packages/core/src/worker-patch-capture.ts:1398) into a generated eval id."],
+["core","worker-patch-capture.ts","findingId: `worker-patch-policy-finding-${fingerprint.slice(0, 12)}`,","not-display",1,"packages/core/src/worker-patch-capture.ts:997 cuts a sha256 hex fingerprint (packages/core/src/worker-patch-capture.ts:1398) into a generated finding id."],
 ["core","worker-recovery-execution.ts","executionId: optionalText(options.executionId) ?? `worker-recovery-exec-${fingerprint.slice(0, 16)}`,","not-display",1,"packages/core/src/worker-recovery-execution.ts:358 slices a sha256 hex fingerprint (stableFingerprint at packages/core/src/worker-recovery-execution.ts:473) into an execution id."],
 ["core","worker-recovery-execution.ts","return `ambd-rcv-${digest.slice(0, 24)}`;","not-display",1,"packages/core/src/worker-recovery-execution.ts:397 slices a sha256 hex digest (stableFingerprint at packages/core/src/worker-recovery-execution.ts:473) into a redelivery id."],
 ["core","worker-recovery-plan.ts","planId: input.planId ?? `worker-recovery-${fingerprint.slice(0, 16)}`,","not-display",1,"packages/core/src/worker-recovery-plan.ts:186 cuts a sha256 hex digest from stableFingerprint (packages/core/src/worker-recovery-plan.ts:282) to build a generated plan id."],
@@ -1307,9 +1307,9 @@ export const OPEN_ALL: readonly OpenSite[] = [...OPEN_SITES, ...OPEN_BULK];
  * its cut), each new line a ROW, and five sidecar lines found twice in their file (mcp.ts's four SSE parser lines,
  * thread-memory.ts's torn-tail truncate) move to ROWS with count 2.
  */
-const OPEN_SITES_COUNT = 2652;
+const OPEN_SITES_COUNT = 2651;
 /** sha256 of openSitesCanonical(OPEN_ALL). */
-const OPEN_SITES_SHA256 = "aa614c888d9a28980c4dda562cbc59517ab3c53f367489c8329e1c56bb2d7fb8";
+const OPEN_SITES_SHA256 = "5300c099b65c3dfaea7be25105e4cbee8a4b6a54b51b1ec6adcfc611f0cef60d";
 
 describe("the display-cut census rule (cli + core)", () => {
   const roots = { cli: SRC_DIR, core: CORE_SRC } as const;
@@ -1401,8 +1401,9 @@ describe("the display-cut census rule (cli + core)", () => {
   it("control (scanner): the sites fi-security C2/F3 named are found at head", () => {
     // The named sites in files no other r4 lane edits; deploy-remote.ts:243 and token-endpoint-error-body.ts:53
     // and :385 are OPEN_SITES entries, so the first test covers them until those lanes move them to ROWS.
+    // The cut in society/run-society.ts is gone (textStart keeps whole characters); auth-command.ts stands for the cli.
     const named: readonly (readonly [Pkg, string, string])[] = [
-      ["cli", "society/run-society.ts", "successCriteria: task.successCriteria !== undefined ? [...task.successCriteria] : [task.text.slice(0, 80)],"],
+      ["cli", "auth-command.ts", "return arg.slice(flag.length + 1);"],
       ["core", "a2a-client.ts", "return (await readBoundedA2aText(response, this.maxBytes(), label)).slice(0, 2000);"],
       ["core", "command-output-view.ts", "head: text.slice(0, headEnd),"],
       ["core", "command-output-view.ts", "tail: text.slice(tailStart),"],

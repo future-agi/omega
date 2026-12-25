@@ -20,7 +20,7 @@ const PACKAGES = path.join(SRC, "../..");
 
 /** The functions that apply the managed model policy, and the local ones that call them. */
 const GATES =
-  /\b(?:requirePermittedModel|modelRefusal|resolvedModelRefusal|permittedBackend|managedModelRefusal|checkCurrentModelPolicy|permittedWebModel|permittedClaudeCodeModel|permittedFetch|servedModelRefusal|managedCredentialRebindRefusal|evaluateChatManagedLaunchPolicy)\(/gu;
+  /\b(?:requirePermittedModel|modelRefusal|resolvedModelRefusal|permittedBackend|managedModelRefusal|checkCurrentModelPolicy|permittedWebModel|permittedClaudeCodeModel|swarmCodeWorkerModel|permittedFetch|servedModelRefusal|managedCredentialRebindRefusal|evaluateChatManagedLaunchPolicy)\(/gu;
 
 /** Names from `@omega/*` that look like provider factories (`create…FromProvider` takes one instead). */
 const FACTORY =
@@ -60,6 +60,7 @@ const PLACES: Readonly<Record<string, Place>> = {
   "cli-main.ts > tryCreateProviderFromSpecModel": [1, "checked"], // run and contract without --backend
   "cli-main.ts > createUncappedProvider": [2, "checked", 2], // --provider: eval, worker, optimize, simulate and the rest
   "cli-main.ts > main": [1, "checked"], // agents
+  "cli-main.ts > runSwarmCodeWorkerMember": [1, "checked"], // worker --swarm --code-worker
   "auth-command.ts > authStatus": [
     1,
     "exempt: reads which key is in use and sends no model request",
@@ -101,9 +102,17 @@ const PLACES: Readonly<Record<string, Place>> = {
     "exempt: /model asks the policy (chat/model-surface.ts) before it calls this switch",
   ],
   // What those resolvers are made of.
-  "chat/backend-resolution.ts > resolveChatBackend": [12, "passes"],
+  "chat/backend-resolution.ts > resolveChatBackend": [14, "passes"],
   // It checks the default before this one itself; its callers check the default.
-  "chat/previous-default-model.ts > resolveDefaultConnectBackend": [2, "passes"],
+  "chat/cd-profile.ts > startsThere": [
+    1,
+    "exempt: asks whether /cd finds a provider in the new folder; the chat that starts there asks the policy",
+  ],
+  "chat/previous-default-model.ts > resolveDefaultConnectBackend": [4, "passes"],
+  "chat/backend-resolution.ts > typedSignIn": [1, "passes"],
+  "chat/typed-sign-in.ts > resolveTypedSignIn": [1, "passes"], // `openai/<model>` with a ChatGPT sign-in
+  "chat/previous-default-model.ts > goOnFromShortName": [2, "passes"], // and for the short name of the default
+  "chat/previous-default-model.ts > withNextChatGptModels": [1, "passes"], // and the models after a ChatGPT default
   "chat/bedrock-backend.ts > builtInBedrock": [1, "passes"],
   "chat/bedrock-model-switch.ts > resolveBedrockModel": [1, "checked"],
   "chat/backend-resolution.ts > resolveCanonicalModelSelection": [2, "passes"],
@@ -131,10 +140,6 @@ const PLACES: Readonly<Record<string, Place>> = {
   "backend-name-refusal.ts > isCoreModelVendor": [
     1,
     "exempt: asks whether core knows a vendor name; sends nothing",
-  ],
-  "chat/cd-profile.ts > startsThere": [
-    1,
-    "exempt: asks whether the backend starts in the folder /cd goes to; the chat that starts there asks the policy",
   ],
   "contract-provider-defaults.ts > keylessBackendProvider": [
     1,

@@ -41,7 +41,7 @@ import {
 const concierge = agent({
   name: "Concierge",
   instructions: "Answer questions about the user's plan in one sentence.",
-  model: "openai:gpt-4o-mini"
+  model: "openai:gpt-6-luna"
 });
 
 export const brain: GatewayBrain = {
@@ -121,7 +121,7 @@ The command prints `revoked` and exits 0 when it removes a link. If no link exis
 
 <details><summary>Source</summary>
 
-The runner passes the gate's account to the brain as `accountId`: `packages/gateway/src/runner.ts:202-207`, `packages/gateway/src/runner.ts:278-292`. The gate and its default `allowPlatforms`: `packages/gateway/src/gate.ts:75-108`. The file stores, the gateway home and the shared salt: `packages/gateway/src/fs-stores.ts:25-28`, `packages/gateway/src/fs-stores.ts:56-65`, `packages/gateway/src/fs-stores.ts:296-327`. The code's alphabet and length: `packages/gateway/src/pairing.ts:41-52`; its 15-minute lifetime: `packages/gateway/src/pairing.ts:104`. The CLI's `approve` and its default account: `packages/cli/src/gateway/gateway-manage.ts:157-177`, `packages/cli/src/gateway/gateway-manage.ts:34`.
+The runner passes the gate's account to the brain as `accountId`: `packages/gateway/src/runner.ts:202-207`, `packages/gateway/src/runner.ts:278-292`. The gate and its default `allowPlatforms`: `packages/gateway/src/gate.ts:75-108`. The file stores, the gateway home and the shared salt: `packages/gateway/src/fs-stores.ts:25-28`, `packages/gateway/src/fs-stores.ts:96-105`, `packages/gateway/src/fs-stores.ts:336-367`. The code's alphabet and length: `packages/gateway/src/pairing.ts:41-52`; its 15-minute lifetime: `packages/gateway/src/pairing.ts:104`. The CLI's `approve` and its default account: `packages/cli/src/gateway/gateway-manage.ts:157-177`, `packages/cli/src/gateway/gateway-manage.ts:34`.
 
 </details>
 

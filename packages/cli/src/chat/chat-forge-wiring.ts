@@ -22,7 +22,7 @@
  * - `/forge` reads `chatForgeStatusOf(forge)`.
  */
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
-import { AsyncLocalStorage } from "node:async_hooks";
+import { AsyncScope } from "../async-scope.js";
 import type { ChatForgeRepairRecorder } from "./chat-forge-receipts.js";
 import { chatForgeNameRefusal, type ChatForgeNameRegistry } from "./chat-forge-name-guard.js";
 import { ChatForgeHealthLedger, createNamedChatImproveTool } from "./chat-forge-health.js";
@@ -188,7 +188,7 @@ export class ChatRuntimeToolForge extends RuntimeToolForge {
   recordRepair: ChatForgeRepairRecorder | undefined;
   hasStoredTool: ((name: string) => boolean) | undefined;
   nameRegistry: ChatForgeNameRegistry | undefined;
-  private readonly forging = new AsyncLocalStorage<boolean>(); // Per-call suppression, never a shared concurrent mode flag.
+  private readonly forging = new AsyncScope<boolean>(); // Per-call suppression, never a shared concurrent mode flag.
   override async forge(input: ToolForgeInput): Promise<ToolForgeResult> {
     const refusal = chatForgeNameRefusal(this, this.nameRegistry, input.capability); if (refusal !== undefined) return refusal;
     const result = await this.forging.run(true, () => super.forge(input));

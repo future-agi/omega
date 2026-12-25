@@ -126,6 +126,32 @@ describe("a Claude reply that missed its required format", () => {
     },
   );
 
+  it("takes nothing with it that an earlier call wrote, also when the answer was held back", () => {
+    const box = io();
+    const held = holdAnswer(box.io);
+    const write = (text: string) => {
+      held.hold();
+      held.io.stdout!.write(text);
+    };
+    held.asked();
+    write("Part1. ");
+    held.asked();
+    write("half");
+    held.drop();
+    write("again half");
+    held.drop();
+    held.settle();
+    expect(box.out).toBe("Part1. ");
+    held.asked();
+    write("Part2. ");
+    held.asked();
+    held.pass();
+    write("half");
+    held.drop();
+    held.settle();
+    expect(box.out).toBe("Part1. Part2. ");
+  });
+
   it("is not printed later when the answer was held back", () => {
     const box = io();
     const held = holdAnswer(box.io);

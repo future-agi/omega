@@ -41,7 +41,11 @@ function openWindow(root: string): Promise<Window> {
     io: { sessionStore: store },
     agent,
     rsiEnabled: false,
-  }).then((opened) => ({ store, id: opened.sessionRecord.id, history: opened.history }));
+  }).then((opened) => ({
+    store: opened.sessionStore,
+    id: opened.sessionRecord.id,
+    history: opened.history,
+  }));
 }
 async function answer(window: Window, ...texts: string[]): Promise<void> {
   window.history.push(...turns(...texts));

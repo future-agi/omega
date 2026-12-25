@@ -103,7 +103,7 @@ order:
 
 <details><summary>Source</summary>
 
-`JSON.stringify(document, null, 2)`: `packages/memory/src/stores/memory.ts:3896`.
+`JSON.stringify(document, null, 2)`: `packages/memory/src/stores/memory.ts:3899`.
 
 </details>
 
@@ -129,7 +129,7 @@ writer that did it reported `RESOLVED` (`packages/memory/src/memory-file-lock.ts
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:3836-3854`, `packages/memory/src/stores/memory.ts:3869`, `packages/memory/src/memory-file-lock.ts:238`, `packages/memory/src/memory-file-lock.ts:260`.
+`packages/memory/src/stores/memory.ts:3839-3857`, `packages/memory/src/stores/memory.ts:3872`, `packages/memory/src/memory-file-lock.ts:238`, `packages/memory/src/memory-file-lock.ts:260`.
 
 </details>
 
@@ -172,7 +172,7 @@ so it stops being a surprise.
 
 <details><summary>Source</summary>
 
-`omega chat` builds a `FileMemoryStore`: `packages/cli/src/chat-command.ts:1285-1304`.
+`omega chat` builds a `FileMemoryStore`: `packages/cli/src/chat-command.ts:1305-1324`.
 
 </details>
 
@@ -283,7 +283,7 @@ a sole writer skip the merge read entirely, which is why locking did not double 
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:3869`, `packages/memory/src/stores/memory.ts:3980-3987`.
+`packages/memory/src/stores/memory.ts:3872`, `packages/memory/src/stores/memory.ts:3983-3990`.
 
 </details>
 
@@ -349,7 +349,7 @@ That is evidence about **this tree**, not a claim about the standing defect list
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:3715-3719`.
+`packages/memory/src/stores/memory.ts:3718-3722`.
 
 </details>
 
@@ -368,7 +368,7 @@ any point. `put()` resolved. The UI said "stored". The fact was gone.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:2932-2945`, `packages/memory/src/stores/memory.ts:3792-3798`.
+`packages/memory/src/stores/memory.ts:2935-2948`, `packages/memory/src/stores/memory.ts:3795-3801`.
 
 </details>
 
@@ -394,7 +394,7 @@ something an operator can act on and `metadata.samples[1] is NaN` is.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:10082-10105`, `packages/memory/src/stores/memory.ts:10005-10022`, `packages/memory/src/stores/memory.ts:10040-10059`.
+`packages/memory/src/stores/memory.ts:10085-10108`, `packages/memory/src/stores/memory.ts:10008-10025`, `packages/memory/src/stores/memory.ts:10043-10062`.
 
 </details>
 
@@ -435,7 +435,7 @@ covered.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:10273-10281`, `packages/memory/src/stores/memory.ts:10308-10316`.
+`packages/memory/src/stores/memory.ts:10276-10284`, `packages/memory/src/stores/memory.ts:10311-10319`.
 
 </details>
 
@@ -523,7 +523,7 @@ the CLI: the snapshot bundle and the portable bundle.
 
 <details><summary>Source</summary>
 
-`omega memory export` is `memoryExport` at `packages/cli/src/memory-portable-command.ts:67`, and `omega memory import` is the function after it. `omega memory snapshot restore` calls `store.restoreSnapshot` at `packages/cli/src/memory-command.ts:1306-1315`.
+`omega memory export` is `memoryExport` at `packages/cli/src/memory-portable-command.ts:67`, and `omega memory import` is the function after it. `omega memory snapshot restore` calls `store.restoreSnapshot` at `packages/cli/src/memory-command.ts:1333-1342`.
 
 </details>
 
@@ -603,7 +603,7 @@ the id of its last operation, not their full contents.
 
 <details><summary>Source</summary>
 
-`memorySnapshotBundleFingerprint`: `packages/memory/src/stores/memory.ts:5550-5572`.
+`memorySnapshotBundleFingerprint`: `packages/memory/src/stores/memory.ts:5553-5575`.
 
 </details>
 
@@ -616,7 +616,7 @@ shasum -a 256 backup.json     # record this next to the backup, not inside it
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:5372-5378`.
+`packages/memory/src/stores/memory.ts:5375-5381`.
 
 </details>
 
@@ -724,7 +724,7 @@ the importing scope, so import is not a durability side door
 | --- | --- | --- |
 | `.omega/memory.json` | `omega memory`'s default store (AES-256-GCM sealed by default) | yes — `rename` means you get a whole generation |
 | `.omega/chat-memory.json` | `omega chat`'s store (AES-256-GCM sealed by default) | yes |
-| `<store>.key` (e.g. `.omega/memory.json.key`, `.omega/chat-memory.json.key`) | per-store 32-byte AES-256-GCM keyfile (mode `0600`), created on first write when no key is configured | **required for restore — back up separately from the store**; without the key a sealed store cannot be read |
+| `<store>.key` (e.g. `.omega/memory.json.key`, `.omega/chat-memory.json.key`) | per-store 32-byte AES-256-GCM keyfile (mode `0600`), created on first write when no key is configured. On a disk that gives every file the same rights (FAT, NTFS on Linux) it is `memory-store-keys/<key id>.key` in the Omega home instead | **required for restore — back up separately from the store**; without the key a sealed store cannot be read |
 | `OMEGA_MEMORY_FILE_KEY` (env / secret store) | base64 or hex 32-byte data key used instead of a sidecar `.key` file | back up in your secret manager; required on every host that opens stores sealed with it |
 | `.omega/memory-consolidation-receipts.json` | governance artifacts | yes |
 | `.omega/memory-consolidation-rollbacks.json` | governance artifacts | yes |
@@ -749,7 +749,7 @@ key to stdout (one line). On restore, either place the backed-up `<store>.key`
 
 <details><summary>Source</summary>
 
-`omega memory`'s default store: `packages/cli/src/memory-command.ts:141`. `omega chat`'s store: `packages/cli/src/chat/agent-runtime.ts:919-924`. Consolidation receipts: `packages/cli/src/memory-command.ts:142`. Consolidation rollbacks: `packages/cli/src/memory-command.ts:143`.
+`omega memory`'s default store: `packages/cli/src/memory-command.ts:142`. `omega chat`'s store: `packages/cli/src/chat/agent-runtime.ts:923-928`. Consolidation receipts: `packages/cli/src/memory-command.ts:143`. Consolidation rollbacks: `packages/cli/src/memory-command.ts:144`.
 
 </details>
 
@@ -860,7 +860,7 @@ things and by TTLs the writer chose to set. §12.6 is what that costs.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:11719-11721`, `packages/cli/src/memory-command.ts:925-957`, `packages/cli/src/memory-command.ts:967-979`.
+`packages/memory/src/stores/memory.ts:11722-11724`, `packages/cli/src/memory-command.ts:952-984`, `packages/cli/src/memory-command.ts:994-1006`.
 
 </details>
 
@@ -916,7 +916,7 @@ appends an operation. Same shape as the event log's tombstones, same reason.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:3896`.
+`packages/memory/src/stores/memory.ts:3899`.
 
 </details>
 
@@ -1055,9 +1055,9 @@ pass is the floor under all four columns.
 
 <details><summary>Source</summary>
 
-`admittedMemoryRecords`: `packages/memory/src/stores/memory.ts:10802`.
+`admittedMemoryRecords`: `packages/memory/src/stores/memory.ts:10805`.
 
-File store admission and pool: `packages/memory/src/stores/memory.ts:3220-3221`; scoring loop: `packages/memory/src/stores/memory.ts:10912-10915`; the limit and the pool: `packages/memory/src/stores/recall-pool.ts:6`, `packages/memory/src/stores/recall-pool.ts:100-102`.
+File store admission and pool: `packages/memory/src/stores/memory.ts:3223-3224`; scoring loop: `packages/memory/src/stores/memory.ts:10915-10918`; the limit and the pool: `packages/memory/src/stores/recall-pool.ts:6`, `packages/memory/src/stores/recall-pool.ts:100-102`.
 
 </details>
 
@@ -1082,7 +1082,7 @@ calls `refreshRetrievalIndex` pays its warm cost inside the first query instead 
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:3227`, `packages/memory/src/memory-graph-recall.ts:187-250`, `packages/memory/src/memory-lexical-recall.ts:239-307`.
+`packages/memory/src/stores/memory.ts:3230`, `packages/memory/src/memory-graph-recall.ts:187-250`, `packages/memory/src/memory-lexical-recall.ts:239-307`.
 
 </details>
 
@@ -1110,7 +1110,7 @@ a fixed heap footprint or a universal record-count limit.
 <details><summary>Source</summary>
 
 - Default dimension: `DEFAULT_VERTEX_EMBEDDING_DIM`, `packages/core/src/vertex-embedder.ts:72`; configurable selection: `packages/core/src/vertex-embedder.ts:198-204`.
-- Declared file-store cache: `embeddingIndex`, `packages/memory/src/stores/memory.ts:3129-3131`. This is shape evidence, not an exact heap measurement.
+- Declared file-store cache: `embeddingIndex`, `packages/memory/src/stores/memory.ts:3132-3134`. This is shape evidence, not an exact heap measurement.
 
 </details>
 
@@ -1143,10 +1143,10 @@ embedding cache is the `.vectors.jsonl` sidecar ("What to actually copy", above)
 
 <details><summary>Source</summary>
 
-- In-memory store `embeddingIndex`: `packages/memory/src/stores/memory.ts:2354-2356`.
-- File store `embeddingIndex`: `packages/memory/src/stores/memory.ts:3129-3131`.
-- Snapshot inputs omit the embedding index: in-memory store, `packages/memory/src/stores/memory.ts:2784-2800`; file store, `packages/memory/src/stores/memory.ts:3653-3670`.
-- Persisted file fields omit the embedding index: `packages/memory/src/stores/memory.ts:3885-3895`.
+- In-memory store `embeddingIndex`: `packages/memory/src/stores/memory.ts:2357-2359`.
+- File store `embeddingIndex`: `packages/memory/src/stores/memory.ts:3132-3134`.
+- Snapshot inputs omit the embedding index: in-memory store, `packages/memory/src/stores/memory.ts:2787-2803`; file store, `packages/memory/src/stores/memory.ts:3656-3673`.
+- Persisted file fields omit the embedding index: `packages/memory/src/stores/memory.ts:3888-3898`.
 - Pgvector persisted vectors table and writes: `packages/memory/src/backends/memory-pgvector.ts:264-269`, `packages/memory/src/backends/memory-pgvector.ts:471-479`.
 - SQLite persisted vectors table and writes: `packages/memory/src/backends/memory-sqlite-vector.ts:210-215`, `packages/memory/src/backends/memory-sqlite-vector.ts:363-378`.
 - Event-log embedding-cache sidecar suffix: `packages/memory/src/event-log/vector-store.ts:269-278`.
@@ -1249,7 +1249,7 @@ The exact cluster index (`createClusterIndexVectorSource`) changes what a caller
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:520`, `packages/memory/src/stores/memory.ts:11494-11520`, `packages/memory/src/embedding.ts:252-274`, `packages/memory/src/embedding.ts:300-314`, `packages/memory/src/embedding.ts:300-314`, `packages/memory/src/embedding.ts:317-319`.
+`packages/memory/src/stores/memory.ts:520`, `packages/memory/src/stores/memory.ts:11497-11523`, `packages/memory/src/embedding.ts:252-274`, `packages/memory/src/embedding.ts:300-314`, `packages/memory/src/embedding.ts:300-314`, `packages/memory/src/embedding.ts:317-319`.
 
 </details>
 
@@ -1759,7 +1759,7 @@ the one most likely to surprise you.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:11719-11721`, `packages/cli/src/memory-command.ts:967-979`.
+`packages/memory/src/stores/memory.ts:11722-11724`, `packages/cli/src/memory-command.ts:994-1006`.
 
 </details>
 
@@ -1795,7 +1795,7 @@ says no (`:255`). `omega chat` builds a `FileMemoryStore`. End to end, through t
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:10513-10520`.
+`packages/memory/src/stores/memory.ts:10516-10523`.
 
 </details>
 
@@ -1812,7 +1812,7 @@ a FRESH store recalls it: ["The user's name is Tomasz."]
 
 <details><summary>Source</summary>
 
-`omega chat` builds a `FileMemoryStore`: `packages/cli/src/chat-command.ts:1285-1304`.
+`omega chat` builds a `FileMemoryStore`: `packages/cli/src/chat-command.ts:1305-1324`.
 
 </details>
 
@@ -1859,6 +1859,6 @@ context of the model: [2. Mechanisms](02-mechanisms.md).
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:3349-3366`, `packages/memory/src/stores/memory.ts:2941-2957`, `packages/memory/src/stores/memory.ts:3792-3796`, `packages/cli/src/chat/memory-tools.ts:237`, `MemoryDocumentFormatError` class at `packages/memory/src/stores/memory-store-guards.ts:98`, thrown at `packages/memory/src/stores/memory-file-document.ts:66-95`.
+`packages/memory/src/stores/memory.ts:3352-3369`, `packages/memory/src/stores/memory.ts:2944-2960`, `packages/memory/src/stores/memory.ts:3795-3799`, `packages/cli/src/chat/memory-tools.ts:277`, `MemoryDocumentFormatError` class at `packages/memory/src/stores/memory-store-guards.ts:98`, thrown at `packages/memory/src/stores/memory-file-document.ts:66-95`.
 
 </details>

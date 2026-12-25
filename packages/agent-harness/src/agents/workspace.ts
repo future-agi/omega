@@ -30,17 +30,17 @@ export async function resolveWorkspace(root: string): Promise<string> {
 export async function credentialIdentities(files: readonly string[]): Promise<ReadonlySet<string>> {
   const ids = new Set<string>();
   for (const file of files) {
-    const info = await stat(file).catch(() => undefined);
+    const info = await stat(file, { bigint: true }).catch(() => undefined);
     if (info) ids.add(identityOf(info));
   }
   return ids;
 }
-export const identityOf = (info: { readonly dev: number; readonly ino: number }): string => `${info.dev}:${info.ino}`;
+export const identityOf = (info: { readonly dev: bigint; readonly ino: bigint }): string => `${info.dev}:${info.ino}`;
 /** Whether `dir` or any ancestor of it up to the filesystem root IS a configured credential (by identity). */
 export async function underCredential(dir: string, ids: ReadonlySet<string>): Promise<boolean> {
   if (ids.size === 0) return false;
   for (let current = dir; ; current = path.dirname(current)) {
-    const info = await lstat(current).catch(() => undefined);
+    const info = await lstat(current, { bigint: true }).catch(() => undefined);
     if (info && ids.has(identityOf(info))) return true;
     if (path.dirname(current) === current) return false;
   }
@@ -85,7 +85,7 @@ export function createAgentWorkspace(root: string, signal: AbortSignal, protecte
     let current = root;
     for (const segment of ["", ...path.relative(root, absolute).split(path.sep).filter(Boolean)]) {
       current = segment ? path.join(current, segment) : current;
-      const info = await lstat(current).catch((error: NodeJS.ErrnoException) => {
+      const info = await lstat(current, { bigint: true }).catch((error: NodeJS.ErrnoException) => {
         if (missing && error.code === "ENOENT") return undefined;
         throw relativeIoError(error, path.relative(root, current) || ".");
       });

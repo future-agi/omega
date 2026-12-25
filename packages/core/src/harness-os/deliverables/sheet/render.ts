@@ -12,6 +12,7 @@
  */
 
 import { createHash } from "node:crypto";
+import { notesHtml } from "../facts.js";
 import { cellExportValue, formatCellDisplay } from "./format.js";
 import { columnLetter, evaluateSheet, type EvaluatedCell } from "./formula.js";
 import { SHEET_STYLESHEET } from "./render-styles.js";
@@ -57,7 +58,7 @@ export function renderSheetHtml(spec: SheetSpec, options: RenderSheetOptions = {
 <header class="sheet-head">
   <div class="titles">
     <h1>${escapeHtml(spec.title)}</h1>
-    ${spec.subtitle !== undefined ? `<p class="subtitle">${escapeHtml(spec.subtitle)}</p>` : ""}
+    ${spec.subtitle !== undefined ? `<p class="subtitle">${escapeHtml(spec.subtitle)}</p>` : ""}${notesHtml(spec)}
   </div>
   <div class="toolbar">
     <button class="tb" data-act="csv" title="Download the visible sheet as CSV">⬇ CSV</button>

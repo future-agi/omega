@@ -67,6 +67,29 @@ describe("chat exploration budget", () => {
     expect(budget.used).toBe(2);
   });
 
+  it("lets every repeated read of a script run, as 1.9.0 did", async () => {
+    // A script's turn has no budget in its run context (repeated-reads.test.ts runs such a chat).
+    const execute = vi.fn(() => ({ content: "ok" }));
+    const tool = withChatExplorationBudget([readTool(execute)])[0]!;
+    for (let i = 0; i < 16; i += 1)
+      expect(await tool.execute({ path: "a.ts" }, {} as ToolExecutionContext)).toEqual({
+        content: "ok",
+      });
+    expect(execute).toHaveBeenCalledTimes(16);
+  });
+
+  it("keeps its hint for the next new call when the limit is passed by a repeat", () => {
+    const budget = createChatExplorationBudget("read a.ts");
+    const read = (path: string) => budget.claim("file_read", { path });
+    for (let i = 0; i < budget.limit; i += 1)
+      expect(read(`file-${i}.ts`).hint, String(i)).toBeUndefined();
+    const repeat = read("file-0.ts");
+    expect([repeat.allowed, repeat.hint]).toEqual([true, undefined]);
+    expect(budget.used).toBe(budget.limit + 1);
+    expect(read("b.ts").hint).toContain("read and search calls so far this turn");
+    expect(read("c.ts").hint).toBeUndefined();
+  });
+
   it("pages through one large file without calling it a repeated route", () => {
     const budget = createChatExplorationBudget("read big.ts");
     for (const offset of [1, 201, 401]) {
@@ -186,6 +209,35 @@ describe("chat exploration budget", () => {
       state = "ready";
       expect(await call()).toEqual({ content: "ready" });
       expect(execute).toHaveBeenCalledTimes(6);
+    },
+  );
+
+  it.each(["file_search", "find_files"])(
+    "leaves a repeated %s to the runtime, which looks again: it is neither counted, refused nor given the reminder",
+    async (name) => {
+      const execute = vi.fn(() => ({ content: "same" }));
+      const annotations = { readOnly: true, repeatPolicy: "reuse-until-mutation" };
+      const [search, read, edit] = withChatExplorationBudget([
+        { name, annotations, execute } as unknown as ToolDefinition,
+        readTool(() => ({ content: "text" })),
+        { name: "edit_file", execute: () => ({ ok: true }) } as unknown as ToolDefinition,
+      ]) as [ToolDefinition, ToolDefinition, ToolDefinition];
+      const budget = createChatExplorationBudget("watch a.txt");
+      const context = contextWithBudget(budget);
+      for (let n = 0; n < 14; n++)
+        expect(await search.execute({ path: ".", callId: `c${n}` }, context)).toEqual({
+          content: "same",
+        });
+      expect(execute).toHaveBeenCalledTimes(14);
+      expect(budget.used).toBe(1);
+      for (let n = 0; n < budget.limit; n++) await read.execute({ path: `f${n}.txt` }, context);
+      expect(budget.used).toBe(budget.limit + 1);
+      expect(await search.execute({ path: "." }, context)).toEqual({ content: "same" });
+      expect(budget.used).toBe(budget.limit + 1);
+      // After another tool changed something the runtime gives the next one in full: it counts again.
+      await edit.execute({}, context);
+      await search.execute({ path: "." }, context);
+      expect(budget.used).toBe(budget.limit + 2);
     },
   );
 

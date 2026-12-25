@@ -79,7 +79,7 @@ const spec: AgentSpec = {
   id: "billing-bot",
   name: "Billing bot",
   instructions: "Answer billing questions from the knowledge base.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: ["search_kb"]
 };
 const pass = { passed: true };
@@ -142,7 +142,7 @@ Learning items and the default mode: `packages/core/src/types.ts:1271-1281`, `pa
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-self-modification.ts:35`, `packages/cli/src/living-agents-command.ts:26-28`, `packages/core/src/adaptation-promotion-gate.ts:5-16`, `packages/core/src/learning.ts:4530-4532`, `packages/cli/src/learning-command.ts:255-263`, `packages/cli/src/cli-main.ts:2258`, `packages/cli/src/cli-main.ts:2274`, `packages/core/src/learning.ts:1846-1853`, `packages/core/src/learning.ts:7552-7553`.
+`packages/core/src/agent-self-modification.ts:35`, `packages/cli/src/living-agents-command.ts:26-28`, `packages/core/src/adaptation-promotion-gate.ts:5-16`, `packages/core/src/learning.ts:4530-4532`, `packages/cli/src/learning-command.ts:255-263`, `packages/cli/src/cli-main.ts:2279`, `packages/cli/src/cli-main.ts:2295`, `packages/core/src/learning.ts:1846-1853`, `packages/core/src/learning.ts:7552-7553`.
 
 </details>
 

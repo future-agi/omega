@@ -17,6 +17,7 @@ import {
 import { CHAT_DIFF_LEFT_OUT, chatDiffPathspecs } from "./diff-exclusions.js";
 import { isTypedAtTerminal } from "./terminal-io.js";
 import type { IndependentReviewRunner } from "./independent-review.js";
+import { textStart } from "../society/text-start.js";
 
 /** Cap the diff embedded in the review prompt so a huge diff cannot blow the model context. */
 const REVIEW_DIFF_PROMPT_CHAR_CAP = 24_000;
@@ -461,13 +462,23 @@ async function runIndependentReviewCommand<Ctx extends PromptWorkflowSlashContex
     return;
   }
   const independentArgs = extractIndependentRubric(parsed.body);
+  if (!parsed.json) {
+    writeOut(surfaceInput.io, `\n  ${opts.command} --independent: one separate reviewer reads the change now; this can take a few minutes.\n`);
+  }
   const result = await surfaceInput.independentReviewer({
     scope: independentArgs.scope,
     json: parsed.json,
     ...(independentArgs.rubric !== undefined ? { rubric: independentArgs.rubric } : {})
   });
   if (!result.ok) {
-    writeOut(surfaceInput.io, formatIndependentNoDiff(opts.command, result.reason));
+    writeOut(
+      surfaceInput.io,
+      result.noVerdict !== true
+        ? formatIndependentNoDiff(opts.command, result.reason)
+        : parsed.json
+          ? `${JSON.stringify({ independentReview: { verdict: null, passed: false, reason: result.reason ?? "", ...(result.answer !== undefined ? { answer: result.answer } : {}) } })}\n`
+          : formatIndependentNoVerdict(opts.command, result.reason, result.answer)
+    );
     return;
   }
   writeOut(
@@ -479,14 +490,13 @@ async function runIndependentReviewCommand<Ctx extends PromptWorkflowSlashContex
 }
 
 /**
- * No live surface injects `independentReviewer` yet, so this note is what every user sees. It used to
- * send an interactive-chat user to "interactive chat" — the surface they were on. It now says what is
- * true: the fresh-context reviewer is not in this build, and what runs instead is not independent.
+ * What a surface without a reviewer says (line mode, `-p`): there is none here, and what runs instead is not
+ * independent.
  */
 function formatIndependentUnavailable(command: string): string {
   return [
     "",
-    `  note: ${command} --independent asks a fresh-context reviewer for a second opinion, and the fresh-context reviewer isn't part of this build.`,
+    `  note: ${command} --independent asks a fresh-context reviewer for a second opinion, and the fresh-context reviewer runs only in the full-screen chat.`,
     "  queued a normal review in this conversation's context instead — useful, but not an independent verdict.",
     ""
   ].join("\n");
@@ -497,6 +507,18 @@ function formatIndependentNoDiff(command: string, reason: string | undefined): s
     "",
     `  ${command} --independent: ${reason ?? "no diff to review"}; nothing sent to the reviewer.`,
     "  Try a scope: /review --independent --uncommitted (or --staged | --base [ref] | --commit <ref>).",
+    ""
+  ].join("\n");
+}
+
+function formatIndependentNoVerdict(command: string, reason: string | undefined, answer: string | undefined): string {
+  const why = (reason ?? "the reviewer gave none").replace(/[.\s]+$/u, "");
+  const said = (answer ?? "").trim();
+  return [
+    "",
+    `  ${command} --independent: no verdict. ${why.charAt(0).toUpperCase()}${why.slice(1)}.`,
+    "  This is not an approval, and no receipt was stored.",
+    ...(said.length > 0 ? ["  What the reviewer said:", ...textStart(said, 4_000).split("\n").map((line) => `    ${line}`)] : []),
     ""
   ].join("\n");
 }

@@ -24,7 +24,7 @@ export const quoteOrder = tool({
 export const quoteDesk = agent({
   name: "Quote desk",
   instructions: "Price orders with quote_order, then answer in one sentence.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: [quoteOrder]
 });
 

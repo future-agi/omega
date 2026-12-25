@@ -102,7 +102,7 @@ export async function main(write: (text: string) => void = (text) => process.std
     {
       name: "Weather helper",
       instructions: "Call get_weather, then answer in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [getWeather]
     },
     "What's the weather in Lisbon today?",
@@ -125,7 +125,7 @@ if (process.argv[1] === import.meta.filename) await main();
 
 <details><summary>Source</summary>
 
-Provider-stream tracing: `packages/core/src/runtime.ts:10739-10745`. Hold selection and terminal release: `packages/core/src/runtime.ts:5653-5656`, `packages/core/src/runtime.ts:9822-9826`. Required streaming support: `packages/core/src/runtime.ts:10572-10574`. Run option forwarding: `packages/core/src/framework.ts:2987-3006`. `tool.finished` and its fields: `packages/core/src/runtime.ts:8623-8632`. `teeWithDefaultTraceEgress`: `packages/core/src/default-trace-sink.ts:407-422`. The `"auto"` default, and a `trace` sink replacing the default one: `packages/core/src/runtime.ts:2405`, `packages/core/src/runtime.ts:2382-2384`.
+Provider-stream tracing: `packages/core/src/runtime.ts:10739-10745`. Hold selection and terminal release: `packages/core/src/runtime.ts:5622-5625`, `packages/core/src/runtime.ts:9821-9825`. Required streaming support: `packages/core/src/runtime.ts:10572-10574`. Run option forwarding: `packages/core/src/framework.ts:2987-3006`. `tool.finished` and its fields: `packages/core/src/runtime.ts:8602-8611`. `teeWithDefaultTraceEgress`: `packages/core/src/default-trace-sink.ts:407-422`. The `"auto"` default, and a `trace` sink replacing the default one: `packages/core/src/runtime.ts:2384`, `packages/core/src/runtime.ts:2361-2363`.
 
 </details>
 
@@ -176,7 +176,7 @@ To read one model call in a `for await` loop, without an agent run, iterate `str
 
 <details><summary>Source</summary>
 
-Providers yield each tool call after the vendor's stream has ended: `packages/core/src/models.ts:1478-1498`, `packages/core/src/models.ts:2966-2979`. Only the native Vertex AI provider emits reasoning events: `packages/core/src/vertex-gemini-stream.ts:320-323`. `streamModelResponse` is an async generator that yields `model.stream.started`, then the provider's events: `packages/core/src/streaming.ts:45-151`.
+Providers yield each tool call after the vendor's stream has ended: `packages/core/src/models.ts:1468-1488`, `packages/core/src/models.ts:2964-2977`. Only the native Vertex AI provider emits reasoning events: `packages/core/src/vertex-gemini-stream.ts:320-323`. `streamModelResponse` is an async generator that yields `model.stream.started`, then the provider's events: `packages/core/src/streaming.ts:45-151`.
 
 </details>
 
@@ -184,7 +184,7 @@ Providers yield each tool call after the vendor's stream has ended: `packages/co
 
 - `Model provider <id> does not support streaming.`: the provider has no `stream()`, and `streaming` is `"required"`. Use a provider that streams, or drop `"required"` to accept an answer in one piece.
 - An error thrown inside your handler fails the run. Catch it in the handler when a display problem must not stop the agent; see [How it behaves under failure](../../components/streaming.md#how-it-behaves-under-failure).
-- A vendor error such as `Model provider openai:gpt-4o-mini failed: 401 …` ends the stream and the run. See [Model provider openai:gpt-4o-mini failed: 401](../../help/troubleshooting/model-provider-errors.md#model-provider-openaigpt-4o-mini-failed-401).
+- A vendor error such as `Model provider openai:gpt-6-luna failed: 401 …` ends the stream and the run. See [Model provider openai:gpt-6-luna failed: 401](../../help/troubleshooting/model-provider-errors.md#model-provider-openaigpt-6-luna-failed-401).
 
 ## Related
 

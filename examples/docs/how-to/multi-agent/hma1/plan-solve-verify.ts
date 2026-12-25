@@ -47,21 +47,21 @@ export const planner = agent({
   id: "planner",
   name: "Planner",
   instructions: "Turn the question into a plan. Restate every item, its quantity and the tax rate.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: [] // (1)
 });
 export const solver = agent({
   id: "solver",
   name: "Solver",
   instructions: "Price the plan with price_order. End with: QUOTE: <lines> | tax <n>% | total $<n>",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: [priceOrder]
 });
 export const verifier = agent({
   id: "verifier",
   name: "Verifier",
   instructions: "Check the quote with check_quote. Reply VERIFIED or REJECTED, with the totals.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: [checkQuote]
 });
 
@@ -69,7 +69,7 @@ export const verifier = agent({
 export async function main(question = "What do a widget and two gadgets cost with 8% sales tax?") {
   const team = defineTeam({ name: "Purchasing team", agents: [planner, solver, verifier], handoff: "previous" }); // (1)
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [planner, solver, verifier] // (2)
   });
   const run = await app.runWorkflow(team, question);

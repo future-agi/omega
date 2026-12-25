@@ -136,7 +136,7 @@ describe("PromotionDecision candidateVerdict (score, bar, baseline)", () => {
       delta: 0.15,
       won: true,
       summary:
-        "Candidate v1 won with score 0.92 against bar 0.85 (baseline + minImprovement) (baseline v0: 0.77, delta +0.15).",
+        "Candidate v1 won the comparison with score 0.92 against bar 0.85 (baseline + minImprovement) (baseline v0: 0.77, delta +0.15).",
     });
   });
 
@@ -401,7 +401,7 @@ describe("PromotionDecision candidateVerdict (score, bar, baseline)", () => {
       delta: 0.75,
       won: true,
       summary:
-        "Candidate v1 won with score 1 against bar 0.75 (minScore) (baseline v0: 0.25, delta +0.75).",
+        "Candidate v1 won the comparison with score 1 against bar 0.75 (minScore) (baseline v0: 0.25, delta +0.75).",
     });
   });
 
@@ -452,6 +452,25 @@ describe("PromotionDecision candidateVerdict (score, bar, baseline)", () => {
     );
   });
 
+  it("does not read as a promotion when the decision refuses a candidate that won its comparison", () => {
+    const decision = createPromotionDecision({
+      decision: "reject",
+      subject: { kind: "release", id: "rel_refused_winner" },
+      reason: "Another gate refused the release.",
+      candidateVerdict: {
+        candidateId: "v1",
+        score: 0.9,
+        bar: 0.8,
+        baseline: { id: "v0", score: 0.7 },
+        won: true,
+      },
+    });
+    expect(decision.decision).toBe("reject");
+    expect(decision.candidateVerdict?.summary).toBe(
+      "Candidate v1 won the comparison with score 0.9 against bar 0.8 (baseline v0: 0.7, delta +0.2).",
+    );
+  });
+
   it("writes the numbers in the summary without floating-point noise and keeps the exact bar", () => {
     const release = releaseFor(
       optimization(scored("v0", 0.1), scored("v1", 0.9), { minScore: 0, minImprovement: 0.2 }),
@@ -464,7 +483,7 @@ describe("PromotionDecision candidateVerdict (score, bar, baseline)", () => {
     }).candidateVerdict;
     expect(verdict?.bar).toBe(0.1 + 0.2);
     expect(verdict?.summary).toBe(
-      "Candidate v1 won with score 0.9 against bar 0.3 (baseline + minImprovement) (baseline v0: 0.1, delta +0.8).",
+      "Candidate v1 won the comparison with score 0.9 against bar 0.3 (baseline + minImprovement) (baseline v0: 0.1, delta +0.8).",
     );
   });
 
@@ -520,6 +539,67 @@ describe("PromotionDecision candidateVerdict (score, bar, baseline)", () => {
       });
     },
   );
+
+  it("handles optimizer results whose baseline has no candidate without inventing a verdict", () => {
+    const agentResult = optimization(scored("v0", 0.4), scored("v1", 0.9), {
+      minScore: 0.5,
+      minImprovement: 0.1,
+    });
+    const malformed = {
+      ...agentResult,
+      baseline: { score: agentResult.baseline.score },
+    } as unknown as AgentOptimizationResult;
+    const release = releaseFor(malformed);
+    const evidence = release.evidence.find((item) => item.kind === "optimization_run");
+    expect(evidence).not.toHaveProperty("metadata");
+    expect(extractReleaseCandidateVerdict(release)).toBeUndefined();
+  });
+
+  it("carries a workflow candidate verdict into a gated promotion decision", () => {
+    const baseline = {
+      ...scored("v0", 0.4),
+      candidate: { id: "v0", workflow: { id: "w0", name: "w0", nodes: [], edges: [] } },
+    };
+    const selected = {
+      ...scored("v1", 0.9),
+      candidate: { id: "v1", workflow: { id: "w1", name: "w1", nodes: [], edges: [] } },
+    };
+    const release = createAgentReleaseRecord({
+      agent: agentFor("v1"),
+      policy: POLICY,
+      environment: "development",
+      workflowOptimizationResult: {
+        ...optimization(baseline, selected, { minScore: 0.5, minImprovement: 0.1 }),
+      } as unknown as NonNullable<AgentReleaseCreateInput["workflowOptimizationResult"]>,
+    });
+    const ledger = createPromotionLedger(() => AT);
+    const promoted = createPromotedAgentReleaseRecord(release, {
+      promotedAt: AT,
+      promotionGate: createReleasePromotionGate({ ledger, nowIso: () => AT }),
+    });
+    expect(promoted.status).toBe("promoted");
+    expect(ledger.list()[0]?.decision.candidateVerdict).toMatchObject({
+      candidateId: "v1",
+      score: 0.9,
+      bar: 0.5,
+      baseline: { id: "v0", score: 0.4 },
+      won: true,
+    });
+  });
+
+  it("preserves caller metadata as a promotion decision id without a gate", () => {
+    const result = optimization(scored("v0", 0.4), scored("v1", 0.9), {
+      minScore: 0.5,
+      minImprovement: 0.1,
+    });
+    const promotion = promoteOptimizerWinnerToRelease(result, {
+      policy: POLICY,
+      metadata: { promotionDecisionId: "caller-supplied-id" },
+    });
+    expect(promotion.status).toBe("promoted");
+    expect(promotion.promotedRelease?.metadata?.promotionDecisionId).toBe("caller-supplied-id");
+    expect(promotion.promotionDecisionId).toBe("caller-supplied-id");
+  });
 
   it("extractReleaseCandidateVerdict returns undefined when a release has no optimization verdict", () => {
     const release = createAgentReleaseRecord({

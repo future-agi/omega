@@ -12,6 +12,7 @@
  * applied, and links are scheme-checked — so untrusted spec content cannot inject.
  */
 
+import { notesHtml } from "../facts.js";
 import { RESEARCH_STYLESHEET, researchScript } from "./render-chrome.js";
 import { buildCitationIndex, sourceKey } from "./normalize.js";
 import type { ResearchFinding, ResearchSection, ResearchSource, ResearchSpec } from "./types.js";
@@ -60,7 +61,7 @@ ${renderToc(spec)}
 <header class="rep-head">
 <p class="kicker">${ICON_RESEARCH}Research report</p>
 <h1 class="rep-title">${escapeHtml(spec.title)}</h1>
-<p class="rep-q">${escapeHtml(spec.question)}</p>
+<p class="rep-q">${escapeHtml(spec.question)}</p>${notesHtml(spec)}
 <div class="rep-meta">${metaBits.join("")}</div>
 </header>
 <section class="exec" id="exec" aria-label="Executive summary">

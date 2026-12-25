@@ -235,7 +235,7 @@ export function frameSocietySteer(role: string, text: string): string {
 }
 
 const TURN_STEER_START = `[steering] ${TURN_STEER_NOTE}`;
-const SOCIETY_STEER_START = /^\[steering → [^\]\n]*\] The user is redirecting the "/u;
+const SOCIETY_STEER_START = /^\[steering → [^\n]*\] The user is redirecting the "/u;
 
 /**
  * True for a message sent into a running turn (`frameTurnSteer`, `frameSocietySteer`): it belongs to that turn's

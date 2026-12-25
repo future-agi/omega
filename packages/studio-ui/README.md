@@ -541,7 +541,8 @@ own.
 - Keyboard paths (`?` lists them), a screen-reader outline of the graph with polite status announcements, system,
   light and dark themes, and three quiet animations that stop under `prefers-reduced-motion`.
 - The header on a phone (below 600 px): Projects, Runs and Review are one menu button whose list opens under the header
-  (inside an agent it starts with Home, and the Studio mark gives its place to the theme, in view on every page). Deploy and
+  (inside an agent it starts with Home, and the Studio mark gives its place to the theme, in view on every page), with Help
+  after them: the header's own Help button is there from 600 px, so a phone's breadcrumb has the room to name the agent. Deploy and
   Schedules are Home's. On a phone behind `omega serve`, and inside an agent, they leave the header row and the menu's list
   ends with them under a "Deployment" heading: Deploy, Schedules (where the server lists schedules) and, behind `omega serve`,
   "Stop or resume the deployment". Each opens the same panel as the header's button and closes the list; one the caller's list
@@ -551,7 +552,8 @@ own.
   they sit in its panel), and a refused Deploy or Stop or resume says its reason on the line under the button, inside the header.
   A 403 on Deploy, Stop or Resume in their panel reads in the role's words ("Your role can't stop the deployment"), with the
   server's reason after them when the list had allowed it; any other failure reads as before.
-  Each of them is reachable once at every width. From 600 px, inside an agent, the theme stays in view as well, without a hover.
+  Monitor is a header button on Home, Projects and Runs; inside an agent it is an item of the Deploy menu, and of the menu button's list
+  below 900 px. Each of them is reachable once at every width. From 600 px, inside an agent, the theme stays in view as well, without a hover.
 
 - The run's ⋯ menu in the map's head (`src/run-options/`, `src/events/`), absent while nothing in it applies: Events,
   a drawer over the map with the run's stream read in any of the eight stream modes together (events by default), one row

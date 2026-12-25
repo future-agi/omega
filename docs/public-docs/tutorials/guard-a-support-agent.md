@@ -160,7 +160,7 @@ Run it once, with the policy as `approveTool`:
 <!-- include: examples/docs/tutorials/guard-a-support-agent/01-refund-agent.ts#L74-L86 -->
 ```ts
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const result = await runAgent(refundAgent(provider.id), BROKEN_LAMP, {
     providers: [provider],
@@ -209,7 +209,7 @@ Pass it in the agent's `guardrails`, and give the run a trace sink so you can se
 <!-- include: examples/docs/tutorials/guard-a-support-agent/02-redact-personal-data.ts#L25-L44 -->
 ```ts
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const trace = new InMemoryTraceSink(); // (1)
   const result = await runAgent(refundAgent(provider.id, { guardrails: [redactPersonalData] }), WITH_CARD, {
@@ -351,7 +351,7 @@ A blocked answer is still a model call you paid for, and here the password reach
 
 <details><summary>Source</summary>
 
-The output stage rewrites the answer and its transcript message, and drops a blocked handoff (`packages/core/src/runtime.ts:9684-9720`). `runJson` throws on a blocked outcome before it parses anything (`packages/core/src/framework.ts:5276-5279`), with the error defined at `packages/core/src/guardrails.ts:100-111`.
+The output stage rewrites the answer and its transcript message, and drops a blocked handoff (`packages/core/src/runtime.ts:9682-9718`). `runJson` throws on a blocked outcome before it parses anything (`packages/core/src/framework.ts:5276-5279`), with the error defined at `packages/core/src/guardrails.ts:100-111`.
 
 </details>
 
@@ -524,7 +524,7 @@ The tool result carries the same `argumentsEditedBy` list in its `metadata`, and
 
 <details><summary>Source</summary>
 
-`beforeTool` runs before schema validation and approval (`packages/core/src/runtime.ts:7270-7284`), and the `tool.started` event names the middleware that edited the call (`packages/core/src/runtime.ts:7285-7288`). Every call counts toward `toolCallLimits` and a plan that would pass a limit is refused before any of its calls runs (`packages/core/src/runtime-middleware.ts:448-475`); the request past `maxModelCalls` is not sent (`packages/core/src/runtime.ts:4652-4659`).
+`beforeTool` runs before schema validation and approval (`packages/core/src/runtime.ts:7240-7254`), and the `tool.started` event names the middleware that edited the call (`packages/core/src/runtime.ts:7255-7258`). Every call counts toward `toolCallLimits` and a plan that would pass a limit is refused before any of its calls runs (`packages/core/src/runtime-middleware.ts:448-475`); the request past `maxModelCalls` is not sent (`packages/core/src/runtime.ts:4620-4627`).
 
 </details>
 
@@ -883,7 +883,7 @@ export const hideStaffNotes: RuntimeMiddleware = {
 };
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const result = await runAgent(refundAgent(provider.id, { guardrails: GUARDRAILS }), PAYOUT_QUESTION, {
     providers: [provider],

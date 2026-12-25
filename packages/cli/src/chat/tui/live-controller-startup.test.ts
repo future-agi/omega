@@ -493,3 +493,16 @@ describe("an @ typed while the chat is starting", () => {
     expect(await asked).toEqual([]);
   }, 60_000);
 });
+
+describe("a chat whose --model names another maker over a saved sign-in", () => {
+  it("says who pays, also when the settings are in its arguments already", async () => {
+    const chat = await launch([], {
+      args: ["--model", "fixture", "--backend", "openai-chatgpt", "--no-society-auto"],
+      typedOver: { maker: "google", model: "google/fixture" },
+    });
+    await chat.started;
+    expect(chat.text()).toContain(
+      "answers, not your ChatGPT sign-in. To stay on the sign-in, start without --model",
+    );
+  }, 60_000);
+});

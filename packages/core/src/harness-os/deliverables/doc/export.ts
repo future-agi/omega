@@ -9,6 +9,7 @@
  * the interim path is the document's own Print → Save as PDF.
  */
 
+import { deliverableNotes } from "../facts.js";
 import { DocError } from "./errors.js";
 import { renderDocHtml } from "./render.js";
 import type { DocBlock, DocListItem, DocSpec } from "./types.js";
@@ -76,6 +77,9 @@ export function docSpecToMarkdown(spec: DocSpec): string {
   const out: string[] = [`# ${spec.title}`];
   if (spec.subtitle !== undefined) {
     out.push("", `*${spec.subtitle}*`);
+  }
+  for (const note of deliverableNotes(spec)) {
+    out.push("", `> ${note}`);
   }
   const meta = spec.metadata;
   if (meta !== undefined && (meta.docType !== undefined || meta.audience !== undefined)) {

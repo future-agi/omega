@@ -2,6 +2,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "nod
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { expectGrowthWithLength } from "./growth-with-length.fixture.js";
 import {
   FileLearningArtifactReviewStore,
   FileLearningRunbookStore,
@@ -448,4 +449,16 @@ describe("learned-skills-loader library API", () => {
       false,
     );
   });
+});
+
+describe("long learned skill front matter", () => {
+  it("reads a value after many blanks in time that grows with its length", async () => {
+    const root = makeTempDir();
+    const file = path.join(root, ".omega", "skills", "long", "SKILL.md");
+    mkdirSync(path.dirname(file), { recursive: true });
+    await expectGrowthWithLength(async (size) => {
+      writeFileSync(file, `---\nname: ${" ".repeat(size)}x\u2028y\n---\nbody`);
+      await loadLearnedSkillSet({ workspaceRoot: root });
+    }, 4_000);
+  }, 30_000);
 });

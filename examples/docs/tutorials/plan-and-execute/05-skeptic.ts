@@ -17,7 +17,7 @@ import { WRITER_ID } from "./02-check-each-answer.ts";
 export const FIXES = "Fixes in v2.4: #412, #418, #420";
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const skeptic = createModelAdversarialVerifier({
     generate: async (prompt) => { // (1)

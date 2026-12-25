@@ -10,7 +10,7 @@
  * fails closed unless construction explicitly supplies a proven `legacyOwnerAccountId` migration owner.
  */
 
-import { AsyncLocalStorage } from "node:async_hooks";
+import { AsyncScope } from "../../async-scope.js";
 import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { DeliverableError } from "./errors.js";
@@ -92,7 +92,7 @@ type ParsedIndexLine =
 
 /** An in-memory {@link DeliverableIndex} for tests and ephemeral use. */
 export function createInMemoryDeliverableIndex(options: DeliverableIndexOptions = {}): DeliverableIndex {
-  return createMemoryIndex(resolveOptions(options), new AsyncLocalStorage<string>());
+  return createMemoryIndex(resolveOptions(options), new AsyncScope<string>());
 }
 
 /**
@@ -105,7 +105,7 @@ export function createFileDeliverableIndex(
 ): DeliverableIndex {
   const resolvedPath = path.resolve(filePath);
   const resolvedOptions = resolveOptions(options);
-  const ownerContext = new AsyncLocalStorage<string>();
+  const ownerContext = new AsyncScope<string>();
   const mem = createMemoryIndex(resolvedOptions, ownerContext);
   let loaded: Promise<void> | undefined;
   let writeTail: Promise<void> = Promise.resolve();
@@ -186,7 +186,7 @@ export function createFileDeliverableIndex(
 
 function createMemoryIndex(
   options: ResolvedIndexOptions,
-  ownerContext: AsyncLocalStorage<string>
+  ownerContext: AsyncScope<string>
 ): MemoryDeliverableIndex {
   const byKey = new Map<string, DeliverableIndexEntry>();
   const order: string[] = [];

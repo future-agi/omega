@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   createWorktreeSweepFsIo,
   DEFAULT_WORKTREE_SWEEP_MAX_AGE_HOURS,
-  defaultWorktreeSweepRoot,
+  MADE_CHECKOUTS,
   resolveWorktreeSweepMaxAgeMs,
   runWorktreeSweep,
   selectOrphanedWorktrees,
@@ -199,13 +199,15 @@ describe("createWorktreeSweepFsIo — real fs effects against a temp root", () =
     return { checkout1, checkout2, checkout3 };
   }
 
-  it("enumerates exactly the depth-3 checkout directories with their mtimes", () => {
+  it("enumerates exactly the checkouts of its bucket and sessions, with their mtimes", () => {
     const { checkout1, checkout2, checkout3 } = seed();
     const old = new Date(Date.now() - 48 * HOUR);
     utimesSync(checkout1, old, old);
-    const io = createWorktreeSweepFsIo({ rootDir: root });
+    const io = createWorktreeSweepFsIo({ bucketDir: path.join(root, "bucket1"), sessions: new Set(["sessA"]) });
     const candidates = io.listCandidates();
-    expect(candidates.map((c) => c.path).sort()).toEqual([checkout1, checkout2, checkout3].sort());
+    expect(candidates.map((c) => c.path).sort()).toEqual([checkout1, checkout2].sort());
+    expect(createWorktreeSweepFsIo({ bucketDir: path.join(root, "bucket2"), sessions: new Set(["sessB"]) }).listCandidates().map((c) => c.path)).toEqual([checkout3]);
+    expect(createWorktreeSweepFsIo({ bucketDir: path.join(root, "bucket1"), sessions: new Set(["sessB"]) }).listCandidates()).toEqual([]);
     const aged = candidates.find((c) => c.path === checkout1);
     expect(aged !== undefined && Date.now() - aged.mtimeMs > 24 * HOUR).toBe(true);
   });
@@ -214,19 +216,21 @@ describe("createWorktreeSweepFsIo — real fs effects against a temp root", () =
     const { checkout1 } = seed();
     mkdirSync(path.join(checkout1, "nested"), { recursive: true });
     writeFileSync(path.join(checkout1, "nested", "more.txt"), "y".repeat(500));
-    const io = createWorktreeSweepFsIo({ rootDir: root });
+    const io = createWorktreeSweepFsIo({ bucketDir: path.join(root, "bucket1"), sessions: new Set(["sessA"]) });
     expect(io.directorySizeBytes(checkout1)).toBe(1500);
   });
 
   it("removes a checkout and prunes now-empty parents, but never the root", () => {
     const { checkout1, checkout2, checkout3 } = seed();
-    const io = createWorktreeSweepFsIo({ rootDir: root });
+    writeFileSync(path.join(path.dirname(checkout3), MADE_CHECKOUTS), "task3\n");
+    const io = createWorktreeSweepFsIo({ bucketDir: path.join(root, "bucket1"), sessions: new Set(["sessA"]) });
     io.removeDirectory(checkout1);
     expect(existsSync(checkout1)).toBe(false);
     // sessA still holds task2 + a stray file — not pruned.
     expect(existsSync(path.dirname(checkout1))).toBe(true);
-    io.removeDirectory(checkout3);
-    // sessB and bucket2 became empty — pruned; the root itself survives.
+    expect(() => io.removeDirectory(checkout3)).toThrow(/outside this repository's worktrees/);
+    createWorktreeSweepFsIo({ bucketDir: path.join(root, "bucket2"), sessions: new Set(["sessB"]) }).removeDirectory(checkout3);
+    // sessB held only the names Omega wrote, and bucket2 nothing — pruned; the root itself survives.
     expect(existsSync(path.join(root, "bucket2"))).toBe(false);
     expect(existsSync(root)).toBe(true);
     expect(existsSync(checkout2)).toBe(true);
@@ -234,10 +238,10 @@ describe("createWorktreeSweepFsIo — real fs effects against a temp root", () =
 
   it("refuses to delete paths outside the root", () => {
     seed();
-    const io = createWorktreeSweepFsIo({ rootDir: root });
+    const io = createWorktreeSweepFsIo({ bucketDir: path.join(root, "bucket1"), sessions: new Set(["sessA"]) });
     const outside = mkdtempSync(path.join(tmpdir(), "omega-wt-outside-"));
     try {
-      expect(() => io.removeDirectory(outside)).toThrow(/outside worktree root/);
+      expect(() => io.removeDirectory(outside)).toThrow(/outside this repository's worktrees/);
       expect(existsSync(outside)).toBe(true);
     } finally {
       rmSync(outside, { recursive: true, force: true });
@@ -246,13 +250,8 @@ describe("createWorktreeSweepFsIo — real fs effects against a temp root", () =
 
   it("returns no candidates when the root does not exist", () => {
     root = path.join(tmpdir(), `omega-wt-missing-${Date.now().toString(36)}`);
-    const io = createWorktreeSweepFsIo({ rootDir: root });
+    const io = createWorktreeSweepFsIo({ bucketDir: path.join(root, "bucket1"), sessions: new Set(["sessA"]) });
     expect(io.listCandidates()).toEqual([]);
-  });
-
-  it("defaults to the shared omega-chat-worktrees root", () => {
-    root = mkdtempSync(path.join(tmpdir(), "omega-wt-default-"));
-    expect(defaultWorktreeSweepRoot()).toBe(path.join(tmpdir(), "omega-chat-worktrees"));
   });
 });
 

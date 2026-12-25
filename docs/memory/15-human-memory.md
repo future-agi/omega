@@ -57,7 +57,7 @@ places where we spelled a human mechanism wrong and the measurement said so.
 
    <details><summary>Source</summary>
 
-   `packages/memory/src/stores/memory.ts:12332`, `packages/memory/src/service/gate.ts:355-391`.
+   `packages/memory/src/stores/memory.ts:12335`, `packages/memory/src/service/gate.ts:355-391`.
 
    </details>
 
@@ -183,7 +183,7 @@ on mixed-kind product stores.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/types.ts:281`, `packages/memory/src/stores/memory.ts:13891`.
+`packages/memory/src/types.ts:281`, `packages/memory/src/stores/memory.ts:13894`.
 
 </details>
 
@@ -275,13 +275,13 @@ gist at product scale, with an honest ≈0 prediction on single-pass benchmarks.
 <a id="source-sleep-chain"></a>
 <details><summary>Source</summary>
 
-`restCycleApplyPort` is optional; without an injected port, `--apply` binds a file-backed store: `packages/cli/src/memory-command.ts:137-142`, `packages/cli/src/memory-command.ts:1581-1588`.
+`restCycleApplyPort` is optional; without an injected port, `--apply` binds a file-backed store: `packages/cli/src/memory-command.ts:138-143`, `packages/cli/src/memory-command.ts:1608-1615`.
 
 - Idle-gated runner chain: `packages/core/src/memory-rest-cycle-runner.ts:11-14`.
 - Sleep daemon header, "the same way humans sleep on a schedule": `packages/core/src/sleep-daemon.ts:6-8`.
 - Reconciliation pass aiming to improve memory, not only shrink it: `packages/core/src/sleep-daemon.ts:17-23`.
 
-`memoryRestCycleTick` constructs `MemoryRestCycleRunner` and selects the apply port: `packages/cli/src/memory-command.ts:1623-1642`; `approvePlan` and `verifyPlan` hooks before apply: `packages/core/src/memory-rest-cycle-runner.ts:397-413`.
+`memoryRestCycleTick` constructs `MemoryRestCycleRunner` and selects the apply port: `packages/cli/src/memory-command.ts:1650-1669`; `approvePlan` and `verifyPlan` hooks before apply: `packages/core/src/memory-rest-cycle-runner.ts:397-413`.
 - Consolidation writer appends `observe` events: `packages/memory/src/mgmt/consolidation.ts:209-217`.
 
 </details>

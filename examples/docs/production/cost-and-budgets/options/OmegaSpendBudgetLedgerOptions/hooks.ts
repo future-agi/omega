@@ -14,7 +14,7 @@ export async function main(journalIsUp = true) {
     id: "tenant-acme",
     policy: {
       maxRunUsd: 0.01,
-      priceTable: { "openai:gpt-4o-mini": { inputPerMillionUsd: 5, outputPerMillionUsd: 20 } }
+      priceTable: { "openai:gpt-6-luna": { inputPerMillionUsd: 5, outputPerMillionUsd: 20 } }
     },
     onReserve: async (reservation) => {
       if (!journalIsUp) throw new Error("spend journal unavailable"); // (2)
@@ -24,7 +24,7 @@ export async function main(journalIsUp = true) {
       journal.push(`settle ${reservation.id} ${outcome} $${chargedSpend.usd.toFixed(6)}`);
     }
   });
-  const openai = createProviderFromModel("openai:gpt-4o-mini");
+  const openai = createProviderFromModel("openai:gpt-6-luna");
   const model = createSpendBudgetedModelProvider(openai, ledger);
   const agent = { name: "Support desk", instructions: "Answer in one sentence.", model: model.id };
   try {

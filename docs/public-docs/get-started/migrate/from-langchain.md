@@ -61,7 +61,7 @@ LangChain has the largest ecosystem: Python and JavaScript, the widest integrati
 
 LangChain: [multi-agent patterns](https://docs.langchain.com/oss/javascript/langchain/multi-agent), [Deep Agents](https://docs.langchain.com/oss/python/deepagents/overview), [subagents](https://docs.langchain.com/oss/python/deepagents/subagents), [built-in middleware](https://docs.langchain.com/oss/python/langchain/middleware/built-in), [JavaScript vector stores](https://docs.langchain.com/oss/javascript/integrations/vectorstores), all checked 2026-09-27.
 
-Omega: a node completes only on a `pass`, a `fail` is retried with the certificate's evidence and then decomposed, and `insufficient` does not pass (`packages/core/src/verified-task-tree.ts:290-304`); a parent needs verified children and a composition certificate (`packages/core/src/verified-task-tree.ts:776-806`). A hard-budget run refuses a tool whose model is bound to another ledger (`packages/core/src/runtime.ts:4056-4070`), and a society refuses a paid provider on another ledger (`packages/core/src/society-runtime.ts:2885-2908`). Every store ranks with one function (`packages/memory/src/stores/memory.ts:14382-14424`), which each backend calls through `searchAdmittedMemory` (`packages/memory/src/backends/memory-pgvector.ts:474`, `packages/memory/src/backends/memory-qdrant.ts:372`, `packages/memory/src/backends/memory-neo4j.ts:336`) and which admits a record through the scope and tenant gates before ranking it (`packages/memory/src/stores/memory.ts:10802-10808`, `packages/memory/src/stores/memory.ts:11945-11948`, `packages/memory/src/stores/memory.ts:11974-12016`). A forged tool is adopted only when its tests, run outside the tool's own code, pass (`packages/core/src/runtime-tool-forge.ts:599-654`) and is offered from the next turn (`packages/core/src/runtime.ts:9378-9392`); tool memory keeps versions (`packages/core/src/forged-tool-versioning.ts:171-177`), health (`packages/core/src/forged-tool-persistence.ts:522-528`) and hints, recipes and argument priors (`packages/core/src/tool-skill.ts:138-146`). A store recompiles tools adopted in earlier runs, and self-heal repairs or retires a failing tool (`packages/core/src/runtime-tool-forge.ts:125-144`). The organ switches: `packages/agent-harness/src/agent/profiles.ts:153-182`; a fresh start replaces the run's messages with a brief (`packages/core/src/runtime-context-manager.ts:432-435`). The `vendor:model` routes: `packages/core/src/models.ts:6956-6966` and `packages/core/src/models.ts:7209-7220`. A society plans subtasks with dependencies into waves (`packages/core/src/society-runtime.ts:3406-3407`), and a verified task tree solves 4 nodes at a time by default (`packages/core/src/verified-task-tree.ts:366`). The mesh bus is `packages/core/src/society-mesh-bus.ts:154-270`; a society tree builds one when `mesh.enabled` is set (`packages/core/src/society-tree.ts:2548-2569`), and after a subtask a member sends the first 400 characters of its result to a member of another team whose part has not started (`packages/core/src/society-runtime.ts:6620-6635`). The terminal agent answers directly by default (`packages/cli/src/chat/tui/live-controller.ts:1864-1867`); plan nodes carry a role, a lane and dependencies (`packages/cli/src/chat/task-tree-tool.ts:30-54`); a coder lane gets its own branch and worktree (`packages/cli/src/chat/background-worktrees.ts:133-148`); a reviewer node is added (`packages/cli/src/chat/task-tree-review.ts:30-60`); and `run_task_tree` does not claim verification (`packages/cli/src/chat/task-tree-run/tool.ts:21-27`).
+Omega: a node completes only on a `pass`, a `fail` is retried with the certificate's evidence and then decomposed, and `insufficient` does not pass (`packages/core/src/verified-task-tree.ts:290-304`); a parent needs verified children and a composition certificate (`packages/core/src/verified-task-tree.ts:776-806`). A hard-budget run refuses a tool whose model is bound to another ledger (`packages/core/src/runtime.ts:4024-4038`), and a society refuses a paid provider on another ledger (`packages/core/src/society-runtime.ts:2939-2962`). Every store ranks with one function (`packages/memory/src/stores/memory.ts:14385-14427`), which each backend calls through `searchAdmittedMemory` (`packages/memory/src/backends/memory-pgvector.ts:474`, `packages/memory/src/backends/memory-qdrant.ts:372`, `packages/memory/src/backends/memory-neo4j.ts:336`) and which admits a record through the scope and tenant gates before ranking it (`packages/memory/src/stores/memory.ts:10805-10811`, `packages/memory/src/stores/memory.ts:11948-11951`, `packages/memory/src/stores/memory.ts:11977-12019`). A forged tool is adopted only when its tests, run outside the tool's own code, pass (`packages/core/src/runtime-tool-forge.ts:599-654`) and is offered from the next turn (`packages/core/src/runtime.ts:9376-9390`); tool memory keeps versions (`packages/core/src/forged-tool-versioning.ts:171-177`), health (`packages/core/src/forged-tool-persistence.ts:522-528`) and hints, recipes and argument priors (`packages/core/src/tool-skill.ts:138-146`). A store recompiles tools adopted in earlier runs, and self-heal repairs or retires a failing tool (`packages/core/src/runtime-tool-forge.ts:125-144`). The organ switches: `packages/agent-harness/src/agent/profiles.ts:153-182`; a fresh start replaces the run's messages with a brief (`packages/core/src/runtime-context-manager.ts:432-435`). The `vendor:model` routes: `packages/core/src/models.ts:6956-6966` and `packages/core/src/models.ts:7209-7220`. A society plans subtasks with dependencies into waves (`packages/core/src/society-runtime.ts:3466-3467`), and a verified task tree solves 4 nodes at a time by default (`packages/core/src/verified-task-tree.ts:366`). The mesh bus is `packages/core/src/society-mesh-bus.ts:154-270`; a society tree builds one when `mesh.enabled` is set (`packages/core/src/society-tree.ts:2664-2685`), and after a subtask a member sends the first 400 characters of its result to a member of another team whose part has not started (`packages/core/src/society-runtime.ts:6753-6768`). The terminal agent answers directly by default (`packages/cli/src/chat/tui/live-controller.ts:1906-1909`); plan nodes carry a role, a lane and dependencies (`packages/cli/src/chat/task-tree-tool.ts:30-54`); a coder lane gets its own branch and worktree (`packages/cli/src/chat/background-worktrees.ts:242-259`); a reviewer node is added (`packages/cli/src/chat/task-tree-review.ts:30-60`); and `run_task_tree` does not claim verification (`packages/cli/src/chat/task-tree-run/tool.ts:21-27`).
 
 </details>
 
@@ -74,7 +74,7 @@ Each row links the Omega page that documents the feature, and the LangChain page
 | --- | --- | --- | --- |
 | `createAgent` | An agent object run with `runAgent`, or registered on an app with `createOmega` | [Agents](../../components/agents.md) | [2026-09-25](https://docs.langchain.com/oss/javascript/langchain/agents) |
 | `systemPrompt` | `instructions` (required) | [Agents](../../components/agents.md#instructions-and-model) | [2026-09-25](https://docs.langchain.com/oss/javascript/langchain/agents) |
-| A model string, `initChatModel`, `ChatOpenAI` and the other chat model classes | A `vendor:model` string such as `openai:gpt-4o-mini`. To set parameters, a provider you build: `structuredResponsesModel` for OpenAI, `AnthropicMessagesProvider`, or `chatCompletionsModel` | [Model settings](#model-settings) | [2026-09-26](https://docs.langchain.com/oss/javascript/langchain/models) |
+| A model string, `initChatModel`, `ChatOpenAI` and the other chat model classes | A `vendor:model` string such as `openai:gpt-6-luna`. To set parameters, a provider you build: `structuredResponsesModel` for OpenAI, `AnthropicMessagesProvider`, or `chatCompletionsModel` | [Model settings](#model-settings) | [2026-09-26](https://docs.langchain.com/oss/javascript/langchain/models) |
 | `maxRetries` (6 by default) | `createRetryingModelProvider` around the provider. Without it, a failed call is not sent again | [Model settings](#model-settings) | [2026-09-26](https://docs.langchain.com/oss/javascript/langchain/models) |
 | `timeout` | The provider's `timeoutMs`: 300,000 ms, 5 minutes, by default. `ChatOpenAI` hands its `timeout` to the OpenAI client, which reads milliseconds and waits 10 minutes by default | [Model settings](#model-settings) | [2026-09-26](https://github.com/langchain-ai/langchainjs/blob/main/libs/providers/langchain-openai/src/chat_models/base.ts), [2026-09-26](https://github.com/openai/openai-node/blob/master/src/client.ts) |
 | `apiKey` | The provider's `apiKey`. A `vendor:model` string reads the vendor's variable instead, such as `OPENAI_API_KEY`, as `ChatOpenAI` does when `apiKey` is left out | [Model settings](#model-settings) | [2026-09-26](https://docs.langchain.com/oss/javascript/langchain/models) |
@@ -129,7 +129,7 @@ Each row links the Omega page that documents the feature, and the LangChain page
 
 <details><summary>Source</summary>
 
-The `Message` fields: `role`, `content` as a string or content parts, `toolCalls` on an assistant message and `toolCallId` on a tool message (`packages/core/src/types.ts:164-184`). A binary content part is an image, audio, video or file (`packages/core/src/types.ts:95-107`). `result.usage` adds up the usage each model call reports (`packages/core/src/runtime.ts:4135-4147`). With no `providers`, `runAgent` builds the provider from the spec's `vendor:model` id (`packages/core/src/framework.ts:2989-2995`). `baseUrl` is optional on `structuredResponsesModel`, but its default is a placeholder that does not answer, so set it (`packages/core/src/framework.ts:1660-1668`, `packages/core/src/framework.ts:4650-4662`), and `openai:` uses the route's fixed URL (`packages/core/src/models.ts:7227-7242`). `gatewayModel` builds a Chat Completions provider whose base URL falls back to `OMEGA_MODEL_BASE_URL` (`packages/core/src/framework.ts:4366-4383`). A `vendor:model` string's provider takes the `apiKey` option, else the vendor's variable (`packages/core/src/models.ts:7225-7226`). The runtime streams from any provider with `stream()` unless `streaming` is `"off"`, and `"auto"` is the default (`packages/core/src/runtime.ts:1820-1827`, `packages/core/src/runtime.ts:2457`); `OmegaAppOptions` takes every runtime option but `providers` and `tools` (`packages/core/src/framework.ts:499`).
+The `Message` fields: `role`, `content` as a string or content parts, `toolCalls` on an assistant message and `toolCallId` on a tool message (`packages/core/src/types.ts:164-184`). A binary content part is an image, audio, video or file (`packages/core/src/types.ts:95-107`). `result.usage` adds up the usage each model call reports (`packages/core/src/runtime.ts:4103-4115`). With no `providers`, `runAgent` builds the provider from the spec's `vendor:model` id (`packages/core/src/framework.ts:2989-2995`). `baseUrl` is optional on `structuredResponsesModel`, but its default is a placeholder that does not answer, so set it (`packages/core/src/framework.ts:1660-1668`, `packages/core/src/framework.ts:4650-4662`), and `openai:` uses the route's fixed URL (`packages/core/src/models.ts:7227-7242`). `gatewayModel` builds a Chat Completions provider whose base URL falls back to `OMEGA_MODEL_BASE_URL` (`packages/core/src/framework.ts:4366-4383`). A `vendor:model` string's provider takes the `apiKey` option, else the vendor's variable (`packages/core/src/models.ts:7225-7226`). The runtime streams from any provider with `stream()` unless `streaming` is `"off"`, and `"auto"` is the default (`packages/core/src/runtime.ts:1793-1800`, `packages/core/src/runtime.ts:2457`); `OmegaAppOptions` takes every runtime option but `providers` and `tools` (`packages/core/src/framework.ts:499`).
 
 </details>
 
@@ -156,7 +156,7 @@ export const getWeather = tool(({ city }) => `It's always sunny in ${city}!`, {
 
 export async function main() {
   const agent = createAgent({
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     systemPrompt: "Answer weather questions. Use get_weather.",
     tools: [getWeather]
   });
@@ -186,7 +186,7 @@ export async function main() {
     {
       name: "Weather agent",
       instructions: "Answer weather questions. Use get_weather.", // (3)
-      model: "openai:gpt-4o-mini", // (4)
+      model: "openai:gpt-6-luna", // (4)
       tools: [getWeather]
     },
     "What's the weather in San Francisco?" // (5)
@@ -203,7 +203,7 @@ export async function main() {
 1. The Zod field becomes a JSON Schema property. Its `.describe()` text becomes `description`, which the model reads.
 2. `execute` receives the checked arguments. What it returns is what the model reads.
 3. `systemPrompt` becomes `instructions`, which every agent needs.
-4. The vendor prefix is required. A bare `gpt-4o-mini` is refused before any request: `No provider is registered for model 'gpt-4o-mini'`.
+4. The vendor prefix is required. A bare `gpt-6-luna` is refused before any request: `No provider is registered for model 'gpt-6-luna'`.
 5. The input is a string; a `messages` array goes in the run option `history`.
 6. The answer is `result.content`, not the last message.
 <!-- /tabs -->
@@ -304,7 +304,7 @@ export const certify: NodeCertifier = async (node) => {
 };
 
 export async function main(
-  model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini",
+  model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna",
   capUsd = 0.25
 ) {
   // One ledger for every model call on the team. The rates are placeholders.
@@ -431,7 +431,7 @@ import { ChatPromptTemplate } from "@langchain/core/prompts";
 import { StringOutputParser } from "@langchain/core/output_parsers";
 
 export async function main() {
-  const model = await initChatModel("openai:gpt-4o-mini");
+  const model = await initChatModel("openai:gpt-6-luna");
   const prompt = ChatPromptTemplate.fromMessages([
     ["system", "You are a helpful assistant."],
     ["human", "Explain {topic} in one sentence."]
@@ -461,12 +461,12 @@ const explain = (topic: string) => `Explain ${topic} in one sentence.`; // (1)
 
 export async function main() {
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [
       agent({
         name: "Explainer",
         instructions: "You are a helpful assistant.", // (2)
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         tools: [] // (3)
       })
     ]
@@ -527,7 +527,7 @@ export async function main() {
       ["user", "Explain {topic} in one sentence."]
     ])
   )
-    .pipe(modelRunnable(createProviderFromModel("openai:gpt-4o-mini")))
+    .pipe(modelRunnable(createProviderFromModel("openai:gpt-6-luna")))
     .pipe(parserRunnable());
 
   const single = await chain.invoke({ topic: "why parrots talk" });
@@ -580,7 +580,7 @@ A `vendor:model` string takes no settings. Build the provider it stands for, and
 <!-- tab: Before (LangChain) -->
 Not run by Omega's CI; shown for comparison. The API follows [Models](https://docs.langchain.com/oss/javascript/langchain/models) and [ChatOpenAI](https://docs.langchain.com/oss/javascript/integrations/chat/openai), checked on 2026-09-26. `maxRetries` is 6 when you leave it out.
 
-<!-- include: examples/docs/migrate/langchain/before/model-settings.ts#L8-L33 -->
+<!-- include: examples/docs/migrate/langchain/before/model-settings.ts#L8-L32 -->
 ```ts
 import { createAgent } from "langchain";
 import { ChatOpenAI } from "@langchain/openai";
@@ -588,12 +588,11 @@ import { getWeather } from "./weather-agent.ts";
 
 export async function main() {
   const model = new ChatOpenAI({
-    model: "gpt-4o-mini",
+    model: "gpt-6-luna",
     apiKey: process.env.OPENAI_API_KEY,
     configuration: { baseURL: process.env.OPENAI_BASE_URL ?? "https://api.openai.com/v1" },
     timeout: 30_000,
     maxTokens: 512,
-    temperature: 0,
     maxRetries: 6
   });
 
@@ -610,7 +609,7 @@ export async function main() {
 }
 ```
 <!-- tab: After (Omega) -->
-<!-- include: examples/docs/get-started/migrate/mg1/langchain/model-settings.ts#L4-L46 -->
+<!-- include: examples/docs/get-started/migrate/mg1/langchain/model-settings.ts#L4-L44 -->
 ```ts
 import {
   agent,
@@ -630,7 +629,7 @@ export async function main() {
   const openai = structuredResponsesModel({
     id: "openai-tuned", // (3)
     baseUrl: process.env.OPENAI_BASE_URL ?? "https://api.openai.com/v1", // (4)
-    model: "gpt-4o-mini",
+    model: "gpt-6-luna",
     apiKey: process.env.OPENAI_API_KEY ?? "",
     timeoutMs: 30_000, // (5)
     maxOutputTokens: 512, // (6)
@@ -647,11 +646,9 @@ export async function main() {
     model: model.id,
     tools: [getWeather]
   });
-  const result = await runAgent(
-    { ...weatherAgent, spec: { ...weatherAgent.spec, temperature: 0 } }, // (9)
-    "What's the weather in San Francisco?",
-    { providers: [model] }
-  );
+  const result = await runAgent(weatherAgent, "What's the weather in San Francisco?", {
+    providers: [model]
+  });
   console.log(result.content);
   return result;
 }
@@ -666,14 +663,13 @@ export async function main() {
 6. `maxTokens`, sent as `max_output_tokens`.
 7. `parallel_tool_calls: false`, sent with every request that offers tools.
 8. `maxRetries: 6`. The wait doubles from 500 ms, up to 8 seconds.
-9. The spec's `temperature`; `agent({ temperature })` sets the same field.
 <!-- /tabs -->
 
-The `openai:` prefix builds the same provider class with none of these settings. The tests check that `temperature`, `max_output_tokens` and `parallel_tool_calls` reach both requests, and that `OPENAI_BASE_URL` moves them to another host. A request with no response by `timeoutMs` fails the run, and is not sent again; a 503 is, and a 401 is not. Reasoning effort is the provider's `reasoningEffort` (`thinkingEffort` on `AnthropicMessagesProvider`); set it only for a reasoning model. [Model provider options](../../components/models-and-providers-options.md#structuredresponsesmodel) lists every option of each provider.
+The `openai:` prefix builds the same provider class with none of these settings. A `temperature` goes on the agent, `agent({ temperature })`; GPT-6 models refuse one, so none is set here. The tests check that `max_output_tokens` and `parallel_tool_calls` reach both requests, and that `OPENAI_BASE_URL` moves them to another host. A request with no response by `timeoutMs` fails the run, and is not sent again; a 503 is, and a 401 is not. Reasoning effort is the provider's `reasoningEffort` (`thinkingEffort` on `AnthropicMessagesProvider`); set it only for a reasoning model. [Model provider options](../../components/models-and-providers-options.md#structuredresponsesmodel) lists every option of each provider.
 
 <details><summary>Source</summary>
 
-`createProviderFromModel` takes `apiKey`, `env`, `fetch`, `timeoutMs`, `totalTimeoutMs`, `nativeStructuredOutput` and `retry`, and none of the other settings (`packages/core/src/models.ts:6986-7087`), so `openai:` builds a Responses API provider without them (`packages/core/src/models.ts:7227-7242`). `baseUrl` is optional on `structuredResponsesModel`, but its default is a placeholder that does not answer, so set it (`packages/core/src/framework.ts:1660-1668`, `packages/core/src/framework.ts:4650-4662`). Each call is aborted once it has received nothing for `timeoutMs` (`packages/core/src/model-call-deadline.ts:78-329`), 300,000 ms when `timeoutMs` is unset (`packages/core/src/models.ts:295-303`). The Responses API body sends `parallel_tool_calls` only with tools, then `temperature` and `max_output_tokens` (`packages/core/src/models.ts:3275-3288`). `DefineAgentOptions.temperature` is copied to the spec (`packages/core/src/framework.ts:3298`). The retry wait starts at 500 ms and doubles up to 8,000 ms (`packages/core/src/model-retry.ts:40-46`, `packages/core/src/model-retry.ts:377-383`).
+`createProviderFromModel` takes `apiKey`, `env`, `fetch`, `timeoutMs`, `totalTimeoutMs`, `nativeStructuredOutput` and `retry`, and none of the other settings (`packages/core/src/models.ts:6986-7087`), so `openai:` builds a Responses API provider without them (`packages/core/src/models.ts:7227-7242`). `baseUrl` is optional on `structuredResponsesModel`, but its default is a placeholder that does not answer, so set it (`packages/core/src/framework.ts:1660-1668`, `packages/core/src/framework.ts:4650-4662`). Each call is aborted once it has received nothing for `timeoutMs` (`packages/core/src/model-call-deadline.ts:78-329`), 300,000 ms when `timeoutMs` is unset (`packages/core/src/models.ts:277-285`). The Responses API body sends `parallel_tool_calls` only with tools, then `temperature` and `max_output_tokens` (`packages/core/src/models.ts:3273-3286`). `DefineAgentOptions.temperature` is copied to the spec (`packages/core/src/framework.ts:3298`). The retry wait starts at 500 ms and doubles up to 8,000 ms (`packages/core/src/model-retry.ts:40-46`, `packages/core/src/model-retry.ts:377-383`).
 
 </details>
 
@@ -760,7 +756,7 @@ search_database ok=true Found 10 results for 'Ada'
 
 <details><summary>Source</summary>
 
-`inputSchema` accepts JSON Schema or the shorthand (`packages/core/src/framework.ts:264-275`); the check runs before the tool body (`packages/core/src/tools.ts:631-665`).
+`inputSchema` accepts JSON Schema or the shorthand (`packages/core/src/framework.ts:264-275`); the check runs before the tool body (`packages/core/src/tools.ts:638-672`).
 
 </details>
 
@@ -807,7 +803,7 @@ For streaming, structured output, conversation memory, retrieval, human in the l
 
 <details><summary>Source</summary>
 
-A guardrail check runs on the new input and the final answer, and on tool calls and tool results only when its `stages` list them (`packages/core/src/runtime.ts:3120-3122`, `packages/core/src/runtime.ts:10055-10062`, `packages/core/src/guardrails.ts:77-78`), and `agent()` keeps it off the spec (`packages/core/src/framework.ts:3314-3329`). A reviewer `response` answers the call without running the tool (`packages/core/src/types.ts:2188-2197`, `packages/core/src/runtime.ts:8265-8269`). `promptCaching` is an option of the Anthropic provider (`packages/core/src/models.ts:3524`). `reportToolProgress` reaches a listener only under `streamRun`, which emits it on the `progress` channel, or a tool step's progress hook (`packages/core/src/workflow-step-hooks.ts:186-204`, `packages/core/src/stream-run.ts:49-53`). The sampling and log-probability fields of a model request (`packages/core/src/types.ts:406-419`) are sent by the Chat Completions body (`packages/core/src/models.ts:1703-1705`); Anthropic Messages also sends `topP` and `stop` (`packages/core/src/models.ts:5542-5544`); and a response carries `logprobs` (`packages/core/src/types.ts:708-712`). Each provider builds the tools it sends from the request's tool schemas plus its server tools: Chat Completions (`packages/core/src/models.ts:1675-1690`), Responses with `hostedTools` (`packages/core/src/models.ts:3250-3273`) and Anthropic Messages (`packages/core/src/models.ts:5302-5307`, `packages/core/src/models.ts:5450-5452`). With `serverTools` unset, the Anthropic provider on Anthropic's own API sends `web_search` and `web_fetch` unless `OMEGA_ANTHROPIC_SERVER_TOOLS` is `off` (`packages/core/src/models.ts:4497-4498`); a hard budget, `tools: []` and a `deniedTools` entry naming them leave them out (`packages/core/src/models.ts:4626-4634`), as does a batch request (`packages/core/src/models.ts:5234-5235`), and tool approval does not apply to them (`packages/core/src/models.ts:3596-3598`); OpenRouter's web search is added from `openRouter.webSearch` (`packages/core/src/open-router-options.ts:237-251`). `toolSelectionMiddleware` filters the tool schemas a request offers through your `select` (`packages/core/src/tool-selection-middleware.ts:54-76`), and `emulateTools` swaps the bodies of the selected tools for your `emulate` (`packages/core/src/tool-emulator.ts:30-45`). A tool choice is `auto`, `none`, `required` or `{ type: "tool", name }` (`packages/core/src/types.ts:360-361`, `packages/core/src/types.ts:378-389`), sent by Chat Completions (`packages/core/src/models.ts:1633-1640`, `packages/core/src/models.ts:1699`), Responses (`packages/core/src/models.ts:3289-3298`, `packages/core/src/models.ts:3351`), Anthropic Messages (`packages/core/src/models.ts:5483-5496`, `packages/core/src/models.ts:5539`) and Bedrock Converse (`packages/core/src/bedrock-converse.ts:214-216`); `initialToolChoice` applies to the first request only (`packages/core/src/runtime.ts:1459-1464`, `packages/core/src/runtime.ts:5438-5440`). `parallelToolCalls` is a run option `app.run` forwards (`packages/core/src/runtime.ts:1465-1470`, `packages/core/src/framework.ts:608-629`), sent by Chat Completions (`packages/core/src/models.ts:1700-1702`), Responses (`packages/core/src/models.ts:3353`) and Anthropic Messages as `disable_parallel_tool_use` (`packages/core/src/models.ts:5478-5496`); its transport support is listed at `packages/core/src/types.ts:390-399`. `toolUseBehavior` picks the first successful matching result of a turn as the answer (`packages/core/src/types.ts:241-256`, `packages/core/src/runtime.ts:1181-1245`). A society member built from a `workerProvider` receives enabled `askMember` tools and adopted capability tools (`packages/core/src/society-runtime.ts:4288-4318`, `packages/core/src/society-runtime.ts:4290-4303`), run with the approval settings of `memberApproval` and no others (`packages/core/src/society-runtime.ts:4438-4446`, `packages/core/src/society-runtime.ts:7656-7663`); `maxConcurrentSubtasks` defaults to 1 (`packages/core/src/society-runtime.ts:3079`); success criteria are checked against tool evidence only when `workerCriterionVerifier` is set (`packages/core/src/society-runtime.ts:2044-2053`, `packages/core/src/society-runtime.ts:4564-4589`), and otherwise only when they quote exact text, against the member's artifact (`packages/core/src/society-runtime.ts:4590-4616`). The built-in prices: `packages/core/src/spend-budget.ts:124-127`; an unpriced model under a USD cap is refused in block mode (`packages/core/src/spend-budget.ts:155-159`).
+A guardrail check runs on the new input and the final answer, and on tool calls and tool results only when its `stages` list them (`packages/core/src/runtime.ts:3120-3122`, `packages/core/src/runtime.ts:10054-10061`, `packages/core/src/guardrails.ts:77-78`), and `agent()` keeps it off the spec (`packages/core/src/framework.ts:3314-3329`). A reviewer `response` answers the call without running the tool (`packages/core/src/types.ts:2188-2197`, `packages/core/src/runtime.ts:8236-8240`). `promptCaching` is an option of the Anthropic provider (`packages/core/src/models.ts:3522`). `reportToolProgress` reaches a listener only under `streamRun`, which emits it on the `progress` channel, or a tool step's progress hook (`packages/core/src/workflow-step-hooks.ts:186-204`, `packages/core/src/stream-run.ts:49-53`). The sampling and log-probability fields of a model request (`packages/core/src/types.ts:406-419`) are sent by the Chat Completions body (`packages/core/src/models.ts:1701-1703`); Anthropic Messages also sends `topP` and `stop` (`packages/core/src/models.ts:5542-5544`); and a response carries `logprobs` (`packages/core/src/types.ts:708-712`). Each provider builds the tools it sends from the request's tool schemas plus its server tools: Chat Completions (`packages/core/src/models.ts:1673-1688`), Responses with `hostedTools` (`packages/core/src/models.ts:3248-3271`) and Anthropic Messages (`packages/core/src/models.ts:5300-5305`, `packages/core/src/models.ts:5450-5452`). With `serverTools` unset, the Anthropic provider on Anthropic's own API sends `web_search` and `web_fetch` unless `OMEGA_ANTHROPIC_SERVER_TOOLS` is `off` (`packages/core/src/models.ts:4495-4496`); a hard budget, `tools: []` and a `deniedTools` entry naming them leave them out (`packages/core/src/models.ts:4624-4632`), as does a batch request (`packages/core/src/models.ts:5232-5233`), and tool approval does not apply to them (`packages/core/src/models.ts:3594-3596`); OpenRouter's web search is added from `openRouter.webSearch` (`packages/core/src/open-router-options.ts:237-251`). `toolSelectionMiddleware` filters the tool schemas a request offers through your `select` (`packages/core/src/tool-selection-middleware.ts:54-76`), and `emulateTools` swaps the bodies of the selected tools for your `emulate` (`packages/core/src/tool-emulator.ts:30-45`). A tool choice is `auto`, `none`, `required` or `{ type: "tool", name }` (`packages/core/src/types.ts:360-361`, `packages/core/src/types.ts:378-389`), sent by Chat Completions (`packages/core/src/models.ts:1631-1638`, `packages/core/src/models.ts:1697`), Responses (`packages/core/src/models.ts:3287-3296`, `packages/core/src/models.ts:3349`), Anthropic Messages (`packages/core/src/models.ts:5483-5496`, `packages/core/src/models.ts:5539`) and Bedrock Converse (`packages/core/src/bedrock-converse.ts:214-216`); `initialToolChoice` applies to the first request only (`packages/core/src/runtime.ts:1428-1433`, `packages/core/src/runtime.ts:5407-5409`). `parallelToolCalls` is a run option `app.run` forwards (`packages/core/src/runtime.ts:1434-1439`, `packages/core/src/framework.ts:608-629`), sent by Chat Completions (`packages/core/src/models.ts:1698-1700`), Responses (`packages/core/src/models.ts:3351`) and Anthropic Messages as `disable_parallel_tool_use` (`packages/core/src/models.ts:5478-5496`); its transport support is listed at `packages/core/src/types.ts:390-399`. `toolUseBehavior` picks the first successful matching result of a turn as the answer (`packages/core/src/types.ts:241-256`, `packages/core/src/runtime.ts:1150-1214`). A society member built from a `workerProvider` receives enabled `askMember` tools and adopted capability tools (`packages/core/src/society-runtime.ts:4349-4379`, `packages/core/src/society-runtime.ts:4351-4364`), run with the approval settings of `memberApproval` and no others (`packages/core/src/society-runtime.ts:4500-4508`, `packages/core/src/society-runtime.ts:7807-7814`); `maxConcurrentSubtasks` defaults to 1 (`packages/core/src/society-runtime.ts:3133`); success criteria are checked against tool evidence only when `workerCriterionVerifier` is set (`packages/core/src/society-runtime.ts:2092-2101`, `packages/core/src/society-runtime.ts:4627-4652`), and otherwise only when they quote exact text, against the member's artifact (`packages/core/src/society-runtime.ts:4653-4679`). The built-in prices: `packages/core/src/spend-budget.ts:124-127`; an unpriced model under a USD cap is refused in block mode (`packages/core/src/spend-budget.ts:155-159`).
 
 </details>
 

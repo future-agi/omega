@@ -724,23 +724,28 @@ def cases():
             return broken
 
         def test_a_failed_read_after_a_pause_leaves_no_marker_for_the_older_pause_on_a_run(self):
-            with S.project(source("declared", {}, self.CHILD), GRAPHS) as root:
-                graph = importlib.import_module("selected").agent
-                data = root / ".direct"
-                data.mkdir()
-                state = {**S.HARNESS.thread_state(data), "threadId": "stable"}
-                frames = asyncio.run(S.HARNESS.collect(S.ADAPTER, graph, S.INPUT, state))
-                self.assertEqual(self.terminal(frames, "interrupt")["value"], BEFORE_A)
-                marker, = data.rglob("static-interrupt.json")
-                self.assertEqual(json.loads(marker.read_text())[2], BEFORE_A)
-                original = S.ADAPTER._static_breakpoint
-                S.ADAPTER._static_breakpoint = self.failing()
-                try:
-                    with self.assertRaises(RuntimeError):
-                        asyncio.run(S.HARNESS.collect(S.ADAPTER, graph, S.INPUT, {**state, "resume": True}))
-                finally:
-                    S.ADAPTER._static_breakpoint = original
-                self.assertFalse(marker.exists())
+            # A Continue spends the marker before it starts the graph; a new input drops it when the graph pauses again.
+            for later in ({"resume": True}, {"runId": "unit-run-2"}):
+                with S.project(source("declared", {}, self.CHILD), GRAPHS) as root:
+                    graph = importlib.import_module("selected").agent
+                    data = root / ".direct"
+                    data.mkdir()
+                    state = {**S.HARNESS.thread_state(data), "threadId": "stable"}
+                    frames = asyncio.run(S.HARNESS.collect(S.ADAPTER, graph, S.INPUT, state))
+                    self.assertEqual(self.terminal(frames, "interrupt")["value"], BEFORE_A)
+                    marker, = data.rglob("static-interrupt.json")
+                    self.assertEqual(json.loads(marker.read_text())[2], BEFORE_A)
+                    original = S.ADAPTER._static_breakpoint
+                    S.ADAPTER._static_breakpoint = self.failing()
+                    try:
+                        # A run reports the failure as its error frame; a replay raises it to the bridge.
+                        frames = asyncio.run(S.HARNESS.collect(S.ADAPTER, graph, S.INPUT, {**state, **later}))
+                    finally:
+                        S.ADAPTER._static_breakpoint = original
+                    failed = self.terminal(frames, "error")
+                    self.assertEqual((failed["code"], failed["message"]),
+                                     ("adapter_failed", "Adapter execution failed: RuntimeError: read failed"), later)
+                    self.assertFalse(marker.exists(), later)
 
         def test_a_failed_read_after_a_replayed_pause_leaves_no_marker_for_the_older_pause(self):
             with S.project(source("declared", {}, self.CHILD), GRAPHS) as root:

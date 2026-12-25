@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { McpSecretOverlay } from "./McpSecretOverlay.js";
+import { KEY_TEXT_REFUSED } from "./ApiKeyOverlay.js";
 import { defaultTuiTheme } from "../theme.js";
 import { createTrackedInkRenderer } from "../ink-test-renderer.test-helper.js";
 
@@ -35,5 +36,20 @@ describe("McpSecretOverlay", () => {
     const second = render(<McpSecretOverlay theme={defaultTuiTheme} envVarName="X" onSubmit={vi.fn()} onCancel={onCancel} />);
     second.stdin.write("\x1b");
     await vi.waitFor(() => expect(onCancel).toHaveBeenCalledTimes(2));
+  });
+
+  it("says when a pasted text is not taken, until a key is", async () => {
+    const onSubmit = vi.fn();
+    const { stdin, lastFrame } = render(
+      <McpSecretOverlay theme={defaultTuiTheme} envVarName="NOTION_TOKEN" onSubmit={onSubmit} />,
+    );
+    const screen = (): string => (lastFrame() ?? "").replace(/[\s│]+/gu, " ");
+    stdin.write("\x1b[200~the key for my-project\x1b[201~");
+    await vi.waitFor(() => expect(screen()).toContain(KEY_TEXT_REFUSED));
+    expect(screen()).not.toContain("my-project");
+    stdin.write("abc-123");
+    await vi.waitFor(() => expect(screen()).not.toContain(KEY_TEXT_REFUSED));
+    stdin.write("\r");
+    await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledWith("abc-123"));
   });
 });

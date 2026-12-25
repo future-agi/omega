@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
-import { ownJsonCopy } from "../own-fields.js";
+import { ownField, ownJsonCopy } from "../own-fields.js";
 import {
   ExplorationController,
   type JsonObject,
   type JsonValue,
   type ToolDefinition,
   type ToolExecutionContext,
+  type ToolResult,
 } from "@omega/core";
 
 /** The tools whose primary purpose is discovering workspace context. */
@@ -28,7 +29,7 @@ export interface ChatExplorationBudgetClaim {
   readonly remaining: number;
   /** Why a repeated call is refused, if what it would return is unchanged. */
   readonly notice?: string;
-  /** Advice for the model on the first call past the limit; the call itself still runs. */
+  /** Advice for the model on the first new call past the limit; the call itself still runs. */
   readonly hint?: string;
 }
 
@@ -99,8 +100,19 @@ function explorationHint(budget: ChatExplorationBudget): string {
   return `${budget.used} read and search calls so far this turn. If what you have is enough, act on it; if the task needs more files, keep reading. Nothing is blocked.`;
 }
 
+const REPEATED_ROUTE_REFUSAL = "Exploration route stopped after repeated unchanged reads: ";
+
 function repeatedRouteNotice(operation: string): string {
-  return `Exploration route stopped after repeated unchanged reads: ${operation}. Choose a different path or query.`;
+  return `${REPEATED_ROUTE_REFUSAL}${operation}. Choose a different path or query.`;
+}
+
+/** Whether `result` is this budget's refusal of a call it saw repeated: nothing ran, and nothing had changed. */
+export function isRepeatedReadRefusal(result: ToolResult): boolean {
+  return (
+    !result.ok &&
+    typeof result.error === "string" &&
+    result.error.startsWith(REPEATED_ROUTE_REFUSAL)
+  );
 }
 
 function budgetFromRunContext(runContext: object | undefined): ChatExplorationBudget | undefined {
@@ -120,6 +132,8 @@ function budgetFromRunContext(runContext: object | undefined): ChatExplorationBu
 export function createChatExplorationBudget(request: string): ChatExplorationBudget {
   const targetFiles = targetFilesInRequest(request);
   const returned = new Map<string, string>();
+  const seen = new Set<string>();
+  let hinted = false;
   const budget: MutableChatExplorationBudget = {
     limit: estimateChatExplorationCalls(request),
     requestLength: request.length,
@@ -127,6 +141,7 @@ export function createChatExplorationBudget(request: string): ChatExplorationBud
     used: 0,
     controller: new ExplorationController({ deadRouteThreshold: 3 }),
     noteChange() {
+      seen.clear();
       budget.controller = new ExplorationController({ deadRouteThreshold: 3 });
     },
     unchanged(toolName, input, result) {
@@ -156,10 +171,14 @@ export function createChatExplorationBudget(request: string): ChatExplorationBud
       }
 
       budget.used += 1;
+      // Never on a repeat: its result would look new, and the count of unchanged calls (repeated-call-stop.ts) start again.
+      const hint = !hinted && budget.used > budget.limit && !seen.has(key);
+      if (hint) hinted = true;
+      seen.add(key);
       return {
         allowed: true,
         remaining: Math.max(0, budget.limit - budget.used),
-        ...(budget.used === budget.limit + 1 ? { hint: explorationHint(budget) } : {}),
+        ...(hint ? { hint: explorationHint(budget) } : {}),
       };
     },
   };
@@ -170,6 +189,27 @@ export function createChatExplorationBudget(request: string): ChatExplorationBud
 function withHint(result: JsonValue, hint: string): JsonValue {
   if (result === null || typeof result !== "object" || Array.isArray(result)) return result;
   return Object.hasOwn(result, "hint") ? result : { ...result, hint };
+}
+
+/** The calls each budget has seen of tools whose repeats the runtime answers itself. */
+const answeredByRuntime = new WeakMap<ChatExplorationBudget, Set<string>>();
+
+/**
+ * Whether the runtime answers this repeated call itself (`repeatPolicy`): it looks again, and says "unchanged" when the
+ * result is the same. Such a repeat is no step of the exploration, so the budget neither counts nor refuses it.
+ */
+function isRepeatForRuntime(
+  budget: ChatExplorationBudget,
+  tool: ToolDefinition,
+  input: JsonObject,
+): boolean {
+  if (ownField(ownField(tool, "annotations") ?? {}, "repeatPolicy") === undefined) return false;
+  const seen = answeredByRuntime.get(budget) ?? new Set<string>();
+  answeredByRuntime.set(budget, seen);
+  const key = operationKey(tool.name, input);
+  if (seen.has(key)) return true;
+  seen.add(key);
+  return false;
 }
 
 /**
@@ -188,7 +228,14 @@ export function withChatExplorationBudget(tools: readonly ToolDefinition[]): Too
           try {
             return await tool.execute(input, context);
           } finally {
-            budgetFromRunContext(context.runContext)?.noteChange();
+            const budget = budgetFromRunContext(context.runContext);
+            budget?.noteChange();
+            // After a change the runtime gives a repeat in full, so it is a step of the exploration again.
+            if (
+              budget !== undefined &&
+              ownField(ownField(tool, "annotations") ?? {}, "readOnly") !== true
+            )
+              answeredByRuntime.delete(budget);
           }
         },
       };
@@ -197,6 +244,8 @@ export function withChatExplorationBudget(tools: readonly ToolDefinition[]): Too
       ...tool,
       async execute(input: JsonObject, context: ToolExecutionContext) {
         const budget = budgetFromRunContext(context.runContext);
+        if (budget !== undefined && isRepeatForRuntime(budget, tool, input))
+          return await tool.execute(input, context);
         const claim = budget?.claim(tool.name, input);
         const result = await tool.execute(input, context);
         const unchanged = budget?.unchanged(tool.name, input, result) === true;

@@ -36,7 +36,7 @@ test("with no history, turn 2 sends the model only its goal", async () => {
   const { requests } = await withReplay({
     exchanges: [replyExchange(MODELS.openai, { id: "01", text: "I do not know your name." }, { userIncludes: ["What is my name?"] })]
   }, async () => {
-    const agent = createChatAgent(createProviderFromModel("openai:gpt-4o-mini"));
+    const agent = createChatAgent(createProviderFromModel("openai:gpt-6-luna"));
     return agent.runTask({ taskId: "turn-2", sessionId: "chat-2", goal: "What is my name?" });
   });
   const sent = requests[0]!.view.messages;

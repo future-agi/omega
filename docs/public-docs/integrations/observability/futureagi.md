@@ -47,7 +47,7 @@ For automatic tracing, see [Automatic trace export policy](../../production/obse
 
 <details><summary>Source</summary>
 
-The runtime attaches the Future AGI sink beside its own sink (`packages/core/src/runtime.ts:2385`); the decision to attach and the process-wide sink (`packages/core/src/futureagi-tracing.ts:303-333`); the configuration read from the environment (`packages/core/src/futureagi-tracing.ts:68-94`); the URL, headers, retry and deadline (`packages/core/src/futureagi-tracing.ts:146`, `packages/core/src/futureagi-tracing.ts:183-216`); the resource attributes (`packages/core/src/futureagi-spans.ts:116-149`).
+The runtime attaches the Future AGI sink beside its own sink (`packages/core/src/runtime.ts:2364`); the decision to attach and the process-wide sink (`packages/core/src/futureagi-tracing.ts:306-336`); the configuration read from the environment (`packages/core/src/futureagi-tracing.ts:68-94`); the URL, headers, retry and deadline (`packages/core/src/futureagi-tracing.ts:146`, `packages/core/src/futureagi-tracing.ts:183-217`); the resource attributes (`packages/core/src/futureagi-spans.ts:114-147`).
 
 </details>
 
@@ -88,7 +88,7 @@ export async function main() {
       id: "order-desk",
       name: "Order desk",
       instructions: "Call lookup_order, then answer in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [lookupOrder]
     },
     "Where is order A-1042?"
@@ -122,9 +122,9 @@ spans:
   AGENT  invoke_agent order-desk
   CHAIN  agent.contract.evaluated
   CHAIN  run.checkpointed
-  LLM    chat gpt-4o-mini, 60 tokens
+  LLM    chat gpt-6-luna, 60 tokens
   TOOL   execute_tool lookup_order
-  LLM    chat gpt-4o-mini, 60 tokens
+  LLM    chat gpt-6-luna, 60 tokens
 ```
 
 The first line is the example's. The rest is what the stand-in received: one POST to `/tracer/v1/traces` with both keys as headers, a resource naming the project, and one span per step of the run with its traceAI kind. 
@@ -158,7 +158,8 @@ The spans use the attribute names of Future AGI's traceAI SDKs:
 | Span | `fi.span.kind` | Attributes |
 | --- | --- | --- |
 | The run (`invoke_agent <agent id>`) | `AGENT` | `gen_ai.agent.id`, `gen_ai.agent.name`, `session.id`, `user.id` (with content on), `input.value` (the user turn), `output.value` (the answer) |
-| A model call (`chat <model>`) | `LLM` | `llm.model_name` and `llm.provider` of the provider that answered, the route a model router took or else the provider the run called (from `openai:gpt-4o-mini`: `gpt-4o-mini` and `openai`; an id with no `vendor:` prefix gives the model name only), `llm.token_count.prompt`, `.completion` and `.total`, `llm.invocation_parameters`, `llm.input_messages.N.message.role` / `.content` / `.tool_calls.M.tool_call.*` (the system messages and the newest messages, [up to a limit](#content-and-redaction)), `llm.output_messages.0.message.*`, `input.value` (the same messages as JSON), `output.value` |
+| A workflow run (`invoke_workflow <workflow id>`), or [another run that is not an agent run](../../production/observability.md#spans) | `CHAIN` | `omega.run.id`; no cost or tokens, which are on the agent runs inside |
+| A model call (`chat <model>`) | `LLM` | `llm.model_name` and `llm.provider` of the provider that answered, the route a model router took or else the provider the run called (from `openai:gpt-6-luna`: `gpt-6-luna` and `openai`; an id with no `vendor:` prefix gives the model name only), `llm.token_count.prompt`, `.completion` and `.total`, `llm.invocation_parameters`, `llm.input_messages.N.message.role` / `.content` / `.tool_calls.M.tool_call.*` (the system messages and the newest messages, [up to a limit](#content-and-redaction)), `llm.output_messages.0.message.*`, `input.value` (the same messages as JSON), `output.value` |
 | A tool call (`execute_tool <name>`) | `TOOL` | `tool.name`, `tool.description` (with content on), `input.value` (the arguments), `output.value` (the result, or the error) |
 | A memory recall | `RETRIEVER` | `output.value` (the event's data) |
 | An eval event | `EVALUATOR` | `output.value` |
@@ -170,7 +171,7 @@ Each span keeps Omega's ids, counts and labels permitted by the [OTLP allowlist]
 
 <details><summary>Source</summary>
 
-The span mapping (`packages/core/src/futureagi-spans.ts:227-341`); the deployment and session stamped on every span (`packages/core/src/trace-context/span-identity.ts:43-55`, `packages/core/src/trace-context/deployment-identity.ts:63-79`); the tool annotations on the tool span (`packages/core/src/otel-genai-spans.ts:251-253`); messages flattened as traceAI does (`packages/core/src/futureagi-content.ts:123-139`); span events without data (`packages/core/src/futureagi-spans.ts:211`). The run content comes from the runtime, attached beside each event only while a Future AGI sink or exporter exists (`packages/core/src/trace-detail.ts:61-96`, `packages/core/src/runtime.ts:3081-3091`, `packages/core/src/runtime.ts:5448-5472`, `packages/core/src/runtime.ts:6059-6076`, `packages/core/src/runtime.ts:8177-8196`, `packages/core/src/runtime.ts:8624-8631`, `packages/core/src/runtime.ts:10019-10034`).
+The span mapping (`packages/core/src/futureagi-spans.ts:229-344`); the deployment and session stamped on every span (`packages/core/src/trace-context/span-identity.ts:43-55`, `packages/core/src/trace-context/deployment-identity.ts:63-79`); the tool annotations on the tool span (`packages/core/src/otel-genai-spans.ts:251-253`); messages flattened as traceAI does (`packages/core/src/futureagi-content.ts:123-139`); span events without data (`packages/core/src/futureagi-spans.ts:210`). The run content comes from the runtime, attached beside each event only while a Future AGI sink or exporter exists (`packages/core/src/trace-detail.ts:61-96`, `packages/core/src/runtime.ts:3081-3091`, `packages/core/src/runtime.ts:5417-5441`, `packages/core/src/runtime.ts:6029-6046`, `packages/core/src/runtime.ts:8148-8167`, `packages/core/src/runtime.ts:8603-8610`, `packages/core/src/runtime.ts:10018-10033`).
 
 </details>
 
@@ -191,7 +192,7 @@ The variables are read when a runtime is built, and one sink is shared by every 
 
 <details><summary>Source</summary>
 
-`resolveFutureAgiTracingConfig` (`packages/core/src/futureagi-tracing.ts:58-94`); one sink per configuration (`packages/core/src/futureagi-tracing.ts:303-316`).
+`resolveFutureAgiTracingConfig` (`packages/core/src/futureagi-tracing.ts:58-94`); one sink per configuration (`packages/core/src/futureagi-tracing.ts:306-319`).
 
 </details>
 
@@ -312,7 +313,7 @@ export async function main(endpoint: string, apiKey: string, secretKey: string) 
       id: "order-desk",
       name: "Order desk",
       instructions: "Call lookup_order, then answer in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [lookupOrder]
     },
     "Where is order A-1042?",
@@ -350,16 +351,16 @@ spans:
   AGENT  invoke_agent order-desk
   CHAIN  agent.contract.evaluated
   CHAIN  run.checkpointed
-  LLM    chat gpt-4o-mini
+  LLM    chat gpt-6-luna
   TOOL   execute_tool lookup_order
-  LLM    chat gpt-4o-mini
+  LLM    chat gpt-6-luna
 ```
 
 With the keys also in the environment, the same run is traced twice: once by the automatic sink and once by this export. Use one or the other: the second to send a run sends it without its content.
 
 <details><summary>Source</summary>
 
-`FutureAgiTraceSink` (`packages/core/src/futureagi-tracing.ts:160-259`); `FutureAgiTraceExporter` and its request (`packages/core/src/futureagi-exporter.ts:49-114`).
+`FutureAgiTraceSink` (`packages/core/src/futureagi-tracing.ts:160-262`); `FutureAgiTraceExporter` and its request (`packages/core/src/futureagi-exporter.ts:49-114`).
 
 </details>
 
@@ -380,7 +381,7 @@ With the keys also in the environment, the same run is traced twice: once by the
 
 <details><summary>Source</summary>
 
-The counters and their snapshot (`packages/core/src/otel-egress.ts:88-104`, `packages/core/src/otel-egress.ts:824-832`, `packages/core/src/futureagi-tracing.ts:242-244`); a delivered post adds to `exported`, a failed one to `post_failed` (`packages/core/src/otel-egress.ts:926-943`); the shared sink (`packages/core/src/futureagi-tracing.ts:303-318`); the stderr notice (`packages/core/src/futureagi-tracing.ts:406-415`); the project name (`packages/core/src/futureagi-spans.ts:99-106`); run id (`packages/core/src/futureagi-spans.ts:393`) and trace id attributes (`packages/core/src/otel-genai-spans.ts:176`); the wire trace id (`packages/core/src/otel-egress.ts:372-378`); the base URL override (`packages/core/src/futureagi-tracing.ts:78`, `packages/core/src/futureagi-tracing.ts:91-94`).
+The counters and their snapshot (`packages/core/src/otel-egress.ts:88-104`, `packages/core/src/otel-egress.ts:824-832`, `packages/core/src/futureagi-tracing.ts:243-245`); a delivered post adds to `exported`, a failed one to `post_failed` (`packages/core/src/otel-egress.ts:926-943`); the shared sink (`packages/core/src/futureagi-tracing.ts:306-321`); the stderr notice (`packages/core/src/futureagi-tracing.ts:409-418`); the project name (`packages/core/src/futureagi-spans.ts:97-104`); run id (`packages/core/src/futureagi-spans.ts:396`) and trace id attributes (`packages/core/src/otel-genai-spans.ts:176`); the wire trace id (`packages/core/src/otel-egress.ts:372-378`); the base URL override (`packages/core/src/futureagi-tracing.ts:78`, `packages/core/src/futureagi-tracing.ts:91-94`).
 
 </details>
 
@@ -394,7 +395,7 @@ The counters and their snapshot (`packages/core/src/otel-egress.ts:88-104`, `pac
 
 <details><summary>Source</summary>
 
-The retry policy and the per-attempt deadline (`packages/core/src/otel-egress-delivery.ts:71-73`, `packages/core/src/otel-egress-delivery.ts:96-136`, `packages/core/src/futureagi-tracing.ts:146`, `packages/core/src/futureagi-tracing.ts:209`); `record` does not throw (`packages/core/src/otel-egress.ts:505-549`); the exit flush (`packages/core/src/otel-egress.ts:488-491`). The end-to-end tests run a 500-answering stand-in and a script that exits without flushing (`packages/core/src/futureagi-tracing-e2e.test.ts`).
+The retry policy and the per-attempt deadline (`packages/core/src/otel-egress-delivery.ts:71-73`, `packages/core/src/otel-egress-delivery.ts:96-136`, `packages/core/src/futureagi-tracing.ts:146`, `packages/core/src/futureagi-tracing.ts:210`); `record` does not throw (`packages/core/src/otel-egress.ts:505-549`); the exit flush (`packages/core/src/otel-egress.ts:488-491`). The end-to-end tests run a 500-answering stand-in and a script that exits without flushing (`packages/core/src/futureagi-tracing-e2e.test.ts`).
 
 </details>
 
@@ -404,9 +405,18 @@ The retry policy and the per-attempt deadline (`packages/core/src/otel-egress-de
 > **Limits.**
 > - Content capture is off by default; opt in with `OMEGA_FI_CAPTURE_CONTENT=true` (redaction is pattern-based, so keep it off for data that must not leave your systems).
 > - The body is JSON over HTTP; there is no gRPC or protobuf transport.
-> - A trace is sent when its run ends. A run idle for 5 seconds sends the spans that have ended, and Future AGI joins the parts by trace id. A running model or tool call waits for its end; only a flush or the exit flush sends an open span.
+> - A trace is sent when its run ends, or in parts, which Future AGI joins by trace id (see [When a trace is sent in parts](#when-a-trace-is-sent-in-parts)).
 > - Run content is kept beside events only while a Future AGI sink or exporter exists, so an exporter built after a run exports that run without its prompts and tool payloads. An exporter releases each run's content only after exporting the run, so `close()` one you are done with.
 > - CI checks the request against a stand-in endpoint, not Future AGI's service. The live test has not been run (see [Run the live test](#run-the-live-test)).
+
+### When a trace is sent in parts
+
+| Case | What is sent |
+| --- | --- |
+| A long workflow under a caller's trace | Parts of whole agent runs while it runs; its top span comes with the last part |
+| More than half of the queue is in use | A run still going on can be split too: the cost on its own span then covers only its last part, and the spans of its model calls keep theirs |
+| A run idle for 5 seconds | The spans that have ended |
+| A model or tool call that still runs | Waits for its end; only a flush or the exit flush sends an open span |
 
 ## Run the live test
 

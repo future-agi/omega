@@ -36,7 +36,7 @@ export async function main() {
   const bare = evaluateRealtimeTurnSignal(signal, { ...context, turnHandling: bareHandling });
 
   const session = new OmegaRealtimeSession({
-    agent: { id: "desk", name: "Desk", instructions: "x", model: "openai:gpt-4o-mini" },
+    agent: { id: "desk", name: "Desk", instructions: "x", model: "openai:gpt-6-luna" },
     turnHandling: RECORDED_ONLY
   });
   await session.start();

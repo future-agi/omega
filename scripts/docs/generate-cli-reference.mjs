@@ -25,7 +25,7 @@
  * machine-dependent reaches either output.
  */
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -815,14 +815,14 @@ async function main() {
   const eeData = readDataFile(EE_DATA_FILE);
   const experimentalData = readDataFile(EXPERIMENTAL_DATA_FILE);
   const internalData = readDataFile(INTERNAL_DATA_FILE);
-  const scratchRoot = path.join(os.tmpdir(), "omega-cli-reference");
-  rmSync(scratchRoot, { recursive: true, force: true });
-  mkdirSync(scratchRoot, { recursive: true });
+  // A folder of its own: a second run on this machine must not empty it while help calls run.
+  const scratchRoot = mkdtempSync(path.join(os.tmpdir(), "omega-cli-reference-"));
 
   let capture;
   try {
     capture = await captureOmegaHelp({ scratchRoot, eeData, internalData });
   } catch (error) {
+    rmSync(scratchRoot, { recursive: true, force: true });
     process.stderr.write(`${error.message}\n`);
     process.exit(2);
   }

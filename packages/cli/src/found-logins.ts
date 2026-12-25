@@ -23,9 +23,11 @@ export function foundLoginLabels(env: NodeJS.ProcessEnv): readonly string[] {
     .map((entry) => reusableLoginLabel(entry.vendor));
 }
 
-/** Whether Omega itself holds a sign-in or a key. A file that cannot be read counts as one: `omega doctor` explains it. */
+/** Whether Omega itself holds a sign-in or a key that is surely meant for it. A file that cannot be read counts as one: `omega doctor` explains it. */
 function anythingConnected(env: NodeJS.ProcessEnv): boolean {
-  if (CONNECT_VENDORS.some((vendor) => vendorEnvApiKey(vendor, env) !== undefined)) return true;
+  const surely = (key: ReturnType<typeof vendorEnvApiKey>): boolean =>
+    key !== undefined && key.shared !== true;
+  if (CONNECT_VENDORS.some((vendor) => surely(vendorEnvApiKey(vendor, env)))) return true;
   let raw: string;
   try {
     raw = readFileSync(savedKeyStore(env).file, "utf8");

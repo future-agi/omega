@@ -1,9 +1,12 @@
 import {
   carryModelProviderDefaults,
+  expectedInputTokens,
   keepInternalCallsOnGenerate,
   modelProviderDeclaration,
   modelRequestServiceTier,
   modelResponseServiceTier,
+  MODEL_STREAM_STALLED_ERROR_CODE,
+  modelStreamStalledEnvelopeOf,
   normalizeModelUsage,
   OMEGA_MODEL_PROVIDER_PHYSICAL_MAP,
   OMEGA_MODEL_PROVIDER_SPEND_BINDING,
@@ -13,6 +16,8 @@ import {
   type ModelStreamEvent,
   type ModelUsage,
 } from "@omega/core";
+import { isFutureAgiRoute } from "../society/future-agi-route.js";
+import { partLength } from "./answer-part.js";
 import { openGatewayCallBilling } from "./gateway-billed-cost.js";
 import {
   markCallUsage,
@@ -70,6 +75,16 @@ export function modelCallPricing(
 
 export interface ModelCallMeterOptions {
   readonly getContext: () => ModelCallContext;
+  /**
+   * Asks for a call's place in the session's budgets, before `beforeCall`: at once, or a promise while there is no room.
+   * It may throw to refuse the call. The function it gives is run once the finished call has been counted. `again`: the
+   * gateway began an answer to this request, never ended it and probably charged for it.
+   */
+  readonly admitCall?: (
+    request: ModelRequest,
+    pricing: ModelCallPricing,
+    again?: boolean,
+  ) => (() => void) | Promise<() => void> | undefined;
   /** Runs before each physical call is sent; it may throw to refuse the call. */
   readonly beforeCall?: (pricing: ModelCallPricing) => void;
   /** Told each finished call. `call` is undefined when an answered call reported no usage. */
@@ -92,6 +107,11 @@ export interface ModelCallMeter {
  */
 export function createModelCallMeter(options: ModelCallMeterOptions): ModelCallMeter {
   const metered = new WeakSet<ModelProvider>();
+  /** The messages of the gateway's requests that went silent and may be sent once more by a retry above the meter. */
+  const wentSilent = new WeakSet<object>();
+
+  const admit = (leaf: ModelProvider, request: ModelRequest, again = false) =>
+    options.admitCall?.(request, modelCallPricing(leaf, options.getContext(), request), again);
 
   const openCall = (leaf: ModelProvider, request: ModelRequest) => {
     const context = options.getContext();
@@ -103,21 +123,39 @@ export function createModelCallMeter(options: ModelCallMeterOptions): ModelCallM
     let finished = false;
     return {
       run: billing.run,
-      finish(reported: ModelUsage | undefined, completed: boolean, response?: unknown): void {
+      billed: billing.billed,
+      finish(
+        reported: ModelUsage | undefined,
+        completed: boolean,
+        response?: unknown,
+        lost?: { readonly characters: number },
+      ): void {
         if (finished) return;
         finished = true;
+        // The Future AGI gateway charges for an answer that broke off: the prompt and what it had sent. The Anthropic
+        // API has told the prompt's tokens by then, and not yet those of the answer.
+        const probable =
+          lost !== undefined && billing.billed() && isFutureAgiRoute(leaf)
+            ? probableUsage(request, lost.characters)
+            : undefined;
+        const estimated =
+          probable !== undefined &&
+          (reported === undefined || (reported.outputTokens ?? 0) < probable.outputTokens);
         // A gateway can bill a call whose tokens it does not report: its cost still counts.
-        const usage = reported ?? (billing.billed() ? {} : undefined);
+        const usage = estimated
+          ? { ...probable, ...inputOf(reported) }
+          : (reported ?? (billing.billed() ? {} : undefined));
         if (usage === undefined) {
           if (completed) options.onCall?.(undefined, pricing);
           return;
         }
         const own = withCallTotal({ ...usage });
         billing.attach(own);
-        markCallUsage(own, { ...asked, ...servedTier(response) });
+        markCallUsage(own, { ...asked, ...servedTier(response), ...chargedTerms(response) });
         const call: ModelCallRecord = {
           usage: own,
           completed,
+          ...(estimated ? { estimated } : {}),
           ...identity,
           ...(leaf.id !== context.providerId ? { otherProvider: true as const } : {}),
           ...servedModel(response),
@@ -152,14 +190,20 @@ export function createModelCallMeter(options: ModelCallMeterOptions): ModelCallM
       ...(leaf.countTokens !== undefined ? { countTokens: leaf.countTokens.bind(leaf) } : {}),
       [OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]: (map) => wrapLeaf(map(leaf)),
       async generate(request: ModelRequest): Promise<ModelResponse> {
-        const call = openCall(leaf, request);
+        const admission = admit(leaf, request);
+        const leave = admission instanceof Promise ? await admission : admission;
         try {
-          const response = await call.run(() => leaf.generate(request));
-          call.finish(tokensReported(response.usage), true, response);
-          return response;
-        } catch (error) {
-          call.finish(tokensReported(errorUsage(error, request)), false);
-          throw error;
+          const call = openCall(leaf, request);
+          try {
+            const response = await call.run(() => leaf.generate(request));
+            call.finish(tokensReported(response.usage), true, response);
+            return response;
+          } catch (error) {
+            call.finish(tokensReported(errorUsage(error, request)), false);
+            throw error;
+          }
+        } finally {
+          leave?.();
         }
       },
     };
@@ -169,24 +213,57 @@ export function createModelCallMeter(options: ModelCallMeterOptions): ModelCallM
       (wrapped as { stream?: ModelProvider["stream"] }).stream = async function* (
         request: ModelRequest,
       ): AsyncIterable<ModelStreamEvent> {
-        const call = openCall(leaf, request);
-        const reading = createStreamUsageReading();
-        let completed = false;
+        let admission = admit(leaf, request, wentSilent.delete(request.messages));
+        let leave = admission instanceof Promise ? await admission : admission;
         try {
-          for await (const event of readWithin(call.run, () => innerStream(request))) {
-            reading.accept(event);
-            // Counted before the event is passed on, so a cap it reaches stops the next call.
-            if (event.kind === "model.stream.completed")
-              call.finish(reading.usage(), true, event.response);
-            yield event;
+          let call = openCall(leaf, request);
+          let reading = createStreamUsageReading();
+          let characters = 0;
+          let completed = false;
+          try {
+            const within = <T>(step: () => T): T => call.run(step);
+            for await (const event of readWithin(within, () => innerStream(request))) {
+              if (isSecondRequest(event, leaf)) {
+                // The gateway's own retry sends the next request once this event was read. The first one is a call of
+                // its own, and the budgets are asked for the second one.
+                const charged = call.billed();
+                call.finish(reading.usage(), false, undefined, { characters });
+                leave?.();
+                leave = undefined;
+                admission = admit(leaf, request, charged);
+                leave = admission instanceof Promise ? await admission : admission;
+                call = openCall(leaf, request);
+                reading = createStreamUsageReading();
+                characters = 0;
+              }
+              reading.accept(event);
+              if (event.kind === "model.stream.raw") characters += partLength(event.raw);
+              // Counted before the event is passed on, so a cap it reaches stops the next call.
+              if (event.kind === "model.stream.completed") {
+                call.finish(reading.usage(), true, event.response);
+                leave?.();
+              }
+              yield event;
+            }
+            completed = true;
+          } catch (error) {
+            const reported = tokensReported(errorUsage(error, request)) ?? reading.usage();
+            const lost = request.signal?.aborted === true ? undefined : { characters };
+            if (
+              lost &&
+              call.billed() &&
+              isFutureAgiRoute(leaf) &&
+              modelStreamStalledEnvelopeOf(error) !== undefined
+            )
+              wentSilent.add(request.messages);
+            call.finish(reported, false, undefined, lost);
+            throw error;
+          } finally {
+            // The reader stopped early (an interrupt), or the stream ended with no completed event.
+            call.finish(reading.usage(), completed);
           }
-          completed = true;
-        } catch (error) {
-          call.finish(tokensReported(errorUsage(error, request)) ?? reading.usage(), false);
-          throw error;
         } finally {
-          // The reader stopped early (an interrupt), or the stream ended with no completed event.
-          call.finish(reading.usage(), completed);
+          leave?.();
         }
       };
     }
@@ -209,6 +286,63 @@ export function createModelCallMeter(options: ModelCallMeterOptions): ModelCallM
       metered.add(mapped);
       return mapped;
     },
+  };
+}
+
+/**
+ * Reads the events of one call from above every retry, for a budget or a sum there: `silentUsage` gives what the
+ * request that went silent probably used, at the event that says it is sent once more. The gateway charges for a
+ * request it had begun to answer; for any other one there is no usage to give.
+ */
+export function createSilenceReading(
+  provider: ModelProvider,
+  request: ModelRequest,
+): {
+  readonly run: <T>(step: () => T) => T;
+  readonly silentUsage: (event: ModelStreamEvent) => ReturnType<typeof probableUsage> | undefined;
+} {
+  let billing = openGatewayCallBilling();
+  let characters = 0;
+  return {
+    run: (step) => billing.run(step),
+    silentUsage(event) {
+      if (event.kind === "model.stream.raw") characters += partLength(event.raw);
+      if (!isSecondRequest(event, provider)) return undefined;
+      const usage = billing.billed() ? probableUsage(request, characters) : undefined;
+      billing = openGatewayCallBilling();
+      characters = 0;
+      return usage;
+    },
+  };
+}
+
+/** Whether `event` says that `provider`, a route of the gateway, sends a silent request once more. */
+function isSecondRequest(event: ModelStreamEvent, provider: ModelProvider): boolean {
+  return (
+    isFutureAgiRoute(provider) &&
+    event.kind === "model.stream.retracted" &&
+    event.metadata?.code === MODEL_STREAM_STALLED_ERROR_CODE
+  );
+}
+
+/** The input part of `usage`. */
+function inputOf(usage: ModelUsage | undefined): Partial<ModelUsage> {
+  const { inputTokens, cacheReadInputTokens, cacheWriteInputTokens } = usage ?? {};
+  return {
+    ...(inputTokens === undefined ? {} : { inputTokens }),
+    ...(cacheReadInputTokens === undefined ? {} : { cacheReadInputTokens }),
+    ...(cacheWriteInputTokens === undefined ? {} : { cacheWriteInputTokens }),
+  };
+}
+
+/** What an answer that broke off after `characters` probably used, at about four characters a token. */
+function probableUsage(
+  request: ModelRequest,
+  characters: number,
+): { readonly inputTokens: number; readonly outputTokens: number } {
+  return {
+    inputTokens: expectedInputTokens(request),
+    outputTokens: Math.ceil(characters / 4),
   };
 }
 
@@ -242,6 +376,29 @@ function servedModel(response: unknown): { readonly servedModel?: string } {
 function servedTier(response: unknown): ModelCallTerms {
   const serviceTier = modelResponseServiceTier({ raw: field(response, "raw") });
   return serviceTier === undefined ? {} : { serviceTier };
+}
+
+/**
+ * What OpenRouter charged for the call. On the person's own provider key (`is_byok`) that is its fee only, and the provider bills
+ * the call beside it. For any other call `cost` is all of it, and the provider's part in `cost_details` is inside it. OpenRouter's
+ * usage page (https://openrouter.ai/docs/guides/administration/usage-accounting, read 2026-12-23) also shows an answer with no
+ * `is_byok` whose provider's part is 20 times `cost`, as OpenRouter's fee is 5%: with no `is_byok`, a provider's part of more than
+ * twice `cost` is an own key too. Below that the two are one charge, which counts once.
+ */
+export function chargedTerms(response: unknown): ModelCallTerms {
+  const usage = field(response, "usage");
+  const cost = field(usage, "providerReportedCost");
+  if (typeof cost !== "number" || !Number.isFinite(cost) || cost < 0) return {};
+  const details = field(field(field(response, "raw"), "usage"), "cost_details");
+  const upstream = field(details, "upstream_inference_cost");
+  const upstreamUsd =
+    typeof upstream === "number" && Number.isFinite(upstream) && upstream > 0
+      ? upstream
+      : undefined;
+  const ownKey = field(usage, "providerReportedByok");
+  if (ownKey !== true && (ownKey === false || upstreamUsd === undefined || upstreamUsd <= 2 * cost))
+    return { chargedUsd: cost };
+  return { chargedFeeUsd: cost, ...(upstreamUsd !== undefined ? { upstreamUsd } : {}) };
 }
 
 /** `value`'s usage when it counts tokens. A reading with a price or a total alone cannot be metered. */

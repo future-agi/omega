@@ -17,12 +17,12 @@ export async function main() {
     {
       name: "Order support",
       instructions: "Call lookup_order, then answer in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [lookupOrder]
     },
     "Where is order A-1042?",
     {
-      spendBudget: { maxRunUsd: 0.01, priceTable: { "openai:gpt-4o-mini": PRICE } }, // (1)
+      spendBudget: { maxRunUsd: 0.01, priceTable: { "openai:gpt-6-luna": PRICE } }, // (1)
       trace
     }
   );

@@ -205,7 +205,7 @@ export function chatToolSurfaceLoad(request: ModelRequest, surface: ChatToolSurf
   });
   const userText = latestUserText(request);
   if (VIDEO_TRANSCRIPT_URL_PATTERN.test(userText)) wanted.add("video_transcript");
-  if (surface.mode === "lean") {
+  if (surface.mode === "lean" || surface.mode === "apex") {
     return { loaded: new Set([...present].filter((name) => wanted.has(name))), organismRoute: false };
   }
   if (usedOrganism || ORGANISM_INTENT_PATTERNS.some((pattern) => pattern.test(userText))) {
@@ -353,7 +353,7 @@ export function shapeChatToolSurfaceRequest(request: ModelRequest, surface: Chat
   // On the minimal-entropy lean headless surface, strip heuristic status-inspection / auto-route
   // developer control messages so autonomous engineering prompts mentioning words like "status",
   // "progress", or "current" are never hijacked into startNewWork:false workflow status checks.
-  const baseMessages = surface.mode === "lean"
+  const baseMessages = surface.mode === "lean" || surface.mode === "apex"
     ? request.messages.filter((message) => {
         if (message.role !== "developer" || typeof message.content !== "string") return true;
         if (parseChatWorkflowStatusInspectionControl(message.content) !== undefined) return false;

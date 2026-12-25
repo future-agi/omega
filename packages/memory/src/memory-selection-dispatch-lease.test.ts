@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { lstat, lutimes, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createModelMemorySelector, type MemorySelectionModelRequest } from "./memory-selection-model.js";
 import { withMemorySelectionDeadline } from "./memory-selection.js";
@@ -430,8 +430,11 @@ describe("file read-to-dispatch lease", () => {
   });
 });
 
-// Windows lets an ordinary account make no symbolic link (EPERM); FAT has no hard links either.
-describe.each([["no symbolic links", ["symlink"]], ["no links at all", ["symlink", "link"]]] as const)("a file system with %s", (_name, refused) => {
+// Windows lets an ordinary account make no symbolic link (EPERM); FAT has no hard links either. Off Windows such a disk gets a directory (memory-dispatch-lock.test.ts).
+describe.each([["no symbolic links", ["symlink"]], ["no links at all", ["symlink", "link"]]] as const)("on Windows, a file system with %s", (_name, refused) => {
+  const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+  beforeEach(() => { Object.defineProperty(process, "platform", { ...platform, value: "win32" }); });
+  afterEach(() => { Object.defineProperty(process, "platform", platform); });
   it("saves, keeps every concurrent writer's record and leaves no lease behind", async () => {
     const directory = await mkdtemp(join(tmpdir(), "selection-dispatch-nolink-"));
     try {

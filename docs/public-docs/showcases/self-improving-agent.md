@@ -384,7 +384,7 @@ Each question shows a different organ at work:
 
 <details><summary>Source</summary>
 
-The runtime synchronizes tools already held by the forge before the first request and synchronizes again after each tool-bearing turn (`packages/core/src/runtime.ts:4515-4518`, `packages/core/src/runtime.ts:8996-9005`). The registry receives forge-backed tool handles; conflicting names and refused registrations are not added to the forge offer (`packages/core/src/forge-run-offer.ts:58-111`). Automatic extension of an explicit tool list is disabled when `strictToolAllowlist` is true (`packages/core/src/runtime.ts:4795-4809`). A refused governed adoption unregisters its tool; successful admission reloads the persisted records (`packages/core/src/runtime-tool-forge.ts:1259-1307`). A forge built with a store registers saved tools that are not retired and can be restored (`packages/core/src/runtime-tool-forge.ts:1015-1026`). When empty-result detection is enabled and `flagEmptyResults` is not false, a successful structurally empty result produces `empty_result_consumed` unless the earlier output-schema check reports `shape_mismatch` (`packages/core/src/context-rot.ts:136-178`).
+The runtime synchronizes tools already held by the forge before the first request and synchronizes again after each tool-bearing turn (`packages/core/src/runtime.ts:4483-4486`, `packages/core/src/runtime.ts:8993-9002`). The registry receives forge-backed tool handles; conflicting names and refused registrations are not added to the forge offer (`packages/core/src/forge-run-offer.ts:58-111`). Automatic extension of an explicit tool list is disabled when `strictToolAllowlist` is true (`packages/core/src/runtime.ts:4764-4778`). A refused governed adoption unregisters its tool; successful admission reloads the persisted records (`packages/core/src/runtime-tool-forge.ts:1259-1307`). A forge built with a store registers saved tools that are not retired and can be restored (`packages/core/src/runtime-tool-forge.ts:1015-1026`). When empty-result detection is enabled and `flagEmptyResults` is not false, a successful structurally empty result produces `empty_result_consumed` unless the earlier output-schema check reports `shape_mismatch` (`packages/core/src/context-rot.ts:136-178`).
 
 </details>
 
@@ -607,7 +607,7 @@ At this point the ledger holds three decisions in one hash chain: the tool the a
 
 <details><summary>Source</summary>
 
-A contract refuses a receipt whose verifier kind or trust tier it does not allow (`packages/memory/src/contracts.ts:732-741`). The gate builds the new spec only on promote (`packages/core/src/agent-self-modification.ts:570-621`), with the edits `candidateOf` mirrors (`packages/core/src/agent-self-modification.ts:693-725`). The rules for a failed receipt and a self-graded one (`packages/core/src/harness-os/promotion/rules.ts:176-185`, `packages/core/src/harness-os/promotion/rules.ts:344-362`). A fail-fast tool stops the run at its first failed result (`packages/core/src/runtime.ts:9542-9580`).
+A contract refuses a receipt whose verifier kind or trust tier it does not allow (`packages/memory/src/contracts.ts:732-741`). The gate builds the new spec only on promote (`packages/core/src/agent-self-modification.ts:570-621`), with the edits `candidateOf` mirrors (`packages/core/src/agent-self-modification.ts:693-725`). The rules for a failed receipt and a self-graded one (`packages/core/src/harness-os/promotion/rules.ts:176-185`, `packages/core/src/harness-os/promotion/rules.ts:344-362`). A fail-fast tool stops the run at its first failed result (`packages/core/src/runtime.ts:9540-9578`).
 
 </details>
 
@@ -618,7 +618,7 @@ The scenario ties the steps together. Week 2 builds everything again from the sa
 <!-- include: examples/docs/showcases/self-improving-agent/scenario.ts#L31-L63 -->
 ```ts
 export async function main({ provider: given, dir }: ScenarioOptions) {
-  const provider = given ?? createProviderFromModel("openai:gpt-4o-mini");
+  const provider = given ?? createProviderFromModel("openai:gpt-6-luna");
   const at = "2026-09-27T09:00:00.000Z";
   const now = () => at;
   const original = analystSpec(provider.id);
@@ -803,7 +803,7 @@ The judge and the tool writer call `generateViaStream`, which streams through th
 <!-- tab: OpenAI -->
 ```text title="Not run by CI: calls OpenAI"
 export OPENAI_API_KEY="<your OpenAI API key>"
-OMEGA_LIVE_MODEL=openai:gpt-4o-mini node --import tsx examples/docs/showcases/self-improving-agent/scenario.ts
+OMEGA_LIVE_MODEL=openai:gpt-6-luna node --import tsx examples/docs/showcases/self-improving-agent/scenario.ts
 ```
 <!-- tab: Anthropic -->
 ```text title="Not run by CI: calls Anthropic"

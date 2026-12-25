@@ -32,7 +32,7 @@ export function parameters(request: RecordedRequest): string {
 }
 
 export async function main() {
-  const reply = replyExchange(MODELS.openai, { text: ANSWER }, { body: { temperature: 0.2 } });
+  const reply = replyExchange(MODELS.openai, { text: ANSWER });
   const { result, requests } = await withReplay({ exchanges: [reply] }, () => task());
   console.log(`sent to ${new URL(requests[0]!.url).host}: ${parameters(requests[0]!)}`);
   return { result, requests };

@@ -60,12 +60,12 @@ export function createResetDesk(instructions = RULES) {
     }
   });
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [
       agent({
         name: "Reset desk",
         instructions,
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         tools: [lookupAccount, verifyIdentity, sendResetLink]
       })
     ]
@@ -252,7 +252,7 @@ The first command prints `Regression suite: regressions.eval.json (1 failed case
 
 <details><summary>Source</summary>
 
-`createRegressionSuiteFromTraceEvents`: `packages/core/src/regression.ts:233-348`. `omega eval` writes the regression file and reports an empty one as skipped: `packages/cli/src/cli-main.ts:6733-6768`.
+`createRegressionSuiteFromTraceEvents`: `packages/core/src/regression.ts:233-348`. `omega eval` writes the regression file and reports an empty one as skipped: `packages/cli/src/cli-main.ts:6886-6921`.
 
 </details>
 

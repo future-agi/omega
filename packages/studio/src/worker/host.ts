@@ -559,6 +559,7 @@ export class StudioWorkerHost implements StudioDevControl {
     this.problem = null;
     this.failure = null;
     for (const listener of this.projectListeners) listener(this.loaded);
+    this.tellRefusedModels(current);
     if (reason !== undefined) {
       const ids = new Set([...before.keys(), ...this.fingerprints.keys()]);
       this.emit({
@@ -566,6 +567,15 @@ export class StudioWorkerHost implements StudioDevControl {
         fingerprints: Object.fromEntries(this.fingerprints), changedEntries: [...ids].filter((id) => before.get(id) !== this.fingerprints.get(id))
       });
     }
+  }
+
+  /** Tells the host's owner which registered models it refuses. Beside the start, which neither waits for it nor fails by it. */
+  private tellRefusedModels(current: Current): void {
+    const refusal = this.options.modelRefusal;
+    if (refusal?.onLoaded === undefined || refusal.inForce?.() === false) return;
+    void current.ipc.call("registeredModelRefusals", {}).then((reasons) => {
+      if (reasons.length > 0 && this.current === current && !this.stopped) refusal.onLoaded!(reasons);
+    }).catch(() => undefined); // the worker ended first: its own event says so
   }
 
   private async stopAfterStartup(current: Current): Promise<void> {

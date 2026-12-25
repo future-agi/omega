@@ -612,7 +612,7 @@ export async function benchOfficialGateCommand(args: string[]): Promise<number> 
       gate: gateResult
     });
     // The verdict is the exit code in BOTH output modes: `gate --json && publish` must not publish a failed gate.
-    return gateResult.passed ? 0 : 1;
+    return verdictCode(gateResult.passed ? 0 : 1);
   }
 
   process.stdout.write(
@@ -634,7 +634,7 @@ export async function benchOfficialGateCommand(args: string[]): Promise<number> 
       .filter((line): line is string => line !== undefined)
       .join("\n") + "\n"
   );
-  return gateResult.passed ? 0 : 1;
+  return verdictCode(gateResult.passed ? 0 : 1);
 }
 
 export async function benchBridgeVerifyCommand(args: string[]): Promise<number> {
@@ -668,7 +668,7 @@ export async function benchBridgeVerifyCommand(args: string[]): Promise<number> 
   } else {
     printBridgeVerificationReceipt(receipt, out);
   }
-  return verification.passed || !hasFlag(args, "--check") ? 0 : 1;
+  return verdictCode(verification.passed || !hasFlag(args, "--check") ? 0 : 1);
 }
 
 interface BridgeVerificationCommandInput {
@@ -924,11 +924,11 @@ export async function benchHarborRepairProofCommand(args: string[]): Promise<num
       ...(out !== undefined ? { out } : {}),
       proof: terminalBenchHarborRepairProofToJson(proof)
     });
-    return proof.status === "passed" || !hasFlag(args, "--check") ? 0 : 1;
+    return verdictCode(proof.status === "passed" || !hasFlag(args, "--check") ? 0 : 1);
   }
 
   printHarborRepairProof(proof, out);
-  return proof.status === "passed" || !hasFlag(args, "--check") ? 0 : 1;
+  return verdictCode(proof.status === "passed" || !hasFlag(args, "--check") ? 0 : 1);
 }
 
 export async function officialManifestFromArgs(args: string[]): Promise<TerminalBenchOfficialRunManifest> {
@@ -2117,3 +2117,4 @@ import { spawnWithMaskedOutput } from "./masked-child-output.js";
 // Known issue #80: a gate's --out eval result is release evidence (omega release create --eval-result), so it
 // records a sha256 digest of its content. Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { withOmegaEvidenceIntegrity } from "@omega/core";
+import { verdictCode } from "./telemetry/exit-reason.js";

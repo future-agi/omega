@@ -3,17 +3,17 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/production/simulate-conversations.md": {
-      "packages/cli/src/cli-main.ts:6239-6276": [{ "text": "workerId,", "sha": "8d611db63152" }],
-      "packages/cli/src/cli-main.ts:6364-6366": [{ "text": "}", "sha": "5ed172168ced" }],
-      "packages/cli/src/cli-main.ts:7777-7781": [{ "text": "const patchCapture = snapshotStore !== undefined", "sha": "b753743ebc69" }],
+      "packages/cli/src/cli-main.ts:6392-6429": [{ "text": "workerId,", "sha": "8d611db63152" }],
+      "packages/cli/src/cli-main.ts:6517-6519": [{ "text": "}", "sha": "5ed172168ced" }],
+      "packages/cli/src/cli-main.ts:7930-7934": [{ "text": "const patchCapture = snapshotStore !== undefined", "sha": "b753743ebc69" }],
       "packages/core/src/framework.ts:1152": [{ "text": "readonly judges?: readonly EvalJudgeSpec[];", "sha": "285168ae5120" }],
       "packages/core/src/framework.ts:2518-2522": [{ "text": "});", "sha": "4274b0e932cb" }],
       "packages/core/src/optimization.ts:196-199": [{ "text": "const simulationResults: SimulationResult[] = [];", "sha": "33774dc57e7e" }],
       "packages/core/src/simulation.ts:120": [{ "text": "const sessionId = scenario.sessionId ?? `simulation-${scenario.id}-${createId(\"session\")}`;", "sha": "271fb1a8e2c2" }],
-      "packages/core/src/simulation.ts:139-141": [{ "text": "for (const [index, turn] of scenario.turns.entries()) {", "sha": "d732624a63f9" }],
-      "packages/core/src/simulation.ts:262-298": [{ "text": "private async runTurn(", "sha": "1c2eb5224320" }],
-      "packages/core/src/simulation.ts:270-286": [{ "text": "const output = await execute({", "sha": "bb4f3869f9fe" }],
-      "packages/core/src/simulation.ts:440-470": [{ "text": "export function summarizeSimulationResult(result: SimulationResult): JsonObject {", "sha": "89508d0a1ea6" }]
+      "packages/core/src/simulation.ts:140-142": [{ "text": "for (const [index, turn] of scenario.turns.entries()) {", "sha": "d732624a63f9" }],
+      "packages/core/src/simulation.ts:282-318": [{ "text": "private async runTurn(", "sha": "1c2eb5224320" }],
+      "packages/core/src/simulation.ts:290-306": [{ "text": "const output = await execute({", "sha": "bb4f3869f9fe" }],
+      "packages/core/src/simulation.ts:460-490": [{ "text": "export function summarizeSimulationResult(result: SimulationResult): JsonObject {", "sha": "89508d0a1ea6" }]
     }
   }
 }

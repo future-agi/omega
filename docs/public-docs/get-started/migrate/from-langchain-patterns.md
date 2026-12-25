@@ -52,7 +52,7 @@ const getWeather = tool(({ city }) => `It's always sunny in ${city}!`, {
 
 export async function main(write = (text: string) => process.stdout.write(text)) {
   const agent = createAgent({
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     systemPrompt: "Answer weather questions. Use get_weather.",
     tools: [getWeather]
   });
@@ -91,7 +91,7 @@ export async function main(write: (text: string) => void = (text) => process.std
     {
       name: "Weather agent",
       instructions: "Answer weather questions. Use get_weather.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [getWeather]
     },
     "What's the weather in San Francisco?",
@@ -140,7 +140,7 @@ const ContactInfo = z.object({
 
 export async function main() {
   const agent = createAgent({
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     systemPrompt: "Extract the contact details from the text.",
     tools: [],
     responseFormat: ContactInfo
@@ -164,12 +164,12 @@ export async function main() {
   });
 
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [
       agent({
         name: "Contact extractor",
         instructions: "Extract the contact details from the text.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         output: contactInfo // (2)
       })
     ]
@@ -212,7 +212,7 @@ import { MemorySaver } from "@langchain/langgraph";
 
 export async function main() {
   const agent = createAgent({
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     systemPrompt: "Be brief.",
     tools: [],
     checkpointer: new MemorySaver()
@@ -242,8 +242,8 @@ import { agent, createOmega, createProviderFromModel, type Message } from "@omeg
 
 export async function main() {
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
-    agents: [agent({ name: "Assistant", instructions: "Be brief.", model: "openai:gpt-4o-mini" })]
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
+    agents: [agent({ name: "Assistant", instructions: "Be brief.", model: "openai:gpt-6-luna" })]
   });
   const threads = new Map<string, Message[]>(); // (1)
 
@@ -320,7 +320,7 @@ export async function main() {
   );
 
   const agent = createAgent({
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     systemPrompt: "Answer travel questions from what the retrieve tool returns.",
     tools: [retrieve]
   });
@@ -379,7 +379,7 @@ export async function main() {
     {
       name: "Policy assistant",
       instructions: "Answer travel questions from what the retrieve tool returns.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [retrieve] // (5)
     },
     "How much can I spend on a hotel night?"
@@ -432,7 +432,7 @@ export const executeSql = tool(({ query }) => JSON.stringify({ query, rows: 42 }
 
 export async function main() {
   const agent = createAgent({
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     systemPrompt: "Answer questions about orders with execute_sql.",
     tools: [executeSql],
     middleware: [
@@ -485,7 +485,7 @@ export async function main() {
     {
       name: "Orders assistant",
       instructions: "Answer questions about orders with execute_sql.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [executeSql]
     },
     "How many orders are open? Then delete the cancelled ones.",
@@ -533,7 +533,7 @@ const isRateLimited = (error: Error) => /\b429\b/.test(error.message);
 
 export async function main() {
   const agent = createAgent({
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     systemPrompt: "Answer in one sentence.",
     tools: [],
     middleware: [
@@ -562,7 +562,7 @@ import {
 const isRateLimited = (error: unknown) => modelErrorHttpStatus(error) === 429;
 
 export async function main() {
-  const openai = createRetryingModelProvider(createProviderFromModel("openai:gpt-4o-mini"), {
+  const openai = createRetryingModelProvider(createProviderFromModel("openai:gpt-6-luna"), {
     maxRetries: 2, // (1)
     isAdditionalReplaySafe: isRateLimited
   });

@@ -57,10 +57,11 @@ for (const key of [
   delete env[key];
 }
 
-function run(args) {
+function run(args, input) {
   const result = spawnSync(process.execPath, [installedBin, ...args], {
     cwd: home,
     env,
+    input,
     encoding: "utf8",
     timeout: 120_000,
   });
@@ -109,6 +110,18 @@ try {
   const reply = run(["chat", "--backend", "echo", "--no-tui", "-p", "platform smoke"]);
   if (!reply.includes("Echo: platform smoke")) {
     throw new Error(`platform smoke returned no echo reply: ${JSON.stringify(reply)}`);
+  }
+
+  // What one chat remembers, the next one knows. On Windows this once failed for every user who may not make
+  // symbolic links; there CI also runs this file through windows-ordinary-user.ps1.
+  const chat = "chat --backend echo --model echo --no-tui --trust-directory trusted".split(" ");
+  const saved = run(chat, "/remember the garden gate is green\n/exit\n");
+  if (!saved.includes("remembered:")) {
+    throw new Error(`the first chat did not remember: ${JSON.stringify(saved)}`);
+  }
+  const recalled = run(chat, "/recall garden\n/exit\n");
+  if (!recalled.includes("the garden gate is green")) {
+    throw new Error(`the next chat did not know it: ${JSON.stringify(recalled)}`);
   }
 
   process.stdout.write(`platform smoke passed: omega ${version}\n`);

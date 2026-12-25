@@ -237,7 +237,7 @@ export async function main() {
     {
       name: "Lead",
       instructions: "Have the reviewer check each diff, then report its verdict.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [spawn],
       sandbox: { mode: "local", root, inheritEnv: false } // (2)
     },
@@ -308,7 +308,7 @@ From code, `FileAgentMailboxStore` reads and writes the same file, and `InMemory
 
 <details><summary>Source</summary>
 
-The default store (`packages/cli/src/agent-mailbox-command.ts:424`), the lease (`packages/core/src/agent-mailbox.ts:1025`) and the session policy's default lease (`packages/core/src/agent-mailbox-policy.ts:245-251`).
+The default store (`packages/cli/src/agent-mailbox-command.ts:424`), the lease (`packages/core/src/agent-mailbox.ts:1028`) and the session policy's default lease (`packages/core/src/agent-mailbox-policy.ts:245-251`).
 
 </details>
 

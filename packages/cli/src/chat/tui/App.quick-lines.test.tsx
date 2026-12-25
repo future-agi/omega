@@ -41,6 +41,7 @@ const STATUS = {
 const MARKS_PASTES = "\x1b[?2004;1$y";
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const KEPT = "Only the first line ran.";
+const KEY = ["sk", "proj", "FAKE0123456789abcdefABCDEF0123456789"].join("-");
 
 async function open() {
   await allSlashCommandEntries();
@@ -98,6 +99,29 @@ describe("lines typed so quickly that they arrive in one read", () => {
     stdin.write(MARKS_PASTES);
     stdin.write("/statux\x7fs\rthx\x7fe end\r");
     await vi.waitFor(() => expect(sent).toEqual(["command /status", "message the end"]));
+  });
+
+  it.each([
+    ["a message with a key", `my key ${KEY}`, "Not sent: this message has"],
+    ["a line that lacks its key", "!echo [key left out]", "Not sent: this line had a key"],
+  ])("%s goes back above what was typed after it", async (_name, line, why) => {
+    const { stdin, sent, lastFrame } = await open();
+    const box = (): string => (lastFrame() ?? "").replace(/[\s│]+/gu, " ");
+    stdin.write(MARKS_PASTES);
+    stdin.write(`one\r${line}\rnot yet`);
+    await vi.waitFor(() => expect(box()).toContain(why));
+    expect(box()).toContain(`› ${line} not yet`);
+    expect(sent).toEqual(["message one"]);
+  });
+
+  it("sends the message with a key and the text below it after one more Enter", async () => {
+    const { stdin, sent, lastFrame } = await open();
+    stdin.write(MARKS_PASTES);
+    stdin.write(`one\rmy key ${KEY}\rnot yet`);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Not sent: this message has"));
+    await pause(1_000);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(sent).toEqual(["message one", `message my key ${KEY}\nnot yet`]));
   });
 
   it("keeps a line that is not finished in the box, and drops a second Enter", async () => {

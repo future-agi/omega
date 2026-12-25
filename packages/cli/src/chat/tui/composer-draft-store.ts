@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
-import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { ensurePrivateOmegaDir } from "../omega-dir.js";
+import { draftWithoutKeys } from "./form-command.js";
 import type { ComposerDraft } from "./composer-draft.js";
 import type { CollapsedPaste } from "./paste-collapse.js";
 
@@ -34,6 +35,18 @@ export function tuiComposerDraftFilePath(
 ): string {
   const key = createHash("sha256").update(sessionId).digest("hex");
   return path.join(omegaHome(env), "composer-drafts", `${key}.json`);
+}
+
+/** The saved form of the texts of the last draft: only a text that changed is looked at again. */
+function createKeyFilter(): (texts: readonly string[]) => readonly string[] {
+  let last = new Map<string, string>();
+  return (texts) => {
+    const next = new Map(
+      texts.map((text) => [text, last.get(text) ?? draftWithoutKeys(text)] as const),
+    );
+    last = next;
+    return texts.map((text) => next.get(text) ?? "");
+  };
 }
 
 function stringOrUndefined(value: unknown): string | undefined {
@@ -72,6 +85,7 @@ export function fileComposerDraftStore(
   maxBytes = COMPOSER_DRAFT_MAX_BYTES,
 ): ComposerDraftStore {
   const fileFor = (sessionId: string): string => tuiComposerDraftFilePath(sessionId, env);
+  const saved = createKeyFilter();
   return {
     load: (sessionId) => {
       try {
@@ -85,11 +99,21 @@ export function fileComposerDraftStore(
     },
     save: (sessionId, draft) => {
       const file = fileFor(sessionId);
+      const { held, boundary, pastes } = draft;
+      const length = (all: number, { payload }: CollapsedPaste): number => all + payload.length;
+      if (pastes.reduce(length, draft.text.length) > maxBytes) return;
+      // A word with the shape of a key stays in the message box only.
+      const [text, heldText, boundaryText, ...payloads] = saved([
+        draft.text,
+        held ?? "",
+        boundary ?? "",
+        ...pastes.map((paste) => paste.payload),
+      ]);
       const body = JSON.stringify({
-        text: draft.text,
-        ...(draft.held !== undefined ? { held: draft.held } : {}),
-        ...(draft.boundary !== undefined ? { boundary: draft.boundary } : {}),
-        pastes: draft.pastes,
+        text,
+        ...(held !== undefined ? { held: heldText } : {}),
+        ...(boundary !== undefined ? { boundary: boundaryText } : {}),
+        pastes: pastes.map(({ placeholder }, at) => ({ placeholder, payload: payloads[at] })),
       });
       if (Buffer.byteLength(body, "utf8") > maxBytes) return;
       try {
@@ -108,7 +132,8 @@ export function fileComposerDraftStore(
     },
     clear: (sessionId) => {
       try {
-        rmSync(fileFor(sessionId), { force: true });
+        const file = fileFor(sessionId);
+        if (existsSync(file)) rmSync(file, { force: true });
       } catch {
         /* fail-soft */
       }

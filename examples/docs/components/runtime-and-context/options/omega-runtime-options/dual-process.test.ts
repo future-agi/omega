@@ -20,7 +20,7 @@ test("novelty routes each call, and the vendor is never called", async (t) => {
 
 test("the routing decision is traced", async () => {
   const trace = new InMemoryTraceSink();
-  await runAgent({ name: "Desk", instructions: "Answer.", model: "openai:gpt-4o-mini" }, "Hi", {
+  await runAgent({ name: "Desk", instructions: "Answer.", model: "openai:gpt-6-luna" }, "Hi", {
     trace,
     dualProcess: {
       deriveSignal: () => ({ novelty: 0.1, risk: "high" }),

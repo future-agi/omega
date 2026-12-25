@@ -57,7 +57,7 @@
       "packages/core/src/harness-os/tenant-lease/sqlite-store.ts:51-67": [{ "text": "export interface TenantLeaseSqliteStoreOptions {", "sha": "98778c0c9e49" }],
       "packages/core/src/harness-os/tenant-lease/types.ts:100-107": [{ "text": "/** Input for a fenced durable write. */", "sha": "162438e5e65e" }],
       "packages/core/src/harness-os/tenant-lease/types.ts:109-162": [{ "text": "/**", "sha": "d383ecbd55c7" }],
-      "packages/core/src/harness-os/tenant-lease/types.ts:200-230": [{ "text": "/** The accepted identifier shape, matching the house binding-id rule used elsewhere in the OS. */", "sha": "8ee1852ccf6b" }],
+      "packages/core/src/harness-os/tenant-lease/types.ts:200-230": [{ "text": "/** The accepted identifier shape, matching the house binding-id rule used elsewhere in the OS. */", "sha": "abd230b78979" }],
       "packages/core/src/harness-os/tenant-lease/types.ts:206-247": [{ "text": "export function tenantLeaseIdentifier(value: string, field: string): string {", "sha": "eaa7f331114a" }],
       "packages/core/src/harness-os/tenant-lease/types.ts:250-255": [{ "text": "export function tenantLeaseToken(value: number, field: string): number {", "sha": "39390f1420ab" }],
       "packages/core/src/harness-os/tenant-lease/types.ts:76-82": [{ "text": "/** Input for an atomic acquire-or-steal. */", "sha": "73d18ce6b935" }],

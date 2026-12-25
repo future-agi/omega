@@ -5,7 +5,7 @@ import { createProviderFromModel, createRetryingModelProvider, modelErrorHttpSta
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export async function main(status: (line: string) => void = console.log, sleep = wait) {
-  const openai = createRetryingModelProvider(createProviderFromModel("openai:gpt-4o-mini"), {
+  const openai = createRetryingModelProvider(createProviderFromModel("openai:gpt-6-luna"), {
     isAdditionalReplaySafe: (error) => modelErrorHttpStatus(error) === 429,
     onRetry: ({ attempt, delayMs }) => status(`retry ${attempt} in ${delayMs} ms`), // (1)
     sleep, // (2)

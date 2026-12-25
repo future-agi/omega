@@ -106,7 +106,7 @@ export function createDesk(options: {
 
 export async function main(
   memory: MemoryStore = new InMemoryMemoryStore(),
-  model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini"
+  model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna"
 ) {
   await memory.put({
     scope: "workspace",

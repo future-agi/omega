@@ -4,7 +4,7 @@
  */
 import type { DurableRunRecord, JsonObject, ModelProvider } from "@omega/core";
 import { ownField } from "../own-fields.js";
-import { isPassthroughProvider } from "./backend-resolution.js";
+import { isPassthroughProvider } from "./passthrough-providers.js";
 import { startedModelProvider } from "./managed-launch-policy.js";
 import { shellWord } from "./one-shot-turn-failure.js";
 import { chatProviderBackendId } from "./provider-catalog.js";

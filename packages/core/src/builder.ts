@@ -294,25 +294,25 @@ export interface CreateAgentWorkflowOptions {
 }
 
 /** Default `vendor:model` id for agent builder templates, brief plans, and personal kits. */
-export const OMEGA_DEFAULT_BUILDER_MODEL = "anthropic:claude-sonnet-5-5";
+export const OMEGA_DEFAULT_BUILDER_MODEL = "anthropic:claude-sonnet-5-6";
 
 /**
  * Resolve a recognized `vendor:model` default for agent builder templates, brief plans, and personal kits.
  * Honors `OMEGA_MODEL` (when in `vendor:model` form), otherwise selects a flagship model matching the
- * first configured provider key in `env`, falling back to {@link OMEGA_DEFAULT_BUILDER_MODEL} (which also
- * routes through the Future AGI one-key gateway when `AGENTCC_API_KEY` is configured).
+ * first configured provider key in `env`. With `AGENTCC_API_KEY` alone that is a Claude Sonnet through the Future AGI
+ * one-key gateway, and without a key `echo`.
  */
 export function resolveDefaultBuilderModel(
   env: Readonly<Record<string, string | undefined>> = typeof process !== "undefined" ? process.env : {}
 ): string {
   const configured = env.OMEGA_MODEL?.trim();
   if (configured && (configured === "echo" || configured.includes(":"))) return configured;
-  if (env.ANTHROPIC_API_KEY?.trim() || env.ANTHROPIC_AUTH_TOKEN?.trim()) return "anthropic:claude-sonnet-5-5";
+  if (env.ANTHROPIC_API_KEY?.trim() || env.ANTHROPIC_AUTH_TOKEN?.trim()) return "anthropic:claude-sonnet-5-6";
   if (env.OPENAI_API_KEY?.trim()) return "openai:gpt-5.4";
   if (env.GEMINI_API_KEY?.trim() || env.GOOGLE_API_KEY?.trim()) return "google:gemini-3.5-flash-lite";
   if (env.OPENROUTER_API_KEY?.trim()) return "openrouter:anthropic/claude-sonnet-4.6";
   if (env.DEEPSEEK_API_KEY?.trim()) return "deepseek:deepseek-flash";
-  if (env.AGENTCC_API_KEY?.trim()) return OMEGA_DEFAULT_BUILDER_MODEL;
+  if (env.AGENTCC_API_KEY?.trim()) return "anthropic:claude-sonnet-5-5"; // through the gateway, which is not known to serve 5.6
   return "echo";
 }
 

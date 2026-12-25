@@ -18,7 +18,7 @@ import { createProviderFromModel } from "@omega/core";
 
 const FIXTURE = fileURLToPath(new URL("./fixtures/invoice-task/", import.meta.url));
 
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const taskDir = await mkdtemp(join(tmpdir(), "invoice-task-"));
   await cp(FIXTURE, taskDir, { recursive: true }); // (1)
   const task = await loadTerminalBenchTask(taskDir);

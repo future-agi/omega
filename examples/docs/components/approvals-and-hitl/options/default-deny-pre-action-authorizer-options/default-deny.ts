@@ -62,7 +62,7 @@ export async function main(preActionAuthorizer: OmegaPreActionAuthorizer = polic
     {
       name: "Refund desk",
       instructions: "Help with orders.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [lookupOrder, issueRefund, deleteOrder]
     },
     "Refund A-1 and A-2, then delete A-3.",

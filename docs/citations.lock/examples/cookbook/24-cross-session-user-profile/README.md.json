@@ -8,16 +8,16 @@
       "packages/core/src/runtime-memory-write-screen.ts:24-35": [{ "text": "export function resolveRuntimeMemoryWriteGate(option: RuntimeMemoryWriteGateOption | undefined): MemoryWriteGate | undefined {", "sha": "47ef7941354f" }],
       "packages/core/src/runtime.ts:10831-10837": [{ "text": "/**", "sha": "e8549e1a0934" }],
       "packages/core/src/runtime.ts:12363-12375": [{ "text": "function automaticConversationWriteScope(policy: AgentSpec[\"memory\"], runScope: RunScope): MemoryScope {", "sha": "b756bb002b52" }],
-      "packages/core/src/runtime.ts:2323": [{ "text": "private readonly buildsOwnSandboxes: boolean;", "sha": "19beea80f5fb" }],
-      "packages/core/src/runtime.ts:8221-8278": [{ "text": "...(reviewerId === undefined ? {} : { reviewerId }), ...(metadata === undefined ? {} : { metadata }) };", "sha": "6d1392d37146" }],
+      "packages/core/src/runtime.ts:2302": [{ "text": "private readonly buildsOwnSandboxes: boolean;", "sha": "19beea80f5fb" }],
+      "packages/core/src/runtime.ts:8192-8249": [{ "text": "...(reviewerId === undefined ? {} : { reviewerId }), ...(metadata === undefined ? {} : { metadata }) };", "sha": "6d1392d37146" }],
       "packages/core/src/types.ts:1754-1823": [{ "text": "/** What a tool's `execute` receives besides its input: the run's context plus the sandbox, memory and learning hooks. */", "sha": "84c4a04c7558" }],
       "packages/memory/src/stores/memory-consolidation-types.ts:960-964": [{ "text": "*/", "sha": "e60f77e3f294" }],
-      "packages/memory/src/stores/memory.ts:10230-10243": [{ "text": "*   later good(after) put: THREW: Do not know how to serialize a BigInt", "sha": "d3b732e5bd68" }],
-      "packages/memory/src/stores/memory.ts:10258-10259": [{ "text": "* the exact operation the store performs — `JSON.stringify` then `JSON.parse` — and then asks", "sha": "6c3429ae6781" }],
-      "packages/memory/src/stores/memory.ts:3983-3992": [{ "text": "// recovered an unreadable document, because only the second means bytes were lost.", "sha": "cb4793df0f6b" }],
-      "packages/memory/src/stores/memory.ts:8575-8583": [{ "text": "case \"add_record\": {", "sha": "fff574812216" }],
-      "packages/memory/src/stores/memory.ts:8616-8632": [{ "text": "break;", "sha": "3ceced5dcd87" }],
-      "packages/memory/src/stores/memory.ts:8798-8811": [{ "text": "? \"Receipt is approved for apply.\"", "sha": "624eb9094393" }]
+      "packages/memory/src/stores/memory.ts:10233-10246": [{ "text": "*   later good(after) put: THREW: Do not know how to serialize a BigInt", "sha": "d3b732e5bd68" }],
+      "packages/memory/src/stores/memory.ts:10261-10262": [{ "text": "* the exact operation the store performs — `JSON.stringify` then `JSON.parse` — and then asks", "sha": "6c3429ae6781" }],
+      "packages/memory/src/stores/memory.ts:3986-3995": [{ "text": "// recovered an unreadable document, because only the second means bytes were lost.", "sha": "cb4793df0f6b" }],
+      "packages/memory/src/stores/memory.ts:8578-8586": [{ "text": "case \"add_record\": {", "sha": "fff574812216" }],
+      "packages/memory/src/stores/memory.ts:8619-8635": [{ "text": "break;", "sha": "3ceced5dcd87" }],
+      "packages/memory/src/stores/memory.ts:8801-8814": [{ "text": "? \"Receipt is approved for apply.\"", "sha": "624eb9094393" }]
     }
   }
 }

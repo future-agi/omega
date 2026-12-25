@@ -8,7 +8,7 @@ export async function main(dir: string) {
   const tonight = new FileOmegaNegativeLearningStore(file); // (1)
   await tonight.record({
     cohortFingerprint: "cohort-refunds-7f3a",
-    baseModel: "gpt-4o-mini",
+    baseModel: "gpt-6-luna",
     candidateModelId: "ftjob-refunds-2",
     regressionReasons: ["replay: shipping regressed"],
     recordedAt: "2026-09-27T02:00:00.000Z"
@@ -16,15 +16,15 @@ export async function main(dir: string) {
 
   const tomorrow = new FileOmegaNegativeLearningStore(file); // (2)
   const checks: [string, string, string][] = [
-    ["same evidence, same base", "cohort-refunds-7f3a", "gpt-4o-mini"],
-    ["new evidence", "cohort-refunds-91c0", "gpt-4o-mini"],
+    ["same evidence, same base", "cohort-refunds-7f3a", "gpt-6-luna"],
+    ["new evidence", "cohort-refunds-91c0", "gpt-6-luna"],
     ["another base model", "cohort-refunds-7f3a", "claude-sonnet-4-6"]
   ];
   for (const [label, cohortFingerprint, baseModel] of checks) {
     const skip = await tomorrow.shouldSkip({ cohortFingerprint, baseModel }); // (3)
     console.log(`${label.padEnd(25)} skip ${skip}`);
   }
-  const [entry] = await tomorrow.list({ baseModel: "gpt-4o-mini" });
+  const [entry] = await tomorrow.list({ baseModel: "gpt-6-luna" });
   console.log(`archived: ${entry?.candidateModelId}, ${entry?.regressionReasons.join("; ")}`);
   return { entry };
 }

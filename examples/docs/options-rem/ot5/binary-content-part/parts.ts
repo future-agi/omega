@@ -10,7 +10,7 @@ export async function main() {
     filePart({ mimeType: "application/pdf" }) // (4)
   ];
   const session = new OmegaRealtimeSession({
-    agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-4o-mini" }
+    agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-6-luna" }
   });
   await session.appendInput(parts);
 

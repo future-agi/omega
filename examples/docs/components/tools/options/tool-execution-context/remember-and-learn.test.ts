@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { replyExchange, withReplay } from "@omega/core/testing";
 import { main } from "./remember-and-learn.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 const CALL = { id: "call_01", name: "save_preference", arguments: { preference: "invoices by email" } };
 const RECORDED = [
   replyExchange(MODEL, { id: "01", toolCalls: [CALL] }),

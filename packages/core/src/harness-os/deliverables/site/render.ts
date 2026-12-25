@@ -11,6 +11,7 @@
  * embeds script beyond the fixed router/toggle in `./render-chrome.ts`.
  */
 
+import { notesHtml } from "../facts.js";
 import { sectionDomId } from "./normalize.js";
 import { SITE_STYLESHEET, siteScript, siteThemeVars } from "./render-chrome.js";
 import type {
@@ -39,6 +40,7 @@ export function renderSiteHtml(spec: SiteSpec, options: RenderSiteOptions = {}):
     .map((item) => `<a href="${escapeAttr(item.href)}">${escapeHtml(item.label)}</a>`)
     .join("");
   const toggleIcon = mode === "dark" ? "☀" : "☽"; // sun (→ light) / moon (→ dark)
+  const notes = notesHtml(spec);
   const pages = spec.pages.map((page, index) => renderPage(page, index)).join("\n");
 
   return `<!doctype html>
@@ -57,7 +59,7 @@ ${SITE_STYLESHEET}</style>
 <a class="brand" href="#/">${escapeHtml(spec.name)}</a>
 <nav class="nav">${nav}<button class="theme-toggle" type="button" aria-label="Toggle light or dark theme" aria-pressed="${mode === "dark"}">${toggleIcon}</button></nav>
 </div></header>
-<main>
+<main>${notes !== "" ? `<div class="wrap">${notes}</div>` : ""}
 ${pages}
 </main>
 <script>${siteScript()}</script>

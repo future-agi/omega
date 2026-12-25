@@ -314,29 +314,44 @@ function decodeXmlEntities(raw: string): string {
 function extractCoreTitle(entries: ReadonlyMap<string, ZipEntry>): string | undefined {
   const coreXml = entryUtf8(entries, "docProps/core.xml");
   if (coreXml === undefined) return undefined;
-  const match = /<dc:title[^>]*>([\s\S]*?)<\/dc:title>/i.exec(coreXml);
+  const match = /<dc:title[^>]*(?:>([\s\S]*?)<\/dc:title>|)/i.exec(coreXml);
   const title = match?.[1] !== undefined ? decodeXmlEntities(match[1]).trim() : "";
   return title.length > 0 ? title : undefined;
 }
 
+/*
+ * The patterns below end in an empty alternative, `(?:>...</name>|)`: a start tag whose closing tag is missing matches
+ * without a body. No later start tag of that name can have a body then, so the reader stops looking for one.
+ */
 function extractWordParagraphText(pXml: string): string {
   const tokens: string[] = [];
-  const tokenRe = /<w:t\b[^>]*>([\s\S]*?)<\/w:t>|<w:tab\b[^>]*\/>|<w:br\b[^>]*\/>/g;
+  let tokenRe = /<w:t\b[^>]*(?:>([\s\S]*?)<\/w:t>|)|<w:(?:tab|br)\b/g;
+  let tagEnd = -1;
   let match: RegExpExecArray | null;
   while ((match = tokenRe.exec(pXml)) !== null) {
     if (match[1] !== undefined) {
       tokens.push(decodeXmlEntities(match[1]));
-    } else if (match[0].startsWith("<w:tab")) {
-      tokens.push("\t");
+    } else if (match[0] === "<w:tab" || match[0] === "<w:br") {
+      const from = tokenRe.lastIndex;
+      if (tagEnd < from) tagEnd = pXml.indexOf(">", from);
+      if (tagEnd < 0) break;
+      if (pXml[tagEnd - 1] !== "/") continue;
+      tokenRe.lastIndex = tagEnd + 1;
+      tokens.push(match[0] === "<w:tab" ? "\t" : "\n");
     } else {
-      tokens.push("\n");
+      // No closing tag is left: from here on only tabs and breaks can match.
+      tokenRe = /<w:(?:tab|br)\b/g;
+      tokenRe.lastIndex = match.index + 4;
     }
   }
-  return tokens.join("").replace(/[ \t]+\n/g, "\n").trim();
+  return tokens.join("").replace(/(?<![ \t])[ \t]+\n/g, "\n").trim();
 }
 
 function extractWordHeadingLevel(pXml: string): number | undefined {
-  const styleMatch = /<w:pStyle\b[^>]*\bw:val="([^"]+)"/i.exec(pXml);
+  // The second alternative passes over a tag that has no such value.
+  const styleRe = /<w:pStyle\b(?:[^>]*\bw:val="([^"]+)"|[^>]*)/gi;
+  let styleMatch = styleRe.exec(pXml);
+  while (styleMatch !== null && styleMatch[1] === undefined) styleMatch = styleRe.exec(pXml);
   if (styleMatch?.[1] === undefined) return undefined;
   const style = styleMatch[1].trim().toLowerCase();
   if (style === "title") return 1;
@@ -349,17 +364,17 @@ function extractWordHeadingLevel(pXml: string): number | undefined {
 
 function renderWordTableMarkdown(tblXml: string): string {
   const rows: string[][] = [];
-  const rowRe = /<w:tr\b[^>]*>([\s\S]*?)<\/w:tr>/g;
+  const rowRe = /<w:tr\b[^>]*(?:>([\s\S]*?)<\/w:tr>|)/g;
   let rowMatch: RegExpExecArray | null;
-  while ((rowMatch = rowRe.exec(tblXml)) !== null) {
+  while ((rowMatch = rowRe.exec(tblXml)) !== null && rowMatch[1] !== undefined) {
     const cells: string[] = [];
-    const cellRe = /<w:tc\b[^>]*>([\s\S]*?)<\/w:tc>/g;
+    const cellRe = /<w:tc\b[^>]*(?:>([\s\S]*?)<\/w:tc>|)/g;
     let cellMatch: RegExpExecArray | null;
-    while ((cellMatch = cellRe.exec(rowMatch[1] ?? "")) !== null) {
+    while ((cellMatch = cellRe.exec(rowMatch[1] ?? "")) !== null && cellMatch[1] !== undefined) {
       const paras: string[] = [];
-      const pRe = /<w:p\b[^>]*>([\s\S]*?)<\/w:p>/g;
+      const pRe = /<w:p\b[^>]*(?:>([\s\S]*?)<\/w:p>|)/g;
       let pMatch: RegExpExecArray | null;
-      while ((pMatch = pRe.exec(cellMatch[1] ?? "")) !== null) {
+      while ((pMatch = pRe.exec(cellMatch[1] ?? "")) !== null && pMatch[1] !== undefined) {
         const text = extractWordParagraphText(pMatch[1] ?? "");
         if (text.length > 0) paras.push(text.replace(/\s+/g, " "));
       }
@@ -392,16 +407,26 @@ function parseDocx(entries: ReadonlyMap<string, ZipEntry>, fallbackTitle: string
     memIngFail("MEMING_UNREADABLE_SOURCE", "DOCX archive is missing word/document.xml.");
   }
   const title = extractCoreTitle(entries) ?? fallbackTitle;
-  const bodyMatch = /<w:body\b[^>]*>([\s\S]*?)<\/w:body>/i.exec(docXml);
+  const bodyMatch = /<w:body\b[^>]*(?:>([\s\S]*?)<\/w:body>|)/i.exec(docXml);
   const body = bodyMatch?.[1] ?? docXml;
 
   // Walk top-level <w:p> and <w:tbl> blocks in document order without letting paragraphs inside tables double-emit.
   const blocks: Array<{ readonly kind: "heading" | "paragraph" | "table"; readonly text: string; readonly level?: number }> = [];
-  const blockRe = /<w:tbl\b[^>]*>[\s\S]*?<\/w:tbl>|<w:p\b[^>]*>[\s\S]*?<\/w:p>/g;
+  let blockRe = /<w:tbl\b[^>]*(?:>[\s\S]*?<\/w:tbl>|)|<w:p\b[^>]*(?:>[\s\S]*?<\/w:p>|)/g;
+  let namesLeft = 2;
   let match: RegExpExecArray | null;
   while ((match = blockRe.exec(body)) !== null) {
     const raw = match[0];
-    if (raw.startsWith("<w:tbl")) {
+    const isTable = raw.startsWith("<w:tbl");
+    if (!raw.endsWith(isTable ? "</w:tbl>" : "</w:p>")) {
+      // No closing tag of this name is left: from here on only the other name can match.
+      namesLeft -= 1;
+      if (namesLeft === 0) break;
+      blockRe = isTable ? /<w:p\b[^>]*(?:>[\s\S]*?<\/w:p>|)/g : /<w:tbl\b[^>]*(?:>[\s\S]*?<\/w:tbl>|)/g;
+      blockRe.lastIndex = match.index + 4;
+      continue;
+    }
+    if (isTable) {
       const tableMd = renderWordTableMarkdown(raw);
       if (tableMd.length > 0) {
         blocks.push({ kind: "table", text: tableMd });
@@ -473,13 +498,13 @@ function parseDocx(entries: ReadonlyMap<string, ZipEntry>, fallbackTitle: string
 
 function extractDrawingTextLines(xml: string): string[] {
   const lines: string[] = [];
-  const pRe = /<a:p\b[^>]*>([\s\S]*?)<\/a:p>/g;
+  const pRe = /<a:p\b[^>]*(?:>([\s\S]*?)<\/a:p>|)/g;
   let pMatch: RegExpExecArray | null;
-  while ((pMatch = pRe.exec(xml)) !== null) {
+  while ((pMatch = pRe.exec(xml)) !== null && pMatch[1] !== undefined) {
     const parts: string[] = [];
-    const tRe = /<a:t\b[^>]*>([\s\S]*?)<\/a:t>/g;
+    const tRe = /<a:t\b[^>]*(?:>([\s\S]*?)<\/a:t>|)/g;
     let tMatch: RegExpExecArray | null;
-    while ((tMatch = tRe.exec(pMatch[1] ?? "")) !== null) {
+    while ((tMatch = tRe.exec(pMatch[1] ?? "")) !== null && tMatch[1] !== undefined) {
       if (tMatch[1] !== undefined) parts.push(decodeXmlEntities(tMatch[1]));
     }
     const line = parts.join("").trim();
@@ -491,9 +516,9 @@ function extractDrawingTextLines(xml: string): string[] {
 }
 
 function extractSlideTitle(slideXml: string): string | undefined {
-  const spRe = /<p:sp\b[^>]*>([\s\S]*?)<\/p:sp>/g;
+  const spRe = /<p:sp\b[^>]*(?:>([\s\S]*?)<\/p:sp>|)/g;
   let spMatch: RegExpExecArray | null;
-  while ((spMatch = spRe.exec(slideXml)) !== null) {
+  while ((spMatch = spRe.exec(slideXml)) !== null && spMatch[1] !== undefined) {
     const body = spMatch[1] ?? "";
     if (/type="(?:title|ctrTitle)"/i.test(body)) {
       const lines = extractDrawingTextLines(body);
@@ -507,17 +532,17 @@ function extractSlideTitle(slideXml: string): string | undefined {
 
 function extractSlideTablesMarkdown(slideXml: string): string[] {
   const out: string[] = [];
-  const tblRe = /<a:tbl\b[^>]*>([\s\S]*?)<\/a:tbl>/g;
+  const tblRe = /<a:tbl\b[^>]*(?:>([\s\S]*?)<\/a:tbl>|)/g;
   let tblMatch: RegExpExecArray | null;
-  while ((tblMatch = tblRe.exec(slideXml)) !== null) {
+  while ((tblMatch = tblRe.exec(slideXml)) !== null && tblMatch[1] !== undefined) {
     const rows: string[][] = [];
-    const trRe = /<a:tr\b[^>]*>([\s\S]*?)<\/a:tr>/g;
+    const trRe = /<a:tr\b[^>]*(?:>([\s\S]*?)<\/a:tr>|)/g;
     let trMatch: RegExpExecArray | null;
-    while ((trMatch = trRe.exec(tblMatch[1] ?? "")) !== null) {
+    while ((trMatch = trRe.exec(tblMatch[1] ?? "")) !== null && trMatch[1] !== undefined) {
       const cells: string[] = [];
-      const tcRe = /<a:tc\b[^>]*>([\s\S]*?)<\/a:tc>/g;
+      const tcRe = /<a:tc\b[^>]*(?:>([\s\S]*?)<\/a:tc>|)/g;
       let tcMatch: RegExpExecArray | null;
-      while ((tcMatch = tcRe.exec(trMatch[1] ?? "")) !== null) {
+      while ((tcMatch = tcRe.exec(trMatch[1] ?? "")) !== null && tcMatch[1] !== undefined) {
         cells.push(extractDrawingTextLines(tcMatch[1] ?? "").join(" ").replace(/\|/g, "\\|"));
       }
       if (cells.some((c) => c.length > 0)) rows.push(cells);
@@ -549,7 +574,8 @@ function orderedPptxSlidePaths(entries: ReadonlyMap<string, ZipEntry>): string[]
       }
     }
     const ordered: string[] = [];
-    const sldRe = /<p:sldId\b[^>]*\br:id="([^"]+)"/g;
+    // The second alternative passes over a tag that has no such value.
+    const sldRe = /<p:sldId\b(?:[^>]*\br:id="([^"]+)"|[^>]*)/g;
     let sm: RegExpExecArray | null;
     while ((sm = sldRe.exec(presXml)) !== null) {
       const target = sm[1] !== undefined ? relTargets.get(sm[1]) : undefined;
@@ -587,7 +613,14 @@ function parsePptx(entries: ReadonlyMap<string, ZipEntry>, fallbackTitle: string
     const slideNumber = idx + 1;
     const slideXml = entryUtf8(entries, slidePath) ?? "";
     const slideTitle = extractSlideTitle(slideXml);
-    const nonTableXml = slideXml.replace(/<a:tbl\b[^>]*>[\s\S]*?<\/a:tbl>/g, "");
+    // After the last closing tag there is no table to take out.
+    const lastTableClose = slideXml.lastIndexOf("</a:tbl>");
+    const tablesEnd = lastTableClose < 0 ? 0 : lastTableClose + "</a:tbl>".length;
+    const nonTableXml =
+      slideXml
+        .slice(0, tablesEnd)
+        .replace(/<a:tbl\b[^>]*(?:>[\s\S]*?<\/a:tbl>|)/g, (table) => (table.endsWith("</a:tbl>") ? "" : table)) +
+      slideXml.slice(tablesEnd);
     const textLines = extractDrawingTextLines(nonTableXml);
     const tables = extractSlideTablesMarkdown(slideXml);
 
@@ -636,13 +669,13 @@ function parsePptx(entries: ReadonlyMap<string, ZipEntry>, fallbackTitle: string
 function parseSharedStrings(xml: string | undefined): string[] {
   if (xml === undefined) return [];
   const out: string[] = [];
-  const siRe = /<si\b[^>]*>([\s\S]*?)<\/si>/g;
+  const siRe = /<si\b[^>]*(?:>([\s\S]*?)<\/si>|)/g;
   let siMatch: RegExpExecArray | null;
-  while ((siMatch = siRe.exec(xml)) !== null) {
+  while ((siMatch = siRe.exec(xml)) !== null && siMatch[1] !== undefined) {
     const pieces: string[] = [];
-    const tRe = /<t\b[^>]*>([\s\S]*?)<\/t>/g;
+    const tRe = /<t\b[^>]*(?:>([\s\S]*?)<\/t>|)/g;
     let tMatch: RegExpExecArray | null;
-    while ((tMatch = tRe.exec(siMatch[1] ?? "")) !== null) {
+    while ((tMatch = tRe.exec(siMatch[1] ?? "")) !== null && tMatch[1] !== undefined) {
       if (tMatch[1] !== undefined) pieces.push(decodeXmlEntities(tMatch[1]));
     }
     out.push(pieces.join(""));
@@ -660,21 +693,33 @@ function columnLettersToIndex(letters: string): number {
 
 function parseWorksheetRows(sheetXml: string, sharedStrings: readonly string[]): Array<{ readonly excelRow: number; readonly cells: string[] }> {
   const rows: Array<{ readonly excelRow: number; readonly cells: string[] }> = [];
-  const rowRe = /<row\b([^>]*)>([\s\S]*?)<\/row>/g;
+  const rowRe = /<row\b([^>]*)(?:>([\s\S]*?)<\/row>|)/g;
   let rowMatch: RegExpExecArray | null;
   let implicitRow = 0;
-  while ((rowMatch = rowRe.exec(sheetXml)) !== null) {
+  while ((rowMatch = rowRe.exec(sheetXml)) !== null && rowMatch[2] !== undefined) {
     implicitRow += 1;
     const attrs = rowMatch[1] ?? "";
     const rowNumMatch = /\br="(\d+)"/.exec(attrs);
     const excelRow = rowNumMatch?.[1] !== undefined ? Number.parseInt(rowNumMatch[1], 10) : implicitRow;
     const rowBody = rowMatch[2] ?? "";
     const cells: string[] = [];
-    const cellRe = /<c\b([^>]*)(?:\/>|>([\s\S]*?)<\/c>)/g;
+    let cellRe = /<c\b([^>]*)(?:>([\s\S]*?)<\/c>|)/g;
+    let tagEnd = -1;
     let cellMatch: RegExpExecArray | null;
     let fallbackCol = 0;
     while ((cellMatch = cellRe.exec(rowBody)) !== null) {
-      const cAttrs = cellMatch[1] ?? "";
+      let cAttrs = cellMatch[1] ?? "";
+      if (cellMatch[2] === undefined) {
+        // No closing tag is left: from here on only empty cells can match.
+        const from = cellMatch.index + 2;
+        cellRe = /<c\b/g;
+        cellRe.lastIndex = from;
+        if (tagEnd < from) tagEnd = rowBody.indexOf(">", from);
+        if (tagEnd < 0) break;
+        if (rowBody[tagEnd - 1] !== "/") continue;
+        cAttrs = rowBody.slice(from, tagEnd - 1);
+        cellRe.lastIndex = tagEnd + 1;
+      }
       const cBody = cellMatch[2] ?? "";
       const refMatch = /\br="([A-Z]+)\d+"/.exec(cAttrs);
       const colIdx = refMatch?.[1] !== undefined ? columnLettersToIndex(refMatch[1]) : fallbackCol;
@@ -685,14 +730,14 @@ function parseWorksheetRows(sheetXml: string, sharedStrings: readonly string[]):
       let value = "";
       if (cellType === "inlineStr") {
         const parts: string[] = [];
-        const tRe = /<t\b[^>]*>([\s\S]*?)<\/t>/g;
+        const tRe = /<t\b[^>]*(?:>([\s\S]*?)<\/t>|)/g;
         let tm: RegExpExecArray | null;
-        while ((tm = tRe.exec(cBody)) !== null) {
+        while ((tm = tRe.exec(cBody)) !== null && tm[1] !== undefined) {
           if (tm[1] !== undefined) parts.push(decodeXmlEntities(tm[1]));
         }
         value = parts.join("");
       } else {
-        const vMatch = /<v\b[^>]*>([\s\S]*?)<\/v>/.exec(cBody);
+        const vMatch = /<v\b[^>]*(?:>([\s\S]*?)<\/v>|)/.exec(cBody);
         const rawV = vMatch?.[1] !== undefined ? decodeXmlEntities(vMatch[1]).trim() : "";
         if (cellType === "s") {
           const ssIndex = Number.parseInt(rawV, 10);
@@ -727,9 +772,10 @@ function orderedXlsxSheets(entries: ReadonlyMap<string, ZipEntry>): Array<{ read
       }
     }
     const sheets: Array<{ readonly name: string; readonly path: string }> = [];
+    const sheetTags = wbXml.slice(0, wbXml.lastIndexOf(">") + 1);
     const sheetRe = /<sheet\b([^>]*)\/?>/g;
     let sm: RegExpExecArray | null;
-    while ((sm = sheetRe.exec(wbXml)) !== null) {
+    while ((sm = sheetRe.exec(sheetTags)) !== null) {
       const attrs = sm[1] ?? "";
       const nameMatch = /\bname="([^"]+)"/.exec(attrs);
       const idMatch = /\br:id="([^"]+)"/.exec(attrs);

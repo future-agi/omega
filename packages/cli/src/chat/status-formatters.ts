@@ -11,6 +11,7 @@ import { formatSocietyLaneTreeLine, type SocietyLaneTreeSummary } from "./societ
 import type { CognitionClassification } from "../chat-cognition-header.js";
 import type { SentinelStatus } from "../chat-sentinel.js";
 import type { ChatConfig, ChatMcpServerConfig } from "./config.js";
+import type { ChatRequestMetric } from "./request-metrics.js";
 import type { ConfigKeyProvenance } from "./config-forensics.js";
 import type { ChatSessionUsageBreakdown, ChatUsageBucket } from "./turn-cost.js";
 import type { ChatProfileSelection } from "./types.js";
@@ -71,6 +72,7 @@ import { displayChatCommandForHuman } from "./command-center.js";
 import { isMaintainerCommandHidden } from "./command-retirement.js";
 import type { ChatTeamCommandReference } from "./subagents.js";
 import type { ChatBackgroundTaskOrigin } from "./background-task-origin.js";
+import type { ChatMemoryMode } from "./memory-mode.js";
 import { buildChatSharedHealthRef } from "./shared-health.js";
 import type { DiagnosticPerfReport } from "./local-diagnostics.js";
 import { CHAT_FAILURE_RECOVERY_COMMANDS } from "./retry-surface.js";
@@ -87,6 +89,7 @@ export interface ChatStatusBackgroundTask {
   readonly status: "running" | "done" | "failed" | "stale" | "cancelled";
   readonly startedAt: string;
   readonly carriedTurns: number;
+  readonly memoryMode?: ChatMemoryMode;
   readonly completedAt?: string;
   readonly result?: string;
   readonly error?: string;
@@ -1962,7 +1965,7 @@ export function formatSocietyStatus(input: ChatSocietyStatusInput): string {
 export interface ChatSessionStatus {
   readonly sessionId: string;
   readonly agentId: string;
-  /** The id the session runs (`claude-fable-5-1`). */
+  /** The id the session runs (`claude-fable-5-2`). */
   readonly model: string;
   /** The name typed for the session's model and the id it named; shown beside {@link model} while that id is current. */
   readonly requestedModel?: ChatRequestedModel | undefined;
@@ -2534,8 +2537,8 @@ export function formatPermissionsStatus(input: ChatPermissionsStatusInput): stri
     `    Shell: ${confinement.shell.writeConfinement === "enforced" && confinement.shell.kernelRules !== undefined
       ? `writes confined by ${confinement.shell.mechanism}; kernel-enforced (${describeKernelRules(confinement.shell.kernelRules, input.workspaceRoot)}); other reads NOT confined`
       : confinement.shell.writeConfinement === "enforced"
-        ? `writes confined by ${confinement.shell.mechanism}; other reads NOT confined`
-        : "NOT confined — a command can read AND write outside the workspace; protected paths are checked by the text guard only"}${confinement.shell.unixSockets === "open" ? "; the host's Unix sockets are open to a command" : ""} · /sandbox for the rules`,
+        ? `writes confined by ${confinement.shell.mechanism}; ${protectedPathWords(confinement)}; reads NOT confined`
+        : "NOT confined — a command can read AND write outside the workspace; "}${confinement.shell.writeConfinement === "enforced" ? "" : protectedPathWords(confinement)}${confinement.shell.unixSockets === "open" ? "; the host's Unix sockets are open to a command" : ""} · /sandbox for the rules`,
     ...(networkNone.enforceable ? [] : [`    Network "none": ${networkNone.summary.replace(/^network "none": /u, "")}`]),
     `    Allowed without asking this session: ${sessionAllows}`,
     ...egressLine,
@@ -2950,7 +2953,16 @@ export interface ChatUsageStatusInput {
   readonly json: boolean;
   readonly turn: number;
   readonly historyMessages: number;
-  readonly cost: { readonly outcomes?: TurnOutcomes; readonly inputTokens: number; readonly outputTokens: number; readonly usd: number; readonly priced: boolean; readonly unpricedReasons?: readonly string[]; readonly usage?: ChatSessionUsageBreakdown | undefined };
+  readonly cost: {
+    readonly outcomes?: TurnOutcomes;
+    readonly inputTokens: number;
+    readonly outputTokens: number;
+    readonly usd: number;
+    readonly priced: boolean;
+    readonly unpricedReasons?: readonly string[];
+    readonly requestMetrics?: readonly ChatRequestMetric[];
+    readonly usage?: ChatSessionUsageBreakdown | undefined;
+  };
   readonly sentinel: SentinelStatus;
   readonly backgroundTasks: readonly ChatStatusBackgroundTask[];
   readonly providerUsage?: {
@@ -2983,6 +2995,7 @@ function usageCallLine(ledger: ChatSessionUsageBreakdown): string {
 
 export function formatUsageStatus(input: ChatUsageStatusInput): string {
   const background = backgroundTaskCounts(input.backgroundTasks);
+  const requestMetrics = input.cost.requestMetrics ?? [];
   const usage = {
     turns: input.cost.outcomes?.submitted ?? input.turn,
     ...(input.cost.outcomes ? { outcomes: input.cost.outcomes } : {}),
@@ -2990,6 +3003,10 @@ export function formatUsageStatus(input: ChatUsageStatusInput): string {
     inputTokens: input.cost.inputTokens,
     outputTokens: input.cost.outputTokens,
     ...(input.cost.priced ? { usd: Number(input.cost.usd.toFixed(4)) } : {}),
+    requestMetrics: {
+      count: requestMetrics.length,
+      rows: requestMetrics
+    },
     ...(input.cost.usage !== undefined ? { calls: input.cost.usage } : {}),
     sentinel: {
       level: input.sentinel.level,
@@ -3009,12 +3026,21 @@ export function formatUsageStatus(input: ChatUsageStatusInput): string {
   }
   const cost = `${input.cost.inputTokens} tok in · ${input.cost.outputTokens} out` +
     (input.cost.priced ? ` · ~$${input.cost.usd.toFixed(2)}` : ` · ${unpricedCostReason(input.cost) ?? "price unknown"}`);
+  const metricRows = requestMetrics.length === 0
+    ? ["    request metrics  : none yet"]
+    : [
+        "    request metrics  :",
+        "      turn  ttft     latency  out tok/s",
+        ...requestMetrics.map((metric) => `      ${String(metric.turn).padStart(4)}  ${formatRequestDuration(metric.timeToFirstTokenMs).padStart(7)}  ${formatRequestDuration(metric.latencyMs).padStart(7)}  ${formatRequestRate(metric.outputTokensPerSecond).padStart(8)}`)
+      ];
   return [
     "",
     "  usage:",
     input.cost.outcomes ? `    ${outcomeLine(input.cost.outcomes)} · ${input.historyMessages} messages` : `    turns/messages    : ${input.turn} / ${input.historyMessages}`,
     `    tokens/cost       : ${cost}`,
     ...(input.cost.usage !== undefined ? [`    model calls       : ${usageCallLine(input.cost.usage)}`] : []),
+    `    requests          : ${requestMetrics.length}`,
+    ...metricRows,
     `    sentinel          : ${input.sentinel.level} · ${input.sentinel.summary}`,
     `    background tasks  : ${background.running} running · ${background.done} done · ${background.failed} failed · ${background.stale} stale · ${background.cancelled} cancelled`,
     ...(input.providerUsage !== undefined ? [
@@ -3028,6 +3054,15 @@ export function formatUsageStatus(input: ChatUsageStatusInput): string {
     ...(input.health !== undefined ? [`    health            : ${input.health.status} · ${input.health.healthId}`] : []),
     ""
   ].join("\n");
+}
+
+function formatRequestDuration(milliseconds: number | undefined): string {
+  if (milliseconds === undefined) return "—";
+  return milliseconds < 1000 ? `${milliseconds}ms` : `${(milliseconds / 1000).toFixed(2)}s`;
+}
+
+function formatRequestRate(rate: number | undefined): string {
+  return rate === undefined ? "—" : rate.toFixed(2);
 }
 
 export interface ChatModelsStatusInput {
@@ -4387,6 +4422,7 @@ export function taskSnapshot(task: ChatStatusBackgroundTask): JsonObject {
     status: task.status,
     startedAt: task.startedAt,
     carriedTurns: task.carriedTurns,
+    ...(task.memoryMode !== undefined ? { memoryMode: task.memoryMode } : {}),
     ...(task.completedAt !== undefined ? { completedAt: task.completedAt } : {}),
     ...(task.result !== undefined ? { result: task.result } : {}),
     ...(task.error !== undefined ? { error: task.error } : {}),
@@ -4491,3 +4527,10 @@ export function formatModelRegistryConfigLines(view: ChatModelRegistryConfigView
 // Imported last (imports are hoisted) so the line numbers above stay put for the docs that cite them.
 import type { ChatModelRegistryConfigView } from "./model-registry-config.js";
 import { formatTokenCount } from "../connect/model-registry-overlay.js";
+
+/** Which layer holds the protected paths, in the words of `/permissions`, where the kernel does not hold them all. */
+function protectedPathWords(confinement: SandboxConfinementReport): string {
+  return confinement.shell.policyLayers.protectedWrites === "kernel-if-present"
+    ? "no program can write to a protected path that is there, unless it is a link; reads of protected paths are checked by the text guard only"
+    : "protected paths are checked by the text guard only";
+}

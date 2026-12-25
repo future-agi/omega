@@ -13,7 +13,7 @@ export async function main(request: string) {
   const support = agent({
     name: "Support",
     instructions: "Help with accounts.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     guardrails: [
       {
         id: "no-credentials",
@@ -75,7 +75,7 @@ export async function main(enforce = true) {
   const agent = {
     name: "Support",
     instructions: "Help with orders.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [issueRefund],
     guardrails: [
       { id: "no-refunds", description: "Never issue refunds.", severity: "warn" as const } // (1)
@@ -108,6 +108,6 @@ Next: [Guard a support agent](../tutorials/guard-a-support-agent.md) adds these 
 
 <details><summary>Source</summary>
 
-`GuardrailPolicy` (`packages/core/src/types.ts:1208-1229`) and the outcome (`packages/core/src/types.ts:2647-2668`). The stage runner and the built-in checks: `packages/core/src/guardrails.ts:240-317`, `packages/core/src/guardrails.ts:448-504`. The input stage runs before `run.started` is recorded and blocks before the sandbox, recall or model (`packages/core/src/runtime.ts:2854-2879`, `packages/core/src/runtime.ts:3451-3497`); the output stage rewrites the answer and drops a blocked handoff (`packages/core/src/runtime.ts:8779-8811`). `agent()` keeps the check off the spec and keys it by the spec object (`packages/core/src/framework.ts:3258-3289`, `packages/core/src/framework.ts:5597-5598`, `packages/core/src/workflow-guardrails.ts:6-9`). The app attaches it when it registers the agent (`packages/core/src/framework.ts:1795`) or runs a workflow that carries it (`packages/core/src/framework.ts:2410`, `packages/core/src/workflow-guardrails.ts:21-35`), and a malformed check throws (`packages/core/src/guardrails.ts:156-187`). A handoff hop repeats the checked request (`packages/core/src/framework.ts:5170-5185`), and `runJson` throws on a block (`packages/core/src/framework.ts:5237-5240`). A blueprint's `block` guardrail node is checked by the rule the strict check uses (`packages/core/src/builder.ts:2839-2856`, `packages/core/src/guardrails.ts:607-609`). The test beside the authorizer example checks that the refund ran with the unchecked guardrail alone.
+`GuardrailPolicy` (`packages/core/src/types.ts:1208-1229`) and the outcome (`packages/core/src/types.ts:2647-2668`). The stage runner and the built-in checks: `packages/core/src/guardrails.ts:240-317`, `packages/core/src/guardrails.ts:448-504`. The input stage runs before `run.started` is recorded and blocks before the sandbox, recall or model (`packages/core/src/runtime.ts:2854-2879`, `packages/core/src/runtime.ts:3446-3466`); the output stage rewrites the answer and drops a blocked handoff (`packages/core/src/runtime.ts:8776-8808`). `agent()` keeps the check off the spec and keys it by the spec object (`packages/core/src/framework.ts:3258-3289`, `packages/core/src/framework.ts:5597-5598`, `packages/core/src/workflow-guardrails.ts:6-9`). The app attaches it when it registers the agent (`packages/core/src/framework.ts:1795`) or runs a workflow that carries it (`packages/core/src/framework.ts:2410`, `packages/core/src/workflow-guardrails.ts:21-35`), and a malformed check throws (`packages/core/src/guardrails.ts:156-187`). A handoff hop repeats the checked request (`packages/core/src/framework.ts:5170-5185`), and `runJson` throws on a block (`packages/core/src/framework.ts:5237-5240`). A blueprint's `block` guardrail node is checked by the rule the strict check uses (`packages/core/src/builder.ts:2839-2856`, `packages/core/src/guardrails.ts:607-609`). The test beside the authorizer example checks that the refund ran with the unchecked guardrail alone.
 
 </details>

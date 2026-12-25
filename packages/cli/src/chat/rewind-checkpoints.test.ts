@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import fs, { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
@@ -12,7 +13,7 @@ import {
   type ToolApprovalHandler,
   type ToolDefinition
 } from "@omega/core";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { chatAgent } from "./agent-runtime.js";
 import { createChatOmegaRuntime } from "./omega-runtime.js";
 import {
@@ -40,9 +41,227 @@ function initTempGitRepo(): string {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  syncBuiltinESMExports();
   for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+describe("a /rewind of many files", () => {
+  /** A repository of these files with a checkpoint, and the number of git calls so far. */
+  async function checkpointed(files: Readonly<Record<string, string | Buffer>>, format = "sha1") {
+    const repo = makeTempDir("omega-rewind-git-");
+    execFileSync("git", ["init", "-q", `--object-format=${format}`], { cwd: repo });
+    for (const [name, text] of Object.entries(files)) writeFileSync(path.join(repo, name), text);
+    execFileSync("git", ["add", "-A"], { cwd: repo, stdio: "ignore" });
+    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "initial"], { cwd: repo });
+    const store = createRewindCheckpointStore({ workspaceRoot: repo });
+    await store.captureCheckpoint();
+    store.noteUntrackedMutation!();
+    return { repo, store };
+  }
+  const numbered = (count: number): Record<string, string> => Object.fromEntries(Array.from({ length: count }, (_, at) => [`${at}.txt`, `${at}\n`]));
+
+  it.skipIf(process.platform === "win32")("makes as few git calls for 300 files as for 3", async () => {
+    const counted = async (count: number): Promise<number[]> => {
+      const files = numbered(count);
+      const { repo, store } = await checkpointed(files);
+      for (const name of Object.keys(files)) writeFileSync(path.join(repo, name), "changed\n");
+      const real = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+      const bin = makeTempDir("omega-rewind-bin-");
+      const log = path.join(bin, "log");
+      writeFileSync(path.join(bin, "git"), `#!/bin/sh\necho >> '${log}'\nexec '${real}' "$@"\n`);
+      chmodSync(path.join(bin, "git"), 0o755);
+      vi.stubEnv("PATH", `${bin}:${process.env.PATH}`);
+      const calls = async (run: () => Promise<{ readonly diff?: { readonly totalFilesChanged: number } }>): Promise<number> => {
+        writeFileSync(log, "");
+        expect((await run()).diff?.totalFilesChanged).toBe(count);
+        return readFileSync(log, "utf8").length;
+      };
+      const found = [
+        await calls(() => store.previewRewind(1, { includeUnscoped: true })),
+        await calls(() => store.restoreRewind(1, { includeUnscoped: true })),
+        await calls(() => store.redoLastRestore!())
+      ];
+      vi.unstubAllEnvs();
+      return found;
+    };
+    expect(await counted(300)).toEqual(await counted(3));
+  }, 60_000);
+
+  it.each(["sha1", "sha256"])("gives back every changed or removed file byte for byte (%s ids)", async (format) => {
+    const files = { ...numbered(5), "empty.txt": "", "twin.txt": "1\n", "no end.txt": "x", "bytes.bin": Buffer.from([0, 10, 255, 13, 10, 0]), "looks like an answer.txt": `${"0".repeat(40)} blob 3\nabc\n` };
+    const { repo, store } = await checkpointed(files, format);
+    for (const name of Object.keys(files).filter((name) => name !== "0.txt")) writeFileSync(path.join(repo, name), "changed\n");
+    rmSync(path.join(repo, "twin.txt"));
+    const { diff } = await store.restoreRewind(1, { includeUnscoped: true });
+    expect([diff?.modified.length, diff?.added]).toEqual([Object.keys(files).length - 2, ["twin.txt"]]);
+    for (const [name, text] of Object.entries(files)) expect(readFileSync(path.join(repo, name)).equals(Buffer.from(text))).toBe(true);
+    // Nothing is left to change.
+    expect(await store.restoreRewind(1, { includeUnscoped: true })).toMatchObject({ applied: false, reason: "no-file-changes" });
+  });
+
+  it("gives back more than one git answer may hold", async () => {
+    const files = Object.fromEntries([1, 2, 3].map((at) => [`${at}.bin`, Buffer.alloc(15 * 1024 * 1024, at)]));
+    const { repo, store } = await checkpointed(files);
+    for (const name of Object.keys(files)) rmSync(path.join(repo, name));
+    await store.restoreRewind(1, { includeUnscoped: true });
+    for (const [name, bytes] of Object.entries(files)) expect(readFileSync(path.join(repo, name)).equals(bytes)).toBe(true);
+  }, 60_000);
+
+  it("changes no file when git no longer has one of them", async () => {
+    const { repo, store } = await checkpointed(numbered(3));
+    const id = execFileSync("git", ["rev-parse", "HEAD:1.txt"], { cwd: repo, encoding: "utf8" }).trim();
+    for (const name of Object.keys(numbered(3))) writeFileSync(path.join(repo, name), "changed\n");
+    rmSync(path.join(repo, ".git", "objects", id.slice(0, 2), id.slice(2)), { force: true });
+    expect((await store.restoreRewind(1, { includeUnscoped: true }).catch(() => ({ applied: false }))).applied).toBe(false);
+    for (const name of Object.keys(numbered(3))) expect(readFileSync(path.join(repo, name), "utf8")).toBe("changed\n");
+  });
+});
+
+describe.skipIf(process.platform === "win32")("a save of files that git tracks", () => {
+  const FILES = { "a.txt": "one\n", "b.txt": "b\n", "line\nbreak.txt": "c\n", "dir/d.bin": "\0\r\n" };
+
+  /** What the file system says of itself. The temporary folder can be a memory disk, where every file is read at each save. */
+  const fileSystem = (type: number): void => {
+    const real = fs.statfsSync;
+    vi.spyOn(fs, "statfsSync").mockImplementation(((folder: string) => Object.assign(real(folder), { type })) as typeof fs.statfsSync);
+    syncBuiltinESMExports();
+  };
+
+  /** A repository, its store, the names git reads at each save, and a clock: a file has to be a minute old to count as unchanged. */
+  function saves() {
+    fileSystem(0xef53);
+    const repo = initTempGitRepo();
+    mkdirSync(path.join(repo, "dir"));
+    for (const [name, text] of Object.entries(FILES)) writeFileSync(path.join(repo, name), text);
+    writeFileSync(path.join(repo, ".gitattributes"), "* text=auto eol=crlf\n");
+    execFileSync("git", ["add", "-A"], { cwd: repo, stdio: "ignore" });
+    execFileSync("git", ["commit", "-q", "-m", "initial"], { cwd: repo });
+    const real = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+    const bin = makeTempDir("omega-rewind-bin-");
+    const log = path.join(bin, "log");
+    writeFileSync(path.join(bin, "git"), `#!/bin/sh\ncase "$*" in\n*--stdin-paths*) tee -a '${log}' | '${real}' "$@";;\n*hash-object*) for last; do :; done; printf '%s\\n' "$last" >> '${log}'; exec '${real}' "$@";;\n*) exec '${real}' "$@";;\nesac\n`);
+    chmodSync(path.join(bin, "git"), 0o755);
+    vi.stubEnv("PATH", `${bin}:${process.env.PATH}`);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const store = createRewindCheckpointStore({ workspaceRoot: repo });
+    const later = (minutes: number): void => { vi.setSystemTime(Date.now() + minutes * 60_000); };
+    const save = async () => {
+      writeFileSync(log, "");
+      const { treeOid } = await store.captureCheckpoint();
+      const all = await createRewindCheckpointStore({ workspaceRoot: repo }).captureCheckpoint();
+      expect(treeOid).toBe(all.treeOid); // a store without a save before it reads every file
+      return treeOid!;
+    };
+    const read = async (): Promise<string[]> => {
+      writeFileSync(log, "");
+      await store.captureCheckpoint();
+      return readFileSync(log, "utf8").split(`${repo}/`).slice(1).map((name) => name.trimEnd()).sort();
+    };
+    return { repo, store, later, save, read };
+  }
+  const ALL = [...Object.keys(FILES), ".gitattributes"].sort();
+
+  it("reads a file again only when it changed", async () => {
+    const { repo, later, save, read } = saves();
+    later(5);
+    expect(await read()).toEqual(ALL);
+    expect(await read()).toEqual([]);
+    writeFileSync(path.join(repo, "a.txt"), "two\n");
+    later(5);
+    expect(await read()).toEqual(["a.txt"]);
+    expect(await read()).toEqual([]);
+    await save();
+  });
+
+  it("reads a file again when its size and its date are as before", async () => {
+    const { repo, store, later, read } = saves();
+    const file = path.join(repo, "a.txt");
+    later(5);
+    await read();
+    const { atime, mtime } = statSync(file);
+    writeFileSync(file, "two\n");
+    utimesSync(file, atime, mtime);
+    later(5);
+    expect(await read()).toEqual(["a.txt"]);
+    // Another file takes the name.
+    writeFileSync(`${file}.new`, "six\n");
+    utimesSync(`${file}.new`, atime, mtime);
+    renameSync(`${file}.new`, file);
+    later(5);
+    expect(await read()).toEqual(["a.txt"]);
+    writeFileSync(file, "end\n");
+    expect(await store.restoreRewind(1)).toMatchObject({ applied: true });
+    expect(readFileSync(file, "utf8")).toBe("six\n");
+  });
+
+  it("reads a file that changed within the last minute at each save", async () => {
+    const { later, read } = saves();
+    expect(await read()).toEqual(ALL);
+    expect(await read()).toEqual(ALL);
+    later(5);
+    expect(await read()).toEqual(ALL);
+    expect(await read()).toEqual([]);
+  });
+
+  it("reads every file at each save where a change can keep its dates", async () => {
+    const { later, read } = saves();
+    fileSystem(0x01021994);
+    later(5);
+    expect(await read()).toEqual(ALL);
+    expect(await read()).toEqual(ALL);
+  });
+
+  it("reads every file at each save where the change time only repeats the date", async () => {
+    const { later, read } = saves();
+    const real = fs.lstatSync;
+    vi.spyOn(fs, "lstatSync").mockImplementation(((file: string, options?: { bigint: true }) => {
+      const stat = real(file, options) as fs.BigIntStats;
+      return Object.assign(stat, { ctimeMs: stat.mtimeMs, ctimeNs: stat.mtimeNs });
+    }) as typeof fs.lstatSync);
+    syncBuiltinESMExports();
+    later(5);
+    expect(await read()).toEqual(ALL);
+    expect(await read()).toEqual(ALL);
+  });
+
+  it("gives up when git says nothing for the time limit, however many files there are", async () => {
+    const repo = initTempGitRepo();
+    for (let at = 0; at < 300; at += 1) writeFileSync(path.join(repo, `f${at}`), `${at}\n`);
+    execFileSync("git", ["add", "-A"], { cwd: repo });
+    const real = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+    const bin = makeTempDir("omega-rewind-bin-");
+    const hashing = (command: string): void => writeFileSync(path.join(bin, "git"), `#!/bin/sh\ncase "$*" in\n*hash-object*) ${command};;\n*) exec '${real}' "$@";;\nesac\n`, { mode: 0o755 });
+    vi.stubEnv("PATH", `${bin}:${process.env.PATH}`);
+    const store = createRewindCheckpointStore({ workspaceRoot: repo, timeoutMs: 1_000 });
+    hashing(`'${real}' "$@" | { n=0; while read -r id; do echo "$id"; n=$((n+1)); [ $((n % 100)) = 0 ] && sleep 0.7; done; true; }`);
+    expect((await store.captureCheckpoint()).treeOid).toMatch(/^[0-9a-f]{40}$/u);
+    hashing("sleep 30");
+    writeFileSync(path.join(repo, "f1"), "new\n");
+    const before = performance.now();
+    await expect(store.captureCheckpoint()).rejects.toThrow("timed out after 1s");
+    expect(performance.now() - before).toBeLessThan(5_000);
+  });
+
+  it("stores every file again when git has lost one, and once a day", async () => {
+    const { repo, store, later, read } = saves();
+    writeFileSync(path.join(repo, "dir/d.bin"), "in no commit\r\n");
+    later(5);
+    await read();
+    execFileSync("git", ["prune", "--expire=now"], { cwd: repo });
+    expect(await read()).toEqual(ALL);
+    writeFileSync(path.join(repo, "dir/d.bin"), "gone");
+    expect(await store.restoreRewind(1)).toMatchObject({ applied: true });
+    expect(readFileSync(path.join(repo, "dir/d.bin"), "utf8")).toBe("in no commit\r\n");
+    later(5);
+    await read();
+    later(25 * 60);
+    expect(await read()).toEqual(ALL);
+  });
 });
 
 describe("git-backed rewind checkpoints", () => {

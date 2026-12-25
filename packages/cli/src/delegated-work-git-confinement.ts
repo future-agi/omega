@@ -60,7 +60,7 @@ import { accessSync, constants, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { canonicalizeForPolicy, isPolicySafePath, MACOS_SEATBELT_EXECUTABLE, resolveSandboxShellConfinement } from "@omega/core";
-import { SOCIETY_SHARE_TOOLS_PROTECTED_HOME_PATHS } from "./society/share-tools-sandbox.js";
+import { SOCIETY_SHARE_TOOLS_PROTECTED_HOME_PATHS } from "./society/protected-home-paths.js";
 
 /** Which mechanism held a review or merge git, recorded in the command's metadata as `confinement`. */
 export type DelegatedWorkGitConfinementKind = "seatbelt" | "mount-namespace";

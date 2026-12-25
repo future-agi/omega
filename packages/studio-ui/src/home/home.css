@@ -8,6 +8,8 @@
 .home-title { font-size: 20px; font-weight: 600; letter-spacing: -0.015em; margin: 0 0 4px; overflow-wrap: anywhere; }
 .home-section { margin-bottom: 32px; }
 .home-section-title { font-size: 13px; font-weight: 600; margin: 0 0 12px; color: var(--text); }
+/* A section's own link ("Open newest chat") is a target of its own line: 24 px, and a fingertip on a phone (below). */
+.home-section > a { display: inline-flex; align-items: center; min-height: 24px; }
 .home-none { margin: 0 0 32px; }
 /* Opened while omega dev is stopped with nothing read yet: one quiet line where the cards would be, as a workspace says it. */
 .home-away { margin: 48px auto 0; max-width: 480px; text-align: center; }
@@ -182,6 +184,7 @@ a.recent-row:hover { background: var(--ds-bg-hover); }
   .home-column { max-width: calc(100% - 32px); padding-top: 24px; }
   /* Every target on Home is a fingertip, 44 x 44 px: the agent's name, Run and Open, the ask box and the examples. */
   .home-column :is(button, select, input:not([type="checkbox"], [type="radio"])) { min-height: 44px; min-width: 44px; }
+  .home-column .home-section > a { min-height: 44px; }
   .home-column .agent-name { padding-block: 8px; }
   .recent-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; gap: 2px 12px; padding: 8px 16px; }
   .recent-status { grid-column: 2; grid-row: 1; justify-self: end; }

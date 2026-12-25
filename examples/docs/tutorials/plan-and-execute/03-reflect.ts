@@ -21,7 +21,7 @@ export function solveWithFeedback(provider: ModelProvider): NodeSolver {
 }
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const tree = await runVerifiedTaskTree(GOAL, {
     solve: solveWithFeedback(provider),

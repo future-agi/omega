@@ -17,7 +17,7 @@ export async function main() {
   const store = createDeliverableStore({
     artifactFs: createArtifactFs({ root: mkdtempSync(join(tmpdir(), "versions-")) }),
     registry,
-    gemini: createProviderFromModel("openai:gpt-4o-mini"),
+    gemini: createProviderFromModel("openai:gpt-6-luna"),
     now: () => "2026-09-27T00:00:00.000Z"
   });
 

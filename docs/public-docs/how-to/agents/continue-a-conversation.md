@@ -47,12 +47,12 @@ import {
 
 export function createChatApp() {
   return createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [
       agent({
         name: "Order desk",
         instructions: "Answer in one sentence.",
-        model: "openai:gpt-4o-mini"
+        model: "openai:gpt-6-luna"
       })
     ]
   });
@@ -170,13 +170,13 @@ With the `"session"` memory preset, the runtime stores each question and answer,
 ```ts
 export function createRecallingApp(memoryFile: string) {
   return createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     memory: new FileMemoryStore(memoryFile), // (1)
     agents: [
       agent({
         name: "Order desk",
         instructions: "Answer in one sentence.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         memory: "session" // (2)
       })
     ]
@@ -193,7 +193,7 @@ Recall sends only the stored turns that match, and no tool calls. [Short-term me
 
 <details><summary>Source</summary>
 
-The `"session"` preset enables memory and both conversation-write flags (`packages/core/src/framework.ts:7678-7680`). When memory and the corresponding flag are enabled, the runtime attempts to store the user input and final answer as session records, rather than the tool-call transcript (`packages/core/src/runtime.ts:9794-9807`, `packages/core/src/runtime.ts:9828-9843`). A screened-out write is skipped, and a persistence failure is traced without failing the completed run (`packages/core/src/runtime.ts:9759-9788`).
+The `"session"` preset enables memory and both conversation-write flags (`packages/core/src/framework.ts:7678-7680`). When memory and the corresponding flag are enabled, the runtime attempts to store the user input and final answer as session records, rather than the tool-call transcript (`packages/core/src/runtime.ts:9793-9806`, `packages/core/src/runtime.ts:9827-9842`). A screened-out write is skipped, and a persistence failure is traced without failing the completed run (`packages/core/src/runtime.ts:9758-9787`).
 
 </details>
 

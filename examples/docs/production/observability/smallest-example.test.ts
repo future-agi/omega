@@ -22,7 +22,7 @@ test("the run is exported as one POST, with a root, model and tool span", async 
     assert.equal(collector.posts[0]!.headers["content-type"], "application/json");
     const names = collector.spanNames();
     assert.equal(names[0], "invoke_agent order-desk");
-    assert.deepEqual(names.filter((name) => name.startsWith("chat ")), ["chat gpt-4o-mini", "chat gpt-4o-mini"]);
+    assert.deepEqual(names.filter((name) => name.startsWith("chat ")), ["chat gpt-6-luna", "chat gpt-6-luna"]);
     assert.ok(names.includes("execute_tool lookup_order"));
     assert.ok(collector.resource().includes("service.name=order-desk"));
     assert.equal(result.stats.exported, names.length);
@@ -50,8 +50,8 @@ test("the output script prints the answer, the counts and the span names", async
     "  invoke_agent order-desk",
     "  agent.contract.evaluated",
     "  run.checkpointed",
-    "  chat gpt-4o-mini",
+    "  chat gpt-6-luna",
     "  execute_tool lookup_order",
-    "  chat gpt-4o-mini"
+    "  chat gpt-6-luna"
   ]);
 });

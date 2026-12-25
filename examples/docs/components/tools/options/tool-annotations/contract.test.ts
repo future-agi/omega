@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { replyExchange, withReplay } from "@omega/core/testing";
 import { chargeCard, main } from "./contract.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 const RECORDED = [
   replyExchange(MODEL, { id: "01", toolCalls: [{ id: "call_01", name: "charge_card", arguments: { amountUsd: 20 } }] }),
   replyExchange(MODEL, { id: "02", text: "Charged $20." })

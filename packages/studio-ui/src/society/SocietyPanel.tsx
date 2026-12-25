@@ -79,14 +79,14 @@ function SocietyControls({ runId, society, taskId, ended }: { readonly runId?: s
     <section className="society-controls" data-testid="society-controls" aria-label="Society controls">
       <h3 className="society-subhead">Control</h3>
       <div className="society-control-buttons">
-        <button type="button" data-testid="society-pause" disabled={taskId === null} onClick={() => void send("pause")}>Pause</button>
-        <button type="button" data-testid="society-resume" disabled={taskId === null} onClick={() => void send("resume")}>Resume</button>
-        <button type="button" data-testid="society-stop" disabled={taskId === null} onClick={() => void send("stop")}>Stop</button>
-        <button type="button" data-testid="society-hold" onClick={() => void send("hold", true)}>Hold swarm</button>
-        <button type="button" data-testid="society-release" onClick={() => void send("release", true)}>Release swarm</button>
+        <button type="button" className="button" data-variant="secondary" data-testid="society-pause" disabled={taskId === null} onClick={() => void send("pause")}>Pause</button>
+        <button type="button" className="button" data-variant="secondary" data-testid="society-resume" disabled={taskId === null} onClick={() => void send("resume")}>Resume</button>
+        <button type="button" className="button" data-variant="secondary" data-testid="society-stop" disabled={taskId === null} onClick={() => void send("stop")}>Stop</button>
+        <button type="button" className="button" data-variant="secondary" data-testid="society-hold" onClick={() => void send("hold", true)}>Hold swarm</button>
+        <button type="button" className="button" data-variant="secondary" data-testid="society-release" onClick={() => void send("release", true)}>Release swarm</button>
       </div>
       <label>Steer note<input value={note} onChange={(event) => setNote(event.target.value)} maxLength={2_000} /></label>
-      <button type="button" data-testid="society-steer" disabled={taskId === null || note.trim() === ""} onClick={() => void send("steer")}>Steer</button>
+      <button type="button" className="button" data-variant="secondary" data-testid="society-steer" disabled={taskId === null || note.trim() === ""} onClick={() => void send("steer")}>Steer</button>
       {taskId === null && (
         <p className="muted" data-testid="society-control-reason">This member has no task yet, so it cannot be paused, resumed, stopped or steered.</p>
       )}

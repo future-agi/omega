@@ -108,7 +108,7 @@ Option and constructor validation: `packages/browser-tools-provider/src/index.ts
 
 Download size limit (`packages/browser-tools-provider/src/browser-downloads.ts:32`), tool availability (`packages/browser-tools-provider/src/index.ts:7477-7493`), delivery and cleanup (`packages/browser-tools-provider/src/index.ts:3510-3562`).
 
-Workspace validation: `packages/browser-tools-provider/src/workspace-binding.ts:4-28`; CDP scope: `packages/browser-tools-provider/src/index.ts:3203-3217`. Option types and constructor checks: `packages/browser-tools-provider/src/index.ts:380-386`, `packages/browser-tools-provider/src/index.ts:537-541`, `packages/browser-tools-provider/src/index.ts:1520-1560`. Attachment contract and validation: `packages/browser-tools-provider/src/trusted-browser-attachment.ts:5-61`; admission and failure handling: `packages/browser-tools-provider/src/index.ts:5665-5721`. Upload validation and final binding check: `packages/browser-tools-provider/src/index.ts:3383-3432`. The CLI's default resolver and its opt-out: `packages/cli/src/agent-platform-tools.ts:219-223`, `packages/cli/src/agent-platform-tools.ts:363-368`; its session store: `packages/cli/src/chat/browser-upload-attachments.ts:77-120`; the clear at the start of each turn: `packages/cli/src/chat/browser-upload-attachments.ts:180-199`.
+Workspace validation: `packages/browser-tools-provider/src/workspace-binding.ts:4-28`; CDP scope: `packages/browser-tools-provider/src/index.ts:3203-3217`. Option types and constructor checks: `packages/browser-tools-provider/src/index.ts:380-386`, `packages/browser-tools-provider/src/index.ts:537-541`, `packages/browser-tools-provider/src/index.ts:1520-1560`. Attachment contract and validation: `packages/browser-tools-provider/src/trusted-browser-attachment.ts:5-61`; admission and failure handling: `packages/browser-tools-provider/src/index.ts:5665-5721`. Upload validation and final binding check: `packages/browser-tools-provider/src/index.ts:3383-3432`. The CLI's default resolver and its opt-out: `packages/cli/src/agent-platform-tools.ts:219-230`, `packages/cli/src/agent-platform-tools.ts:374-379`; its session store: `packages/cli/src/chat/browser-upload-attachments.ts:180-389`; the clear at the start of each turn: `packages/cli/src/chat/browser-upload-attachments.ts:450-470`.
 
 The consequential-approval gate: the option types (`packages/browser-tools-provider/src/consequential-action.ts:102-115`), the word list (`packages/browser-tools-provider/src/consequential-action.ts:12-14`), `consequentialReason` (`packages/browser-tools-provider/src/consequential-action.ts:88-100`), the facts the page reports (`packages/browser-tools-provider/src/consequential-action.ts:147-199`), the focus read and the focus-moving chord rule (`packages/browser-tools-provider/src/consequential-action.ts:201-282`), and the checks and the one question (`packages/browser-tools-provider/src/index.ts:9935-10244`).
 
@@ -583,7 +583,7 @@ export async function main(site = "http://127.0.0.1:8080/") {
       id: "reader",
       name: "Reader",
       instructions: "Open the page and summarise it.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools
     },
     `Summarise ${site}`,

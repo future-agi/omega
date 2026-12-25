@@ -160,7 +160,7 @@ Run it on one file with `app.runJson`:
 <!-- include: examples/docs/tutorials/extract-documents/01-one-invoice.ts#L80-L88 -->
 ```ts
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   file = join(DOCUMENTS, "acme-inv-2041.txt")
 ) {
   const app = createExtractor(provider);
@@ -205,7 +205,7 @@ The test behind this Checkpoint also checks what the model was shown: the instru
 
 <details><summary>Source</summary>
 
-`jsonObjectOutput` requires every listed field and refuses other keys unless its options say otherwise (`packages/core/src/framework.ts:3484-3507`, `packages/core/src/framework.ts:3536-3549`). The shorthand forms a field can take (`packages/core/src/framework.ts:5308-5337`). `runJson` runs the agent with the contract appended and checks the reply with `structuredRunResult` (`packages/core/src/framework.ts:2216-2340`, `packages/core/src/framework.ts:5272-5293`). The contract block (`packages/core/src/framework.ts:5444-5466`). Parsing and fallback selection (`packages/core/src/framework.ts:5295-5306`, `packages/core/src/json-reply.ts:33-70`). The runtime puts the agent's schema on every model request, and the OpenAI provider sends it as `text.format`, in strict mode without `minLength` (`packages/core/src/runtime.ts:5328-5344`, `packages/core/src/structured-output-native.ts:17-35`, `packages/core/src/structured-output-native.ts:189-203`, `packages/core/src/structured-output-native.ts:94-111`, `packages/core/src/structured-output-native.ts:244-254`).
+`jsonObjectOutput` requires every listed field and refuses other keys unless its options say otherwise (`packages/core/src/framework.ts:3484-3507`, `packages/core/src/framework.ts:3536-3549`). The shorthand forms a field can take (`packages/core/src/framework.ts:5308-5337`). `runJson` runs the agent with the contract appended and checks the reply with `structuredRunResult` (`packages/core/src/framework.ts:2216-2340`, `packages/core/src/framework.ts:5272-5293`). The contract block (`packages/core/src/framework.ts:5444-5466`). Parsing and fallback selection (`packages/core/src/framework.ts:5295-5306`, `packages/core/src/json-reply.ts:33-70`). The runtime puts the agent's schema on every model request, and the OpenAI provider sends it as `text.format`, in strict mode without `minLength` (`packages/core/src/runtime.ts:5297-5313`, `packages/core/src/structured-output-native.ts:17-35`, `packages/core/src/structured-output-native.ts:189-203`, `packages/core/src/structured-output-native.ts:94-111`, `packages/core/src/structured-output-native.ts:244-254`).
 
 </details>
 
@@ -353,7 +353,7 @@ export function toCsv(results: readonly Extracted[]): string {
 }
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   folder = DOCUMENTS,
   table = ".omega/extract-documents/invoices.csv"
 ) {
@@ -424,7 +424,7 @@ export const textAndScans: DocumentReader = {
 ```
 
 <!-- annotations -->
-1. The file's bytes, base64-encoded. The model must take images, as `openai:gpt-4o-mini` does.
+1. The file's bytes, base64-encoded. The model must take images, as `openai:gpt-6-luna` does.
 2. An image part. Each vendor's route sends it in that vendor's own format.
 
 Pass the reader to `extractFolder`. Nothing else changes, and the repair turn of step 2 works on scans too; it sends the image again, with the rest of the conversation:
@@ -432,7 +432,7 @@ Pass the reader to `extractFolder`. Nothing else changes, and the repair turn of
 <!-- include: examples/docs/tutorials/extract-documents/04-scanned-invoices.ts#L28-L40 -->
 ```ts
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   folder = DOCUMENTS
 ) {
   const app = createExtractor(provider);
@@ -468,7 +468,7 @@ The same parts reach Anthropic as a base64 image block, and the Gemini API route
 
 <details><summary>Source</summary>
 
-How each route writes an image part: OpenAI's Responses API (`packages/core/src/models.ts:8469-8478`), Anthropic (`packages/core/src/models.ts:5834-5843`) and Chat Completions (`packages/core/src/models.ts:7869-7878`), each tested against its vendor's wire format in `examples/docs/how-to/models/hm1/send-images-and-files/image-input.test.ts`. A provider that cannot take a part's modality is refused before the model call (`packages/core/src/runtime.ts:10180-10183`).
+How each route writes an image part: OpenAI's Responses API (`packages/core/src/models.ts:8469-8478`), Anthropic (`packages/core/src/models.ts:5834-5843`) and Chat Completions (`packages/core/src/models.ts:7869-7878`), each tested against its vendor's wire format in `examples/docs/how-to/models/hm1/send-images-and-files/image-input.test.ts`. A provider that cannot take a part's modality is refused before the model call (`packages/core/src/runtime.ts:10179-10183`).
 
 </details>
 
@@ -510,7 +510,7 @@ export const BAR = 1; // (1)
 export const DATE_RULE = "Read a date such as 03/04/2026 day first unless the vendor is in the US.";
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   instructions = INSTRUCTIONS,
   folder = DOCUMENTS
 ) {
@@ -665,7 +665,7 @@ export const dueDateOutput = jsonObjectOutput<CheckedInvoice & { readonly dueDat
 );
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   file = join(DOCUMENTS, "acme-inv-2041.txt")
 ) {
   const app = createExtractor(provider);

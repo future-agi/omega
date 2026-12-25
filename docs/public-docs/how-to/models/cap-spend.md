@@ -47,13 +47,13 @@ const lookupOrder = tool({
 const orderSupport = {
   name: "Order support",
   instructions: "Call lookup_order, then answer in one sentence.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: [lookupOrder]
 };
 
 // Step 1: price the model, under the id the agent names.
 const PRICES = {
-  "openai:gpt-4o-mini": { inputPerMillionUsd: 5, outputPerMillionUsd: 20 } // (1)
+  "openai:gpt-6-luna": { inputPerMillionUsd: 5, outputPerMillionUsd: 20 } // (1)
 };
 ```
 
@@ -104,7 +104,7 @@ export async function main(maxRunUsd = 0.01) {
 
 <details><summary>Source</summary>
 
-The runtime wraps the run's provider in a budget ledger when `spendBudget` is set in its default `block` mode (`packages/core/src/runtime.ts:3975-3989`). Before each call the ledger estimates the input, prices it, and either sends the call with an output limit or refuses it (`packages/core/src/spend-budget.ts:775-921`). A price comes from your `priceTable` by the provider's id, or from the built-in table only when you pass none (`packages/core/src/spend-budget.ts:108-140`, `packages/core/src/spend-budget.ts:666-672`, `packages/core/src/spend-budget.ts:1005-1007`). Each settled call carries `costUsd` (`packages/core/src/spend-budget.ts:1417-1431`), and the run adds it up (`packages/core/src/runtime.ts:4082-4093`). The error and its fields: `packages/core/src/spend-budget.ts:1596-1619`. Each call's output allowance is the request's own limit, else `reserveOutputTokens`, else one derived from a valid output limit the provider declares or, without one, 8,192 tokens when the provider declares reasoning support, else 1,024 (`packages/core/src/spend-budget.ts:1469-1500`).
+The runtime wraps the run's provider in a budget ledger when `spendBudget` is set in its default `block` mode (`packages/core/src/runtime.ts:3943-3957`). Before each call the ledger estimates the input, prices it, and either sends the call with an output limit or refuses it (`packages/core/src/spend-budget.ts:777-923`). A price comes from your `priceTable` by the provider's id, or from the built-in table only when you pass none (`packages/core/src/spend-budget.ts:108-140`, `packages/core/src/spend-budget.ts:666-672`, `packages/core/src/spend-budget.ts:1009-1011`). Each settled call carries `costUsd` (`packages/core/src/spend-budget.ts:1421-1435`), and the run adds it up (`packages/core/src/runtime.ts:4050-4061`). The error and its fields: `packages/core/src/spend-budget.ts:1600-1623`. Each call's output allowance is the request's own limit, else `reserveOutputTokens`, else one derived from a valid output limit the provider declares or, without one, 8,192 tokens when the provider declares reasoning support, else 1,024 (`packages/core/src/spend-budget.ts:1473-1504`).
 
 </details>
 
@@ -124,7 +124,7 @@ answer: Order A-1042 has shipped.
 spent: $0.000900
 requests sent: 2, max_output_tokens 372, 283
 cap $0.003:
-refused (usd): No output token fits the remaining USD budget $0.003000 before physical attempt on openai:gpt-4o-mini.
+refused (usd): No output token fits the remaining USD budget $0.003000 before physical attempt on openai:gpt-6-luna.
 requests sent: 1, max_output_tokens 22
 ```
 
@@ -170,11 +170,11 @@ export async function warnOnly(maxRunUsd: number) {
 1. No output limit is sent, and `usage` carries no `costUsd`.
 2. One event per call over the cap, with `limit`, `projected` and `reason` in its `data`.
 
-**In the terminal chat.** `--cost-budget-usd <n>` warns only ([details](../../production/cost-and-budgets.md#costs-in-the-terminal-chat)); `--max-budget-usd <n>` enforces a hard USD cap across lead, delegates, verifiers and retries (exit 3; refuses unpriced routes).
+**In the terminal chat.** `--cost-budget-usd <n>` warns only ([details](../../production/cost-and-budgets.md#costs-in-the-terminal-chat)); `--max-budget-usd <n>` enforces a hard USD cap across lead, delegates, verifiers and retries (exit 3). It refuses a route with no price, and says how to [give your own](../../production/cost-and-budgets.md#costs-in-the-terminal-chat).
 
 <details><summary>Source</summary>
 
-A token-only policy with no price refuses as `capability` (`packages/core/src/spend-budget.ts:1017-1025`). In `warn` mode the decision's status is `warn`, and the runtime traces it and sends the call (`packages/core/src/spend-budget.ts:368-419`, `packages/core/src/spend-budget.ts:454-461`, `packages/core/src/runtime.ts:5514-5531`). Only a `block`-mode budget wraps the provider in the ledger that limits each call's output and prices it (`packages/core/src/runtime.ts:3974-3988`). The ledger and a provider bound to it: `packages/core/src/spend-budget.ts:1045-1111`. The chat's flags and the vendor list prices it prices turns with, `OMEGA_MODEL_LIST_PRICES`: `packages/cli/src/chat/help-text.ts:74-75`, `packages/cli/src/chat/turn-cost.ts:154-241`, `packages/core/src/model-list-prices.ts:112-284`.
+A token-only policy with no price refuses as `capability` (`packages/core/src/spend-budget.ts:1021-1029`). In `warn` mode the decision's status is `warn`, and the runtime traces it and sends the call (`packages/core/src/spend-budget.ts:368-419`, `packages/core/src/spend-budget.ts:454-461`, `packages/core/src/runtime.ts:5483-5500`). Only a `block`-mode budget wraps the provider in the ledger that limits each call's output and prices it (`packages/core/src/runtime.ts:3942-3956`). The ledger and a provider bound to it: `packages/core/src/spend-budget.ts:1049-1115`. The chat's flags and the vendor list prices it prices turns with, `OMEGA_MODEL_LIST_PRICES`: `packages/cli/src/chat/help-text.ts:75-76`, `packages/cli/src/chat/turn-cost.ts:155-242`, `packages/core/src/model-list-prices.ts:112-284`.
 
 </details>
 
@@ -189,13 +189,13 @@ A token-only policy with no price refuses as `capability` (`packages/core/src/sp
 
 <details><summary>Source</summary>
 
-The Responses provider's image bound (`packages/core/src/models.ts:2463-2505`, `packages/core/src/image-token-bound.ts:1-60`). Anthropic's image and PDF bounds (`packages/core/src/models.ts:4547-4576`, `packages/core/src/models.ts:5901-5927`, `packages/core/src/anthropic-media-token-bound.ts:1-89`). Cached tokens at their own rates (`packages/core/src/spend-budget.ts:45-105`).
+The Responses provider's image bound (`packages/core/src/models.ts:2461-2503`, `packages/core/src/image-token-bound.ts:1-60`). Anthropic's image and PDF bounds (`packages/core/src/models.ts:4545-4573`, `packages/core/src/models.ts:5901-5927`, `packages/core/src/anthropic-media-token-bound.ts:1-89`). Cached tokens at their own rates (`packages/core/src/spend-budget.ts:45-105`).
 
 </details>
 
 ## If something goes wrong
 
-- **`Paid model provider openai:gpt-4o-mini has no valid positive price-table entry …`** The `priceTable` has no entry under the provider's id. Key it by the agent's `model` string exactly ([this error](../../help/troubleshooting/running-agents.md#omegaspendbudgetexceedederror-paid-model-provider-openaigpt-4o-mini-has-no-valid-positive-price-table-entry)).
+- **`Paid model provider openai:gpt-6-luna has no valid positive price-table entry …`** The `priceTable` has no entry under the provider's id. Key it by the agent's `model` string exactly ([this error](../../help/troubleshooting/running-agents.md#omegaspendbudgetexceedederror-paid-model-provider-openaigpt-6-luna-has-no-valid-positive-price-table-entry)).
 - **`No output token fits the remaining USD budget … before physical attempt on …`** What is left does not cover the next call's worst-case input plus one output token. Raise `maxRunUsd`, leaving room above what you expect a run to cost. See [Cost and budgets](../../production/cost-and-budgets.md#how-it-behaves-under-failure).
 - **`Model provider <id> does not declare provider-side maxOutputTokens enforcement …`** A provider you wrote needs the declarations a budget checks: see [`ModelProvider`](../../components/models-and-providers-options.md#modelprovider).
 

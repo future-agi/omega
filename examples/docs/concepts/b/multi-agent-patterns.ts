@@ -3,7 +3,7 @@
 // (maxHandoffs: 0), the handoff is only reported; with one hop, the billing agent answers.
 import { agent, createOmega, createProviderFromModel } from "@omega/core";
 
-const model = process.env.OMEGA_MODEL ?? "openai:gpt-4o-mini";
+const model = process.env.OMEGA_MODEL ?? "openai:gpt-6-luna";
 
 const triage = agent({
   id: "triage",

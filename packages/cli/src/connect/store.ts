@@ -394,11 +394,9 @@ export class OmegaConnectStore {
     const tmp = `${this.file}.tmp-${process.pid.toString(36)}`;
     const handle = await open(tmp, "wx", FILE_MODE);
     try {
-      await handle.writeFile(text, "utf8");
-    } finally {
-      await handle.close();
-    }
-    await (await import("./core-file-lock.js")).renameWithRetry(tmp, this.file); noteConnectStoreWritten();
+      try { await handle.writeFile(text, "utf8"); } finally { await handle.close(); }
+      await (await import("./core-file-lock.js")).renameWithRetry(tmp, this.file); noteConnectStoreWritten();
+    } catch (error) { await unlink(tmp).catch(() => undefined); throw error; } // it has keys in it, and no later write could create it again
     await chmod(this.file, FILE_MODE).catch(() => undefined);
   }
 
@@ -452,7 +450,7 @@ export class OmegaConnectStore {
         if ((mode & 0o077) !== 0) {
           throw new Error(
             `Refusing to load ${this.file}: it is group/other-accessible (mode ${mode.toString(8)}). ` +
-              `Secrets must be private. Fix with: chmod 600 ${this.file}`
+              `Secrets must be private. Fix with: \`chmod 600 ${typableStorePath(this.file)}\``
           );
         }
       }
@@ -698,9 +696,12 @@ function parseStoreText(raw: string, file: string): unknown {
   try {
     return JSON.parse(raw);
   } catch {
-    throw new Error(`Could not read ${file}: it is not valid JSON. Fix or remove the file to recover.`);
+    throw new Error(`Could not read ${typableStorePath(file)}: it is not valid JSON. Fix or remove the file to recover.`);
   }
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { typableStorePath } from "./store-path-hint.js";
 
 /**
  * The home of the profile saved with `omega profiles use`, or undefined when none is saved or `$OMEGA_PROFILE` names one

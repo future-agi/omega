@@ -259,7 +259,7 @@ export class ContainerSandboxProvider
   private readonly allocationCheckpoint: ((cut: ContainerWorkspaceAllocationCut) => Promise<void>) | undefined;
   get workspaceCleanupBaseDir(): string { return this.baseDir; }
   readonly workspaceCleanupOwnershipScope = "container";
-  private readonly serviceManager: ContainerServiceManager;
+  private readonly serviceManager: ContainerServiceManager; private imageBuildFolderEnv: readonly string[] | undefined = undefined; // unset until the image has said once what it sets
   private readonly providerId: string;
   private readonly baseDir: string;
   /** The container CLI, not checked yet: start it as `binaryPath`. */
@@ -893,7 +893,7 @@ export class ContainerSandboxProvider
         {
           network: "none",
           containerWorkdir: workdir,
-          envArgs: [...imageEnvArgs, ...verifierEnvironment.args],
+          envArgs: [...imageEnvArgs, ...(this.policy.readOnlyRootfs ? buildFolderEnvArgs([], verifierEnvironment.args, {}) : []), ...verifierEnvironment.args],
           cliEnvKeys: verifierEnvironment.cliEnvKeys,
           allowExtraRunArgs: false
         }
@@ -975,9 +975,10 @@ export class ContainerSandboxProvider
           args: [...ordinaryEnvironment.args, ...projectSensitiveEnvArgs(options.sensitiveEnvironment)],
           cliEnvKeys: ordinaryEnvironment.cliEnvKeys
         };
-    const { policy: launchPolicy, daemonUserMode } = await this.launchPolicy();
+    const { policy: launchPolicy, daemonUserMode } = await this.launchPolicy(), cliEnv = buildCliEnv(environment.cliEnvKeys, options.sensitiveEnvironment);
     const containerName = containerNameFor(workspace.id, (this.execSeq += 1));
     const launchNonce = createId("csbx-launch");
+    const imageEnv = options.envArgs === undefined ? (this.imageBuildFolderEnv ??= await imageBuildFolderEnv(this.binaryPath, launchPolicy, timeoutMs, input.signal)) : undefined;
     const launchIdFile = await createContainerLaunchIdFile();
     try {
       const runArgs = buildRunArgs(launchPolicy, ownCopy<BuildRunArgsParams>({
@@ -990,7 +991,7 @@ export class ContainerSandboxProvider
       workspaceHostRoot: rootDir,
       containerWorkdir: workdir,
       network,
-      envArgs: environment.args,
+      envArgs: [...(imageEnv === undefined ? [] : buildFolderEnvArgs(imageEnv, environment.args, cliEnv)), ...environment.args],
       // Keep this exact container long enough to inspect its runtime-issued identity, timestamps,
       // image ID, and applied limits. It is explicitly reaped and absence-checked below.
       removeOnExit: false,
@@ -1002,7 +1003,6 @@ export class ContainerSandboxProvider
       }));
 
       const startedAt = Date.now();
-      const cliEnv = buildCliEnv(environment.cliEnvKeys, options.sensitiveEnvironment);
       const lifecycleCliEnv = options.sensitiveEnvironment === undefined
         ? cliEnv
         : buildCliEnv(environment.cliEnvKeys);
@@ -3016,3 +3016,6 @@ export function createPooledContainerSandboxProvider(
   recordContainerSandboxPool(provider, scope);
   return provider;
 }
+
+import { buildFolderEnvArgs } from "./build-folder.js";
+import { imageBuildFolderEnv } from "./container-exec.js";

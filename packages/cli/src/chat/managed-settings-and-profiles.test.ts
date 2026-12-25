@@ -240,7 +240,7 @@ describe("Managed settings layer and named permission profiles", () => {
       },
       models: {
         allowlist: ["claude-*", "echo-allowed"],
-        denylist: ["claude-opus-legacy", "claude-fable-5-1"],
+        denylist: ["claude-opus-legacy", "claude-fable-5-2"],
       },
     });
     const settings = loadManagedSettings(env).settings;
@@ -346,7 +346,7 @@ describe("Managed settings layer and named permission profiles", () => {
     // The line-mode shorthand must be checked after canonicalization, not as the raw alias.
     await modelCmds.model.run("/model fable", undefined);
     expect(switchModel).not.toHaveBeenCalled();
-    expect(modelOut).toMatch(/claude-fable-5-1.*blocked by managed policy/s);
+    expect(modelOut).toMatch(/claude-fable-5-2.*blocked by managed policy/s);
 
     // 4. chat startup blocks disallowed model and locked full-access mode
     let startupOut = "";

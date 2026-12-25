@@ -111,7 +111,7 @@ export const REDIRECTS = {
       "omegafinalresponserequirederror-the-model-returned-no-user-visible-content-during-turn-n": "help/troubleshooting/running-agents#omegafinalresponserequirederror-the-model-returned-no-user-visible-content-during-turn-1",
       "omegafinalresponserequirederror-the-model-called-a-tool-during-the-required-final-response-turn-n": "help/troubleshooting/running-agents#omegafinalresponserequirederror-the-model-called-a-tool-during-the-required-final-response-turn-3",
       "tool-approval-is-required-but-no-approval-handler-is-configured": "help/troubleshooting/tools-and-mcp#tool-approval-is-required-but-no-approval-handler-is-configured",
-      "omegaspendbudgetexceedederror": "help/troubleshooting/running-agents#omegaspendbudgetexceedederror-paid-model-provider-openaigpt-4o-mini-has-no-valid-positive-price-table-entry",
+      "omegaspendbudgetexceedederror": "help/troubleshooting/running-agents#omegaspendbudgetexceedederror-paid-model-provider-openaigpt-6-luna-has-no-valid-positive-price-table-entry",
       "omegaagent-harness-budget_exhausted-or-loop-ended-without-a-terminal-answer": "components/benchmarking-options#harnessprofile",
       "sandboxerror-local-workspace-base-must-be-a-real-non-symlink-directory-tmp": "help/troubleshooting/sandbox-and-shell#sandboxerror-local-workspace-base-must-be-a-real-non-symlink-directory-tmp",
       "tools-and-mcp": "help/troubleshooting/tools-and-mcp",

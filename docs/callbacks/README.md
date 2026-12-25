@@ -288,7 +288,7 @@ Read it with `daemon.managedAgents.getTaskEvents(taskId)`.
 This is a **callback on the runtime run options**, not a subscribable stream, and it is the only
 place assistant text exists. `model.stream.delta.content` on the *trace* is already summarised to
 `{type:"text", length}` before any sink sees it (`packages/core/src/streaming.ts:286`,
-`packages/core/src/streaming.ts:377-383`) and then
+`packages/core/src/streaming.ts:380-386`) and then
 redacted to `"[redacted]"`. **The observation lane structurally cannot carry answer text and never
 will.** Do not widen `redactActivityPayload` to "fix" this; there is exactly one redactor, and a
 second, laxer one is how a previous pane leaked model-facing instructions to users.
@@ -843,7 +843,7 @@ C1, S1, V1 and V2**, including all 74 `model.stream.delta` events on C1+S1 — t
 for.
 
 Cause: the runtime summarises `content` to `{type: "text", length: N}` before the trace sink sees it
-(`packages/core/src/streaming.ts:377-383`), and `readTextChars`
+(`packages/core/src/streaming.ts:380-386`), and `readTextChars`
 (`packages/core/src/harness-os/managed/agent-loop/observations.ts:441-453`) only
 reads a string or an array of parts. Neither matches, so it returns `undefined`.
 

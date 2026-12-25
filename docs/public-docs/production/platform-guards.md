@@ -220,7 +220,7 @@ The same guard around a real agent run. The agent has a file tool and a shell to
 
 <!-- include: examples/docs/gaps/gap-os/guards/decline-agent.ts#L18-L82 -->
 ```ts
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const root = mkdtempSync(join(tmpdir(), "omega-notes-"));
   const sandbox = new LocalSandbox({ mode: "local", root, inheritEnv: false });
   const ask = { risk: "high" as const, approval: { mode: "always" as const } }; // (1)
@@ -324,7 +324,7 @@ OMEGA_LIVE_MODEL=anthropic:claude-sonnet-4-6 node --import tsx --experimental-lo
 
 <details><summary>Source</summary>
 
-`packages/core/src/declined-write-ledger.ts:36-65`, `packages/core/src/declined-write-ledger.ts:333-374`, `packages/core/src/declined-write-ledger.ts:383-442`, `packages/core/src/shell-file-writes.ts:40`, `packages/core/src/declined-write-ledger.ts:184-208`.
+`packages/core/src/declined-write-ledger.ts:36-65`, `packages/core/src/declined-write-ledger.ts:333-374`, `packages/core/src/declined-write-ledger.ts:383-442`, `packages/core/src/shell-file-writes.ts:41`, `packages/core/src/declined-write-ledger.ts:184-208`.
 
 </details>
 
@@ -578,7 +578,7 @@ anchor edited to match: anchor invalid
 
 <details><summary>Source</summary>
 
-`packages/core/src/audit-chain-anchor.ts:5-35`, `packages/core/src/audit-chain-verify.ts:139-186`, `packages/core/src/audit-chain-verify.ts:120-137`, `packages/core/src/audit-log-store.ts:346-364`, `packages/core/src/audit-chain-anchor-offsite-witness.ts:11-56`.
+`packages/core/src/audit-chain-anchor.ts:5-35`, `packages/core/src/audit-chain-verify.ts:139-186`, `packages/core/src/audit-chain-verify.ts:120-137`, `packages/core/src/audit-log-store.ts:415-433`, `packages/core/src/audit-chain-anchor-offsite-witness.ts:11-56`.
 
 </details>
 
@@ -615,7 +615,7 @@ anchor edited to match: anchor invalid
 
 <details><summary>Source</summary>
 
-`packages/core/src/declined-write-ledger.ts:318-326`, `packages/core/src/audit-log-store.ts:346-349`, `packages/core/src/audit-chain-anchor.ts:20-31`, `packages/core/src/audit-chain-anchor-offsite-witness.ts:51-56`, `packages/core/src/capability-pack-journal-anchor.ts:517-545`, `packages/cli/src/capability-packs-command.ts:57-60`.
+`packages/core/src/declined-write-ledger.ts:318-326`, `packages/core/src/audit-log-store.ts:415-418`, `packages/core/src/audit-chain-anchor.ts:20-31`, `packages/core/src/audit-chain-anchor-offsite-witness.ts:51-56`, `packages/core/src/capability-pack-journal-anchor.ts:517-545`, `packages/cli/src/capability-packs-command.ts:57-60`.
 
 </details>
 

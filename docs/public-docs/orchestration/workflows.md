@@ -56,7 +56,7 @@ export async function main() {
     id: "reply-writer",
     name: "Reply writer",
     instructions: "Write a one-sentence reply to the customer.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [] // (1)
   };
 
@@ -73,7 +73,7 @@ export async function main() {
     ]
   });
 
-  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-4o-mini")] });
+  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-6-luna")] });
   const run = await app.runWorkflow(orderReply, { orderId: "A-1042" });
   console.log(`${run.status}: ${run.steps.map((step) => step.nodeId).join(" -> ")}`);
   console.log(run.output);
@@ -244,7 +244,7 @@ The runner does not check a run against the profile. A profile may set a field o
 
 <details><summary>Source</summary>
 
-`defineWorkflow`, its defaults and its error: `packages/core/src/framework.ts:3881-3909`, `packages/core/src/framework.ts:5747-5784`. The id slug: `packages/core/src/framework.ts:7754-7764`. The profile's place in the metadata and the bundle's use of it: `packages/core/src/framework.ts:7580-7609`, `packages/core/src/framework.ts:6900-6917`. The runner's budget and sandbox keys: `packages/core/src/workflow.ts:4959-4968`, `packages/core/src/workflow.ts:4996-5000`. The runner's own entry and output defaults: `packages/core/src/workflow-scheduling.ts:13-20`, `packages/core/src/workflow.ts:3771-3780`.
+`defineWorkflow`, its defaults and its error: `packages/core/src/framework.ts:3881-3909`, `packages/core/src/framework.ts:5747-5784`. The id slug: `packages/core/src/framework.ts:7754-7764`. The profile's place in the metadata and the bundle's use of it: `packages/core/src/framework.ts:7580-7609`, `packages/core/src/framework.ts:6900-6917`. The runner's budget and sandbox keys: `packages/core/src/workflow.ts:4961-4970`, `packages/core/src/workflow.ts:4998-5002`. The runner's own entry and output defaults: `packages/core/src/workflow-scheduling.ts:13-20`, `packages/core/src/workflow.ts:3771-3780`.
 
 </details>
 

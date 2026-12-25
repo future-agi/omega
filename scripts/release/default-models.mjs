@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 // Do the models Omega picks by itself still have a future? It reads this checkout only, with no network:
-//   node scripts/release/default-models.mjs             prints a warning per finding, exits 0
+//   node scripts/release/default-models.mjs             prints a warning per finding, and exits 1 for a default that
+//                                                       the bundled list does not hold and nobody accepted
 //   node scripts/release/default-models.mjs --release   the same, and exits 1 for a finding that is not accepted
 //
 // A finding is a default whose vendor ended it, ends it within 60 days, or, while default-models.json records no
 // end date for it, that models.dev marks deprecated or no longer lists. What models.dev says is bundled at the last
 // `node packages/cli/scripts/gen-models-dev-snapshot.mjs` (models.dev has no end dates, so those are read on the
-// vendor's page and recorded by hand). Only a release refuses (scripts/ci/publish/guard.mjs, before it reserves a
-// tag): an end date coming closer never fails a pull request.
+// vendor's page and recorded by hand). Only a release refuses the other findings (scripts/ci/publish/guard.mjs, before
+// it reserves a tag): an end date coming closer never fails a pull request. A default the list does not hold does fail
+// the one that adds it: the release would refuse it too, and nothing about it depends on the date.
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -88,7 +90,10 @@ export function defaultModels(root) {
   return new Map([...found].map(([model, files]) => [model, [...files]]));
 }
 
-/** What is wrong with `models` on `today` (YYYY-MM-DD): one entry each, `accepted` while its exception runs. Pure. */
+/**
+ * What is wrong with `models` on `today` (YYYY-MM-DD): one entry each, `accepted` while its exception runs, `unlisted`
+ * for a model the bundled list does not hold and that has no exception, whatever its date. Pure.
+ */
 export function findings({ models, record, status, today }) {
   const day = (date) => Date.parse(`${date}T00:00:00Z`) / 86_400_000;
   const out = [];
@@ -96,6 +101,7 @@ export function findings({ models, record, status, today }) {
     const end = record.ends[model];
     const left = end === undefined ? undefined : day(end.date) - day(today);
     let problem;
+    let unlisted = false;
     if (left !== undefined) {
       if (left > NOTICE_DAYS) continue;
       problem =
@@ -107,9 +113,8 @@ export function findings({ models, record, status, today }) {
       const [vendor, ...id] = model.split(":");
       const lists = status.vendors[vendor];
       if (lists === undefined || lists.offered.includes(id.join(":"))) continue;
-      const says = lists.deprecated.includes(id.join(":"))
-        ? "is marked deprecated"
-        : "is not listed";
+      unlisted = !lists.deprecated.includes(id.join(":"));
+      const says = unlisted ? "is not listed" : "is marked deprecated";
       problem = `${says} on models.dev (read ${status.readOn}) and has no end date in ${RECORD}`;
     }
     const exception = record.accepted[model];
@@ -123,6 +128,7 @@ export function findings({ models, record, status, today }) {
     out.push({
       model,
       accepted,
+      unlisted: unlisted && exception === undefined,
       text: `the default model ${model} ${problem}, named in ${files.join(", ")}${note}`,
     });
   }
@@ -141,20 +147,24 @@ export function checkDefaultModels(root, today = new Date().toISOString().slice(
   });
 }
 
+const wayOut = (item) =>
+  `${item.text}: ${item.unlisted ? "if the model is newer than the list, renew the list with `node packages/cli/scripts/gen-models-dev-snapshot.mjs`; else " : ""}name a model its vendor still offers, or accept it with a reason and a date under "accepted" in ${RECORD}`;
+
 /** The findings a release refuses, each with the way out. */
 export function releaseRefusals(found) {
-  return found
-    .filter((item) => !item.accepted)
-    .map(
-      (item) =>
-        `${item.text}: name a model its vendor still offers, or accept it with a reason and a date under "accepted" in ${RECORD}`,
-    );
+  return found.filter((item) => !item.accepted).map(wayOut);
+}
+
+/** The findings a pull request refuses, on any day: the defaults the bundled list does not hold. */
+export function pullRequestRefusals(found) {
+  return found.filter((item) => item.unlisted).map(wayOut);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const found = checkDefaultModels(resolve(fileURLToPath(import.meta.url), "..", "..", ".."));
-  const refused = process.argv.includes("--release") ? releaseRefusals(found) : [];
-  const warnings = refused.length > 0 ? found.filter((item) => item.accepted) : found;
+  const release = process.argv.includes("--release");
+  const refused = release ? releaseRefusals(found) : pullRequestRefusals(found);
+  const warnings = found.filter((item) => (release ? item.accepted : !item.unlisted));
   for (const item of warnings) console.log(`::warning::${item.text}`);
   for (const text of refused) console.log(`::error::${text}`);
   if (found.length === 0) console.log("default models: none has ended or ends soon");

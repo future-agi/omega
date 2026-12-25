@@ -29,6 +29,6 @@ test("without isAdditionalReplaySafe, a built-in provider's 429 is not retried",
       const provider = createRetryingModelProvider(createProviderFromModel(MODELS.openai), { maxRetries: 3 });
       return runAgent({ name: "Helper", instructions: "Hi.", model: provider.id }, "hi", { providers: [provider] });
     }),
-    /Model provider openai:gpt-4o-mini failed: 429/
+    /Model provider openai:gpt-6-luna failed: 429/
   );
 });

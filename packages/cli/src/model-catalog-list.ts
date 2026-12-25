@@ -70,8 +70,8 @@ export async function modelCatalogList(
   // A `--provider` the catalog does not have is a usage error, with the closest ids and then every
   // id (lead ruling 410 Q3). It exited 1 (text) or 0 (`--json`).
   if (providerFilter !== undefined && !registry.listProviders().some((p) => p.id === providerFilter)) {
-    const known = registry.listProviders().map((p) => ({ name: p.id })), shown = shownProviderName(providerFilter, known);
-    return refuse(`No provider${shown !== undefined ? ` "${shown}"` : `: ${providerNameNotShown("--provider")}`}. ${providerChoicesText(providerFilter, known)}`);
+    const known = registry.listProviders().map((p) => ({ name: p.id })), shown = shownProviderName(providerFilter, known), problem = registryFileProblem(overlay, providerFilter);
+    return refuse(`No provider${shown !== undefined ? ` "${shown}"` : `: ${providerNameNotShown("--provider")}`}. ${providerChoicesText(providerFilter, known)}${problem !== undefined ? ` ${problem}` : ""}`);
   }
   const providers = registry
     .listProviders()
@@ -145,6 +145,7 @@ export async function modelCatalogList(
 
 // Imported last (imports are hoisted) so the line numbers above stay put for the docs that cite them.
 import { isModelHidden, loadModelRegistry, overlayModelsForVendor, type MergedModelRegistry } from "./connect/model-registry-overlay.js";
+import { registryFileProblem } from "./connect/model-registry-problem.js";
 import { describeOverlayModel } from "./models-registry-command.js";
 
 /** `  · models.json: 1M ctx · $2/$8 per 1M` after a model the overlay defines; empty for a catalog-only model. */

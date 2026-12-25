@@ -84,7 +84,7 @@ function boundedDescriptor(value: string | undefined, fallback: string): string 
   const normalized = value?.replace(/\s+/gu, " ").trim() ?? "";
   if (normalized.length === 0) return fallback;
   if (normalized.length <= MAX_DESCRIPTOR_CHARACTERS) return normalized;
-  return `${normalized.slice(0, MAX_DESCRIPTOR_CHARACTERS - 1)}…`;
+  return `${textStart(normalized, MAX_DESCRIPTOR_CHARACTERS - 1)}…`;
 }
 
 /** Keep deterministic head and tail evidence without ever materializing the full joined input. */
@@ -126,7 +126,10 @@ function headTailCollector(requestedMaxCharacters: number): HeadTailCollector {
       if (maxCharacters <= TRUNCATION_MARKER.length) {
         return TRUNCATION_MARKER.slice(0, maxCharacters);
       }
-      return `${head}${TRUNCATION_MARKER}${tail}`;
+      // Cut between whole characters: some providers refuse a request with half an emoji in it.
+      return `${head.replace(/[\uD800-\uDBFF]$/, "")}${TRUNCATION_MARKER}${tail.replace(/^[\uDC00-\uDFFF]/, "")}`;
     }
   };
 }
+// Imported last (imports are hoisted) so the lines above do not move.
+import { textStart } from "./society-text-cut.js";

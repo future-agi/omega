@@ -204,7 +204,7 @@ export function renderSocietyDebateBlock(debate: SocietyDebateContext): string {
   if (debate.round === 1) {
     return `DEBATE ROUND 1 OF ${debate.rounds}: answer on your own. ${debate.debaters.length - 1} other member(s) answer the same subtask; later rounds compare the answers.`;
   }
-  const clip = (text: string): string => text.length > DEBATE_ANSWER_CLIP ? `${text.slice(0, DEBATE_ANSWER_CLIP)}…` : text;
+  const clip = (text: string): string => text.length > DEBATE_ANSWER_CLIP ? `${textStart(text, DEBATE_ANSWER_CLIP)}…` : text;
   return [
     `DEBATE ROUND ${debate.round} OF ${debate.rounds}: the other members' answers from round ${debate.round - 1} follow.`,
     ...(debate.previousAnswer !== undefined ? [`Your previous answer:\n${clip(debate.previousAnswer)}`] : []),
@@ -258,8 +258,8 @@ function shortestNumber(raw: string): string {
  */
 export function normalizedSocietyDebateAnswer(answer: string): string {
   const lines = answer.split(/\r?\n/u).map((line) => line.trim()).filter((line) => line.length > 0);
-  const line = (lines.at(-1) ?? "").replace(ANSWER_LABEL, "");
-  const quoted = [...line.matchAll(QUOTED_SPAN)].map((match) => match[1] ?? match[2] ?? match[3] ?? "").filter((span) => span.trim().length > 0);
+  const line = (lines.at(-1) ?? "").replace(ANSWER_LABEL, ""), lastClose = line.lastIndexOf("\u201d") + 1; // a curly quote opened after it opens no span
+  const quoted = [...(line.slice(0, lastClose) + line.slice(lastClose).replace(/\u201c/gu, " ")).matchAll(QUOTED_SPAN)].map((match) => line.slice(match.index + 1, match.index + match[0].length - 1)).filter((span) => span.trim().length > 0);
   const target = quoted.at(-1) ?? line;
   const tokens = [...target.normalize("NFC").toLowerCase().matchAll(TOKEN)]
     .map((match) => (match[1] !== undefined ? { number: true, text: shortestNumber(match[1]) } : { number: false, text: match[2] ?? match[3] ?? "" }))
@@ -340,7 +340,7 @@ async function modelClusters(
   answers: readonly SocietyDebateAnswer[],
   signal: AbortSignal | undefined
 ): Promise<string[][]> {
-  const clip = (text: string): string => text.length > CLUSTER_ANSWER_CLIP ? `${text.slice(0, CLUSTER_ANSWER_CLIP)}…` : text;
+  const clip = (text: string): string => text.length > CLUSTER_ANSWER_CLIP ? `${textStart(text, CLUSTER_ANSWER_CLIP)}…` : text;
   const prompt = [
     "DEBATE JUDGE: group the members' final answers into clusters of equivalent answers.",
     `QUESTION: ${objective}`,
@@ -602,3 +602,4 @@ async function runPacedSocietyDebateRounds(input: RunSocietyDebateInput): Promis
   }
   return rounds;
 }
+import { textStart } from "./society-text-cut.js";

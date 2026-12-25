@@ -122,7 +122,7 @@ test("with memory switched off the agent stores nothing and recalls nothing", as
   assert.equal(asked.content, "I have no flight noted in this conversation.");
 });
 
-// `enabled` gates the automatic writes as well as recall (packages/core/src/runtime.ts:4372): with
+// `enabled` gates the automatic writes as well as recall (packages/core/src/runtime.ts:4403): with
 // `enabled: false` the write flags store nothing.
 test("enabled: false switches memory off even with both write flags on: nothing stored, nothing recalled", async () => {
   const storePath = newStorePath();

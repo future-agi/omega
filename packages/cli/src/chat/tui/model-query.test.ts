@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { modelsForVendor } from "./model-catalog.js";
 import { resolveTypedModelTarget } from "./model-query.js";
 import type { TuiModelOption } from "./types.js";
 
@@ -15,6 +16,17 @@ const CATALOG: Record<string, readonly string[]> = {
 const models = (option: TuiModelOption) => CATALOG[option.vendor] ?? [];
 
 describe("resolveTypedModelTarget", () => {
+  it.each(["gpt-5.6-terra", "gpt-5.6-sol", "gpt-5.5"])(
+    "switches a ChatGPT sign-in to %s, which its list no longer offers",
+    (modelId) => {
+      const signIn = { vendor: "openai", label: "OpenAI", defaultModel: "gpt-6-luna", configured: true, via: "connect" } as const;
+      expect(modelsForVendor("openai", "gpt-6-luna", "oauth")).not.toContain(modelId);
+      expect(
+        resolveTypedModelTarget(modelId, [{ ...signIn, authMode: "oauth" }], undefined, "openai"),
+      ).toEqual({ kind: "switch", vendor: "openai", modelId });
+    },
+  );
+
   it("bare /model opens the picker", () => {
     expect(resolveTypedModelTarget(undefined, OPTIONS, models)).toEqual({ kind: "picker" });
     expect(resolveTypedModelTarget("   ", OPTIONS, models)).toEqual({ kind: "picker" });
@@ -49,9 +61,9 @@ describe("resolveTypedModelTarget", () => {
   // alias table (connect/model-aliases.ts) for the ACTIVE vendor. At 5761599db each of these opened the picker.
   it("a shorthand of the active vendor switches that vendor to the id it names", () => {
     expect(resolveTypedModelTarget("fable", OPTIONS, models, "anthropic"))
-      .toEqual({ kind: "switch", vendor: "anthropic", modelId: "claude-fable-5-1" });
+      .toEqual({ kind: "switch", vendor: "anthropic", modelId: "claude-fable-5-2" });
     expect(resolveTypedModelTarget("  FABLE ", OPTIONS, models, "anthropic"))
-      .toEqual({ kind: "switch", vendor: "anthropic", modelId: "claude-fable-5-1" });
+      .toEqual({ kind: "switch", vendor: "anthropic", modelId: "claude-fable-5-2" });
     expect(resolveTypedModelTarget("opus", OPTIONS, models, "anthropic"))
       .toEqual({ kind: "switch", vendor: "anthropic", modelId: "claude-opus-5-6" });
     expect(resolveTypedModelTarget("gpt5", OPTIONS, models, "openai"))

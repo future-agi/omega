@@ -21,7 +21,7 @@ export async function main(transport?: Pick<RequestsToolkitOptions, "fetch" | "r
     {
       name: "Order desk",
       instructions: "Look the order up before you change it, then answer in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools
     },
     "Order A-2 arrived broken. Refund it in full.",

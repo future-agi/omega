@@ -5,7 +5,7 @@ import { replyExchange, withReplay } from "@omega/core/testing";
 import { WRITTEN_TOOL } from "./smallest-example-output.ts";
 import { main as example } from "./team-builds-tools.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 const CHECKOUT = [120, 95, 310, 101, 99, 250, 102, 97, 400, 110];
 const SEARCH = [80, 85, 90, 300, 82];
 const call = (id: string, name: string, args: Record<string, unknown>) => ({ id, name, arguments: args });
@@ -48,7 +48,7 @@ export const REVIEWER = [
 export const RECORDED = [...ANALYST, ...REVIEWER];
 
 export async function main() {
-  return withReplay({ exchanges: RECORDED }, () => example("openai:gpt-4o-mini"));
+  return withReplay({ exchanges: RECORDED }, () => example("openai:gpt-6-luna"));
 }
 
 if (process.argv[1] === import.meta.filename) await main();

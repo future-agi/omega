@@ -10,7 +10,7 @@ import {
   type ToolCallReply
 } from "@omega/core/testing";
 
-export const MODEL = "openai:gpt-4o-mini";
+export const MODEL = "openai:gpt-6-luna";
 
 /** The smallest example: the model calls lookup_order once, then answers from its result. */
 export const SMALLEST_REPLIES: readonly ReplayExchange[] = [

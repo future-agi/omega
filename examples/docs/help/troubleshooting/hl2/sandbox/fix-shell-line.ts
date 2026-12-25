@@ -8,7 +8,7 @@ export async function main(root: string) {
     terminalExecShellLines: "shell" // (1)
   });
   return runAgent(
-    { name: "Workspace helper", instructions: "Answer with the command's output.", model: "openai:gpt-4o-mini", tools },
+    { name: "Workspace helper", instructions: "Answer with the command's output.", model: "openai:gpt-6-luna", tools },
     "How many entries does the workspace have? Use one shell line.",
     {
       sandboxFactory: () => new LocalSandbox({ mode: "local", root }),

@@ -70,7 +70,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Social",
       instructions: "Write the post in two sentences at most. Publish it as the member only when the user asks you to.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: linkedin
     },
     "Post about today's launch of Omega Studio 2.0 as me: faster runs, clearer traces and approvals built in.",

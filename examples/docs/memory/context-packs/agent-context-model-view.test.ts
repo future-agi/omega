@@ -5,7 +5,7 @@ import { main } from "./agent-context-model-view.ts";
 
 test("the model sees the instructions, the rendered pack and the user's question", async () => {
   assert.deepEqual(await main(), [
-    "request 1: gpt-4o-mini",
+    "request 1: gpt-6-luna",
     "system:",
     "Answer in one sentence, from memory.",
     "",

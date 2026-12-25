@@ -2,7 +2,7 @@
 // agent run, so a suite consumes one exchange per model call of every case, in case order.
 import { type ReplayExchange, replyExchange } from "@omega/core/testing";
 
-export const MODEL = "openai:gpt-4o-mini";
+export const MODEL = "openai:gpt-6-luna";
 
 /** A model turn that answers with this text. */
 export function answer(text: string, id: string): ReplayExchange {

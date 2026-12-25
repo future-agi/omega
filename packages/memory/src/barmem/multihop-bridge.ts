@@ -152,6 +152,30 @@ async function callModelBounded(
 }
 
 const DETERMINISTIC_ENTITY_RE = /(?<![\p{L}\p{N}_])(?:\p{Lu}[\p{L}\p{M}\p{N}'’.-]*)(?:\s+(?:(?:of|the|and|for|in|on|at|de|la|del|van|von)\s+)?\p{Lu}[\p{L}\p{M}\p{N}'’.-]*){0,4}/gu;
+const MULTIHOP_RELATION_RE = /\b(?:who|that|which)\s+(?:founded|created|directed|wrote|authored|married|owns|leads|works|born|located)/giu;
+const MULTIHOP_COPULA_RE = /\b(?:is|was|are|were)\b/giu;
+
+/** Does the question name a relation ("who founded …") that a later "is", "was", "are" or "were" of the same question builds on? */
+function fallbackMultiHopQuery(query: string): boolean {
+  if (/\bof\s+the\s+[\p{L}\p{N}-]+\s+(?:of|who|that|which)/iu.test(query)) return true;
+  MULTIHOP_RELATION_RE.lastIndex = 0;
+  MULTIHOP_COPULA_RE.lastIndex = 0;
+  const copulas: number[] = [];
+  for (let match = MULTIHOP_COPULA_RE.exec(query); match !== null; match = MULTIHOP_COPULA_RE.exec(query)) copulas.push(match.index);
+  let copulaIndex = 0;
+  let end = -1; // the first question mark after the relation, or the end of the text
+  for (let match = MULTIHOP_RELATION_RE.exec(query); match !== null; match = MULTIHOP_RELATION_RE.exec(query)) {
+    const relationEnd = match.index + match[0].length;
+    if (end < relationEnd) {
+      const questionEnd = query.indexOf("?", relationEnd);
+      end = questionEnd < 0 ? query.length : questionEnd;
+    }
+    while (copulaIndex < copulas.length && copulas[copulaIndex]! <= relationEnd) copulaIndex += 1;
+    if (copulaIndex < copulas.length && copulas[copulaIndex]! < end) return true;
+  }
+  return false;
+}
+
 const QUESTION_LEAD_WORDS = new Set([
   "what", "who", "where", "when", "which", "whose", "whom", "how", "why", "did", "does", "do",
   "is", "are", "was", "were", "can", "could", "would", "will", "should", "has", "have", "had",
@@ -216,7 +240,7 @@ Return ONLY valid JSON matching this schema (no markdown fences, no extra prose)
 export function parseMultiHopPlan(raw: string | undefined, query: string, maxHops: number): BarMemMultiHopPlan {
   const fallbackSeeds = fallbackExtractSeedEntities(query);
   const fallback: BarMemMultiHopPlan = {
-    isMultiHop: /\b(?:of\s+the\s+[\p{L}\p{N}-]+\s+(?:of|who|that|which)|(?:who|that|which)\s+(?:founded|created|directed|wrote|authored|married|owns|leads|works|born|located)[^?]+\b(?:is|was|are|were)\b)/iu.test(query),
+    isMultiHop: fallbackMultiHopQuery(query),
     estimatedHops: 1,
     seedEntities: fallbackSeeds,
     hops: [{ hop: 1, targetRelation: query.slice(0, 120) }],

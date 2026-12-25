@@ -251,7 +251,7 @@ function sanitizeWorkspaceTuiEvent(event: TuiEvent): TuiEvent {
         status: {
           ...event.status,
           ...(event.status.model !== undefined ? { model: terminalSafeSingleLine(event.status.model) } : {}),
-          // The HUD prints the name typed beside the model id (`fable-5-1 (from fable)`), so both strings are cleaned too.
+          // The HUD prints the name typed beside the model id (`fable-5-2 (from fable)`), so both strings are cleaned too.
           ...(event.status.requestedModel !== undefined
             ? { requestedModel: { name: terminalSafeSingleLine(event.status.requestedModel.name), model: terminalSafeSingleLine(event.status.requestedModel.model) } }
             : {}),

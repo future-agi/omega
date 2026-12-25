@@ -656,7 +656,7 @@ describe("futureagi:<catalogue-id> is sent as written", () => {
       expect(result.all).toHaveLength(0);
     }
     const empty = await call("futureagi:", oneKeyOnly());
-    expect(messageOf(empty.error)).toBe("Invalid model spec 'futureagi:'. Use 'vendor:model' (e.g. 'openai:gpt-4o-mini').");
+    expect(messageOf(empty.error)).toBe("Invalid model spec 'futureagi:'. Use 'vendor:model' (e.g. 'openai:gpt-6-luna').");
   });
 
   it("futureagi: without a key names AGENTCC_API_KEY; with oneKey: false or an apiKey it throws TypeError; nothing is sent", async () => {
@@ -1071,7 +1071,7 @@ describe("no one key, or no remote vendor: behavior as before", () => {
   });
 
   it("an invalid spec and an unknown vendor throw the same errors with the one key set", () => {
-    expect(() => build("openai:", { env: oneKeyOnly() })).toThrow("Invalid model spec 'openai:'. Use 'vendor:model' (e.g. 'openai:gpt-4o-mini').");
+    expect(() => build("openai:", { env: oneKeyOnly() })).toThrow("Invalid model spec 'openai:'. Use 'vendor:model' (e.g. 'openai:gpt-6-luna').");
     expect(() => build("nosuchvendor:probe", { env: oneKeyOnly() })).toThrow("Unknown model vendor 'nosuchvendor' in 'nosuchvendor:probe'.");
   });
 

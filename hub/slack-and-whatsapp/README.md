@@ -45,7 +45,7 @@ Every message is answered `202 accepted` before its turn runs, so the answer doe
 
 ```bash
 export OPENAI_API_KEY=...
-omega hub run slack-and-whatsapp --live openai:gpt-4o-mini
+omega hub run slack-and-whatsapp --live openai:gpt-6-luna
 ```
 
 The agent runs on your model: two calls, one per platform message. The platform APIs stay fake; to call the real ones, replace the fake `fetch` and add your platform tokens.

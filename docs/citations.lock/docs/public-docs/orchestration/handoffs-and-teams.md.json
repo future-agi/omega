@@ -10,8 +10,8 @@
       "packages/core/src/framework.ts:5495-5499": [{ "text": "}", "sha": "36677566f6cc" }],
       "packages/core/src/runtime.ts:11263-11304": [{ "text": "/** Synthetic schema for the reserved handoff tool, scoped to an agent's `handoffs` allowlist. */", "sha": "a13bb679c9ef" }],
       "packages/core/src/runtime.ts:11482-11502": [{ "text": "/** Convert a reserved-handoff tool call into a HandoffRequest, enforcing the allowlist. */", "sha": "f1b7b9e1d8b6" }],
-      "packages/core/src/runtime.ts:4879-4888": [{ "text": "...[...adoptedForgedToolNames].filter((n) => this.tools.get(n) !== undefined)", "sha": "805046305e75" }],
-      "packages/core/src/runtime.ts:9197-9211": [{ "text": "const error = \"not run: a sibling tool failed under the fail_fast reliability policy\";", "sha": "ecb110003cc5" }],
+      "packages/core/src/runtime.ts:4848-4857": [{ "text": "...[...adoptedForgedToolNames].filter((n) => this.tools.get(n) !== undefined)", "sha": "805046305e75" }],
+      "packages/core/src/runtime.ts:9195-9209": [{ "text": "const error = \"not run: a sibling tool failed under the fail_fast reliability policy\";", "sha": "ecb110003cc5" }],
       "packages/core/src/types.ts:969-974": [{ "text": "export interface HandoffRequest {", "sha": "50ae2c15ecf6" }]
     }
   }

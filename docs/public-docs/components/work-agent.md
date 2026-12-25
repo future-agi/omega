@@ -381,7 +381,7 @@ export function plannerModel(model: string): PlannerModel {
   };
 }
 
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const planner = createModelPlanner({ model: plannerModel(model), maxSteps: 6 }); // (1)
   const { plan, modelMeta } = await planner.planFromText({
     taskText: "list the five largest files and archive the logs",

@@ -10,12 +10,12 @@ import {
 
 const policy = {
   maxRunUsd: 0.005, // (1)
-  priceTable: { "openai:gpt-4o-mini": { inputPerMillionUsd: 5, outputPerMillionUsd: 20 } }
+  priceTable: { "openai:gpt-6-luna": { inputPerMillionUsd: 5, outputPerMillionUsd: 20 } }
 };
 const agent = {
   name: "Support desk",
   instructions: "Answer in one sentence.",
-  model: "openai:gpt-4o-mini"
+  model: "openai:gpt-6-luna"
 };
 
 async function ask(spentSoFar?: OmegaSpend) {

@@ -64,13 +64,13 @@ export async function main() {
   });
 
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     memory,
     agents: [
       agent({
         name: "Seat picker",
         instructions: "Pick one free seat for the traveller.", // (2)
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         tools: [findSeats], // (3)
         memory: { enabled: true, scopes: ["user"], topK: 3 }
       })
@@ -182,7 +182,7 @@ The rewrite is kept only when smaller than the transcript it replaces. A summari
         {
           name: "Summarizer",
           instructions: "Say in one sentence what was done so far.",
-          model: "openai:gpt-4o-mini"
+          model: "openai:gpt-6-luna"
         },
         `Goal: ${goal}\n\nTurns to summarise:\n${transcript}`
       );
@@ -596,7 +596,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The manager's options and defaults are declared in `packages/core/src/runtime-context-manager.ts:144-286` and applied in its constructor (`packages/core/src/runtime-context-manager.ts:830-837`). The engage check, the admit budget and the working set are in `assemble` (`packages/core/src/runtime-context-manager.ts:967-1044`); without a relevance judge, `packages/core/src/context-view-window.ts` drops the oldest messages of a transcript over budget, and the working set keeps the rest (`packages/core/src/working-memory.ts:594-619`). The digest of what it drops is built in `packages/core/src/context-dropped-digest.ts:86-91`, the part for the user's messages in `packages/core/src/context-dropped-digest.ts:99-103` and `packages/core/src/context-dropped-digest.ts:114-133`, and `assemble` returns `budgetTokens` and `droppedFromView` (`packages/core/src/runtime-context-manager.ts:1063-1066`). The runtime reviews after the tool calls of a turn (`packages/core/src/runtime.ts:8309-8386`) and counts recall coverage as recalled strings over 4 (`packages/core/src/runtime.ts:4635-4637`). Compaction, its size check and the no-op escape are in `reviewTurn` and `buildCompactedMessages` (`packages/core/src/runtime-context-manager.ts:1223-1250`, `packages/core/src/runtime-context-manager.ts:1388-1442`). Without a synthesizer the brief is structural (`packages/core/src/fresh-start.ts:145-168`).
+The manager's options and defaults are declared in `packages/core/src/runtime-context-manager.ts:144-286` and applied in its constructor (`packages/core/src/runtime-context-manager.ts:830-837`). The engage check, the admit budget and the working set are in `assemble` (`packages/core/src/runtime-context-manager.ts:967-1044`); without a relevance judge, `packages/core/src/context-view-window.ts` drops the oldest messages of a transcript over budget, and the working set keeps the rest (`packages/core/src/working-memory.ts:594-619`). The digest of what it drops is built in `packages/core/src/context-dropped-digest.ts:86-91`, the part for the user's messages in `packages/core/src/context-dropped-digest.ts:99-103` and `packages/core/src/context-dropped-digest.ts:114-133`, and `assemble` returns `budgetTokens` and `droppedFromView` (`packages/core/src/runtime-context-manager.ts:1063-1066`). The runtime reviews after the tool calls of a turn (`packages/core/src/runtime.ts:8280-8357`) and counts recall coverage as recalled strings over 4 (`packages/core/src/runtime.ts:4603-4605`). Compaction, its size check and the no-op escape are in `reviewTurn` and `buildCompactedMessages` (`packages/core/src/runtime-context-manager.ts:1223-1250`, `packages/core/src/runtime-context-manager.ts:1388-1442`). Without a synthesizer the brief is structural (`packages/core/src/fresh-start.ts:145-168`).
 
 </details>
 
@@ -652,7 +652,7 @@ async function run(escalateRotSeverity?: ContextRotDisposition) {
   });
   const trace = new InMemoryTraceSink();
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     trace,
     contextManager,
     rotDetector: createContextRotDetector({ // (3)
@@ -662,7 +662,7 @@ async function run(escalateRotSeverity?: ContextRotDisposition) {
       agent({
         name: "Searcher",
         instructions: "Search the report, then answer.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         tools: [search]
       })
     ]
@@ -742,7 +742,7 @@ The judge is also asked when `lowConfidence` is set and the recall-only estimate
 
 <details><summary>Source</summary>
 
-The rules and their order are in `decideContextAction` (`packages/core/src/context-manager-monitor.ts:424-525`), with the suggested values in the type's documentation (`packages/core/src/context-manager-monitor.ts:125-137`). A `pause` or `halt_needs_review` rot signal ends the turn loop before the review (`packages/core/src/runtime.ts:8216-8222`). The estimate is the mean of the sources present (`packages/core/src/context-manager-monitor.ts:288-293`). The trigger defaults are in `packages/core/src/metacognition-gate.ts:25-52`. An escalation ends the loop with the reviewed turn's response (`packages/core/src/runtime.ts:8467-8474`).
+The rules and their order are in `decideContextAction` (`packages/core/src/context-manager-monitor.ts:424-525`), with the suggested values in the type's documentation (`packages/core/src/context-manager-monitor.ts:125-137`). A `pause` or `halt_needs_review` rot signal ends the turn loop before the review (`packages/core/src/runtime.ts:8187-8193`). The estimate is the mean of the sources present (`packages/core/src/context-manager-monitor.ts:288-293`). The trigger defaults are in `packages/core/src/metacognition-gate.ts:25-52`. An escalation ends the loop with the reviewed turn's response (`packages/core/src/runtime.ts:8438-8445`).
 
 </details>
 
@@ -948,7 +948,7 @@ async function runWith(contextCapture: "summary" | "rendered" | "off") {
   await memory.put({ scope: "global", content: "Seat 14A is free.", tags: [], importance: 0.5 });
   const contextVersions = new InMemoryContextVersionRegistry(); // (1)
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     memory,
     contextVersions,
     contextCapture, // (2)
@@ -956,7 +956,7 @@ async function runWith(contextCapture: "summary" | "rendered" | "off") {
       agent({
         name: "Seats",
         instructions: "Pick a free seat.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         memory: { enabled: true, scopes: ["global"], topK: 3 }
       })
     ]
@@ -986,7 +986,7 @@ For comparing two context versions after a repair, see [`ContextVersionRepairCom
 <!-- model-view -->
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/components/context-engineering/seats-model-view.ts -->
 ```text
-request 1: gpt-4o-mini
+request 1: gpt-6-luna
 system: Pick one free seat for the traveller.
 
 Memory context:
@@ -1010,7 +1010,7 @@ user: I fly TP123 tomorrow.
 assistant: Noted: TP123 tomorrow.
 user: Pick a seat on TP123 for me.
 
-request 2: gpt-4o-mini
+request 2: gpt-6-luna
 system: Pick one free seat for the traveller.
 
 Memory context:
@@ -1063,13 +1063,13 @@ Where the first two go depends on the route. The `openai:` route, and Anthropic 
 ```ts
 export async function main() {
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     maxTurns: 3, // (1)
     agents: [
       agent({
         name: "Researcher",
         instructions: "Look things up, then answer.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         tools: [lookUp]
       })
     ]
@@ -1097,7 +1097,7 @@ Other one-turn messages come only from features you turn on, such as the context
 
 <details><summary>Source</summary>
 
-The system prompt joins the instructions, the skill instructions and the rendered context pack, and the messages follow it (`packages/core/src/runtime.ts:9963-9979`). The `[BUDGET]` message is built and appended in `packages/core/src/runtime.ts:4577-4581` and `packages/core/src/runtime.ts:4780-4786`, with `maxTurns` 8 by default (`packages/core/src/runtime.ts:2267`). The final-response instruction is `packages/core/src/runtime.ts:878-879`, appended in `packages/core/src/runtime.ts:4758-4769`. The approval-boundary message is pushed to the transcript in `packages/core/src/runtime.ts:7856-7858`.
+The system prompt joins the instructions, the skill instructions and the rendered context pack, and the messages follow it (`packages/core/src/runtime.ts:9962-9978`). The `[BUDGET]` message is built and appended in `packages/core/src/runtime.ts:4545-4549` and `packages/core/src/runtime.ts:4749-4755`, with `maxTurns` 8 by default (`packages/core/src/runtime.ts:2240`). The final-response instruction is `packages/core/src/runtime.ts:847-848`, appended in `packages/core/src/runtime.ts:4727-4738`. The approval-boundary message is pushed to the transcript in `packages/core/src/runtime.ts:7826-7828`.
 
 </details>
 
@@ -1121,7 +1121,7 @@ A skill is a named block of instructions in a `SkillRegistry`. The system prompt
       instructions: "Name the source of every figure you give."
     }));
 
-  const model = "openai:gpt-4o-mini";
+  const model = "openai:gpt-6-luna";
   const travel = { instructions: "You answer travel questions.", model };
   const app = createOmega({
     providers: [createProviderFromModel(model)],
@@ -1221,7 +1221,7 @@ The packing functions at a glance:
 
 <details><summary>Source</summary>
 
-The runtime assembles the pack from the policy's scopes, `topK` (when unset, 10 with no retrieval policy or one holding only assembly options, and 8 with any other) and `contextBudget` (`packages/core/src/contexts.ts:181-353`). `buildContextPack` and the rendering are in `packages/memory/src/stores/memory.ts:5112-5323`. `packContext` drops tombstoned and redacted candidates and packs whole items (`packages/memory/src/read/packer.ts:68-120`); `renderCitations` is in `packages/memory/src/read/citation.ts:82-84`.
+The runtime assembles the pack from the policy's scopes, `topK` (when unset, 10 with no retrieval policy or one holding only assembly options, and 8 with any other) and `contextBudget` (`packages/core/src/contexts.ts:181-353`). `buildContextPack` and the rendering are in `packages/memory/src/stores/memory.ts:5115-5326`. `packContext` drops tombstoned and redacted candidates and packs whole items (`packages/memory/src/read/packer.ts:68-120`); `renderCitations` is in `packages/memory/src/read/citation.ts:82-84`.
 
 </details>
 
@@ -1286,7 +1286,7 @@ After the fourth page, the prompt is over 35% of the 1,000-token window. The sum
 <!-- model-view -->
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/components/context-engineering/options/runtime-context-manager-options/compaction-model-view.ts -->
 ```text
-request 6: gpt-4o-mini
+request 6: gpt-6-luna
 system: Read the report page by page, then summarise it.
 
 [ANCHOR:GOAL] Summarise the report.
@@ -1314,7 +1314,7 @@ export async function main() {
   const contextVersions = new FileContextVersionRegistry(join(dir, "contexts.json")); // (1)
 
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     memory,
     contextVersions,
     contextCapture: "rendered", // (2)
@@ -1322,7 +1322,7 @@ export async function main() {
       agent({
         name: "Seats",
         instructions: "Pick a seat for the traveller.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         memory: { enabled: true, scopes: ["user"], topK: 3 }
       })
     ]
@@ -1455,11 +1455,11 @@ export async function main() {
     id: "seats",
     name: "Seats",
     instructions: "Pick a free seat.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     memory: { enabled: true, scopes: ["global"], topK: 1 }
   });
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     memory,
     contextVersions,
     contextRepairPolicies,
@@ -1510,7 +1510,7 @@ A running `omega serve`, `omega chat` session or `omega worker --watch` applies 
 
 <details><summary>Source</summary>
 
-The runtime reads the store before each run's context assembly and records the citation (`packages/core/src/runtime.ts:9863-9896`, `packages/core/src/contexts.ts:4219-4252`). The policy chosen (`packages/core/src/contexts.ts:4051-4082`) and the context it pins (`packages/core/src/contexts.ts:4100-4200`). The binding, the quarantine and the run's org and user (`packages/core/src/contexts.ts:4377-4425`); the cross-user opt-in and the retire receipt (`packages/core/src/contexts.ts:4492-4550`, `packages/core/src/contexts.ts:4591-4615`). The CLI's stores (`packages/cli/src/run-context-repair-policies.ts:55-70`), a context store without a policy store (`packages/cli/src/run-context-repair-policies.ts:147-155`), and `omega serve`'s worker (`packages/studio/src/worker/exec.ts:94-97`). A file store reads its file again when it changed (`packages/core/src/contexts.ts:1947-1970`, `packages/core/src/contexts.ts:4706-4729`).
+The runtime reads the store before each run's context assembly and records the citation (`packages/core/src/runtime.ts:9862-9895`, `packages/core/src/contexts.ts:4219-4252`). The policy chosen (`packages/core/src/contexts.ts:4051-4082`) and the context it pins (`packages/core/src/contexts.ts:4100-4200`). The binding, the quarantine and the run's org and user (`packages/core/src/contexts.ts:4377-4425`); the cross-user opt-in and the retire receipt (`packages/core/src/contexts.ts:4492-4550`, `packages/core/src/contexts.ts:4591-4615`). The CLI's stores (`packages/cli/src/run-context-repair-policies.ts:55-70`), a context store without a policy store (`packages/cli/src/run-context-repair-policies.ts:147-155`), and `omega serve`'s worker (`packages/studio/src/worker/exec.ts:94-97`). A file store reads its file again when it changed (`packages/core/src/contexts.ts:1947-1970`, `packages/core/src/contexts.ts:4706-4729`).
 
 </details>
 

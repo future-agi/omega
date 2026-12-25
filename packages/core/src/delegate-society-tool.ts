@@ -205,7 +205,7 @@ const DEFAULT_CHILD_SPAN = 5;
 export interface DelegateSocietyOptions {
   /** The model provider that RUNS members (subtask execution via runAgent). REQUIRED. */
   readonly workerProvider: ModelProvider;
-  /** Optional provider for role-bidding during society formation. */
+  /** Scores every member for every role at formation (one call each). Unset, each role takes the member made for it, with no call. */
   readonly emergenceProvider?: ModelProvider;
   /**
    * The model that plans each delegated society. Unset, `workerProvider` plans, as in `runSociety`; without a
@@ -216,7 +216,7 @@ export interface DelegateSocietyOptions {
   readonly defaultDepth?: number;
   /**
    * Roles for the society when the model passes no `roles`. Unset, one model call (on `workerProvider`) proposes
-   * 2 to 5 roles from the task, and the standard manager / researcher / implementer / critic roster is used only
+   * the roles the task needs, and the standard manager / researcher / implementer / critic roster is used only
    * when that call fails or when `decompositionProvider` is a scripted `createMockDecompositionProvider` plan
    * (whose lanes name their own kinds); the answer's `roleFormation` says which, and why.
    */
@@ -512,7 +512,7 @@ export function createDelegateSocietyTool(
     beforeNode,
     afterNode,
     beforeMemberTask,
-    afterMemberTask,
+    afterMemberTask, getWorkBlockReason, onNodeDiagnostic,
     maxConcurrentSubtasks,
     approval,
     memberApproval,
@@ -576,10 +576,10 @@ export function createDelegateSocietyTool(
   return {
     name: DELEGATE_SOCIETY_TOOL_NAME,
     description: requiredAdmission
-      ? `Delegate one bounded set of specialist children only when the root can name 2-${bounds.admissionMaxChildren} useful work lanes. ` +
+      ? `Delegate one bounded set of specialist children only when the root can name ${childCountRule(bounds.admissionMaxChildren)} useful work lanes. ` +
         "Each child must have a stable id, bounded goal, direct specialist role, explicit independence, " +
         "scope, and dependencies. Small or sequential work stays with the root. Admission is depth 1, " +
-        `caps wider proposals at ${bounds.admissionMaxChildren} children, serializes unsafe overlap, and returns control to the root ` +
+        `${Number.isFinite(bounds.admissionMaxChildren) ? `caps wider proposals at ${bounds.admissionMaxChildren} children, ` : ""}serializes unsafe overlap, and returns control to the root ` +
         "when the proposal is single or rejected. The root owns final consolidation."
       : "Proactively delegate to an automatically bounded society when a task has 2+ independent " +
         "workstreams or benefits from specialist verification; keep small or strictly sequential tasks local. " +
@@ -588,7 +588,7 @@ export function createDelegateSocietyTool(
         "`depth`, and `maxAgents` unless the defaults are insufficient. Returns the merged artifact, run " +
         "identity, and tree-shape metrics." +
         (admission === "proposals"
-          ? ` To name the lanes yourself, pass 2-${bounds.admissionMaxChildren} \`children\` instead of \`roles\`, \`depth\` and \`maxAgents\`: the ` +
+          ? ` To name the lanes yourself, pass ${childCountRule(bounds.admissionMaxChildren)} \`children\` instead of \`roles\`, \`depth\` and \`maxAgents\`: the ` +
             "tool admits or refuses that proposal before any member runs, and admits one proposal per tool."
           : ""),
     inputSchema: delegateSocietyInputSchema(admission, bounds),
@@ -606,19 +606,19 @@ export function createDelegateSocietyTool(
           ? bounds.admissionMaxDepth
           : Number.isFinite(bounds.maxDepth) ? bounds.maxDepth : "unlimited",
         maxRoles: requiredAdmission
-          ? bounds.admissionMaxChildren
+          ? advertisedCount(bounds.admissionMaxChildren)
           : Number.isFinite(bounds.maxRoles) ? bounds.maxRoles : "unlimited",
         maxConcurrentSubtasks: maxConcurrentSubtasks ?? 1,
         // A task-only call keeps its own depth, roster and policy, so only the proposal bounds are advertised.
         ...(admission === "proposals" ? {
           fanOutPolicyVersion: FAN_OUT_POLICY_CONTRACT_VERSION,
-          maxChildren: bounds.admissionMaxChildren,
+          maxChildren: advertisedCount(bounds.admissionMaxChildren),
           maxDelegations: 1,
         } : {}),
         ...(requiredAdmission ? {
           fanOutAdmission: true,
           fanOutPolicyVersion: FAN_OUT_POLICY_CONTRACT_VERSION,
-          maxChildren: bounds.admissionMaxChildren,
+          maxChildren: advertisedCount(bounds.admissionMaxChildren),
           maxDelegations: 1,
           assignmentPolicy: "direct",
           maxPeerRounds: 0,
@@ -811,7 +811,7 @@ export function createDelegateSocietyTool(
           ? { emergenceProvider: directRoleEmergenceProvider() }
           : emergenceProvider !== undefined
             ? { emergenceProvider }
-            : {}),
+            : { emergenceProvider: directRoleEmergenceProvider() }), // each member was made for one role: no model need say so
         // The provider and the AUTHORITY it carries are set in ONE place, so they cannot drift: a
         // fixed fan-out plan is already admitted, so the runtime may not replace it with lanes of its
         // own (GATE-CMP-021). `decompositionAuthority` is host-internal — nothing in `input` reaches it.
@@ -851,7 +851,7 @@ export function createDelegateSocietyTool(
         ...(beforeNode !== undefined ? { beforeNode } : {}),
         ...(afterNode !== undefined ? { afterNode } : {}),
         ...(beforeMemberTask !== undefined ? { beforeMemberTask } : {}),
-        ...(afterMemberTask !== undefined ? { afterMemberTask } : {}),
+        ...(afterMemberTask !== undefined ? { afterMemberTask } : {}), ...(getWorkBlockReason !== undefined ? { getWorkBlockReason } : {}), ...(onNodeDiagnostic !== undefined ? { onNodeDiagnostic } : {}),
         ...(signal !== undefined ? { signal } : {}),
         ...(clock !== undefined ? { clock } : {}),
         ...(runId !== undefined
@@ -1036,14 +1036,14 @@ export function createDelegateSocietyTool(
                   `lane${failedMembers.length === 1 ? "" : "s"} failed: ${lanes}. ` +
                   unmetLanes +
                   (total > 0 ? `${split} ` : "") +
-                  "Do not tell the user the delegation succeeded or that specialists were coordinated. " +
+                  "Do not say the delegation succeeded or that specialists were coordinated. " +
                   "You may use the content the other lanes produced, as advisory. Say plainly which " +
                   "lane failed and that the delegation as a whole was not confirmed.";
               }
               if (unmetLanes.length > 0) {
                 return fanOutGap +
                   `This delegation did NOT succeed: ${unmetLanes}` +
-                  "Do not tell the user the delegation succeeded or that specialists were coordinated. " +
+                  "Do not say the delegation succeeded or that specialists were coordinated. " +
                   "You may use the content, as advisory. Say plainly which lane missed its criterion and that " +
                   "the delegation as a whole was not confirmed.";
               }
@@ -1051,14 +1051,14 @@ export function createDelegateSocietyTool(
                 // No verifier was installed: the substituted plan is the reason, not unverified criteria.
                 return fanOutGap +
                   "This delegation did NOT succeed as planned. " +
-                  "Do not tell the user the delegation succeeded or that specialists were coordinated. " +
+                  "Do not say the delegation succeeded or that specialists were coordinated. " +
                   "You may use the content, as advisory, and say plainly that the delegation as a whole " +
                   "was not confirmed.";
               }
               return fanOutGap +
                 "This delegation did NOT succeed: it requires EVERY member's criterion to be " +
                 `machine-verified. ${split} ` +
-                "Do not tell the user the delegation succeeded or that specialists were coordinated. " +
+                "Do not say the delegation succeeded or that specialists were coordinated. " +
                 "You may use the content. Attribute a verified member's finding as verified and " +
                 "everything else as advisory, and say plainly that the delegation as a whole was not " +
                 "confirmed.";
@@ -1227,7 +1227,7 @@ function delegateSocietyInputSchema(admission: DelegateSocietyAdmissionMode, bou
         items: { type: "string", minLength: 1, maxLength: DELEGATE_SOCIETY_MAX_ROLE_CHARS },
         description:
           "Optional roster: the role names the society should staff. Omit it and the society uses the host's " +
-          "default roles when the host set them; otherwise it proposes 2 to 5 roles from the task itself (one " +
+          "default roles when the host set them; otherwise it proposes the roles the task needs (one " +
           "model call), and uses the standard manager, researcher, implementer and critic roles only when it " +
           "cannot (no model, a scripted plan, or a failed proposal).",
       },
@@ -1244,7 +1244,7 @@ function delegateSocietyInputSchema(admission: DelegateSocietyAdmissionMode, bou
       ...(admission === "proposals"
         ? {
           children: fanOutChildrenSchema(
-            `Optional lanes you name yourself: 2-${bounds.admissionMaxChildren} children, admitted or refused before any member runs. ` +
+            `Optional lanes you name yourself: ${childCountRule(bounds.admissionMaxChildren)} children, admitted or refused before any member runs. ` +
             "Omit it and the society plans the lanes. Do not combine it with depth, roles or maxAgents.",
             bounds.maxProposalChildren
           ),
@@ -1259,8 +1259,8 @@ function delegateSocietyInputSchema(admission: DelegateSocietyAdmissionMode, bou
 /** The proposed-children array, shared by the default and the `fanOutAdmission: true` input schemas. */
 function fanOutChildrenSchema(description: string, maxProposalChildren: number): JsonObject {
   return {
-    type: "array",
-    maxItems: maxProposalChildren,
+    type: "array", ...(Number.isFinite(maxProposalChildren) ? { maxItems: maxProposalChildren } : {}),
+
     description,
     items: {
       type: "object",
@@ -1296,8 +1296,8 @@ function fanOutChildrenSchema(description: string, maxProposalChildren: number):
           description: "Files, resources, or logical domains this child may affect.",
         },
         dependsOn: {
-          type: "array",
-          maxItems: maxProposalChildren,
+          type: "array", ...(Number.isFinite(maxProposalChildren) ? { maxItems: maxProposalChildren } : {}),
+
           items: {
             type: "string",
             minLength: 1,
@@ -1375,8 +1375,8 @@ function prepareFanOutAdmission(
     },
     policy: {
       maxDepth: bounds.admissionMaxDepth,
-      maxChildren: bounds.admissionMaxChildren,
-      maxConcurrency: bounds.admissionMaxChildren,
+      maxChildren: admissionCount(bounds, normalized.children.length),
+      maxConcurrency: admissionCount(bounds, normalized.children.length),
       requireIndependent: true,
       requireDisjointScopes,
     },
@@ -1502,7 +1502,7 @@ function prepareFanOutAdmission(
   // the plan keeps its width. This is a claim about the EXECUTOR; wording alone never grants it.
   const serializedForSharedWorkspace = memberWorkspaceIsolation === "shared-workspace" &&
     children.some(fanOutChildMayMutate);
-  const executionConcurrencyLimit = maxConcurrentSubtasks ?? bounds.admissionMaxChildren;
+  const executionConcurrencyLimit = maxConcurrentSubtasks ?? admissionCount(bounds, children.length);
   const boundedConcurrency = Math.min(decision.concurrency, executionConcurrencyLimit);
   const boundedForExecutionConcurrency = decision.parallel &&
     !serializedForSharedWorkspace &&
@@ -1867,7 +1867,7 @@ function directRoleEmergenceProvider(): ModelProvider {
       const prompt = typeof request.messages[0]?.content === "string" ? request.messages[0].content : "";
       const role = /^ROLE: (.+)$/im.exec(prompt)?.[1]?.trim().toLowerCase();
       const capability = /^CANDIDATE CAPABILITIES: (\S+)/im.exec(prompt)?.[1]?.trim().toLowerCase();
-      const exact = role !== undefined && capability === role;
+      const exact = role !== undefined && (capability === role || /^CANDIDATE: (.+)$/im.exec(prompt)?.[1]?.trim().toLowerCase() === role);
       return {
         content: JSON.stringify({
           fitScore: exact ? 100 : 1,
@@ -2035,7 +2035,7 @@ export interface DelegateSocietyOptions {
   readonly maxDepth?: number;
   /** How many levels an admitted fan-out's children may nest below the caller: any whole number of at least 1 (default `DELEGATE_SOCIETY_ADMISSION_MAX_DEPTH`, 1). */
   readonly admissionMaxDepth?: number;
-  /** The most children one admitted fan-out accepts: any whole number of at least 2 (default `DELEGATE_SOCIETY_ADMISSION_MAX_CHILDREN`, 8). */
+  /** The most children one admitted fan-out accepts: any whole number of at least 2, or Infinity (default `DELEGATE_SOCIETY_ADMISSION_MAX_CHILDREN`, 8). */
   readonly admissionMaxChildren?: number;
   /**
    * The largest `maxAgents` a call may ask for: any whole number of at least 2, or Infinity (default `DELEGATE_SOCIETY_MAX_AGENTS`, 12).
@@ -2065,7 +2065,7 @@ interface DelegateSocietyBounds {
  * The host's recursion and admission bounds, defaults unchanged.
  *
  * @throws TypeError - When `maxDepth` is not a whole number of at least 0 or Infinity, `admissionMaxDepth` not a whole
- * number of at least 1, `admissionMaxChildren` not a whole number of at least 2, `maxAgents` not a whole number of at
+ * number of at least 1, `admissionMaxChildren` not a whole number of at least 2 or Infinity, `maxAgents` not a whole number of at
  * least 2 or Infinity, or `maxRoles` not a whole number of at least 1 or Infinity.
  */
 function delegateSocietyBounds(options: DelegateSocietyOptions): DelegateSocietyBounds {
@@ -2076,7 +2076,7 @@ function delegateSocietyBounds(options: DelegateSocietyOptions): DelegateSociety
     throw new TypeError("maxDepth must be a whole number of at least 0, or Infinity");
   }
   if (!Number.isSafeInteger(admissionMaxDepth) || admissionMaxDepth < 1) throw new TypeError("admissionMaxDepth must be a whole number of at least 1");
-  if (!Number.isSafeInteger(admissionMaxChildren) || admissionMaxChildren < 2) throw new TypeError("admissionMaxChildren must be a whole number of at least 2");
+  if (!(admissionMaxChildren === Number.POSITIVE_INFINITY || (Number.isSafeInteger(admissionMaxChildren) && admissionMaxChildren >= 2))) throw new TypeError("admissionMaxChildren must be a whole number of at least 2, or Infinity");
   const maxAgents = options.maxAgents ?? DELEGATE_SOCIETY_MAX_AGENTS;
   const maxRoles = options.maxRoles ?? DELEGATE_SOCIETY_MAX_ROLES;
   if (!(maxAgents === Number.POSITIVE_INFINITY || (Number.isSafeInteger(maxAgents) && maxAgents >= 2))) {
@@ -2091,4 +2091,31 @@ function delegateSocietyBounds(options: DelegateSocietyOptions): DelegateSociety
 /** How many role names a roster may hold, as the refusal says it: `1-8`, or `at least 1` with no limit. */
 function roleCountRule(maxRoles: number): string {
   return Number.isFinite(maxRoles) ? `1-${maxRoles}` : "at least 1";
+}
+
+/** How many children a proposal may name, as the tool says it: `2-8`, or `2 or more` with no limit. */
+function childCountRule(maxChildren: number): string {
+  return Number.isFinite(maxChildren) ? `2-${maxChildren}` : "2 or more";
+}
+
+/** A bound as the tool's metadata states it (JSON has no Infinity). */
+function advertisedCount(count: number): number | "unlimited" {
+  return Number.isFinite(count) ? count : "unlimited";
+}
+
+/** The children one admission accepts: the host's bound, or every proposed one with no limit. */
+function admissionCount(bounds: DelegateSocietyBounds, proposed: number): number {
+  return Number.isFinite(bounds.admissionMaxChildren) ? bounds.admissionMaxChildren : Math.max(1, proposed);
+}
+
+/** What the host decides and hears while a delegation runs, merged into the `DelegateSocietyOptions` declared above (declared here so the cited lines keep their numbers). */
+export interface DelegateSocietyOptions {
+  /**
+   * Asked before each piece of work: a reason, such as a spent budget, starts no further member, call or team
+   * (`RunSocietyTreeOptions.getWorkBlockReason`). Work that is running already is not cut off, and what the members
+   * made is in the result. A society that a member's own delegation starts asks it too.
+   */
+  readonly getWorkBlockReason?: RunSocietyTreeOptions["getWorkBlockReason"];
+  /** Each society's own result as it settles (`RunSocietyTreeOptions.onNodeDiagnostic`), with the state of every lane. */
+  readonly onNodeDiagnostic?: RunSocietyTreeOptions["onNodeDiagnostic"];
 }

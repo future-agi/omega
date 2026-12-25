@@ -66,7 +66,7 @@ test("a grant from another user does not cover the call", async (t) => {
   const { result } = await withReplay({ exchanges: recordedRun("02", "Waiting.") }, async () => {
     const { deploy } = await import("./durable-inbox.ts");
     return runAgent(
-      { id: "release-bot", name: "Release bot", instructions: "Deploy.", model: "openai:gpt-4o-mini", tools: [deploy] },
+      { id: "release-bot", name: "Release bot", instructions: "Deploy.", model: "openai:gpt-6-luna", tools: [deploy] },
       "Deploy 2.4.0 to production.",
       { approveTool, run: { userId: "bob" } }
     );
@@ -89,7 +89,7 @@ test("with no declared permissions a grant covers only the call that asked, so e
   const run = (id: string) =>
     withReplay({ exchanges: recordedRun(id, "Waiting.") }, () =>
       runAgent(
-        { id: "release-bot", name: "Release bot", instructions: "Deploy.", model: "openai:gpt-4o-mini", tools: [bare] },
+        { id: "release-bot", name: "Release bot", instructions: "Deploy.", model: "openai:gpt-6-luna", tools: [bare] },
         "Deploy 2.4.0.",
         { approveTool }
       )

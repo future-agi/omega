@@ -9,6 +9,7 @@
  * print-optimized, so the interim path is the report's own Print → Save as PDF.
  */
 
+import { deliverableNotes } from "../facts.js";
 import { ResearchError } from "./errors.js";
 import { buildCitationIndex, sourceKey } from "./normalize.js";
 import { renderResearchHtml } from "./render.js";
@@ -76,6 +77,9 @@ export function normalizeFormat(format: string): ResearchExportFormat | "unknown
 export function researchSpecToMarkdown(spec: ResearchSpec): string {
   const citationIndex = buildCitationIndex(spec.sources);
   const out: string[] = [`# ${spec.title}`, "", `> ${spec.question}`];
+  for (const note of deliverableNotes(spec)) {
+    out.push("", `> ${note}`);
+  }
   out.push("", "## Executive summary", "", spec.summary);
 
   spec.sections.forEach((section, i) => {

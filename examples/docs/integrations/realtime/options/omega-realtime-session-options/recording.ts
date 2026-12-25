@@ -7,7 +7,7 @@ import {
 } from "@omega/core";
 
 export async function main() {
-  const agent = { id: "desk", name: "Desk", instructions: "x", model: "openai:gpt-4o-mini" };
+  const agent = { id: "desk", name: "Desk", instructions: "x", model: "openai:gpt-6-luna" };
   const clip = audioPart({ data: "UklGRg==", mimeType: "audio/wav" });
 
   const summarized = new OmegaRealtimeSession({ agent }); // (1)

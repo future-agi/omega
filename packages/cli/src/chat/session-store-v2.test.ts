@@ -97,6 +97,21 @@ describe("chatSessionRecordFileName", () => {
 });
 
 describe("ChatSessionStoreV2 layout and record IO", () => {
+  it("deletes the record file, index row, and migrated legacy row", async () => {
+    const store = new ChatSessionStoreV2(legacyPath, { notify });
+    const record = await store.create({
+      agent,
+      input: { input: "", sessionId: "sess-delete", workspaceId: "proj-1" },
+      metadata: { chatSessionId: "sess-delete", transcript: [], projectId: "proj-1" }
+    });
+    await writeFile(legacyPath, JSON.stringify([record]));
+    expect(await store.deleteRecord(record.id)).toBe(true);
+    expect(await store.get(record.id)).toBeUndefined();
+    expect(await store.list()).toEqual([]);
+    expect((await readJson(v2Paths(legacyPath).index)).entries).toEqual([]);
+    expect(JSON.parse(await readFile(legacyPath, "utf8"))).toEqual([]);
+  });
+
   it("persists one file per record, round-trips create/get/update/checkpoint, and maintains the index", async () => {
     const store = new ChatSessionStoreV2(legacyPath, { notify });
     const record = await store.create({
@@ -121,6 +136,20 @@ describe("ChatSessionStoreV2 layout and record IO", () => {
     expect(entries[0]).toMatchObject({ id: record.id, chatSessionId: "sess-a", projectId: "proj-1" });
     expect(await store.get("durable_run_missing")).toBeUndefined();
     await expect(store.update("durable_run_missing", {})).rejects.toThrow("Durable run not found: durable_run_missing");
+  });
+
+  it("removes selected records from v2, the derived index and the legacy copy", async () => {
+    await mkdir(path.dirname(legacyPath), { recursive: true });
+    const legacy = legacyRecord("durable_run_remove", "sess-remove", "2026-01-01T00:00:00.000Z");
+    await writeFile(legacyPath, `${JSON.stringify([legacy])}\n`, "utf8");
+    const store = new ChatSessionStoreV2(legacyPath, { notify });
+    await store.list();
+
+    expect(await store.removeSessionRecords([legacy.id])).toBe(1);
+    expect(await store.get(legacy.id)).toBeUndefined();
+    expect(await store.list()).toEqual([]);
+    expect((await readJson(v2Paths(legacyPath).index).then((value) => value.entries as unknown[]))).toEqual([]);
+    expect(JSON.parse(await readFile(legacyPath, "utf8"))).toEqual([]);
   });
 
   it("rewrites ONLY the mutated record's file — other session files stay byte-identical (O(session) IO)", async () => {

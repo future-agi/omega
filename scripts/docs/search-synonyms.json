@@ -272,7 +272,7 @@
       "source": "docs/public-docs/get-started/migrate/from-langchain.md"
     },
     {
-      "phrase": "A provider model such as openai(\"gpt-4o-mini\"), or a gateway string",
+      "phrase": "A provider model such as openai(\"gpt-6-luna\"), or a gateway string",
       "target": "components/models-and-providers",
       "anchor": "",
       "source": "docs/public-docs/get-started/migrate/from-vercel-ai-sdk.md"

@@ -348,7 +348,7 @@ describe("chat approval gate", () => {
 
     const decision = await approve(approval("terminal_exec", { command: "chmod", args: ["777", "perm.txt"] }));
 
-    expect(prompts).toEqual([{ command: "chmod 777 perm.txt", risk: "high", factor: "world_writable_chmod" }]);
+    expect(prompts).toEqual([{ command: "chmod 777 perm.txt", risk: "high", factor: "world_writable_chmod", grants: [] }]);
     expect(decision).toEqual({
       approved: false,
       reason: "Declined: high-risk command not confirmed (world_writable_chmod).",
@@ -370,7 +370,7 @@ describe("chat approval gate", () => {
 
     expect(looksUnclassifiedDestructive("find . -delete")).toBe(true);
     expect(looksUnclassifiedDestructive("find . -name note.txt")).toBe(false);
-    expect(prompts).toEqual([{ command: "find . -delete", risk: "high", factor: "find_delete" }]);
+    expect(prompts).toEqual([{ command: "find . -delete", risk: "high", factor: "find_delete", grants: [] }]);
     expect(decision.approved).toBe(false);
     expect(decision.reason).toBe("Declined: high-risk command not confirmed (find_delete).");
   });

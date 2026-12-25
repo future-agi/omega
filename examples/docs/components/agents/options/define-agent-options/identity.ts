@@ -12,7 +12,7 @@ export async function main() {
     description: "Answers order-status questions for the web shop.",
     metadata: { team: "commerce", ticketQueue: "orders" }, // (3)
     instructions: "Answer order questions in one sentence.",
-    model: "openai:gpt-4o-mini"
+    model: "openai:gpt-6-luna"
   });
   const result = await runAgent(labelled, "Where is order A-1042?");
 

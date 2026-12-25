@@ -150,14 +150,14 @@ test("variation: the same commands run on your own model when each agent names t
   const project = scratchProject(PROJECT, "omega-ab-test-");
   try {
     const workflow = readFileSync(join(project.dir, "workflows/production.workflow.json"), "utf8");
-    project.write("workflows/production.workflow.json", workflow.replaceAll('"model": "echo"', '"model": "openai:gpt-4o-mini"'));
-    const env = { OMEGA_MODEL_BASE_URL: model.baseUrl, OMEGA_MODEL: "gpt-4o-mini", OMEGA_MODEL_API_KEY: "from-the-ci-secret-store" };
+    project.write("workflows/production.workflow.json", workflow.replaceAll('"model": "echo"', '"model": "openai:gpt-6-luna"'));
+    const env = { OMEGA_MODEL_BASE_URL: model.baseUrl, OMEGA_MODEL: "gpt-6-luna", OMEGA_MODEL_API_KEY: "from-the-ci-secret-store" };
     // The command the variation shows.
     const run = await project.omega(["workflow", "eval", "workflows/production.workflow.json", "--suite", "reply.eval.json",
-      "--record-run", "--provider", "chat-completions", "--provider-id", "openai:gpt-4o-mini", "--json"], env);
+      "--record-run", "--provider", "chat-completions", "--provider-id", "openai:gpt-6-luna", "--json"], env);
     assert.equal(run.exit, 0, run.stdout + run.stderr);
     assert.equal(model.requests.length, 4, "two agents, two cases");
-    assert.ok(model.requests.every((request) => request.model === "gpt-4o-mini"));
+    assert.ok(model.requests.every((request) => request.model === "gpt-6-luna"));
     // Without --provider-id, the agents name a provider the CLI did not register.
     const unregistered = await project.omega(["workflow", "eval", "workflows/production.workflow.json", "--suite",
       "reply.eval.json", "--provider", "chat-completions", "--json"], env);

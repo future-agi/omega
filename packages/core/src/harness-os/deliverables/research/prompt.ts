@@ -5,10 +5,12 @@
  * report as strict JSON matching the {@link ResearchSpec} shape — a real title, the research question, an
  * executive summary, thematic sections, and findings that pair a specific claim with supporting detail AND the
  * sources that back it — rather than an outline or an uncited essay. The normalizer (`./normalize.ts`) is the
- * safety net that repairs any drift and consolidates sources, so this prompt optimizes for depth, structure,
- * grounded claims, and real citations.
+ * safety net that repairs any drift and consolidates sources, so this prompt optimizes for structure, grounded
+ * claims, and citations of the sources that were given.
  */
 
+import { EXAMPLE_RULE, FACTS_RULE, factsTurn } from "../facts.js";
+import { MAX_SECTIONS, SOURCE_TEXT_TITLE } from "./normalize.js";
 import type { ResearchGenerationInput } from "./types.js";
 
 /** The system instruction: role, the exact JSON contract, and the quality bar for a deep cited report. */
@@ -16,7 +18,7 @@ export function researchSystemPrompt(): string {
   return [
     "You are Omega's research analyst. You investigate a question across many angles and WRITE a complete,",
     "citation-grounded deep-research report — the kind an analyst hands to a decision-maker. You are thorough,",
-    "specific, and skeptical: every material claim is backed by a named source.",
+    "specific, and skeptical: every material claim is backed by a source that was given to you.",
     "You return a SINGLE JSON object and NOTHING else — no markdown fence, no commentary before or after.",
     "",
     "The JSON object has this exact shape:",
@@ -30,7 +32,7 @@ export function researchSystemPrompt(): string {
     '      "summary": string,  // 1-2 sentences framing what this section establishes (optional but preferred)',
     '      "findings": [       // the concrete findings under this theme',
     "        {",
-    '          "claim": string,   // ONE specific, falsifiable assertion (not a topic label) — include numbers/names',
+    '          "claim": string,   // ONE specific, falsifiable assertion (not a topic label)',
     '          "detail": string,  // 2-4 sentences of supporting evidence, reasoning, and context',
     '          "sources": [ { "title": string, "url": string } ]  // the source(s) that back THIS claim',
     "        }",
@@ -44,18 +46,22 @@ export function researchSystemPrompt(): string {
     "[label](https://url). Do NOT put raw HTML in any field.",
     "",
     "Quality bar — this is a real deep-research deliverable, not an outline or an essay:",
-    "- Organize the body into 3-7 thematic sections that together answer the question from complementary angles.",
-    "- Each section has 2-5 findings. A finding's `claim` is a SPECIFIC assertion with concrete particulars",
-    "  (names, figures, dates, mechanisms) — never a vague heading like \"There are many players\".",
-    "- CITE. Attach at least one source to the material findings; use plausible, specific source titles (reports,",
-    "  filings, papers, docs, reputable outlets) with real-looking https URLs. Reuse a source across findings",
-    "  when it genuinely backs both — the report consolidates and numbers them.",
+    "- Organize the body into as many thematic sections as the given facts need, each with its findings.",
+    "- A finding's `claim` is a SPECIFIC assertion that the brief or the source text supports, never a vague",
+    "  heading like \"There are many players\".",
+    "- CITE only what was given: copy the title and the link of a source exactly as they stand in the brief or in",
+    `  the source text. A fact from a text without a title or link has the source { "title": "${SOURCE_TEXT_TITLE}" }.`,
+    "  Never name a source from memory: a finding without a given source has no \"sources\". Reuse a source",
+    "  across findings when it backs both; the report consolidates and numbers them.",
     "- The `summary` is a true executive summary: it states the answer and the 3-4 most important findings up",
     "  front, so a reader who reads only it still gets the conclusion.",
     "- Be balanced and note tensions, tradeoffs, or contested points where they exist; do not cheerlead.",
-    "- Write dense, information-rich prose. No filler, no restating the heading, no meta-instructions.",
+    "- Write dense prose. No filler, no restating the heading, no meta-instructions.",
     "- Populate the top-level `sources` list with every distinct source you cited, each with a short `note`",
-    "  on why it matters."
+    "  on why it matters.",
+    "",
+    FACTS_RULE,
+    EXAMPLE_RULE
   ].join("\n");
 }
 
@@ -67,23 +73,26 @@ export function researchUserPrompt(input: ResearchGenerationInput): string {
     lines.push(`Focus especially on: ${input.focus.trim()}.`);
   }
   const target = clampSectionCount(input.sections);
-  lines.push(`Aim for roughly ${target} thematic sections, each with multiple grounded, cited findings.`);
+  if (target !== undefined) {
+    lines.push(`Aim for roughly ${target} thematic sections.`);
+  }
   if (input.audience !== undefined && input.audience.trim().length > 0) {
     lines.push(`Primary audience: ${input.audience.trim()}. Pitch the depth and framing for them.`);
   }
   if (input.depth !== undefined && input.depth.trim().length > 0) {
     lines.push(`Tone / stance: ${input.depth.trim()}.`);
   }
+  lines.push(...factsTurn(input));
   lines.push("");
-  lines.push("Cite the source(s) behind each material claim, and consolidate them into the top-level sources list.");
+  lines.push("Cite the given source behind each claim, and consolidate them into the top-level sources list.");
   lines.push("Return ONLY the JSON object.");
   return lines.join("\n");
 }
 
-/** The target section count the prompt asks for, clamped to a sensible band (with a default). */
-export function clampSectionCount(sections: number | undefined): number {
+/** The section count the caller asked for, in a sensible band; undefined leaves it to the brief. */
+export function clampSectionCount(sections: number | undefined): number | undefined {
   if (typeof sections !== "number" || !Number.isFinite(sections)) {
-    return 5;
+    return undefined;
   }
-  return Math.min(12, Math.max(3, Math.round(sections)));
+  return Math.min(MAX_SECTIONS, Math.max(1, Math.round(sections)));
 }

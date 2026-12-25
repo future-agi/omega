@@ -146,7 +146,7 @@ export async function main(db = createShop()) {
     {
       name: "SQL analyst",
       instructions: "You answer questions about the shop database. Look at its tables first.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [describeDatabase(db)]
     },
     "What data is in the shop database?"
@@ -170,7 +170,7 @@ The step's test checks what the model read back: three tables, with 4, 4 and 8 r
 
 <details><summary>Source</summary>
 
-A tool with annotations but no `risk`, `destructive` or `approval` needs no decision, unless the run's `approvalRequired` hook adds one: `packages/core/src/runtime.ts:11796-11829`, `packages/core/src/runtime.ts:10921`. A call to a tool without `readOnly: true` runs alone, and calls run one at a time unless `toolConcurrency` is above 1: `packages/core/src/runtime.ts:8731-8780`, `packages/core/src/runtime.ts:8782-8788`, `packages/core/src/runtime.ts:1915`. `runAgent` builds the provider from the model string when no providers are given: `packages/core/src/framework.ts:2989-2999`.
+A tool with annotations but no `risk`, `destructive` or `approval` needs no decision, unless the run's `approvalRequired` hook adds one: `packages/core/src/runtime.ts:11796-11829`, `packages/core/src/runtime.ts:10921`. A call to a tool without `readOnly: true` runs alone, and calls run one at a time unless `toolConcurrency` is above 1: `packages/core/src/runtime.ts:8728-8777`, `packages/core/src/runtime.ts:8779-8785`, `packages/core/src/runtime.ts:1888`. `runAgent` builds the provider from the model string when no providers are given: `packages/core/src/framework.ts:2989-2999`.
 
 </details>
 
@@ -211,7 +211,7 @@ export async function main(db = createShop()) {
       name: "SQL analyst",
       instructions: "You answer questions about the shop database with SQL. " +
         "Look at its tables first. Revenue counts pending and shipped orders only.", // (2)
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [describeDatabase(db), runQuery(db)]
     },
     "Who are our top three customers by revenue?"
@@ -302,7 +302,7 @@ The test checks the exact failed result the model received on its second request
 
 <details><summary>Source</summary>
 
-A body that throws becomes a result with `ok: false` and the error's message: `packages/core/src/tools.ts:941-971`. The model receives `{ ok: false, error }` as the tool message: `packages/core/src/runtime.ts:8633-8640`.
+A body that throws becomes a result with `ok: false` and the error's message: `packages/core/src/tools.ts:955-991`. The model receives `{ ok: false, error }` as the tool message: `packages/core/src/runtime.ts:8612-8619`.
 
 </details>
 
@@ -368,7 +368,7 @@ export async function main(db = createShop(), approveTool = terminalApproval()) 
       name: "SQL analyst",
       instructions: "You answer questions about the shop database with SQL, and change it " +
         "with run_write when asked. Revenue counts pending and shipped orders only.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [describeDatabase(db), runQuery(db), runWrite(db)]
     },
     "Order 1003 came back. Mark it refunded.",
@@ -405,7 +405,7 @@ An approval decides whether a call runs, not what it does. The reviewer sees the
 
 <details><summary>Source</summary>
 
-The per-call approval mode asks for every call, with the policy's `reason`: `packages/core/src/runtime.ts:11814-11817`. A refusal becomes a failed result whose content is `{ approval: "rejected", reason }`, and the body does not run: `packages/core/src/runtime.ts:11915-11936`, `packages/core/src/runtime.ts:7805-7819`.
+The per-call approval mode asks for every call, with the policy's `reason`: `packages/core/src/runtime.ts:11814-11817`. A refusal becomes a failed result whose content is `{ approval: "rejected", reason }`, and the body does not run: `packages/core/src/runtime.ts:11915-11936`, `packages/core/src/runtime.ts:7775-7789`.
 
 </details>
 
@@ -417,7 +417,7 @@ The finished analyst puts the three tools together. It keeps its database betwee
 ```ts
 export async function main(
   question = "Which product earns the most?",
-  model = "openai:gpt-4o-mini",
+  model = "openai:gpt-6-luna",
   { db = openShop(".omega/shop.sqlite"), approveTool = terminalApproval() }: AnalystOptions = {}
 ) {
   const result = await runAgent(
@@ -471,7 +471,7 @@ The step's tests check the turn cap, by replaying a model that asks for a query 
 
 <details><summary>Source</summary>
 
-The default of 8 turns: `packages/core/src/runtime.ts:2389`. The final request adds the finalization instruction and sets `toolChoice: "none"`: `packages/core/src/runtime.ts:5192-5203`, `packages/core/src/runtime.ts:5334-5338`. One retry, then `OmegaFinalResponseRequiredError`: `packages/core/src/runtime.ts:6195-6203`.
+The default of 8 turns: `packages/core/src/runtime.ts:2368`. The final request adds the finalization instruction and sets `toolChoice: "none"`: `packages/core/src/runtime.ts:5161-5172`, `packages/core/src/runtime.ts:5303-5307`. One retry, then `OmegaFinalResponseRequiredError`: `packages/core/src/runtime.ts:6165-6173`.
 
 </details>
 
@@ -533,7 +533,7 @@ export async function main(
   options: AnalystOptions = {}
 ) {
   const approveTool = protectCustomers(options.approveTool ?? terminalApproval());
-  return analyst(question, "openai:gpt-4o-mini", { ...options, approveTool });
+  return analyst(question, "openai:gpt-6-luna", { ...options, approveTool });
 }
 ```
 
@@ -563,7 +563,7 @@ export async function main(db = createShop()) {
       name: "SQL analyst",
       instructions: "You answer questions about this SQLite database with SQL. " +
         `Revenue counts pending and shipped orders only.\n\n${schemaOf(db)}`,
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [runQuery(db)]
     },
     "Which product earns the most?"

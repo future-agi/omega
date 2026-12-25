@@ -20,7 +20,7 @@ export async function main(question: string, fetch?: ConfluenceFetch) {
     {
       name: "Wiki keeper",
       instructions: "Find pages with confluence_search, read them with confluence_get_page, then make the change the user asks for.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools
     },
     question,

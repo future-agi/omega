@@ -65,7 +65,7 @@ Name the model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's
 Not run by CI:
 
 ```text
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/33-team-memory-with-review/index.mjs
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/33-team-memory-with-review/index.mjs
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/33-team-memory-with-review/index.mjs
 ```
 
@@ -74,7 +74,7 @@ The agent usually makes two model calls and three at most. A live model words it
 
 <details><summary>Source</summary>
 
-The live model is capped at three calls at `examples/cookbook/33-team-memory-with-review/index.mjs:101`, and the fallback to the audit agent's candidate is at `examples/cookbook/33-team-memory-with-review/index.mjs:165-166`. The answer-turn retry is at `packages/core/src/runtime.ts:6411-6421`.
+The live model is capped at three calls at `examples/cookbook/33-team-memory-with-review/index.mjs:101`, and the fallback to the audit agent's candidate is at `examples/cookbook/33-team-memory-with-review/index.mjs:165-166`. The answer-turn retry is at `packages/core/src/runtime.ts:6381-6391`.
 
 </details>
 

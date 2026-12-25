@@ -1,4 +1,5 @@
-import { mkdir, open, readFile, rename } from "node:fs/promises";
+import { constants } from "node:buffer";
+import { mkdir, open, readFile, rename, stat, type FileHandle } from "node:fs/promises";
 import path from "node:path";
 import { withAuditFileLock } from "./audit-file-lock.js";
 import { readAuditChainAnchor, writeAuditChainAnchor, type OmegaAuditChainAnchor } from "./audit-chain-anchor.js";
@@ -227,9 +228,51 @@ export class InMemoryOmegaAuditLogStore implements OmegaAuditLogStore {
   }
 }
 
+/** What a file store keeps in memory: the entries as the file holds them. Replaced as a whole, never changed in place. */
+interface HeldLedger {
+  readonly entries: readonly OmegaAuditLogEntry[];
+  /** Set only for a file this store wrote itself and can recognize; without it the next `record` reads the file in full. */
+  readonly written?: WrittenLedger;
+}
+
+interface WrittenLedger {
+  /** The text of the whole file, ready to be written again with one more entry; `size` bytes are used, the rest is room to grow. */
+  readonly bytes: Buffer;
+  readonly size: number;
+  /** The length of that text in characters: a longer one than a string can hold could never be read back. */
+  readonly characters: number;
+  readonly identity: FileIdentity;
+}
+
+/**
+ * Tells most changes without reading the file. Not all: a write through a memory map leaves every one of these as it was
+ * on a file system in memory (tmpfs), and many file systems stamp a write with a clock that moves only every few
+ * milliseconds. So equal values only mean that the content has to be compared.
+ */
+interface FileIdentity {
+  readonly ino: bigint;
+  readonly size: bigint;
+  readonly ctimeNs: bigint;
+  readonly mtimeNs: bigint;
+}
+
+/** How much of the file is read at once when its content is compared with the text in memory. */
+const COMPARED_AT_ONCE = 1024 * 1024;
+const LEDGER_START = '{\n  "version": 1,\n  "entries": [';
+const LEDGER_END = "\n  ]\n}\n";
+
+/** The text of a whole ledger file. */
+function ledgerText(entries: readonly OmegaAuditLogEntry[]): string {
+  const payload: OmegaAuditLogPayload = { version: 1, entries };
+  return `${JSON.stringify(payload, null, 2)}\n`;
+}
+
 export class FileOmegaAuditLogStore implements OmegaAuditLogStore {
-  private loaded = false;
-  private entries: OmegaAuditLogEntry[] = [];
+  /**
+   * The ledger after the first read, so that a record costs one entry of work and not one for every entry ever made.
+   * Undefined before the first read and after a failed write.
+   */
+  private held: HeldLedger | undefined;
   // Preserve call order within this instance; the file lock serializes independent instances/processes.
   private writeChain: Promise<unknown> = Promise.resolve();
   private flushSeq = 0;
@@ -244,16 +287,19 @@ export class FileOmegaAuditLogStore implements OmegaAuditLogStore {
 
   async record(authorization: OmegaOperationAuthorization, options?: OmegaAuditLogRecordOptions): Promise<OmegaAuditLogEntry> {
     const run = this.writeChain.then(() => withAuditFileLock(this.filePath, async () => {
-      // Reload under the lock: another instance may have advanced the durable head since our last call.
-      // Use a transaction-local array so an overlapping get/list cache load cannot replace this write.
-      const entries = await this.readFromDisk();
-      const entry = makeEntry(authorization, entries.length, options, headHash(entries), this.signingKey, this.signingKey !== undefined);
-      entries.push(entry);
-      await this.flush(entries);
-      // Keep the lock through the anchor commit; its height must describe this same reloaded ledger.
-      await this.commitHeight(entries);
-      this.entries = entries;
-      this.loaded = true;
+      // Under the lock: another writer may have advanced the durable head since our last call, or changed the
+      // file. The copy in memory counts only while the file still holds, byte for byte, what this store wrote last.
+      const before = (await this.heldIfUnchanged()) ?? { entries: await this.readFromDisk() };
+      const entry = makeEntry(authorization, before.entries.length, options, headHash(before.entries), this.signingKey, this.signingKey !== undefined);
+      try {
+        const next = await this.append(before, entry);
+        // Keep the lock through the anchor commit; its height must describe this same ledger.
+        await this.commitHeight(next.entries);
+        this.held = next;
+      } catch (error) {
+        this.held = undefined; // The file may or may not hold the entry by now: only the file can tell.
+        throw error;
+      }
       return entry;
     }));
     // Keep the chain alive even if THIS record rejects, so a later record isn't blocked by a prior failure.
@@ -262,13 +308,13 @@ export class FileOmegaAuditLogStore implements OmegaAuditLogStore {
   }
 
   async get(entryId: string): Promise<OmegaAuditLogEntry | undefined> {
-    await this.load();
-    return this.entries.find((entry) => entry.entryId === entryId);
+    const found = (await this.load()).find((entry) => entry.entryId === entryId);
+    return found && copyOf(found);
   }
 
   async list(filter?: OmegaAuditLogFilter): Promise<OmegaAuditLogEntry[]> {
-    await this.load();
-    return selectEntries(this.entries, filter);
+    // Copies: whatever the caller does with them, the entries in memory stay those of the file.
+    return selectEntries(await this.load(), filter).map((entry) => copyOf(entry));
   }
 
   /**
@@ -323,12 +369,35 @@ export class FileOmegaAuditLogStore implements OmegaAuditLogStore {
     }
   }
 
-  private async load(): Promise<void> {
-    if (this.loaded) {
-      return;
+  private async load(): Promise<readonly OmegaAuditLogEntry[]> {
+    if (this.held === undefined) {
+      const entries = await this.readFromDisk();
+      // A record that ended during the read has set a newer copy, which this one must not replace.
+      this.held ??= { entries };
     }
-    this.entries = await this.readFromDisk();
-    this.loaded = true;
+    return this.held.entries;
+  }
+
+  /**
+   * The copy in memory, when the file is still the one this store wrote last, with the same bytes. Comparing them costs
+   * a small part of writing them again, and spares the parsing. Opened, not only looked up by name: on a network file
+   * system it is the open that asks the server for the current state.
+   */
+  private async heldIfUnchanged(): Promise<HeldLedger | undefined> {
+    const held = this.held;
+    if (held?.written === undefined) return undefined;
+    const { bytes, size, identity: known } = held.written;
+    let file: FileHandle | undefined;
+    try {
+      file = await open(this.filePath, "r");
+      const now = await file.stat({ bigint: true });
+      const same = now.ino === known.ino && now.size === known.size && now.ctimeNs === known.ctimeNs && now.mtimeNs === known.mtimeNs;
+      return same && (await holdsExactly(file, bytes.subarray(0, size))) ? held : undefined;
+    } catch {
+      return undefined; // Missing or unreadable: the full read says what is wrong.
+    } finally {
+      await file?.close();
+    }
   }
 
   /**
@@ -363,19 +432,50 @@ export class FileOmegaAuditLogStore implements OmegaAuditLogStore {
     });
   }
 
-  private async flush(entries: readonly OmegaAuditLogEntry[]): Promise<void> {
+  /** Writes the ledger with `entry` added. After a full read the whole text is made anew, else only that of the entry. */
+  private async append(before: HeldLedger, entry: OmegaAuditLogEntry): Promise<HeldLedger> {
+    const alone = ledgerText([entry]);
+    // Read back from the text, so the entry in memory is what the file says and shares nothing with the caller's objects.
+    const entries = [...before.entries, ...(JSON.parse(alone) as OmegaAuditLogPayload).entries];
+    if (before.written === undefined) {
+      const text = ledgerText(entries);
+      const bytes = Buffer.from(text, "utf8");
+      const identity = await this.flush(bytes);
+      return identity === undefined ? { entries } : { entries, written: { bytes, size: bytes.length, characters: text.length, identity } };
+    }
+    const added = `,${alone.slice(LEDGER_START.length)}`;
+    const position = before.written.size - LEDGER_END.length;
+    const size = position + Buffer.byteLength(added, "utf8");
+    const characters = before.written.characters - LEDGER_END.length + added.length;
+    if (characters > constants.MAX_STRING_LENGTH) {
+      throw new RangeError(
+        `The audit ledger ${this.filePath} is full: with this entry it could no longer be read, so the entry was not recorded. ` +
+        "Stop all writers, move the ledger and its .anchor file to an archive together, then start them again: a new ledger begins."
+      );
+    }
+    let bytes = before.written.bytes;
+    if (size > bytes.length) {
+      bytes = Buffer.allocUnsafeSlow(Math.ceil(size * 1.25));
+      before.written.bytes.copy(bytes, 0, 0, position);
+    }
+    bytes.write(added, position, "utf8");
+    const identity = await this.flush(bytes.subarray(0, size));
+    return identity === undefined ? { entries } : { entries, written: { bytes, size, characters, identity } };
+  }
+
+  /** Replaces the file in one step and returns how to recognize it as the one this store wrote. */
+  private async flush(bytes: Buffer): Promise<FileIdentity | undefined> {
     const dir = path.dirname(this.filePath);
     await mkdir(dir, { recursive: true });
     // The file lock covers this temp file through rename/fsync and the subsequent anchor commit.
     // The instance counter keeps successive flushes distinct; other instances cannot flush concurrently.
     const tmpPath = `${this.filePath}.${process.pid}.${this.flushSeq += 1}.tmp`;
-    const payload: OmegaAuditLogPayload = { version: 1, entries };
     // DURABILITY: fsync the temp file before rename so an audit entry that `record()` acknowledged survives a
     // crash (non-repudiation must not lose acknowledged decisions). Then fsync the DIRECTORY so the rename itself
     // is durable — otherwise the file's bytes are on disk but the directory entry pointing at them may not be.
     const fh = await open(tmpPath, "w");
     try {
-      await fh.writeFile(`${JSON.stringify(payload, null, 2)}\n`, "utf8");
+      await fh.writeFile(bytes);
       await fh.sync();
     } finally {
       await fh.close();
@@ -387,7 +487,33 @@ export class FileOmegaAuditLogStore implements OmegaAuditLogStore {
     } finally {
       await dirHandle.close();
     }
+    // After the rename, which changes the ctime. Should another file stand there by now, its content will tell.
+    return stat(this.filePath, { bigint: true }).catch(() => undefined);
   }
+}
+
+/** Whether the first bytes of the file are `expected`. */
+async function holdsExactly(file: FileHandle, expected: Buffer): Promise<boolean> {
+  const part = Buffer.allocUnsafe(Math.min(COMPARED_AT_ONCE, expected.length));
+  let at = 0;
+  while (at < expected.length) {
+    const { bytesRead } = await file.read(part, 0, Math.min(part.length, expected.length - at), at);
+    if (bytesRead === 0 || expected.compare(part, 0, bytesRead, at, at + bytesRead) !== 0) return false;
+    at += bytesRead;
+  }
+  return true;
+}
+
+/** A copy of parsed JSON. `structuredClone` takes ten times as long, which a caller that lists a long ledger would feel. */
+function copyOf<T>(value: T): T {
+  if (typeof value !== "object" || value === null) return value;
+  if (Array.isArray(value)) return value.map((item: unknown) => copyOf(item)) as T;
+  const copy = { ...value } as Record<string, unknown>;
+  for (const name of Object.keys(copy)) {
+    const held = copy[name];
+    if (typeof held === "object" && held !== null) copy[name] = copyOf(held);
+  }
+  return copy as T;
 }
 
 function isOmegaAuditLogEntry(value: unknown): value is OmegaAuditLogEntry {

@@ -21,13 +21,13 @@ const lookupOrder = tool({
 const support = {
   name: "Support",
   instructions: "Answer in one sentence. Use lookup_order for order questions.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: [lookupOrder]
 };
 
 export const BUDGET: OmegaSpendBudgetPolicy = {
   maxRunUsd: 0.05, // (1)
-  priceTable: { "openai:gpt-4o-mini": { inputPerMillionUsd: 5, outputPerMillionUsd: 20 } } // (2)
+  priceTable: { "openai:gpt-6-luna": { inputPerMillionUsd: 5, outputPerMillionUsd: 20 } } // (2)
 };
 
 // Step 2: read each run's usage, and keep a running total.
@@ -61,7 +61,7 @@ export function addUsage(total: ModelUsage, usage: ModelUsage | undefined): Mode
 export async function countWithALedger(questions: readonly string[]) {
   const ledger = createSpendBudgetLedger({ id: "support-usage", policy: BUDGET });
   const model = createSpendBudgetedModelProvider(
-    createProviderFromModel("openai:gpt-4o-mini"),
+    createProviderFromModel("openai:gpt-6-luna"),
     ledger // (1)
   );
   for (const question of questions) {

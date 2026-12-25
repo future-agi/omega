@@ -16,7 +16,7 @@ The `vendor:` prefixes `createProviderFromModel` routes. With `runAgent` and no 
 | `grok:` | Chat Completions (OpenAI-compatible) | `https://api.x.ai/v1` | `XAI_API_KEY` | `grok:grok-4.3` |
 | `groq:` | Chat Completions (OpenAI-compatible) | `https://api.groq.com/openai/v1` | `GROQ_API_KEY` | `groq:openai/gpt-oss-120b` |
 | `mistral:` | Chat Completions (OpenAI-compatible) | `https://api.mistral.ai/v1` | `MISTRAL_API_KEY` | `mistral:mistral-large-latest` |
-| `openai:` | OpenAI Responses API | `https://api.openai.com/v1` | `OPENAI_API_KEY` | `openai:gpt-4o-mini` |
+| `openai:` | OpenAI Responses API | `https://api.openai.com/v1` | `OPENAI_API_KEY` | `openai:gpt-6-luna` |
 | `openrouter:` | Chat Completions (OpenAI-compatible) | `https://openrouter.ai/api/v1` | `OPENROUTER_API_KEY` | `openrouter:qwen/qwen3-coder` |
 | `sap-ai-core:` | SAP AI Core orchestration | from the credential | `AICORE_SERVICE_KEY` |  |
 | `vertex-anthropic:` | Anthropic Messages on Vertex AI rawPredict | `https://aiplatform.googleapis.com/v1` | `OMEGA_VERTEX_CREDS` or `OMEGA_VERTEX_SA` or `GOOGLE_APPLICATION_CREDENTIALS` |  |

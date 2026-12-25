@@ -15,7 +15,7 @@ export async function sendThenWait(dir: string, provider: ModelProvider) {
 }
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   dir = ".omega/inbox-assistant"
 ) {
   for (const record of await sendThenWait(dir, provider)) {

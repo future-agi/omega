@@ -198,6 +198,9 @@ function list(value: unknown): Record<string, unknown>[] {
   return Array.isArray(value) ? value.filter((item): item is Record<string, unknown> => item !== null && typeof item === "object") : [];
 }
 
+/** What the Responses provider sends as `instructions` when it put the system text into the input (`models.ts`). */
+const DEVELOPER_POINTER = "Follow the developer instructions and complete the user request accurately.";
+
 /** What the model was shown on one request, read from a body in any of the three wire formats. */
 export function viewRequest(url: string, body: Readonly<Record<string, unknown>>): ModelRequestView {
   const path = new URL(url).pathname;
@@ -205,12 +208,16 @@ export function viewRequest(url: string, body: Readonly<Record<string, unknown>>
   const messages: { role: string; text: string }[] = [];
   const toolResults: { callId: string; output: string }[] = [];
   if (path.endsWith("/responses")) {
+    // From GPT-6.2 the system text is the `developer` messages that begin the input; `instructions` then only points to them.
+    const inInput = body.instructions === DEVELOPER_POINTER;
+    const system = inInput ? [] : [text(body.instructions)];
     for (const item of list(body.input)) {
       if (item.type === "function_call_output") toolResults.push({ callId: String(item.call_id), output: text(item.output) });
+      else if (inInput && item.role === "developer" && messages.length === 0) system.push(text(item.content));
       else if (typeof item.role === "string") messages.push({ role: item.role, text: text(item.content) });
     }
     const tools = list(body.tools).map((tool) => String(tool.name));
-    return { wire: "responses", ...base, system: text(body.instructions), tools, messages, toolResults };
+    return { wire: "responses", ...base, system: system.join("\n"), tools, messages, toolResults };
   }
   if (path.endsWith("/chat/completions")) {
     const system: string[] = [];

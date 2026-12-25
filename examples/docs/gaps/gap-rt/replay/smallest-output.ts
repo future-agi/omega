@@ -6,7 +6,7 @@
 import { lastUserText, withStandInModel } from "../shared/stand-in-model.ts";
 import { main as smallest } from "./smallest.ts";
 
-export const MODEL = "openai:gpt-4o-mini";
+export const MODEL = "openai:gpt-6-luna";
 
 export async function main() {
   return withStandInModel(

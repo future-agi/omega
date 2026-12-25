@@ -28,7 +28,7 @@ export function parseTaskTreeElasticInput(rawInput: JsonValue | undefined): Pars
       dispatch: parsed.request.dispatch,
       waitMs: parsed.request.waitMs,
       ...(parsed.request.nodeId !== undefined ? { nodeId: parsed.request.nodeId } : {}),
-      maxMembers: boundedNumber(input.maxMembers, 6, Number.POSITIVE_INFINITY), // any count: the run-wide member limit and budgets bound it
+      ...(typeof input.maxMembers === "number" && Number.isFinite(input.maxMembers) ? { maxMembers: boundedNumber(input.maxMembers, 1, Number.POSITIVE_INFINITY) } : {}), // unset: no limit; the width and the budgets bound it
       maxConcurrent: modelElasticConcurrency(input.maxConcurrent), // at most the host's width: a model never sets its own
     },
   };

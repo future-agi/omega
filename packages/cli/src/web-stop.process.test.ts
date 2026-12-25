@@ -148,6 +148,8 @@ async function startWorld() {
     TMPDIR: root,
     OMEGA_TELEMETRY: "0",
     DO_NOT_TRACK: "1",
+    // The commands these tests start run without isolation too: a host such as a stock Ubuntu 24.04 refuses them otherwise.
+    OMEGA_SHELL_CONFINEMENT: "off",
     OMEGA_MODEL_BASE_URL: baseUrl,
     OMEGA_MODEL: "my-model",
     OMEGA_MODEL_API_KEY: "stub",

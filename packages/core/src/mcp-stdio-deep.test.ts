@@ -323,9 +323,11 @@ describe("McpStdioClient proxy variables that carry credentials", () => {
       } finally {
         await client.close();
       }
+      // Windows has one variable for both spellings.
+      const names = process.platform === "win32" ? "HTTPS_PROXY, ALL_PROXY" : "HTTPS_PROXY, all_proxy";
       expect(stderr).toBe(
-        "MCP stdio server did not receive HTTPS_PROXY, all_proxy because the proxy URL contains credentials. " +
-        "To pass them intentionally, add HTTPS_PROXY, all_proxy to that server's env option.\n"
+        `MCP stdio server did not receive ${names} because the proxy URL contains credentials. ` +
+        `To pass them intentionally, add ${names} to that server's env option.\n`
       );
       expect(stderr).not.toContain(granted);
 

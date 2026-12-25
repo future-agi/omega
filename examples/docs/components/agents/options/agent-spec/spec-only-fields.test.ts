@@ -1,13 +1,13 @@
 // AgentSpec-only fields: temperature on the wire; fail_fast stops the run at a failed tool.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { withReplay } from "@omega/core/testing";
-import { answer, callTools } from "../../replies.ts";
+import { replyExchange, withReplay } from "@omega/core/testing";
+import { MODELS } from "../../../../_shared/models.ts";
 import { main } from "./spec-only-fields.ts";
 
 test("temperature is sent to the model, and fail_fast halts where forgiving lets the model recover", async () => {
-  const charge = (id: string, reply: string) => callTools([{ id, name: "charge_card", arguments: { amountUsd: 20 } }], reply);
-  const exchanges = [charge("call_01", "01"), charge("call_02", "02"), answer("The card was declined.", "03")];
+  const charge = (id: string, reply: string) => replyExchange(MODELS.anthropic, { id: reply, toolCalls: [{ id, name: "charge_card", arguments: { amountUsd: 20 } }] });
+  const exchanges = [charge("call_01", "01"), charge("call_02", "02"), replyExchange(MODELS.anthropic, { id: "03", text: "The card was declined." })];
   const { result, requests } = await withReplay({ exchanges }, main);
 
   assert.equal(requests[0]!.body.temperature, 0.2);

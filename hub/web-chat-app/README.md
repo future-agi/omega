@@ -31,7 +31,7 @@ thread kept: 12 messages
 
 ```bash
 export OPENAI_API_KEY=...
-omega hub run web-chat-app --live openai:gpt-4o-mini
+omega hub run web-chat-app --live openai:gpt-6-luna
 ```
 
 The model decides which tool to call and writes the words. To chat in a browser, add `-- --serve` and open `http://127.0.0.1:8788`. One live session makes at most eight model calls, billed to your account.

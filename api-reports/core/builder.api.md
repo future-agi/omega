@@ -979,7 +979,7 @@ type ModelName = string;
 export const OMEGA_BUILDER_TEMPLATES: readonly AgentBuilderTemplate[];
 
 // @public
-export const OMEGA_DEFAULT_BUILDER_MODEL = "anthropic:claude-sonnet-5-5";
+export const OMEGA_DEFAULT_BUILDER_MODEL = "anthropic:claude-sonnet-5-6";
 
 // @public
 type OmegaReliabilityDisposition = "forgiving" | "fail_fast";

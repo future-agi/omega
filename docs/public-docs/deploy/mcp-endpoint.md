@@ -5,7 +5,7 @@ Use `POST /mcp` on the **deployment runtime URL** to call project entries as too
 
 <details><summary>Source</summary>
 
-Mount registration: `packages/agent-server/src/serve/mounts/index.ts:15-17`. Protocol versions, route and POST requirement: `packages/agent-server/src/serve/mounts/mcp.ts:17-19`, `packages/agent-server/src/serve/mounts/mcp.ts:36-40`, `packages/agent-server/src/serve/mounts/mcp.ts:55-57`; the self-contained `2026-07-28` list and the separate approval-flow metadata checks: `packages/agent-server/src/serve/mounts/mcp.ts:86-142`; the modern list result: `packages/agent-server/src/serve/mounts/mcp.ts:242-243`. Tools-only capabilities: `packages/agent-server/src/serve/mounts/mcp.ts:192-198`; unknown legacy methods are refused by the method-not-found default: `packages/agent-server/src/serve/mounts/mcp.ts:287`.
+Mount registration: `packages/agent-server/src/serve/mounts/index.ts:16-18`. Protocol versions, route and POST requirement: `packages/agent-server/src/serve/mounts/mcp.ts:17-19`, `packages/agent-server/src/serve/mounts/mcp.ts:36-40`, `packages/agent-server/src/serve/mounts/mcp.ts:55-57`; the self-contained `2026-07-28` list and the separate approval-flow metadata checks: `packages/agent-server/src/serve/mounts/mcp.ts:86-142`; the modern list result: `packages/agent-server/src/serve/mounts/mcp.ts:242-243`. Tools-only capabilities: `packages/agent-server/src/serve/mounts/mcp.ts:192-198`; unknown legacy methods are refused by the method-not-found default: `packages/agent-server/src/serve/mounts/mcp.ts:287`.
 
 </details>
 
@@ -17,7 +17,7 @@ Origin checks apply independently. Default authentication supplies `{ kind: "tok
 
 <details><summary>Source</summary>
 
-Deployment-token verification: `packages/agent-server/src/serve/revision-control.ts:9-16`. Origin and authentication checks: `packages/agent-server/src/serve/front-server.ts:499-524`. MCP operation checks: `packages/agent-server/src/serve/mounts/mcp.ts:148-157`. Request-local identity, operation authorization and run permissions: `packages/agent-server/src/serve/mounts/types.ts:40-43`, `packages/agent-server/src/serve/mounts/types.ts:82-83`, `packages/agent-server/src/serve/mounts/types.ts:98-99`, `packages/agent-server/src/serve/front-server.ts:432-443`, `packages/agent-server/src/serve/auth/actions.ts:121`, `packages/agent-server/src/serve/auth/actions.ts:160-167`. URL and token workflow: `docs/public-docs/deploy/connect-to-a-deployment.md:8-24`, `docs/public-docs/deploy/quickstart.md:63`. Custom authentication admission: `packages/agent-server/src/serve/front-server.ts:1490-1518`.
+Deployment-token verification: `packages/agent-server/src/serve/revision-control.ts:9-16`. Origin and authentication checks: `packages/agent-server/src/serve/front-server.ts:499-524`. MCP operation checks: `packages/agent-server/src/serve/mounts/mcp.ts:148-157`. Request-local identity, operation authorization and run permissions: `packages/agent-server/src/serve/mounts/types.ts:40-43`, `packages/agent-server/src/serve/mounts/types.ts:82-83`, `packages/agent-server/src/serve/mounts/types.ts:98-99`, `packages/agent-server/src/serve/front-server.ts:432-443`, `packages/agent-server/src/serve/auth/actions.ts:121`, `packages/agent-server/src/serve/auth/actions.ts:160-167`. URL and token workflow: `docs/public-docs/deploy/connect-to-a-deployment.md:8-24`, `docs/public-docs/deploy/quickstart.md:64`. Custom authentication admission: `packages/agent-server/src/serve/front-server.ts:1490-1518`.
 
 </details>
 

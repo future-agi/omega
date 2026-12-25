@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { expectGrowthWithLength } from "./growth-with-length.test-helper.js";
 import { splitMemoryRules } from "./memory-import-rules.js";
 
 const rules = (...lines: string[]) =>
@@ -146,4 +147,12 @@ describe("splitMemoryRules", () => {
     const kept = splitMemoryRules(source).map((block) => ("text" in block ? block.text : ""));
     expect(words(kept.join("\n"))).toEqual(words(source));
   });
+});
+
+describe("long memory rules", () => {
+  it("reads a rule after many blanks in time that grows with its length", async () => {
+    await expectGrowthWithLength((size) => {
+      expect(rules(`- ${" ".repeat(size)}x\u2028y`)).toHaveLength(1);
+    }, 2_000);
+  }, 30_000);
 });

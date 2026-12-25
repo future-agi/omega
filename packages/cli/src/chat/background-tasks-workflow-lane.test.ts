@@ -23,6 +23,12 @@ function agentLane(overrides: Partial<ChatBackgroundTask> = {}): ChatBackgroundT
   };
 }
 
+it("shows the selected conversation memory mode in task views", () => {
+  const task = agentLane({ memoryMode: "summary" });
+  expect(formatBackgroundTasks([task], false)).toContain("memory  : summary");
+  expect(JSON.parse(formatBackgroundTasks([task], true)).tasks[0]).toMatchObject({ memoryMode: "summary" });
+});
+
 function lane(overrides: Partial<ChatBackgroundTask> = {}): ChatBackgroundTask {
   return agentLane({ target: "workflow", task: "/release-notes v1.2", workflowRun, ...overrides });
 }
@@ -114,8 +120,8 @@ describe("background lane inspection", () => {
     expect(released).toContain("worktree: released");
     expect(released).not.toContain(worktree.path);
     expect(released).toContain("fixture edit");
-    const live = formatBackgroundArtifact({ ...task, worktree: { ...worktree, path: "/fixture/live/checkout" } }, false);
-    expect(live).toContain("/fixture/live/checkout");
+    const live = formatBackgroundArtifact({ ...task, worktree: { ...worktree, path: import.meta.dirname } }, false);
+    expect(live).toContain(import.meta.dirname);
     expect(live).not.toContain(worktree.path);
     expect(live).not.toContain("worktree: released");
   });

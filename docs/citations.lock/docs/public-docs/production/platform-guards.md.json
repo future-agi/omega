@@ -17,8 +17,8 @@
       "packages/core/src/audit-chain-verify.ts:120-137": [{ "text": "/**", "sha": "c6c29acf72a6" }],
       "packages/core/src/audit-chain-verify.ts:139-186": [{ "text": "/**", "sha": "26727f32fd6a" }],
       "packages/core/src/audit-chain-verify.ts:144-186": [{ "text": "function verifyHeight(", "sha": "7cad0e34e82a" }],
-      "packages/core/src/audit-log-store.ts:346-349": [{ "text": "private async commitHeight(entries: readonly OmegaAuditLogEntry[]): Promise<void> {", "sha": "e3b1b46363d0" }],
-      "packages/core/src/audit-log-store.ts:346-364": [{ "text": "private async commitHeight(entries: readonly OmegaAuditLogEntry[]): Promise<void> {", "sha": "b9083f594a02" }],
+      "packages/core/src/audit-log-store.ts:415-418": [{ "text": "private async commitHeight(entries: readonly OmegaAuditLogEntry[]): Promise<void> {", "sha": "e3b1b46363d0" }],
+      "packages/core/src/audit-log-store.ts:415-433": [{ "text": "private async commitHeight(entries: readonly OmegaAuditLogEntry[]): Promise<void> {", "sha": "b9083f594a02" }],
       "packages/core/src/capability-pack-journal-anchor.ts:517-545": [{ "text": "const offsite = await readCapabilityPackJournalOffsiteWitness(journalPath, entries, options);", "sha": "adab9e73f2e6" }],
       "packages/core/src/declined-write-ledger.ts:12-35": [{ "text": "/**", "sha": "8d66b1680d92" }],
       "packages/core/src/declined-write-ledger.ts:142-155": [{ "text": "* The operator sent a NEW message: every decline given in an earlier turn is lifted, so the next", "sha": "1576e69e5444" }],
@@ -31,7 +31,7 @@
       "packages/core/src/declined-write-ledger.ts:36-65": [{ "text": "* ── HOW LONG A DECLINE BINDS: THE REST OF THE TURN, NOT THE REST OF THE CONVERSATION ────────────", "sha": "0abd095c9577" }],
       "packages/core/src/declined-write-ledger.ts:383-399": [{ "text": "export const DECLINED_WRITE_REFUSAL_PREFIX = \"Declined earlier in this turn:\";", "sha": "fe04df0a9f14" }],
       "packages/core/src/declined-write-ledger.ts:383-442": [{ "text": "export const DECLINED_WRITE_REFUSAL_PREFIX = \"Declined earlier in this turn:\";", "sha": "201e3bd466c6" }],
-      "packages/core/src/declined-write-ledger.ts:90-139": [{ "text": "export function createDeclinedWriteLedger(backing: string[] = [], root = process.cwd()): DeclinedWriteLedger {", "sha": "603f6531cb98" }],
+      "packages/core/src/declined-write-ledger.ts:90-139": [{ "text": "export function createDeclinedWriteLedger(backing: string[] = [], root = process.cwd()): DeclinedWriteLedger {", "sha": "d98e9ec3774d" }],
       "packages/core/src/network-isolation.ts:1-22": [{ "text": "/**", "sha": "9152163712df" }],
       "packages/core/src/network-isolation.ts:36-56": [{ "text": "/**", "sha": "3a758a3f2505" }],
       "packages/core/src/network-isolation.ts:58-90": [{ "text": "/**", "sha": "25902c9f74e8" }],
@@ -43,7 +43,7 @@
       "packages/core/src/secret-redaction.ts:264-270": [{ "text": "*/", "sha": "ab8456eed069" }],
       "packages/core/src/secret-redaction.ts:46-88": [{ "text": "", "sha": "8c6357638209" }],
       "packages/core/src/secret-redaction.ts:5-17": [{ "text": "", "sha": "4e96a16ca89b" }],
-      "packages/core/src/shell-file-writes.ts:40": [{ "text": "export const SHELL_EVALUATING_TOOL_NAMES: ReadonlySet<string> = new Set([\"shell\", \"bash\", \"exec\", \"run_command\"]);", "sha": "4d24afc5f878" }]
+      "packages/core/src/shell-file-writes.ts:41": [{ "text": "export const SHELL_EVALUATING_TOOL_NAMES: ReadonlySet<string> = new Set([\"shell\", \"bash\", \"exec\", \"run_command\"]);", "sha": "4d24afc5f878" }]
     }
   }
 }

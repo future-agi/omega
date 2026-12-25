@@ -1,7 +1,7 @@
 // Write a model-graded judge, live. The first test runs the page's OpenAI command exactly as the page
 // shows it, from the repository root (needs OPENAI_API_KEY; it bills your account). The second runs
 // the page's own desk agent and the page's judge, with the page's rubric and threshold, on a real model
-// registered under the id both name (openai:gpt-4o-mini). The page's `judge` builds its provider from
+// registered under the id both name (openai:gpt-6-luna). The page's `judge` builds its provider from
 // that id, so the test builds the same judge agent and passes the real model in `providers`.
 //
 //   OMEGA_DOCS_LIVE=1 OPENAI_API_KEY=... OMEGA_VERTEX_CREDS=/abs/key.json \
@@ -25,12 +25,12 @@ test("the page's command on OpenAI grades three answers", { skip: keySkip("OPENA
 const live = liveModel();
 
 test("the page's desk and judge grade on a real model", { skip: live.skip }, async () => {
-  const providers = [aliasProvider(live.provider!, "openai:gpt-4o-mini")];
+  const providers = [aliasProvider(live.provider!, "openai:gpt-6-luna")];
   const verdicts: string[] = [];
   // The page's judge, with the real model passed in: same agent, same input, same SCORE line.
   const judge: ModelGradedEvaluatorScorer = async (expected, actual) => {
     const verdict = await runAgent(
-      { name: "Judge", instructions: RUBRIC, model: "openai:gpt-4o-mini" },
+      { name: "Judge", instructions: RUBRIC, model: "openai:gpt-6-luna" },
       `Reference answer:\n${expected}\n\nCandidate answer:\n${actual}`,
       { providers }
     );
@@ -45,7 +45,7 @@ test("the page's desk and judge grade on a real model", { skip: live.skip }, asy
   });
   const answers = Object.fromEntries(judged.rowResults.map((row) => [row.rowId, row.actualOutput]));
   const overlap = await runModelGradedEval(REFERENCES, "returns-desk", { outputs: { "returns-desk": answers } });
-  liveLog(`model: ${live.label}, as openai:gpt-4o-mini`);
+  liveLog(`model: ${live.label}, as openai:gpt-6-luna`);
   judged.rowResults.forEach((row, index) => {
     const words = overlap.rowResults[index]!;
     liveLog(`${row.rowId}: judge ${row.score} ${row.passed ? "pass" : "fail"}, word overlap ${words.score.toFixed(2)} ${words.passed ? "pass" : "fail"}`);

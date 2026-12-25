@@ -9,6 +9,7 @@ import {
   type OmegaDelegatedWorkArtifactRecordCreateInput,
   type OmegaWorkerPatchCapture
 } from "@omega/core";
+import { NO_HOOKS } from "./chat/git-programs.js";
 import type { SaveCodeWorkerDelegatedSessionFromRunInput } from "./code-worker-delegated-session-persistence.js";
 
 export interface CodeWorkerPatchCaptureFromRunInput extends SaveCodeWorkerDelegatedSessionFromRunInput {
@@ -197,7 +198,7 @@ export interface GitCaptureLimits {
 export const GIT_CAPTURE_SAFE_CONFIG = [
   "-c", "core.fsmonitor=false",
   "-c", "diff.external=",
-  "-c", "core.hooksPath=/dev/null",
+  "-c", NO_HOOKS,
   "-c", "protocol.ext.allow=never",
   "-c", "protocol.allow=never",
   "-c", "diff.submodule=short",

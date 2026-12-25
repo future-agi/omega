@@ -70,7 +70,7 @@ test("a --require-* flag adds to a JSON --policy and keeps the policy's own requ
 // that release create exited 0 for a blocked release.
 test("release create checks the contract against the spec's model and exits 1 when the release is blocked", (t) => {
   const { omega, spec } = scratch(t);
-  const vendor = omega("release", "create", "--spec", spec("vendor.agent.json", "openai:gpt-4o-mini"));
+  const vendor = omega("release", "create", "--spec", spec("vendor.agent.json", "openai:gpt-6-luna"));
   assert.equal(vendor.status, 0, vendor.stdout);
   assert.doesNotMatch(vendor.stdout, /^Omega release: blocked$/m);
   assert.doesNotMatch(vendor.stdout, /REQUIRED FAILED contract/);

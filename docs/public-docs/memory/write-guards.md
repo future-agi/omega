@@ -615,7 +615,7 @@ six versions, maxClusterSize 5, reviewerId: memory.write.admitted
 
 <details><summary>Source</summary>
 
-`packages/memory/src/types.ts:31-69`, `packages/core/src/types.ts:1206-1218`, `packages/core/src/runtime.ts:12015-12121`, `packages/memory/src/stores/memory.ts:12900-13002`. The three write sites: `packages/core/src/runtime.ts:3880-3901`, `packages/core/src/runtime.ts:8202-8234`, `packages/core/src/runtime.ts:9739-9757`.
+`packages/memory/src/types.ts:31-69`, `packages/core/src/types.ts:1206-1218`, `packages/core/src/runtime.ts:12015-12121`, `packages/memory/src/stores/memory.ts:12903-13005`. The three write sites: `packages/core/src/runtime.ts:3848-3869`, `packages/core/src/runtime.ts:8173-8205`, `packages/core/src/runtime.ts:9738-9756`.
 
 </details>
 
@@ -932,7 +932,7 @@ A quarantined record's importance should be at most `MEMORY_QUARANTINE_MAX_IMPOR
 
 <details><summary>Source</summary>
 
-`packages/memory/src/memory-quarantine.ts:1-46`, `packages/memory/src/stores/memory.ts:11952-11963`.
+`packages/memory/src/memory-quarantine.ts:1-46`, `packages/memory/src/stores/memory.ts:11955-11966`.
 
 </details>
 
@@ -971,7 +971,7 @@ A quarantined record's importance should be at most `MEMORY_QUARANTINE_MAX_IMPOR
 
 A conversation fact (a record `ingestMemoryConversation` or a runtime with a `conversationFactWriter` derives from turns) holds its values in its content and in `metadata.fact`. The write gate screens both.
 
-**Before a derived fact is stored**, the gate screens its content and these `metadata.fact` fields: `object`, `eventTime.phrase`, every `sourceSpans[].quote`, `canonicalKey`, `relation`, `subject`, `subjectId` and each `participants[]` id and name:
+**Before a derived fact is stored**, the gate screens its content and these `metadata.fact` fields: `object`, `eventTime.phrase`, every `sourceSpans[].quote`, `canonicalKey`, `relation`, `subject`, `subjectId` and each `participants[]` id and name. Digits in the shape of a card or phone number are not personal data in the ids among them ([Ids of records](write-guards-scanning.md#ids-of-records)):
 
 - A detected secret pattern in any of them refuses the fact.
 - Personal data the gate masks in any of them drops the fact. It is not masked and kept: a masked object turns distinct values into one placeholder, and masked quotes stop matching the turns they cite.
@@ -984,7 +984,7 @@ Neither is stored. `conversationFactScreenCounts(receipt.rawRecords)` returns th
 
 <details><summary>Source</summary>
 
-`packages/memory/src/ingest/pipeline.ts:1387-1443`, `packages/memory/src/stores/memory-store-write-gate.ts:509-596`, `packages/memory/src/ingest/types.ts:308-314`, `packages/core/src/runtime.ts:8998`, `packages/core/src/runtime.ts:9024`.
+`packages/memory/src/ingest/pipeline.ts:1387-1443`, `packages/memory/src/stores/memory-store-write-gate.ts:509-596`, `packages/memory/src/ingest/types.ts:308-314`, `packages/core/src/runtime.ts:8995`, `packages/core/src/runtime.ts:9021`.
 
 </details>
 

@@ -4,7 +4,7 @@
   "docs": {
     "examples/cookbook/05-vertex-house-model/README.md": {
       "packages/core/src/model-list-prices.ts:126-133": [{ "text": "entry([\"vertex:gemini-3.5-flash\", \"vertex:gemini-3.5-flash@global\"],", "sha": "b4450ba497f4" }],
-      "packages/core/src/models.ts:1345-1347": [{ "text": "const fn = toolCall.function as JsonObject | undefined;", "sha": "0c3b15058f8f" }],
+      "packages/core/src/models.ts:1328-1330": [{ "text": "const fn = toolCall.function as JsonObject | undefined;", "sha": "0c3b15058f8f" }],
       "packages/core/src/models.ts:6951-6966": [{ "text": "}) as unknown as ModelProviderSmokeProofOptions);", "sha": "b0c6629a9f9e" }],
       "packages/core/src/models.ts:8216-8225": [{ "text": "));", "sha": "402248994467" }],
       "packages/core/src/models.ts:8248-8259": [{ "text": "if (message.role === \"tool\") {", "sha": "5a4a634ea538" }],
@@ -13,7 +13,7 @@
       "packages/core/src/vertex-auth.ts:249-272": [{ "text": "export function createVertexGeminiProvider(options: VertexGeminiProviderOptions): ModelProvider {", "sha": "93ab80582cb1" }],
       "packages/core/src/vertex-auth.ts:285": [{ "text": "thoughtSignatureFallback: true,", "sha": "f586ea9eaea6" }],
       "packages/core/src/vertex-auth.ts:30-44": [{ "text": "export function vertexGeminiProviderId(model: string, location: string, alias?: string): string {", "sha": "13712990dfd8" }],
-      "packages/core/src/vertex-auth.ts:89-167": [{ "text": "export function createServiceAccountTokenSource(sa: ServiceAccount, options: TokenSourceOptions = {}): () => Promise<string> {", "sha": "5b61a6cbe024" }],
+      "packages/core/src/vertex-auth.ts:89-167": [{ "text": "export function createServiceAccountTokenSource(sa: ServiceAccount, options: TokenSourceOptions = {}): () => Promise<string> {", "sha": "3dac3890c75c" }],
       "packages/core/src/vertex-credentials.ts:3-36": [{ "text": "export const VERTEX_CREDENTIAL_ENV_KEYS = [", "sha": "2d714c410391" }],
       "packages/core/src/vertex-gemini-stream.ts:1-8": [{ "text": "/**", "sha": "8ff76b12a5cf" }]
     }

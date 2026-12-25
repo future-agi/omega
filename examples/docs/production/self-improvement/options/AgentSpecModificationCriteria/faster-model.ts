@@ -10,7 +10,7 @@ export async function main() {
     "threshold 3000 ms": { latencyMsThreshold: 3000, fasterModel }, // (2)
     "threshold 5000 ms": { latencyMsThreshold: 5000, fasterModel },
     "no fasterModel": { latencyMsThreshold: 3000 },
-    "fasterModel is current": { latencyMsThreshold: 3000, fasterModel: "openai:gpt-4o-mini" } // (3)
+    "fasterModel is current": { latencyMsThreshold: 3000, fasterModel: "openai:gpt-6-luna" } // (3)
   });
   for (const line of lines) console.log(line);
   return lines;

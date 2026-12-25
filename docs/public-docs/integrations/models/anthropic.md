@@ -139,7 +139,7 @@ usage: 142 input and 27 output tokens over 2 calls
 ```
 
 - **The system prompt** is a top-level `system` block, not a message.
-- **`max_tokens`** is required by Anthropic. The prefix route sends 4,096 on every call, or a smaller cap a spend budget sets, so an answer stops at 4,096 tokens. [Longer answers](#longer-answers) raises it.
+- **`max_tokens`** is required by Anthropic. The prefix route sends 4,096 tokens, or 32,000 for models that think by default (Claude 5 and later), as thinking counts too. A spend budget can lower it, [Longer answers](#longer-answers) raises it.
 - **Tools** are sent with an `input_schema`. The model's call comes back as a `tool_use` block, and your tool's result goes to the model as a `tool_result` block in the next user turn.
 - **Streaming** is on, and usage is read from the stream's `message_start` and `message_delta` events.
 - **An agent with an output schema** (`agent({ output })`, or `runJson`) also sends the schema as `output_config.format`, shaped to what Anthropic takes, on Claude 4.5 and later models with an API key. Bearer-token mode (`authMode: "oauth"`) does not send it unless the provider is built with `nativeStructuredOutput: true`. [Native structured output](../../components/structured-output.md#native-structured-output) covers the shaping, the retry without the format after a `400`, and `nativeStructuredOutput: false`.
@@ -148,13 +148,13 @@ Anthropic [wire names](../../components/tools-options.md#provider-wire-names-and
 
 <details><summary>Source</summary>
 
-The headers: `packages/core/src/models.ts:5114-5143`. Usage from the stream: `packages/core/src/models.ts:6391-6502`. The request body, `max_tokens` and tool names: `packages/core/src/models.ts:5236-5554`. The output schema as `output_config.format`, and its default: `packages/core/src/structured-output-native.ts:204-227`. `anthropic:` and `claude:` build the provider in API-key mode: `packages/core/src/models.ts:7185-7207`.
+The headers: `packages/core/src/models.ts:5112-5141`. Usage from the stream: `packages/core/src/models.ts:6391-6502`. The request body, `max_tokens` and tool names: `packages/core/src/models.ts:5234-5554`. The output schema as `output_config.format`, and its default: `packages/core/src/structured-output-native.ts:204-227`. `anthropic:` and `claude:` build the provider in API-key mode: `packages/core/src/models.ts:7185-7207`.
 
 </details>
 
 ## Longer answers
 
-The prefix route cannot change the 4,096-token default. Build the provider yourself and set `maxTokens`:
+To change the default limit, build the provider yourself and set `maxTokens`:
 
 <!-- include: examples/docs/integrations/models/im1/anthropic-max-tokens.ts#L1-L16 -->
 ```ts
@@ -185,7 +185,7 @@ Thinking changes `max_tokens` too: `thinkingBudget` and `thinkingEffort` raise i
 
 <details><summary>Source</summary>
 
-`maxTokens` and its default: `packages/core/src/models.ts:3404-3410`. The token is resolved before every request: `packages/core/src/models.ts:5114-5115`. Thinking raises the cap, and the smaller cap wins: `packages/core/src/models.ts:5336-5351`. No temperature while thinking: `packages/core/src/models.ts:5457`.
+`maxTokens` and its default: `packages/core/src/models.ts:3402-3408`. The token is resolved before every request: `packages/core/src/models.ts:5112-5113`. Thinking raises the cap, and the smaller cap wins: `packages/core/src/models.ts:5334-5349`. No temperature while thinking: `packages/core/src/models.ts:5457`.
 
 </details>
 
@@ -213,7 +213,7 @@ In code, `authMode: "oauth"` sends a bearer token, for a gateway; see [Credentia
 
 <details><summary>Source</summary>
 
-`omega login` and its forms: `packages/cli/src/auth-command.ts:565-713`, `packages/cli/src/auth-command.ts:820-849`. The Console sign-in and the Claude Code route: `packages/cli/src/auth-claude-routes.ts:69-169`, `packages/cli/src/auth-command.ts:645-659`, `packages/cli/src/auth-command.ts:715-788`, `packages/cli/src/auth-command.ts:1798-1808`. The API-key path: `packages/cli/src/auth-command.ts:1859-1896`. `omega auth status`: `packages/cli/src/auth-command.ts:898-944`, `packages/cli/src/auth-claude-routes.ts:171-196`. Native subscription OAuth, and a stored Anthropic OAuth token used as a bearer token: `packages/cli/src/connect/providers.ts:131-153`, `packages/cli/src/connect/store.ts:596-599`, `packages/cli/src/connect/backend.ts:1509-1531`. The store and its mode: `packages/cli/src/connect/store.ts:132-135`, `packages/cli/src/connect/store.ts:198-204`. No identity header and no added system text in either mode: `packages/core/src/models.ts:5254-5261`, `packages/core/src/models.ts:5121-5133`, `packages/core/src/models.ts:3398-3403`.
+`omega login` and its forms: `packages/cli/src/auth-command.ts:565-713`, `packages/cli/src/auth-command.ts:820-849`. The Console sign-in and the Claude Code route: `packages/cli/src/auth-claude-routes.ts:69-169`, `packages/cli/src/auth-command.ts:645-659`, `packages/cli/src/auth-command.ts:715-788`, `packages/cli/src/auth-command.ts:1804-1814`. The API-key path: `packages/cli/src/auth-command.ts:1865-1902`. `omega auth status`: `packages/cli/src/auth-command.ts:898-944`, `packages/cli/src/auth-claude-routes.ts:171-196`. Native subscription OAuth, and a stored Anthropic OAuth token used as a bearer token: `packages/cli/src/connect/providers.ts:131-153`, `packages/cli/src/connect/store.ts:594-597`, `packages/cli/src/connect/backend.ts:1481-1503`. The store and its mode: `packages/cli/src/connect/store.ts:132-135`, `packages/cli/src/connect/store.ts:198-204`. No identity header and no added system text in either mode: `packages/core/src/models.ts:5252-5259`, `packages/core/src/models.ts:5119-5131`, `packages/core/src/models.ts:3396-3401`.
 
 </details>
 
@@ -323,7 +323,7 @@ On `https://api.anthropic.com` the prefix turns on the `web_search` and `web_fet
 
 | You want | Option | Details |
 | --- | --- | --- |
-| Answers longer than 4,096 tokens | `maxTokens` | [Longer answers](#longer-answers) |
+| Answers longer than the default limit | `maxTokens` | [Longer answers](#longer-answers) |
 | Extended or adaptive thinking | `thinkingBudget`, `thinkingEffort` | [Output length and thinking](../../components/models-and-providers-options.md#output-length-and-thinking) |
 | The system prompt and tools cached across calls | `promptCaching` | [Prompt caching](../../components/models-and-providers-options.md#prompt-caching) |
 | Anthropic beta features, sent as the `anthropic-beta` header | `betas` | Names with no comma or space, sent once each in the order given; a `defaultHeaders` value of that name is joined to them |
@@ -352,7 +352,7 @@ On `https://api.anthropic.com` the prefix turns on the `web_search` and `web_fet
 
 <details><summary>Source</summary>
 
-The prefix route and where the key is read: `packages/core/src/models.ts:7185-7207`. The options: `packages/core/src/models.ts:3434-3705`. `oneKey` and the gateway provider: `packages/core/src/models.ts:10270-10316`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:1006-1022`.
+The prefix route and where the key is read: `packages/core/src/models.ts:7185-7207`. The options: `packages/core/src/models.ts:3432-3703`. `oneKey` and the gateway provider: `packages/core/src/models.ts:10299-10345`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:1006-1022`.
 
 </details>
 
@@ -413,7 +413,7 @@ A batch is outside spend budgets; `priceAnthropicBatchUsageUsd` prices a result.
 > **Limits.**
 > - A file part is a PDF (base64 `data` or a `url`), a `text/*` file as `data`, or a PDF or `text/plain` file by `providerFileId` ([Files](../../components/messages-and-multimodal.md#files)). Any other type is refused first. See [How each vendor receives your parts](../../components/messages-and-multimodal.md#how-each-vendor-receives-your-parts).
 > - Under a spend budget in its default `block` mode, a PDF given by URL is refused before the call, because Anthropic fetches it and bills every page. An inline PDF counts as 10,784 tokens per page (an image at Anthropic's largest per-image count, 4,784, plus 6,000 for its text), and one whose pages Omega cannot count is refused. An image given by URL counts as 4,784 tokens. See [Cap spend](../../how-to/models/cap-spend.md).
-> - The `anthropic:` prefix caps every answer at 4,096 tokens and turns no thinking on. Build `AnthropicMessagesProvider` to change either.
+> - The `anthropic:` prefix uses the default answer limit and turns no thinking on. Build `AnthropicMessagesProvider` to change either.
 > - With `promptCaching` on, cached prompt tokens are charged at the input rate unless your `priceTable` entry sets `cacheReadPerMillionUsd` and `cacheWritePerMillionUsd`. See [Prompt caching](../../components/models-and-providers-options.md#prompt-caching).
 > - Forced tool choice, `toolChoiceControls` and `parallelToolCalls` have their own rules. See [The provider's own options](#the-providers-own-options).
 > - Bearer-token mode (`authMode: "oauth"`) sends no native structured-output format by default; no test has sent one on that path to the live API. See [known issues](../../help/known-issues.md#native-structured-output-only-on-the-openai-and-anthropic-prefixes).
@@ -421,7 +421,7 @@ A batch is outside spend budgets; `priceAnthropicBatchUsageUsd` prices a result.
 
 <details><summary>Source</summary>
 
-File parts as document blocks, and the refusal: `packages/core/src/models.ts:5866-5899`. The spend budget's image and PDF bounds: `packages/core/src/models.ts:5901-5927`, `packages/core/src/anthropic-media-token-bound.ts:1-89`. Thinking and `toolChoice: "required"`: `packages/core/src/models.ts:5378-5384`.
+File parts as document blocks, and the refusal: `packages/core/src/models.ts:5866-5899`. The spend budget's image and PDF bounds: `packages/core/src/models.ts:5901-5927`, `packages/core/src/anthropic-media-token-bound.ts:1-89`. Thinking and `toolChoice: "required"`: `packages/core/src/models.ts:5376-5382`.
 
 </details>
 

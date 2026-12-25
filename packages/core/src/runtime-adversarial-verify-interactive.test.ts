@@ -1,7 +1,7 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { OmegaRuntime } from "./runtime.js";
 import { ProviderRegistry } from "./models.js";
 import { ToolRegistry, defineTool } from "./tools.js";
@@ -159,6 +159,22 @@ describe("runtime adversarial verify — interactive delivery", () => {
       adversarialVerify: { verifier: scriptedSkeptic([new Error("429 Too Many Requests")], { n: 0 }), maxRetries: 1, exhaustion: "fail_closed" }
     }).run(agent, { input: "do it", sessionId: "verifier-unavailable-closed" }))
       .rejects.toBeInstanceOf(AdversarialVerificationExhaustedError);
+  });
+
+  it("marks an answer accepted unjudged as one whose verifier was asked, and not when it was never consulted", async () => {
+    const receiptOf = async (verifier: AdversarialVerifier): Promise<unknown> => (await new OmegaRuntime({
+      providers: new ProviderRegistry().register(new DoneProvider()),
+      tools: new ToolRegistry(),
+      adversarialVerify: { verifier, maxRetries: 1, exhaustion: "deliver_refuted" }
+    }).run(agent, { input: "fix the off-by-one in src/range.ts", sessionId: "accepted-unjudged" })).metadata.adversarialVerification;
+
+    const failed = await receiptOf(createModelAdversarialVerifier({ generate: async () => { throw new Error("offline"); }, onError: "accept" }));
+    expect(failed).toMatchObject({ status: "abstained", capability: "verifier_judgement", retries: 0 });
+    const notAsked = await receiptOf({
+      verify: async () => ({ protocol: OMEGA_ADVERSARIAL_VERIFY_PROTOCOL, verdict: "uncertain", accept: true, verificationUnavailable: "verifier_judgement" })
+    });
+    expect(notAsked).toMatchObject({ status: "abstained", capability: "verifier_judgement" });
+    expect(notAsked).not.toHaveProperty("retries");
   });
 
   it("takes the receipt from the delivered answer's own check, not from an earlier answer's", async () => {
@@ -321,57 +337,90 @@ describe("runtime adversarial verify — interactive delivery", () => {
     expect(reread.exhausted[0]).toMatchObject({ resolution: "refuted", delivery: "delivered_refuted", refutation: flaw });
   });
 
-  it("rolls back a failed interactive repair to its pre-repair workspace checkpoint", async () => {
-    const workspace = mkdtempSync(path.join(tmpdir(), "omega-interactive-repair-"));
-    const file = path.join(workspace, "src", "range.ts");
-    mkdirSync(path.dirname(file), { recursive: true });
-    writeFileSync(file, "original");
-    const transactions = new WorkspaceTransactionManager({ workspaceRoot: workspace });
-    const writeFile = defineTool({
-      name: "write_file",
-      description: "Write a file.",
-      inputSchema: { type: "object", properties: { path: { type: "string" }, content: { type: "string" } }, required: ["path", "content"] },
-      async execute(args: { path: string; content: string }) {
-        const target = path.join(workspace, args.path);
-        mkdirSync(path.dirname(target), { recursive: true });
-        writeFileSync(target, args.content);
-        return { ok: true };
-      }
-    });
-    class RepairingProvider implements ModelProvider {
-      readonly id = "done-model";
-      readonly supports = ["text"] as const;
-      calls = 0;
-      async generate(): Promise<ModelResponse> {
-        this.calls += 1;
-        if (this.calls === 1) return { content: "", toolCalls: [{ id: "w1", name: "write_file", arguments: { path: "src/range.ts", content: "first edit" } }] };
-        if (this.calls === 3) return { content: "", toolCalls: [{ id: "w2", name: "write_file", arguments: { path: "src/range.ts", content: "failed repair" } }] };
-        return { content: "Done, but the verifier will reject this." };
-      }
-    }
-    const trace = new InMemoryTraceSink();
-    try {
-      const output = await new OmegaRuntime({
-        providers: new ProviderRegistry().register(new RepairingProvider()),
-        tools: new ToolRegistry().register(writeFile),
-        trace,
-        maxTurns: 8,
-        adversarialVerify: {
-          verifier: alwaysRefute("the repair is still incomplete", { n: 0 }),
-          maxRetries: 1,
-          exhaustion: "deliver_refuted",
-          continueOnRefutation: false
-        }
-      }).run({ ...agent, tools: [writeFile.name] }, { input: "fix the range", sessionId: "interactive-repair-rollback" }, { workspaceTransactions: transactions });
+  describe("an answer check never puts project files back", () => {
+    const wrong = "VERDICT: WRONG\nFLAW: the repair is still incomplete";
+    const rateLimited = new Error("429 Too Many Requests");
+    const cases: readonly { name: string; replies: readonly (string | Error)[]; status: "refuted" | "abstained" }[] = [
+      { name: "refused twice", replies: [wrong, wrong], status: "refuted" },
+      { name: "rate limited twice", replies: [rateLimited, rateLimited], status: "abstained" },
+      { name: "refused, then unavailable", replies: [wrong, rateLimited], status: "abstained" },
+      { name: "refused, then an empty reply", replies: [wrong, ""], status: "abstained" },
+      { name: "unavailable, then refused", replies: [rateLimited, wrong], status: "refuted" }
+    ];
 
-      expect(readFileSync(file, "utf8")).toBe("first edit");
-      expect(output.metadata.adversarialVerification).toMatchObject({ status: "refuted", retries: 1 });
-      const exhausted = (await trace.list()).filter((event) => event.kind === "model.adversarial_verify.exhausted");
-      expect(exhausted[0]?.data).toMatchObject({ resolution: "refuted", delivery: "delivered_refuted", rolledBackCheckpointId: "cp-1" });
-    } finally {
-      transactions.dispose();
-      rmSync(workspace, { recursive: true, force: true });
+    /** Two rounds that each write the source file. While the second runs, the person saves an edit, a new file and a deletion. */
+    async function runTwoRounds(replies: readonly (string | Error)[], personSaves: boolean) {
+      const workspace = mkdtempSync(path.join(tmpdir(), "omega-interactive-repair-"));
+      const at = (name: string): string => path.join(workspace, name);
+      mkdirSync(at("src"));
+      writeFileSync(at("src/range.ts"), "original");
+      writeFileSync(at("notes.md"), "# Notes\n");
+      writeFileSync(at("old.md"), "old\n");
+      const transactions = new WorkspaceTransactionManager({ workspaceRoot: workspace });
+      const rollback = vi.spyOn(transactions, "rollback");
+      const writeFile = defineTool({
+        name: "write_file",
+        description: "Write a file.",
+        inputSchema: { type: "object", properties: { path: { type: "string" }, content: { type: "string" } }, required: ["path", "content"] },
+        async execute(args: { path: string; content: string }) {
+          writeFileSync(at(args.path), args.content);
+          if (args.content === "second edit" && personSaves) {
+            writeFileSync(at("notes.md"), "# Notes\ncall Ana\n");
+            writeFileSync(at("todo.md"), "buy milk\n");
+            rmSync(at("old.md"));
+          }
+          return { ok: true };
+        }
+      });
+      let modelCalls = 0;
+      const provider: ModelProvider = {
+        id: "done-model",
+        supports: ["text"],
+        async generate(): Promise<ModelResponse> {
+          modelCalls += 1;
+          const content = modelCalls === 1 ? "first edit" : modelCalls === 3 ? "second edit" : undefined;
+          return content === undefined
+            ? { content: "Done." }
+            : { content: "", toolCalls: [{ id: `w${modelCalls}`, name: "write_file", arguments: { path: "src/range.ts", content } }] };
+        }
+      };
+      const trace = new InMemoryTraceSink();
+      const checks = { n: 0 };
+      try {
+        const output = await new OmegaRuntime({
+          providers: new ProviderRegistry().register(provider),
+          tools: new ToolRegistry().register(writeFile),
+          trace,
+          maxTurns: 8,
+          adversarialVerify: { verifier: scriptedSkeptic(replies, checks), maxRetries: 1, exhaustion: "deliver_refuted", continueOnRefutation: false }
+        }).run({ ...agent, tools: [writeFile.name] }, { input: "fix the range", sessionId: "interactive-repair-files" }, { workspaceTransactions: transactions });
+        const files = Object.fromEntries(readdirSync(workspace, { recursive: true, withFileTypes: true })
+          .filter((entry) => entry.isFile())
+          .map((entry) => path.join(entry.parentPath, entry.name))
+          .map((file) => [path.relative(workspace, file).split(path.sep).join("/"), readFileSync(file, "utf8")]));
+        const exhausted = (await trace.list()).filter((event) => event.kind === "model.adversarial_verify.exhausted").map((event) => event.data);
+        return { output, files, checks: checks.n, exhausted, rollbacks: rollback.mock.calls.length };
+      } finally {
+        transactions.dispose();
+        rmSync(workspace, { recursive: true, force: true });
+      }
     }
+
+    it.each(cases)("keeps the last edit: $name", async ({ replies, status }) => {
+      const run = await runTwoRounds(replies, false);
+      expect(run.files).toEqual({ "src/range.ts": "second edit", "notes.md": "# Notes\n", "old.md": "old\n" });
+      expect(run.checks).toBe(2);
+      expect(run.output.metadata.adversarialVerification).toMatchObject({ status, retries: 1 });
+      expect(run.exhausted).toHaveLength(1);
+      expect(run.exhausted[0]).not.toHaveProperty("rolledBackCheckpointId");
+      expect(run.rollbacks).toBe(0);
+    });
+
+    it.each(cases)("keeps what the person saved, added and deleted meanwhile: $name", async ({ replies }) => {
+      const run = await runTwoRounds(replies, true);
+      expect(run.files).toEqual({ "src/range.ts": "second edit", "notes.md": "# Notes\ncall Ana\n", "todo.md": "buy milk\n" });
+      expect(run.rollbacks).toBe(0);
+    });
   });
 
   it("reads a skeptic reply with no text as no judgement, never as a refutation", async () => {

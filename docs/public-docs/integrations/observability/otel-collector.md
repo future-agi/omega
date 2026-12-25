@@ -187,7 +187,7 @@ OMEGA_TEST_OTELCOL_REQUIRED=1 node --import tsx --import ./examples/docs/_shared
 
 The test reads the run back twice: from the Collector's log, and from Phoenix's REST API (`GET /v1/projects/order-desk/spans`). Below is what it read on 2026-10-06, with ids left out (the live check is opt-in and compares a new run with this capture):
 
-Captured from a real backend before chat spans were named by the wire model: today this span is named chat gpt-4o-mini, so the opt-in live check needs a new capture.
+Captured from a real backend before chat spans were named by the wire model: today this span is named chat gpt-6-luna, so the opt-in live check needs a new capture.
 
 <!-- output-of: cat examples/docs/integrations/ix2/otlp/live/captured/otel-collector.txt -->
 ```text

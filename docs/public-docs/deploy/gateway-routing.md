@@ -68,7 +68,7 @@ This filtering is not a network sandbox or blanket log-redaction guarantee. A mo
 
 <details><summary>Source</summary>
 
-Loopback publication and the container's run arguments (no privileged mode or host networking): `packages/agent-server/src/deploy/local-docker.ts:2841-2864`.
+Loopback publication and the container's run arguments (no privileged mode or host networking): `packages/agent-server/src/deploy/local-docker.ts:2840-2863`.
 
 </details>
 
@@ -103,7 +103,7 @@ Stand-in and its tests: `sdks/python/omega_bridge/fixtures/claude-agent-sdk-pyth
 
 </details>
 
-[^cli]: `packages/cli/src/deploy-command.ts:59–68,153–164,306–325`.
+[^cli]: `packages/cli/src/deploy-command.ts:61–68,153–164,306–325`.
 [^environment]: `packages/studio-adapter-bridge/src/process.ts:67–117`.
 [^p4]: `sdks/python/omega_bridge/adapters/claude_agent_sdk.py:33–34`.
 [^pydantic]: `sdks/python/omega_bridge/adapters/pydantic_ai.py:21–22`.

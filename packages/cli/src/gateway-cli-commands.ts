@@ -1,7 +1,7 @@
 import { defaultOpenBrowser } from "./open-browser.js";
 import { CONNECT_VENDORS, vendorEnvApiKey, vendorForBackend } from "./connect/vendor-metadata.js";
 import { configuredOAuthProviderIds } from "./connect/providers.js";
-import { knownVendorTokens, looksLikePastedCredential } from "./connect/vendor-argument.js"; import { closestProviderNames } from "./provider-name-refusal.js";
+import { knownVendorTokens, looksLikePastedCredential, resolveVendorArgument } from "./connect/vendor-argument.js"; import { closestProviderNames } from "./provider-name-refusal.js";
 import { isUnusedClaudeToken } from "./connect/store.js";
 import { getProviderCredential, maskSecret, normalizeProviderId, removeGatewayCredentialOnly, scrubAuthKeyringBackup } from "./auth/keyring.js";
 import {
@@ -69,8 +69,8 @@ function valueAfter(args: readonly string[], flag: string): string | undefined {
   return undefined;
 }
 
-function defaultSleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+function defaultSleep(ms: number, signal: AbortSignal): Promise<void> {
+  return pause(ms, signal);
 }
 
 function resolveGatewayUrlFromArgs(args: readonly string[], env: NodeJS.ProcessEnv): string {
@@ -210,11 +210,12 @@ export async function gatewayLoginCommand(args: readonly string[], io: GatewayCl
   }
 
   // Device-code login flow
+  const interrupt = interruptibleWait();
+  const send = io.fetchImpl ?? fetch;
+  const fetchImpl = ((input: Parameters<typeof fetch>[0], init?: RequestInit) =>
+    send(input, { ...init, signal: interrupt.signal })) as typeof fetch;
   try {
-    const started = await startGatewayDeviceAuth({
-      gatewayUrl,
-      ...(io.fetchImpl !== undefined ? { fetchImpl: io.fetchImpl } : {})
-    });
+    const started = await startGatewayDeviceAuth({ gatewayUrl, fetchImpl });
 
     if (!json) {
       writeOut(
@@ -247,14 +248,12 @@ export async function gatewayLoginCommand(args: readonly string[], io: GatewayCl
     const timeoutMsRaw = Number(valueAfter(args, "--timeout-ms") ?? started.expiresIn * 1000);
     const timeoutMs = Number.isFinite(timeoutMsRaw) && timeoutMsRaw > 0 ? timeoutMsRaw : 600_000;
     const deadline = Date.now() + timeoutMs;
-    const sleepFn = io.sleep ?? defaultSleep;
+    const sleepFn = io.sleep ?? ((ms: number) => defaultSleep(ms, interrupt.signal));
 
     while (Date.now() < deadline) {
-      const polled = await pollGatewayDeviceAuth({
-        gatewayUrl,
-        deviceCode: started.deviceCode,
-        ...(io.fetchImpl !== undefined ? { fetchImpl: io.fetchImpl } : {})
-      });
+      interrupt.signal.throwIfAborted();
+      const polled = await pollGatewayDeviceAuth({ gatewayUrl, deviceCode: started.deviceCode, fetchImpl });
+      interrupt.signal.throwIfAborted();
       if (polled.status === "approved") {
         const monthlyQuota = gatewayMonthlyQuota(polled.monthlyLimitUsd, polled.monthlySpendUsd, polled.monthlyLimitSource);
         const authPath = saveGatewayAuth(
@@ -308,10 +307,17 @@ export async function gatewayLoginCommand(args: readonly string[], io: GatewayCl
     else writeErr(io, `${msg}\n`);
     return 1;
   } catch (error) {
+    if (interrupt.signal.aborted) {
+      const line = "Login cancelled; nothing was stored.";
+      writeOut(io, json ? `${JSON.stringify({ ok: false, error: line })}\n` : `${line}\n`);
+      return 130;
+    }
     const msg = error instanceof Error ? error.message : String(error);
     if (json) writeOut(io, `${JSON.stringify({ ok: false, error: msg })}\n`);
     else writeErr(io, `Login failed: ${msg}\n`);
     return 1;
+  } finally {
+    interrupt.release();
   }
 }
 
@@ -765,9 +771,36 @@ export async function gatewayCreditsCommand(args: readonly string[], io: Gateway
   }
 }
 
+/**
+ * What a script gets for `omega logout <vendor>` and `omega logout --all`: nothing is removed, and the commands that do
+ * either job are named. 1.9.0 signed out of the gateway there, so a script that means the gateway must not lose a saved
+ * key instead. Undefined for a person at a terminal, for the help, and for a word that `omega auth logout` refuses anyway.
+ */
+function scriptLogoutRefusal(args: readonly string[], io: GatewayCliIo): string | undefined {
+  const env = io.env ?? process.env;
+  const json = hasFlag(args, "--json");
+  const terminal = io.isTty === true && (io.stdout as { readonly isTTY?: boolean }).isTTY === true;
+  if ((terminal && !json && !ciEnvironment(env)) || hasFlag(args, "--help") || hasFlag(args, "-h")) return undefined;
+  const named = resolveVendorArgument(args, undefined, env);
+  let target: string | undefined;
+  if (hasFlag(args, "--all")) target = "--all";
+  else if (args.some((arg) => arg === "--claude-token" || arg.startsWith("--claude-token="))) target = "--claude-token";
+  else if (named.kind === "vendor") target = named.vendor;
+  else if (named.kind === "unknown" && named.token.trim().toLowerCase() === "custom") target = "custom";
+  if (target === undefined) return undefined;
+  const removes = target === "--all" ? "remove every saved key and sign-in, the gateway's too" : target === "--claude-token" ? "remove the saved Claude token" : `remove the saved ${target} key or sign-in`;
+  return `omega logout ${target} runs only for a person at a terminal, without --json. Nothing was removed or signed out.\nTo sign out of the Future AGI Gateway, run: omega logout gateway\nTo ${removes}, run: omega auth logout ${target}`;
+}
+
 /** Top-level `omega logout <args...>` dispatch: routes vendor/`--all`/`--claude-token` to `authCommand`, else gateway logout. */
 export async function runCliLogoutCommand(args: readonly string[], io: GatewayCliIo): Promise<number> {
   if (shouldRouteLogoutToAuth(args, io.env ?? process.env)) {
+    const refusal = scriptLogoutRefusal(args, io);
+    if (refusal !== undefined) {
+      if (hasFlag(args, "--json")) writeOut(io, `${JSON.stringify({ ok: false, loggedOut: false, error: refusal })}\n`);
+      else writeErr(io, `${refusal}\n`);
+      return 2;
+    }
     const { authCommand } = await import("./auth-command.js");
     return await authCommand(["logout", ...args], {
       stdout: io.stdout,
@@ -779,4 +812,8 @@ export async function runCliLogoutCommand(args: readonly string[], io: GatewayCl
   }
   return await gatewayLogoutCommand(args, io);
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { interruptibleWait, pause } from "./connect/wait-interrupt.js";
 import { keyStores, noteSavedProfileHome, savedKeyStore, savedProfileHomes } from "./chat/key-stores.js"; // appended so no line above moves
+import { ciEnvironment } from "./chat/ci-environment.js";

@@ -13,8 +13,10 @@ import { CONTEXT_WINDOW_FULL_FIX, isContextWindowFullError } from "./context-win
 import { CUT_ANSWER_HEADLINE, CUT_ANSWER_KEPT } from "./cut-answer.js";
 import { buildOneShotTurnFailure, type OneShotTurnFailureInput } from "./one-shot-turn-failure.js";
 import { chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
+import { type RefusedModelAdvice, withRefusedModel } from "./refused-model-advice.js";
 import { writeBesideAnswer } from "./terminal-io.js";
 import { safeTuiDetailText } from "./tui/error-safety.js";
+import type { TurnWithoutAnswer } from "./turn-without-answer.js";
 import type { ChatCommandIo } from "./types.js";
 import { oneLine, truncateText, writeOut } from "./utils.js";
 
@@ -145,8 +147,9 @@ function fixIn190(input: OneShotTurnFailureInput): string {
   }
 }
 
-/** The failure as 1.9.0 described it. */
-function failureIn190(input: OneShotTurnFailureInput) {
+/** The failure as 1.9.0 described it. A turn without an answer had the text of the error that ended it. */
+function failureIn190(given: OneShotTurnFailureInput) {
+  const input = { ...given, message: given.noAnswer?.thrown ?? given.message };
   const detail = detailIn190(input.message);
   const fix = fixIn190(input);
   const sessionId = ownField(input, "sessionId");
@@ -163,12 +166,17 @@ export function writeOneShotFailureForScript(
   io: ChatCommandIo,
   input: OneShotTurnFailureInput,
   notRunning?: string,
+  refusedModel?: RefusedModelAdvice,
 ): void {
   const before = failureIn190(input);
-  const now = buildOneShotTurnFailure(input);
+  const now = withRefusedModel(buildOneShotTurnFailure(input), refusedModel);
   writeOut(io, before.text);
   if (now.cause.kind === "connection-dropped") {
     writeBesideAnswer(io, `\n  ${now.summary}\n  Cause: ${now.cause.detail}\n  Next: ${now.fix}\n`);
+    return;
+  }
+  if (input.noAnswer?.thrown !== undefined) {
+    writeBesideAnswer(io, `  ${now.cause.detail}.\n  Fix: ${now.fix}\n`);
     return;
   }
   const cause = notRunning ?? now.cause.detail;
@@ -179,9 +187,16 @@ export function writeOneShotFailureForScript(
 /** A failed turn of a piped chat: what stderr adds to the lines on stdout. */
 export function writeTurnFailureBesideOutput(
   io: ChatCommandIo,
-  input: { readonly message: string; readonly answerCut?: boolean },
+  input: {
+    readonly message: string;
+    readonly answerCut?: boolean;
+    readonly noAnswer?: TurnWithoutAnswer;
+  },
+  refusedModel?: RefusedModelAdvice,
 ): void {
-  if (input.answerCut === true)
+  if (input.noAnswer !== undefined)
+    writeBesideAnswer(io, `  ${input.noAnswer.detail}.\n  ${input.noAnswer.fix}\n`);
+  else if (input.answerCut === true)
     writeBesideAnswer(io, `  ${CUT_ANSWER_HEADLINE} ${CUT_ANSWER_KEPT}\n`);
   else if (isContextWindowFullError(input.message))
     writeBesideAnswer(
@@ -189,6 +204,8 @@ export function writeTurnFailureBesideOutput(
       `  This chat is longer than the model can read at once.\n  ${CONTEXT_WINDOW_FULL_FIX}\n`,
     );
   else if (isReplyFormatError(input.message)) writeBesideAnswer(io, `  ${TURN_REPLY_FORMAT}\n`);
+  else if (refusedModel !== undefined)
+    writeBesideAnswer(io, `  ${refusedModel.what}\n  ${refusedModel.inChat}\n`);
   else if (isAuthError(input.message))
     writeBesideAnswer(io, `  ${TURN_CREDENTIAL_REFUSED}\n  ${TURN_SIGN_IN_AGAIN}\n`);
 }

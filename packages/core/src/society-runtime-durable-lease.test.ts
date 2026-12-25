@@ -139,7 +139,7 @@ it.each([true, false])("cancels lost-lease work without stale settlement or late
   expect(result.rootResult.runResult.durableDispatch).toMatchObject({ completed: 1, failed: 0, drained: false });
   expect(result.rootResult.runResult.durableDispatch!.errors).toHaveLength(1);
   expect(result.rootResult.runResult.durableDispatch!.errors[0]).toContain("expired");
-  expect(plane.queue.get(held.id)).toEqual(held);
+  expect(plane.queue.get(held.id)).toMatchObject({ state: "queued", attempts: 1, lastError: expect.stringContaining("durable lease renewal failed") });
   // Durable work items are keyed `societyId/subtaskId`.
   expect(plane.scheduler.listAssignments({ workItemId: `${plane.societyId}/review-lane`, open: true })[0]?.status).toBe("in_progress");
   expect(terminals).toHaveLength(2);
@@ -154,7 +154,7 @@ it.each([true, false])("cancels lost-lease work without stale settlement or late
   expect(vi.getTimerCount()).toBe(0);
   // Recovery retains the old failed attempt, then grants a different fencing token.
   const recovered = createWorkQueue({ filePath: queueFilePath });
-  expect(recovered.expireLeases()[0]).toMatchObject({ id: held.id, state: "queued", attempts: 1 });
+  expect(recovered.get(held.id)).toMatchObject({ id: held.id, state: "queued", attempts: 1 });
   expect(recovered.lease("recovery-worker")!.leaseId).not.toBe(held.leaseId);
 });
 

@@ -14,7 +14,7 @@ export function bind(room: RealtimeRoomLike, extra: Partial<OmegaRoomRealtimeBin
   const adapter = createRealtimeRoomDataChannelAdapter({
     room,
     allowedParticipantIdentities: ["caller-ana"],
-    agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-4o-mini" }
+    agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-6-luna" }
   });
   return provider.createBinding({
     adapter,

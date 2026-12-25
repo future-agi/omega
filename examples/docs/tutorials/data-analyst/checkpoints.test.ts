@@ -159,7 +159,7 @@ test("checkpoint 3: the viz engine is sent the right rows, and a changed figure 
     const viz = run.requests[1]!.view;
     assert.deepEqual(viz.tools, [], "the viz engine offers the model no tools");
     assert.match(viz.system, VIZ_SYSTEM);
-    assert.match(viz.system, /Invent plausible, internally-consistent specifics/);
+    assert.match(viz.system, /Every point is a given number/);
     assert.ok(viz.messages.some((m) => m.role === "user" && m.text.includes(SOUTH_MARCH_ROW)), "the model was sent 12150");
     assert.equal(seriesOf(chart!.spec).South![2], 12500, "step 3 stores the changed figure");
     assert.equal((chart!.spec as ChartSpec).kpis?.length, 3);

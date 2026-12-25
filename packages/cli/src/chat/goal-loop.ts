@@ -283,7 +283,7 @@ export function detectGoalOutcome(assistantText: string): GoalIterationOutcome {
   let quotedParagraph = false;
   for (const line of lines) {
     quotedParagraph = line.trim() === "" ? false : quotedParagraph || /^ {0,3}>/.test(line);
-    const fence = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    const fence = /^ {0,3}(`{3,}(?!`)|~{3,}(?!~))(.*)$/.exec(line);
     if (fence !== null) {
       if (openFence === "" && (fence[1]![0] === "~" || !fence[2]!.includes("`"))) {
         openFence = fence[1]!;

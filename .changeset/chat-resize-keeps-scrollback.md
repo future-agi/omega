@@ -1,0 +1,5 @@
+---
+"@omega/cli": patch
+---
+
+Fixed: resizing the terminal with the inline `omega chat` open redraws only the chat's own rows. Shrinking the window while an approval card, the slash menu or another tall panel was open erased the terminal's whole scrollback, the shell history from before the chat included; nothing is erased from the scrollback now. After a change of size the screen shows one input box or card at the new size, with no rows of the old size left above it, and the last messages stay, with the exceptions below. How many rows to erase depends on whether the terminal re-wraps its lines (tmux, iTerm2, kitty and most others) or cuts them (xterm, PuTTY, mosh). When the environment does not name the terminal, most often behind ssh, the chat now asks the terminal what it is; one that does not answer is taken to re-wrap, so if it cuts lines after all, a narrower window can still erase the last rows of the messages. Some rows of the old box can still stay above the new one in GNU screen, in VS Code when one change makes the window both narrower and shorter, and after many quick changes in tmux.

@@ -39,7 +39,7 @@ Give `runAgent` a list of content parts instead of a string to send an image wit
 ```ts
 import { runAgent } from "@omega/core";
 
-export async function main(model = "openai:gpt-4o-mini") {
+export async function main(model = "openai:gpt-6-luna") {
   const result = await runAgent(
     { name: "Receipt reader", instructions: "Answer from the image only.", model },
     [
@@ -116,7 +116,7 @@ A history that replays a finished tool call:
 ```ts
 import { runAgent, type Message } from "@omega/core";
 
-export async function main(model = "openai:gpt-4o-mini") {
+export async function main(model = "openai:gpt-6-luna") {
   const history: Message[] = [
     { role: "user", content: "Where is order A-1001?", id: "m1", createdAt: "2026-09-24T09:00Z" },
     {
@@ -182,7 +182,7 @@ The runtime does not run such a call. The model gets a tool error that names the
 
 <details><summary>Source</summary>
 
-The types: `packages/core/src/types.ts:164-207`. How each route sends a tool turn: `packages/core/src/models.ts:8160-8229` (Chat Completions), `packages/core/src/models.ts:8338-8401` (Responses), `packages/core/src/models.ts:5724-5750`, `packages/core/src/models.ts:5772-5797` (Anthropic). What `providerMetadata` each route fills in and sends back: `packages/core/src/models.ts:1345-1347`, `packages/core/src/models.ts:8261-8275` (Chat Completions), `packages/core/src/models.ts:6019-6026`, `packages/core/src/models.ts:6166-6176` (Anthropic), `packages/core/src/models.ts:8680-8691`, `packages/core/src/models.ts:8800-8810`, `packages/core/src/models.ts:8707-8717`, `packages/core/src/models.ts:8767-8794` (Responses), `packages/core/src/vertex-gemini-stream.ts:554-564`, `packages/core/src/vertex-gemini-stream.ts:719-728`, `packages/core/src/bedrock-converse-answer.ts:140-147`, `packages/core/src/bedrock-converse.ts:363-367`. The Bedrock thinking blocks are kept out of `extra_content` by `packages/core/src/models.test.ts:1173-1188`.
+The types: `packages/core/src/types.ts:164-207`. How each route sends a tool turn: `packages/core/src/models.ts:8160-8229` (Chat Completions), `packages/core/src/models.ts:8338-8401` (Responses), `packages/core/src/models.ts:5724-5750`, `packages/core/src/models.ts:5772-5797` (Anthropic). What `providerMetadata` each route fills in and sends back: `packages/core/src/models.ts:1328-1330`, `packages/core/src/models.ts:8261-8275` (Chat Completions), `packages/core/src/models.ts:6019-6026`, `packages/core/src/models.ts:6166-6176` (Anthropic), `packages/core/src/models.ts:8680-8691`, `packages/core/src/models.ts:8800-8810`, `packages/core/src/models.ts:8707-8717`, `packages/core/src/models.ts:8767-8794` (Responses), `packages/core/src/vertex-gemini-stream.ts:554-564`, `packages/core/src/vertex-gemini-stream.ts:719-728`, `packages/core/src/bedrock-converse-answer.ts:140-147`, `packages/core/src/bedrock-converse.ts:363-367`. The Bedrock thinking blocks are kept out of `extra_content` by `packages/core/src/models.test.ts:1173-1188`.
 
 </details>
 
@@ -291,7 +291,7 @@ Each vendor route sends the roles in its own shape. Pass earlier turns in `histo
 ```ts
 import { runAgent, type Message } from "@omega/core";
 
-export async function main(model = "openai:gpt-4o-mini") {
+export async function main(model = "openai:gpt-6-luna") {
   const history: Message[] = [
     { role: "developer", content: "The customer is on the Pro plan." }, // (1)
     { role: "user", content: "My export failed." },
@@ -334,7 +334,7 @@ gemini messages:     user: CSV, about 2 GB.
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:8322-8337`, `packages/core/src/models.ts:5720-5723`, `packages/core/src/models.ts:5803`, `packages/core/src/models.ts:8175`, `packages/core/src/models.ts:8230-8238`. The cache marker and its default `ttl`: `packages/core/src/models.ts:5269-5273`, `packages/core/src/models.ts:4620-4623`.
+`packages/core/src/models.ts:8322-8337`, `packages/core/src/models.ts:5720-5723`, `packages/core/src/models.ts:5803`, `packages/core/src/models.ts:8175`, `packages/core/src/models.ts:8230-8238`. The cache marker and its default `ttl`: `packages/core/src/models.ts:5267-5271`, `packages/core/src/models.ts:4618-4621`.
 
 </details>
 
@@ -356,7 +356,7 @@ const lookUpOrder = tool({
 const support = {
   name: "Support",
   instructions: "Look up orders and answer briefly.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: [lookUpOrder]
 };
 
@@ -412,7 +412,7 @@ node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/comp
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/components/messages-and-multimodal/wire-parts.ts -->
 ```text
-openai:gpt-4o-mini
+openai:gpt-6-luna
   image url, detail high  input_image image_url=https://example.com/c.png detail=high
   image data              input_image image_url=data:image/png;base6...
   file data               input_file filename=file.pdf file_data=data:application/pdf...
@@ -438,7 +438,7 @@ An agent's `modalities` list (`["text"]` by default) only declares what it handl
 
 <details><summary>Source</summary>
 
-What each provider supports: `packages/core/src/models.ts:1138-1141`, `packages/core/src/models.ts:2389-2390`, `packages/core/src/models.ts:4413-4414`. The refusal: `packages/core/src/runtime.ts:10567-10570`, `packages/core/src/models.ts:7701-7721`. Anthropic's file parts: `packages/core/src/models.ts:5866-5899`. OpenAI's: `packages/core/src/models.ts:8479-8492`. The agent's modalities: `packages/core/src/types.ts:1143-1149`, `packages/core/src/runtime.ts:5465`, `packages/core/src/agent-contract.ts:981-1006`.
+What each provider supports: `packages/core/src/models.ts:1120-1123`, `packages/core/src/models.ts:2387-2388`, `packages/core/src/models.ts:4411-4412`. The refusal: `packages/core/src/runtime.ts:10567-10570`, `packages/core/src/models.ts:7701-7721`. Anthropic's file parts: `packages/core/src/models.ts:5866-5899`. OpenAI's: `packages/core/src/models.ts:8479-8492`. The agent's modalities: `packages/core/src/types.ts:1143-1149`, `packages/core/src/runtime.ts:5434`, `packages/core/src/agent-contract.ts:981-1006`.
 
 </details>
 
@@ -589,13 +589,13 @@ const vision = (imageDetailPolicy?: "standard" | "original") =>
   });
 
 export const ROUTES: readonly (readonly [string, () => ModelProvider | string])[] = [
-  ["openai:gpt-4o-mini", () => "openai:gpt-4o-mini"],
+  ["openai:gpt-6-luna", () => "openai:gpt-6-luna"],
   [
     "structuredResponsesModel, supportsOriginalImageDetail: true",
     () => structuredResponsesModel({
       id: "responses",
       baseUrl: "https://api.openai.com/v1",
-      model: "gpt-4o-mini",
+      model: "gpt-6-luna",
       supportsOriginalImageDetail: true
     })
   ],
@@ -614,7 +614,7 @@ node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/comp
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/components/messages-and-multimodal/image-detail.ts -->
 ```text
 imageDetail:                                                  (unset)   high      original
-openai:gpt-4o-mini                                            none      high      auto
+openai:gpt-6-luna                                             none      high      original
 structuredResponsesModel, supportsOriginalImageDetail: true   none      high      original
 chatCompletionsModel                                          none      none      none
 chatCompletionsModel, imageDetailPolicy: "standard"           none      high      auto
@@ -654,7 +654,7 @@ export const viewChart = tool({
   }
 });
 
-export async function main(model = "openai:gpt-4o-mini") {
+export async function main(model = "openai:gpt-6-luna") {
   const result = await runAgent(
     { name: "Analyst", instructions: "Look at the chart, then answer.", model, tools: [viewChart] },
     "Did sales go up today?"
@@ -689,7 +689,7 @@ A run keeps at most 16 media parts from its tools in the model's view, and 16 Mi
 
 <details><summary>Source</summary>
 
-`emitMedia` and the per-run budget: `packages/core/src/types.ts:1789-1798`, `packages/core/src/tools.ts:59-73`, `packages/core/src/tools.ts:343-453`, `packages/core/src/runtime.ts:1736-1745`, `packages/core/src/runtime.ts:3916-3917`. Eviction of `"recent"` media: `packages/core/src/types.ts:2039-2048`, `packages/core/src/tool-media-window.ts:57-89`, `packages/core/src/tool-media-window.ts:152-171`; media an `afterTool` middleware returns takes its call's place: `packages/core/src/runtime.ts:8565`, `packages/core/src/tool-media-window.ts:92-151`. The media joins the tool message: `packages/core/src/runtime.ts:8716-8724`. Which providers carry it, and the placeholder: `packages/core/src/model-provider-media.ts:11-111`. The cloud routes that get the image bridge: `packages/core/src/model-registry/transport-flags.ts:146-168`. Tools hidden from a route that cannot carry their media: `packages/core/src/runtime.ts:4862-4866`.
+`emitMedia` and the per-run budget: `packages/core/src/types.ts:1789-1798`, `packages/core/src/tools.ts:60-74`, `packages/core/src/tools.ts:344-454`, `packages/core/src/runtime.ts:1705-1714`, `packages/core/src/runtime.ts:3884-3885`. Eviction of `"recent"` media: `packages/core/src/types.ts:2039-2048`, `packages/core/src/tool-media-window.ts:57-89`, `packages/core/src/tool-media-window.ts:152-171`; media an `afterTool` middleware returns takes its call's place: `packages/core/src/runtime.ts:8536`, `packages/core/src/tool-media-window.ts:92-151`. The media joins the tool message: `packages/core/src/runtime.ts:8713-8721`. Which providers carry it, and the placeholder: `packages/core/src/model-provider-media.ts:11-111`. The cloud routes that get the image bridge: `packages/core/src/model-registry/transport-flags.ts:146-168`. Tools hidden from a route that cannot carry their media: `packages/core/src/runtime.ts:4831-4835`.
 
 </details>
 
@@ -705,7 +705,7 @@ A run keeps at most 16 media parts from its tools in the model's view, and 16 Mi
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:10567-10570`, `packages/core/src/models.ts:1138-1141`, `packages/core/src/tools.ts:738-772`, `packages/core/src/tools.ts:879-889`, `packages/core/src/tools.ts:343-453`, `packages/core/src/models.ts:5866-5899`.
+`packages/core/src/runtime.ts:10567-10570`, `packages/core/src/models.ts:1120-1123`, `packages/core/src/tools.ts:745-779`, `packages/core/src/tools.ts:893-903`, `packages/core/src/tools.ts:344-454`, `packages/core/src/models.ts:5866-5899`.
 
 </details>
 

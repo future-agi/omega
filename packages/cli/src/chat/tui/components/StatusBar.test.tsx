@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 
 // Ink emits colour only when chalk detects a colour terminal, and chalk reads FORCE_COLOR once at
 // module load. Pin TrueColor before importing ink so ANSI background assertions run deterministically.
@@ -259,8 +259,16 @@ describe("StatusBar (Ink HUD) — CALM DEFAULT essential-only line", () => {
 });
 
 describe("StatusBar — workspace identity", () => {
+  afterEach(() => vi.unstubAllEnvs());
+  /** HOME can be missing in the runner's environment (Windows reads USERPROFILE), so these tests bring their own. */
+  const ownHome = (): string => {
+    vi.stubEnv("HOME", "/Users/alice");
+    vi.stubEnv("USERPROFILE", "/Users/alice");
+    return "/Users/alice";
+  };
+
   it("keeps the short path and branch visible after launch", () => {
-    const home = process.env.HOME ?? "/Users/alice";
+    const home = ownHome();
     const frame = plain(render(
       <StatusBar
         theme={defaultTuiTheme}
@@ -296,7 +304,7 @@ describe("StatusBar — workspace identity", () => {
   });
 
   it("names a managed worktree without leaking the absolute home directory", () => {
-    const home = process.env.HOME ?? "/Users/alice";
+    const home = ownHome();
     expect(workspaceStatusLabel({ workspacePath: `${home}/.omega/worktrees/fix-auth`, branch: "omega/worktree/fix-auth" }))
       .toBe("⌂ ~/.omega/worktrees/fix-auth ⑂ omega/worktree/fix-auth wt:fix-auth");
     expect(shortWorkspacePath("/Users/alice/a-very-long-project-name-that-needs-clipping", "/Users/alice")).toBe("…ct-name-that-needs-clipping");
@@ -558,22 +566,22 @@ describe("StatusBar — /statusline off (OMEGA-QA-020)", () => {
 
 
 describe("StatusBar names the resolved model with the name typed beside it", () => {
-  it("--model fable: the HUD reads `fable-5-1 (from fable)`, the compact id then the name typed", () => {
+  it("--model fable: the HUD reads `fable-5-2 (from fable)`, the compact id then the name typed", () => {
     const { lastFrame } = render(
       <StatusBar
         theme={defaultTuiTheme}
-        status={baseStatus({ model: "claude-fable-5-1", requestedModel: { name: "fable", model: "claude-fable-5-1" } })}
+        status={baseStatus({ model: "claude-fable-5-2", requestedModel: { name: "fable", model: "claude-fable-5-2" } })}
         columns={120}
       />
     );
-    expect(plain(lastFrame() ?? "")).toContain("fable-5-1 (from fable)");
+    expect(plain(lastFrame() ?? "")).toContain("fable-5-2 (from fable)");
   });
 
   it("control: a full id typed as itself, and a typed name another switch has replaced, show the compact id alone", () => {
     for (const status of [
-      baseStatus({ model: "claude-fable-5-1" }),
-      // The name typed named claude-fable-5-1; the session now runs claude-opus-4-8, so the suffix no longer applies.
-      baseStatus({ model: "claude-opus-4-8", requestedModel: { name: "fable", model: "claude-fable-5-1" } })
+      baseStatus({ model: "claude-fable-5-2" }),
+      // The name typed named claude-fable-5-2; the session now runs claude-opus-4-8, so the suffix no longer applies.
+      baseStatus({ model: "claude-opus-4-8", requestedModel: { name: "fable", model: "claude-fable-5-2" } })
     ]) {
       const { lastFrame } = render(<StatusBar theme={defaultTuiTheme} status={status} columns={120} />);
       const frame = plain(lastFrame() ?? "");

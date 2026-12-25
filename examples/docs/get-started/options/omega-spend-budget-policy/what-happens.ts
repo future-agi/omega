@@ -1,4 +1,4 @@
-// What each spendBudget option does to the quickstart agent's two calls to openai:gpt-4o-mini.
+// What each spendBudget option does to the quickstart agent's two calls to openai:gpt-6-luna.
 // Every case replays OpenAI's recorded replies (../../hello-no-key.ts): no key, no network.
 import {
   InMemoryTraceSink,
@@ -10,7 +10,7 @@ import { installReplayFetch } from "@omega/core/testing";
 import { RECORDED } from "../../hello-no-key.ts";
 import { getWeather } from "../../hello.ts";
 
-const priceTable = { "openai:gpt-4o-mini": { inputPerMillionUsd: 5, outputPerMillionUsd: 20 } };
+const priceTable = { "openai:gpt-6-luna": { inputPerMillionUsd: 5, outputPerMillionUsd: 20 } };
 
 export const CASES: readonly (readonly [string, OmegaSpendBudgetPolicy])[] = [
   ["maxRunUsd: 0.05, priceTable", { maxRunUsd: 0.05, priceTable }],
@@ -44,7 +44,7 @@ export async function outcome(spendBudget: OmegaSpendBudgetPolicy): Promise<Outc
   const agent = {
     name: "Weather helper",
     instructions: "Call get_weather, then answer in one sentence.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [getWeather]
   };
   let answered = false;

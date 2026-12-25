@@ -299,7 +299,8 @@ class DeploymentClient:
         from .bundle import bundle_project
         bundle = bundle_project(path, allow_secret_files=allow_secret_files)
         if bundle.excluded:
-            shown = ", ".join(f"{json.dumps(item, ensure_ascii=False)} ({reason})" for item, reason in bundle.excluded[:20])
+            shown = ", ".join(f"{json.dumps(item, ensure_ascii=False)} ({'earlier bundle; allow_secret_files sends it' if reason == 'earlier-bundle' else reason})"
+                              for item, reason in bundle.excluded[:20])
             more = f", and {len(bundle.excluded) - 20} more" if len(bundle.excluded) > 20 else ""
             _LOG.warning("Left out of the bundle: %s%s", shown, more)
         return self.create(name, bundle.archive, content_sha256=bundle.content_sha256, **options)

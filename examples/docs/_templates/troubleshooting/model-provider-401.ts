@@ -6,7 +6,7 @@ import { runAgent } from "@omega/sdk";
 export async function main() {
   try {
     const result = await runAgent(
-      { name: "Echo", instructions: "Reply briefly.", model: "openai:gpt-4o-mini", tools: [] },
+      { name: "Echo", instructions: "Reply briefly.", model: "openai:gpt-6-luna", tools: [] },
       "Hello"
     );
     return result.content;

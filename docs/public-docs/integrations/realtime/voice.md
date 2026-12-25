@@ -91,7 +91,7 @@ export async function main(audio: Uint8Array) {
         {
           name: "Branch desk",
           instructions: "You answer callers about branch opening hours in one sentence.",
-          model: "openai:gpt-4o-mini"
+          model: "openai:gpt-6-luna"
         },
         transcript,
         signal !== undefined ? { run: { signal } } : {}
@@ -200,7 +200,7 @@ export async function main(baseUrl = "http://127.0.0.1:8080", audio = new Uint8A
 
 <details><summary>Source</summary>
 
-The turn's events carry the id at `packages/core/src/speech.ts:852-855`, and the session snapshot at `packages/core/src/speech.ts:449-451`. A run calls only `transcribe` (`packages/core/src/runtime.ts:10077-10109`). The CLI's check is `packages/cli/src/serve-speech-provider.ts:89-97`.
+The turn's events carry the id at `packages/core/src/speech.ts:852-855`, and the session snapshot at `packages/core/src/speech.ts:449-451`. A run calls only `transcribe` (`packages/core/src/runtime.ts:10076-10108`). The CLI's check is `packages/cli/src/serve-speech-provider.ts:89-97`.
 
 </details>
 
@@ -232,7 +232,7 @@ export async function main(chunks: AsyncIterable<Uint8Array>) {
     audioStream: chunks, // (2)
     run: async (transcript, { onModelStreamEvent }) => { // (3)
       const result = await runAgent(
-        { name: "Branch desk", instructions: "Answer briefly.", model: "openai:gpt-4o-mini" },
+        { name: "Branch desk", instructions: "Answer briefly.", model: "openai:gpt-6-luna" },
         transcript,
         onModelStreamEvent !== undefined ? { run: { onModelStreamEvent } } : {}
       );
@@ -366,10 +366,10 @@ export function answerOutLoud(room: RealtimeRoomLike, speaker: Speaker) {
       id: "support-desk",
       name: "Support desk",
       instructions: "You answer callers in one short sentence.",
-      model: "openai:gpt-4o-mini"
+      model: "openai:gpt-6-luna"
     },
     runtime: new OmegaRuntime({
-      providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-4o-mini")),
+      providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-6-luna")),
       speechProvider: speech // (1)
     }),
     send: async (message) => { // (2)
@@ -533,7 +533,7 @@ export async function main(audio: Uint8Array, clock: () => number = Date.now) {
     latencySlo: { // (1)
       mouthToEarMs: 1500,
       perStageMs: { stt: 300, llm: 800, tts: 300 },
-      degradeModel: "openai:gpt-4o-mini"
+      degradeModel: "openai:gpt-6-luna"
     },
     clock, // (2)
     traceSink // (3)
@@ -628,7 +628,7 @@ export async function main() {
   const governor = createRealtimeLatencyGovernor({
     mouthToEarMs: 1500, // (1)
     perStageMs: { stt: 300, llm: 800, tts: 300 }, // (2)
-    degradeModel: "openai:gpt-4o-mini" // (3)
+    degradeModel: "openai:gpt-6-luna" // (3)
   });
   const turn = (stt: number, llm: number, tts: number): VoiceStageSample[] => [
     { stage: "stt", elapsedMs: stt },
@@ -662,10 +662,10 @@ export async function main() {
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/integrations/realtime/options/realtime-latency-slo/verdicts.ts -->
 ```text
 on budget         PASS    total 1070 ms
-slow model        DEGRADE total 1370 ms, llm 950 > 800, switch to openai:gpt-4o-mini
-two slow stages   DEGRADE total 1350 ms, stt 350 > 300, switch to openai:gpt-4o-mini
-over the total    BREACH  total 1770 ms, switch to openai:gpt-4o-mini
-llm in two parts  DEGRADE total 900 ms, llm 900 > 800, switch to openai:gpt-4o-mini
+slow model        DEGRADE total 1370 ms, llm 950 > 800, switch to openai:gpt-6-luna
+two slow stages   DEGRADE total 1350 ms, stt 350 > 300, switch to openai:gpt-6-luna
+over the total    BREACH  total 1770 ms, switch to openai:gpt-6-luna
+llm in two parts  DEGRADE total 900 ms, llm 900 > 800, switch to openai:gpt-6-luna
 ```
 
 <details><summary>Source</summary>

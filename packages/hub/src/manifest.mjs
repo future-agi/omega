@@ -148,8 +148,8 @@ function checkModels(manifest, fail) {
   if (!Array.isArray(live) || live.length > COUNTS.live[1]) return fail("`models.live` must be a list of at most 8 models", "list the models the code is written for");
   live.forEach((item, index) => {
     const where = `models.live[${index}]`;
-    if (!isObject(item)) return fail(`\`${where}\` must be an object`, '{ "model": "openai:gpt-4o-mini", "keys": ["OPENAI_API_KEY"] }');
-    if (!(isString(item.model) && MODEL.test(item.model))) fail(`\`${where}.model\` must be vendor:model`, "for example openai:gpt-4o-mini");
+    if (!isObject(item)) return fail(`\`${where}\` must be an object`, '{ "model": "openai:gpt-6-luna", "keys": ["OPENAI_API_KEY"] }');
+    if (!(isString(item.model) && MODEL.test(item.model))) fail(`\`${where}.model\` must be vendor:model`, "for example openai:gpt-6-luna");
     if (!(Array.isArray(item.keys) && item.keys.every((name) => isString(name) && KEY_NAME.test(name)) && new Set(item.keys).size === item.keys.length)) fail(`\`${where}.keys\` must list environment variable names`, 'for example ["OPENAI_API_KEY"]');
     if ("checked" in item && !isString(item.checked)) fail(`\`${where}.checked\` must be a date`, "only omega hub check --live <model> --stamp writes it");
     for (const key of unknownKeys(item, ["model", "keys", "checked"])) fail(`\`${where}.${key}\` is not a field`, "remove it");

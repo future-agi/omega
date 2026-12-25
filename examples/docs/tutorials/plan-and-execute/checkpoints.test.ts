@@ -270,7 +270,8 @@ test("step 5: a skeptic whose model call throws accepts by default, unverified; 
     mode: "injected",
     capability: "verifier_judgement",
     policy: "abstain",
-    claim: adversarialVerificationAbstentionClaim("verifier_judgement")
+    claim: adversarialVerificationAbstentionClaim("verifier_judgement"),
+    retries: 0
   }, "the answer passes, and the receipt says no verdict was given");
   assert.equal(result.content, FIXES_DRAFT, "the wrong #418 line was never repaired");
   await assert.rejects(

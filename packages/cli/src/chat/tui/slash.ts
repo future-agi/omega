@@ -505,7 +505,7 @@ const TUI_ARGUMENT_HINTS: Readonly<Record<string, string>> = {
   "/focus": "/focus [on|off|status]",
   "/access": "/access [on|off|status]",
   "/ime": "/ime [on|off|status]",
-  "/society-config": "/society-config [depth <0-4>|agents <n>]",
+  "/society-config": "/society-config [depth <n|unlimited>|agents <n|unlimited>]",
   "/memory": "/memory [search <query>|ops <id>|conflicts|conflict policy]",
 };
 
@@ -602,7 +602,7 @@ function resolveBuiltinTuiSlash(line: string): TuiSlashAction {
         return {
           kind: "usage",
           command: "/forget",
-          text: "/forget <query> [--yes] | /forget confirm | /forget cancel | /forget undo — previews exact /recall matches and asks before erasing; --yes skips confirmation; /forget undo restores the last forget."
+          text: "/forget <query> [--yes] | /forget confirm | /forget cancel | /forget undo — previews the memories that hold every word and asks before erasing; --yes skips confirmation; /forget undo restores the last forget, but not the original file of an ingested document it erased."
         };
       }
       const hasArgs = parts.length > 1;
@@ -679,9 +679,10 @@ function resolveBuiltinTuiSlash(line: string): TuiSlashAction {
     case "/cancel":
       return { kind: "interrupt" };
     case "/sessions": {
-      // `/sessions live` lists the chats running on this machine (the backend command); any other form opens the picker.
+      // `/sessions live` lists the chats running on this machine and `/sessions prune` removes old sessions (backend commands);
+      // any other form opens the picker.
       const words = slashArgWords(trimmed);
-      return words.length === 1 && words[0]!.toLowerCase() === "live" ? { kind: "passthrough", text: trimmed } : { kind: "sessions" };
+      return (words.length === 1 && words[0]!.toLowerCase() === "live") || words.includes("prune") ? { kind: "passthrough", text: trimmed } : { kind: "sessions" };
     }
     case "/manage":
       return slashArgWords(trimmed).length === 0 ? { kind: "manage" } : usageAction("/manage", trimmed);
@@ -920,8 +921,8 @@ function resolveBuiltinTuiSlash(line: string): TuiSlashAction {
         const raw = parts.slice(1).join(" ");
         if (parts.length === 2 && /^\d+$/.test(raw)) {
           return { kind: "societyConfig", verb, value: Number(raw) };
-        }
-        const range = verb === "depth" ? "a whole number from 0 to 4" : "a whole number, 1 or more";
+        } if (parts.length === 2 && raw.toLowerCase() === "unlimited") return { kind: "societyConfig", verb, value: Number.POSITIVE_INFINITY };
+        const range = verb === "depth" ? "a whole number, 0 or more, or unlimited" : "a whole number, 1 or more, or unlimited";
         const got = raw.length === 0 ? "no value was given" : `got "${raw.length > 40 ? `${raw.slice(0, 40)}…` : raw}"`;
         return {
           kind: "usage",
@@ -1364,9 +1365,9 @@ export async function maintainerSlashTokens(): Promise<readonly string[]> {
 let cachedUnlistedTokens: readonly string[] | undefined;
 /** Built-in names the catalog does not carry. A test compares them with the names the chat registers. */
 const NAMES_OUTSIDE_THE_CATALOG: readonly string[] = [
-  "/add-repo", "/allowed-tools", "/bashes", "/checkpoint", "/continue-fresh", "/fresh-start", "/lang", "/locale",
-  "/project-instructions", "/remotes", "/repo-add", "/reset", "/restart-chat", "/retry-start", "/tree", "/webhooks",
-  "/whatsnew",
+  "/add-repo", "/allowed-tools", "/bashes", "/checkpoint", "/claims", "/continue-fresh", "/fresh-start", "/lang",
+  "/locale", "/perm-profile", "/permission-profile", "/pr", "/project-instructions", "/remotes", "/repo-add",
+  "/reset", "/restart-chat", "/retry-start", "/run-summary", "/state", "/tree", "/webhooks", "/whatsnew",
 ];
 export async function unlistedSlashTokens(): Promise<readonly string[]> {
   if (cachedUnlistedTokens !== undefined) {

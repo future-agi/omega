@@ -56,7 +56,7 @@ export async function main() {
   const support = agent({
     name: "Order support",
     instructions: "Answer questions about orders. Call lookup_order before you answer.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [lookupOrder]
   });
 
@@ -86,7 +86,7 @@ The `tool()` call defines `lookup_order`: a name and a description the model rea
 | `id` | `string` | No | — | Stable agent id. When absent, it is derived from `name`: lowercased, with each run of other characters turned into `-` (`My Helper!` becomes `my-helper`), or `agent` when nothing is left. |
 | `name` | `string` | Yes | — | Human-readable label. Also the source of the default `id`. |
 | `instructions` | `string` | Yes | — | System instructions. When `output` is set, its contract is appended to them. |
-| `model` | `string` | No | `"echo"` | Id of the model provider that serves the agent, for example `"openai:gpt-4o-mini"`. `runAgent` builds the provider from a `vendor:model` id when no `providers` are given; `createOmega` needs the provider registered. |
+| `model` | `string` | No | `"echo"` | Id of the model provider that serves the agent, for example `"openai:gpt-6-luna"`. `runAgent` builds the provider from a `vendor:model` id when no `providers` are given; `createOmega` needs the provider registered. |
 | `version` | `string` | No | — | Version label copied to the spec. The runtime does not interpret it. |
 | `description` | `string` | No | — | Free-text description copied to the spec. The runtime does not interpret it. |
 | `modalities` | `("text" \| "image" \| "audio" \| "video" \| "file" \| "event" \| "search_result")[]` | No | — | Input and output kinds the agent handles, copied to the spec. The runtime treats an absent list as `["text"]`. |
@@ -118,7 +118,7 @@ The `tool()` call defines `lookup_order`: a name and a description the model rea
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:353-354`, `packages/core/src/types.ts:228-256`, `packages/core/src/types.ts:1169-1176`, `packages/core/src/runtime.ts:1132-1245`, `packages/core/src/runtime.ts:2713-2714`, `packages/core/src/runtime.ts:9201-9241`.
+`packages/core/src/framework.ts:353-354`, `packages/core/src/types.ts:228-256`, `packages/core/src/types.ts:1169-1176`, `packages/core/src/runtime.ts:1101-1214`, `packages/core/src/runtime.ts:2713-2714`, `packages/core/src/runtime.ts:9199-9239`.
 
 </details>
 
@@ -128,7 +128,7 @@ The `tool()` call defines `lookup_order`: a name and a description the model rea
 
 <details><summary>Source</summary>
 
-Declaration and copy: `packages/core/src/framework.ts:364-368`, `packages/core/src/framework.ts:3285-3300`; readers: `packages/core/src/models.ts:5262-5268`, `packages/core/src/models.ts:5491-5500`, `packages/core/src/models.ts:5217`, `packages/core/src/models.ts:5250-5252`, `packages/core/src/models.ts:7273-7293`, `packages/core/src/runtime.ts:12793-12802`; validation: `packages/core/src/schema.ts:1389-1397`, `packages/core/src/schema.ts:2630-2634`.
+Declaration and copy: `packages/core/src/framework.ts:364-368`, `packages/core/src/framework.ts:3285-3300`; readers: `packages/core/src/models.ts:5260-5266`, `packages/core/src/models.ts:5491-5500`, `packages/core/src/models.ts:5215`, `packages/core/src/models.ts:5248-5250`, `packages/core/src/models.ts:7273-7293`, `packages/core/src/runtime.ts:12793-12802`; validation: `packages/core/src/schema.ts:1389-1397`, `packages/core/src/schema.ts:2630-2634`.
 
 </details>
 
@@ -152,7 +152,7 @@ export async function main() {
     description: "Answers order-status questions for the web shop.",
     metadata: { team: "commerce", ticketQueue: "orders" }, // (3)
     instructions: "Answer order questions in one sentence.",
-    model: "openai:gpt-4o-mini"
+    model: "openai:gpt-6-luna"
   });
   const result = await runAgent(labelled, "Where is order A-1042?");
 
@@ -176,7 +176,7 @@ export async function main() {
   const instructions = "Answer order questions in one sentence.";
 
   const onOpenAI = await runAgent(
-    { name: "Support", instructions, model: "openai:gpt-4o-mini" }, // (1)
+    { name: "Support", instructions, model: "openai:gpt-6-luna" }, // (1)
     question
   );
   const onAnthropic = await runAgent(
@@ -209,7 +209,7 @@ Instructions are fixed for the life of a spec. To change them for one run, pass 
 <!-- include: examples/docs/components/agents/options/define-agent-options/tools.ts#L19-L37 -->
 ```ts
   const instructions = "Answer order questions.";
-  const model = "openai:gpt-4o-mini";
+  const model = "openai:gpt-6-luna";
   const app = createOmega({
     providers: [createProviderFromModel(model)],
     tools: [cancelOrder], // (1)
@@ -253,7 +253,7 @@ On an OpenAI Responses provider's `mcpServers`, `deniedTools` names a remote MCP
 
 <!-- include: examples/docs/components/agents/options/define-agent-options/skills.ts#L20-L42 -->
 ```ts
-  const model = "openai:gpt-4o-mini";
+  const model = "openai:gpt-6-luna";
   const instructions = "Decide refund requests.";
   const app = createOmega({
     providers: [createProviderFromModel(model)],
@@ -291,7 +291,7 @@ Name the skills an agent needs whenever the app registers more than one: an agen
 <!-- include: examples/docs/components/agents/options/define-agent-options/handoffs.ts#L6-L30 -->
 ```ts
 export async function main() {
-  const model = "openai:gpt-4o-mini";
+  const model = "openai:gpt-6-luna";
   const app = createOmega({
     providers: [createProviderFromModel(model)],
     agents: [
@@ -380,7 +380,7 @@ export function edgeOf(event: TraceEvent): unknown {
 }
 
 export async function main(requireApproval = false) {
-  const model = "openai:gpt-4o-mini";
+  const model = "openai:gpt-6-luna";
   const triage = agent({
     id: "triage",
     name: "Triage",
@@ -506,7 +506,7 @@ In a workflow the policy applies to every edge from this agent's node to the tar
 <!-- include: examples/docs/components/agents/options/define-agent-options/memory.ts#L5-L23 -->
 ```ts
 export async function main() {
-  const model = "openai:gpt-4o-mini";
+  const model = "openai:gpt-6-luna";
   const store = new InMemoryMemoryStore();
   const assistant = agent({
     name: "Assistant",
@@ -539,7 +539,7 @@ With no `memory` option the run recalls nothing and writes nothing. `false` and 
   const base = {
     name: "Support",
     instructions: "Call lookup_order, then answer.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [lookupOrder]
   };
 
@@ -575,7 +575,7 @@ export async function main(workspace: string) {
   const base = {
     name: "Notes",
     instructions: "Save what the user asks you to remember.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [saveNote]
   };
 
@@ -624,7 +624,7 @@ export async function main(request: string) {
   const support = agent({
     name: "Support",
     instructions: "Help with orders.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     guardrails: [
       {
         id: "no-card-numbers",
@@ -701,12 +701,12 @@ When the run starts, the agent contract compares the list with the kinds the pro
 <!-- model-view -->
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/components/agents/smallest-example-model-view.ts -->
 ```text
-request 1: gpt-4o-mini
+request 1: gpt-6-luna
 system: Answer questions about orders. Call lookup_order before you answer.
 tool lookup_order: Look up an order by its id. {"type":"object","properties":{"orderId":{"type":"string"}},"required":["orderId"],"additionalProperties":false}
 user: Where is order A-1042?
 
-request 2: gpt-4o-mini
+request 2: gpt-6-luna
 system: Answer questions about orders. Call lookup_order before you answer.
 tool lookup_order: Look up an order by its id. {"type":"object","properties":{"orderId":{"type":"string"}},"required":["orderId"],"additionalProperties":false}
 user: Where is order A-1042?
@@ -728,7 +728,7 @@ Near the turn limit the runtime adds a fixed notice to one request's system mess
 <!-- include: examples/docs/components/agents/options/omega-app-options/registries.ts#L5-L19 -->
 ```ts
 export async function main() {
-  const model = "openai:gpt-4o-mini";
+  const model = "openai:gpt-6-luna";
   const app = createOmega({
     providers: [createProviderFromModel(model)], // (1)
     agents: [
@@ -808,7 +808,7 @@ An unannotated tool asks only when the runtime option `unannotatedTools` is `"as
 
 <details><summary>Source</summary>
 
-The runtime's tool loop checks the agent's allowlist (`packages/core/src/runtime.ts:7197-7227`), then runs the registry's schema preflight (`packages/core/src/runtime.ts:7289-7307`, `packages/core/src/tools.ts:623-665`), then asks for approval (`packages/core/src/runtime.ts:7751-7755`), then the pre-action authorizer (`packages/core/src/runtime.ts:7859-7868`) and the syscall table (`packages/core/src/runtime.ts:7921-7931`).
+The runtime's tool loop checks the agent's allowlist (`packages/core/src/runtime.ts:7167-7197`), then runs the registry's schema preflight (`packages/core/src/runtime.ts:7259-7277`, `packages/core/src/tools.ts:630-672`), then asks for approval (`packages/core/src/runtime.ts:7721-7725`), then the pre-action authorizer (`packages/core/src/runtime.ts:7829-7838`) and the syscall table (`packages/core/src/runtime.ts:7891-7901`).
 
 </details>
 
@@ -912,7 +912,7 @@ An agent spec is JSON, so it can live in a file that the CLI and your code both 
   "id": "order-support",
   "name": "Order support",
   "instructions": "Answer questions about orders. Call lookup_order before you answer.",
-  "model": "openai:gpt-4o-mini",
+  "model": "openai:gpt-6-luna",
   "tools": ["lookup_order"]
 }
 ```
@@ -978,7 +978,7 @@ The first line, on standard output, is the verdict: the spec is well-formed. The
 
 <details><summary>Source</summary>
 
-`omega validate` prints the schema verdict on standard output, the tools and skills it cannot resolve on standard error, and exits 1 only for an invalid spec (`packages/cli/src/cli-main.ts:1756-1808`).
+`omega validate` prints the schema verdict on standard output, the tools and skills it cannot resolve on standard error, and exits 1 only for an invalid spec (`packages/cli/src/cli-main.ts:1775-1827`).
 
 </details>
 
@@ -1013,7 +1013,7 @@ Apart from the one retry of the final-response call, the agent loop retries noth
 
 <details><summary>Source</summary>
 
-`validateAgentSpec` checks the fields it names and lists any other top-level key under `warnings` (`packages/core/src/schema.ts`). The budget notice is one fixed string, added unless `unboundedTurns` is set (`packages/core/src/runtime.ts:4990-5004`). A workflow parks the target of a route that requires approval (`packages/core/src/workflow.ts:2900-2955`).
+`validateAgentSpec` checks the fields it names and lists any other top-level key under `warnings` (`packages/core/src/schema.ts`). The budget notice is one fixed string, added unless `unboundedTurns` is set (`packages/core/src/runtime.ts:4959-4973`). A workflow parks the target of a route that requires approval (`packages/core/src/workflow.ts:2900-2955`).
 
 </details>
 

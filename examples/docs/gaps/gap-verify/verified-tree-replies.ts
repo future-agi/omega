@@ -5,7 +5,7 @@
 import { lastUserText, type ModelRequestView, type ReplyOptions } from "@omega/core/testing";
 import { GOAL } from "./verified-tree.ts";
 
-export const MODEL = "openai:gpt-4o-mini";
+export const MODEL = "openai:gpt-6-luna";
 export const PRICES_GOAL =
   "Write prices.json mapping every SKU of catalog.json to an integer price in cents. " +
   "Done when: every SKU is present and each value equals round(usd * 100).";

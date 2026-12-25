@@ -4,8 +4,8 @@
  * A society member that is a model with no tools cannot run anything, yet a live run's member wrote "Based on
  * synthetic performance benchmarking ..." after seven calls to tools that do not exist, and the lane counted as
  * done. `runSociety` now degrades such a lane: when the member's answer says it obtained results by running
- * something and no tool call of the member succeeded, the subtask is `degraded` (not `done`) with a reason that
- * quotes the claim and names any tools the member tried to call.
+ * something and no call of a tool that can run something succeeded, the subtask is `degraded` (not `done`) with a reason
+ * that quotes the claim and names the tools the member called. A tool that only reads, or changes a file, runs nothing.
  *
  * The check is a phrase heuristic, a fixed list of patterns, not a judgement of the answer. These are claims:
  * first-person reports, in the past, of benchmarking or profiling ("we benchmarked", "I profiled"); of running,

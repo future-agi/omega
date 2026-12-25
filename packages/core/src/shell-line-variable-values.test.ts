@@ -46,6 +46,9 @@ const PERHAPS: ReadonlyArray<readonly [string, string]> = [
   ["the rest of a line with a sum", ": $((n)); x=a\n:"],
   ["a loop after a sum", `: $((n)); ${loop("a")}\n:`],
   ["a name that is read-only", "readonly x\nx=a\n:"],
+  ["a name the shell keeps read-only", "UID=5; x=a\n:"],
+  ["an index that is empty", "a[]=1; x=a\n:"],
+  ["an index that is a sum", "a[n / m]=1; x=a\n:"],
 ];
 
 describe("a variable in a part of a command line that may not run", () => {
@@ -115,6 +118,7 @@ describe("a variable that certainly has its value", () => {
     ["after a loop whose errors are thrown away", `${loop("a")} 2>/dev/null; ${READS}`],
     ["set with a file but no command", `x=a <in.txt; ${READS}`],
     ["after a sum of plain numbers", `: $((1 + 2)); x=a\n${READS}`],
+    ["after an index that is a number", `a[3]=1; x=a\n${READS}`],
     ["on the line that has the sum", `n=$((n + 1)); x=a; ${READS}`],
   ])("is not asked about: %s", async (_name, line) => {
     expect(await check(line)).toBe("clean");
@@ -147,7 +151,13 @@ describe("a variable the shell fills in itself, and a builtin it may not have", 
   it("may hold something else", async () => {
     expect(await check('GROUPS=a; cat "held.txt$GROUPS"')).toBe("asked");
     expect(await check(`declare x=a; ${READS}`, {}, "dash")).toBe("refused");
-    expect(await check('declare x=a; cat "in.txt$x"', {}, "dash")).toBe("clean");
+    for (const sets of ["declare x=a", "time -p x=a", "builtin export x=a", "a[1]=1 x=a"]) {
+      expect(await check(`${sets}; ${READS}`, { x: "" }, "dash")).toBe("refused");
+      // To a plain sh `a[1]=1` is the name of a program, so `x` is as unknown as in a line that does not set it.
+      expect(await check(`${sets}; cat "in.txt$x"`, {}, "dash")).toBe(
+        sets.startsWith("a[") ? "asked" : "clean",
+      );
+    }
     expect(await check(`declare x=a; ${READS}`)).toBe("clean");
   });
 
@@ -165,4 +175,20 @@ describe("a variable the shell fills in itself, and a builtin it may not have", 
       expect(matchGlobSegment(segment!, name, true, false)).toBe(true);
     expect(matchGlobSegment(segment!, ".other", true, false)).toBe(false);
   });
+});
+
+it("reads many loops that may not run in one pass over their values", async () => {
+  const seen = { copied: 0 };
+  const original = Array.prototype.includes;
+  Array.prototype.includes = function (this: unknown[], ...args: [unknown, number?]) {
+    seen.copied += this.length;
+    return original.apply(this, args);
+  };
+  try {
+    const line = Array.from({ length: 300 }, (_, i) => `false && ${loop(`a${i}`)}`).join("; ");
+    expect(await check(line)).toBe("clean");
+  } finally {
+    Array.prototype.includes = original;
+  }
+  expect(seen.copied).toBeLessThan(300 * 300);
 });

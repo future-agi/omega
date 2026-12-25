@@ -37,7 +37,7 @@ const getWeather = tool({
 export const weatherHelper = agent({
   name: "Weather helper",
   instructions: "Call get_weather, then answer in one sentence.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: [getWeather]
 });
 
@@ -137,7 +137,7 @@ const writer = {
   id: "writer",
   name: "Writer",
   instructions: "Reply to the customer in one sentence.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: []
 };
 
@@ -151,7 +151,7 @@ export const orderReply = defineWorkflow({
 });
 
 export async function streamWorkflow(orderId: string, send: Send) {
-  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-4o-mini")] });
+  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-6-luna")] });
   const run = await app.runWorkflow(orderReply, { orderId }, {
     onEvent: (event) => {
       if (event.kind === "workflow.model.stream") return; // (1)

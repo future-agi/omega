@@ -15,7 +15,7 @@ export async function main() {
     {
       name: "Math",
       instructions: "Use the subtract tool.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [subtract]
     },
     "What is 27 - 15?"

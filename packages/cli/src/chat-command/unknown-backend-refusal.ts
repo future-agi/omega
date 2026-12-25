@@ -40,7 +40,7 @@ export function chatUnknownBackendText(args: readonly string[], io: ChatCommandI
   const model = valueAfter(cfgArgs, "--model");
   if (model !== undefined && model.toLowerCase().startsWith(`${chatProviderBackendId(backend)}/`)) return undefined;
   const saved = savedBackendFile(args, cfgArgs, config, { workspaceRoot, env });
-  return `${unknownBackendMessage({ lead: LEAD, typed: backend, env, ...(saved !== undefined ? { source: savedSource(saved), notShown: savedBackendNotShown(saved), hint: savedHint(saved) + HINT } : { hint: HINT }) })}\n`;
+  return `${unknownBackendMessage({ lead: LEAD, typed: backend, env, projectRoot: workspaceRoot, ...(saved !== undefined ? { source: savedSource(saved), notShown: savedBackendNotShown(saved), hint: savedHint(saved) + HINT } : { hint: HINT }) })}\n`;
 }
 
 /** Writes {@link chatUnknownBackendText} and returns exit code 2 when it applies, else `undefined` (the start goes on). */

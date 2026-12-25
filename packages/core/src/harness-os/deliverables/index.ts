@@ -15,6 +15,7 @@
  * - `./store.js`        — `createDeliverableStore(...)` (content-addressed persistence over `ArtifactFS`).
  * - `./share.js`        — the VERIFIABLE SHARE primitives (content-address + hash-chained attestation + offline verify).
  * - `./passthrough.js`  — `createPassthroughGenerator(kind)` (the trivial pipe-proving fallback generator).
+ * - `./facts.js`        — `deliverableNotes(spec)`: what a made file is missing, left out, or made up as an example.
  */
 export * from "./types.js";
 export * from "./errors.js";
@@ -25,6 +26,7 @@ export * from "./share.js";
 export * from "./share-chain.js";
 export * from "./passthrough.js";
 export * from "./gemini.js";
+export { deliverableNotes, type DeliverableFacts, type DeliverableFactsInput } from "./facts.js";
 // Engine plugins — the DeliverableGenerator for each kind, so the daemon can register them by import.
 export { deckGenerator } from "./deck/generator.js";
 export { siteGenerator } from "./site/generator.js";

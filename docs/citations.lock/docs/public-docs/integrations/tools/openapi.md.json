@@ -21,14 +21,14 @@
       "packages/core/src/openapi.ts:1880-1887": [{ "text": "function assertKnownLocationKeys(location: string, input: JsonObject, parameters: readonly ParameterInfo[]): void {", "sha": "9f47753d9ffb" }],
       "packages/core/src/openapi.ts:1889-1908": [{ "text": "function assertAllowedModelHeaderName(name: string): void {", "sha": "d991cdd2ec99" }],
       "packages/core/src/openapi.ts:1924-1957": [{ "text": "function isBinaryContentType(contentType: string): boolean {", "sha": "18b9498f1518" }],
-      "packages/core/src/openapi.ts:1967-1993": [{ "text": "function firstServerUrl(document: JsonObject, overrides: Readonly<Record<string, string>>): string | undefined {", "sha": "12292ba5268c" }, { "text": "function firstServerUrl(document: JsonObject, overrides: Readonly<Record<string, string>>): string | undefined {", "sha": "12292ba5268c" }],
-      "packages/core/src/openapi.ts:1998-2001": [{ "text": "function normalizeToolName(value: string): string {", "sha": "1223e25f600b" }],
-      "packages/core/src/openapi.ts:2003-2013": [{ "text": "function normalizeRetryPolicy(policy: OpenApiRetryPolicy | undefined): NormalizedOpenApiRetryPolicy {", "sha": "81113e747800" }, { "text": "function normalizeRetryPolicy(policy: OpenApiRetryPolicy | undefined): NormalizedOpenApiRetryPolicy {", "sha": "81113e747800" }],
-      "packages/core/src/openapi.ts:2015-2063": [{ "text": "function paginationPolicyForOperation(", "sha": "b480a88d54eb" }, { "text": "function paginationPolicyForOperation(", "sha": "b480a88d54eb" }],
-      "packages/core/src/openapi.ts:2065-2089": [{ "text": "function riskForOperation(operation: JsonObject, method: HttpMethod): ToolRiskLevel {", "sha": "c93496fb86e7" }],
-      "packages/core/src/openapi.ts:2069-2089": [{ "text": "function approvalForRisk(risk: ToolRiskLevel, method: string, apiPath: string): NonNullable<ToolAnnotations[\"approval\"]> {", "sha": "daf15db91a21" }],
-      "packages/core/src/openapi.ts:2099-2101": [{ "text": "function isParameterLocation(value: string | undefined): value is ParameterInfo[\"location\"] {", "sha": "e400f275df21" }],
-      "packages/core/src/openapi.ts:2151-2164": [{ "text": "function retryAfterDelayMs(value: string | null | undefined): number | undefined {", "sha": "4f9a1dea4d40" }],
+      "packages/core/src/openapi.ts:1967-1995": [{ "text": "function firstServerUrl(document: JsonObject, overrides: Readonly<Record<string, string>>): string | undefined {", "sha": "6c8c211d8c2e" }, { "text": "function firstServerUrl(document: JsonObject, overrides: Readonly<Record<string, string>>): string | undefined {", "sha": "6c8c211d8c2e" }],
+      "packages/core/src/openapi.ts:2000-2003": [{ "text": "function normalizeToolName(value: string): string {", "sha": "1223e25f600b" }],
+      "packages/core/src/openapi.ts:2005-2015": [{ "text": "function normalizeRetryPolicy(policy: OpenApiRetryPolicy | undefined): NormalizedOpenApiRetryPolicy {", "sha": "81113e747800" }, { "text": "function normalizeRetryPolicy(policy: OpenApiRetryPolicy | undefined): NormalizedOpenApiRetryPolicy {", "sha": "81113e747800" }],
+      "packages/core/src/openapi.ts:2017-2065": [{ "text": "function paginationPolicyForOperation(", "sha": "b480a88d54eb" }, { "text": "function paginationPolicyForOperation(", "sha": "b480a88d54eb" }],
+      "packages/core/src/openapi.ts:2067-2091": [{ "text": "function riskForOperation(operation: JsonObject, method: HttpMethod): ToolRiskLevel {", "sha": "c93496fb86e7" }],
+      "packages/core/src/openapi.ts:2071-2091": [{ "text": "function approvalForRisk(risk: ToolRiskLevel, method: string, apiPath: string): NonNullable<ToolAnnotations[\"approval\"]> {", "sha": "daf15db91a21" }],
+      "packages/core/src/openapi.ts:2101-2103": [{ "text": "function isParameterLocation(value: string | undefined): value is ParameterInfo[\"location\"] {", "sha": "e400f275df21" }],
+      "packages/core/src/openapi.ts:2153-2166": [{ "text": "function retryAfterDelayMs(value: string | null | undefined): number | undefined {", "sha": "4f9a1dea4d40" }],
       "packages/core/src/openapi.ts:306": [{ "text": "export function importOpenApiTools(document: JsonObject, options: OpenApiImportOptions = {}): ToolDefinition[] {", "sha": "2da7729dfbe5" }],
       "packages/core/src/openapi.ts:306-327": [{ "text": "export function importOpenApiTools(document: JsonObject, options: OpenApiImportOptions = {}): ToolDefinition[] {", "sha": "fc0d8de8a181" }],
       "packages/core/src/openapi.ts:319-321": [{ "text": "maxResponseTextChars: options.maxResponseTextChars ?? 20_000,", "sha": "e270a74933e3" }],
@@ -51,7 +51,7 @@
       "packages/core/src/openapi.ts:926-965": [{ "text": "function applyAuthCredential(", "sha": "6e938676d273" }, { "text": "function applyAuthCredential(", "sha": "6e938676d273" }, { "text": "function applyAuthCredential(", "sha": "6e938676d273" }],
       "packages/core/src/openapi.ts:967-986": [{ "text": "function credentialValue(", "sha": "34a6dd024fbe" }],
       "packages/core/src/openapi.ts:988-1020": [{ "text": "function runtimeCredentialBindings(executionContext: ToolExecutionContext): Readonly<Record<string, OpenApiCredentialBinding>> {", "sha": "f65cc68d562c" }],
-      "packages/core/src/runtime.ts:455-480": [{ "text": "/**", "sha": "aa2e24b9d857" }]
+      "packages/core/src/runtime.ts:424-449": [{ "text": "/**", "sha": "aa2e24b9d857" }]
     }
   }
 }

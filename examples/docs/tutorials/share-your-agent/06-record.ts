@@ -3,7 +3,7 @@
 // reads the runtime's own events, so the recording tells the story of the real run.
 //   node --import tsx examples/docs/tutorials/share-your-agent/06-record.ts              no key
 //   node --import tsx examples/docs/tutorials/share-your-agent/06-record.ts --pace 700   for a GIF
-//   node --import tsx examples/docs/tutorials/share-your-agent/06-record.ts openai:gpt-4o-mini
+//   node --import tsx examples/docs/tutorials/share-your-agent/06-record.ts openai:gpt-6-luna
 import type { ModelProvider, TreeEvent } from "@omega/core";
 import { summary, translate } from "./01-team.ts";
 import { scriptedModel } from "./02-no-key.ts";

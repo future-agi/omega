@@ -65,9 +65,9 @@ export const DOCTOR_CHECK_IDS = [
   "user-config", "browser"
 ] as const;
 
-/** The CURRENT default model for a vendor, derived from `VENDOR_PROFILES` at call time. */
-export function vendorDefaultModel(vendor: string): string | undefined {
-  return (VENDOR_PROFILES as Record<string, { readonly defaultModel: string } | undefined>)[vendor]?.defaultModel;
+/** The model a chat on this vendor uses NOW when nobody names one (`defaultAtStart`), derived at call time. */
+export function vendorDefaultModel(vendor: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  return CONNECT_VENDORS.filter((known) => known === vendor).map((known) => defaultAtStart(known, VENDOR_PROFILES[known].defaultModel, env))[0];
 }
 
 // ── core ────────────────────────────────────────────────────────────────────────────────────────
@@ -218,7 +218,7 @@ export interface DoctorChatConfig {
 /**
  * The echo-trap check: chat pinned to the offline "echo" model. When an AI is connected that's the
  * bug that makes Omega look broken (fake replies) → offer the data fix; the fix descriptor carries
- * only the vendor — fixes.ts resolves the CURRENT default model at write time.
+ * only the vendor — fixes.ts decides at write time whether the CURRENT default model has to be saved.
  */
 export function checkChatBackend(config: DoctorChatConfig | undefined, connectedVendor: string | undefined): DoctorCheckResult {
   const base = { id: "chat-backend", group: "model" as const, label: "chat default model", expected: "a real vendor backend (echo is the offline stub)" };
@@ -639,8 +639,8 @@ export function findChatConfigSchemaIssues(parsed: Record<string, unknown>, pref
     if (value === undefined) continue;
     const field = prefix ? `${prefix}.${key}` : key;
     if (key === "mcpServers") {
-      if (!Array.isArray(value)) {
-        issues.push(`${field} (expected array)`);
+      if (value === null || typeof value !== "object") {
+        issues.push(`${field} (expected a list or a map of servers)`);
       }
       continue;
     }
@@ -718,3 +718,24 @@ export function checkBrowser(probe: DoctorBrowserProbe | undefined): DoctorCheck
   }
   return { ...base, status: "ok", measured: `ready: playwright ${probe.playwrightVersion} · ${executable}` };
 }
+
+// ── the model registry files (models.json) ───────────────────────────────────────────────────────
+
+/** A models.json with an error, of which nothing applies; undefined when every one is valid. Chat starts without it, so it is a warning. */
+export function checkModelRegistry(files: readonly OverlayFileState[]): DoctorCheckResult | undefined {
+  const broken = files.filter((file) => file.errors.length > 0);
+  if (broken.length === 0) return undefined;
+  return {
+    id: "model-registry",
+    group: "model",
+    label: "models.json",
+    status: "warn",
+    measured: broken.map((file) => `nothing in ${file.path} applies: ${registryFileErrors(file)}`).join(" · "),
+    expected: "every models.json is valid",
+    fixHint: "correct the file, then check it with omega models validate"
+  };
+}
+
+import type { OverlayFileState } from "../connect/model-registry-overlay.js";
+import { registryFileErrors } from "../connect/model-registry-problem.js";
+import { defaultAtStart } from "../chat/start-default-model.js";

@@ -3,6 +3,7 @@
 // build, no network. User-entered data is rendered via `textContent` (never innerHTML) so a value a user types can
 // never inject markup; spec-derived text (labels, options) is HTML-escaped at render time.
 
+import { notesHtml } from "../facts.js";
 import { escapeAttr, escapeHtml } from "../site/render.js";
 import type { AppField, AppSpec } from "./types.js";
 
@@ -78,7 +79,7 @@ ${APP_STYLESHEET}</style>
 <body>
 <div class="wrap">
 <header>
-<div><h1>${escapeHtml(spec.title)}</h1>${spec.tagline !== undefined ? `<div class="tagline">${escapeHtml(spec.tagline)}</div>` : ""}</div>
+<div><h1>${escapeHtml(spec.title)}</h1>${spec.tagline !== undefined ? `<div class="tagline">${escapeHtml(spec.tagline)}</div>` : ""}${notesHtml(spec)}</div>
 <button class="theme-toggle" type="button" id="omega-theme" aria-label="Toggle theme">◐</button>
 </header>
 <form id="omega-form" autocomplete="off"></form>

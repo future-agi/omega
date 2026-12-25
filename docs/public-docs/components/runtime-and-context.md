@@ -54,7 +54,7 @@ export async function main() {
     {
       name: "Account helper",
       instructions: "Call who_am_i, then answer.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [whoAmI]
     },
     "Which plan am I on?",
@@ -179,7 +179,7 @@ written      window seats
 
 <details><summary>Source</summary>
 
-The two context types (`packages/core/src/types.ts:1477-1562`); the automatic session writes copy the run's organization (`packages/core/src/runtime.ts:9794-9807`, `packages/core/src/runtime.ts:9828-9843`); `remember` and `learn` in the runtime (`packages/core/src/runtime.ts:8221-8292`); `learn` returns `undefined` when learning is off (`packages/core/src/learning.ts:1561-1576`).
+The two context types (`packages/core/src/types.ts:1477-1562`); the automatic session writes copy the run's organization (`packages/core/src/runtime.ts:9793-9806`, `packages/core/src/runtime.ts:9827-9842`); `remember` and `learn` in the runtime (`packages/core/src/runtime.ts:8192-8263`); `learn` returns `undefined` when learning is off (`packages/core/src/learning.ts:1561-1576`).
 
 </details>
 
@@ -190,7 +190,7 @@ The two context types (`packages/core/src/types.ts:1477-1562`); the automatic se
 <!-- include: examples/docs/components/runtime-and-context/sessions.ts#L5-L17 -->
 ```ts
 export async function main() {
-  const model = "openai:gpt-4o-mini";
+  const model = "openai:gpt-6-luna";
   const app = createOmega({
     providers: [createProviderFromModel(model)],
     agents: [agent({ name: "Helper", instructions: "Answer briefly.", model })]
@@ -254,7 +254,7 @@ export async function main() {
       {
         name: "Researcher",
         instructions: "Search, then answer.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         tools: [slowSearch]
       },
       "Find papers on sandboxing.",
@@ -284,7 +284,7 @@ The runtime cannot stop a tool body it does not own. A tool that ignores `contex
 
 <details><summary>Source</summary>
 
-The signal on the run input and on the tool context (`packages/core/src/types.ts:1544-1548`, `packages/core/src/types.ts:1805-1813`). A turn's tool calls are awaited before the run checks the signal again (`packages/core/src/runtime.ts:8792-8829`). The run rejects with the signal's reason when it is an `Error`, and otherwise with a plain `Error`: `Runtime run aborted.`, or a message naming the model request or stream in flight (`packages/core/src/runtime.ts:11633-11641`, `packages/core/src/runtime.ts:11710-11741`, `packages/core/src/runtime.ts:10806`, `packages/core/src/streaming.ts:382-390`).
+The signal on the run input and on the tool context (`packages/core/src/types.ts:1544-1548`, `packages/core/src/types.ts:1805-1813`). A turn's tool calls are awaited before the run checks the signal again (`packages/core/src/runtime.ts:8789-8826`). The run rejects with the signal's reason when it is an `Error`, and otherwise with a plain `Error`: `Runtime run aborted.`, or a message naming the model request or stream in flight (`packages/core/src/runtime.ts:11633-11641`, `packages/core/src/runtime.ts:11710-11741`, `packages/core/src/runtime.ts:10806`, `packages/core/src/streaming.ts:385-393`).
 
 </details>
 
@@ -300,7 +300,7 @@ export async function main() {
       {
         name: "Monitor",
         instructions: "Ping until the service answers.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         tools: [ping]
       },
       "Is the service up?",
@@ -338,7 +338,7 @@ The other limits:
 
 <details><summary>Source</summary>
 
-The default and the final-response turn (`packages/core/src/runtime.ts:2389`, `packages/core/src/runtime.ts:4570-4579`); the error and its message (`packages/core/src/runtime.ts:908-943`); the `maxToolCalls` value check (`packages/core/src/runtime.ts:2775-2778`), and the calls past the cap, refused without running before the final request (`packages/core/src/runtime.ts:6808-6885`, `packages/core/src/runtime.ts:6953-7001`).
+The default and the final-response turn (`packages/core/src/runtime.ts:2368`, `packages/core/src/runtime.ts:4538-4547`); the error and its message (`packages/core/src/runtime.ts:877-912`); the `maxToolCalls` value check (`packages/core/src/runtime.ts:2775-2778`), and the calls past the cap, refused without running before the final request (`packages/core/src/runtime.ts:6778-6855`, `packages/core/src/runtime.ts:6923-6971`).
 
 </details>
 
@@ -403,7 +403,7 @@ export async function main(deps: RunDeps) {
     {
       name: "Orders",
       instructions: "Use open_orders.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [openOrdersTool] // (2)
     },
     "What orders do I have open?",
@@ -447,7 +447,7 @@ export async function main(client: OrdersClient) {
     {
       name: "Orders",
       instructions: "Use open_orders.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [openOrdersTool(client)] // (2)
     },
     "What orders do I have open?",
@@ -495,7 +495,7 @@ The context types, and every field a tool receives (`packages/core/src/types.ts:
 
 <details><summary>Source</summary>
 
-The contract check and the failed-result rule (`packages/core/src/runtime.ts:3160-3181`, `packages/core/src/tools.ts:644-662`); the tool result for a thrown error (`packages/core/src/types.ts:2150-2154`); the final-response error (`packages/core/src/runtime.ts:908-943`); the abort messages (`packages/core/src/runtime.ts:11633-11641`, `packages/core/src/runtime.ts:11710-11741`, `packages/core/src/streaming.ts:382-390`); the vendor error (`packages/core/src/models.ts:1306-1308`), and `createOmega` registering providers as given, with no retry wrapper (`packages/core/src/framework.ts:5501-5513`).
+The contract check and the failed-result rule (`packages/core/src/runtime.ts:3160-3181`, `packages/core/src/tools.ts:651-669`); the tool result for a thrown error (`packages/core/src/types.ts:2150-2154`); the final-response error (`packages/core/src/runtime.ts:877-912`); the abort messages (`packages/core/src/runtime.ts:11633-11641`, `packages/core/src/runtime.ts:11710-11741`, `packages/core/src/streaming.ts:385-393`); the vendor error (`packages/core/src/models.ts:1288-1290`), and `createOmega` registering providers as given, with no retry wrapper (`packages/core/src/framework.ts:5501-5513`).
 
 </details>
 

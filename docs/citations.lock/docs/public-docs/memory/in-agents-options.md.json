@@ -3,20 +3,20 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/memory/in-agents-options.md": {
-      "packages/core/src/contexts.ts:181-270": [{ "text": "export async function assembleContextPack(request: ContextAssemblyRequest): Promise<ContextPack> {", "sha": "ef4e2f05296d" }],
+      "packages/core/src/contexts.ts:181-270": [{ "text": "export async function assembleContextPack(request: ContextAssemblyRequest): Promise<ContextPack> {", "sha": "369daffd629b" }],
       "packages/core/src/contexts.ts:700-728": [{ "text": "", "sha": "dc07b5be857d" }],
       "packages/core/src/framework.ts:7598-7625": [{ "text": "}", "sha": "3c79c941b5cb" }],
-      "packages/core/src/runtime.ts:10180-10233": [{ "text": "// `enabled` gates the automatic writes as well as recall: a policy that says memory is off", "sha": "48b854c74ce4" }],
+      "packages/core/src/runtime.ts:10179-10233": [{ "text": "// `enabled` gates the automatic writes as well as recall: a policy that says memory is off", "sha": "0b96ffba1eee" }],
       "packages/core/src/runtime.ts:12015-12121": [{ "text": "async function applyMemoryWriteGate(", "sha": "6801e70887f2" }],
       "packages/core/src/runtime.ts:12357-12375": [{ "text": "/**", "sha": "4946577bd1bf" }],
-      "packages/core/src/semantic-goal.ts:124-130": [{ "text": "finish() {", "sha": "9d119397d0cf" }],
+      "packages/core/src/semantic-goal.ts:124-131": [{ "text": "finish() {", "sha": "ff9fdbd3c695" }],
       "packages/core/src/semantic-goal.ts:3-6": [{ "text": "const DEFAULT_MAX_CHARACTERS = 12_000;", "sha": "9f6198e2adbb" }],
-      "packages/memory/src/stores/memory.ts:10766-10785": [{ "text": "/**", "sha": "93ebe06c0449" }],
-      "packages/memory/src/stores/memory.ts:12504-12506": [{ "text": "function estimateTokens(value: string): number {", "sha": "4e531faca7cd" }],
-      "packages/memory/src/stores/memory.ts:12566-12568": [{ "text": "if (ownField(filter, \"namespace\") !== undefined && ownField(block, \"namespace\") !== ownField(filter, \"namespace\")) {", "sha": "3fe122515e6f" }],
-      "packages/memory/src/stores/memory.ts:12771": [{ "text": "const severity = source.kind === \"missing\" || target.kind === \"missing\" ? \"error\" : kind === \"contradiction\" ? \"error\" : \"warning\";", "sha": "bd10febd3d64" }],
-      "packages/memory/src/stores/memory.ts:12900-12962": [{ "text": "/**", "sha": "ffce72c83b92" }],
-      "packages/memory/src/stores/memory.ts:13223-13237": [{ "text": "function memoryConflictCluster(conflicts: readonly MemoryConflict[]): MemoryConflictCluster {", "sha": "4ce093e16acf" }],
+      "packages/memory/src/stores/memory.ts:10769-10788": [{ "text": "/**", "sha": "93ebe06c0449" }],
+      "packages/memory/src/stores/memory.ts:12507-12509": [{ "text": "function estimateTokens(value: string): number {", "sha": "4e531faca7cd" }],
+      "packages/memory/src/stores/memory.ts:12569-12571": [{ "text": "if (ownField(filter, \"namespace\") !== undefined && ownField(block, \"namespace\") !== ownField(filter, \"namespace\")) {", "sha": "3fe122515e6f" }],
+      "packages/memory/src/stores/memory.ts:12774": [{ "text": "const severity = source.kind === \"missing\" || target.kind === \"missing\" ? \"error\" : kind === \"contradiction\" ? \"error\" : \"warning\";", "sha": "bd10febd3d64" }],
+      "packages/memory/src/stores/memory.ts:12903-12965": [{ "text": "/**", "sha": "ffce72c83b92" }],
+      "packages/memory/src/stores/memory.ts:13226-13240": [{ "text": "function memoryConflictCluster(conflicts: readonly MemoryConflict[]): MemoryConflictCluster {", "sha": "4ce093e16acf" }],
       "packages/memory/src/types.ts:87-229": [{ "text": "export interface MemoryPolicy {", "sha": "3030cb7d0cab" }]
     }
   }

@@ -13,8 +13,8 @@
  * one. Pure and synchronous: nothing is expanded against a filesystem or an environment.
  */
 import { parseShellEvents } from "./shell-line-commands.js";
-import { lexShellLine, type ShellPart, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
-import { COMMAND_WRAPPERS, isShellProgram, readsLinesLikeBash, scanShellInvocation, scanWrapper } from "./shell-line-wrappers.js";
+import { NOT_FOLLOWED, READS_PARTLY, isSum, joinedLines, lexShellLine, type ShellLexResult, type ShellPart, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
+import { COMMAND_WRAPPERS, isShellProgram, readsLinesLikeBash, scanShellInvocation, scanWrapper, shellProgramName } from "./shell-line-wrappers.js";
 
 /** The simple commands of a line, split two ways. */
 export interface OmegaShellCommandSegments {
@@ -54,10 +54,15 @@ const MAX_DEPTH = 8;
  * expansion is shown as written (`$NAME`, `$(…)`).
  */
 export function splitOmegaShellCommandSegments(line: string): OmegaShellCommandSegments {
-  const all: OmegaShellCommandWords[] = [];
-  const leaves: OmegaShellCommandWords[] = [];
-  collect(tokensOf(line, { all, leaves }), 0, { all, leaves });
-  return { all: unique(all.map(joinWords)), leaves: unique(leaves.map(joinWords)) };
+  const { all, leaves } = readShellSegments(line);
+  return { all, leaves };
+}
+
+/** The same with `ruled`: what a plain `sh` runs of a `$[…]`, for the deny and ask rules only (`$[ a & b ]` is a sum elsewhere). Internal. */
+export function readShellSegments(line: string): OmegaShellCommandSegments & { readonly ruled: readonly string[] } {
+  const into = { all: [] as OmegaShellCommandWords[], leaves: [] as OmegaShellCommandWords[], ruled: [] as OmegaShellCommandWords[] };
+  collect(tokensOf(line, into), 0, into);
+  return { all: unique(into.all.map(joinWords)), leaves: unique(into.leaves.map(joinWords)), ruled: unique(into.ruled.map(joinWords)) };
 }
 
 /**
@@ -70,6 +75,7 @@ export function omegaShellCommandWords(line: string): readonly OmegaShellCommand
   const lexed = lexShellLine(line);
   const all: OmegaShellCommandWords[] = [];
   collect(lexed.tokens, 0, { all, leaves: [] });
+  if (lexed.differs) simplerReading(line, 0, { all, leaves: [] });
   if (lexed.anomalies.length === 0) return all;
   return all.map(({ words }) => ({ words, exact: words.map(() => false) }));
 }
@@ -89,6 +95,8 @@ export interface ShellLineReading {
   readonly redirects: ShellLineRedirect[];
   /** Part of the line nests deeper than the segments are read, so commands in it are in neither list. */
   tooDeep: boolean;
+  /** The line, or a script in it, may hold more than was read ({@link ShellLexResult.unread}). */
+  notCertain?: boolean;
   /**
    * The words of every simple command, at the same depths, after quote removal and with expansions as written: a quoted
    * `a;` or `a)` stays one word of its command, and a substitution's `)` never ends the command that holds it.
@@ -116,11 +124,15 @@ export interface OmegaShellCommandWordDetails {
   readonly literals: readonly (string | undefined)[];
   /** Whether each word holds an unquoted expansion that bash splits into words: `c='omega deploy'; $c` runs two. */
   readonly splits: readonly boolean[];
+  /** Whether each word is written as one plain `NAME=…` of a plainly written program: bash splits no such value of `export`. */
+  readonly assigns: readonly boolean[];
   /**
    * The command's leading `NAME=value` words, after quote removal (a line's bare `c='…'` is a command of only these). A
    * `for NAME in …` loop is a command of one `NAME=word` per word of its list.
    */
   readonly assignments: readonly string[];
+  /** The files its output is redirected to, when there are any. */
+  readonly writes?: readonly string[];
 }
 
 /**
@@ -133,15 +145,18 @@ export interface OmegaShellCommandWordDetails {
  */
 export function omegaShellCommandWordDetails(line: string): {
   readonly commands: readonly OmegaShellCommandWordDetails[];
+  /** The text of each here-string and unquoted here-document, as {@link OmegaShellCommandWordDetails.texts} shows a word. */
+  readonly inputs: readonly string[];
   readonly anomalies: boolean;
 } {
-  const details: OmegaShellCommandWordDetails[] = [];
+  const details: OmegaShellCommandWordDetails[] = [], inputs: string[] = [];
   const reading: ShellLineReading = { redirects: [], tooDeep: false, commands: [] };
-  const into: Into = { leaves: [], reading, details };
+  const into: Into = { leaves: [], reading, details, inputs };
   spendShellReading(line.length);
   const lexed = lexShellLine(line);
   collect(lexed.tokens, 0, into);
-  return { commands: details, anomalies: lexed.anomalies.length > 0 || reading.tooDeep };
+  if (lexed.differs) simplerReading(line, 0, into);
+  return { commands: details, inputs, anomalies: lexed.anomalies.length > 0 || reading.tooDeep };
 }
 
 /** The texts of {@link OmegaShellCommandSegments.all}: every simple command of the line. */
@@ -167,16 +182,66 @@ interface Into {
   readonly reading?: ShellLineReading;
   /** Each command's words after brace expansion ({@link omegaShellCommandWordDetails}). */
   readonly details?: OmegaShellCommandWordDetails[];
+  /** What here-strings and here-documents hand to a command, beside `details`. */
+  readonly inputs?: string[];
+  /** The text is read by the simpler rules of {@link lexShellLine}. */
+  readonly simple?: true | "partly";
+  /** The text is read as a plain `sh` does. */
+  readonly plainSh?: boolean;
+  /** The commands only a plain `sh` reads in the line ({@link readShellSegments}). */
+  readonly ruled?: OmegaShellCommandWords[];
   /** Each simple command with where its wrappers' commands start ({@link shellCommandChains}). */
   readonly chains?: ShellCommandChain[];
 }
 
-/** The tokens of `text`; a part nested too deeply for the lexer is not among them, which {@link tooDeep} records. */
-function tokensOf(text: string, into: Into): readonly ShellToken[] {
+const PAST_A_BACKTICK: ReadonlySet<string> = new Set(["unterminated backquote", "unterminated double quote", "unterminated single quote"]);
+
+/** The tokens of `text`; when they may not hold every command, {@link tooDeep} or {@link notCertain} records it. */
+function tokensOf(text: string, into: Into, depth = 0): readonly ShellToken[] {
   spendShellReading(text.length);
-  const lexed = lexShellLine(text);
-  if (lexed.anomalies.includes("nesting too deep")) tooDeep(into);
+  const lexed = lexShellLine(text, into.plainSh === true, into.simple);
+  if (lexed.anomalies.includes(NOT_FOLLOWED)) tooDeep(into);
+  if (lexed.unread) notCertain(into);
+  if (lexed.unread || lexed.differs) simplerReading(text, depth, into);
+  // No shell runs a line with a quote or a backtick too many, but in PowerShell a backtick makes the next sign text, and
+  // commands may follow.
+  if (into.simple === undefined && into.ruled !== undefined && text.includes("`") && lexed.anomalies.some((anomaly) => PAST_A_BACKTICK.has(anomaly))) {
+    spendShellReading(text.length);
+    collect(lexShellLine(text.replace(/`[^]?/g, "")).tokens, depth, { all: into.ruled, leaves: [] });
+  }
+  // A plain `sh` knows no `$[…]`: a `|`, a quote or a line break in one is its own there. The deny and ask rules see the
+  // commands it reads. Where the text is no sum, or its `<<` has an end word, more of the line than the sum differs.
+  if (into.simple === undefined && into.plainSh !== true && text.includes("$[")) {
+    spendShellReading(text.length);
+    const plain = lexShellLine(text, true);
+    if (!lexed.unread && (!lexed.oldSums.every(isSum) || shiftHasAnEnd(lexed.oldSums, text))) notCertain(into);
+    if (into.ruled !== undefined) collect(plain.tokens, depth, { all: into.ruled, leaves: [], plainSh: true });
+  }
   return lexed.tokens;
+}
+
+/** Reads `text` once more by the simpler rules, where its parts may end elsewhere: what counts is the stricter answer. */
+function simplerReading(text: string, depth: number, into: Into): void {
+  if (into.simple !== undefined) return;
+  for (const simple of READS_PARTLY.test(text) ? [true, "partly"] as const : [true] as const) {
+    const simpler: Into = { ...into, simple };
+    collect(tokensOf(text, simpler, depth), depth, simpler);
+  }
+}
+
+/** Whether a line of `text` may be the end word of a here-document that a plain `sh` reads in the `<<` of a sum. */
+function shiftHasAnEnd(sums: readonly string[], text: string): boolean {
+  const shifts = sums.filter((sum) => sum.includes("<<"));
+  if (shifts.length === 0) return false;
+  const word = (part: string): string => part.replace(/[)\]}`"][^]*$/, "");
+  const lines = new Set(`${text}\n${joinedLines(text)}`.split("\n").map((line) => word(line.replace(/^\t+/, ""))));
+  return shifts.some((sum) => [...sum.replace(/"/g, "").matchAll(/<<-?\s*([^\s<>|&;()]*)/g)].some(([, end = ""]) => lines.has(word(end))));
+}
+
+/** A shell may read the text in another way than the lexer: of all allow rules only `*` covers it, and no policy with other rules allows it. */
+function notCertain(into: Into): void {
+  into.leaves.push({ words: ["$(…)"], exact: [false] });
+  if (into.reading !== undefined) into.reading.notCertain = true;
 }
 
 /** Commands nested deeper than the rules are read: no allow rule covers them, and the approval asks about the line. */
@@ -190,7 +255,7 @@ function collect(tokens: readonly ShellToken[], depth: number, into: Into): void
     tooDeep(into);
     return;
   }
-  for (const event of parseShellEvents(tokens)) {
+  for (const event of parseShellEvents(tokens, () => into.leaves.push({ words: ["$(…)"], exact: [false] }))) {
     if (event.kind === "arith") {
       for (const body of event.nested) collect(body, depth + 1, into);
       continue;
@@ -198,7 +263,7 @@ function collect(tokens: readonly ShellToken[], depth: number, into: Into): void
     if (event.kind === "for") {
       // Each word of the list is a value of the loop's variable.
       const values = into.details === undefined ? [] : commandWords(event.words ?? []).texts;
-      if (values.length > 0) into.details?.push({ texts: [], literals: [], splits: [], assignments: values.map((value) => `${event.name}=${value}`) });
+      if (values.length > 0) into.details?.push({ texts: [], literals: [], splits: [], assigns: [], assignments: values.map((value) => `${event.name}=${value}`) });
     }
     if (event.kind !== "command") {
       collectSubstitutions(event.words ?? [], depth, into);
@@ -209,8 +274,10 @@ function collect(tokens: readonly ShellToken[], depth: number, into: Into): void
     for (const redirect of event.redirects) {
       if (redirect.target !== undefined) {
         into.reading?.redirects.push({ op: redirect.op, target: renderWord(redirect.target) });
+        if (redirect.op.endsWith("<<<")) into.inputs?.push(redirect.target.parts.map(bracedPart).join(""));
         collectSubstitutions([redirect.target], depth, into);
       }
+      if (redirect.heredoc !== undefined) into.inputs?.push(redirect.heredoc.map(bracedPart).join(""));
       if (redirect.heredoc !== undefined) collectSubstitutions([{ kind: "word", parts: redirect.heredoc }], depth, into);
     }
     if (event.words.length === 0) {
@@ -224,7 +291,8 @@ function collect(tokens: readonly ShellToken[], depth: number, into: Into): void
     into.reading?.commands.push(command.words);
     into.all?.push(command);
     into.chains?.push({ words: command.words, starts: [0] });
-    into.details?.push(commandWords(event.words, event.assignments));
+    const writes = event.redirects.flatMap(({ op, target }) => (target !== undefined && /^\d*&?>/.test(op) ? [target.parts.map(bracedPart).join("")] : []));
+    into.details?.push({ ...commandWords(event.words, event.assignments), ...(writes.length > 0 ? { writes } : {}) });
     if (!collectInvocation(event.words, command, depth, into)) into.leaves.push(command);
   }
 }
@@ -243,7 +311,7 @@ function scriptStandsForLine(shell: string): boolean {
  * (`env env … true` reads each word once); only the texts it hands the rules cost more, and each is spent from the
  * judgement's reading budget.
  */
-function collectInvocation(shellWords: readonly ShellWord[], command: OmegaShellCommandWords, depth: number, into: Into): boolean {
+function collectInvocation(shellWords: readonly ShellWord[], command: OmegaShellCommandWords, depth: number, into: Into, started = new Set<ShellWord>()): boolean {
   const literals = shellWords.map(literalText);
   const splits: (readonly [string, OmegaShellCommandWords[]])[] = [];
   const followed = new Set<string>();
@@ -259,10 +327,14 @@ function collectInvocation(shellWords: readonly ShellWord[], command: OmegaShell
       const scan = scanShellInvocation(literals, start + 1);
       const script = scan.inlineCommand ?? (scan.command !== undefined ? literals[scan.command] : undefined);
       if (script !== undefined) {
-        replaced = start === 0 && scriptStandsForLine(program);
+        replaced = start === 0 && scriptStandsForLine(literals[start]!.slice(literals[start]!.lastIndexOf("/") + 1)); // as written: `BASH.EXE` needs its own rule
         const inner = replaced ? into : { ...into, leaves: [] };
-        collect(tokensOf(script, inner), depth + 1, inner);
+        collect(tokensOf(script, inner, depth + 1), depth + 1, inner);
       }
+      break;
+    }
+    if (process.platform === "win32" && WINDOWS_STARTERS.has(program)) {
+      collectStarted(startedPrograms(program, shellWords, literals, start + 1), shellWords, command, depth, into, started);
       break;
     }
     const wrapper = COMMAND_WRAPPERS[program];
@@ -284,8 +356,57 @@ function collectInvocation(shellWords: readonly ShellWord[], command: OmegaShell
     start = scan.program;
   }
   // Each wrapper's `-S` string, innermost first, as the wrappers were read before.
-  for (const [split, leaves] of splits.reverse()) collect(tokensOf(split, { ...into, leaves }), depth + 1, { ...into, leaves: [] });
+  for (const [split, leaves] of splits.reverse()) collect(tokensOf(split, { ...into, leaves }, depth + 1), depth + 1, { ...into, leaves: [] });
   return replaced;
+}
+
+/** The programs that run another one on Windows. `start` is one of `cmd`, and a script of that name in Git Bash. */
+const WINDOWS_STARTERS: ReadonlySet<string> = new Set(["start", "winpty"]);
+const START_OPTION = /^\/?(?:\/(?:d|node|affinity|machine|i|w|wait|b|min|max|separate|shared|low|belownormal|normal|abovenormal|high|realtime|\?))+$/iu;
+/** The options of `start` whose value is the next word: `start /d C:\x git push`. */
+const START_VALUE_OPTION = /^\/(?:[^]*\/)?(?:d|node|affinity|machine)$/iu;
+
+/**
+ * The places where the program behind `start` or `winpty` can stand. `cmd` takes the first word in quotes for the title
+ * of the window, Git Bash passes some of them on without their quotes, and `/d/x` is a folder option or a path on
+ * drive D: where a word can be either, both readings count.
+ */
+function startedPrograms(program: string, words: readonly ShellWord[], literals: readonly (string | undefined)[], from: number): number[] {
+  const found: number[] = [];
+  let titled = program !== "start";
+  for (let at = from; at < words.length; at += 1) {
+    const word = literals[at] ?? "";
+    if (program === "winpty" && word.startsWith("-")) continue;
+    const option = program === "start" && /^[-/]/u.test(word);
+    if (!option || !START_OPTION.test(word)) found.push(at);
+    if (option) {
+      if (START_VALUE_OPTION.test(word)) at += 1;
+      continue;
+    }
+    const first = words[at]!.parts[0]; // none in `""`
+    if (titled || (first !== undefined && !("quoted" in first && first.quoted))) break;
+    titled = true;
+  }
+  return found;
+}
+
+/**
+ * Read what `start` or `winpty` runs as commands of the line, with whatever those run in turn. `read` holds the first
+ * word of each one: two readings that meet at a word go on alike, so the rest is read once.
+ */
+function collectStarted(programs: readonly number[], shellWords: readonly ShellWord[], command: OmegaShellCommandWords, depth: number, into: Into, read: Set<ShellWord>): void {
+  if (depth >= MAX_DEPTH || programs.length > MAX_DEPTH) tooDeep(into);
+  if (depth >= MAX_DEPTH) return;
+  for (const at of new Set([...programs.slice(0, MAX_DEPTH), ...programs.slice(-1)])) {
+    if (read.has(shellWords[at]!)) continue;
+    read.add(shellWords[at]!);
+    const started = { words: command.words.slice(at), exact: command.exact.slice(at) };
+    spendShellReading(started.words.reduce((sum, word) => sum + word.length + 1, 0));
+    into.reading?.commands.push(started.words);
+    into.all?.push(started);
+    into.details?.push(commandWords(shellWords.slice(at)));
+    collectInvocation(shellWords.slice(at), started, depth + 1, { ...into, leaves: [] }, read);
+  }
 }
 
 function collectSubstitutions(words: readonly ShellWord[], depth: number, into: Into): void {
@@ -334,6 +455,9 @@ function commandWords(words: readonly ShellWord[], assignments: readonly ShellWo
   const texts: string[] = [];
   const literals: (string | undefined)[] = [];
   const splits: boolean[] = [];
+  const assigns: boolean[] = [];
+  const first = words[0]?.parts;
+  const plain = first?.length === 1 && first[0]!.kind === "text" && !first[0]!.quoted;
   for (const word of words) {
     const atoms = word.parts.flatMap((part): Atom[] => part.kind !== "text" ? [part]
       : part.text === "" ? [{ kind: "char", char: "", special: false }]
@@ -347,9 +471,12 @@ function commandWords(words: readonly ShellWord[], assignments: readonly ShellWo
       const literal = exact && !isGlob(result) && result.every((atom) => atom.kind === "char");
       literals.push(literal ? result.map((atom) => (atom.kind === "char" ? atom.char : "")).join("") : undefined);
       splits.push(result.some(splitsWord));
+      const start = word.parts[0];
+      assigns.push(plain && start?.kind === "text" && !start.quoted && /^[A-Za-z_][A-Za-z0-9_]*(?:\[[A-Za-z0-9_]*\])?\+?=/.test(start.text)
+        && !atoms.some((atom) => atom.kind === "char" && atom.special && atom.char === "{"));
     }
   }
-  return { texts, literals, splits, assignments: assignments.map((word) => word.parts.map(bracedPart).join("")) };
+  return { texts, literals, splits, assigns, assignments: assignments.map((word) => word.parts.map(bracedPart).join("")) };
 }
 
 /** A part as {@link renderPart} shows it, but a parameter keeps its braces: `$a'eploy'` is `${a}eploy`, not `$aeploy`. */
@@ -431,7 +558,7 @@ function isExactWord(word: ShellWord): boolean {
 }
 
 function baseName(program: string | undefined): string | undefined {
-  if (program === undefined) return undefined;
+  if (program === undefined || process.platform === "win32") return program && shellProgramName(program);
   const slash = program.lastIndexOf("/");
   return slash >= 0 ? program.slice(slash + 1) : program;
 }

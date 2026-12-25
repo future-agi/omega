@@ -24,11 +24,18 @@ import { wrapCliModelRetry } from "../backend-provider.js";
 /** How many times a society's refused call is sent again when the user set no count: nothing above it asks again. */
 export const SOCIETY_MODEL_RETRIES = 6;
 
-const insideSociety = new AsyncLocalStorage<true>();
+const insideSociety = new AsyncLocalStorage<{ readonly budgeted: boolean }>();
 
-/** Runs `work` (a society turn) with its model calls retried, on a provider that asks `societyCallProvider`. */
-export function withSocietyModelRetry<T>(work: () => T): T {
-  return insideSociety.run(true, work);
+/**
+ * Runs `work` (a society turn) with its model calls retried, on a provider that asks `societyCallProvider`. `budgeted`
+ * says that the session's budgets stop this society; one it starts, at any depth, is stopped with it.
+ */
+export function withSocietyModelRetry<T>(work: () => T, budgeted = false): T {
+  return insideSociety.run({ budgeted: budgeted || stoppedBySessionBudget() }, work);
+}
+/** Whether the code running now is of a society the session's budgets stop (`chat/spend-gate.ts`). */
+export function stoppedBySessionBudget(): boolean {
+  return insideSociety.getStore()?.budgeted === true;
 }
 
 /**
@@ -42,7 +49,7 @@ export function societyCallProvider(
 ): () => ModelProvider | undefined {
   let retrying: ModelProvider | undefined;
   return () =>
-    insideSociety.getStore() === true
+    insideSociety.getStore() !== undefined
       ? (retrying ??= wrapCliModelRetry(provider, env, maxRetries))
       : undefined;
 }
@@ -64,13 +71,13 @@ export function retrySocietyCalls(
   const society = createRetryingModelProvider(provider, { ...callbacks, maxRetries });
   const { generate, stream } = provider;
   provider.generate = (request) =>
-    insideSociety.getStore() === true
+    insideSociety.getStore() !== undefined
       ? society.generate(request)
       : generate.call(provider, request);
   if (stream !== undefined && society.stream !== undefined) {
     const societyStream = society.stream;
     provider.stream = (request) =>
-      insideSociety.getStore() === true
+      insideSociety.getStore() !== undefined
         ? societyStream.call(society, request)
         : stream.call(provider, request);
   }

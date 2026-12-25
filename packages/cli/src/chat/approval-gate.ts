@@ -1,6 +1,6 @@
 import {
   applyFileEdits,
-  builtInToolCallName, builtInToolIdentity, classifyHardenedCommandRisk, classifyOmegaCommandRisk, hasPipedCodeReadingInterpreter, isCodeReadingStdinProgram, rateAskedLine,
+  builtInToolCallName, builtInToolIdentity, classifyHardenedCommandRisk, classifyOmegaCommandRisk, hasPipedCodeReadingInterpreter, isCodeReadingStdinProgram, rateAskedLine, writtenOutAdvice,
   SANDBOX_DEFAULT_HOME_SECRET_PATHS, screenToolResultSecrets,
   planTerminalExecCommand,
   lookupSpelling, namesShare, resolveShellForTarget,
@@ -59,10 +59,11 @@ import { declineElicitation, cancelElicitation, type ElicitationRequest, type El
 import { browserAutonomyAutoApproveReason } from "./browser-approval-posture.js";
 import { chatShellConfined, chatShellUnconfined, rateLineWhereItRuns } from "./shell-confinement-posture.js"; import { omegaFolderQuestion, writesToOmegaFolder } from "./omega-folder.js";
 import { commandApprovalPrefix, commandMatchesApprovedPrefix, DEFAULT_CHAT_BROWSER_AUTONOMY, PLAN_MODE_REFUSAL_PREFIX, type ChatBrowserAutonomy, type ChatPermissionMode } from "./operator-state.js";
-import type { ChatCommandIo, ChatConfirmDeclineCause, ChatConfirmRequest, ChatEditDelta } from "./types.js";
-import { currentLaneApprovalScope, laneAwareConfirm, laneLocalApprovalGrant } from "./lane-approval-origin.js";
+import type { ChatCommandIo, ChatConfirmDeclineCause, ChatConfirmRequest, ChatEditDelta } from "./types.js"; import { backgroundShellField, backgroundShellLine } from "./background-shell-approval.js";
+import { asksAsLane, currentLaneApprovalScope, laneAwareConfirm, laneLocalApprovalGrant } from "./lane-approval-origin.js"; import { SessionToolApprovals } from "./session-tool-approvals.js";
 import { safeTuiText } from "./tui/error-safety.js";
 import { evaluateManagedToolPolicy, loadManagedSettings } from "./managed-settings.js"; import { modeInForce } from "./managed-mode.js"; import { UNFINISHED_LINE_FACTOR, unfinishedLine, unfinishedLineRefusal, startsWithoutQuestion, whereTheCheckStopped, yesToUnfinishedLine } from "./unfinished-line.js";
+import { managedAllowRuleForTool, managedAllowRulesForCommand, managedAllowRulesInForce, type ManagedAllowRules } from "./managed-tool-allowance.js";
 import { getTelemetryClient } from "../telemetry/index.js";
 import {
   commandLineFromArgs,
@@ -670,9 +671,9 @@ function makeChatApproveToolBase(
   // lifetime (one chat session). Lanes' own edits and commands are unaffected.
   const foregroundOrchestration = { approved: false };
   // Per-session allowlist of public hosts the operator approved for clean `web_fetch` / `web_fetch_many` calls.
-  const sessionAllowedFetchHosts = new Set<string>(), sessionApprovedNonShellCommands = new Set<string>();
+  const sessionAllowedFetchHosts = new Set<string>(), chatToolApprovals = foregroundIo.sessionToolApprovals ?? new SessionToolApprovals();
   return async function approveTool(request: ToolApprovalRequest, context?: OrchestrationApprovalContext): Promise<ToolApprovalDecision> {
-    const lane = currentLaneApprovalScope();
+    const lane = currentLaneApprovalScope(), sessionApprovedNonShellCommands = asksAsLane() ? undefined : chatToolApprovals;
     const surfaceIo = lane?.io ?? foregroundIo;
     const signal = surfaceIo.getControlPromptSignal?.();
     const io = { ...surfaceIo, getControlPromptSignal: () => signal };
@@ -714,7 +715,7 @@ function makeChatApproveToolBase(
     if (profileToolEffect === "deny") {
       return { approved: false, reason: `Blocked by permission profile "${activeProfile!.name}"`, metadata: { posture: "permission-profile" } };
     }
-    const forcedAskByPolicy = managedToolDecision.decision === "ask" || profileToolEffect === "ask";
+    const forcedAskByPolicy = managedToolDecision.decision === "ask" || profileToolEffect === "ask"; const managedAllow = managedAllowRulesInForce(mode, request, managedSettings.tools, activeProfile?.tools);
     if (mode === "plan" && planModeRefuses(request)) {
       return {
         approved: false,
@@ -893,7 +894,7 @@ function makeChatApproveToolBase(
           ), args: ["-lc", rawCmd] } : { command: rawCmd, args: rawArgv }
         );
         if (inspection?.refusal !== undefined) {
-          return { approved: false, reason: sandboxPolicyRefusalReason(inspection.refusal), reviewerId: CHAT_CONFIRM_REVIEWER, metadata: { posture: "sandbox-policy" } };
+          return { approved: false, reason: sandboxPolicyRefusalReason(withWayOut(inspection.refusal, (await inspectBeforeApproval(sandbox, request))?.wayOut)), reviewerId: CHAT_CONFIRM_REVIEWER, metadata: { posture: "sandbox-policy" } };
         }
         if (await isAskedEveryTime(sandbox, request)) {
           return approveTerminalCommand(request, io, isTty, approvedCommandPrefixes, sandbox, undefined, undefined, trustAllowsAutoApprovals, {
@@ -909,7 +910,7 @@ function makeChatApproveToolBase(
         command: toolTargetLine ? `${request.toolName}: ${toolTargetLine}` : request.toolName,
         risk: "high",
         factor: policyLabel,
-        tool: request.toolName,
+        tool: request.toolName, ...backgroundShellField(request),
         grants: []
       });
       return confirmOutcome.approved
@@ -922,17 +923,17 @@ function makeChatApproveToolBase(
       // argument to a binary the sandbox execs directly — it redirects nothing, and prompting for it
       // would be a false alarm.
       return approveTerminalCommand(request, io, isTty, approvedCommandPrefixes, sandbox, addApprovedCommandPrefix,
-        lane === undefined ? durableApprovalRules : undefined, trustAllowsAutoApprovals, { escalateFileWrites: true });
+        lane === undefined ? durableApprovalRules : undefined, trustAllowsAutoApprovals, { escalateFileWrites: true, managedAllow });
     }
     if (SHELL_LIKE_TOOL_NAMES.has(builtIn)) {
       return approveTerminalCommand(request, io, isTty, approvedCommandPrefixes, sandbox, undefined, undefined, trustAllowsAutoApprovals, {
-        honorRememberedApprovals: false,
+        honorRememberedApprovals: false, managedAllow,
         ...SHELL_LINE_ESCALATIONS
       });
     }
     return builtIn === ""
-      ? approveToolNotOmegas(request, io, isTty, sandbox, trustAllowsAutoApprovals, lane === undefined ? sessionApprovedNonShellCommands : undefined, lane === undefined ? durableApprovalRules : undefined)
-      : approveNonShellTool(request, io, isTty, sandbox, trustAllowsAutoApprovals, lane === undefined ? sessionAllowedFetchHosts : undefined, onEgressHostRecorded, lane === undefined ? sessionApprovedNonShellCommands : undefined, lane === undefined ? durableApprovalRules : undefined);
+      ? approveToolNotOmegas(request, io, isTty, sandbox, trustAllowsAutoApprovals, lane === undefined ? sessionApprovedNonShellCommands : undefined, lane === undefined ? durableApprovalRules : undefined, managedAllow)
+      : approveNonShellTool(request, io, isTty, sandbox, trustAllowsAutoApprovals, lane === undefined ? sessionAllowedFetchHosts : undefined, onEgressHostRecorded, lane === undefined ? sessionApprovedNonShellCommands : undefined, lane === undefined ? durableApprovalRules : undefined, managedAllow);
   };
 }
 
@@ -1006,10 +1007,11 @@ function sandboxSpawnForRequest(request: ToolApprovalRequest, sandbox?: LocalSan
  * and what the guard cannot resolve statically must be asked about. Undefined when the sandbox cannot
  * say (a test double, an imported tool).
  */
-export async function inspectBeforeApproval(sandbox: LocalSandbox, request: ToolApprovalRequest): Promise<SandboxCommandInspection | undefined> {
+export async function inspectBeforeApproval(sandbox: LocalSandbox, request: ToolApprovalRequest): Promise<InspectedCommand | undefined> {
   const spawn = sandboxSpawnForRequest(request, sandbox);
   if (spawn === undefined || typeof (sandbox as Partial<LocalSandbox>).inspectCommand !== "function") return undefined;
-  return sandbox.inspectCommand(spawn);
+  const inspection = await sandbox.inspectCommand(spawn), asksAnyway = outsideWorkspacePathForWorkspace(request, sandboxScopeFromSandbox(sandbox)) !== undefined, wayOut = await commandWayOut(sandbox, spawn, inspection, process.env, asksAnyway);
+  return wayOut === undefined ? inspection : { ...inspection, wayOut };
 }
 
 /**
@@ -1092,6 +1094,8 @@ interface TerminalCommandApprovalOptions extends TerminalCommandEscalationOption
    *  historical behavior); false withholds BOTH — required for any tool that isn't the structured,
    *  no-shell-evaluation `terminal_exec`. */
   readonly honorRememberedApprovals?: boolean;
+  /** The managed `tools.allow` rules, which can skip the card for a moderate-risk command nothing else flags. */
+  readonly managedAllow?: ManagedAllowRules | undefined;
 }
 
 /** Which of the safety net's optional escalations apply — see {@link terminalCommandEscalation}. */
@@ -1174,7 +1178,7 @@ async function approveTerminalCommand(
   if (refusal !== undefined) {
     // Said as what it is: a POLICY refusal before any prompt — never "the approval gate refused it"
     // (persona sim cautious-delete: the answer blamed a prompt the operator never saw).
-    return { approved: false, reason: sandboxPolicyRefusalReason(refusal), reviewerId: CHAT_CONFIRM_REVIEWER, metadata: { posture: "sandbox-policy" } };
+    return { approved: false, reason: sandboxPolicyRefusalReason(withWayOut(refusal, inspection?.wayOut)), reviewerId: CHAT_CONFIRM_REVIEWER, metadata: { posture: "sandbox-policy" } };
   }
   // A zsh line outside the subset zsh and bash read the same way is never vouched for, whether or not
   // this sandbox can inspect lines: Docker and remote sandboxes with no policy skip the line guard.
@@ -1186,7 +1190,7 @@ async function approveTerminalCommand(
     ?? (zshDivergence !== undefined ? { factor: "unresolvable_shell_construct" as const, detail: zshDivergence } : undefined);
   // A program that an option of git names (`git clone --upload-pack=…`), as the sandbox's guard reads it.
   const gitStarts = (inspection?.unresolved ?? []).flatMap((entry) => entry.detail.startsWith("git starts ") ? [entry.detail] : []);
-  const detail = [...whereTheCheckStopped(inspection), ...omegaFolder.lines, ...named, ...gitStarts, ...detailLines].join("\n");
+  const detail = [...whereTheCheckStopped(inspection), ...omegaFolder.lines, ...named, ...(inspection?.wayOut?.whenListed === true ? [inspection.wayOut.text] : []), ...gitStarts, ...detailLines].join("\n");
   // `rm` under kernel confinement: asked EVERY time, named as itself on the card, once/deny only.
   const confinedDelete = inspection?.unresolved.find((entry) => entry.factor === "confined_file_delete"), unfinished = unfinishedLine(inspection), sayYes = unfinished === undefined || spawn === undefined ? undefined : yesToUnfinishedLine(sandbox, spawn, io);
   const isConfined = chatShellConfined(sandbox), baseAssessment = rateLineWhereItRuns(isConfined, () => classifyOmegaCommandRisk(command));
@@ -1222,6 +1226,20 @@ async function approveTerminalCommand(
   if (!trifectaEgress && !hiddenInput && autoApprovable && escalation === undefined && trustAllowsAutoApprovals?.() === true) {
     return { approved: true, reason: `Risk ${assessment.level}; within auto-approve limit.` };
   }
+  // An administrator's `tools.allow` skips the card for MODERATE risk only, and only when every command in the line is
+  // covered. Each check the low tier makes above is made here too: `escalation` is worked out for low-rated lines alone.
+  // A rule never answers for data about to leave a turn that read untrusted text, for Omega's own folder, or for a line not read to its end.
+  if (
+    options.managedAllow !== undefined && spawn !== undefined && assessment.level === "moderate" && trustAllowsAutoApprovals?.() === true
+    && !trifectaEgress && !omegaFolder.everyTime && !omegaFolder.ownFolder && unfinished === undefined
+    && !hiddenInput && (stdin ?? "").length === 0 && outsidePath === undefined && unresolved === undefined
+    && terminalCommandEscalation(command, { ...options, ...(cwd !== undefined ? { cwd } : {}) }) === undefined
+  ) {
+    const shellLine = builtInToolCallName(request) !== "terminal_exec" || terminalExecArgumentsNeedShell(request.arguments);
+    const workspace = sandboxScopeFromSandbox(sandbox, true) ?? sandboxScopeFromIo(io); // the module checks the paths in the argv the sandbox will spawn
+    const covering = managedAllowRulesForCommand(options.managedAllow, { toolName: String(request.toolName), argv: [spawn.command, ...(spawn.args ?? [])], shellLine, workspace, cwd });
+    if (covering !== undefined) return managedAllowApproval(covering, assessment.level);
+  }
   // §6.1/§6.2 high + irreversible/external-effect tiers (or a safety-net escalation): ALWAYS confirm.
   // For a classifier-rated high/critical command the factor is its most-severe matched reason; for a
   // safety-net escalation we present it as `high` risk with the matched escalation factor.
@@ -1236,13 +1254,13 @@ async function approveTerminalCommand(
   // mechanisms are scoped to the structured, no-shell-evaluation `terminal_exec` tool only.
   // Interpreter stdin payloads and outside-workspace path/symlink reads also withhold remembered grants
   // because prefix/exact-command matching never covers stdin contents or mutated symlinks.
-  if (honorRememberedApprovals && !hiddenInput && !stdinEscalated && !untrustedArtifactEscalated && outsidePath === undefined) {
-    const autoApprovalsAllowed = trustAllowsAutoApprovals?.() === true;
+  const remembersNothing = !honorRememberedApprovals || hiddenInput || stdinEscalated || untrustedArtifactEscalated || unresolved !== undefined || trustAllowsAutoApprovals?.() !== true;
+  if (!remembersNothing && outsidePath === undefined) {
     const approvedPrefix = canonicalArgv === undefined ? undefined
       : approvedCommandPrefixes().find((prefix) => commandMatchesApprovedPrefix(canonicalArgv, prefix));
     // A session grant, like a saved rule below, never covers a call the sandbox guard could not check in
     // advance: `/approve nice` must not let a later structured `nice sh -c <anything>` skip the card.
-    if (autoApprovalsAllowed && approvedPrefix !== undefined && unresolved === undefined) {
+    if (approvedPrefix !== undefined) {
       return {
         approved: true,
         reason: `Session approval matched '${approvedPrefix}' (risk ${level}${factor !== undefined ? `, ${factor}` : ""}).`,
@@ -1255,7 +1273,7 @@ async function approveTerminalCommand(
     // this branch, a destructive/opaque command shape refuses the skip right here (the command keeps
     // prompting even with a matching rule), the sandbox denylist/anti-leak still governs at execution time
     // (1B), and outside a trusted directory it is withheld entirely — a rule is not a free pass.
-    if (autoApprovalsAllowed && durableApprovalRules !== undefined && unresolved === undefined && !looksUnclassifiedDestructive(command) && !rateAskedLine(() => looksOpaqueOrEgressCapable(command))) {
+    if (durableApprovalRules !== undefined && !looksUnclassifiedDestructive(command) && !rateAskedLine(() => looksOpaqueOrEgressCapable(command))) {
       const rule = matchApprovalRule(durableApprovalRules(), command);
       if (rule !== undefined) {
         return {
@@ -1268,7 +1286,7 @@ async function approveTerminalCommand(
   }
   const confirmRequest: ChatConfirmRequest = {
     command,
-    ...(detail.length > 0 ? { detail } : {}),
+    ...(detail.length > 0 ? { detail } : {}), ...backgroundShellField(request),
     ...(hasHiddenApprovalText([request.toolName, request.arguments]) ? { hasHiddenControlCharacters: true } : {}),
     risk: level,
     ...(factor !== undefined ? { factor } : {}),
@@ -1279,13 +1297,13 @@ async function approveTerminalCommand(
     // command (not a broad prefix) keeps the auto-approval as narrow as possible. Withheld entirely
     // when `addApprovedCommandPrefix` is undefined (the shell-like path) — nothing this approval
     // decides should land in the prefix list the structured tool consults.
-    ...(honorRememberedApprovals && addApprovedCommandPrefix !== undefined && confinedDelete === undefined && unfinished === undefined && !untrustedArtifactEscalated && !askEveryTime
+    ...(!remembersNothing && outsidePath === undefined && addApprovedCommandPrefix !== undefined
       ? { onApprovalScope: laneLocalApprovalGrant(() => addApprovedCommandPrefix(grantCommand)) }
       : {}),
-    // A confined delete, untrusted artifact execution, or shell-like call (where remembered grants are intentionally never honored)
-    // is once-or-deny: never advertise `2 session` / `3 always` choices that would silently no-op (SC-003). so is a
-    // command on a host that gives chat's shell no mount namespace, where session grants and saved rules are withheld.
-    ...(confinedDelete !== undefined || unfinished !== undefined || !honorRememberedApprovals || trifectaEgress || untrustedArtifactEscalated || askEveryTime ? { grants: [] } : {})
+    // The card offers only what will be honored (SC-003): a call no remembered approval covers is once-or-deny. A path outside the
+    // workspace is asked about again in the same session, so never `session`; `always` (the full-screen card matches the exact command)
+    // stays when the command spells every such path out, not with a cwd, stdin or a link on the way, which can lead elsewhere next time.
+    ...(remembersNothing ? { grants: [] } : outsidePath === undefined ? {} : { grants: cwd === undefined && stdin === undefined && outsideWorkspacePathForCommand(request, sandbox, io, true) === undefined ? ["always"] as const : [] })
   };
   const { approved, cause } = await requestChatConfirmationOutcome(ioWithSandboxScope(io, sandbox), isTty, confirmRequest);
   if (approved) { sayYes?.();
@@ -1295,13 +1313,14 @@ async function approveTerminalCommand(
       reviewerId: CHAT_CONFIRM_REVIEWER
     };
   }
+  const advice = cause === "no_interactive_channel" && factor === "deployment_change" ? writtenOutAdvice(command) : undefined;
   return {
     approved: false,
     reason: unfinished !== undefined && cause === "no_interactive_channel" ? sandboxPolicyRefusalReason(unfinished) : approvalDeclineReason(
       `this ${level}-risk command${factor !== undefined ? ` (${factor})` : ""}`,
       cause,
-      `Declined: ${level}-risk command not confirmed${factor !== undefined ? ` (${factor})` : ""}.`, named.length > 0, STARTS_POWERSHELL.test(command)
-    ),
+      `Declined: ${level}-risk command not confirmed${factor !== undefined ? ` (${factor})` : ""}.`, named.length > 0 && (inspection?.wayOut?.text ?? true), STARTS_POWERSHELL.test(command)
+    ) + (advice === undefined ? "" : ` ${advice}`),
     reviewerId: CHAT_CONFIRM_REVIEWER,
     ...approvalDeclineMetadata(cause)
   };
@@ -1314,7 +1333,7 @@ async function approveNonShellTool(
   sandbox: LocalSandbox,
   trustAllowsAutoApprovals?: () => boolean,
   sessionAllowedFetchHosts?: Set<string>,
-  onEgressHostRecorded?: (host: string, kind: "session_grant" | "one_time_grant" | "contacted" | "granted") => void, sessionApprovedNonShellCommands?: Set<string>, durableApprovalRules?: () => readonly ApprovalRule[]
+  onEgressHostRecorded?: (host: string, kind: "session_grant" | "one_time_grant" | "contacted" | "granted") => void, sessionApprovedNonShellCommands?: SessionToolApprovals, durableApprovalRules?: () => readonly ApprovalRule[], managedAllow?: ManagedAllowRules
 ): Promise<ToolApprovalDecision> {
   const reducedNetwork = reducedDirectoryNetworkCall(request, trustAllowsAutoApprovals);
   const trifectaEgress = request.reason.includes(TRIFECTA_EGRESS_REASON_PREFIX);
@@ -1344,13 +1363,22 @@ async function approveNonShellTool(
       ? webFetchEgress.factor
       : assessment.factor;
   if (!trifectaEgress && (effectiveLevel === "low" || effectiveLevel === "moderate")) { return { approved: true, reason: `Risk ${effectiveLevel}; within auto-approve limit.` }; }
+  // `tools.allow` skips this card for one shape only: a read-only tool whose hints count and whose declared high risk is the
+  // sole reason to ask. A tool that writes, destroys, reaches the network, asks on every call or has no trusted source still asks.
+  if (
+    effectiveFactor === "tool_risk_high" && webFetchEgress === undefined && trustAllowsAutoApprovals?.() === true
+    && vouchedReadOnly(request) && !toolReachesNetwork(ownField(request, "annotations")) && !hasHiddenApprovalText([request.toolName, request.arguments])
+  ) {
+    const rule = managedAllowRuleForTool(managedAllow?.managed, request);
+    if (rule !== undefined) return managedAllowApproval([rule], effectiveLevel);
+  }
   const allowSessionHostGrant = !trifectaEgress && webFetchEgress !== undefined
     && webFetchEgress.requiresApproval
     && !webFetchEgress.highEntropy
     && webFetchEgress.unallowlistedHosts.length > 0
     && sessionAllowedFetchHosts !== undefined
     && trustAllowsAutoApprovals?.() === true;
-  let grantedSessionScope = false;
+  let grantedSessionScope = false; const asksEachCall = builtInToolCallName(request) !== undefined && (effectiveFactor === "destructive_tool" || effectiveLevel === "critical"); // a click on the next page is another act
   const baseRuleFields = trifectaEgress || webFetchEgress?.highEntropy === true
     ? { grants: [] as const }
     : allowSessionHostGrant
@@ -1366,15 +1394,15 @@ async function approveNonShellTool(
           }
         })
       }
-      : nonShellApprovalRuleFields(request);
+      : nonShellApprovalRuleFields(request, asksEachCall);
   const canonicalRuleKey = typeof ownField(baseRuleFields, "ruleKey") === "string"
     ? (ownField(baseRuleFields, "ruleKey") as string)
     : assessment.preview;
   const rememberedNonShell = trifectaEgress
     ? undefined
-    : matchRememberedNonShellApproval(canonicalRuleKey, assessment.preview, effectiveLevel, effectiveFactor, webFetchEgress?.highEntropy === true, sessionApprovedNonShellCommands, durableApprovalRules);
+    : matchRememberedNonShellApproval(canonicalRuleKey, assessment.preview, effectiveLevel, effectiveFactor, webFetchEgress?.highEntropy === true, !asksEachCall && sessionApprovedNonShellCommands?.allows(canonicalRuleKey, request, trustAllowsAutoApprovals?.() === true) === true, durableApprovalRules);
   if (rememberedNonShell !== undefined) return rememberedNonShell;
-  const ruleFields = withRememberedNonShellScope(baseRuleFields, allowSessionHostGrant, webFetchEgress?.highEntropy === true || trifectaEgress, effectiveLevel, effectiveFactor, canonicalRuleKey, sessionApprovedNonShellCommands);
+  const ruleFields = withRememberedNonShellScope(baseRuleFields, allowSessionHostGrant, webFetchEgress?.highEntropy === true || trifectaEgress, asksEachCall ? undefined : sessionApprovedNonShellCommands?.onCard(canonicalRuleKey, request, trustAllowsAutoApprovals?.() === true));
   const fullArgsDetail = nonShellFullArgsDetail(request, assessment.preview);
   const detail = [fullArgsDetail, ...(trifectaEgress ? [trifectaEgressDetail(request.reason)] : [])].filter((entry): entry is string => entry !== undefined).join("\n");
   const confirmRequest: ChatConfirmRequest = {
@@ -1382,6 +1410,7 @@ async function approveNonShellTool(
     ...(hasHiddenApprovalText([request.toolName, request.arguments, ownField(request, "annotations")?.title]) ? { hasHiddenControlCharacters: true } : {}),
     risk: effectiveLevel,
     ...(effectiveFactor !== undefined ? { factor: effectiveFactor } : {}),
+    ...(isTeamWrittenTool(request) ? { kind: "team-tool" as const } : {}),
     ...ruleFields
   };
   const { approved, cause } = await requestChatConfirmationOutcome(ioWithSandboxScope(io, sandbox), isTty, confirmRequest);
@@ -1417,6 +1446,11 @@ async function approveNonShellTool(
 
 /** The reviewer id stamped on a confirmation decision's audit (the auditable "who" of the gate). */
 const CHAT_CONFIRM_REVIEWER = "operator";
+/** A call a managed `tools.allow` rule covered: no person decided it, so the reviewer names the policy. */
+function managedAllowApproval(rules: readonly string[], level: OmegaCommandRiskLevel): ToolApprovalDecision {
+  const named = rules.map((rule) => JSON.stringify(rule)).join(", ");
+  return { approved: true, reason: `Risk ${level}; auto-approved by managed settings (tools.allow ${named}).`, reviewerId: "managed-settings" };
+}
 
 interface NonShellToolApprovalAssessment {
   readonly preview: string;
@@ -1625,7 +1659,7 @@ const UNCLASSIFIED_DESTRUCTIVE_PATTERNS: readonly RegExp[] = [
 
 /** True when a (classifier-underrated) command matches a conservative destructive shape — gate it. */
 export function looksUnclassifiedDestructive(command: string): boolean {
-  return UNCLASSIFIED_DESTRUCTIVE_PATTERNS.some((pattern) => pattern.test(command));
+  return spellings(command).some((line) => UNCLASSIFIED_DESTRUCTIVE_PATTERNS.some((pattern) => pattern.test(line)));
 }
 
 // Pre-release hardening (B1 follow-through): shapes the classifier rates LOW but that can silently
@@ -1687,11 +1721,11 @@ const HARDENED_APPROVAL_GATE_FACTORS: ReadonlySet<string> = new Set([
 
 /** True when a classifier-LOW command can opaquely execute payloads or egress data — gate it. */
 export function looksOpaqueOrEgressCapable(command: string): boolean {
-  if (OPAQUE_OR_EGRESS_PATTERNS.some((pattern) => pattern.test(command)) || hasPipedCodeReadingInterpreter(command)) {
+  if (spellings(command).some((line) => OPAQUE_OR_EGRESS_PATTERNS.some((pattern) => pattern.test(line))) || hasPipedCodeReadingInterpreter(command)) {
     return true;
   }
   const hardened = classifyHardenedCommandRisk({ command });
-  if (hardened.factors.some((factor) => HARDENED_APPROVAL_GATE_FACTORS.has(factor))) {
+  if (hardened.factors.some((factor) => HARDENED_APPROVAL_GATE_FACTORS.has(factor) || (process.platform === "win32" && factor === "opaque_or_egress_shape"))) {
     return true;
   }
   return PACKAGE_RUNNER_CANDIDATES.some((pattern) => pattern.test(command))
@@ -1751,28 +1785,28 @@ function isInsideDirectory(root: string, candidate: string): boolean {
 }
 
 function isSafeVirtualDevice(token: string): boolean {
-  return SAFE_VIRTUAL_DEVICE_PATHS.has(token) || token.startsWith("/dev/fd/");
+  return SAFE_VIRTUAL_DEVICE_PATHS.has(token) || (token.startsWith("/dev/fd/") && !token.includes("/.."));
 }
 
 function expandKnownHomeToken(token: string): string | undefined {
   const home = os.homedir();
   const omegaHome = process.env["OMEGA_HOME"]?.trim();
   if (token === "~" || token.startsWith("~/")) {
-    return home ? path.resolve(home, token.slice(2)) : undefined;
+    return home ? [home, token.slice(2)].join("/") : undefined;
   }
   if (token === "$HOME" || token.startsWith("$HOME/")) {
-    return home ? path.resolve(home, token.slice(6)) : undefined;
+    return home ? [home, token.slice(6)].join("/") : undefined;
   }
   if (token === "${HOME}" || token.startsWith("${HOME}/")) {
-    return home ? path.resolve(home, token.slice(8)) : undefined;
+    return home ? [home, token.slice(8)].join("/") : undefined;
   }
   if (token === "$OMEGA_HOME" || token.startsWith("$OMEGA_HOME/")) {
     const base = omegaHome && omegaHome.length > 0 ? omegaHome : (home ? path.join(home, ".omega") : undefined);
-    return base ? path.resolve(base, token.slice(12)) : undefined;
+    return base ? [base, token.slice(12)].join("/") : undefined;
   }
   if (token === "${OMEGA_HOME}" || token.startsWith("${OMEGA_HOME}/")) {
     const base = omegaHome && omegaHome.length > 0 ? omegaHome : (home ? path.join(home, ".omega") : undefined);
-    return base ? path.resolve(base, token.slice(14)) : undefined;
+    return base ? [base, token.slice(14)].join("/") : undefined;
   }
   return undefined;
 }
@@ -1803,7 +1837,7 @@ function extractShellPathCandidates(commandLine: string): string[] {
       escape = false;
       continue;
     }
-    if (ch === "\\" && quote !== "'") {
+    if (ch === "\\" && quote !== "'" && !(quote === '"' && isWindowsSeparator(commandLine[i + 1]))) {
       escape = true;
       hasToken = true;
       tokenBare = false;
@@ -2026,8 +2060,24 @@ function filterCommandArgPathCandidates(commandName: string, args: readonly stri
   return out;
 }
 
+/** What a shell fills in: a variable, the output of a command, and the braces of `{a,b}` and `{1..3}`. */
+const FILLED_IN = /\$\{[^{}]*\}|\$\([^()]*\)|`[^`]*`|\$[\p{L}\p{N}_*@#?!$-]+|\{[^{}\s]*\}/gu;
+
+/** Whether a word names `//server/share` on Windows, or can name one when the shell has filled it in (`//$HOST/share`). */
+function mayNameShare(token: string): boolean {
+  if (process.platform !== "win32" || !token.startsWith("//")) return false;
+  let word = token;
+  for (let depth = 0; depth < 8; depth += 1) {
+    // A value can be a server, a share or both.
+    const filled = word.replace(FILLED_IN, (part) => (part.startsWith("{") && !/,|\.\./.test(part) ? part : "x/x/"));
+    if (filled === word) return namesShare(word);
+    word = filled;
+  }
+  return true; // nested too deep to tell
+}
+
 function looksLikeNonPathSlashExpression(token: string): boolean {
-  if (!token.startsWith("/") || namesShare(token)) return false;
+  if (!token.startsWith("/") || isWindowsRootedPath(token) || mayNameShare(token)) return false;
   // Regex/sed/awk expressions contain `,/` address ranges, whitespace, braces, parens,
   // or regex metacharacters with a closing `/` delimiter — never plain nested paths like `/opt/a/b/c`.
   const hasAddressOrSyntax = /,\/|[(){}\s]/u.test(token);
@@ -2073,27 +2123,34 @@ function checkTokenOutsideWorkspace(
   canonicalRoot: string | undefined,
   effectiveCwd: string | undefined
 ): string | undefined {
-  if (token.length === 0 || token === "." || URL_SCHEME_PREFIX.test(token) || isSafeVirtualDevice(token)) {
+  const slashed = windowsSlashes(token);
+  if (slashed !== token) {
+    const outside = checkTokenOutsideWorkspace(slashed, resolvedRoot, canonicalRoot, effectiveCwd);
+    if (outside !== undefined) return token + outside.slice(slashed.length); // named as written
+  }
+  const onDrive = process.platform === "win32" && /^[a-z]:/i.test(token); // `C:..\x` and `D:x` too: from that drive's own folder
+  if (token.length === 0 || token === "." || (!onDrive && URL_SCHEME_PREFIX.test(token)) || isSafeVirtualDevice(token)) {
     return undefined;
   }
   // 1. Explicit home / Omega vault references (~, $HOME, $OMEGA_HOME).
   if (EXTERNAL_HOME_OR_VAULT_PREFIX.test(token)) {
     const expanded = expandKnownHomeToken(token);
     if (expanded !== undefined && canonicalRoot !== undefined) {
-      const real = tryRealpath(expanded) ?? expanded;
-      if (isInsideDirectory(canonicalRoot, real)) return undefined;
+      const real = tryRealpath(expanded) ?? path.resolve(expanded);
+      if (isInsideDirectory(canonicalRoot, real) && isInsideDirectory(canonicalRoot, pathAsWritten(process.cwd(), expanded).target)) return undefined;
     }
     return token;
   }
   // 2. Parent traversal (`..`, `../foo`, `a/../../outside`).
-  if (token === ".." || token.startsWith("../") || token.includes("/../") || token.endsWith("/..")) {
+  if (token === ".." || token.startsWith("../") || token.includes("/../") || token.endsWith("/..") || (onDrive && !path.isAbsolute(token))) {
     if (effectiveCwd === undefined || resolvedRoot === undefined || canonicalRoot === undefined) {
       return token;
     }
     const resolved = path.resolve(effectiveCwd, token);
     if (!isInsideDirectory(resolvedRoot, resolved)) return token;
-    const real = tryRealpath(resolved);
-    if (real !== undefined && !isInsideDirectory(canonicalRoot, real)) return `${token} -> ${real}`;
+    // A program follows the link before the `..`; the shell's own `cd` takes `link/..` away as text first. Both must stay inside.
+    for (const real of [tryRealpath(resolved) ?? canonicalRoot, pathAsWritten(effectiveCwd, token).target])
+      if (!isInsideDirectory(canonicalRoot, real)) return `${token} -> ${real}`;
     return undefined;
   }
   // 3. Absolute paths outside the workspace root (ignoring safe /dev/* virtual devices and non-path regex expressions).
@@ -2109,7 +2166,7 @@ function checkTokenOutsideWorkspace(
     }
     const resolved = path.resolve(token);
     const real = tryRealpath(resolved) ?? resolved;
-    if (!isInsideDirectory(canonicalRoot, real)) {
+    if (!isInsideDirectory(canonicalRoot, real) || !isInsideDirectory(canonicalRoot, pathAsWritten(resolved, token).target)) {
       return token;
     }
     return undefined;
@@ -2124,17 +2181,17 @@ function checkTokenOutsideWorkspace(
       }
       return undefined;
     }
-    // Handle dangling symlinks pointing outside the workspace.
-    try {
-      const stat = lookupSpelling(candidatePath) === candidatePath ? lstatSync(candidatePath) : undefined;
-      if (stat?.isSymbolicLink() === true) {
-        const linkTarget = path.resolve(path.dirname(candidatePath), readlinkSync(candidatePath));
-        if (!isInsideDirectory(canonicalRoot, linkTarget)) {
-          return `${token} -> ${linkTarget}`;
-        }
-      }
-    } catch {
-      // Path does not exist on disk (e.g. regex pattern or grep literal) — not a symlink escape.
+    // Nothing is there yet, but the name can still lead out of the workspace:
+    //  - a dangling link leads where it points;
+    //  - a new name under a link (`link/new`) is made in the folder the link points to.
+    // Following the names one by one finds both. A link that stays inside the workspace is no escape, and
+    // neither is a word that is no path at all (a regex, a grep literal): with no link on the way it stays
+    // under the working folder. A command that would make the file asks before it runs, not after, so what
+    // is not there now has to count, too. A name nobody can look at is taken as it is written.
+    // (`..` never reaches this step: step 2 above answers for every path that holds one.)
+    const { target } = pathAsWritten(effectiveCwd, token);
+    if (!isInsideDirectory(canonicalRoot, target)) {
+      return `${token} -> ${target}`;
     }
   }
   return undefined;
@@ -2149,14 +2206,14 @@ function checkTokenOutsideWorkspace(
 export function outsideWorkspacePathForCommand(
   request: ToolApprovalRequest,
   sandbox: LocalSandbox,
-  io: ChatCommandIo
+  io: ChatCommandIo, throughLinkOnly = false
 ): string | undefined {
-  return outsideWorkspacePathForWorkspace(request, sandboxScopeFromSandbox(sandbox) ?? sandboxScopeFromIo(io));
+  return outsideWorkspacePathForWorkspace(request, sandboxScopeFromSandbox(sandbox) ?? sandboxScopeFromIo(io), throughLinkOnly);
 }
 
 export function outsideWorkspacePathForWorkspace(
   request: ToolApprovalRequest,
-  workspaceRoot: string | undefined
+  workspaceRoot: string | undefined, /** Only a path that a link leads to. */ throughLinkOnly = false
 ): string | undefined {
   const resolvedRoot = workspaceRoot !== undefined ? path.resolve(workspaceRoot) : undefined;
   const canonicalRoot = resolvedRoot !== undefined ? (tryRealpath(resolvedRoot) ?? resolvedRoot) : undefined;
@@ -2186,7 +2243,7 @@ export function outsideWorkspacePathForWorkspace(
   for (const raw of rawCandidates) {
     for (const token of normalizeCandidatePathValues(raw)) {
       const outside = checkTokenOutsideWorkspace(token, resolvedRoot, canonicalRoot, effectiveCwd);
-      if (outside !== undefined) return outside;
+      if (outside !== undefined && (!throughLinkOnly || outside.includes(" -> ") || pathAsWritten(effectiveCwd ?? path.sep, expandKnownHomeToken(token) ?? token).throughLink)) return outside;
     }
   }
   return undefined;
@@ -2521,7 +2578,7 @@ export function renderConfirmGate(
   const rows = [
     ...(request.origin !== undefined ? renderSafetyCardField("from", request.origin, redactField ? (n) => { maskedSpans += n; } : undefined) : []),
     ...renderSafetyCardField("command", request.command, redactField ? (n) => { maskedSpans += n; } : undefined),
-    ...(request.tool !== undefined && request.tool.length > 0 ? renderSafetyCardField("tool", request.tool, redactField ? (n) => { maskedSpans += n; } : undefined) : []),
+    ...(request.backgroundLimitMs !== undefined ? renderSafetyCardField("runs", backgroundShellLine(request.backgroundLimitMs, false)) : []), ...(request.tool !== undefined && request.tool.length > 0 ? renderSafetyCardField("tool", request.tool, redactField ? (n) => { maskedSpans += n; } : undefined) : []),
     ...(request.detail !== undefined && request.detail.length > 0 ? renderSafetyCardField(request.kind === "orchestration-script" ? "script" : "change", request.detail, redactField ? (n) => { maskedSpans += n; } : undefined) : []),
     ...renderSafetyCardField("risk", request.risk, redactField ? (n) => { maskedSpans += n; } : undefined),
     ...renderSafetyCardField("factor", factor, redactField ? (n) => { maskedSpans += n; } : undefined),
@@ -2611,8 +2668,8 @@ async function approveToolNotOmegas(
   isTty: boolean,
   sandbox: LocalSandbox,
   trustAllowsAutoApprovals?: () => boolean,
-  sessionApprovedNonShellCommands?: Set<string>,
-  durableApprovalRules?: () => readonly ApprovalRule[]
+  sessionApprovedNonShellCommands?: SessionToolApprovals,
+  durableApprovalRules?: () => readonly ApprovalRule[], managedAllow?: ManagedAllowRules
 ): Promise<ToolApprovalDecision> {
   const inspection = await inspectBeforeApproval(sandbox, request), unfinished = unfinishedLine(inspection), refusal = inspection?.refusal ?? unfinishedLineRefusal(inspection, io);
   if (refusal !== undefined) {
@@ -2620,7 +2677,7 @@ async function approveToolNotOmegas(
   }
   return unfinished !== undefined ? askAboutUnfinishedLine(request, io, isTty, unfinished, whereTheCheckStopped(inspection)) : approveNonShellTool(
     request, io, isTty, sandbox, trustAllowsAutoApprovals,
-    undefined, undefined, sessionApprovedNonShellCommands, durableApprovalRules
+    undefined, undefined, sessionApprovedNonShellCommands, durableApprovalRules, managedAllow
   );
 }
 
@@ -2630,12 +2687,12 @@ function matchRememberedNonShellApproval(
   effectiveLevel: OmegaCommandRiskLevel,
   effectiveFactor: string | undefined,
   highEntropy: boolean,
-  sessionApprovedNonShellCommands?: Set<string>,
+  allowedThisSession: boolean,
   durableApprovalRules?: () => readonly ApprovalRule[]
 ): ToolApprovalDecision | undefined {
   const isDestructive = effectiveFactor === "destructive_tool" || effectiveLevel === "critical";
-  if (isDestructive || highEntropy) return undefined;
-  if (sessionApprovedNonShellCommands?.has(canonicalKey) === true) {
+  if (highEntropy || (isDestructive && !allowedThisSession)) return undefined;
+  if (allowedThisSession) {
     return {
       approved: true,
       reason: `Session approval matched '${preview}' (risk ${effectiveLevel}${effectiveFactor !== undefined ? `, ${effectiveFactor}` : ""}).`,
@@ -2656,31 +2713,38 @@ function matchRememberedNonShellApproval(
   return undefined;
 }
 
+/**
+ * Lets a "session" (or "always") answer on the card of a tool that is not a shell command be remembered: for this very
+ * call. One of Omega's own tools that destroys or changes a page asks each time, and its card offers no "session".
+ */
 function withRememberedNonShellScope<T extends Record<string, unknown>>(
   baseRuleFields: T,
   allowSessionHostGrant: boolean,
   highEntropy: boolean,
-  effectiveLevel: OmegaCommandRiskLevel,
-  effectiveFactor: string | undefined,
-  preview: string,
-  sessionApprovedNonShellCommands?: Set<string>
+  allowThisSession: (() => void) | undefined
 ): T | (T & { readonly onApprovalScope: NonNullable<ChatConfirmRequest["onApprovalScope"]> }) {
-  const isDestructive = effectiveFactor === "destructive_tool" || effectiveLevel === "critical";
   const ownGrants = ownField(baseRuleFields, "grants");
   const grantsEmpty = Array.isArray(ownGrants) && ownGrants.length === 0;
-  if (allowSessionHostGrant || highEntropy || isDestructive || sessionApprovedNonShellCommands === undefined || grantsEmpty) {
+  if (allowSessionHostGrant || highEntropy || allowThisSession === undefined || grantsEmpty) {
     return baseRuleFields;
   }
   return {
     ...baseRuleFields,
     onApprovalScope: laneLocalApprovalGrant((scope) => {
       if (scope === "session" || scope === "always") {
-        sessionApprovedNonShellCommands.add(preview);
+        allowThisSession();
       }
     })
   };
 }
 
+/** Whether the call is of a tool the team wrote (`forgedToolAnnotations`): for the words of the card only. */
+function isTeamWrittenTool(request: ToolApprovalRequest): boolean {
+  const annotations = ownField(request, "annotations");
+  if (annotations == null || approvalToolSource(request) !== "no-provenance") return false;
+  const metadata = ownField(annotations, "metadata");
+  return metadata != null && ownField(metadata, "forged") === true && ownField(metadata, "writtenBy") === "team";
+}
 function nonShellFullArgsDetail(request: ToolApprovalRequest, preview: string): string | undefined {
   const rawArgs = ownField(request, "arguments");
   if (rawArgs === null || typeof rawArgs !== "object" || Object.keys(rawArgs as Record<string, unknown>).length === 0) {
@@ -2911,7 +2975,7 @@ async function fullAccessScriptRefusal(
   if (notRun !== undefined) return refuseNetworkScriptBeforeLaunch(request, io, isTty, sandbox, script, notRun);
   return undefined;
 }
-import { AsyncLocalStorage } from "node:async_hooks";
+import { AsyncLocalStorage } from "node:async_hooks"; import { AsyncScope } from "../async-scope.js";
 import { raceOrchestrationScriptApproval, safeRemoteReason, type OrchestrationScriptRemoteApprovals } from "./orchestration-script-remote-approval.js";
 
 /** Carries the session's server approvals connection from the gate wrapper to the script approval. */
@@ -2988,7 +3052,7 @@ function canonicalToolApprovalRuleKey(request: ToolApprovalRequest): string | un
   return `tool:${safeName}#sha256:${digest}`;
 }
 
-function nonShellApprovalRuleFields(request: ToolApprovalRequest): Pick<ChatConfirmRequest, "ruleKey" | "grants"> {
+function nonShellApprovalRuleFields(request: ToolApprovalRequest, asksEachCall: boolean): Pick<ChatConfirmRequest, "ruleKey" | "grants"> {
   const rawCommand = typeof request.arguments === "object" && request.arguments !== null && !utilTypes.isProxy(request.arguments)
     ? Object.getOwnPropertyDescriptor(request.arguments, "command")
     : undefined;
@@ -2997,7 +3061,7 @@ function nonShellApprovalRuleFields(request: ToolApprovalRequest): Pick<ChatConf
     return { grants: [] };
   }
   const ruleKey = canonicalToolApprovalRuleKey(request);
-  return ruleKey === undefined ? { grants: [] } : { ruleKey };
+  return ruleKey === undefined ? { grants: [] } : { ruleKey, ...(asksEachCall ? { grants: ["always"] } : {}) };
 }
 
 export const TRIFECTA_EGRESS_FACTOR = "trifecta_egress";
@@ -3164,6 +3228,21 @@ function trifectaEgressCall(tool: Pick<ToolDefinition, "annotations"> | undefine
   return isUntrustedTurnReadTool(tool, name);
 }
 
+const PLAIN_READ = /^(?:cat|head|tail|nl|wc|grep|egrep|fgrep) [\w./@%+,:='" -]+$/u;
+const LEAVES_WORKSPACE = /^(?:\/|-.*\/)|\.\./u;
+
+/** What the sandbox says of a command, and how one that names a protected file can run. */
+export type InspectedCommand = SandboxCommandInspection & { readonly wayOut?: CommandWayOut };
+
+/** Whether a call is one plain command of Omega's own shell tools that only reads files of the workspace, so it can send nothing out. The gate's other rules still judge it. */
+function isPlainRead(tool: Pick<ToolDefinition, "annotations"> | undefined, call: ToolCall): boolean {
+  const annotations = tool === undefined ? undefined : ownField(tool, "annotations");
+  const own = annotations === undefined ? undefined : builtInToolIdentity(annotations);
+  if (own !== "shell" && own !== "terminal_exec") return false;
+  const line = commandLineFromArgs(call.arguments);
+  return regExpTest(PLAIN_READ, line) && !line.replace(/["']/gu, "").split(" ").some((word) => regExpTest(LEAVES_WORKSPACE, word));
+}
+
 function trifectaEgressDetail(reason: string): string {
   const marker = reason.indexOf(TRIFECTA_EGRESS_REASON_PREFIX);
   const detail = (marker < 0 ? "" : reason.slice(marker + TRIFECTA_EGRESS_REASON_PREFIX.length)).trim();
@@ -3177,7 +3256,7 @@ export function trifectaEgressApprovalRequirement(
   evidence: () => TurnReadEvidence = () => ({})
 ): (tool: Pick<ToolDefinition, "annotations"> | undefined, call: ToolCall) => string | undefined {
   return (tool, call) => {
-    if (permissionMode() === "full-access" || !hasUntrustedTurnRead() || !hasSensitiveTurnRead() || !trifectaEgressCall(tool, call.name)) {
+    if (permissionMode() === "full-access" || !hasUntrustedTurnRead() || !hasSensitiveTurnRead() || !trifectaEgressCall(tool, call.name) || isPlainRead(tool, call)) {
       return undefined;
     }
     const { untrustedSource, sensitiveSource } = evidence();
@@ -3225,7 +3304,7 @@ export function createUntrustedTurnReadTracker(
   for (const tool of tools) {
     toolByName.set(tool.name, tool);
   }
-  const activeToolRootRun = new AsyncLocalStorage<string>();
+  const activeToolRootRun = new AsyncScope<string>();
   const taintedRuns = new Set<string>();
   const sensitiveRuns = new Set<string>();
   const untrustedSources = new Map<string, string>();
@@ -3504,3 +3583,60 @@ async function startsUnasked(request: ToolApprovalRequest, io: ChatCommandIo, is
   (io.stderr ?? process.stderr).write(`omega chat: warning: ${note}. It runs, because full access is on and nobody can be asked.\n`);
   return { approved: true, reason: `full-access mode: action auto-approved; ${note}.`, reviewerId: CHAT_CONFIRM_REVIEWER };
 }
+
+/** The line, and on Windows also as it reads without the `.exe` a program may be named with (`bash.exe -c`). */
+function spellings(command: string): readonly string[] {
+  return process.platform === "win32" ? [command, command.replace(/\.(?:exe|cmd|bat|com)\.*["']?(?=\s|$)/gi, "")] : [command];
+}
+
+/** On Windows a `\` in double quotes is a folder separator, unless it stands before a character it escapes there. */
+function isWindowsSeparator(next: string | undefined): boolean {
+  return process.platform === "win32" && !/[$`"\\\n]/u.test(next ?? "");
+}
+
+/** A path as Windows reads it: `\` separates folders like `/`, and `..` keeps its meaning before trailing dots and spaces. */
+function windowsSlashes(token: string): string {
+  return process.platform === "win32" ? token.replaceAll("\\", "/").replace(/(^|\/)\.\.[. ]+$/u, "$1..") : token;
+}
+
+/** The folders Git Bash shows at its root (`/c/Users`, `/tmp`), which Windows itself does not have. */
+function isWindowsRootedPath(token: string): boolean {
+  return process.platform === "win32" && /^\/(?:[a-z]|bin|cygdrive|dev|etc|home|lib|mingw\d*|mnt|proc|sys|tmp|usr|var)(?:\/|$)/iu.test(token);
+}
+
+/**
+ * Where a path leads when it is read name by name, the way the system reads it: a link is followed before the `..` that
+ * comes after it (`link/../x` lies beside the link's target), while `path.resolve` takes `link/..` away as text.
+ * `throughLink`: a link stands on the way, so the same text can lead elsewhere next time. A name that cannot be looked at
+ * counts as one, and so does a name on another computer, which is not looked up.
+ */
+function pathAsWritten(from: string, written: string): { readonly target: string; readonly throughLink: boolean } {
+  const names = (text: string): string[] => text.split(process.platform === "win32" ? /[\\/]/u : "/").reverse();
+  const whole = path.isAbsolute(written) ? written : [from, written].join("/");
+  let at = path.parse(whole).root;
+  const left = names(whole.slice(at.length));
+  let throughLink = false;
+  for (let links = 0, name = left.pop(); name !== undefined; name = left.pop()) {
+    if (name === "" || name === ".") continue;
+    if (name === "..") {
+      at = path.dirname(at);
+      continue;
+    }
+    at = path.join(at, name);
+    const here = lookupSpelling(at);
+    if (here === undefined) { throughLink = true; continue; } // on another computer: not looked up
+    try {
+      if (lstatSync(here, { throwIfNoEntry: false })?.isSymbolicLink() !== true) continue;
+      const to = readlinkSync(here);
+      // macOS keeps /tmp, /var and /etc as links into /private.
+      if (tryRealpath(at) !== `/private${at}`) throughLink = true;
+      if (++links > 40) continue; // links that lead to each other
+      at = path.isAbsolute(to) ? path.parse(to).root : path.dirname(at);
+      left.push(...names(path.isAbsolute(to) ? to.slice(at.length) : to));
+    } catch {
+      throughLink = true;
+    }
+  }
+  return { target: at, throughLink };
+}
+import { commandWayOut, withWayOut, type CommandWayOut } from "./allowed-reads.js";

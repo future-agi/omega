@@ -22,7 +22,7 @@ test("one agent, three vendors: only the model string changes", async (t) => {
   // The vendor receives the bare model name, not the `vendor:` prefix.
   assert.deepEqual(
     requests.filter((_, index) => index % 2 === 0).map((request) => request.view.model),
-    ["gpt-4o-mini", "claude-sonnet-4-6", "openai/gpt-oss-120b"]
+    ["gpt-6-luna", "claude-sonnet-4-6", "openai/gpt-oss-120b"]
   );
   // The tool ran in-process on every vendor, with the same result.
   for (const run of result) {

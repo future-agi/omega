@@ -16,7 +16,7 @@ import {
   type Message
 } from "@omega/core";
 
-const model = "openai:gpt-4o-mini";
+const model = "openai:gpt-6-luna";
 
 // A tool, and one agent run once.
 export const lookupOrder = tool({

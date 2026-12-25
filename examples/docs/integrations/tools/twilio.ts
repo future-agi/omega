@@ -13,7 +13,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Texts",
       instructions: "Read the latest inbound message, then reply to its sender from the number it was sent to, in one short sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: twilio
     },
     "Reply to the latest text we received.",

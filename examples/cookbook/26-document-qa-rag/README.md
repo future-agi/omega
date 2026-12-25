@@ -48,7 +48,7 @@ Name the model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's
 Not run by CI:
 
 ```text
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/26-document-qa-rag/index.mjs
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/26-document-qa-rag/index.mjs
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/26-document-qa-rag/index.mjs
 ```
 
@@ -145,7 +145,7 @@ The policy recalls `org` scope only and sets neither write flag, so employees' q
 
 <details><summary>Source</summary>
 
-The org-scope rule: `packages/memory/src/stores/memory.ts:10597-10602`.
+The org-scope rule: `packages/memory/src/stores/memory.ts:10600-10605`.
 
 </details>
 
@@ -258,7 +258,7 @@ if (isMain(import.meta.url)) {
 
 <details><summary>Source</summary>
 
-`buildContextPack`: `packages/memory/src/stores/memory.ts:3980-3997`. The store's `lexical` option: `packages/memory/src/stores/memory.ts:387-398`, off by default: `packages/memory/src/memory-lexical-default.ts:136`.
+`buildContextPack`: `packages/memory/src/stores/memory.ts:3983-4000`. The store's `lexical` option: `packages/memory/src/stores/memory.ts:387-398`, off by default: `packages/memory/src/memory-lexical-default.ts:136`.
 
 </details>
 

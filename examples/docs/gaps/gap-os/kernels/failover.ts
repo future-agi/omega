@@ -11,7 +11,7 @@ import {
 } from "@omega/core";
 
 export async function main() {
-  const primary = createProviderFromModel("openai:gpt-4o-mini");
+  const primary = createProviderFromModel("openai:gpt-6-luna");
   const backup = createProviderFromModel("anthropic:claude-sonnet-4-6");
   const registry = createDeviceRegistry({
     seed: [primary, backup].map((provider, priority) => ({

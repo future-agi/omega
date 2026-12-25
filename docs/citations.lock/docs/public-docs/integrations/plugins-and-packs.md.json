@@ -12,7 +12,7 @@
       "packages/cli/src/capability-packs-command.ts:922-928": [{ "text": "function capabilityPackStorePath(args: string[]): string {", "sha": "fecdf84fa737" }],
       "packages/cli/src/chat/plugin-mcp-servers.ts:197-206": [{ "text": "const resolution = resolveOmegaPluginMcpServers(plugins, {", "sha": "eb0390b6bc91" }],
       "packages/cli/src/connect/store.ts:198-228": [{ "text": "export function connectBaseHomeDir(env: NodeJS.ProcessEnv = process.env): string {", "sha": "7165b89d93f4" }],
-      "packages/cli/src/plugin-command.ts:313-1152": [{ "text": "export async function pluginCommand(args: readonly string[], io: PluginCommandIo = {}): Promise<number> {", "sha": "7586ae086fd9" }],
+      "packages/cli/src/plugin-command.ts:313-1152": [{ "text": "export async function pluginCommand(args: readonly string[], io: PluginCommandIo = {}): Promise<number> {", "sha": "e71bb17c5d0f" }],
       "packages/cli/src/plugin-command.ts:492-640": [{ "text": "async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: string) => void): Promise<number> {", "sha": "2f53cfcb3dcf" }],
       "packages/cli/src/plugin-command.ts:725-745": [{ "text": "async function askConfirm(io: PluginCommandIo, preview: string, question: string): Promise<boolean> {", "sha": "347c82b82e8a" }],
       "packages/cli/src/plugin-command.ts:88-336": [{ "text": "const ADD_FLAGS = [\"--yes\", \"--disabled\", \"--json\", \"--registry\", \"--confine\", \"--unconfined\"] as const;", "sha": "32e42dada93e" }],

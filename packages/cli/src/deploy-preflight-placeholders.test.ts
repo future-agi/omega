@@ -75,6 +75,14 @@ describe("the dry run and values that are filled in later", () => {
     }
   });
 
+  it("reads a very long run of spaces in no time", () => {
+    const start = performance.now();
+    expect(found(`${KEY} = os.environ["A"]${" ".repeat(50_000)}x\\n`)).toEqual([
+      "unquoted_secret_assignment",
+    ]);
+    expect(performance.now() - start).toBeLessThan(2_000);
+  });
+
   it.each([
     [`${KEY} = os.getenv("${KEY}", "${VALUE}")`, "unquoted_secret_assignment"],
     [`${KEY} = os.getenv("${KEY}") or "${VALUE}"`, "unquoted_secret_assignment"],

@@ -2,7 +2,7 @@
 // chair's pick depends on the candidates it was offered; each reviewer answers by role.
 import { lastUserText, type ModelRequestView, type ReplyOptions } from "@omega/core/testing";
 
-export const MODEL = "openai:gpt-4o-mini";
+export const MODEL = "openai:gpt-6-luna";
 
 export const SAID = {
   architect:

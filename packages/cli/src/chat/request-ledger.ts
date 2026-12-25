@@ -19,6 +19,8 @@ export interface ChatRequestLedgerRow {
   readonly costUsd?: number;
   /** False for an attempt that failed or was stopped after it reported usage. Absent when the request was answered. */
   readonly completed?: false;
+  /** The counts are an estimate: the answer broke off before the provider reported any. */
+  readonly estimated?: true;
 }
 
 /** One model call made during a turn; `source` is set on the turn's own calls and absent on a side task's. */
@@ -52,6 +54,7 @@ export function requestLedgerFromCalls(
         : {}),
       ...(costUsd !== undefined ? { costUsd } : {}),
       ...(call.completed ? {} : { completed: false as const }),
+      ...(call.estimated === true ? { estimated: true as const } : {}),
     };
   });
 }

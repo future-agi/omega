@@ -310,7 +310,7 @@ export interface TerminalInputGuard {
 
 export function createTerminalInputGuard(options: TerminalInputGuardOptions): TerminalInputGuard {
   const now = options.now ?? (() => Date.now());
-  const replies = createTerminalReplyFilter({ now });
+  const replies = createTerminalReplyFilter({ now, ...(options.onAttributes !== undefined ? { onAttributes: options.onAttributes } : {}) });
   const markers = options.markers ?? pasteMarkers;
   let pasting = false;
   let lastEventAt = 0;
@@ -352,6 +352,8 @@ export function createTerminalInputGuard(options: TerminalInputGuardOptions): Te
         return marked;
       }
       // The terminal's answer about paste markers is never inside a paste.
+      const name = pasting ? null : /^\u001b\[>[0-9;]*c/.exec(read);
+      if (name !== null) options.onAttributes?.(name[0]);
       const raw = pasting ? read : markers.read(read);
       if (raw === undefined) {
         return undefined;
@@ -495,7 +497,7 @@ export function installTerminalInputGuard(
     }
     notePerson();
     if (typeof filtered === "string") {
-      return broadcast(filtered);
+      return guard.isPasting() ? asPastedKey(() => broadcast(filtered)) : broadcast(filtered);
     }
     const sent = broadcast(ESC);
     const queue: string[] = [];
@@ -640,6 +642,8 @@ export interface TerminalInputGuardOptions {
    * splits it into Esc then `ch`. Omitted: every chord is live (the event passes as before).
    */
   readonly metaChordIsLive?: (ch: string) => boolean;
+  /** The terminal's answer to a device attributes query. It is never delivered as a key (rule 5). */
+  readonly onAttributes?: (reply: string) => void;
 }
 
 /**
@@ -666,9 +670,24 @@ function asSharedReadKey<T>(send: () => T): T {
   }
 }
 
-/** The key as a consent surface must judge it: a key split out of a shared read is Alt+key, never Enter or Tab. */
+/**
+ * Pasted text is never a key: a paste that holds only a line break reaches the cards as an Enter, and one that holds
+ * only a letter or a digit as that key. While a paste is broadcast, no card may take it for an answer.
+ */
+let deliveringPaste = false;
+
+function asPastedKey(send: () => boolean): boolean {
+  deliveringPaste = true;
+  try {
+    return send();
+  } finally {
+    deliveringPaste = false;
+  }
+}
+
+/** The key as a consent surface must judge it: pasted text and a key split out of a shared read are Alt+key, never Enter or Tab. */
 export function asConsentKey<K extends { readonly meta?: boolean; readonly return?: boolean; readonly tab?: boolean }>(key: K): K {
-  return deliveringSharedReadKey ? { ...key, meta: true, return: false, tab: false } : key;
+  return deliveringPaste || deliveringSharedReadKey ? { ...key, meta: true, return: false, tab: false } : key;
 }
 
 /**
@@ -774,6 +793,7 @@ import { regExpExec } from "../../own-fields.js";
 import { pasteMarkers, type PasteMarkers } from "./paste-markers.js";
 
 let lastInputAt = 0;
+let inputCount = 0;
 let quietBefore = Number.POSITIVE_INFINITY;
 
 /** A key or a paste goes to the key handlers now; the terminal's own reports do not count. */
@@ -781,10 +801,11 @@ function notePerson(): void {
   const now = Date.now();
   quietBefore = now - lastInputAt;
   lastInputAt = now;
+  inputCount += 1;
 }
 
-/** When the last key or paste came, whoever got it: the message box, a form or a card. */
-export const terminalInputAt = (): number => lastInputAt;
+/** How many keys and pastes have been read, whoever got them. Unlike a time, it does not depend on how fast this process runs. */
+export const terminalInputCount = (): number => inputCount;
 
 /** How long nothing had come before the key that the handlers get now (ms). */
 export const terminalQuietBefore = (): number => quietBefore;

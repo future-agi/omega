@@ -22,7 +22,7 @@ export async function main() {
   const agent = {
     name: "Checkout",
     instructions: "Give the order total.",
-    model: "openai:gpt-4o-mini"
+    model: "openai:gpt-6-luna"
   };
   const question = "Two books at $17.50 each. What is the total?";
   const failClosed = await runAgent(agent, question, {

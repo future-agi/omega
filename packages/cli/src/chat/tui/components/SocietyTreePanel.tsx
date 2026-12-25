@@ -5,6 +5,7 @@
  * a recorded event log with no engine present.
  */
 import { Box, Text } from "ink";
+import type { ReactElement } from "react";
 import type { WithTheme } from "../types.js";
 import type { SocietyStatus, SocietyTree, SocietyTreeAgent, SocietyTreeNode } from "../../../society/contract.js";
 
@@ -32,41 +33,44 @@ function AgentRow({ theme, agent, indent }: WithTheme & { readonly agent: Societ
   );
 }
 
-function NodeView({ theme, tree, nodeId, depth }: WithTheme & { readonly tree: SocietyTree; readonly nodeId: string; readonly depth: number }) {
-  const node: SocietyTreeNode | undefined = tree.nodes.get(nodeId);
-  if (node === undefined) {
-    return null;
-  }
-  const indent = "  ".repeat(depth);
+function NodeRow({ theme, node, indent }: WithTheme & { readonly node: SocietyTreeNode; readonly indent: string }) {
   return (
-    <Box flexDirection="column">
-      <Box>
-        <Text color={statusColor(theme, node.status)}>{`${indent}${statusGlyph(node.status)} ${NODE_GLYPH} `}</Text>
-        <Text color={theme.brand} bold>{node.title}</Text>
-        {node.agents.length > 0 ? <Text color={theme.dim}>{`  (${node.agents.length} agent${node.agents.length === 1 ? "" : "s"})`}</Text> : null}
-      </Box>
-      {node.agents.map((agent) => (
-        <AgentRow key={agent.id} theme={theme} agent={agent} indent={indent} />
-      ))}
-      {node.childIds.map((childId) => (
-        <NodeView key={childId} theme={theme} tree={tree} nodeId={childId} depth={depth + 1} />
-      ))}
+    <Box>
+      <Text color={statusColor(theme, node.status)}>{`${indent}${statusGlyph(node.status)} ${NODE_GLYPH} `}</Text>
+      <Text color={theme.brand} bold>{node.title}</Text>
+      {node.agents.length > 0 ? <Text color={theme.dim}>{`  (${node.agents.length} agent${node.agents.length === 1 ? "" : "s"})`}</Text> : null}
     </Box>
   );
 }
 
+/** The tree's lines from the top: each node, its agents, then its child nodes. */
+function treeRows(theme: WithTheme["theme"], tree: SocietyTree, nodeId: string, depth: number): ReactElement[] {
+  const node = tree.nodes.get(nodeId);
+  if (node === undefined) return [];
+  const indent = "  ".repeat(depth);
+  return [
+    <NodeRow key={`node:${nodeId}`} theme={theme} node={node} indent={indent} />,
+    ...node.agents.map((agent) => <AgentRow key={`agent:${nodeId}:${agent.id}`} theme={theme} agent={agent} indent={indent} />),
+    ...node.childIds.flatMap((childId) => treeRows(theme, tree, childId, depth + 1)),
+  ];
+}
+
 export interface SocietyTreePanelProps extends WithTheme {
   readonly tree: SocietyTree;
+  /** The most lines the tree takes (default: no limit); past it, one line says how many more there are. */
+  readonly maxRows?: number;
 }
 
 /**
  * Render the society as a live tree. Returns null when there's no decomposition (graceful degance — a trivial
  * single-agent turn shows no tree). A header line summarizes the org: agents · tools.
  */
-export function SocietyTreePanel({ theme, tree }: SocietyTreePanelProps) {
+export function SocietyTreePanel({ theme, tree, maxRows = Number.POSITIVE_INFINITY }: SocietyTreePanelProps) {
   if (tree.rootId === undefined || tree.nodes.size === 0) {
     return null;
   }
+  const rows = treeRows(theme, tree, tree.rootId, 0);
+  const shown = rows.length <= maxRows ? rows : rows.slice(0, Math.max(1, Math.floor(maxRows) - 1));
   return (
     // S3/S29: `⧉ society` (not `▌ society` — the `▌` gutter is reserved for speakers),
     // and a top margin so it separates from the `◇ plan` above it.
@@ -75,7 +79,8 @@ export function SocietyTreePanel({ theme, tree }: SocietyTreePanelProps) {
         <Text color={theme.highlight} bold>{"⧉ agents"}</Text>
         <Text color={theme.dim}>{`  ${tree.totalAgents} agent${tree.totalAgents === 1 ? "" : "s"} · ${tree.totalTools} tool${tree.totalTools === 1 ? "" : "s"}`}</Text>
       </Box>
-      <NodeView theme={theme} tree={tree} nodeId={tree.rootId} depth={0} />
+      {shown}
+      {shown.length < rows.length ? <Text color={theme.dim}>{`  … ${rows.length - shown.length} more · ⌃A shows all`}</Text> : null}
     </Box>
   );
 }

@@ -139,7 +139,7 @@ Three more prefixes speak the vendor's own API, not Chat Completions. watsonx.ai
 
 <details><summary>Source</summary>
 
-`MODEL_VENDOR_ROUTES` and `createProviderFromModel`: `packages/core/src/models.ts:6956-7139`. The `azure:` route: `packages/core/src/azure-openai-provider.ts:205-230`. The native-protocol prefixes, their variables and default roots (`NATIVE_PROTOCOL_VENDOR_INFO`): `packages/core/src/native-protocol-routes.ts:81-113`. The fallthrough to the models.dev catalog: `packages/core/src/models.ts:10119-10174`.
+`MODEL_VENDOR_ROUTES` and `createProviderFromModel`: `packages/core/src/models.ts:6956-7139`. The `azure:` route: `packages/core/src/azure-openai-provider.ts:205-230`. The native-protocol prefixes, their variables and default roots (`NATIVE_PROTOCOL_VENDOR_INFO`): `packages/core/src/native-protocol-routes.ts:81-113`. The fallthrough to the models.dev catalog: `packages/core/src/models.ts:10148-10203`.
 
 </details>
 
@@ -203,11 +203,15 @@ The built-in model registry holds capability facts about a few models, read from
 | Model | Provider | Temperature | Tool calls | Reasoning | Images | Files | Audio | Video | `detail: original` | Context tokens | Output tokens | Price in / out |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `gpt-6-luna` | openai | no | yes | yes | yes | yes | no | no | yes | 1,050,000 | 128,000 | — |
+| `gpt-6.3-astra` | openai | no | yes | yes | yes | yes | — | no | — | 1,050,000 | 128,000 | — |
+| `gpt-6.1-terra` | openai | — | yes | yes | yes | yes | no | no | — | 1,050,000 | 128,000 | — |
+| `gpt-6.2-astra` | openai | no | yes | yes | yes | yes | no | no | — | 1,050,000 | 128,000 | — |
+| `gpt-6.1-sol` | openai | no | yes | yes | yes | yes | no | no | — | 1,050,000 | 128,000 | — |
 | `gpt-6-astra` | openai | no | yes | yes | yes | yes | no | no | yes | 1,050,000 | 128,000 | — |
 | `gpt-6-sol` | openai | no | yes | yes | yes | yes | no | no | yes | 1,050,000 | 128,000 | — |
+| `gpt-5.6-luna` | openai | no | yes | yes | yes | yes | no | no | yes | 1,050,000 | 128,000 | — |
 | `gpt-5.6-terra` | openai | no | yes | yes | yes | yes | no | no | yes | 1,050,000 | 128,000 | — |
 | `gpt-5.6-sol` | openai | no | yes | yes | yes | yes | no | no | yes | 1,050,000 | 128,000 | — |
-| `gpt-5.6-luna` | openai | no | yes | yes | yes | yes | no | no | yes | 1,050,000 | 128,000 | — |
 | `gpt-5.5` | openai | no | yes | yes | yes | yes | no | no | yes | 1,050,000 | 128,000 | — |
 | `gpt-6.2-sol` | openai | no | yes | yes | yes | yes | no | no | — | — | 128,000 | — |
 | `gpt-5.4` | openai | — | — | — | yes | — | — | — | yes | — | — | — |
@@ -286,7 +290,7 @@ The last column says whether `@omega/core` has a `vendor:` prefix under the same
 | `featherless/api` | Featherless AI | chat-completions | `https://api.featherless.ai/v1` | api-key | `FEATHERLESS_API_KEY` | `meta-llama/Meta-Llama-3.1-8B-Instruct` | yes |
 | `telnyx/api` | Telnyx Inference | chat-completions | `https://api.telnyx.com/v2/ai/openai` | api-key | `TELNYX_API_KEY` | `zai-org/GLM-5.3-Flash` | yes |
 | `apertis/api` | Apertis | chat-completions | `https://api.apertis.ai/v1` | api-key | `APERTIS_API_KEY` | `gpt-4o-mini` | yes |
-| `doubleword/api` | Doubleword | chat-completions | `https://api.doubleword.ai/v1` | api-key | `DOUBLEWORD_API_KEY` | `openai/gpt-oss-20b` | yes |
+| `doubleword/api` | Doubleword | chat-completions | `https://api.doubleword.ai/v1` | api-key | `DOUBLEWORD_API_KEY` | `deepseek-ai/DeepSeek-V4-Flash-0731` | yes |
 | `github-copilot/api` | GitHub Copilot | chat-completions | `https://api.githubcopilot.com` | api-key, oauth | `GITHUB_TOKEN` | `gpt-4o` | no |
 | `snowflake-cortex/api` | Snowflake Cortex | chat-completions | `https://${SNOWFLAKE_ACCOUNT}.snowflakecomputing.com/api/v2/cortex/v1` | api-key, oauth | `SNOWFLAKE_CORTEX_PAT` | `llama3.1-70b` | yes |
 | `opencode/api` | OpenCode | chat-completions | `https://opencode.ai/zen/v1` | api-key, oauth | `OPENCODE_API_KEY` | `big-pickle` | yes |
@@ -299,7 +303,7 @@ The last column says whether `@omega/core` has a `vendor:` prefix under the same
 
 <details><summary>Source</summary>
 
-`BUILTIN_PROVIDERS` and `BUILTIN_ENDPOINTS`: `packages/core/src/model-registry/builtin-providers.ts:36-572`. The Azure and Snowflake addresses: `packages/cli/src/connect/configured-endpoint.ts:59-110`. A `--model` route is sent to the configured address or refused: `packages/cli/src/providers/resolve-selection.ts:652-660`. The Azure sign-in and Vertex AI refusals: `packages/cli/src/providers/resolve-selection.ts:333-348`. The `azure:` prefix: `packages/core/src/azure-openai-provider.ts:205-230`.
+`BUILTIN_PROVIDERS` and `BUILTIN_ENDPOINTS`: `packages/core/src/model-registry/builtin-providers.ts:36-572`. The Azure and Snowflake addresses: `packages/cli/src/connect/configured-endpoint.ts:59-110`. A `--model` route is sent to the configured address or refused: `packages/cli/src/providers/resolve-selection.ts:659-667`. The Azure sign-in and Vertex AI refusals: `packages/cli/src/providers/resolve-selection.ts:337-352`. The `azure:` prefix: `packages/core/src/azure-openai-provider.ts:205-230`.
 
 </details>
 
@@ -456,19 +460,26 @@ In its default `block` mode, a spend budget refuses a call to a paid model that 
 | `openrouter:google/gemini-4-pro` | $2.00 | $12.00 |
 | `openrouter:deepseek/deepseek-chat` | $0.28 | $0.42 |
 | `openrouter:deepseek/deepseek-reasoner` | $0.28 | $0.42 |
+| `openrouter:openai/gpt-6.2-sol` | $2.00 | $10.00 |
+| `openrouter:anthropic/claude-opus-5.6` | $4.00 | $20.00 |
+| `openrouter:anthropic/claude-opus-5-6` | $4.00 | $20.00 |
+| `anthropic:claude-sonnet-5-6` | $2.00 | $10.00 |
+| `claude:claude-sonnet-5-6` | $2.00 | $10.00 |
+| `anthropic:claude-opus-4-7` | $5.00 | $25.00 |
+| `claude:claude-opus-4-7` | $5.00 | $25.00 |
 | `vertex:gemini-3.5-flash@<region>` | $1.65 | $9.90 |
 
 <!-- /provider-matrix -->
 
 <details><summary>Source</summary>
 
-`OMEGA_KNOWN_MODEL_PRICES` and `knownModelPrice`: `packages/core/src/spend-budget.ts:109-138`. In `block` mode, every paid call is priced before it is sent, whatever the budget caps: `packages/core/src/spend-budget.ts:817-822`, `packages/core/src/spend-budget.ts:1006-1008`.
+`OMEGA_KNOWN_MODEL_PRICES` and `knownModelPrice`: `packages/core/src/spend-budget.ts:109-138`. In `block` mode, every paid call is priced before it is sent, whatever the budget caps: `packages/core/src/spend-budget.ts:819-824`, `packages/core/src/spend-budget.ts:1010-1012`.
 
 </details>
 
 ### Vendor list prices
 
-Every price `omega chat`'s turn pricing uses, and every built-in price of a spend budget, is in this table: the vendor's list price for a standard, on-demand request, in US dollars per million tokens, read signed out from the page in the table on the date shown (except the Cache write of the `openrouter:anthropic/` and `openrouter:google/gemini` rows, derived below). A test compares each one with a saved copy of those values, read at its own column of the vendor's table. It is Omega's one price table: the built-in prices above (`OMEGA_KNOWN_MODEL_PRICES`, `knownModelPrice`) are derived from its rows marked "yes", the same values rather than a copy, and a test holds the two to the same ids and rates. `omega chat` prices its turns, `/cost` and `--cost-budget-usd` from every row, by the route a turn ran on, except on a subscription login, which has no USD figure, and on `--backend gateway`, which costs what the gateway reports ([Costs in the terminal chat](../../production/cost-and-budgets.md#costs-in-the-terminal-chat)). A spend budget uses only the built-in ones, and any other model there needs a `priceTable` entry.
+Every price Omega itself carries, for `omega chat`'s turn pricing and for a spend budget, is in this table: the vendor's list price for a standard, on-demand request, in US dollars per million tokens, read signed out from the page in the table on the date shown (except the Cache write of the `openrouter:anthropic/` and `openrouter:google/gemini` rows, derived below). A test compares each one with a saved copy of those values, read at its own column of the vendor's table. It is Omega's one price table: the built-in prices above (`OMEGA_KNOWN_MODEL_PRICES`, `knownModelPrice`) are derived from its rows marked "yes", the same values rather than a copy, and a test holds the two to the same ids and rates. `omega chat` prices its turns, `/cost`, `--cost-budget-usd` and `--max-budget-usd` from every row, by the route a turn ran on, and a model with no row from [your own `models.json`](../../production/cost-and-budgets.md#costs-in-the-terminal-chat), except on a subscription login, which has no USD figure, and on `--backend gateway`, which costs what the gateway reports ([Costs in the terminal chat](../../production/cost-and-budgets.md#costs-in-the-terminal-chat)). A spend budget uses only the built-in ones, and any other model there needs a `priceTable` entry.
 
 The rates in Omega's snapshot of the [models.dev](models-dev.md) catalog are not in this table and were not read from the vendors' pages. They are the model picker's `≈ $/day` estimate for a model the table does not list, the `price` of a model registry descriptor, and the per-model prices `omega os serve` gives a managed agent's spend budget.
 
@@ -567,14 +578,98 @@ The rates in Omega's snapshot of the [models.dev](models-dev.md) catalog are not
 | `openrouter:google/gemini-4`, `openrouter:google/gemini-4-pro` | $2.00 | $0.20 | $2.375 | $12.00 | [OpenRouter](https://openrouter.ai/models), read 2026-10-24 | yes |
 | `openrouter:deepseek/deepseek-chat` | $0.28 | $0.028 | — | $0.42 | [OpenRouter](https://openrouter.ai/models), read 2026-10-24 | yes |
 | `openrouter:deepseek/deepseek-reasoner` | $0.28 | $0.028 | — | $0.42 | [OpenRouter](https://openrouter.ai/models), read 2026-10-24 | yes |
+| `groq:openai/gpt-oss-120b` | $0.33 | $0.17 | — | $0.71 | [Groq](https://console.groq.com/docs/model/openai/gpt-oss-120b.md), read 2026-12-23 | no |
+| `groq:openai/gpt-oss-20b` | $0.17 | $0.09 | — | $0.36 | [Groq](https://console.groq.com/docs/model/openai/gpt-oss-20b.md), read 2026-12-23 | no |
+| `groq:openai/gpt-oss-safeguard-20b` | $0.17 | $0.09 | — | $0.36 | [Groq](https://console.groq.com/docs/model/openai/gpt-oss-safeguard-20b.md), read 2026-12-23 | no |
+| `groq:qwen/qwen3.8-27b` | $0.80 | — | — | $4.00 | [Groq](https://console.groq.com/docs/model/qwen/qwen3.8-27b.md), read 2026-12-23 | no |
+| `xai:grok-4.3` | $1.25 | $0.20 | — | $2.50 | [xAI](https://docs.grok.com/developers/models.md), read 2026-12-23 | no |
+| `xai:grok-4.7` | $2.00 | $0.50 | — | $6.00 | [xAI](https://docs.grok.com/developers/models.md), read 2026-12-23 | no |
+| `xai:grok-4.6` | $2.00 | $0.50 | — | $6.00 | [xAI](https://docs.grok.com/developers/models.md), read 2026-12-23 | no |
+| `xai:grok-4.5` | $2.00 | $0.30 | — | $6.00 | [xAI](https://docs.grok.com/developers/models.md), read 2026-12-23 | no |
+| `xai:grok-4.20-0309-reasoning` | $1.25 | $0.20 | — | $2.50 | [xAI](https://docs.grok.com/developers/models.md), read 2026-12-23 | no |
+| `xai:grok-4.20-0309-non-reasoning` | $1.25 | $0.20 | — | $2.50 | [xAI](https://docs.grok.com/developers/models.md), read 2026-12-23 | no |
+| `mistral:mistral-large-latest`, `mistral:mistral-large-4` | $0.70 | $0.07 | — | $2.10 | [Mistral AI](https://docs.mistral.ai/models/mistral-large-4-0.md), read 2026-12-23 | no |
+| `mistral:mistral-small-latest`, `mistral:mistral-small-2603` | $0.15 | — | — | $0.60 | [Mistral AI](https://docs.mistral.ai/models/mistral-small-4-0-26-03.md), read 2026-12-23 | no |
+| `mistral:mistral-5-flash` | $0.21 | $0.025 | — | $0.60 | [Mistral AI](https://docs.mistral.ai/models/mistral-5-flash.md), read 2026-12-23 | no |
+| `mistral:mistral-5-nano` | $0.105 | $0.0125 | — | $0.30 | [Mistral AI](https://docs.mistral.ai/models/mistral-5-nano.md), read 2026-12-23 | no |
+| `mistral:zai-glm-5-4` | $1.40 | $0.18 | — | $4.40 | [Mistral AI](https://docs.mistral.ai/models/zai-glm-5-4.md), read 2026-12-23 | no |
+| `mistral:zai-glm-5-3` | $1.40 | $0.14 | — | $4.40 | [Mistral AI](https://docs.mistral.ai/models/zai-glm-5-3.md), read 2026-12-23 | no |
+| `mistral:zai-glm-5-3-flash` | $0.15 | $0.03 | — | $0.50 | [Mistral AI](https://docs.mistral.ai/models/zai-glm-5-3-flash.md), read 2026-12-23 | no |
+| `mistral:deepseek-v4-1-flash-1017` | $0.30 | $0.007 | — | $1.20 | [Mistral AI](https://docs.mistral.ai/models/deepseek-v4-flash-1017.md), read 2026-12-23 | no |
+| `qwen:qwen4-max` | $1.50 | — | — | $4.50 | [Alibaba Cloud](https://www.alibabacloud.com/help/en/model-studio/model-pricing.md), read 2026-12-23 | no |
+| `qwen:qwen-max` | $1.60 | — | — | $6.40 | [Alibaba Cloud](https://www.alibabacloud.com/help/en/model-studio/model-pricing.md), read 2026-12-23 | no |
+| `qwen:qwen3.8-max` | $2.00 | — | — | $6.00 | [Alibaba Cloud](https://www.alibabacloud.com/help/en/model-studio/model-pricing.md), read 2026-12-23 | no |
+| `qwen:qwen3.8-flash` | $0.15 | — | — | $0.47 | [Alibaba Cloud](https://www.alibabacloud.com/help/en/model-studio/model-pricing.md), read 2026-12-23 | no |
+| `moonshot:kimi-k3.1-pro` | $2.00 | $0.20 | $2.00 | $10.00 | [Moonshot AI](https://platform.kimi.ai/docs/pricing/chat), read 2026-12-23 | no |
+| `moonshot:kimi-k3.1-pro-highspeed` | $4.00 | $0.20 | $4.00 | $20.00 | [Moonshot AI](https://platform.kimi.ai/docs/pricing/chat), read 2026-12-23 | no |
+| `moonshot:kimi-k3` | $3.00 | $0.30 | $3.00 | $15.00 | [Moonshot AI](https://platform.kimi.ai/docs/pricing/chat), read 2026-12-23 | no |
+| `zai:glm-5.3-flashx` | $0.37 | $0.075 | — | $1.25 | [Z.AI](https://docs.z.ai/guides/overview/pricing.md), read 2026-12-23 | no |
+| `zai:glm-5.4` | $1.40 | $0.26 | — | $4.40 | [Z.AI](https://docs.z.ai/guides/overview/pricing.md), read 2026-12-23 | no |
+| `zai:glm-5.3-flashx-legal` | $0.37 | $0.075 | — | $1.25 | [Z.AI](https://docs.z.ai/guides/overview/pricing.md), read 2026-12-23 | no |
+| `zai:glm-5.3-flash` | $0.15 | $0.03 | — | $0.50 | [Z.AI](https://docs.z.ai/guides/overview/pricing.md), read 2026-12-23 | no |
+| `zai:glm-5.3` | $1.40 | $0.26 | — | $4.40 | [Z.AI](https://docs.z.ai/guides/overview/pricing.md), read 2026-12-23 | no |
+| `zai:glm-5.2` | $1.40 | $0.26 | — | $4.40 | [Z.AI](https://docs.z.ai/guides/overview/pricing.md), read 2026-12-23 | no |
+| `zai:glm-5.1` | $1.40 | $0.26 | — | $4.40 | [Z.AI](https://docs.z.ai/guides/overview/pricing.md), read 2026-12-23 | no |
+| `zai:glm-5` | $1.00 | $0.20 | — | $3.20 | [Z.AI](https://docs.z.ai/guides/overview/pricing.md), read 2026-12-23 | no |
+| `zai:glm-4.7` | $0.60 | $0.11 | — | $2.20 | [Z.AI](https://docs.z.ai/guides/overview/pricing.md), read 2026-12-23 | no |
+| `zai:glm-4.6` | $0.60 | $0.11 | — | $2.20 | [Z.AI](https://docs.z.ai/guides/overview/pricing.md), read 2026-12-23 | no |
+| `zai:glm-4.5` | $0.60 | $0.11 | — | $2.20 | [Z.AI](https://docs.z.ai/guides/overview/pricing.md), read 2026-12-23 | no |
+| `zai:glm-4.5-air` | $0.20 | $0.03 | — | $1.10 | [Z.AI](https://docs.z.ai/guides/overview/pricing.md), read 2026-12-23 | no |
+| `doubleword:deepseek-ai/DeepSeek-V4-Flash-0731` | $0.09 | $0.02 | — | $0.18 | [Doubleword](https://docs.doubleword.ai/inference-api/models.md), read 2026-12-23 | no |
+| `together:zai-org/GLM-5.3-Flash` | $0.15 | $0.03 | — | $0.50 | [Together AI](https://docs.together.ai/docs/serverless/models.md), read 2026-12-23 | no |
+| `together:deepseek-ai/DeepSeek-V4.1-Flash-1214` | $0.24 | $0.0048 | — | $0.96 | [Together AI](https://docs.together.ai/docs/serverless/models.md), read 2026-12-23 | no |
+| `together:deepseek-ai/DeepSeek-V4.1-Flash-1214-fast` | $0.48 | $0.0096 | — | $1.92 | [Together AI](https://docs.together.ai/docs/serverless/models.md), read 2026-12-23 | no |
+| `together:deepseek-ai/DeepSeek-V4.1-Flash-1214-spot` | $0.06 | — | — | $0.24 | [Together AI](https://docs.together.ai/docs/serverless/models.md), read 2026-12-23 | no |
+| `together:deepseek-ai/DeepSeek-V4.1-Flash-1017` | $0.30 | $0.006 | — | $1.20 | [Together AI](https://docs.together.ai/docs/serverless/models.md), read 2026-12-23 | no |
+| `together:deepseek-ai/DeepSeek-V4.1-Flash-1017-fast` | $0.60 | $0.012 | — | $2.40 | [Together AI](https://docs.together.ai/docs/serverless/models.md), read 2026-12-23 | no |
+| `together:deepseek-ai/DeepSeek-V4.1-Flash-1017-spot` | $0.20 | $0.004 | — | $0.80 | [Together AI](https://docs.together.ai/docs/serverless/models.md), read 2026-12-23 | no |
+| `together:deepseek-ai/DeepSeek-V4.1-Flash` | $0.30 | $0.006 | — | $1.20 | [Together AI](https://docs.together.ai/docs/serverless/models.md), read 2026-12-23 | no |
+| `together:stepfun-ai/Step-5` | $1.00 | $0.10 | — | $2.70 | [Together AI](https://docs.together.ai/docs/serverless/models.md), read 2026-12-23 | no |
+| `together:thinkingmachines/Inkling-2-Small` | $0.30 | $0.03 | — | $1.00 | [Together AI](https://docs.together.ai/docs/serverless/models.md), read 2026-12-23 | no |
+| `together:ricursive-ai/Ripple-65B-Preview` | $0.20 | $0.02 | — | $0.60 | [Together AI](https://docs.together.ai/docs/serverless/models.md), read 2026-12-23 | no |
+| `together:tencent/Hy4` | $0.834 | $0.042 | — | $2.501 | [Together AI](https://docs.together.ai/docs/serverless/models.md), read 2026-12-23 | no |
+| `together:moonshotai/Kimi-K3.1-Pro` | $2.00 | $0.20 | — | $10.00 | [Together AI](https://docs.together.ai/docs/serverless/models.md), read 2026-12-23 | no |
+| `together:MiniMaxAI/MiniMax-M3.1-Flash` | $0.15 | $0.015 | — | $0.60 | [Together AI](https://docs.together.ai/docs/serverless/models.md), read 2026-12-23 | no |
+| `fireworks:accounts/fireworks/models/glm-5p3-flash` | $0.15 | $0.03 | — | $0.50 | [Fireworks AI](https://docs.fireworks.ai/serverless/pricing.md), read 2026-12-23 | no |
+| `fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1214` | $0.15 | $0.003 | — | $0.60 | [Fireworks AI](https://docs.fireworks.ai/serverless/pricing.md), read 2026-12-23 | no |
+| `fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017` | $0.30 | $0.006 | — | $1.20 | [Fireworks AI](https://docs.fireworks.ai/serverless/pricing.md), read 2026-12-23 | no |
+| `fireworks:accounts/fireworks/models/kimi-k3p1-pro` | $2.00 | $0.20 | — | $10.00 | [Fireworks AI](https://docs.fireworks.ai/serverless/pricing.md), read 2026-12-23 | no |
+| `fireworks:accounts/fireworks/models/kimi-k3` | $3.00 | $0.30 | — | $15.00 | [Fireworks AI](https://docs.fireworks.ai/serverless/pricing.md), read 2026-12-23 | no |
+| `fireworks:accounts/fireworks/models/glm-5p3` | $1.40 | $0.26 | — | $4.40 | [Fireworks AI](https://docs.fireworks.ai/serverless/pricing.md), read 2026-12-23 | no |
+| `fireworks:accounts/fireworks/models/qwen4-max` | $1.50 | $0.075 | — | $4.50 | [Fireworks AI](https://docs.fireworks.ai/serverless/pricing.md), read 2026-12-23 | no |
+| `fireworks:accounts/fireworks/models/minimax-m3p1-flash` | $0.15 | $0.015 | — | $0.60 | [Fireworks AI](https://docs.fireworks.ai/serverless/pricing.md), read 2026-12-23 | no |
+| `cerebras:gpt-oss-120b` | $0.35 | — | — | $0.75 | [Cerebras](https://inference-docs.cerebras.ai/models/openai-oss.md), read 2026-12-23 | no |
+| `cerebras:inkling-2-small` | $0.19 | — | — | $1.50 | [Cerebras](https://inference-docs.cerebras.ai/models/inkling-2-small.md), read 2026-12-23 | no |
+| `cerebras:qwen-3.8-27b` | $0.99 | — | — | $1.49 | [Cerebras](https://inference-docs.cerebras.ai/models/qwen-3.8-27b.md), read 2026-12-23 | no |
+| `baseten:openai/gpt-oss-120b` | $0.10 | — | — | $0.50 | [Baseten](https://www.baseten.co/pricing/), read 2026-12-23 | no |
+| `upstage:solar-pro-4` | $0.30 | $0.06 | — | $1.20 | [Upstage](https://console.upstage.ai/docs/models/solar-pro-4.md), read 2026-12-23 | no |
+| `siliconflow:Qwen/Qwen2.5-7B-Instruct` | $0.05 | — | — | $0.05 | [SiliconFlow](https://www.siliconflow.com/models/qwen2-5-7b-instruct), read 2026-12-23 | no |
+| `deepinfra:meta-llama/Llama-3.3-70B-Instruct-Turbo` | $0.10 | — | — | $0.32 | [DeepInfra](https://deepinfra.com/pricing), read 2026-12-23 | no |
+| `sambanova:MiniMax-M3.1-Flash` | $0.30 | $0.03 | — | $1.20 | [SambaNova](https://cloud.sambanova.ai/plans/pricing), read 2026-12-23 | no |
+| `sambanova:gpt-oss-120b` | $0.22 | — | — | $0.59 | [SambaNova](https://cloud.sambanova.ai/plans/pricing), read 2026-12-23 | no |
+| `sambanova:gemma-4-31B-it` | $0.38 | — | — | $1.15 | [SambaNova](https://cloud.sambanova.ai/plans/pricing), read 2026-12-23 | no |
+| `sambanova:GLM-5.3` | $2.80 | $0.14 | — | $8.80 | [SambaNova](https://cloud.sambanova.ai/plans/pricing), read 2026-12-23 | no |
+| `aimlapi:google/gemma-3-4b-it` | $0.0529 | $0.0423 | — | $0.1058 | [AI/ML API](https://aimlapi.com/ai-ml-api-pricing), read 2026-12-23 | no |
+| `telnyx:zai-org/GLM-5.3-Flash` | $0.135 | $0.027 | — | $0.45 | [Telnyx](https://telnyx.com/pricing/inference-api), read 2026-12-23 | no |
+| `digitalocean:openai-gpt-oss-120b` | $0.10 | — | — | $0.70 | [DigitalOcean](https://docs.digitalocean.com/products/inference/details/pricing/index.html.md), read 2026-12-23 | no |
+| `poe:claude-sonnet-5.5` | $2.0202 | $0.202 | — | $10.101 | [Poe](https://api.poe.com/v1/models), read 2026-12-23 | no |
+| `openrouter:openai/gpt-6.2-sol` | $2.00 | $0.10 | $2.50 | $10.00 | [OpenRouter](https://openrouter.ai/openai/gpt-6.2-sol), read 2026-12-23 | yes |
+| `openrouter:anthropic/claude-opus-5.6`, `openrouter:anthropic/claude-opus-5-6` | $4.00 | $0.20 | $5.00 | $20.00 | [OpenRouter](https://openrouter.ai/anthropic/claude-opus-5.6), read 2026-12-23 | yes |
+| `anthropic:claude-sonnet-5-6`, `claude:claude-sonnet-5-6` | $2.00 | $0.10 | $2.50 | $10.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing.md), read 2026-12-23 | yes |
+| `anthropic:claude-opus-4-7`, `claude:claude-opus-4-7` | $5.00 | $0.50 | $6.25 | $25.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing.md), read 2026-12-23 | yes |
+| `anthropic:claude-haiku-5-5`, `claude:claude-haiku-5-5` | $0.10 | $0.01 | $0.125 | $0.50 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing.md), read 2026-12-23 | no |
+| `openai:gpt-5.5` | $5.00 | $0.50 | — | $30.00 | [OpenAI](https://developers.openai.com/api/docs/pricing.md), read 2026-12-23 | no |
+| `openai:gpt-5.6-sol` | $5.00 | $0.50 | $6.25 | $30.00 | [OpenAI](https://developers.openai.com/api/docs/pricing.md), read 2026-12-23 | no |
+| `openai:gpt-5.6-terra` | $2.00 | $0.20 | $2.50 | $12.00 | [OpenAI](https://developers.openai.com/api/docs/pricing.md), read 2026-12-23 | no |
+| `openai:gpt-5.6-luna` | $0.20 | $0.02 | $0.25 | $1.20 | [OpenAI](https://developers.openai.com/api/docs/pricing.md), read 2026-12-23 | no |
 
 <!-- /provider-matrix -->
 
-The list leaves out some models whose price changes with the prompt's length (Gemini 2.5 Pro on Vertex AI, GPT-5.5, Claude Haiku 5.5), and models no price page lists, such as `gemini-3.5-flash` on the Gemini API. The GPT-6 rows, and the Gemini Pro rows of the Gemini API and OpenRouter, show the price of a short prompt: above 272,000 input tokens, a GPT-6 request costs twice the input price and 1.5 times the output price, and so does a `gpt-5.4` request. Every price is the standard rate, and OpenAI's priority tier costs twice as much for the GPT-6 rows. `omega chat` counts each call at the rate of its own tier and prompt length ([Costs in the terminal chat](../../production/cost-and-budgets.md#costs-in-the-terminal-chat)); a `spendBudget` in your own code counts the rate in the table. Every input token is priced at the text rate, although the Gemini API (for `gemini-2.5-flash`) and OpenRouter charge more for audio. The cached-input rate applies to the tokens a reply reports as read from the cache, and other input is charged at the input rate. A cached count that is part of the prompt count (Chat Completions' `prompt_tokens_details.cached_tokens`, the Responses API's `input_tokens_details.cached_tokens`, Vertex AI Gemini's `cachedContentTokenCount`) is capped at the prompt count; Anthropic's, reported beside `input_tokens`, is added to it ([Read token usage](../../how-to/agents/read-token-usage.md)). A cache write is charged at its rate only where the reply reports it as one, as the replies of Anthropic, OpenAI and OpenRouter do, and at the input rate where the table shows none. The Cache write of an `openrouter:google/gemini` row is the input rate plus five minutes of cache storage, the formula in [OpenRouter's prompt-caching guide](https://openrouter.ai/docs/guides/best-practices/prompt-caching); the cache-write price [OpenRouter's model list](https://openrouter.ai/api/v1/models) prints, read 2026-12-22, is only the storage part. That list has no `gemini-2.5-flash`, `gemini-2.5-pro`, `gemini-3-pro` or `gemini-4`, so the Cache write of those rows is an estimate, with the highest storage price it prints for a Flash or a Pro model. A hard USD budget sets aside the Cache write rate for an `openrouter:google/gemini` call only when the request carries a cache marker; without one it sets aside the input rate, and a reply that reports a cache write is still charged for it at the Cache write rate. OpenRouter's catalog prints no cache-write rate for `anthropic/` models, so the Cache write of an `openrouter:anthropic/` row is not read from the page in its Price page column: it is 1.25 times input, the rate [OpenRouter's prompt-caching guide](https://openrouter.ai/docs/guides/best-practices/prompt-caching) gives for a 5-minute cache write, and Anthropic's own 5-minute write rate for the same model. OpenAI and OpenRouter report cache writes as `cache_write_tokens`, beside the cached count and part of the same prompt count: the cached count is capped at the prompt, and the written count at the rest.
+The list leaves out Gemini 2.5 Pro on Vertex AI, whose price changes with the prompt's length, `qwen-plus`, whose price depends on its thinking mode, Gemini 3.6 to 3.8 Flash, whose announced price changes on 1 January 2027, and models no price page lists in US dollars per token, such as `gemini-3.5-flash` on the Gemini API. The GPT-6, GPT-5.6, `gpt-5.5`, `gpt-5.4`, Grok and Claude Haiku 5.5 rows, and the Gemini Pro rows of the Gemini API and OpenRouter, show the price of a short prompt; [Long prompts](#how-omega-chat-prices-one-call) has the limit of each. Above 272,000 input tokens, a GPT-6 or `gpt-5.4` request costs twice the input price and 1.5 times the output price. Every price is the standard rate, and OpenAI's priority tier costs twice as much for the GPT-6 rows. `omega chat` counts each call at the rate of its own tier and prompt length ([Costs in the terminal chat](../../production/cost-and-budgets.md#costs-in-the-terminal-chat)); a `spendBudget` in your own code counts the rate in the table. Every input token is priced at the text rate, although the Gemini API (for `gemini-2.5-flash`) and OpenRouter charge more for audio. The cached-input rate applies to the tokens a reply reports as read from the cache, and other input is charged at the input rate. A cached count that is part of the prompt count (Chat Completions' `prompt_tokens_details.cached_tokens`, the Responses API's `input_tokens_details.cached_tokens`, Vertex AI Gemini's `cachedContentTokenCount`) is capped at the prompt count; Anthropic's, reported beside `input_tokens`, is added to it ([Read token usage](../../how-to/agents/read-token-usage.md)). A cache write is charged at its rate only where the reply reports it as one, as the replies of Anthropic, OpenAI and OpenRouter do, and at the input rate where the table shows none. The Cache write of an `openrouter:google/gemini` row is the input rate plus five minutes of cache storage, the formula in [OpenRouter's prompt-caching guide](https://openrouter.ai/docs/guides/best-practices/prompt-caching); the cache-write price [OpenRouter's model list](https://openrouter.ai/api/v1/models) prints, read 2026-12-22, is only the storage part. That list has no `gemini-2.5-flash`, `gemini-2.5-pro`, `gemini-3-pro` or `gemini-4`, so the Cache write of those rows is an estimate, with the highest storage price it prints for a Flash or a Pro model. A hard USD budget sets aside the Cache write rate for an `openrouter:google/gemini` call only when the request carries a cache marker; without one it sets aside the input rate, and a reply that reports a cache write is still charged for it at the Cache write rate. OpenRouter's catalog prints no cache-write rate for `anthropic/` models, so the Cache write of an `openrouter:anthropic/` row is not read from the page in its Price page column: it is 1.25 times input, the rate [OpenRouter's prompt-caching guide](https://openrouter.ai/docs/guides/best-practices/prompt-caching) gives for a 5-minute cache write, and Anthropic's own 5-minute write rate for the same model. OpenAI and OpenRouter report cache writes as `cache_write_tokens`, beside the cached count and part of the same prompt count: the cached count is capped at the prompt, and the written count at the rest.
 
 <details><summary>Source</summary>
 
-`OMEGA_MODEL_LIST_PRICES`, with each row's page and date, and `modelListPrice`: `packages/core/src/model-list-prices.ts:112-284`, `packages/core/src/model-list-prices.ts:288-307`. The derived `openrouter:anthropic/` write rate: `packages/core/src/model-list-prices.ts:319-322`. The built-in prices derived from it: `packages/core/src/spend-budget.ts:107-127`. The saved copy of the pages and the test: `packages/core/src/model-list-prices.fixture.ts:1-21`, `packages/core/src/model-list-prices.test.ts:52-209`. How the chat prices a turn by its route's billing, and looks a provider up: `packages/cli/src/chat/turn-cost.ts:253-317`, `packages/cli/src/chat/turn-cost.ts:154-241`. The models.dev rates of the picker and of `omega os serve`: `packages/cli/src/chat/tui/model-catalog.ts:125-141`, `packages/cli/src/os-serve-provider.ts:195-208`.
+`OMEGA_MODEL_LIST_PRICES`, with each row's page and date, and `modelListPrice`: `packages/core/src/model-list-prices.ts:112-284`, `packages/core/src/model-list-prices.ts:288-307`, and the rows of the other providers it takes in: `packages/core/src/provider-list-prices.ts:46-520`. The derived `openrouter:anthropic/` write rate: `packages/core/src/model-list-prices.ts:319-322`. The built-in prices derived from it: `packages/core/src/spend-budget.ts:107-127`. The saved copy of the pages and the test: `packages/core/src/model-list-prices.fixture.ts:1-21`, `packages/core/src/model-list-prices.test.ts:52-209`, `packages/core/src/provider-list-prices.fixture.ts:1-7`. The default models with no price, and why: `packages/core/src/provider-list-prices.test.ts:15-32`. How the chat prices a turn by its route's billing, and looks a provider up: `packages/cli/src/chat/turn-cost.ts:254-322`, `packages/cli/src/chat/turn-cost.ts:155-242`. The models.dev rates of the picker and of `omega os serve`: `packages/cli/src/chat/tui/model-catalog.ts:125-141`, `packages/cli/src/os-serve-provider.ts:195-208`.
 
 </details>
 
@@ -584,13 +679,14 @@ OpenAI charges by the call's service tier and prompt length, and Anthropic by it
 
 - **Priority tier.** A call that OpenAI's answer says ran on the priority tier (also called Fast) counts at the model's Fast price. `omega chat` asks for that tier with an OpenAI API key after `/fast on`; when the answer names `default`, `flex`, `scale` or `auto`, the call counts at the standard price. A tier name Omega does not know counts at the Fast price. An answer that names no tier, or a call that failed after it reported usage, counts at the tier the request asked for. A model with no Fast price on OpenAI's page counts at twice its standard price. `/fast off` asks for the standard tier.
 - **Claude fast mode.** A call that Anthropic's answer says ran at the speed `fast` counts at the model's fast mode price, twice the standard one, cache reads and writes included. An answer that names no speed counts at the one the request asked for.
-- **Long prompts.** A call with more than 272,000 input tokens, cached ones included, counts at the long-prompt price of the GPT-6 models and `gpt-5.4`, on OpenAI and on OpenRouter.
+- **Other providers' tiers.** A call another provider's answer says ran on a dearer tier counts at that tier's price where the provider's page prints one, else at twice the standard price. Google, DeepSeek and OpenRouter models have one price for every tier.
+- **Long prompts.** The long-prompt price counts for the whole call, cached input included, from each vendor's own limit: more than 272,000 input tokens for the GPT-6 and GPT-5.6 models, `gpt-5.5` and `gpt-5.4` on OpenAI; 272,000 or more for the GPT-6 models and `gpt-5.4` on OpenRouter; 200,000 or more for xAI's Grok models; more than 200,000 for the Gemini Pro models on the Gemini API and OpenRouter; and more than 100,000 for Claude Haiku 5.5.
 
 `/cost`, `--cost-budget-usd`, `--max-budget-usd` and the cost budget of `omega society run` all count this way, though `omega society run` counts only calls that were answered. So do the trajectory `--atif-path` writes, `omega.usage.cost_usd` on exported traces, the cost of a `model.judge` eval, and Omega Studio's cost of a call, unless you set your own price for the model in Studio. Two estimates still use the standard price: the cost shown for an attachment before you send it, and what the chat sets aside for a side call until its usage arrives. A [`spendBudget`](../../production/cost-and-budgets.md) in your own code uses one price per model.
 
 <details><summary>Source</summary>
 
-The rate of one OpenAI or Claude call, by its tier, speed and prompt length: `packages/core/src/model-list-prices.ts:331-418`. The chat applies it to each call of a turn: `packages/cli/src/chat/turn-cost.ts:253-317`.
+The rate of one call, by its tier, speed and prompt length: `packages/core/src/model-list-prices.ts:331-412`, `packages/core/src/provider-list-prices.ts:521-560`. The chat applies it to each call of a turn: `packages/cli/src/chat/turn-cost.ts:254-322`.
 
 </details>
 
@@ -609,7 +705,7 @@ These have no route in Omega today:
 
 <details><summary>Source</summary>
 
-The routes: `packages/core/src/models.ts:6956-6966`, `packages/core/src/models.ts:7185-7223`. The Chat Completions endpoint is `<baseUrl>/chat/completions` with no query: `packages/core/src/models.ts:1086-1088`. What each provider accepts: `packages/core/src/models.ts:1140-1141`, `packages/core/src/models.ts:1179`, `packages/core/src/models.ts:2390`, `packages/core/src/models.ts:4414`, `packages/core/src/vertex-gemini-stream.ts:209-210`. Cache markers: `packages/core/src/models.ts:5264-5273`, `packages/core/src/bedrock-converse.ts:145-157`, `packages/core/src/prompt-cache.ts:60-79`. The OpenRouter Anthropic default: `packages/core/src/models.ts:10664-10687`, `packages/core/src/prompt-cache.ts:107-110`.
+The routes: `packages/core/src/models.ts:6956-6966`, `packages/core/src/models.ts:7185-7223`. The Chat Completions endpoint is `<baseUrl>/chat/completions` with no query: `packages/core/src/models.ts:1068-1070`. What each provider accepts: `packages/core/src/models.ts:1122-1123`, `packages/core/src/models.ts:1161`, `packages/core/src/models.ts:2388`, `packages/core/src/models.ts:4412`, `packages/core/src/vertex-gemini-stream.ts:209-210`. Cache markers: `packages/core/src/models.ts:5262-5271`, `packages/core/src/bedrock-converse.ts:145-157`, `packages/core/src/prompt-cache.ts:60-79`. The OpenRouter Anthropic default: `packages/core/src/models.ts:10694-10717`, `packages/core/src/prompt-cache.ts:107-110`.
 
 </details>
 

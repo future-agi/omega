@@ -44,12 +44,12 @@ describe("builder, kit, template, and brief-app runnable defaults", () => {
       { label: "empty env falls back to echo", env: {}, expected: "echo" },
       { label: "OMEGA_MODEL wins over keys", env: { OMEGA_MODEL: "google:gemini-4", OPENAI_API_KEY: "k" }, expected: "google:gemini-4" },
       { label: "OMEGA_MODEL=echo wins", env: { OMEGA_MODEL: "echo", ANTHROPIC_API_KEY: "k" }, expected: "echo" },
-      { label: "ANTHROPIC_API_KEY", env: { ANTHROPIC_API_KEY: "k" }, expected: "anthropic:claude-sonnet-5-5" },
+      { label: "ANTHROPIC_API_KEY", env: { ANTHROPIC_API_KEY: "k" }, expected: OMEGA_DEFAULT_BUILDER_MODEL },
       { label: "OPENAI_API_KEY", env: { OPENAI_API_KEY: "k" }, expected: "openai:gpt-5.4" },
       { label: "GEMINI_API_KEY", env: { GEMINI_API_KEY: "k" }, expected: "google:gemini-3.5-flash-lite" },
       { label: "OPENROUTER_API_KEY", env: { OPENROUTER_API_KEY: "k" }, expected: "openrouter:anthropic/claude-sonnet-4.6" },
       { label: "DEEPSEEK_API_KEY", env: { DEEPSEEK_API_KEY: "k" }, expected: "deepseek:deepseek-flash" },
-      { label: "AGENTCC_API_KEY keeps gateway default", env: { AGENTCC_API_KEY: "sk-agentcc-test-0001" }, expected: OMEGA_DEFAULT_BUILDER_MODEL }
+      { label: "AGENTCC_API_KEY keeps gateway default", env: { AGENTCC_API_KEY: "sk-agentcc-test-0001" }, expected: "anthropic:claude-sonnet-5-5" }
     ];
 
     for (const tc of cases) {

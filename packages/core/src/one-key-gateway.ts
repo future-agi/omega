@@ -28,7 +28,7 @@
  * credential-name env scan, exactly like a vendor key; one in `options.env` is added as a known value source when the
  * route is built; and a gateway error body that quotes the key is masked before anything reads it.
  */
-import { createHmac, randomBytes } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto"; import { AsyncLocalStorage } from "node:async_hooks";
 import { VERTEX_CREDENTIAL_ENV_KEYS } from "./vertex-credentials.js";
 import { maskKnownCredentialValues, maskKnownSecretSpellings, registerKnownSecretValuesSource, secretValueSpellings } from "./provider-secret-mask.js";
 import { ModelProviderHttpError, modelRequestDispatchState, retryAfterMsFromHeaders } from "./model-provider-http-error.js";
@@ -1028,25 +1028,17 @@ function oneKeyGatewayFetch(base: typeof fetch, context: GatewayFetchContext): t
       // physical send boundary, before fetch can settle, throw or synchronously trigger abort.
       signal?.throwIfAborted();
       const final = sends++ > 0;
-      const attempt = startOneKeyGatewayAttempt(maskDiagnostic);
-      let response: Response;
-      try {
-        response = await base(input, sent);
-      } catch (error) {
-        throw attempt.failure(gatewayPreHeaderError(error));
-      }
-      try {
-        const evidence = captureGatewayAnswer(response, key, final);
-        captureOneKeyGatewayDiagnosticMask(response, maskDiagnostic);
-        attempt.response(evidence);
-        return await settleGatewayAnswer(response, context, key, signal,
-          resendable && !final ? send : undefined, final, maskDiagnostic, attempt);
-      } catch (error) {
-        // Includes response processing and a nested resend. Never replace an authoritative
-        // resend error with this attempt's earlier false proof.
-        throw attempt.failure(error);
-      }
-    };
+      return await sendWithGatewayEvidence(
+        () => base(input, sent),
+        { key, final, maskDiagnostic },
+        // No answer: the send may have been applied, whatever ended it.
+        (error, attempt) => attempt.failure(gatewayPreHeaderError(error)),
+        // Settling includes response processing and a nested resend. An authoritative resend
+        // error is never replaced with this attempt's earlier false proof.
+        (response, attempt) => settleGatewayAnswer(response, context, key, signal,
+          resendable && !final ? send : undefined, final, maskDiagnostic, attempt)
+      );
+    }; // The send, its attempt and its evidence: sendWithGatewayEvidence, shared with gatewayDispatchFetch.
     return send();
   }) as typeof fetch;
 }
@@ -1218,3 +1210,81 @@ async function sleepUnlessAborted(sleep: (ms: number) => Promise<void>, ms: numb
     if (onAbort !== undefined) signal.removeEventListener("abort", onAbort);
   }
 }
+
+type GatewayAttempt = ReturnType<typeof startOneKeyGatewayAttempt>;
+
+/**
+ * One physical send to the gateway and what is known about it. The attempt starts at the send, so a send without an
+ * answer counts as one that may have been applied; an answer replaces that by what its headers say. Everything `settle`
+ * throws carries the evidence. The only place where a gateway send gets its evidence.
+ */
+async function sendWithGatewayEvidence(
+  send: () => Promise<Response>,
+  sent: { readonly key: string; readonly final: boolean; readonly maskDiagnostic: (text: string) => string },
+  unanswered: (error: unknown, attempt: GatewayAttempt) => unknown,
+  settle: (response: Response, attempt: GatewayAttempt) => Response | Promise<Response>
+): Promise<Response> {
+  const attempt = startOneKeyGatewayAttempt(sent.maskDiagnostic);
+  let response: Response;
+  try {
+    response = await send();
+  } catch (error) {
+    throw unanswered(error, attempt);
+  }
+  try {
+    const evidence = captureGatewayAnswer(response, sent.key, sent.final);
+    captureOneKeyGatewayDiagnosticMask(response, sent.maskDiagnostic);
+    attempt.response(evidence);
+    return await settle(response, attempt);
+  } catch (error) {
+    throw attempt.failure(error);
+  }
+}
+
+/** Whether the work under way asked for the evidence of its gateway sends ({@link withGatewayDispatchEvidence}). */
+const evidenceAsked = new AsyncLocalStorage<true>();
+
+/**
+ * @internal `base` for a Future AGI gateway provider that is not core's one-key route. Under
+ * {@link withGatewayDispatchEvidence} each send carries the evidence the one-key route has, so the same gates read it.
+ * Any other call goes through untouched. Unlike the one-key route, a connection proven refused before a byte was
+ * written leaves no evidence: nothing was sent, and the error stays as it is.
+ */
+export function gatewayDispatchFetch(base: typeof fetch, key: () => string | undefined): typeof fetch {
+  return (async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+    if (evidenceAsked.getStore() === undefined) return await base(input, init);
+    const sentKey = key()?.trim() ?? "";
+    const spellings = secretValueSpellings(sentKey === "" ? [] : [sentKey]);
+    const maskDiagnostic = (text: string): string => maskKnownCredentialValues(maskKnownSecretSpellings(text, spellings));
+    const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
+    signal?.throwIfAborted();
+    return await sendWithGatewayEvidence(
+      () => base(input, init),
+      { key: sentKey, final: false, maskDiagnostic },
+      (error, attempt) => {
+        if (!isModelConnectRefusedNow(error)) return attempt.failure(gatewayPreHeaderError(error));
+        attempt.response(Object.freeze({ dispatched: false })); // nothing was sent
+        return error;
+      },
+      // A refusal is read by the provider's own error path, which takes the evidence from the response.
+      (response, attempt) => (response.ok ? completeGatewaySuccess(response, signal, attempt) : response)
+    );
+  }) as typeof fetch;
+}
+
+/**
+ * @internal Runs `work`, whose failure decides whether another model request may follow. Its sends through a
+ * {@link gatewayDispatchFetch} carry evidence, and so does the error it throws, also when a deadline or a retry layer
+ * replaced the transport's error on the way: `isOneKeyFailoverForbidden` then answers for all of them.
+ */
+export async function withGatewayDispatchEvidence<T>(work: () => Promise<T>): Promise<T> {
+  const sends = createOneKeyGatewayReplayScope();
+  try {
+    return await evidenceAsked.run(true, () => sends.run(work));
+  } catch (error) {
+    throw sends.failure(error);
+  }
+}
+// Imported last (imports are hoisted) so the line numbers above stay put.
+import { isModelConnectRefusedNow } from "./model-no-send.js";
+import { createOneKeyGatewayReplayScope } from "./one-key-gateway-evidence.js";

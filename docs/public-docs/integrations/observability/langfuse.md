@@ -37,7 +37,7 @@ Send every Omega run to Langfuse as a trace by setting two environment variables
 
 <details><summary>Source</summary>
 
-A runtime with no `trace` builds its sink from the environment (`packages/core/src/runtime.ts:2382-2384`, `packages/core/src/default-trace-sink.ts:271-309`); the base URL gets `/v1/traces` (`packages/core/src/otel-egress.ts:385-388`); the header parser (`packages/core/src/otel-egress.ts:1004-1023`); the content type each request carries (`packages/core/src/otel-egress.ts:807`); the attribute allowlist (`packages/core/src/otel-attribute-allowlist.ts:34-44`); opt-in content capture (`packages/core/src/otel-egress.ts:1074-1075`, `packages/core/src/otel-egress.ts:1119`). Langfuse states that its endpoint takes HTTP/JSON and HTTP/protobuf, and not gRPC, on the guide linked above.
+A runtime with no `trace` builds its sink from the environment (`packages/core/src/runtime.ts:2361-2363`, `packages/core/src/default-trace-sink.ts:271-309`); the base URL gets `/v1/traces` (`packages/core/src/otel-egress.ts:385-388`); the header parser (`packages/core/src/otel-egress.ts:1004-1023`); the content type each request carries (`packages/core/src/otel-egress.ts:807`); the attribute allowlist (`packages/core/src/otel-attribute-allowlist.ts:34-44`); opt-in content capture (`packages/core/src/otel-egress.ts:1074-1075`, `packages/core/src/otel-egress.ts:1119`). Langfuse states that its endpoint takes HTTP/JSON and HTTP/protobuf, and not gRPC, on the guide linked above.
 
 </details>
 
@@ -92,7 +92,7 @@ export async function main() {
       id: "order-desk",
       name: "Order desk",
       instructions: "Call lookup_order, then answer in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [lookupOrder]
     },
     "Where is order A-1042?"
@@ -125,9 +125,9 @@ langfuse: 1 POST /api/public/otel/v1/traces
 content-type: application/json
 authorization: Basic cGstbGYtcHVibGljOnNrLWxmLXNlY3JldA== (decodes to pk-lf-public:sk-lf-secret)
 x-langfuse-ingestion-version: 4
-spans: invoke_agent order-desk, agent.contract.evaluated, run.checkpointed, chat gpt-4o-mini, execute_tool lookup_order, chat gpt-4o-mini
-chat gpt-4o-mini model: gen_ai.provider.name=openai, gen_ai.request.model=gpt-4o-mini, gen_ai.response.model=gpt-4o-mini, gen_ai.response.id=resp_01, gen_ai.response.finish_reasons=completed
-chat gpt-4o-mini tokens: gen_ai.usage.input_tokens=50, gen_ai.usage.output_tokens=10, gen_ai.usage.total_tokens=60
+spans: invoke_agent order-desk, agent.contract.evaluated, run.checkpointed, chat gpt-6-luna, execute_tool lookup_order, chat gpt-6-luna
+chat gpt-6-luna model: gen_ai.provider.name=openai, gen_ai.request.model=gpt-6-luna, gen_ai.response.model=gpt-6-luna, gen_ai.response.id=resp_01, gen_ai.response.finish_reasons=completed
+chat gpt-6-luna tokens: gen_ai.usage.input_tokens=50, gen_ai.usage.output_tokens=10, gen_ai.usage.total_tokens=60
 the question on the wire: no
 ```
 

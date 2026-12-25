@@ -3897,6 +3897,14 @@ export interface AgentMailboxPeerEdge {
     readonly toId: string;
 }
 
+// @public
+export interface AgentMailboxPostgresStoreOptions extends Omit<WorkQueuePostgresEventStoreOptions, "streamId"> {
+    readonly eventStore?: WorkQueueEventStore;
+    readonly now?: () => number;
+    readonly retainedDeliveries?: number;
+    readonly streamId?: string;
+}
+
 // @public (undocumented)
 export interface AgentMailboxSession {
     // (undocumented)
@@ -4030,11 +4038,14 @@ export interface AgentMailboxStore {
     // (undocumented)
     claimNextDelivery(filter: AgentMailboxDeliveryFilter, claimer: AgentReference | AgentEndpoint, options?: AgentMailboxClaimOptions): Promise<AgentMailboxDelivery | undefined>;
     // (undocumented)
+    close?(): void;
+    // (undocumented)
     closeSession(id: string, options?: AgentMailboxCloseOptions): Promise<AgentMailboxSession>;
     // (undocumented)
     getDelivery(id: string): Promise<AgentMailboxDelivery | undefined>;
     // (undocumented)
     getSession(id: string): Promise<AgentMailboxSession | undefined>;
+    hasSettledDelivery?(id: string): Promise<boolean>;
     // (undocumented)
     listDeliveries(filter?: AgentMailboxDeliveryFilter): Promise<AgentMailboxDelivery[]>;
     // (undocumented)
@@ -11037,7 +11048,7 @@ export function approvalWriteTargets(request: ToolApprovalRequest): readonly str
 export const approximateTokenizer: Readonly<TokenTokenizer<string>>;
 
 // @public (undocumented)
-export interface AppSpec {
+export interface AppSpec extends DeliverableFacts {
     // (undocumented)
     readonly entity: AppEntity;
     // (undocumented)
@@ -12580,7 +12591,7 @@ export interface AudioPort {
 }
 
 // @public (undocumented)
-interface AudioSpec {
+interface AudioSpec extends DeliverableFacts {
     // (undocumented)
     readonly brief: string;
     readonly clip?: {
@@ -14960,6 +14971,9 @@ export function buildReconciliationPrompt(handoff: VerifiedHandoff, currentDeliv
 export function buildRefuterAuthoringPrompt(input: Pick<ExecutedRealityGateInput, "instruction" | "deliverableContext" | "checkRuntimeHint" | "examples">): string;
 
 // @public
+export function buildRegionLeasePrompt(options: RegionLeasePromptOptions): string;
+
+// @public
 export function buildReleasePromotionSubject(input: ReleasePromotionSubjectInput): PromotionSubject;
 
 // @public
@@ -15017,9 +15031,6 @@ export function buildSynthesisReceipt(input: SynthesisReceiptInput): SynthesisRe
 
 // @public
 export function buildToolPromotionSubject(input: ToolPromotionSubjectInput): PromotionSubject;
-
-// @public
-export function buildTribunalUserPrompt<TAnswer>(taskPrompt: string, leadA: SolverCandidateResult<TAnswer>, leadB: SolverCandidateResult<TAnswer>, maxDerivationChars?: number): string;
 
 // @public
 export function buildUnderstandingPrompt(instruction: string, opts?: BuildPromptOptions): UnderstandMessage[];
@@ -15358,9 +15369,6 @@ export function canonicalizeFilePattern(pattern: string): string;
 
 // @public
 export function canonicalizeForPolicy(target: string): string;
-
-// @public
-export function canonicalizeGroundingText(text: string): string;
 
 // @public
 export function canonicalJson(value: unknown): string;
@@ -16751,6 +16759,9 @@ export function checkAgentDeploymentTarget(target: AgentDeploymentTarget, option
 // @public
 export function checkAskAgentHandleStore(createStore: () => AskAgentHandleStore | Promise<AskAgentHandleStore>): Promise<void>;
 
+// @internal
+export function checkedInputSchema(tool: ToolDefinition): JsonObject;
+
 // @public
 export function checkedWorkflowPruneKeep(value: unknown): number;
 
@@ -16980,9 +16991,6 @@ export interface ClaimBinding {
 // @public (undocumented)
 type Claims = Partial<Readonly<Record<ModelCapabilityKey, ModelCapability>>>;
 
-// @public
-export function claimsStateChange(text: string): boolean;
-
 // @public (undocumented)
 export function claimWaitingWorkflowRun(store: WorkflowRunStore, id: string, options?: WorkflowRunClaimOptions): Promise<WorkflowRunClaim>;
 
@@ -17037,12 +17045,6 @@ export interface ClassifyRejectionInput {
     // (undocumented)
     readonly status: number;
 }
-
-// @public
-export function classifyReplyAuditTrigger(proposedReply: string, options: {
-    readonly hasMutatingCallsThisTurn: boolean;
-    readonly hasToolEvidence: boolean;
-}): ReplyAuditTrigger | null;
 
 // @public
 export function classifyStepRisk(step: CommandPlanStep): RiskFinding;
@@ -18474,28 +18476,6 @@ export type CompletionAuditReason = "pending_confirmed_action" | "pending_at_end
 
 // @public
 export function completionContractReceiptToJson(receipt: OmegaCompletionContractReceipt): JsonObject;
-
-// @public
-export interface CompletionGateInput {
-    // (undocumented)
-    readonly containsCompletionCall: boolean;
-    // (undocumented)
-    readonly currentStep: number;
-    // (undocumented)
-    readonly maxSteps: number;
-    // (undocumented)
-    readonly verifiedOnce: boolean;
-}
-
-// @public
-export interface CompletionGateResult {
-    // (undocumented)
-    readonly hold: boolean;
-    // (undocumented)
-    readonly prompt?: string;
-    // (undocumented)
-    readonly reason: string;
-}
 
 // @public
 export function complexityScore(source: string, referenceChars: number): number;
@@ -21732,6 +21712,9 @@ export interface CreateAgentMailboxParticipantInput {
     readonly role: AgentMailboxParticipantRole;
 }
 
+// @public
+export function createAgentMailboxPostgresStore(options: AgentMailboxPostgresStoreOptions): PostgresAgentMailboxStore;
+
 // @public (undocumented)
 export function createAgentMailboxSession(input: CreateAgentMailboxSessionInput): AgentMailboxSession;
 
@@ -22609,9 +22592,6 @@ export function createDocuSignTools(options: DocuSignToolsOptions): ToolDefiniti
 export function createDropboxTools(options: DropboxToolsOptions): ToolDefinition[];
 
 // @public
-export function createDualFamilyTribunalOrchestrator<TAnswer>(options: DualFamilyTribunalOptions<TAnswer>): DualFamilyTribunalOrchestrator<TAnswer>;
-
-// @public
 export function createDualProcessRouter(policyOverrides?: DualProcessPolicy): {
     route(signal: DualProcessSignal): DualProcessRoutingDecision;
 };
@@ -23281,6 +23261,9 @@ export function createMcpToolServer(options: McpToolServerOptions): McpToolServe
 export function createMemoryBackendVectorStore(options: MemoryBackendVectorStoreOptions): MemoryBackendVectorStore;
 
 export { createMemoryScopeRef }
+
+// @public
+export function createMeshBusRegionLeaseTransport(bus: RegionLeaseMeshBus): RegionLeaseTransport;
 
 // @public
 export function createMetacognitionFromProvider(provider: ModelProvider, judgeAgent: AgentSpec, options?: MetacognitionProviderOptions): MetacognitionPort;
@@ -25327,6 +25310,9 @@ export function createOpenAIEmbedder(options?: OpenAIEmbedderOptions): BatchMemo
 export function createOsStateSources(deps: OsStateSourceDeps): Readonly<Record<HarnessOsPlaneName, HarnessOsStateSource>>;
 
 // @public
+export function createOutputEstimate(): OutputEstimate;
+
+// @public
 export function createPagerDutyTools(options: PagerDutyToolsOptions): ToolDefinition[];
 
 // @public
@@ -25376,9 +25362,6 @@ export function createPipedriveTools(options: PipedriveToolsOptions): ToolDefini
 
 // @public
 export function createPolicyCompletenessVerifier(options: PolicyCompletenessVerifierOptions): AdversarialVerifier;
-
-// @public
-export function createPolicyPreMutationVerifier(options?: PolicyPreMutationVerifierOptions): PolicyPreMutationVerifier;
 
 // @public
 export function createPooledContainerSandboxProvider(config: ContainerSandboxProviderConfig, pool: ContainerSandboxPoolConfig): ContainerSandboxProvider;
@@ -25685,6 +25668,11 @@ export function createRunCappedModelProvider(provider: ModelProvider, runLedger:
 }): ModelProvider;
 
 // @public
+export function createRunShellJobs(options: RunShellJobsOptions & {
+    readonly persistent: true;
+}): SessionShellJobs;
+
+// @public (undocumented)
 export function createRunShellJobs(options?: RunShellJobsOptions): RunShellJobs;
 
 // @public (undocumented)
@@ -25910,7 +25898,7 @@ export function createSocietyRateGovernor(options: {
 export function createSocietyReceiptCarryLedger(prior?: unknown): SocietyReceiptCarryLedger;
 
 // @public
-export function createSocietyRunLimiter(size: number): SocietyRunLimiter;
+export function createSocietyRunLimiter(size: number, options?: SocietyRunLimiterOptions): SocietyRunLimiter;
 
 // @public
 export function createSocietyScheduler(input: SocietySchedulerInput): SocietyScheduler;
@@ -25924,6 +25912,7 @@ export function createSocietyTopicRouter(options?: SocietyTopicRouterOptions): S
 // @public
 export function createSocietyTreeControl(options?: {
     readonly actor?: string;
+    readonly remote?: SocietyRemoteControl;
 }): SocietyTreeControl;
 
 // @public
@@ -25939,6 +25928,12 @@ export function createSpendBudgetedModelProvider(provider: ModelProvider, ledger
 
 // @public
 export function createSpendBudgetLedger(options: OmegaSpendBudgetLedgerOptions): OmegaSpendBudgetLedger;
+
+// @public
+export function createSpendQueue(): SpendQueue;
+
+// @public
+export function createSpendScale(): SpendScale;
 
 // @public
 export function createSpreadsheetSwarm(options: SpreadsheetSwarmOptions): SpreadsheetSwarm;
@@ -26022,10 +26017,33 @@ export interface CreateSurfaceParityAttestationInput {
 export function createSwarm(options: OmegaSwarmOptions): OmegaSwarm;
 
 // @public
+export function createSwarmDispatchExecutor(hubClient: SwarmDispatchHubClient, options?: SwarmDispatchExecutorOptions): (input: SwarmDispatchExecutorInput) => Promise<string>;
+
+// @public
+export function createSwarmHubControl(options: SwarmHubControlOptions): SocietyRemoteControl;
+
+// @public
+export function createSwarmHubDispatchClient(hub: SwarmHubPort, options?: {
+    readonly pollMs?: number;
+}): SwarmHubDispatchClient;
+
+// @public
+export function createSwarmPoolReconciler(options: {
+    readonly pools: readonly SwarmWorkerPool[];
+    readonly demand: () => SwarmPressure | Promise<SwarmPressure>;
+}): SwarmPoolReconciler;
+
+// @public
 export function createSwarmRouter(options: SwarmRouterOptions): SwarmRouter;
 
 // @public
 export function createSwarmSession(input: SwarmSessionOptions): SwarmSession;
+
+// @public
+export function createSwarmWorkerPool(options: {
+    readonly pool: SwarmPool;
+    readonly driver?: SwarmPoolDriver;
+}): SwarmWorkerPool;
 
 // @public
 export function createSyscallSandboxBroker(table: SyscallTable, principal: OmegaPrincipal): SandboxEffectBroker;
@@ -26282,7 +26300,7 @@ export function createWorkflowEvalSuiteRecord(input: WorkflowEvalSuiteRecordCrea
 export function createWorkflowRegressionSuiteFromTraceEvents(events: readonly TraceEvent[], options: WorkflowRegressionSuiteFromTraceOptions): WorkflowEvalSuite;
 
 // @public
-export function createWorkQueue(options?: WorkQueueOptions): WorkQueue;
+export function createWorkQueue(options?: WorkQueueOptions): ShardWorkQueue;
 
 // @public
 export function createWorkQueuePostgresEventStore(options: WorkQueuePostgresEventStoreOptions): WorkQueueEventStore;
@@ -27677,7 +27695,7 @@ export type DeckErrorCode = "generation_failed" | "invalid_spec" | "invalid_deck
 export type DeckGeminiPort = GeminiPort;
 
 // @public
-export interface DeckGenerationInput {
+export interface DeckGenerationInput extends DeliverableFactsInput {
     readonly audience?: string;
     readonly mode?: DeckThemeMode;
     readonly preset?: DeckPalettePreset;
@@ -27752,7 +27770,7 @@ export interface DeckSlide {
 export type DeckSlideLayout = "title" | "section" | "statement" | "bullets" | "two-column" | "metrics" | "roadmap" | "closing";
 
 // @public
-export interface DeckSpec {
+export interface DeckSpec extends DeliverableFacts {
     // (undocumented)
     readonly metadata?: DeckSpecMetadata;
     // (undocumented)
@@ -28178,6 +28196,12 @@ export const DEFAULT_PARALLEL_THRESHOLD_W_EFF = 1.5;
 
 // @public
 export const DEFAULT_REALTIME_LATENCY_SLO_MS = 200;
+
+// @public
+export const DEFAULT_REGION_CONTEXT_MARGIN_LINES = 5;
+
+// @public
+export const DEFAULT_REGION_LEASE_TTL_MS: number;
 
 // @public (undocumented)
 export const DEFAULT_RELIABILITY_DISPOSITION: OmegaReliabilityDisposition;
@@ -28818,6 +28842,12 @@ export interface DelegateSocietyOptions {
 }
 
 // @public
+export interface DelegateSocietyOptions {
+    readonly getWorkBlockReason?: RunSocietyTreeOptions["getWorkBlockReason"];
+    readonly onNodeDiagnostic?: RunSocietyTreeOptions["onNodeDiagnostic"];
+}
+
+// @public
 export type DelegateSocietySpecialistRole = typeof DELEGATE_SOCIETY_SPECIALIST_ROLES[number];
 
 // @public
@@ -28926,7 +28956,6 @@ export interface DeliverableContractLike {
 export interface DeliverableCreateRequest {
     // (undocumented)
     readonly kind: DeliverableKind;
-    // (undocumented)
     readonly options?: Record<string, unknown>;
     readonly parentId?: string;
     readonly prompt?: string;
@@ -29005,6 +29034,19 @@ export interface DeliverableExport {
     readonly filename: string;
     // (undocumented)
     readonly mime: string;
+}
+
+// @public
+export interface DeliverableFacts {
+    readonly example?: boolean;
+    readonly leftOut?: readonly string[];
+    readonly missing?: readonly string[];
+}
+
+// @public
+export interface DeliverableFactsInput {
+    readonly example?: boolean;
+    readonly source?: string;
 }
 
 // @public
@@ -29110,6 +29152,9 @@ export interface DeliverableMeta {
     readonly sourcePrompt: string;
     readonly taskId?: string;
 }
+
+// @public
+export function deliverableNotes(spec: unknown): string[];
 
 // @public
 export interface DeliverableRegisterOptions {
@@ -29458,7 +29503,7 @@ interface DesignImage {
 }
 
 // @public (undocumented)
-interface DesignSpec {
+interface DesignSpec extends DeliverableFacts {
     readonly assetPrompts: readonly {
         readonly prompt: string;
         readonly caption?: string;
@@ -29489,6 +29534,9 @@ interface DesignSwatch {
     // (undocumented)
     readonly name: string;
 }
+
+// @public
+export function desiredSwarmPoolSize(pool: SwarmPool, workload: SwarmPoolWorkload): number;
 
 // @public
 export const DESKTOP_CONTROL_DOCKER_REFUSAL = "Docker is needed for Desktop Control";
@@ -29724,6 +29772,28 @@ export function diagnoseWebFetchPage(page: Pick<WebPage, "contentType" | "rawBod
 
 // @public (undocumented)
 export function diffAgentContracts(previous: AgentContract | AgentContractVersion, next: AgentContract | AgentContractVersion): AgentContractDiff;
+
+// @public
+export interface DiffBoundaryCheckResult {
+    // (undocumented)
+    readonly hunks: readonly ParsedDiffHunk[];
+    // (undocumented)
+    readonly ok: boolean;
+    // (undocumented)
+    readonly violations: readonly DiffBoundaryViolation[];
+}
+
+// @public
+export interface DiffBoundaryViolation {
+    // (undocumented)
+    readonly conflictingLease?: FileRegionLease;
+    // (undocumented)
+    readonly hunk: ParsedDiffHunk;
+    // (undocumented)
+    readonly message: string;
+    // (undocumented)
+    readonly reason: "unleased_file" | "outside_leased_range" | "overlaps_peer_lease";
+}
 
 // @public (undocumented)
 export function diffContextVersionRecords(from: ContextVersionRecord, to: ContextVersionRecord): ContextVersionRecordDiff;
@@ -30506,7 +30576,7 @@ interface DocQuoteBlock {
 }
 
 // @public
-interface DocSpec {
+interface DocSpec extends DeliverableFacts {
     // (undocumented)
     readonly blocks: readonly DocBlock[];
     // (undocumented)
@@ -30785,49 +30855,6 @@ export interface DroppedSubQuestions {
     readonly duplicate: number;
     readonly overLimit: number;
     readonly unknownSource: number;
-}
-
-// @public
-export interface DualFamilyTribunalOptions<TAnswer> {
-    readonly answersEqual?: (a: TAnswer, b: TAnswer) => boolean;
-    readonly fallbackTribunal?: TribunalAdjudicatorFn<TAnswer>;
-    readonly invokeTribunalOnSingleLeadError?: boolean;
-    // (undocumented)
-    readonly leadA: TribunalSolverFn<TAnswer>;
-    // (undocumented)
-    readonly leadB: TribunalSolverFn<TAnswer>;
-    readonly maxDerivationChars?: number;
-    readonly primaryTribunal: TribunalAdjudicatorFn<TAnswer>;
-    readonly tribunalSystemPrompt?: string;
-}
-
-// @public
-export class DualFamilyTribunalOrchestrator<TAnswer> {
-    constructor(options: DualFamilyTribunalOptions<TAnswer>);
-    // (undocumented)
-    solve(task: TribunalTaskInput): Promise<DualFamilyTribunalResult<TAnswer>>;
-}
-
-// @public
-export interface DualFamilyTribunalResult<TAnswer> {
-    // (undocumented)
-    readonly elapsedMs: number;
-    // (undocumented)
-    readonly finalAnswer: TAnswer | null;
-    // (undocumented)
-    readonly leadA: SolverCandidateResult<TAnswer>;
-    // (undocumented)
-    readonly leadB: SolverCandidateResult<TAnswer>;
-    // (undocumented)
-    readonly rescuedRefusalFrom: "lead_a" | "lead_b" | null;
-    // (undocumented)
-    readonly route: TribunalRoute;
-    // (undocumented)
-    readonly servedModels: readonly string[];
-    // (undocumented)
-    readonly tribunal?: SolverCandidateResult<TAnswer>;
-    // (undocumented)
-    readonly tribunalFallbackUsed: boolean;
 }
 
 // @public
@@ -32410,9 +32437,6 @@ export interface EnsureActiveResult {
 // @public
 export function ensureParentDir(filePath: string): void;
 
-// @public
-export function ensurePendingExecutionFraming(proposalText: string): string;
-
 // @public (undocumented)
 export interface EntropyDepthPolicyOptions {
     readonly entropyThreshold?: number;
@@ -33475,14 +33499,6 @@ export interface EventWorkflowWaitOptions {
     readonly waiterId?: string;
 }
 
-// @public
-export interface EvidenceGroundingResult {
-    // (undocumented)
-    readonly grounded: boolean;
-    // (undocumented)
-    readonly matchedQuotes: readonly string[];
-}
-
 // @public (undocumented)
 export interface EvidenceLedger {
     hasSourceQuote(quote: string): boolean;
@@ -33962,6 +33978,9 @@ export type ExpandResult = {
 
 // @public
 export function expectedAttestationSignature(secret: string, hash: string): string;
+
+// @public
+export function expectedInputTokens(request: Pick<ModelRequest, "messages" | "tools">): number;
 
 // @public (undocumented)
 export function expectedOmegaSdkClientPath(language: OmegaSdkCodegenLanguage): string;
@@ -35262,6 +35281,14 @@ export class FileLearningStore implements LearningStore {
 export type FileLineEnding = "\n" | "\r\n";
 
 // @public
+export interface FileLineRange {
+    // (undocumented)
+    readonly endLine: number;
+    // (undocumented)
+    readonly startLine: number;
+}
+
+// @public
 export interface FileLockOptions {
     readonly signal?: AbortSignal;
     readonly staleMs?: number;
@@ -35549,6 +35576,61 @@ export interface FileReadWindowRequest {
     readonly offset?: number;
     readonly oversizedLineHint?: string;
     readonly path?: string;
+}
+
+// @public
+export interface FileRegionClaim {
+    // (undocumented)
+    readonly note?: string;
+    // (undocumented)
+    readonly path: string;
+    // (undocumented)
+    readonly placement?: RegionPlacementHint;
+    // (undocumented)
+    readonly range?: FileLineRange;
+    // (undocumented)
+    readonly symbols?: readonly string[];
+}
+
+// @public
+export interface FileRegionLease {
+    // (undocumented)
+    readonly acquiredAtMs: number;
+    // (undocumented)
+    readonly agentId: string;
+    // (undocumented)
+    readonly claim: NormalizedFileRegionClaim;
+    // (undocumented)
+    readonly expiresAtMs: number;
+    // (undocumented)
+    readonly leaseId: string;
+    // (undocumented)
+    readonly renewedCount: number;
+}
+
+// @public
+export class FileRegionLeaseCoordinator {
+    constructor(options?: FileRegionLeaseCoordinatorOptions);
+    acquire(agentId: string, claims: readonly FileRegionClaim[], options?: {
+        readonly ttlMs?: number;
+    }): LeaseAcquireResult;
+    activeLeases(filter?: {
+        readonly agentId?: string;
+        readonly path?: string;
+    }): readonly FileRegionLease[];
+    checkConflicts(agentId: string, claims: readonly FileRegionClaim[]): readonly RegionConflict[];
+    release(agentId: string, leaseIds?: readonly string[]): number;
+    renew(agentId: string, leaseIds?: readonly string[], ttlMs?: number): readonly FileRegionLease[];
+    sweepExpired(): number;
+    verifyDiffBoundaries(agentId: string, unifiedDiff: string): DiffBoundaryCheckResult;
+}
+
+// @public
+export interface FileRegionLeaseCoordinatorOptions {
+    readonly contextMarginLines?: number;
+    readonly defaultTtlMs?: number;
+    readonly idFactory?: () => string;
+    readonly now?: () => number;
 }
 
 // @public (undocumented)
@@ -37592,6 +37674,9 @@ export interface GatewayConnectLinkInput {
     readonly serverId: string;
     readonly successRedirectUri?: string;
 }
+
+// @internal
+export function gatewayDispatchFetch(base: typeof fetch, key: () => string | undefined): typeof fetch;
 
 // @public
 export interface GatewayKeyBudget {
@@ -40611,7 +40696,7 @@ export interface ImageProvider {
 }
 
 // @public (undocumented)
-interface ImageSpec {
+interface ImageSpec extends DeliverableFacts {
     readonly alt: string;
     // (undocumented)
     readonly aspectRatio?: string;
@@ -41872,6 +41957,15 @@ export class InMemoryRecordManager implements RecordManager {
     }): Promise<void>;
 }
 
+// @public
+export class InMemoryRegionLeaseTransport implements RegionLeaseTransport {
+    history(): readonly RegionLeaseEnvelope[];
+    // (undocumented)
+    receive(agentId: string): readonly RegionLeaseEnvelope[];
+    // (undocumented)
+    send(envelope: RegionLeaseEnvelope): void;
+}
+
 // @public (undocumented)
 export class InMemoryRegressionPackStore implements RegressionPackStore {
     // (undocumented)
@@ -42574,9 +42668,6 @@ export function isClaimableAgentMailboxDelivery(delivery: AgentMailboxDelivery, 
 export function isClaimableBlank(record: MachineRecord): boolean;
 
 // @public
-export function isClosingOffer(text: string): boolean;
-
-// @public
 export function isCloudMetadataAddress(address: string): boolean;
 
 // @public
@@ -42599,9 +42690,6 @@ export function isComposeDecision(value: BuildDecision): value is ComposeBuildDe
 
 // @public
 export function isCompositeToolProposal(value: unknown): value is CompositeToolProposal;
-
-// @public
-export function isConcreteConfirmationProposal(text: string): boolean;
 
 // @public
 export function isContainerRuntimeAvailable(config: {
@@ -42678,9 +42766,6 @@ export function isEvalRunRecord(value: unknown): value is EvalRunRecord;
 
 // @public (undocumented)
 export function isEvalSuiteRecord(value: unknown): value is EvalSuiteRecord;
-
-// @public
-export function isEvidenceGrounded(verdictText: string, evidenceCorpus: string, minLength?: number): EvidenceGroundingResult;
 
 // @public (undocumented)
 export function isExecutedSpecAdversarialVerify(options: AdversarialVerifyRuntimeOptions): options is ExecutedSpecAdversarialVerifyRuntimeOptions;
@@ -43100,9 +43185,6 @@ export function isProviderCredentialEnvName(name: string): boolean;
 export function isProviderMaskRefusal(error: unknown): boolean;
 
 // @public
-export function isProviderRefusalError(error: unknown): boolean;
-
-// @public
 export function isQuarantinedToolHealthRecord(r: ToolHealthRecord | undefined): boolean;
 
 // @public
@@ -43113,9 +43195,6 @@ export function isReconciliationError(value: unknown, code?: ReconciliationError
 
 // @public
 export function isRefusal(error: unknown): error is RefusalError;
-
-// @public
-export function isRefusalOrImpossibility(text: string): boolean;
 
 // @public
 export function isRefusedModelRequest(error: unknown): boolean;
@@ -43216,6 +43295,9 @@ export function isSimulationScenarioRecord(value: unknown): value is SimulationS
 
 // @internal
 export function isSkillArtifactContentCovered(artifact: OmegaSkillArtifact): boolean;
+
+// @public
+export function isSocietyPlanningCall(request: Pick<ModelRequest, "agent">): boolean;
 
 // @public
 export function isSocietySchedulerError(value: unknown): value is SocietySchedulerError;
@@ -43361,7 +43443,7 @@ export function isWorkflowLoopEdge(edge: AgentWorkflowEdge): boolean;
 export function isWorkflowRunRecord(value: unknown): value is WorkflowRunRecord;
 
 // @public
-export function isWorkQueueEvent(value: unknown): value is WorkQueueEvent;
+export function isWorkQueueEvent(value: unknown): value is WorkQueueLogEvent;
 
 // @public
 export function isWrappedTurnOutcome<R = unknown, C = unknown>(value: unknown): value is WrappedTurnOutcome<R, C>;
@@ -44072,6 +44154,14 @@ export const KV_MAX_KEYS_PER_CALL = 1000;
 
 // @public
 export const KV_MAX_LISTED_KEYS = 100000;
+
+// @public
+export interface LabelledPool {
+    // (undocumented)
+    readonly labels: PlacementLabels;
+    // (undocumented)
+    readonly poolId: string;
+}
 
 // @public
 export function lastN<T>(items: readonly T[], limit: number | undefined): T[];
@@ -45239,6 +45329,16 @@ export function learningStoreWriteGate(options: LearningStoreOptions | undefined
 export function learnToolUsage(library: ToolLibrary, event: ToolUsageEvent): void;
 
 // @public
+export type LeaseAcquireResult = {
+    readonly ok: true;
+    readonly leases: readonly FileRegionLease[];
+} | {
+    readonly ok: false;
+    readonly conflicts: readonly RegionConflict[];
+    readonly suggestion: string;
+};
+
+// @public
 export interface LeasedWork {
     readonly item: WorkQueueItem;
     readonly leaseId: string;
@@ -46318,10 +46418,11 @@ export class LocalSandbox implements Sandbox {
     deleteDirectory(dirPath: string, options?: SandboxDeleteDirectoryOptions): Promise<void>;
     deleteFile(filePath: string): Promise<void>;
     describeConfinement(): SandboxConfinementReport;
+    describeShellWrites(): Pick<SandboxConfinementReport["shell"], "writeConfinement" | "mechanism" | "writableRoots" | "kernelRules">;
     describeTempDirectory(): SandboxTempDirectoryReport;
     dispose(): Promise<void>;
     protected fileToolReadRoots(): readonly string[];
-    inspectCommand(command: SandboxRunCommand): Promise<SandboxCommandInspection>;
+    inspectCommand(command: SandboxRunCommand, allowedReads?: readonly string[]): Promise<SandboxCommandInspection>;
     listEntries(dirPath: string, options?: SandboxListEntriesOptions): Promise<readonly SandboxDirectoryEntry[]>;
     listEntriesBounded(dirPath: string, options: SandboxBoundedListEntriesOptions): Promise<SandboxBoundedDirectoryListing>;
     listFiles(dirPath: string): Promise<string[]>;
@@ -54521,48 +54622,6 @@ export interface MultiVectorRetrieverOptions {
 }
 
 // @public
-export interface MutationAuditResult {
-    // (undocumented)
-    readonly allowed: boolean;
-    // (undocumented)
-    readonly invariantViolations: readonly MutationInvariantViolation[];
-    // (undocumented)
-    readonly matchedEvidenceQuotes: readonly string[];
-    // (undocumented)
-    readonly reason: string;
-    // (undocumented)
-    readonly source: "disallowed_condition_guard" | "invariant_rule" | "auditor" | "auditor_ungrounded_override" | "allow_default";
-    // (undocumented)
-    readonly ungroundedBlockOverridden: boolean;
-}
-
-// @public
-export interface MutationInvariantRule {
-    readonly check: (proposal: MutationProposal) => string | null | undefined;
-    // (undocumented)
-    readonly id: string;
-}
-
-// @public
-export interface MutationInvariantViolation {
-    // (undocumented)
-    readonly message: string;
-    // (undocumented)
-    readonly ruleId: string;
-}
-
-// @public
-export interface MutationProposal {
-    // (undocumented)
-    readonly args: Readonly<Record<string, unknown>>;
-    readonly disallowedConditionRequested?: boolean;
-    readonly evidenceCorpus?: string;
-    readonly explicitAlternativeConsent?: boolean;
-    // (undocumented)
-    readonly toolName: string;
-}
-
-// @public
 export function namedCallerTenant(input: ManagedTaskOwnerInput): string | undefined;
 
 // @internal
@@ -55145,6 +55204,22 @@ export function normalizedExactMatchScorer(options?: {
 }): HeldOutScorer;
 
 // @public
+export interface NormalizedFileRegionClaim {
+    // (undocumented)
+    readonly note?: string;
+    // (undocumented)
+    readonly path: string;
+    // (undocumented)
+    readonly placement: RegionPlacementHint;
+    // (undocumented)
+    readonly range?: FileLineRange;
+    // (undocumented)
+    readonly symbols: readonly string[];
+    // (undocumented)
+    readonly wholeFile: boolean;
+}
+
+// @public
 export function normalizedOmegaPluginManifestJson(manifest: OmegaPluginManifest): string;
 
 // @public
@@ -55154,6 +55229,9 @@ export function normalizedSocietyDebateAnswer(answer: string): string;
 export function normalizeEgressHost(host: string): string;
 
 // @public
+export function normalizeFileRegionClaim(claim: FileRegionClaim): NormalizedFileRegionClaim;
+
+// @public
 export function normalizeHex(value: string | undefined, fallback: string): string;
 
 // @public
@@ -55161,6 +55239,9 @@ export function normalizeInvariantIds(ids: readonly string[]): readonly string[]
 
 // @public (undocumented)
 export function normalizeLearningPolicy(policy?: LearningPolicy): Required<LearningPolicy>;
+
+// @public
+export function normalizeLeasePath(rawPath: string): string;
 
 // @public
 export function normalizeLessonDedupeText(text: string): string;
@@ -55649,9 +55730,6 @@ export const OMEGA_ADAPTATION_SELECTOR_HIGH_RISK_EVIDENCE_MULTIPLIER = 2;
 // @public
 export const OMEGA_ADAPTATION_SELECTOR_PROTOCOL: "omega-adaptation-selector/v0";
 
-// @public
-export const OMEGA_ADVERSARIAL_TRIBUNAL_SYSTEM_PROMPT: string;
-
 // @public (undocumented)
 export const OMEGA_ADVERSARIAL_VERIFY_PROTOCOL: "omega-adversarial-verify/v0";
 
@@ -56134,7 +56212,7 @@ export const OMEGA_DATASET_EXPERIMENT_PROTOCOL: "omega-dataset-experiment/v0";
 export const OMEGA_DEEP_VOICE_PIPELINE_PROTOCOL: "omega-deep-voice-pipeline/v0";
 
 // @public
-export const OMEGA_DEFAULT_BUILDER_MODEL = "anthropic:claude-sonnet-5-5";
+export const OMEGA_DEFAULT_BUILDER_MODEL = "anthropic:claude-sonnet-5-6";
 
 // @public
 export const OMEGA_DEFAULT_PERSONAL_CONNECTOR_IDS: readonly string[];
@@ -56595,9 +56673,6 @@ export const OMEGA_PLUGIN_REGISTRY_PROTOCOL: "omega-plugins/v1";
 // @public
 export const OMEGA_PLUGIN_SUPPORTED_CONTRIBUTIONS: readonly string[];
 
-// @public
-export const OMEGA_POLICY_VERIFIED_GOVERNANCE: string;
-
 // @public (undocumented)
 export const OMEGA_PORTABLE_CONFORMANCE_MATRIX_PROTOCOL: "omega-portable-conformance-matrix/v0";
 
@@ -56609,15 +56684,6 @@ export const OMEGA_PORTABLE_TRACE_REPLAY_PROTOCOL: "omega-portable-trace-replay/
 
 // @public
 export const OMEGA_PRE_ACTION_AUTHORIZATION_PROTOCOL: "omega-pre-action-authorization/v0";
-
-// @public
-export const OMEGA_PRE_COMPLETION_GATE_PROMPT: string;
-
-// @public
-export const OMEGA_PRE_REPLY_AUDITOR_PROMPT: string;
-
-// @public
-export const OMEGA_PRE_WRITE_AUDITOR_PROMPT: string;
 
 // @public
 export const OMEGA_PROCESS_CLAIM_PROTOCOL: "omega-process-claim/v1";
@@ -56700,11 +56766,20 @@ export const OMEGA_REMOTE_CAPABILITY_PROTOCOL: "omega-remote-capability/v0";
 // @public (undocumented)
 export const OMEGA_REMOTE_CONTROL_PROTOCOL = "omega-remote-control/v1alpha";
 
+// @public
+export const OMEGA_REMOTE_FAN_OUT_DEFAULT_CONCURRENCY = 256;
+
+// @public
+export const OMEGA_REMOTE_FAN_OUT_MAX_CONCURRENCY = 10000;
+
 // @public (undocumented)
 export const OMEGA_REMOTE_LEDGER_PROTOCOL: "omega-remote-ledger/v0";
 
 // @public (undocumented)
 export const OMEGA_REMOTE_MODEL_POOL_PROTOCOL: "omega-remote-model-pool/v0";
+
+// @public
+export const OMEGA_REMOTE_SOCIETY_FAN_OUT_CONCURRENCY_ENV: "OMEGA_REMOTE_SOCIETY_FAN_OUT_CONCURRENCY";
 
 // @public (undocumented)
 export const OMEGA_REST_CYCLE_CONSOLIDATION_PROTOCOL: "omega-rest-cycle-consolidation/v0";
@@ -56891,6 +56966,9 @@ export const OMEGA_SOCIETY_OPTIMIZATION_PROTOCOL: "omega-society-optimization/v0
 
 // @public (undocumented)
 export const OMEGA_SOCIETY_RECEIPT_CARRY_PROTOCOL: "omega-society-receipt-carry/v0";
+
+// @public
+export const OMEGA_SOCIETY_REGION_LEASE_PROTOCOL: "omega-society-region-lease/v1";
 
 // @public
 export const OMEGA_SOCIETY_RUNTIME_PROTOCOL: "omega-society-runtime/v0";
@@ -65382,10 +65460,13 @@ export class OmegaRuntime {
     readonly toolConcurrency: number;
     readonly toolForge: EmbodiedToolLoop | undefined;
     readonly toolForgeEngine: RuntimeToolForge | undefined;
+    readonly toolMaxTimeoutMs: number | undefined;
+    readonly toolMaxTimeoutMsByTool: Readonly<Record<string, number>>;
     readonly toolMediaBudget: ToolMediaAdmissionLimits;
     readonly tools: ToolRegistry;
     readonly toolSkill: RuntimeToolSkill | undefined;
     readonly toolTimeoutMs: number | undefined;
+    readonly toolTimeoutMsByTool: Readonly<Record<string, number>>;
     readonly trace: TraceSink;
     readonly unannotatedTools: "allow" | "ask";
     readonly unboundedTurns: boolean;
@@ -67063,10 +67144,13 @@ export interface OmegaRuntimeOptions extends RuntimeMiddlewareOptions, ContextRe
     readonly toolJournal?: {
         readonly legacyUnscopedMarkers?: "ignore" | "accept";
     };
+    readonly toolMaxTimeoutMs?: number;
+    readonly toolMaxTimeoutMsByTool?: Readonly<Record<string, number>>;
     readonly toolMediaBudget?: Partial<ToolMediaAdmissionLimits>;
     readonly tools?: ToolRegistry;
     readonly toolSkill?: RuntimeToolSkill;
     readonly toolTimeoutMs?: number;
+    readonly toolTimeoutMsByTool?: Readonly<Record<string, number>>;
     readonly trace?: TraceSink;
     readonly unannotatedTools?: "allow" | "ask";
     readonly unboundedTurns?: boolean;
@@ -67124,6 +67208,7 @@ export interface OmegaRuntimeRunOptions {
         readonly graderPaths?: readonly string[];
         readonly allowShellProbes?: boolean;
         readonly maxRepairCycles?: number;
+        readonly checkLastRepair?: boolean;
         readonly maxTurns?: number;
         readonly maxOutputTokens?: number;
         readonly timeoutMs?: number;
@@ -67222,6 +67307,11 @@ export interface OmegaRuntimeRunOptions {
 // @public
 export interface OmegaRuntimeRunOptions {
     readonly rawStringToolResults?: boolean;
+}
+
+// @public (undocumented)
+export interface OmegaRuntimeRunOptions {
+    readonly turnContext?: string;
 }
 
 // @public (undocumented)
@@ -68630,6 +68720,7 @@ export interface OmegaSpendAttemptSettlement {
     readonly conservative: boolean;
     // (undocumented)
     readonly outcome: OmegaPhysicalAttemptOutcome;
+    readonly providerReportedUsd?: number;
     // (undocumented)
     readonly reservation: OmegaSpendReservation;
     readonly reservationAdjustment: OmegaSpend;
@@ -72674,6 +72765,13 @@ export interface OutcomeProbe {
 export const OUTPUT_TRUNCATION_ENV = "OMEGA_OUTPUT_TRUNCATION_BYTES";
 
 // @public
+export interface OutputEstimate {
+    readonly expected: (max?: number) => number;
+    // (undocumented)
+    readonly finished: (outputTokens: number | undefined) => void;
+}
+
+// @public
 export interface OutputParser<T> {
     formatInstructions(): string;
     parse(text: string): T;
@@ -72914,6 +73012,18 @@ export function parseCsv(text: string): string[][];
 
 // @public
 export function parseCsvDocuments(text: string, options?: CsvDocumentOptions): LoadedDocument[];
+
+// @public
+export interface ParsedDiffHunk {
+    // (undocumented)
+    readonly endLine: number;
+    // (undocumented)
+    readonly isNewFile: boolean;
+    // (undocumented)
+    readonly path: string;
+    // (undocumented)
+    readonly startLine: number;
+}
 
 // @public
 export function parseDecompositionReply(text: string, max: number): DecomposeResult;
@@ -73180,12 +73290,6 @@ export function parseOmegaWorkerRuntimeSession(value: unknown): OmegaWorkerRunti
 export function parseOtlpHeaders(raw: string | undefined): Record<string, string>;
 
 // @public
-export function parsePreReplyVerdict(text: string): PreReplyVerdict;
-
-// @public
-export function parsePreWriteVerdict(text: string): PreWriteVerdict;
-
-// @public
 export function parseProjectCapabilities(value: unknown, source: string): ProjectCapabilities;
 
 // @public
@@ -73222,6 +73326,9 @@ export function parseSimulationScenario(value: unknown): SimulationScenario;
 export function parseSocietyCapabilityMarkers(artifact: string, marker?: string): readonly SocietyCapabilityMarker[];
 
 // @public
+export function parseSwarmPools(spec: unknown): readonly SwarmPool[];
+
+// @public
 export function parseTraceparent(value: string | readonly string[] | undefined): TraceParent | undefined;
 
 // @public
@@ -73232,6 +73339,9 @@ export function parseTransferableActionLesson(value: unknown): TransferableActio
 
 // @public
 export function parseUnderstanding(text: string): TaskUnderstanding;
+
+// @public
+export function parseUnifiedDiffHunks(unifiedDiff: string): readonly ParsedDiffHunk[];
 
 // @public
 export function parseUserSimulationScenario(value: unknown): UserSimulationScenario;
@@ -73632,18 +73742,6 @@ export interface PeerTraceStep {
     readonly input?: JsonObject;
     readonly output?: JsonObject;
     readonly step: number;
-}
-
-// @public
-export interface PendingConfirmationCheckResult {
-    // (undocumented)
-    readonly claimsAlreadyCompleted: boolean;
-    // (undocumented)
-    readonly hasPendingExecutionStatement: boolean;
-    // (undocumented)
-    readonly valid: boolean;
-    // (undocumented)
-    readonly violations: readonly string[];
 }
 
 // @public
@@ -74640,6 +74738,9 @@ export interface PlacementDecision {
 }
 
 // @public
+export type PlacementLabels = Readonly<Record<string, string>>;
+
+// @public
 export interface PlacementScore {
     readonly leastLoaded: number;
     readonly regionMatch: number;
@@ -74655,6 +74756,12 @@ export interface PlacementWant {
     // (undocumented)
     readonly templateId: string;
 }
+
+// @public
+export function placeSwarmDemand(pools: readonly SwarmPool[], demand: readonly SwarmDemand[]): {
+    readonly workloads: ReadonlyMap<string, SwarmPoolWorkload>;
+    readonly unplaced: SwarmPoolWorkload;
+};
 
 // @public
 export interface PlanAlignment {
@@ -74865,25 +74972,6 @@ export interface PolicyCompletenessVerifierOptions {
 // @public
 export function policyFromSelection(selection: ModelSelection): ModelPolicy;
 
-// @public
-export class PolicyPreMutationVerifier {
-    constructor(options?: PolicyPreMutationVerifierOptions);
-    auditMutation(proposal: MutationProposal): Promise<MutationAuditResult>;
-    auditReply(input: ReplyAuditInput): Promise<ReplyAuditResult>;
-    evaluateCompletionGate(input: CompletionGateInput): CompletionGateResult;
-    evaluatePendingConfirmationFraming(draftProposal: string): PendingConfirmationCheckResult;
-}
-
-// @public
-export interface PolicyPreMutationVerifierOptions {
-    readonly invariantRules?: readonly MutationInvariantRule[];
-    readonly minEvidenceLength?: number;
-    readonly minRemainingStepsForCompletionGate?: number;
-    readonly preReplyAuditor?: PreReplyAuditorFn;
-    readonly preWriteAuditor?: PreWriteAuditorFn;
-    readonly requireGroundedEvidence?: boolean;
-}
-
 // @public (undocumented)
 export interface PolicySupersessionInput<T extends VersionedPolicyRecordLike> {
     readonly activeStatus?: string;
@@ -74904,6 +74992,25 @@ export interface PolicySupersessionPlan<T extends VersionedPolicyRecordLike> {
 export function pollOmegaRuntimeAdapterInvocationStatus(manifest: OmegaRuntimeAdapterManifest, invocation: OmegaRuntimeAdapterInvocation, options?: OmegaRuntimeAdapterBridgeStatusPollOptions): Promise<OmegaRuntimeAdapterBridgeStatusPollResult>;
 
 // @public
+export interface PoolPlacementCandidate {
+    // (undocumented)
+    readonly eligible: boolean;
+    // (undocumented)
+    readonly pool: LabelledPool;
+    readonly reasons: readonly string[];
+}
+
+// @public
+export interface PoolPlacementDecision {
+    // (undocumented)
+    readonly candidates: readonly PoolPlacementCandidate[];
+    // (undocumented)
+    readonly explanation: string;
+    // (undocumented)
+    readonly selected?: LabelledPool;
+}
+
+// @public
 export function portableWorkflowEvalSuiteResult(result: WorkflowEvalSuiteResult): JsonObject;
 
 // @public
@@ -74920,6 +75027,34 @@ export interface PortfolioResult {
     readonly id: string;
     // (undocumented)
     readonly result: RunRsiGoalResult;
+}
+
+// @public
+export class PostgresAgentMailboxStore implements AgentMailboxStore {
+    constructor(options: AgentMailboxPostgresStoreOptions);
+    // (undocumented)
+    acknowledgeDelivery(id: string, acknowledgement: CreateAgentMailboxAcknowledgementInput, options?: AgentMailboxAcknowledgementGuardOptions): Promise<AgentMailboxDelivery>;
+    // (undocumented)
+    appendDelivery(input: CreateAgentMailboxDeliveryInput | AgentMailboxDelivery, options?: AgentMailboxDeliveryOptions): Promise<AgentMailboxDelivery>;
+    // (undocumented)
+    claimNextDelivery(filter: AgentMailboxDeliveryFilter, claimer: AgentReference | AgentEndpoint, options?: AgentMailboxClaimOptions): Promise<AgentMailboxDelivery | undefined>;
+    // (undocumented)
+    close(): void;
+    // (undocumented)
+    closeSession(id: string, options?: AgentMailboxCloseOptions): Promise<AgentMailboxSession>;
+    // (undocumented)
+    getDelivery(id: string): Promise<AgentMailboxDelivery | undefined>;
+    // (undocumented)
+    getSession(id: string): Promise<AgentMailboxSession | undefined>;
+    hasSettledDelivery(id: string): Promise<boolean>;
+    // (undocumented)
+    listDeliveries(filter?: AgentMailboxDeliveryFilter): Promise<AgentMailboxDelivery[]>;
+    // (undocumented)
+    listSessions(filter?: AgentMailboxSessionFilter): Promise<AgentMailboxSession[]>;
+    // (undocumented)
+    saveSession(input: CreateAgentMailboxSessionInput | AgentMailboxSession): Promise<AgentMailboxSession>;
+    // (undocumented)
+    snapshot(sessionId: string): Promise<AgentMailboxSnapshot>;
 }
 
 // @public
@@ -75203,21 +75338,6 @@ export function preemptProcess(kernel: AgentProcessKernel, id: string, reason: s
 
 export { PREFERENCE_CONTRACT_LINE }
 
-// @public
-export type PreReplyAuditorFn = (input: {
-    readonly proposedReply: string;
-    readonly trigger: ReplyAuditTrigger;
-    readonly evidenceCorpus: string;
-}) => Promise<string> | string;
-
-// @public
-export interface PreReplyVerdict {
-    // (undocumented)
-    readonly accepted: boolean;
-    // (undocumented)
-    readonly reason: string;
-}
-
 // @public (undocumented)
 const presets: {
     readonly markdown: readonly ["\n## ", "\n### ", "\n#### ", "\n##### ", "\n###### ", "```\n\n", "\n\n***\n\n", "\n\n---\n\n", "\n\n___\n\n", "\n\n", "\n", " ", ""];
@@ -75426,15 +75546,7 @@ export function previousPolicyVersion<T extends VersionedPolicyRecordLike>(exist
 }): T | undefined;
 
 // @public
-export type PreWriteAuditorFn = (proposal: MutationProposal) => Promise<string> | string;
-
-// @public
-export interface PreWriteVerdict {
-    // (undocumented)
-    readonly allowed: boolean;
-    // (undocumented)
-    readonly reason: string;
-}
+export function previousSmallOpenAiModel(now?: Date): string | undefined;
 
 // @public
 export interface PreWriteVerifyOptions {
@@ -75446,6 +75558,7 @@ export interface PreWriteVerifyOptions {
     readonly maxSystemChars?: number;
     readonly model?: string;
     readonly provider: ModelProvider;
+    readonly whenCheckFails?: "allow" | "refuse";
 }
 
 // @public (undocumented)
@@ -75462,6 +75575,7 @@ export interface PreWriteVerifyStats {
     skippedCapReached: number;
     // (undocumented)
     skippedReadOnly: number;
+    unchecked: number;
 }
 
 // @public
@@ -80843,6 +80957,93 @@ export function regexParser(re: RegExp, keys: string[]): OutputParser<Record<str
 export const REGION_MATCH_WEIGHT = 2;
 
 // @public
+export interface RegionConflict {
+    // (undocumented)
+    readonly conflictingLease: FileRegionLease;
+    // (undocumented)
+    readonly reason: RegionConflictReason;
+    // (undocumented)
+    readonly requested: NormalizedFileRegionClaim;
+    // (undocumented)
+    readonly suggestedPlacement: RegionPlacementHint;
+    // (undocumented)
+    readonly suggestedRange?: FileLineRange;
+}
+
+// @public
+export type RegionConflictReason = "whole_file" | "line_overlap" | "adjacent_context_overlap" | "symbol_overlap";
+
+// @public
+export interface RegionLeaseEnvelope {
+    // (undocumented)
+    readonly claims: readonly NormalizedFileRegionClaim[];
+    // (undocumented)
+    readonly conflicts?: readonly RegionConflict[];
+    // (undocumented)
+    readonly diffHunks?: readonly ParsedDiffHunk[];
+    // (undocumented)
+    readonly from: string;
+    // (undocumented)
+    readonly phase: RegionLeasePhase;
+    // (undocumented)
+    readonly protocol: typeof OMEGA_SOCIETY_REGION_LEASE_PROTOCOL;
+    // (undocumented)
+    readonly summary: string;
+    // (undocumented)
+    readonly timestampMs: number;
+    // (undocumented)
+    readonly to: string;
+}
+
+// @public
+export type RegionLeaseMeshBus = Pick<SocietyMeshBus, "send" | "inbox">;
+
+// @public
+export type RegionLeasePhase = "plan" | "lease" | "negotiate" | "done" | "release";
+
+// @public
+export interface RegionLeasePromptOptions {
+    // (undocumented)
+    readonly agentId: string;
+    // (undocumented)
+    readonly contextMarginLines?: number;
+    // (undocumented)
+    readonly peers: readonly string[];
+    // (undocumented)
+    readonly receiveCommand?: string;
+    // (undocumented)
+    readonly sendCommand?: string;
+}
+
+// @public
+export class RegionLeaseProtocol {
+    constructor(coordinator: FileRegionLeaseCoordinator, transport: RegionLeaseTransport, options?: {
+        readonly now?: () => number;
+    });
+    completeAndVerify(agentId: string, peers: readonly string[], unifiedDiff: string, options?: {
+        readonly releaseOnSuccess?: boolean;
+    }): Promise<DiffBoundaryCheckResult>;
+    negotiateAndAcquire(agentId: string, peers: readonly string[], claims: readonly FileRegionClaim[], options?: {
+        readonly ttlMs?: number;
+    }): Promise<{
+        readonly inbox: readonly RegionLeaseEnvelope[];
+        readonly result: LeaseAcquireResult;
+    }>;
+    publishPlan(agentId: string, peers: readonly string[], claims: readonly FileRegionClaim[], summary?: string): Promise<readonly RegionLeaseEnvelope[]>;
+}
+
+// @public
+export interface RegionLeaseTransport {
+    // (undocumented)
+    receive(agentId: string): Promise<readonly RegionLeaseEnvelope[]> | readonly RegionLeaseEnvelope[];
+    // (undocumented)
+    send(envelope: RegionLeaseEnvelope): Promise<void> | void;
+}
+
+// @public
+export type RegionPlacementHint = "top" | "bottom" | "helper_module" | "inline";
+
+// @public
 export function registerBaselineBashTools(registry?: ToolRegistry, options?: BaselineBashToolOptions): ToolRegistry;
 
 // @public (undocumented)
@@ -81298,6 +81499,8 @@ export const REMOTE_ANTI_LEAK_FIELDS: {
     readonly commandMutationMetadataOnlyPaths: "refuse";
     readonly protectIgnoredPaths: "refuse";
     readonly onViolation: "enforced";
+    readonly allowedReads: "ignore";
+    readonly readRefusalHint: "ignore";
 };
 
 // @public
@@ -81917,35 +82120,6 @@ export interface ReplayOmegaDurableTaskEpochInput extends OmegaDurableTaskEpochT
 }
 
 // @public
-export interface ReplyAuditInput {
-    // (undocumented)
-    readonly evidenceCorpus?: string;
-    // (undocumented)
-    readonly hasMutatingCallsThisTurn: boolean;
-    // (undocumented)
-    readonly hasToolEvidence: boolean;
-    // (undocumented)
-    readonly proposedReply: string;
-}
-
-// @public
-export interface ReplyAuditResult {
-    // (undocumented)
-    readonly accepted: boolean;
-    // (undocumented)
-    readonly matchedEvidenceQuotes: readonly string[];
-    // (undocumented)
-    readonly reason: string;
-    // (undocumented)
-    readonly trigger: ReplyAuditTrigger | null;
-    // (undocumented)
-    readonly ungroundedRefuteOverridden: boolean;
-}
-
-// @public
-export type ReplyAuditTrigger = "user_tool_instruction" | "refusal_or_impossibility" | "concrete_confirmation_proposal" | "post_action_or_state_claim" | "closing_claim";
-
-// @public
 export interface ReportClaim {
     readonly citations?: readonly string[];
     // (undocumented)
@@ -82098,7 +82272,7 @@ interface ResearchSource {
 }
 
 // @public
-interface ResearchSpec {
+interface ResearchSpec extends DeliverableFacts {
     // (undocumented)
     readonly metadata?: ResearchSpecMetadata;
     readonly question: string;
@@ -82514,6 +82688,12 @@ export function resolveReleaseRemediationPriority(action: string, declared: Rele
 export function resolveReliabilityDisposition(toolName: string, policy?: OmegaReliabilityPolicy): OmegaReliabilityDisposition;
 
 // @public
+export function resolveRemoteFanOutConcurrency(value: string | number | undefined, source: string): number;
+
+// @public
+export function resolveRemoteSocietyFanOutConcurrency(env?: Readonly<Record<string, string | undefined>>): number;
+
+// @public
 export function resolveRoutedProvider(primary: ModelProvider, fallbacks: readonly ModelProvider[] | undefined, options?: {
     registry?: DeviceRegistry;
     onFailover?: (event: RouteFailoverEvent) => void;
@@ -82613,6 +82793,9 @@ export interface ResolveSurfaceOrganPostureInput {
     readonly surfaceDefault: SurfaceOrganPosture;
     readonly surfaceDefaultReason: string;
 }
+
+// @public
+export function resolveSwarmPoolDriver(pool: SwarmPool, context: SwarmPoolDriverContext): SwarmPoolDriver | undefined;
 
 // @public
 export function resolveTracesUrl(endpoint: string): string;
@@ -86254,6 +86437,9 @@ export const SANDBOX_SENSITIVE_VALUE_REDACTION: "[REDACTED:SENSITIVE_ENV]";
 export const SANDBOX_SHELL_HOME_SECRETS_READABLE_WARNING: string;
 
 // @public
+export const SANDBOX_SHELL_MOUNTS_AND_TEXT_GUARD_WARNING: string;
+
+// @public
 export const SANDBOX_SHELL_READS_UNCONFINED_WARNING: string;
 
 // @public
@@ -86288,6 +86474,8 @@ export type SandboxAntiLeakOperation = "read" | "write" | "exec" | "list";
 
 // @public
 export interface SandboxAntiLeakPolicy {
+    // (undocumented)
+    readonly allowedReads?: readonly string[];
     readonly commandMutationExemptPaths?: readonly string[];
     readonly commandMutationMetadataOnlyPaths?: readonly string[];
     readonly forbiddenCommandTokens?: readonly string[];
@@ -86297,6 +86485,8 @@ export interface SandboxAntiLeakPolicy {
     readonly protectIgnoredPaths?: boolean;
     readonly readOnlyNames?: readonly string[];
     readonly readOnlyPaths?: readonly string[];
+    // (undocumented)
+    readonly readRefusalHint?: (protectedPath: string) => string | undefined;
 }
 
 // @public (undocumented)
@@ -86393,7 +86583,8 @@ export interface SandboxConfinementReport {
         readonly writeConfinement: "enforced" | "unenforced";
         readonly writableRoots: readonly string[];
         readonly readConfinement: "unenforced";
-        readonly policyEnforcement: "kernel-and-text-guard" | "text-guard-only";
+        readonly policyEnforcement: "kernel-and-text-guard" | "text-guard-only"; /** What stops a program that a command starts, for each part of the policy. */
+        readonly policyLayers: SandboxPolicyLayers;
         readonly kernelRules?: SandboxKernelRules;
         readonly unconfinedHomeStores?: readonly SandboxUnconfinedHomeStore[];
         readonly mountNamespace?: SandboxMountNamespaceReport; /** Present beside a `mountNamespace` that is not enforced: whether a command can open a Unix socket, the host's included. */
@@ -86913,6 +87104,14 @@ export interface SandboxPolicy {
 export function sandboxPolicyForNetworkNoneHost(policy: SandboxPolicy, host: SandboxNetworkNoneHostReport, options?: {
     readonly image?: string;
 }): SandboxPolicy;
+
+// @public
+export interface SandboxPolicyLayers {
+    readonly deniedPrograms: "kernel" | "text-guard-only";
+    readonly homeStoreReads: "kernel" | "text-guard-only";
+    readonly protectedWrites: "kernel" | "kernel-if-present" | "found-after-command";
+    readonly secretReads: "kernel" | "text-guard-only";
+}
 
 // @public
 export interface SandboxPooledClaimOptions {
@@ -88238,6 +88437,9 @@ type SelectorStamp = {
 export function selectPolicyVersionsToSupersede<T extends VersionedPolicyRecordLike>(input: PolicySupersessionInput<T>): T[];
 
 // @public
+export function selectPoolForRequirements(pools: readonly LabelledPool[], requires?: PlacementLabels): PoolPlacementDecision;
+
+// @public
 export function selectPreemption(running: readonly PreemptibleRunningSlot[], queued: readonly WorkQueueItem[], now: number, thresholds: PreemptionThresholds): PreemptionDecision | null;
 
 // @public
@@ -89184,6 +89386,13 @@ export interface ServingNodeRecord {
 // @public
 export const SESSION_ID_ATTRIBUTE = "session.id";
 
+// @public
+export interface SessionShellJobs extends RunShellJobs {
+    resetReads(): void;
+    stop(jobId: string): Promise<ShellJobView>;
+    view(): ShellJobView[];
+}
+
 // @public (undocumented)
 export class SessionWorkspaceError extends Error {
     constructor(code: SessionWorkspaceErrorCode, message: string);
@@ -89360,6 +89569,21 @@ export interface ShardedWorkTask<TPayload = JsonObject> {
 
 // @public
 export function shardForKey(key: string, shardCount: number): number;
+
+// @public
+export interface ShardWorkQueue extends WorkQueue {
+    cancel(itemId: string, reason: string, options?: WorkQueueTimeOptions): WorkQueueItem;
+    checkpoint(options?: WorkQueueCheckpointOptions): WorkQueueCheckpointEvent;
+    compact(options?: WorkQueueCheckpointOptions): WorkQueueCheckpointEvent;
+    expireLeases(options?: WorkQueueTimeOptions & {
+        readonly tenantId?: string;
+    }): readonly WorkQueueItem[];
+    getByLease(leaseId: string): WorkQueueItem | undefined;
+    heartbeat(leaseId: string, options?: WorkQueueTimeOptions): WorkQueueItem;
+    requeue(itemId: string, reason: string, options?: WorkQueueTimeOptions & {
+        readonly payload?: JsonObject;
+    }): WorkQueueItem;
+}
 
 // @public
 export interface SharedCapability {
@@ -89539,7 +89763,7 @@ type SheetColumnType = "text" | "number" | "currency" | "percent" | "date" | "fo
 export const sheetGenerator: DeliverableGenerator<SheetSpec>;
 
 // @public
-interface SheetSpec {
+interface SheetSpec extends DeliverableFacts {
     // (undocumented)
     readonly metadata?: SheetSpecMetadata;
     // (undocumented)
@@ -89684,6 +89908,15 @@ export interface ShellJobSummary {
 // @public
 export interface ShellJobToolOptions {
     readonly maxOutputChars: number;
+}
+
+// @public
+export interface ShellJobView extends ShellJobSummary {
+    readonly commandLine: string;
+    readonly endedAt?: string;
+    readonly lastLine?: string;
+    readonly leftRunning?: true;
+    readonly processGroup?: number;
 }
 
 // @public (undocumented)
@@ -90467,7 +90700,7 @@ type SitePalettePreset = "aurora" | "sunset" | "forest" | "mono" | "grape" | "sl
 type SiteSection = SiteHeroSection | SiteFeaturesSection | SiteCtaSection | SiteGallerySection | SiteTextSection | SiteFooterSection;
 
 // @public
-interface SiteSpec {
+interface SiteSpec extends DeliverableFacts {
     // (undocumented)
     readonly metadata?: SiteSpecMetadata;
     readonly name: string;
@@ -91116,7 +91349,7 @@ export const SOCIETY_CAPABILITY_MAX_TESTS = 8;
 // @public
 export const SOCIETY_CAPABILITY_NAME_PATTERN: RegExp;
 
-// @public (undocumented)
+// @public
 export const SOCIETY_CHILD_HANDOFF_MAX_CHARS = 12000;
 
 // @public
@@ -91677,6 +91910,9 @@ export interface SocietyControlEventMetadata {
 }
 
 // @public
+export type SocietyControlVerb = "pause" | "resume" | "stop" | "steer" | "retry" | "reassign" | "hold" | "release";
+
+// @public
 export interface SocietyCriterionCheck {
     readonly assignee: string;
     readonly attempt: number;
@@ -92027,6 +92263,7 @@ export interface SocietyDurableDispatchReceipt {
     readonly leased: number;
     readonly ledgerEvents: number;
     readonly messagesRecorded: number;
+    readonly planHash?: string;
     readonly queueFilePath?: string;
     readonly rerunSubtasks: readonly SocietyDurableRerun[];
     readonly resumed: number;
@@ -92042,6 +92279,7 @@ export interface SocietyDurableDispatchRuntimeOptions {
     readonly inMemory?: boolean;
     readonly queueFilePath?: string;
     readonly recordMessages?: boolean;
+    readonly replan?: boolean;
     readonly resume?: boolean;
     readonly workerId?: string;
 }
@@ -92932,6 +93170,43 @@ export interface SocietyReceiptCarryLedger {
 export function societyReceiptCarryToJson(value: SocietyReceiptCarry): JsonObject;
 
 // @public
+export interface SocietyRemoteControl {
+    // (undocumented)
+    readonly control: (request: SocietyRemoteControlRequest) => Promise<SocietyRemoteControlStatus>;
+}
+
+// @public
+export interface SocietyRemoteControlRequest {
+    // (undocumented)
+    readonly action: SocietyControlVerb;
+    readonly memberId?: string;
+    readonly nodeId?: string;
+    // (undocumented)
+    readonly note?: string;
+    // (undocumented)
+    readonly reason?: string;
+    // (undocumented)
+    readonly scope: "member" | "swarm";
+}
+
+// @public
+export type SocietyRemoteControlStatus = "delivered" | "queued" | "not_running";
+
+// @public
+export interface SocietyRemoteMemberControl {
+    readonly retry: (taskId: string, reason?: string) => Promise<SocietyRemoteControlStatus>;
+    readonly steer: (taskId: string, note: string) => Promise<SocietyRemoteSteerOutcome>;
+}
+
+// @public
+export interface SocietyRemoteSteerOutcome {
+    // (undocumented)
+    readonly runId: string;
+    // (undocumented)
+    readonly status: "queued" | "not_running";
+}
+
+// @public
 export function societyRequiredOutputsVerifier(requiredOutputs: readonly string[]): SocietyIntegrationVerifier;
 
 // @public
@@ -92965,14 +93240,23 @@ export type SocietyRosterMemberStatus = "starting" | "active" | "paused";
 // @public
 export interface SocietyRunLimiter {
     readonly active: () => number;
-    readonly run: <T>(work: () => Promise<T>, signal?: AbortSignal, blockReason?: () => string | undefined) => Promise<T>;
+    readonly run: <T>(work: () => Promise<T>, signal?: AbortSignal, blockReason?: () => string | undefined, startsTeam?: boolean) => Promise<T>;
     readonly size: number;
     readonly waiting: () => number;
 }
 
 // @public
+export interface SocietyRunLimiterOptions {
+    readonly startedTeamsFirst?: boolean;
+}
+
+// @public
 export interface SocietyRunResult {
     readonly completionCheck?: SocietyCompletionCheckRecord;
+    readonly continues?: {
+        readonly societyId: string;
+        readonly subtaskIds: readonly string[];
+    };
     readonly criterionChecks?: readonly SocietyCriterionCheck[];
     readonly criterionVerificationReceipts?: readonly SocietyCriterionVerificationReceipt[];
     readonly debates?: readonly SocietyDebateRecord[];
@@ -93183,6 +93467,7 @@ export interface SocietyRuntimeOptions {
         readonly subtaskId: string;
         readonly objective: string;
         readonly assignee: string;
+        readonly nodeId?: string;
         readonly societyId: string;
         readonly meshInbox: string;
         readonly context: SocietyWorkerExecutorContext;
@@ -93510,6 +93795,9 @@ export interface SocietySqliteStoreOptions {
     readonly timeoutMs?: number;
 }
 
+// @public
+export function societySteerMessage(actor: string, note: string): string;
+
 // @public (undocumented)
 export interface SocietySubtaskSpec {
     readonly dependsOn?: readonly string[];
@@ -93615,6 +93903,7 @@ export interface SocietyTreeControl {
     readonly hold: (reason?: string) => void;
     readonly pause: (taskId: string, reason?: string) => boolean;
     readonly release: (reason?: string) => void;
+    readonly remote?: SocietyRemoteMemberControl;
     readonly resume: (taskId: string, reason?: string) => boolean;
     readonly steer: (taskId: string, note: string) => Promise<RunSteerOutcome>;
     readonly stop: (taskId: string, reason?: string) => boolean;
@@ -93831,6 +94120,7 @@ export interface SocietyWorkDirectoryMerge {
     readonly copyBytes?: number;
     readonly copyMs?: number;
     readonly failed?: readonly SocietyWorkDirectoryMergeFailure[];
+    readonly keptCopy?: string;
     readonly memberId: string;
     readonly merged: readonly SocietyWorkDirectoryChange[];
     readonly mergeMs?: number;
@@ -93846,6 +94136,7 @@ export interface SocietyWorkDirectoryMergeFailure {
     readonly neverMerged?: true;
     readonly path: string;
     readonly reason: string;
+    readonly savedPath?: string;
 }
 
 // @public
@@ -93981,20 +94272,6 @@ export interface SolveOutcome {
     readonly confidence?: number;
     // (undocumented)
     readonly servedBy?: string;
-}
-
-// @public
-export interface SolverCandidateResult<TAnswer> {
-    // (undocumented)
-    readonly answer: TAnswer | null;
-    // (undocumented)
-    readonly error?: string;
-    // (undocumented)
-    readonly rawText: string;
-    // (undocumented)
-    readonly refused?: boolean;
-    // (undocumented)
-    readonly servedModel?: string;
 }
 
 // @public (undocumented)
@@ -94685,6 +94962,46 @@ export function spendBudgetDecisionToJson(decision: OmegaSpendBudgetDecision): R
 
 // @public
 export function spendBudgetLedgerForProvider(provider: ModelProvider): OmegaSpendBudgetLedger | undefined;
+
+// @public
+export interface SpendHold {
+    // (undocumented)
+    readonly amount: number;
+    // (undocumented)
+    readonly of: SpendLimit;
+    readonly waits?: false;
+}
+
+// @public
+export interface SpendLimit {
+    // (undocumented)
+    readonly limit: number;
+    // (undocumented)
+    readonly spent: () => number;
+}
+
+// @public
+export interface SpendQueue {
+    readonly held: (limit: SpendLimit) => number;
+    readonly start: (step: SpendStep) => (() => void) | Promise<() => void>;
+    readonly waiting: () => number;
+}
+
+// @public
+export interface SpendScale {
+    readonly finished: (expected: number, cost: number) => void;
+    readonly scaled: (amount: number) => number;
+}
+
+// @public
+export interface SpendStep {
+    // (undocumented)
+    readonly holds: readonly SpendHold[];
+    readonly plans?: boolean;
+    readonly refusal: () => unknown;
+    // (undocumented)
+    readonly signal?: AbortSignal | undefined;
+}
 
 // @public
 export function spillCommandOutput(sandbox: Sandbox, output: string, options: SpillCommandOutputOptions): Promise<SpilledCommandOutput>;
@@ -97946,6 +98263,21 @@ export type SurvivalStatus = "thriving" | "viable" | "at_risk" | "culled";
 export function suspendableTool<T extends object>(tool: T): T;
 
 // @public
+export const SWARM_HOSTED_POOL_DRIVERS: readonly ["e2b", "daytona", "modal", "omega"];
+
+// @public
+export const SWARM_POOL_TOKEN_ENV = "OMEGA_SWARM_TOKEN";
+
+// @public
+export const SWARM_RESULT_POLL_MS = 200;
+
+// @public
+export const SWARM_SUBTASK_KIND: "society.subtask";
+
+// @public
+export const SWARM_SUBTASK_MAX_ATTEMPTS = 3;
+
+// @public
 export class SwarmActiveAgentConflictError<TOutput = unknown> extends Error {
     constructor(expectedVersion: number, actualVersion: number, outcome?: SwarmActiveAgentConflictOutcome<TOutput>);
     // (undocumented)
@@ -97977,6 +98309,303 @@ export interface SwarmActiveAgentRecord {
 // @public
 export interface SwarmActiveAgentSetOptions {
     readonly expectedVersion?: number;
+}
+
+// @public
+export interface SwarmAnswerSlice {
+    // (undocumented)
+    readonly answer: number;
+    // (undocumented)
+    readonly from: number;
+    // (undocumented)
+    readonly to: number;
+}
+
+// @public
+export function swarmControlPath(swarmId: string, request: SocietyRemoteControlRequest): string;
+
+// @public
+export interface SwarmDemand extends SwarmPoolWorkload {
+    // (undocumented)
+    readonly requires: PlacementLabels;
+}
+
+// @public
+export interface SwarmDispatchExecutorInput {
+    // (undocumented)
+    readonly assignee: string;
+    // (undocumented)
+    readonly context: SocietyWorkerExecutorContext;
+    // (undocumented)
+    readonly meshInbox: string;
+    readonly nodeId?: string;
+    // (undocumented)
+    readonly objective: string;
+    // (undocumented)
+    readonly signal?: AbortSignal;
+    // (undocumented)
+    readonly societyId: string;
+    // (undocumented)
+    readonly subtaskId: string;
+}
+
+// @public
+export interface SwarmDispatchExecutorOptions {
+    readonly maxInFlight?: number;
+    readonly onRefused?: (reason: string) => void;
+    readonly onUsage?: (usage: SwarmMemberUsage) => void;
+    readonly requires?: (input: SwarmDispatchExecutorInput) => Readonly<Record<string, string>>;
+    readonly signal?: AbortSignal;
+    readonly swarmId?: string;
+}
+
+// @public
+export interface SwarmDispatchHubClient {
+    cancel?(request: Pick<SwarmDispatchRequest, "swarmId" | "idempotencyKey">): unknown;
+    enqueue(request: SwarmDispatchRequest): unknown;
+    modelAway?(): string | undefined;
+    serveRelay?(idempotencyKey: string, handler: SwarmMemberRelayHandler): () => void;
+    waitForResult(request: Pick<SwarmDispatchRequest, "swarmId" | "nodeId" | "subtaskId" | "idempotencyKey" | "signal">): Promise<SwarmDispatchResult | string>;
+}
+
+// @public
+export interface SwarmDispatchRequest {
+    readonly idempotencyKey: string;
+    // (undocumented)
+    readonly kind: typeof SWARM_SUBTASK_KIND;
+    // (undocumented)
+    readonly maxAttempts: number;
+    // (undocumented)
+    readonly nodeId: string;
+    readonly payload: JsonObject;
+    readonly requires: Readonly<Record<string, string>>;
+    // (undocumented)
+    readonly signal?: AbortSignal;
+    readonly subtaskId: string;
+    // (undocumented)
+    readonly swarmId: string;
+}
+
+// @public
+export interface SwarmDispatchResult {
+    // (undocumented)
+    readonly artifact: string;
+    readonly sequence?: number;
+    // (undocumented)
+    readonly usage?: SwarmMemberUsage;
+}
+
+// @public
+export interface SwarmHubControlOptions {
+    // (undocumented)
+    readonly fetchImpl?: typeof fetch;
+    readonly serverUrl: string;
+    // (undocumented)
+    readonly swarmId: string;
+    readonly token: string;
+}
+
+// @public
+export interface SwarmHubDispatchClient extends SwarmDispatchHubClient {
+    // (undocumented)
+    relay(idempotencyKey: string, request: SwarmMemberRelayRequest): Promise<SocietyMemberAskReply>;
+}
+
+// @public
+export interface SwarmHubPort {
+    cancel?(swarmId: string, idempotencyKey: string): unknown;
+    // (undocumented)
+    enqueue(input: {
+        readonly swarmId: string;
+        readonly nodeId: string;
+        readonly subtaskId: string;
+        readonly kind: string;
+        readonly payload: JsonObject;
+        readonly labels?: Readonly<Record<string, string>>;
+        readonly maxAttempts?: number;
+        readonly signal?: AbortSignal;
+    }): unknown;
+    results(swarmId: string, after?: number): readonly SwarmHubResult[] | Promise<readonly SwarmHubResult[]>;
+}
+
+// @public
+export class SwarmHubRefusal extends Error {
+}
+
+// @public
+export interface SwarmHubResult {
+    // (undocumented)
+    readonly error?: string;
+    // (undocumented)
+    readonly result?: JsonObject;
+    // (undocumented)
+    readonly sequence: number;
+    // (undocumented)
+    readonly status: "done" | "failed" | "dead";
+    readonly taskId: string;
+}
+
+// @public
+export type SwarmMemberRelayHandler = (request: SwarmMemberRelayRequest) => Promise<SocietyMemberAskReply>;
+
+// @public
+export interface SwarmMemberRelayRequest {
+    // (undocumented)
+    readonly context?: string;
+    // (undocumented)
+    readonly kind: "ask" | "delegate";
+    // (undocumented)
+    readonly memberId: string;
+    // (undocumented)
+    readonly question: string;
+}
+
+// @public
+export type SwarmMemberText = string | readonly (string | SwarmAnswerSlice)[];
+
+// @public
+export interface SwarmMemberUsage {
+    // (undocumented)
+    readonly inputTokens: number;
+    // (undocumented)
+    readonly outputTokens: number;
+}
+
+// @public
+export interface SwarmPool {
+    // (undocumented)
+    readonly driver: SwarmPoolDriverName;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly labels: PlacementLabels;
+    // (undocumented)
+    readonly max: number;
+    // (undocumented)
+    readonly min: number;
+    // (undocumented)
+    readonly region: string;
+    // (undocumented)
+    readonly slots: number;
+    // (undocumented)
+    readonly template: string;
+}
+
+// @public
+export interface SwarmPoolAction {
+    readonly action: "adopt" | "lost" | "provision" | "terminate";
+    // (undocumented)
+    readonly detail?: string;
+    // (undocumented)
+    readonly outcome: "ok" | "failed";
+    // (undocumented)
+    readonly workerId: string;
+}
+
+// @public
+export interface SwarmPoolDriver {
+    // (undocumented)
+    readonly kind: string;
+    list?(): Promise<readonly SwarmPoolWorker[]>;
+    probe?(worker: SwarmPoolWorker): Promise<MachineProbe>;
+    // (undocumented)
+    provision(workerId: string, pool: SwarmPool): Promise<SwarmPoolWorker>;
+    readonly scope?: string;
+    // (undocumented)
+    terminate(worker: SwarmPoolWorker): Promise<void>;
+}
+
+// @public
+export interface SwarmPoolDriverContext {
+    readonly command?: Pick<CommandMachineDriverOptions, "cwd" | "timeoutMs" | "envPassthrough">;
+    readonly docker?: (args: readonly string[], env: NodeJS.ProcessEnv) => Promise<string>;
+    readonly drivers?: Readonly<Record<string, SwarmPoolDriver>>;
+    // (undocumented)
+    readonly swarmId: string;
+    // (undocumented)
+    readonly swarmUrl: string;
+    readonly tokenEnv?: string;
+}
+
+// @public
+export type SwarmPoolDriverName = (typeof SWARM_HOSTED_POOL_DRIVERS)[number] | "docker" | "byo" | `command:${string}`;
+
+// @public
+export interface SwarmPoolReconciler {
+    // (undocumented)
+    reconcile(): Promise<SwarmPoolReconcilerReport>;
+    start(intervalMs: number, onReport?: (report: SwarmPoolReconcilerReport) => void, onError?: (error: unknown) => void): void;
+    // (undocumented)
+    stop(): Promise<void>;
+}
+
+// @public
+export interface SwarmPoolReconcilerReport {
+    // (undocumented)
+    readonly pools: readonly SwarmPoolReport[];
+    readonly skippedOverlap: boolean;
+    // (undocumented)
+    readonly unplaced: SwarmPoolWorkload;
+}
+
+// @public
+export interface SwarmPoolReport extends SwarmPoolWorkload {
+    // (undocumented)
+    readonly actions: readonly SwarmPoolAction[];
+    // (undocumented)
+    readonly current: number;
+    // (undocumented)
+    readonly desired: number;
+    // (undocumented)
+    readonly driver: SwarmPoolDriverName;
+    // (undocumented)
+    readonly poolId: string;
+}
+
+// @public
+export interface SwarmPoolSpec {
+    // (undocumented)
+    readonly driver: string;
+    // (undocumented)
+    readonly id?: string;
+    // (undocumented)
+    readonly labels?: PlacementLabels;
+    // (undocumented)
+    readonly max: number;
+    // (undocumented)
+    readonly min: number;
+    // (undocumented)
+    readonly region?: string;
+    readonly slots?: number;
+    // (undocumented)
+    readonly template?: string;
+}
+
+// @public
+export interface SwarmPoolWorker {
+    // (undocumented)
+    readonly handle?: MachineHandle;
+    // (undocumented)
+    readonly providerRef: string;
+    // (undocumented)
+    readonly startedAtMs: number;
+    // (undocumented)
+    readonly workerId: string;
+}
+
+// @public
+export interface SwarmPoolWorkload {
+    // (undocumented)
+    readonly leased: number;
+    // (undocumented)
+    readonly queued: number;
+}
+
+// @public
+export interface SwarmPressure {
+    readonly busyWorkers: readonly string[];
+    // (undocumented)
+    readonly demand: readonly SwarmDemand[];
 }
 
 // @public
@@ -98082,6 +98711,25 @@ export interface SwarmSessionStore {
     get(sessionId: string): AgentId | null | undefined | Promise<AgentId | null | undefined>;
     getRecord?(sessionId: string): SwarmActiveAgentRecord | undefined | Promise<SwarmActiveAgentRecord | undefined>;
     set(sessionId: string, agentId: AgentId, options?: SwarmActiveAgentSetOptions): void | Promise<void>;
+}
+
+// @public
+export function swarmWorkerCommand(options: {
+    readonly swarmUrl: string;
+    readonly swarmId: string;
+    readonly slots: number;
+    readonly labels?: PlacementLabels;
+    readonly tokenEnv?: string;
+}): string;
+
+// @public
+export interface SwarmWorkerPool {
+    // (undocumented)
+    readonly pool: SwarmPool;
+    reconcile(workload: SwarmPoolWorkload, busyWorkers?: ReadonlySet<string>): Promise<SwarmPoolReport>;
+    shutdown(): Promise<SwarmPoolReport>;
+    // (undocumented)
+    workers(): readonly SwarmPoolWorker[];
 }
 
 // @public
@@ -98440,6 +99088,9 @@ export interface TableQuestionAnswererOptions extends QuestionAnswererBase {
 
 // @public (undocumented)
 export type TaintLevel = "CLEAN" | "TASK_SCOPED" | "GROUP_INTERNAL" | "NEVER_SHARE";
+
+// @public
+export function takesNoOutputCap(provider: ModelProvider): boolean;
 
 // @public
 export function task<Args extends unknown[], Result>(name: string, fn: (...args: Args) => Result | Promise<Result>, options?: FunctionalTaskOptions): (...args: Args) => Promise<Result>;
@@ -100482,10 +101133,12 @@ export class ToolRegistry {
 
 // @public (undocumented)
 export interface ToolRegistryExecutionOptions {
+    readonly maxTimeoutMs?: number;
     readonly mediaAdmission?: ToolMediaAdmissionBudget;
     readonly onRetryAttempt?: (attempt: JsonObject) => void;
     readonly supportsResultMedia?: (modalities: readonly Modality[]) => boolean;
     readonly timeoutMs?: number;
+    readonly timeoutSource?: string;
     readonly toolErrors?: ToolErrorPolicy;
     readonly toolRetry?: ToolRetryOptions;
 }
@@ -100493,6 +101146,7 @@ export interface ToolRegistryExecutionOptions {
 // @public
 export interface ToolRegistryOptions {
     readonly toolErrors?: ToolErrorPolicy;
+    readonly toolMaxTimeoutMs?: number;
     readonly toolTimeoutMs?: number;
     readonly validateInput?: boolean;
 }
@@ -102782,39 +103436,6 @@ export interface TrelloToolsOptions {
 }
 
 // @public
-export interface TribunalAdjudicationInput<TAnswer> {
-    // (undocumented)
-    readonly leadA: SolverCandidateResult<TAnswer>;
-    // (undocumented)
-    readonly leadB: SolverCandidateResult<TAnswer>;
-    // (undocumented)
-    readonly task: TribunalTaskInput;
-    // (undocumented)
-    readonly tribunalSystemPrompt: string;
-    // (undocumented)
-    readonly tribunalUserPrompt: string;
-}
-
-// @public
-export type TribunalAdjudicatorFn<TAnswer> = (input: TribunalAdjudicationInput<TAnswer>) => Promise<SolverCandidateResult<TAnswer>>;
-
-// @public
-export type TribunalRoute = "consensus" | "lead_a_fallback" | "lead_b_fallback" | "tribunal" | "tribunal_fallback" | "unresolved";
-
-// @public
-export type TribunalSolverFn<TAnswer> = (task: TribunalTaskInput) => Promise<SolverCandidateResult<TAnswer>>;
-
-// @public
-export interface TribunalTaskInput {
-    // (undocumented)
-    readonly metadata?: Readonly<Record<string, unknown>>;
-    // (undocumented)
-    readonly prompt: string;
-    // (undocumented)
-    readonly systemPrompt?: string;
-}
-
-// @public
 export function trimHistoryMiddleware(options: TrimMessagesOptions): RuntimeMiddleware;
 
 // @public
@@ -103067,6 +103688,9 @@ export function unknownModelMessage(model: string, hint: string, field: OmegaMod
 // @public (undocumented)
 export function unknownSurfaceFact<T>(reason: string): SurfaceParityValue<T>;
 
+// @internal
+export function unmarkModelTransportRetriesExhausted(error: unknown): void;
+
 // @public
 export function unmetQuorumMinimums(counts: QuorumCounts, required: QuorumRequirement): readonly string[];
 
@@ -103284,6 +103908,9 @@ export function validateOmegaVisualProofReceipt(value: unknown): {
 
 // @public
 export function validateOrganHook(hook: OrganHook): readonly string[];
+
+// @public
+export function validatePlacementLabels(value: PlacementLabels | undefined, field: string): PlacementLabels;
 
 // @public
 export function validateSeccompProfile(profile: unknown): string;
@@ -104314,7 +104941,7 @@ interface VideoShot {
 }
 
 // @public (undocumented)
-interface VideoSpec {
+interface VideoSpec extends DeliverableFacts {
     // (undocumented)
     readonly brief: string;
     readonly clip?: {
@@ -104459,7 +105086,7 @@ interface VizSeries {
 }
 
 // @public
-interface VizSpec {
+interface VizSpec extends DeliverableFacts {
     // (undocumented)
     readonly charts: readonly VizChart[];
     // (undocumented)
@@ -105315,6 +105942,9 @@ export function withFileStoreLock<T>(filePath: string, storeName: string, operat
 
 // @public
 export function withFixingParser<T>(parser: OutputParser<T>, options: OutputRepairOptions): FixingOutputParser<Awaited<T>>;
+
+// @internal
+export function withGatewayDispatchEvidence<T>(work: () => Promise<T>): Promise<T>;
 
 // @public
 export function withHiddenSecretFields<T extends object>(options: T, fields: readonly (keyof T)[]): T;
@@ -108080,8 +108710,36 @@ export type WorkQueueAppendIfCurrentResult = {
     readonly appended: true;
 } | {
     readonly appended: false;
-    readonly newer: readonly WorkQueueEvent[];
+    readonly newer: readonly WorkQueueLogEvent[];
 };
+
+// @public
+export interface WorkQueueCheckpointEvent {
+    // (undocumented)
+    readonly at: number;
+    readonly fairness?: readonly {
+        readonly tenant: string;
+        readonly count: number;
+        readonly lastServedAt: number;
+    }[];
+    // (undocumented)
+    readonly items: readonly WorkQueueItem[];
+    // (undocumented)
+    readonly protocol: typeof OMEGA_WORK_QUEUE_EVENT_PROTOCOL;
+    readonly recentLeaseIds?: readonly string[];
+    // (undocumented)
+    readonly seq: number;
+    // (undocumented)
+    readonly streamId?: string;
+    // (undocumented)
+    readonly type: "checkpoint";
+}
+
+// @public
+export interface WorkQueueCheckpointOptions extends WorkQueueTimeOptions {
+    readonly keep?: (item: WorkQueueItem) => boolean;
+    readonly settledEventRetentionMs?: number;
+}
 
 // @public
 export class WorkQueueError extends Error {
@@ -108093,7 +108751,7 @@ export class WorkQueueError extends Error {
 }
 
 // @public
-export type WorkQueueErrorCode = "invalid_work_item" | "invalid_argument" | "unknown_lease" | "stale_lease" | "lease_expired" | "corrupt_event_log" | "lock_timeout" | "append_conflict";
+export type WorkQueueErrorCode = "invalid_work_item" | "invalid_argument" | "unknown_lease" | "stale_lease" | "lease_expired" | "not_live" | "corrupt_event_log" | "lock_timeout" | "append_conflict";
 
 // @public
 export interface WorkQueueEvent {
@@ -108106,6 +108764,7 @@ export interface WorkQueueEvent {
     readonly protocol: typeof OMEGA_WORK_QUEUE_EVENT_PROTOCOL;
     readonly reason?: string;
     readonly seq: number;
+    readonly streamId?: string;
     // (undocumented)
     readonly type: WorkQueueEventType;
     readonly workerId?: string;
@@ -108113,11 +108772,13 @@ export interface WorkQueueEvent {
 
 // @public
 export interface WorkQueueEventStore {
-    append(event: WorkQueueEvent): void;
-    appendIfCurrent?(event: WorkQueueEvent, expectedLastSeq: number): WorkQueueAppendIfCurrentResult;
+    append(event: WorkQueueLogEvent): void;
+    appendBatch?(events: readonly WorkQueueLogEvent[]): void;
+    appendIfCurrent?(event: WorkQueueLogEvent, expectedLastSeq: number): WorkQueueAppendIfCurrentResult;
     close?(): void;
-    load(): readonly WorkQueueEvent[];
-    loadAfter?(seq: number): readonly WorkQueueEvent[];
+    load(): readonly WorkQueueLogEvent[];
+    loadAfter?(seq: number): readonly WorkQueueLogEvent[];
+    replace?(events: readonly WorkQueueLogEvent[]): void;
 }
 
 // @public
@@ -108168,6 +108829,9 @@ export interface WorkQueueLeaseOptions extends WorkQueueTimeOptions {
 }
 
 // @public
+export type WorkQueueLogEvent = WorkQueueEvent | WorkQueueCheckpointEvent;
+
+// @public
 export interface WorkQueueOptions {
     readonly ageUpMs?: number;
     readonly defaultThrottleRetryMs?: number;
@@ -108175,11 +108839,17 @@ export interface WorkQueueOptions {
     readonly eventStore?: WorkQueueEventStore;
     readonly fairnessWindowMs?: number;
     readonly filePath?: string;
+    readonly groupCommitSize?: number;
+    readonly leaseHistorySize?: number;
     readonly leaseVisibilityMs?: number;
     readonly mintItemId?: () => string;
     readonly mintLeaseId?: () => string;
     readonly now?: () => number;
     readonly pressureOf?: WorkPressurePort;
+    readonly settledEventRetentionMs?: number;
+    readonly shardEpoch?: string;
+    readonly streamId?: string;
+    readonly takeoverGrace?: boolean;
     readonly tenantWeights?: Readonly<Record<string, number>>;
 }
 
@@ -108190,6 +108860,7 @@ export interface WorkQueuePostgresEventStoreOptions {
     readonly psqlCommand?: string;
     readonly queryTimeoutMs?: number;
     readonly schema?: string;
+    readonly streamId?: string;
     readonly table?: string;
 }
 
@@ -108205,6 +108876,7 @@ export interface WorkQueuePostgresQueryClient {
 export interface WorkQueueSqliteEventStoreOptions {
     // (undocumented)
     readonly databasePath: string;
+    readonly streamId?: string;
     // (undocumented)
     readonly timeoutMs?: number;
 }
@@ -108535,6 +109207,9 @@ export function writeTranscriptCheckpoint(workspaceRootDir: string, messages: re
 
 // @public
 export function writeTranscriptCheckpointOrganActivation(workspaceRootDir: string, organActivation: ManagedOrganActivationCheckpointState): void;
+
+// @public
+export function writtenOutAdvice(line: string): string | undefined;
 
 // @public
 export function writtenPathArg(toolName: string, args: JsonObject): string | undefined;

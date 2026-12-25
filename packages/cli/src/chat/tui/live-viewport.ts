@@ -23,6 +23,7 @@
  */
 import { cellsAtMost } from "ink";
 import wrapAnsi from "wrap-ansi";
+import { SHORT_TEXT, linkCheck, replaceEach } from "../../forward-match.js";
 import { receiptCellWidth } from "./receipt-layout.js";
 import { BOX_DRAWING_RE, codeBlockWidth, codeLinesWrap, fenceBareJson, isMatchingFenceClose, isThematicBreak, parseFenceOpen, parseListItem, parseTableAt, renderTableLines, splitPictures, unwrapMarkdownFence } from "./markdown-format.js";
 import { hasInlineMath, parseBlockMathAt, splitInlineMath } from "./math-format.js";
@@ -178,12 +179,22 @@ const INLINE_RE = /\[([^\]]+)\]\(([^)]+)\)|`([^`]+)`|\*\*([^*]+)\*\*|\*([^*]+)\*
 const HEADING_RE = /^\s{0,3}(#{1,6})\s+(.*)$/;
 const QUOTE_RE = /^\s*>\s?(.*)$/;
 
+/** Whether the marker at a place can begin a match: a bracket only when it opens a link. */
+function inlineCheck(text: string): (start: number) => boolean {
+  const link = linkCheck(text);
+  return (start) => text[start] !== "[" || link(start);
+}
+
+function plainOf(whole: string, label?: string, url?: string, code?: string, bold?: string, italic?: string): string {
+  if (label !== undefined && url !== undefined) return url !== label ? `${label} (${url})` : label;
+  return code ?? bold ?? italic ?? whole;
+}
+
 /** The text `renderInline` paints: emphasis/code markers dropped, a link shown as `label (url)`. */
 function inlinePlain(text: string): string {
-  return text.replace(INLINE_RE, (whole, label?: string, url?: string, code?: string, bold?: string, italic?: string) => {
-    if (label !== undefined && url !== undefined) return url !== label ? `${label} (${url})` : label;
-    return code ?? bold ?? italic ?? whole;
-  });
+  return text.length < SHORT_TEXT
+    ? text.replace(INLINE_RE, plainOf)
+    : replaceEach(text, INLINE_RE, /[[`*]/g, inlineCheck, plainOf);
 }
 
 /** The text `renderInlineMath` paints: inline `$…$` converted, prose spans through {@link inlinePlain}. */
