@@ -84,6 +84,10 @@ export interface StudioProjectKey {
   readonly key: string;
   readonly file: string;
   readonly origin: StudioKeyOrigin;
+  /** What to say of the key: why the one in the file was replaced, or that this drive cannot keep it private. */
+  readonly note?: string;
+  /** True when others may read the key file although Studio wrote it for its owner alone. */
+  readonly shared?: true;
 }
 
 /** 32 random bytes, base64url (43 characters): the shape every Studio key has. */
@@ -94,24 +98,36 @@ export function mintStudioKey(): string {
 /** The project's key: the kept one, or a new one written to the key file (0600). */
 export function projectStudioKey(root: string, options: { readonly rotate?: boolean; readonly env?: NodeJS.ProcessEnv } = {}): StudioProjectKey {
   const file = path.join(root, STUDIO_KEY_FILE); const supplied = environmentStudioKey(options.env ?? process.env, options.rotate); if (supplied !== undefined) return { key: supplied, file, origin: "environment" };
+  let refused: string | undefined;
   if (options.rotate !== true) {
     const kept = readKept(file);
-    if (kept !== undefined) return { key: kept, file, origin: "kept" };
+    if (kept?.key !== undefined) return { key: kept.key, file, origin: "kept" };
+    refused = kept?.refused;
   }
   const key = mintStudioKey();
   writeKey(file, key);
-  return { key, file, origin: options.rotate === true ? "rotated" : "new" };
+  const shown = STUDIO_KEY_FILE.split("\\").join("/");
+  // A drive without file rights (FAT, some network and shared folders) takes the mode without a word and keeps none.
+  const shared = !hasPrivateFilePermissions(lstatSync(file).mode);
+  const note = shared
+    ? `This drive cannot keep ${shown} to you alone, so each start makes a new key and links from before stop working. To keep one key, set OMEGA_STUDIO_TOKEN.`
+    : refused === undefined ? undefined : `A new key: ${shown} ${refused}, so its key is no longer used. Links from before cannot open this server.`;
+  return { key, file, origin: options.rotate === true ? "rotated" : "new", ...(note === undefined ? {} : { note }), ...(shared ? { shared } : {}) };
 }
 
-/** The key in `file`, only when it is a regular file, readable by its owner alone, and holds one key. */
-function readKept(file: string): string | undefined {
+/**
+ * The key in `file`, only when it is a regular file, readable by its owner alone, and holds one key; else why it is not
+ * used, as the start says it. Undefined when there is no file.
+ */
+function readKept(file: string): { readonly key: string; readonly refused?: undefined } | { readonly key?: undefined; readonly refused: string } | undefined {
   let stats;
   try { stats = lstatSync(file); } catch { return undefined; }
-  if (!stats.isFile() || !hasPrivateFilePermissions(stats.mode)) return undefined;
-  if (typeof process.getuid === "function" && stats.uid !== process.getuid()) return undefined;
+  if (!stats.isFile()) return { refused: "was not a regular file" };
+  if (typeof process.getuid === "function" && stats.uid !== process.getuid()) return { refused: "belonged to another user" };
+  if (!hasPrivateFilePermissions(stats.mode)) return { refused: "could be read by other users" };
   let text: string;
-  try { text = readFileSync(file, "utf8").trim(); } catch { return undefined; }
-  return regExpTest(KEY_PATTERN, text) ? text : undefined;
+  try { text = readFileSync(file, "utf8").trim(); } catch { return { refused: "could not be read" }; }
+  return regExpTest(KEY_PATTERN, text) ? { key: text } : { refused: "did not hold a Studio key" };
 }
 
 /** Writes the key so nobody else can read it, even for a moment: the file is replaced, never followed if it is a link. */

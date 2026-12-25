@@ -40,6 +40,10 @@ export interface StudioDevHumanInput {
   readonly keyFromVariable?: boolean;
   /** The project's key file (`.omega/studio.key`) when the link's key is kept there; not when OMEGA_STUDIO_TOKEN gave it. */
   readonly keyFile?: string;
+  /** True when others may read that file (dev-key.ts `shared`). */
+  readonly keyShared?: boolean;
+  /** Why the key is a new one, or that this drive cannot keep it (dev-key.ts `note`). */
+  readonly keyNote?: string;
 }
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
@@ -94,7 +98,8 @@ export function studioDevHumanLines(input: StudioDevHumanInput): string[] {
   return [
     whereLine(input),
     ...(input.platformLine === undefined ? [] : [input.platformLine]),
-    ...(input.keyFile === undefined ? [] : [keyFileLine(input.keyFile)]),
+    ...(input.keyFile === undefined ? [] : [keyFileLine(input.keyFile, input.keyShared)]),
+    ...(input.keyNote === undefined ? [] : [input.keyNote]),
     ...(input.keyFromVariable === true ? [keyVariableLine(input.url)] : []),
     ...projectLines(input.project, input.runnable),
     `${input.models} · conversations are kept in ${store} on this machine`,
@@ -112,8 +117,8 @@ export function keyVariableLine(url: string): string {
 }
 
 /** Where the Studio key is, for a tab that asks for it (the same file the script listing names, dev-print.ts). */
-export function keyFileLine(keyFile: string): string {
-  return `Key: ${keyFile} (only you can read it; paste it when Studio asks for the Studio key)`;
+export function keyFileLine(keyFile: string, shared = false): string {
+  return `Key: ${keyFile} (${shared ? "" : "only you can read it; "}paste it when Studio asks for the Studio key)`;
 }
 
 function relativeStore(root: string, storePath: string): string {

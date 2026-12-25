@@ -27,7 +27,7 @@ export async function runStudioDevInTerminal(handle: StudioDevHandle, args: Stud
   catch (error) {
     print(`Studio could not print its short start (${maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))}); here is the full one:`);
     printStudioDevStart(handle.server, args.storePath, print, args.tokenFile, handle.worker, {
-      key: handle.key.origin, terminal: true, ...(args.platformOrigin === undefined ? {} : { platformOrigin: args.platformOrigin })
+      key: handle.key.origin, keyNote: handle.key.note, keyShared: handle.key.shared, terminal: true, ...(args.platformOrigin === undefined ? {} : { platformOrigin: args.platformOrigin })
     });
   }
   try { await handle.wait; }
@@ -63,7 +63,8 @@ async function startInTerminal(handle: StudioDevHandle, args: StudioDevArgs, pri
     models: modelsLine(models, info.capabilities.includes(MODEL_KEYS_CAPABILITY), projectUsesEcho(server.project)),
     storePath: args.storePath, root, keys: keys !== undefined, ...(platformLine === undefined ? {} : { platformLine }),
     // The key file, as the script listing names it; OMEGA_STUDIO_TOKEN's key is not saved there.
-    ...(keyFromVariable ? { keyFromVariable } : { keyFile: STUDIO_KEY_FILE.split("\\").join("/") })
+    ...(keyFromVariable ? { keyFromVariable } : { keyFile: STUDIO_KEY_FILE.split("\\").join("/"), keyShared: handle.key.shared === true }),
+    ...(handle.key.note === undefined ? {} : { keyNote: handle.key.note })
   })) print(line);
   if (handle.key.origin === "rotated") print("A new key: links with the old key cannot open this server. Other instances still running keep their keys.");
   return () => { keys?.close(); opener.close(); };

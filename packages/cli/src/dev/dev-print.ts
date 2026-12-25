@@ -33,7 +33,7 @@ export interface StudioDevPrintPlace {
   /** The Future AGI app the "Open in Future AGI" link opens (it must be one of the server's embed origins). */
   readonly platformOrigin?: string;
   /** Where the link's key came from: this project's key kept across starts (OD-1 b), new, or just replaced. */
-  readonly key?: StudioKeyOrigin;
+  readonly key?: StudioKeyOrigin; readonly keyNote?: string | undefined; readonly keyShared?: boolean | undefined; // As dev-key.ts gives them.
   /**
    * True when these lines go to a terminal. A listing that does not (a script, CI, a log) leaves the key out of every
    * link it prints and says where the key is; a framed page gets its key from Future AGI (J07 A27).
@@ -58,7 +58,7 @@ export function printStudioDevStart(
 ): void {
   print(STUDIO_DEV_HEADER);
   if (place.terminal !== true) {
-    for (const line of keylessLinkLines(server.url, place.key, server.embedOrigins.length > 0)) print(line);
+    for (const line of [...keylessLinkLines(server.url, place.key, server.embedOrigins.length > 0, place.keyShared), ...(place.keyNote === undefined ? [] : [`  ${place.keyNote}`])]) print(line);
   } else { // RC walk 7 R5: the key note rides on the link line (the link stays the first token after "Open "); a new or env key keeps its own line
     const note = place.key === undefined ? "the link carries the key for this server" : place.key === "kept" || place.key === "new" ? `key: ${STUDIO_KEY_FILE.split("\\").join("/")}; the link works after a restart on the same host and port` : undefined;
     print(place.key === "environment" ? `Open ${server.url}/` : note === undefined ? `Open ${server.pageUrl}` : `Open ${server.pageUrl}   (${note})`); // The value of OMEGA_STUDIO_TOKEN is masked in this output.
@@ -102,9 +102,9 @@ export function printStudioDevStart(
  * is the one the 401 (studio request-gate.ts) and Studio's key card (studio-ui key-facts-copy.ts) give, and it reads
  * the key from OMEGA_STUDIO_TOKEN when the key comes from that variable. No key value is in these lines.
  */
-export function keylessLinkLines(url: string, origin: StudioKeyOrigin | undefined, framed = true): string[] {
+export function keylessLinkLines(url: string, origin: StudioKeyOrigin | undefined, framed = true, shared = false): string[] {
   const file = STUDIO_KEY_FILE.split("\\").join("/");
-  const where = origin === "environment" ? "; it comes from OMEGA_STUDIO_TOKEN and is not saved to the project key file" : origin === undefined ? "" : `; it is in ${file}, readable only by you` +
+  const where = origin === "environment" ? "; it comes from OMEGA_STUDIO_TOKEN and is not saved to the project key file" : origin === undefined ? "" : `; it is in ${file}${shared ? "" : ", readable only by you"}` +
     (origin === "rotated" ? " (a new key: links with the old key cannot open this server)" : "");
   const key = origin === "environment" ? "$OMEGA_STUDIO_TOKEN" : `$(cat ${file})`;
   return [`Open ${url}/`, `  The key is left out because this output is not a terminal${framed ? " and pages may frame Studio" : ""}${where}.`,
