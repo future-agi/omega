@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -38,6 +38,7 @@ describe("withoutReloadLoops", () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: 1_700_000_000_000 });
     root = mkdtempSync(path.join(tmpdir(), "omega-reload-guard-"));
+    mkdirSync(path.join(root, "logs"));
     reloads = [];
     said = [];
     text = "";
@@ -120,6 +121,51 @@ describe("withoutReloadLoops", () => {
     expect(reloads).toHaveLength(RELOADS_IN_A_ROW);
     expect(said).toEqual([notReloadingLine("studio.txt", true)]);
     expect(said[0]).not.toContain("reloads again");
+  });
+
+  /** What omega dev prints when these files start a reload. */
+  const reloading = (...files: string[]) =>
+    devEventLine({ kind: "studio.worker.reloading", files } as unknown as Parameters<
+      typeof devEventLine
+    >[0])!;
+  /** The line for `file` after a program wrote `content` into it right after each reload. */
+  const saidFor = async (file: string, content: string | Buffer): Promise<string[]> => {
+    said = [];
+    const answer = () => {
+      writeFileSync(path.join(root, file), content);
+      utimesSync(path.join(root, file), Date.now() / 1000, Date.now() / 1000);
+    };
+    answer();
+    const onChange = withoutReloadLoops(
+      root,
+      async () => {
+        vi.setSystemTime(Date.now() + 1_000);
+        answer();
+      },
+      (line) => said.push(line),
+    );
+    for (let turn = 0; turn < 5; turn += 1) await onChange([file]);
+    return said;
+  };
+
+  it("takes a file for a copy of Studio's output only when the line names the file itself", async () => {
+    const quoted = `It says "${reloading("agent.ts")}\nand ${reloading("other-notes.md")}\n`;
+    expect(await saidFor("notes.md", quoted)).toEqual([notReloadingLine("notes.md", false)]);
+    const lines = [reloading("agent.ts"), reloading("a.md", "logs/run, one.txt", "z.md"), ""];
+    for (const content of [lines.join("\n"), lines.join("\r\n"), `12:01 ${lines[1]}\n`])
+      expect(await saidFor("logs/run, one.txt", content)).toEqual([
+        notReloadingLine("logs/run, one.txt", true),
+      ]);
+  });
+
+  it("knows a copy in UTF-16, as Windows PowerShell writes it, also one longer than what is read", async () => {
+    const line = `${reloading("übersicht.txt")}\r\n`;
+    for (const before of ["", "x".repeat(40_000), "x".repeat(40_001)]) {
+      const copy = Buffer.from(`\uFEFF${before}\r\n${line}`, "utf16le");
+      expect(await saidFor("übersicht.txt", copy)).toEqual([
+        notReloadingLine("übersicht.txt", true),
+      ]);
+    }
   });
 
   it("goes on reloading for the code that is saved with it, and for the code alone", async () => {

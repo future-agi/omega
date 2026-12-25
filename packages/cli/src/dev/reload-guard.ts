@@ -31,21 +31,32 @@ function writtenAt(file: string): number | undefined {
   }
 }
 
-/** The line omega dev prints when a reload starts (dev-start.ts devEventLine), at the end of a line of the file. */
-const RELOADING_LINE = /\bReloading: .+ changed\r?$/m;
+/** The line omega dev prints when a reload starts, with the files that changed (dev-start.ts devEventLine). */
+const RELOADING_LINE = /\bReloading: (.+) changed\r?$/gm;
 /** How much of a file's end is looked at for it. */
 const END_BYTES = 65_536;
 
-/** Whether a program copies Studio's output into `file`: its end then holds the lines of the last reloads. */
-function holdsStudioOutput(file: string): boolean {
+/**
+ * Whether a program copies Studio's output into `name`: its end then holds the lines of the last reloads, which name the
+ * file itself. A text that only quotes such a line names another one.
+ */
+function holdsStudioOutput(root: string, name: string): boolean {
+  const file = path.join(root, name);
   let descriptor: number | undefined;
   try {
     if (!statSync(file).isFile()) return false;
     descriptor = openSync(file, "r");
     const size = fstatSync(descriptor).size;
-    const end = Buffer.alloc(Math.min(size, END_BYTES));
-    readSync(descriptor, end, 0, end.length, size - end.length);
-    return RELOADING_LINE.test(end.toString("utf8"));
+    const start = Math.max(0, size - END_BYTES);
+    const end = Buffer.alloc(size - start);
+    readSync(descriptor, end, 0, end.length, start);
+    // Windows PowerShell writes UTF-16, two bytes a character: from an even byte on, and with zero bytes.
+    const text = end.includes(0)
+      ? end.subarray(start % 2).toString("utf16le")
+      : end.toString("utf8");
+    return [...text.matchAll(RELOADING_LINE)].some((line) =>
+      `, ${line[1]}, `.includes(`, ${name}, `),
+    );
   } catch {
     return false;
   } finally {
@@ -96,7 +107,7 @@ export function withoutReloadLoops(
       }
       const inARow = answered ? (answers.get(file) ?? 0) + 1 : 0;
       if (inARow >= RELOADS_IN_A_ROW) {
-        const copied = holdsStudioOutput(path.join(root, file));
+        const copied = holdsStudioOutput(root, file);
         if (copied) studioOutput.add(file);
         else leftOut.set(file, now);
         say(notReloadingLine(file, copied));
