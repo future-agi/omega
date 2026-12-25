@@ -4,7 +4,7 @@
 
 The package scan finds names that start with `OMEGA_`, `OTEL_`, `GOOGLE_`, `TELEGRAM_` or `ROS_`, or end in `_API_KEY`, plus the `AICORE_*`, `AWS_*`, `AZURE_*`, `DAYTONA_*`, `E2B_*`, `FI_*`, `HTTPS_*`, `HTTP_*`, `NO_*`, `OPENAI_*`, `WATSONX_*` names described here. It covers `packages/*/src/**/*.ts` except tests (`*.test.ts`), the terminal UI (`packages/cli/src/chat/tui/`), unpublished internal packages and the generated models.dev catalog snapshot (`packages/core/src/model-registry/models-dev-providers.ts`). See [models.dev providers](../integrations/models/models-dev.md) for each catalog provider's key and URL variables. The scan also covers the `OMEGA_HARBOR_*` route switches in `integrations/harbor/omega-entry.mjs`.
 
-The scan found 702 variables: 531 with a description here and 171 without one. 6 more described variables are read only by examples under `examples/`; their rows cite those reads and name `examples` as the package.
+The scan found 703 variables: 531 with a description here and 172 without one. 6 more described variables are read only by examples under `examples/`; their rows cite those reads and name `examples` as the package.
 
 **Read at** cites the lines that read the variable, at most 3, one per file first. A read is `process.env.X`, `env.X`, `env["X"]`, a destructured `process.env`, `hostVariable("X")` (which reads a host variable only when the environment holds it), or `env[ALIAS]` or `hostVariable(ALIAS)` where `ALIAS` is a constant set to `"X"` in the same file. Some variables are only ever **named**: a lookup table holds the name as a string (for example `apiKeyEnv: "OPENAI_API_KEY"`) and generic code reads `env[entry.apiKeyEnv]`. For those, the column says "named only" and cites where the name appears.
 
@@ -662,7 +662,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 
 ## Undocumented
 
-171 variables the scan found without a description.
+172 variables the scan found without a description.
 
 | Variable | Read at | Package |
 | --- | --- | --- |
@@ -686,9 +686,9 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_ALLOW_REMOTE_FAILOVER` | named only: `packages/cli/src/chat/durable-turn.ts:265` | `@omega/cli` |
 | `OMEGA_ANTHROPIC_NATIVE` | `packages/cli/src/chat/gateway-billed-cost.ts:526` | `@omega/cli` |
 | `OMEGA_APEX_FALSIFIER` | `packages/cli/src/chat/headless-contract-verifier.ts:23`, `packages/cli/src/chat/operator-apex.ts:19`, `packages/cli/src/chat/operator-apex.ts:30` (+1 more) | `@omega/cli` |
-| `OMEGA_APEX_FILE_STDIO` | `packages/core/src/omega-apex-organs.ts:376`, `packages/core/src/sandbox.ts:8875` | `@omega/core` |
-| `OMEGA_APEX_PRUNER` | `packages/cli/src/chat/operator-apex.ts:31`, `packages/core/src/omega-apex-organs.ts:373` | `@omega/cli`, `@omega/core` |
-| `OMEGA_APEX_STAGNATION_PIVOT` | `packages/cli/src/chat/operator-apex.ts:32`, `packages/core/src/omega-apex-organs.ts:374` | `@omega/cli`, `@omega/core` |
+| `OMEGA_APEX_FILE_STDIO` | `packages/core/src/omega-apex-organs.ts:380`, `packages/core/src/sandbox.ts:8875` | `@omega/core` |
+| `OMEGA_APEX_PRUNER` | `packages/cli/src/chat/operator-apex.ts:31`, `packages/core/src/omega-apex-organs.ts:376` | `@omega/cli`, `@omega/core` |
+| `OMEGA_APEX_STAGNATION_PIVOT` | `packages/cli/src/chat/operator-apex.ts:32`, `packages/core/src/omega-apex-organs.ts:377` | `@omega/cli`, `@omega/core` |
 | `OMEGA_APEX_TAIL_WEIGHT` | `packages/core/src/omega-apex-organs.ts:337` | `@omega/core` |
 | `OMEGA_ATIF_PATH` | `packages/cli/src/chat/atif-trajectory.ts:133` | `@omega/cli` |
 | `OMEGA_AUTONOMOUS_CONVERGENCE_MS` | `packages/core/src/pid-budget-controller.ts:193` | `@omega/core` |
@@ -710,6 +710,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_CHAT_ALLOWED_FETCH_DOMAINS` | named only: `packages/cli/src/chat/web-fetch-egress-gate.ts:11` | `@omega/cli` |
 | `OMEGA_CHAT_RESTART` | `packages/cli/src/chat/restart-note.ts:57`, `packages/cli/src/chat/restart-note.ts:62`, `packages/cli/src/chat/restart-note.ts:63` (+1 more) | `@omega/cli` |
 | `OMEGA_CHAT_SECRET_ENV` | `packages/cli/src/chat/sandbox-policy.ts:118`; named at `packages/cli/src/chat/sandbox-policy.ts:111` | `@omega/cli` |
+| `OMEGA_CHAT_SESSION` | `packages/core/src/omega-apex-organs.ts:375`; named at `packages/cli/src/chat-command.ts:4316` | `@omega/cli`, `@omega/core` |
 | `OMEGA_CHAT_SESSION_MAX_AGE_DAYS` | `packages/cli/src/chat/session-retention.ts:63` | `@omega/cli` |
 | `OMEGA_CHAT_SESSION_MAX_BYTES` | `packages/cli/src/chat/session-retention.ts:65` | `@omega/cli` |
 | `OMEGA_CHAT_SESSION_MAX_COUNT` | `packages/cli/src/chat/session-retention.ts:64` | `@omega/cli` |
@@ -788,7 +789,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_PGVECTOR_BRIDGE` | `packages/memory/src/backends/memory-pgvector-client.ts:162` | `@omega/memory` |
 | `OMEGA_POE_MODEL` | named only: `packages/cli/src/connect/vendor-metadata.ts:87`, `packages/core/src/model-registry/builtin-providers.ts:83` | `@omega/cli`, `@omega/core` |
 | `OMEGA_POSTGRES_BRIDGE` | named only: `packages/core/src/harness-os/runtime/psql-bridge.ts:616` | `@omega/core` |
-| `OMEGA_PREMATURE_STOP_GUARD` | `packages/cli/src/chat/operator-apex.ts:33`, `packages/core/src/omega-apex-organs.ts:375`, `packages/cli/src/chat/operator-apex.ts:39` | `@omega/cli`, `@omega/core` |
+| `OMEGA_PREMATURE_STOP_GUARD` | `packages/cli/src/chat/operator-apex.ts:33`, `packages/core/src/omega-apex-organs.ts:378`, `packages/cli/src/chat/operator-apex.ts:39` | `@omega/cli`, `@omega/core` |
 | `OMEGA_PROMPT_CACHE_KEY` | `packages/core/src/openai-responses-adapter.ts:206`; named at `packages/core/src/openai-responses-adapter.ts:37` | `@omega/core` |
 | `OMEGA_REASONING_EFFORT` | `packages/cli/src/chat/atif-trajectory.ts:148` | `@omega/cli` |
 | `OMEGA_RECEIPT_MCP_FILES` | named only: `packages/cli/src/receipt-command.ts:77` | `@omega/cli` |
@@ -810,7 +811,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_SESSION_ID` | `packages/cli/src/receipt-command.ts:69` | `@omega/cli` |
 | `OMEGA_SESSION_MESSAGING` | `packages/cli/src/chat/live-sessions.ts:109` | `@omega/cli` |
 | `OMEGA_SESSION_RECEIPT_EVENTS` | `packages/cli/src/receipt-command.ts:56` | `@omega/cli` |
-| `OMEGA_SHELL_FILE_STDIO` | `packages/core/src/omega-apex-organs.ts:376`, `packages/core/src/sandbox.ts:8875` | `@omega/core` |
+| `OMEGA_SHELL_FILE_STDIO` | `packages/core/src/omega-apex-organs.ts:380`, `packages/core/src/sandbox.ts:8875` | `@omega/core` |
 | `OMEGA_SNOWFLAKE_CORTEX_MODEL` | named only: `packages/cli/src/connect/vendor-metadata.ts:346`, `packages/core/src/model-registry/builtin-providers.ts:365` | `@omega/cli`, `@omega/core` |
 | `OMEGA_SOCIETY_DOCKER_IMAGE` | `packages/cli/src/society-run-command.ts:287` | `@omega/cli` |
 | `OMEGA_SOCIETY_SANDBOX` | `packages/cli/src/society-run-command.ts:1170` | `@omega/cli` |

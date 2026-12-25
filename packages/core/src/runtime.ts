@@ -4555,7 +4555,7 @@ export class OmegaRuntime {
       // whether the coming turn is one, so it ends on the nudge.
       let thinkingOnlyReasks = 0;
       let thinkingOnlyReaskPending = false;
-      let thinkingOnlyReaskWasTruncated = false; let malformedToolCallBounces = 0, prematureStopBounces = 0; const apexFlags = resolveApexFeatureFlags(); const apexPruner = apexFlags.prunerEnabled ? new StepwiseToolResultPruner() : undefined; const apexStagnationTracker = apexFlags.stagnationPivotEnabled ? new BasalGangliaStagnationTracker() : undefined; const prematureStopGuardEnabled = apexFlags.prematureStopGuardEnabled;
+      let thinkingOnlyReaskWasTruncated = false; let malformedToolCallBounces = 0, prematureStopBounces = 0; const apexFlags = resolveApexFeatureFlags(); const apexPruner = apexFlags.prunerEnabled && ownField(options, "cacheSafeOverflowTrim") === undefined && ownField(options, "contextOverflowRefillFraction") === undefined ? new StepwiseToolResultPruner() : undefined; const apexStagnationTracker = apexFlags.stagnationPivotEnabled ? new BasalGangliaStagnationTracker() : undefined; const prematureStopGuardEnabled = apexFlags.prematureStopGuardEnabled;
       let outputTruncationRecoveries = 0;
       let outputTruncationRecoveryPending = false;
       let consecutiveOutputTruncations = 0;

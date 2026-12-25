@@ -3,15 +3,15 @@
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
     "filesScanned": 5527,
-    "variables": 702,
+    "variables": 703,
     "documented": 531,
-    "undocumented": 171,
+    "undocumented": 172,
     "namedOnly": 302,
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 146,
-    "readSites": 821,
-    "namedSites": 901
+    "readSites": 822,
+    "namedSites": 902
   },
   "describedButNotFound": [
     "OMEGA_CODE_WORKER_OAUTH_CLIENT_ID",
@@ -2905,7 +2905,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/core/src/omega-apex-organs.ts:376",
+        "packages/core/src/omega-apex-organs.ts:380",
         "packages/core/src/sandbox.ts:8875"
       ],
       "named": [],
@@ -2920,7 +2920,7 @@
       ],
       "reads": [
         "packages/cli/src/chat/operator-apex.ts:31",
-        "packages/core/src/omega-apex-organs.ts:373"
+        "packages/core/src/omega-apex-organs.ts:376"
       ],
       "named": [],
       "literals": []
@@ -2934,7 +2934,7 @@
       ],
       "reads": [
         "packages/cli/src/chat/operator-apex.ts:32",
-        "packages/core/src/omega-apex-organs.ts:374"
+        "packages/core/src/omega-apex-organs.ts:377"
       ],
       "named": [],
       "literals": []
@@ -3550,6 +3550,21 @@
       ],
       "named": [
         "packages/cli/src/chat/sandbox-policy.ts:111"
+      ],
+      "literals": []
+    },
+    "OMEGA_CHAT_SESSION": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/cli",
+        "@omega/core"
+      ],
+      "reads": [
+        "packages/core/src/omega-apex-organs.ts:375"
+      ],
+      "named": [
+        "packages/cli/src/chat-command.ts:4316"
       ],
       "literals": []
     },
@@ -6728,7 +6743,7 @@
       "reads": [
         "packages/cli/src/chat/operator-apex.ts:33",
         "packages/cli/src/chat/operator-apex.ts:39",
-        "packages/core/src/omega-apex-organs.ts:375"
+        "packages/core/src/omega-apex-organs.ts:378"
       ],
       "named": [],
       "literals": []
@@ -7723,7 +7738,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/core/src/omega-apex-organs.ts:376",
+        "packages/core/src/omega-apex-organs.ts:380",
         "packages/core/src/sandbox.ts:8875"
       ],
       "named": [],

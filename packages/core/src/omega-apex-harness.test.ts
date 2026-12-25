@@ -231,27 +231,36 @@ describe("omega-apex floor & cognitive-swarm primitives", () => {
   });
 
   describe("resolveApexFeatureFlags safe-by-default ergonomics", () => {
-    it("enables B1 (turn >= 6) and B2 by default, headless file-backed stdio by default, and respects =0 opt-outs", () => {
-      const headlessDefaults = resolveApexFeatureFlags({}, { isTty: false });
-      expect(headlessDefaults.apexMode).toBe(false);
-      expect(headlessDefaults.prunerEnabled).toBe(true);
-      expect(headlessDefaults.prunerMinTurn).toBe(6);
-      expect(headlessDefaults.stagnationPivotEnabled).toBe(true);
-      expect(headlessDefaults.prematureStopGuardEnabled).toBe(false);
-      expect(headlessDefaults.fileBackedStdioEnabled).toBe(true);
+    it("enables B1 (turn >= 6) and B2 by default in omega chat sessions, keeps raw runtime deterministic, enables headless file-backed stdio, and respects =0 opt-outs", () => {
+      const chatDefaults = resolveApexFeatureFlags({ OMEGA_CHAT_SESSION: "1" }, { isTty: false });
+      expect(chatDefaults.apexMode).toBe(false);
+      expect(chatDefaults.prunerEnabled).toBe(true);
+      expect(chatDefaults.prunerMinTurn).toBe(6);
+      expect(chatDefaults.stagnationPivotEnabled).toBe(true);
+      expect(chatDefaults.prematureStopGuardEnabled).toBe(false);
+      expect(chatDefaults.fileBackedStdioEnabled).toBe(true);
 
-      const ttyDefaults = resolveApexFeatureFlags({}, { isTty: true });
-      expect(ttyDefaults.fileBackedStdioEnabled).toBe(false);
+      const rawRuntimeDefaults = resolveApexFeatureFlags({}, { isTty: true });
+      expect(rawRuntimeDefaults.prunerEnabled).toBe(false);
+      expect(rawRuntimeDefaults.stagnationPivotEnabled).toBe(false);
+      expect(rawRuntimeDefaults.fileBackedStdioEnabled).toBe(false);
 
       const apexOn = resolveApexFeatureFlags({ OMEGA_CHAT_TOOL_SURFACE: "apex" }, { isTty: true });
       expect(apexOn.apexMode).toBe(true);
+      expect(apexOn.prunerEnabled).toBe(true);
       expect(apexOn.prunerMinTurn).toBe(1);
+      expect(apexOn.stagnationPivotEnabled).toBe(true);
       expect(apexOn.prematureStopGuardEnabled).toBe(true);
       expect(apexOn.fileBackedStdioEnabled).toBe(true);
 
       const optedOut = resolveApexFeatureFlags(
-        { OMEGA_APEX_PRUNER: "0", OMEGA_APEX_STAGNATION_PIVOT: "0", OMEGA_SHELL_FILE_STDIO: "0" },
-        { isTty: false }
+        {
+          OMEGA_CHAT_SESSION: "1",
+          OMEGA_APEX_PRUNER: "0",
+          OMEGA_APEX_STAGNATION_PIVOT: "0",
+          OMEGA_SHELL_FILE_STDIO: "0",
+        },
+        { isTty: false },
       );
       expect(optedOut.prunerEnabled).toBe(false);
       expect(optedOut.stagnationPivotEnabled).toBe(false);

@@ -108,7 +108,7 @@ The chat prints six JSON receipts, keyed `model`, `mode`, `permissions`, `privac
 
 ## Every command
 
-The tables list 166 commands in nine groups and use the registry's summaries. In a default chat session, `/help --json` reports `home.inventory.total: 177`, and each registered saved workflow adds one to that total. Some commands run when typed but are not listed:
+The tables list 167 commands in nine groups and use the registry's summaries. In a default chat session, `/help --json` reports `home.inventory.total: 178`, and each registered saved workflow adds one to that total. Some commands run when typed but are not listed:
 
 - The names below come from other terminal agents and do nothing in Omega's line mode, so no menu, palette, completion or `/help all` offers them. Typed, each prints one line that names what to use instead, for example `/yolo → /mode full-access lets Omega act without asking; or start it with omega chat --yolo`, and changes nothing. With `--json`, each prints a receipt with `status: "guidance-only"`.
   - Providers and your account: `/setup-vertex`, `/setup-bedrock`, `/claude-api`, `/usage-credits`, `/upgrade`, `/passes`, `/stickers`, `/privacy-settings`, `/profile`
@@ -336,6 +336,7 @@ With `/language auto` the screen copy follows the operating-system locale; it do
 | `/raw` |  | toggle raw text formatting (not answer-check timing) — `/raw [on\|off]` | instant |
 | `/verbose` | `/details` | toggle expanded tool/detail rendering - `/verbose [on\|off]` | instant |
 | `/fast` |  | toggle the model's fast tier where it has one (else low-effort steering) - `/fast [on\|off\|status]` | instant |
+| `/apex` |  | toggle Omega-Apex adversarial verification mode - `/apex [on\|off\|status]` | instant |
 | `/effort` |  | show or set reasoning effort for this model - `/effort [low\|medium\|high\|xhigh\|max]` | instant |
 | `/personality` |  | set response personality — `/personality <style\|default>` | instant |
 | `/output-style` | `/style` | set response output style — `/output-style <style\|default>` | instant |

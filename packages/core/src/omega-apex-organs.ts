@@ -366,21 +366,26 @@ function parseBoolEnvFlag(raw: string | undefined): boolean | undefined {
  */
 export function resolveApexFeatureFlags(
   env: Readonly<Record<string, string | undefined>> = process.env,
-  options?: { readonly isTty?: boolean }
+  options?: { readonly isTty?: boolean; readonly chatSession?: boolean },
 ): ApexFeatureFlags {
-  const surface = (env["OMEGA_CHAT_TOOL_SURFACE"] ?? env["OMEGA_TOOL_SURFACE"] ?? "").trim().toLowerCase();
+  const surface = (env["OMEGA_CHAT_TOOL_SURFACE"] ?? env["OMEGA_TOOL_SURFACE"] ?? "")
+    .trim()
+    .toLowerCase();
   const apexMode = surface === "apex";
+  const chatSession = options?.chatSession ?? parseBoolEnvFlag(env["OMEGA_CHAT_SESSION"]) === true;
   const prunerExplicit = parseBoolEnvFlag(env["OMEGA_APEX_PRUNER"]);
   const stagnationExplicit = parseBoolEnvFlag(env["OMEGA_APEX_STAGNATION_PIVOT"]);
   const stopGuardExplicit = parseBoolEnvFlag(env["OMEGA_PREMATURE_STOP_GUARD"]);
-  const stdioExplicit = parseBoolEnvFlag(env["OMEGA_SHELL_FILE_STDIO"] ?? env["OMEGA_APEX_FILE_STDIO"]);
-  const isTty = options?.isTty ?? (process.stdout?.isTTY === true);
+  const stdioExplicit = parseBoolEnvFlag(
+    env["OMEGA_SHELL_FILE_STDIO"] ?? env["OMEGA_APEX_FILE_STDIO"],
+  );
+  const isTty = options?.isTty ?? process.stdout?.isTTY === true;
   return {
     apexMode,
-    prunerEnabled: prunerExplicit ?? true,
+    prunerEnabled: prunerExplicit ?? (apexMode || chatSession),
     prunerMinTurn: apexMode || prunerExplicit === true ? 1 : 6,
-    stagnationPivotEnabled: stagnationExplicit ?? true,
+    stagnationPivotEnabled: stagnationExplicit ?? (apexMode || chatSession),
     prematureStopGuardEnabled: stopGuardExplicit ?? apexMode,
-    fileBackedStdioEnabled: stdioExplicit ?? (apexMode || !isTty)
+    fileBackedStdioEnabled: stdioExplicit ?? (apexMode || !isTty),
   };
 }

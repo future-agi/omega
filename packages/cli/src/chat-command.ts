@@ -4312,11 +4312,14 @@ function applyToolSurfaceLaunchEnv(
   io: ChatCommandIo,
   launch: { readonly mode?: "core" | "lean" | "apex" | "full"; readonly apex?: boolean }
 ): ChatCommandIo {
-  if (launch.mode === undefined && launch.apex !== true) return io;
+  const baseEnv = io.env ?? process.env;
+  const chatSessionDefault = baseEnv["OMEGA_CHAT_SESSION"] === undefined ? { OMEGA_CHAT_SESSION: "1" } : {};
+  if (launch.mode === undefined && launch.apex !== true && Object.keys(chatSessionDefault).length === 0) return io;
   return {
     ...io,
     env: {
-      ...(io.env ?? process.env),
+      ...baseEnv,
+      ...chatSessionDefault,
       ...(launch.apex === true
         ? {
             OMEGA_CHAT_TOOL_SURFACE: launch.mode ?? "apex",
