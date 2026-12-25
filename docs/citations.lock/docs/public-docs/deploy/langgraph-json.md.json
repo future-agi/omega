@@ -29,7 +29,7 @@
       "packages/agent-server/src/serve/thread-ttl.ts:16-120": [{ "text": "export function readThreadTtlConfig(projectPath: string): ThreadTtlConfig {", "sha": "4f949ba86445" }],
       "packages/bridge-runtime-node/src/adapters/langgraph-js.ts:54-65": [{ "text": "const found = [];", "sha": "0675793f1d7b" }],
       "packages/bridge-runtime-node/src/registry.mjs:171-185": [{ "text": "export async function selectLangGraph(projectRoot, id, target, exported) {", "sha": "3d8183f0a323" }],
-      "packages/bridge-runtime-node/src/typescript-resolution.mjs:133-147": [{ "text": "resolve(specifier, context, nextResolve) {", "sha": "ac52439c7629" }],
+      "packages/bridge-runtime-node/src/typescript-resolution.mjs:137-151": [{ "text": "resolve(specifier, context, nextResolve) {", "sha": "ac52439c7629" }],
       "packages/cli/src/deploy-import-template.test.ts:11-29": [{ "text": "it(\"imports the pinned LangGraph template unchanged as metadata\", async () => {", "sha": "0277b4d068ef" }],
       "packages/cli/src/deploy-import.test.ts:150-155": [{ "text": "it(\"accepts deployment of an imported TypeScript graph, which runs without a build\", async () => {", "sha": "e2fae31049e9" }],
       "packages/cli/src/deploy-import.test.ts:157-164": [{ "text": "it(\"control: excludes a synthetic .env from the existing bundler\", () => {", "sha": "f0500a199c60" }],

@@ -32,7 +32,7 @@ Each selected graph becomes a Studio entry. The config accepts `$schema`, valid 
 - Generated source pointer and JSON-only reader: `packages/studio/src/project/foreign-sources.ts:18-35`.
 - Normal manifest parsing and foreign-source records: `packages/studio-protocol/src/manifest.ts:204-229`.
 - Existing assertions for metadata-only import and output symlinks: `packages/cli/src/deploy-import.test.ts:29-60`; `packages/cli/src/deploy-import.test.ts:77-102`.
-- Imported TypeScript selection: `packages/cli/src/deploy-import.test.ts:150-155`. TypeScript loading and import fallback: `packages/bridge-runtime-node/src/registry.mjs:171-185`; `packages/bridge-runtime-node/src/typescript-resolution.mjs:133-147`.
+- Imported TypeScript selection: `packages/cli/src/deploy-import.test.ts:150-155`. TypeScript loading and import fallback: `packages/bridge-runtime-node/src/registry.mjs:171-185`; `packages/bridge-runtime-node/src/typescript-resolution.mjs:137-151`.
 - Python graph eligibility for deployment: `packages/studio/src/project/foreign-sources.ts:146-190`; `packages/studio/src/project/foreign-sources.ts:197-230`.
 - JavaScript config validation and per-entry refusals: `packages/studio/src/langgraph/config.ts:267-285`; `packages/studio/src/project/foreign-sources.ts:250-257`; `packages/studio/src/project/foreign-sources.ts:376-404`; `packages/studio/src/project/manifest.ts:89-94`.
 - Docker refusal: `packages/agent-server/src/deploy/project-check.ts:117-118`; `packages/agent-server/src/deploy/project-check.ts:146`.

@@ -34,7 +34,7 @@
       "packages/bridge-runtime-node/src/adapters/langgraph-js.ts:54-66": [{ "text": "const found = [];", "sha": "e90198e92ed8" }],
       "packages/bridge-runtime-node/src/registry.mjs:218-254": [{ "text": "export async function forgetThread({ entry, adapter, agent }, threadId, root) {", "sha": "409219ad3e81" }],
       "packages/bridge-runtime-node/src/runtime.mjs:129-147": [{ "text": "const cancelling = method === 'POST' && /^\\/omega-bridge\\/v1\\/runs\\/([^/]+)\\/cancel$/.exec(route);", "sha": "66142e50a03e" }, { "text": "const cancelling = method === 'POST' && /^\\/omega-bridge\\/v1\\/runs\\/([^/]+)\\/cancel$/.exec(route);", "sha": "66142e50a03e" }],
-      "packages/bridge-runtime-node/src/typescript-resolution.mjs:90-107": [{ "text": "export function compileTypeScript(file, format, root) {", "sha": "e91154ea5ea4" }],
+      "packages/bridge-runtime-node/src/typescript-resolution.mjs:94-111": [{ "text": "export function compileTypeScript(file, format, root) {", "sha": "7131a0243c98" }],
       "packages/bridge-runtime-node/tests/langgraph-js-native.test.mjs:157-164": [{ "text": "test('native object discovery keeps chat replay and text output', options, async t => {", "sha": "a0ec74f5572c" }],
       "packages/bridge-runtime-node/tests/langgraph-js-native.test.mjs:66-110": [{ "text": "test('selected graph returns both nodes’ channel values and wire messages for object input', options, async t => {", "sha": "6181e652b432" }],
       "packages/cli/scripts/bundle.mjs:681-706": [{ "text": "// and `omega deploy --local-docker` from an installed CLI bundle can execute LangGraph JS/TS", "sha": "979b6377451b" }],
