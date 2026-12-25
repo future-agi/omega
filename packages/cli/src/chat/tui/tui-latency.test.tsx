@@ -113,15 +113,20 @@ describe("TUI render isolation & latency budgets", () => {
         />
       </Profiler>,
     );
-    for (const ch of typed) {
-      draftBox.stdin.write(ch);
-      await new Promise((r) => setTimeout(r, 2));
+    // Seven passes give 200+ renders, so p99 is a real percentile: with one pass (30 renders) it was the single
+    // slowest render, and one GC pause on a shared runner (5.2 ms) failed the run.
+    for (let pass = 0; pass < 7; pass += 1) {
+      for (const ch of typed) {
+        draftBox.stdin.write(ch);
+        await new Promise((r) => setTimeout(r, 2));
+      }
     }
     const steady = durations.slice(3).sort((a, b) => a - b);
+    expect(steady.length).toBeGreaterThanOrEqual(200);
     const p99 = steady[Math.min(steady.length - 1, Math.floor(steady.length * 0.99))] ?? 0;
     expect(p99).toBeLessThan(5);
     expect(handlers).toBeDefined();
-  });
+  }, 20_000);
 
   it("isolates streaming deltas and thinking updates: 0 ChatApp re-renders across live chunks", async () => {
     let handlers: TuiEventHandlers | undefined;

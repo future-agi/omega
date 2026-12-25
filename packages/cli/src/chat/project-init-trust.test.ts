@@ -131,7 +131,9 @@ describe("/init uses the session directory-trust decision", () => {
         }
         expect(f.generate).not.toHaveBeenCalled();
       } finally {
-        controller.stop();
+        // Await the runtime's own shutdown: a plain stop() left session writes under .omega in flight, and the
+        // folder removal in afterEach then raced them (ENOTEMPTY).
+        await (controller.shutdown?.() ?? Promise.resolve(controller.stop()));
       }
     }, 60_000);
   }

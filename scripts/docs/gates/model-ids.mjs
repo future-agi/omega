@@ -132,7 +132,8 @@ export function modelIdsIn(line) {
   const out = [];
   let rest = line;
   for (const match of line.matchAll(VENDOR_MODEL)) {
-    out.push(trim(match[0]));
+    // A `vendor:family*` pattern (a price rule or an allowlist entry) names models, not one model id.
+    if (line[match.index + match[0].length] !== "*") out.push(trim(match[0]));
     rest = rest.slice(0, match.index) + " ".repeat(match[0].length) + rest.slice(match.index + match[0].length);
   }
   for (const match of rest.matchAll(BARE_MODEL)) out.push(trim(match[0]));

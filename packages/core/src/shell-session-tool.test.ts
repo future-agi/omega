@@ -245,7 +245,8 @@ describe("createShellSessionTool", { timeout: 30_000 }, () => {
     expect(kit.size).toBe(1);
     await kit.middleware.afterAgent?.({ agentId: "a", input: "go", output: "done", context: { runId: "run-b" } as never });
     expect(kit.size).toBe(0);
-  });
+    // Three real shells, each the first of its session (probe included), as in the other multi-call tests above.
+  }, 30_000);
 
   it("two concurrent calls in one run execute one after the other", async () => {
     const { createShellSessionTool } = await load();

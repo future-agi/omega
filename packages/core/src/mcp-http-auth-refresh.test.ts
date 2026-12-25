@@ -409,16 +409,20 @@ describe("McpHttpClient authTokenProvider: deadlines, shared asks and discovery"
   it("the shared ask's signal aborts once every waiting request gave up", async () => {
     const server = fakeServer([STALE]);
     let seen: AbortSignal | undefined;
+    let markAsked!: () => void;
+    const asked = new Promise<void>((resolve) => { markAsked = resolve; });
     const c = client(server, async ({ reason, signal }) => {
       if (reason === "initial") return STALE;
       seen = signal;
+      markAsked();
       return await never;
     });
     await c.listTools();
     server.accepted.clear();
     const controller = new AbortController();
     const call = c.callTool("search", {}, { signal: controller.signal }).catch(() => undefined);
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    // Give up only once the refresh is being asked for: a fixed sleep raced the 401 round trip on a busy runner.
+    await asked;
     controller.abort();
     await call;
     expect(seen?.aborted).toBe(true);

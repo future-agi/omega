@@ -5821,10 +5821,10 @@ function filterLearningSkillRecords(
 }
 
 function sortedLearningArtifactReviewRecords<T extends LearningArtifactReviewRecord>(records: readonly T[]): T[] {
-  return [...records].sort((a, b) => {
-    const byCreated = a.createdAt.localeCompare(b.createdAt);
-    return byCreated !== 0 ? byCreated : a.id.localeCompare(b.id);
-  });
+  // Ties keep the order they were queued in: the sort is stable and the stores keep insertion order.
+  // Their ids are random, so ordering ties by id shuffled reviews queued in the same millisecond, and
+  // `omega learning queue-reviews` stored a plan's reviews in a different order from run to run.
+  return [...records].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
 
 function sortedLearningRunbookEntryRecords<T extends LearningRunbookEntryRecord>(records: readonly T[]): T[] {

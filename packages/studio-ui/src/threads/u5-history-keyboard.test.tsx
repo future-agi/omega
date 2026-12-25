@@ -22,7 +22,9 @@ const h = vi.hoisted(() => {
 vi.mock("../connection/ConnectionProvider.js", () => ({ useConnection: () => h.value, useLive: () => true }));
 vi.mock("../changes/ProjectProvider.js", () => ({ useProject: () => ({ project: { threads: { "thread-one": { lastRunId: "run-b", lastRunStatus: "running" } }, runs: {} } }) }));
 
-const TODAY = Date.now() - 5 * 60_000;
+// A fixed local midday clock: "today" stays today however close to midnight the suite runs.
+const NOW = new Date(2026, 5, 15, 12, 0).getTime();
+const TODAY = NOW - 5 * 60_000;
 const OLDER = new Date(2025, 10, 20, 10, 0).getTime();
 function saved(id: string, runId: string, at: number, superstep: number, completed: string[], next: string[], phase = "after_superstep"): StudioCheckpointState {
   return { runId, threadId: "thread-one", checkpoint: {
@@ -43,12 +45,14 @@ const viewOf = (runId: string) => ({ id: runId, runId, checkpoints: page.items.f
 let root: Root | undefined, container: HTMLElement | undefined;
 const rects = Element.prototype.getClientRects;
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(NOW);
   Element.prototype.scrollIntoView = () => undefined;
   h.api = { threadHistory: async () => page, getRun: async (runId: string) => viewOf(runId), getThread: async () => ({ id: "thread-one", runs: [] }) };
   window.location.hash = "#/t/thread-one?run=run-b";
   container = document.createElement("div"); document.body.append(container);
 });
-afterEach(() => { act(() => root?.unmount()); root = undefined; container?.remove(); Element.prototype.getClientRects = rects; });
+afterEach(() => { act(() => root?.unmount()); root = undefined; container?.remove(); Element.prototype.getClientRects = rects; vi.useRealTimers(); });
 
 async function settle() { for (let pass = 0; pass < 12; pass++) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); }); }
 const drawer = (props: Partial<Parameters<typeof ThreadHistoryDrawer>[0]> = {}) =>

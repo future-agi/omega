@@ -60,6 +60,18 @@ export const README_PROVIDER_TABLE_MODELS: readonly string[] = Object.freeze(["x
 /** Default models of the CLI that its pages show: in `omega doctor` output, the list of shorthands and the price table. */
 export const CLI_DEFAULT_MODEL_IDS: readonly string[] = Object.freeze(["claude-opus-5-6", "openai:gpt-6.2-sol"]);
 
+/**
+ * Models the current release notes in CHANGELOG.md name as examples: a model given as text to a stored OpenAI response,
+ * the name GitHub Copilot uses for Claude Opus 5.5, a full model name for a denylist, and an Ollama tag that starts with
+ * another provider's name. Older release sections are not checked.
+ */
+export const RELEASE_NOTE_MODELS: readonly string[] = Object.freeze([
+  "openai:gpt-4o",
+  "claude-opus-5.5",
+  "claude-opus-4-6",
+  "mistral:7b"
+]);
+
 /** A key of `MODELS`: a `vendor:` prefix, an alias, or `vertex`. */
 export type ModelVendor = keyof typeof MODELS;
 
