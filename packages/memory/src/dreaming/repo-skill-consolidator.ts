@@ -12,6 +12,7 @@
  *   - Renders a compact, strictly bounded (`<= maxChars`) system-prompt briefing
  */
 
+import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 
@@ -228,7 +229,7 @@ export class FileRepoPlaybookStore implements RepoPlaybookStore {
   async save(playbook: RepoSkillPlaybook): Promise<void> {
     const dir = dirname(this.filePath);
     await mkdir(dir, { recursive: true });
-    const tmpPath = `${this.filePath}.tmp.${process.pid}.${Date.now()}`;
+    const tmpPath = `${this.filePath}.tmp.${randomUUID()}`;
     const serialized = `${JSON.stringify(playbook, null, 2)}\n`;
     try {
       await writeFile(tmpPath, serialized, "utf8");
