@@ -78,7 +78,7 @@
 .runs-actions-item.menu-refused { padding-block: 4px; }
 
 @media (max-width: 599px) {
-  .runs-more-toggle, .runs-filters > [data-testid="runs-filters-clear"] { min-height: 44px; }
+  .runs-more-toggle, .runs-count > .link-button, .runs-filters > [data-testid="runs-filters-clear"] { min-height: 44px; }
   .runs-more-fields .runs-filter { flex: 1 0 100%; flex-wrap: wrap; min-width: 0; }
   .runs-more-fields :is(.runs-filter-control, .runs-filter-text) { flex: 1 1 160px; min-width: 0; max-width: none; height: 44px; font-size: 16px; }
   .runs-filters { flex-direction: column; align-items: stretch; }
@@ -97,6 +97,10 @@
 .runs-toolbar-title:focus-visible, .runs-notice:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 /* Why the checkboxes are off, said once above the list (RunsSheet): a line of its own, the one refused-note look. */
 .runs-select-refused { margin: 0; }
+/* How many runs are shown, and the way to pick all of them. */
+.runs-count { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; }
+.runs-count > .link-button { min-height: 32px; }
+.runs-stop { margin: 0; }
 /* Compare for two picked runs, a line of its own above the review-queue toolbar. */
 .runs-compare-picked { margin: 0 0 8px; }
 

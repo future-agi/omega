@@ -4,7 +4,8 @@
 // filters" by when they started, agent, model and feedback, and paged with the server's nextOffset. The server filters by all of
 // them but two: "no project" and "deleted project" are picked out of the pages read, and the count says how many runs were looked at. A row opens its run (its record on an agent page, its
 // conversation on the Runs page); its ⋯ menu holds the row's actions (Compare saved points, Compare with the run a fork came
-// from, Delete run on a finished run after an inline confirmation); two picked runs compare with each other. Deleting is
+// from, Delete run on a finished run after an inline confirmation); two picked runs compare with each other, and the picked
+// ones that are still going stop together (StopRuns.tsx). Deleting is
 // offered only on a connected, wider page whose store deletes runs, one run at a time, and never while a page is loading (a
 // delete shifts the server's offsets).
 
@@ -36,6 +37,7 @@ import { ChatSessionRow, isStudioChatSessionRun, listRunsWithChatSessions, studi
 import { DELETED_PROJECT, NO_PROJECT, RUNS_LOADING, RunsFilters, RunsFrame, RunsLine, runsHeading, statusWords } from "./runs-frame.js";
 import { RunsFiltersInUse, runsFilterChips, runsListQuery } from "./runs-filters.js";
 import { RunsMoreFilters } from "./runs-more-menu.js";
+import { isGoing, StopRuns } from "./StopRuns.js";
 import "../presets/presets.css";
 import "./runs.css";
 
@@ -207,6 +209,8 @@ function RunsList(props: Pick<DrawerProps, "close"> & ListProps & { readonly fil
   const deleteRefused = refusedReason(connection.info, "runs:delete");
   // Add to review queue (the row item, and the checkboxes that pick runs for it) is off the same way when the list refuses adding runs to queues.
   const addRefused = refusedReason(connection.info, "queues:add");
+  // The checkboxes also pick runs to stop. The list has no word for stopping: a caller who may run agents is not kept from asking the server.
+  const pickRefused = refusedReason(connection.info, "run") === null ? null : addRefused;
   /** Runs with no project and runs of a deleted project are picked out of the pages the server sends; any other filter is the server's. */
   const picking = projectId === NO_PROJECT || projectId === DELETED_PROJECT;
   /** The caller's tracing projects, for the filter and the names on rows; absent when they cannot be read (the rows then show no project). */
@@ -273,11 +277,11 @@ function RunsList(props: Pick<DrawerProps, "close"> & ListProps & { readonly fil
   // After an add the toolbar goes away with its button; focus moves to the words saying what was added.
   useEffect(() => { if (noticeAsked > 0) bringIn(noticeLine.current); }, [noticeAsked]);
 
-  const read = (offset: number, append: boolean) => {
+  const read = (offset: number, append: boolean, limit = PAGE_SIZE) => {
     const id = ++reads.current;
     if (!append) query.current = runsListQuery(filter, Date.now());
     setLoading(true); setProblem(undefined);
-    connection.call((api) => listRunsWithChatSessions(api, { ...query.current, limit: PAGE_SIZE, offset })).then(
+    connection.call((api) => listRunsWithChatSessions(api, { ...query.current, limit, offset })).then(
       (page: StudioRunListPage) => {
         if (!active.current || id !== reads.current) return;
         const runs = Object.hasOwn(page, "runs") && Array.isArray(page.runs) ? page.runs : [];
@@ -381,6 +385,9 @@ function RunsList(props: Pick<DrawerProps, "close"> & ListProps & { readonly fil
     ? (nextOffset === null ? (shown.length > 0 ? `Showing ${shown.length} of ${shown.length}` : undefined)
       : `${shown.length} found in the newest ${rows.length} of ${total} runs. Load more to look through the rest.`)
     : rows.length > 0 ? `Showing ${rows.length} of ${total}` : undefined;
+  // Every listed run can be picked at once, so that a filter picks many ("Running", then all of them).
+  const pickable = studioRuns(shown).map((run) => run.id), allPicked = pickable.every((id) => picked.includes(id));
+  const going = shown.filter((run) => picked.includes(run.id) && isGoing(run));
   // A run's number, counted from the oldest run: only while the list is the server's whole, unfiltered count, so a run
   // keeps one number (a filter would count it again from its own list).
   // A list that holds saved omega chat sessions counts them in its total, so its runs are not numbered from it.
@@ -415,7 +422,9 @@ function RunsList(props: Pick<DrawerProps, "close"> & ListProps & { readonly fil
     {problem !== undefined && <p className="form-problem" role="alert">{problem}</p>}
     {!loading && problem === undefined && shown.length === 0 && emptyWords !== undefined && <p className="muted" data-testid="runs-empty">{emptyWords}</p>}
     {queueCheckFailed && <p className="muted" data-testid="runs-queued-failed">Could not check which runs are queued</p>}
-    {countWords !== undefined && (rows.length > 0 || !loading) && <p className="quiet" data-testid="runs-count">{countWords}</p>}
+    {countWords !== undefined && (rows.length > 0 || !loading) && <div className="runs-count"><p className="quiet" data-testid="runs-count">{countWords}</p>
+      {!readOnly && pickRefused === null && pickable.length > 1 && <button type="button" className="link-button" data-testid="runs-select-all"
+        onClick={() => setPicked(allPicked ? [] : pickable)}>{allPicked ? "Select none" : `Select all ${pickable.length} shown`}</button>}</div>}
     {/* Two picked runs compare with each other, the older as From: both still in the list. */}
     {!readOnly && picked.length === 2 && picked.every((id) => rows.some((row) => row.id === id)) && <p className="runs-compare-picked"><button type="button" className="button" data-variant="secondary" data-testid="runs-compare-picked"
       onClick={() => {
@@ -423,13 +432,16 @@ function RunsList(props: Pick<DrawerProps, "close"> & ListProps & { readonly fil
           .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
         if (two.length === 2) compare(two[0]!, two[1]!);
       }}>Compare the 2 selected runs</button></p>}
-    {!readOnly && picked.length > 0 && <div className="runs-toolbar" role="group" aria-label="Add selected runs to a review queue">
+    {!readOnly && going.length > 0 && <StopRuns going={going} done={(result, failed) => {
+      setPicked(failed); say(result); setNoticeAsked((count) => count + 1); read(0, false, Math.min(1000, Math.max(PAGE_SIZE, rows.length)));
+    }} />}
+    {!readOnly && picked.length > 0 && addRefused === null && <div className="runs-toolbar" role="group" aria-label="Add selected runs to a review queue">
       <p ref={toolbar} tabIndex={-1} className="sheet-text runs-toolbar-title" data-testid="runs-add-selected">{`Add ${picked.length} selected to a review queue`}</p>
       {picked.length > 100 && <p className="form-problem">You can add at most 100 runs at once. Select fewer runs.</p>}
       {picked.length <= 100 && <AddToQueue runIds={picked} queued={queued} onDone={(result, queueId) => { setPicked([]); say(result, queueId); setNoticeAsked((count) => count + 1); refreshQueued(); }} />}
     </div>}
     {/* The checkboxes that pick runs for a review queue are off for a caller who may not add to one: the reason is said once, in words, above them. */}
-    {!readOnly && addRefused !== null && shown.length > 0 && <p className="quiet refused-note runs-select-refused" data-testid="runs-select-refused">{addRefused}</p>}
+    {!readOnly && pickRefused !== null && shown.length > 0 && <p className="quiet refused-note runs-select-refused" data-testid="runs-select-refused">{pickRefused}</p>}
     <ul className="runs-list" aria-label="Runs">{shown.map((run) => {
       if (isStudioChatSessionRun(run)) return <ChatSessionRow key={run.id} run={run} />;
       const thread = run.threadId ?? null, agent = (run.entryId == null ? undefined : entryNames.get(run.entryId)) ?? run.entryId ?? run.workflowId, time = times.get(run.id), duration = durationOf(run, time, timed);
@@ -455,7 +467,7 @@ function RunsList(props: Pick<DrawerProps, "close"> & ListProps & { readonly fil
         ...(props.rowActions === undefined ? [] : props.rowActions(run))
       ];
       return <li key={run.id} className="runs-item">
-        {!readOnly && <label className="runs-select"><input type="checkbox" data-testid="runs-select" aria-label={`Select run ${shortRunId(run.id)}`} disabled={addRefused !== null} title={addRefused ?? undefined}
+        {!readOnly && <label className="runs-select"><input type="checkbox" data-testid="runs-select" aria-label={`Select run ${shortRunId(run.id)}`} disabled={pickRefused !== null} title={pickRefused ?? undefined}
           checked={picked.includes(run.id)} onChange={(event) => toggle(run.id, event.target.checked)} /></label>}
         <button type="button" className="preset-row runs-row" data-testid="runs-row" data-run-id={run.id}
           onClick={() => (props.openRun !== undefined ? props.openRun(run) : openStudioDrawer("audit", undefined, run.id, thread))}>
