@@ -27,13 +27,13 @@ pnpm --filter @omega/cli bundle
 mkdir -p /tmp/omega-pack
 cd packages/cli/dist-bundle && npm pack --pack-destination /tmp/omega-pack && cd -
 export HOME=$(mktemp -d)
-npm i -g --prefix ~/omega-user /tmp/omega-pack/omega-cli-1.9.3.tgz
+npm i -g --prefix ~/omega-user /tmp/omega-pack/omega-cli-1.10.0.tgz
 export PATH=~/omega-user/bin:$PATH
 omega --version
 omega --help
 ```
 
-- **What you see:** `npm pack` prints `omega-cli-1.9.3.tgz`, which it writes to `/tmp/omega-pack/`. `omega --version` prints `1.9.3`, and `omega --help` lists `omega chat` under "Getting started".
+- **What you see:** `npm pack` prints `omega-cli-1.10.0.tgz`, which it writes to `/tmp/omega-pack/`. `omega --version` prints `1.10.0`, and `omega --help` lists `omega chat` under "Getting started".
 - **If it fails:** `npm pack` stops with `ENOENT` when the `--pack-destination` folder is missing, so run the `mkdir -p /tmp/omega-pack` line first. Pack `dist-bundle/`, not `packages/cli`. A tarball of `packages/cli` holds `workspace:*` dependencies, so `npm i -g` stops with `EUNSUPPORTEDPROTOCOL`. A build error is covered in [Install and build](../../../docs/public-docs/help/troubleshooting/install-and-build.md).
 - **Source:** the bundle step, `packages/cli/scripts/bundle.mjs`; the install it mirrors, `install.sh`.
 
@@ -66,7 +66,7 @@ mkdir ~/proj-tui && cd ~/proj-tui && echo hello > notes.txt
 omega chat --backend gateway
 ```
 
-- **What you see:** the card `New directory — trust check`, which opens on **run reduced**. Press Enter to keep the session reduced (`Running reduced for this session (answer not saved)`), or press ↑ then Enter to trust the folder for this session (`Directory trusted for this session (answer not saved)`). Ask `what is in notes.txt?`: a `Read · notes.txt` card shows `hello`, then the answer.
+- **What you see:** the card `Trust check: do you trust this folder?`, which opens on **run reduced**. Press Enter to keep the session reduced (`Running reduced for this session (answer not saved)`), or press ↑ then Enter to trust the folder for this session (`Directory trusted for this session (answer not saved)`). Ask `what is in notes.txt?`: a `Read · notes.txt` card shows `hello`, then the answer.
 - **If it fails:** if the trust card does not appear, check that you are in an interactive terminal and check for a saved decision with `omega permissions trust-directory status` (`/trust reset` forgets a saved trust; for a saved reduced choice, use `/trust` or start in a fresh folder), then re-run `omega chat --backend gateway`. If you picked the wrong choice, type `/trust` inside chat, move to the row you want with ↑/↓, then press Enter; or `/exit` and re-run `omega chat --backend gateway` since session-only answers save nothing. In reduced mode, `file_read` only reads, so it still runs; shell commands and network tools ask first.
 - **Source:** the card, `packages/cli/src/chat/directory-trust.ts`; the walk's pseudo-terminal driver, `examples/journeys/core/pty-walk.mjs`.
 

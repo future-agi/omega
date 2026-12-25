@@ -27,14 +27,13 @@ const CORE_INTRINSICS = path.join(REPO, "packages", "core", "dist", "harden-intr
 const CORE_ENTRY_POINT = path.join(REPO, "packages", "core", "dist", "harden-entry-point.js");
 
 // At exit (after the command ran): one pollution of Object.prototype. For MCP mode, also whether the prototypes were
-// already frozen when the first request line arrived.
+// already frozen when the first request arrived, before the server saw a byte of it.
 const PROBE = `
 import { writeFileSync } from "node:fs";
-import readline from "node:readline";
-const result = { lines: 0 };
-const emit = readline.Interface.prototype.emit;
-readline.Interface.prototype.emit = function emitWithProbe(event, ...args) {
-  if (event === "line" && ++result.lines === 1) result.frozenAtFirstRequest = Object.isFrozen(Object.prototype) && Object.isFrozen(Array.prototype);
+const result = { reads: 0 };
+const emit = process.stdin.emit;
+process.stdin.emit = function emitWithProbe(event, ...args) {
+  if (event === "data" && ++result.reads === 1) result.frozenAtFirstRequest = Object.isFrozen(Object.prototype) && Object.isFrozen(Array.prototype);
   return emit.call(this, event, ...args);
 };
 process.on("exit", (exitCode) => {
@@ -111,7 +110,7 @@ test("server.mjs over MCP on stdio: frozen when the first request arrives, and i
   const reply = JSON.parse(run.stdout.trim().split("\n")[0]);
   assert.equal(reply.id, 1);
   assert.equal(reply.result.serverInfo.name, "omega-docs");
-  assert.equal(run.result.lines, 1);
+  assert.equal(run.result.reads, 1);
   assert.equal(run.result.frozenAtFirstRequest, true);
   assert.equal(run.result.frozen, true);
   assert.match(run.result.attempt, /^TypeError: /u);

@@ -14,6 +14,7 @@ const FIELDS: Readonly<Record<keyof ChatOperatorState, boolean>> = {
   extraWritableDirs: true,
   browserAutonomy: true,
   declinedWritePaths: false, // filled by the user's answers, not by a command
+  approvedToolCalls: false, // the same; `/approve clear` only ends them
   rawMode: false,
   verboseMode: false,
   fastMode: false,

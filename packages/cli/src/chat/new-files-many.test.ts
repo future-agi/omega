@@ -1,9 +1,19 @@
 /**
- * New files git does not track are read with one git process each. A folder with thousands of them started all of those
- * at once, and a file whose process failed was missing from the diff without a word.
+ * For a review, new files git does not track are read with one git process each. A folder with thousands of them
+ * started all of those at once, and a file whose process failed was missing from the diff without a word.
+ * The recovery patch of a lane reads them all with one git process, and is not made when that one fails.
  */
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, truncateSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  truncateSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -19,7 +29,10 @@ vi.mock("./git-exec.js", async (importOriginal) => {
   return {
     ...real,
     execGit: async (...call: Parameters<typeof real.execGit>) => {
-      if (!call[0].includes("--no-index")) return real.execGit(...call);
+      if (!call[0].includes("--no-index")) {
+        if (git.fails(call[0])) throw new Error("git failed");
+        return real.execGit(...call);
+      }
       git.started += 1;
       git.running += 1;
       git.most = Math.max(git.most, git.running);
@@ -33,8 +46,12 @@ vi.mock("./git-exec.js", async (importOriginal) => {
   };
 });
 
-const { exportBackgroundWorktreePatch, prepareBackgroundWorktree, sweepStaleBackgroundWorktrees } =
-  await import("./background-worktrees.js");
+const {
+  exportBackgroundWorktreePatch,
+  prepareBackgroundWorktree,
+  reasonToKeepWorktree,
+  sweepStaleBackgroundWorktrees,
+} = await import("./background-worktrees.js");
 const { computeReviewDiff, parseReviewScope } = await import("./git-diff.js");
 const { createPromptWorkflowSlashCommands } = await import("./prompt-workflow-surface.js");
 
@@ -187,26 +204,44 @@ describe("the recovery patch of a lane with many new files", () => {
       taskId: "bg-many",
     });
     if (!prepared.ok) throw new Error(prepared.reason);
-    writeNew(prepared.worktree.path, 300);
-    return () =>
-      exportBackgroundWorktreePatch({
-        workspaceRoot: repo,
-        taskId: "bg-many",
-        worktree: prepared.worktree,
-      });
+    const { worktree } = prepared;
+    writeNew(worktree.path, 300);
+    const save = () =>
+      exportBackgroundWorktreePatch({ workspaceRoot: repo, taskId: "bg-many", worktree });
+    return { worktree, save };
+  };
+  const expectNoPatch = async ({ worktree, save }: Awaited<ReturnType<typeof lane>>) => {
+    expect(await save()).toBeUndefined();
+    expect(existsSync(path.join(repo, ".omega", "background-recovery"))).toBe(false);
+    expect(await reasonToKeepWorktree({ worktree })).toBe(
+      "it holds changes that are saved nowhere else",
+    );
   };
 
-  it("holds all 300, read eight at a time", async () => {
-    const patch = await (await lane())();
-    expect(git.started).toBe(300);
-    expect(git.most).toBe(8);
+  it("holds all 300, and starts no git process for each file", async () => {
+    const patch = await (await lane()).save();
+    expect(git.started).toBe(0);
     expect(patch?.files).toBe(300);
-    expect(readFileSync(patch!.path, "utf8").match(/^\+line of \d+$/gmu)).toHaveLength(300);
+    const lines = [...readFileSync(patch!.path, "utf8").matchAll(/^\+line of (\d+)$/gmu)];
+    expect(lines.map((line) => +line[1]!)).toEqual(
+      Array.from({ length: 300 }, (_, index) => index + 1),
+    );
   });
 
-  it("is not made when one file cannot be read, and the rest is not started", async () => {
-    git.fails = (args) => args.includes("new-0020.txt");
-    expect(await (await lane())()).toBeUndefined();
-    expect(git.started).toBeLessThan(40);
+  it("is not made when git fails to read the files", async () => {
+    const many = await lane();
+    git.fails = (args) => args.includes("add");
+    await expectNoPatch(many);
   });
+
+  // Windows has no such file mode, and root reads every file.
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0).each(["false", "true"])(
+    "is not made when one file cannot be read, with add.ignoreErrors=%s",
+    async (ignoreErrors) => {
+      const many = await lane();
+      execFileSync("git", ["-C", repo, "config", "add.ignoreErrors", ignoreErrors]);
+      chmodSync(path.join(many.worktree.path, "new-0020.txt"), 0);
+      await expectNoPatch(many);
+    },
+  );
 });

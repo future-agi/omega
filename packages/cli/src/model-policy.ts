@@ -22,18 +22,31 @@ export class ModelPolicyRefusedError extends OmegaCliUsageError {
 
 /**
  * Why the managed policy refuses `model`, or undefined when it may be used. `provider` is the backend or vendor it
- * runs on; without one, a `vendor:model` id names its own. The echo model sends nothing, so no policy refuses it.
+ * runs on; without one, a `vendor:model` id names its own. `typed` is the name it was chosen by, when that differs. The
+ * echo model sends nothing, so no policy refuses it.
  * Where the settings could not be read, it names the file and the error, as `omega chat` does.
  */
-export function modelRefusal(env: PolicyEnv, model: string, provider?: string): string | undefined {
+export function modelRefusal(
+  env: PolicyEnv,
+  model: string,
+  provider?: string,
+  typed?: string,
+): string | undefined {
   const named = provider ?? /^\s*([^/:\s]+):/u.exec(model)?.[1];
   if ((named ?? model).trim().toLowerCase() === "echo") return undefined;
-  const refusal = managedModelRefusal(env as NodeJS.ProcessEnv, model, named);
+  const refusal = managedModelRefusal(env as NodeJS.ProcessEnv, model, named, undefined, typed);
   if (refusal === undefined) return undefined;
   const { errors, failClosed } = loadManagedSettings(env as NodeJS.ProcessEnv);
   return failClosed && errors.length > 0
-    ? `${refusal} ${errors.join("; ").replace(/[\s.]+$/u, "")}. Fix or remove the system managed settings file.`
+    ? `${refusal} ${withoutEndMarks(errors.join("; "))}. Fix or remove the system managed settings file.`
     : refusal;
+}
+
+/** `text` without the full stops and white space it ends with. */
+function withoutEndMarks(text: string): string {
+  let end = text.length;
+  while (end > 0 && (text[end - 1] === "." || text[end - 1]?.trim() === "")) end -= 1;
+  return text.slice(0, end);
 }
 
 /** Throws {@link ModelPolicyRefusedError} when the managed policy refuses `model`. */
@@ -61,15 +74,35 @@ export function resolvedModelRefusal(
   // The offline echo provider: the one resolution that names no model.
   if (resolved.provider.id === "echo" && resolved.model === undefined) return undefined;
   const route = resolved.provider.route;
-  return modelRefusal(
-    env,
+  const provider = asked.backend ?? resolved.impliedBackend ?? route?.providerId;
+  const sent =
     resolved.model ??
-      asked.model ??
-      route?.modelId ??
-      resolved.provider.requestModel ??
-      resolved.provider.id,
-    asked.backend ?? resolved.impliedBackend ?? route?.providerId,
-  );
+    asked.model ??
+    route?.modelId ??
+    resolved.provider.requestModel ??
+    resolved.provider.id;
+  return modelRefusal(env, sent, provider, asked.model);
+}
+
+/**
+ * The check `omega acp` makes at each prompt, so a rule that changes applies while it runs. An id that names its vendor
+ * (`openai:gpt-5`) is judged as `omega run` judges it, and also by the model and vendor its provider says it requests.
+ */
+export function servedModelRefusal(
+  env: PolicyEnv,
+): (served: Pick<ModelProvider, "id" | "requestModel" | "route">) => string | undefined {
+  const judge = (model: string, provider = /^\s*([^/:\s]+):/u.exec(model)?.[1]) =>
+    managedModelRefusal(env as NodeJS.ProcessEnv, model, provider);
+  return ({ id, requestModel, route }) => {
+    const sent = route?.modelId ?? requestModel;
+    const vendor = /^\s*([^/:\s]+):/u.exec(id)?.[1];
+    // `omega acp` gives the endpoint in OMEGA_MODEL_BASE_URL this name; a rule calls it the gateway.
+    if (vendor === "omega-acp") return judge(sent ?? id, "gateway");
+    // Omega's own echo model sends nothing.
+    if (sent === undefined) return id === "echo" ? undefined : judge(id);
+    if (vendor === undefined) return judge(sent, route?.providerId);
+    return judge(id) ?? judge(sent, route?.providerId ?? vendor);
+  };
 }
 
 /** Whether a managed model policy is in force. Then a run that would leave its model unnamed has to name one. */

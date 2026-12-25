@@ -16,7 +16,7 @@
 import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { parseEnvFile } from "../../cli-env.js";
-import { CONNECT_VENDORS, vendorEnvApiKey } from "../../connect/backend.js";
+import { vendorEnvApiKey, vendorsByEnvKey } from "../../connect/backend.js";
 import { directoryTrustAllowsRelaxations } from "../directory-trust.js";
 
 /** What {@link shouldAutoOpenLoginMenu} decides from, all read at launch. */
@@ -59,7 +59,7 @@ export function dotenvKeyLine(workspaceRoot: string | undefined, env: NodeJS.Pro
     const stat = statSync(file);
     if (!stat.isFile() || stat.size > 256_000) return undefined;
     const values = parseEnvFile(readFileSync(file, "utf8"));
-    const name = CONNECT_VENDORS.map((vendor) => vendorEnvApiKey(vendor, values)?.envVar).find((found) => found !== undefined);
+    const name = vendorsByEnvKey(values).map((vendor) => vendorEnvApiKey(vendor, values)?.envVar).find((found) => found !== undefined);
     if (name === undefined) return undefined;
     return `${name} is in this folder's .env, which omega does not read by itself. To use it, close this chat (ctrl-c twice) and run: omega --env-file .env chat`;
   } catch {

@@ -169,6 +169,31 @@ describe("a chat with a profile saved by `omega profiles use`", () => {
     expect(controller.keyHomeInUse?.("openai")).toBe(homes.work);
   }, 60_000);
 
+  it.each([
+    [["base"], 1],
+    [["base", "work"], 0],
+    [["work"], 0],
+  ] as const)("says once that the key is the one of the other home: %j has one", async (has, times) => {
+    const homes = twoHomes();
+    for (const home of has) await save(homes[home], home);
+    const { ask, said, controller } = await chat(homes, ["--model", "openai/gpt-4o-mini"]);
+    expect(await ask()).toEqual([KEY(has.includes("work" as never) ? "work" : "base")]);
+    await vi.waitFor(async () => {
+      expect(await controller.switchModel?.("openai", "gpt-4o")).toMatchObject({ ok: true });
+    });
+    const line = `This chat uses the openai key or sign-in in the home ${homes.base}, because the profile "work" has none. /login openai saves one for the profile.`;
+    expect(said.filter((text) => text === line)).toHaveLength(times);
+  }, 60_000);
+
+  it("does not name another home for a key of the environment", async () => {
+    const homes = twoHomes();
+    homes.env.OPENAI_API_KEY = KEY("env");
+    await save(homes.base, "base");
+    const { ask, said } = await chat(homes, ["--model", "openai/gpt-4o-mini"]);
+    expect(await ask()).toEqual([KEY("env")]);
+    expect(said.join("\n")).not.toContain("This chat uses the openai key");
+  }, 60_000);
+
   it("answers after /model with a key that only the other home has", async () => {
     const homes = twoHomes();
     await save(homes.work, "work", "groq");
@@ -251,6 +276,39 @@ describe("/login in a chat with a saved profile", () => {
     await controller.loginApiKey?.("openai", KEY("fresh"));
     expect(await ask()).toEqual([KEY("fresh")]);
     expect(await keyIn(homes.base)).toBe(KEY("base"));
+  }, 60_000);
+
+  it.each([true, false])("names the key file that is left after /logout (saved profile: %s)", async (saved) => {
+    const homes = twoHomes(saved);
+    const home = saved ? homes.work : homes.base;
+    await save(home, "stored");
+    const file = path.join(home, "openai.key");
+    writeFileSync(file, `${KEY("file")}\n`, { mode: 0o600 });
+    const { controller, ask } = await chat(homes);
+    expect(await ask()).toEqual([KEY("file")]);
+    await forget(home);
+    const { note } = (await controller.invalidateCredentials?.(["openai"])) ?? {};
+    expect(note).toContain(
+      `The key file ${file} is still there, so this chat goes on using its key for openai. Delete the file to stop that.`,
+    );
+    expect(note).not.toContain(KEY("file"));
+    expect(await ask()).toEqual([KEY("file")]);
+    rmSync(file);
+    expect(await ask()).toEqual([]);
+    expect((await controller.invalidateCredentials?.(["openai"]))?.note ?? "").not.toContain("key file");
+  }, 60_000);
+
+  it("names the variable that the chat uses before the key file that is left after /logout", async () => {
+    const homes = twoHomes();
+    homes.env.OPENAI_API_KEY = KEY("env");
+    const file = path.join(homes.work, "openai.key");
+    writeFileSync(file, `${KEY("file")}\n`, { mode: 0o600 });
+    const { controller, ask } = await chat(homes);
+    expect(await ask()).toEqual([KEY("env")]);
+    const { note } = (await controller.invalidateCredentials?.(["openai"])) ?? {};
+    expect(note).toBe(
+      `This chat still uses OPENAI_API_KEY from the environment; unset it and start omega again to stop that. The key file ${file} is still there too, and Omega uses its key for openai when OPENAI_API_KEY is not set. Delete the file to stop that.`,
+    );
   }, 60_000);
 
   it("sends nothing after /login and then /logout, also with a key in the other home", async () => {

@@ -217,7 +217,7 @@ export function createModelSlashCommands<Ctx>(
         }
         const managed = loadManagedSettings(input.io.env ?? process.env);
         const canonicalTarget = canonicalManagedModelTarget(parsed.target, input.getBackend());
-        const managedModelCheck = checkLoadedModelPolicy(managed, canonicalTarget.model, canonicalTarget.provider);
+        const managedModelCheck = checkLoadedModelPolicy(managed, canonicalTarget.model, canonicalTarget.provider, undefined, parsed.target);
         if (!managedModelCheck.allowed) {
           writeOut(input.io, formatModelReceipt(buildModelReceipt(input, "failed", {
             requestedModel: parsed.target,

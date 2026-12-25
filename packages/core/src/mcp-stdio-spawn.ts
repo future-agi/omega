@@ -145,6 +145,24 @@ export function defaultMcpStdioSpawnHost(env: NodeJS.ProcessEnv, cwd?: string): 
 }
 
 /**
+ * The variables to take from this process: those the server's own `env` does not grant, each once. Windows ignores case in
+ * these names, so there `https_proxy` and `HTTPS_PROXY` are one variable: the first spelling in `names` stands for both.
+ */
+export function ambientMcpStdioNames(
+  names: readonly string[],
+  granted: Readonly<Record<string, string>> | undefined,
+  platform: NodeJS.Platform = process.platform,
+): readonly string[] {
+  const same = (name: string): string => (platform === "win32" ? name.toUpperCase() : name);
+  const taken = new Set(Object.keys(granted ?? {}).map(same));
+  return names.filter((name) => {
+    if (taken.has(same(name))) return false;
+    taken.add(same(name));
+    return true;
+  });
+}
+
+/**
  * Stop the server. On Windows the whole tree goes, so a cmd.exe shim never leaves node behind; a
  * child that already exited is never tree-killed, since its pid may belong to another process now.
  * Elsewhere its input ends and it gets SIGTERM, so it can save what it holds. One that still runs 4 seconds later is

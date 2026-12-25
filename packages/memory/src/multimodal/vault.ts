@@ -15,27 +15,25 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import {
-  chmodSync,
   closeSync,
   constants,
-  existsSync,
   fstatSync,
   fsyncSync,
   mkdirSync,
+  opendirSync,
   openSync,
   readdirSync,
   readFileSync,
-  renameSync,
-  unlinkSync,
-  writeSync
+  writeSync,
+  type Stats
 } from "node:fs";
 import path from "node:path";
 import type { MemorySourceModality } from "../ingest/connector-types.js";
 import type { MemoryDocumentBinding } from "../ingest/types.js";
 import { ownField, regExpTester } from "../internal/own-fields.js";
 import { verifiablyDeleteMemory, type MemoryDeletionReceipt, type VerifiableDeleteOptions } from "../memory-deletion.js";
-import { PinnedStoreDirectory } from "../pinned-store-file.js";
-import { HeldStoreDirectory, StoreFileRefusedError } from "../store-file-write.js";
+import { PinnedStoreDirectory, RememberedFolders } from "../pinned-store-file.js";
+import { HeldStoreDirectory, replaceInHeldDirectorySync, StoreFileRefusedError } from "../store-file-write.js";
 import type { MemoryStore } from "../stores/memory.js";
 import type { MemoryScope } from "../types.js";
 import {
@@ -427,93 +425,157 @@ export class InMemoryMediaVault implements MediaVault {
   }
 }
 
-/** The bytes of `name` in the partition `held`; undefined when there is no such file. */
-function readHeldFile(held: HeldStoreDirectory, name: string): Buffer | undefined {
-  let fd: number;
-  try {
-    fd = openSync(held.entry(name), "r");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
-    throw error;
-  }
-  try {
-    held.refuseMovedReadSync();
-    return readFileSync(fd);
-  } finally {
-    closeSync(fd);
+/**
+ * Run `attempt` again while it is refused although `held` is still in place. By path a name must show the file that was opened, and another process that
+ * saves or erases the same file in between changes that. A refusal that comes after an unlink is never tried again.
+ */
+function whileInPlace<T>(held: HeldStoreDirectory, attempt: () => T): T {
+  for (let left = 5; ; left -= 1) {
+    try {
+      return attempt();
+    } catch (error) {
+      if (left === 0 || !(error instanceof StoreFileRefusedError) || error.reason !== "outside_store_root" || error.operation === "erase") throw error;
+      held.refuseMovedReadSync();
+    }
   }
 }
 
-/** Replace `name` in the partition `held` in one step. A partition that moved meanwhile is refused, and no file of the one that took its place changes. */
-function writeFileAtomically0600(held: HeldStoreDirectory, name: string, data: Uint8Array): void {
-  const tmpName = `${name}.${process.pid}.${randomBytes(8).toString("hex")}.tmp`;
-  const tmpPath = held.entry(tmpName);
+function isMissing(error: unknown): boolean {
+  const code = (error as NodeJS.ErrnoException).code;
+  return code === "ENOENT" || code === "ENOTDIR";
+}
+
+/** Open `name` in the partition `held`, checked before a byte of it is read or changed; undefined when there is no such file. */
+function openHeldOnce(held: HeldStoreDirectory, name: string, flags: number): { readonly fd: number; readonly stats: Stats } | undefined {
   let fd: number | undefined;
   try {
-    fd = openSync(tmpPath, "wx", 0o600);
-    held.verifyOpenedSync(fd, tmpName);
-    let offset = 0;
-    while (offset < data.byteLength) {
-      const written = writeSync(fd, data, offset, data.byteLength - offset);
-      if (written <= 0) {
-        throw new Error(`Short write while persisting "${name}".`);
-      }
-      offset += written;
-    }
-    fsyncSync(fd);
-    closeSync(fd);
-    fd = undefined;
-    chmodSync(tmpPath, 0o600);
-    const before = held.identityOfSync(name);
-    renameSync(tmpPath, held.entry(name));
-    held.refuseUnlandedSync(name, before);
-    chmodSync(held.entry(name), 0o600);
+    fd = openSync(held.entry(name), flags);
   } catch (error) {
-    if (fd !== undefined) {
-      try { closeSync(fd); } catch { /* ignore cleanup close error */ }
-    }
-    try {
-      if (existsSync(tmpPath)) unlinkSync(tmpPath);
-    } catch { /* ignore cleanup unlink error */ }
+    if (!isMissing(error)) throw error;
+  }
+  try {
+    const stats = fd === undefined ? undefined : fstatSync(fd);
+    held.refuseOpenedElsewhereSync(name, stats);
+    return fd === undefined || stats === undefined ? undefined : { fd, stats };
+  } catch (error) {
+    if (fd !== undefined) closeSync(fd);
     throw error;
   }
 }
 
-/** Overwrite and remove `name` in the partition `held`. The opened file is checked to be that entry before a byte of it changes. */
-function cryptographicOverwriteAndUnlink(held: HeldStoreDirectory, name: string): boolean {
-  let fd: number;
+/** The bytes of `name` in the partition `held`; undefined when there is no such file. */
+function readHeldFile(held: HeldStoreDirectory, name: string): Buffer | undefined {
+  const file = whileInPlace(held, () => openHeldOnce(held, name, constants.O_RDONLY));
+  if (file === undefined) return undefined;
   try {
-    fd = openSync(held.entry(name), constants.O_RDWR | (constants.O_NOFOLLOW ?? 0));
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    if (code === "ENOENT") return false;
-    if (code === "ELOOP") throw new StoreFileRefusedError("target_is_symlink");
-    throw error;
+    return readFileSync(file.fd);
+  } finally {
+    closeSync(file.fd);
   }
-  try {
-    const opened = held.verifyOpenedSync(fd, name);
-    const size = fstatSync(fd).size;
-    if (size > 0) {
-      const chunkSize = Math.min(size, 64 * 1024);
-      const randomPass = randomBytes(chunkSize);
-      const zeroPass = new Uint8Array(chunkSize);
-      for (const pass of [randomPass, zeroPass]) {
+}
+
+/** Overwrite and remove `name` in the partition `held`; false when there is no such file. A link there is refused: what it points to would stay. */
+function cryptographicOverwriteAndUnlink(held: HeldStoreDirectory, name: string): boolean {
+  return whileInPlace(held, () => {
+    let file;
+    try {
+      file = openHeldOnce(held, name, constants.O_RDWR | (constants.O_NOFOLLOW ?? 0));
+    } catch (error) {
+      throw (error as NodeJS.ErrnoException).code === "ELOOP" ? new StoreFileRefusedError("target_is_symlink") : error;
+    }
+    if (file === undefined) return false;
+    const { fd, stats } = file;
+    try {
+      const chunkSize = Math.min(stats.size, 64 * 1024);
+      for (const pass of stats.size > 0 ? [randomBytes(chunkSize), new Uint8Array(chunkSize)] : []) {
         let written = 0;
-        while (written < size) {
-          const len = Math.min(chunkSize, size - written);
+        while (written < stats.size) {
+          const len = Math.min(chunkSize, stats.size - written);
           writeSync(fd, pass, 0, len, written);
           written += len;
         }
         fsyncSync(fd);
       }
+    } finally {
+      closeSync(fd);
     }
-    if (!held.holdsSync(name, opened)) throw new StoreFileRefusedError("outside_store_root");
-  } finally {
-    closeSync(fd);
-  }
-  unlinkSync(held.entry(name));
-  return true;
+    held.unlinkSync(name, stats);
+    return true;
+  });
 }
+
+/**
+ * Make the partition `folder` of `root` where it is missing; true when it was. One folder at a time: in a directory that was removed, a recursive
+ * `mkdir` through its descriptor finds the parent there and the child's place missing, and tries again without end.
+ */
+function makePartition(root: HeldStoreDirectory, folder: string): boolean {
+  let made = false;
+  let at = "";
+  for (const name of folder.split(path.sep)) {
+    at = path.join(at, name);
+    try {
+      mkdirSync(root.entry(at), { mode: 0o700 });
+      made = true;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      made = false;
+    }
+  }
+  return made;
+}
+
+/** The partition `folder` of `root`, held; undefined when it is not there, unless it is `required`. Tried again only when it was missing: another process may just have made it. */
+function openPartition(root: HeldStoreDirectory, folder: string, required: boolean): HeldStoreDirectory | undefined {
+  return whileInPlace(root, () => {
+    try {
+      return HeldStoreDirectory.openSync(`${root.entry(folder)}/.`, null); // `/.`: a partition an operator keeps behind a link stays usable
+    } catch (error) {
+      if (required || !isMissing(error)) throw error;
+    }
+    root.refuseOpenedElsewhereSync(folder, undefined);
+    return undefined;
+  });
+}
+
+/**
+ * Whether the partition holds records of other tenants and none of this one: it is another tenant's then, whatever its path says. One without a record
+ * that can be read names nobody.
+ */
+function belongsToOthers(held: HeldStoreDirectory, tenantKey: string): boolean {
+  let entries;
+  try {
+    entries = opendirSync(held.entry("."));
+  } catch {
+    return false; // it may not be listed
+  }
+  let others = false;
+  try {
+    for (let entry = entries.readSync(); entry !== null; entry = entries.readSync()) {
+      if (!entry.name.endsWith(META_SUFFIX)) continue;
+      let owner: unknown;
+      try {
+        owner = (JSON.parse(readHeldFile(held, entry.name)?.toString("utf8") ?? "null") as MediaArtifactMeta | null)?.tenantKey;
+      } catch (error) {
+        if (error instanceof StoreFileRefusedError) throw error;
+        continue; // a damaged record says nothing
+      }
+      if (owner === tenantKey) return false;
+      others ||= typeof owner === "string";
+    }
+    return others;
+  } finally {
+    entries.closeSync();
+  }
+}
+
+/** The names in the partition `held`. */
+function listHeld(held: HeldStoreDirectory): string[] {
+  const names = readdirSync(held.entry("."));
+  held.refuseMovedReadSync();
+  return names;
+}
+
+const META_SUFFIX = ".meta.json";
 
 /**
  * Durable, atomic filesystem media artifact vault.
@@ -523,11 +585,15 @@ function cryptographicOverwriteAndUnlink(held: HeldStoreDirectory, name: string)
  * Cryptographic erasure overwrites blobs with random + zero bytes + fsync before unlinking.
  *
  * The vault keeps to the root directory it was opened on: once another directory is at that path, every operation is refused
- * (`MEM_STORE_FILE_REFUSED`) until a new vault is opened there. An artifact whose metadata names another tenant is not served, changed or erased.
+ * (`MEM_STORE_FILE_REFUSED`) until a new vault is opened there. So is an operation that finds another folder in place of a tenant's partition: one that
+ * is not the partition the vault remembers, or one with records of other tenants and none of this one. In any other partition an artifact whose metadata
+ * names another tenant is not served, changed or erased.
  */
 export class FileSystemMediaVault implements MediaVault {
   readonly rootDir: string;
   private readonly root: PinnedStoreDirectory;
+  /** The tenants' partitions, by tenant. */
+  private readonly partitions = new RememberedFolders();
 
   constructor(rootDir: string) {
     if (typeof rootDir !== "string" || rootDir.trim().length === 0) {
@@ -540,37 +606,42 @@ export class FileSystemMediaVault implements MediaVault {
 
   /**
    * Run `use` on the tenant's partition with the vault's root and the partition held, so every file of the operation is in that one partition whatever
-   * their paths name meanwhile. `put` creates a missing partition; otherwise `absent` answers for it. An operation that saved a file ends with a check
-   * that the root is still at its path, so a success is an artifact a reader finds.
+   * their paths name meanwhile. `put` creates a missing partition, and a root that was removed; otherwise `absent` answers for it, unless a write finds
+   * that the one it used was only moved. A `put` ends with a check that the root is still at its path, so its success is an artifact a reader finds.
    */
   private inPartition<T>(
     tenant: NormalizedTenant,
-    operation: "read" | "put" | "update" | "erase",
+    operation: "read" | "put" | "write",
     absent: () => T,
     use: (held: HeldStoreDirectory) => T
   ): T {
-    const isMissing = (error: unknown): boolean => operation !== "put" && (error as NodeJS.ErrnoException).code === "ENOENT";
-    if (operation === "put") mkdirSync(this.rootDir, { recursive: true, mode: 0o700 });
+    const put = operation === "put";
+    const nothingHere = (directory: string, elsewhere: boolean): T => {
+      if (elsewhere && operation === "write") throw new StoreFileRefusedError("outside_store_root", "write", directory); // moved, not removed: an erase must not say that nothing is left
+      return absent();
+    };
+    if (put && mkdirSync(this.root.directory, { recursive: true, mode: 0o700 }) !== undefined) this.root.renewSync();
     let root: HeldStoreDirectory;
     try {
       root = this.root.hold(operation === "read" ? "read" : "write");
     } catch (error) {
-      if (isMissing(error)) return absent();
+      if (!put && isMissing(error)) return nothingHere(this.root.directory, this.root.existsSync());
       throw error;
     }
     let held: HeldStoreDirectory | undefined;
     try {
-      const directory = root.entry(path.join(tenant.orgPartition, tenant.workspacePartition, tenant.tenantHash));
-      if (operation === "put") makePartition(root, tenant);
-      try {
-        held = HeldStoreDirectory.openSync(`${directory}/.`, null); // `/.`: a partition an operator keeps behind a link stays usable
-      } catch (error) {
-        if (isMissing(error)) return absent();
-        throw error;
+      const folder = path.join(tenant.orgPartition, tenant.workspacePartition, tenant.tenantHash);
+      if (put && makePartition(root, folder)) this.partitions.forget(tenant.tenantHash);
+      held = openPartition(root, folder, put);
+      if (held === undefined) return nothingHere(path.join(this.root.directory, folder), this.partitions.existsSync(tenant.tenantHash));
+      root.refuseOpenedElsewhereSync(folder, held.identity);
+      if (!this.partitions.knows(tenant.tenantHash, held)) {
+        if (belongsToOthers(held, tenant.tenantKey)) throw new StoreFileRefusedError("outside_store_root", operation === "read" ? "read" : "write"); // also when it was just made
+        held.refuseMovedReadSync(); // the records just read are this partition's
+        this.partitions.remember(tenant.tenantHash, held);
       }
-      root.refuseMovedReadSync(); // by path: the partition was opened under the pinned root
       const result = use(held);
-      if (operation === "put" || operation === "update") root.refuseMovedSync("confirm");
+      if (put) root.refuseMovedSync("confirm");
       return result;
     } catch (error) {
       throw root.namedByPath(held === undefined ? error : held.namedByPath(error));
@@ -587,7 +658,7 @@ export class FileSystemMediaVault implements MediaVault {
 
   /** The metadata of one artifact the caller named; refused when it was written for another tenant. */
   private readOwnMeta(held: HeldStoreDirectory, sha256: string, tenant: NormalizedTenant): MediaArtifactMeta | undefined {
-    const meta = this.readMeta(held, `${sha256}.meta.json`);
+    const meta = this.readMeta(held, `${sha256}${META_SUFFIX}`);
     if (meta !== undefined && meta.tenantKey !== tenant.tenantKey) throw crossTenant(buildArtifactRef(tenant.tenantHash, sha256));
     return meta;
   }
@@ -604,7 +675,7 @@ export class FileSystemMediaVault implements MediaVault {
   }
 
   private writeMeta(held: HeldStoreDirectory, sha256: string, meta: MediaArtifactMeta): void {
-    writeFileAtomically0600(held, `${sha256}.meta.json`, new TextEncoder().encode(JSON.stringify(meta, null, 2)));
+    replaceInHeldDirectorySync(held, `${sha256}${META_SUFFIX}`, JSON.stringify(meta, null, 2));
   }
 
   async put(input: MediaVaultPutInput): Promise<MediaArtifactMeta> {
@@ -621,7 +692,7 @@ export class FileSystemMediaVault implements MediaVault {
     const notFound = (): MediaArtifactMeta => { throw artifactNotFound(artifactRef); };
     return this.inPartition(normalized, "put", notFound, (held) => {
       const existing = this.readOwnMeta(held, sha256, normalized);
-      if (existing !== undefined && existsSync(held.entry(`${sha256}.blob`))) {
+      if (existing !== undefined && held.hasSync(`${sha256}.blob`)) {
         const mergedIds = mergeRecordIds(existing.recordIds, input.recordIds);
         const updated: MediaArtifactMeta = {
           ...existing,
@@ -646,7 +717,7 @@ export class FileSystemMediaVault implements MediaVault {
         recordIds,
         refCount: recordIds.length
       };
-      writeFileAtomically0600(held, `${sha256}.blob`, input.bytes);
+      replaceInHeldDirectorySync(held, `${sha256}.blob`, input.bytes);
       this.writeMeta(held, sha256, meta);
       return cloneMeta(meta);
     });
@@ -669,15 +740,15 @@ export class FileSystemMediaVault implements MediaVault {
   async head(artifactRef: string, tenant: MediaVaultTenant): Promise<MediaArtifactMeta | undefined> {
     const resolved = assertRefMatchesTenant(artifactRef, tenant);
     return this.inPartition(resolved, "read", (): MediaArtifactMeta | undefined => undefined, (held) =>
-      existsSync(held.entry(`${resolved.sha256}.blob`)) ? this.readOwnMeta(held, resolved.sha256, resolved) : undefined);
+      held.hasSync(`${resolved.sha256}.blob`) ? this.readOwnMeta(held, resolved.sha256, resolved) : undefined);
   }
 
   async attachRecords(artifactRef: string, tenant: MediaVaultTenant, recordIds: readonly string[]): Promise<MediaArtifactMeta> {
     const resolved = assertRefMatchesTenant(artifactRef, tenant);
     const notFound = (): MediaArtifactMeta => { throw artifactNotFound(artifactRef); };
-    return this.inPartition(resolved, "update", notFound, (held) => {
+    return this.inPartition(resolved, "write", notFound, (held) => {
       const existing = this.readOwnMeta(held, resolved.sha256, resolved);
-      if (existing === undefined || !existsSync(held.entry(`${resolved.sha256}.blob`))) return notFound();
+      if (existing === undefined || !held.hasSync(`${resolved.sha256}.blob`)) return notFound();
       const merged = mergeRecordIds(existing.recordIds, recordIds);
       const updated: MediaArtifactMeta = { ...existing, recordIds: merged, refCount: merged.length };
       this.writeMeta(held, resolved.sha256, updated);
@@ -692,14 +763,14 @@ export class FileSystemMediaVault implements MediaVault {
   ): Promise<{ readonly remainingRefs: number; readonly erased: boolean }> {
     const resolved = assertRefMatchesTenant(artifactRef, tenant);
     const nothing = (): { readonly remainingRefs: number; readonly erased: boolean } => ({ remainingRefs: 0, erased: false });
-    return this.inPartition(resolved, "erase", nothing, (held) => {
+    return this.inPartition(resolved, "write", nothing, (held) => {
       const existing = this.readOwnMeta(held, resolved.sha256, resolved);
       if (existing === undefined) return nothing();
       const removeSet = new Set(uniqueNonEmptyStrings(recordIds));
       const remaining = existing.recordIds.filter((id) => !removeSet.has(id));
       if (remaining.length === 0) {
         cryptographicOverwriteAndUnlink(held, `${resolved.sha256}.blob`);
-        cryptographicOverwriteAndUnlink(held, `${resolved.sha256}.meta.json`);
+        cryptographicOverwriteAndUnlink(held, `${resolved.sha256}${META_SUFFIX}`);
         return { remainingRefs: 0, erased: true };
       }
       this.writeMeta(held, resolved.sha256, { ...existing, recordIds: remaining, refCount: remaining.length });
@@ -714,14 +785,14 @@ export class FileSystemMediaVault implements MediaVault {
     const retainedArtifactRefs: string[] = [];
     const unerasedArtifactRefs: string[] = [];
 
-    this.inPartition(normalized, "erase", () => undefined, (held) => {
-      for (const file of readdirSync(held.entry("."))) {
-        if (!file.endsWith(".meta.json")) continue;
+    this.inPartition(normalized, "write", () => undefined, (held) => {
+      for (const file of listHeld(held)) {
+        if (!file.endsWith(META_SUFFIX)) continue;
         const info = this.metaForErase(held, file);
         if (info === undefined) continue;
         const attached = Array.isArray(info.recordIds) ? info.recordIds : undefined;
         if (attached !== undefined && !attached.some((id) => removeSet.has(id))) continue;
-        const sha256 = file.slice(0, -".meta.json".length);
+        const sha256 = file.slice(0, -META_SUFFIX.length);
         const artifactRef = buildArtifactRef(normalized.tenantHash, sha256);
         if (attached === undefined || namesAnotherTenant(info, normalized)) {
           if (isSha256Hex(sha256)) unerasedArtifactRefs.push(artifactRef); // any other name is no artifact's
@@ -749,11 +820,11 @@ export class FileSystemMediaVault implements MediaVault {
 
   async eraseArtifact(artifactRef: string, tenant: MediaVaultTenant): Promise<boolean> {
     const resolved = assertRefMatchesTenant(artifactRef, tenant);
-    return this.inPartition(resolved, "erase", () => false, (held) => {
-      const info = this.metaForErase(held, `${resolved.sha256}.meta.json`);
+    return this.inPartition(resolved, "write", () => false, (held) => {
+      const info = this.metaForErase(held, `${resolved.sha256}${META_SUFFIX}`);
       if (info !== undefined && namesAnotherTenant(info, resolved)) throw crossTenant(artifactRef); // metadata that names no tenant, or cannot be read, does not keep an artifact from being erased
       const blobRemoved = cryptographicOverwriteAndUnlink(held, `${resolved.sha256}.blob`);
-      const metaRemoved = cryptographicOverwriteAndUnlink(held, `${resolved.sha256}.meta.json`);
+      const metaRemoved = cryptographicOverwriteAndUnlink(held, `${resolved.sha256}${META_SUFFIX}`);
       return blobRemoved || metaRemoved;
     });
   }
@@ -761,8 +832,8 @@ export class FileSystemMediaVault implements MediaVault {
   async list(tenant: MediaVaultTenant): Promise<readonly MediaArtifactMeta[]> {
     const normalized = normalizeMediaVaultTenant(tenant);
     const out = this.inPartition(normalized, "read", (): MediaArtifactMeta[] => [], (held) =>
-      readdirSync(held.entry("."))
-        .filter((file) => file.endsWith(".meta.json"))
+      listHeld(held)
+        .filter((file) => file.endsWith(META_SUFFIX))
         .map((file) => this.readMeta(held, file))
         .filter((meta): meta is MediaArtifactMeta => meta?.tenantKey === normalized.tenantKey));
     return out.sort((a, b) => a.artifactRef.localeCompare(b.artifactRef));
@@ -770,22 +841,6 @@ export class FileSystemMediaVault implements MediaVault {
 }
 
 type NormalizedTenant = ReturnType<typeof normalizeMediaVaultTenant>;
-
-/**
- * Make the tenant's partition in `root` where it is missing. One folder at a time: in a directory that was removed, a recursive `mkdir` through its
- * descriptor finds the parent there and the child's place missing, and tries again without end.
- */
-function makePartition(root: HeldStoreDirectory, tenant: NormalizedTenant): void {
-  let at = "";
-  for (const name of [tenant.orgPartition, tenant.workspacePartition, tenant.tenantHash]) {
-    at = path.join(at, name);
-    try {
-      mkdirSync(root.entry(at), { mode: 0o700 });
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-    }
-  }
-}
 
 /** Whether `info` names a tenant, and not this one. */
 function namesAnotherTenant(info: Partial<MediaArtifactMeta>, tenant: NormalizedTenant): boolean {

@@ -12,7 +12,9 @@ import {
   realpathSync,
   rmdirSync,
   rmSync,
+  statfsSync,
   unlinkSync,
+  utimesSync,
   writeFileSync
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,14 +22,26 @@ import path from "node:path";
 import type { OmegaApp, RuntimeMiddleware, ToolCall, ToolDefinition, ToolResult } from "@omega/core";
 import { ownField, regExpReplace, regExpTest, splitLiteral } from "../own-fields.js";
 import { countsAsReadOnlyTool } from "./approval-tool-source.js";
-import { execGit } from "./git-exec.js";
+import { execGit, GitExecError } from "./git-exec.js";
+import { NO_GIT_FETCH, NO_GIT_PROGRAMS } from "./git-programs.js";
 
 /** Protocol version stamped onto structured rewind checkpoint & diff receipts. */
 export const REWIND_CHECKPOINT_PROTOCOL = "omega-chat-rewind-checkpoint/v1";
 
 const DEFAULT_GIT_TIMEOUT_MS = 10_000;
 const DEFAULT_MAX_CHECKPOINTS = 50;
-const GIT_BATCH_SIZE = 64;
+/**
+ * A file is read again when it changed this short before the last save: a clock tick (2 s on FAT) can hide a second
+ * change, and a program that maps the file into memory can write on for some time without a new date.
+ */
+const SETTLED_AFTER_MS = 60_000;
+/**
+ * Where a file can change and keep its dates, as this machine sees them: a memory disk (through a mapped file), and NFS,
+ * SMB and 9P (from another system). These are the numbers `statfs` gives on Linux.
+ */
+const UNSURE_FILE_SYSTEMS: ReadonlySet<number> = new Set([0x01021994, 0x6969, 0x517b, 0xff534d42, 0xfe534d42, 0x01021997]);
+/** Git may delete an object that nothing refers to after two weeks, counted from when it was last stored. */
+const STORE_AGAIN_AFTER_MS = 24 * 60 * 60 * 1000;
 const MAX_MANIFEST_FILES = 5_000;
 const MAX_MANIFEST_FILE_BYTES = 8 * 1024 * 1024;
 const MAX_MANIFEST_TOTAL_BYTES = 64 * 1024 * 1024;
@@ -216,6 +230,50 @@ interface GitBlobEntry {
   readonly mode: "100644" | "100755";
 }
 
+/** What a save stored of a file, and how the file looked just before it was read. */
+interface StoredFile {
+  readonly oid: string;
+  readonly look: string;
+  readonly storedAt: number;
+}
+
+/** What changes with every change of a file: no program can set the time of the last change of its data or its name (`ctime`) back. */
+function lookOf(stat: BigIntStats): string {
+  return [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join(" ");
+}
+
+/** Whether a later change of a file with this `stat` is sure to show in its look. */
+function isSettled(stat: BigIntStats, now: number): boolean {
+  const last = stat.mtimeMs > stat.ctimeMs ? stat.mtimeMs : stat.ctimeMs;
+  return stat.ctimeMs > 0n && Number(last) < now - SETTLED_AFTER_MS;
+}
+
+/**
+ * The device that holds `folder`, when a file there gets a new `ctime` with every change. Tried with a file of its own: some
+ * file systems only repeat the date there, and any program can set that back.
+ */
+async function deviceWithChangeTimes(folder: string): Promise<bigint | undefined> {
+  const probe = path.join(folder, `omega-rewind-${randomUUID()}`);
+  const write = (text: string): BigIntStats => {
+    writeFileSync(probe, text, { mode: 0o600 });
+    utimesSync(probe, 1, 1);
+    return lstatSync(probe, { bigint: true });
+  };
+  try {
+    if (UNSURE_FILE_SYSTEMS.has(statfsSync(folder).type)) return undefined;
+    try {
+      const before = write("a");
+      await new Promise((resolve) => { setTimeout(resolve, 20); });
+      const after = write("b");
+      return after.ctimeNs > before.ctimeNs ? after.dev : undefined;
+    } finally {
+      rmSync(probe, { force: true });
+    }
+  } catch {
+    return undefined;
+  }
+}
+
 interface ManifestFileEntry {
   readonly content: Buffer;
   readonly mode: "100644" | "100755";
@@ -332,6 +390,7 @@ interface TurnSlot {
 interface GitRepoContext {
   readonly gitTopLevel: string;
   readonly workspacePrefix: string;
+  readonly gitDir: string;
 }
 
 const appCheckpointStores = new WeakMap<object, RewindCheckpointStore>();
@@ -496,11 +555,11 @@ function tryConfineWorkspacePath(
 function execGitBuffer(args: readonly string[], options: { readonly cwd: string; readonly timeoutMs: number }): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const detached = process.platform !== "win32";
-    const child = spawn("git", [...args], {
+    const child = spawn("git", [...NO_GIT_PROGRAMS, ...args], {
       cwd: options.cwd,
       stdio: ["ignore", "pipe", "pipe"],
       detached,
-      env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0" }
+      env: { ...process.env, ...NO_GIT_FETCH, GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0" }
     });
     const chunks: Buffer[] = [];
     let totalBytes = 0;
@@ -557,10 +616,10 @@ function execGitBuffer(args: readonly string[], options: { readonly cwd: string;
 
 async function detectGitRepo(canonicalRoot: string, timeoutMs: number): Promise<GitRepoContext | undefined> {
   try {
-    const inside = (await execGit(["--no-optional-locks", "rev-parse", "--is-inside-work-tree"], {
+    const [inside, gitDir = ""] = (await execGit(["--no-optional-locks", "rev-parse", "--is-inside-work-tree", "--absolute-git-dir"], {
       cwd: canonicalRoot,
       timeoutMs
-    })).trim();
+    })).trim().split("\n");
     if (inside !== "true") {
       return undefined;
     }
@@ -577,7 +636,7 @@ async function detectGitRepo(canonicalRoot: string, timeoutMs: number): Promise<
     }
     const rel = path.relative(gitTopLevel, canonicalRoot);
     const workspacePrefix = rel.length === 0 ? "" : regExpReplace(rel, BACKSLASH_PATTERN, "/");
-    return { gitTopLevel, workspacePrefix };
+    return { gitTopLevel, workspacePrefix, gitDir };
   } catch {
     return undefined;
   }
@@ -924,6 +983,10 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
   // Files the last restore brought back though no tool named them, so /redo takes them away again.
   let lastBroughtBack: ReadonlySet<string> = new Set();
   const initialBaselineUntracked = new Set<string>();
+  // What the last save stored, by the file's absolute path: a file that looks the same is not read again.
+  let storedFiles: ReadonlyMap<string, StoredFile> = new Map();
+  // Files on any other device are read at each save.
+  let sureDevice: Promise<bigint | undefined> | undefined;
   let baselineInitialized = false;
   let nextTurnIndex = 0;
 
@@ -976,6 +1039,7 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
 
     const gitRepo = await detectGitRepo(canonicalRoot, timeoutMs);
     if (gitRepo !== undefined) {
+      sureDevice ??= deviceWithChangeTimes(gitRepo.gitDir);
       const trackedFiles = await listGitFiles(canonicalRoot, [], timeoutMs);
       const untrackedFiles = await listGitFiles(canonicalRoot, ["--others", "--exclude-standard"], timeoutMs);
       const explicitSet = new Set(validatedExplicitManaged);
@@ -1007,15 +1071,29 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
       ]);
       const sortedCandidates = [...candidatePaths].sort();
 
-      const filesToHash: Array<{ readonly relPath: string; readonly absPath: string; readonly repoRelPath: string; readonly mode: "100644" | "100755" }> = [];
-      for (const relPath of sortedCandidates) {
-        const confined = tryConfineWorkspacePath(canonicalRoot, relPath, true);
-        if (confined === undefined) {
+      const files: Array<{ readonly relPath: string; readonly absPath: string; readonly repoRelPath: string; readonly mode: "100644" | "100755"; readonly look?: string }> = [];
+      const device = await sureDevice;
+      const startedAt = Date.now();
+      // Each folder is looked at once: whether it lies in the workspace, with no link on the way.
+      const folders = new Map<string, string | undefined>([["", canonicalRoot]]);
+      for (const candidate of sortedCandidates) {
+        let relPath;
+        try {
+          relPath = normalizeRelativeWorkspacePath(candidate);
+        } catch {
           continue;
         }
+        const end = relPath.lastIndexOf("/");
+        const parent = relPath.slice(0, Math.max(end, 0));
+        if (!folders.has(parent)) folders.set(parent, tryConfineWorkspacePath(canonicalRoot, parent, true)?.absolutePath);
+        const folder = folders.get(parent);
+        if (folder === undefined) {
+          continue;
+        }
+        const absPath = path.join(folder, relPath.slice(end + 1));
         let stat;
         try {
-          stat = lstatSync(confined.absolutePath);
+          stat = lstatSync(absPath, { bigint: true });
         } catch {
           continue;
         }
@@ -1023,67 +1101,90 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
           continue;
         }
         const repoRelPath = gitRepo.workspacePrefix.length === 0
-          ? confined.relativePath
-          : `${gitRepo.workspacePrefix}/${confined.relativePath}`;
-        filesToHash.push({
-          relPath: confined.relativePath,
-          absPath: confined.absolutePath,
+          ? relPath
+          : `${gitRepo.workspacePrefix}/${relPath}`;
+        files.push({
+          relPath,
+          absPath,
           repoRelPath,
-          mode: fileModeForStat(stat.mode)
+          mode: fileModeForStat(Number(stat.mode)),
+          ...(stat.dev === device && isSettled(stat, startedAt) ? { look: lookOf(stat) } : {})
         });
       }
 
-      const entries = new Map<string, GitBlobEntry>();
-      const tempIndexPath = path.join(tmpdir(), `omega-rewind-index-${randomUUID()}`);
-      try {
-        for (let offset = 0; offset < filesToHash.length; offset += GIT_BATCH_SIZE) {
-          const batch = filesToHash.slice(offset, offset + GIT_BATCH_SIZE);
-          const hashOutput = await execGit(
-            ["--no-optional-locks", "hash-object", "-w", "--", ...batch.map((item) => item.absPath)],
-            { cwd: gitRepo.gitTopLevel, timeoutMs }
-          );
-          const oids = splitLiteral(hashOutput.trim(), "\n").filter((line) => line.length > 0);
-          if (oids.length !== batch.length) {
-            throw new Error(`git hash-object returned ${oids.length} OIDs for ${batch.length} files.`);
-          }
-          const cacheInfoArgs: string[] = ["--no-optional-locks", "update-index", "--add"];
-          for (let idx = 0; idx < batch.length; idx += 1) {
-            const item = batch[idx]!;
-            const oid = oids[idx]!.trim();
-            entries.set(item.relPath, { oid, mode: item.mode });
-            cacheInfoArgs.push("--cacheinfo", item.mode, oid, item.repoRelPath);
-          }
-          await execGit(cacheInfoArgs, {
+      /** Stores the files that git does not have yet, as they are on disk, and the list of all of them as a tree. */
+      const store = async (known: ReadonlyMap<string, StoredFile>) => {
+        const stored = new Map<string, StoredFile>();
+        const oids = new Map<string, string>();
+        for (const file of files) {
+          const before = known.get(file.absPath);
+          if (before === undefined || before.look !== file.look || startedAt - before.storedAt > STORE_AGAIN_AFTER_MS) continue;
+          oids.set(file.absPath, before.oid);
+          stored.set(file.absPath, before);
+        }
+        const unknown = files.filter((file) => !oids.has(file.absPath));
+        // Git reads one name per line.
+        const listed = unknown.filter((file) => !/[\r\n]/u.test(file.absPath));
+        const others = unknown.filter((file) => /[\r\n]/u.test(file.absPath));
+        for (const [batch, how] of [[listed, ["--stdin-paths"]], ...others.map((file) => [[file], ["--", file.absPath]] as const)] as const) {
+          if (batch.length === 0) continue;
+          const output = await execGit(["--no-optional-locks", "hash-object", "-w", "--no-filters", ...how], {
             cwd: gitRepo.gitTopLevel,
             timeoutMs,
-            env: { GIT_INDEX_FILE: tempIndexPath }
+            idleTimeout: true,
+            maxBufferBytes: 1024 + batch.length * 66,
+            ...(how.length === 1 ? { input: batch.map((file) => `${file.absPath}\n`).join("") } : {})
           });
+          const lines = splitLiteral(output, "\n").filter((line) => line.length > 0);
+          if (lines.length !== batch.length) {
+            throw new Error(`git hash-object returned ${lines.length} OIDs for ${batch.length} files.`);
+          }
+          for (const [at, file] of batch.entries()) {
+            const oid = lines[at]!.trim();
+            oids.set(file.absPath, oid);
+            if (file.look !== undefined) stored.set(file.absPath, { oid, look: file.look, storedAt: startedAt });
+          }
         }
-
-        const treeOid = (await execGit(["--no-optional-locks", "write-tree"], {
+        const tempIndexPath = path.join(tmpdir(), `omega-rewind-index-${randomUUID()}`);
+        const index = {
           cwd: gitRepo.gitTopLevel,
           timeoutMs,
           env: { GIT_INDEX_FILE: tempIndexPath }
-        })).trim();
-
-        return {
-          kind: "git",
-          id,
-          turnIndex,
-          createdAt,
-          ...(label !== undefined ? { label } : {}),
-          treeOid,
-          gitTopLevel: gitRepo.gitTopLevel,
-          entries,
-          baselineUntracked
         };
-      } finally {
         try {
-          rmSync(tempIndexPath, { force: true });
-        } catch {
-          // Best-effort cleanup of temp index.
+          await execGit(["--no-optional-locks", "update-index", "-z", "--index-info"], {
+            ...index,
+            input: files.map((file) => `${file.mode} ${oids.get(file.absPath)}\t${file.repoRelPath}\0`).join("")
+          });
+          // Git refuses this when it does not have one of the objects.
+          const treeOid = (await execGit(["--no-optional-locks", "write-tree"], index)).trim();
+          return { treeOid, oids, stored };
+        } finally {
+          try {
+            rmSync(tempIndexPath, { force: true });
+          } catch {
+            // Best-effort cleanup of temp index.
+          }
         }
-      }
+      };
+      // Someone can have deleted the objects of the last save (`git gc --prune=now`): then every file is stored again.
+      const known = storedFiles;
+      const { treeOid, oids, stored } = await store(known).catch((error: unknown) => {
+        if (known.size === 0 || (error instanceof GitExecError && error.timedOut)) throw error;
+        return store(new Map());
+      });
+      storedFiles = stored;
+      return {
+        kind: "git",
+        id,
+        turnIndex,
+        createdAt,
+        ...(label !== undefined ? { label } : {}),
+        treeOid,
+        gitTopLevel: gitRepo.gitTopLevel,
+        entries: new Map(files.map((file) => [file.relPath, { oid: oids.get(file.absPath)!, mode: file.mode }])),
+        baselineUntracked
+      };
     }
 
     // Non-git fallback: capture bounded in-memory file manifest of workspace-confined files.

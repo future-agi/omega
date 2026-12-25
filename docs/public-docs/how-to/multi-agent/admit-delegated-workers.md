@@ -79,7 +79,7 @@ node -e 'process.exit(require("./kit.json").ready ? 0 : 1)' &&
 
 <details><summary>Source</summary>
 
-A manifest without a `protocol` is completed with the code-worker defaults (`packages/cli/src/cli-main.ts:4906-4921`, `packages/code-worker-adapter/src/index.ts:261-285`). The admission command: the adapter, the mailbox delivery and the run (`packages/cli/src/delegated-work-code-worker-admit-command.ts:126-224`), the score and the kit (`packages/cli/src/delegated-work-code-worker-admit-command.ts:297-344`), and its exit code (`packages/cli/src/delegated-work-code-worker-admit-command.ts:370`). The seven gates and `ready` (`packages/code-worker-adapter/src/index.ts:533-559`). `delegated-work run` takes any `--command` (`packages/cli/src/delegated-work-run-command.ts:405-413`) and captures the patch against `HEAD` (`packages/cli/src/delegated-work-run-command.ts:433-443`).
+A manifest without a `protocol` is completed with the code-worker defaults (`packages/cli/src/cli-main.ts:4906-4921`, `packages/code-worker-adapter/src/index.ts:261-285`). The admission command: the adapter, the mailbox delivery and the run (`packages/cli/src/delegated-work-code-worker-admit-command.ts:127-225`), the score and the kit (`packages/cli/src/delegated-work-code-worker-admit-command.ts:298-345`), and its exit code (`packages/cli/src/delegated-work-code-worker-admit-command.ts:371`). The seven gates and `ready` (`packages/code-worker-adapter/src/index.ts:533-559`). `delegated-work run` takes any `--command` (`packages/cli/src/delegated-work-run-command.ts:405-413`) and captures the patch against `HEAD` (`packages/cli/src/delegated-work-run-command.ts:433-443`).
 
 </details>
 
@@ -116,7 +116,7 @@ The working worker was admitted and left a one-line patch. The crashing worker f
 
 <details><summary>Source</summary>
 
-The manifest is checked for each `--redaction-secret` value, then for literal secrets, before anything is written (`packages/cli/src/delegated-work-code-worker-admit-command.ts:112-125`, `packages/cli/src/adapter-manifest-secret-scan.ts:35-72`, tested in `packages/cli/src/adapter-manifest-secret-scan.test.ts`). `patch-release-gate` requires a review, a merge and a rest record by default (`packages/cli/src/delegated-work-receipt-command.ts:716-718`), and with `--check` exits 1 if the patch has not been consolidated (`packages/cli/src/delegated-work-receipt-command.ts:832`).
+The manifest is checked for each `--redaction-secret` value, then for literal secrets, before anything is written (`packages/cli/src/delegated-work-code-worker-admit-command.ts:113-126`, `packages/cli/src/adapter-manifest-secret-scan.ts:35-72`, tested in `packages/cli/src/adapter-manifest-secret-scan.test.ts`). `patch-release-gate` requires a review, a merge and a rest record by default (`packages/cli/src/delegated-work-receipt-command.ts:716-718`), and with `--check` exits 1 if the patch has not been consolidated (`packages/cli/src/delegated-work-receipt-command.ts:832`).
 
 </details>
 

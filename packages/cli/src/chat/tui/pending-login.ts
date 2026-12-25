@@ -86,7 +86,7 @@ export function formatLoginCancelledLine(info: Pick<PendingLoginInfo, "label" | 
  * browser callback); without it the line just says the login expired.
  */
 export function formatLoginTimedOutLine(
-  info: Pick<PendingLoginInfo, "label" | "flow">,
+  info: Pick<PendingLoginInfo, "label" | "flow"> & Partial<Pick<PendingLoginInfo, "vendor">>,
   allowedMs?: number,
 ): string {
   const after =
@@ -95,5 +95,8 @@ export function formatLoginTimedOutLine(
     info.flow === "device"
       ? "the device code was not approved in time"
       : "the browser never called back";
-  return `${info.label} ${flowNoun(info.flow)} timed out${after} — ${what}; nothing was stored.`;
+  return `${info.label} ${flowNoun(info.flow)} timed out${after} — ${what}; nothing was stored. ${otherChatGptSignIn(info.vendor)}`.trimEnd();
 }
+
+// Imported last so the lines above keep their numbers (docs cite them).
+import { otherChatGptSignIn } from "../../connect/chatgpt-token-sharing.js";

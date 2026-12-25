@@ -13,7 +13,7 @@ describe("omega hub list / search / show", () => {
     const { io, text } = captureIo();
     expect(await hubCommand(["list", "--local"], io)).toBe(0);
     expect(text()).toMatch(/^ID\s+KIND\s+TITLE\s+NO KEY\s+LIVE MODELS/);
-    expect(text()).toMatch(/cafe-chat-page\s+app\s+A café chat page\s+scripted model\s+openai:gpt-4o-mini/);
+    expect(text()).toMatch(/cafe-chat-page\s+app\s+A café chat page\s+scripted model\s+openai:gpt-6-luna/);
     expect(text()).toMatch(/omega-coding-skills\s+skill/);
   });
 
@@ -42,7 +42,7 @@ describe("omega hub list / search / show", () => {
     expect(text()).toContain("Uses: @omega/core, @omega/core/testing");
     expect(text()).toContain("OPENAI_API_KEY  live");
     expect(text()).toContain("omega hub add cafe-chat-page");
-    expect(text()).toContain("omega hub run cafe-chat-page --live openai:gpt-4o-mini");
+    expect(text()).toContain("omega hub run cafe-chat-page --live openai:gpt-6-luna");
     expect(text()).not.toContain("sk-test-should-never-print");
   });
 

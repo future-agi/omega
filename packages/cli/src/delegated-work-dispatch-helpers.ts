@@ -9,7 +9,7 @@ import {
   type JsonValue,
   type OmegaDelegatedWorkArtifactRecord
 } from "@omega/core";
-import { appendBooleanFlags, appendRepeatedValueFlags, appendSingleValueFlags } from "./cli-arg-forwarding.js";
+import { appendBooleanFlags, appendRepeatedValueFlags, appendSingleValueFlags, forwardedId } from "./cli-arg-forwarding.js";
 import type {
   DelegatedWorkDispatchLearnedPolicy,
   DelegatedWorkDispatchPlanPrintInput,
@@ -139,7 +139,7 @@ export function delegatedWorkDispatchRunMailboxArgs(
   context: DelegatedWorkDispatchRunMailboxArgsContext
 ): string[] {
   const runArgs = [
-    context.sessionId,
+    forwardedId(context.sessionId),
     "--mailbox-store",
     context.mailboxStorePath,
     "--store",
@@ -147,15 +147,15 @@ export function delegatedWorkDispatchRunMailboxArgs(
     "--subagent-session-store",
     context.subagentSessionStorePath,
     "--to",
-    context.workerId,
+    forwardedId(context.workerId),
     "--max-deliveries",
     String(context.deliveryCount),
     "--plan-id",
-    context.planId,
+    forwardedId(context.planId),
     "--quiet"
   ];
   if (context.workerAdapterRecordId !== undefined) {
-    runArgs.push("--adapter-id", context.workerAdapterRecordId);
+    runArgs.push("--adapter-id", forwardedId(context.workerAdapterRecordId));
     appendSingleValueFlags(runArgs, args, [
       "--adapter-store",
       "--worker-adapter-store"

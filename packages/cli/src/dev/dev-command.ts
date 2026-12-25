@@ -187,7 +187,7 @@ function parseDevArgs(args: readonly string[], cwd: string, env: Readonly<Record
     const name = equals > 0 ? arg.slice(0, equals) : arg;
     if (name === "--help" || name === "-h") throw new Error(studioDevHelp());
     const flag = DEV_FLAGS.find((item) => item.names.includes(name));
-    if (flag === undefined) throw new Error(`Unknown omega dev option ${JSON.stringify(arg)}. ${studioDevUsage()}`);
+    if (flag === undefined) throw new Error(`Unknown omega dev option ${JSON.stringify(arg)}.${name === "--dir" || !arg.startsWith("-") ? " To name the project folder: omega dev --project <folder>." : ""} ${studioDevUsage()}`);
     if (flag.bare === "" && equals > 0) throw new Error(`${name} takes no value. ${studioDevUsage()}`);
     flag.apply(draft, equals > 0 ? arg.slice(equals + 1) : flag.bare ?? requiredValue(args, ++index, name));
   }

@@ -23,10 +23,10 @@ import { releaseServer as defaultReleaseServer } from "./installer-update-proof.
 
 /** Source template for the Studio guide Tab 1 `order-support` starter. */
 export function tab1AgentSource({ offlineStub = true } = {}) {
-  const modelLine = offlineStub ? '  model: "echo",' : '  model: "openai:gpt-4o-mini",';
+  const modelLine = offlineStub ? '  model: "echo",' : '  model: "openai:gpt-6-luna",';
   const providerLine = offlineStub
     ? "    providers: [new EchoModelProvider()]"
-    : '    providers: [createProviderFromModel("openai:gpt-4o-mini")]';
+    : '    providers: [createProviderFromModel("openai:gpt-6-luna")]';
   const imports = offlineStub
     ? 'import { agent, createOmega, EchoModelProvider, tool } from "@future-agi/omega-core";'
     : 'import { agent, createOmega, createProviderFromModel, tool } from "@future-agi/omega-core";';

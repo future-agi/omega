@@ -412,11 +412,9 @@ export class OmegaProviderStore {
           const bakTmp = `${this.file}.bak.tmp-${process.pid.toString(36)}`;
           const bakHandle = await open(bakTmp, "wx", FILE_MODE);
           try {
-            await bakHandle.writeFile(`${JSON.stringify(backupExtra, null, 2)}\n`, "utf8");
-          } finally {
-            await bakHandle.close();
-          }
-          await rename(bakTmp, `${this.file}.bak`);
+            try { await bakHandle.writeFile(`${JSON.stringify(backupExtra, null, 2)}\n`, "utf8"); } finally { await bakHandle.close(); }
+            await rename(bakTmp, `${this.file}.bak`);
+          } catch (error) { await unlink(bakTmp).catch(() => undefined); throw error; }
           await chmod(`${this.file}.bak`, FILE_MODE).catch(() => undefined);
         } else {
           await unlink(`${this.file}.bak`).catch(() => undefined);
@@ -435,11 +433,9 @@ export class OmegaProviderStore {
     const tmp = `${this.file}.tmp-${process.pid.toString(36)}`;
     const handle = await open(tmp, "wx", FILE_MODE);
     try {
-      await handle.writeFile(`${JSON.stringify(serialized, null, 2)}\n`, "utf8");
-    } finally {
-      await handle.close();
-    }
-    await rename(tmp, this.file);
+      try { await handle.writeFile(`${JSON.stringify(serialized, null, 2)}\n`, "utf8"); } finally { await handle.close(); }
+      await rename(tmp, this.file);
+    } catch (error) { await unlink(tmp).catch(() => undefined); throw error; } // it has keys in it, and no later write could create it again
     await chmod(this.file, FILE_MODE).catch(() => undefined);
   }
 
@@ -525,11 +521,9 @@ export class OmegaProviderStore {
     const bakTmp = `${bakPath}.tmp-${process.pid.toString(36)}-${crypto.randomUUID()}`;
     const bakHandle = await open(bakTmp, "wx", FILE_MODE);
     try {
-      await bakHandle.writeFile(`${JSON.stringify(serialized, null, 2)}\n`, "utf8");
-    } finally {
-      await bakHandle.close();
-    }
-    await rename(bakTmp, bakPath);
+      try { await bakHandle.writeFile(`${JSON.stringify(serialized, null, 2)}\n`, "utf8"); } finally { await bakHandle.close(); }
+      await rename(bakTmp, bakPath);
+    } catch (error) { await unlink(bakTmp).catch(() => undefined); throw error; }
     await chmod(bakPath, FILE_MODE).catch(() => undefined);
   }
 

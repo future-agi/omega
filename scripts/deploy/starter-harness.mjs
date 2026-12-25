@@ -50,7 +50,7 @@ export const STARTER_REGISTRY = Object.freeze([
     providerProtocol: "openai",
     baseUrlEnv: "OPENAI_BASE_URL",
     modelEnv: "OPENAI_MODEL",
-    defaultModel: "gpt-4o-mini",
+    defaultModel: "gpt-6-luna",
   },
   {
     id: "langgraph-python",
@@ -65,7 +65,7 @@ export const STARTER_REGISTRY = Object.freeze([
     providerProtocol: "openai",
     baseUrlEnv: "OPENAI_BASE_URL",
     modelEnv: "OPENAI_MODEL",
-    defaultModel: "gpt-4o-mini",
+    defaultModel: "gpt-6-luna",
   },
   {
     id: "mastra-ts",
@@ -80,7 +80,7 @@ export const STARTER_REGISTRY = Object.freeze([
     providerProtocol: "openai",
     baseUrlEnv: "OPENAI_BASE_URL",
     modelEnv: "OPENAI_MODEL",
-    defaultModel: "gpt-4o-mini",
+    defaultModel: "gpt-6-luna",
   },
   {
     id: "crewai-python",
@@ -95,7 +95,7 @@ export const STARTER_REGISTRY = Object.freeze([
     providerProtocol: "openai",
     baseUrlEnv: "OPENAI_BASE_URL",
     modelEnv: "OPENAI_MODEL",
-    defaultModel: "gpt-4o-mini",
+    defaultModel: "gpt-6-luna",
   },
   {
     id: "openai-agents-python",
@@ -110,7 +110,7 @@ export const STARTER_REGISTRY = Object.freeze([
     providerProtocol: "openai",
     baseUrlEnv: "OPENAI_BASE_URL",
     modelEnv: "OPENAI_MODEL",
-    defaultModel: "gpt-4o-mini",
+    defaultModel: "gpt-6-luna",
   },
   {
     id: "adk-python",
@@ -125,7 +125,7 @@ export const STARTER_REGISTRY = Object.freeze([
     providerProtocol: "openai",
     baseUrlEnv: "OPENAI_BASE_URL",
     modelEnv: "OPENAI_MODEL",
-    defaultModel: "gpt-4o-mini",
+    defaultModel: "gpt-6-luna",
   },
   {
     id: "claude-agent-sdk",
@@ -155,7 +155,7 @@ export const STARTER_REGISTRY = Object.freeze([
     providerProtocol: "openai",
     baseUrlEnv: "OPENAI_BASE_URL",
     modelEnv: "OPENAI_MODEL",
-    defaultModel: "gpt-4o-mini",
+    defaultModel: "gpt-6-luna",
   },
   {
     id: "autogen",
@@ -170,7 +170,7 @@ export const STARTER_REGISTRY = Object.freeze([
     providerProtocol: "openai",
     baseUrlEnv: "OPENAI_BASE_URL",
     modelEnv: "OPENAI_MODEL",
-    defaultModel: "gpt-4o-mini",
+    defaultModel: "gpt-6-luna",
   },
   {
     id: "langgraph-js",
@@ -185,7 +185,7 @@ export const STARTER_REGISTRY = Object.freeze([
     providerProtocol: "openai",
     baseUrlEnv: "OPENAI_BASE_URL",
     modelEnv: "OPENAI_MODEL",
-    defaultModel: "gpt-4o-mini",
+    defaultModel: "gpt-6-luna",
   },
   {
     id: "strands",
@@ -200,7 +200,7 @@ export const STARTER_REGISTRY = Object.freeze([
     providerProtocol: "openai",
     baseUrlEnv: "OPENAI_BASE_URL",
     modelEnv: "OPENAI_MODEL",
-    defaultModel: "gpt-4o-mini",
+    defaultModel: "gpt-6-luna",
   },
   {
     id: "vercel-ai",
@@ -215,7 +215,7 @@ export const STARTER_REGISTRY = Object.freeze([
     providerProtocol: "openai",
     baseUrlEnv: "OPENAI_BASE_URL",
     modelEnv: "OPENAI_MODEL",
-    defaultModel: "gpt-4o-mini",
+    defaultModel: "gpt-6-luna",
   },
 ]);
 
@@ -273,7 +273,7 @@ export async function startMockOpenAiProvider() {
           ? body.model
           : isAnthropic
             ? "claude-haiku-4-5"
-            : "gpt-4o-mini";
+            : "gpt-6-luna";
       calls.push({
         protocol: isAnthropic ? "anthropic" : "openai",
         authorization: req.headers.authorization ?? "",
@@ -857,7 +857,7 @@ export async function verifyStarter(starter, options = {}) {
   const primarySecret = starter.requiredSecrets[0] ?? "OPENAI_API_KEY";
   const baseUrlEnv = starter.baseUrlEnv ?? "OPENAI_BASE_URL";
   const modelEnv = starter.modelEnv ?? "OPENAI_MODEL";
-  const model = options.model ?? starter.defaultModel ?? "gpt-4o-mini";
+  const model = options.model ?? starter.defaultModel ?? "gpt-6-luna";
   const isAnthropic = starter.providerProtocol === "anthropic";
   const secretValue = options.secretValue ?? `omega-starter-harness-secret-${starter.id}`;
   const decoyHostSecret = `omega-undeclared-host-secret-${starter.id}`;
@@ -1105,7 +1105,7 @@ export async function verifyStarterMissingSecret(starter, options = {}) {
   const primarySecret = starter.requiredSecrets[0] ?? "OPENAI_API_KEY";
   const baseUrlEnv = starter.baseUrlEnv ?? "OPENAI_BASE_URL";
   const modelEnv = starter.modelEnv ?? "OPENAI_MODEL";
-  const model = options.model ?? starter.defaultModel ?? "gpt-4o-mini";
+  const model = options.model ?? starter.defaultModel ?? "gpt-6-luna";
   const isAnthropic = starter.providerProtocol === "anthropic";
   const provider = await startMockOpenAiProvider();
   const scratchDir = mkdtempSync(path.join(tmpdir(), `omega-starter-nosecret-${starter.id}-`));

@@ -71,7 +71,7 @@ export function codeWorkerCommandApprover(policy: OmegaWorkerCommandApprovalPoli
  * later part of the refusal can repeat the command as a rule to add, in JSON, so a quote of the command is not a `"` here.
  */
 const REASON =
-  /^Sandbox command-approval [^(]*\(risk \w+\): .* — (matched (?:deny|require-approval|allow) rule|risk (?:low|moderate|high|critical) exceeds auto-approve max (?:low|moderate|high|critical)|no allow rule matched|no deny\/approval\/allow constraint|the command is too large or too deeply chained to grade|the line ends inside a quote or a part)(?:; default \w+)?(; (?:the line writes to a file|the line opens a network connection with a redirect|an allow rule covers a program only under the name it is written with))?(?:(?:, which an allow rule such as|: add the rules?)? "([\w.-]{1,40})[ "])?/su;
+  /^Sandbox command-approval [^(]*\(risk \w+\): .* — (matched (?:deny|require-approval|allow) rule|risk (?:low|moderate|high|critical) exceeds auto-approve max (?:low|moderate|high|critical)|no allow rule matched|no deny\/approval\/allow constraint|the command is too large or too deeply chained to grade|the command is nested too deeply, or has a part whose end is not certain|the line ends inside a quote or a part)(?:; default \w+)?(; (?:the line writes to a file|the line opens a network connection with a redirect|an allow rule covers a program only under the name it is written with))?(?:(?:, which an allow rule such as|: add the rules?)? "([\w.-]{1,40})[ "])?/su;
 /** The last words of the check. Text of the command cannot stand there. */
 const RISK_FACTORS = /; risk factors: [\w, ]+$/u;
 

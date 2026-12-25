@@ -120,7 +120,7 @@ Notes (acme.notes@1.0.0)
   publisher: Acme
   root: <dir>/notes-plugin
   integrity: sha256:<fingerprint> over 2 file(s)
-  requires omega >=0.0.1 (running 1.9.3)
+  requires omega >=0.0.1 (running 1.10.0)
 
   Reads configuration from the environment, or asks you and keeps the answers in the Omega home (secrets in a private file):
     NOTES_FILE (required) — The JSON file the notes are kept in.
@@ -193,7 +193,7 @@ The registry, `plugins.json` in Omega home, is owner-readable only. After editin
 
 <details><summary>Source</summary>
 
-`add` resolves its argument as a directory on disk (`packages/cli/src/plugin-command.ts:477-483`). The directories the fingerprint skips, and its size caps (`packages/cli/src/plugin-store.ts:41-51`, `packages/cli/src/plugin-store.ts:115-158`), and the dependency walk with its caps (`packages/cli/src/plugin-store.ts:182-296`); fingerprint verification and `--repin` (`packages/cli/src/plugin-store.ts:366-443`, `packages/cli/src/plugin-command.ts:935-992`). A plugin's server environment is built from its manifest's `env` (`packages/core/src/plugin-registry.ts:277-279`), and `omega chat` starts a stdio server with only a minimal environment plus that (`packages/cli/src/chat/mcp-bridge.ts:1345-1354`, `packages/core/src/mcp.ts:1053-1116`). `omega chat` resolves plugins with the fingerprint check at startup (`packages/cli/src/chat/plugin-mcp-servers.ts:181-206`).
+`add` resolves its argument as a directory on disk (`packages/cli/src/plugin-command.ts:477-483`). The directories the fingerprint skips, and its size caps (`packages/cli/src/plugin-store.ts:41-51`, `packages/cli/src/plugin-store.ts:115-158`), and the dependency walk with its caps (`packages/cli/src/plugin-store.ts:182-296`); fingerprint verification and `--repin` (`packages/cli/src/plugin-store.ts:366-443`, `packages/cli/src/plugin-command.ts:935-992`). A plugin's server environment is built from its manifest's `env` (`packages/core/src/plugin-registry.ts:277-279`), and `omega chat` starts a stdio server with only a minimal environment plus that (`packages/cli/src/chat/mcp-bridge.ts:1382-1391`, `packages/core/src/mcp.ts:1053-1116`). `omega chat` resolves plugins with the fingerprint check at startup (`packages/cli/src/chat/plugin-mcp-servers.ts:181-206`).
 
 </details>
 

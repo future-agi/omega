@@ -31,7 +31,7 @@ import { createHash } from "node:crypto";
 import { ownField, regExpTest } from "./own-fields.js";
 import { readOnlyBinaryWriteTargets } from "./shell-file-writes.js";
 import { hidesStartedCode } from "./shell-line-code-variables.js"; import { ratesStartedNames } from "./confined-line.js"; export { rateAskedLine, rateConfinedLine } from "./confined-line.js";
-import { parseShellEvents } from "./shell-line-commands.js";
+import { parseShellEvents } from "./shell-line-commands.js"; import { higherRisk } from "./higher-risk.js"; import { withPlainProgramNames } from "./program-names.js";
 import { lexShellLine, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
 import {
   COMMAND_WRAPPERS,
@@ -1639,6 +1639,12 @@ export interface HardenedCommandRiskInput {
  * - C0749 (remote-code runners, network egress/upload, DNS, ad-hoc servers, inline eval/escapes)
  */
 export function classifyHardenedCommandRisk(input: HardenedCommandRiskInput): OmegaCommandRiskAssessment {
+  const plain = withPlainProgramNames(input.command);
+  if (plain === input.command) return classifyHardenedAsWritten(input);
+  return higherRisk(classifyHardenedAsWritten(input), classifyHardenedAsWritten({ ...input, command: plain }), RISK_ORDER);
+}
+
+function classifyHardenedAsWritten(input: HardenedCommandRiskInput): OmegaCommandRiskAssessment {
   const stdin = ownField(input, "stdin");
   try {
     return withinShellReadBudget(new ShellReadBudget(input.command.length + (stdin?.length ?? 0)), () => classifyHardenedWithinBudget(input));

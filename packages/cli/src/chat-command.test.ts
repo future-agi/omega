@@ -346,6 +346,17 @@ async function* scriptedLines(lines: readonly string[]): AsyncIterable<string> {
   }
 }
 
+/** The script `before`, then `after` once the background lane bg-1 that `before` started is saved as done. */
+async function* scriptedLinesAroundLane(before: readonly string[], after: readonly string[], store: InMemoryDurableRunStore, sessionId: string): AsyncIterable<string> {
+  yield* before;
+  await vi.waitFor(async () => {
+    const record = (await store.list()).find((item) => item.metadata?.chatSessionId === sessionId);
+    const lanes = record?.metadata?.backgroundTasks as Array<{ id: string; status: string }> | undefined;
+    expect(lanes?.find((lane) => lane.id === "bg-1")?.status).toBe("done");
+  }, { timeout: 20_000 });
+  yield* after;
+}
+
 function replayableLines(lines: readonly string[]): AsyncIterable<string> {
   return {
     async *[Symbol.asyncIterator](): AsyncIterator<string> {
@@ -10100,7 +10111,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
       workspace,
       memory: new InMemoryMemoryStore(),
       sessionStore,
-      stdin: scriptedLines(["/background researcher inspect the docs", "/tasks", "/tasks --json", "/task bg-1 --json", "/exit"])
+      stdin: scriptedLinesAroundLane(["/background researcher inspect the docs"], ["/tasks", "/tasks --json", "/task bg-1 --json", "/exit"], sessionStore, "x-background")
     });
     const text = out.text();
     expect(text).toContain("background task bg-1 started");
@@ -10391,7 +10402,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
       workspace,
       memory: new InMemoryMemoryStore(),
       sessionStore,
-      stdin: scriptedLines(["/route direct", "split this across the team", "/tasks --json", "/task bg-1 --json", "/exit"]),
+      stdin: scriptedLinesAroundLane(["/route direct", "split this across the team"], ["/tasks --json", "/task bg-1 --json", "/exit"], sessionStore, "x-dispatch-agent-tool"),
       confirm: async (request) => {
         confirms.push(request);
         return true;
@@ -10605,6 +10616,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
 
   it("background lanes route through the active provider when the displayed model is an echo alias", async () => {
     const out = capture();
+    const sessionStore = new InMemoryDurableRunStore();
     // `--backend echo` names the echo backend: a `--model` with no backend at all is refused (punch R7), so the
     // alias is displayed on an explicitly chosen echo backend.
     await chatCommand(["--backend", "echo", "--model", "fixture-capture", "--session", "x-background-echo-alias"], {
@@ -10612,14 +10624,10 @@ describe("chatCommand (X7 /init + command palette)", () => {
       isTty: false,
       workspace,
       memory: new InMemoryMemoryStore(),
-      sessionStore: new InMemoryDurableRunStore(),
-      stdin: scriptedLines([
-        "/status --json",
-        "/background researcher inspect local acceptance routing --json",
-        "/tasks --json",
-        "/task bg-1 --json",
-        "/exit"
-      ])
+      sessionStore,
+      stdin: scriptedLinesAroundLane(
+        ["/status --json", "/background researcher inspect local acceptance routing --json"],
+        ["/tasks --json", "/task bg-1 --json", "/exit"], sessionStore, "x-background-echo-alias")
     });
 
     const text = out.text();
@@ -10658,20 +10666,17 @@ describe("chatCommand (X7 /init + command palette)", () => {
   it("/background, /task, and /merge-task accept inline --json without leaking it into the task", async () => {
     const provider = new InputCapturingProvider();
     const out = capture();
+    const sessionStore = new InMemoryDurableRunStore();
     await chatCommand(["--model", "fixture-capture", "--session", "x-background-inline-json"], {
       stdout: out.stdout,
       isTty: false,
       provider,
       workspace,
       memory: new InMemoryMemoryStore(),
-      sessionStore: new InMemoryDurableRunStore(),
-      stdin: scriptedLines([
-        "/background --json researcher inspect --json lanes",
-        "/tasks --json",
-        "/task --json bg-1",
-        "/merge-task --json bg-1",
-        "/exit"
-      ])
+      sessionStore,
+      stdin: scriptedLinesAroundLane(
+        ["/background --json researcher inspect --json lanes"],
+        ["/tasks --json", "/task --json bg-1", "/merge-task --json bg-1", "/exit"], sessionStore, "x-background-inline-json")
     });
 
     const lines = out.text().split("\n").filter(Boolean);
@@ -10799,19 +10804,17 @@ describe("chatCommand (X7 /init + command palette)", () => {
   it("/task inspects a background artifact and /merge-task routes it through the main governed turn", async () => {
     const provider = new InputCapturingProvider();
     const out = capture();
+    const sessionStore = new InMemoryDurableRunStore();
     await chatCommand(["--model", "fixture-capture", "--session", "x-background-artifact"], {
       stdout: out.stdout,
       isTty: false,
       provider,
       workspace,
       memory: new InMemoryMemoryStore(),
-      sessionStore: new InMemoryDurableRunStore(),
-      stdin: scriptedLines([
-        "/background coder draft the change",
-        "/task bg-1",
-        "/merge-task bg-1",
-        "/exit"
-      ])
+      sessionStore,
+      stdin: scriptedLinesAroundLane(
+        ["/background coder draft the change"],
+        ["/task bg-1", "/merge-task bg-1", "/exit"], sessionStore, "x-background-artifact")
     });
     const text = out.text();
     expect(text).toContain("background task bg-1 started");
@@ -10833,7 +10836,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
       workspace,
       memory: new InMemoryMemoryStore(),
       sessionStore,
-      stdin: scriptedLines(["/background researcher inspect durable lanes", "/tasks", "/exit"])
+      stdin: scriptedLinesAroundLane(["/background researcher inspect durable lanes"], ["/tasks", "/exit"], sessionStore, "x-background-resume")
     });
     expect(firstOut.text()).toContain("artifact-bg-1");
 
@@ -10901,7 +10904,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
       workspace,
       memory: new InMemoryMemoryStore(),
       sessionStore,
-      stdin: scriptedLines(["/resume-task --json bg-1", "/tasks", "/task bg-1", "/exit"])
+      stdin: scriptedLinesAroundLane(["/resume-task --json bg-1"], ["/tasks", "/task bg-1", "/exit"], sessionStore, "x-background-stale")
     });
     const resumeLine = resumedOut.text().split("\n").find((line) => line.startsWith("{\"resumeTask\":"));
     expect(resumeLine, "resume-task JSON receipt was emitted").toBeDefined();
@@ -10964,7 +10967,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
       workspace,
       memory: new InMemoryMemoryStore(),
       sessionStore,
-      stdin: scriptedLines(["/background researcher inspect merge target", "/tasks", "/exit"])
+      stdin: scriptedLinesAroundLane(["/background researcher inspect merge target"], ["/tasks", "/exit"], sessionStore, "x-background-merge-receipt")
     });
     expect(firstOut.text()).toContain("artifact-bg-1");
 
@@ -11031,7 +11034,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
       workspace,
       memory: new InMemoryMemoryStore(),
       sessionStore,
-      stdin: scriptedLines(["/background coder update tracked file", "/task bg-1", "/exit"]),
+      stdin: scriptedLinesAroundLane(["/background coder update tracked file"], ["/task bg-1", "/exit"], sessionStore, "x-background-worktree"),
       confirm: async (request) => request.factor === "file_edit"
     });
 
@@ -11051,7 +11054,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
     expect(out.text()).toContain("isolated worktree");
     expect(out.text()).toContain("worktree");
     expect(out.text()).toContain("diff stat:");
-  });
+  }, 30_000); // the lane makes many git calls, and how long they take is up to the machine
 
   it("operator steering controls are carried into the next model turn", async () => {
     const provider = new InputCapturingProvider();

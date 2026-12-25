@@ -114,7 +114,7 @@ export function addUsage(total: ModelUsage, usage: ModelUsage | undefined): Mode
 
 <details><summary>Source</summary>
 
-`RunOutput.usage` (`packages/core/src/types.ts:1673-1674`) and how a run sums its calls, field by field (`packages/core/src/runtime.ts:4050-4061`). A priced call's usage gets `costUsd` (`packages/core/src/spend-budget.ts:1417-1431`). A budget with neither limit is refused (`packages/core/src/spend-budget.ts:1506-1508`), and so is a call to a model the table does not price (`packages/core/src/spend-budget.ts:1017-1025`). The output tokens a call reserves before it is sent (`packages/core/src/spend-budget.ts:1476-1500`).
+`RunOutput.usage` (`packages/core/src/types.ts:1673-1674`) and how a run sums its calls, field by field (`packages/core/src/runtime.ts:4050-4061`). A priced call's usage gets `costUsd` (`packages/core/src/spend-budget.ts:1531-1545`). A budget with neither limit is refused (`packages/core/src/spend-budget.ts:1622-1624`), and so is a call to a model the table does not price (`packages/core/src/spend-budget.ts:1068-1076`). The output tokens a call reserves before it is sent (`packages/core/src/spend-budget.ts:1592-1616`).
 
 </details>
 
@@ -144,7 +144,7 @@ Which fields appear depends on the vendor:
 
 <details><summary>Source</summary>
 
-A run adds a call's input, output and reasoning tokens when the reply has no total (`packages/core/src/runtime.ts:12263-12267`). Chat Completions, Responses and Anthropic usage normalization (`packages/core/src/models.ts:8826-8893`); Bedrock cache counts added to input usage (`packages/core/src/bedrock-converse-answer.ts:192-218`); Gemini reasoning and cache count normalization (`packages/core/src/vertex-gemini-stream.ts:804-830`).
+A run adds a call's input, output and reasoning tokens when the reply has no total (`packages/core/src/runtime.ts:12264-12268`). Chat Completions, Responses and Anthropic usage normalization (`packages/core/src/models.ts:8839-8906`); Bedrock cache counts added to input usage (`packages/core/src/bedrock-converse-answer.ts:192-218`); Gemini reasoning and cache count normalization (`packages/core/src/vertex-gemini-stream.ts:804-830`).
 
 </details>
 
@@ -182,7 +182,7 @@ When the second call of a run fails with a 500, the ledger holds the first call 
 
 <details><summary>Source</summary>
 
-A failed call settled at its reservation (`packages/core/src/spend-budget.ts:936-948`). The chat prices a turn by its route's billing, then from `OMEGA_MODEL_LIST_PRICES`, and a turn with no price has none (`packages/cli/src/chat/turn-cost.ts:253-317`, `packages/cli/src/chat/turn-cost.ts:154-241`, `packages/core/src/model-list-prices.ts:112-282`).
+A failed call settled at its reservation (`packages/core/src/spend-budget.ts:985-997`). The chat prices a turn by its route's billing, then from `OMEGA_MODEL_LIST_PRICES`, and a turn with no price has none (`packages/cli/src/chat/turn-cost.ts:253-317`, `packages/cli/src/chat/turn-cost.ts:154-241`, `packages/core/src/model-list-prices.ts:112-291`).
 
 </details>
 
@@ -195,7 +195,7 @@ A failed call settled at its reservation (`packages/core/src/spend-budget.ts:936
 
 <details><summary>Source</summary>
 
-The built-in price table (`packages/core/src/spend-budget.ts:109-127`).
+The built-in price table (`packages/core/src/spend-budget.ts:110-128`).
 
 </details>
 

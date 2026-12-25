@@ -185,7 +185,7 @@ async function codeWorkerReplProcessLine<Io extends CodeWorkerReplCommandIo>(
       const turn = codeWorkerReplCommandError(input.turns.length, exit[1]!, codeWorkerReplExitArgumentMessage(exit[1]!, exit[2]), REPL_EXIT_ARGUMENT_EXIT_CODE);
       input.turns.push(turn);
       if (input.jsonl) {
-        input.io.stdout?.write(JSON.stringify({ protocol: "omega-code-worker-repl-turn/v0", action: "code-worker.repl.turn", ...turn }) + "\n");
+        input.io.stdout?.write(stringifyJsonLine({ protocol: "omega-code-worker-repl-turn/v0", action: "code-worker.repl.turn", ...turn }) + "\n");
       } else if (!input.quiet) {
         input.io.stdout?.write(`${String(turn.content)}\n`);
       }
@@ -198,7 +198,7 @@ async function codeWorkerReplProcessLine<Io extends CodeWorkerReplCommandIo>(
     : await codeWorkerReplRunTask(task, input);
   input.turns.push(turn);
   if (input.jsonl) {
-    input.io.stdout?.write(JSON.stringify({ protocol: "omega-code-worker-repl-turn/v0", action: "code-worker.repl.turn", ...turn }) + "\n");
+    input.io.stdout?.write(stringifyJsonLine({ protocol: "omega-code-worker-repl-turn/v0", action: "code-worker.repl.turn", ...turn }) + "\n");
   } else if (!input.quiet) {
     const content = typeof turn.content === "string" ? turn.content : JSON.stringify(turn.content);
     input.io.stdout?.write(`${caveat !== undefined ? `${caveat}\n\n` : ""}${content}\n\n${input.promptInReader ? "" : "omega> "}`);
@@ -724,3 +724,4 @@ function shellWords(command: string): { readonly words: string[]; readonly shown
 
 // Display cuts are masked as cut. Imported last (hoisted) so the lines above keep their numbers.
 import { cutForDisplay } from "./display-cut.js";
+import { stringifyJsonLine } from "./chat/terminal-text-sanitizer.js";

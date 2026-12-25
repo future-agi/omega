@@ -1,9 +1,12 @@
-import { VENDOR_PROFILES, isCodexBackend, vendorForBackend } from "../connect/backend.js";
+import { VENDOR_PROFILES, isCodexBackend, vendorEnvApiKey, vendorForBackend } from "../connect/backend.js";
 import { rememberedLocalServerModels } from "../connect/local-server-probe.js";
-import { codexSupportedModels } from "../connect/codex-models.js";
+import { codexOfferedModels } from "../connect/codex-models.js";
 import { canonicalizeModelAlias, modelAliasNames } from "../connect/model-aliases.js";
 import { catalogModelIdsForVendor } from "../connect/models-dev.js";
 import type { ConnectVendor } from "../connect/store.js";
+import { HARD_MODEL_OF_SIGN_IN_IN_192, hardModelOfSignIn, hasEnded, isDearer, newestOfLine } from "./auto-model-newest.js";
+import { asksOwnServer } from "./config.js";
+import type { PersonAutoChoice } from "./unnamed-model.js";
 
 export type AutoModelTier = "fast" | "balanced" | "frontier" | "multimodal";
 
@@ -13,6 +16,10 @@ export interface AutoModelCandidate {
   readonly defaultModel: string;
   readonly models?: readonly string[];
   readonly authMode?: "oauth" | "apiKey";
+  /** It asks a server at an address of the person's own, which has its own models. */
+  readonly ownServer?: boolean;
+  /** The default model that ranks it among the providers, when that is not `defaultModel`. */
+  readonly rankedDefault?: string;
 }
 
 export interface AutoModelTaskClassification {
@@ -26,6 +33,10 @@ export interface AutoModelTurnSelection {
   readonly tier: AutoModelTier;
   readonly reason: string;
   readonly switched: boolean;
+  /** Set when `model` is the newest of its line: the older one to go on with when the account can not use it. */
+  readonly before?: string;
+  /** The account was refused `model` and every other one that costs no more: the person has to choose. */
+  readonly noneLeft?: true;
 }
 
 export type AutoModelOutcomeKind =
@@ -218,6 +229,8 @@ export function createAutoModelOutcomeTracker(maxRecent = 100): AutoModelOutcome
 }
 /** Models that make pictures, video, speech or embeddings, by their names: they do not answer a chat. */
 const NOT_FOR_CHAT_RE = /(?:^|[/-])(?:image|imagine|video|tts|whisper|embed|embedding)(?:$|[/-])/iu;
+/** OpenAI's pro editions cost six times as much as the model they belong to or more: only a person chooses one. */
+const PRO_EDITION_RE = /(?:^|\/)gpt-[\d.]+-pro(?:$|-)/iu;
 
 function isConnectVendorName(vendor: string): vendor is ConnectVendor {
   return Object.hasOwn(VENDOR_PROFILES, vendor);
@@ -321,7 +334,7 @@ function candidateModels(candidate: AutoModelCandidate): readonly string[] {
     const vendor = candidate.vendor as ConnectVendor;
     if (isCodexBackend(vendor, candidate.authMode)) {
       return [
-        ...new Set([candidate.defaultModel, ...codexSupportedModels()].filter((m) => m.length > 0)),
+        ...new Set([candidate.defaultModel, ...codexOfferedModels()].filter((m) => m.length > 0)),
       ];
     }
     const aliasIds = modelAliasNames(vendor).map((alias) => canonicalizeModelAlias(vendor, alias));
@@ -415,6 +428,10 @@ export function selectAutoModelForTurn(input: {
   readonly minimumTier?: AutoModelTier;
   /** Avoid retrying the exact model that just failed when an alternative is configured. */
   readonly excludeModel?: string;
+  /** What a provider refused for this account, as `<vendor>:<model>`: never chosen again. */
+  readonly refused?: ReadonlySet<string>;
+  /** Whether the managed settings allow a newer model in place of the one chosen here. */
+  readonly isAllowed?: (vendor: string, model: string) => boolean;
 }): AutoModelTurnSelection {
   const classification = classifyAutoModelTask({
     prompt: input.prompt,
@@ -458,18 +475,52 @@ export function selectAutoModelForTurn(input: {
   const inUse = (tier === "fast" ? [input.currentVendor, input.providerInUse] : [])
     .map((name) => pool.filter((candidate) => candidate.vendor.toLowerCase() === name?.toLowerCase()))
     .find((found) => found.length > 0);
-  const choose = (from: readonly AutoModelCandidate[], amongProviders: boolean) => {
+  /** Whether this account can take `model`, and it is not the one that just failed. */
+  const isUsable = ({ vendor }: AutoModelCandidate, model: string): boolean =>
+    model !== input.excludeModel &&
+    input.refused?.has(`${vendor}:${model}`) !== true &&
+    input.isAllowed?.(vendor, model) !== false;
+  const isRefused = ({ vendor }: AutoModelCandidate, model: string): boolean =>
+    input.refused?.has(`${vendor}:${model}`) === true;
+  // On a ChatGPT sign-in one model stands where 1.9.2's choice for a hard question stood, which has ended there.
+  const signIn = pool.find(
+    ({ vendor, authMode, ownServer }) => ownServer !== true && isCodexBackend(vendor as ConnectVendor, authMode),
+  );
+  const hardOfSignIn = signIn && hardModelOfSignIn((model) => isUsable(signIn, model));
+  const isHardOfSignIn = (candidate: AutoModelCandidate, model: string): boolean =>
+    candidate === signIn && model === hardOfSignIn;
+  const choose = (
+    from: readonly AutoModelCandidate[],
+    amongProviders: boolean,
+    isOut: (candidate: AutoModelCandidate, model: string) => boolean = () => false,
+  ) => {
     let best: { candidate: AutoModelCandidate; vendor: string; model: string; score: number } | undefined;
     for (const candidate of from) {
-      const preferred = amongProviders ? defaultAmongProviders(candidate) : candidate.defaultModel;
+      // Once the provider refused today's default, the one before it has its place.
+      const earlier = !amongProviders && isRefused(candidate, candidate.defaultModel) ? olderDefault(candidate) : undefined;
+      const preferred = amongProviders ? defaultAmongProviders(candidate) : (earlier ?? candidate.defaultModel);
       const isCurrentVendor =
         input.currentVendor !== undefined &&
         candidate.vendor.toLowerCase() === input.currentVendor.toLowerCase();
-      for (const modelId of candidateModels(candidate)) {
-        if (input.excludeModel !== undefined && modelId === input.excludeModel) continue;
-        if (modelId !== candidate.defaultModel && NOT_FOR_CHAT_RE.test(modelId)) continue;
-        const name = modelId === candidate.defaultModel ? preferred : modelId;
-        const score = scoreModelForTier(candidate.vendor, name, preferred, tier, isCurrentVendor);
+      for (const modelId of new Set([...candidateModels(candidate), ...(earlier !== undefined ? [earlier] : [])])) {
+        if (isOut(candidate, modelId)) continue;
+        const isDefault = modelId === candidate.defaultModel;
+        if (!isDefault && NOT_FOR_CHAT_RE.test(modelId)) continue;
+        if (!isDefault && !amongProviders && PRO_EDITION_RE.test(modelId)) continue;
+        // Inside its provider, today's default stands where the default of 1.9.2 stood, and as itself.
+        const names: string[] = !isDefault
+          ? [modelId]
+          : amongProviders
+            ? [...namesIn192(candidate)]
+            : [preferred, ...(candidate.ownServer === true ? [] : [defaultIn192(candidate)])];
+        // The model of a failed answer is out. A ChatGPT sign-in has more, so the names it had in 1.9.2 still count for the provider.
+        if (modelId === input.excludeModel && (!amongProviders || names.length === 1)) continue;
+        if (!amongProviders && !isDefault && isHardOfSignIn(candidate, modelId)) names.push(HARD_MODEL_OF_SIGN_IN_IN_192);
+        const score = Math.max(
+          ...names.map((name) =>
+            scoreModelForTier(candidate.vendor, name, isDefault && !amongProviders ? name : preferred, tier, isCurrentVendor),
+          ),
+        );
         if (best === undefined || score > best.score)
           best = { candidate, vendor: candidate.vendor, model: modelId, score };
       }
@@ -478,10 +529,44 @@ export function selectAutoModelForTurn(input: {
   };
   // First the provider, by the default models of 1.9.2, then the model inside it.
   const provider = choose(inUse ?? pool, inUse === undefined)?.candidate;
-  const best = provider === undefined ? undefined : choose([provider], false);
+  let best = provider === undefined ? undefined : choose([provider], false);
+  // The account was refused it. The next one costs at most what this question cost before, so that nobody pays more unasked.
+  let noneLeft = false;
+  if (
+    provider !== undefined &&
+    best !== undefined &&
+    isRefused(provider, provider === signIn && best.model !== hardOfSignIn ? provider.defaultModel : best.model)
+  ) {
+    const older = olderDefault(provider);
+    const costBefore = [best.model, ...(best.model === provider.defaultModel && older !== undefined ? [older] : [])];
+    // A ChatGPT sign-in goes on as at a start.
+    const next = NEXT_CHATGPT_MODELS.find((id) => isUsable(provider, id));
+    const other = choose([provider], false, (candidate, id) =>
+      candidate === signIn
+        ? id !== next
+        : isRefused(candidate, id) || (!costBefore.includes(id) && isDearer(candidate.vendor, id, costBefore)),
+    );
+    noneLeft = other === undefined;
+    best = other ?? best;
+  }
+
+  // The names scored above grow old. The model goes on to the newest of its own line and size, at the same provider.
+  let chosenModel = best?.model ?? input.currentModel;
+  let before: string | undefined;
+  if (best !== undefined && best.model !== best.candidate.defaultModel && isHardOfSignIn(best.candidate, best.model)) {
+    const { candidate, model } = best;
+    before = [candidate.defaultModel, ...NEXT_CHATGPT_MODELS].find((id) => id !== model && isUsable(candidate, id));
+  } else if (best !== undefined && best.model !== best.candidate.defaultModel && best.candidate.ownServer !== true) {
+    const { vendor, model, candidate } = best;
+    const allows = (id: string): boolean => input.isAllowed?.(vendor, id) !== false;
+    const newest = newestOfLine(vendor, model, candidate.models ?? candidateModels(candidate));
+    // The provider's default stands in for a model that the provider ends.
+    const older = hasEnded(vendor, model) && isUsable(candidate, candidate.defaultModel) ? candidate.defaultModel : model;
+    chosenModel = newest !== undefined && isUsable(candidate, newest) ? newest : older;
+    if (older !== chosenModel && allows(older)) before = older;
+  }
 
   const chosenVendor = best?.vendor ?? input.currentVendor ?? pool[0]!.vendor;
-  const chosenModel = best?.model ?? input.currentModel;
   const switched = chosenVendor !== input.currentVendor || chosenModel !== input.currentModel;
 
   return {
@@ -490,6 +575,8 @@ export function selectAutoModelForTurn(input: {
     tier,
     reason: `${classification.reason}${escalationReason}`,
     switched,
+    ...(before !== undefined ? { before } : {}),
+    ...(noneLeft ? { noneLeft: true as const } : {}),
   };
 }
 
@@ -503,6 +590,8 @@ export function buildLineModeAutoModelCandidates(input: {
   readonly env: NodeJS.ProcessEnv;
   readonly activeVendor?: string;
   readonly pinnedVendor?: string;
+  /** What the person at this terminal saved and refused (`personAutoChoice`); absent for a script. */
+  readonly own?: PersonAutoChoice;
   readonly isUnusedClaudeToken: (vendor: ConnectVendor, authMode?: "oauth" | "apiKey") => boolean;
   readonly catalogModelsForVendor: (
     vendor: string,
@@ -522,8 +611,13 @@ export function buildLineModeAutoModelCandidates(input: {
   return (Object.keys(VENDOR_PROFILES) as ConnectVendor[]).map((vendor) => {
     const profile = VENDOR_PROFILES[vendor];
     const cred = Object.hasOwn(input.storeCreds, vendor) ? input.storeCreds[vendor] : undefined;
-    const hasCred = cred !== undefined && !input.isUnusedClaudeToken(vendor, cred.authMode);
-    const hasEnv = Boolean(profile.apiKeyEnv && input.env[profile.apiKeyEnv]?.trim());
+    const authMode = cred?.authMode ?? input.own?.saved.get(vendor);
+    const hasCred =
+      (cred !== undefined && !input.isUnusedClaudeToken(vendor, cred.authMode)) ||
+      input.own?.saved.has(vendor) === true;
+    const hasEnv =
+      (Boolean(profile.apiKeyEnv && input.env[profile.apiKeyEnv]?.trim()) || ((resolvedPinned ?? resolvedActive) === vendor && vendorEnvApiKey(vendor, input.env) !== undefined)) &&
+      input.own?.refused.has(vendor) !== true;
     const probedLocalModels =
       profile.keyless === true
         ? rememberedLocalServerModels(vendor, profile.defaultModel)
@@ -538,11 +632,19 @@ export function buildLineModeAutoModelCandidates(input: {
     return {
       vendor,
       configured,
-      defaultModel: probedLocalModels?.[0] ?? profile.defaultModel,
-      ...(cred?.authMode !== undefined ? { authMode: cred.authMode } : {}),
-      models: probedLocalModels ?? input.catalogModelsForVendor(vendor, cred?.authMode),
+      defaultModel: probedLocalModels?.[0] ?? defaultModelForVendor(vendor, authMode),
+      ...(probedLocalModels === undefined ? { rankedDefault: profile.defaultModel } : {}),
+      ...(authMode !== undefined ? { authMode } : {}),
+      ...(asksOwnServer(vendor, input.env) ? { ownServer: true } : {}),
+      models: probedLocalModels ?? input.catalogModelsForVendor(vendor, authMode),
     };
   });
+}
+
+/** What a chat says when `noneLeft` is set. The refused model is asked once more: that costs nothing, and its answer says why. */
+export function noModelLeftLine(vendor: string): string {
+  const label = isConnectVendorName(vendor) ? VENDOR_PROFILES[vendor].label : vendor;
+  return `This ${label} account has no other model at this price. To choose one yourself: /model, or --model at the start`;
 }
 
 export function formatAutoModelTurnReceipt(selection: AutoModelTurnSelection): string {
@@ -551,18 +653,38 @@ export function formatAutoModelTurnReceipt(selection: AutoModelTurnSelection): s
 
 /** The providers that got a newer default model after 1.9.2. */
 const NEW_DEFAULT_SINCE_192: ReadonlySet<string> = new Set([
-  "anthropic", "openai", "openai-chatgpt", "poe", "qwen", "zai",
+  "anthropic", "doubleword", "openai", "openai-chatgpt", "openrouter", "poe", "qwen", "zai",
 ]);
 
 /**
  * The name under which a provider's default model competes with the other providers: the default of 1.9.2, so a newer default
- * does not move a question, and the chat with it, to another provider. A line chat gives a ChatGPT sign-in the default of a key.
+ * does not move a question, and the chat with it, to another provider. A line chat ranks a ChatGPT sign-in by the default of a
+ * key, as in 1.9.2 (`rankedDefault`): by its own, which scores lower, the question would go to a provider that bills it.
  */
-function defaultAmongProviders({ vendor, authMode, defaultModel }: AutoModelCandidate): string {
+function defaultAmongProviders(candidate: AutoModelCandidate): string {
+  return defaultIn192(candidate, candidate.rankedDefault);
+}
+
+/** The default model of 1.9.2 for `model`, today's default: the one that the candidate starts on, unless given. */
+function defaultIn192({ vendor, authMode, defaultModel }: AutoModelCandidate, model = defaultModel): string {
   const backends = isCodexBackend(vendor as ConnectVendor, authMode) ? ["openai-chatgpt", vendor] : [vendor];
-  const known = backends.find((id) => NEW_DEFAULT_SINCE_192.has(id) && isOmegaDefaultModel(id, defaultModel));
-  return (known === undefined ? undefined : defaultModelIn190(known)) ?? defaultModel; // these six had the same default in both
+  const known = backends.find((id) => NEW_DEFAULT_SINCE_192.has(id) && isOmegaDefaultModel(id, model));
+  return (known === undefined ? undefined : defaultModelIn190(known)) ?? model; // these eight had the same default in both
+}
+
+/** The default model before today's, while the provider still has it. */
+function olderDefault(candidate: AutoModelCandidate): string | undefined {
+  const name = defaultIn192(candidate);
+  return name === candidate.defaultModel || oldDefaultModel(candidate.vendor, name)?.ended === true ? undefined : name;
+}
+
+/** That name, and for a ChatGPT sign-in also gpt-5.5: it got the hard questions there in 1.9.2, and OpenAI has ended it for sign-ins. */
+function namesIn192(candidate: AutoModelCandidate): readonly string[] {
+  const name = defaultAmongProviders(candidate);
+  return isCodexBackend(candidate.vendor as ConnectVendor, candidate.authMode) ? [name, "gpt-5.5"] : [name];
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { defaultModelIn190, isOmegaDefaultModel } from "./old-default-models.js";
+import { defaultModelForVendor } from "../connect/backend.js";
+import { defaultModelIn190, isOmegaDefaultModel, oldDefaultModel } from "./old-default-models.js";
+import { NEXT_CHATGPT_MODELS } from "./previous-default-model.js";

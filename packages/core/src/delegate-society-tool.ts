@@ -1036,14 +1036,14 @@ export function createDelegateSocietyTool(
                   `lane${failedMembers.length === 1 ? "" : "s"} failed: ${lanes}. ` +
                   unmetLanes +
                   (total > 0 ? `${split} ` : "") +
-                  "Do not tell the user the delegation succeeded or that specialists were coordinated. " +
+                  "Do not say the delegation succeeded or that specialists were coordinated. " +
                   "You may use the content the other lanes produced, as advisory. Say plainly which " +
                   "lane failed and that the delegation as a whole was not confirmed.";
               }
               if (unmetLanes.length > 0) {
                 return fanOutGap +
                   `This delegation did NOT succeed: ${unmetLanes}` +
-                  "Do not tell the user the delegation succeeded or that specialists were coordinated. " +
+                  "Do not say the delegation succeeded or that specialists were coordinated. " +
                   "You may use the content, as advisory. Say plainly which lane missed its criterion and that " +
                   "the delegation as a whole was not confirmed.";
               }
@@ -1051,14 +1051,14 @@ export function createDelegateSocietyTool(
                 // No verifier was installed: the substituted plan is the reason, not unverified criteria.
                 return fanOutGap +
                   "This delegation did NOT succeed as planned. " +
-                  "Do not tell the user the delegation succeeded or that specialists were coordinated. " +
+                  "Do not say the delegation succeeded or that specialists were coordinated. " +
                   "You may use the content, as advisory, and say plainly that the delegation as a whole " +
                   "was not confirmed.";
               }
               return fanOutGap +
                 "This delegation did NOT succeed: it requires EVERY member's criterion to be " +
                 `machine-verified. ${split} ` +
-                "Do not tell the user the delegation succeeded or that specialists were coordinated. " +
+                "Do not say the delegation succeeded or that specialists were coordinated. " +
                 "You may use the content. Attribute a verified member's finding as verified and " +
                 "everything else as advisory, and say plainly that the delegation as a whole was not " +
                 "confirmed.";

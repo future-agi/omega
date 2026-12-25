@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -18,8 +18,8 @@ describe("collectDoctorChecks reads the config shape the chat loader prefers (fi
   let home: string;
 
   beforeEach(() => {
-    workspace = mkdtempSync(path.join(tmpdir(), "omega-doctor-ws-"));
-    home = mkdtempSync(path.join(tmpdir(), "omega-doctor-home-"));
+    workspace = mkdtempSync(path.join(realpathSync(tmpdir()), "omega-doctor-ws-"));
+    home = mkdtempSync(path.join(realpathSync(tmpdir()), "omega-doctor-home-"));
     mkdirSync(path.join(workspace, ".omega"), { recursive: true });
   });
   afterEach(() => {
@@ -75,8 +75,8 @@ describe("collectDoctorChecks reads the config shape the chat loader prefers (fi
 
 describe("collectDoctorChecks counts API-key env vars as a connection (same fallback as `omega auth status`)", () => {
   it("OPENAI_API_KEY with an empty OMEGA_HOME is connected, not 'none connected'", () => {
-    const home = mkdtempSync(path.join(tmpdir(), "omega-doctor-envkey-"));
-    const workspace = mkdtempSync(path.join(tmpdir(), "omega-doctor-envkey-ws-"));
+    const home = mkdtempSync(path.join(realpathSync(tmpdir()), "omega-doctor-envkey-"));
+    const workspace = mkdtempSync(path.join(realpathSync(tmpdir()), "omega-doctor-envkey-ws-"));
     try {
       const bare = collectDoctorChecks({ OMEGA_HOME: home, PATH: "" } as NodeJS.ProcessEnv, workspace).results.find((r) => r.id === "credentials");
       expect(bare?.measured).toBe("none connected");
@@ -101,8 +101,8 @@ describe("omega doctor (no --server) prints short rows and a footer that names t
   let home: string;
 
   beforeEach(() => {
-    workspace = mkdtempSync(path.join(tmpdir(), "omega-doctor-rows-ws-"));
-    home = mkdtempSync(path.join(tmpdir(), "omega-doctor-rows-home-"));
+    workspace = mkdtempSync(path.join(realpathSync(tmpdir()), "omega-doctor-rows-ws-"));
+    home = mkdtempSync(path.join(realpathSync(tmpdir()), "omega-doctor-rows-home-"));
   });
   afterEach(() => {
     rmSync(workspace, { recursive: true, force: true });
@@ -246,8 +246,8 @@ describe("omega doctor --online verifies API keys and plain doctor never says 'a
   let workspace: string;
   let home: string;
   beforeEach(() => {
-    workspace = mkdtempSync(path.join(tmpdir(), "omega-doctor-online-ws-"));
-    home = mkdtempSync(path.join(tmpdir(), "omega-doctor-online-home-"));
+    workspace = mkdtempSync(path.join(realpathSync(tmpdir()), "omega-doctor-online-ws-"));
+    home = mkdtempSync(path.join(realpathSync(tmpdir()), "omega-doctor-online-home-"));
   });
   afterEach(() => {
     rmSync(workspace, { recursive: true, force: true });

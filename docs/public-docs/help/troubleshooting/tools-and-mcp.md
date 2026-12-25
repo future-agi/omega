@@ -99,7 +99,7 @@ lookup_order ok=false error=tool 'lookup_order' is not permitted for agent 'orde
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:7169-7178`.
+`packages/core/src/runtime.ts:7170-7179`.
 
 </details>
 
@@ -129,7 +129,7 @@ Example result and trace data. `data.name` is the registered tool name, not the 
 
 <details><summary>Source</summary>
 
-Transition fields: `packages/core/src/types.ts:2633-2638` and `packages/core/src/runtime.ts:4816-4826`. Direct result: `packages/core/src/tool-availability.ts:123-130`. Refusal traces: `packages/core/src/runtime.ts:6971-6987` and `packages/core/src/nested-tool-call.ts:181-192`.
+Transition fields: `packages/core/src/types.ts:2633-2638` and `packages/core/src/runtime.ts:4816-4826`. Direct result: `packages/core/src/tool-availability.ts:123-130`. Refusal traces: `packages/core/src/runtime.ts:6972-6988` and `packages/core/src/nested-tool-call.ts:181-192`.
 
 </details>
 
@@ -216,7 +216,7 @@ A stale call refused for withdrawal displays `Tool <name>: tool withdrawn. Check
 
 <details><summary>Source</summary>
 
-Outage row: `packages/cli/src/chat/status-formatters.ts:154-156`. Status list and tool card: `packages/cli/src/chat/process-registry.ts:210-228` and `packages/cli/src/chat/tui/tool-output-preview.ts:450-452`. Reconnect: `packages/cli/src/chat/tui/live-controller.ts:7924-7929`, `packages/cli/src/chat/tui/live-controller.ts:7937-7945`, `packages/cli/src/chat/tui/live-controller.ts:7961-7969`, and `packages/cli/src/chat/tui/error-safety.ts:77-80`. Trace sink: `packages/cli/src/chat/tui/live-controller.ts:7485`.
+Outage row: `packages/cli/src/chat/status-formatters.ts:154-156`. Status list and tool card: `packages/cli/src/chat/process-registry.ts:210-228` and `packages/cli/src/chat/tui/tool-output-preview.ts:450-452`. Reconnect: `packages/cli/src/chat/tui/live-controller.ts:7952-7957`, `packages/cli/src/chat/tui/live-controller.ts:7965-7973`, `packages/cli/src/chat/tui/live-controller.ts:7989-7997`, and `packages/cli/src/chat/tui/error-safety.ts:77-80`. Trace sink: `packages/cli/src/chat/tui/live-controller.ts:7512`.
 
 </details>
 
@@ -228,7 +228,7 @@ Time spent on MCP servers never causes `startup timed out after 30s` (`TUI-START
 
 <details><summary>Source</summary>
 
-The wait for servers: `packages/cli/src/chat/tui/live-controller.ts:3285`, `packages/cli/src/chat/tui/live-controller.ts:6563-6574`; the waiting line: `packages/cli/src/chat/tui/live-controller.ts:16613-16627`; the line naming them: `packages/cli/src/chat/mcp-bridge.ts:1123-1135`; the 30 seconds: `packages/cli/src/chat/mcp-bridge.ts:630`. The startup limit: `packages/cli/src/chat/tui/live-controller.ts:3283`, `packages/cli/src/chat/tui/live-controller.ts:3287-3298`, `packages/cli/src/chat/tui/live-controller.ts:6538-6554`. Returned messages: `packages/cli/src/chat/tui/App.tsx:2176`.
+The wait for servers: `packages/cli/src/chat/tui/live-controller.ts:3288`, `packages/cli/src/chat/tui/live-controller.ts:6589-6600`; the waiting line: `packages/cli/src/chat/tui/live-controller.ts:16688-16702`; the line naming them: `packages/cli/src/chat/mcp-bridge.ts:1160-1172`; the 30 seconds: `packages/cli/src/chat/mcp-bridge.ts:635`. The startup limit: `packages/cli/src/chat/tui/live-controller.ts:3286`, `packages/cli/src/chat/tui/live-controller.ts:3290-3301`, `packages/cli/src/chat/tui/live-controller.ts:6564-6580`. Returned messages: `packages/cli/src/chat/tui/App.tsx:2176`.
 
 </details>
 
@@ -238,7 +238,7 @@ For a user-configured server, `/mcp disable <name>` reports `✓ disabled "<name
 
 <details><summary>Source</summary>
 
-Disable and enable receipts: `packages/cli/src/chat/tui/mcp-toggle.ts:89-115`. Disabled-entry reconnect response: `packages/cli/src/chat/tui/live-controller.ts:7870-7877`. Live unload: `packages/cli/src/chat/tui/live-controller.ts:8218-8235`.
+Disable and enable receipts: `packages/cli/src/chat/tui/mcp-toggle.ts:89-115`. Disabled-entry reconnect response: `packages/cli/src/chat/tui/live-controller.ts:7898-7905`. Live unload: `packages/cli/src/chat/tui/live-controller.ts:8246-8263`.
 
 </details>
 
@@ -250,7 +250,7 @@ A strike is a failed connection attempt or a thrown call error whose message sta
 
 <details><summary>Source</summary>
 
-Inventory and availability: `packages/cli/src/chat/mcp-bridge.ts:121-161`, `packages/cli/src/chat/mcp-bridge.ts:263-271`. Strike count: `packages/cli/src/chat/mcp-supervisor.ts:43-48`, `packages/cli/src/chat/mcp-supervisor.ts:194-225`. Transport matching and calls: `packages/cli/src/chat/mcp-bridge.ts:165-196`, `packages/cli/src/chat/mcp-bridge.ts:288-305`, `packages/cli/src/chat/mcp-bridge.ts:897-905`.
+Inventory and availability: `packages/cli/src/chat/mcp-bridge.ts:121-161`, `packages/cli/src/chat/mcp-bridge.ts:263-271`. Strike count: `packages/cli/src/chat/mcp-supervisor.ts:43-48`, `packages/cli/src/chat/mcp-supervisor.ts:194-225`. Transport matching and calls: `packages/cli/src/chat/mcp-bridge.ts:165-196`, `packages/cli/src/chat/mcp-bridge.ts:288-305`, `packages/cli/src/chat/mcp-bridge.ts:904-912`.
 
 </details>
 
@@ -304,7 +304,7 @@ If the entry is not in the user list, check for a [project entry](#probe-a-proje
 
 <details><summary>Source</summary>
 
-Missing name response and reconnect scope: `packages/cli/src/mcp-command.ts:582-589`, `packages/cli/src/chat/tui/live-controller.ts:7854-7857`.
+Missing name response and reconnect scope: `packages/cli/src/mcp-command.ts:582-589`, `packages/cli/src/chat/tui/live-controller.ts:7882-7885`.
 
 </details>
 
@@ -314,7 +314,7 @@ From the project, run `omega mcp test <name> --scope project` only for an entry 
 
 <details><summary>Source</summary>
 
-Scoped probe: `packages/cli/src/mcp-command.ts:582-604`. Chat configuration: `packages/cli/src/chat/config.ts:1028-1046`.
+Scoped probe: `packages/cli/src/mcp-command.ts:582-604`. Chat configuration: `packages/cli/src/chat/config.ts:1040-1058`.
 
 </details>
 
@@ -388,7 +388,7 @@ export async function main(input = "Check order 42, then refund order A-1.") {
 
 <details><summary>Source</summary>
 
-A destructive tool with no `approval` policy needs approval (`packages/core/src/runtime.ts:11791-11795`); with no handler, the call is refused (`packages/core/src/runtime.ts:11007-11023`).
+A destructive tool with no `approval` policy needs approval (`packages/core/src/runtime.ts:11792-11796`); with no handler, the call is refused (`packages/core/src/runtime.ts:11008-11024`).
 
 </details>
 

@@ -20,7 +20,7 @@ import type { GitRepositoryTarget } from "./shell-line-git-writes.js";
 import { fieldGlobSegments, matchGlobSegment } from "./shell-line-glob.js";
 import { EMPTY_QUOTES, type ShellWord } from "./shell-line-lexer.js";
 import type { ShellFieldInfo } from "./shell-line-paths.js";
-import { COMMAND_WRAPPERS, GENERIC_LAUNCHERS, isShellProgram, argsReadProgramFromStdin, scanShellInvocation, scanWrapper, shellProgramName, stdinProgramGrammar } from "./shell-line-wrappers.js";
+import { COMMAND_WRAPPERS, GENERIC_LAUNCHERS, isPowerShell, isShellProgram, argsReadProgramFromStdin, scanShellInvocation, scanWrapper, shellProgramName, stdinProgramGrammar } from "./shell-line-wrappers.js";
 import { isCodeReadingInterpreterName } from "./sandbox-command-risk.js";
 import type { SandboxCommandUnresolved } from "./types.js";
 
@@ -92,7 +92,9 @@ export interface ShellProgramHost {
    */
   readonly gitTargetsProtectedRepository?: ((target: GitRepositoryTarget) => Promise<boolean>) | undefined;
   /** Analyse a command line built from `words` (not static when any is undefined); always reported. */
-  nestedText(words: readonly (string | undefined)[], positional: readonly string[] | undefined, why: string): Promise<void>;
+  nestedText(words: readonly (string | undefined)[], positional: readonly string[] | undefined, why: string, namesAsWritten?: boolean): Promise<void>;
+  /** The line is one for PowerShell, which starts a program by its name as written: no glob. */
+  readonly namesAsWritten?: boolean;
   /**
    * A program the line starts, with its words from the program word on. `wrapped`: reached through a wrapper
    * (`env`, `xargs`, `find -exec`…), so looked up as a program even when its name is a shell builtin.
@@ -259,14 +261,14 @@ async function shell(
     await denyAny(host, fields.slice(at + 1));
     return;
   }
-  if (fed && scan.command === undefined && scan.inlineCommand === undefined) {
+  if (fed && scan.command === undefined && scan.inlineCommand === undefined && scan.fixedScript !== true) {
     host.unresolve("unresolvable_shell_construct", "xargs hands a shell options and commands from its input");
   }
   if (scan.inlineCommand !== undefined) { await host.nestedText([scan.inlineCommand], undefined, "a nested shell runs a command line"); return; }
   if (scan.command !== undefined) {
     const rest = words.slice(scan.command + 1);
     const positional = rest.every((word) => word !== undefined) ? (rest as string[]) : undefined;
-    await host.nestedText([words[scan.command]], positional, "a nested shell runs a command line");
+    await host.nestedText([words[scan.command]], positional, "a nested shell runs a command line", isPowerShell(shellProgramName(words[at]!)));
     return;
   }
   if ((scan.stdin && (scan.idle !== true || stdin !== undefined || at !== 0 || host.noInput !== true)) || (scan.script !== undefined && STDIN_SCRIPT.test(words[scan.script] ?? ""))) {
@@ -327,6 +329,8 @@ async function generic(host: ShellProgramHost, fields: readonly ShellFieldInfo[]
  * rule) and an allowlist refuses it: nobody graded what those programs are.
  */
 export const UNFOLLOWED_PROGRAMS: readonly (string | undefined)[] = Object.freeze(["<programs past the guard's limit>"]);
+/** The same for a line with a part whose end is not certain. It counts only where a rule may name what was not read. */
+export const UNREAD_PROGRAMS: readonly (string | undefined)[] = Object.freeze(["<programs past an end that is not certain>"]);
 
 /** The words of a command some launcher already examined, and how many it followed as programs (see {@link generic}). */
 const examinedByLaunchers = new WeakMap<readonly ShellFieldInfo[], { readonly examined: Set<number>; followed: number }>();
@@ -343,6 +347,7 @@ function startsProgramsOfItsOwn(host: ShellProgramHost, word: string): boolean {
 
 /** `/bin/r?` names `rm` if the glob can match a denylisted name. */
 function globProgram(host: ShellProgramHost, field: ShellFieldInfo): void {
+  if (host.namesAsWritten === true) return;
   const glob = fieldGlobSegments(field.field.pieces);
   const last = glob?.segments[glob.segments.length - 1];
   if (last === undefined) return;

@@ -28,6 +28,7 @@ import {
 } from "./types.js";
 import { projectModelRequestForProviderToolResultMedia } from "./model-provider-media.js";
 import { isRefusedModelRequest, modelRequestDispatchState } from "./model-provider-http-error.js";
+import { hasRoomLimit, ranIntoLimit, ROOM_LIMIT_MARK, roomWaitEnd, thinkingRoomOf, thinkingShare } from "./model-thinking-room.js";
 import { DEFAULT_OUTPUT_RESERVE_TOKENS, deriveOutputReserveTokens } from "./model-output-reserve.js";
 import { DEFAULT_MODEL_OUTPUT_ALLOWANCE } from "./default-output-allowance.js";
 import { modelProviderDeclaration } from "./model-provider-declaration.js";
@@ -160,8 +161,10 @@ export interface OmegaSpendBudgetPolicy {
   /**
    * Per-call generated-token reserve and, in hard mode, provider-side cap (including reasoning).
    * Unset in hard mode: derive 1,024–8,192 from a declared output limit; an undeclared reasoning route
-   * gets 8,192, other undeclared routes 1,024. Remaining affordability can lower any cap. An explicit
-   * request maxOutputTokens takes precedence. Warn-mode estimates retain the 1,024 fallback.
+   * gets 8,192, other undeclared routes 1,024. A Claude model that thinks by default or has `thinkingEffort` set gets
+   * up to 32,000 but at most a quarter of what is left, or up to 8,192 while a next small call fits, and at most
+   * 4,096 once a call was charged all it held because its real use is not known; with too little left for that it gets the 1,024, and the run ends if a
+   * model that thinks by default uses them all without an answer. Remaining affordability can lower any cap. An explicit request maxOutputTokens takes precedence. Warn-mode estimates retain the 1,024 fallback.
    */
   readonly reserveOutputTokens?: number;
   /** Authoritative per-model USD overrides. When supplied, missing/invalid entries fail closed. */
@@ -774,11 +777,14 @@ export class OmegaSpendBudgetLedger {
 
   /**
    * Decides, without reserving or emitting anything, whether one physical call fits the budget: the
-   * refusal `reserve` would raise, or the priced output bound it would reserve.
+   * refusal `reserve` would raise, or the priced output bound it would reserve. `freed` counts as not held.
+   * `flat` is the bound without the room of a model that thinks; `tight` ends the run if a call with too
+   * little of that room brings no answer; undefined for a model that can be asked again without thinking.
    */
-  private evaluate(provider: ModelProvider, request: ModelRequest):
+  private evaluate(provider: ModelProvider, request: ModelRequest, freed: OmegaSpend = ZERO_SPEND):
     | { readonly refused: OmegaSpendBudgetDecision }
-    | { readonly inputTokens: number; readonly maxOutputTokens: number; readonly price: OmegaModelPrice; readonly priced: boolean } {
+    | { readonly inputTokens: number; readonly maxOutputTokens: number; readonly price: OmegaModelPrice; readonly priced: boolean;
+        readonly room: boolean; readonly flat: number; readonly tight?: OmegaSpendBudgetDecision } {
     // Capability refusals (fail closed, deliberately): the provider lacks a declaration a hard budget
     // needs. They name that declaration and carry no limit or projection, because none was evaluated.
     if (provider.honorsMaxOutputTokens !== true) {
@@ -822,8 +828,22 @@ export class OmegaSpendBudgetLedger {
     }
     const price = resolvedPrice ?? FREE_MODEL_PRICE;
     const priced = resolvedPrice !== undefined;
-    const unavailable = addSpend(this.committed, this.reservedSnapshot());
-    const outputBounds: number[] = [requestOutputAllowance(request, this.policy, provider)];
+    const unavailable = subtractSpend(addSpend(this.committed, this.reservedSnapshot()), freed);
+    const allowance = requestOutputAllowance(request, this.policy, provider);
+    const outputBounds: number[] = [allowance];
+    // Nobody set a limit and the model thinks before it answers: the call may hold more than the flat allowance.
+    const room = this.policy.reserveOutputTokens === undefined ? thinkingRoomOf(provider.hardBudget, request) : undefined;
+    const shares: (number | undefined)[] = [];
+    let tight: OmegaSpendBudgetDecision | undefined;
+    const share = (affordable: number, inputCost: number, short: Omit<OmegaSpendBudgetDecision, "status" | "reason">, budget: string): void => {
+      if (room === undefined) return;
+      const held = thinkingShare(room, affordable, Math.min(allowance, DEFAULT_RESERVE_OUTPUT_TOKENS) + inputCost, chargedInFull.has(this));
+      shares.push(held);
+      if (held === undefined) {
+        tight = { status: "block", ...short,
+          reason: `What is left of the ${budget} was too little for ${provider.id} to think and answer: its last call gave no answer. Raise the budget to go on.` };
+      }
+    };
     if (this.policy.maxRunTokens !== undefined) {
       const affordable = Math.floor(this.policy.maxRunTokens - unavailable.totalTokens - inputTokens);
       if (affordable < 1) {
@@ -836,6 +856,8 @@ export class OmegaSpendBudgetLedger {
         } };
       }
       outputBounds.push(affordable);
+      share(affordable, inputTokens, { dimension: "tokens", limit: this.policy.maxRunTokens, projected: unavailable.totalTokens + inputTokens + (room?.least ?? 0) },
+        `token budget ${this.policy.maxRunTokens}`);
     }
     if (this.policy.maxRunUsd !== undefined) {
       const inputUsd = priceReservationUsd(inputTokens, 0, price, provider.cacheWriteTtl);
@@ -852,9 +874,13 @@ export class OmegaSpendBudgetLedger {
         } };
       }
       outputBounds.push(affordable);
+      share(affordable, outputPerTokenUsd === 0 ? 0 : inputUsd / outputPerTokenUsd,
+        { dimension: "usd", limit: this.policy.maxRunUsd, projected: unavailable.usd + inputUsd + (room?.least ?? 0) * outputPerTokenUsd }, `USD budget $${this.policy.maxRunUsd.toFixed(6)}`);
     }
 
-    const maxOutputTokens = Math.min(...outputBounds);
+    const flat = Math.min(...outputBounds);
+    // With too little left for a model that thinks, it gets the flat allowance it always got.
+    const maxOutputTokens = room === undefined || tight !== undefined ? flat : Math.min(room.most, ...shares as number[]);
     if (!Number.isSafeInteger(maxOutputTokens) || maxOutputTokens <= 0) {
       return { refused: {
         status: "block",
@@ -864,13 +890,14 @@ export class OmegaSpendBudgetLedger {
         reason: `Physical attempt on ${provider.id} has no valid positive output-token reservation.`
       } };
     }
-    return { inputTokens, maxOutputTokens, price, priced };
+    return { inputTokens, maxOutputTokens, price, priced, room: room !== undefined, flat, ...(tight !== undefined && room?.always === true ? { tight } : {}) };
   }
 
   /** True when the budget would admit this physical call now; nothing is reserved or emitted. An unpriceable or invalid call is not admitted. Private: the runtime reads it by name, so the public API stays as it was. */
   private wouldAdmit(provider: ModelProvider, request: ModelRequest): boolean {
     try {
-      return !("refused" in this.evaluate(provider, request));
+      // What a running call holds beyond the flat allowance does not refuse this one: it waits for that call.
+      return !("refused" in this.evaluate(provider, request, heldBeyondFlat(this.reservations.values())));
     } catch {
       return false;
     }
@@ -882,9 +909,22 @@ export class OmegaSpendBudgetLedger {
    * outright.
    */
   async reserve(provider: ModelProvider, request: ModelRequest): Promise<OmegaSpendReservation> {
-    const evaluation = this.evaluate(provider, request);
+    let evaluation = this.evaluate(provider, request);
+    // A call that thinks may hold more than the flat allowance. If only that keeps this call from the output it would
+    // get otherwise, it waits for a running call to end. The wait has an end: a running call may itself wait for this one.
+    const waitUntil = roomWaitEnd(request);
+    for (;;) {
+      const extra = heldBeyondFlat(this.reservations.values());
+      if (extra === undefined) break;
+      const without = this.evaluate(provider, request, extra);
+      if ("refused" in without || (!("refused" in evaluation) && evaluation.maxOutputTokens >= without.flat)) break;
+      const settled = await nextSettlement(this, waitUntil - Date.now(), request.signal);
+      // Others may have reserved during the wait, however it ended. No await from here to `reservations.set`.
+      evaluation = this.evaluate(provider, request);
+      if (!settled) break;
+    }
     if ("refused" in evaluation) return this.block(provider.id, evaluation.refused);
-    const { inputTokens, maxOutputTokens, price, priced } = evaluation;
+    const { inputTokens, maxOutputTokens, price, priced, room, flat, tight } = evaluation;
     const reservedUsd = priced ? priceReservationUsd(inputTokens, maxOutputTokens, price, provider.cacheWriteTtl) : 0;
     const estimate: OmegaSpendEstimate = {
       inputTokens,
@@ -908,12 +948,21 @@ export class OmegaSpendBudgetLedger {
 
     // Install before awaiting durable I/O: sibling society calls immediately see this maximum as used.
     this.reservations.set(reservation.id, reservation);
+    if (room) {
+      const beyond = Math.max(0, maxOutputTokens - flat);
+      roomCalls.set(reservation, {
+        beyondFlat: { inputTokens: 0, outputTokens: beyond, totalTokens: beyond,
+          usd: priced ? reservedUsd - priceReservationUsd(inputTokens, maxOutputTokens - beyond, price, provider.cacheWriteTtl) : 0 },
+        ...(tight !== undefined ? { tight } : {})
+      });
+    }
     try {
       await this.options.onReserve?.(reservation);
     } catch (error) {
       // A rejecting durable sink did not create this reservation. Remove the in-memory hold so a
       // lock-time budget refusal cannot appear as committed spend in the terminal result.
       this.reservations.delete(reservation.id);
+      wakeWaiters(this);
       throw error;
     }
     await this.emit({ kind: "reserved", reservation });
@@ -971,6 +1020,8 @@ export class OmegaSpendBudgetLedger {
       await this.options.onSettle?.(settlement);
       this.reservations.delete(reservation.id);
       this.committed = nextSpend;
+      if (outcome !== "not_dispatched" && settlement.conservative && chargedSpend.outputTokens >= reservation.maxOutputTokens) chargedInFull.add(this);
+      wakeWaiters(this);
       await this.emit({ kind: "settled", settlement });
 
       const decision = evaluateSettledSpendBudget(
@@ -1041,6 +1092,67 @@ export class OmegaSpendBudgetLedger {
 }
 
 const FREE_MODEL_PRICE: OmegaModelPrice = Object.freeze({ inputPerMillionUsd: 0, outputPerMillionUsd: 0 });
+
+/** Calls of a model that thinks: what they hold beyond the flat allowance, and the decision that ends the run if a call
+ * with too little room brings no answer. */
+const roomCalls = new WeakMap<OmegaSpendReservation, { readonly beyondFlat: OmegaSpend; readonly tight?: OmegaSpendBudgetDecision }>();
+
+/** What the calls in flight hold beyond the flat allowance; undefined when none does. */
+function heldBeyondFlat(reservations: Iterable<OmegaSpendReservation>): OmegaSpend | undefined {
+  let sum: OmegaSpend = ZERO_SPEND;
+  for (const reservation of reservations) sum = addSpend(sum, roomCalls.get(reservation)?.beyondFlat ?? ZERO_SPEND);
+  return sum.totalTokens > 0 ? sum : undefined;
+}
+
+/** Budgets of which a call was charged all it held because its real use is not known. */
+const chargedInFull = new WeakSet<OmegaSpendBudgetLedger>();
+const settlementWaiters = new WeakMap<OmegaSpendBudgetLedger, Set<() => void>>();
+
+function wakeWaiters(ledger: OmegaSpendBudgetLedger): void {
+  for (const wake of [...(settlementWaiters.get(ledger) ?? [])]) wake();
+}
+
+/** True once a call of `ledger` was settled, false after `ms`. Rejects when `signal` aborts. */
+async function nextSettlement(ledger: OmegaSpendBudgetLedger, ms: number, signal: AbortSignal | undefined): Promise<boolean> {
+  throwIfAborted(signal);
+  if (ms <= 0) return false;
+  const waiters = settlementWaiters.get(ledger) ?? new Set<() => void>();
+  settlementWaiters.set(ledger, waiters);
+  const settled = await new Promise<boolean>((resolve) => {
+    const end = (value: boolean): void => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", stop);
+      waiters.delete(wake);
+      resolve(value);
+    };
+    const wake = (): void => end(true);
+    const stop = (): void => end(false);
+    const timer = setTimeout(stop, ms);
+    signal?.addEventListener("abort", stop, { once: true });
+    waiters.add(wake);
+  });
+  throwIfAborted(signal);
+  return settled;
+}
+
+/** Whether a reply gives the run something to go on with: text, a tool call, a handoff, a refusal or a paused turn. */
+function holdsAnswer(response: ModelResponse): boolean {
+  if ((response.toolCalls?.length ?? 0) > 0 || response.handoff !== undefined || response.decline !== undefined) return true;
+  if (response.metadata !== undefined && Object.hasOwn(response.metadata, "omegaPausedTurn")) return true;
+  const content = response.content;
+  return typeof content === "string" ? content.trim() !== ""
+    : content.some((part) => part.type !== "text" || part.text.trim() !== "");
+}
+
+/** Ends the run after a settled call that used up too little room and brought no answer: the same call again would only cost more.
+ * A model that stopped by itself without an answer is asked again as ever. */
+async function stopIfUnanswered(ledger: OmegaSpendBudgetLedger, reservation: OmegaSpendReservation, response: ModelResponse): Promise<void> {
+  const decision = roomCalls.get(reservation)?.tight;
+  if (decision === undefined || holdsAnswer(response)) return;
+  if (!ranIntoLimit(response, reservation.maxOutputTokens)) return;
+  await ledger["emit"]({ kind: "blocked", phase: "settlement", providerId: reservation.providerId, decision });
+  throw new OmegaSpendBudgetExceededError(decision);
+}
 
 /** Create a validated task-scoped ledger. */
 export function createSpendBudgetLedger(options: OmegaSpendBudgetLedgerOptions): OmegaSpendBudgetLedger {
@@ -1262,11 +1374,12 @@ async function runBudgetedGenerate(
     await ledger.settle(reservation, "not_dispatched");
     throwAbortReason(signal);
   }
-  const capped: ModelRequest = carryProviderRequestMask(requested, { ...requested, maxOutputTokens: reservation.maxOutputTokens });
+  const capped: ModelRequest = carryProviderRequestMask(requested, { ...requested, maxOutputTokens: reservation.maxOutputTokens, ...(roomCalls.has(reservation) ? ROOM_LIMIT_MARK : {}) });
   try {
     const physicalRequest = projectModelRequestForProviderToolResultMedia(provider, capped);
     const response = await provider.generate(physicalRequest);
     const settlement = await ledger.settle(reservation, "completed", response.usage);
+    await stopIfUnanswered(ledger, reservation, response);
     return responseWithChargedUsage(response, settlement);
   } catch (error) {
     if (ledger.hasReservation(reservation.id)) {
@@ -1294,7 +1407,7 @@ async function runSelectorBudgetedGenerate(
     const requested = withModelRequestOptionScope(signal === request.signal ? request : carryProviderRequestMask(request, { ...request, ...(signal !== undefined ? { signal } : {}) }));
     reservation = await ledger.reserve(provider, requested);
     throwIfAborted(signal);
-    const capped = carryProviderRequestMask(requested, { ...requested, maxOutputTokens: reservation.maxOutputTokens });
+    const capped = carryProviderRequestMask(requested, { ...requested, maxOutputTokens: reservation.maxOutputTokens, ...(roomCalls.has(reservation) ? ROOM_LIMIT_MARK : {}) });
     const physicalRequest = projectModelRequestForProviderToolResultMedia(provider, capped);
     const generate = provider.generate;
     const adjacent = isSpendFailureBoundary(provider, generate);
@@ -1362,7 +1475,7 @@ async function* runBudgetedStream(
     await ledger.settle(reservation, "not_dispatched");
     throwAbortReason(signal);
   }
-  const capped: ModelRequest = carryProviderRequestMask(requested, { ...requested, maxOutputTokens: reservation.maxOutputTokens });
+  const capped: ModelRequest = carryProviderRequestMask(requested, { ...requested, maxOutputTokens: reservation.maxOutputTokens, ...(roomCalls.has(reservation) ? ROOM_LIMIT_MARK : {}) });
   let settled = false;
   let started = false;
   try {
@@ -1375,6 +1488,7 @@ async function* runBudgetedStream(
       if (event.kind === "model.stream.completed" && event.response !== undefined) {
         const settlement = await ledger.settle(reservation, "completed", event.response.usage);
         settled = true;
+        await stopIfUnanswered(ledger, reservation, event.response);
         yield { ...event, response: responseWithChargedUsage(event.response, settlement) };
       } else {
         yield event;
@@ -1466,6 +1580,8 @@ export function withDefaultModelOutputAllowance(request: ModelRequest, maxOutput
  *   3. the ROUTE's declared output limit, or reasoning headroom, via `deriveOutputReserveTokens`;
  *   4. the flat default, for an undeclared route without affirmative reasoning support.
  *
+ * A model that thinks before it answers can get more than step 3 or 4 when nobody set a limit (`model-thinking-room.ts`).
+ *
  * Step 3 is the repair for GATE-EE-001. This number is not only a spend estimate: `reserveHardBudget` sends
  * it to the provider as the request's hard `maxOutputTokens`, so on a reasoning route it bounds THINKING AND
  * ANSWER TOGETHER. At the flat 1,024 a measured `gemini-3.5-flash` turn spent 980 tokens reasoning, hit
@@ -1478,7 +1594,7 @@ function requestOutputAllowance(
   policy: OmegaSpendBudgetPolicy,
   provider: ModelProvider
 ): number {
-  const defaultAllowance = (request as DefaultAllowanceRequest)[DEFAULT_MODEL_OUTPUT_ALLOWANCE] === true;
+  const defaultAllowance = (request as DefaultAllowanceRequest)[DEFAULT_MODEL_OUTPUT_ALLOWANCE] === true || hasRoomLimit(request);
   const policyAllowance = () => policy.reserveOutputTokens
     ?? deriveOutputReserveTokens(provider)
     ?? DEFAULT_RESERVE_OUTPUT_TOKENS;

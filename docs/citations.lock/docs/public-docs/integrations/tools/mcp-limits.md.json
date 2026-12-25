@@ -11,9 +11,9 @@
       "packages/core/src/mcp.ts:1310-1349": [{ "text": "", "sha": "9b878aab9447" }],
       "packages/core/src/mcp.ts:2463-2467": [{ "text": "private readonly elicitation: McpElicitationOptions | undefined;", "sha": "ed74a5b9d3e5" }],
       "packages/core/src/mcp.ts:2858-2867": [{ "text": "cancelMcpHttpBody(res.body);", "sha": "0d910de876af" }],
-      "packages/core/src/mcp.ts:3411-3422": [{ "text": "const next = await abortableMcpHttpOperation(reader.read(), signal);", "sha": "811f9a995ed7" }],
-      "packages/core/src/mcp.ts:3432-3439": [{ "text": "}", "sha": "53a8cfa604ee" }],
-      "packages/core/src/mcp.ts:3602-3631": [{ "text": "}", "sha": "1052a7f9ddfd" }],
+      "packages/core/src/mcp.ts:3412-3423": [{ "text": "const next = await abortableMcpHttpOperation(reader.read(), signal);", "sha": "811f9a995ed7" }],
+      "packages/core/src/mcp.ts:3433-3440": [{ "text": "}", "sha": "53a8cfa604ee" }],
+      "packages/core/src/mcp.ts:3603-3632": [{ "text": "}", "sha": "1052a7f9ddfd" }],
       "packages/core/src/mcp.ts:893-920": [{ "text": "}", "sha": "12c0ecf17e5a" }]
     }
   }

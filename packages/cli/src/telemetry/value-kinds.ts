@@ -156,7 +156,7 @@ const MODEL_WORDS = words(`
   devstral pixtral large medium small tiny llama meta maverick scout guard grok xai fast code build command cohere aya north
   jamba labs nova amazon micro premier titan phi microsoft nemotron nvidia super sonar perplexity deep research reasoning
   solar upstage hcx hyperclova clova sarvam yi ernie hunyuan tencent seed doubao bytedance step stepfun granite ibm olmo
-  allenai tulu smollm falcon exaone dbrx hermes nousresearch dolphin starcoder codellama internlm baichuan big pickle duo
+  allenai ai tulu smollm falcon exaone dbrx hermes nousresearch dolphin starcoder codellama internlm baichuan big pickle duo
   omega default echo local model azure deployment
   free preview latest exp experimental beta instruct base it thinking non high low xhigh minimal search realtime transcribe
   tts image vision embedding customtools live versatile distill hf awq gptq gguf mlx quant bit bf fp int

@@ -43,7 +43,7 @@
   {"id":"cli:omega/hub/hub","kind":"command","signature":"6c2e8de24b692753","doc":"45be44cc3bb80ec4","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega hub"]},
   {"id":"cli:omega/ide/ide","kind":"command","signature":"e43dbc4d5f2e4498","doc":"201cde5bc1075d40","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega ide"]},
   {"id":"cli:omega/index/omega","kind":"command","signature":"c0219cba46ea3821","doc":"17439bf0acc7b5dd","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega"]},
-  {"id":"cli:omega/init/init","kind":"command","signature":"61fc6b889a37dc7b","doc":"cc1c16d8c9154111","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega init"]},
+  {"id":"cli:omega/init/init","kind":"command","signature":"61fc6b889a37dc7b","doc":"7a70cea5186fc63c","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega init"]},
   {"id":"cli:omega/interrupts/interrupts","kind":"command","signature":"645b11407e7b81e9","doc":"a0829db0b9a4693d","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega interrupts"]},
   {"id":"cli:omega/learn/learn","kind":"command","signature":"5c6cb02b7f569bc0","doc":"cc0f44953ca8b5b7","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega learn"]},
   {"id":"cli:omega/learning/learning","kind":"command","signature":"35217883e599bacc","doc":"e8bdd07161b5afa0","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega learning"]},

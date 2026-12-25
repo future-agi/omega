@@ -276,7 +276,7 @@ function isClientTool(tool: unknown): boolean {
   const entry = tool as Record<string, unknown>;
   const keys = Object.keys(entry);
   if (keys.length === 1 && keys[0] === "functionDeclarations") return true;
-  if (entry.type === "function" || entry.type === "custom") return true;
+  if (entry.type === "function" || entry.type === "custom" || isAnthropicClientTool(entry)) return true;
   return entry.type === undefined && typeof entry.name === "string" && entry.input_schema !== undefined;
 }
 // The routes that search on every request, as the deny checks know them.
@@ -468,3 +468,16 @@ export function keepModelFetchOnHost(fetchImpl: typeof fetch): typeof fetch {
   return kept;
 }
 import { sameHostFetch } from "./same-host-fetch.js";
+
+/**
+ * Anthropic's typed tools that run on this machine (`AnthropicClientToolType` in models.ts), with the names they are
+ * sent under. Any other typed tool, such as its web search, runs at the provider.
+ */
+const ANTHROPIC_CLIENT_TOOLS = new Map<unknown, string>([
+  ["bash_20250124", "bash"],
+  ["text_editor_20250728", "str_replace_based_edit_tool"],
+  ["memory_20250818", "memory"],
+]);
+function isAnthropicClientTool(tool: Record<string, unknown>): boolean {
+  return ANTHROPIC_CLIENT_TOOLS.has(tool.type) && ANTHROPIC_CLIENT_TOOLS.get(tool.type) === tool.name;
+}

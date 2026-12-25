@@ -84,6 +84,31 @@ describe("a turn that was not saved in the memory", () => {
   });
 });
 
+describe("the reason why a turn was not saved", () => {
+  /** What a script reads on stdout and stderr after one failed write with this error. */
+  const failed = (error: string) => turn({ workspace: error }, {});
+
+  it.each(["blockchain", "released", "busybox"])(
+    "a held file is held, also in a folder called %s",
+    (name) => {
+      const file = path.join(scratch, name, "chat-memory.json");
+      const { stdout, stderr } = failed(foreignMemoryRefusal(file, { HOME: scratch }));
+      expect(stdout).not.toContain("not saved");
+      expect(stderr).toBe("  not saved to project memory: the memory file is held\n");
+    },
+  );
+
+  it.each([
+    ["EACCES: permission denied, open '/work/blockchain/chat-memory.json'", "write failed"],
+    ["ENOSPC: no space left on device, open '/work/a/chat-memory.json.lock'", "write failed"],
+    ["EBUSY: resource busy or locked, rename '/work/a' -> '/work/b'", "the project is busy"],
+    ["Timed out after 5000 ms waiting for the memory file lock", "the project is busy"],
+    ["Timed out waiting for the memory dispatch lease", "the project is busy"],
+  ])("%s: %s", (error, reason) => {
+    expect(failed(error).stdout).toContain(`  not saved to project memory: ${reason}\n`);
+  });
+});
+
 it("a script is told on stderr that the list of plugins cannot be read", async () => {
   const home = path.join(scratch, "home");
   const workspace = path.join(scratch, "work");

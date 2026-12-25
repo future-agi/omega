@@ -556,6 +556,21 @@ describe("lifecycle-hooks execution semantics, timeouts, and malformed config ha
     expect(nonFatal.outcomes[0]?.exitCode).toBe(1);
   });
 
+  it("gives a hook its input as one line for a program that also ends lines at U+2028 and U+2029", async () => {
+    const workspace = makeTempDir("omega-hooks-one-line-");
+    const inputFile = path.join(workspace, "input.json");
+    writeHooksConfig(workspace, {
+      hooks: { PreToolUse: [{ matcher: "write_file", command: [process.execPath, "-e", `const fs=require("node:fs"); fs.writeFileSync(${JSON.stringify(inputFile)}, fs.readFileSync(0));`] }] }
+    });
+    const plain = "می\u200cخواهم \u26a0\ufe0f"; // a hook that searches its input finds these as before
+    const content = `a\u2028b\u2029c ${plain}`;
+    await runWorkspaceLifecycleHooks({ workspaceRoot: workspace, event: "PreToolUse", trusted: true, toolName: "write_file", toolInput: { path: "raw.txt", content } });
+    const written = readFileSync(inputFile, "utf8");
+    expect(written.trimEnd()).not.toMatch(/[\r\n\u2028\u2029]/u);
+    expect(written).toContain(plain);
+    expect((JSON.parse(written) as { toolInput: unknown }).toolInput).toEqual({ path: "raw.txt", content });
+  });
+
   it("emits Claude Code payload aliases and accepts hookSpecificOutput replies", async () => {
     const workspace = makeTempDir("omega-hooks-compat-");
     const payloadFile = path.join(workspace, "payload.json");

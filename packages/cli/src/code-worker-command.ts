@@ -1362,7 +1362,6 @@ async function codeWorkerMailboxRunOnce(
         : undefined
     );
     const chatArgs = codeWorkerMailboxRunChatArgs(args, {
-      task,
       transport: input.transport,
       sessionId: input.sessionId,
       sourceDeliveryId: claimed.id,
@@ -1375,7 +1374,7 @@ async function codeWorkerMailboxRunOnce(
     const chatExitCode = await codeWorkerChat(chatArgs, {
       ...io,
       stdout: { write: (chunk: string) => { chatStdout.push(chunk); return true; } }
-    });
+    }, { task });
     const run = JSON.parse(chatStdout.join("")) as JsonObject;
     const acknowledgement = codeWorkerMailboxRunHandledAcknowledgementInput({
       args,
@@ -1425,7 +1424,8 @@ function codeWorkerMailboxTransportFromArgs(args: readonly string[], io: CodeWor
 async function codeWorkerChat(
   args: readonly string[],
   io: CodeWorkerCommandIo,
-  options: { readonly usageCommand?: "chat" | "continue" } = {}
+  /** `task`: the text to work on when it is not the person's own `--task`, such as a mailbox message's. */
+  options: { readonly usageCommand?: "chat" | "continue"; readonly task?: string } = {}
 ): Promise<number> {
   if (resolveTerminalBenchReleasePolicy(process.env).releaseGate) {
     if (
@@ -1440,7 +1440,7 @@ async function codeWorkerChat(
       );
     }
   }
-  const baseTask = await codeWorkerTaskFromArgs(args, io);
+  const baseTask = options.task ?? await codeWorkerTaskFromArgs(args, io);
   if (baseTask === undefined || baseTask.trim() === "") {
     // Name the subcommand the user typed: `continue` reaches this through codeWorkerContinue.
     throw new Error(`Usage: omega code-worker ${options.usageCommand ?? "chat"} --task "..." [--sandbox-root .] [--json]`);

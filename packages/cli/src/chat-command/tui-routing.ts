@@ -337,10 +337,10 @@ function missingChatLaunchValues(args: readonly string[]): string[] {
 
 /**
  * `--resume` is what other terminal agents call `--continue`: read it as that, with its optional title. A second
- * `--continue` or a `--session` already says which session to open, so the argv is then left as typed. The words after
- * `--resume` name one saved chat and are never a prompt for another one (`named`): where the full screen `opens` with the
- * other arguments they become `--continue=<words>`, which it starts without when no chat has that title. Elsewhere the
- * first is the title and an unknown one ends the run.
+ * `--continue` or a `--session` already says which session to open, so the argv is then left as typed. The word after
+ * `--resume` names one saved chat and is never a prompt for another one (`named`): alone, where the full screen `opens`
+ * with the other arguments, it becomes `--continue=<word>`, which it starts without when no chat has that title. More words
+ * are the prompt for that chat, as after `--continue`, and an unknown title then ends the run, as it does elsewhere.
  */
 export function chatArgsWithResume(
   args: readonly string[],
@@ -351,7 +351,7 @@ export function chatArgsWithResume(
   const next = args.findIndex((token, at) => at > index && token.startsWith("-"));
   const before = args.slice(0, index), after = next < 0 ? [] : args.slice(next);
   const words = [args[index]!.slice("--resume=".length), ...args.slice(index + 1, next < 0 ? undefined : next)].filter((word) => word.trim() !== "");
-  const title = words.length > 0 && opens([...before, ...after]) ? [`--continue=${words.join(" ")}`] : ["--continue", ...words];
+  const title = words.length === 1 && opens([...before, ...after]) ? [`--continue=${words[0]!}`] : ["--continue", ...words];
   return { args: [...before, ...title, ...after], named: words.length > 0 };
 }
 

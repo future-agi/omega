@@ -184,7 +184,7 @@ const KEY = "To save an API key, type: omega setup";
 const RESUME = "To continue your last chat, type: omega chat --continue";
 const PROJECT = "To create an agent project, type: omega init my-agent";
 const CHECK = "To check your setup, type: omega doctor";
-const FLAG = "A flag comes after a command, for example: omega chat --model openai:gpt-4o-mini";
+const FLAG = "A flag comes after a command, for example: omega chat --model openai:gpt-6-luna";
 
 /** What each word is for in another tool, or inside a chat, and the command that does it here. */
 export const WORD_HINTS: ReadonlyMap<string, string> = new Map(

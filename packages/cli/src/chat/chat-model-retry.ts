@@ -30,7 +30,7 @@ interface LineCall {
   readonly printed: () => boolean;
   /** The most this call is sent again, for whatever reason. */
   readonly most: number;
-  /** Whether the user gave that number. If not, the resend after a silent request comes on top of it. */
+  /** Whether the user gave that number. If not, the resend after a request that went silent comes on top of it. */
   readonly given: boolean;
   readonly signal: AbortSignal | undefined;
   /** How often each provider was sent the call; a fallback has more than one. */
@@ -39,6 +39,10 @@ interface LineCall {
   sends: number;
   /** The providers whose last request went silent. Such a request may be charged, so two in a row end the call. */
   readonly silent: Set<ModelProvider>;
+  /** The providers whose last request went silent, also after a part of the answer. */
+  readonly stalled: Set<ModelProvider>;
+  /** Requests that went silent after some text and are not in `sends`. The waits count them. */
+  uncounted: number;
   /**
    * Set when that provider's answer broke off part-way and the call may still be sent again. `silent` is for a request
    * that brought nothing at all.
@@ -68,7 +72,7 @@ const isAnswerText = (event: ModelStreamEvent): boolean =>
  *
  * For a call of {@link resendCutAnswers} it also counts what is really sent, below every retry: once a call was sent
  * `most` times again, its error is final whatever it was, so all reasons to send again share one count. Only without a
- * number from the user the one resend of a silent request is not in the count. An answer that was cut while the model
+ * number from the user the one resend of a request that went silent is not in the count. An answer that was cut while the model
  * was still thinking is noted as cut as well: the retry wrapper sends that one again at most once. So is a request that
  * brought nothing at all: the wrapper sends it again only once, and never when it names tools that the vendor runs.
  * An approval of a remote tool is not repeated by that: it goes out only after a part of the answer has come.
@@ -104,8 +108,16 @@ export function sendOnceAfterText(leaf: ModelProvider): void {
         yield event;
       }
     } catch (error) {
-      const silent = !begun && modelStreamStalledEnvelopeOf(error) !== undefined;
-      if (call !== undefined && silent && !call.given) call.sent.set(leaf, (call.sends -= 1));
+      const stalled = modelStreamStalledEnvelopeOf(error) !== undefined;
+      const silent = !begun && stalled;
+      // Of several answers in a row that went silent after their first text, only the first is not in the count.
+      const free = silent || (stalled && call?.stalled.has(leaf) === false);
+      if (call !== undefined && free && !call.given) {
+        call.sent.set(leaf, (call.sends -= 1));
+        if (!silent) call.uncounted += 1;
+      }
+      if (stalled) call?.stalled.add(leaf);
+      else call?.stalled.delete(leaf);
       const silentTwice = silent && call?.silent.has(leaf) === true;
       if (silent) call?.silent.add(leaf);
       else call?.silent.delete(leaf);
@@ -159,6 +171,8 @@ function resendCutAnswers(
     sent: new Map(),
     sends: 0,
     silent: new Set(),
+    stalled: new Set(),
+    uncounted: 0,
     cut: undefined,
     wasCut: false,
   });
@@ -185,7 +199,7 @@ function resendCutAnswers(
         const retry = Math.max(1, call.sends);
         const asked = askedWaitMs(cause);
         if (asked > MAX_ASKED_WAIT_MS) throw error;
-        const delayMs = Math.max(retryDelayMs(retry), asked);
+        const delayMs = Math.max(retryDelayMs(Math.max(1, call.sends + call.uncounted)), asked);
         // A silence is told as the wrapper tells its own: the event with its status line comes before the wait.
         if (silent) yield silenceWithdrawn(provider, cause);
         else options.onRetry?.({ attempt: retry, delayMs, error: cause, request });
@@ -338,7 +352,7 @@ function countedInCall(
   const sends = (attempt: number): number => Math.max(attempt, lineCall.getStore()?.sends ?? 0);
   return {
     sleep: (ms) => {
-      const wait = Math.max(ms, retryDelayMs(sends(1)));
+      const wait = Math.max(ms, retryDelayMs(sends(1) + (lineCall.getStore()?.uncounted ?? 0)));
       return options.sleep?.(wait) ?? pause(wait, lineCall.getStore()?.signal);
     },
     onRetry: (info) => options.onRetry?.({ ...info, attempt: sends(info.attempt) }),

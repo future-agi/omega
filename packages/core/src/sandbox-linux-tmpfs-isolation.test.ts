@@ -11,9 +11,11 @@ import {
   LINUX_MOUNT_SOCKET_CENSUS_MAX_ENTRIES,
   LINUX_MOUNT_SOCKET_CENSUS_ROOTS,
   linuxMountCommand,
+  linuxPlanNeedsMounts,
   linuxSocketCensusRefusal,
   planLinuxMountConfinement,
   probeLinuxMountConfinement,
+  setLinuxMountProbeForTests,
   setLinuxSocketCensusTmpPrefixForTests,
 } from "./sandbox-linux-mount-confinement.js";
 
@@ -85,6 +87,17 @@ describe.runIf(LINUX)("Linux private /tmp tmpfs mount isolation", () => {
     });
     expect(unisolated.socketCensusComplete).toBe(false);
     expect(linuxSocketCensusRefusal(unisolated.skipped)).toMatch(/ Cause: "[^"]+": the socket census stopped after 100000 entries/u);
+
+    // A workspace that is the temp folder is walked. When that does not come to an end, the refusal says what to do.
+    const ask = { isolateTmp: true, tmpRoot: syntheticTmp, socketCensusRoots: [] };
+    const wayOut = /use a folder of its own as the workspace instead, such as \/tmp\/work\. Cause: "[^"]+": the socket census stopped/u;
+    expect(planLinuxMountConfinement({ ...ask, root: syntheticTmp }).refusal).toMatch(wayOut);
+    // In a workspace that holds it, only a command that starts there is refused; any other has a private temp folder.
+    const holds = { ...ask, root: path.dirname(syntheticTmp) };
+    expect(planLinuxMountConfinement({ ...holds, startsIn: workspace }).refusal).toMatch(wayOut);
+    const elsewhere = planLinuxMountConfinement({ ...holds, startsIn: holds.root });
+    expect(elsewhere.refusal).toBeUndefined();
+    expect(elsewhere.tmpIsolation).toEqual({ root: syntheticTmp, keep: [] });
 
     // With isolateTmp, syntheticTmp is never walked at all: O(1) and complete.
     const t0 = performance.now();
@@ -465,6 +478,123 @@ describe.runIf(LINUX)("Linux private /tmp tmpfs mount isolation", () => {
       await sandbox.dispose();
     }
   }, 30_000);
+
+  it("leaves a workspace alone that is the temp folder or holds it, and still looks for the host's sockets there", async () => {
+    const outer = await scratch("omega-tmpfs-is-ws-");
+    const tmpRoot = path.join(outer, "tmp");
+    mkdirSync(path.join(tmpRoot, "peer"), { recursive: true });
+    const hostSock = path.join(tmpRoot, "peer", "host.sock");
+    await listenSocket(hostSock);
+    await listenSocket(path.join(outer, "own.sock"));
+
+    for (const root of [tmpRoot, outer]) {
+      const plan = planLinuxMountConfinement({
+        root,
+        isolateTmp: true,
+        tmpRoot,
+        socketCensusRoots: [],
+      });
+      expect(plan.tmpIsolation).toBeUndefined();
+      expect(plan.refusal).toBeUndefined();
+      expect(plan.sockets).toEqual([hostSock]);
+      expect(plan.hidden).toEqual([hostSock]);
+    }
+    // Below it, the temp folder is still a private one.
+    const below = planLinuxMountConfinement({
+      root: path.join(tmpRoot, "peer"),
+      isolateTmp: true,
+      tmpRoot,
+      socketCensusRoots: [],
+    });
+    expect(below.tmpIsolation).toEqual({ root: tmpRoot, keep: [path.join(tmpRoot, "peer")] });
+    expect(below.sockets).toEqual([]);
+    // With a shared temp folder the sockets in the workspace are the workspace's own, as before.
+    const shared = planLinuxMountConfinement({ root: tmpRoot, socketCensusRoots: [tmpRoot] });
+    expect(shared.sockets).toEqual([]);
+  });
+
+  it.each([
+    ["/tmp", "."],
+    ["/", "tmp"],
+  ])("a command in the workspace %s works in the real /tmp, and reaches no socket of the host there", async (root, cwd) => {
+    const probe = probeLinuxMountConfinement();
+    if (!probe.ok) return;
+
+    const place = await scratch("omega-tmpfs-real-");
+    if (path.dirname(place) !== "/tmp") return;
+    writeFileSync(path.join(place, "mine.txt"), "of the person");
+    writeFileSync(path.join(place, ".env"), "PROTECTED=1");
+    const hostSock = path.join(place, "host.sock");
+    await listenSocket(hostSock);
+    const name = path.basename(place);
+    const run = async (sandbox: LocalSandbox, script: string) =>
+      sandbox.run({ command: process.execPath, args: ["-e", script], cwd });
+
+    for (const env of [undefined, { TMPDIR: homedir() }]) {
+      const sandbox = new LocalSandbox({
+        mode: "local",
+        root,
+        network: "none",
+        confineShell: "auto",
+        antiLeak: { readOnlyPaths: [path.relative(root, path.join(place, ".env"))] },
+        ...(env === undefined ? {} : { env }),
+      });
+      try {
+        const wrote = await run(
+          sandbox,
+          `const fs = require("node:fs"); fs.writeFileSync("${name}/made.txt", fs.readFileSync("${name}/mine.txt")); try { fs.writeFileSync("${name}/.env", "CHANGED"); } catch (error) { console.log(error.code); }`,
+        );
+        expect(wrote, wrote.stderr).toMatchObject({ exitCode: 0, stdout: "EROFS\n" });
+        expect(readFileSync(path.join(place, "made.txt"), "utf8")).toBe("of the person");
+        const seen = await run(
+          sandbox,
+          `const c = require("node:net").connect("${name}/host.sock"); c.on("connect", () => { console.log("CONNECTED"); c.destroy(); }); c.on("error", (error) => console.log(error.code, require("node:fs").readFileSync("${name}/made.txt", "utf8")));`,
+        );
+        expect(seen, seen.stderr).toMatchObject({ exitCode: 0, stdout: "ECONNREFUSED of the person\n" });
+        await rm(path.join(place, "made.txt"));
+      } finally {
+        await sandbox.dispose();
+      }
+    }
+    expect(readFileSync(path.join(place, ".env"), "utf8")).toBe("PROTECTED=1");
+  }, 30_000);
+
+  it("gives a command in the workspace /tmp its own processes also when there is nothing to protect or hide", async () => {
+    const probe = probeLinuxMountConfinement();
+    if (!probe.ok) return;
+
+    const outer = await scratch("omega-tmpfs-processes-");
+    const tmpRoot = path.join(outer, "tmp");
+    mkdirSync(tmpRoot);
+    for (const root of [tmpRoot, outer]) {
+      const plan = planLinuxMountConfinement({ root, isolateTmp: true, tmpRoot, socketCensusRoots: [] });
+      expect([plan.readOnly, plan.hidden, plan.tmpIsolation]).toEqual([[], [], undefined]);
+      expect(linuxPlanNeedsMounts(plan)).toBe(true);
+      const script = `echo "number $$"; ls -d /proc/${process.pid}`;
+      const wrapped = linuxMountCommand(undefined, plan, probe, "/bin/sh", ["-c", script], {
+        unshare: probe.unshare,
+      });
+      const ran = spawnSync(wrapped.command, wrapped.args, { cwd: root, encoding: "utf8", timeout: 15_000 });
+      expect(ran.stdout, ran.stderr).toBe("number 1\n");
+    }
+  });
+
+  it("does not search /tmp for a workspace there when nothing can be mounted", async () => {
+    const place = await scratch("omega-tmpfs-unmounted-");
+    if (path.dirname(place) !== "/tmp") return;
+    const hostSock = path.join(place, "host.sock");
+    await listenSocket(hostSock);
+    const hidden = () =>
+      new LocalSandbox({ mode: "local", root: "/tmp", confineShell: "auto" }).describeConfinement().shell.mountNamespace
+        ?.hiddenPaths;
+    if (probeLinuxMountConfinement().ok) expect(hidden()).toContain(hostSock);
+    setLinuxMountProbeForTests({ ok: false, reason: "test: no user namespace here" });
+    try {
+      expect(hidden()).not.toContain(hostSock);
+    } finally {
+      setLinuxMountProbeForTests(undefined);
+    }
+  });
 
   it("shares /tmp across commands and keeps full /tmp socket census when extraWritablePaths names /tmp", async () => {
     const probe = probeLinuxMountConfinement();

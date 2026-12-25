@@ -1882,3 +1882,36 @@ describe("setup-required guidance for a service-account backend", () => {
     expect(auth.detail).toContain("credential required for groq");
   });
 });
+
+describe("the guidance of a chat that starts without a model", () => {
+  it("asks for a provider and a model, and not for a login", () => {
+    const guidance = buildChatSetupRequiredGuidance({
+      workspaceRoot: "/repo",
+      projectId: "proj",
+      config: { setup: { completedAt: "2026-01-01T00:00:00.000Z" } } as ChatConfig,
+      backend: "openai",
+      model: "",
+      hasMcpServers: false,
+      preactionDeny: false,
+      cause: "startup-missing-model",
+      providerReady: false
+    });
+    expect(guidance.actions.provider.status).toBe("next");
+    expect(guidance.actions.auth.status).toBe("done");
+  });
+
+  it("says that setup is required when the backend takes no key", () => {
+    const guidance = buildChatSetupRequiredGuidance({
+      workspaceRoot: "/repo",
+      projectId: "proj",
+      config: { setup: { completedAt: "2026-01-01T00:00:00.000Z" } } as ChatConfig,
+      backend: "ollama",
+      model: "",
+      hasMcpServers: false,
+      preactionDeny: false,
+      cause: "startup-missing-model"
+    });
+    expect(guidance.status).toBe("setup-required");
+    expect(guidance.firstRunSummary.status).toBe("needs-provider");
+  });
+});

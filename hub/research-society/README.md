@@ -33,7 +33,7 @@ report:
 
 ```bash
 export OPENAI_API_KEY=...
-omega hub run research-society --live openai:gpt-4o-mini
+omega hub run research-society --live openai:gpt-6-luna
 ```
 
 Your model plays the planner and every researcher. A live run takes its own path; the cap is eighty model calls (four facets, at most eight turns each, and one more round for any facet that comes back empty), billed to your account.

@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { defineTool, OmegaRuntime, ProviderRegistry, ToolRegistry, type ModelProvider, type ModelResponse, type RuntimeToolCallBudget } from "@omega/core";
 import { runElasticSocietyChatTurn } from "./elastic-turn.js";
 import { createToolCapableElasticMemberRunner } from "./tool-member-runner.js";
@@ -46,6 +46,88 @@ it("retains paid usage and completed findings when cancellation occurs during a 
   expect(result.text).toContain("Completed beta evidence");
   expect(result.text).toContain("Partial result");
   expect(result.tree.totalAgents).toBe(2);
+});
+
+/** Runs one team turn whose engine timer is due 59 seconds before the turn's own, so the engine always reaches the deadline first. */
+async function withEngineTimerFirst(run: (skipToLastSecond: () => void) => Promise<void>): Promise<void> {
+  const realNow = Date.now.bind(Date);
+  let skipped = 0;
+  const clock = vi.spyOn(Date, "now").mockImplementation(() => realNow() + skipped);
+  try { await run(() => { skipped = 59_000; }); } finally { clock.mockRestore(); }
+}
+
+it.each(["provider", "member runner"] as const)("ends a waiting member's model request when the engine's own timer reaches the deadline first (%s)", async (path) => {
+  await withEngineTimerFirst(async (skipToLastSecond) => {
+    const held = gate();
+    let memberSignal: AbortSignal | undefined;
+    const wait = (signal: AbortSignal | undefined) => { memberSignal = signal; return waitForAbort(signal, held); };
+    const provider: ModelProvider = { id: "engine-timer-first", supports: ["text"], generate: async (request) => {
+      if (request.agent.id !== "elastic-decomposer") return wait(request.signal);
+      // The turn's timer is already set for the whole minute; the engine sets its own after this, for the second left.
+      skipToLastSecond();
+      return { content: '["wait"]' };
+    } };
+    const pending = runElasticSocietyChatTurn({ text: "Compare findings", provider, deadlineMs: 60_000,
+      ...(path === "member runner" ? { memberRunner: async ({ signal }) => { await wait(signal); return "late"; } } : {}) });
+    await held.promise;
+    const result = await pending;
+    expect(memberSignal?.aborted).toBe(true);
+    expect(result.deliverable).toBe(false);
+    expect(result.text).toContain("wall-clock deadline");
+  });
+});
+
+it("keeps a finished member finished when the deadline ends the member that still waits", async () => {
+  await withEngineTimerFirst(async (skipToLastSecond) => {
+    const held = gate(), ends: Array<{ readonly label: string | undefined; readonly ok: boolean }> = [], labels = new Map<string, string>();
+    const provider: ModelProvider = { id: "one-finished", supports: ["text"], generate: async () => {
+      skipToLastSecond();
+      return { content: '["alpha","wait"]' };
+    } };
+    const result = await runElasticSocietyChatTurn({ text: "Compare findings", provider, deadlineMs: 60_000,
+      memberRunner: async ({ unit, signal }) => {
+        if (unit.subtask !== "wait") return "Completed alpha evidence.";
+        await waitForAbort(signal, held);
+        return "late";
+      }, onEvent: (event) => {
+        if (event.kind === "agent.start") labels.set(event.agentId, event.task ?? "");
+        if (event.kind === "agent.end") ends.push({ label: labels.get(event.agentId), ok: event.ok });
+      } });
+    expect(ends).toEqual([{ label: "alpha", ok: true }, { label: "wait", ok: false }]);
+    expect([...result.tree.nodes.values()].flatMap((node) => node.agents.map((agent) => agent.status)).sort()).toEqual(["failed", "ok"]);
+    expect(result.text).toContain("Completed alpha evidence");
+    expect(result.unfinished?.length).toBe(1);
+  });
+});
+
+it.each([
+  { first: "deadline", says: "wall-clock deadline", not: "aborted by the caller" },
+  { first: "stop", says: "aborted by the caller", not: "wall-clock deadline" },
+] as const)("names what came first when a person's stop and the deadline meet ($first first)", async ({ first, says, not }) => {
+  await withEngineTimerFirst(async (skipToLastSecond) => {
+    const controller = new AbortController(), held = gate(), finals: string[] = [];
+    let memberSignal: AbortSignal | undefined;
+    const provider: ModelProvider = { id: "stop-meets-deadline", supports: ["text"], generate: async () => {
+      if (first === "deadline") skipToLastSecond();
+      return { content: '["wait"]' };
+    } };
+    const pending = runElasticSocietyChatTurn({ text: "Compare findings", provider, signal: controller.signal, deadlineMs: 60_000,
+      memberRunner: async ({ signal }) => {
+        memberSignal = signal;
+        // The other cause arrives inside the first one's own cancellation.
+        signal?.addEventListener("abort", () => { if (first === "deadline") controller.abort(); else skipToLastSecond(); }, { once: true });
+        await waitForAbort(signal, held);
+        return "late";
+      }, onEvent: (event) => { if (event.kind === "final") finals.push(event.text); } });
+    await held.promise;
+    if (first === "stop") controller.abort();
+    const result = await pending;
+    expect(memberSignal?.aborted).toBe(true);
+    expect(result.deliverable).toBe(false);
+    expect(result.text).toContain(says);
+    expect(result.text).not.toContain(not);
+    expect(finals.at(-1)).toBe(result.text);
+  });
 });
 
 it("a failing presentation observer cannot erase paid work on cancellation", async () => {

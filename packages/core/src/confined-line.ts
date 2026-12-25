@@ -7,6 +7,7 @@
 let isConfined = false;
 let isAsked = false;
 let isProgramOfLine = false;
+let byRulesAlone = false;
 
 /** Whether a variable that decides what a name starts raises the risk of the line being rated now. Internal. */
 export function ratesStartedNames(): boolean {
@@ -58,5 +59,24 @@ export function rateProgramOfLine<T>(isProgram: boolean, rate: () => T): T {
     return rate();
   } finally {
     isProgramOfLine = before;
+  }
+}
+
+/** Whether only the deny and require-approval rules of a policy are asked, and no risk is rated. Internal. */
+export function judgesByRulesAlone(): boolean {
+  return byRulesAlone;
+}
+
+/**
+ * Judges a text by the deny and require-approval rules alone: all that holds a program of a line whose risk was rated as a whole.
+ * Its risk is given as low, and no allow rule is read. `judge` must be synchronous.
+ */
+export function judgeByRulesAlone<T>(judge: () => T): T {
+  const before = byRulesAlone;
+  byRulesAlone = true;
+  try {
+    return judge();
+  } finally {
+    byRulesAlone = before;
   }
 }

@@ -282,7 +282,7 @@ async function describeCredentialSource(backend: string, env: NodeJS.ProcessEnv)
     const saved = (await profileConnectStore(env).load()).credentials[vendor];
     // A stored Claude subscription token is never used, so it is not the credential source.
     const stored = vendor === "anthropic" && saved?.authMode === "oauth" ? undefined : saved;
-    const envKeyName = VENDOR_PROFILES[vendor].apiKeyEnv;
+    const { vendorEnvApiKey } = await import("./connect/vendor-metadata.js"), fromEnv = vendorEnvApiKey(vendor, env), envKeyName = fromEnv?.shared === true && stored === undefined ? fromEnv.envVar : VENDOR_PROFILES[vendor].apiKeyEnv;
     return credentialSourceNote({
       vendor,
       stored: stored === undefined ? undefined : stored.authMode === "oauth" ? "oauth" : "api-key",

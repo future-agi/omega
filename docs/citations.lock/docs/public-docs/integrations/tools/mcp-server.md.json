@@ -8,7 +8,7 @@
       "packages/cli/src/mcp-serve-command.ts:81-208": [{ "text": "export async function mcpServeCommand(args: readonly string[], io: McpServeIo = {}): Promise<number> {", "sha": "c313304ca8e8" }],
       "packages/core/src/approval-arguments.ts:55-79": [{ "text": "export function settleApprovalDecision(", "sha": "8a41d65cfa22" }],
       "packages/core/src/mcp-server-transports.ts:105-109": [{ "text": "export function serveMcpStdio(server: McpToolServer, options: McpStdioServeOptions = {}): McpStdioServer {", "sha": "44c2d63d144d" }],
-      "packages/core/src/mcp-server-transports.ts:105-164": [{ "text": "export function serveMcpStdio(server: McpToolServer, options: McpStdioServeOptions = {}): McpStdioServer {", "sha": "3b948be27d41" }],
+      "packages/core/src/mcp-server-transports.ts:105-164": [{ "text": "export function serveMcpStdio(server: McpToolServer, options: McpStdioServeOptions = {}): McpStdioServer {", "sha": "fec4da850ed8" }],
       "packages/core/src/mcp-server-transports.ts:123-156": [{ "text": "const sample: McpSamplingHandler = (params, signal) => {", "sha": "87d0fea17173" }],
       "packages/core/src/mcp-server-transports.ts:17-90": [{ "text": "/** Where `serveMcpStdio` reads requests and writes responses. */", "sha": "93a3f221751c" }],
       "packages/core/src/mcp-server-transports.ts:228-230": [{ "text": "if (ownField(options, \"authToken\") !== undefined && ownField(options, \"authToken\")!.trim() === \"\") {", "sha": "54679ea94bdf" }],
@@ -27,7 +27,7 @@
       "packages/core/src/mcp-server.ts:441-459": [{ "text": "/**", "sha": "693caa54be5b" }],
       "packages/core/src/mcp-server.ts:463-490": [{ "text": "function describeTool(tool: ToolDefinition): JsonObject {", "sha": "24550f976000" }],
       "packages/core/src/mcp-server.ts:68-121": [{ "text": "/** What `createMcpToolServer` serves and how it governs each call. */", "sha": "2d9d13676f0d" }, { "text": "/** What `createMcpToolServer` serves and how it governs each call. */", "sha": "2d9d13676f0d" }],
-      "packages/core/src/runtime.ts:11765-11798": [{ "text": "function toolApprovalReason(", "sha": "f2b9ad0f57f5" }]
+      "packages/core/src/runtime.ts:11766-11799": [{ "text": "function toolApprovalReason(", "sha": "f2b9ad0f57f5" }]
     }
   }
 }

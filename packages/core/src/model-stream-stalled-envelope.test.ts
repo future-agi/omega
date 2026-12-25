@@ -3,8 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
   agent, agentStep, AgentWorkflowRunner, defineWorkflow, OmegaRuntime, ProviderRegistry, type ModelProvider,
   isModelStreamStalledError, isRefusal, MODEL_STREAM_STALLED_ERROR_CODE, ModelStreamStalledError, modelStreamStalledEnvelopeOf,
-  refusalEnvelopeOf, type ModelStreamStalledEnvelope, type RefusalEnvelope
+  createRetryingModelProvider, refusalEnvelopeOf, type ModelStreamStalledEnvelope, type RefusalEnvelope
 } from "./index.js";
+import { trackModelFetch } from "./model-no-send.js";
 
 // The stalled-stream error carries Core's refusal envelope (RefusalEnvelope, built by Core's envelope constructor: checked,
 // scrubbed and frozen). A stall is a failure, not a refusal: the error is not registered as one of Core's refusals, so a run it
@@ -28,6 +29,60 @@ describe("ModelStreamStalledError and Core's refusal envelope", () => {
     expect(error.cause).not.toContain(home + "/");
     expect(error.envelope().cause).toBe(error.cause);
     expect(error.message).toContain("~/models/local-llm");
+  });
+
+  it("a call that failed in different ways counts every request, and does not say that each stalled", async () => {
+    const failures: Record<string, () => Error> = {
+      silent: () => new ModelStreamStalledError({ phase: "first-byte", afterMs: 60_000, providerId: "m" }),
+      idle: () => new ModelStreamStalledError({ phase: "idle", afterMs: 180_000, providerId: "m" }),
+      refused: () => Object.assign(new Error("overloaded"), { status: 503 })
+    };
+    const send = trackModelFetch((async () => new Response("")) as unknown as typeof fetch);
+    const said = async (...plan: string[]) => {
+      let sent = 0;
+      const provider: ModelProvider = {
+        id: "m", supports: ["text"],
+        async generate() { throw new Error("stream only"); },
+        async *stream() {
+          await send("http://127.0.0.1:9/v1/chat/completions", { method: "POST", body: "{}" });
+          throw failures[plan[sent++]!]!();
+        }
+      };
+      const retrying = createRetryingModelProvider(provider, { sleep: async () => undefined, isAdditionalReplaySafe: () => true });
+      const error = await (async () => { for await (const event of retrying.stream!({ messages: [] } as never)) void event; })().then(() => undefined, (caught: unknown) => caught);
+      expect(sent).toBe(plan.length);
+      expect((error as ModelStreamStalledError).attempts).toBe(plan.length);
+      return (error as ModelStreamStalledError).cause;
+    };
+    const silence = "Model provider m sent no first byte of its streamed answer within 60 s (firstByteTimeoutMs; ";
+    expect(await said("silent", "silent")).toBe(`${silence}2 attempts, each stalled).`);
+    expect(await said("silent", "refused", "silent")).toBe(`${silence}3 attempts, 2 of them stalled).`);
+    expect(await said("refused", "refused", "silent", "silent")).toBe(`${silence}4 attempts, 2 of them stalled).`);
+    expect(await said("silent", "idle")).toBe("Model provider m sent nothing for 180 s in the middle of its streamed answer (streamIdleTimeoutMs; 2 attempts, each stalled).");
+  });
+
+  it("an answer that is not streamed counts every request in the same way", async () => {
+    const send = trackModelFetch((async () => new Response("")) as unknown as typeof fetch);
+    const said = async (...plan: ("silent" | "refused")[]) => {
+      let sent = 0;
+      const provider: ModelProvider = {
+        id: "m", supports: ["text"],
+        async generate() {
+          await send("http://127.0.0.1:9/v1/chat/completions", { method: "POST", body: "{}" });
+          throw plan[sent++] === "silent"
+            ? new ModelStreamStalledError({ phase: "first-byte", afterMs: 60_000, providerId: "m" })
+            : Object.assign(new Error("overloaded"), { status: 503 });
+        }
+      };
+      const retrying = createRetryingModelProvider(provider, { sleep: async () => undefined, isAdditionalReplaySafe: () => true });
+      const error = await retrying.generate({ messages: [] } as never).then(() => undefined, (caught: unknown) => caught);
+      expect(sent).toBe(plan.length);
+      expect((error as ModelStreamStalledError).attempts).toBe(plan.length);
+      return (error as ModelStreamStalledError).cause;
+    };
+    expect(await said("silent", "silent")).toContain("; 2 attempts, each stalled).");
+    expect(await said("silent", "refused", "silent")).toContain("; 3 attempts, 2 of them stalled).");
+    expect(await said("refused", "refused", "silent", "silent")).toContain("; 4 attempts, 2 of them stalled).");
   });
 
   it("a stall is a failure: it is not one of Core's refusals", () => {

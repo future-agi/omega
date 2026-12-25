@@ -136,7 +136,7 @@ The test runs the same code with `UPSTREAM_TOKEN` set in the parent process, and
 
 <details><summary>Source</summary>
 
-`createOmegaCodeWorkerAdapterManifest` fills the code-worker defaults (`packages/code-worker-adapter/src/index.ts:261-286`). The profile keeps the manifest's command, arguments and timeout (`packages/core/src/delegated-worker-adapters.ts:152-185`). The runner writes the task to stdin and runs the command through the sandbox (`packages/core/src/subagents.ts:1024-1101`). The root confines a command's working directory, not the command (`packages/core/src/sandbox.ts:689-692`); with `inheritEnv: false` only `PATH`, `HOME`, the temp-directory variables, `SystemRoot` and `WINDIR` pass (`packages/core/src/sandbox.ts:7246-7254`).
+`createOmegaCodeWorkerAdapterManifest` fills the code-worker defaults (`packages/code-worker-adapter/src/index.ts:261-286`). The profile keeps the manifest's command, arguments and timeout (`packages/core/src/delegated-worker-adapters.ts:152-185`). The runner writes the task to stdin and runs the command through the sandbox (`packages/core/src/subagents.ts:1024-1101`). The root confines a command's working directory, not the command (`packages/core/src/sandbox.ts:689-692`); with `inheritEnv: false` only `PATH`, `HOME`, the temp-directory variables, `SystemRoot` and `WINDIR` pass (`packages/core/src/sandbox.ts:7252-7260`).
 
 </details>
 
@@ -223,7 +223,7 @@ a secret in the manifest: failed, ready=false (no_forbidden_substrings=failed)
 
 <details><summary>Source</summary>
 
-The gates and the kit's status (`packages/code-worker-adapter/src/index.ts:525-581`, `packages/code-worker-adapter/src/index.ts:684-815`). The command's exit code (`packages/cli/src/delegated-work-code-worker-admit-command.ts:370`). The admission command refuses a manifest that already contains a redaction value, before it saves or runs anything (`packages/cli/src/delegated-work-code-worker-admit-command.ts:44-61`, `packages/cli/src/delegated-work-code-worker-admit-command.ts:113-121`).
+The gates and the kit's status (`packages/code-worker-adapter/src/index.ts:525-581`, `packages/code-worker-adapter/src/index.ts:684-815`). The command's exit code (`packages/cli/src/delegated-work-code-worker-admit-command.ts:371`). The admission command refuses a manifest that already contains a redaction value, before it saves or runs anything (`packages/cli/src/delegated-work-code-worker-admit-command.ts:45-62`, `packages/cli/src/delegated-work-code-worker-admit-command.ts:114-122`).
 
 </details>
 

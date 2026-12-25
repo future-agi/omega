@@ -247,7 +247,7 @@ A spend budget is hard by default (`mode: "block"`), and it refuses a call befor
 
 <details><summary>Source</summary>
 
-The adapter, its forwarded declarations and the media projection: `packages/model-provider-adapter/src/index.ts:41-51`, `packages/model-provider-adapter/src/index.ts:91-136`. `block` is the default mode: `packages/core/src/spend-budget.ts:172-174`. The refusals before dispatch: `packages/core/src/spend-budget.ts:784-797`, and the missing price at `packages/core/src/spend-budget.ts:1018`. The estimator: `packages/core/src/spend-budget.ts:272`.
+The adapter, its forwarded declarations and the media projection: `packages/model-provider-adapter/src/index.ts:41-51`, `packages/model-provider-adapter/src/index.ts:91-136`. `block` is the default mode: `packages/core/src/spend-budget.ts:175-177`. The refusals before dispatch: `packages/core/src/spend-budget.ts:790-803`, and the missing price at `packages/core/src/spend-budget.ts:1069`. The estimator: `packages/core/src/spend-budget.ts:275`.
 
 </details>
 
@@ -353,7 +353,7 @@ Any failed gate makes the status `failed`. Otherwise any `warning` or `skipped` 
 
 <details><summary>Source</summary>
 
-The adapter's kit: `packages/model-provider-adapter/src/index.ts:206`. The core kit and its gates: `packages/core/src/models.ts:6847-6949`. The single smoke call: `packages/core/src/models.ts:6593`. The challenge: `packages/core/src/models.ts:9908-9938`. The exact match: `packages/core/src/models.ts:9900-9906`. The status rule: `packages/core/src/models.ts:7644-7654`. The redaction: `packages/core/src/models.ts:7666-7683`.
+The adapter's kit: `packages/model-provider-adapter/src/index.ts:206`. The core kit and its gates: `packages/core/src/models.ts:6860-6962`. The single smoke call: `packages/core/src/models.ts:6606`. The challenge: `packages/core/src/models.ts:9921-9951`. The exact match: `packages/core/src/models.ts:9913-9919`. The status rule: `packages/core/src/models.ts:7657-7667`. The redaction: `packages/core/src/models.ts:7679-7696`.
 
 </details>
 

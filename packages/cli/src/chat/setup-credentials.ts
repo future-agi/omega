@@ -1,5 +1,5 @@
 import { readFile, stat } from "node:fs/promises";
-import { API_KEY_ENV, CONNECT_VENDORS, vendorForBackend } from "../connect/backend.js";
+import { CONNECT_VENDORS, vendorEnvApiKey, vendorForBackend } from "../connect/backend.js";
 import { isUnusedClaudeToken, type ConnectVendor } from "../connect/store.js";
 import { jsonReadErrorText } from "../json-read-error.js";
 import { hasPrivateFilePermissions } from "../private-file-permissions.js";
@@ -72,8 +72,7 @@ export function setupStoredCredentialCheck(
   if (vendor === undefined) {
     return undefined;
   }
-  const envName = API_KEY_ENV[vendor];
-  const envPresent = typeof env?.[envName] === "string" && env[envName]!.length > 0;
+  const envPresent = vendorEnvApiKey(vendor, env ?? {}) !== undefined;
   if (envPresent || snapshot.ok) {
     return undefined;
   }

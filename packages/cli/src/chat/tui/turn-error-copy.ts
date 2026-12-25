@@ -467,3 +467,13 @@ function providerReason(error: unknown): string {
 // Last, so the documented line numbers above stay right.
 import { vendorReplyMessage } from "../../model-network-error.js";
 import { ownField, regExpExec, regExpMatchAll } from "../../own-fields.js";
+
+/** A promise that failed with nobody waiting for it (installTuiUnhandledRejectionHandler): the chat stays open. */
+export function formatTuiBackgroundError(error: unknown): string {
+  return [
+    "An internal error happened in the background. The chat goes on.",
+    "If something no longer works, type /exit and open the chat again with: omega chat --continue. If it repeats, type /bug to report it.",
+    `details: ${causeText(error)}`,
+    `[${TUI_CRASH_CODE}]`
+  ].join("\n");
+}

@@ -9,6 +9,7 @@ import { chatCommand } from "../chat-command.js";
 import { RedactedSecret } from "../connect/redacted-secret.js";
 import { OmegaConnectStore, type ConnectAuthMode, type ConnectVendor } from "../connect/store.js";
 import { recordDirectoryTrustDecision } from "./directory-trust.js";
+import { setManagedSettingsSystemPathForTests } from "./managed-settings.js";
 import { createProfile, profileHome } from "./profiles.js";
 import { resolveChatStartupRuntime } from "./startup-runtime.js";
 import {
@@ -272,6 +273,23 @@ describe("which saved provider a plain chat uses", () => {
     expect(chatRouteNamed(["--backend=groq"], at.env)).toBe(true); // read like `--backend groq`
     expect(await storedChatChoice(["--backend=--groq"], at.env)).toBeUndefined(); // not a name, and no saved provider
     expect(await storedChatChoice([], { ...at.env, OMEGA_CHAT_LIVE: "1" })).toBeUndefined();
+  });
+
+  it("a Vertex credential that the managed settings leave out does not hide a saved provider", async () => {
+    const at = await setup({ groq: "apiKey" });
+    const rules = path.join(scratch, "rules-vertex.json");
+    const account = { client_email: "v@p.iam.gserviceaccount.com", private_key: "fake", project_id: "p" };
+    const env = { ...at.env, OMEGA_VERTEX_SA: JSON.stringify(account) };
+    setManagedSettingsSystemPathForTests(rules);
+    try {
+      for (const [list, named] of [[["groq"], false], [["groq", "vertex"], true]] as const) {
+        writeFileSync(rules, JSON.stringify({ auth: { allowedProviders: list } }));
+        expect(chatRouteNamed([], env), list.join()).toBe(named);
+        expect((await storedChatChoice([], env))?.vendor, list.join()).toBe(named ? undefined : "groq");
+      }
+    } finally {
+      setManagedSettingsSystemPathForTests(undefined);
+    }
   });
 
   it("the variable that wins over a saved key is the one the line names", async () => {

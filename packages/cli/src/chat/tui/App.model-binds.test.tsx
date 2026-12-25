@@ -196,6 +196,16 @@ describe("a /model pick of a provider with no key opens that provider's key fiel
     expect(lastFrame() ?? "").not.toContain("not configured");
   });
 
+  it("a key that another window saved since the list was made is used, and not asked for", async () => {
+    const controller = scriptedController();
+    controller.modelOptionsNow = () => OPTIONS.map((o) => (o.vendor === "openai" ? { ...o, configured: true, via: "connect" as const } : o));
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} detectReusableLogins={NO_SAVED_LOGIN} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await submitSlashLine(stdin, lastFrame, "/model openai gpt-4o");
+    await vi.waitFor(() => expect(controller.switchModel).toHaveBeenCalledWith("openai", "gpt-4o"));
+    expect(lastFrame() ?? "").not.toContain("needs an API key");
+  });
+
   it("a local server row is not asked for a key: the pick goes to the controller, which asks the server", async () => {
     const controller = scriptedController();
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} detectReusableLogins={NO_SAVED_LOGIN} />);

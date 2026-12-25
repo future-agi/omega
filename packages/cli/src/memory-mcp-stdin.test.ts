@@ -70,6 +70,20 @@ describe("omega memory mcp: messages that arrive in parts", () => {
     expect(answers[1]).toContain(TEXT);
   });
 
+  it("writes U+2028 and U+2029 as escapes, on a line and behind a header", async () => {
+    const id = "a\u2028b\u2029c";
+    const ping = JSON.stringify({ jsonrpc: "2.0", id, method: "ping" });
+    for (const [message, messages] of [
+      [`${ping}\n`, (out: string) => out.trimEnd().split("\n")],
+      [ping, (out: string) => out.trimEnd().split("\n")],
+      [headed(ping), framed],
+    ] as const) {
+      const { out } = await serve(oneByOne(message));
+      expect(out).not.toMatch(/[\u2028\u2029]/u);
+      expect(idsOf(messages(out))).toEqual([id]);
+    }
+  });
+
   it("reads two messages wherever the bytes are cut in two", async () => {
     const list = JSON.stringify({ jsonrpc: "2.0", id: "é你🏢", method: "ping" });
     const other = JSON.stringify({ jsonrpc: "2.0", id: "🏢你é", method: "ping" });

@@ -1,7 +1,7 @@
 import { suspendableTool } from "./tool-suspension.js"; import { omegaVersion } from "./omega-version.js";
 import { createHash, randomUUID } from "node:crypto";
 import { spawn, type ChildProcessWithoutNullStreams, type SpawnOptionsWithoutStdio } from "node:child_process";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises"; import { defaultMcpStdioSpawnHost, mcpStdioSpawnPlan, terminateMcpStdioChild } from "./mcp-stdio-spawn.js";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises"; import { ambientMcpStdioNames, defaultMcpStdioSpawnHost, mcpStdioSpawnPlan, terminateMcpStdioChild } from "./mcp-stdio-spawn.js";
 import { activeTraceHeaders } from "./trace-context/active-trace-headers.js";
 import path from "node:path";
 import { nowIso } from "./id.js";
@@ -14,7 +14,7 @@ import {
   secretValueSpellings,
   secretValueSpellingsOf, KNOWN_SECRET_ENV_MIN_LENGTH
 } from "./provider-secret-mask.js";
-import { defineTool } from "./tools.js"; import { ownField, regExpTester } from "./own-fields.js"; import { reservedBuiltInToolNameReason } from "./built-in-tool-identity.js"; import { screenToolErrorAtSource } from "./runtime-tool-result-screen.js"; import { toolWireBaseName } from "./tool-wire-aliases.js"; import { noteToolSource } from "./registered-tool-name.js"; import { scanSecretsAndPii } from "@omega/memory/guards";
+import { defineTool } from "./tools.js"; import { ownField, regExpTester } from "./own-fields.js"; import { jsonLine } from "./json-lines.js"; import { reservedBuiltInToolNameReason } from "./built-in-tool-identity.js"; import { screenToolErrorAtSource } from "./runtime-tool-result-screen.js"; import { toolWireBaseName } from "./tool-wire-aliases.js"; import { noteToolSource } from "./registered-tool-name.js"; import { scanSecretsAndPii } from "@omega/memory/guards";
 import type {
   JsonObject,
   JsonValue,
@@ -1088,10 +1088,10 @@ interface McpStdioEnvironment {
 function buildMcpStdioEnvironment(explicit: Readonly<Record<string, string>> | undefined): McpStdioEnvironment {
   const env: NodeJS.ProcessEnv = {};
   const omittedProxyKeys: string[] = [];
-  for (const key of MCP_STDIO_MINIMAL_ENV_KEYS) {
+  for (const key of ambientMcpStdioNames(MCP_STDIO_MINIMAL_ENV_KEYS, explicit)) {
     const value = process.env[key];
     if (value === undefined) continue;
-    if (mcpStdioProxyCarriesUserinfo(key, value) && !Object.hasOwn(explicit ?? {}, key)) {
+    if (mcpStdioProxyCarriesUserinfo(key, value)) {
       omittedProxyKeys.push(key);
       continue;
     }
@@ -1860,7 +1860,7 @@ export class McpStdioClient implements McpClient {
         totalTimeout = setTimeout(expire, progress.maxTotalTimeoutMs);
       }
       signal?.addEventListener("abort", onAbort, { once: true });
-      this.writeToChild(child, `${JSON.stringify(message)}\n`);
+      this.writeToChild(child, jsonLine(message));
     });
   }
 
@@ -1880,11 +1880,11 @@ export class McpStdioClient implements McpClient {
     }
     this.writeToChild(
       child,
-      `${JSON.stringify({
+      jsonLine({
         jsonrpc: "2.0",
         method,
         params: withProtocolMeta(params, this.protocolVersion)
-      })}\n`
+      })
     );
   }
 
@@ -1969,7 +1969,7 @@ export class McpStdioClient implements McpClient {
     clearTimeout(pending.timeout);
     const error = mcpSamplingField(message, "error");
     if (isObject(error)) {
-      pending.reject(new Error(boundedMcpStdioErrorText(mcpSamplingField(error, "message") ?? `MCP request failed: ${id}`, this.options, [pending.known, mcpStdioSpawnEnv.get(child)])));
+      pending.reject(withMcpRpcCode(new Error(boundedMcpStdioErrorText(mcpSamplingField(error, "message") ?? `MCP request failed: ${id}`, this.options, [pending.known, mcpStdioSpawnEnv.get(child)])), error));
       return;
     }
     pending.resolve((mcpSamplingField(message, "result") as JsonValue | undefined) ?? null);
@@ -2015,7 +2015,7 @@ export class McpStdioClient implements McpClient {
       }
     }
     // Never deliver an old request's answer to a restarted server process.
-    if (this.child === child) this.writeToChild(child, `${JSON.stringify({ jsonrpc: "2.0", id, ...reply })}\n`, true);
+    if (this.child === child) this.writeToChild(child, jsonLine({ jsonrpc: "2.0", id, ...reply }), true);
   }
 
   private async answerElicitation(child: ChildProcessWithoutNullStreams, params: unknown,
@@ -2976,7 +2976,7 @@ export class McpHttpClient implements McpClient {
         throw new McpHttpTransportError(`MCP HTTP server returned a malformed JSON-RPC error for ${method}.`);
       }
       const remoteMessage = typeof err.message === "string" ? sanitizeMcpHttpErrorText(err.message, this.secretValues) : "remote JSON-RPC error";
-      throw new McpHttpTransportError(`MCP HTTP error (${method}): ${remoteMessage}`);
+      throw withMcpRpcCode(new McpHttpTransportError(`MCP HTTP error (${method}): ${remoteMessage}`), err);
     }
     return { result: (response.result ?? null) as JsonValue, generation: postOutcome.generation, epoch: postOutcome.epoch };
   }
@@ -3229,6 +3229,7 @@ export class McpHttpClient implements McpClient {
         cancelMcpHttpBody(res.body);
         throw new McpHttpTransportError("MCP HTTP redirects are disabled.");
       }
+      const unknownMethod = notification || isSessionLifecycleMethod(body) ? undefined : await mcpUnknownMethodAnswer(res, body.id, this.maxResponseBytes, deadline.signal); if (unknownMethod !== undefined) return { response: unknownMethod, generation, epoch: sentEpoch };
       if (!res.ok) {
         if (allowSessionRecovery && res.status === 404 && sentSession !== undefined
           && !isSessionLifecycleMethod(body) && isCurrent(sentEpoch)) {
@@ -6118,7 +6119,7 @@ export class McpSseClient implements McpClient {
       const remoteMessage = typeof err.message === "string"
         ? sanitizeMcpHttpErrorText(err.message, new Set([...this.secretValues, ...this.failureHeaderValues]))
         : "remote JSON-RPC error";
-      throw new McpHttpTransportError(`MCP HTTP error (${method}): ${remoteMessage}`);
+      throw withMcpRpcCode(new McpHttpTransportError(`MCP HTTP error (${method}): ${remoteMessage}`), err);
     }
     return (response.result ?? null) as JsonValue;
   }
@@ -6646,7 +6647,7 @@ export class McpWebSocketClient implements McpClient {
       const err = response.error;
       if (!isObject(err)) throw new McpHttpTransportError(`MCP WebSocket server returned a malformed JSON-RPC error for ${method}.`, { server: this.serverLabel });
       const remoteMessage = typeof err.message === "string" ? sanitizeMcpHttpErrorText(err.message, new Set([...this.secretValues, ...this.failureHeaderValues])) : "remote JSON-RPC error";
-      throw new McpHttpTransportError(`MCP WebSocket error (${method}): ${remoteMessage}`, { server: this.serverLabel });
+      throw withMcpRpcCode(new McpHttpTransportError(`MCP WebSocket error (${method}): ${remoteMessage}`, { server: this.serverLabel }), err);
     }
     return (response.result ?? null) as JsonValue;
   }
@@ -6920,5 +6921,32 @@ function isMcpAcknowledgement(body: string): boolean {
     return isObject(answer) && answer.jsonrpc === "2.0" && !Object.hasOwn(answer, "error");
   } catch {
     return false;
+  }
+}
+
+/**
+ * Keeps the JSON-RPC code of a server's refusal on its error, as `rpcCode`. Not enumerable, so logs and stored errors
+ * stay as they are; `code` is taken, it says that the transport failed.
+ */
+function withMcpRpcCode<E extends Error>(error: E, refusal: object): E {
+  const code = mcpSamplingField(refusal, "code");
+  return Number.isSafeInteger(code) ? Object.defineProperty(error, "rpcCode", { value: code }) : error;
+}
+
+/**
+ * The answer of a server that says with HTTP status 404 that it does not know the method: a JSON-RPC error with code
+ * -32601 for this request, as MCP revision 2026-07-28 asks. Any other 404 is a wrong address or a session that ended;
+ * its body is left to the caller.
+ */
+async function mcpUnknownMethodAnswer(
+  response: Response, id: unknown, maxBytes: number, signal: AbortSignal
+): Promise<JsonObject | undefined> {
+  if (response.status !== 404 || mcpHttpContentType(response.headers.get("content-type")) !== "json") return undefined;
+  try {
+    const answer: unknown = JSON.parse(await readBoundedMcpHttpText(response.clone(), maxBytes, signal));
+    return isObject(answer) && answer.jsonrpc === "2.0" && answer.id === id && isObject(answer.error)
+      && answer.error.code === -32601 ? answer : undefined;
+  } catch {
+    return undefined;
   }
 }

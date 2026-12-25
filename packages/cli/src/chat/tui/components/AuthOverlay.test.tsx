@@ -316,6 +316,13 @@ describe("SubscriptionTermsCard (X03: the terms are asked inside the TUI)", () =
     expect(frame).toContain("y acknowledge and continue · n or esc go back");
   });
 
+  it("names the home of a saved profile, where the acknowledgment is saved then", () => {
+    const { lastFrame } = render(<SubscriptionTermsCard theme={defaultTuiTheme} vendor="google" notice={NOTICE} keyHome="/h/profiles/work" onAccept={() => {}} onDecline={() => {}} />);
+    const frame = (lastFrame() ?? "").replace(/[│╭╮╰╯─]/g, " ").replace(/\s+/g, " ");
+    expect(frame).toContain("your acknowledgment is saved in /h/profiles/work/connect.json; later logins for this vendor do not ask again");
+    expect(frame).not.toContain("~/.omega");
+  });
+
   it("answers once: y calls onAccept, a later n is ignored", async () => {
     const onAccept = vi.fn();
     const onDecline = vi.fn();

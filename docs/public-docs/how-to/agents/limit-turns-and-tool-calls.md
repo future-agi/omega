@@ -138,7 +138,7 @@ export function howItStopped(result: RunOutput, events: readonly TraceEvent[]) {
 
 <details><summary>Source</summary>
 
-The default of 8 turns (`packages/core/src/runtime.ts:1699-1707`); the `maxToolCalls` check before any request (`packages/core/src/runtime.ts:2775-2778`); the tool-call cap ending the tool turns (`packages/core/src/runtime.ts:6834-6854`); the skipped call's result and what the model receives (`packages/core/src/runtime.ts:6922-6970`); the `finalization` flag on `model.requested` (`packages/core/src/runtime.ts:5434`); the one retry, then `OmegaFinalResponseRequiredError` (`packages/core/src/runtime.ts:5695-5706`).
+The default of 8 turns (`packages/core/src/runtime.ts:1699-1707`); the `maxToolCalls` check before any request (`packages/core/src/runtime.ts:2775-2778`); the tool-call cap ending the tool turns (`packages/core/src/runtime.ts:6835-6855`); the skipped call's result and what the model receives (`packages/core/src/runtime.ts:6923-6971`); the `finalization` flag on `model.requested` (`packages/core/src/runtime.ts:5434`); the one retry, then `OmegaFinalResponseRequiredError` (`packages/core/src/runtime.ts:5696-5707`).
 
 </details>
 

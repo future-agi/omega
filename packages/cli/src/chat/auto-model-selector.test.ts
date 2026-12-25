@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   autoModelCanEscalate,
   classifyAutoModelOutcome,
+  buildLineModeAutoModelCandidates,
   classifyAutoModelTask,
   createAutoModelOutcomeTracker,
   formatAutoModelTurnReceipt,
@@ -14,6 +15,48 @@ import { VENDOR_PROFILES } from "../connect/vendor-metadata.js";
 import { defaultModelForVendor } from "../connect/backend.js";
 import type { ConnectVendor } from "../connect/store.js";
 import { catalogModelsForVendor } from "./tui/model-catalog.js";
+import type { PersonAutoChoice } from "./unnamed-model.js";
+
+describe("the providers line mode chooses from", () => {
+  it("have the default model of the way the person signed in, as in a chat without the automatic choice", () => {
+    for (const authMode of ["apiKey", "oauth"] as const) {
+      const openai = buildLineModeAutoModelCandidates({
+        storeCreds: { openai: { authMode } },
+        env: {},
+        isUnusedClaudeToken: () => false,
+        catalogModelsForVendor: () => [],
+      }).find((candidate) => candidate.vendor === "openai");
+      expect(openai?.defaultModel).toBe(defaultModelForVendor("openai", authMode));
+    }
+    expect(defaultModelForVendor("openai", "oauth")).not.toBe(defaultModelForVendor("openai"));
+  });
+
+  const configured = (own?: PersonAutoChoice, storeCreds = {}): readonly string[] =>
+    buildLineModeAutoModelCandidates({
+      storeCreds,
+      env: { OPENAI_API_KEY: "fake-env", GROQ_API_KEY: "fake-env" },
+      ...(own !== undefined ? { own } : {}),
+      isUnusedClaudeToken: () => false,
+      catalogModelsForVendor: () => [],
+    })
+      .filter((candidate) => candidate.configured)
+      .map((candidate) => candidate.vendor);
+
+  it("are those with a saved key or a set variable, without the refused ones and with every one the person saved", () => {
+    const script = configured();
+    expect(script).toEqual(expect.arrayContaining(["openai", "groq"]));
+    expect(script).not.toContain("anthropic");
+    const own: PersonAutoChoice = {
+      saved: new Map([["anthropic", "apiKey"]]),
+      refused: new Set(["openai"]),
+    };
+    const person = configured(own);
+    expect(person).toEqual(expect.arrayContaining(["anthropic", "groq"]));
+    expect(person).not.toContain("openai");
+    // A key saved for the provider itself still counts.
+    expect(configured(own, { openai: { authMode: "apiKey" } })).toContain("openai");
+  });
+});
 
 describe("a short question when more than one provider is set up", () => {
   const OTHERS = [
@@ -74,6 +117,52 @@ describe("an ordinary question when more than one provider is set up", () => {
     for (const other of others)
       for (const inUse of ["openai", other])
         expect(ask([openai, candidateOf(other)], inUse), `beside ${other}, ${inUse} in use`).toEqual(alone);
+  });
+
+  it("stays with a ChatGPT sign-in in the line chat as in 1.9.2, and does not go to a key that is billed", () => {
+    const prompt = "please write a short note about the change we made to the parser yesterday";
+    const others = Object.keys(VENDOR_PROFILES).filter((id) => !id.startsWith("openai"));
+    for (const other of others) {
+      const candidates = buildLineModeAutoModelCandidates({
+        storeCreds: { openai: { authMode: "oauth" }, [other]: { authMode: "apiKey" } },
+        env: {},
+        activeVendor: "openai",
+        isUnusedClaudeToken: () => false,
+        catalogModelsForVendor,
+      });
+      const picked = selectAutoModelForTurn({ prompt, candidates, currentVendor: "openai", currentModel: "" });
+      expect(picked.vendor, `beside ${other}`).toBe("openai");
+      expect(catalogModelsForVendor("openai", "oauth"), `beside ${other}`).toContain(picked.model);
+    }
+  });
+
+  it("a question asked again after a failed answer stays with a ChatGPT sign-in, on another model", () => {
+    const signIn = candidateOf("openai", "oauth");
+    for (const other of ["groq", "deepseek", "xai"] as const) {
+      const picked = selectAutoModelForTurn({
+        prompt: "list the files",
+        candidates: [signIn, candidateOf(other)],
+        currentVendor: "openai",
+        currentModel: signIn.defaultModel,
+        minimumTier: "balanced",
+        excludeModel: signIn.defaultModel,
+      });
+      expect(picked.vendor, `beside ${other}`).toBe("openai");
+      expect(picked.model, `beside ${other}`).not.toBe(signIn.defaultModel);
+    }
+  });
+
+  it("a hard question stays with a ChatGPT sign-in that got it in 1.9.2, beside a key for another provider", () => {
+    const signIn = candidateOf("openai", "oauth");
+    for (const other of ["anthropic", "google", "openrouter"] as const) {
+      const { vendor } = selectAutoModelForTurn({
+        prompt: "prove that this has no race condition",
+        candidates: [signIn, candidateOf(other)],
+        currentVendor: "openai",
+        currentModel: "",
+      });
+      expect(vendor, `beside ${other}`).toBe("openai");
+    }
   });
 });
 
@@ -218,7 +307,7 @@ describe("auto-model-selector (item 3)", () => {
   it("keeps a Gemini 3.x flash default on fast and balanced turns instead of moving to a 2.5 flash variant", () => {
     // A Gemini 3.x flash model is a fast/balanced model, not a frontier one, so the vendor default
     // (gemini-3.5-flash-lite) must not lose to gemini-2.5-flash-image just because only 2.5 flash ids
-    // counted as balanced. Frontier work still goes to the pro model.
+    // counted as balanced. Frontier work goes to the model that took the place of the ended pro model.
     const google: readonly AutoModelCandidate[] = [
       {
         vendor: "google",
@@ -240,7 +329,7 @@ describe("auto-model-selector (item 3)", () => {
       prompt: "architect a multi-file migration and audit for race conditions across storage engines",
     });
     expect(frontier.tier).toBe("frontier");
-    expect(frontier.model).toBe("gemini-2.5-pro");
+    expect(frontier.model).toBe("gemini-3.8-flash");
   });
 
   it("escalates the next auto turn after verification failure and exposes per-model rates", () => {

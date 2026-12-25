@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { agent, createOmega, InMemoryTraceSink } from "./index.js";
-import {
-  anthropicRefusesForcedTool,
-  anthropicRefusesSampling,
-} from "./anthropic-model-refusals.js";
+import { anthropicRefusesForcedTool, anthropicRefusesSampling, anthropicThinksByDefault } from "./anthropic-model-refusals.js";
 import { AnthropicMessagesProvider } from "./models.js";
 import type { JsonObject, ModelRequest } from "./types.js";
 
@@ -295,5 +292,27 @@ describe("a thinking budget on a model that takes none", () => {
     const { bodies, provider } = claude("claude-sonnet-4-5", undefined, { thinkingBudget: 4096 });
     await provider.generate(request()).catch(() => {});
     expect(bodies[0]!.thinking).toEqual({ type: "enabled", budget_tokens: 4096 });
+  });
+});
+
+describe("room for the answer of a model that thinks by default", () => {
+  it.each([
+    ["claude-opus-5-6", true], ["claude-sonnet-5-6", true], ["claude-opus-5", true], ["claude-haiku-5-5", true], ["claude-fable-5-2", true], ["claude-mythos-preview", true],
+    ["us.anthropic.claude-sonnet-5-6-v1:0", true], ["claude-opus-4-8", false], ["claude-sonnet-4-6", false], ["claude-haiku-4-5-20251001", false], ["claude-opus-50", false], ["my-model", false]
+  ])("%s thinks by default: %s", (model, thinks) => expect(anthropicThinksByDefault(model)).toBe(thinks));
+
+  it.each([
+    ["claude-sonnet-5-6", {}, {}, 32_000],
+    ["claude-sonnet-5-6", { maxTokens: 2_000 }, {}, 2_000],
+    ["claude-sonnet-5-6", {}, { maxOutputTokens: 500 }, 500],
+    ["claude-sonnet-5-6", {}, { reasoningEffort: "" }, 32_000],
+    ["claude-sonnet-5-6", { thinkingEffort: "low" }, {}, 32_000],
+    ["claude-opus-4-8", {}, {}, 4_096]
+  ])("%s with %j and a request with %j gets %i output tokens", async (model, options, extra, tokens) => {
+    const { bodies, provider } = claude(model, [text("ok")], options);
+    await provider.generate(request(extra));
+    await last(provider.stream!(request(extra)) as never);
+    expect(bodies.map((body) => body.max_tokens)).toEqual([tokens, tokens]);
+    expect(bodies[0]!.thinking === undefined).toBe(!("thinkingEffort" in options));
   });
 });

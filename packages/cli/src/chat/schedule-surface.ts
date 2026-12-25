@@ -13,7 +13,7 @@ import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import { parseScheduleCommand, type ScheduledTask } from "./scheduler.js";
 import { resolveSavedWorkflowTarget } from "./saved-workflows.js";
 import { ScheduledTasksUnreadableError, workspaceScheduledTaskStore } from "./scheduler-store.js";
-import type { ChatCommandIo } from "./types.js";
+import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
 
 const SCHEDULE_PROTOCOL = "omega-chat-schedule-availability/v0";
@@ -60,9 +60,9 @@ export function runLineModeSchedule(
   json: boolean,
   now: number,
   env?: NodeJS.ProcessEnv,
-  isReservedWorkflowCommand: (command: string) => boolean = () => false
+  isReservedWorkflowCommand: (command: string) => boolean = () => false, sayNotSaved?: (text: string) => void
 ): string {
-  const store = workspaceScheduledTaskStore(workspaceRoot, env);
+  const store = workspaceScheduledTaskStore(workspaceRoot, env, sayNotSaved);
   const argv = line.trim().split(/\s+/).slice(1).filter((a) => a !== "--json");
   const reply = (payload: Record<string, unknown>, text: string): string => (json ? `${JSON.stringify({ schedule: payload })}\n` : `${text}\n`);
   const cmd = parseScheduleCommand(argv, now);
@@ -115,7 +115,7 @@ export function createScheduleSlashCommand<Ctx>(
       const json = input.json || /(^|\s)--json(\s|$)/u.test(line);
       const args = line.trim().split(/\s+/).filter((a) => a !== "--json");
       if (input.workspaceRoot !== undefined && args.length > 1) {
-        writeOut(input.io, runLineModeSchedule(input.workspaceRoot, line, json, (input.now ?? Date.now)(), input.io.env ?? process.env, input.isReservedWorkflowCommand ?? (() => false)));
+        writeOut(input.io, runLineModeSchedule(input.workspaceRoot, line, json, (input.now ?? Date.now)(), input.io.env ?? process.env, input.isReservedWorkflowCommand ?? (() => false), saySchedulesNotSaved(input.io)));
         return;
       }
       writeOut(input.io, formatScheduleAvailabilityReceipt(json, input.workspaceRoot !== undefined));
@@ -168,11 +168,18 @@ export function formatScheduleAvailabilityReceipt(json: boolean, lineModeAvailab
 
 /**
  * Answers a `/schedule` that failed because the scheduled-task file cannot be read, so that it does not end the chat.
- * False when the caller has to throw the error on; after true a script still ends with exit status 1.
+ * A `script` gets the reason on stderr too. False when the caller has to throw the error on; after true a script still ends with exit status 1.
  */
-export function answeredScheduleProblem(error: unknown, line: string, output: { readonly io: ChatCommandIo; readonly json: boolean }): boolean {
+export function answeredScheduleProblem(error: unknown, line: string, output: { readonly io: ChatCommandIo; readonly json: boolean; readonly script: boolean }): boolean {
   if (!(error instanceof ScheduledTasksUnreadableError)) return false;
   const json = output.json || line.split(/\s+/u).includes("--json");
-  writeOut(output.io, json ? `${JSON.stringify({ schedule: { error: error.message } })}\n` : `${error.message}\n`);
+  const text = sanitizeExternalTerminalText(error.message);
+  writeOut(output.io, json ? `${JSON.stringify({ schedule: { error: error.message } })}\n` : `${text}\n`);
+  if (output.script) (output.io.stderr ?? process.stderr).write(`omega chat: /schedule: ${text}\n`);
   return true;
+}
+
+/** Line mode's one line about a scheduled-task file that cannot be written; on stderr, so that it is never part of an answer. */
+export function saySchedulesNotSaved(io: ChatCommandIo): (text: string) => void {
+  return (text) => { (io.stderr ?? process.stderr).write(`${sanitizeExternalTerminalText(text)}\n`); };
 }

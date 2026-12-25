@@ -230,7 +230,7 @@ test("step 7: a failing eval blocks the release, nothing is promoted, and the jo
   const dir = await mkdtemp(join(tmpdir(), "omega-tutorial-gate-"));
   t.after(async () => { await desk.stop(); await rm(dir, { recursive: true, force: true }); });
   const { result } = await withReplay({ exchanges: skipsPolicyExchanges() }, () =>
-    step7(`${desk.url}/health`, "1.9.3", join(dir, "release.json")));
+    step7(`${desk.url}/health`, "1.10.0", join(dir, "release.json")));
   assert.equal(result.release.status, "blocked");
   assert.equal(result.release.gates.find((gate) => gate.id === "eval")?.status, "failed");
   assert.equal(result.promoted, undefined);

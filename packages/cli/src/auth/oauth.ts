@@ -217,7 +217,7 @@ interface OAuthTokenResponse {
 export async function runStandardOAuthPkceFlow(
   options: StandardOAuthPkceOptions
 ): Promise<{ readonly filePath: string; readonly summary: PublicProviderSummary }> {
-  const fetchFn = options.fetchImpl ?? fetch;
+  const fetchFn = tokenRequestFetch(options.fetchImpl ?? fetch);
   const pkce = generatePkcePair();
   const timeoutMs = options.timeoutMs ?? 120_000;
 
@@ -375,7 +375,7 @@ export interface StandardDeviceCodeOptions {
 export async function runStandardDeviceCodeFlow(
   options: StandardDeviceCodeOptions
 ): Promise<{ readonly filePath: string; readonly summary: PublicProviderSummary }> {
-  const fetchFn = options.fetchImpl ?? fetch;
+  const fetchFn = tokenRequestFetch(options.fetchImpl ?? fetch);
   const sleepFn = options.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
 
   const startBody = new URLSearchParams({
@@ -555,7 +555,7 @@ export async function refreshProviderTokenIfNeeded(params: {
     return { refreshed: false, credential: cred, reason: "still_valid" };
   }
 
-  const fetchFn = params.fetchImpl ?? fetch;
+  const fetchFn = tokenRequestFetch(params.fetchImpl ?? fetch);
   const body = new URLSearchParams({
     grant_type: "refresh_token",
     refresh_token: cred.refreshToken,
@@ -612,3 +612,4 @@ export async function refreshProviderTokenIfNeeded(params: {
     summary: saved.summary
   };
 }
+import { tokenRequestFetch } from "../connect/token-request-fetch.js";

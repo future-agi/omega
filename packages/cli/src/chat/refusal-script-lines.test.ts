@@ -194,10 +194,8 @@ describe("omega chat with a refused command and nobody to ask", () => {
   it.skipIf(process.platform === "win32")(
     "a line too large to be checked: stderr names a file and the flag, and with either it runs",
     async () => {
-      const words = "some ordinary words ";
-      const table = JSON.stringify(
-        [1, 2, 3, 4, 5].map((id) => ({ id, title: words.repeat(15), text: words.repeat(23) })),
-      );
+      const words = "Is it (a) or b? See https://h.invalid/x?a=1&b=2; then ask. ";
+      const table = JSON.stringify([1, 2, 3, 4, 5].map((id) => ({ id, text: words.repeat(330) })));
       writeFileSync(path.join(root, "table.json"), table);
       writeFileSync(
         path.join(root, "read.js"),

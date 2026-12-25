@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/tools/install-a-plugin.md": {
-      "packages/cli/src/chat/mcp-bridge.ts:1345-1354": [{ "text": "auth = mcpHttpBearerAuth(server, env, authToken); // an OAuth bearer refreshes; any other stays static", "sha": "34f7c5f74b0a" }],
+      "packages/cli/src/chat/mcp-bridge.ts:1382-1391": [{ "text": "auth = mcpHttpBearerAuth(server, env, authToken); // an OAuth bearer refreshes; any other stays static", "sha": "34f7c5f74b0a" }],
       "packages/cli/src/chat/mcp-tool-selection.ts:88-101": [{ "text": "/**", "sha": "a3de8e9bc4ee" }],
       "packages/cli/src/chat/plugin-mcp-servers.ts:181-206": [{ "text": "const registry = (options.readRegistry ?? readPluginRegistry)(env, reportRegistryFailure);", "sha": "6d5538a3633b" }],
       "packages/cli/src/plugin-command.ts:1034-1146": [{ "text": "async function togglePlugin(enable: boolean, args: readonly string[], io: PluginCommandIo, out: (t: string) => void): Promise<number> {", "sha": "a1d555eca94c" }],
@@ -23,7 +23,7 @@
       "packages/cli/src/plugin-store.ts:462-479": [{ "text": "export function pluginIntegrityCheck(plugin: InstalledOmegaPlugin): OmegaPluginIntegrityCheck {", "sha": "fd4b0afb359a" }],
       "packages/cli/src/plugin-store.ts:573-587": [{ "text": "/** Write the registry with 0600 permissions (it records absolute paths and config variable names). */", "sha": "f4e67411fd34" }],
       "packages/cli/src/plugin-store.ts:96-99": [{ "text": "/** Absolute path of the installed-plugin registry (honours `OMEGA_HOME` through `connectHomeDir`). */", "sha": "81e87ea0b399" }],
-      "packages/core/src/mcp.ts:1053-1116": [{ "text": "const MCP_STDIO_MINIMAL_ENV_KEYS = [", "sha": "ad661a0f6f30" }],
+      "packages/core/src/mcp.ts:1053-1116": [{ "text": "const MCP_STDIO_MINIMAL_ENV_KEYS = [", "sha": "b624ac7e6a63" }],
       "packages/core/src/plugin-registry.ts:121-143": [{ "text": "export function resolveOmegaPluginAvailability(", "sha": "3e3fad0365ce" }],
       "packages/core/src/plugin-registry.ts:154-161": [{ "text": "case \"needs-config\": {", "sha": "ac0469102daf" }],
       "packages/core/src/plugin-registry.ts:277-279": [{ "text": "note: `${plugin.id}: server name \"${name}\" is already configured; the plugin server was NOT started`", "sha": "7b24ec8816f3" }],

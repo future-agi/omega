@@ -471,6 +471,8 @@ export interface ComposerProps extends WithTheme {
   readonly unlistedCommandTokens?: readonly string[];
   /** Does the session run this name? For the skills, plugin commands and workflows that none of the lists holds. */
   readonly answersCommand?: (token: string) => boolean;
+  /** Does this name go to a connected server? The card says that no command here has it, and Enter sends it as typed. */
+  readonly sentToServer?: (token: string) => boolean;
   /**
    * Lists a directory's entries (governed by the mention sandbox) for `@`-path completion (I4). When
    * absent, the `@`-mention dropdown is simply never shown — typed `@paths` still attach on submit.
@@ -1087,6 +1089,7 @@ export const Composer = memo(function Composer({
   argumentChoices,
   unlistedCommandTokens = NO_UNLISTED_COMMAND_TOKENS,
   answersCommand,
+  sentToServer,
   listPathEntries,
   skillMentionNames = [],
   columns,
@@ -1403,10 +1406,7 @@ export const Composer = memo(function Composer({
     return tokens;
   }, [commandEntries, commands, unlistedCommandTokens]);
   // A name typed in full is never half of another one, also when only the session knows it.
-  const knownCommands = useMemo(
-    () => ({ has: (token: string) => knownCommandTokens.has(token) || answersCommand?.(token) === true }),
-    [knownCommandTokens, answersCommand]
-  );
+  const knownCommands = useMemo(() => ({ has: (token: string) => knownCommandTokens.has(token) || answersCommand?.(token) === true }), [knownCommandTokens, answersCommand]);
 
   // Recent use of each command, read from the composer's own history: ties in the menu go to what the
   // user actually runs, and bare "/" lists those first. Empty history ⇒ the catalog's order.
@@ -1420,7 +1420,7 @@ export const Composer = memo(function Composer({
   const slashInputs = (draft: string, dismissed: boolean, category: string | undefined, argDismissed: boolean) => ({
     value: draft,
     commandEntries,
-    knownCommandTokens: knownCommands,
+    knownCommandTokens: sentToServer === undefined ? knownCommands : { has: (token: string) => !sentToServer(token) && knownCommands.has(token) },
     recency,
     ...(argSources !== undefined ? { argumentChoices: argSources } : {}),
     menuDismissed: dismissed,

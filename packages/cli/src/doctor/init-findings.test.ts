@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -63,8 +63,8 @@ describe("omega doctor in an omega init project (RC walk R8)", () => {
   let home: string;
 
   beforeEach(() => {
-    workspace = mkdtempSync(path.join(tmpdir(), "omega-doctor-init-ws-"));
-    home = mkdtempSync(path.join(tmpdir(), "omega-doctor-init-home-"));
+    workspace = mkdtempSync(path.join(realpathSync(tmpdir()), "omega-doctor-init-ws-"));
+    home = mkdtempSync(path.join(realpathSync(tmpdir()), "omega-doctor-init-home-"));
   });
   afterEach(() => {
     rmSync(workspace, { recursive: true, force: true });

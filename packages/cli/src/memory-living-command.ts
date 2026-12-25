@@ -302,7 +302,7 @@ export async function memoryMcpCommand(
     const parsed = JSON.parse(singleRequest) as JsonRpcRequest;
     const response = await server.handleRequest(parsed);
     if (response !== null) {
-      io.stdout.write(`${JSON.stringify(response)}\n`);
+      io.stdout.write(`${stringifyJsonLine(response)}\n`);
     }
     return response?.error !== undefined ? 1 : 0;
   }
@@ -327,7 +327,7 @@ export async function memoryMcpCommand(
         };
       }
       if (response !== null) {
-        const payload = JSON.stringify(response);
+        const payload = stringifyJsonLine(response);
         if (headed) {
           io.stdout.write(`Content-Length: ${Buffer.byteLength(payload, "utf8")}\r\n\r\n${payload}`);
         } else {
@@ -343,11 +343,11 @@ export async function memoryMcpCommand(
       const req = JSON.parse(tail) as JsonRpcRequest;
       const response = await server.handleRequest(req);
       if (response !== null) {
-        io.stdout.write(`${JSON.stringify(response)}\n`);
+        io.stdout.write(`${stringifyJsonLine(response)}\n`);
       }
     } catch (err) {
       io.stdout.write(
-        `${JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32700, message: err instanceof Error ? err.message : String(err) } })}\n`
+        `${stringifyJsonLine({ jsonrpc: "2.0", id: null, error: { code: -32700, message: err instanceof Error ? err.message : String(err) } })}\n`
       );
       return 1;
     }
@@ -828,3 +828,6 @@ export async function evolveCommand(
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { replaceFile } from "./replace-file.js";
 import { parseJsonText, readTextFile } from "./json-file.js";
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { stringifyJsonLine } from "./chat/terminal-text-sanitizer.js";

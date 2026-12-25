@@ -21,6 +21,7 @@ const PLACES: Record<
 > = {
   "chat/background-best-of-n.ts": { made: 1, answers: "nobody" },
   "chat/background-runtime.ts": { made: 2, answers: "asks" },
+  "chat/compile-cache-guard.ts": { made: 1, answers: "asks" }, // names the class: it wraps a sandbox made elsewhere
   "chat/forge-sandbox.ts": { made: 1, answers: "nobody" },
   "chat/plugin-confinement.ts": { made: 1, answers: "nobody" },
   "chat/read-root-sandbox.ts": { made: 5, answers: "asks" },

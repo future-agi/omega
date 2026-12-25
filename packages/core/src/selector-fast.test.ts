@@ -240,6 +240,21 @@ describe("SFAST-DEFAULT-ON: the cap applies to every route except reasoning rout
       expect((await selectorRequest(plain(route("custom", model)))).maxOutputTokens).toBe(4096);
     });
 
+  it.each(["claude-opus-5-6", "claude-sonnet-5-6", "anthropic/claude-haiku-5-5", "us.anthropic.claude-opus-5-5-v1:0"])(
+    "a Claude model that thinks unasked is not capped: %s", async (model) => {
+      expect((await selectorRequest(plain(route("custom", model)))).maxOutputTokens).toBe(4096);
+    });
+
+  it("a Claude model that thinks unasked is not capped on a provider without a route", async () => {
+    const { route: _route, ...provider } = plain(route("custom", "any"));
+    expect((await selectorRequest({ ...provider, requestModel: "claude-opus-5-6" })).maxOutputTokens).toBe(4096);
+    expect((await selectorRequest({ ...provider, requestModel: "claude-opus-4-8" })).maxOutputTokens).toBe(256);
+  });
+
+  it.each(["claude-opus-4-8", "claude-haiku-4-5"])("a Claude model that thinks only when asked is capped: %s", async (model) => {
+    expect((await selectorRequest(plain(route("custom", model)))).maxOutputTokens).toBe(256);
+  });
+
   it("a route whose request carries thinking effort or a budget is not capped", async () => {
     const asked = await selectorRequest(host(route("custom", "plain-chat-1"), "yes")); // the selector asks for effort "low"
     expect(asked.reasoningEffort).toBe("minimal");

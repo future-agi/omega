@@ -62,7 +62,7 @@ function rawMcpServers(parsed: Record<string, unknown> | undefined): readonly Do
   const chat = parsed["chat"] !== null && typeof parsed["chat"] === "object" ? (parsed["chat"] as Record<string, unknown>) : parsed;
   const servers = chat["mcpServers"];
   if (!Array.isArray(servers)) {
-    return undefined;
+    return servers === undefined ? undefined : writtenMcpServers(servers)?.map(({ server }) => server ?? {});
   }
   return servers.map((entry) => (entry !== null && typeof entry === "object" ? (entry as DoctorMcpEntry) : {}));
 }
@@ -106,7 +106,7 @@ export function collectDoctorChecks(env: NodeJS.ProcessEnv, workspaceRoot: strin
   const authStore = readJsonFile(authPath);
   const creds = connectStore.parsed?.["credentials"];
   const configuredVendors = creds !== null && typeof creds === "object" ? Object.keys(creds as Record<string, unknown>) : [];
-  const envFallbackVendors = CONNECT_VENDORS.filter((vendor) => vendorEnvApiKey(vendor, env) !== undefined);
+  const envFallbackVendors = CONNECT_VENDORS.filter((vendor) => ownEnvKey(vendor, env) !== undefined);
   // What the chat reads, with its warnings. Not the startup loader, which can migrate/write project files.
   const { user, project, config: mergedChatConfig, diagnostics: configWarnings } = readChatConfigScopes(workspaceRoot, env);
   const chatConfig: DoctorChatConfig | undefined = userConfigFile.parsed !== undefined || chatConfigFile.parsed !== undefined
@@ -163,7 +163,7 @@ export function collectDoctorChecks(env: NodeJS.ProcessEnv, workspaceRoot: strin
       } : {})
     };
   }), userMcpEntries, env);
-  return { results: withInitFindings(results, workspaceRoot), chatConfigPath };
+  return { results: withSharedKeyNote(withInitFindings(results, workspaceRoot), env), chatConfigPath };
 }
 
 /** The machine-readable report (`--json`, support bundles, and the chat `/doctor --json` receipt). */
@@ -425,11 +425,11 @@ async function applyDoctorOnlineCredentialChecks(
   const idx = results.findIndex((r) => r.id === "credentials");
   if (idx < 0) return results;
   const current = results[idx]!;
-  if (current.status === "fail" || current.measured === "none connected") return results;
+  if (current.status === "fail") return results;
 
   const store = savedKeyStore(env);
   const loaded = await store.load().catch(() => undefined);
-  const candidates: Array<{ readonly vendor: ConnectVendor; readonly key: string }> = [];
+  const candidates: Array<{ readonly vendor: ConnectVendor; readonly key: string; readonly file?: boolean }> = [];
   const seen = new Set<string>();
   for (const vendor of CONNECT_VENDORS) {
     const stored = loaded?.credentials[vendor];
@@ -441,24 +441,24 @@ async function applyDoctorOnlineCredentialChecks(
         continue;
       }
     }
-    const envKey = vendorEnvApiKey(vendor, env)?.value.trim();
+    const ownKey = ownEnvKey(vendor, env)?.value.trim(), envKey = ownKey ?? await keyFileBesideSharedKey(vendor, env, store.dir);
     if (envKey !== undefined && envKey.length > 0 && !seen.has(vendor)) {
-      candidates.push({ vendor, key: envKey });
+      candidates.push({ vendor, key: envKey, file: ownKey === undefined });
       seen.add(vendor);
     }
   }
   if (candidates.length === 0) return results;
 
   const verified: string[] = [];
-  const rejected: Array<{ readonly vendor: ConnectVendor; readonly detail: string }> = [];
+  const rejected: Array<{ readonly vendor: ConnectVendor; readonly detail: string; readonly file: boolean }> = [];
   const offline: Array<{ readonly vendor: ConnectVendor; readonly reason: string }> = [];
-  for (const { vendor, key } of candidates) {
+  for (const { vendor, key, file = false } of candidates) {
     const verdict = await verifyVendorApiKey(vendor, key, { env, ...(customFetch !== undefined ? { fetch: customFetch } : {}) });
     if (verdict.status === "verified") {
       verified.push(vendor);
     } else if (verdict.status === "rejected") {
       const why = verdict.reason !== undefined ? `: ${maskEchoedSpan(verdict.reason)}` : "";
-      rejected.push({ vendor, detail: `${vendor} (HTTP ${verdict.httpStatus}${why})` });
+      rejected.push({ vendor, file, detail: `${vendor}${file ? " key file" : ""} (HTTP ${verdict.httpStatus}${why})` });
     } else if (verdict.status === "offline") {
       offline.push({ vendor, reason: verdict.reason });
     }
@@ -468,7 +468,7 @@ async function applyDoctorOnlineCredentialChecks(
   if (rejected.length > 0) {
     updated = {
       ...current,
-      status: "fail",
+      status: rejected.every((r) => r.file) ? "warn" : "fail", // a key file was never a reason for exit 1
       measured: `key rejected: ${rejected.map((r) => r.detail).join(", ")}`,
       fixCommand: `omega login ${rejected[0]!.vendor} --api-key`
     };
@@ -518,7 +518,7 @@ function collectMachineDoctorChecks(
       fixHint: "omega doctor sandbox"
     };
   }
-  const extraRows = [row, collectGatewayAccessDoctorCheck(env)].filter((r): r is DoctorCheckResult => r !== undefined); return extraRows.length === 0 ? collected : { ...collected, results: [...collected.results, ...extraRows] };
+  const extraRows = [row, collectGatewayAccessDoctorCheck(env), checkStartCache(env)].filter((r): r is DoctorCheckResult => r !== undefined); return extraRows.length === 0 ? collected : { ...collected, results: [...collected.results, ...extraRows] };
 }
 
 /**
@@ -575,4 +575,55 @@ export function chosenShell(env: NodeJS.ProcessEnv): DoctorShell {
     if (error.source === "default") return { error: "bash was not found", fixHint: "install Git for Windows (winget install --id Git.Git)" };
     return { fixHint: "set OMEGA_SHELL to the path of bash.exe, or unset it to use bash", error: `OMEGA_SHELL is ${error.candidate}, which ${error.code === "unsupported" ? "is not bash or zsh" : "was not found"}` };
   }
+}
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { writtenMcpServers } from "../mcp-written-servers.js";
+// The compile cache of the chat start comes last for the same reason: the lines the docs cite stay where they are.
+import { cliVersion } from "../cli-version.js";
+import { compileCacheFolder, HOME_BEHIND_LINK } from "../compile-cache-folder.js";
+import { omegaHomeDirectory } from "../telemetry/config.js";
+
+/** The compile cache of the chat start: a row only where a start does not use the folder (compile-cache-folder.ts). */
+function checkStartCache(env: NodeJS.ProcessEnv): DoctorCheckResult | undefined {
+  const found = compileCacheFolder(env, cliVersion());
+  if (found.state !== "refused") return undefined;
+  const below = path.relative(omegaHomeDirectory(env), found.path);
+  const inHome = below === "" || !(below.startsWith("..") || path.isAbsolute(below));
+  const shown = inHome ? path.join(env["OMEGA_HOME"]?.trim() ? "$OMEGA_HOME" : "~/.omega", below) : "Omega's home folder";
+  return {
+    id: "start-cache",
+    group: "core",
+    label: "start cache",
+    // A home folder behind a link is no fault: the chat only opens slower.
+    status: below === "" && found.reason === HOME_BEHIND_LINK ? "ok" : "warn",
+    measured: `not used, so a chat opens slower: ${shown}: ${found.reason}`,
+    expected: "a folder in Omega's home that belongs to you, that nobody else can open, with no link in its path",
+    ...(inHome && below !== "" ? { fixHint: `delete ${path.join(shown.slice(0, shown.length - below.length), "compile-cache")}; the next chat makes it again` } : {})
+  };
+}
+
+// GOOGLE_API_KEY may be for Maps or another Google service. The doctor never sends it, never calls it a key of the google
+// provider and never moves a chat to Google with it: what it reports and returns is what it did when chat did not read that name.
+import { readProviderKeyFile } from "../connect/key-file.js";
+import { VENDOR_PROFILES } from "../connect/vendor-metadata.js";
+import { onlySharedKeySet } from "../startup-fast-path.js";
+
+/** The key the environment has that is surely meant for `vendor`. */
+function ownEnvKey(vendor: ConnectVendor, env: NodeJS.ProcessEnv): ReturnType<typeof vendorEnvApiKey> {
+  const key = vendorEnvApiKey(vendor, env);
+  return key?.shared === true ? undefined : key;
+}
+
+/** The key file a chat uses in place of a set GOOGLE_API_KEY. */
+async function keyFileBesideSharedKey(vendor: ConnectVendor, env: NodeJS.ProcessEnv, dir: string): Promise<string | undefined> {
+  if (vendorEnvApiKey(vendor, env)?.shared !== true) return undefined;
+  return await readProviderKeyFile(dir, vendor, VENDOR_PROFILES[vendor].aliases ?? []).catch(() => undefined);
+}
+
+/** "none connected" also says how to use a GOOGLE_API_KEY that is a Gemini key, when that is all there is. */
+function withSharedKeyNote(results: readonly DoctorCheckResult[], env: NodeJS.ProcessEnv): readonly DoctorCheckResult[] {
+  return results.map((row) => row.id === "credentials" && row.measured === "none connected" && onlySharedKeySet(env)
+    ? { ...row, measured: "none connected (GOOGLE_API_KEY is set and not checked: it may be for another Google service. If it is a Gemini key, run omega chat --backend google)" }
+    : row);
 }

@@ -135,7 +135,7 @@ Set a policy as `memory` on `agent()` or on an `AgentSpec`. `agent()` also takes
 
 <details><summary>Source</summary>
 
-`packages/memory/src/types.ts:208-222`, `packages/core/src/runtime.ts:2570-2572`, `packages/core/src/runtime.ts:2607-2609`, `packages/core/src/runtime.ts:5099-5103`, `packages/core/src/runtime.ts:10187-10201`, `packages/core/src/runtime.ts:8906-8920`, `packages/core/src/runtime.ts:8929-8966`.
+`packages/memory/src/types.ts:208-222`, `packages/core/src/runtime.ts:2570-2572`, `packages/core/src/runtime.ts:2607-2609`, `packages/core/src/runtime.ts:5099-5103`, `packages/core/src/runtime.ts:10188-10202`, `packages/core/src/runtime.ts:8907-8921`, `packages/core/src/runtime.ts:8930-8967`.
 
 </details>
 
@@ -562,7 +562,7 @@ Before the first answer call the runtime makes one recall search, and after the 
 
 <details><summary>Source</summary>
 
-The recall search and the pack: `packages/core/src/contexts.ts:181-352`. The system prompt: `packages/core/src/runtime.ts:9938-9944`. The `memory.recalled` event: `packages/core/src/runtime.ts:9888-9927`, whose summary carries the query and no record content: `packages/memory/src/stores/memory.ts:5085-5139`, `packages/memory/src/stores/memory.ts:5354-5412`. `memoriesWritten` and `memoriesRecalled` on the result: `packages/core/src/runtime.ts:9023-9026`.
+The recall search and the pack: `packages/core/src/contexts.ts:181-352`. The system prompt: `packages/core/src/runtime.ts:9939-9945`. The `memory.recalled` event: `packages/core/src/runtime.ts:9889-9928`, whose summary carries the query and no record content: `packages/memory/src/stores/memory.ts:5085-5139`, `packages/memory/src/stores/memory.ts:5354-5412`. `memoriesWritten` and `memoriesRecalled` on the result: `packages/core/src/runtime.ts:9024-9027`.
 
 </details>
 
@@ -603,7 +603,7 @@ The test saves on Monday, and a Friday run in a new session recalls `Ada prefers
 
 <details><summary>Source</summary>
 
-`context.remember` reads the record's tenancy ids as it declares them and refuses an id only a Proxy's `get` trap answers (`toolMemoryRecord` in `packages/core/src/tool-memory-record.ts:47-61`). The runtime's write screen is on by default (`packages/core/src/runtime-memory-write-screen.ts:24-35`). It captures content once and passes an immutable-content snapshot onward; original identity can be retained only for an eligible non-Proxy record with immutable own content and no findings or metadata changes (`packages/memory/src/stores/memory-store-write-gate.ts:111-134`, `packages/memory/src/stores/memory-write-snapshot.ts:21-62`). See [Known issues](../help/known-issues.md#a-proxy-is-read-through-its-property-descriptors) for the opt-out, prototype and custom-store limitations. The screened record passes through the conflict gate when the agent has one (`packages/core/src/runtime.ts:7272-7296`). `checkMemoryDurability`: `packages/memory/src/stores/memory.ts:10743-10750`.
+`context.remember` reads the record's tenancy ids as it declares them and refuses an id only a Proxy's `get` trap answers (`toolMemoryRecord` in `packages/core/src/tool-memory-record.ts:47-61`). The runtime's write screen is on by default (`packages/core/src/runtime-memory-write-screen.ts:24-35`). It captures content once and passes an immutable-content snapshot onward; original identity can be retained only for an eligible non-Proxy record with immutable own content and no findings or metadata changes (`packages/memory/src/stores/memory-store-write-gate.ts:111-134`, `packages/memory/src/stores/memory-write-snapshot.ts:21-62`). See [Known issues](../help/known-issues.md#a-proxy-is-read-through-its-property-descriptors) for the opt-out, prototype and custom-store limitations. The screened record passes through the conflict gate when the agent has one (`packages/core/src/runtime.ts:7273-7297`). `checkMemoryDurability`: `packages/memory/src/stores/memory.ts:10743-10750`.
 
 </details>
 
@@ -811,7 +811,7 @@ The refusal messages of `put` are listed on [Stores](stores.md#what-put-refuses)
 
 <details><summary>Source</summary>
 
-Recall catches a store error around the search and records it as `recallError`: `packages/core/src/contexts.ts:240-270`. The automatic writes await `put`: `packages/core/src/runtime.ts:10103-10146`. A blocked automatic write is traced and returns nothing: `packages/core/src/runtime.ts:12119-12129`. A `"multi-tenant"` store's refusal of a learning promotion or a `remember` is traced at `packages/core/src/runtime.ts:12269-12279`, from `packages/core/src/runtime.ts:3652` and `packages/core/src/runtime.ts:7300`.
+Recall catches a store error around the search and records it as `recallError`: `packages/core/src/contexts.ts:240-270`. The automatic writes await `put`: `packages/core/src/runtime.ts:10104-10147`. A blocked automatic write is traced and returns nothing: `packages/core/src/runtime.ts:12120-12130`. A `"multi-tenant"` store's refusal of a learning promotion or a `remember` is traced at `packages/core/src/runtime.ts:12270-12280`, from `packages/core/src/runtime.ts:3652` and `packages/core/src/runtime.ts:7301`.
 
 </details>
 

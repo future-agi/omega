@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -365,6 +365,22 @@ describe("init CLI command", () => {
       expect(await readdir(tmp)).toEqual(["my-agent"]);
     } finally {
       process.chdir(previousCwd);
+      await rm(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it("accepts --yes and -y, which never stand for --force", async () => {
+    const tmp = await mkdtemp(path.join(tmpdir(), "omega-init-yes-"));
+    try {
+      for (const yes of ["--yes", "-y"]) {
+        const target = path.join(tmp, yes.replaceAll("-", ""));
+        expect(await initCommand([yes, target, "--json"], captureIo()), yes).toBe(0);
+        expect(await readdir(target), yes).toContain("package.json");
+        await writeFile(path.join(target, "package.json"), "mine");
+        await expect(initCommand([target, yes], captureIo()), yes).rejects.toThrow(/would overwrite existing files/);
+        expect(await readFile(path.join(target, "package.json"), "utf8"), yes).toBe("mine");
+      }
+    } finally {
       await rm(tmp, { recursive: true, force: true });
     }
   });

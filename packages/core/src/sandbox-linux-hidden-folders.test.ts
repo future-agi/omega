@@ -4,6 +4,7 @@ import {
   chmodSync,
   chownSync,
   existsSync,
+  lchownSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -27,6 +28,7 @@ import {
   linuxMountCommand,
   planLinuxMountConfinement,
   probeLinuxMountConfinement,
+  setLinuxSocketCensusTmpPrefixForTests,
   type LinuxMountPlan,
 } from "./sandbox-linux-mount-confinement.js";
 
@@ -99,6 +101,108 @@ describe.runIf(LINUX)("looking up what must be hidden", () => {
         ]),
       ).toEqual([base, home, path.join(home, ".config"), path.join(home, ".docker")]);
       expect(movableFoldersAbove(["/usr/lib/none"])).toEqual([]);
+    },
+  );
+});
+
+describe.runIf(LINUX && ROOT_USER)("another person's link in a folder like /tmp", () => {
+  const OTHER = 65_533;
+  const made: string[] = [];
+  let shared: string, agent: string | undefined;
+  beforeEach(() => {
+    shared = path.join(base, "shared");
+    mkdirSync(shared);
+    chmodSync(shared, 0o1777);
+    process.env.HOME = home;
+    agent = process.env.SSH_AUTH_SOCK;
+    setLinuxSocketCensusTmpPrefixForTests("omega-link-"); // the rest of this machine's /tmp says nothing here
+  });
+  afterEach(() => {
+    setLinuxSocketCensusTmpPrefixForTests(undefined);
+    if (agent === undefined) delete process.env.SSH_AUTH_SOCK;
+    else process.env.SSH_AUTH_SOCK = agent;
+    for (const one of made.splice(0)) rmSync(one, { recursive: true, force: true });
+  });
+  function link(at: string, target: string): string {
+    symlinkSync(target, at);
+    lchownSync(at, OTHER, OTHER);
+    made.unshift(at);
+    return at;
+  }
+  /** What each command prints in a sandbox that shares /tmp. */
+  async function answers(...lines: string[]): Promise<string[]> {
+    const sandbox = new LocalSandbox({
+      mode: "local",
+      root: work,
+      confineShell: "auto",
+      tempDirectory: "shared",
+    });
+    try {
+      const out: string[] = [];
+      for (const line of lines)
+        out.push((await sandbox.run({ command: "/bin/sh", args: ["-c", line] })).stdout.trim());
+      return out;
+    } finally {
+      await sandbox.dispose();
+    }
+  }
+  const connect = (socket: string): string =>
+    `${process.execPath} -e 'require("node:net").connect(${JSON.stringify(socket)}).on("error", (error) => console.log(error.code)).on("connect", function () { console.log("reached"); this.destroy(); })'`;
+
+  it("has the real path of what it leads to, first, last or in the middle", () => {
+    const file = path.join(home, ".docker/config.json");
+    const toFile = link(path.join(shared, "file"), file);
+    const toFolder = link(path.join(shared, "folder"), home);
+    const own = path.join(shared, "own");
+    symlinkSync(toFile, own);
+    for (const one of [
+      toFile,
+      path.join(toFolder, ".docker/config.json"),
+      link(path.join(shared, "chain"), toFile),
+      own,
+    ])
+      expect(lookUpLinuxPath(one), one).toEqual({ real: file });
+    expect(lookUpLinuxPath(link(path.join(shared, "none"), path.join(base, "none")))).toEqual({});
+  });
+
+  it.runIf(LIVE)("never leaves a credential store open that is reached through it", async () => {
+    const real = path.join(base, "real");
+    renameSync(path.join(home, ".docker"), real);
+    symlinkSync(link(path.join(shared, "store"), real), path.join(home, ".docker"));
+    expect(
+      await answers(`cat ${home}/.docker/config.json 2>&1`, `cat ${real}/config.json 2>&1; echo ran`),
+    ).toEqual([
+      expect.not.stringContaining("KEPT-APART"),
+      expect.stringMatching(/^(?![^]*KEPT-APART)[^]*ran$/),
+    ]);
+  });
+
+  it.runIf(LIVE)("never leaves a socket of the host open that is reached through it", async () => {
+    const folder = path.join(base, "agent"),
+      socket = path.join(folder, "own.sock");
+    mkdirSync(folder);
+    const server = createServer().listen(socket);
+    await once(server, "listening");
+    try {
+      process.env.SSH_AUTH_SOCK = path.join(link(path.join(shared, "agent"), folder), "own.sock");
+      const [byLink, byName] = await answers(connect(process.env.SSH_AUTH_SOCK), connect(socket));
+      expect([byLink, byName]).toEqual(["ECONNREFUSED", "ECONNREFUSED"]);
+    } finally {
+      server.close();
+    }
+  });
+
+  it.runIf(LIVE).each(["/tmp", "/run/lock", "/run/screen"].filter((folder) => existsSync(folder)))(
+    "in %s stops no command of a sandbox that shares /tmp, and takes no file away",
+    async (folder) => {
+      const name = path.join(folder, `omega-link-${process.pid}`);
+      const file = path.join(base, "file");
+      writeFileSync(file, "of the person\n");
+      link(`${name}-file`, file);
+      link(`${name}-folder`, base);
+      link(`${name}-none`, path.join(base, "none"));
+      link(`${name}-chain`, `${name}-file`);
+      expect(await answers("echo ran", `cat ${file}`)).toEqual(["ran", "of the person"]);
     },
   );
 });

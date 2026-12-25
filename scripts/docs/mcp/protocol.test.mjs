@@ -7,10 +7,11 @@
  */
 
 import assert from "node:assert/strict";
+import { PassThrough } from "node:stream";
 import { test } from "node:test";
 import { ToolError } from "./catalog.mjs";
 import { parseSteps } from "./learn.mjs";
-import { createHandler, PROTOCOL_VERSIONS } from "./protocol.mjs";
+import { createHandler, PROTOCOL_VERSIONS, serveStdio } from "./protocol.mjs";
 import { loadTools, toolManifest } from "./registry.mjs";
 import { assertSupported, S, validate } from "./schema.mjs";
 
@@ -30,6 +31,18 @@ test("framing: parse errors, invalid requests, notifications and batches", async
   assert.deepEqual(batch.map((reply) => reply.id), ["a", "b"]);
   assert.equal(batch[1].error.code, -32601);
   assert.equal(await handler.handleLine("   "), null);
+});
+
+test("serveStdio: only a newline ends a message", async () => {
+  const input = new PassThrough();
+  const output = new PassThrough();
+  const done = serveStdio({ ctx: noSite, version: "9.9.9", input, output, log: () => {} });
+  const bytes = Buffer.from(`{"jsonrpc":"2.0",\r"id":"a\u2028b","method":"ping"}\r\n{"jsonrpc":"2.0","id":"c\u2029d","method":"ping"}`);
+  for (const byte of bytes) input.write(Buffer.of(byte));
+  input.end();
+  await done;
+  const replies = output.read().toString("utf8").trimEnd().split("\n").map((line) => JSON.parse(line));
+  assert.deepEqual(replies.map((reply) => reply.id), ["a\u2028b", "c\u2029d"]);
 });
 
 test("initialize: echoes a version it implements, offers its newest otherwise, never needs the site", async () => {

@@ -141,7 +141,7 @@ describe("the next step after an unknown command", () => {
     [["gpt-4o-mini"], "To chat with that model, type: omega chat --model openai:gpt-4o-mini"],
     [
       ["--model", "x"],
-      "A flag comes after a command, for example: omega chat --model openai:gpt-4o-mini",
+      "A flag comes after a command, for example: omega chat --model openai:gpt-6-luna",
     ],
     [["--yolo"], "A flag comes after a command. To start chatting, type: omega chat"],
     [["/model"], "/model is typed inside a chat. To start one, type: omega chat"],

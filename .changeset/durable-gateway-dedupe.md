@@ -1,8 +1,0 @@
----
-"@omega/gateway": minor
-"@omega/cli": patch
----
-
-Added: `createFsGatewayDedupeStore` and the `dedupeStore` option of `createGatewayRunner` keep a bounded record of the messages a gateway answered, scoped per bot, that survives restarts and is shared by overlapping processes. The local `omega gateway` command uses it, so a message Telegram sends again after a restart, or to a second copy of the bot, is skipped instead of answered twice, and the console says so. A message counts as answered once Telegram has accepted the reply. One without a reply, waiting or being answered, runs after the restart, whether the bot was stopped, killed or crashed (after three kills or crashes the sender is told instead); what its tools had done before that can then happen twice. If the bot ends in the moment between Telegram accepting the reply and the bot recording it, the sender gets a second answer: that is rare, and better than none. A message that another copy of the bot is answering is neither run nor confirmed, and is taken over if that copy ends: within about a second on the same machine and in the same container, otherwise once the copy has been silent for 30 seconds. If the record cannot be locked or written, the runner reports an `error` event and runs the message.
-
-Upgrade: nothing to change. `dedupeStore`, `queuesTurns` and `onStart` are optional, and a runner without a `dedupeStore` dedupes in memory as before. A brain that keeps its own queue can set `queuesTurns: true` and call `onStart` as each turn starts. `GatewayRunner.release` and `GatewayDedupeStore.release` are optional too.

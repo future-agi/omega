@@ -110,7 +110,7 @@ export async function providersCommand(
     (io.stderr ?? io.stdout).write(`${line}\n`);
   };
   const env = io.env ?? process.env;
-  const store = io.store ?? listedProviderStore(env);
+  const store = io.store ?? accountStore(env);
   // The catalog is layered in wherever it is available; without it every model capability resolves
   // `unknown`, which is safe but uninformative. Offline-first: a missing cache is not an error.
   const registry =
@@ -125,22 +125,31 @@ export async function providersCommand(
     return 0;
   }
 
+  // With a saved profile: the line on stderr that names the home of the account.
+  const saying = async (change: () => Promise<number>, id?: string): Promise<number> => {
+    const other = await noteAccountHome(store, id);
+    const code = await change();
+    if (code === 0 && other !== undefined) warn(`omega: ${other}`);
+    if (code === 0 && sub === "add" && io.store === undefined && !env.OMEGA_PROVIDERS_FILE?.trim()) noteSavedProfileHome(env, io.stderr ?? process.stderr);
+    return code;
+  };
+  const before = (account: ProviderAccount) => keysBeforeAccount({ account, registry, env, store: io.store });
   switch (sub) {
     case "list":
-      return await listAccounts({ args, store, env, write, json: args.includes("--json") });
+      return await listAccounts({ args, store, env, before, write, json: args.includes("--json") });
     case "catalog":
       return catalog({ args, registry, write, json: args.includes("--json") });
     case "add":
-      return await addAccount({ args, store, registry, write, warn, io });
+      return await saying(() => addAccount({ args, store, registry, before, write, warn, io }));
     case "edit":
-      return await editAccount({ args, store, registry, write, warn });
+      return await saying(() => editAccount({ args, store, registry, write, warn }), args[1]);
     case "rotate":
-      return await rotateAccount({ args, store, registry, write, warn, io });
+      return await saying(() => rotateAccount({ args, store, registry, write, warn, io }), args[1]);
     case "remove":
     case "rm":
-      return await removeAccount({ args, store, write, warn });
+      return await saying(() => removeAccount({ args, store, write, warn }), args[1]);
     case "default":
-      return await setDefault({ args, store, write, warn });
+      return await saying(() => setDefault({ args, store, before, write, warn }), args[2]);
     case "capabilities":
     case "caps":
       return capabilities({ args, registry, write, warn, json: args.includes("--json") });
@@ -177,6 +186,7 @@ async function listAccounts(input: {
   readonly args: readonly string[];
   readonly store: OmegaProviderStore;
   readonly env: Readonly<Record<string, string | undefined>>;
+  readonly before: KeysBeforeOf;
   readonly write: (line: string) => void;
   readonly json: boolean;
 }): Promise<number> {
@@ -204,10 +214,20 @@ async function listAccounts(input: {
     for (const line of customProvidersListLines({ env })) input.write(line);
     return 0;
   }
+  const notes: string[] = []; // which key a chat uses instead of an account
+  const unused = new Set<string>();
   if (view.accounts.length > 0) {
     input.write(`${view.accounts.length} account(s):`);
+    for (const providerId of new Set(view.accounts.map((account) => account.providerId))) {
+      const ofProvider = view.accounts.filter((account) => account.providerId === providerId);
+      const first = ofProvider.find((account) => account.id === view.defaults[providerId]) ?? ofProvider[0]!;
+      const before = await input.before(first);
+      const text = keysBeforeText(before, first);
+      if (text !== undefined) notes.push(text);
+      if (neverUsed(before)) unused.add(providerId);
+    }
     for (const account of view.accounts) {
-      const isDefault = view.defaults[account.providerId] === account.id;
+      const isDefault = view.defaults[account.providerId] === account.id && !unused.has(account.providerId);
       input.write(`  ${isDefault ? "*" : " "} ${describeAccount(account)}`);
     }
   } else {
@@ -221,7 +241,7 @@ async function listAccounts(input: {
     }
   }
   input.write("");
-  input.write(view.accounts.length > 0 ? "* = this provider's default. Keys are never printed." : "Keys are never printed."); for (const line of customProvidersListLines({ env: input.env as NodeJS.ProcessEnv })) input.write(line);
+  input.write(view.accounts.length > 0 ? "* = this provider's default. Keys are never printed." : "Keys are never printed."); for (const note of notes) input.write(note); for (const line of customProvidersListLines({ env: input.env as NodeJS.ProcessEnv })) input.write(line);
   return 0;
 }
 
@@ -285,6 +305,7 @@ async function addAccount(input: {
   readonly args: readonly string[];
   readonly store: OmegaProviderStore;
   readonly registry: ModelRegistry;
+  readonly before: KeysBeforeOf;
   readonly write: (line: string) => void;
   readonly warn: (line: string) => void;
   readonly io: ProvidersCommandIo;
@@ -373,6 +394,10 @@ async function addAccount(input: {
   });
   // The RESPONSE is a ProviderAccount: there is no field on it that could carry the key back out.
   input.write(`Added ${describeAccount(account)}`);
+  if ((await input.store.accountsFor(provider.id))[0]?.id === account.id) {
+    const before = await input.before(account);
+    if (before.other.some((key) => key.source !== "variable")) input.warn(`omega: ${keysBeforeText(before, account)} ${keysBeforeAdvice(before)}`);
+  }
   return 0;
 }
 
@@ -542,6 +567,7 @@ async function removeAccount(input: {
 async function setDefault(input: {
   readonly args: readonly string[];
   readonly store: OmegaProviderStore;
+  readonly before: KeysBeforeOf;
   readonly write: (line: string) => void;
   readonly warn: (line: string) => void;
 }): Promise<number> {
@@ -550,11 +576,26 @@ async function setDefault(input: {
     input.warn(`Usage: omega provider default <provider> <accountId>${providerId === undefined ? "" : await accountsHint(input, providerId, (id) => `omega provider default ${providerId} ${id}`)}`);
     return 1;
   }
+  const notUsed = await defaultNotUsed(input.store, providerId, accountId);
+  if (notUsed !== undefined) {
+    input.warn(notUsed);
+    return 1;
+  }
+  const account = await input.store.account(accountId);
+  const before = account?.providerId === providerId ? await input.before(account) : undefined;
+  const first = before === undefined ? undefined : keysBeforeText(before, account!);
+  if (before !== undefined && neverUsed(before)) {
+    input.warn(`${first} The default was not changed. ${keysBeforeAdvice(before)}`);
+    return 1;
+  }
   if (!(await input.store.setDefault(providerId, accountId))) {
     input.warn(`"${maskEchoedSpan(accountId)}" is not an account for provider "${maskEchoedSpan(providerId)}".`);
     return 1;
   }
   input.write(`${providerId} now defaults to ${accountId}.`);
+  if (first !== undefined) input.warn(`omega: ${first} ${keysBeforeAdvice(before!)}`);
+  const signIn = before === undefined ? undefined : signInNotUsedText(before);
+  if (signIn !== undefined) input.warn(`omega: ${signIn}`);
   return 0;
 }
 
@@ -782,4 +823,7 @@ async function accountsHint(input: { readonly store: OmegaProviderStore }, name:
   const own = (await input.store.accountsFor(name.toLowerCase()).catch(() => [])).filter((account) => Object.hasOwn(account, "provenance") && account.provenance !== "connect-v1");
   return own.length === 0 ? "" : ` ${own.length === 1 ? "Your account there" : "Your accounts there"}: ${own.map((account) => account.id).join(", ")}. Run: ${command(own[0]!.id)}`;
 }
-import { listedProviderStore } from "../chat/key-stores.js"; // appended so no line above moves
+import { accountStore, defaultNotUsed, noteAccountHome, noteSavedProfileHome } from "../chat/key-stores.js"; // appended so no line above moves
+import { type KeysBefore, keysBeforeAccount, keysBeforeAdvice, keysBeforeText, neverUsed, signInNotUsedText } from "./keys-before-accounts.js";
+
+type KeysBeforeOf = (account: ProviderAccount) => Promise<KeysBefore>;

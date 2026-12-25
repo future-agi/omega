@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/chat/compaction.md": {
-      "packages/cli/src/chat-command.ts:3208-3252": [{ "text": "toolCount: tools.length,", "sha": "1b5e876247f1" }],
+      "packages/cli/src/chat-command.ts:3222-3266": [{ "text": "toolCount: tools.length,", "sha": "1b5e876247f1" }],
       "packages/cli/src/chat/auto-compaction.ts:104-156": [{ "text": "/** No file means no preference. An unreadable file may contain an opt-out. */", "sha": "1c1aabbdf9b4" }],
       "packages/cli/src/chat/auto-compaction.ts:167-199": [{ "text": "/**", "sha": "93a96fda1e0c" }],
       "packages/cli/src/chat/auto-compaction.ts:39-65": [{ "text": "export interface AutoCompactionPressure {", "sha": "0d999fa03a19" }],
@@ -11,9 +11,9 @@
       "packages/cli/src/chat/compact-surface.ts:721-808": [{ "text": "export function buildCompactPrompt(", "sha": "c72a8180dafa" }],
       "packages/cli/src/chat/compaction-fork.ts:344-414": [{ "text": "export function planCompactionFork(", "sha": "f2655afa9ea9" }],
       "packages/cli/src/chat/compaction-fork.ts:432-465": [{ "text": "export async function compactionCacheFork(", "sha": "c8215159575e" }],
-      "packages/cli/src/chat/slash-command-composition.ts:1864-1871": [{ "text": "autoOptIn: {", "sha": "42586e9ff754" }],
-      "packages/cli/src/chat/slash-command-composition.ts:1872-2138": [{ "text": "compact: async (requestedArgs, ctx) => {", "sha": "9b2d78243e82" }],
-      "packages/cli/src/chat/tui/live-controller.ts:4272-4299": [{ "text": "const postTurnFold = createPostTurnFoldTracker();", "sha": "8b5f763b5ddf" }],
+      "packages/cli/src/chat/slash-command-composition.ts:1867-1874": [{ "text": "autoOptIn: {", "sha": "42586e9ff754" }],
+      "packages/cli/src/chat/slash-command-composition.ts:1875-2141": [{ "text": "compact: async (requestedArgs, ctx) => {", "sha": "9b2d78243e82" }],
+      "packages/cli/src/chat/tui/live-controller.ts:4275-4316": [{ "text": "const postTurnFold = createPostTurnFoldTracker();", "sha": "340ee5206b09" }],
       "packages/core/src/summarizer-transcript-mask.ts:21-49": [{ "text": "const PROTECTED_ROLES: ReadonlySet<unknown> = new Set([\"tool\", \"system\", \"developer\"]);", "sha": "5c1eab116150" }]
     }
   }

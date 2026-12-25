@@ -46,7 +46,8 @@ function browsersFolder(options: PlaywrightChromiumOptions): string | undefined 
   const env = options.env ?? process.env;
   const chosen = setting(env, "PLAYWRIGHT_BROWSERS_PATH");
   // "0" is a folder inside the package, and a relative one depends on where npm was started.
-  if (chosen) return path.isAbsolute(chosen) ? chosen : undefined;
+  // Playwright joins paths, which takes ".." out of the text before the disk is asked.
+  if (chosen) return path.isAbsolute(chosen) ? path.normalize(chosen) : undefined;
   const home = options.home ?? homedir();
   const platform = options.platform ?? process.platform;
   const cache =

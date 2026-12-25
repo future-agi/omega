@@ -3,11 +3,11 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "examples/cookbook/53-delegated-worker-admission/README.md": {
-      "packages/cli/src/code-worker-patch-capture-persistence.ts:374-380": [{ "text": "const inside = await runGitCapture(cwd, [\"rev-parse\", \"--is-inside-work-tree\"]);", "sha": "f7537aee8733" }],
-      "packages/cli/src/delegated-work-code-worker-admit-command.ts:113-125": [{ "text": "// The redaction values the kit's no_forbidden_substrings gate checks at the end. A manifest that carries one", "sha": "7cbe1491c5bb" }],
-      "packages/cli/src/delegated-work-code-worker-admit-command.ts:208-234": [{ "text": "const beforeRecords = await withDelegatedWorkArtifactStore(delegatedWorkStorePathValue, (store) => store.list());", "sha": "c924db66395b" }],
-      "packages/cli/src/delegated-work-code-worker-admit-command.ts:296": [{ "text": "const minimumScore = optionalFloat(args, \"--minimum-score\") ?? optionalFloat(args, \"--min-score\") ?? 0.9;", "sha": "c8d6ac6801b2" }],
-      "packages/cli/src/delegated-work-code-worker-admit-command.ts:370": [{ "text": "return kitResult.ready || hasFlag(args, \"--allow-failed\") ? 0 : 1;", "sha": "ceccd35ac1e6" }],
+      "packages/cli/src/code-worker-patch-capture-persistence.ts:375-381": [{ "text": "const inside = await runGitCapture(cwd, [\"rev-parse\", \"--is-inside-work-tree\"]);", "sha": "f7537aee8733" }],
+      "packages/cli/src/delegated-work-code-worker-admit-command.ts:114-126": [{ "text": "// The redaction values the kit's no_forbidden_substrings gate checks at the end. A manifest that carries one", "sha": "7cbe1491c5bb" }],
+      "packages/cli/src/delegated-work-code-worker-admit-command.ts:209-235": [{ "text": "const beforeRecords = await withDelegatedWorkArtifactStore(delegatedWorkStorePathValue, (store) => store.list());", "sha": "5cda04bfb414" }],
+      "packages/cli/src/delegated-work-code-worker-admit-command.ts:297": [{ "text": "const minimumScore = optionalFloat(args, \"--minimum-score\") ?? optionalFloat(args, \"--min-score\") ?? 0.9;", "sha": "c8d6ac6801b2" }],
+      "packages/cli/src/delegated-work-code-worker-admit-command.ts:371": [{ "text": "return kitResult.ready || hasFlag(args, \"--allow-failed\") ? 0 : 1;", "sha": "ceccd35ac1e6" }],
       "packages/cli/src/delegated-work-mailbox-run-command.ts:337": [{ "text": "const sandbox = subagentSandboxFromArgs(args, cwd);", "sha": "4726c6f48e9b" }],
       "packages/cli/src/delegated-work-receipt-command.ts:331": [{ "text": "return hasFlag(args, \"--check\") && receipt.status !== \"approved\" ? 1 : 0;", "sha": "d075c054cea5" }],
       "packages/cli/src/delegated-work-receipt-command.ts:459": [{ "text": "return hasFlag(args, \"--check\") && (receipt.status === \"blocked\" || receipt.status === \"rejected\") ? 1 : 0;", "sha": "261522248ef3" }],

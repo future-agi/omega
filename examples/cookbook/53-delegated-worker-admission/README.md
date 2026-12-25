@@ -141,7 +141,7 @@ A failed gate makes the kit `failed` and a warning makes it `warning`. The kit i
 
 <details><summary>Source</summary>
 
-The refusal before anything is saved (`packages/cli/src/delegated-work-code-worker-admit-command.ts:113-125`), the single mailbox run (`packages/cli/src/delegated-work-code-worker-admit-command.ts:208-234`), the minimum score (`packages/cli/src/delegated-work-code-worker-admit-command.ts:296`) and the exit code (`packages/cli/src/delegated-work-code-worker-admit-command.ts:370`); the kit (`packages/code-worker-adapter/src/index.ts:525-581`); the gates, in table order (`packages/code-worker-adapter/src/index.ts:684-699`, `packages/code-worker-adapter/src/index.ts:701-712`, `packages/code-worker-adapter/src/index.ts:714-724`, `packages/code-worker-adapter/src/index.ts:726-739`, `packages/code-worker-adapter/src/index.ts:741-759`, `packages/code-worker-adapter/src/index.ts:761-779`, `packages/code-worker-adapter/src/index.ts:781-793`); the kit status (`packages/code-worker-adapter/src/index.ts:811-815`).
+The refusal before anything is saved (`packages/cli/src/delegated-work-code-worker-admit-command.ts:114-126`), the single mailbox run (`packages/cli/src/delegated-work-code-worker-admit-command.ts:209-235`), the minimum score (`packages/cli/src/delegated-work-code-worker-admit-command.ts:297`) and the exit code (`packages/cli/src/delegated-work-code-worker-admit-command.ts:371`); the kit (`packages/code-worker-adapter/src/index.ts:525-581`); the gates, in table order (`packages/code-worker-adapter/src/index.ts:684-699`, `packages/code-worker-adapter/src/index.ts:701-712`, `packages/code-worker-adapter/src/index.ts:714-724`, `packages/code-worker-adapter/src/index.ts:726-739`, `packages/code-worker-adapter/src/index.ts:741-759`, `packages/code-worker-adapter/src/index.ts:761-779`, `packages/code-worker-adapter/src/index.ts:781-793`); the kit status (`packages/code-worker-adapter/src/index.ts:811-815`).
 
 </details>
 
@@ -179,7 +179,7 @@ With `--capture-patch`, the base is `HEAD` at the start of the run. After the ru
 
 <details><summary>Source</summary>
 
-The sandbox and the patch base (`packages/cli/src/delegated-work-run-command.ts:431-442`), the exit code (`packages/cli/src/delegated-work-run-command.ts:544`) and the git checks (`packages/cli/src/code-worker-patch-capture-persistence.ts:374-380`).
+The sandbox and the patch base (`packages/cli/src/delegated-work-run-command.ts:431-442`), the exit code (`packages/cli/src/delegated-work-run-command.ts:544`) and the git checks (`packages/cli/src/code-worker-patch-capture-persistence.ts:375-381`).
 
 </details>
 

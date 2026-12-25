@@ -155,7 +155,7 @@ async function runMemoryListCli(argv: readonly string[]): Promise<number> {
     const workspace = values.get("--workspace");
     if (!workspace) throw new Error("--workspace is required");
     const result = await listOmegaAgentMemory(resolve(workspace), values.get("--scope") ?? "default");
-    process.stdout.write(json ? `${JSON.stringify(result)}\n` : [`scope ${result.scope} · ${result.notes.length} notes`, ...result.notes.map(memoryListLine)].join("\n") + "\n");
+    process.stdout.write(json ? `${lineJson(result)}\n` : [`scope ${result.scope} · ${result.notes.length} notes`, ...result.notes.map(memoryListLine)].join("\n") + "\n");
     return 0;
   } catch (error) { process.stderr.write(`omega-agents: ${error instanceof Error ? error.message : String(error)}\n`); return 2; }
 }
@@ -244,7 +244,7 @@ export async function runOmegaAgentsCli(argv: readonly string[]): Promise<number
       let result: OmegaAgentRunResult | undefined;
       if (flags.has("--stream")) {
         for await (const event of handle.stream(input)) {
-          process.stdout.write(JSON.stringify(event) + "\n");
+          process.stdout.write(lineJson(event) + "\n");
           if (event.type === "finish") result = event.result;
         }
       } else {
@@ -253,7 +253,7 @@ export async function runOmegaAgentsCli(argv: readonly string[]): Promise<number
         }
         result = await handle.run(input);
         const deniedCount = deniedActions(result), failure = result.error ? explain(result.error).failure : undefined;
-        process.stdout.write(flags.has("--json") ? JSON.stringify({ ...result, ...(deniedCount > 0 ? { denied: deniedCount } : {}), ...(failure !== undefined ? { failure } : {}) }) + "\n" : result.output + "\n");
+        process.stdout.write(flags.has("--json") ? lineJson({ ...result, ...(deniedCount > 0 ? { denied: deniedCount } : {}), ...(failure !== undefined ? { failure } : {}) }) + "\n" : result.output + "\n");
       }
       if (!result) throw new Error("Run did not produce a final result");
       process.stderr.write(`omega-agents: ${result.status}${result.error ? ` (${explain(result.error).line})` : ""}\n`);
@@ -286,4 +286,9 @@ export async function runOmegaAgentsCli(argv: readonly string[]): Promise<number
 function terminalJson(value: unknown): string {
   return JSON.stringify(value).replace(/[\u007f-\u009f\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]/gu, (character) =>
     character.split("").map((unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`).join(""));
+}
+
+/** One line of `--json` or `--stream` output. U+2028 and U+2029, where some readers end a line, are written as escapes; all other text stays as it is. */
+function lineJson(value: unknown): string {
+  return JSON.stringify(value).replace(/[\u2028\u2029]/gu, (character) => (character === "\u2028" ? "\\u2028" : "\\u2029"));
 }

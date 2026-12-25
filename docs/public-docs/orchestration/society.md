@@ -568,7 +568,7 @@ An elastic crew runs at most `maxMembers` units at once, 8 unless set, and runs 
 
 <details><summary>Source</summary>
 
-`runSocietyTree` and its defaults (`packages/core/src/society-tree.ts:2434-2501`, `:1137`, `:1689`), the seed rule (`packages/core/src/society-tree.ts:2629-2646`) and `verifyNode` (`packages/core/src/society-tree.ts:909-926`); a helper's charter has one level of depth less, and none is made at 0 (`packages/core/src/society-tree.ts:2155`, `packages/core/src/society-tree.ts:1039-1040`). `runElasticSociety`, its limits and its deadline (`packages/core/src/elastic-society.ts:241-495`).
+`runSocietyTree` and its defaults (`packages/core/src/society-tree.ts:2442-2509`, `:1137`, `:1689`), the seed rule (`packages/core/src/society-tree.ts:2637-2654`) and `verifyNode` (`packages/core/src/society-tree.ts:909-926`); a helper's charter has one level of depth less, and none is made at 0 (`packages/core/src/society-tree.ts:2156`, `packages/core/src/society-tree.ts:1039-1040`). `runElasticSociety`, its limits and its deadline (`packages/core/src/elastic-society.ts:241-495`).
 
 </details>
 
@@ -820,7 +820,7 @@ With `mesh: { enabled: true }`, `runSocietyTree` builds one bus for the whole tr
 
 <details><summary>Source</summary>
 
-`createSocietyMeshBus` and `renderMeshInbox` (`packages/core/src/society-mesh-bus.ts:154-249`). The tree builds and injects the bus (`packages/core/src/society-tree.ts:2548-2579`).
+`createSocietyMeshBus` and `renderMeshInbox` (`packages/core/src/society-mesh-bus.ts:154-249`). The tree builds and injects the bus (`packages/core/src/society-tree.ts:2556-2587`).
 
 </details>
 

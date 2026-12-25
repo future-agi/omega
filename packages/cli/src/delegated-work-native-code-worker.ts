@@ -1,4 +1,4 @@
-import { appendBooleanFlags, appendRepeatedValueFlags, appendSingleValueFlags } from "./cli-arg-forwarding.js";
+import { appendBooleanFlags, appendRepeatedValueFlags, appendSingleValueFlags, forwardedId } from "./cli-arg-forwarding.js";
 // code-worker-command (bench, harness and chat) is imported where it runs, so cli-main's static graph stays light (#12848).
 
 const NATIVE_CODE_WORKER_REQUEST_FLAGS = [
@@ -112,17 +112,17 @@ export function createDelegatedWorkDispatchNativeCodeWorkerMailboxArgs(
   context: DelegatedWorkDispatchNativeCodeWorkerMailboxArgsContext
 ): string[] {
   const runArgs = [
-    context.sessionId,
+    forwardedId(context.sessionId),
     "--mailbox-store",
     context.mailboxStorePath,
     "--to",
-    context.workerId,
+    forwardedId(context.workerId),
     "--max-deliveries",
     String(context.deliveryCount),
     "--store",
     context.delegatedWorkStorePath,
     "--plan-id",
-    context.planId
+    forwardedId(context.planId)
   ];
   appendNativeCodeWorkerMailboxRunFlags(runArgs, args, NATIVE_CODE_WORKER_COMMON_SINGLE_VALUE_FLAGS);
   return runArgs;
@@ -133,16 +133,16 @@ export function createDelegatedWorkWorkerPoolNativeCodeWorkerMailboxArgs(
   context: DelegatedWorkWorkerPoolNativeCodeWorkerMailboxArgsContext
 ): string[] {
   const runArgs = [
-    context.sessionId,
+    forwardedId(context.sessionId),
     "--mailbox-store",
     context.mailboxStorePath,
     "--to",
-    context.workerId,
+    forwardedId(context.workerId),
     "--store",
     context.delegatedWorkStorePath
   ];
   if (context.planId !== undefined) {
-    runArgs.push("--plan-id", context.planId);
+    runArgs.push("--plan-id", forwardedId(context.planId));
   }
   if (context.maxDeliveries !== undefined) {
     runArgs.push("--max-deliveries", String(context.maxDeliveries));
@@ -151,7 +151,7 @@ export function createDelegatedWorkWorkerPoolNativeCodeWorkerMailboxArgs(
     runArgs.push("--watch");
   }
   if (context.claimer !== undefined) {
-    runArgs.push("--claimer", context.claimer);
+    runArgs.push("--claimer", forwardedId(context.claimer));
   }
   appendNativeCodeWorkerMailboxRunFlags(runArgs, args, NATIVE_CODE_WORKER_WORKER_POOL_SINGLE_VALUE_FLAGS);
   return runArgs;

@@ -148,6 +148,16 @@ export const EXPECTED_SKIPS = {
       reason: "reads the macOS machine id; confinement-macos runs it",
     },
     {
+      file: "packages/core/src/sandbox-linux-hidden-folders.test.ts",
+      title: "root, in a project below another user's closed folder (real namespaces)",
+      reason: "needs root; the CI runner is an ordinary user",
+    },
+    {
+      file: "packages/core/src/sandbox-linux-hidden-folders.test.ts",
+      title: "another person's link in a folder like /tmp",
+      reason: "needs root; the CI runner is an ordinary user",
+    },
+    {
       file: "packages/core/src/sandbox-linux-mount-sockgrp.test.ts",
       title: "live L4",
       reason: "--state no-id-helpers runs it; L3 needs the helpers",

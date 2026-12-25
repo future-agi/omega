@@ -16,6 +16,7 @@ import {
 } from "@omega/code-worker-adapter";
 import { withDelegatedWorkArtifactStore } from "./delegated-work-artifact-store.js";
 import { refuseManifestCarryingLiteralSecrets } from "./adapter-manifest-secret-scan.js";
+import { forwardedId } from "./cli-arg-forwarding.js";
 import { createPrefixedIdentifier } from "./identifiers.js";
 
 export interface DelegatedWorkCodeWorkerAdmitCommandDeps {
@@ -210,9 +211,9 @@ export async function delegatedWorkCodeWorkerAdmitCommand(
   const mailboxRunCode = await delegatedWorkMailboxRun([
     session.id,
     "--to",
-    workerId,
+    forwardedId(workerId),
     "--adapter-id",
-    adapterRecord.id,
+    forwardedId(adapterRecord.id),
     "--adapter-store",
     adapterStorePath,
     "--mailbox-store",
@@ -226,9 +227,9 @@ export async function delegatedWorkCodeWorkerAdmitCommand(
     "--quiet",
     "--continue-on-failure",
     "--plan-id",
-    valueAfter(args, "--plan-id") ?? "code-worker-admission",
+    forwardedId(valueAfter(args, "--plan-id") ?? "code-worker-admission"),
     "--work-item-id",
-    taskId,
+    forwardedId(taskId),
     "--tag",
     "code-worker-admission",
     "--ack-evidence-ref",

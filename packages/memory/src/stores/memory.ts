@@ -926,7 +926,7 @@ function conversationFactPreference(query: MemoryQuery): "current" | "history" |
     /^[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)+$/u.test(token) && /\p{L}/u.test(token) && /\p{N}/u.test(token));
   if (conversationFactData(retrieval, "mode") === "exact" || conversationFactData(query, "asOf") !== undefined ||
     hyphenatedId || /["“”`]/u.test(text) || /(?:^|\s)'[^']+'(?:\s|$|[?.!,])/u.test(text) ||
-    /\b[\p{L}\p{N}]+[_:][\p{L}\p{N}_:\-]+\b/u.test(text) || /\b[0-9a-f]{8,}(?:-[0-9a-f]+)*\b/iu.test(text)) return undefined;
+    /[_:](?<=\b[\p{L}\p{N}]+[_:])[\p{L}\p{N}_:\-]+\b/u.test(text) || /\b[0-9a-f]{8,}(?:-[0-9a-f]+)*\b/iu.test(text)) return undefined;
   return requested === "auto" ? (CONVERSATION_FACT_HISTORY_CUE.test(text) ? "history" : "current") : requested;
 }
 

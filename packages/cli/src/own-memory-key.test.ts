@@ -27,7 +27,11 @@ import { createTrajectDbBridge } from "./chat/trajectdb-bridge.js";
 import { main } from "./cli-main.js";
 import { firstStartPath, noteFirstStart } from "./first-start.js";
 import { MemoryFileHeldError } from "./memory-file-problem.js";
-import { foreignMemoryNotice, foreignMemoryRefusal } from "./project-data-gate.js";
+import {
+  closedMemoryNotice,
+  foreignMemoryNotice,
+  foreignMemoryRefusal,
+} from "./project-data-gate.js";
 import {
   heldServeMemory,
   memoryFileHold,
@@ -153,7 +157,7 @@ describe("a memory that came with a folder nobody has trusted", () => {
     expect(foreignMemoryNotice(file, "not-used")).not.toContain("--memory-store");
     terminal.mockReturnValueOnce(false);
     expect(foreignMemoryNotice(file, "not-used")).toContain(
-      "Without a terminal, name it with `--memory-store .omega/chat-memory.json`.",
+      `Without a terminal, name it with \`--memory-store ${path.join(".omega", "chat-memory.json")}\`.`,
     );
   });
   for (const tracked of [true, false])
@@ -201,7 +205,8 @@ describe("a memory that came with a folder nobody has trusted", () => {
       const refusal = await main(command).catch((error: unknown) => error);
       expect(refusal).toBeInstanceOf(MemoryFileHeldError);
       const named = path.resolve(".omega", "memory.json");
-      expect(String(refusal)).toContain(`\`--store ${named}\``);
+      // A temporary folder on Windows can have a short name like `USER~1`, which is put in quotes there.
+      expect(String(refusal).replaceAll('"', "")).toContain(`\`--store ${named}\``);
       expect(String(refusal)).toContain("`omega permissions trust-directory trusted`");
     }
     expect(printed).toBe("");
@@ -294,7 +299,7 @@ describe("a memory that came with a folder nobody has trusted", () => {
       await expect(createChatMemoryStore(file).put(note("new"))).rejects.toThrow(
         MemoryFileHeldError,
       );
-      expect(Object.keys(state())).toEqual([`.omega/chat-memory.json${ending}`]);
+      expect(Object.keys(state())).toEqual([path.join(".omega", `chat-memory.json${ending}`)]);
     },
   );
 
@@ -336,7 +341,9 @@ describe("a memory with the person's own key, in a folder that is not trusted", 
     expect(ownKeys()[0]).toMatch(/^[0-9a-f]{64}$/u);
     expect(await contents(createChatMemoryStore(file))).toEqual([FACT]);
     process.chdir(top);
-    renameSync(folder, path.join(top, "moved"));
+    // Windows does not rename a folder this process still has a file open in; the copy has the same files.
+    if (process.platform === "win32") cpSync(folder, path.join(top, "moved"), { recursive: true });
+    else renameSync(folder, path.join(top, "moved"));
     expect(
       await contents(createChatMemoryStore(path.join(top, "moved", ".omega", "chat-memory.json"))),
     ).toEqual([FACT]);
@@ -769,6 +776,22 @@ describe("the mind of omega web and omega code-worker", () => {
     expect(said).toBe("");
   });
 });
+
+it("a memory whose folder is a file, or lies below one, is said to be closed and is not used", async () => {
+  rmSync(path.dirname(file), { recursive: true });
+  expect(closedMemoryNotice(file)).toBeUndefined(); // nothing is there yet
+  writeFileSync(path.dirname(file), "text");
+  for (const at of [file, path.join(path.dirname(file), "deeper", "memory.json")])
+    expect(closedMemoryNotice(at)).toBe(
+      `[omega] The memory in ${path.dirname(at)} cannot be opened: a file is in the place of the folder. It is not used: nothing is read from it or saved in it.`,
+    );
+  await main(["chat", "--backend", "echo", "--model", "echo", "-p", "say it"]);
+  expect(process.exitCode ?? 0).toBe(0);
+  expect(printed).toContain("say it");
+  expect(said.split("cannot be opened: a file is in the place of the folder")).toHaveLength(2);
+  expect(readFileSync(path.dirname(file), "utf8")).toBe("text");
+  rmSync(path.dirname(file));
+}, 60_000);
 
 describe.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
   "a memory that cannot be opened",

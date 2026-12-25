@@ -309,6 +309,8 @@ describe("McpStdioClient proxy variables that carry credentials", () => {
   it("reports omitted proxy variables once without revealing their values", async () => {
     const granted = `http://${userinfo}@proxy.test:3128`;
     const previous = { HTTPS_PROXY: process.env.HTTPS_PROXY, all_proxy: process.env.all_proxy };
+    // Windows ignores case in these names, so there each is one variable and is named once, in capitals.
+    const names = process.platform === "win32" ? "HTTPS_PROXY, ALL_PROXY" : "HTTPS_PROXY, all_proxy";
     let stderr = "";
     const write = vi.spyOn(process.stderr, "write").mockImplementation((chunk) => {
       stderr += String(chunk);
@@ -324,8 +326,8 @@ describe("McpStdioClient proxy variables that carry credentials", () => {
         await client.close();
       }
       expect(stderr).toBe(
-        "MCP stdio server did not receive HTTPS_PROXY, all_proxy because the proxy URL contains credentials. " +
-        "To pass them intentionally, add HTTPS_PROXY, all_proxy to that server's env option.\n"
+        `MCP stdio server did not receive ${names} because the proxy URL contains credentials. ` +
+        `To pass them intentionally, add ${names} to that server's env option.\n`
       );
       expect(stderr).not.toContain(granted);
 
