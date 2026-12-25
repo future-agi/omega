@@ -792,16 +792,19 @@ async function memoryDelete(args: string[], io: MemoryCommandIo): Promise<number
   // The record as the named tenant sees it; undefined when it may not see it, or when no tenant is named.
   const seen = view === undefined ? undefined : (await rawStore.list(undefined, { identity: tenant })).find((record) => record.id === id); // the file as the named tenant reads it, so a kept org-less record still names --all-tenants
   if (view !== undefined && !memoryCallerMayDelete(seen, { identity: tenant }, tenancy)) store = view;
+  // First, so that a delete that is stopped in between never leaves one with nothing to say whose words it has.
+  const playbooks = store === rawStore ? await playbooksToGoWith(rawStore, id) : [];
   // `--verify` (a.k.a. `--erase`): right-to-be-forgotten erasure — cascade referencing links, redact
   // the audit content (keep a proof hash), and re-read to verify nothing remains, returning a receipt.
   if (args.includes("--verify") || args.includes("--erase")) {
     const reason = valueAfter(args, "--reason");
     const requestedBy = valueAfter(args, "--requested-by");
     const before = await textForBackups(rawStore, id);
+    const why = { ...(reason !== undefined ? { reason } : {}), ...(requestedBy !== undefined ? { requestedBy } : {}) };
+    const others = [];
+    for (const playbook of playbooks) others.push(await verifiablyDeleteMemory(rawStore, playbook.id, { cascadeLinks: !args.includes("--no-cascade"), ...why }));
     const receipt = await verifiablyDeleteMemory(store, id, {
-      cascadeLinks: !args.includes("--no-cascade"), ...(store === rawStore ? {} : { verifyAttempts: 1 }),
-      ...(reason !== undefined ? { reason } : {}),
-      ...(requestedBy !== undefined ? { requestedBy } : {})
+      cascadeLinks: !args.includes("--no-cascade"), ...(store === rawStore ? {} : { verifyAttempts: 1 }), ...why
     });
     const backups = backupCopiesLeft(store === rawStore && (receipt.deleted || before === undefined) ? [before ?? { id }] : []), kept = backups.kept.size > 0;
     const shownReceipt = kept ? { ...receipt, verified: false } : receipt, receiptJson = { ...memoryDeletionReceiptToJson(shownReceipt), ...backupCopiesBody(backups) };
@@ -813,13 +816,14 @@ async function memoryDelete(args: string[], io: MemoryCommandIo): Promise<number
     }
     output(io, args, {
       store: storePathFromArgs(args),
-      receipt: receiptJson,
+      receipt: receiptJson, ...goneWith(playbooks).body,
       ...(receiptOut !== undefined ? { receiptOut } : {})
-    }, [summarizeMemoryDeletionReceipt(shownReceipt), ...(receiptOut !== undefined ? [`receipt written to ${receiptOut}`] : [])]);
-    return kept ? 3 : memoryDeleteEraseExitCode(receipt);
+    }, [summarizeMemoryDeletionReceipt(shownReceipt), ...goneWith(playbooks).lines, ...(receiptOut !== undefined ? [`receipt written to ${receiptOut}`] : [])]);
+    return kept ? 3 : Math.max(...[receipt, ...others].map(memoryDeleteEraseExitCode));
   }
+  for (const playbook of playbooks) await rawStore.delete(playbook.id);
   const text = await textForBackups(rawStore, id), deleted = await store.delete(id), backups = tellBackupCopies(deleted, id, text, io);
-  output(io, args, { store: storePathFromArgs(args), id, deleted, ...backups }, [`memory ${id} ${deleted ? "deleted" : store !== rawStore && seen !== undefined ? memoryDeleteKeptReason(seen, tenancy) : "not found"}`]); return 0; // a plain delete exits 0, an unknown id included
+  output(io, args, { store: storePathFromArgs(args), id, deleted, ...goneWith(playbooks).body, ...backups }, [`memory ${id} ${deleted ? "deleted" : store !== rawStore && seen !== undefined ? memoryDeleteKeptReason(seen, tenancy) : "not found"}`, ...goneWith(playbooks).lines]); return 0; // a plain delete exits 0, an unknown id included
 }
 
 async function memoryBlock(args: string[], io: MemoryCommandIo): Promise<number> {
@@ -3497,11 +3501,13 @@ async function memoryDeleteAcrossTenants(
   io: MemoryCommandIo
 ): Promise<void> {
   const actor = { userId: valueAfter(args, "--requested-by")! };
+  const playbooks = await playbooksToGoWith(store, id, (record) => goesAcrossTenants(record, tenant));
+  for (const playbook of playbooks) await store.delete(playbook.id, { allTenants: true, actor });
   const text = await textForBackups(store, id), deleted = await store.delete(id, { ...(Object.keys(tenant).length > 0 ? { identity: tenant } : {}), allTenants: true, actor });
   const backups = tellBackupCopies(deleted, id, text, io);
   const found = deleted || (await store.list()).some((record) => record.id === id);
   const outcome = deleted ? "deleted across tenants" : found ? "not deleted: it is not the named tenant's in any organization" : "not found";
-  output(io, args, { store: storePathFromArgs(args), id, deleted, allTenants: true, ...backups }, [`memory ${id} ${outcome}`]);
+  output(io, args, { store: storePathFromArgs(args), id, deleted, allTenants: true, ...goneWith(playbooks).body, ...backups }, [`memory ${id} ${outcome}`, ...goneWith(playbooks).lines]);
 }
 
 /**
@@ -4011,3 +4017,20 @@ async function validateMemoryLinkCreateInput(
 
 // Imported last (hoisted) so the lines above keep their numbers.
 import { readJsonInput } from "./run-spec-file.js";
+import { alsoDeletedLine, playbooksOfUsers } from "./playbooks-of-users.js";
+/** The playbooks without a user that go with the record `id` (playbooks-of-users.ts); none when the delete does not take it. */
+async function playbooksToGoWith(store: FileMemoryStore, id: string, goes: (record: MemoryRecord) => boolean = () => true): Promise<readonly MemoryRecord[]> {
+  const stored = await store.list(undefined, { allTenants: true });
+  return playbooksOfUsers(stored, stored.filter((record) => record.id === id && goes(record)));
+}
+/** Whether a delete across tenants takes `record`: with no tenant flag any, else the named tenant's own, in the organization it is in when none is named. */
+function goesAcrossTenants(record: MemoryRecord, tenant: MemoryScopeIdentity): boolean {
+  if (Object.keys(tenant).length === 0) return true;
+  const orgId: unknown = ownField(record, "orgId");
+  return memoryCallerMayDelete(record, { identity: { ...(typeof orgId === "string" ? { orgId } : {}), ...tenant } }, "single-org");
+}
+/** What an answer says of them. */
+const goneWith = (playbooks: readonly MemoryRecord[]) => ({
+  body: playbooks.length === 0 ? {} : { playbooksDeleted: playbooks.map(({ id }) => id) },
+  lines: playbooks.length === 0 ? [] : [alsoDeletedLine(playbooks.length)]
+});

@@ -72,7 +72,7 @@ function loadPersisted(dir: string, tenant: string, agentId: string): { agent: D
   } catch {
     throw new Error(`living-agents: no agent "${agentId}" deployed in tenant "${tenant}" (under ${dir})`);
   }
-  const parsed = JSON.parse(raw) as PersistedAgent;
+  const parsed = parseJsonOfFile(raw, fileFor(dir, tenant, agentId)) as PersistedAgent;
   if (parsed.v !== 1 || !parsed.agent) throw new Error(`living-agents: corrupt record for ${tenant}/${agentId}`);
   return { agent: parsed.agent, store: AgentExperienceStore.load(parsed.store), priorVersions: parsed.priorVersions ?? [] };
 }
@@ -201,7 +201,7 @@ export async function livingAgentsCommand(
   if (sub === "rollback") {
     const appliedPath = valueAfter(rest, "--applied");
     if (appliedPath !== undefined) {
-      const applied = JSON.parse(readFileSync(appliedPath, "utf8")) as AppliedAgentSpecModification;
+      const applied = parseJsonOfFile(readFileSync(appliedPath, "utf8"), appliedPath) as AppliedAgentSpecModification;
       const restored = rollbackAgentSpecModification(applied);
       const outPath = valueAfter(rest, "--out");
       if (outPath !== undefined) writeFileSync(outPath, JSON.stringify(restored, null, 2) + "\n", "utf8");
@@ -265,3 +265,6 @@ export async function livingAgentsCommand(
 
   throw new Error(`Unknown living-agents command: ${sub}. Try: omega living-agents help`);
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { parseJsonOfFile } from "./json-file.js";

@@ -121,7 +121,7 @@ import { adoptChatPlanFile, ensureChatPlanContext } from "./plan-file.js";
 import { createWhySlashCommand } from "./why-surface.js";
 import { COMPACT_HELPER_INSTRUCTIONS, COMPACT_KEPT_TURNS, COMPACT_TOO_SHORT_REASON, COMPACT_TRANSCRIPT_HEADER, type ChatCompactReceipt, buildCompactPrompt, buildCompactReceipt, compactArgsForModel, compactFoldedTurnsText, compactKeepRecentMessages, compactSpanTooShort, compactTooShortReceipt, estimateCompactionOnLiveHistory, landCompactionOnLiveHistory, splitCompactionTurns } from "./compact-surface.js";
 // W2-01 — anti-stale summary framing + the persisted auto-compaction opt-in behind `/compact --auto`.
-import { COMPACT_SUMMARY_FENCE_HEADER, COMPACT_SUMMARY_HEADER, autoCompactOptInFilePath, autoCompactPreferencesUnreadable, autoCompactSavedOptIn, autoCompactionThresholdsFor, loadAutoCompactOptIn, saveAutoCompactOptIn } from "./auto-compaction.js"; import { compactionSummaryMetadata, opensTranscriptTurn, turnsFoldedBy } from "./transcript-turns.js";
+import { COMPACT_SUMMARY_FENCE_HEADER, COMPACT_SUMMARY_HEADER, autoCompactOptInFilePath, autoCompactPreferencesUnreadable, autoCompactSavedOptIn, autoCompactionThresholdsFor, loadAutoCompactOptIn, saveAutoCompactOptIn } from "./auto-compaction.js"; import { compactionSummaryMetadata, opensTranscriptTurn, turnOriginRunFields, turnsFoldedBy, withTurnOrigin } from "./transcript-turns.js";
 import {
   CHAT_AGENT_ID,
   chatAgent,
@@ -342,6 +342,8 @@ export interface ChatSlashCompositionInput {
   readonly setModel: (model: string) => void;
   readonly getActiveProviderId: () => string;
   readonly setActiveProviderId: (providerId: string) => void;
+  /** Before `prepareProvider`: the provider the chat goes on with, and the check of the managed rules that let it in. */
+  readonly admitProvider?: (provider: ModelProvider, rulesRefuse: () => string | undefined) => void;
   readonly prepareProvider?: (provider: ModelProvider) => ModelProvider;
   readonly setProvider?: (provider: ModelProvider) => void;
   /** Live controllers route model mutation through their revision-owned provider binder. */
@@ -607,6 +609,7 @@ export function createChatSlashComposition(
       if (other !== undefined && other.vendor !== left) input.activeVendor?.set(other.vendor);
       const keyInstead = other !== undefined && other.vendor !== left && "keyInsteadOfSignIn" in switched ? (switched as { readonly keyInsteadOfSignIn?: string }).keyInsteadOfSignIn : undefined;
       if (other !== undefined) sayWhoPays(io, keyInstead ?? leftSignInLine(left, other.vendor, other.model, io.env ?? process.env));
+      input.admitProvider?.(switched.provider, "rulesRefuse" in switched ? (switched as { readonly rulesRefuse: () => string | undefined }).rulesRefuse : backendRulesCheck(switched, io.env ?? process.env, input.chatVendor ?? "bedrock", target));
       const provider = input.prepareProvider?.(switched.provider) ?? switched.provider;
       registerChatWorkflowRuntimeProvider(input.app.runtime.providers, provider);
       input.setProvider?.(provider);
@@ -1357,7 +1360,7 @@ export function createChatSlashComposition(
     ...(input.livingMemory !== undefined ? { getLivingMemoryTelemetry: () => input.livingMemory!.telemetry() } : {})
   });
   const memoryDreamSlashCommand = createDreamSlashCommand<ChatSlashContext>({
-    memory: input.memory,
+    memory: input.memory, userId: ownField(input, "userId"),
     json: input.json,
     io: io,
     stateDir: path.join(input.workspaceRoot, ".omega"),
@@ -1471,7 +1474,7 @@ export function createChatSlashComposition(
         input: modelInput,
         sessionId: liveSessionId(),
         workspaceId: input.projectId,
-        ...(compositionUserId !== undefined ? { userId: compositionUserId } : {}),
+        ...(compositionUserId !== undefined ? { userId: compositionUserId } : {}), ...turnOriginRunFields(withTurnOrigin({ role: "user", content: modelInput }), modelInput),
         ...(carriedHistory.length > 0 ? { history: [...carriedHistory] } : {}),
         ...(signal !== undefined ? { signal } : {})
       }), (run) => run.usage);
@@ -1646,7 +1649,7 @@ export function createChatSlashComposition(
       getLastWorkflowReceipt: input.getLastWorkflowReceipt,
       ...(input.surfaceCommands !== undefined ? { getSurfaceCommands: () => input.surfaceCommands ?? [] } : {})
     },
-    scheduleWorkspaceRoot: input.workspaceRoot,
+    scheduleWorkspaceRoot: input.workspaceRoot, ...(ownField(input, "userId") !== undefined ? { scheduleUserId: ownField(input, "userId")! } : {}),
     isReservedWorkflowCommand: (command) => {
       if (runtime === undefined) return false;
       return savedWorkflowTokenReserved(runtime.registry, command);
@@ -2933,7 +2936,7 @@ import { OmegaSpendBudgetExceededError } from "@omega/core";
 import { isHeldSecretAdmissionRefused } from "../connect/known-secret-values.js";
 import { findChatHardBudgetExceededError } from "./hard-budget.js";
 import { redactSensitiveText } from "./local-diagnostics.js";
-import { permittedBackend } from "../model-policy.js";
+import { backendRulesCheck, permittedBackend } from "../model-policy.js";
 import { pluginDirectoriesFromChatArgs } from "../chat-command/launch-args.js";
 
 /** The user's stop, a spent budget and a refused held secret end a fold; no second model is asked after one. */

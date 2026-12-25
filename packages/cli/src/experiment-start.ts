@@ -191,11 +191,11 @@ export async function experimentStartCommand(args: readonly string[], io: Experi
     const deadline = performance.now() + waitSeconds * 1000;
     const shown = plain(id, redact);
     const stillRunning = (): number => {
-      err.write(`experiment ${shown} is still running after ${waitSeconds} s. It keeps running; check: omega experiment get ${shown}\n`);
+      err.write(`experiment ${shown} is still running after ${waitSeconds} s. It keeps running; check: omega experiment get ${wordToCopy(shown, "ID")}\n`);
       return 1;
     };
     const interrupted = (): number => {
-      err.write(`Stopped waiting. Experiment ${shown} keeps running; check: omega experiment get ${shown}\n`);
+      err.write(`Stopped waiting. Experiment ${shown} keeps running; check: omega experiment get ${wordToCopy(shown, "ID")}\n`);
       return 130;
     };
     let finalStatus = status, latest: unknown = created;
@@ -247,7 +247,7 @@ export async function experimentStartCommand(args: readonly string[], io: Experi
       // The results are over the read cap: print the summary that was polled, and where to read the rest.
       // Text reads stop at 1 MiB and `get --json` reads up to 64 MiB, so point text mode there; past 64 MiB there is no CLI read.
       const guidance = json ? "The full results are over the 64 MiB JSON read limit; stdout has the summary the wait read."
-        : `The full results are over the 1 MiB read limit; read them with: omega experiment get ${shown} --json`;
+        : `The full results are over the 1 MiB read limit; read them with: omega experiment get ${wordToCopy(shown, "ID")} --json`;
       const cell = (name: string): string => { const value = field(latest, name); return plain(value === null || value === undefined ? "-" : String(value), redact); };
       if (json) { out.write(`${serialized(JSON.stringify(redactValue(latest)))}\n`); err.write(`${guidance}\n`); }
       else out.write(`experiment ${shown} ${plain(finalStatus, redact)}  done: ${cell("done")}/${cell("total")}  score: ${cell("score")}  passed: ${cell("passed")}\n${guidance}\n`);
@@ -257,14 +257,15 @@ export async function experimentStartCommand(args: readonly string[], io: Experi
     const shown = started === undefined ? "" : plain(started, mask);
     if (error instanceof UsageError) { err.write(`experiment: ${error.message}\n`); return 2; }
     if (error instanceof ResponseError || error instanceof BearerKeyCollision) {
-      const target = started === undefined ? "" : ` Experiment ${shown} may still be running; check: omega experiment get ${shown}`;
+      const target = started === undefined ? "" : ` Experiment ${shown} may still be running; check: omega experiment get ${wordToCopy(shown, "ID")}`;
       err.write(`experiment: ${error.message}${target}\n`);
       return 1;
     }
     err.write(started !== undefined
-      ? `experiment: the request failed or timed out while waiting. Experiment ${shown} may still be running; check: omega experiment get ${shown}\n`
+      ? `experiment: the request failed or timed out while waiting. Experiment ${shown} may still be running; check: omega experiment get ${wordToCopy(shown, "ID")}\n`
       : posted ? `experiment: the request failed or timed out. The experiment may have started; check: omega experiment list.${repeatHint()}\n`
         : "experiment: token file could not be read.\n");
     return 1;
   }
 }
+import { wordToCopy } from "./copy-line.js";

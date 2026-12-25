@@ -107,11 +107,11 @@ times the card was charged: 1
 
 The second run's model read the first run's receipt, and the card was charged once. Without the journal, the same two runs charge the card twice.
 
-**How the journal decides.** Each call is keyed by the tool's name, its arguments and how many times the run has made that same call. A call recorded as succeeded is answered from the record, marked `replayed`. A call recorded as started but not succeeded is not run again: Omega cannot tell whether its effect happened, so the run fails with `Durable tool step … is started; its external effect is indeterminate, so Omega will not execute it again.`
+**How the journal decides.** Each call is keyed by the tool's name, its arguments and how many times the run has made that same call. A call whose tool returned is answered from the record, marked `replayed`: the model reads the same result, or the same failure when the tool failed, and the tool is not run a second time. A call that started and has no saved outcome is not run again either: Omega cannot tell whether its effect happened, so the run fails with `Durable tool step … is started; its external effect is indeterminate, so Omega will not execute it again.` The message then names the tool and says what to do.
 
 <details><summary>Source</summary>
 
-A succeeded entry is replayed on the JSON-only journal path. Other existing entries stop that path unless they are failed entries recording providerToolResultMediaDenied: true. Read-only calls requiring unpersisted media may bypass the journal; corresponding non-read-only calls are blocked. Route B has no started guarded-sandbox re-entry exception.
+A succeeded entry, and a failed entry recording toolReturnedFailure: true, is replayed on the JSON-only journal path. Other existing entries stop that path unless they are failed entries recording providerToolResultMediaDenied: true. Read-only calls requiring unpersisted media may bypass the journal; corresponding non-read-only calls are blocked. Route B has no started guarded-sandbox re-entry exception.
 
 </details>
 
@@ -138,7 +138,7 @@ Workflow checkpoints and the awaited `onEvent`: `packages/core/src/workflow.ts:5
 > [!WARNING]
 > **Limits.**
 > - A durable run checkpoint holds at most 1 MiB of UTF-8 JSON. Without a usable checkpoint, recovery repeats the model calls from the stored input. Use idempotency keys for external effects even with a tool journal. [Details](../help/known-issues.md#stale-run-recovery-restarts-from-scratch)
-> - A tool call that failed, or was running when the process died, stays open in the journal. Repeating it under the same run id fails the run; check the effect, then continue under a new run id.
+> - A tool call that was running when the process died or the run was canceled, or whose error ended the run (`toolErrors: "raise"`), stays open in the journal. Repeating it under the same run id fails the run; check the effect, then continue under a new run id.
 > - The runtime does not resume an agent process. Decide at boot what a process still marked `running` means. [Details](../help/known-issues.md#the-runtime-does-not-resume-an-agent-process)
 > - A running workflow node stops only at its `config.timeoutMs` or the run's `signal`; code that ignores the abort signal keeps running in the background.
 > - The journal answers by tool name and arguments within one run id and one set of `orgId`, `userId`, `workspaceId` and `sessionId`. Two unrelated pieces of work under one run id and the same ids get each other's results, so give each its own run id. A `journal` given to `createOmega` is one id for every `app.run` that has no `journal` of its own: pass each task's to `app.run(input, { journal })`.
@@ -146,7 +146,7 @@ Workflow checkpoints and the awaited `onEvent`: `packages/core/src/workflow.ts:5
 
 <details><summary>Source</summary>
 
-On the journal path, an existing non-succeeded entry stops the call unless it is a failed entry recording providerToolResultMediaDenied: true. Required unpersisted media can separately cause read-only bypass or a non-read-only refusal. Started entries do not have a guarded-sandbox re-entry exception on Route B.
+On the journal path, an existing non-succeeded entry stops the call unless it is a failed entry recording toolReturnedFailure: true, which is replayed, or providerToolResultMediaDenied: true. Required unpersisted media can separately cause read-only bypass or a non-read-only refusal. Started entries do not have a guarded-sandbox re-entry exception on Route B.
 
 </details>
 

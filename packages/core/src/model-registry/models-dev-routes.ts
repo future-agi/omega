@@ -9,7 +9,7 @@
  */
 import { BUILTIN_API_KEY_ENV, BUILTIN_ENDPOINTS, BUILTIN_PROVIDERS } from "./builtin-providers.js";
 import type { ModelsDevProvider } from "./models-dev-protocol.js";
-import { MODELS_DEV_PROVIDERS } from "./models-dev-providers.js";
+import { MODELS_DEV_GONE_PROVIDERS } from "./models-dev-gone.js"; import { MODELS_DEV_PROVIDERS } from "./models-dev-providers.js";
 
 /**
  * Prefixes that never resolve from the catalog, so their meaning in Omega cannot change under a
@@ -19,11 +19,11 @@ import { MODELS_DEV_PROVIDERS } from "./models-dev-providers.js";
 export const MODELS_DEV_RESERVED_PREFIXES: readonly string[] = Object.freeze(["echo", "vertex"]);
 
 /**
- * Catalog providers refused although models.dev names a protocol Omega speaks, with the reason: the
- * request would match the catalog on the wire and still could not work, so no key is ever sent to them.
+ * Catalog providers refused although models.dev names a protocol Omega speaks, with the reason (closed and moved services among them):
+ * the request would match the catalog on the wire and still could not work, so no key is ever sent to them.
  */
 export const MODELS_DEV_REFUSED_PROVIDERS: Readonly<Record<string, string>> = Object.freeze({
-  "github-copilot": "its API takes a Copilot session token, exchanged from a GitHub token, and editor headers, not GITHUB_TOKEN itself"
+  "github-copilot": "its API takes a Copilot session token, exchanged from a GitHub token, and editor headers, not GITHUB_TOKEN itself", ...MODELS_DEV_GONE_PROVIDERS
 });
 
 /**

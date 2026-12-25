@@ -9,7 +9,7 @@
       "packages/core/src/model-registry/models-dev-protocol.ts:89-101": [{ "text": "/** Omega's base URL for an entry, or why there is none. */", "sha": "3178922d79bf" }],
       "packages/core/src/model-registry/models-dev-routes.ts:103-137": [{ "text": "/**", "sha": "3fde10258f75" }],
       "packages/core/src/model-registry/models-dev-routes.ts:14-19": [{ "text": "/**", "sha": "b1ab9de350d9" }],
-      "packages/core/src/model-registry/models-dev-routes.ts:21-27": [{ "text": "/**", "sha": "ad845b45d4a2" }],
+      "packages/core/src/model-registry/models-dev-routes.ts:21-27": [{ "text": "/**", "sha": "c193b210a7fd" }],
       "packages/core/src/model-registry/models-dev-routes.ts:76-101": [{ "text": "/** Omega's own chat-completions endpoint for a catalog id: same provider id, or a provider whose catalog id it is. */", "sha": "13de448a0862" }],
       "packages/core/src/models.ts:10133-10179": [{ "text": "headers: Readonly<Record<string, string>>,", "sha": "14cec513a8cb" }],
       "packages/core/src/models.ts:10199-10207": [{ "text": "if (typeof error?.message === \"string\") {", "sha": "28ec8928e6f7" }],

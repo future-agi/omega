@@ -209,6 +209,11 @@ describe("MCP checks", () => {
     expect(r.status).toBe("ok");
     expect(r.measured).toContain("1 stdio command(s)");
   });
+  it("mcp-command: hands over the folder a server starts in", () => {
+    const servers = [{ name: "app", command: "main.dist/run", cwd: "/app" }, { name: "none", command: "main.dist/run" }, { name: "odd", command: "main.dist/run", cwd: 1 }];
+    const r = checkMcpCommands(servers, (command, folder) => command === "main.dist/run" && folder === "/app");
+    expect(r.measured).toBe('"none": command "main.dist/run" not found on PATH · "odd": command "main.dist/run" not found on PATH');
+  });
   it("mcp-placeholder: fails on a literal <path> template left in args/command/url/env", () => {
     const r = checkMcpPlaceholders([{ name: "fs", command: "mcp-server-filesystem", args: ["<path>"] }]);
     expect(r.status).toBe("fail");

@@ -261,7 +261,7 @@ export class FilePromptRegistry implements PromptRegistry {
    */
   private async load(): Promise<Map<string, PromptVersion>> {
     try {
-      const raw = JSON.parse(await readFile(this.filePath, "utf8")) as unknown;
+      const raw = parseJsonOfFile(await readFile(this.filePath, "utf8"), this.filePath);
       const stored = Array.isArray(raw)
         ? raw
         : isJsonObject(raw) && Array.isArray(raw.versions)
@@ -814,3 +814,6 @@ function stableStringify(value: JsonValue): string {
 function uniqueStrings(values: readonly string[]): string[] {
   return Array.from(new Set(values.map((value) => value.trim()).filter(Boolean)));
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { parseJsonOfFile } from "@omega/memory/json-fault";

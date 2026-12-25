@@ -1,0 +1,7 @@
+---
+"@omega/cli": patch
+---
+
+Security: where an organization's managed model rules are about particular Claude models, Omega starts Claude Code on the full name of the model it checked (`claude-sonnet-5-5`), and Claude Code keeps to that model. This is so for a denylist rule about Anthropic's models and for an allowlist that permits the short name only through its full name, such as `claude-*`. A model set in the environment for Claude Code is checked too: it is used when the rules permit it, by its full name if it is a short one, and else the refusal names the variable. If Claude Code can't use the model, the message says which name it was started on and what to do. When nobody typed a model and the rules refuse the usual or the saved one, Omega starts Claude Code on a model that they permit, and a line names it and says why. A saved model that Omega 1.9.0 refused as well stays refused, and the refusal names a permitted one. Under other rules, such as `openai/*` on the denylist or `sonnet` on the allowlist, Claude Code still gets the name as it was typed.
+
+Upgrade: with a denylist rule about Anthropic's models, a name for which Claude Code picks the model itself is refused. Use the name of a permitted model; the refusal gives one. A command without `--model` needs no change. On Bedrock, Vertex AI and Foundry a short name under such a rule can ask for a newer model than your account has there, such as Claude Haiku 5.5 for `haiku`: use the full name of the model you have.

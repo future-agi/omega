@@ -2096,7 +2096,7 @@ Fields: `baseUrl`, `region`, `refusalMessage`, `token`, `fetch`, `timeoutMs`.
 
 Import from `@future-agi/omega-agent-server`; declared in `packages/agent-server/src/deploy/client.ts`; reached from `new DeploymentClient().create(input) (PUBLIC_SDK_VALUE_EXPORTS)`.
 
-Fields: `name (from ControlPlaneDeployOptions)`, `image (from ControlPlaneDeployOptions)`, `region (from ControlPlaneDeployOptions)`, `size (from ControlPlaneDeployOptions)`, `refusalMessage (from ControlPlaneDeployOptions)`, `bundle (from ControlPlaneDeployOptions)`, `imageCredential (from ControlPlaneDeployOptions)`, `env (from ControlPlaneDeployOptions)`, `secretRefs (from ControlPlaneDeployOptions)`, `secrets (from ControlPlaneDeployOptions)`, `studio (from ControlPlaneDeployOptions)`, `timeoutMs (from ControlPlaneDeployOptions)`, `pollMs (from ControlPlaneDeployOptions)`, `onAccessToken (from ControlPlaneDeployOptions)`, `onStatus (from ControlPlaneDeployOptions)`.
+Fields: `name (from ControlPlaneDeployOptions)`, `image (from ControlPlaneDeployOptions)`, `env (from ControlPlaneDeployOptions)`, `region (from ControlPlaneDeployOptions)`, `size (from ControlPlaneDeployOptions)`, `refusalMessage (from ControlPlaneDeployOptions)`, `bundle (from ControlPlaneDeployOptions)`, `imageCredential (from ControlPlaneDeployOptions)`, `secretRefs (from ControlPlaneDeployOptions)`, `secrets (from ControlPlaneDeployOptions)`, `studio (from ControlPlaneDeployOptions)`, `timeoutMs (from ControlPlaneDeployOptions)`, `pollMs (from ControlPlaneDeployOptions)`, `onAccessToken (from ControlPlaneDeployOptions)`, `onStatus (from ControlPlaneDeployOptions)`.
 
 ## DeploymentEnvChangeOptions
 

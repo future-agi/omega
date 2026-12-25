@@ -394,7 +394,7 @@
       "source": "packages/core/src/index.ts",
       "summary": "The package root.",
       "summaryKind": "value names",
-      "valueCount": 6807,
+      "valueCount": 6809,
       "values": [
         "A2AClientError",
         "A2AHttpClient",
@@ -3220,6 +3220,8 @@
         "commandOutputDirOf",
         "commandPlanFromJson",
         "commandProof",
+        "commandsStartedBy",
+        "commandsWrittenIn",
         "commitCapabilityPackJournalHeight",
         "commitSnapshotManifest",
         "commitTurnEvidence",

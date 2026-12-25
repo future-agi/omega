@@ -734,3 +734,15 @@ function resolvedPath(file: string): string {
 function slug(text: string): string {
   return String(text).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "entry";
 }
+
+const NAMED_WITHHELD_SKILLS = 5;
+
+/** The start line that names the project's skill files held back in a folder that is not trusted; "" when there is none. */
+export function withheldSkillsNotice(set: LearnedSkillSet): string {
+  const names = (set.withheldFiles ?? []).map((file) => flatText(file.name, 60) || "(unnamed)");
+  if (names.length === 0) return "";
+  const more = names.length - NAMED_WITHHELD_SKILLS;
+  const shown = `${names.slice(0, NAMED_WITHHELD_SKILLS).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
+  const skills = names.length === 1 ? "1 skill of this project is" : `${names.length} skills of this project are`;
+  return `omega chat: ${skills} not loaded, because this directory is not trusted: ${shown}. /skills lists them.\n`;
+}

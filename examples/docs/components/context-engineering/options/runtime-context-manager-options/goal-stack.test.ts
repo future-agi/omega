@@ -13,14 +13,14 @@ test("the model pushes and pops a subgoal; the block shows only while it is open
     answer("04", "Page 1 lists revenue, costs and notes.")
   ];
   const { result, requests } = await withReplay({ exchanges }, main);
-  const anchor = "Read the report page by page, then summarise it.\n\n[ANCHOR:GOAL] Read page 1, then summarise it.";
+  const instructions = "Read the report page by page, then summarise it.";
 
   assert.ok(requests.every((r) => r.view.tools.join() === "read_page,omega_subgoal"));
-  assert.equal(requests[0]!.view.system, anchor);
+  assert.equal(requests[0]!.view.system, instructions);
   const block = "[GOAL STACK — 1 open]\n1. (g1, opened t0, last progress t0) Read page 1   <- current";
-  assert.equal(requests[1]!.view.system, `${anchor}\n\n${block}`);
-  assert.equal(requests[2]!.view.system, `${anchor}\n\n${block}`);
-  assert.equal(requests[3]!.view.system, anchor, "popped: no block");
+  assert.equal(requests[1]!.view.system, `${instructions}\n\n${block}`);
+  assert.equal(requests[2]!.view.system, `${instructions}\n\n${block}`);
+  assert.equal(requests[3]!.view.system, instructions, "popped: no block");
   assert.equal(result.openAfterRun, 0);
   assert.equal(result.result.content, "Page 1 lists revenue, costs and notes.");
 });

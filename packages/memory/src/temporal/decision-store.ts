@@ -120,7 +120,7 @@ export class FileTemporalDecisionStore implements TemporalDecisionStore {
   async list(filter: TemporalDecisionFilter = {}): Promise<TemporalContradictionDecision[]> { return filtered(await this.read(), filter); }
   private async read(): Promise<TemporalContradictionDecision[]> {
     let value: unknown;
-    try { value = JSON.parse(await this.file.readText()); }
+    try { value = parseJsonOfFile(await this.file.readText(), this.file.path); }
     catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
       throw error;
@@ -140,3 +140,6 @@ export class FileTemporalDecisionStore implements TemporalDecisionStore {
 
 // The own-property read (P-POLL B2). At the end so that no line above it moves (the docs cite these files by line number).
 import { ownField } from "../internal/own-fields.js";
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { parseJsonOfFile } from "../json-fault.js";

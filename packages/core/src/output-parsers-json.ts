@@ -100,13 +100,13 @@ export function jsonParser<T = JsonValue>(options: JsonParserOptions = {}): Outp
       if (text.length > maxChars || slowFence(text)) throw new OutputParserError(text);
       // Own fields only, so an `accept` inherited from Object.prototype is not read.
       const extractOptions: JsonReplyExtractionOptions = Object.create(null) as JsonReplyExtractionOptions;
-      // Each candidate is checked once: the result chosen from prose reuses the check made while choosing it.
+      // Each candidate is checked once: the result chosen from prose is the one that passed, or else the first, and reuses its check.
       const checked = new Map<JsonValue, readonly SchemaValidationError[]>();
       if (schema !== undefined) {
         Object.defineProperty(extractOptions, "accept", { value: (value: JsonValue) => {
           if (nestsTooDeeply(value)) return false;
           const errors = problems(value);
-          checked.set(value, errors);
+          if (checked.size === 0 || errors.length === 0) checked.set(value, errors);
           return errors.length === 0;
         } });
       }

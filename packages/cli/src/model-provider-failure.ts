@@ -8,6 +8,7 @@
 import { chatProviderCatalogEntryForBackend } from "./chat/provider-catalog.js";
 import type { FailureEnvelope } from "./failure-envelope.js";
 import { MODEL_KEY_REFUSED_DOCS, vendorLabel, vendorReplyReason } from "./model-network-error.js";
+import { wordToCopy } from "./copy-line.js";
 
 /** The stable codes of a model call that failed. A script may branch on them; a new kind gets a new code. */
 export type ModelProviderFailureCode =
@@ -84,7 +85,7 @@ export function modelProviderFailure(
   const list =
     route === undefined
       ? "`omega models` lists them"
-      : `\`omega models --provider ${route}\` lists them`;
+      : `\`omega models --provider ${wordToCopy(route, "PROVIDER")}\` lists them`;
   const other = `Choose another model (${list}), then run again.`;
   const failure = (
     code: ModelProviderFailureCode,
@@ -119,7 +120,7 @@ export function modelProviderFailure(
       ? failure(
           "MODEL_NOT_FOUND",
           `Ollama has no model "${model}" ${said}.`,
-          `Download it with \`ollama pull ${model}\`, then run again.`,
+          `Download it with \`ollama pull ${wordToCopy(model, "MODEL")}\`, then run again.`,
         )
       : failure(
           "MODEL_NOT_FOUND",

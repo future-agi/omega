@@ -97,7 +97,8 @@ describe("omega chat --worktree", () => {
     const made = await prepareChatWorktree({ workspaceRoot: root, name: "plain" });
     const where = path.join(root, ".omega", "worktrees", "plain");
     if (!made.ok) throw new Error(made.reason);
-    expect(formatChatWorktreeNotice(made)).toBe(`Made worktree plain at ${where} (branch omega/worktree/plain). Remove it when done: git worktree remove ${path.join(".omega", "worktrees", "plain")}\n`);
+    const shown = process.platform === "win32" ? '".omega\\worktrees\\plain"' : ".omega/worktrees/plain";
+    expect(formatChatWorktreeNotice(made)).toBe(`Made worktree plain at ${where} (branch omega/worktree/plain). Remove it when done: git worktree remove ${shown}\n`);
     expect(formatChatWorktreeNotice({ ...made, baseRef: "origin/main" })).toContain("(branch omega/worktree/plain, base origin/main)");
   }, TEST_TIMEOUT_MS);
 

@@ -653,7 +653,7 @@ export class FileSystemMediaVault implements MediaVault {
 
   private readMeta(held: HeldStoreDirectory, name: string): MediaArtifactMeta | undefined {
     const raw = readHeldFile(held, name);
-    return raw === undefined ? undefined : cloneMeta(JSON.parse(raw.toString("utf8")) as MediaArtifactMeta);
+    return raw === undefined ? undefined : cloneMeta(parseJsonOfFile(raw.toString("utf8"), name) as MediaArtifactMeta);
   }
 
   /** The metadata of one artifact the caller named; refused when it was written for another tenant. */
@@ -894,3 +894,6 @@ export async function verifiablyEraseMultimodalMemory(
     allVerified: deletionReceipts.every((r) => r.verified) && (vaultErasure.unerasedArtifactRefs ?? []).length === 0
   };
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { parseJsonOfFile } from "../json-fault.js";

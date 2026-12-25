@@ -90,7 +90,7 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   // The fast answers of `omega auth status` and others: it reads which sign-ins and settings are there and writes nothing.
   [cli("startup-fast-path.ts")]: {
     writes: [],
-    other: ["connect.json", "providers.json", "profiles.json", "auth.json", "apps.json"]
+    other: ["connect.json", "providers.json", "profiles.json", "auth.json", "apps.json", "chat-model-choice.json"]
   },
   [cli("update/release-source.ts")]: { writes: [], other: ["config.json"] },
   [cli("update/start-notice.ts")]: { writes: ["update-check.json"], derived: ["update-check.json.corrupt-<time>"] },
@@ -141,7 +141,16 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("chat/auto-compaction.ts")]: { writes: ["tui-preferences.json"] },
   // Reads the records of earlier chats to tell whether this home is new.
   [cli("chat/default-model-notice.ts")]: { writes: ["default-model-notices.json"], other: ["trajectories.jsonl"] },
-  [cli("chat/unnamed-model.ts")]: { writes: ["chat-model-choice.json"] },
+  [cli("chat/unnamed-model.ts")]: {
+    writes: [],
+    spelledIn: { file: cli("connect/agreed-key.ts"), names: ["chat-model-choice.json"] },
+    other: ["models.json"]
+  },
+  // Read which keys got a yes or a no; chat/unnamed-model.ts writes the file.
+  [cli("chat/chat-model-memory.ts")]: { writes: [] },
+  [cli("chat-command/env-key-question.ts")]: { writes: [] },
+  // Reads whether the person added a provider under the name of a closed one, and writes nothing.
+  [cli("gone-provider-names.ts")]: { writes: [], other: ["models.json"] },
   [cli("chat/tui/keymap.ts")]: { writes: ["tui-keymap.json"] },
   [cli("chat/first-touch-hints.ts")]: { writes: ["chat-first-touch-hints.json"] },
   [cli("chat/notify-sinks.ts")]: { writes: ["notify-settings.json"], derived: ["notify-settings.json.corrupt-<time>"] },
@@ -216,7 +225,7 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("chat-command/update-notice.ts")]: { writes: [], other: ["config.json"] },
   [cli("chat/tui/fast-boot.tsx")]: {
     writes: [],
-    other: ["tui-preferences.json", "config.json", "connect.json", "managed-settings.json", "chat.config.json", "chat-model-choice.json"]
+    other: ["tui-preferences.json", "config.json", "connect.json", "managed-settings.json", "chat.config.json", "chat-model-choice.json", "models.json"]
   },
   [cli("chat/tui/provider-rebind.ts")]: { writes: [] },
   // Signing out also removes the key from the connect.json copies in backups/, as in auth-command.ts.

@@ -80,3 +80,24 @@ export function judgeByRulesAlone<T>(judge: () => T): T {
     byRulesAlone = before;
   }
 }
+
+let isCommand = false;
+
+/** Whether the line being rated is a command of a sandbox, quoted into one line. Internal. */
+export function ratesCommand(): boolean {
+  return isCommand;
+}
+
+/**
+ * {@link rateAskedLine} for a command of a sandbox, quoted into one line. The script of `bash -c '<script>'` is rated as it is written;
+ * its words stand there a second time without their quotes, and those say nothing more about it. Internal.
+ */
+export function rateAskedCommand<T>(rate: () => T): T {
+  const before = isCommand;
+  isCommand = true;
+  try {
+    return rateAskedLine(rate);
+  } finally {
+    isCommand = before;
+  }
+}

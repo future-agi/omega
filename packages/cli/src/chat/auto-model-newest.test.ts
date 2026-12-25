@@ -377,7 +377,7 @@ describe("/model auto takes the newest model of a line", () => {
       buildLineModeAutoModelCandidates({
         storeCreds: {},
         env: { OPENAI_API_KEY: "test", ...env },
-        isUnusedClaudeToken: () => false,
+        canChatOn: () => true,
         catalogModelsForVendor: () => [],
       }).find(({ vendor }) => vendor === "openai")?.ownServer;
     expect(own({})).toBeUndefined();

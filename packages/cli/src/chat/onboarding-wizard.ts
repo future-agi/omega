@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolveVertexCredentialsPath } from "@omega/core";
 import { CONNECT_VENDORS, VENDOR_PROFILES, defaultModelForVendor, vendorEnvApiKey, vendorsByEnvKey } from "../connect/backend.js";
-import { connectStorePath, isUnusedClaudeToken } from "../connect/store.js";
+import { canChatOn, connectStorePath } from "../connect/store.js"; import { accountBeforeKey } from "../connect/agreed-key.js";
 import type { ConnectVendor } from "../connect/store.js";
 import { resolveVertexServiceAccount } from "../connect/vertex-service-account.js";
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
@@ -139,7 +139,7 @@ function storedAuthModes(
     try {
       const { credentials } = JSON.parse(read(file)) as { credentials?: Record<string, { authMode?: string }> };
       for (const [vendor, credential] of Object.entries(credentials ?? {})) {
-        if (!isUnusedClaudeToken(vendor, credential?.authMode)) out.set(vendor as ConnectVendor, credential?.authMode);
+        if (canChatOn(vendor, credential ?? {}, env)) out.set(vendor as ConnectVendor, credential?.authMode);
       }
     } catch {
       // No file, or one that can not be read, adds nothing.
@@ -171,8 +171,8 @@ function connectProviderStatuses(
 ): readonly ProviderStatus[] {
   return vendorsByEnvKey(env, connectVendors).map((vendor) => {
     const profile = VENDOR_PROFILES[vendor];
-    const envKey = vendorEnvApiKey(vendor, env), hasEnv = envKey !== undefined;
-    // Legacy quarantined Claude tokens are already filtered by connectConfiguredVendors / AuthModes.
+    const envKey = vendorEnvApiKey(vendor, env), hasEnv = envKey !== undefined && !accountBeforeKey(connectStorePath(env), vendor, envKey.envVar, env);
+    // A sign-in the chat cannot run on is already left out by connectConfiguredVendors / AuthModes.
     const hasConnect = connectVendors.has(vendor);
     // A keyless local server (Ollama/LM Studio) needs no credential to SELECT — but this read cannot know
     // it is actually running, so it is NOT counted as a ready provider here (that would falsely tell a

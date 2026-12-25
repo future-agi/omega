@@ -11,7 +11,7 @@
  * Governance: the caller forces `trusted:false` (gated) — an arbitrary server typed in-chat must NOT inherit
  * a permissive default; its tools require approval.
  */
-import { remoteTransport, splitKeyVal, type McpServerEntry } from "../mcp-command.js";
+import { addressWithoutScheme, remoteTransport, splitKeyVal, type McpServerEntry } from "../mcp-command.js";
 import { isValidMcpAuthHeader, isValidMcpAuthPrefix, type ChatMcpServerConfig } from "./config.js";
 
 export type McpAddParse =
@@ -26,6 +26,7 @@ export function parseMcpAddArgs(typed: readonly string[]): McpAddParse {
   const argv = joinQuotedValues(typed);
   if (argv === undefined) return fail('a value starts with a quote that is not closed. Write it as --header "Name: value".');
   const positional: string[] = [];
+  let commandAsTyped = false;
   const env: Record<string, string> = {};
   const headers: Record<string, string> = {};
   let cwd: string | undefined;
@@ -38,6 +39,7 @@ export function parseMcpAddArgs(typed: readonly string[]): McpAddParse {
     const arg = argv[i]!;
     if (arg === "--") {
       // Everything after a literal `--` is positional passthrough (server args that start with `--`).
+      commandAsTyped = positional.length < 2;
       positional.push(...argv.slice(i + 1));
       break;
     }
@@ -119,6 +121,10 @@ export function parseMcpAddArgs(typed: readonly string[]): McpAddParse {
   if (command === undefined) return fail(`a command (or --url) is required. ${USAGE}`);
   if (authTokenEnv !== undefined || Object.keys(headers).length > 0) {
     return fail("--header / --token-env apply to --url (http) servers only.");
+  }
+  const address = commandAsTyped ? undefined : addressWithoutScheme(command, cwd);
+  if (address !== undefined) {
+    return fail(`there is no program ${command}${cwd === undefined ? "" : " below --cwd"}, and it reads like a web address. For a remote server write the whole address: /mcp add ${name} ${address}`);
   }
   const args = rest.slice(1);
   const entry: McpServerEntry = {

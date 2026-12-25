@@ -195,7 +195,7 @@ export function assertLearnLoopHeldOut(
 export async function readLearnLoopOutputsFile(path: string): Promise<LearnLoopRecordedOutputs> {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(await readFile(path, "utf8"));
+    parsed = parseJsonText(await readTextFile(path));
   } catch (error) {
     throw new LearnLoopInputError(`cannot read --outputs ${path}: ${errorMessage(error)}`);
   }
@@ -469,3 +469,4 @@ export function resolveLearnLoopGrader(
 }
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { requirePermittedModel } from "./model-policy.js";
+import { parseJsonText, readTextFile } from "./json-file.js";

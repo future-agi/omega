@@ -4496,7 +4496,7 @@ export class FileMemoryConsolidationReceiptStore implements MemoryConsolidationR
       return;
     }
     try {
-      const raw = JSON.parse(await this.file.readText()) as unknown;
+      const raw = parseJsonOfFile(await this.file.readText(), this.file.path);
       const receipts = Array.isArray(raw)
         ? raw
         : isJsonObject(raw) && Array.isArray(raw.memoryConsolidationReceipts)
@@ -4534,7 +4534,7 @@ export class FileMemoryConsolidationReceiptStore implements MemoryConsolidationR
   private async mergeExternalReceipts(): Promise<void> {
     let raw: unknown;
     try {
-      raw = JSON.parse(await this.file.readText()) as unknown;
+      raw = parseJsonOfFile(await this.file.readText(), this.file.path);
     } catch (error) {
       if (!isMissingFileError(error)) {
         throw error;
@@ -4638,7 +4638,7 @@ export class FileMemoryConsolidationRollbackApplyStore implements MemoryConsolid
       return;
     }
     try {
-      const raw = JSON.parse(await this.file.readText()) as unknown;
+      const raw = parseJsonOfFile(await this.file.readText(), this.file.path);
       const results = Array.isArray(raw)
         ? raw
         : isJsonObject(raw) && Array.isArray(raw.memoryConsolidationRollbackApplications)
@@ -4671,7 +4671,7 @@ export class FileMemoryConsolidationRollbackApplyStore implements MemoryConsolid
   private async mergeExternalResults(): Promise<void> {
     let raw: unknown;
     try {
-      raw = JSON.parse(await this.file.readText()) as unknown;
+      raw = parseJsonOfFile(await this.file.readText(), this.file.path);
     } catch (error) {
       if (!isMissingFileError(error)) {
         throw error;
@@ -10804,7 +10804,7 @@ export function admittedMemoryRecords(
   query: MemoryQuery
 ): MemoryRecord[] {
   query = memoryCallerQuery(query); assertMemoryQuery(query); reportMemoryHeldTenantIds(records); // S4c round 2: its scopes and ids through the one boundary; held records reported
-  return withAdmissionQueryIds(query, () => records.filter((record) => matchesMemoryQuery(record, query))); // the query's ids read once per pass (B2 close-out verify repair, H2)
+  openMemoryReaderPass(records, query); return withAdmissionQueryIds(query, () => records.filter((record) => matchesMemoryQuery(record, query))); // the query's ids read once per pass (B2 close-out verify repair, H2)
 }
 
 /** Pin an opted-in search to one clock before admission, async retrieval and scoring. */
@@ -12014,7 +12014,7 @@ export function memoryAdmissionVerdict(record: MemoryRecord, query: MemoryQuery)
       detail: `fail-closed tenant gate: "${record.scope}" scope requires a matching tenant id on the query`
     };
   }
-  const identityMismatch = memorySecondaryIdentityMismatch(record, query);
+  const identityMismatch = memorySecondaryIdentityMismatch(record, query) ?? memoryReaderWithheld(record, query);
   if (identityMismatch !== undefined) {
     return identityMismatch;
   }
@@ -16612,7 +16612,7 @@ function presentMemoryId(id: unknown): string | undefined {
   return typeof id === "string" && id !== "" ? id : undefined;
 }
 // a multi-tenant search withholds an org-less record from a caller naming an organization (`memory-org-less-records.ts`). At the end, so that no line above moves.
-import { isMultiTenantMemorySearch, memoryOrgLessRecordWithheld, memoryStrictOrgLessSearch } from "./memory-org-less-records.js";
+import { isMultiTenantMemorySearch, memoryOrgLessRecordWithheld, memoryStrictOrgLessSearch } from "./memory-org-less-records.js"; import { memoryReaderWithheld, openMemoryReaderPass } from "./memory-reader-rule.js";
 
 /**
  * an `exportSnapshot` given `orgId` or `sessionId` is refused, before the store is read or logged. The export
@@ -18533,3 +18533,4 @@ async function releaseReapClaim(claim: string): Promise<void> {
 
 const removeEmptyDispatchLease = (lock: string, domain: string | undefined, held: string): Promise<boolean | undefined> =>
   removeEmptyLease(held, held === lock ? 10_000 : UNNAMED_REAP_CLAIM_MS, (claim) => takeMemoryDispatchLease(memoryDispatchOwner(domain), claim), (claim) => reapDeadMemoryDispatchOwner(lock, domain, claim), releaseReapClaim);
+import { parseJsonOfFile } from "../json-fault.js";

@@ -382,7 +382,7 @@ export function createCapabilitySlashCommands<Ctx>(
           }
           const parsed = parseMcpInventoryArgs(line, input.json);
           if (!parsed.ok) {
-            writeOut(input.io, formatCapabilityArgumentError(parsed.token, parsed.args, parsed.json));
+            writeOut(input.io, formatMcpArgumentError(parsed.args, parsed.json));
             return;
           }
           writeOut(input.io, formatMcpInventoryAction(input, parsed.json, parsed.action));
@@ -1004,8 +1004,8 @@ function formatMcpToggleReceipt(
   const next = !result.found
     ? ["/mcp list --json"]
     : enable
-      ? ["/mcp list --json", `omega mcp get ${result.name}`]
-      : [`/mcp enable ${result.name}`, "/mcp list --json", `omega mcp enable ${result.name}`];
+      ? ["/mcp list --json", `omega mcp get ${wordToCopy(result.name, "NAME")}`]
+      : [`/mcp enable ${result.name}`, "/mcp list --json", `omega mcp enable ${wordToCopy(result.name, "NAME")}`];
   const releaseLink = mcpReleaseLink(`/mcp ${verb} ${target} --json`);
   const receipt = cleanObject({
     protocol: MCP_CONTROL_PROTOCOL,
@@ -1163,11 +1163,11 @@ function formatMcpReleaseLink(link: ChatMcpReleaseLink): string {
 // that just refused: the real remedies here are inspecting config and restarting chat (tools
 // re-bridge at start); the live re-bridge belongs to the interactive TUI and is named as such.
 function mcpControlTopLevelGuidance(target: string): string {
-  return `omega mcp get ${target} --json # inspect; restart chat to re-bridge here (the interactive TUI reconnects live)`;
+  return `omega mcp get ${wordToCopy(target, "NAME")} --json # inspect; restart chat to re-bridge here (the interactive TUI reconnects live)`;
 }
 
 function mcpControlNext(target: string): readonly string[] {
-  return [`omega mcp get ${target} --json`, "/mcp list --json"];
+  return [`omega mcp get ${wordToCopy(target, "NAME")} --json`, "/mcp list --json"];
 }
 
 function parseJsonOnlyCapabilityArgs(line: string, globalJson: boolean, fallbackToken: string): { readonly ok: true; readonly json: boolean } | { readonly ok: false; readonly token: string; readonly args: string; readonly json: boolean } {
@@ -1373,14 +1373,14 @@ function promptRegistryActivationPlan(
 
 function promptRegistryInspectCommand(action: PromptRegistryAction): string {
   if (action.type === "get") {
-    return `omega prompt get latest --prompt-id ${shellQuoteArg(action.name)} --json`;
+    return `omega prompt get latest --prompt-id ${wordToCopy(action.name, "ID")} --json`;
   }
   return "omega prompt list --store .omega/prompts.json --json";
 }
 
 function promptRegistryCommands(action: PromptRegistryAction): readonly string[] {
   if (action.type === "get") {
-    const target = shellQuoteArg(action.name);
+    const target = wordToCopy(action.name, "ID");
     return [
       `omega prompt get ${target} --json`,
       `omega prompt get latest --prompt-id ${target} --json`,
@@ -1398,7 +1398,7 @@ function promptRegistryCommands(action: PromptRegistryAction): readonly string[]
 
 function promptRegistryNext(action: PromptRegistryAction): readonly string[] {
   if (action.type === "get") {
-    const target = shellQuoteArg(action.name);
+    const target = wordToCopy(action.name, "ID");
     return [
       `omega prompt get ${target} --json`,
       `omega prompt get latest --prompt-id ${target} --json`,
@@ -1410,13 +1410,6 @@ function promptRegistryNext(action: PromptRegistryAction): readonly string[] {
     "/prompts --json",
     "/prompts --live --json"
   ];
-}
-
-function shellQuoteArg(value: string): string {
-  if (/^[A-Za-z0-9._:/@+-]+$/.test(value)) {
-    return value;
-  }
-  return `'${value.replace(/'/g, "'\\''")}'`;
 }
 
 function parseMcpReviewArgs(
@@ -1912,3 +1905,42 @@ import { mcpSignInCommand } from "./mcp-failure-hints.js";
 function inventoryRecipe(server: ReturnType<typeof buildMcpInventory>["servers"][number]): ReturnType<typeof connectorByConfiguredName> {
   return server.config.urlConfigured && server.config.authTokenEnv === undefined ? undefined : connectorByConfiguredName(server.name);
 }
+
+/** The `omega mcp` verbs that only the shell has, with what the running chat needs afterwards. */
+const MCP_SHELL_VERBS: ReadonlyMap<string, { readonly verb: string; readonly after?: (name: string) => string }> = new Map([
+  ...["remove", "rm", "delete"].map((typed) =>
+    [typed, { verb: "remove", after: (name: string) => `This chat keeps its tools until you leave it. To switch it off and keep it saved: /mcp disable ${name}` }] as const),
+  ["login", { verb: "login", after: (name: string) => `Then type here: /mcp reconnect ${name}` }],
+  ["logout", { verb: "logout" }],
+  ["test", { verb: "test" }]
+]);
+
+/** `/mcp` with words it does not take: name the shell command for a verb only `omega mcp` has, else what `/mcp` takes. */
+function formatMcpArgumentError(args: string, json: boolean): string {
+  const [typed = "", ...words] = args.split(/\s+/).filter((word) => !word.startsWith("--"));
+  const given = words.join(" ");
+  const typedName = given.replace(/^(["'])(.+)\1$/u, "$2");
+  const name = typedName === "" ? "<name>" : quotedToCopy(typedName) ?? "NAME";
+  const shell = MCP_SHELL_VERBS.get(typed.toLowerCase());
+  if (json) {
+    const receipt = JSON.parse(formatCapabilityArgumentError("/mcp", args, true)) as { commandError: { next: Record<string, string> } };
+    if (shell !== undefined) receipt.commandError.next.shell = `omega mcp ${shell.verb} ${name}`;
+    return `${JSON.stringify(receipt)}\n`;
+  }
+  return [
+    "",
+    ...(shell !== undefined
+      ? [
+          `  Command not run: /mcp has no ${typed}. Run this in your shell, outside the chat:`,
+          `    omega mcp ${shell.verb} ${name}`,
+          ...(shell.after !== undefined ? [`  ${shell.after(name)}`] : [])
+        ]
+      : [
+          `  Command not run: /mcp ${args}`,
+          "  /mcp takes: list · get <name> · add <name> <command…> · reconnect <name> · enable <name> · disable <name> · trust <name>",
+          "  Search: /help mcp"
+        ]),
+    ""
+  ].join("\n");
+}
+import { quotedToCopy, wordToCopy } from "../copy-line.js";

@@ -126,6 +126,8 @@ export interface ChatBuiltinSlashCommandRegistrationInput<Ctx> {
   readonly help: Omit<ChatHelpSlashCommandInput, "getPalette">;
   /** Line-mode `/schedule` writes real tasks under this workspace root (the store the tick drains). */
   readonly scheduleWorkspaceRoot?: string;
+  /** The chat's `--user`, which owns the tasks `/schedule` creates. */
+  readonly scheduleUserId?: string;
   /** Reservation check for explicit saved-workflow schedule targets. */
   readonly isReservedWorkflowCommand?: (command: string) => boolean;
   readonly projectInstructions: ProjectInstructionSlashCommandInput;
@@ -260,6 +262,7 @@ export function createBuiltinSlashCommands<Ctx>(
       io: input.help.io,
       json: input.help.json,
       ...(input.scheduleWorkspaceRoot !== undefined ? { workspaceRoot: input.scheduleWorkspaceRoot } : {}),
+      ...(input.scheduleUserId !== undefined ? { userId: input.scheduleUserId } : {}),
       ...(input.isReservedWorkflowCommand !== undefined ? { isReservedWorkflowCommand: input.isReservedWorkflowCommand } : {})
     }),
     createProfilesSlashCommand<Ctx>({ io: input.help.io, json: input.help.json }),

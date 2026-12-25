@@ -382,7 +382,7 @@ export function createToolCapableElasticMemberRunner(
         memberAgentId: memberAgent.id,
         toolScope: "member-safe-evidence",
         unitId: input.unit.id,
-        subtask: input.unit.subtask,
+        subtask: input.unit.subtask, omegaSyntheticTurn: "society-member", // the prompt holds other members' work: not the user's word
       } satisfies JsonObject,
       ...(input.signal !== undefined ? { signal: input.signal } : {}),
     };
@@ -460,7 +460,7 @@ export function createToolCapableSocietyMemberRunner(
         societyId: input.societyId,
         memberId: input.assignee,
         subtaskId: input.subtaskId,
-        objective: input.objective,
+        objective: input.objective, omegaSyntheticTurn: "society-member", // as in the elastic runner above
       } satisfies JsonObject,
       ...(input.signal !== undefined ? { signal: input.signal } : {}),
     };

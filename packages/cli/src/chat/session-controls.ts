@@ -48,6 +48,7 @@ import {
   countTranscriptTurns,
   formatTranscriptTurnCount,
   isCompactionSummaryMessage,
+  syntheticTurnTag, withTurnOrigin,
   validCompactedTurns,
   type TranscriptTurnCount
 } from "./transcript-turns.js";
@@ -130,7 +131,7 @@ interface PersistedTranscriptMessage {
   /** On a `/compact` summary row: the number of turns it folded (S7). */
   readonly compactedTurns?: number;
   readonly author?: string;
-  /** A controller-written user row is not a new user turn (for example `/new --carry`). */
+  /** What wrote a user row the user did not write (for example `/new --carry`). */
   readonly synthetic?: string;
   readonly failedTurn?: ChatFailedTurnRecord;
 }
@@ -456,12 +457,9 @@ export function restoreTranscript(record: DurableRunRecord): Message[] {
       const message: Message = { role, content: role === "user" ? fenceRestoredCompactSummary(content) : content };
       const compactedTurns = validCompactedTurns(ownField(entryObj, "compactedTurns"));
       const failedTurn = parseFailedTurn(ownField(entryObj, "failedTurn"));
-      messages.push(restoreTranscriptMessage(
+      messages.push(withTurnOrigin(restoreTranscriptMessage(
         message,
-        compactedTurns,
-        ownField(entryObj, "author"),
-        ownField(entryObj, "synthetic"),
-        failedTurn));
+        compactedTurns, ownField(entryObj, "author"), failedTurn), ownField(entryObj, "synthetic")));
     }
   }
   return messages;
@@ -2104,22 +2102,17 @@ function restoreTranscriptMessage(
   message: Message,
   compactedTurns: number | undefined,
   rawAuthor: unknown,
-  rawSynthetic: unknown,
   failedTurn: ChatFailedTurnRecord | undefined
 ): Message {
   const isSummary = isCompactionSummaryMessage(message);
   const hasCompacted = compactedTurns !== undefined && isSummary;
   const author = validTurnAuthor(rawAuthor);
-  // A reopened chat starts from its summary, so the summary comes back as the conversation's first
-  // turn, which the context manager keeps in the request. With the mark it would be left out first.
-  const synthetic = !isSummary && typeof rawSynthetic === "string" && rawSynthetic.length > 0 ? rawSynthetic : undefined;
-  if (!hasCompacted && author === undefined && synthetic === undefined && failedTurn === undefined) return message;
+  if (!hasCompacted && author === undefined && failedTurn === undefined) return message;
   return {
     ...message,
     metadata: {
       ...(hasCompacted ? { [COMPACTED_TURNS_METADATA_KEY]: compactedTurns } : {}),
       ...(author !== undefined ? { [CHAT_TURN_AUTHOR_METADATA_KEY]: author } : {}),
-      ...(synthetic !== undefined ? { omegaSyntheticTurn: synthetic } : {}),
       ...(failedTurn !== undefined ? { [CHAT_FAILED_TURN_METADATA_KEY]: failedTurn as unknown as JsonValue } : {})
     }
   };
@@ -2130,10 +2123,8 @@ function persistedTranscriptMessage(
   compactedTurns: number | undefined
 ): PersistedTranscriptMessage {
   const author = chatTurnAuthorOf(message);
-  const synthetic = message.metadata !== undefined && typeof ownField(message.metadata, "omegaSyntheticTurn") === "string"
-    ? ownField(message.metadata, "omegaSyntheticTurn") as string
-    : undefined;
   const failedTurn = chatFailedTurnOf(message);
+  const synthetic = message.role === "user" ? syntheticTurnTag(message) : undefined;
   return {
     role: message.role,
     content: message.content,

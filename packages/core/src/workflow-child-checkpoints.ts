@@ -320,7 +320,7 @@ export class FileWorkflowChildCheckpointStore implements WorkflowChildCheckpoint
     const data = newData();
     let raw: unknown;
     try {
-      raw = JSON.parse(await readFile(this.filePath, "utf8"));
+      raw = parseJsonOfFile(await readFile(this.filePath, "utf8"), this.filePath);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
       raw = undefined;
@@ -633,3 +633,6 @@ export function mergeChildCheckpoints(earlier: readonly AgentWorkflowCheckpoint[
   const seen = new Set(earlier.map((checkpoint) => checkpoint.id));
   return [...earlier, ...later.filter((checkpoint) => !seen.has(checkpoint.id))];
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { parseJsonOfFile } from "@omega/memory/json-fault";

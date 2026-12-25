@@ -2061,6 +2061,8 @@ async function runDeployCommand(args: readonly string[], io: DeployCommandIo): P
                 });
                 announce();
                 io.onDeploy?.({ url: deployed.url });
+                const unlisted = firstDeploy ? await deployedProviderLine(root, name) : undefined;
+                if (unlisted !== undefined) io.printError(output.text(unlisted));
                 if (firstDeploy)
                   emit(
                     deployed,
@@ -2145,6 +2147,8 @@ async function runDeployCommand(args: readonly string[], io: DeployCommandIo): P
       });
       announce();
       io.onDeploy?.({ url: deployed.url });
+      const unlisted = await deployedProviderLine(project!.root, name);
+      if (unlisted !== undefined) io.printError(output.text(unlisted));
       const removedImages = parsed.json
         ? undefined
         : removedImagesLine(
@@ -4544,4 +4548,5 @@ function emitDeployRefusal(io: DeployCommandIo, error: unknown): void {
 }
 
 // Imported last (hoisted) so the lines above keep their numbers.
+import { deployedProviderLine } from "./deploy-provider-line.js";
 import { readTextFileSync } from "./json-file.js";

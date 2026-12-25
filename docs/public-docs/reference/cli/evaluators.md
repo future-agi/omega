@@ -90,6 +90,6 @@ An error answers `{ "error": { "code", "message" } }`: 400 `invalid_evaluator` f
 
 <details><summary>Source</summary>
 
-Actions and usage: `packages/cli/src/evaluators-command.ts:12-20`. Name rule and size limit: `packages/cli/src/evaluators-command.ts:22-25`. Routes: `packages/studio/src/evaluators/routes.ts:49-55`. Push and pull output text: `packages/cli/src/evaluators-command.ts:100`.
+Actions and usage: `packages/cli/src/evaluators-command.ts:12-20`. Name rule and size limit: `packages/cli/src/evaluators-command.ts:22-25`. Routes: `packages/studio/src/evaluators/routes.ts:61-67`. Push and pull output text: `packages/cli/src/evaluators-command.ts:100`.
 
 </details>

@@ -14,7 +14,7 @@ import { studioExperiments } from "./store.js";
 
 async function start(context: StudioRouteContext): Promise<void> {
   const request = parseStudioExperimentCreate(parseJsonBody(await readBody(context.req, context.state.maxBodyBytes)));
-  const experiment = startStudioExperiment(context.state, request, studioThreadScope(context), studioPresetDecisions(context));
+  const experiment = await startStudioExperiment(context.state, request, studioThreadScope(context), studioPresetDecisions(context));
   context.reply.json(202, experiment, { location: `/studio/v1/experiments/${encodeURIComponent(experiment.id)}` });
 }
 

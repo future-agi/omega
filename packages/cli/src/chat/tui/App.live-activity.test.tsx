@@ -24,6 +24,7 @@ vi.mock("../reusable-login.js", async (importOriginal) => ({
 
 import { render as inkRender } from "ink";
 import { Terminal } from "@xterm/headless";
+import { noteLocalModelWait } from "../../connect/local-model-wait.js";
 import { ChatApp } from "./App.js";
 import { formatTurnRetryStatus } from "./turn-retry.js";
 import type { RunningProcess } from "../process-registry.js";
@@ -209,6 +210,23 @@ describe("the live activity line in the App", () => {
     app.h().onStreamDelta("finally\n");
     await vi.waitFor(() => expect(viewport(app.terminal)).not.toContain("no data for"));
   });
+
+  it("says what a silent local server does, and does not call it stalled", async () => {
+    const app = await mount({ env: { OMEGA_TUI_STALL_NOTICE_MS: "1000" } });
+    const answered = noteLocalModelWait(STATUS.model, "the server is loading the model");
+    cleanups.push(answered);
+    app.h().onStatus({ busy: true, statusLabel: "thinking" });
+    await vi.waitFor(
+      () =>
+        expect(viewport(app.terminal)).toMatch(
+          /the server is loading the model\s+[2-9]s · esc to interrupt/,
+        ),
+      { timeout: 8_000 },
+    );
+    expect(viewport(app.terminal)).not.toContain("no data for");
+    answered();
+    await vi.waitFor(() => expect(viewport(app.terminal)).not.toContain("loading the model"));
+  }, 15_000);
 
   it("output the controller holds back (validated before it is shown) keeps the line alive: no stall over a healthy held stream", async () => {
     const app = await mount({ env: { OMEGA_TUI_STALL_NOTICE_MS: "2000" } });

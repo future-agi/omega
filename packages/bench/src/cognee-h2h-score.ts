@@ -57,13 +57,13 @@
 
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
-
+import { parseJsonOfFile } from "@omega/memory/json-fault";
 import {
   createServiceAccountTokenSource,
   createVertexEmbedder, hardenOmegaEntryPoint,
   InMemoryMemoryStore,
   setDefaultMemoryEmbedderSource,
-  type BatchMemoryEmbedder,
+  type BatchMemoryEmbedder, type ServiceAccount,
   type MemoryRetrievalPolicy
 } from "@omega/core";
 import {
@@ -123,7 +123,7 @@ export async function buildVertexEmbedder(credentialsPath: string, project: stri
   readonly embedder: BatchMemoryEmbedder;
   degradations: () => number;
 }> {
-  const sa = JSON.parse(await readFile(credentialsPath, "utf8"));
+  const sa = parseJsonOfFile(await readFile(credentialsPath, "utf8"), credentialsPath) as ServiceAccount;
   let degraded = 0;
   const embedder = createVertexEmbedder({
     getToken: createServiceAccountTokenSource(sa),

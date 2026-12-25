@@ -327,7 +327,7 @@ export class FileNamedTeamStore implements NamedTeamStore {
       if (error instanceof Error && (error as NodeJS.ErrnoException).code === "ENOENT") return new Map();
       throw error;
     }
-    const raw = JSON.parse(text) as unknown;
+    const raw = parseJsonOfFile(text, this.filePath);
     const teams = typeof raw === "object" && raw !== null ? (raw as { version?: unknown; teams?: unknown }) : undefined;
     if (teams === undefined || teams.version !== 1 || !Array.isArray(teams.teams) || !teams.teams.every(isEntry)) {
       throw new Error(SHAPE_ERROR);
@@ -358,3 +358,6 @@ export function namedTeamLoader(store: NamedTeamStore, scope: NamedTeamScope, re
     return { id: record.id, name: record.name, revision: String(record.revision), members: record.members };
   };
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { parseJsonOfFile } from "@omega/memory/json-fault";

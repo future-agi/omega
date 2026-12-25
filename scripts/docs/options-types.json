@@ -9393,6 +9393,11 @@
           "in": "packages/agent-server/src/deploy/control-plane.ts"
         },
         {
+          "name": "env",
+          "from": "ControlPlaneDeployOptions",
+          "in": "packages/agent-server/src/deploy/control-plane.ts"
+        },
+        {
           "name": "region",
           "from": "ControlPlaneDeployOptions",
           "in": "packages/agent-server/src/deploy/control-plane.ts"
@@ -9414,11 +9419,6 @@
         },
         {
           "name": "imageCredential",
-          "from": "ControlPlaneDeployOptions",
-          "in": "packages/agent-server/src/deploy/control-plane.ts"
-        },
-        {
-          "name": "env",
           "from": "ControlPlaneDeployOptions",
           "in": "packages/agent-server/src/deploy/control-plane.ts"
         },

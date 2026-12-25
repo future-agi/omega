@@ -115,7 +115,7 @@ async function verifyReceipt(args: readonly string[], io: ReceiptIo): Promise<nu
   const file = valueAfter(args, "--file") ?? positional(args)[0];
   if (file === undefined) throw new Error("Usage: omega receipt verify <receipt.json> [--json]");
   const receiptPath = path.resolve(io.cwd ?? process.cwd(), file);
-  const value = JSON.parse(await readFile(receiptPath, "utf8")) as unknown;
+  const value = parseJsonOfFile(await readFile(receiptPath, "utf8"), receiptPath);
   const verification = verifyOmegaSessionReceipt(value);
   if (args.includes("--json")) {
     (io.stdout ?? process.stdout).write(
@@ -409,3 +409,6 @@ function stringValue(value: unknown): string | undefined {
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { parseJsonOfFile } from "./json-file.js";

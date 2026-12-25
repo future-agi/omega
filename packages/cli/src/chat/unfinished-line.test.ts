@@ -193,7 +193,7 @@ describe("a line Omega could not check to its end, in the chat", () => {
     async (mode) => {
       const { cards, results } = await turn({ answer: true, mode, deny: ["shell:*deploy*"] });
       expect(cards).toEqual([]);
-      expect(results[0]).toContain(TOO_LONG);
+      expect(results[0]).toContain("could not be read to its end");
       expect(ran()).toBe(false);
     },
   );

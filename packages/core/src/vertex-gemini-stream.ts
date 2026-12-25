@@ -242,7 +242,7 @@ class VertexGeminiStreamingProvider implements ModelProvider {
     this.token = guardVertexTokenSource(
       options.tokenSource ?? createServiceAccountTokenSource(options.serviceAccount!, options.fetch !== undefined ? { fetch: options.fetch } : {}),
       options.tokenSource !== undefined ? "tokenSource" : "serviceAccount", "createVertexGeminiStreamingProvider");
-    const host = options.location === "global" ? "aiplatform.googleapis.com" : `${options.location}-aiplatform.googleapis.com`;
+    const host = options.location === "global" ? "aiplatform.googleapis.com" : `${hostRegion(options.location, "The Vertex location")}-aiplatform.googleapis.com`;
     const apiVersion = options.apiVersion ?? "v1";
     this.baseUrl = `https://${host}/${apiVersion}/${vertexPath(options.project, options.location)}/publishers/google/models/${options.model}`;
     modelServerEndpoints.set(this, parseGenAiServerEndpoint(this.baseUrl));
@@ -1001,4 +1001,4 @@ import { refuseProviderFileReference } from "./provider-file-reference.js";
 // Imported last so the cited lines above keep their numbers.
 import { guardVertexTokenSource, maskSentBearerTokens } from "./vertex-token-guard.js";
 import { maskKnownCredentialValues } from "./provider-secret-mask.js";
-import { vertexPath } from "./path-segment.js";
+import { hostRegion, vertexPath } from "./path-segment.js";

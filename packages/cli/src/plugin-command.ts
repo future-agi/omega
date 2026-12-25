@@ -340,7 +340,7 @@ async function listPlugins(args: readonly string[], io: PluginCommandIo, out: (t
     return 2;
   }
   const env = io.env ?? process.env;
-  const registry = readPluginRegistry(env);
+  let problem: string | undefined; const registry = readPluginRegistry(env, (reason) => { problem ??= reason; });
   const rows = await Promise.all(registry.plugins.map(async (plugin) => ({
     id: plugin.id,
     version: plugin.version,
@@ -360,15 +360,15 @@ async function listPlugins(args: readonly string[], io: PluginCommandIo, out: (t
       registry: pluginRegistryPath(env),
       omegaVersion: omegaCliVersion(),
       total: rows.length,
-      plugins: rows
+      plugins: rows, ...(problem !== undefined ? { registryProblem: problem } : {})
     })}\n`);
     return 0;
   }
   if (rows.length === 0) {
-    out(`No plugins installed. Registry: ${pluginRegistryPath(env)}\n\nInstall one with: omega plugins add <dir>\n`);
+    out(problem !== undefined ? registryProblemText(env, problem) : `No plugins installed. Registry: ${pluginRegistryPath(env)}\n\nInstall one with: omega plugins add <dir>\n`);
     return 0;
   }
-  out(`Installed plugins (${rows.length}) — ${pluginRegistryPath(env)}\n\n`);
+  out(`${problem !== undefined ? `${registryProblemText(env, problem)}\n` : ""}Installed plugins (${rows.length}) — ${pluginRegistryPath(env)}\n\n`);
   for (const row of rows) {
     out(`  ${printableName(`${row.id}@${row.version}`)}  ${consentText(describeOmegaPluginAvailability(row.availability), 1000)}\n`);
     out(`    ${consentText(row.name)} — ${printableName(row.root)}\n`);
@@ -434,7 +434,7 @@ function newPlugin(args: readonly string[], io: PluginCommandIo, out: (t: string
   if (args.includes("--json")) {
     out(`${JSON.stringify({ protocol: OMEGA_PLUGINS_NEW_PROTOCOL, created: true, id, root })}\n`);
   } else {
-    out(`Created plugin scaffold ${id} at ${root}.\nValidate it with: omega plugins validate ${root}\n`);
+    out(`Created plugin scaffold ${id} at ${root}.\nValidate it with: omega plugins validate ${quotedToCopy(root) ?? "FOLDER"}\n`);
   }
   return 0;
 }
@@ -532,8 +532,10 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
     for (const error of loaded.errors) out(`  - ${consentText(maskEchoedSpan(error), 1000)}\n`);
     const hint = nestedPluginManifestHint(root, target);
     if (hint !== undefined) {
-      out(`  Did you mean: omega plugins add ${printableName(maskEchoedSpan(hint.suggestedPath))}\n`);
-      if (hint.hubId !== undefined) out(`  (or install it from the Hub: omega hub add ${maskEchoedSpan(hint.hubId)} --install)\n`);
+      const folder = hint.suggestedPath, shown = maskEchoedSpan(folder);
+      if (shown !== folder || quotedToCopy(folder) === undefined) out(`  Did you mean the plugin in this folder: ${printableName(shown)}\n`);
+      else out(`  Did you mean: omega plugins add ${quotedToCopy(folder)}\n`);
+      if (hint.hubId !== undefined) out(`  (or install it from the Hub: omega hub add ${wordToCopy(maskEchoedSpan(hint.hubId), "ID")} --install)\n`);
     }
     return 1;
   }
@@ -929,10 +931,10 @@ async function verifyPlugins(args: readonly string[], io: PluginCommandIo, out: 
   }
   const id = positional(args)[0];
   const env = io.env ?? process.env;
-  const all = readPluginRegistry(env).plugins;
+  let problem: string | undefined; const all = readPluginRegistry(env, (reason) => { problem ??= reason; }).plugins;
   const targets = id === undefined ? all : all.filter((p) => p.id === id);
   if (targets.length === 0) {
-    out(id === undefined ? "No plugins installed.\n" : `No plugin named '${maskEchoedSpan(id)}' is installed.\n`);
+    out(problem !== undefined ? args.includes("--json") ? `${JSON.stringify({ protocol: OMEGA_PLUGINS_VERIFY_PROTOCOL, total: 0, failed: 0, results: [], registryProblem: problem })}\n` : registryProblemText(env, problem) : id === undefined ? "No plugins installed.\n" : `No plugin named '${maskEchoedSpan(id)}' is installed.\n`);
     return id === undefined ? 0 : 1;
   }
   // The SAME check chat startup runs, so `verify` can never disagree with what the runtime will do.
@@ -958,14 +960,14 @@ async function verifyPlugins(args: readonly string[], io: PluginCommandIo, out: 
   }
   const bad = results.filter((r) => r.status !== "ok");
   if (args.includes("--json")) {
-    out(`${JSON.stringify({ protocol: OMEGA_PLUGINS_VERIFY_PROTOCOL, total: results.length, failed: bad.length, results })}\n`);
+    out(`${JSON.stringify({ protocol: OMEGA_PLUGINS_VERIFY_PROTOCOL, total: results.length, failed: bad.length, results, ...(problem !== undefined ? { registryProblem: problem } : {}) })}\n`);
     return bad.length > 0 ? 1 : 0;
   }
   for (const result of results) out(`  ${result.status === "ok" ? "ok      " : `${result.status.padEnd(8)}`} ${printableName(result.id)}  ${consentText(result.detail, 1000)}\n`);
   if (bad.length > 0) {
     out(`\n${bad.length} plugin(s) changed on disk since install and will NOT be started until re-approved.\n`);
     out("Read the diff, then re-run 'omega plugins add <dir>' to re-record, or 'omega plugins remove <id>'.\n");
-  }
+  } if (problem !== undefined) out(`\n${registryProblemText(env, problem)}`);
   return bad.length > 0 ? 1 : 0;
 }
 
@@ -1145,6 +1147,11 @@ async function removePlugin(args: readonly string[], io: PluginCommandIo, out: (
   return 0;
 }
 
+/** What `list` and `verify` say when the registry file, or an entry of it, cannot be used. */
+function registryProblemText(env: NodeJS.ProcessEnv, problem: string): string {
+  return `The plugin registry has a problem: ${problem}.\n  File: ${pluginRegistryPath(env)}\n  A plugin that Omega cannot read there is not started. Repair the file, or move it aside and add the plugins again: omega plugins add <dir>\n`;
+}
+
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskCaughtErrorText, maskEchoedField, maskEchoedSpan, maskEchoedValue } from "./environment-variable-name.js";
 
@@ -1153,3 +1160,4 @@ import { cutShaped, HEX_SHAPE } from "./display-cut.js";
 import { shownServer } from "./import/settings-secrets.js";
 import { CONSENT_ANSWERS, CONSENT_NAME_MAX, consentCommandLine, consentText, markedRows, printableName, terminalColumns, wrapOutside } from "./consent-text.js";
 import { askOnTerminal } from "./consent-question.js";
+import { quotedToCopy, wordToCopy } from "./copy-line.js";

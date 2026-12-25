@@ -406,7 +406,7 @@ export async function threadsAdminCommand(args: readonly string[], io: ThreadsAd
       else {
         let out = shown.length === 0 ? "(no checkpoints)\n" : "";
         for (const c of shown) out += line(`${c["id"]}  step ${c["step"]}  next ${(c["next"] as string[]).length === 0 ? "(none)" : (c["next"] as string[]).join(",")}  ${c["createdAt"]}`);
-        if (hasMore && next !== null) out += line(`more: ${withConnection(`omega threads history ${threadId} --before ${next}`)}`, 2048);
+        if (hasMore && next !== null) out += line(`more: ${withConnection(`omega threads history ${wordToCopy(threadId!, "ID")} --before ${wordToCopy(next, "CHECKPOINT")}`)}`, 2048);
         emit(out);
       }
       return 0;
@@ -459,7 +459,7 @@ export async function threadsAdminCommand(args: readonly string[], io: ThreadsAd
       // 201 made the thread; 200 is the existing thread (--if-exists do_nothing), or a keyed replay of that answer.
       const created = answered === 201;
       if (json) emit(jsonLine({ server, created, thread: row }, token, redact));
-      else emit(created ? line(`Created thread ${row.id} (status: ${row.status})`) + line(`Next: ${withConnection(`omega threads state ${row.id}`)}`, 2048) : line(`exists ${row.id}  ${row.status}`));
+      else emit(created ? line(`Created thread ${row.id} (status: ${row.status})`) + line(`Next: ${withConnection(`omega threads state ${wordToCopy(row.id, "ID")}`)}`, 2048) : line(`exists ${row.id}  ${row.status}`));
       return 0;
     }
     if (action === "update") {
@@ -474,7 +474,7 @@ export async function threadsAdminCommand(args: readonly string[], io: ThreadsAd
       const answer = await hinted(idempotencyKey === undefined && !json, () => send("POST", `/threads/${encoded}/copy`, name === undefined ? {} : { name }, idempotencyKey));
       const row = summary(answer);
       if (json) emit(jsonLine({ server, copiedFrom: threadId, thread: row }, token, redact));
-      else emit(line(`Copied ${threadId!} to ${row.id} (status: ${row.status})`) + line(`Next: ${withConnection(`omega threads state ${row.id}`)}`, 2048));
+      else emit(line(`Copied ${threadId!} to ${row.id} (status: ${row.status})`) + line(`Next: ${withConnection(`omega threads state ${wordToCopy(row.id, "ID")}`)}`, 2048));
       return 0;
     }
     if (action === "delete") {
@@ -616,3 +616,4 @@ export async function threadsAdminCommand(args: readonly string[], io: ThreadsAd
   }
   function spec1(name: string): boolean { return SPECS[name]!.positional === "one"; }
 }
+import { wordToCopy } from "./copy-line.js";

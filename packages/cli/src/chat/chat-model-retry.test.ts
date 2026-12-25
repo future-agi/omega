@@ -50,6 +50,7 @@ type Refusal = {
   readonly code?: string;
   readonly wait?: string;
   readonly headers?: Readonly<Record<string, string>>;
+  readonly resets_in_seconds?: number;
 };
 type Frames = Record<"start" | "stop", readonly Uint8Array[]> & {
   readonly thinking?: readonly Uint8Array[];
@@ -173,9 +174,10 @@ function respond(vendor: Vendor, reply: Reply, signal: AbortSignal | null | unde
     return Response.json(body, { status: reply });
   }
   if (typeof reply === "object") {
-    const { status, message, code = "error", wait, headers: more } = reply;
+    const { status, message, code = "error", wait, headers: more, resets_in_seconds } = reply;
     const headers = { ...more, ...(wait === undefined ? {} : { "retry-after": wait }) };
-    return Response.json({ message, error: { type: code, code, message } }, { status, headers });
+    const error = { type: code, code, message, resets_in_seconds };
+    return Response.json({ message, error }, { status, headers });
   }
   if (reply === "reset") {
     const cause = Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" });
@@ -902,6 +904,67 @@ describe("an account without credit is asked once, and the chat says so at once"
     expect((await chat.fullScreen([])).out).toContain(WHOLE);
     expect(chat.sent()).toBe(2);
   });
+});
+
+const PLAN_USED_UP: Refusal = {
+  status: 429,
+  code: "usage_limit_reached",
+  message: "The usage limit has been reached",
+};
+describe("an account whose plan is used up until it resets is asked once", {
+  timeout: 60_000,
+}, () => {
+  for (const vendor of ["openrouter", "anthropic"] as const) {
+    for (const [surface, ask] of Object.entries(LINE_SURFACES))
+      it(`${vendor}, ${surface}`, async () => {
+        const chat = world(vendor, [PLAN_USED_UP, "whole"]);
+        const { code, out } = await ask(chat, []);
+        expect(chat.sent()).toBe(1);
+        expect(chat.waits).toEqual([]);
+        expect(out).not.toContain("transient error");
+        expect(code).toBe(1);
+      });
+    it(`${vendor}, full screen`, async () => {
+      const chat = world(vendor, [PLAN_USED_UP, "whole"]);
+      const { out } = await chat.fullScreen([]);
+      expect(chat.sent()).toBe(1);
+      expect(out).toMatch(/usage limit has been reached/iu);
+    });
+    it(`${vendor}, a command with --backend`, async () => {
+      const chat = world(vendor, [PLAN_USED_UP, "whole"]);
+      await expect(chat.command([])).rejects.toThrow();
+      expect(chat.sent()).toBe(1);
+    });
+  }
+  it("the fallback model is asked at once", async () => {
+    const chat = world("anthropic", [PLAN_USED_UP]);
+    chat.env.OPENROUTER_API_KEY = ["stand", "in", "key"].join("-");
+    chat.env.OMEGA_BENCH_FAILOVER = "openrouter:openai/gpt-5.5";
+    const { out } = await chat.fullScreen([]);
+    expect(chat.sent()).toBe(1);
+    expect(out).toContain("switched to openrouter (openai/gpt-5.5)");
+    expect(out).toContain(WHOLE);
+  });
+  for (const surface of ["line mode", "full screen"] as const)
+    it(`${surface}: --retry-window waits for the reset`, async () => {
+      const args = ["--max-retries", "1", "--retry-window", "60"];
+      const chat = world("openrouter", [PLAN_USED_UP, PLAN_USED_UP, PLAN_USED_UP, "whole"]);
+      const { out } = await (surface === "line mode" ? chat.line(args) : chat.fullScreen(args));
+      expect(out).toContain(WHOLE);
+      expect(chat.sent()).toBe(4);
+    });
+  for (const [name, limit] of Object.entries({
+    "a limit per minute": { ...PLAN_USED_UP, message: "Usage limit reached: 10 requests per minute" },
+    "a limit whose provider asks for a wait of a second": { ...PLAN_USED_UP, wait: "1" },
+    "a limit that resets in a second": { ...PLAN_USED_UP, resets_in_seconds: 1 },
+  }))
+    it(`${name} is still waited out`, async () => {
+      for (const ask of [LINE_SURFACES["line mode"], (chat: ReturnType<typeof world>, args: readonly string[]) => chat.fullScreen(args)]) {
+        const chat = world("openrouter", [limit, "whole"]);
+        expect((await ask(chat, [])).out).toContain(WHOLE);
+        expect(chat.sent()).toBe(2);
+      }
+    });
 });
 
 const QUOTA = "You exceeded your current quota, please check your plan and billing details.";

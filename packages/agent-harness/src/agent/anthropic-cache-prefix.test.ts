@@ -219,17 +219,14 @@ describe("Anthropic prompt caching: each main-loop request starts with what the 
     });
     // Pairs from the second main-loop request on: the first carries no markers (a single-call run never writes the cache).
     const found = endpoint.main.slice(1, -1).map((before, index) => prefixProblems(index + 1, before, endpoint.main[index + 2]!)).flat();
-    // The one change allowed: when the context manager engages, it adds the goal anchor to the system prompt once, as
-    // text appended to it (the cache misses that one request). Every other change, and a second growth, is a problem.
-    const growths = found.filter((problem) => problem.startsWith("system grows by appended text"));
-    const problems = found.filter((problem) => !problem.startsWith("system grows by appended text"));
-    expect(growths.length, JSON.stringify(growths)).toBeLessThanOrEqual(1);
+    // Nothing may change it, also not the request at which the context manager engages: it repeats no goal while the
+    // task's own message is in view.
     // Disclosed in the log: comparisons that held only as string-content and single-text-block equivalence.
-    console.log(`CACHE-PREFIX pairs=${Math.max(0, endpoint.main.length - 2)} systemGrowths=${growths.length} stringBlockEquivalences=${equivalences.stringAndBlock}`);
+    console.log(`CACHE-PREFIX pairs=${Math.max(0, endpoint.main.length - 2)} stringBlockEquivalences=${equivalences.stringAndBlock}`);
     // The run's end-of-budget warning was shown, and never in the system prompt.
     const budgetShown = endpoint.main.some((body) => JSON.stringify(body).includes("[BUDGET]"));
     const budgetInSystem = endpoint.main.some((body) => JSON.stringify(body["system"] ?? null).includes("[BUDGET]"));
-    expect({ mainRequests: endpoint.main.length >= TOOL_TURNS, budgetShown, budgetInSystem, problems }, diagnosis)
+    expect({ mainRequests: endpoint.main.length >= TOOL_TURNS, budgetShown, budgetInSystem, problems: found }, diagnosis)
       .toEqual({ mainRequests: true, budgetShown: true, budgetInSystem: false, problems: [] });
   }, 120_000);
 });

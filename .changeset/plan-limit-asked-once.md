@@ -1,0 +1,5 @@
+---
+"@omega/cli": patch
+---
+
+Fixed: `omega chat` asks a provider once when the plan of an account, such as ChatGPT, has reached its usage limit. It sent the request three more times and called it a transient error; over the Future AGI AI Gateway it sent the request six more times. Every call of a team turn (`/society-mode`, `--society-auto`) is sent once too; in the full screen each was sent up to seven times. An `elastic` team still starts a round again in which every member failed. The other commands with `--backend`, and `omega society run`, send each call once too. In a terminal the chat says that the plan's limit is reached, and to wait for the reset or to use another provider, and no longer to add credit. When the output is not a terminal, and with `--json`, stdout keeps the sentence about credit, without the lines about the further tries, and the new sentence is on stderr. A rate limit is still tried again, and so is a limit that is counted by the minute, or for which the provider names a wait of a minute at the most. With `--retry-window` the turn still waits for the reset; the calls of a team in it do not.

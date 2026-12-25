@@ -982,7 +982,7 @@ export class FileEvalRegistry implements EvalRegistry {
   /** Read the file afresh. Each call gets its own maps, so a concurrent read cannot swap state under a write. */
   private async read(): Promise<FileEvalRegistryState> {
     try {
-      const raw = JSON.parse(await readFile(this.filePath, "utf8")) as unknown;
+      const raw = parseJsonOfFile(await readFile(this.filePath, "utf8"), this.filePath);
       const payload = isJsonObject(raw)
         ? raw as {
             readonly suites?: unknown;
@@ -3361,3 +3361,4 @@ function isMissingFileError(error: unknown): boolean {
 
 // Imports are hoisted; this one sits last so the lines above keep the numbers the docs cite.
 import { ownField } from "./own-fields.js";
+import { parseJsonOfFile } from "@omega/memory/json-fault";

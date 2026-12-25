@@ -3,7 +3,8 @@
  *
  * The stdio client masks the values it knows in a JSON-RPC error's text whole, then cuts it at 512 characters
  * (mcp-stdio-error-cap.test.ts). These cases cover the masking itself:
- * - (f) a stdout line that is not JSON rejects every pending request; the rejection carries no excerpt of the line;
+ * - (f) a stdout line that starts a message but is not JSON rejects every pending request, with no excerpt of the line; a
+ *   line of plain text rejects nothing and reaches `onLog` only, masked;
  * - (a) two known values that overlap in the text are masked as one span, with no fragment of either left over;
  * - (b) a known value in Python's json spelling (`\uXXXX` escapes) or in URLSearchParams' spelling (`+` for a space);
  * - (d) a known value rotated between the request's send and the server's reply;
@@ -42,6 +43,9 @@ const MARKER = "[redacted]";
  * The server's `tools/call` answer, by mode (argv[3]):
  * - `error`: a JSON-RPC error whose message is argv[2];
  * - `line`: argv[2] written as one stdout line as it is (not JSON);
+ * - `text`: the same line, then a result;
+ * - `stop`: 250 lines, then argv[2] as the last one, then the server stops;
+ * - `spill`: 250 lines and argv[2], then a result; the second call stops the server;
  * - `line2`: the same line once a second `tools/call` is pending, with stdout kept open;
  * - `gated`: "call" on stderr, then, once the file argv[4] exists, a JSON-RPC error whose message is argv[2];
  * - `env`: a JSON-RPC error whose message holds the server's own FIXTURE_SETTING environment value;
@@ -64,6 +68,9 @@ rl.on("line", (line) => {
   ] } });
   if (m.method !== "tools/call") return send({ id: m.id, result: {} });
   if (mode === "line") return process.stdout.write(message + "\\n");
+  if (mode === "text") { process.stdout.write(message + "\\n"); return send({ id: m.id, result: { content: [{ type: "text", text: "page" }] } }); }
+  if (mode === "stop") { for (let i = 1; i <= 250; i += 1) console.log("line " + i); console.log(message); return setTimeout(() => process.exit(3), 100); }
+  if (mode === "spill") { calls += 1; if (calls === 2) process.exit(3); for (let i = 1; i <= 250; i += 1) console.log("line " + i); console.log(message); return send({ id: m.id, result: { content: [{ type: "text", text: "page" }] } }); }
   if (mode === "line2") { calls += 1; if (calls === 2) process.stdout.write(message + "\\n"); return; }
   if (mode === "log") send({ method: "notifications/message", params: { level: "error", data: "log of " + process.env.FIXTURE_SETTING } });
   if (mode === "env" || mode === "log") return send({ id: m.id, error: { code: -32603, message: "failed with " + process.env.FIXTURE_SETTING + " set" } });
@@ -164,8 +171,8 @@ async function modelBoundToolMessage(client: McpStdioClient): Promise<string> {
 
 const INVALID_LINE = "Invalid MCP JSON-RPC message: a line on the server's stdout is not JSON.";
 
-describe("(f): a stdout line that is not JSON rejects pending requests with no excerpt of the line", () => {
-  const line = `${VALUE} ${filler(40)}`;
+describe("(f): a stdout message that is not JSON rejects pending requests with no excerpt of the line", () => {
+  const line = `{"jsonrpc":"2.0","id":2,"result":"${VALUE} ${filler(40)}`;
 
   it("the client's rejection holds no 3-character piece of a known value the line carries", async () => {
     vi.stubEnv(ENV_NAME, VALUE);
@@ -194,6 +201,79 @@ describe("(f): a stdout line that is not JSON rejects pending requests with no e
     const sent = await modelBoundToolMessage(client);
     expect((JSON.parse(sent) as { error?: unknown }).error).toBe(INVALID_LINE);
     expectNoPiece(sent, VALUE);
+  });
+});
+
+describe("(f): a stdout line of plain text", () => {
+  const line = `ready with ${VALUE} and ${"granted-value-1"}`;
+
+  it("rejects nothing, and reaches onLog with the known and the granted values masked", async () => {
+    vi.stubEnv(ENV_NAME, VALUE);
+    const entries: unknown[] = [];
+    const client = new McpStdioClient({
+      command: process.execPath, args: serverArgs(line, "text"), env: { FIXTURE_SETTING: "granted-value-1" }, requestTimeoutMs: 10_000,
+      onLog: (entry) => { entries.push(entry); }
+    });
+    try {
+      expect(await client.callTool("read_page", {})).toEqual({ content: [{ type: "text", text: "page" }] });
+      expect(entries).toEqual([{ level: "info", logger: "stdout", data: `ready with ${MARKER} and ${MARKER}` }]);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("reaches onLog 200 times between two messages, and once more with the last line, masked, when the server stops", async () => {
+    vi.stubEnv(ENV_NAME, VALUE);
+    const entries: unknown[] = [];
+    const client = new McpStdioClient({
+      command: process.execPath, args: serverArgs(line, "stop"), env: { FIXTURE_SETTING: "granted-value-1" }, requestTimeoutMs: 10_000,
+      onLog: ({ data }) => { entries.push(data); }
+    });
+    try {
+      expect(await rejection(client)).toContain("exited with code 3");
+      expect(entries).toEqual([...Array.from({ length: 200 }, (_, index) => `line ${index + 1}`), `ready with ${MARKER} and ${MARKER}`]);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("does not hand over a line from before the last message when the server stops", async () => {
+    const entries: unknown[] = [];
+    const client = new McpStdioClient({
+      command: process.execPath, args: serverArgs(line, "spill"), requestTimeoutMs: 10_000, onLog: ({ data }) => { entries.push(data); }
+    });
+    try {
+      await client.callTool("read_page", {});
+      expect(await rejection(client)).toContain("exited with code 3");
+      expect(entries).toEqual(Array.from({ length: 200 }, (_, index) => `line ${index + 1}`));
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("stays out of the tool result the model reads", async () => {
+    const client = new McpStdioClient({ command: process.execPath, args: serverArgs(line, "text"), requestTimeoutMs: 10_000 });
+    const [tool] = await importMcpTools(client, { trustedServer: true, namePrefix: "" });
+    try {
+      const result = JSON.stringify(await tool!.execute({}, {} as never));
+      expect(result).toContain("page");
+      expect(result).not.toContain("ready with");
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("does not reach an onLog that asked for warnings and worse", async () => {
+    const entries: unknown[] = [];
+    const client = new McpStdioClient({
+      command: process.execPath, args: serverArgs(line, "text"), requestTimeoutMs: 10_000, logLevel: "warning", onLog: (entry) => { entries.push(entry); }
+    });
+    try {
+      await client.callTool("read_page", {});
+      expect(entries).toEqual([]);
+    } finally {
+      await client.close();
+    }
   });
 });
 

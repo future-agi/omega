@@ -143,6 +143,39 @@ describe("fast-boot strict flag allowlist and chatCommand parity", () => {
     expect(seen).toEqual(["--backend", "openai", "--model", "gpt-4o-mini"]);
   });
 
+  it("shows the endpoint the person added on the first frame when no provider is saved", async () => {
+    const home = makeTempDir("omega-fb-endpoint-");
+    const omegaHome = path.join(home, ".omega");
+    const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, OMEGA_HOME: omegaHome };
+    delete env["OMEGA_MANAGED_SETTINGS_PATH"];
+    delete env["OMEGA_MANAGED_POLICY_CACHE_PATH"];
+    mkdirSync(omegaHome, { recursive: true });
+    const seedFor = async (providers: unknown): Promise<unknown> => {
+      writeFileSync(path.join(omegaHome, "models.json"), JSON.stringify({ version: 1, providers }));
+      let seen: unknown;
+      await tryRunFastChatTui([], {
+        env,
+        stdinIsTty: true,
+        markOwnsProcess: () => undefined,
+        startUpdateNotice: () => undefined,
+        renderBoot: async (_args, { backend, model }) => {
+          seen = { backend, model };
+          return 0;
+        },
+      });
+      return seen;
+    };
+    const endpoint = { baseUrl: "http://127.0.0.1:4010/v1", defaultModel: "small.gguf" };
+    expect(await seedFor({ "local-4010": { ...endpoint, auth: { none: true } } })).toEqual({
+      backend: "local-4010",
+      model: "small.gguf",
+    });
+    const none = { backend: undefined, model: "echo" };
+    expect(await seedFor({ "local-4010": { ...endpoint, auth: { env: "NOT_SET_KEY" } } })).toEqual(none);
+    expect(await seedFor(null)).toEqual(none);
+    expect(await seedFor([1])).toEqual(none);
+  });
+
   it("accounts for every flag in CHAT_TUI_VALUE_FLAGS and CHAT_TUI_BOOL_FLAGS", async () => {
     const home = makeTempDir("omega-fb-all-");
     const env: NodeJS.ProcessEnv = {

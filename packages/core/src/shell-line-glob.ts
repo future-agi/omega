@@ -240,6 +240,8 @@ const FOLDER_COST = 50;
 const MAX_NAMED = 20_000;
 
 export interface GlobBudget {
+  /** From how many spellings of one folder the line is read: every limit counts for one. */
+  readonly starts?: number;
   /** What the names in the listed folders have cost so far: a name one, and more for a long name or pattern. */
   readonly listed: { cost: number };
   /** How many names matched so far, without those of a pattern past a limit. */
@@ -250,6 +252,8 @@ export interface GlobBudget {
   readonly signal?: AbortSignal;
   /** Where `directory` (`..` kept) is listed when it is not the host directory of that name (a container's path, or one through a link it follows). */
   readonly directoryOnHost?: (directory: string) => Promise<string | undefined>;
+  /** A name in `directory` that the host does not list there: the one that leads to the workspace of a container (`workspace` in `/`). */
+  readonly nameTowardsWorkspace?: (directory: string) => Promise<string | undefined>;
 }
 
 /**
@@ -259,6 +263,7 @@ export interface GlobBudget {
  * path is too long to be looked up.
  */
 export async function expandGlobOnDisk(base: string, segments: readonly GlobSegment[], leadingDot: boolean, budget: GlobBudget): Promise<string[] | "overflow" | "unread"> {
+  const { starts = 1 } = budget;
   let current = [base];
   let named = 0;
   for (const segment of segments) {
@@ -269,22 +274,24 @@ export async function expandGlobOnDisk(base: string, segments: readonly GlobSegm
     }
     const next: string[] = [];
     for (const dir of current) {
-      if (budget.signal?.aborted === true || budget.listed.cost > MAX_LISTED) return "overflow";
+      if (budget.signal?.aborted === true || budget.listed.cost > MAX_LISTED * starts) return "overflow";
       budget.listed.cost += FOLDER_COST; // a folder that cannot be read costs as much
+      const mounted = await budget.nameTowardsWorkspace?.(dir);
       let names: string[];
       try {
         names = await askDisk((await budget.directoryOnHost?.(dir)) ?? dir, (each) => readdir(each));
       } catch {
-        if (await cannotBeResolved(dir, budget.realPath)) return "unread";
+        if (mounted === undefined && await cannotBeResolved(dir, budget.realPath)) return "unread";
         names = [];
       }
+      if (mounted !== undefined && !names.includes(mounted)) names = [...names, mounted];
       budget.listed.cost += names.length;
-      if (budget.listed.cost > MAX_LISTED) return "overflow";
+      if (budget.listed.cost > MAX_LISTED * starts) return "overflow";
       for (const name of names) {
         if (matchGlobSegment(segment, name, leadingDot, false, budget.listed)) next.push(joinKept(dir, name));
-        if (budget.listed.cost > MAX_LISTED) return "overflow";
+        if (budget.listed.cost > MAX_LISTED * starts) return "overflow";
       }
-      if (budget.named + named + next.length > MAX_NAMED) return "overflow"; // its matches are not looked up, so not counted
+      if (budget.named + named + next.length > MAX_NAMED * starts) return "overflow"; // its matches are not looked up, so not counted
     }
     named += next.length;
     current = next;

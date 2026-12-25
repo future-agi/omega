@@ -18,6 +18,7 @@
  * long is no longer called "thinking": the line says it is {@link WAITING_PHASE}. A running tool is not silence (a test suite is quiet
  * while it works), so tools get a "still running" note instead, after {@link SLOW_TOOL_NOTICE_MS}.
  */
+import type { QuickShellNoResult } from "./quick-shell-cancel.js";
 import type { TuiToolState } from "./types.js";
 import { reasoningStatusPhrase } from "./reasoning-status.js";
 import { salientToolDetail, toolDisplayName } from "./tool-format.js";
@@ -82,6 +83,8 @@ export interface LiveActivityInput {
   /** Override the quiet / stall thresholds (tests, and `OMEGA_TUI_STALL_NOTICE_MS`). */
   readonly quietAfterMs?: number;
   readonly stallAfterMs?: number;
+  /** What a silent local server does meanwhile ("the server is loading the model"): work to wait for, not a stall. */
+  readonly waitingFor?: string;
 }
 
 /** What the line renders; {@link fitLiveActivity} turns it into width-bounded segments. */
@@ -450,10 +453,10 @@ export function describeLiveActivity(input: LiveActivityInput): LiveActivityView
   // Silence under a label that only says "busy", with no reasoning or answer to show, is a wait on
   // the provider, not thinking anyone can see. A specific pass label keeps its name.
   const shownPhase =
-    quiet >= quietAfter && (generic || labelIsReasoning) && !reasoningNow && !input.answerStreaming
-      ? WAITING_PHASE
+    (quiet >= quietAfter || input.waitingFor !== undefined) && (generic || labelIsReasoning) && !reasoningNow && !input.answerStreaming
+      ? input.waitingFor ?? WAITING_PHASE
       : phase;
-  if (quiet >= stallAfter) {
+  if (quiet >= stallAfter && input.waitingFor === undefined) {
     return {
       ...base,
       tone: "stalled",
@@ -468,7 +471,7 @@ export function describeLiveActivity(input: LiveActivityInput): LiveActivityView
     tone: quiet >= quietAfter ? "quiet" : failoverSummary !== undefined ? "retry" : "working",
     phase: shownPhase,
     ...(summary !== undefined ? { summary } : {}),
-    ...(quiet >= quietAfter ? { notice: `no data for ${formatActivityElapsed(quiet)}` } : {}),
+    ...(quiet >= quietAfter && input.waitingFor === undefined ? { notice: `no data for ${formatActivityElapsed(quiet)}` } : {}),
     hint: INTERRUPT_HINT,
   };
 }
@@ -530,6 +533,8 @@ export interface TurnSettle {
   readonly tools: number;
   readonly outputChars: number;
   readonly reason?: string;
+  /** The period was one `!` line that did not run, and how it ended. */
+  readonly noResult?: QuickShellNoResult;
 }
 
 /**
@@ -539,6 +544,8 @@ export interface TurnSettle {
 export function formatTurnSettle(settle: TurnSettle): string {
   const took = formatActivityElapsed(settle.elapsedMs);
   if (settle.outcome === "interrupted") return `■ interrupted after ${took}`;
+  if (settle.noResult !== undefined)
+    return `✗ ${settle.noResult}${settle.noResult === "command failed" ? "" : ": the command did not run"}`;
   if (settle.outcome === "failed")
     return `✗ failed after ${took}${settle.reason !== undefined ? ` — ${settle.reason}` : ""}`;
   const parts = [`✓ done in ${took}`];

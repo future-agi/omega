@@ -313,7 +313,7 @@ export class FileOmegaNegativeLearningStore implements OmegaNegativeLearningStor
       return;
     }
     try {
-      const raw = JSON.parse(await readFile(this.filePath, "utf8")) as unknown;
+      const raw = parseJsonOfFile(await readFile(this.filePath, "utf8"), this.filePath);
       const records = Array.isArray(raw)
         ? raw
         : isJsonObject(raw) && Array.isArray(raw.entries)
@@ -396,3 +396,6 @@ function cleanObject<T = JsonObject>(value: unknown): T {
     .map(([key, item]) => [key, cleanObject(item)]);
   return Object.fromEntries(entries) as T;
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { parseJsonOfFile } from "@omega/memory/json-fault";

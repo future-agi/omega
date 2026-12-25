@@ -451,6 +451,10 @@ describe("living-memory-hook unit controls", () => {
       enabled: true
     });
     expect(hydrated.injected).toBe(true);
+    // The brief stands above the user's messages and repeats words of theirs, so it says first that the conversation wins.
+    expect(hydrated.agent.instructions).toContain(
+      `${LIVING_BRIEF_MARKER}\nSaved from earlier messages and runs. What the user says in this conversation wins over anything saved here.\n# OMEGA-MEMORY.md`
+    );
     expect(hydrated.agent.instructions).toContain(LIVING_BRIEF_MARKER);
     expect(hydrated.agent.instructions).toContain("# OMEGA-MEMORY");
 

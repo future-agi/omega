@@ -1,4 +1,4 @@
-import type { SearchableTool, ToolDefinition, ToolSearchToolOptions } from "@omega/core";
+import type { ModelProvider, SearchableTool, ToolDefinition, ToolSearchToolOptions } from "@omega/core";
 
 /**
  * The chat TOOL SURFACE: which registered tools the main chat model is SHOWN on a request.
@@ -247,6 +247,21 @@ export function chatToolSurfaceVisibleTools<T extends Pick<ToolDefinition, "name
   tools: readonly T[],
 ): T[] {
   return tools.filter((tool) => !surface.deferred.has(tool.name));
+}
+
+/**
+ * The tools that count against a model's window. The window a local server states is exact and often small, and there
+ * the tools a request does not carry would fill it before the first message: only the sent ones count. Against any
+ * other window all of them count, which starts the shortening of a long chat early enough to reuse the prompt cache.
+ */
+export function toolsCountedInWindow(
+  surface: ChatToolSurface | undefined,
+  tools: readonly ToolDefinition[],
+  provider: Pick<ModelProvider, "limits"> | undefined,
+): readonly ToolDefinition[] {
+  return surface !== undefined && provider?.limits?.contextTokens?.source === "probe"
+    ? chatToolSurfaceVisibleTools(surface, tools)
+    : tools;
 }
 
 /**

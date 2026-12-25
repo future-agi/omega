@@ -1,4 +1,4 @@
-import { createServer, type Server } from "node:http";
+import { createServer, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { generatePkce, safeStateEqual } from "../connect/oauth-flow.js";
 import { RedactedSecret } from "../connect/redacted-secret.js";
@@ -11,6 +11,8 @@ import {
   removeMcpToken,
   setMcpToken,
   tokenFingerprint,
+  type McpClientSecret,
+  type McpClientSecretMethod,
   type McpOAuthReceipt,
   type McpTokenBinding,
   type McpTokenRecord
@@ -36,6 +38,8 @@ export interface McpOAuthProvider {
   readonly authorizeUrl: string;
   readonly tokenUrl: string;
   readonly clientId: string;
+  /** Only for a client that was registered with a secret (see mcp-oauth-discovery.ts). */
+  readonly clientSecret?: McpClientSecret;
   readonly scopes: readonly string[];
   /** MCP resource indicator (RFC 8707) — the server's canonical URL, when known. */
   readonly resource?: string;
@@ -48,6 +52,8 @@ export interface McpServerOAuthConfig {
   readonly authorizeUrl?: string;
   readonly tokenUrl?: string;
   readonly clientId?: string;
+  /** Set when `clientId` was registered with a secret. The secret itself is in the 0600 token store, never here. */
+  readonly clientAuth?: McpClientSecretMethod;
   readonly scopes?: readonly string[];
   readonly resource?: string;
   readonly redirectUri?: string;
@@ -74,10 +80,12 @@ export class McpOAuthError extends Error {
  * Resolve a login-ready provider from a server entry. v1 reads an explicit `oauth` block on the entry
  * (configured via `omega mcp add --oauth-*`); the four core fields must be present. Returns a reason
  * string when it cannot, so the CLI prints the exact fix. For a URL-only server, `omega mcp login` first runs
- * discovery + dynamic client registration (`mcp-oauth-discovery.ts`) and persists the resulting block.
+ * discovery + dynamic client registration (`mcp-oauth-discovery.ts`) and persists the resulting block. A client that was
+ * registered with a secret (`clientAuth`) gets it from the token store of `env`.
  */
 export function resolveMcpOAuthProvider(
-  entry: McpOAuthServerEntry
+  entry: McpOAuthServerEntry,
+  env: NodeJS.ProcessEnv = process.env
 ): { readonly ok: true; readonly provider: McpOAuthProvider } | { readonly ok: false; readonly reason: string } {
   const cfg = entry.oauth;
   if (cfg?.authorizeUrl === undefined || cfg.tokenUrl === undefined || cfg.clientId === undefined) {
@@ -85,8 +93,13 @@ export function resolveMcpOAuthProvider(
       ok: false,
       reason:
         `server "${entry.name}" has no OAuth configuration. Add one:\n` +
-        `  omega mcp add ${entry.name} --url <https://…> --oauth-authorize <URL> --oauth-token <URL> --oauth-client-id <ID> [--oauth-scope <s>]`
+        `  omega mcp add ${wordToCopy(entry.name, "NAME")} --url <https://…> --oauth-authorize <URL> --oauth-token <URL> --oauth-client-id <ID> [--oauth-scope <s>]`
     };
+  }
+  const withSecret = ownField(cfg, "clientAuth") !== undefined;
+  const clientSecret = withSecret ? storedMcpClientSecret(entry.name, cfg, env) : undefined;
+  if (withSecret && clientSecret === undefined) {
+    return { ok: false, reason: `the secret Omega got when it registered with "${entry.name}" is gone or expired. Register again: omega mcp login ${wordToCopy(entry.name, "NAME")}` };
   }
   return {
     ok: true,
@@ -96,9 +109,20 @@ export function resolveMcpOAuthProvider(
       clientId: cfg.clientId,
       scopes: cfg.scopes ?? [],
       ...(cfg.resource !== undefined ? { resource: cfg.resource } : entry.url !== undefined ? { resource: entry.url } : {}),
-      ...(cfg.redirectUri !== undefined ? { redirectUri: cfg.redirectUri } : {})
+      ...(cfg.redirectUri !== undefined ? { redirectUri: cfg.redirectUri } : {}),
+      ...(clientSecret !== undefined ? { clientSecret } : {})
     }
   };
+}
+
+/** The stored secret of a client that was registered with one: undefined when it is gone, expired or another client's. */
+export function storedMcpClientSecret(
+  server: string, cfg: McpServerOAuthConfig, env: NodeJS.ProcessEnv = process.env, now: number = Date.now()
+): McpClientSecret | undefined {
+  const record = getMcpToken(server, env);
+  const secret = record === undefined ? undefined : ownField(record, "clientSecret");
+  if (record === undefined || secret === undefined || record.clientId !== cfg.clientId || record.tokenUrl !== cfg.tokenUrl) return undefined;
+  return secret.expiresAt !== undefined && now >= secret.expiresAt ? undefined : secret;
 }
 
 /** Bind the actual transport resource, never an unrelated oauth.resource override. */
@@ -165,6 +189,41 @@ function tokenResponseFrom(json: Record<string, unknown>, now: () => number): To
   };
 }
 
+/**
+ * One POST to the token endpoint. A client that was registered with a secret sends it the way it was registered
+ * (RFC 6749 section 2.3.1). A redirect is followed on the same host only, like every token request.
+ */
+async function postToTokenEndpoint(
+  fetchImpl: typeof fetch,
+  tokenUrl: string,
+  body: URLSearchParams,
+  clientSecret: McpClientSecret | undefined,
+  signal?: AbortSignal
+): Promise<{ readonly response: Response; readonly secretValues: readonly string[] }> {
+  const headers: Record<string, string> = { "content-type": "application/x-www-form-urlencoded", accept: "application/json" };
+  const secretValues: string[] = [];
+  if (clientSecret !== undefined) {
+    const secret = clientSecret.value.reveal();
+    secretValues.push(secret);
+    if (clientSecret.method === "client_secret_post") {
+      body.set("client_secret", secret);
+    } else {
+      const pair = `${encodeURIComponent(body.get("client_id") ?? "")}:${encodeURIComponent(secret)}`;
+      const basic = Buffer.from(pair, "utf8").toString("base64");
+      secretValues.push(basic, encodeURIComponent(secret));
+      // `client_id` stays in the body too: some servers read it only there, also when they gave a secret.
+      headers.authorization = `Basic ${basic}`;
+    }
+  }
+  const response = await tokenRequestFetch(fetchImpl)(tokenUrl, {
+    method: "POST",
+    headers,
+    body: body.toString(),
+    ...(signal !== undefined ? { signal } : {})
+  });
+  return { response, secretValues };
+}
+
 async function exchangeCode(opts: {
   readonly provider: McpOAuthProvider;
   readonly code: string;
@@ -181,13 +240,9 @@ async function exchangeCode(opts: {
     code_verifier: opts.verifier,
     ...(opts.provider.resource !== undefined ? { resource: opts.provider.resource } : {})
   });
-  const response = await tokenRequestFetch(opts.fetch)(opts.provider.tokenUrl, {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
-    body: body.toString()
-  });
+  const { response, secretValues } = await postToTokenEndpoint(opts.fetch, opts.provider.tokenUrl, body, opts.provider.clientSecret);
   if (!response.ok) {
-    throw new McpOAuthError(`token exchange failed: ${response.status} ${await safeText(response, [opts.code, opts.verifier])}`, response.status);
+    throw new McpOAuthError(`token exchange failed: ${response.status} ${await safeText(response, [opts.code, opts.verifier, ...secretValues])}`, response.status);
   }
   return tokenResponseFrom((await tokenResponseJson(response, () => new McpOAuthError("token exchange returned a response that is not JSON.", response.status))) as Record<string, unknown>, opts.now);
 }
@@ -208,12 +263,38 @@ async function startLoopback(host: string, port: number): Promise<{ server: Serv
   });
 }
 
-/** Resolve when the browser hits the callback path; reject on timeout. */
-function waitForCallback(server: Server, timeoutMs: number, callbackPath: string): Promise<{ code: string; state: string }> {
+/** What the page in the browser waits for: the code, and the answer it gets once the sign-in is kept or not. */
+interface BrowserCallback {
+  readonly code: string;
+  readonly state: string;
+  /** Answers the page that waits in the browser, and every later request for it. */
+  readonly showPage: (signedIn: boolean) => void;
+}
+
+/**
+ * Resolve when the browser brings a code back; reject on a refusal, a wrong or missing state or timeout. The page says
+ * that nobody is signed in then; after a code it waits for {@link BrowserCallback.showPage}.
+ */
+function waitForCallback(server: Server, timeoutMs: number, callbackPath: string, expectedState: string): Promise<BrowserCallback> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
+      showPage(false);
       reject(new McpOAuthError(`timed out waiting for the browser callback after ${Math.round(timeoutMs / 1000)}s.`));
     }, timeoutMs);
+    // More than one when the browser asks for the page again; one that comes after the answer gets the same answer.
+    const waiting: ServerResponse[] = [];
+    let shown: boolean | undefined;
+    const answer = (signedIn: boolean, pages: readonly ServerResponse[]): void => {
+      const heading = signedIn ? "MCP server authorized." : "Not signed in. This MCP server was not authorized.";
+      for (const page of pages) {
+        page.writeHead(signedIn ? 200 : 400, { "content-type": "text/html", connection: "close" });
+        page.end(`<html><body><h3>${heading}</h3><p>You can close this tab and return to your terminal.</p></body></html>`);
+      }
+    };
+    const showPage = (signedIn: boolean): void => {
+      shown = signedIn;
+      answer(signedIn, waiting.splice(0));
+    };
     server.on("request", (req, res) => {
       const url = new URL(req.url ?? "/", "http://127.0.0.1");
       if (url.pathname !== callbackPath) {
@@ -221,16 +302,25 @@ function waitForCallback(server: Server, timeoutMs: number, callbackPath: string
         res.end();
         return;
       }
-      res.writeHead(200, { "content-type": "text/html" });
-      res.end("<html><body><h3>MCP server authorized.</h3><p>You can close this tab and return to your terminal.</p></body></html>");
-      clearTimeout(timer);
-      const code = url.searchParams.get("code") ?? "";
-      const state = url.searchParams.get("state") ?? "";
-      if (!code) {
-        reject(new McpOAuthError("callback had no authorization code."));
+      if (shown !== undefined) {
+        answer(shown, [res]);
         return;
       }
-      resolve({ code, state });
+      const code = url.searchParams.get("code") ?? "";
+      const state = url.searchParams.get("state") ?? "";
+      const failure = (state || code) && !safeStateEqual(state, expectedState)
+        ? new McpOAuthError("state mismatch — possible CSRF; aborting.")
+        : authorizationRefusal(url.searchParams) ?? (!code ? new McpOAuthError("callback had no authorization code.") : undefined);
+      clearTimeout(timer);
+      if (failure !== undefined) {
+        answer(false, [res]);
+        // Not the person's own page when a good code is at work already.
+        if (waiting.length === 0) shown = false;
+        reject(failure);
+        return;
+      }
+      waiting.push(res);
+      resolve({ code, state, showPage });
     });
   });
 }
@@ -251,6 +341,8 @@ export interface McpLoginOptions {
   readonly readPaste?: (prompt: string) => Promise<string>;
   /** Loopback test seam: drive the callback directly instead of opening a real browser. */
   readonly driveCallback?: (authorizeUrl: string, redirectUri: string) => { code?: string; state?: string };
+  /** Runs once the server gave a token and before it is stored. When it throws, nothing is stored and nobody is signed in. */
+  readonly beforeSave?: () => void;
 }
 
 export interface McpLoginResult {
@@ -275,37 +367,39 @@ export async function loginMcpServer(options: McpLoginOptions): Promise<McpLogin
   const host = options.host ?? "127.0.0.1";
   const pkce = generatePkce();
 
-  const token = options.paste === true
-    ? await runPasteLogin({ ...options, env, fetch: fetchImpl, now, log, host, pkce })
-    : await runLoopbackLogin({ ...options, env, fetch: fetchImpl, now, log, host, pkce });
-
-  const binding = createMcpTokenBinding(
-    options.provider.resource, options.provider.authorizeUrl, options.provider.tokenUrl, options.provider.clientId
-  );
-  const record: McpTokenRecord = {
-    server: options.server,
-    ...(binding !== undefined ? { binding } : {}),
-    accessToken: new RedactedSecret(token.accessToken, `mcp-oauth:${options.server}`),
-    ...(token.refreshToken !== undefined
-      ? { refreshToken: new RedactedSecret(token.refreshToken, `mcp-oauth-refresh:${options.server}`) }
-      : {}),
-    ...(token.expiresAt !== undefined ? { expiresAt: token.expiresAt } : {}),
-    ...(token.scopes !== undefined ? { scopes: token.scopes } : options.provider.scopes.length > 0 ? { scopes: options.provider.scopes } : {}),
-    tokenUrl: options.provider.tokenUrl,
-    clientId: options.provider.clientId,
-    updatedAt: new Date(now()).toISOString(),
-    source: "login"
+  const keep = (token: TokenResponse): McpLoginResult => {
+    const binding = createMcpTokenBinding(
+      options.provider.resource, options.provider.authorizeUrl, options.provider.tokenUrl, options.provider.clientId
+    );
+    const record: McpTokenRecord = {
+      server: options.server,
+      ...(binding !== undefined ? { binding } : {}),
+      accessToken: new RedactedSecret(token.accessToken, `mcp-oauth:${options.server}`),
+      ...(token.refreshToken !== undefined
+        ? { refreshToken: new RedactedSecret(token.refreshToken, `mcp-oauth-refresh:${options.server}`) }
+        : {}),
+      ...(token.expiresAt !== undefined ? { expiresAt: token.expiresAt } : {}),
+      ...(token.scopes !== undefined ? { scopes: token.scopes } : options.provider.scopes.length > 0 ? { scopes: options.provider.scopes } : {}),
+      tokenUrl: options.provider.tokenUrl,
+      clientId: options.provider.clientId,
+      ...(options.provider.clientSecret !== undefined ? { clientSecret: options.provider.clientSecret } : {}),
+      updatedAt: new Date(now()).toISOString(),
+      source: "login"
+    };
+    options.beforeSave?.();
+    const saved = setMcpToken(record, env);
+    const receipt = appendMcpOAuthReceipt({
+      event: "grant",
+      server: options.server,
+      ...(record.scopes !== undefined ? { scopes: record.scopes } : {}),
+      tokenFingerprint: tokenFingerprint(token.accessToken),
+      now: () => new Date(now()),
+      env
+    });
+    return { server: options.server, record: saved, receipt, scopes: record.scopes ?? [] };
   };
-  const saved = setMcpToken(record, env);
-  const receipt = appendMcpOAuthReceipt({
-    event: "grant",
-    server: options.server,
-    ...(record.scopes !== undefined ? { scopes: record.scopes } : {}),
-    tokenFingerprint: tokenFingerprint(token.accessToken),
-    now: () => new Date(now()),
-    env
-  });
-  return { server: options.server, record: saved, receipt, scopes: record.scopes ?? [] };
+  const run = { ...options, env, fetch: fetchImpl, now, log, host, pkce, keep };
+  return options.paste === true ? await runPasteLogin(run) : await runLoopbackLogin(run);
 }
 
 interface RunLoginInternal extends McpLoginOptions {
@@ -315,34 +409,44 @@ interface RunLoginInternal extends McpLoginOptions {
   readonly log: (line: string) => void;
   readonly host: string;
   readonly pkce: { readonly verifier: string; readonly challenge: string; readonly state: string };
+  /** Stores what the server gave; the page in the browser is answered after it. */
+  readonly keep: (token: TokenResponse) => McpLoginResult;
 }
 
-async function runLoopbackLogin(o: RunLoginInternal): Promise<TokenResponse> {
+async function runLoopbackLogin(o: RunLoginInternal): Promise<McpLoginResult> {
   const fixed = o.provider.redirectUri !== undefined ? new URL(o.provider.redirectUri) : undefined;
   const bindPort = fixed !== undefined ? Number(fixed.port) : 0;
   const callbackPath = fixed?.pathname ?? "/callback";
   const { server, port } = await startLoopback(o.host, bindPort);
   const redirectUri = fixed?.toString() ?? `http://${o.host}:${port}/callback`;
   const authorizeUrl = buildMcpAuthorizeUrl(o.provider, redirectUri, o.pkce.challenge, o.pkce.state);
+  let callback: Partial<BrowserCallback> | undefined;
+  let signedIn = false;
   try {
     o.log(`Opening your browser to authorize "${o.server}". If it doesn't open, paste this URL:\n  ${authorizeUrl}\n`);
     await o.openBrowser?.(authorizeUrl);
-    const { code, state } = o.driveCallback
+    callback = o.driveCallback
       ? o.driveCallback(authorizeUrl, redirectUri)
-      : await waitForCallback(server, o.timeoutMs ?? 300_000, callbackPath);
+      : await waitForCallback(server, o.timeoutMs ?? 300_000, callbackPath, o.pkce.state);
+    const { code, state } = callback;
     if (!code) {
       throw new McpOAuthError("authorization was not completed (no code).");
     }
     if (!state || !safeStateEqual(state, o.pkce.state)) {
       throw new McpOAuthError("state mismatch — possible CSRF; aborting.");
     }
-    return await exchangeCode({ provider: o.provider, code, verifier: o.pkce.verifier, redirectUri, fetch: o.fetch, now: o.now });
+    const result = o.keep(await exchangeCode({ provider: o.provider, code, verifier: o.pkce.verifier, redirectUri, fetch: o.fetch, now: o.now }));
+    signedIn = true;
+    return result;
   } finally {
+    callback?.showPage?.(signedIn);
     server.close();
+    // A browser may keep a connection open that asks for nothing: give a late request its answer, then let go of it.
+    setTimeout(() => server.closeAllConnections(), 1_000).unref();
   }
 }
 
-async function runPasteLogin(o: RunLoginInternal): Promise<TokenResponse> {
+async function runPasteLogin(o: RunLoginInternal): Promise<McpLoginResult> {
   const redirectUri = o.provider.redirectUri ?? "urn:ietf:wg:oauth:2.0:oob";
   const authorizeUrl = buildMcpAuthorizeUrl(o.provider, redirectUri, o.pkce.challenge, o.pkce.state);
   o.log(`Open this URL in any browser to authorize "${o.server}", then paste the code (or the full redirect URL) back:\n  ${authorizeUrl}\n`);
@@ -351,6 +455,8 @@ async function runPasteLogin(o: RunLoginInternal): Promise<TokenResponse> {
   }
   const pasted = (await o.readPaste("Paste the authorization code or redirect URL: ")).trim();
   const { code, state } = extractCodeFromPaste(pasted);
+  const refusal = code === undefined ? authorizationRefusal(pastedRedirectParams(pasted)) : undefined;
+  if (refusal !== undefined) throw refusal;
   if (!code) {
     throw new McpOAuthError("no authorization code found in the pasted value.");
   }
@@ -358,7 +464,7 @@ async function runPasteLogin(o: RunLoginInternal): Promise<TokenResponse> {
   if (state !== undefined && !safeStateEqual(state, o.pkce.state)) {
     throw new McpOAuthError("state mismatch — possible CSRF; aborting.");
   }
-  return await exchangeCode({ provider: o.provider, code, verifier: o.pkce.verifier, redirectUri, fetch: o.fetch, now: o.now });
+  return o.keep(await exchangeCode({ provider: o.provider, code, verifier: o.pkce.verifier, redirectUri, fetch: o.fetch, now: o.now }));
 }
 
 /** Pull `code` (+ optional `state`) from either a full redirect URL or a bare code the user pasted. */
@@ -368,16 +474,33 @@ export function extractCodeFromPaste(pasted: string): { code?: string; state?: s
     return {};
   }
   if (value.includes("://") || value.startsWith("?") || value.includes("code=")) {
-    try {
-      const url = value.startsWith("?") ? new URL(`http://x${value}`) : new URL(value);
-      const code = url.searchParams.get("code") ?? undefined;
-      const state = url.searchParams.get("state") ?? undefined;
-      return { ...(code !== undefined ? { code } : {}), ...(state !== undefined ? { state } : {}) };
-    } catch {
-      return {};
-    }
+    const params = pastedRedirectParams(value);
+    const code = params?.get("code") ?? undefined;
+    const state = params?.get("state") ?? undefined;
+    return { ...(code !== undefined ? { code } : {}), ...(state !== undefined ? { state } : {}) };
   }
   return { code: value };
+}
+
+/** The query of a pasted redirect URL, or of its `?…` part alone; undefined when it is no URL. */
+function pastedRedirectParams(value: string): URLSearchParams | undefined {
+  try {
+    return (value.startsWith("?") ? new URL(`http://x${value}`) : new URL(value)).searchParams;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The redirect of a sign-in that did not happen carries `error` in place of a code (RFC 6749 section 4.1.2.1). */
+function authorizationRefusal(params: URLSearchParams | undefined): McpOAuthError | undefined {
+  const error = params?.get("error");
+  if (error === null || error === undefined) return undefined;
+  if (error === "access_denied") {
+    return new McpOAuthError("the access was refused in the browser, so nobody is signed in. Run it again and allow the access to sign in.");
+  }
+  const code = /^[\w.-]{1,64}$/.test(error) ? error : "an error";
+  const why = sanitizedTerminalText(params?.get("error_description") ?? "").replace(/\s+/g, " ").trim();
+  return new McpOAuthError(`the sign-in page answered ${code}, so nobody is signed in.${why === "" ? "" : ` It said: ${cutMasked(maskEchoedValue(why), 200)}`}`);
 }
 
 /** Internal control result: deliberately no new user-facing error text. */
@@ -411,7 +534,7 @@ export async function refreshMcpServerToken(options: {
   const now = options.now ?? (() => Date.now());
   const existing = getMcpToken(options.server, env);
   if (existing === undefined || existing.refreshToken === undefined) {
-    throw new McpOAuthError(`no refresh token stored for "${options.server}" — run: omega mcp login ${options.server}`);
+    throw new McpOAuthError(`no refresh token stored for "${options.server}" — run: omega mcp login ${wordToCopy(options.server, "NAME")}`);
   }
   // The decoder validates canonical bindings and positive safe-integer generations.
   // Reject legacy/partial or internally inconsistent identity before revealing a refresh token.
@@ -430,15 +553,12 @@ export async function refreshMcpServerToken(options: {
   });
   assertMcpTokensCanBeSaved(env); // Windows: a refresh token that works once is not spent when nothing can be saved.
   const deadline = AbortSignal.timeout(options.timeoutMs ?? 30_000);
-  const response = await tokenRequestFetch(fetchImpl)(existing.tokenUrl, {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
-    body: body.toString(),
-    signal: options.signal !== undefined ? AbortSignal.any([options.signal, deadline]) : deadline
-  });
+  const signal = options.signal !== undefined ? AbortSignal.any([options.signal, deadline]) : deadline;
+  const clientSecret = ownField(existing, "clientSecret");
+  const { response, secretValues } = await postToTokenEndpoint(fetchImpl, existing.tokenUrl, body, clientSecret, signal);
   if (!response.ok) {
     // invalid_grant ⇒ the session is dead; the caller must re-login (never a silent stale retry).
-    throw new McpOAuthError(`token refresh failed: ${response.status} ${await safeText(response, [body.get("refresh_token") ?? ""])}`, response.status);
+    throw new McpOAuthError(`token refresh failed: ${response.status} ${await safeText(response, [body.get("refresh_token") ?? "", ...secretValues])}`, response.status);
   }
   const token = tokenResponseFrom((await tokenResponseJson(response, () => new McpOAuthError("token refresh returned a response that is not JSON.", response.status))) as Record<string, unknown>, now);
   const record: McpTokenRecord = {
@@ -453,6 +573,7 @@ export async function refreshMcpServerToken(options: {
     ...(token.scopes !== undefined ? { scopes: token.scopes } : existing.scopes !== undefined ? { scopes: existing.scopes } : {}),
     tokenUrl: existing.tokenUrl,
     clientId: existing.clientId,
+    ...(clientSecret !== undefined ? { clientSecret } : {}),
     updatedAt: new Date(now()).toISOString(),
     source: "refresh"
   };
@@ -540,7 +661,7 @@ export function buildMcpNeedsReauthResult(server: string, detail?: string): {
     status: "needs_reauth",
     server,
     message: `MCP server "${server}" rejected the request — its authorization expired or was revoked. Do NOT retry; the operator must re-authenticate.`,
-    action: `omega mcp login ${server}`,
+    action: `omega mcp login ${wordToCopy(server, "NAME")}`,
     retryable: false,
     ...(detail !== undefined && detail.length > 0 ? { detail: detail.slice(0, 200) } : {})
   };
@@ -548,9 +669,11 @@ export function buildMcpNeedsReauthResult(server: string, detail?: string): {
 
 /** The one-line HUD note surfaced when a bridged tool hits a 401 mid-session. */
 export function formatMcpReauthNote(server: string): string {
-  return `⚠ MCP ${server} needs re-auth — run: omega mcp login ${server} (then /mcp reconnect ${server})`;
+  return `⚠ MCP ${server} needs re-auth — run: omega mcp login ${wordToCopy(server, "NAME")} (then /mcp reconnect ${wordToCopy(server, "NAME")})`;
 }
 
 // Token endpoint error bodies are screened before the cut. Imported last (hoisted) so the lines above keep their numbers.
 import { screenedTokenErrorText, tokenResponseJson } from "../connect/token-error-body.js";
 import { tokenRequestFetch } from "../connect/token-request-fetch.js";
+import { cutMasked, maskEchoedValue, sanitizedTerminalText } from "../environment-variable-name.js";
+import { wordToCopy } from "../copy-line.js";

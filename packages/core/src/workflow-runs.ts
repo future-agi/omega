@@ -774,7 +774,7 @@ export class FileWorkflowRunStore implements WorkflowRunStore {
   private async readRecords(): Promise<Map<string, WorkflowRunRecord>> {
     let records = new Map<string, WorkflowRunRecord>();
     try {
-      const raw = JSON.parse(await readStoreText(this.filePath, "workflow-runs")) as unknown;
+      const raw = parseJsonOfFile(await readStoreText(this.filePath, "workflow-runs"), this.filePath);
       if (Array.isArray(raw)) {
         records = new Map(raw.filter(isWorkflowRunRecord).map((record) => {
           const normalized = normalizeWorkflowRunRecord(record);
@@ -1257,3 +1257,6 @@ export function workflowRunStoreToolJournal(store: WorkflowRunStore | undefined,
   const databasePath = store === undefined ? undefined : (store as unknown as Record<symbol, unknown>)[SQLITE_WORKFLOW_RUN_STORE_PATH];
   return typeof databasePath === "string" ? sqliteWorkflowToolJournal(databasePath, runId) : undefined;
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { parseJsonOfFile } from "@omega/memory/json-fault";

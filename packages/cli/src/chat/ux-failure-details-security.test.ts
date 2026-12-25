@@ -20,6 +20,7 @@ const branches = [
   { name: "rate", cause: "429 Too Many Requests", headline: "Message failed: the AI provider is rate-limiting or overloaded right now.", notification: "the AI provider is rate-limiting or overloaded right now." },
   { name: "temporary", cause: "retry your request", headline: "Message failed: the AI provider hit a temporary request error.", notification: "the AI provider hit a temporary request error." },
   { name: "network", cause: "fetch failed", headline: "Message failed: couldn't reach the AI provider.", notification: "couldn't reach the AI provider." },
+  { name: "copilot", cause: "GitHub gives this account no access to Copilot (403 at /copilot_internal/v2/token)", headline: "Message failed: GitHub gives this account no access to Copilot.", notification: "GitHub gives this account no access to Copilot." },
   { name: "unclassified", cause: "weird provider hiccup", headline: "Message failed.", notification: "" }
 ] as const;
 const cases = branches.flatMap((branch) => [

@@ -6,7 +6,7 @@
       "packages/cli/src/experiment-command.ts:112": [{ "text": "\"Exit codes: 0=ran (winner found), 1=blocked/error, 2=usage/input error, 130=start --wait stopped by Ctrl-C\",", "sha": "96371511fe94" }],
       "packages/cli/src/experiment-remote.ts:358": [{ "text": "if (!lines.length) lines.push(\"(no experiments)\");", "sha": "accb82abb7f4" }],
       "packages/cli/src/experiment-start.ts:15-30": [{ "text": "export const EXPERIMENT_START_USAGE =", "sha": "9875ccc6b142" }],
-      "packages/cli/src/experiment-start.ts:186-199": [{ "text": "if (!json) out.write(`experiment ${plain(id, redact)} ${plain(status, redact)}; waiting up to ${waitSeconds} s (Ctrl-C stops waiting, not the experiment)\\n`);", "sha": "298a3eb3d4bc" }]
+      "packages/cli/src/experiment-start.ts:186-199": [{ "text": "if (!json) out.write(`experiment ${plain(id, redact)} ${plain(status, redact)}; waiting up to ${waitSeconds} s (Ctrl-C stops waiting, not the experiment)\\n`);", "sha": "0fd4751da9cf" }]
     }
   }
 }

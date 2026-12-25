@@ -219,7 +219,7 @@ export function formatMcpAddProbeNote(name: string, probe: McpProbeResult): stri
   return [
     `✗ "${name}" didn't connect — saved disabled (config kept; startup skips it until it works)`,
     ...probeNoteLines(probe.note.replaceAll(`/mcp reconnect ${name}`, `/mcp enable ${name}`)).map(laidOutLine), // saved disabled: only enable loads it
-    `  recovery: fix it, then /mcp enable ${name} loads it — no restart · omega mcp test ${name} re-probes`
+    `  recovery: fix it, then /mcp enable ${name} loads it — no restart · omega mcp test ${wordToCopy(name, "NAME")} re-probes`
   ].join("\n");
 }
 
@@ -271,7 +271,7 @@ export function formatMcpTestReport(
     `MCP probe "${server.name}" (${scope} scope)`,
     // An HTTP+SSE or auto server says so; the JSON receipt keeps its "http" value.
     `  transport: ${probe.transport}${Object.hasOwn(server, "url") && server.url !== undefined && (server.transport === "sse" || server.transport === "auto") ? ` (${server.transport})` : ""} · ${target}`,
-    `  enabled:   ${enabled ? "yes" : `no (config kept — omega mcp enable ${server.name} re-enables)`}`,
+    `  enabled:   ${enabled ? "yes" : `no (config kept — omega mcp enable ${wordToCopy(server.name, "NAME")} re-enables)`}`,
     `  auth:      ${describeMcpProbeAuth(server, env, probe)}`,
     `  status:    ${probe.connected ? "✓" : "✗"} ${formatMcpProbeStatus(probe)}`
   ];
@@ -281,7 +281,7 @@ export function formatMcpTestReport(
     lines.push(`  tools:     ${probe.toolCount}${probe.toolCount > 0 ? ` — ${shown}${more > 0 ? `, +${more} more` : ""}` : ""}`);
   } else {
     lines.push(...probeNoteLines(probe.note));
-    lines.push(`  retry:     omega mcp test ${server.name}`);
+    lines.push(`  retry:     omega mcp test ${wordToCopy(server.name, "NAME")}`);
   }
   return lines.map(laidOutLine).join("\n") + "\n";
 }
@@ -324,3 +324,4 @@ function probeNoteLines(note: string): string[] {
 }
 import { PrivateFileWriteError } from "./private-file-write.js"; // last, so the documented line numbers above stay
 import { toolServerVariable } from "./taken-env-keys.js"; // last, so the documented line numbers above stay
+import { wordToCopy } from "../copy-line.js";

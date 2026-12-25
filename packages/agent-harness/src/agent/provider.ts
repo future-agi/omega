@@ -152,7 +152,7 @@ function resolveVertexCredsPath(env: NodeJS.ProcessEnv): string {
 }
 
 function loadServiceAccount(path: string): VertexServiceAccountFile {
-  const parsed = JSON.parse(readFileSync(path, "utf8")) as Partial<VertexServiceAccountFile>;
+  const parsed = parseJsonOfFile(readFileSync(path, "utf8"), path) as Partial<VertexServiceAccountFile>;
   if (typeof parsed.client_email !== "string" || typeof parsed.private_key !== "string") {
     throw new ProviderResolutionError(`Service-account file at ${path} lacks client_email/private_key.`);
   }
@@ -419,3 +419,6 @@ function clientModelTotalTimeoutMs(explicit: number | undefined, env: NodeJS.Pro
   const fromEnv = raw === undefined || raw === "" ? undefined : Number(raw);
   return fromEnv !== undefined && !Number.isNaN(fromEnv) ? fromEnv : 600_000;
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { parseJsonOfFile } from "@omega/memory/json-fault";

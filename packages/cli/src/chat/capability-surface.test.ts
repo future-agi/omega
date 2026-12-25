@@ -636,6 +636,32 @@ describe("capability chat surface", () => {
     expect(missing?.mcpServer?.server).toBeUndefined();
   });
 
+  it("names the shell command for an `omega mcp` verb the chat does not have", async () => {
+    const said = async (line: string): Promise<string> => {
+      const { commands, out } = capabilityCommands();
+      await expect(dispatchCapabilityCommand(commands, line)).resolves.toBe(true);
+      return out.text();
+    };
+    for (const typed of ["remove", "rm", "delete", "Remove"]) {
+      const text = await said(`/mcp ${typed} notes`);
+      expect(text).toContain(`/mcp has no ${typed}`);
+      expect(text).toContain("omega mcp remove notes\n");
+      expect(text).toContain("/mcp disable notes");
+      expect(text).not.toContain("accepts only --json");
+    }
+    expect(await said('/mcp remove "my notes"')).toContain("omega mcp remove \"my notes\"\n");
+    expect(await said("/mcp login notes")).toMatch(/omega mcp login notes\n.*\/mcp reconnect notes/u);
+    expect(await said("/mcp test")).toContain("omega mcp test <name>");
+    expect(await said("/mcp logout notes")).toContain("omega mcp logout notes");
+    expect(await said("/mcp constructor notes")).toContain("/mcp takes: list · get <name>");
+
+    const { commands, out } = capabilityCommands();
+    await expect(dispatchCapabilityCommand(commands, "/mcp remove notes --json")).resolves.toBe(true);
+    expect(parseOnlyJsonLine(out.text())).toMatchObject({
+      commandError: { reason: "invalid-arguments", token: "/mcp", args: "remove notes --json", next: { shell: "omega mcp remove notes", help: "/help mcp" } }
+    });
+  });
+
   it("writes `/mcp add` in line mode through the shared user config writer", async () => {
     const home = mkdtempSync(path.join(tmpdir(), "omega-capability-mcp-add-home-"));
     tempRoots.push(home);

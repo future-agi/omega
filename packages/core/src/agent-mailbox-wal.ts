@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { closeSync, openSync } from "node:fs";
 import { appendFile, mkdir, open, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { AgentEndpoint, AgentReference } from "./agent-communication.js";
@@ -10,6 +11,7 @@ import type {
 } from "./agent-mailbox.js";
 import { appendJsonl } from "./harness-os/runtime/jsonl-append-async.js";
 import { withJsonlAppendBoundarySync } from "./harness-os/runtime/jsonl-append-boundary.js";
+import { fileLinesSync, type FileLine } from "./file-lines.js";
 import { createId } from "./id.js";
 import { ownField } from "./own-fields.js";
 
@@ -544,7 +546,7 @@ async function loadIntoState(
       }
       const trimmed = rawText.trim();
       if (trimmed.length > 0) {
-        const raw = JSON.parse(rawText) as unknown;
+        const raw = parseJsonOfFile(rawText, resolvedPath);
         if (isPlainRecord(raw)) {
           const walEpoch = ownField(raw, "walEpoch");
           state.baseWalEpoch = typeof walEpoch === "string" ? walEpoch : undefined;
@@ -904,33 +906,42 @@ function replaceActiveDeliveriesInState(
   }
 }
 
+/** The lines of an archive, one at a time: it keeps every finished delivery, so it only grows. A missing archive has none. */
+function* archiveLines(archivePath: string): Generator<FileLine, void> {
+  let fd: number;
+  try {
+    fd = openSync(archivePath, "r");
+  } catch (error) {
+    if (isMissingError(error)) return;
+    throw error;
+  }
+  try {
+    yield* fileLinesSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+}
+
 async function seedBloomBytesFromArchive(
   archivePath: string,
   state: MailboxFileState,
 ): Promise<{ readonly bytes: Uint8Array; readonly count: number }> {
   const bytes = new Uint8Array(ARCHIVE_BLOOM_BYTES);
   let count = 0;
-  try {
-    const rawText = await readFile(archivePath, "utf8");
-    const seen = new Set<string>();
-    for (const line of rawText.split("\n")) {
-      const trimmed = line.trim();
-      if (trimmed.length === 0) continue;
-      try {
-        const parsed = JSON.parse(trimmed) as unknown;
-        if (!isPlainRecord(parsed)) continue;
-        const id = ownField(parsed, "id");
-        if (typeof id === "string" && id.length > 0 && !seen.has(id)) {
-          seen.add(id);
-          addIdToBloom(bytes, ARCHIVE_BLOOM_HASHES, id);
-          count += 1;
-        }
-      } catch {
-        // Skip corrupt lines while indexing valid archived delivery IDs.
+  const seen = new Set<string>();
+  for (const line of archiveLines(archivePath)) {
+    try {
+      const parsed = JSON.parse(line.bytes.toString("utf8").trim()) as unknown;
+      if (!isPlainRecord(parsed)) continue;
+      const id = ownField(parsed, "id");
+      if (typeof id === "string" && id.length > 0 && !seen.has(id)) {
+        seen.add(id);
+        addIdToBloom(bytes, ARCHIVE_BLOOM_HASHES, id);
+        count += 1;
       }
+    } catch {
+      // Skip blank and corrupt lines while indexing valid archived delivery IDs.
     }
-  } catch (error) {
-    if (!isMissingError(error)) throw error;
   }
   return {
     bytes,
@@ -1259,28 +1270,20 @@ export async function findArchivedDeliveryInStore(
   codec: MailboxCodec,
 ): Promise<AgentMailboxDelivery | undefined> {
   const archivePath = archiveFilePath(path.resolve(filePath));
-  let rawText: string;
-  try {
-    rawText = await readFile(archivePath, "utf8");
-  } catch (error) {
-    if (isMissingError(error)) return undefined;
-    throw error;
-  }
-  const lines = rawText.split("\n");
-  for (let index = lines.length - 1; index >= 0; index -= 1) {
-    const trimmed = lines[index]!.trim();
-    if (trimmed.length === 0) continue;
+  const written = JSON.stringify(deliveryId); // the id as every line writes it: only a line that holds it is parsed
+  let found: AgentMailboxDelivery | undefined;
+  for (const line of archiveLines(archivePath)) {
+    if (!line.bytes.includes(written)) continue;
     let parsed: unknown;
     try {
-      parsed = JSON.parse(trimmed) as unknown;
+      parsed = JSON.parse(line.bytes.toString("utf8").trim()) as unknown;
     } catch {
       continue;
     }
     if (!isPlainRecord(parsed) || ownField(parsed, "id") !== deliveryId) continue;
-    if (!codec.isDelivery(parsed)) continue;
-    return codec.normalizeDelivery(parsed);
+    if (codec.isDelivery(parsed)) found = parsed; // the last one counts
   }
-  return undefined;
+  return found === undefined ? undefined : codec.normalizeDelivery(found);
 }
 
 export async function readArchivedDeliveriesForStore(
@@ -1289,20 +1292,11 @@ export async function readArchivedDeliveriesForStore(
   sessionId?: string,
 ): Promise<AgentMailboxDelivery[]> {
   const archivePath = archiveFilePath(path.resolve(filePath));
-  let rawText: string;
-  try {
-    rawText = await readFile(archivePath, "utf8");
-  } catch (error) {
-    if (isMissingError(error)) return [];
-    throw error;
-  }
   const byId = new Map<string, AgentMailboxDelivery>();
-  for (const line of rawText.split("\n")) {
-    const trimmed = line.trim();
-    if (trimmed.length === 0) continue;
+  for (const line of archiveLines(archivePath)) {
     let parsed: unknown;
     try {
-      parsed = JSON.parse(trimmed) as unknown;
+      parsed = JSON.parse(line.bytes.toString("utf8").trim()) as unknown;
     } catch {
       continue;
     }
@@ -1453,3 +1447,6 @@ export function claimNextFromMailboxState(
   }
   return { claimed: undefined, changed };
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { parseJsonOfFile } from "@omega/memory/json-fault";

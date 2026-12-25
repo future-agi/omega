@@ -23,15 +23,14 @@ const retry = { maxAttempts: 3, backoffMs: 100, backoffFactor: 2, maxBackoffMs: 
 const charge = (): ToolCall => ({ id: "charge-call", name: "charge_card", arguments: { orderId: "42" } });
 const refusal = (stepId: string, status: string) =>
   `Durable tool step ${stepId} is ${status}; its external effect is indeterminate, so Omega will not execute it again.`;
-const INDETERMINATE = /^Durable tool step .+ is [a-z_]+; its external effect is indeterminate, so Omega will not execute it again\.$/;
+const INDETERMINATE = /^Durable tool step .+ is [a-z_]+; its external effect is indeterminate, so Omega will not execute it again\. The step is a call of charge_card, .+$/;
 
-function chargingTools(counter: { charges: number }, failFirst: boolean) {
+function chargingTools(counter: { charges: number }) {
   return new ToolRegistry().register({
     name: "charge_card", description: "Record a synthetic charge.",
     inputSchema: { type: "object", properties: { orderId: { type: "string" } }, required: ["orderId"] },
     execute: () => {
       counter.charges += 1;
-      if (failFirst && counter.charges === 1) throw new Error("connection lost after the charge");
       return { receipt: `rcpt-${counter.charges}` };
     }
   });
@@ -61,16 +60,19 @@ describe.each(["memory", "file"] as const)("durable run retry of an indeterminat
     const journal = { store: new InMemoryOmegaDurableTaskJournalStore(), runId: "one-run" };
     const input = { input: "Charge order 42.", sessionId: "s1" };
     const counter = { charges: 0 };
-    // Seed: an earlier run under the same explicit journal started the charge, which never succeeded.
+    // Seed: an earlier run under the same explicit journal started the charge and died before it saved the outcome.
+    const save = journal.store.save.bind(journal.store);
+    journal.store.save = async (record) => { if (record.status !== "started") throw new Error("the process died"); return await save(record); };
     const seeding = new OmegaRuntime({
       providers: new ProviderRegistry().register({
         id: "script", supports: ["text"],
         generate: async (request) => request.messages.some((m) => m.role === "tool")
           ? { content: "Done." } : { content: "", toolCalls: [charge()] }
       }),
-      tools: chargingTools(counter, true), trace: new InMemoryTraceSink(), streaming: "off", journal
+      tools: chargingTools(counter), trace: new InMemoryTraceSink(), streaming: "off", journal
     });
-    await seeding.run(agent, input);
+    await expect(seeding.run(agent, input)).rejects.toThrow("the process died");
+    journal.store.save = save;
     expect(counter.charges).toBe(1);
     const seeded = await journal.store.list();
     expect(seeded.some((record) => record.status !== "succeeded")).toBe(true);
@@ -80,7 +82,7 @@ describe.each(["memory", "file"] as const)("durable run retry of an indeterminat
     const trace = new InMemoryTraceSink();
     const runtime = new OmegaRuntime({
       providers: new ProviderRegistry().register({ id: "script", supports: ["text"], generate }),
-      tools: chargingTools(counter, false), trace, streaming: "off", journal
+      tools: chargingTools(counter), trace, streaming: "off", journal
     });
     const worker = new runs.DurableRunController({ store: reopen(), runtime, trace });
     const first = await worker.start(agent, input, { retry });
@@ -96,32 +98,35 @@ describe.each(["memory", "file"] as const)("durable run retry of an indeterminat
     expect(await reopen().get(first.id)).toMatchObject({ status: "failed" });
   });
 
-  it("fails on attempt one when the indeterminate refusal reaches the controller bare", async () => {
-    const generate = vi.fn<ModelProvider["generate"]>(async () => { throw new Error(refusal("charge-step-1", "started")); });
+  // A worker of 1.9.0 writes the refusal without the step's name and what to do.
+  const ADVICE = ["", " The step is a call of charge_card, and no saved result says how it ended."];
+  it.each(ADVICE)("fails on attempt one when the indeterminate refusal reaches the controller bare (%s)", async (advice) => {
+    const message = refusal("charge-step-1", "started") + advice;
+    const generate = vi.fn<ModelProvider["generate"]>(async () => { throw new Error(message); });
     const trace = new InMemoryTraceSink();
     const runtime = new OmegaRuntime({
       providers: new ProviderRegistry().register({ id: "script", supports: ["text"], generate }),
-      tools: chargingTools({ charges: 0 }, false), trace, streaming: "off", journal: false
+      tools: chargingTools({ charges: 0 }), trace, streaming: "off", journal: false
     });
     const worker = new runs.DurableRunController({ store: reopen(), runtime, trace });
     const first = await worker.start(agent, { input: "Charge order 42." }, { retry });
-    expect(first).toMatchObject({ status: "failed", error: refusal("charge-step-1", "started") });
+    expect(first).toMatchObject({ status: "failed", error: message });
     vi.setSystemTime(epoch + 10_000);
     expect(await worker.dispatchNext()).toBeUndefined();
     expect(generate).toHaveBeenCalledTimes(1);
   });
 
-  it("fails on attempt one when the indeterminate refusal is the cause inside a Retryable", async () => {
+  it.each(ADVICE)("fails on attempt one when the indeterminate refusal is the cause inside a Retryable (%s)", async (advice) => {
     const Retryable = (runs as Record<string, unknown>).Retryable;
     expect(typeof Retryable).toBe("function");
     const RetryableError = Retryable as new (message?: string, options?: { cause?: unknown }) => Error;
     const generate = vi.fn<ModelProvider["generate"]>(async () => {
-      throw new RetryableError("transient tool failure", { cause: new Error(refusal("charge-step-1", "started")) });
+      throw new RetryableError("transient tool failure", { cause: new Error(refusal("charge-step-1", "started") + advice) });
     });
     const trace = new InMemoryTraceSink();
     const runtime = new OmegaRuntime({
       providers: new ProviderRegistry().register({ id: "script", supports: ["text"], generate }),
-      tools: chargingTools({ charges: 0 }, false), trace, streaming: "off", journal: false
+      tools: chargingTools({ charges: 0 }), trace, streaming: "off", journal: false
     });
     const worker = new runs.DurableRunController({ store: reopen(), runtime, trace });
     const first = await worker.start(agent, { input: "Charge order 42." }, { retry });

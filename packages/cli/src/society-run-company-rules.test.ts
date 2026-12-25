@@ -166,7 +166,12 @@ describe("the company's sign-in rules in a society run without --model", () => {
     expect(await refusal({ allowedLoginMethods: ["oauth-browser"] })).toBe(
       method("gateway", "oauth-browser"),
     );
-    // A gateway is no vendor of the list; omega chat asks it for its login method only.
+    expect(await refusal({ allowedProviders: ["future-agi"] })).toBeUndefined();
+    expect(await refusal({ allowedProviders: ["anthropic"] })).toBe(
+      PROVIDER.replace('"openai"', '"gateway"'),
+    );
+    // Another saved provider that the rules allow answers instead.
+    await save("anthropic", "apiKey");
     expect(await refusal({ allowedProviders: ["anthropic"] })).toBeUndefined();
   });
 

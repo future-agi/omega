@@ -279,10 +279,14 @@ async function describeCredentialSource(backend: string, env: NodeJS.ProcessEnv)
     const { profileConnectStore } = await import("./chat/profiles.js");
     const vendor = chatProviderVendor(backend);
     if (vendor === undefined) return undefined;
-    const saved = (await profileConnectStore(env).load()).credentials[vendor];
-    // A stored Claude subscription token is never used, so it is not the credential source.
-    const stored = vendor === "anthropic" && saved?.authMode === "oauth" ? undefined : saved;
-    const { vendorEnvApiKey } = await import("./connect/vendor-metadata.js"), fromEnv = vendorEnvApiKey(vendor, env), envKeyName = fromEnv?.shared === true && stored === undefined ? fromEnv.envVar : VENDOR_PROFILES[vendor].apiKeyEnv;
+    const store = profileConnectStore(env), saved = (await store.load()).credentials[vendor];
+    const { keyGoesToOtherServer } = await import("./connect/own-address.js"), { agreedKeyBeside } = await import("./connect/agreed-key.js");
+    // The key goes to another server, or the person said yes to it beside an account the chat cannot run on.
+    const keyNotSignIn = saved?.authMode === "oauth" && (keyGoesToOtherServer(vendor, env, saved.meta) || agreedKeyBeside(store.dir, vendor, saved, env));
+    const { vendorEnvApiKey } = await import("./connect/vendor-metadata.js"), fromEnv = vendorEnvApiKey(vendor, env), { inspectFastAuthStatus } = await import("./startup-fast-path.js");
+    const elsewhere = saved === undefined && fromEnv?.shared === true ? inspectFastAuthStatus(env).vendors.find((entry) => entry.vendor === vendor && entry.source === "store") : undefined; // in providers.json or auth.json, read before a shared name
+    const stored = keyNotSignIn ? undefined : saved ?? elsewhere;
+    const envKeyName = fromEnv !== undefined && (keyNotSignIn || (fromEnv.shared === true && stored === undefined)) ? fromEnv.envVar : VENDOR_PROFILES[vendor].apiKeyEnv;
     return credentialSourceNote({
       vendor,
       stored: stored === undefined ? undefined : stored.authMode === "oauth" ? "oauth" : "api-key",

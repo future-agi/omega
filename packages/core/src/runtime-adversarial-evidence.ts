@@ -1,8 +1,8 @@
-import { projectSemanticGoal } from "./semantic-goal.js";
+import { isUserTurn } from "./context-dropped-digest.js"; import { projectSemanticGoal } from "./semantic-goal.js";
 import type { Message, ToolResult } from "./types.js";
 
 const MAX_CHARS = 30_000;
-const MAX_MESSAGES = 20;
+const MAX_MESSAGES = 20; const MAX_EARLIER_USER_MESSAGES = 5;
 const MAX_MESSAGE_CHARS = 6_000;
 const MAX_OBSERVATIONS = 128;
 const OBSERVATION_CHARS = 12_000;
@@ -77,14 +77,17 @@ export function adversarialVerificationEvidence(
 }
 
 /**
- * The newest {@link MAX_MESSAGES} messages. When the transcript is longer and its first user message
- * falls outside them, that message leads in place of the oldest one, so the verifier of a long
- * multi-turn conversation still sees its original request when the character budget allows.
+ * The newest {@link MAX_MESSAGES} messages. When the transcript is longer, the user's messages from before them lead in
+ * place of the oldest ones: the first user message, so the verifier of a long multi-turn conversation still sees its
+ * original request, and the newest of the others, which may have changed or lifted part of it.
  */
 function recentTranscriptMessages(messages: readonly Message[]): readonly Message[] {
   if (messages.length <= MAX_MESSAGES) return messages;
-  const firstUserIndex = messages.findIndex((message) => message.role === "user");
-  return firstUserIndex >= 0 && firstUserIndex < messages.length - MAX_MESSAGES
-    ? [messages[firstUserIndex]!, ...messages.slice(-(MAX_MESSAGES - 1))]
-    : messages.slice(-MAX_MESSAGES);
+  const first = messages.findIndex((message) => message.role === "user");
+  for (let lead = 0; ; lead += 1) {
+    const start = messages.length - MAX_MESSAGES + lead;
+    const earlier = messages.slice(0, start).filter((message, index) => index === first || isUserTurn(message));
+    if (earlier.length > lead && lead < MAX_EARLIER_USER_MESSAGES) continue;
+    return [...earlier.slice(0, 1), ...earlier.slice(1).slice(-(MAX_EARLIER_USER_MESSAGES - 1)), ...messages.slice(start)];
+  }
 }

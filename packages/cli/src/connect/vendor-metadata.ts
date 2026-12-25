@@ -478,3 +478,28 @@ export function vendorsByEnvKey(env: Readonly<Record<string, string | undefined>
   const last = CONNECT_VENDORS.filter((vendor) => saved?.has(vendor) !== true && vendorEnvApiKey(vendor, env)?.shared === true);
   return last.length === 0 ? CONNECT_VENDORS : [...CONNECT_VENDORS.filter((vendor) => !last.includes(vendor)), ...last];
 }
+
+/**
+ * The host of each vendor's own service, and of the Future AGI gateway. Of an address with a part to fill in
+ * (`https://{resource}.openai.azure.com`) it is what follows that part. A server on the person's own computer is nobody's.
+ */
+const VENDOR_HOSTS: readonly (readonly [host: string, vendor: ConnectVendor | "gateway"])[] = [
+  ["futureagi.com", "gateway"],
+  ["api.openai.com", "openai"],
+  ["api.anthropic.com", "anthropic"],
+  ...(Object.entries(VENDOR_PROFILES) as [ConnectVendor, VendorProfile][]).flatMap(([vendor, { baseUrl, keyless }]) => {
+    const host = keyless === true ? undefined : /^https:\/\/(?:[^/]*\}\.)?([^/:{}]+)/u.exec(baseUrl ?? "")?.[1];
+    return host === undefined ? [] : [[host, vendor] as const];
+  })
+];
+
+/** The vendor whose own service answers at `address`, also at a name under its host (`eu.api.openai.com`); `gateway` is Future AGI. */
+export function vendorAtAddress(address: string | undefined): ConnectVendor | "gateway" | undefined {
+  if (address === undefined) return undefined;
+  // Read as a request reads it: `https:host` and `https:/host` go to that host too. OLLAMA_HOST can be a bare host with a port.
+  const web = URL.canParse(address) && /^https?:$/u.test(new URL(address).protocol);
+  const url = web ? address : `https://${address}`;
+  if (!URL.canParse(url)) return undefined;
+  const host = new URL(url).hostname.toLowerCase().replace(/\.+$/u, "");
+  return VENDOR_HOSTS.find(([own]) => host === own || host.endsWith(`.${own}`))?.[1];
+}

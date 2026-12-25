@@ -156,8 +156,10 @@ async function start(
   await runtime.dispose();
   return { ...text, notes: runtime.mcpNotes.join("\n") };
 }
+/** The folder as the command holds it: a backslash needs quotes. */
+const shownDir = (): string => (process.platform === "win32" ? `"${dir}"` : dir);
 const line = (): string =>
-  `acme.notes runs without the sandbox, as before: an earlier version of Omega approved it. To put it in the sandbox: omega plugins add ${dir}`;
+  `acme.notes runs without the sandbox, as before: an earlier version of Omega approved it. To put it in the sandbox: omega plugins add ${shownDir()}`;
 
 describe("a plugin that 1.9.0 approved", () => {
   it("runs as one of the user's own servers does, with nobody asked and nothing written, also with sandbox fields in its manifest", async () => {
@@ -196,7 +198,7 @@ describe("a plugin that 1.9.0 approved", () => {
       json: true,
       profile: { name: "work", source: "project" },
     });
-    expect(json.stderr).toContain(`OMEGA_PROFILE=work omega plugins add ${dir}`);
+    expect(json.stderr).toContain(`OMEGA_PROFILE=work omega plugins add ${shownDir()}`);
     expect(json.stdout + json.notes).toBe("");
   });
 
@@ -246,7 +248,7 @@ describe("a plugin that 1.9.0 approved", () => {
     const before = readFileSync(registry(), "utf8");
     const confined = await plugins("enable", "acme.notes", "--confined");
     expect(confined.code).toBe(1);
-    expect(confined.out).toContain(`To put it in the sandbox: omega plugins add ${dir}`);
+    expect(confined.out).toContain(`To put it in the sandbox: omega plugins add ${shownDir()}`);
     expect(readFileSync(registry(), "utf8")).toBe(before);
     await plugins("disable", "acme.notes");
     expect((await plugins("list")).out).not.toContain("without the sandbox");

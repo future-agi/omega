@@ -64,7 +64,9 @@ export function answerLinks(
     if (found.size >= 20) break;
     if (candidate.start < previousEnd) continue;
     previousEnd = candidate.end;
-    const label = candidate.label.replace(/[.,;!?)\]]+$/u, "");
+    let labelEnd = candidate.label.length;
+    while (labelEnd > 0 && ".,;!?)]".includes(candidate.label[labelEnd - 1]!)) labelEnd -= 1;
+    const label = candidate.label.slice(0, labelEnd);
     try {
       const url = sanitizeLinkUrl(label);
       if (url) {

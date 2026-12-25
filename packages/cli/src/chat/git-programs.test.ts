@@ -532,7 +532,7 @@ describe("a project's own filter that git needs to store a file", () => {
     await refusal("add", "-A");
     const first = await add();
     expect(first).toMatch(
-      /^Omega did not run git add: .* git config --global 'filter\.strip\.clean' /u,
+      /^Omega did not run git add: .* git config --global filter\.strip\.clean /u,
     );
     expect(await add()).not.toContain("--global");
     expect(git(workspace, "diff", "--cached", "--name-only")).toBe("");

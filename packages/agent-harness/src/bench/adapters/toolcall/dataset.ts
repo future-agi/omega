@@ -216,8 +216,8 @@ export function loadToolcallTasks(datasetPath?: string): readonly ToolcallTask[]
     let parsed: unknown;
     try {
       parsed = JSON.parse(trimmed);
-    } catch (error) {
-      throw new Error(`toolcall dataset ${datasetPath}:${index + 1}: invalid JSON — ${errMsg(error)}`);
+    } catch {
+      throw new Error(`toolcall dataset ${datasetPath}:${index + 1}: invalid JSON`);
     }
     try {
       tasks.push(validateToolcallTask(parsed));

@@ -586,7 +586,7 @@ export class FilePermissionStore implements PermissionStore {
   /** Reads the file into maps this call owns, so a read never replaces what a save is about to write. */
   private async load(): Promise<{ readonly requests: Map<string, PermissionRequestRecord>; readonly grants: Map<string, PermissionGrantRecord> }> {
     try {
-      const raw = JSON.parse(await readStoreText(this.filePath, "permissions")) as unknown;
+      const raw = parseJsonOfFile(await readStoreText(this.filePath, "permissions"), this.filePath);
       if (isPermissionStoreState(raw)) {
         return {
           requests: new Map(raw.requests.filter(isPermissionRequestRecord).map((record) => [record.id, record])),
@@ -2098,3 +2098,6 @@ function matchesPerCallGrantForConsume(
   if (input.match !== undefined && !input.match(grant, request)) return false;
   return true;
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { parseJsonOfFile } from "@omega/memory/json-fault";

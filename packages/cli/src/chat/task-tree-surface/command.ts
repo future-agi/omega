@@ -6,7 +6,7 @@ import {
   inspectTaskTreeStatus,
   taskTreeStatusResult,
 } from "../task-tree-status-tool.js";
-import { writeOut } from "../utils.js";
+import { writePlainOut as writeOut } from "../utils.js";
 import { buildWorkflowCockpitSummary } from "../workflow-cockpit-summary.js";
 import {
   formatInvalidTaskTreeReceipt,

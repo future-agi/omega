@@ -705,12 +705,12 @@ export async function prepareChatTuiLaunch(
       model = startModel(named, savedVendors.get(named), managedEnv);
     }
     if (remoteWorkspace === undefined && !managedDaemonConfigured) {
-      storedChoice = await personChatChoice(cfgArgs, managedEnv);
+      storedChoice = await personChatChoice(cfgArgs, managedEnv) ?? await addedEndpointChoice(cfgArgs, managedEnv);
     }
   }
   if (storedChoice !== undefined) {
     backend = storedChoice.vendor;
-    model = startModel(storedChoice.vendor, storedChoice.authMode, managedEnv);
+    model = "endpointModel" in storedChoice ? storedChoice.endpointModel : startModel(storedChoice.vendor, storedChoice.authMode, managedEnv);
     cfgArgs.push("--backend", storedChoice.vendor);
   }
   // No provider was chosen for this chat, so the launch sends no key of the environment anywhere, not even for a list.
@@ -722,7 +722,7 @@ export async function prepareChatTuiLaunch(
     config?.setup?.completedAt !== undefined,
     readOnboardingDismissal(workspaceRoot) !== undefined,
     remoteWorkspace !== undefined,
-    globalCredentialStored,
+    globalCredentialStored || storedChoice !== undefined,
     config,
   ) && !managedDaemonConfigured;
 
@@ -1155,6 +1155,6 @@ function whenTerminalIsGone(input: TuiLifecycleInput, hangUp: () => void): () =>
     input.removeListener?.("error", onError);
   };
 }
-import { agreedEnvKey, chatRouteNamed, personChatChoice, storedChatVendors, withoutProviderKeys, type StoredChatChoice } from "../unnamed-model.js";
+import { addedEndpointChoice, agreedEnvKey, chatRouteNamed, personChatChoice, storedChatVendors, withoutProviderKeys, type StoredChatChoice } from "../unnamed-model.js";
 import { startModel } from "../start-default-model.js";
 import { startedWithArgs } from "../kept-backend.js"; import { argsWithNamedProvider, savedProviderLeft, savedSignInLine } from "../line-model-target.js";

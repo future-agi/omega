@@ -662,7 +662,7 @@ export class FileSubagentSessionStore implements SubagentSessionStore {
 
   private async loadRawRecords(): Promise<unknown[]> {
     try {
-      const raw = JSON.parse(await readStoreText(this.filePath, "subagent-sessions")) as unknown;
+      const raw = parseJsonOfFile(await readStoreText(this.filePath, "subagent-sessions"), this.filePath);
       const records = Array.isArray(raw)
         ? raw
         : Array.isArray(unknownObject(raw)?.sessions)
@@ -3214,3 +3214,4 @@ function isJsonObject(value: JsonValue | undefined): value is JsonObject {
 function isStringRecord(value: JsonValue | undefined): value is Record<string, string> {
   return isJsonObject(value) && Object.values(value).every((entry) => typeof entry === "string");
 }
+import { parseJsonOfFile } from "@omega/memory/json-fault";

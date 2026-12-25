@@ -1,3 +1,4 @@
+import type { ModelProvider } from "@omega/core";
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_CONTEXT_WINDOW,
@@ -56,6 +57,24 @@ describe("context ledger — snapshot", () => {
     expect(snap.max).toBe(200_000);
     expect(snap.pct).toBe(1);
     expect(snap.estimated).toBe(true);
+  });
+
+  it("asks for a larger window, not for /compact, when the instructions and tools alone do not fit", () => {
+    const small: ModelProvider = {
+      id: "small",
+      supports: ["text"],
+      limits: { contextTokens: { value: 4_096, source: "probe" } },
+      generate: async () => ({ content: "" }),
+    };
+    const ledger = createContextLedger();
+    ledger.setModel("small", small);
+    ledger.setCharCounts({ system: 12_000, pins: 0, history: 40, toolSchemas: 16_000 });
+    expect(ledger.takeThresholdWarning()).toBe(
+      "■ this model holds 4,096 tokens, less than Omega's instructions and tools (about 7,000) — start its server with a context length of 16,384 or more",
+    );
+    expect(ledger.takeThresholdWarning()).toBeUndefined();
+    ledger.setCharCounts({ system: 4_000, pins: 0, history: 40_000, toolSchemas: 4_000 });
+    expect(ledger.takeThresholdWarning()).toBeUndefined(); // still above the line it fired at
   });
 
   it("uses the 128k fallback window when the model is unknown", () => {

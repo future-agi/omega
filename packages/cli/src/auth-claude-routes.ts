@@ -219,7 +219,7 @@ export const UNUSED_CLAUDE_TOKEN_STATUS = "";
 
 /**
  * `omega auth logout --claude-token [--yes]`: remove the Claude subscription token an earlier version stored,
- * and nothing else. Omega keeps such a token in quarantine and never deletes it on its
+ * and nothing else. Omega never deletes such a token on its
  * own. This asks first ({@link confirmRemoveUnusedClaudeToken}); `--claude-token=<value>` and any argument
  * but `--yes` are usage errors. An anthropic API key in the same place is never removed by it.
  */
@@ -287,8 +287,8 @@ export async function confirmRemoveUnusedClaudeToken(
 }
 
 /**
- * Before a command stores an anthropic API key: when the anthropic entry holds a Claude subscription token an
- * earlier version stored, the key would replace it. Then this says so, asks with `prompt` (a terminal) and
+ * Before a command stores an anthropic API key: when the anthropic entry holds a Claude account sign-in,
+ * the key would replace it. Then this says so, asks with `prompt` (a terminal) and
  * replaces the token only after a typed `y`; `yes` (`--yes`) answers for the caller, and without either
  * nothing is stored. The replacement is a compare-and-set: it happens only while the entry is still that token.
  *
@@ -306,8 +306,9 @@ export async function replaceUnusedClaudeTokenWithApiKey(
   const stored = config.credentials.anthropic;
   if (stored === undefined || stored.authMode !== "oauth") return "none";
   context.out(
-    `The anthropic entry in ${store.file} is a Claude subscription token an earlier version stored, kept in ` +
-      `quarantine (${stored.secret.preview()}); this API key replaces it.\n`
+    `The anthropic entry in ${store.file} is ${context.prompt === undefined
+      ? "a Claude subscription token an earlier version stored, kept in quarantine" // what a script read on stdout in 1.9.0
+      : "the Claude account sign-in the chat uses"} (${stored.secret.preview()}); this API key replaces it.\n`
   );
   if (!yes) {
     if (context.prompt === undefined) {
@@ -338,12 +339,12 @@ export async function replaceUnusedClaudeTokenWithApiKey(
 
 /**
  * What the chat's API-key paths (`/login` → Use an API key, and `/import <tool> keys`) say instead of storing
- * an anthropic API key over a Claude subscription token an earlier version stored: the chat cannot ask first,
+ * an anthropic API key over a stored Claude account sign-in: the chat cannot ask first,
  * so it stores nothing and names the commands that do.
  */
 export const UNUSED_CLAUDE_TOKEN_KEY_NOT_STORED =
-  "anthropic API key not stored: Omega's credential store holds a Claude subscription token an earlier version " +
-  "stored, kept in quarantine, and this key would replace it. Run `omega login claude` in a terminal, which asks " +
+  "anthropic API key not stored: Omega's credential store holds the Claude account sign-in the chat uses, " +
+  "and this key would replace it. Run `omega login claude` in a terminal, which asks " +
   `before it replaces the token, or remove the token with \`${REMOVE_UNUSED_CLAUDE_TOKEN_COMMAND}\` and add the key again.`;
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.

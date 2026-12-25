@@ -1,9 +1,14 @@
+import { EventEmitter } from "node:events";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { markTestFetch } from "@omega/core/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { envKeyToAsk } from "../chat-command/env-key-question.js";
+import {
+  ENV_KEY_UNSEEN_MS,
+  envKeyToAsk,
+  launchWithEnvKeyQuestion,
+} from "../chat-command/env-key-question.js";
 import { chatCommand } from "../chat-command.js";
 import { projectChatConfigPath } from "../chat/config.js";
 import { savedKeyNotInUseLine } from "../chat/auth-actions.js";
@@ -13,12 +18,21 @@ import { detectAllProviderOptions } from "../chat/custom-providers.js";
 import { pickFailoverProvider, usableUnasked } from "../chat/durable-turn.js";
 import { detectProviders, setupRecapModelLine } from "../chat/onboarding-wizard.js";
 import { chatProviderCredentialCheck } from "../chat/provider-catalog.js";
+import { inspectSetupStoredCredentials } from "../chat/setup-credentials.js";
 import { resolveLiveCredentialSnapshot } from "../chat/tui/live-credential-guard.js";
-import { storedChatChoice } from "../chat/unnamed-model.js";
+import { personChatChoice, rememberEnvKey, storedChatChoice } from "../chat/unnamed-model.js";
 import { foundLoginWelcome } from "../found-logins.js";
 import { runDoctorCommand } from "../doctor/doctor-command.js";
 import { setupCommand } from "../setup-command.js";
-import { FAST_SHARED_KEY_ENV, inspectFastAuthStatus } from "../startup-fast-path.js";
+import {
+  FAST_SHARED_KEY_ENV,
+  inspectFastAuthStatus,
+  onlySharedKeySet,
+} from "../startup-fast-path.js";
+import { authCommand } from "../auth-command.js";
+import { saveProviderCredential } from "../auth/keyring.js";
+import { OmegaProviderStore } from "../providers/provider-store.js";
+import { resolveConnectBackend } from "./backend.js";
 import { refreshModelList } from "./model-list-refresh.js";
 import { RedactedSecret } from "./redacted-secret.js";
 import { OmegaConnectStore } from "./store.js";
@@ -96,6 +110,32 @@ async function sentKey(at: ReturnType<typeof place>, args: readonly string[]): P
   return sent.size > 0 ? [...sent].join(", ") : out.join("");
 }
 
+/** A launch at a terminal that asks about the key, and a person who presses Enter once the question is there. */
+async function launchAndPressEnter(args: readonly string[], env: NodeJS.ProcessEnv) {
+  const stdin = Object.assign(new EventEmitter(), {
+    isTTY: true,
+    setRawMode: () => undefined,
+    resume: () => undefined,
+    pause: () => undefined,
+  });
+  const tty = Object.getOwnPropertyDescriptor(process.stdout, "isTTY");
+  const input = vi.spyOn(process, "stdin", "get").mockReturnValue(stdin as never);
+  const output = vi.spyOn(process.stdout, "write").mockImplementation((text) => {
+    if (String(text).includes("Enter yes"))
+      setTimeout(() => stdin.emit("data", Buffer.from("\r")), ENV_KEY_UNSEEN_MS + 100);
+    return true;
+  });
+  Object.defineProperty(process.stdout, "isTTY", { value: true, configurable: true });
+  try {
+    return await launchWithEnvKeyQuestion(args, { env }, true);
+  } finally {
+    if (tty === undefined) Reflect.deleteProperty(process.stdout, "isTTY");
+    else Object.defineProperty(process.stdout, "isTTY", tty);
+    input.mockRestore();
+    output.mockRestore();
+  }
+}
+
 describe("GOOGLE_API_KEY for the google provider", () => {
   const GOOGLE = "generativelanguage.googleapis.com Bearer";
 
@@ -126,6 +166,307 @@ describe("GOOGLE_API_KEY for the google provider", () => {
       await savedKeyNotInUseLine("google", "saved-key", saved.env, saved.home),
     ).toBeUndefined();
   }, 60_000);
+
+  it.each(["GEMINI_API_KEY", "GOOGLE_API_KEY"])(
+    "%s: beside a Google account it is sent once the person said yes to it, and only then",
+    async (name) => {
+      const signedIn = async () => {
+        const at = place({ [name]: "asked-key" });
+        await new OmegaConnectStore({ dir: at.home }).setCredential({
+          vendor: "google",
+          authMode: "oauth",
+          secret: new RedactedSecret("account-token", "test"),
+          expiresAt: Date.now() + 3_600_000,
+          source: "reuse",
+        });
+        return at;
+      };
+      const at = await signedIn();
+      const account = "cloudcode-pa.googleapis.com Bearer account-token";
+      const question = await envKeyToAsk(["--workspace", at.workspace], { env: at.env }, true);
+      expect(question).toEqual({ vendor: "google", envVar: name });
+      const offered = () => ({
+        script: firstEnvKeyVendor(at.env),
+        list: detectProviders(at.env).find((each) => each.vendor === "google")?.via,
+      });
+      expect(offered()).toEqual({ script: undefined, list: "none" });
+      const inUse = () =>
+        inspectFastAuthStatus(at.env).vendors.find((entry) => entry.vendor === "google");
+      expect(inUse()).toMatchObject({ source: "store", authMode: "oauth" });
+      expect((await inspectSetupStoredCredentials(at.env)).vendors).toEqual([]); // `omega setup --check` counts no sign-in either
+      expect(await sentKey(at, [])).not.toContain("asked-key");
+      const byModel = ["--model", "google/gemini-3.5-flash-lite"];
+      expect(await sentKey(at, ["--backend", "google"])).toBe(account);
+      expect(await sentKey(at, byModel)).toBe(account);
+      expect(rememberEnvKey(at.env, name)).toBe(true);
+      expect(offered()).toEqual({ script: "google", list: "env" });
+      expect((await personChatChoice([], at.env))?.credential).toEqual({ envVar: name });
+      // `omega auth status` names the key too, in both of its forms, and shows nothing of the account beside it.
+      expect(inUse()).toEqual({
+        vendor: "google",
+        configured: true,
+        source: "env",
+        credentialSource: "environment",
+        authMode: "apiKey",
+        envVar: name,
+        overrideNote: `using ${name} from the environment; your saved default account is not used`,
+      });
+      expect(onlySharedKeySet(at.env)).toBe(false); // the account is there too
+      const lines: string[] = [];
+      await authCommand(["status"], {
+        env: at.env,
+        store: new OmegaConnectStore({ dir: at.home }),
+        stdout: { write: (chunk: string) => (lines.push(chunk), true) },
+        probeClaudeCodeAuth: async () => ({ loggedIn: false }) as never,
+      });
+      expect(/^ {2}google: .*$/mu.exec(lines.join(""))?.[0]).toBe(
+        `  google: apiKey (env ${name}) **** — using ${name} from the environment; your saved default account is not used`,
+      );
+      expect(await sentKey(at, [])).toBe(`${GOOGLE} asked-key`);
+      expect(await sentKey(at, ["--backend", "google"])).toBe(`${GOOGLE} asked-key`);
+      expect(await sentKey(at, byModel)).toBe(`${GOOGLE} asked-key`);
+      // The yes was to this variable. Without it the account is what is left.
+      expect(
+        await sentKey({ ...at, env: { ...at.env, [name]: undefined } }, ["--backend", "google"]),
+      ).toBe(account);
+      expect(
+        inspectFastAuthStatus({ ...at.env, [name]: undefined }).vendors.find(
+          (entry) => entry.vendor === "google",
+        ),
+      ).toMatchObject({ source: "store", authMode: "oauth" });
+      const other = name === "GEMINI_API_KEY" ? "GOOGLE_API_KEY" : "GEMINI_API_KEY";
+      const swapped = { ...at.env, [name]: undefined, [other]: "other-key" };
+      expect(await sentKey({ ...at, env: swapped }, ["--backend", "google"])).toBe(account);
+      expect(
+        inspectFastAuthStatus(swapped).vendors.find((entry) => entry.vendor === "google"),
+      ).toMatchObject({ source: "store", authMode: "oauth" });
+      // A home that could not keep the yes: it holds for the run.
+      const closed = await signedIn();
+      mkdirSync(path.join(closed.home, "chat-model-choice.json")); // where the yes would be written
+      expect(await launchAndPressEnter(["--workspace", closed.workspace], closed.env)).toEqual({
+        args: ["--workspace", closed.workspace, "--backend", "google"],
+      });
+      expect(await sentKey(closed, ["--backend", "google"])).toBe(`${GOOGLE} asked-key`);
+    },
+    60_000,
+  );
+
+  const expiresAt = Date.now() + 3_600_000;
+  /** A Google account in auth.json, as `omega login --provider google --oauth` stores it, or in providers.json. */
+  const saveAccount = async (at: ReturnType<typeof place>, file: "auth.json" | "providers.json") =>
+    file === "auth.json"
+      ? saveProviderCredential(
+          {
+            provider: "google",
+            authMethod: "oauth_pkce",
+            accessToken: "account-token",
+            expiresAt: new Date(expiresAt).toISOString(),
+          },
+          at.env,
+        )
+      : await new OmegaProviderStore({ dir: at.home }).addAccount({
+          providerId: "google",
+          label: "own",
+          authMethod: "oauth",
+          material: {
+            kind: "oauth",
+            access: new RedactedSecret("account-token", "test"),
+            expiresAt,
+          },
+        });
+  const googleInUse = (env: NodeJS.ProcessEnv) =>
+    inspectFastAuthStatus(env).vendors.find((entry) => entry.vendor === "google");
+
+  it.each(["auth.json", "providers.json"] as const)(
+    "GOOGLE_API_KEY: beside a Google account in %s it is sent once the person said yes to it, and only then",
+    async (file) => {
+      const signedIn = async () => {
+        const at = place({ GOOGLE_API_KEY: "asked-key" });
+        await saveAccount(at, file);
+        return at;
+      };
+      const at = await signedIn();
+      const account = "cloudcode-pa.googleapis.com Bearer account-token";
+      expect(await envKeyToAsk(["--workspace", at.workspace], { env: at.env }, true)).toEqual({
+        vendor: "google",
+        envVar: "GOOGLE_API_KEY",
+      });
+      const offered = () => ({
+        script: firstEnvKeyVendor(at.env),
+        list: detectProviders(at.env).find((each) => each.vendor === "google")?.via,
+      });
+      expect(offered()).toEqual({ script: undefined, list: "none" }); // the account goes first
+      expect(googleInUse(at.env)).toMatchObject({ source: "store", authMode: "oauth" });
+      expect(await sentKey(at, [])).not.toContain("asked-key");
+      expect(await sentKey(at, ["--model", "auto"])).not.toContain("account-token"); // a chat that picks for itself passes over it
+      expect(await sentKey(at, ["--backend", "google"])).toBe(account);
+      expect(rememberEnvKey(at.env, "GOOGLE_API_KEY")).toBe(true);
+      expect(offered()).toEqual({ script: "google", list: "env" });
+      expect((await personChatChoice([], at.env))?.credential).toEqual({
+        envVar: "GOOGLE_API_KEY",
+      });
+      expect(googleInUse(at.env)).toMatchObject({
+        source: "env",
+        authMode: "apiKey",
+        envVar: "GOOGLE_API_KEY",
+        overrideNote:
+          "using GOOGLE_API_KEY from the environment; your saved default account is not used",
+      });
+      expect(onlySharedKeySet(at.env)).toBe(false); // the account is there too
+      expect(await sentKey(at, [])).toBe(`${GOOGLE} asked-key`);
+      for (const args of [
+        ["--backend", "google"],
+        ["--model", "google/gemini-3.5-flash-lite"],
+      ]) {
+        expect(await sentKey(at, args), args.join(" ")).toBe(`${GOOGLE} asked-key`);
+      }
+      // The yes was to this variable. Without it the account is what is left.
+      const gone = { ...at.env, GOOGLE_API_KEY: undefined };
+      expect(await sentKey({ ...at, env: gone }, ["--backend", "google"])).toBe(account);
+      expect(googleInUse(gone)).toMatchObject({ source: "store", authMode: "oauth" });
+      // A home that could not keep the yes: it holds for the run.
+      const closed = await signedIn();
+      mkdirSync(path.join(closed.home, "chat-model-choice.json"));
+      expect(await launchAndPressEnter(["--workspace", closed.workspace], closed.env)).toEqual({
+        args: ["--workspace", closed.workspace, "--backend", "google"],
+      });
+      expect(await sentKey(closed, ["--backend", "google"])).toBe(`${GOOGLE} asked-key`);
+    },
+    60_000,
+  );
+
+  it("GOOGLE_API_KEY: a yes to it never puts it before a saved Google key, and status names what is sent", async () => {
+    const agreed = async (save: (at: ReturnType<typeof place>) => Promise<unknown>) => {
+      const at = place({ GOOGLE_API_KEY: "shared-key" });
+      await save(at);
+      expect(rememberEnvKey(at.env, "GOOGLE_API_KEY")).toBe(true);
+      return {
+        sent: await sentKey(at, ["--backend", "google"]),
+        byModel: await sentKey(at, ["--model", "google/gemini-3.5-flash-lite"]),
+        said: googleInUse(at.env),
+      };
+    };
+    const keyInAuthJson = (at: ReturnType<typeof place>) =>
+      saveProviderCredential(
+        { provider: "google", authMethod: "api_key", accessToken: "saved-key" },
+        at.env,
+      );
+    const keyFile = (at: ReturnType<typeof place>) =>
+      writeFileSync(path.join(at.home, "google.key"), "file-key\n", { mode: 0o600 });
+    expect(await agreed(async (at) => keyFile(at))).toMatchObject({
+      sent: `${GOOGLE} file-key`,
+      said: { source: "key-file" },
+    });
+    for (const saved of ["auth.json", "providers.json"] as const) {
+      const both = async (at: ReturnType<typeof place>) => {
+        keyFile(at);
+        await saveAccount(at, saved);
+      };
+      expect(await agreed(both), saved).toMatchObject({
+        sent: `${GOOGLE} file-key`,
+        byModel: `${GOOGLE} file-key`,
+        said: { source: "key-file" },
+      });
+      // The file holds a key the person saved, so a chat without `--backend` uses it, says so and asks about no other key.
+      const at = place({ GOOGLE_API_KEY: "shared-key" });
+      await both(at);
+      expect(
+        await envKeyToAsk(["--workspace", at.workspace], { env: at.env }, true),
+        saved,
+      ).toBeUndefined();
+      expect(await storedChatChoice([], at.env), saved).toMatchObject({
+        vendor: "google",
+        credential: "key",
+      });
+      expect(await sentKey(at, []), saved).toBe(`${GOOGLE} file-key`);
+    }
+    // An account of connect.json is read before a key file, so there the agreed key is too.
+    const besideConnect = await agreed(async (at) => {
+      keyFile(at);
+      await new OmegaConnectStore({ dir: at.home }).setCredential({
+        vendor: "google",
+        authMode: "oauth",
+        secret: new RedactedSecret("account-token", "test"),
+        expiresAt,
+        source: "reuse",
+      });
+    });
+    expect(besideConnect).toMatchObject({
+      sent: `${GOOGLE} shared-key`,
+      byModel: `${GOOGLE} shared-key`,
+      said: { source: "env", envVar: "GOOGLE_API_KEY" },
+    });
+    const all = await agreed(async (at) => {
+      keyFile(at);
+      keyInAuthJson(at);
+    });
+    expect(all).toMatchObject({ sent: `${GOOGLE} file-key`, said: { source: "key-file" } });
+    expect(await agreed(async (at) => keyInAuthJson(at))).toMatchObject({
+      sent: `${GOOGLE} saved-key`,
+      said: { source: "store", authMode: "apiKey" },
+    });
+    const addKey = (at: ReturnType<typeof place>) =>
+      new OmegaProviderStore({ dir: at.home }).addAccount({
+        providerId: "google",
+        label: "key",
+        authMethod: "api-key",
+        material: { kind: "api-key", secret: new RedactedSecret("saved-key", "test") },
+      });
+    const accounts = await agreed(async (at) => {
+      await addKey(at);
+      await saveAccount(at, "providers.json");
+    });
+    expect(accounts).toMatchObject({
+      sent: `${GOOGLE} saved-key`,
+      said: { source: "store", authMode: "apiKey" },
+    });
+    // The account of providers.json goes before other saved keys. It is passed over after the yes, and they keep their place.
+    const besideKeyring = await agreed(async (at) => {
+      keyInAuthJson(at);
+      await saveAccount(at, "providers.json");
+    });
+    expect(besideKeyring).toMatchObject({
+      sent: `${GOOGLE} saved-key`,
+      said: { source: "store", authMode: "apiKey" },
+    });
+    const second = await agreed(async (at) => {
+      await saveAccount(at, "providers.json");
+      await addKey(at);
+    });
+    expect(second).toMatchObject({
+      sent: `${GOOGLE} saved-key`,
+      said: { source: "store", authMode: "apiKey" },
+    });
+  }, 60_000);
+
+  it.each([
+    ["openai", "OPENAI_API_KEY"],
+    ["anthropic", "ANTHROPIC_API_KEY"],
+    ["xai", "XAI_API_KEY"],
+  ] as const)(
+    "%s: a yes to its key never takes the place of an account the chat can run on",
+    async (vendor, name) => {
+      const at = place({ [name]: "asked-key" });
+      const store = new OmegaConnectStore({ dir: at.home });
+      await store.setCredential({
+        vendor,
+        authMode: "oauth",
+        secret: new RedactedSecret("account-token", "test"),
+        expiresAt: Date.now() + 3_600_000,
+        source: "login",
+        meta: { chatgptAccountId: "account" },
+      });
+      expect(rememberEnvKey(at.env, name)).toBe(true);
+      expect(await resolveConnectBackend({ vendor, store, env: at.env })).toMatchObject({
+        ok: true,
+        source: "store",
+        authMode: "oauth",
+      });
+      expect(
+        inspectFastAuthStatus(at.env).vendors.find((entry) => entry.vendor === vendor),
+      ).toMatchObject({ source: "store", authMode: "oauth" });
+    },
+  );
 
   it("is what a running chat watches only while no Google key is saved", async () => {
     const at = place({ GOOGLE_API_KEY: "shared-key" });
@@ -219,7 +560,7 @@ describe("GOOGLE_API_KEY for the google provider", () => {
         storeCreds: {},
         env: { GOOGLE_API_KEY: "shared-key", GROQ_API_KEY: "groq-key" },
         activeVendor,
-        isUnusedClaudeToken: () => false,
+        canChatOn: () => true,
         catalogModelsForVendor: () => [],
       })
         .filter((candidate) => candidate.configured)

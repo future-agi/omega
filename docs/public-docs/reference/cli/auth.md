@@ -71,7 +71,7 @@ Runs OAuth 2.0 PKCE S256 (browser loopback) or headless device-code / manual cod
 Reports the credential store path, whether subscription/OAuth terms have been acknowledged, active Future AGI AI Gateway configuration, every supported Connect vendor's state (`oauth`, `apiKey`, environment fallback, or `not configured`), expiry timestamps, enterprise host metadata (for GHE Copilot), and whether `claude` is on `PATH`.
 
 - **Never prints secrets:** stored credentials show only a redacted preview (at most the final four characters; values shorter than eight characters show no tail).
-- Pass `--json` for machine-readable output.
+- Pass `--json` for machine-readable output. A vendor with a stored key or a stored account, a Claude account included, has `configured: true`. `source` says what the chat uses: `"store"`, or `"env"` when an environment variable goes before a stored key. A chat cannot run on a Google account, so after you say yes to the Gemini key beside one, the account is no longer sent: `source` is `"env"`, or `"key-file"` or `"store"` when a key file or a saved Google API key goes before that key.
 
 ### `omega auth logout`
 

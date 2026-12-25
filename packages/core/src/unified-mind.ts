@@ -63,8 +63,8 @@ export function createFileCapabilityPlane(
     let parsed: unknown;
     try {
       parsed = JSON.parse(text);
-    } catch (error) {
-      throw new CapabilityPlaneFileError(filePath, error instanceof Error ? error.message : "not JSON");
+    } catch {
+      throw new CapabilityPlaneFileError(filePath, `not JSON${jsonFaultPlace(text)}`);
     }
     if (!Array.isArray(parsed)) throw new CapabilityPlaneFileError(filePath, "not an array");
     return parsed as MultiGoalCapability[];
@@ -170,3 +170,6 @@ export function createLocalUnifiedMind(
     capabilities: createFileCapabilityPlane(join(rootDir, "capabilities.json"))
   };
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { jsonFaultPlace } from "@omega/memory/json-fault";

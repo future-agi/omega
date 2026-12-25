@@ -46,6 +46,18 @@ const save = (vendor: ConnectVendor, authMode: ConnectAuthMode) =>
     ...(authMode === "oauth" ? { meta: { chatgptAccountId: "account-of-the-test" } } : {}),
   });
 
+const signInToGateway = () =>
+  saveGatewayAuth(
+    {
+      gatewayUrl: "https://gateway.example.test",
+      authMode: "device",
+      accessToken: FAKE_KEY,
+      user: { id: "user", email: "user@example.test", name: "User" },
+      org: { id: "org", name: "Org", plan: "free" },
+    },
+    env,
+  );
+
 /** Why `omega chat` does not start under `auth`, or `undefined` when it does. */
 async function launch(
   auth: Record<string, unknown>,
@@ -69,6 +81,7 @@ async function launch(
   );
   if (!start.ok) return start.actionable.summary;
   const { runtime } = start;
+  if (runtime.payerLine !== undefined) notices.push(runtime.payerLine);
   const started = evaluateChatManagedLaunchPolicy({
     args,
     workspaceRoot,
@@ -134,6 +147,29 @@ describe("what the company allows starts", () => {
     ]);
   });
 
+  it.each([
+    ["a saved key", true],
+    ["a key in the environment", false],
+  ])(
+    "%s goes to Future AGI's address only under a list that names it, whoever chose the provider",
+    async (_which, saved) => {
+      if (saved) await save("openai", "apiKey");
+      else env["OPENAI_API_KEY"] = FAKE_KEY;
+      const ways = [["--model", "auto"], ["--backend", "openai"], ...(saved ? [[]] : [])];
+      for (const args of ways) {
+        env["OPENAI_BASE_URL"] = "https://gateway.futureagi.com/v1";
+        const refused = await launch(from("openai"), ...args);
+        const words = args.includes("auto")
+          ? "allow only these providers: openai, and the address set for openai is Future AGI's"
+          : "The request would go to Future AGI.";
+        expect(refused, args.join(" ")).toContain(words);
+        expect(await launch(from("openai", "future-agi"), ...args), args.join(" ")).toBeUndefined();
+        delete env["OPENAI_BASE_URL"];
+        expect(await launch(from("openai"), ...args), args.join(" ")).toBeUndefined();
+      }
+    },
+  );
+
   it.each([{ forceOrgId: "org-a" }, { allowedOrgIds: ["org-a"] }])(
     "the permitted provider that --model auto finds, when the organization is right: %o",
     async (org) => {
@@ -176,23 +212,46 @@ describe("what the company allows starts", () => {
     expect(await launch(from("groq"), "--model", "auto")).toBeUndefined();
   });
 
-  it("a gateway login, which answers for every provider", async () => {
-    saveGatewayAuth(
-      {
-        gatewayUrl: "https://gateway.example.test",
-        authMode: "device",
-        accessToken: FAKE_KEY,
-        user: { id: "user", email: "user@example.test", name: "User" },
-        org: { id: "org", name: "Org", plan: "free" },
-      },
-      env,
+  it("a ChatGPT sign-in that answers for a typed openai/<model>", async () => {
+    await save("openai-chatgpt", "oauth");
+    const args = ["--model", "openai/gpt-5.5"];
+    expect(await launch(only("oauth-browser"), ...args)).toBeUndefined();
+    writeFileSync(
+      path.join(home, "config.json"),
+      JSON.stringify({ chat: { backend: "openai-chatgpt" } }),
     );
-    env["OPENAI_API_KEY"] = FAKE_KEY; // not the credential that answers
+    expect(await launch(only("oauth-browser"), ...args)).toBeUndefined();
+    expect(await launch(only("api-key"), ...args)).toContain('"oauth-browser" is not allowed');
+  });
+
+  it("a saved ChatGPT sign-in that stays when a typed provider has no key, but not one that has a key", async () => {
+    await save("openai-chatgpt", "oauth");
+    writeFileSync(
+      path.join(home, "config.json"),
+      JSON.stringify({ chat: { backend: "openai-chatgpt" } }),
+    );
+    const args = ["--model", "groq/llama-3.3-70b-versatile"];
+    expect(await launch(only("oauth-browser"), ...args)).toBeUndefined();
+    expect(notices).toEqual([expect.stringContaining("stays on your ChatGPT sign-in")]);
+    env.GROQ_API_KEY = FAKE_KEY;
+    expect(await launch(only("oauth-browser"), ...args)).toContain('"api-key" is not allowed');
+    expect(await launch(only("api-key"), ...args)).toBeUndefined();
+  });
+
+  it("a gateway login nobody named, by the same rules as the one that is named", async () => {
+    signInToGateway();
+    env["OPENAI_API_KEY"] = FAKE_KEY; // a chat that names no provider does not use it without a yes
     expect(await launch(only("gateway"))).toBeUndefined();
-    expect(await launch(from("openai"))).toBeUndefined();
-    const refused = await launch(only("api-key"));
-    expect(refused).toContain('"gateway" is not allowed');
-    expect(refused).toContain("with --backend openai."); // the key works when its provider is named
+    for (const name of ["gateway", "future-agi", "futureagi"])
+      expect(await launch(from(name))).toBeUndefined();
+    for (const [rules, reason] of [
+      [only("api-key"), '"gateway" is not allowed'],
+      [from("openai"), 'Provider "gateway" is not permitted'],
+    ] as const) {
+      const refused = await launch(rules);
+      expect(refused).toContain(reason);
+      expect(refused).toContain("with --backend openai."); // the key works when its provider is named
+    }
     expect(await launch(only("api-key"), "--backend", "openai")).toBeUndefined();
     for (const name of ["gateway", "omega", "futureagi"]) {
       expect(await launch(from("gateway"), "--backend", name)).toBeUndefined();
@@ -205,6 +264,65 @@ describe("what the company allows starts", () => {
       expect(await launch(from("gateway"), "--backend", name)).toBeUndefined();
       expect(await launch(from("future-agi"), "--backend", name)).toContain(`Provider "`);
     }
+  });
+
+  it("Future AGI by an address nobody named, also without a login, but not another server", async () => {
+    Object.assign(env, { OMEGA_CHAT_LIVE: "1", OMEGA_MODEL: "m", OMEGA_MODEL_API_KEY: FAKE_KEY });
+    env["OMEGA_MODEL_BASE_URL"] = "https://gateway.futureagi.com/v1";
+    expect(await launch(from("groq"))).toContain('Provider "gateway" is not permitted');
+    for (const name of ["gateway", "future-agi", "futureagi"])
+      expect(await launch(from(name))).toBeUndefined();
+    env["OMEGA_MODEL_BASE_URL"] = "http://models.example.test:8000/v1";
+    expect(await launch(from("groq"))).toBeUndefined();
+    expect(await launch(from("groq"), "--backend", "gateway")).toContain('Provider "gateway"');
+  });
+
+  it("what else the person has, when the rules forbid the gateway login, and a line says who is paid", async () => {
+    const passedOver = (used: string) => [
+      expect.stringContaining(`do not allow the saved Future AGI sign-in, so Omega uses ${used}`),
+    ];
+    signInToGateway();
+    Object.assign(env, { GROQ_API_KEY: FAKE_KEY });
+    for (const rules of [only("api-key"), from("groq")])
+      for (const model of ["auto", "groq/llama-3.3-70b-versatile"]) {
+        expect(await launch(rules, "--model", model)).toBeUndefined();
+        expect(notices).toEqual(
+          passedOver("the key in GROQ_API_KEY, and Groq bills each request."),
+        );
+      }
+    env["OMEGA_CHAT_LIVE"] = "1";
+    env["OMEGA_MODEL_BASE_URL"] = "http://user:hidden@models.example.test:8000/v1";
+    for (const [key, used] of [
+      [undefined, "the server at models.example.test:8000."],
+      [FAKE_KEY, "the server at models.example.test:8000 with the key in OMEGA_MODEL_API_KEY."],
+    ] as const) {
+      env["OMEGA_MODEL_API_KEY"] = key;
+      expect(await launch(from("groq"))).toBeUndefined();
+      expect(notices).toEqual(passedOver(used));
+    }
+    env["OMEGA_MODEL_BASE_URL"] = "https://gateway.futureagi.com/v1"; // Future AGI again, by its address
+    expect(await launch(from("groq"))).toContain('Provider "gateway" is not permitted');
+    expect(notices).toEqual([]);
+    for (const name of ["OMEGA_CHAT_LIVE", "OMEGA_MODEL_BASE_URL", "OMEGA_MODEL_API_KEY"])
+      Reflect.deleteProperty(env, name);
+    expect(await launch(from("deepseek"), "--model", "auto")).toContain('Provider "gateway"');
+    expect(await launch(from("deepseek"), "--model", "openai/gpt-4o")).toContain(
+      'Provider "gateway"',
+    );
+    expect(notices).toEqual([]);
+
+    await save("openai", "apiKey");
+    for (const rules of [only("api-key"), from("openai")]) {
+      expect(await launch(rules)).toBeUndefined();
+      expect(notices[0]).toEqual(passedOver("your saved OpenAI key, and OpenAI bills")[0]);
+    }
+    expect(await launch(from("groq"))).toContain("with --backend groq."); // the saved key is not permitted either
+    expect(await launch(from("gateway"))).toBeUndefined();
+    expect(await launch({ ...from("openai"), forceOrgId: "org-a" })).toContain(
+      'requires organization "org-a"',
+    );
+    env["OMEGA_ORG_ID"] = "org-a";
+    expect(await launch({ ...from("openai"), forceOrgId: "org-a" })).toBeUndefined();
   });
 
   it("a vendor whose key variable is not one of the well-known ones", async () => {
@@ -306,9 +424,10 @@ describe("the gateway's one key", () => {
       ["--backend", "openai", "--model", "gpt-5.5"],
     ];
     for (const args of ways) {
-      for (const name of ["future-agi", "futureagi", "gateway", "openai"])
+      for (const name of ["future-agi", "futureagi", "gateway"])
         expect(await launch(from(name), ...args), `${name} ${args[0]}`).toBeUndefined();
-      expect(await launch(from("groq"), ...args)).toContain('Provider "openai" is not permitted');
+      expect(await launch(from("groq"), ...args)).toMatch(/Provider "(openai|gateway)" is not/u);
+      expect(await launch(from("openai"), ...args)).toContain('Provider "gateway" is not');
     }
     env["OPENAI_API_KEY"] = FAKE_KEY; // OpenAI's own key is the one sent
     for (const args of ways)

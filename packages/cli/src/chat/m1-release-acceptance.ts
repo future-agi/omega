@@ -242,7 +242,7 @@ export async function inspectChatM1ReleaseRunArtifact(input: {
     const artifactText = artifactBytes.toString("utf8");
     let parsed: unknown;
     try {
-      parsed = JSON.parse(artifactText) as unknown;
+      parsed = parseJsonText(artifactText);
     } catch (error) {
       return invalidChatM1ReleaseRunArtifactInspection(
         artifactPath,
@@ -322,7 +322,7 @@ export async function inspectChatM1ReleasePackageProofArtifact(input: {
     const artifactText = artifactBytes.toString("utf8");
     let parsed: unknown;
     try {
-      parsed = JSON.parse(artifactText) as unknown;
+      parsed = parseJsonText(artifactText);
     } catch (error) {
       return invalidChatM1ReleasePackageProofArtifactInspection(
         artifactPath,
@@ -974,3 +974,6 @@ function sha256(value: string | Buffer): string {
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { parseJsonText } from "../json-file.js";

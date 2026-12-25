@@ -124,7 +124,7 @@ export class FileTraceSink implements TraceStore {
       text = "";
     }
     // An empty file (truncated by log rotation, or missing) holds no events.
-    const raw = text.trim() === "" ? [] : parseTraceFile(text);
+    const raw = text.trim() === "" ? [] : parseTraceFile(text, this.filePath);
     if (Array.isArray(raw)) {
       this.events = raw.filter(isTraceEvent);
     }
@@ -225,12 +225,12 @@ async function withTraceFile<T>(filePath: string, writable: boolean, use: (handl
  * then one event per line) cut short by a crash during an append, returns the events of every complete
  * line before the cut. Anything else rethrows the parse error.
  */
-function parseTraceFile(text: string): unknown {
+function parseTraceFile(text: string, file: string): unknown {
   try {
     return JSON.parse(text) as unknown;
-  } catch (error) {
+  } catch {
     const recovered = recoverCutShortAppend(text);
-    if (recovered === undefined) throw error;
+    if (recovered === undefined) return parseJsonOfFile(text, file);
     return recovered;
   }
 }
@@ -272,3 +272,6 @@ function isTraceEvent(value: unknown): value is TraceEvent {
 function isMissingFileError(error: unknown): boolean {
   return error instanceof Error && "code" in error && (error as NodeJS.ErrnoException).code === "ENOENT";
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { parseJsonOfFile } from "@omega/memory/json-fault";

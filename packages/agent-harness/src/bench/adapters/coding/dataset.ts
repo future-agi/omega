@@ -264,8 +264,8 @@ export function loadCodingTasks(datasetPath?: string): readonly CodingTask[] {
     let parsed: unknown;
     try {
       parsed = JSON.parse(line);
-    } catch (error) {
-      throw new Error(`coding dataset ${datasetPath} line ${i + 1}: invalid JSON — ${(error as Error).message}`);
+    } catch {
+      throw new Error(`coding dataset ${datasetPath} line ${i + 1}: invalid JSON`);
     }
     tasks.push(validateCodingTask(parsed, datasetPath, i + 1));
   }

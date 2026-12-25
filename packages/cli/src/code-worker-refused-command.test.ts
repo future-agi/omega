@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { formatOmegaShellArgv, LocalSandbox } from "@omega/core";
@@ -229,6 +229,17 @@ describe("a command that `omega code-worker chat` refuses", () => {
     }
     expect(await refusal("rm -rf old", HIGH)).toContain("matched require-approval rule");
   });
+
+  it.skipIf(process.platform === "win32")(
+    "runs a line that is only worth a question to somebody who can answer it",
+    async () => {
+      await mkdir(path.join(root, "bin"));
+      await writeFile(path.join(root, "bin", "git"), "#!/bin/sh\necho mine\n", { mode: 0o755 });
+      const args = ["--confine-shell", "off"];
+      const { stdout } = await run("PATH=./bin:$PATH git status", { args });
+      expect(stdout.trim()).toBe("mine");
+    },
+  );
 
   it("tells the person both ways, the profile first and only where it helps", () => {
     const off = "`--no-command-approval` (then no command rule applies).";

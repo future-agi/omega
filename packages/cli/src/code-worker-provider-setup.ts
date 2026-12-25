@@ -64,7 +64,7 @@ export interface CodeWorkerProviderSetupIo {
   /** Injectable fresh transport for deterministic Codex OAuth session-recovery tests. */
   readonly http1Fetch?: typeof fetch;
   /** Existing permission-hardened credential store; rotations require its atomic binding compare-and-set. */
-  readonly connectStore?: Pick<OmegaConnectStore, "compareAndSetOAuthCredential">;
+  readonly connectStore?: Pick<OmegaConnectStore, "compareAndSetOAuthCredential"> & Partial<Pick<OmegaConnectStore, "dir" | "load">>;
   readonly env?: NodeJS.ProcessEnv;
 }
 
@@ -290,7 +290,18 @@ export async function codeWorkerProviderFromArgs(
         // Rotation remains usable in this process when the secure store is absent or unavailable.
       }
     };
-    const performRefresh = async (signal: AbortSignal | undefined): Promise<boolean> => {
+    const inTurn = sharedRenewal({
+      store: connectStore,
+      held: { vendor: "openai", meta: { chatgptAccountId: oauthAccountId } },
+      accessToken: () => oauthToken,
+      adopt: (stored) => {
+        oauthToken = stored.secret.reveal();
+        oauthRefresh = stored.refreshToken?.reveal() ?? oauthRefresh;
+      }
+    });
+    const performRefresh = async (signal: AbortSignal | undefined): Promise<boolean> =>
+      oauthRefresh === undefined ? false : await inTurn(() => renew(signal), signal);
+    const renew = async (signal: AbortSignal | undefined): Promise<boolean> => {
       const usedRefreshToken = oauthRefresh;
       const usedAccessToken = oauthToken;
       if (usedRefreshToken === undefined) return false;
@@ -537,3 +548,4 @@ function awaitWithAbortSignal<T>(promise: Promise<T>, signal: AbortSignal | unde
 import { clientModelTotalTimeoutMs } from "./model-total-timeout.js";
 import { requirePermittedModel } from "./model-policy.js"; import { withOwnKey } from "./sign-in-policy.js";
 import { keyStoreFor } from "./chat/key-stores.js"; // appended so no line above moves
+import { sharedRenewal } from "./connect/shared-renewal.js";

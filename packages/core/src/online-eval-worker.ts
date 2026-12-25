@@ -287,7 +287,7 @@ export class FileAgentReleaseOnlineEvalWorkerRunStore implements AgentReleaseOnl
   private async readRuns(): Promise<Map<string, AgentReleaseOnlineEvalWorkerRunRecord>> {
     const records = new Map<string, AgentReleaseOnlineEvalWorkerRunRecord>();
     try {
-      const parsed = JSON.parse(await readFile(this.filePath, "utf8")) as unknown;
+      const parsed = parseJsonOfFile(await readFile(this.filePath, "utf8"), this.filePath);
       const runs = isJsonObject(parsed) && Array.isArray(parsed.runs)
         ? parsed.runs
         : Array.isArray(parsed) ? parsed : [];
@@ -801,3 +801,4 @@ function toJsonValue(value: unknown): JsonValue {
 
 // Imports are hoisted; this one sits last so the lines above keep the numbers the docs cite.
 import { maskedEventErrorText } from "./known-value-error-text.js";
+import { parseJsonOfFile } from "@omega/memory/json-fault";

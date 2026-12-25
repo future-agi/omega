@@ -18,7 +18,7 @@
       "packages/core/src/runtime.ts:2775-2778": [{ "text": "const tools = agent.tools.filter((name) => !BLOCK_EDITOR_NAMES.has(name) || this.tools.get(name));", "sha": "8655e5c2b2e5" }],
       "packages/core/src/runtime.ts:3160-3181": [{ "text": "const contract = createAgentContract(contractAgent, {", "sha": "2938bf2a5ef1" }],
       "packages/core/src/runtime.ts:4538-4547": [{ "text": "let toolForgeNextTurnHint = \"\";", "sha": "03816d2ce228" }],
-      "packages/core/src/runtime.ts:6778-6855": [{ "text": ");", "sha": "77c4d67ba271" }],
+      "packages/core/src/runtime.ts:6778-6855": [{ "text": ");", "sha": "42aff52a80cf" }],
       "packages/core/src/runtime.ts:6923-6971": [{ "text": "messages.push({ role: \"assistant\", content: response.content, ...providerTurnMetadata(response) });", "sha": "36eda6b03824" }],
       "packages/core/src/runtime.ts:8191-8262": [{ "text": "...(reviewerId === undefined ? {} : { reviewerId }), ...(metadata === undefined ? {} : { metadata }) };", "sha": "a9f72e8db354" }],
       "packages/core/src/runtime.ts:8762-8799": [{ "text": "return refuse(`A wrapToolCall hook passed arguments the tool cannot run: ${problem.replace(\"The approver's edited arguments\", \"the arguments\")}`, { wrapToolCallRefused: \"invalid_arguments\" });", "sha": "e2686f8e3111" }],

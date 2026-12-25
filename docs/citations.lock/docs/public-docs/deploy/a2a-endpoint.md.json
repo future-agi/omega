@@ -93,8 +93,8 @@
       "packages/agent-server/src/serve/mounts/a2a.ts:978-987": [{ "text": "// A2A v1.0.1 version negotiation: an explicit A2A-Version selects one method table (empty means 0.3);", "sha": "33e73765c323" }, { "text": "// A2A v1.0.1 version negotiation: an explicit A2A-Version selects one method table (empty means 0.3);", "sha": "33e73765c323" }],
       "packages/agent-server/src/serve/mounts/a2a.ts:988-998": [{ "text": "// §3.3.4/§4.6.3: a required extension the request does not declare is refused (ExtensionSupportRequiredError, §3.3.2,", "sha": "9fc62ecbc897" }],
       "packages/agent-server/src/serve/revision-control.ts:9-16": [{ "text": "export function createDeploymentTokenCheck(tokenDigest: string): (header: string | undefined) => boolean {", "sha": "b2de57f2e3c9" }],
-      "packages/cli/src/serve-command.ts:328-341": [{ "text": "// A wildcard bind is not a place a client can connect to: show the loopback address Next and Check it use (127.0.0.1", "sha": "74ed5c780f04" }],
-      "packages/cli/src/serve-command.ts:483-497": [{ "text": "function a2aCardLines(handle: AgentServerHandle, ids: readonly string[]): string[] {", "sha": "26115f016b55" }],
+      "packages/cli/src/serve-command.ts:331-344": [{ "text": "// A wildcard bind is not a place a client can connect to: show the loopback address Next and Check it use (127.0.0.1", "sha": "74ed5c780f04" }],
+      "packages/cli/src/serve-command.ts:486-500": [{ "text": "function a2aCardLines(handle: AgentServerHandle, ids: readonly string[]): string[] {", "sha": "26115f016b55" }],
       "packages/studio-protocol/src/auth.ts:18": [{ "text": "export const STUDIO_AUTH_CHALLENGE = 'Bearer realm=\"omega-studio\"' as const;", "sha": "5f4e4665f688" }]
     }
   }

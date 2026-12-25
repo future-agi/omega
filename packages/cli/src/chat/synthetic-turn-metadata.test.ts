@@ -133,7 +133,7 @@ describe("CLI synthetic user rows carry omegaSyntheticTurn metadata", () => {
     };
     const runtime = new OmegaRuntime({
       providers: new ProviderRegistry().register(anchorProvider),
-      contextManager: new RuntimeContextManager({ thresholds: stuckOnly, windowMax: 100_000, engageMinTokens: 8_000 })
+      contextManager: new RuntimeContextManager({ thresholds: stuckOnly, windowMax: 4_000, keepRecent: 1, engageMinTokens: 8_000 })
     });
     const agent: AgentSpec = {
       id: "anchor-agent",
@@ -152,10 +152,15 @@ describe("CLI synthetic user rows carry omegaSyntheticTurn metadata", () => {
         { role: "assistant", content: LONG_ANSWER }
       ]
     });
-    expect(textOf(seen[0]?.messages[1])).toBe(`[ANCHOR:GOAL] ${FIRST_REAL_REQUEST}`);
+    // The long answer pushed both out of view: the summary comes back as it was, and the runtime quotes that request, at
+    // the user's rank.
+    expect(textOf(seen[0]?.messages[1])).toBe(textOf(summaryRow));
+    expect(seen[0]?.messages[2]?.role).toBe("user");
+    expect(textOf(seen[0]?.messages[2])).toMatch(/^\[ANCHOR:GOAL\] What the user asked earlier/);
+    expect(textOf(seen[0]?.messages[2]).endsWith(`\n${JSON.stringify(FIRST_REAL_REQUEST)}`)).toBe(true);
   }, 60_000);
 
-  it("sends the summary first when a compacted chat is reopened, also after a second compaction", async () => {
+  it("sends the summary when a compacted chat is reopened, also after a second compaction and once the chat is too long to send whole", async () => {
     const provider = new CompactCaptureProvider();
     const sessionStore = new InMemoryDurableRunStore();
     const buffer: string[] = [];
@@ -171,13 +176,15 @@ describe("CLI synthetic user rows carry omegaSyntheticTurn metadata", () => {
         stdin: scripted([...lines, "/exit"])
       });
     };
-    // The context manager keeps the first conversation turn as the goal when it leaves older turns out.
-    const expectSummaryKept = (): void => {
+    // The runtime knows the summary by its mark, brings it back when it leaves older turns out, and never as an instruction.
+    const expectSummaryKept = (leftOut = false): void => {
       const messages = provider.turnRequests.at(-1)!.messages;
-      expect(textOf(messages[1]), buffer.join("")).toContain("[ANCHOR:GOAL] [Earlier conversation summary");
       const rows = messages.filter((message) => textOf(message).startsWith("[Earlier conversation summary"));
-      expect(rows).toHaveLength(1);
-      expect(rows[0]!.metadata?.omegaSyntheticTurn).toBeUndefined();
+      expect(rows, buffer.join("")).toHaveLength(1);
+      expect(rows[0]!.role).toBe("user");
+      expect(rows[0]!.metadata?.omegaSyntheticTurn).toBe("compact-summary");
+      expect(messages.some((message) => message.role === "developer" && textOf(message).includes("[ANCHOR:GOAL]"))).toBe(false);
+      expect(messages.some((message) => textOf(message).startsWith("[EARLIER IN THIS TASK]"))).toBe(leftOut);
     };
 
     await open([...TURNS, "/compact --keep-recent 2", "cobalt after"]);
@@ -186,9 +193,12 @@ describe("CLI synthetic user rows carry omegaSyntheticTurn metadata", () => {
     await open([...TURNS, "/compact --keep-recent 2"]);
     await open(["cobalt reopened again"]);
     expectSummaryKept();
+    await open([`cobalt log ${"synthetic cobalt survey note ".repeat(12_000)}`, `cobalt log ${"synthetic cobalt survey note ".repeat(7_000)}`]);
+    await open(["cobalt reopened when it is long"]);
+    expectSummaryKept(true);
   }, 60_000);
 
-  it("restores a saved summary without its mark and keeps the marks of a carried brief and steering", () => {
+  it("restores a saved summary with its mark, also one saved without it, and keeps the marks of a carried brief and steering", () => {
     const summary = `${COMPACT_SUMMARY_HEADER}\nSynthetic summary of the cobalt turns.`;
     const later = [{ role: "user", content: "cobalt after" }, { role: "assistant", content: "ok" }];
     const restore = (rows: readonly Record<string, string | number>[]): Message[] =>
@@ -198,7 +208,7 @@ describe("CLI synthetic user rows carry omegaSyntheticTurn metadata", () => {
     // The same chat as a version that did not save the mark wrote it.
     const unmarked = restore([{ role: "user", content: summary, compactedTurns: 7 }, ...later]);
     expect(marked).toEqual(unmarked);
-    expect(marked[0]!.metadata).toEqual({ [COMPACTED_TURNS_METADATA_KEY]: 7 });
+    expect(marked[0]!.metadata).toEqual({ [COMPACTED_TURNS_METADATA_KEY]: 7, omegaSyntheticTurn: "compact-summary" });
     expect(countTranscriptTurns(marked)).toMatchObject({ live: 1, summarized: 7 });
 
     const others = restore([

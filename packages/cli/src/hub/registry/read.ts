@@ -84,8 +84,8 @@ export function renderShow(entry: RegistryEntry, meta: RegistryVersion, ref: Hub
     `Likes ${count(entry.likes)} · Installs, last 30 days ${count(entry.installs30d)}`,
     `Discuss on Discord: ${entry.discord ?? DISCORD_URL}`,
     "",
-    `omega hub add ${formatRef(ref)}`,
-    `Run from an Omega checkout's CLI: omega hub run ${formatRef(ref)}`,
+    `omega hub add ${wordToCopy(formatRef(ref), "REF")}`,
+    `Run from an Omega checkout's CLI: omega hub run ${wordToCopy(formatRef(ref), "REF")}`,
     ""
   ];
   return outsideLines(lines);
@@ -107,3 +107,4 @@ export async function registryShow(client: RegistryClient, ref: HubRef, json: bo
 // Display cuts are masked as cut. Imported last (hoisted) so the lines above keep their numbers.
 import { cutShaped, DATE_SHAPE, HEX_SHAPE, DIGEST_SHAPE } from "../../display-cut.js";
 import { outsideLines, tableCell as pad, terminalColumns, wrapOutside } from "../../consent-text.js";
+import { wordToCopy } from "../../copy-line.js";

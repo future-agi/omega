@@ -556,6 +556,10 @@ export interface ComposerProps extends WithTheme {
    * it as a message and Enter does that.
    */
   readonly messageDraft?: string;
+  /** What the footer says about `messageDraft`, for a message that was not sent for another reason than a key in it. */
+  readonly messageDraftNote?: string;
+  /** Called when a `/` typed into the untouched `messageDraft` takes its place. */
+  readonly onMessageDraftReplaced?: () => void;
 }
 
 const DEFAULT_SEARCH_BINDING: KeyBindingSpec = { ctrl: true, meta: false, input: "r" };
@@ -1110,6 +1114,8 @@ export const Composer = memo(function Composer({
   sendWaitingEnter,
   settleDueEscape,
   messageDraft,
+  messageDraftNote,
+  onMessageDraftReplaced,
   attachmentsEnabled = true,
   previewInputCost,
   hardwareCursor = false,
@@ -1287,6 +1293,12 @@ export const Composer = memo(function Composer({
     draftRef.current = { ...draftRef.current, value: next, draft: undefined };
     emittedRef.current = [];
     setCursor(next.length);
+  };
+  // App puts a message that it does not send back while it is submitted. That is the text the box had, so React has no
+  // change to tell of, and the next key would find an empty draft.
+  const takeBack = (): void => {
+    const text = useExternalDraft ? draftStore.getPaintedText() : "";
+    if (text !== "" && text !== draftRef.current.value) adoptExternalDraft(text);
   };
   // A LAYOUT effect: it runs inside the commit, so no keypress can land between App's write being
   // painted and the composer adopting it. As a passive effect there was a window — ⌃⇧Z pressed right
@@ -1951,9 +1963,11 @@ export const Composer = memo(function Composer({
         emitChange("");
         setCursor(0);
         onSubmit(value, { asMessage: true });
+        takeBack();
         return;
       }
       if (input.startsWith("/") && !key.ctrl && !key.meta && !key.escape) {
+        onMessageDraftReplaced?.();
         emitChange(input);
         setCursor(input.length);
         setMenuDismissed(false);
@@ -2123,6 +2137,7 @@ export const Composer = memo(function Composer({
       if (result.value === value) {
         emitChange("");
       }
+      takeBack();
     }
     // W5-01 — record the parking LAST: `emitChange` above clears it (any non-history edit ends the
     // parking), so writing it earlier would be undone by the very history move that set it.
@@ -2469,7 +2484,7 @@ export const Composer = memo(function Composer({
                   ? `↑/↓ choose · ⇥ fill in · ${enterHint}${slashArgAll > slashArgMatches.length ? ` · ${slashArgMatches.length} of ${slashArgAll}` : ""} · esc dismiss`
                   : "↑/↓ select · ⇥/⏎ insert path · esc dismiss"
               : messageDraft !== undefined && value === messageDraft
-                ? `${value.trim().split(/\s+/)[0] ?? value} is not a command · ⏎ send this as a message · edit to change it`
+                ? messageDraftNote ?? `${value.trim().split(/\s+/)[0] ?? value} is not a command · ⏎ send this as a message · edit to change it`
               : slashHintEntry !== undefined
                 ? `⏎ run command · keep typing args${attachmentsEnabled ? " · @ files" : ""} · esc dismiss`
                 : slashNoMatchToken !== undefined

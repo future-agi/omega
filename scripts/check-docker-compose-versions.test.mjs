@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -14,7 +14,15 @@ import {
 
 const REPO_ROOT = fileURLToPath(new URL("../", import.meta.url));
 const SCRIPT = join(REPO_ROOT, "scripts", "check-docker-compose-versions.mjs");
-const REPO_VERSION = JSON.parse(readFileSync(join(REPO_ROOT, "package.json"), "utf8")).version;
+const SOURCE_VERSION = JSON.parse(readFileSync(join(REPO_ROOT, "package.json"), "utf8")).version;
+const RECEIPTS = JSON.parse(
+  readFileSync(join(REPO_ROOT, "release", "npm-publish-receipts.json"), "utf8"),
+);
+const IS_PUBLISHED = !RECEIPTS.unpublishedReleases.some(
+  ({ version }) => version === SOURCE_VERSION,
+);
+/** The version whose images the repository names: that of the source, or the newest published one. */
+const REPO_VERSION = IS_PUBLISHED ? SOURCE_VERSION : RECEIPTS.latestRelease;
 
 test("repository docker-compose.yml, docker-compose.build.yml, .env.example, and release Dockerfiles match policy", () => {
   const errors = checkRepoDockerComposeVersions(REPO_ROOT, { env: {} });
@@ -28,7 +36,7 @@ test("resolveDockerComposeVersion resolves git tags and explicit expected versio
   });
   assert.deepEqual(fromBranch, {
     version: REPO_VERSION,
-    source: "package.json",
+    source: IS_PUBLISHED ? "package.json" : "published",
   });
 
   const fromTagRef = resolveDockerComposeVersion({
@@ -218,6 +226,44 @@ test("CLI --print-version, --expected-version, and GITHUB_REF tag builds enforce
     mismatchedCli.stderr,
     /must default to \$\{OMEGA_VERSION:-9\.9\.9\} \(matching expected version 9\.9\.9\)/,
   );
+});
+
+test("a version that was tagged but never published leaves the images at the newest published release", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "omega-unpublished-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const env = { GITHUB_REF: "refs/heads/main" };
+  const source = (version) =>
+    writeFileSync(join(root, "package.json"), JSON.stringify({ version }));
+  const receipts = (document) =>
+    writeFileSync(join(root, "release", "npm-publish-receipts.json"), JSON.stringify(document));
+  source("1.6.0");
+  assert.deepEqual(resolveDockerComposeVersion({ root, env }), {
+    version: "1.6.0",
+    source: "package.json",
+  });
+  mkdirSync(join(root, "release"));
+  receipts({ latestRelease: "1.5.0", unpublishedReleases: [{ version: "1.6.0" }] });
+  assert.deepEqual(resolveDockerComposeVersion({ root, env }), {
+    version: "1.5.0",
+    source: "published",
+  });
+  const pull = (version) => `docker pull ghcr.io/future-agi/omega-server:${version}`;
+  assert.deepEqual(checkReadmeVersions("1.5.0", pull("1.5.0"), { source: "published" }), []);
+  assert.deepEqual(checkReadmeVersions("1.5.0", pull("1.6.0"), { source: "published" }), [
+    "README.md:1 pins omega-server:1.6.0, expected omega-server:1.5.0 (newest published release)",
+  ]);
+  assert.equal(resolveDockerComposeVersion({ root, env, tag: "v1.6.0" }).version, "1.6.0");
+  source("1.7.0");
+  assert.deepEqual(resolveDockerComposeVersion({ root, env }), {
+    version: "1.7.0",
+    source: "package.json",
+  });
+  assert.deepEqual(checkReadmeVersions("1.7.0", pull("1.5.0")), [
+    "README.md:1 pins omega-server:1.5.0, expected omega-server:1.7.0 (package.json)",
+  ]);
+  source("1.6.0");
+  receipts({ unpublishedReleases: [{ version: "1.6.0" }] });
+  assert.throws(() => resolveDockerComposeVersion({ root, env }), /names no published release/);
 });
 
 test("docker-publish.yml resolves VERSION via check-docker-compose-versions.mjs without overriding OMEGA_VERSION", () => {

@@ -59,6 +59,8 @@ const ROUTE_FLAGS_TEXT =
 
 export interface ClaudeCodeRouteIo {
   readonly stdout?: { write(value: string): unknown };
+  /** Where a one-line notice goes (default: the process's stderr). */
+  readonly stderr?: { write(value: string): unknown };
   readonly env?: NodeJS.ProcessEnv;
   readonly cwd?: string;
   readonly signal?: AbortSignal;
@@ -166,7 +168,7 @@ export async function runClaudeCodeCodeWorker(
 ): Promise<number> {
   const parsed = parseClaudeCodeRouteArgs(args);
   const permissions = claudeCodeRoutePermissions(parsed);
-  const model = permittedClaudeCodeModel(parsed.values.get("--model"), io.env ?? process.env);
+  const model = permittedClaudeCodeModel(parsed.values.get("--model"), io.env ?? process.env, (line) => { (io.stderr ?? process.stderr).write(`omega: ${line}\n`); });
   const maxTurns = positiveInteger(parsed.values.get("--max-turns"), "--max-turns");
   const env = io.env ?? process.env;
   const commandCwd = io.cwd ?? process.cwd();
@@ -180,16 +182,17 @@ export async function runClaudeCodeCodeWorker(
   }
   const cwd = path.resolve(commandCwd, parsed.values.get("--sandbox-root") ?? parsed.values.get("--cwd") ?? ".");
   await mkdir(cwd, { recursive: true });
-  const run = await runClaudeCodeWorker({
+  const ended = await runClaudeCodeWorker({
     binary: found.path,
     task,
     cwd,
-    env,
+    env: checkedClaudeCodeEnv(loadManagedSettings(env).settings, model, env),
     ...permissions,
     ...(model !== undefined ? { model } : {}),
     ...(maxTurns !== undefined ? { maxTurns } : {}),
     ...(io.signal !== undefined ? { signal: io.signal } : {})
   });
+  const run = withCheckedModelNote(ended, parsed.values.get("--model"), model);
   const outPath = parsed.values.get("--out");
   if (outPath !== undefined) {
     const file = path.resolve(commandCwd, outPath);
@@ -234,14 +237,32 @@ export function claudeCodeRunText(run: ClaudeCodeWorkerRun): string {
   return `${lines.join("\n")}\n`;
 }
 /** The model to start Claude Code on: under a managed model policy its own default is named too, so that it can be checked. */
-function permittedClaudeCodeModel(asked: string | undefined, env: NodeJS.ProcessEnv): string | undefined {
-  const model = asked ?? (modelPolicyInForce(env) ? chatProviderDefaultModel(CLAUDE_CODE_PROVIDER) : undefined);
-  if (model !== undefined) requirePermittedModel(env, model, CLAUDE_CODE_PROVIDER);
+export function permittedClaudeCodeModel(asked: string | undefined, env: NodeJS.ProcessEnv, notice: (line: string) => void): string | undefined {
+  const model = checkedModelToStart(asked, env);
   const refusal = commandSignInRefusal(env, CLAUDE_CODE_PROVIDER); // also when no model is named
   if (refusal !== undefined) throw new ModelPolicyRefusedError(refusal);
-  return model;
+  // Without such rules Claude Code would run a model of its own choice here, so the line names Omega's also when it is the usual one.
+  if (asked === undefined && model !== undefined) notice(startedModelNotice(model.name, model.why));
+  return model?.name;
+}
+function checkedModelToStart(asked: string | undefined, env: NodeJS.ProcessEnv): { readonly name: string; readonly why?: string | undefined } | undefined {
+  const { settings, failClosed } = loadManagedSettings(env);
+  if (asked === undefined && !failClosed && !rulesOnClaude(settings)) return undefined;
+  const chosen = asked === undefined ? untypedClaudeCodeModel(settings, chatProviderDefaultModel(CLAUDE_CODE_PROVIDER), env) : { ok: true as const, model: asked };
+  if (!chosen.ok) throw new ModelPolicyRefusedError(chosen.reason);
+  requirePermittedModel(env, chosen.model, CLAUDE_CODE_PROVIDER);
+  const checked = checkedClaudeCodeModel(settings, chosen.model, env);
+  if (!checked.ok) throw new ModelPolicyRefusedError(checked.reason);
+  return { name: checked.model, why: "why" in chosen ? chosen.why : undefined };
+}
+/** A failed run whose reason also says that Claude Code was started on the full name of the model `asked` for. */
+function withCheckedModelNote(run: ClaudeCodeWorkerRun, asked: string | undefined, model: string | undefined): ClaudeCodeWorkerRun {
+  if (run.ok || run.reason === undefined || asked === undefined || model === undefined) return run;
+  return { ...run, reason: checkedClaudeCodeModelError(asked, model, run.reason) };
 }
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { checkedClaudeCodeEnv, checkedClaudeCodeModel, checkedClaudeCodeModelError, rulesOnClaude, startedModelNotice, untypedClaudeCodeModel } from "./chat/claude-code-checked-model.js";
+import { loadManagedSettings } from "./chat/managed-settings.js";
 import { chatProviderDefaultModel } from "./chat/provider-catalog-data.js";
-import { ModelPolicyRefusedError, modelPolicyInForce, requirePermittedModel } from "./model-policy.js";
+import { ModelPolicyRefusedError, requirePermittedModel } from "./model-policy.js";
 import { commandSignInRefusal } from "./sign-in-policy.js";

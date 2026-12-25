@@ -27,7 +27,7 @@ export function uncertainLabel(record: OmegaDurableTaskJournalRecord): string {
   const input = record.input as JsonObject | undefined;
   // Core marks a step canceled after its claim but before the tool body: known not to have run.
   const known = record.status === "succeeded" ? "succeeded, not in the conversation"
-    : record.metadata?.runtimeAbortedBeforeExecution === true ? "canceled before it ran" : `${record.status}, outcome unknown`;
+    : record.metadata?.runtimeAbortedBeforeExecution === true ? "canceled before it ran" : toolReturnedFailure(record) ? "failed, not in the conversation" : `${record.status}, outcome unknown`;
   // The step id (a digest of the tool and its full arguments, plus the occurrence) keeps two effects apart.
   const step = record.stepId.replace(/^tool-([0-9a-f]{12})[0-9a-f]*-(\d+)$/, "$1#$2");
   return `${journalStepTool(record) ?? "tool"} ${JSON.stringify(input?.arguments ?? {}).slice(0, 200)} [${known}] step ${step.slice(0, 40)}`;
@@ -43,8 +43,8 @@ export async function deadTurnLabels(paths: SessionPaths, maxBytes: number): Pro
 
 /**
  * The run's effect journal for core's runtime (`OmegaRuntimeRunOptions.journal`), kept in the session directory.
- * Core writes `started` before a tool body and `succeeded` after it; on a resumed turn it replays a succeeded
- * step and refuses one that only `started` (its effect is unknown). Read-class steps are not stored, so a
+ * Core writes `started` before a tool body and its outcome after it; on a resumed turn it replays a step whose
+ * tool returned, good or bad, and refuses one that only `started` (its effect is unknown). Read-class steps are not stored, so a
  * resumed turn simply reads again. It holds only the current, uncommitted turn: a committed turn's results
  * are in the conversation, so `clear()` runs at every turn boundary.
  *
@@ -82,7 +82,7 @@ export class RunJournal implements OmegaDurableTaskJournalStore {
 
   /** Steps whose effect is unknown: started, never settled. */
   async uncertain(): Promise<OmegaDurableTaskJournalRecord[]> {
-    return (await this.list()).filter((record) => record.status !== "succeeded" && !askSuspended(record)); // an ask that paused itself at an asked agent's approval has a known outcome: it runs again on resume
+    return (await this.list()).filter((record) => record.status !== "succeeded" && !toolReturnedFailure(record) && !askSuspended(record)); // an ask that paused itself at an asked agent's approval has a known outcome: it runs again on resume
   }
 
   /** Forget every step (a turn was committed, or a run finished or was reconciled). */
@@ -126,4 +126,9 @@ function askSuspended(record: OmegaDurableTaskJournalRecord): boolean {
   const state: unknown = metadata !== undefined && Object.hasOwn(metadata, "toolSuspension") ? metadata.toolSuspension : undefined;
   return record.status === "failed" && state !== null && typeof state === "object" && Object.hasOwn(state, "protocol") &&
     (state as Record<string, unknown>).protocol === OMEGA_ASK_AGENT_SUSPENSION_PROTOCOL;
+}
+/** A failure the tool returned: core saved it and gives it to the model again on resume, so its outcome is known. */
+function toolReturnedFailure(record: OmegaDurableTaskJournalRecord): boolean {
+  return record.status === "failed" && record.metadata !== undefined && Object.hasOwn(record.metadata, "toolReturnedFailure") &&
+    record.metadata.toolReturnedFailure === true;
 }

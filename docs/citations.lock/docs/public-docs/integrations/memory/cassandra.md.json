@@ -10,7 +10,7 @@
       "packages/memory/src/backends/memory-cassandra-client.ts:36-51": [{ "text": "* What this deliberately is: enough of protocol v4 to run the driver's statement set (DDL,", "sha": "ea35cc4d0407" }],
       "packages/memory/src/backends/memory-cassandra-client.ts:43-51": [{ "text": "* Stated limits, decided rather than discovered: no PREPARE (unprepared QUERY only — the all-text", "sha": "a601f38bfbb8" }],
       "packages/memory/src/backends/memory-cassandra-client.ts:492-544": [{ "text": "/** A refused handshake leaves a connection no statement can use. Reject what is pending with the", "sha": "ab855ebedc4b" }],
-      "packages/memory/src/backends/memory-cassandra-client.ts:60-400": [{ "text": "export interface CassandraClientOptions {", "sha": "f3bbcd5711c1" }],
+      "packages/memory/src/backends/memory-cassandra-client.ts:60-400": [{ "text": "export interface CassandraClientOptions {", "sha": "2333763aeb55" }],
       "packages/memory/src/backends/memory-cassandra-frames.ts:262-264": [{ "text": "export type CqlResult =", "sha": "69ac5fbc2d29" }],
       "packages/memory/src/backends/memory-cassandra.docker.test.ts:196-212": [{ "text": "describe.skipIf(!authReady)(\"CassandraMemoryStore with PasswordAuthenticator (real daemon)\", () => {", "sha": "fbbee4c138b0" }],
       "packages/memory/src/backends/memory-cassandra.docker.test.ts:75-179": [{ "text": "describe.skipIf(!live)(\"CassandraMemoryStore conformance (real daemon)\", () => {", "sha": "8bbe847b41f5" }],

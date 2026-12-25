@@ -68,6 +68,8 @@ export interface ChatLineSourceOptions {
   readonly onPhysicalSubmission?: (result: IteratorYieldResult<string>) => void;
   /** Ctrl-C at the terminal. Return true when it stopped running work; otherwise it ends the input, as Ctrl-D does. */
   readonly onInterrupt?: () => boolean;
+  /** A message that was not sent, to put back on the input line when the next one is asked for. */
+  readonly takeDraft?: () => string | undefined;
   /** Every line read here answers a question, so pasted lines are refused instead of being composed into a prompt. */
   readonly answersOnly?: boolean;
   /**
@@ -376,6 +378,8 @@ function interactiveLineSource(
           }
           paste.refresh();
           rl.prompt(true);
+          const draft = question === undefined ? options.takeDraft?.() : undefined;
+          if (draft !== undefined && editor.line === "") insertPaste(rl, draft);
           return new Promise((resolve) => {
             pending = resolve;
           });

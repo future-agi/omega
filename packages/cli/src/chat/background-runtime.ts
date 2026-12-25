@@ -22,7 +22,7 @@ import {
   type SurfaceParityAttestation,
   type ToolDefinition
 } from "@omega/core";
-import { ownField, setOwn } from "../own-fields.js";
+import { ownField, setOwn } from "../own-fields.js"; import { turnOriginRunFields, withTurnOrigin } from "./transcript-turns.js";
 import { chatApprovalRequirement, createUntrustedTurnReadTracker, makeChatApproveTool, trifectaEgressGate } from "./approval-gate.js"; import { chatNobodyCanAnswer, insideBackgroundLane, outsideBackgroundLane, reducedDirectoryRunStop, runAsBackgroundLane, stopReducedCallsNobodyCanAnswer } from "./reduced-run-stop.js";
 import { enforceDeclinedWrites } from "./declined-write-gate.js";
 import { directoryTrustAutoApprovalGate } from "./directory-trust.js";
@@ -120,7 +120,7 @@ import {
   buildK1Display, createK1Identity, extendK1Display, isK1DisplayFor, k1OriginalRedactions,
   type K1DisplayInput, type K1FieldInput, type K1Part
 } from "./decision-surface-envelope.js";
-import { contentToText, writeOut } from "./utils.js";
+import { contentToText, writeOut as writeStyledOut, writePlainOut as writeOut } from "./utils.js";
 import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 import { buildDeepResearchPrompt, writeDeepResearchBrief } from "./deep-research.js";
 import type { TurnToolCallBudget } from "./turn-tool-call-budget.js";
@@ -498,7 +498,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
         const undelivered = owner === undefined ? [] : laneSteers.flushOwner(owner);
         for (const steer of undelivered) {
           const line = `\n↪ ${task.id} was still running when the session ended — not delivered — /continue-task ${task.id} ${steer.text}\n`;
-          if (input.json) process.stderr.write(line); else writeOut(input.io, line);
+          if (input.json) process.stderr.write(sanitizeExternalTerminalText(line)); else writeOut(input.io, line);
         }
         laneAborts.abort(task.id);
       }
@@ -554,7 +554,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     if (input.json) {
       process.stderr.write(text);
     } else {
-      writeOut(input.io, text);
+      writeStyledOut(input.io, text);
     }
   };
   // Why a checkout stays, by path: it holds work that is saved nowhere else, or git cannot say (`reasonToKeepWorktree`).
@@ -1104,8 +1104,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
               "Return a concise reviewable artifact that can be inspected with /task and merged with /merge-task."
             ])
     ];
-    const runInput: RunInput = {
-      input: (continuation !== undefined
+    const laneInput = (continuation !== undefined
         ? [
             `Continue background ${descriptor.name} lane ${record.id}.`,
             continuation.source === "operator" ? "Follow-up from the operator:" : "Follow-up from the main chat agent:",
@@ -1121,11 +1120,12 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
             `Task: ${record.task}`,
             "",
             ...laneContextLines()
-          ]).join("\n"),
+          ]).join("\n");
+    const runInput: RunInput = { input: laneInput, ...turnOriginRunFields(withTurnOrigin({ role: "user", content: laneInput }), laneInput),
       sessionId: input.sessionId,
       workspaceId: input.projectId,
       ...(input.userId !== undefined ? { userId: input.userId } : {}),
-      ...(carried.length > 0 ? { history: carried } : {}),
+      ...(carried.length > 0 ? { history: carried.map((message) => withTurnOrigin(message)) } : {}),
       // W1-10 — the lane's abort signal: /cancel-task aborts THIS run's in-flight model fetch.
       signal: laneSignal
     };
@@ -1181,7 +1181,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     const laneNotice = (text: string): void => {
       const line = text.endsWith("\n") ? text : `${text}\n`;
       if (input.json) {
-        process.stderr.write(line);
+        process.stderr.write(sanitizeExternalTerminalText(line));
       } else {
         writeOut(input.io, line);
       }
@@ -2116,7 +2116,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       checkpoint: checkpointBackgroundTasks,
       notify: (text) => {
         if (input.json) {
-          process.stderr.write(text);
+          process.stderr.write(sanitizeExternalTerminalText(text));
         } else {
           writeOut(input.io, text);
         }

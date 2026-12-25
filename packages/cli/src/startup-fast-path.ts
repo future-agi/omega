@@ -26,7 +26,6 @@ export interface FastAuthVendorStatus {
   readonly source: "store" | "env" | "key-file" | "none";
   readonly credentialSource?: string;
   readonly authMode?: string;
-  readonly quarantined?: boolean;
   readonly preview?: string;
   readonly envVar?: string;
   readonly keyFile?: string;
@@ -338,7 +337,6 @@ interface FastCredentialCandidate {
   readonly authMode: "apiKey" | "oauth";
   readonly credentialSource: string;
   readonly preview?: string;
-  readonly quarantined: boolean;
   readonly source: "store" | "env" | "key-file";
   readonly envVar?: string;
   readonly keyFile?: string;
@@ -380,7 +378,6 @@ function credentialFromConnect(vendor: string, raw: unknown): FastCredentialCand
     authMode,
     credentialSource: source,
     source: "store",
-    quarantined: vendor === "anthropic" && authMode === "oauth",
     preview: secretVal.length > 0 ? redactPreview(rawKey, `${vendor}-${authMode}`) : maskSecretPreview(rawKey),
     ...(expiresAt !== undefined ? { expiresAt } : {})
   };
@@ -420,7 +417,6 @@ function credentialFromProviderAccount(
     authMode,
     credentialSource: "providers-v2",
     source: "store",
-    quarantined: vendor === "anthropic" && authMode === "oauth",
     ...(typeof account["hint"] === "string" && account["hint"].trim().length > 0
       ? { preview: account["hint"].trim() }
       : { preview: maskSecretPreview(raw) })
@@ -440,7 +436,6 @@ function credentialFromKeyring(vendor: string, raw: unknown): FastCredentialCand
     authMode,
     credentialSource: "auth-keyring",
     source: "store",
-    quarantined: vendor === "anthropic" && authMode === "oauth",
     preview: maskSecretPreview(rawToken)
   };
 }
@@ -452,10 +447,14 @@ function credentialFromKeyring(vendor: string, raw: unknown): FastCredentialCand
  */
 export function inspectFastAuthStatus(
   env: NodeJS.ProcessEnv = process.env,
-  homeDir?: string, alsoVendors: readonly string[] = [] // looked up in the stores too, for a caller that asks about one vendor
+  homeDir?: string, alsoVendors: readonly string[] = [], // looked up in the stores too, for a caller that asks about one vendor
+  keysForbidden = false // by the managed settings (connect/own-address.ts), which this path does not read
 ): FastAuthStatusReport {
   const mainHome = resolveOmegaHome(env, homeDir);
   const omegaHome = savedProfileKeyHome(env, mainHome) ?? mainHome; // keys; everything else stays in the main home
+  // The key variables the person said no to (chat/chat-model-memory.ts).
+  const declined = readJsonFileChecked(path.join(omegaHome, "chat-model-choice.json")).doc?.["refusedEnvKeys"];
+  const declinedKeys: readonly unknown[] = Array.isArray(declined) ? declined : [];
   const storePath = path.join(omegaHome, "connect.json");
   const authPath = path.join(mainHome, "auth.json");
   const connectRead = readJsonFileChecked(storePath, { requirePrivatePerms: true });
@@ -498,53 +497,48 @@ export function inspectFastAuthStatus(
         if (b["id"] === defaultId) return 1;
         return String(a["createdAt"] ?? "").localeCompare(String(b["createdAt"] ?? ""));
       });
-    const providerCandidate = providerMatches
+    const providerCandidates = providerMatches
       .map((account) => credentialFromProviderAccount(vendor, account, providerSecrets))
-      .find((candidate) => candidate !== undefined);
+      .filter((candidate) => candidate !== undefined);
     const keyringCandidate = credentialFromKeyring(vendor, authProviders[vendor]);
     const selectedEnvVar = envVars.find((candidate) => ownEnv(env, candidate)?.trim().length);
     const envCandidate: FastCredentialCandidate | undefined = selectedEnvVar === undefined
       ? undefined
-      : { authMode: "apiKey", credentialSource: "environment", source: "env", quarantined: false, envVar: selectedEnvVar };
+      : { authMode: "apiKey", credentialSource: "environment", source: "env", envVar: selectedEnvVar };
     const keyFile = path.join(omegaHome, `${vendor}.key`);
     const keyFileCandidate: FastCredentialCandidate | undefined = readKeyFileChecked(keyFile)
-      ? { authMode: "apiKey", credentialSource: "key-file", source: "key-file", quarantined: false, keyFile }
+      ? { authMode: "apiKey", credentialSource: "key-file", source: "key-file", keyFile }
       : undefined;
     const explicitOpenAiBaseUrlOverride = vendor === "openai" &&
       Boolean(ownEnv(env, "OPENAI_BASE_URL")?.trim()) && selectedEnvVar !== undefined;
-    const usable = (candidate: FastCredentialCandidate | undefined): FastCredentialCandidate | undefined =>
-      candidate?.quarantined === true ? undefined : candidate;
-    const storedUsable = usable(connectCandidate);
-    const preferredStored = storedUsable ?? usable(providerCandidate) ?? usable(keyringCandidate);
-    const effective = storedUsable?.authMode === "oauth" && !explicitOpenAiBaseUrlOverride
-      ? storedUsable
-      : selectedEnvVar === FAST_SHARED_KEY_ENV
+    const keyAgreed = vendor === "google" && agreedGoogleKey(omegaHome, selectedEnvVar); const preferredStored = [connectCandidate, ...providerCandidates, keyringCandidate].find((candidate) => candidate !== undefined && !(keyAgreed && candidate.authMode === "oauth"));
+    // As in `resolveConnectBackend`: a key goes to a server that a variable names, before a sign-in that was not made for it.
+    const keyNotSignIn = !keysForbidden && selectedEnvVar !== undefined && selectedEnvVar !== FAST_SHARED_KEY_ENV && !declinedKeys.includes(selectedEnvVar) &&
+      otherServerFor(vendor, env, textFields(objectRecord(creds[vendor])?.["meta"])) !== undefined;
+    const effective = connectCandidate?.authMode === "oauth" && !explicitOpenAiBaseUrlOverride && !keyNotSignIn && !keyAgreed
+      ? connectCandidate
+      : selectedEnvVar === FAST_SHARED_KEY_ENV && !(keyAgreed && connectCandidate?.authMode === "oauth")
         ? keyFileCandidate ?? preferredStored ?? envCandidate
         : envCandidate ?? keyFileCandidate ?? preferredStored;
-    const displayed = effective ?? connectCandidate ?? providerCandidate ?? keyringCandidate;
-    if (displayed === undefined) {
+    if (effective === undefined) {
       return { vendor, configured: false, source: "none" };
     }
-    const savedDefault = connectCandidate ?? providerCandidate;
-    const overrideNote = effective !== undefined &&
-      (effective.source === "env" || effective.source === "key-file") && savedDefault !== undefined
+    const savedDefault = connectCandidate ?? providerCandidates[0] ?? (keyAgreed && selectedEnvVar === FAST_SHARED_KEY_ENV && effective === envCandidate ? keyringCandidate : undefined);
+    const overrideNote = (effective.source === "env" || effective.source === "key-file") && savedDefault !== undefined
       ? effective.source === "env"
         ? `using ${effective.envVar} from the environment; your saved default account is not used`
         : `using ${effective.keyFile} from the key file; your saved default account is not used`
       : undefined;
     return {
       vendor,
-      configured: effective !== undefined && !displayed.quarantined,
-      source: effective?.source ?? displayed.source,
-      ...(effective?.credentialSource !== undefined ? { credentialSource: effective.credentialSource } :
-        displayed.credentialSource !== undefined ? { credentialSource: displayed.credentialSource } : {}),
-      authMode: effective?.authMode ?? displayed.authMode,
-      ...(displayed.quarantined ? { quarantined: true } : {}),
-      ...(effective?.preview !== undefined ? { preview: effective.preview } :
-        displayed.preview !== undefined ? { preview: displayed.preview } : {}),
-      ...(effective?.envVar !== undefined ? { envVar: effective.envVar } : {}),
-      ...(effective?.keyFile !== undefined ? { keyFile: effective.keyFile } : {}),
-      ...(displayed.expiresAt !== undefined ? { expiresAt: displayed.expiresAt } : {}),
+      configured: true,
+      source: effective.source,
+      credentialSource: effective.credentialSource,
+      authMode: effective.authMode,
+      ...(effective.preview !== undefined ? { preview: effective.preview } : {}),
+      ...(effective.envVar !== undefined ? { envVar: effective.envVar } : {}),
+      ...(effective.keyFile !== undefined ? { keyFile: effective.keyFile } : {}),
+      ...(effective.expiresAt !== undefined ? { expiresAt: effective.expiresAt } : {}),
       ...(overrideNote !== undefined ? { overrideNote } : {})
     };
   }).filter((entry) => entry.source !== "none" || !otherStored.includes(entry.vendor));
@@ -606,10 +600,7 @@ export function formatFastAuthStatus(report: FastAuthStatusReport, foundNotUsedY
     if (entry.source === "store") {
       const exp = entry.expiresAt !== undefined ? ` · expires ${entry.expiresAt}` : "";
       const sourceLabel = entry.credentialSource ?? "stored";
-      const quarantineNote = entry.quarantined === true
-        ? " · not used, kept in quarantine: use `omega login --reuse` (`omega chat --backend claude-code`) for a Claude subscription, `omega login claude` for an API key, or `omega auth logout --claude-token` to remove"
-        : "";
-      lines.push(`  ${entry.vendor}: ${entry.authMode ?? "apiKey"} (${sourceLabel}) ${entry.preview ?? "****"}${exp}${quarantineNote}${entry.overrideNote !== undefined ? ` — ${entry.overrideNote}` : ""}`);
+      lines.push(`  ${entry.vendor}: ${entry.authMode ?? "apiKey"} (${sourceLabel}) ${entry.preview ?? "****"}${exp}${entry.overrideNote !== undefined ? ` — ${entry.overrideNote}` : ""}`);
     } else if (entry.source === "env") {
       lines.push(`  ${entry.vendor}: apiKey (env ${entry.envVar}) — not stored; available as a fallback${entry.overrideNote !== undefined ? ` — ${entry.overrideNote}` : ""}`);
     } else if (entry.source === "key-file") {
@@ -696,7 +687,9 @@ export function tryRunStartupFastPath(
     io.stdout.write(renderFastTopLevelHelp());
     return { handled: true, exitCode: 0 };
   }
-  if (isFastAuthStatusInvocation(args)) {
+  // Only the full command knows whether the managed settings let a key go to another server in place of a saved sign-in.
+  if (isFastAuthStatusInvocation(args) && !inspectFastAuthStatus(env, io.homeDir).vendors.some(({ vendor, source, overrideNote }) =>
+    source === "env" && overrideNote !== undefined && otherServerFor(vendor, env) !== undefined)) {
     const exitCode = runFastAuthStatus(args, io);
     return { handled: true, exitCode };
   }
@@ -704,7 +697,13 @@ export function tryRunStartupFastPath(
 }
 
 // Imported last (hoisted) so the lines above keep their numbers.
-import { readJsonFileSync } from "./json-file.js";
+/** The fields of `value` that are text. */
+function textFields(value: unknown): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(objectRecord(value) ?? {}).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
+  );
+}
+import { otherServerFor } from "./connect/other-server.js"; import { readJsonFileSync } from "./json-file.js";
 
 /** The home of the profile that `omega profiles use` saved, when `OMEGA_PROFILE` names none (connect/store.ts savedProfileHomeDir). */
 function savedProfileKeyHome(env: NodeJS.ProcessEnv, mainHome: string): string | undefined {
@@ -749,6 +748,21 @@ export const FAST_SHARED_KEY_ENV = "GOOGLE_API_KEY";
 export function onlySharedKeySet(env: NodeJS.ProcessEnv): boolean {
   const report = inspectFastAuthStatus(env);
   const found = report.vendors.filter((entry) => entry.source !== "none");
-  return found.length === 1 && found[0]!.source === "env" && found[0]!.envVar === FAST_SHARED_KEY_ENV &&
+  return found.length === 1 && found[0]!.source === "env" && found[0]!.envVar === FAST_SHARED_KEY_ENV && found[0]!.overrideNote === undefined &&
     report.gatewayAuthenticated !== true && report.oneKeyGateway === undefined && report.credentialStoreErrors === undefined;
+}
+
+/**
+ * Whether the person said yes to the Google key in `envVar`: the chat cannot run on a Google account, so it then sends that key.
+ * A copy of `agreedKeyBeside` (connect/agreed-key.ts), which this path does not load; connect/google-key-name.test.ts compares the two.
+ */
+function agreedGoogleKey(home: string, envVar: string | undefined): boolean {
+  if (envVar === undefined) return false;
+  try {
+    const memory = objectRecord(JSON.parse(readFileSync(path.join(home, "chat-model-choice.json"), "utf8")));
+    const agreed = memory === undefined ? undefined : ownField(memory, "envKeys");
+    return Array.isArray(agreed) && agreed.includes(envVar);
+  } catch {
+    return false;
+  }
 }

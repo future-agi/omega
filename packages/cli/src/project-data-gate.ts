@@ -100,14 +100,14 @@ function omegaLinkBeforeTrust(filePath: string, env: NodeJS.ProcessEnv) {
   const root = realPathOr(project);
   const link = path.join(root, ".omega");
   if (!isLink(link)) return undefined;
-  // The Omega home itself can be a link, kept with a person's other settings in a repository of theirs.
-  const isHome = [connectHomeDir(env), connectBaseHomeDir(env)]
-    .map((home) => path.resolve(home))
-    .flatMap((home) => [home, path.join(realPathOr(path.dirname(home)), path.basename(home))])
-    .some((home) =>
-      [link, path.join(project, ".omega")].some((at) => home === at || isInside(home, at)),
-    );
-  if (isHome || directoryTrustAllowsRelaxations({ workspaceRoot: project, env })) return undefined;
+  // The Omega home itself can be a link, kept with a person's other settings in a repository of theirs. The person has
+  // chosen that place, so nothing in it waits for a yes to this folder; and a folder that is trusted already has
+  // nothing to wait for.
+  if (
+    isOmegaHomeAt(project, root, env) ||
+    directoryTrustAllowsRelaxations({ workspaceRoot: project, env })
+  )
+    return undefined;
   const { place, links } = placeOfLink(link);
   const top = foldersOfRepository(root).at(-1);
   const staysIn = (folder: string | undefined): boolean =>
@@ -224,11 +224,11 @@ function shortFile(file: string): string {
 }
 
 /**
- * Where `link`, in a folder without links above it, leads, and every link on the way there, each by its path without links. `place` is told also when
- * nothing is there yet, because a chat would make it; undefined when the links do not end.
+ * Where `link` (or `below` in it), in a folder without links above it, leads, and every link on the way there, each by its path without links. `place` is
+ * told also when nothing is there yet, because a chat would make it; undefined when the links do not end.
  */
-function placeOfLink(link: string): { place: string | undefined; links: readonly string[] } {
-  const names = [path.basename(link)];
+function placeOfLink(link: string, ...below: readonly string[]): LedPlace {
+  const names = [path.basename(link), ...below];
   const links: string[] = [];
   let at = path.dirname(link);
   while (links.length <= MOST_LINKS) {
@@ -652,3 +652,202 @@ export function leadsOutOfRepository(file: string): boolean {
   return place === undefined || top === undefined || !isInside(place, top);
 }
 import { statSync } from "node:fs";
+
+// ---- approvals, approval rules and skills behind a link (appended, so that no line above moves) ----
+
+/** Where a link leads, and the links on the way there. */
+type LedPlace = { readonly place: string | undefined; readonly links: readonly string[] };
+
+/** Why what a file in `.omega/` allows is not taken as given in the folder whose links lead to it, when nothing in it names its folder. */
+export type LinkHold = "another-project" | "link-tracked-by-git" | "link-git-cannot-tell";
+
+/** A file of a project's `.omega/` that links lead to. */
+export interface LinkedFile {
+  readonly place: string;
+  /** Another folder has this file as its own, so no rule is written there for this one. */
+  readonly keptByAnother: boolean;
+  /** The links pass or end in the `.omega` of another project, whatever is in it: a first rule is not written there either. */
+  readonly inAnotherProject: boolean;
+  /** Why what is in it does not count here, unless it is signed for this very folder; undefined when it does. */
+  readonly because?: LinkHold;
+  /** The folders of the same project that have it as their own: the checkout of a worktree, or its worktrees. */
+  readonly sameProject: readonly string[];
+  /** The links on the way there. */
+  readonly links: readonly string[];
+}
+
+/**
+ * What links say about the file at `ownFile` (`<folder>/.omega/<name>`: approvals, approval rules or skills): whether they lead to a file of another folder,
+ * and whether git tracks one of them, so that it may have come with the project. Undefined without a link, for one that stays in the folder, for a file
+ * that is in no `.omega/`, and for the Omega home, which a person may keep elsewhere. Trust and age are not asked: neither tells who made the link.
+ *
+ * Another folder is one whose own `.omega` the links pass or end in, or one in the trust log whose file is this very one. A checkout and its
+ * worktree are the same project. A folder with nothing but `.omega` in it that Omega was never opened in is a place for files and no project; the folder of
+ * the Omega home is one in any case. What the trust log knows does not count for a worktree whose checkout has the file itself.
+ */
+export function linkedFile(
+  ownFile: string,
+  env: NodeJS.ProcessEnv = process.env,
+): LinkedFile | undefined {
+  const file = path.resolve(ownFile);
+  if (path.basename(path.dirname(file)) !== ".omega") return undefined;
+  const project = path.dirname(path.dirname(file));
+  const root = realPathOr(project);
+  const { place, links } = placeOfLink(path.join(root, ".omega"), path.basename(file));
+  if (links.length === 0 || isOmegaHomeAt(project, root, env)) return undefined;
+  // The links do not end: there is no file.
+  if (place === undefined)
+    return {
+      place: file,
+      keptByAnother: true,
+      inAnotherProject: false,
+      because: "another-project",
+      sameProject: [],
+      links,
+    };
+  if (isInside(place, root)) return undefined;
+  const name = path.basename(file);
+  const opened = directoriesInTrustLog(env);
+  const isProject = (folder: string): boolean =>
+    holdsMoreThanOmega(folder) ||
+    isOmegaHomeAt(folder, folder, env) ||
+    opened.some((one) => isSameEntry(one, folder) === true);
+  const isOther = (folder: string | undefined): folder is string =>
+    folder !== undefined && !isSameEntry(folder, root) && isProject(folder);
+  const isAnotherProject = (folder: string): boolean => !isWorktreeOfOne(root, folder);
+  // The folder that has the file itself comes first.
+  const passed = [place, ...links].map((at) => folderWithFile(at, name)).filter(isOther);
+  const others = [...passed, ...trustedFoldersWithFile(place, name, env).filter(isOther)];
+  // The checkout has the file itself: a third folder whose link leads there too takes nothing from its worktrees, as it takes nothing from the checkout.
+  const owner = folderWithFile(place, name);
+  const isOurs = isOther(owner) && !isAnotherProject(owner);
+  const found = {
+    place,
+    keptByAnother: others.length > 0,
+    inAnotherProject: passed.some(isAnotherProject),
+    sameProject: [...new Set(others.filter((folder) => !isAnotherProject(folder)))],
+    links,
+  };
+  if ((isOurs ? passed : others).some(isAnotherProject))
+    return { ...found, because: "another-project" };
+  // Each link is asked about in the repository it lies in: the way can lead through a clone.
+  for (const link of links) {
+    const held = trackedByGit([link], env, true);
+    if (held !== undefined) return { ...found, because: `link-${held}` };
+  }
+  return found;
+}
+
+/** Whether the `.omega` of `project`, whose path without links is `root`, is the Omega home or holds it. */
+function isOmegaHomeAt(project: string, root: string, env: NodeJS.ProcessEnv): boolean {
+  return [connectHomeDir(env), connectBaseHomeDir(env)]
+    .map((home) => path.resolve(home))
+    .flatMap((home) => [home, path.join(realPathOr(path.dirname(home)), path.basename(home))])
+    .some((home) =>
+      [root, project]
+        .map((folder) => path.join(folder, ".omega"))
+        .some((at) => home === at || isInside(home, at)),
+    );
+}
+
+/** The folder whose `.omega`, or whose file `name` in it, is at `at`; also as macOS and Windows find it, whose names do not tell `.Omega` from `.omega`. */
+function folderWithFile(at: string, name: string): string | undefined {
+  const isNamed = (file: string, as: string): boolean => path.basename(file).toLowerCase() === as;
+  const omega = isNamed(at, name) ? path.dirname(at) : at;
+  return isNamed(omega, ".omega") ? path.dirname(omega) : undefined;
+}
+
+/** The folders of the trust log whose own file `name` is the one at `place`, also when one that is there does not let that be seen. */
+function trustedFoldersWithFile(
+  place: string,
+  name: string,
+  env: NodeJS.ProcessEnv,
+): readonly string[] {
+  return directoriesInTrustLog(env).filter(
+    (folder) => isSameEntry(path.join(folder, ".omega", name), place) !== false,
+  );
+}
+
+/** Whether both paths open the same file or folder, however they are spelled; not when one opens nothing. Undefined when that cannot be read. */
+function isSameEntry(one: string, other: string): boolean | undefined {
+  try {
+    const [a, b] = [one, other].map((at) => statSync(at, { bigint: true }));
+    return a!.dev === b!.dev && a!.ino === b!.ino;
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code ?? "";
+    return ["ENOENT", "ENOTDIR", "ELOOP"].includes(code) ? false : undefined;
+  }
+}
+
+/** Whether `folder` holds a file or folder beside its `.omega`; also when it cannot be read. */
+function holdsMoreThanOmega(folder: string): boolean {
+  try {
+    return readdirSync(folder).some((name) => name !== ".omega" && name !== ".DS_Store");
+  } catch {
+    return true;
+  }
+}
+
+/** Whether both are the same folder of a repository, each in a checkout or worktree of its own. No other two are: an archive can be unpacked in either. */
+function isWorktreeOfOne(one: string, other: string): boolean {
+  const [top, otherTop] = [one, other].map((folder) => foldersOfRepository(folder).at(-1));
+  if (top === undefined || otherTop === undefined || top === otherTop) return false;
+  if (path.relative(top, one) !== path.relative(otherTop, other)) return false;
+  try {
+    const shared = gitFolderOf(top);
+    return shared !== undefined && shared === gitFolderOf(otherTop);
+  } catch {
+    return false; // not there, or it cannot be read
+  }
+}
+/** Whether the person has trusted the folder. */
+export function isTrustedFolder(workspaceRoot: string, env: NodeJS.ProcessEnv): boolean {
+  return directoryTrustAllowsRelaxations({ workspaceRoot, env });
+}
+import { directoriesInTrustLog } from "./chat/directory-trust.js";
+/**
+ * What waits for the person before a project file that a link leads out of its project is used: the folders to trust, and the link in words. Undefined when
+ * nothing does: the file is this project's ({@link linkedFile}), or git has the link and it stays in its repository. In a worktree the trust of the checkout
+ * is enough. Only a project or a repository with a link on the way is asked for, not a folder like `/tmp`.
+ */
+export function waitsBehindLink(
+  filePath: string,
+  env: NodeJS.ProcessEnv = process.env,
+): { readonly folders: readonly string[]; readonly words: string } | undefined {
+  const file = path.resolve(filePath);
+  const linked = linkedFile(file, env);
+  if (linked?.because === undefined) return undefined;
+  const { links, place, sameProject } = linked;
+  const root = realPathOr(path.dirname(path.dirname(file)));
+  if (staysInRepository(root, place, links, env)) return undefined;
+  if (sameProject.some((folder) => isTrustedFolder(folder, env))) return undefined;
+  const ofLinks = links.map((link) => {
+    if (isInside(link, root)) return root;
+    const project = holderOfOmegaDir(path.join(link, "file"));
+    if (project !== undefined || trackedByGit([link], env, true) === undefined) return project;
+    return foldersOfRepository(path.dirname(link)).at(-1);
+  });
+  const folders = [...new Set(ofLinks)]
+    .filter((folder) => folder !== undefined)
+    .filter((folder) => !isTrustedFolder(folder, env));
+  if (folders.length === 0) return undefined;
+  const unasked = links.some((link) => trackedByGit([link], env, true) === "git-cannot-tell");
+  const end = unasked ? "; git could not be asked whether the link came with it" : "";
+  const words = `${shownPath(file)} is a link to ${printableLine(place)}, outside this project${end}`;
+  return { folders: folders.map(printableLine), words };
+}
+/** Whether the links and what they lead to came together: git tracks every one of them, and they do not leave the repository. */
+function staysInRepository(
+  root: string,
+  place: string,
+  links: readonly string[],
+  env: NodeJS.ProcessEnv,
+): boolean {
+  const top = foldersOfRepository(root).at(-1);
+  return (
+    top !== undefined &&
+    isInside(place, top) &&
+    foldersOfRepository(path.dirname(place)).at(-1) === top &&
+    links.every((link) => trackedByGit([link], env, true) === "tracked-by-git")
+  );
+}

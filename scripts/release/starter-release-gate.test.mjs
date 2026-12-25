@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -166,6 +166,61 @@ test("starter release gate succeeds across all 3 starters for rev 1 + documented
     assert.equal(teardowns.length, 3);
   } finally {
     await rm(work, { recursive: true, force: true });
+  }
+});
+
+/** Installs a packed bundle of `version` in a tree with this ledger; returns the environment `omega init` got. */
+async function initEnvironment(t, version, ledger) {
+  const root = await mkdtemp(path.join(os.tmpdir(), "starter-gate-version-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const bundle = path.join(root, "bundle");
+  await mkdir(bundle);
+  await writeFile(path.join(bundle, "package.json"), JSON.stringify({ version }));
+  await mkdir(path.join(root, "release"));
+  await writeFile(path.join(root, "release", "npm-publish-receipts.json"), JSON.stringify(ledger));
+  const h = makeFakeHarness();
+  const log = [];
+  let initEnv;
+  await runStarterReleaseGate({
+    root,
+    releaseDir: path.join(root, "release-out"),
+    bundle,
+    work: path.join(root, "work"),
+    starterIds: ["init-ts"],
+    releaseServerImpl: async () => ({ url: "http://127.0.0.1:1", offer() {} }),
+    runImpl: h.runImpl,
+    runCheckedImpl: async (_bin, args, opts) => {
+      if (args[0] === "pack") {
+        await writeFile(path.join(args[args.indexOf("--pack-destination") + 1], "omega.tgz"), "x");
+        return { code: 0, stdout: JSON.stringify([{ filename: "omega.tgz" }]), stderr: "" };
+      }
+      if (args[0] === "init") initEnv = opts.env;
+      return { code: 0, stdout: args[0] === "--version" ? `${version}\n` : "{}", stderr: "" };
+    },
+    fetchImpl: h.fetchImpl,
+    readFileImpl: h.readFileImpl,
+    healthIntervalMs: 1,
+    log: (line) => log.push(line),
+  });
+  return { pin: initEnv.OMEGA_INIT_CORE_DEPENDENCY, log };
+}
+
+test("omega init pins the newest published release only when the CLI's version was never published", async (t) => {
+  const before = process.env.OMEGA_INIT_CORE_DEPENDENCY;
+  delete process.env.OMEGA_INIT_CORE_DEPENDENCY;
+  t.after(() => {
+    if (before !== undefined) process.env.OMEGA_INIT_CORE_DEPENDENCY = before;
+  });
+  const ledger = { latestRelease: "1.5.0", unpublishedReleases: [{ version: "1.6.0" }] };
+  const unpublished = await initEnvironment(t, "1.6.0", ledger);
+  assert.equal(unpublished.pin, "1.5.0");
+  assert.ok(
+    unpublished.log.includes("ok   omega 1.6.0 was never published: omega init pins 1.5.0"),
+  );
+  for (const version of ["1.5.0", "1.7.0"]) {
+    const usual = await initEnvironment(t, version, ledger);
+    assert.equal(usual.pin, undefined, version);
+    assert.ok(!usual.log.some((line) => line.includes("never published")), version);
   }
 });
 

@@ -430,7 +430,7 @@ export function formatBackgroundExitNotice(
     "",
     `  background ${running.length === 1 ? "lane" : "lanes"} still running: ${running.map((task) => task.id).join(", ")}`,
     "  Exiting stops the live work; each lane stays saved and resumes as stale in the next session.",
-    ...running.map((task) => `    ${task.id} · ${truncateOneLine(task.task, 120)} · resume: /resume-task ${task.id}`),
+    ...running.map((task) => `    ${task.id} · ${sanitizeExternalTerminalText(truncateOneLine(task.task, 120))} · resume: /resume-task ${task.id}`),
     ""
   ].join("\n");
 }
@@ -625,10 +625,10 @@ function workflowLaneRows(task: ChatBackgroundTask): string {
     if (task.status === "running") {
       rows.push(approvalCount > 0
         ? `\n      approve : ${workflowLaneApprovalCommand(task.id, approvalCount)}`
-        : `\n      reply   : omega workflow resume ${ref.runId ?? "<run-id>"} --run-store ${ref.storePath}`);
+        : `\n      reply   : omega workflow resume ${ref.runId ?? "<run-id>"} --run-store ${quotedToCopy(ref.storePath) ?? "FILE"}`);
     } else if (ref.runId !== undefined) {
       // A parked lane that no longer runs (stale or cancelled) is decided from the CLI run store.
-      rows.push(`\n      approve : omega workflow approve ${ref.runId} --run-store ${ref.storePath}${approvalCount > 1 ? " --approval <id>" : ""}`);
+      rows.push(`\n      approve : omega workflow approve ${ref.runId} --run-store ${quotedToCopy(ref.storePath) ?? "FILE"}${approvalCount > 1 ? " --approval <id>" : ""}`);
     }
   }
   return rows.join("");
@@ -1485,3 +1485,4 @@ function lineDiffCounts(oldText: string, newText: string): { readonly removedLin
     addedLines: b.slice(prefix, b.length - suffix).length
   };
 }
+import { quotedToCopy } from "../copy-line.js";

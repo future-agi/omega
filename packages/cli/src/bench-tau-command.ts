@@ -303,7 +303,7 @@ function asJsonObject(value: unknown, label: string): JsonObject {
 }
 
 async function readJsonFile(filePath: string): Promise<unknown> {
-  return JSON.parse(await readFile(filePath, "utf8")) as unknown;
+  return parseJsonOfFile(await readFile(filePath, "utf8"), filePath);
 }
 
 async function writeJsonFile(filePath: string, value: unknown): Promise<void> {
@@ -434,3 +434,4 @@ function parseMetadataValue(value: string): unknown {
 // Known issue #80: a gate's --out eval result is release evidence (omega release create --eval-result), so it
 // records a sha256 digest of its content. Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { withOmegaEvidenceIntegrity } from "@omega/core";
+import { parseJsonOfFile } from "./json-file.js";

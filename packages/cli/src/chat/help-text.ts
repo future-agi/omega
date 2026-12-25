@@ -60,7 +60,7 @@ export function chatHelpText(): string {
     ...helpOption("--memory-store <p>", "Memory store file (default: <workspace>/.omega/chat-memory.json)."), ...helpOption("--no-memory-blocks", "Send no project memory block to the model."),
     ...helpOption("--session-store <p>", "Transcript store file (default: <workspace>/.omega/chat-sessions.json)."),
     ...helpOption("--plugin-dir <dir>", "Load a plugin directory for this session only; re-reads its skill files while chat runs and never changes the plugin registry."),
-    ...helpOption("--mcp <name>", "Select a configured MCP server by name for this chat session."),
+    ...helpOption("--mcp <name>", "No effect: every enabled server starts. Skip one: omega mcp disable <name>."),
     ...helpOption("--no-learning", "Save no conventions from this session (alias: --learning off)."),
     ...helpOption("--no-learned-skills", "Load no stored skill or runbook this session: no index or load_skill tool."),
     ...helpOption("--rsi", "Propose a governed agent improvement after each turn."),
@@ -192,8 +192,8 @@ export const CHAT_MODEL_CHOICE_HELP: readonly string[] = [
   "A --model <vendor>/<model> (or <vendor>:<model>) names its own vendor when no backend names another one. With neither,",
   "a readable Vertex AI service-account key (OMEGA_VERTEX_CREDS, OMEGA_VERTEX_SA or GOOGLE_APPLICATION_CREDENTIALS)",
   "selects vertex; then OMEGA_CHAT_LIVE selects the gateway, which needs OMEGA_MODEL_BASE_URL; then a provider you",
-  "signed in to or whose key you saved, with several the one used last. Otherwise the offline echo model answers, and",
-  `each reply says so. ${localServerNote()}.`,
+  "signed in to or whose key you saved, with several the one used last; then an endpoint you added, but not for lines",
+  `from a pipe. Otherwise the offline echo model answers, and each reply says so. ${localServerNote()}.`,
   "An API key in the environment never picks a backend by itself: with only OPENAI_API_KEY set, the chat asks once at a",
   "terminal. After a yes every chat uses it; without one, a script stays on echo until --backend openai."
 ];

@@ -238,22 +238,30 @@ export async function runStandardOAuthPkceFlow(
       return;
     }
     const errParam = reqUrl.searchParams.get("error");
-    if (errParam) {
-      res.writeHead(400, { "content-type": "text/html; charset=utf-8" });
-      res.end("<html><body><h2>Authentication failed</h2><p>You may close this tab.</p></body></html>");
-      rejectCode(new Error(`OAuth authorization failed: ${errParam}`));
-      return;
-    }
     const returnedState = reqUrl.searchParams.get("state");
     const code = reqUrl.searchParams.get("code");
-    if (!code || returnedState !== pkce.state) {
-      res.writeHead(400, { "content-type": "text/html; charset=utf-8" });
-      res.end("<html><body><h2>Invalid OAuth state</h2></body></html>");
-      rejectCode(new Error("OAuth callback rejected: state mismatch or missing authorization code."));
+    // An old tab, or another program: not used, and this sign-in goes on waiting for its own answer.
+    if (returnedState !== pkce.state && !(errParam && returnedState === null)) {
+      res.writeHead(400, { "content-type": "text/html; charset=utf-8", connection: "close" });
+      res.end(callbackPage(OLD_SIGN_IN_PAGE));
       return;
     }
-    res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-    res.end("<html><body><h2>Omega connected</h2><p>You may return to your terminal.</p></body></html>");
+    if (errParam || !code) {
+      res.writeHead(400, { "content-type": "text/html; charset=utf-8", connection: "close" });
+      res.end(callbackPage(NOT_SIGNED_IN_PAGE));
+      rejectCode(
+        new Error(
+          errParam === "access_denied"
+            ? "the sign-in was cancelled or declined in the browser. Nothing was stored."
+            : errParam
+              ? `OAuth authorization failed: ${errParam}`
+              : "OAuth callback had no authorization code."
+        )
+      );
+      return;
+    }
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8", connection: "close" });
+    res.end(callbackPage(ANSWER_RECEIVED_PAGE));
     resolveCode(code);
   });
 
@@ -423,21 +431,37 @@ export async function runStandardDeviceCodeFlow(
   let intervalMs = options.pollIntervalMs ?? Math.max(50, (started.interval ?? 5) * 1000);
   const deadline = Date.now() + (options.timeoutMs ?? expiresIn * 1000);
 
+  let unanswered = 0;
   while (Date.now() < deadline) {
     const pollBody = new URLSearchParams({
       grant_type: "urn:ietf:params:oauth:grant-type:device_code",
       device_code: started.device_code,
       client_id: options.clientId
     });
-    const pollResp = await fetchFn(options.tokenUrl, {
-      method: "POST",
-      headers: {
-        "content-type": "application/x-www-form-urlencoded",
-        accept: "application/json"
-      },
-      body: pollBody.toString()
-    });
-    const data = (await pollResp.json().catch(() => ({}))) as OAuthTokenResponse;
+    const pollResp = await askDeviceServer((signal) =>
+      fetchFn(options.tokenUrl, {
+        method: "POST",
+        headers: {
+          "content-type": "application/x-www-form-urlencoded",
+          accept: "application/json"
+        },
+        body: pollBody.toString(),
+        signal
+      })
+    );
+    let unread = false;
+    const data = ((await pollResp?.json().catch((error: unknown) => {
+      // An answer cut short, or a page in place of a token (a hotel's own sign-in page), says nothing about the code.
+      unread = pollResp.ok || !(error instanceof SyntaxError);
+      return {};
+    })) ?? {}) as OAuthTokenResponse;
+    if (pollResp === undefined || unread || (isNoAnswer(pollResp.status) && !DEVICE_POLL_CODES.has(data.error ?? ""))) {
+      unanswered += 1;
+      if (pollResp?.status === 429) intervalMs += 5_000;
+      await sleepFn(Math.max(0, Math.min(devicePollPause(intervalMs, unanswered), deadline - Date.now())));
+      continue;
+    }
+    unanswered = 0;
     const accessToken = (data.access_token ?? "").trim();
 
     if (pollResp.ok && accessToken) {
@@ -487,6 +511,9 @@ export async function runStandardDeviceCodeFlow(
     );
   }
 
+  if (unanswered > 0) {
+    throw new Error("the sign-in server could not be reached before the code expired. Check the connection, then try again. Nothing was stored.");
+  }
   throw new Error("Device authorization timed out waiting for approval.");
 }
 
@@ -613,3 +640,6 @@ export async function refreshProviderTokenIfNeeded(params: {
   };
 }
 import { tokenRequestFetch } from "../connect/token-request-fetch.js";
+
+import { DEVICE_POLL_CODES, askDeviceServer, devicePollPause, isNoAnswer } from "../connect/device-poll.js";
+import { ANSWER_RECEIVED_PAGE, callbackPage, NOT_SIGNED_IN_PAGE, OLD_SIGN_IN_PAGE } from "../connect/callback-pages.js";

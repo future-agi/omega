@@ -9411,7 +9411,7 @@ const TURN_RECALL_BLOCK_CLOSE = "\n</recalled-memory>";
 
 /**
  * The text after a leading `<recalled-memory>` block, read as `textAfterRecalledMemoryBlock` in
- * runtime.ts reads it: `""` for the block alone, the rest for `<block>\n\n<text>`, and `undefined`
+ * conversation-request.ts reads it: `""` for the block alone, the rest for `<block>\n\n<text>`, and `undefined`
  * for any other text. The first closing tag ends the block, since the block escapes any closing
  * tag inside it.
  */

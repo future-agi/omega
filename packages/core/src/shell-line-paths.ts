@@ -66,6 +66,8 @@ export interface ShellPathPolicy {
   readonly signal?: AbortSignal;
   /** See {@link GlobBudget.directoryOnHost}: a Docker run lists its workspace, and reads each `..`, through the links the container follows. */
   readonly directoryOnHost?: (directory: string) => Promise<string | undefined>;
+  /** See {@link GlobBudget.nameTowardsWorkspace}. */
+  readonly nameTowardsWorkspace?: (directory: string) => Promise<string | undefined>;
 }
 
 type Report = (factor: SandboxCommandUnresolved["factor"], detail: string, path?: string) => void;
@@ -125,16 +127,18 @@ export class ShellPathTracker {
   readonly realPath: PathLookup<string>;
   private readonly policy: ShellPathPolicy;
 
-  constructor(given: ShellPathPolicy, private readonly report: Report, reads: PathReads) {
+  /** `starts`: how many spellings of one folder the line starts in. Each limit counts for one, so that two reach none sooner. */
+  constructor(given: ShellPathPolicy, private readonly report: Report, reads: PathReads, private readonly starts = 1) {
     this.realPath = reads.realPath;
-    const { protectedPathOf, directoryOnHost } = given;
+    const { protectedPathOf, directoryOnHost, nameTowardsWorkspace } = given;
     // no prototype, like the policy it is given: a field nobody set stays unset
     const policy = this.policy = ownCopy<ShellPathPolicy>({
       ...given,
       ...(protectedPathOf !== undefined ? { protectedPathOf: reads.once(protectedPathOf) } : {}),
-      ...(directoryOnHost !== undefined ? { directoryOnHost: reads.once(directoryOnHost) } : {})
+      ...(directoryOnHost !== undefined ? { directoryOnHost: reads.once(directoryOnHost) } : {}),
+      ...(nameTowardsWorkspace !== undefined ? { nameTowardsWorkspace: reads.once(nameTowardsWorkspace) } : {})
     });
-    this.budget = ownCopy<GlobBudget>({ listed: { cost: 0 }, named: 0, realPath: this.realPath, ...(policy.signal !== undefined ? { signal: policy.signal } : {}), ...(policy.directoryOnHost !== undefined ? { directoryOnHost: policy.directoryOnHost } : {}) });
+    this.budget = ownCopy<GlobBudget>({ starts, listed: { cost: 0 }, named: 0, realPath: this.realPath, ...(policy.signal !== undefined ? { signal: policy.signal } : {}), ...(policy.directoryOnHost !== undefined ? { directoryOnHost: policy.directoryOnHost } : {}), ...(policy.nameTowardsWorkspace !== undefined ? { nameTowardsWorkspace: policy.nameTowardsWorkspace } : {}) });
   }
 
   /** The rest of the line goes unchecked: report it, and refuse it when there are paths to protect (fail closed). */
@@ -143,10 +147,17 @@ export class ShellPathTracker {
     if (this.policy.protectedPathOf !== undefined) this.hit ??= { matched: UNCHECKED };
   }
 
+  /** What the words of a direct argv may cost beside {@link MAX_PATHS}. */
+  private forWords = 0;
+  /** The words of a direct argv are each looked up, however many there are: a command on 20,000 files is not refused for that. */
+  allowWords(words: readonly (string | undefined)[]): void {
+    this.forWords = words.reduce((sum, word) => sum + 8 + (word?.length ?? 0), 0);
+  }
+
   /** Spend `count` steps of the budget; false, and the guard gives up, once it is spent. */
   private spend(count: number): boolean {
     this.paths += count;
-    if (this.paths <= MAX_PATHS) return true;
+    if (this.paths <= (MAX_PATHS + this.forWords) * this.starts) return true;
     this.giveUp("more paths than the guard reads for one line");
     return false;
   }
@@ -160,9 +171,14 @@ export class ShellPathTracker {
     return "overflow";
   }
 
+  async start(directory: string, other: string = directory): Promise<void> {
+    if (other !== directory) this.cwds.add(other);
+    await this.addCwd(directory);
+  }
+
   async addCwd(directory: string, from?: string): Promise<void> {
     if (this.cwds.has(directory) || (from !== undefined && (await this.isAnother(directory, from)))) return;
-    if (this.cwds.size >= MAX_DIRECTORIES) { this.giveUp("more directory changes than the guard follows"); return; }
+    if (this.cwds.size >= MAX_DIRECTORIES * this.starts) { this.giveUp("more directory changes than the guard follows"); return; }
     if (!this.spend(1)) return;
     this.cwds.add(directory);
     for (const real of await this.realDirectories(directory)) this.cwds.add(real);
@@ -216,14 +232,14 @@ export class ShellPathTracker {
    * when it is itself one of the policy's `protectedPaths`. `patterns`: whether the program expands it ({@link patternUse}).
    * `reads`: the command only reads what the word names ({@link readWords}). `inText`: a
    * word out of a message or a here-document, which counts only for a name protected in every folder. The file of a build secret is judged so too: a build can copy
-   * it from its folder anyway.
+   * it from its folder anyway. `inside`: which of the paths beside a quote inside it count.
    */
-  async check(field: ShellFieldInfo, options: { readonly opened?: boolean; readonly excluded?: boolean; readonly git?: boolean; readonly mention?: ShellMention | undefined; readonly patterns?: PatternUse; readonly inText?: boolean; readonly reopens?: boolean; readonly reads?: boolean; readonly changes?: boolean; readonly readableOnly?: boolean } = {}): Promise<void> {
+  async check(field: ShellFieldInfo, options: { readonly opened?: boolean; readonly excluded?: boolean; readonly git?: boolean; readonly mention?: ShellMention | undefined; readonly patterns?: PatternUse; readonly inText?: boolean; readonly reopens?: boolean; readonly reads?: boolean; readonly changes?: boolean; readonly readableOnly?: boolean; readonly inside?: QuotedPaths } = {}): Promise<void> {
     const protectedPathOf = this.policy.protectedPathOf;
     if (protectedPathOf === undefined || this.hit !== undefined) return;
     if (field.unknown) { this.report("unresolvable_path_shape", "a word whose value is known only when the line runs"); return; }
     if (field.literal !== undefined) {
-      const seen = `${options.mention}:${options.git === true}:${options.opened === true}:${options.excluded === true}:${options.patterns}:${options.inText === true}:${options.reads === true}:${options.changes === true}:${options.readableOnly === true}:${field.literal}`;
+      const seen = `${options.mention}:${options.git === true}:${options.opened === true}:${options.excluded === true}:${options.patterns}:${options.inText === true}:${options.reads === true}:${options.changes === true}:${options.readableOnly === true}:${options.inside}:${field.literal}`;
       if (this.commandCwds.length === 0 && this.checked.has(seen)) return;
       const equals = field.literal.indexOf("=");
       const glued = /^-[^-]/.test(field.literal) ? field.literal.slice(2) : "";
@@ -231,7 +247,7 @@ export class ShellPathTracker {
       const pattern = options.opened !== true && /[*?[]/.test(field.literal);
       const expands = options.opened !== true && options.excluded !== true && options.patterns !== "no" && /[*?[{]/.test(field.literal);
       const inGit = new Set(options.git === true ? candidates.flatMap(gitPlaces) : []);
-      const quoted = new Set(options.excluded === true ? [] : this.quotedPlaces(field.literal));
+      const quoted = new Set(options.excluded === true || options.inside === "none" ? [] : this.quotedPlaces(field.literal, options.inside));
       const reach = expands ? candidates.map((candidate) => patternReach(candidate, this.policy.protectedNames ?? [])) : [];
       const named = reach.flatMap((each) => each.places);
       const secret = options.mention === "loads" ? (/(?:^|[=,])(?:source|src)=([^,]*)/.exec(field.literal)?.[1] ?? "") : ""; // `docker build --secret id=ID,src=FILE`
@@ -367,7 +383,7 @@ export class ShellPathTracker {
         value = short[2]!.length > 0 ? literalShellField(short[2]!) : fields[++i];
       } else continue;
       if (value?.literal === undefined) continue; // a word known only when the line runs is reported when it is checked
-      if (bases.length * 3 > MAX_DIRECTORIES) { // a hop can add a few directories per base
+      if (bases.length * 3 > MAX_DIRECTORIES * this.starts) { // a hop can add a few directories per base
         this.giveUp("more directory changes in one command than the guard follows");
         return false;
       }
@@ -427,9 +443,10 @@ export class ShellPathTracker {
    * The paths quoted code in a word names. The sandbox's own scan reads the same ones from the line's first directory, so here
    * they count once the line may be in another one, when they are absolute, and in a container, whose words have no other scan.
    */
-  private quotedPlaces(text: string): string[] {
+  private quotedPlaces(text: string, inside: QuotedPaths | undefined): string[] {
     const elsewhere = this.policy.directoryOnHost !== undefined || this.cwds.size > this.startsIn || this.commandCwds.length > 0;
-    return codePathPieces(text).filter((piece) => elsewhere || path.isAbsolute(piece));
+    const counts = (piece: string): boolean => (inside === undefined ? elsewhere : inside === "all" || /[\\/.]/.test(piece));
+    return codePathPieces(text).filter((piece) => counts(piece) || path.isAbsolute(piece));
   }
 
   /** The folders above the directories the line may be in, up to the workspace. */
@@ -468,6 +485,9 @@ export class ShellPathTracker {
     return [...out];
   }
 }
+
+/** All that stands beside a quote, only what is written like a path (with a separator or a dot), or none. */
+type QuotedPaths = "all" | "paths" | "none";
 
 const FIND_NAME_TESTS = new Set(["-path", "-ipath", "-name", "-iname", "-wholename", "-iwholename", "-regex", "-iregex"]);
 const EXCLUDE_ATTACHED = /^--(?:exclude|exclude-dir|ignore|ignore-dir|ignore-pattern)=/;

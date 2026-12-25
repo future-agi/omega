@@ -1,4 +1,5 @@
-import { parseStudioEvaluatorCreateRequest, parseStudioEvaluatorName, STUDIO_EVALUATORS_PROTOCOL, StudioEvaluatorError } from "@omega/studio-protocol";
+import { parseStudioEvaluatorCreateRequest, parseStudioEvaluatorName, STUDIO_EVALUATORS_PROTOCOL, StudioEvaluatorError, type StudioEvaluatorCreateRequest } from "@omega/studio-protocol";
+import { matchesPattern } from "../experiments/pattern-check.js";
 import { drainRequest, readBody } from "../http/body.js";
 import type { StudioRoute, StudioRouteContext } from "../routes/route.js";
 import { studioThreadScope, studioThreadStamp } from "../threads/thread-stamp.js";
@@ -25,12 +26,23 @@ function guarded(handle: StudioRoute["handle"]): StudioRoute["handle"] {
     }
   };
 }
+/** Has the process that runs a pattern read it before it is stored; the parser reads only a short one. */
+async function checkPattern({ judge }: StudioEvaluatorCreateRequest): Promise<void> {
+  const params = judge.kind === "output.regex" ? judge.params ?? {} : {};
+  const pattern = Object.hasOwn(params, "pattern") ? params.pattern : undefined;
+  const flags = Object.hasOwn(params, "flags") ? params.flags : undefined;
+  if (typeof pattern !== "string") return;
+  try { await matchesPattern(pattern, typeof flags === "string" ? flags : undefined, ""); }
+  catch { throw invalid("$.judge.params.pattern", "must be a valid regular expression"); }
+}
 async function create(context: StudioRouteContext): Promise<void> {
   const access = { scope: studioThreadScope(context), stamp: studioThreadStamp(context) };
   const raw = await readBody(context.req, context.state.maxBodyBytes);
   let body: unknown;
   try { body = JSON.parse(raw); } catch { throw invalid("$", "must be valid JSON"); }
-  const result = storeOf(context).create(parseStudioEvaluatorCreateRequest(body), access);
+  const request = parseStudioEvaluatorCreateRequest(body);
+  await checkPattern(request);
+  const result = storeOf(context).create(request, access);
   context.reply.json(result.created ? 201 : 200, result.evaluator);
 }
 function list(context: StudioRouteContext): void {

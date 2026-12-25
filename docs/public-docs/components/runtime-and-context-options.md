@@ -306,7 +306,9 @@ The registry is built in the constructor (`packages/core/src/runtime.ts:2465`) a
 
 ### Crash recovery: journal
 
-`journal` records each tool call before it runs and marks it done after, keyed by a deterministic id and the run's `orgId`, `userId`, `workspaceId` and `sessionId`. Run again with the same `runId` and the same four ids after a crash, and a call already marked done is not run again: its recorded result is replayed and traced as `tool.replayed`. For a call an approver edited, the journal also keeps the edited arguments and reason it showed the model, and replays them. Off when absent.
+`journal` records each tool call before it runs and marks it done after, keyed by a deterministic id and the run's `orgId`, `userId`, `workspaceId` and `sessionId`. Run again with the same `runId` and the same four ids after a crash, and a call already marked done is not run again: its recorded result, or the failure it returned, is replayed and traced as `tool.replayed`. For a call an approver edited, the journal also keeps the edited arguments and reason it showed the model, and replays them. Off when absent.
+
+The journal saves what the tool gave back. In the error text of a failure the values of the keys Omega knows are masked; a text that only looks like a key is saved as it is, as in a good result. Data that the tool returns with the failure is saved unmasked, as a good result is. When the journal cannot save a result or a failure, for example because the disk is full, the run ends at that step.
 
 <!-- fields: RuntimeJournalOptions -->
 
@@ -939,7 +941,7 @@ The test also checks that the prompt carries the task, the claim, the evidence a
 
 <details><summary>Source</summary>
 
-The input (`packages/core/src/adversarial-verify.ts:38-93`); the prompt (`packages/core/src/adversarial-verify.ts:388-455`); how a reply is read (`packages/core/src/adversarial-verify.ts:458-492`, `packages/core/src/adversarial-verify-judgement.ts:37-39`); the options and the error handling (`packages/core/src/adversarial-verify.ts:494-574`); what the runtime passes (`packages/core/src/runtime.ts:3332-3344`) and its evidence (`packages/core/src/runtime-adversarial-evidence.ts:61-90`). The run-shape fields and their prompt line (`packages/core/src/adversarial-verify.ts:737-771`), and how the runtime sets them and each call's `mutating` (`packages/core/src/runtime.ts:13075-13124`).
+The input (`packages/core/src/adversarial-verify.ts:38-93`); the prompt (`packages/core/src/adversarial-verify.ts:388-455`); how a reply is read (`packages/core/src/adversarial-verify.ts:458-492`, `packages/core/src/adversarial-verify-judgement.ts:37-39`); the options and the error handling (`packages/core/src/adversarial-verify.ts:494-574`); what the runtime passes (`packages/core/src/runtime.ts:3332-3344`) and its evidence (`packages/core/src/runtime-adversarial-evidence.ts:61-93`). The run-shape fields and their prompt line (`packages/core/src/adversarial-verify.ts:737-771`), and how the runtime sets them and each call's `mutating` (`packages/core/src/runtime.ts:13075-13124`).
 
 </details>
 
@@ -2780,7 +2782,7 @@ The `on…` options are runtime hooks. Each is absent by default and awaited whe
 
 <details><summary>Source</summary>
 
-The hooks (`packages/core/src/runtime.ts:1372-1416`, `packages/core/src/runtime.ts:12719-12730`); the first-dispatch check (`packages/core/src/runtime.ts:13540-13601`); the guard that keeps the two execution hooks from failing a run (`packages/core/src/runtime.ts:6300-6325`). [Events and hooks](events-and-hooks.md#how-it-behaves-under-failure) cites where each other hook is awaited.
+The hooks (`packages/core/src/runtime.ts:1372-1416`, `packages/core/src/runtime.ts:12719-12730`); the first-dispatch check (`packages/core/src/runtime.ts:13489-13550`); the guard that keeps the two execution hooks from failing a run (`packages/core/src/runtime.ts:6300-6325`). [Events and hooks](events-and-hooks.md#how-it-behaves-under-failure) cites where each other hook is awaited.
 
 </details>
 

@@ -331,7 +331,7 @@ export function buildChatStartupActionableFailure(input: {
 }, profile?: ChatProfileSelection): ChatStartupActionableFailure {
   const detail = input.detail.trim().split("\n")[0]?.trim() ?? "";
   if (UNKNOWN_BACKEND_DETAIL.test(detail)) {
-    const suggestion = closestBackendName(input.backend);
+    const suggestion = closestBackendName(input.backend); const gone = goneProvider(input.backend); if (gone !== undefined) return goneProviderFailure(gone);
     return {
       summary: chatBackendNameForCard(input.backend, (shown) => `no backend named "${shown}"`, (notShown) => `no backend: ${notShown}`),
       fixes: [
@@ -350,16 +350,21 @@ export function buildChatStartupActionableFailure(input: {
   if (noneAllowed !== null) return { summary: noneAllowed[1]!, fixes: [{ label: "next", text: noneAllowed[2]! }] };
   // The key is there and the vendor's address is not (providers/resolve-selection.ts): the sentence names what to set, and a key or a sign-in would not help.
   if (/^endpoint_not_configured: /u.test(detail)) return { summary: `${input.backend} could not start — ${leadingSentence(detail.replace(/^endpoint_not_configured: /u, ""))}`, fixes: [{ label: "next", text: "set the address in this shell, then start omega chat again" }] };
+  // A saved key that a tool call would send to another address (connect/saved-key-address.ts): a new key or a sign-in would not help.
+  if (detail.includes("Not sent: ") && detail.endsWith(SEND_IT_YOURSELF)) {
+    const reason = detail.slice(detail.indexOf("Not sent: "), -SEND_IT_YOURSELF.length).trim();
+    return { summary: `${input.backend} could not start — ${reason}`, fixes: [{ label: "next", text: SEND_IT_YOURSELF }] };
+  }
   // The resolved backend is the echo placeholder here, so "echo could not start" would name a backend
   // the operator never asked for; the problem is the missing backend, and the fix is to name one.
   const modelWithoutBackend = MODEL_WITHOUT_BACKEND_DETAIL.exec(detail);
   if (modelWithoutBackend !== null) {
-    const model = modelWithoutBackend[1]!, named = backendNamedIn(model), listed = /\. Listed by: (.+)\. Pass --backend (.+) --model \S+\.(?: (.+)\.)?$/u.exec(detail); if (listed !== null) return { summary: `--model ${model} names no backend, and none is selected`, fixes: [{ label: "next", text: `start again with --backend ${listed[2]!} --model ${model}` }, { label: "listed by", text: listed[1]! }, ...(listed[3] === undefined ? [] : [{ label: "key", text: listed[3] }])] };
+    const model = modelWithoutBackend[1]!, named = backendNamedIn(model), listed = /\. Listed by: (.+)\. Pass --backend (.+) --model \S+\.(?: (.+)\.)?$/u.exec(detail); if (listed !== null) return { summary: `--model ${model} names no backend, and none is selected`, fixes: [{ label: "next", text: `start again with --backend ${listed[2]!} --model ${wordToCopy(model, "MODEL")}` }, { label: "listed by", text: listed[1]! }, ...(listed[3] === undefined ? [] : [{ label: "key", text: listed[3] }])] }; const gone = goneProviderOfModel(model); if (gone !== undefined) return goneProviderFailure(gone);
     return {
       summary: `--model ${model} names no backend, and none is configured`,
-      fixes: named !== undefined ? [{ label: "next", text: `start again with --backend ${named.backend} --model ${named.model}` }] : [
-        { label: "next", text: `start again with --model <vendor>:${model}   (for example --model openai:gpt-6-luna)` },
-        { label: "or", text: `--backend <vendor> --model ${model}` }
+      fixes: named !== undefined ? [{ label: "next", text: `start again with --backend ${named.backend} --model ${wordToCopy(named.model, "MODEL")}` }] : [
+        { label: "next", text: `start again with --model <vendor>:${wordToCopy(model, "MODEL")}   (for example --model openai:gpt-6-luna)` },
+        { label: "or", text: `--backend <vendor> --model ${wordToCopy(model, "MODEL")}` }
       ]
     };
   }
@@ -416,7 +421,7 @@ export function buildChatStartupActionableFailure(input: {
   } else if (entry !== undefined && entry.apiKeyEnv !== undefined) {
     fixes.push({ label: "set", text: `${entry.apiKeyEnv}=… in this shell` });
   }
-  fixes.push({ label: input.model === CHAT_MODEL_PLACEHOLDER ? "next" : "then run", text: `omega chat --backend ${input.backend} --model ${input.model}` });
+  fixes.push({ label: input.model === CHAT_MODEL_PLACEHOLDER ? "next" : "then run", text: `omega chat --backend ${wordToCopy(input.backend, "BACKEND")} --model ${input.model === CHAT_MODEL_PLACEHOLDER ? input.model : wordToCopy(input.model, "MODEL")}` });
   // A resolver code (`no_credential: No openai credential ...`) is for scripts; the human line starts at the words.
   const problem = leadingSentence(detail.replace(/^[a-z][a-z_]*:\s+/u, ""));
   return {
@@ -462,7 +467,9 @@ export async function resolveChatStartupRuntime(
   };
   const configLoad = loadChatConfigWithDiagnostics(workspaceRoot, profileResolution.env);
   const config = configLoad.config;
-  const cfgArgs = augmentArgsWithConfig(startedWithArgs(argsWithNamedProvider(args, config.backend, { env: profileResolution.env })), config); const storedChoice = io.provider === undefined ? await personChatChoice(cfgArgs, profileResolution.env) : undefined; if (storedChoice !== undefined) cfgArgs.push("--backend", storedChoice.vendor); // a saved provider answers without a flag
+  const cfgArgs = augmentArgsWithConfig(startedWithArgs(argsWithNamedProvider(args, config.backend, { env: profileResolution.env })), config); const endpoint = io.provider === undefined ? await addedEndpointChoice(cfgArgs, profileResolution.env) : undefined, piped = !json && sessionIo.oneShot !== true && !(sessionIo.stdinIsTty ?? (sessionIo.stdin === undefined && process.stdin.isTTY === true));
+  const storedChoice = io.provider === undefined ? await personChatChoice(cfgArgs, profileResolution.env) ?? (piped ? undefined : endpoint) : undefined; if (storedChoice !== undefined) cfgArgs.push("--backend", storedChoice.vendor); // a saved provider or an added endpoint answers without a flag
+  if (piped && storedChoice === undefined && endpoint !== undefined) (io.stderr ?? process.stderr).write(`omega: no backend was named, so the offline echo answers these lines, not ${endpoint.vendor}, the endpoint you added. To use it: omega chat --backend ${endpoint.vendor}\n`);
   const rich = !hasFlag(cfgArgs, "--plain") && isRichChatMode(sessionIo, json);
   const usingReadline = sessionIo.stdin === undefined && Boolean(process.stdin.isTTY);
   const backend = await resolveChatBackend(sessionIo, cfgArgs, { config, chatTurns: true, ...(options.keylessScriptRefusal === true ? { keylessScriptRefusal: true } : {}), ...(options.onNotice !== undefined ? { onNotice: options.onNotice } : {}) });
@@ -535,7 +542,7 @@ export async function resolveChatStartupRuntime(
   // everything keyed by the model reads that id. A full id, a route that names it, or no resolved id keeps the
   // `--model` value as it was. It is read trimmed, and an empty one counts as not given, so the gateway's header names
   // the id it sends for a padded or empty `--model` too.
-  const typedModel = (backend.foundSignIn === true ? backend.model : undefined) ?? (backend.model === undefined && sessionIo.provider === undefined ? builtInBedrockModel(provider) : undefined) ?? (valueAfter(cfgArgs, "--model")?.trim() || undefined); // `--model bedrock:<id>` runs <id>
+  const typedModel = (backend.foundSignIn === true ? backend.model : undefined) ?? (backend.model === undefined && sessionIo.provider === undefined ? builtInBedrockModel(provider) : undefined) ?? ((backend.savedModelReplaced === true ? undefined : valueAfter(cfgArgs, "--model")?.trim()) || undefined); // `--model bedrock:<id>` runs <id>
   const autoModel = typedModel?.toLowerCase() === "auto";
   const effectiveTypedModel = autoModel ? undefined : typedModel;
   const requested = backend.model !== undefined ? chatRequestedModel(effectiveTypedModel, backend.model) : undefined;
@@ -789,7 +796,7 @@ import { projectModelLine } from "./project-model-notice.js";
 import { backendNamedIn } from "./backend-resolution.js"; import { builtInBedrockModel } from "./bedrock-backend.js"; // appended so no line above moves
 import { withProjectProfile } from "./project-profile.js"; // appended so no line above moves
 export { withProjectProfile };
-import { personChatChoice, refusedKeyInUseLine, storedChatChoiceLine } from "./unnamed-model.js";
+import { addedEndpointChoice, personChatChoice, refusedKeyInUseLine, storedChatChoiceLine } from "./unnamed-model.js";
 
 /**
  * The launch chose the profile of this chat (`io.profile`), and its provider and home with it. A trust answer given
@@ -838,3 +845,16 @@ function boundChatRoute(route: string | undefined, backendId: string, providerId
 }
 import { startedWithArgs } from "./kept-backend.js"; import { argsWithNamedProvider, savedProviderLeft, savedSignInLine } from "./line-model-target.js";
 import { leftSavedProviderLine } from "./saved-payer.js";
+
+/** The card for a name whose service closed or moved: the new address and how to add it, or the other backends. */
+function goneProviderFailure(gone: GoneProvider): ChatStartupActionableFailure {
+  return {
+    summary: gone.what,
+    fixes: gone.moved !== undefined
+      ? [{ label: "next", text: `add the new address: ${gone.moved.add}` }, { label: "then", text: gone.moved.chat }]
+      : [{ label: "next", text: "start again with another --backend <name>, one of:" }, { label: "backends", text: backendChoicesLine(72) }]
+  };
+}
+import { SEND_IT_YOURSELF } from "../connect/saved-key-address.js";
+import { goneProvider, goneProviderOfModel, type GoneProvider } from "../gone-provider.js";
+import { wordToCopy } from "../copy-line.js";

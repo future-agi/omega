@@ -5,6 +5,7 @@ import {
   crawlSite as crawlMemorySite, MemoryIngestError, normalizeCrawlUrl, pdfConnector, PDF_DOCUMENT_MAX_EXTRACTED_CHARS,
   PDF_DOCUMENT_MAX_SOURCE_BYTES, readHtmlNodes, renderRow, sanitizeHtml
 } from "@omega/memory/ingest";
+import { jsonFaultPlace } from "@omega/memory/json-fault";
 import { DOCUMENT_TEXT_MAX_CHARS, normalizeDocumentText, OFFICE_DOCUMENT_MAX_SOURCE_BYTES } from "./document-text.js";
 import { extractDocxText, WORD_MAIN_CONTENT_TYPES } from "./docx-text.js";
 import { htmlTagScanner } from "./html-tags.js";
@@ -110,7 +111,7 @@ export function parseJsonDocuments(text: string, options: JsonDocumentOptions = 
   const lines = boolOption(options, "jsonLines", false);
   if (pointer !== "" && !pointer.startsWith("/") || /~(?![01])/u.test(pointer)) throw new Error("Invalid JSON pointer");
   const tokens = pointer === "" ? [] : pointer.slice(1).split("/").map(t => t.replace(/~1/gu, "/").replace(/~0/gu, "~"));
-  const roots: unknown[] = lines ? text.split(/\r?\n/u).filter(line => line.trim()).map(line => JSON.parse(line) as unknown) : [JSON.parse(text) as unknown];
+  const roots: unknown[] = lines ? text.split(/\r?\n/u).flatMap((line, at) => line.trim() ? [jsonRoot(line, at + 1)] : []) : [jsonRoot(text)];
   const docs: LoadedDocument[] = [];
   for (let root of roots) {
     for (const token of tokens) {
@@ -938,4 +939,13 @@ async function loadHtmlFile(path: string, options: DocumentLoaderOptions): Promi
   if (!Buffer.isEncoding(encoding)) throw new Error("Invalid encoding");
   const bytes = await readRegularFile(path, limitOption(options, "maxBytes", DEFAULT_HTML_MAX_BYTES), "html");
   return loadHtml(Buffer.from(bytes).toString(encoding), { source: stringOption(options, "source") ?? path, maxBytes: Number.MAX_SAFE_INTEGER });
+}
+
+/** `line` is the number of a JSON Lines row, which is parsed on its own. The error quotes nothing of the document. */
+function jsonRoot(text: string, line?: number): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    throw new SyntaxError(`Invalid JSON${line === undefined ? jsonFaultPlace(text) : ` at line ${line}`}`);
+  }
 }

@@ -110,13 +110,15 @@ describe("approval display prototype independence", () => {
     // Isolate quoting from unrelated shape scanners: this seam receives the same already-masked operands.
     vi.spyOn(echoedValues, "maskEchoedValue").mockImplementation((value) => value);
     const run = "run one";
-    const approval = "reviewer's $HOME; sign-off";
+    const approval = "reviewer's home; sign-off";
+    const read = "reviewer's $HOME";
     const store = "team's runs.json";
-    const expected = `omega workflow approve 'run one' --approval 'reviewer'"'"'s $HOME; sign-off' --run-store 'team'"'"'s runs.json'`;
+    const expected = `omega workflow approve "run one" --approval "reviewer's home; sign-off" --run-store "team's runs.json"`;
     const clean = workflowApprovalCommand(run, approval, store);
     const keys: PropertyKey[] = ["test", "exec", Symbol.replace, "global", "unicode", "source", "flags"];
     const descriptors = keys.map((key) => Object.getOwnPropertyDescriptor(RegExp.prototype, key));
     let changed = "";
+    let expanded = "";
     try {
       Object.defineProperty(RegExp.prototype, "test", { configurable: true, writable: true, value: () => true });
       Object.defineProperty(RegExp.prototype, "exec", { configurable: true, writable: true, value: () => null });
@@ -126,15 +128,17 @@ describe("approval display prototype independence", () => {
       Object.defineProperty(RegExp.prototype, "source", { configurable: true, get: () => ".*" });
       Object.defineProperty(RegExp.prototype, "flags", { configurable: true, get: () => "" });
       changed = workflowApprovalCommand(run, approval, store);
+      expanded = workflowApprovalCommand(run, read, store);
     } finally { keys.forEach((key, index) => restoreProperty(RegExp.prototype, key, descriptors[index])); }
-    expect(clean === expected && changed === expected, "approval quoting must retain apostrophes and suppress shell expansion after mutation").toBe(true);
+    expect(clean === expected && changed === expected, "approval quoting must retain apostrophes after mutation").toBe(true);
+    expect(expanded.includes("$HOME"), "an id that a shell would expand must not stand in the command after mutation").toBe(false);
   });
 
   it("control safe arguments and mask-before-quote warning remain unchanged", () => {
     const mask = vi.spyOn(echoedValues, "maskEchoedValue").mockImplementation((value) => value === held ? marker : value);
     expect(workflowApprovalCommand("run-one", "ship", "runs.json") === "omega workflow approve run-one --approval ship --run-store runs.json", "portable literal arguments must remain unquoted").toBe(true);
     const command = workflowApprovalCommand(undefined, held);
-    expect(command === "(replace [redacted] with the real values) omega workflow approve <runId> --approval '[redacted]'" && !command.includes(held), "masked operands must be quoted and accompanied by the fixed warning").toBe(true);
+    expect(command === "(replace [redacted] with the real values) omega workflow approve <runId> --approval \"[redacted]\"" && !command.includes(held), "masked operands must be quoted and accompanied by the fixed warning").toBe(true);
     expect(mask.mock.calls.length > 0, "approval command must invoke masking before quoting").toBe(true);
   });
 

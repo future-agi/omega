@@ -7,7 +7,7 @@ import type { MemoryRecord, MemoryStore } from "@omega/core";
 import { checkMemoryDurability, maskedMemoryWrite, verifiablyDeleteMemory } from "@omega/core";
 import { backupCopiesLeft } from "../memory-backup-copies.js";
 import { formatLivingMemoryStatusLine, type LivingMemoryTelemetry } from "./living-memory-bridge.js";
-import { ownField } from "../own-fields.js"; import { memoryFileProblem } from "../memory-file-problem.js";
+import { ownField } from "../own-fields.js"; import { chatUserMayUse, countNamedUserRecords, unfilteredChatMemory } from "./chat-user-memory.js"; import { hasItsTasks, isNamelessPlaybook, playbooksFirst, playbooksMadeOf } from "../playbooks-of-users.js"; import { memoryFileProblem } from "../memory-file-problem.js";
 
 export const MEMORY_USER_FACT_TAG = "user-fact";
 export const FORGET_MAX_MATCHES = 5;
@@ -64,7 +64,7 @@ export function recordBelongsToProject(record: MemoryRecord, ctx: MemoryProjectS
   }
   switch (record.scope) {
     case "workspace":
-      return record.workspaceId !== undefined && record.workspaceId === ctx.projectId;
+      return record.workspaceId !== undefined && record.workspaceId === ctx.projectId && chatUserMayUse(record, ownField(ctx, "userId"));
     case "session":
       return (record.sessionId === undefined || record.sessionId === ctx.sessionId) && ownerMatches(record, ctx);
     case "user":
@@ -175,9 +175,33 @@ export interface ForgetRestoreReport {
  * Direct targets match `/recall`'s exact lexical predicate; derived records are included only when
  * at least one direct user-fact matched, the derived record references an erased fact id or carries
  * the fact's content (see {@link derivedRecordCarriesFact}), AND it matches the query under the same
- * recall matcher so `/forget` never deletes records `/recall` would not surface.
+ * recall matcher so `/forget` never deletes records `/recall` would not surface. A playbook that names no user and is made of one of
+ * these records goes with them. Another user's task can hide it from this chat: then the preview has {@link FORGET_PLAYBOOK_WORDS} for it.
  */
 export async function planForgetTargets(
+  store: MemoryStore,
+  query: string,
+  ctx: MemoryProjectScope
+): Promise<ForgetTargetPlan> {
+  const { direct, derived, all } = await findForgetRecords(store, query, ctx);
+  if (all.length === 0) return { direct, derived, all };
+  const readable = await idsIn(store);
+  const playbooks = playbooksMadeOf(await unfilteredChatMemory(store).list(), all).map((record) => (readable.has(record.id) ? record : { ...record, content: FORGET_PLAYBOOK_WORDS }));
+  return { direct, derived: [...derived, ...playbooks], all: [...all, ...playbooks] };
+}
+
+/** What a person reads of such a playbook, before and after: it can also hold the words of another user. */
+export const FORGET_PLAYBOOK_WORDS = "a playbook that Omega made of a forgotten task (its words are not shown: they can be another person's)";
+
+const PLAYBOOK_NOT_PUT_BACK = "a task it was made of is not stored any more; Omega can make it again from the tasks that are";
+
+/** What the chat may read, by id. */
+async function idsIn(store: MemoryStore): Promise<ReadonlySet<string>> {
+  return new Set((await store.list()).map(({ id }) => id));
+}
+
+/** The records that the query finds among those the chat may read. */
+async function findForgetRecords(
   store: MemoryStore,
   query: string,
   ctx: MemoryProjectScope
@@ -206,8 +230,13 @@ export async function restoreForgottenRecords(
 ): Promise<ForgetRestoreReport> {
   const restored: Array<{ content: string; id: string }> = [];
   const failed: ForgetFailure[] = [];
-  for (const record of snapshots) {
+  // A playbook that names no user comes last, and only while every task it is made of is stored, another user's too: without them nothing
+  // says whose words it has, and what somebody erased in the meantime would be back.
+  const whole = unfilteredChatMemory(store);
+  for (const record of [...snapshots.filter((one) => !isNamelessPlaybook(one)), ...snapshots.filter(isNamelessPlaybook)]) {
+    const nameless = isNamelessPlaybook(record);
     try {
+      if (nameless && !hasItsTasks(record, await whole.list())) throw new Error(PLAYBOOK_NOT_PUT_BACK);
       const workspaceId = ownField(record, "workspaceId");
       const agentId = ownField(record, "agentId");
       const sessionId = ownField(record, "sessionId");
@@ -224,9 +253,13 @@ export async function restoreForgottenRecords(
         importance: record.importance,
         ...(record.metadata !== undefined ? { metadata: record.metadata } : {})
       });
-      restored.push({ content: putResult.content, id: putResult.id });
+      if (nameless && !hasItsTasks(record, await whole.list())) { // a task was erased while the playbook was put back
+        await verifiablyDeleteMemory(whole, putResult.id, { reason: "/forget undo: a task of this playbook is gone" });
+        throw new Error(PLAYBOOK_NOT_PUT_BACK);
+      }
+      restored.push({ content: nameless && !(await idsIn(store)).has(putResult.id) ? FORGET_PLAYBOOK_WORDS : putResult.content, id: putResult.id });
     } catch (error) {
-      failed.push({ content: record.content, id: record.id, reason: error instanceof Error ? error.message : String(error) });
+      failed.push({ content: nameless ? FORGET_PLAYBOOK_WORDS : record.content, id: record.id, reason: error instanceof Error ? error.message : String(error) });
     }
   }
   return { restored, failed };
@@ -243,14 +276,25 @@ export async function forgetUserFactsReport(
 ): Promise<ForgetReport> {
   const needle = query.trim();
   if (needle.length === 0) return { erased: [], failed: [], snapshots: [] };
-  const plan = await planForgetTargets(store, needle, ctx);
-  const targets = plan.all;
+  const { all: targets } = await findForgetRecords(store, needle, ctx);
+  const whole = unfilteredChatMemory(store), stored = targets.length === 0 ? [] : await whole.list(), readable = targets.length === 0 ? new Set<string>() : await idsIn(store);
   const erased: Array<{ content: string; proofSha256: string; verified: boolean }> = [];
   const failed: ForgetFailure[] = [];
   const snapshots: MemoryRecord[] = [];
-  for (const record of targets) {
+  for (const record of playbooksFirst(targets)) {
     try {
-      const receipt = await verifiablyDeleteMemory(store, record.id, { reason: `user /forget: ${needle}` });
+      // First: a task hides the playbook that is made of it from the chats that may not read the task.
+      for (const made of playbooksMadeOf(stored, [record])) {
+        if (snapshots.some(({ id }) => id === made.id)) continue;
+        const gone = await verifiablyDeleteMemory(whole, made.id, { reason: `user /forget: ${needle}` });
+        if (gone.deleted) {
+          erased.push({ content: readable.has(made.id) ? made.content : FORGET_PLAYBOOK_WORDS, proofSha256: gone.contentSha256 ?? "", verified: gone.verified });
+          snapshots.push(made);
+        } else if ((await whole.list()).some(({ id }) => id === made.id)) {
+          throw new Error("a playbook made of it could not be erased, so both are still stored");
+        }
+      }
+      const receipt = await verifiablyDeleteMemory(whole, record.id, { reason: `user /forget: ${needle}` });
       if (receipt.deleted) {
         erased.push({ content: record.content, proofSha256: receipt.contentSha256 ?? "", verified: receipt.verified });
         snapshots.push(record);
@@ -497,4 +541,11 @@ export function userScopedQuery<S extends string>(
   ctx: { readonly userId?: string }
 ): { scopes: (S | "user")[]; ownerId?: string } {
   return ctx.userId !== undefined ? { scopes: [...scopes, "user"], ownerId: ctx.userId } : { scopes: [...scopes] };
+}
+
+/** For a chat without `--user`: how many records of this project that match a `/forget` query name a user, so `/forget` leaves them. */
+export async function countForgetMatchesOfNamedUsers(store: MemoryStore, query: string, ctx: Pick<MemoryProjectScope, "projectId" | "userId">): Promise<number> {
+  const needle = query.trim();
+  if (needle.length === 0) return 0;
+  return countNamedUserRecords(store, ownField(ctx, "userId"), (record) => ownField(record, "workspaceId") === ctx.projectId && recordMatchesRecallQuery(record, needle));
 }

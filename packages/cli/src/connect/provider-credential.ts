@@ -1,4 +1,5 @@
 import type { ModelProvider } from "@omega/core";
+import type { OtherServer } from "./other-server.js";
 import type { ConnectCredential, ConnectVendor, OmegaConnectStore } from "./store.js";
 
 /**
@@ -13,6 +14,8 @@ export interface ProviderCredential {
   readonly place?: string;
   /** Of several accounts in one place: the one that answers first. */
   readonly account?: { readonly id: string; readonly label: string };
+  /** For a saved sign-in that goes to a server which a variable names, and not to the provider it was made for. */
+  readonly elsewhere?: OtherServer | undefined;
   /** False once the credential was removed or replaced. Rejects when its store cannot be read. */
   readonly held: () => Promise<boolean>;
 }

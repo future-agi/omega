@@ -9,9 +9,9 @@
 import path from "node:path";
 import type { InstalledOmegaPlugin } from "@omega/core";
 import { connectHomeDir } from "./connect/store.js";
-import { printableName } from "./chat/directory-trust-preview.js";
 import { maskForDisplay } from "./environment-variable-name.js";
 import { changeHomeRecord, readHomeRecord } from "./home-record.js";
+import { quotedToCopy } from "./copy-line.js";
 
 const PROTOCOL = "omega-plugin-approvals/v1";
 
@@ -118,10 +118,7 @@ export async function forgetSandboxApproval(id: string, env: NodeJS.ProcessEnv):
 
 /** How a plugin that was approved earlier gets into the sandbox. */
 export const sandboxCommand = (plugin: InstalledOmegaPlugin): string =>
-  `omega plugins add ${maskForDisplay(shellWord(printableName(plugin.root)))}`;
-
-const shellWord = (text: string): string =>
-  /^[\w@%+=:,./-]+$/u.test(text) ? text : `'${text.replaceAll("'", `'\\''`)}'`;
+  `omega plugins add ${maskForDisplay(plugin.root) === plugin.root ? (quotedToCopy(plugin.root) ?? "FOLDER") : "FOLDER"}`;
 
 /** The line shown at the first start after an update, and in `plugins list` and `inspect`, with the advice for this computer. */
 export const withoutSandboxLine = (plugin: InstalledOmegaPlugin, advice: string): string =>

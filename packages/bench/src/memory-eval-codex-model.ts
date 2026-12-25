@@ -15,7 +15,7 @@
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
-
+import { parseJsonOfFile } from "@omega/memory/json-fault";
 import { StructuredResponsesProvider, createRetryingModelProvider } from "@omega/core";
 import { codexResponsesTransportFlags } from "@omega/core";
 import type { AgentSpec, ModelProvider } from "@omega/core";
@@ -35,7 +35,7 @@ export async function readCodexCredential(authPath?: string): Promise<CodexCrede
   } catch {
     throw new Error(`No Codex credentials at ${file}. Run \`codex\` once to populate the file store.`);
   }
-  const parsed = JSON.parse(raw) as {
+  const parsed = parseJsonOfFile(raw, file) as {
     auth_mode?: string;
     tokens?: { access_token?: string; account_id?: string };
   };

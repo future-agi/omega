@@ -14,7 +14,8 @@
  */
 import { parseShellEvents, withFilesOfRedirects } from "./shell-line-commands.js";
 import { EARLY_ENDS, type EarlyEnd, NOT_FOLLOWED, READS_PARTLY, SUBSTITUTION_AS_FILE, isSpent, isSum, joinedLines, lexShellLine, searchOfScripts, type ShellLexResult, type ShellPart, type ShellSearch, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
-import { COMMAND_WRAPPERS, isShellProgram, readsLinesLikeBash, scanShellInvocation, scanWrapper } from "./shell-line-wrappers.js";
+import { powerShellAsShellLine } from "./shell-line-powershell-text.js";
+import { COMMAND_WRAPPERS, isPowerShell, isShellProgram, readsLinesLikeBash, scanShellInvocation, scanWrapper } from "./shell-line-wrappers.js";
 import { withPlainProgramNames } from "./program-names.js";
 
 /** The simple commands of a line, split two ways. */
@@ -69,7 +70,8 @@ function segmentsOf(line: string): OmegaShellCommandSegments & { readonly ruled:
   collect(tokensOf(line, into), 0, into);
   // A line of assignments alone: an allow list covers it by the commands in their values, but not by a part of those.
   if (into.found.early && into.outside.length === 0) notCertain(into);
-  return { all: unique(into.all.map(joinWords)), leaves: unique(into.leaves.map(joinWords)), ruled: unique(into.ruled.map(joinWords)) };
+  const all = unique(into.all.map(joinWords)), known = new Set(all);
+  return { all, leaves: unique(into.leaves.map(joinWords)), ruled: unique(into.ruled.map(joinWords)).filter((text) => !known.has(text)) };
 }
 
 /**
@@ -259,11 +261,9 @@ function tokensOf(text: string, into: Into, depth = 0): readonly ShellToken[] {
       }
     }
   }
-  // No shell runs a line with a quote or a backtick too many, but in PowerShell a backtick makes the next sign text, and
-  // commands may follow.
-  if (into.simple === undefined && others !== undefined && text.includes("`") && lexed.anomalies.some((anomaly) => PAST_A_BACKTICK.has(anomaly))) {
-    collect(lexOnce(text.replace(/`[^]?/g, "")).tokens, depth, others);
-  }
+  // No shell runs a line with a quote or a backtick too many, but PowerShell takes a backtick for its escape sign, and commands may follow.
+  if (text.includes("`") && into.plainSh !== true && into.early === undefined && lexed.anomalies.some((anomaly) => PAST_A_BACKTICK.has(anomaly)))
+    readAsPowerShell(text, depth, into);
   // A plain `sh` knows no `$[…]` and no `((…))`: a `|`, a quote or a line break in one is its own there. The deny and ask rules see the
   // commands it reads. Where the text is no sum, or its `<<` has an end word, more of the line than the sum differs.
   if (into.simple === undefined && into.plainSh !== true && (lexed.lists || text.includes("$["))) {
@@ -274,6 +274,64 @@ function tokensOf(text: string, into: Into, depth = 0): readonly ShellToken[] {
     if (lexed.noSum) collect(plain.tokens, depth, { leaves: into.leaves, plainSh: true });
   }
   return lexed.tokens;
+}
+
+/** The commands PowerShell runs of `text`, for the deny and ask rules and the search for a deployment. Of a text with a string open to its end it runs none. */
+function readAsPowerShell(text: string, depth: number, into: Into): void {
+  const others = ofOthers(into);
+  if (into.simple !== undefined || others === undefined) return;
+  const budget = activeBudget;
+  activeBudget = budget?.aside;
+  try {
+    const { line, open } = readOnce("powershell", text, () => powerShellAsShellLine(text));
+    // Each command stands at the start of a line here, so the names of programs count as the system takes them: `GIT` is `git` on Windows and on a Mac.
+    if (open) return;
+    collect(lexOnce(line).tokens, depth, others);
+    const plain = namesAsWritten ? line : withPlainProgramNames(line);
+    if (plain !== line) collect(lexOnce(plain).tokens, depth, others);
+  } finally {
+    activeBudget = budget;
+  }
+}
+
+/** Set only inside {@link withStartedLine}. */
+let startedLine = false;
+
+/** Run one judgement, which waits for nothing, of a line that Omega writes from the words it starts: a shell in it is named, and none reads the line itself. Internal. */
+export function withStartedLine<T>(judge: () => T): T {
+  const outer = startedLine;
+  startedLine = true;
+  try {
+    return judge();
+  } finally {
+    startedLine = outer;
+  }
+}
+
+/** Set only inside {@link withNamesAsWritten}. */
+let namesAsWritten = false;
+
+/** Run one judgement, which waits for nothing, that knows each program only by the name it is written with. Internal. */
+export function withNamesAsWritten<T>(judge: () => T): T {
+  const outer = namesAsWritten;
+  namesAsWritten = true;
+  try {
+    return judge();
+  } finally {
+    namesAsWritten = outer;
+  }
+}
+
+/** What a line for PowerShell holds and one for Bash seldom does: its escape sign, an assignment with a `$`, its calls, blocks and lists. */
+const MARK_OF_POWERSHELL =
+  /`|\$(?:[\w:.[\]]+|\{[^}\n]{1,100}\})\s*[-+*/]?=|(?:^|[\s;|&(){}])(?:[.&]\s*["'{$(\w]|(?:iex|invoke-\w+|foreach-object|where-object)(?![\w-])|(?:try|catch|finally|do|else)\s*\{|(?:if|elseif|while|for|foreach|switch)\s*\(|return\s)|\|\s*[%?]\s*\{|<#|@["'({]/iu;
+
+/** The commands PowerShell runs of a line that is given on Windows without the shell that gets it: Git Bash and PowerShell both may, so both readings count for the deny and ask rules. Internal. */
+export function commandsForPowerShell(line: string): readonly string[] {
+  if (startedLine || process.platform !== "win32" || !MARK_OF_POWERSHELL.test(line)) return [];
+  const ruled: OmegaShellCommandWords[] = [];
+  readAsPowerShell(line, 0, { leaves: [], ruled });
+  return unique(ruled.map(joinWords));
 }
 
 /** The pieces of `text`, as written and with its {@link joinedLines}, between the signs that end a command, and between these and quotes, brackets and braces. */
@@ -404,6 +462,7 @@ function collectInvocation(shellWords: readonly ShellWord[], command: OmegaShell
         replaced = start === 0 && scriptStandsForLine(program);
         const inner = replaced ? into : { ...into, leaves: [] };
         collect(tokensOf(script, inner, depth + 1), depth + 1, inner);
+        if (isPowerShell(program)) readAsPowerShell(script, depth + 1, inner);
       } else if (into.filled !== undefined) addFilledScript(shellWords, start, into.filled);
       break;
     }
@@ -764,15 +823,21 @@ export class ShellReadBudget {
   /** What the lexer has searched in this judgement. */
   readonly search: ShellSearch = { signs: 0 };
   private readonly answers = new Map<string, Map<string, unknown>>();
+  private forPowerShell: ShellReadBudget | undefined;
   readonly limit: number;
 
   /** `characters`: the length of what the judgement was given to read (the line, and its standard input). */
-  constructor(characters: number) {
+  constructor(private readonly characters: number) {
     this.limit = Math.min(ShellReadBudget.CEILING, ShellReadBudget.FLOOR + ShellReadBudget.PER_CHARACTER * characters);
   }
 
   get spent(): number {
     return this.spentCharacters;
+  }
+
+  /** One more allowance of this size, for reading the line as one for PowerShell: a text with backticks may be as long as one without. */
+  get aside(): ShellReadBudget {
+    return (this.forPowerShell ??= new ShellReadBudget(this.characters));
   }
 
   spend(characters: number): void {
@@ -848,7 +913,7 @@ export function spendShellReading(characters: number): void {
  * answer. Outside a judgement it is always read. Internal.
  */
 export function readOnce<T>(question: string, text: string, read: () => T): T {
-  return activeBudget === undefined ? read() : activeBudget.once(question, text, read);
+  return activeBudget === undefined ? read() : activeBudget.once(namesAsWritten ? `as written: ${question}` : question, text, read);
 }
 
 /** The count of a check that is made on its own ({@link withOneSearch}). */

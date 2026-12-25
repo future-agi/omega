@@ -81,7 +81,7 @@ import {
 } from "./context-budget.js"; import { fencedJsonString } from "@omega/memory/stores"; import { SUMMARY_FENCE_HEADER } from "./summary-buffer-thread-store.js";
 import type { GoalStack } from "./goal-stack.js";
 import { ContextViewWindow } from "./context-view-window.js";
-import { isUserTurn } from "./context-dropped-digest.js";
+import { isUserTurn } from "./context-dropped-digest.js"; import { QUOTED_CHAR_STEPS, addedByRun, conversationUserTurns, firstRequest, isGuarded, quotedCharsWithin, quotedRequests } from "./conversation-request.js";
 import { replayedReasoningChars } from "./chat-completions-reasoning.js";
 import type { ContextAdmissionGate } from "./context-admission.js";
 import { modelContextWindow, type ModelContextWindow } from "./model-context-window.js";
@@ -562,23 +562,23 @@ function partitionLeadingContext(
   return { controls, body: messages.slice(end) };
 }
 
-/**
- * Splice `toInsert` in right AFTER the leading anchor run (system/developer messages the
+/** Splice `toInsert` in right AFTER the leading anchor run (system/developer messages the
  * working-memory organ re-renders at the front). Used to re-pin the PROGRESS SUMMARY after
  * the ingest gate ran on the rest — both the sync and async assemble outputs begin with the
  * re-rendered anchor, so we scan the leading ANCHOR_ROLES run dynamically rather than assume
- * a fixed index. Order-preserving; pure. (dhāraṇā: the pinned summary stays bound to its locus.)
+ * a fixed index; a turn hint in `added` ends the scan (a view can open with one, and the overflow guard cuts from there).
+ * Any other rule in `added` leads as a copy, which the guard does not cut: Gemini takes only what leads as its instructions. When these
+ * take more than `ownRoom` tokens together, the first of them ends the scan too, so the guard can still make the request fit. Pure.
  */
 function insertAfterLeadingAnchor(
-  messages: readonly Message[],
-  toInsert: readonly Message[]
+  messages: readonly Message[], toInsert: readonly Message[], added: readonly Message[] = [], ownRoom = 0
 ): readonly Message[] {
   if (toInsert.length === 0) return messages;
   let at = 0;
-  while (at < messages.length && ANCHOR_ROLES.has(messages[at]!.role)) {
-    at++;
-  }
-  return [...messages.slice(0, at), ...toInsert, ...messages.slice(at)];
+  while (at < messages.length && ANCHOR_ROLES.has(messages[at]!.role) && !(added.includes(messages[at]!) && messages[at]!.metadata?.omegaTurnHint === true)) at++;
+  const own = messages.slice(0, at).filter((message) => added.includes(message));
+  if (estimateContextTokens(own) > ownRoom) at = messages.indexOf(own[0]!);
+  return [...messages.slice(0, at).map((message) => (added.includes(message) ? { ...message } : message)), ...toInsert, ...messages.slice(at)];
 }
 
 /** Render a Message's content as plain text (mirrors the working-memory organ). */
@@ -969,7 +969,7 @@ export class RuntimeContextManager {
     // NOTHING above the try may throw; everything else runs inside it so no unexpected
     // input shape can ever escape assemble() into the turn loop (a circular event payload
     // in the estimator did exactly that before this structure).
-    try { input = withFencedPinnedSummaries(input);
+    try { const transcript = input.messages; const said = conversationUserTurns(transcript); input = withFencedPinnedSummaries(input);
       const windowTokens = this.contextWindow.tokens;
       let engaged = true;
       if (this.options.engageMinTokens !== undefined) {
@@ -1010,7 +1010,7 @@ export class RuntimeContextManager {
         Math.floor(windowTokens * 0.25)
       );
       const maxTokens = Math.floor(admitWindow * this.admitTokenFraction);
-      const body = leading.body;
+      const body = leading.body; const added = addedByRun(transcript, transcript.length - body.length);
 
       // SUMMARY SURVIVAL (pinned PROGRESS SUMMARY): the injected summary is a `user` message
       // sitting at the FRONT of the body — i.e. the OLDEST non-anchor candidate, the exact one
@@ -1024,7 +1024,7 @@ export class RuntimeContextManager {
       // messages and drops the rest unsummarized; the view window drops the oldest in steps instead, so the view
       // keeps half to all of the budget and a stable start (context-view-window.ts).
       const recent =
-        ports?.relevanceJudge === undefined ? this.viewWindow.view(unbounded, maxTokens, this.keepRecent) : unbounded;
+        ports?.relevanceJudge === undefined ? viewBesideQuotes(this.viewWindow, unbounded, maxTokens, this.admitTokenFraction, this.keepRecent, pinned, transcript) : unbounded;
       // What the window left out, as a digest of its actions and the user's messages (context-dropped-digest.ts): without it
       // the model forgets that it already wrote and checked its deliverable, or that a long conversation began earlier.
       const digest = recent.length < unbounded.length ? this.viewWindow.digest : undefined;
@@ -1042,7 +1042,7 @@ export class RuntimeContextManager {
         ws
       };
 
-      const recall = engaged ? input.recall ?? this.options.recall : undefined;
+      const recall = engaged ? steadyRecall(input.recall ?? this.options.recall, said) : undefined;
       const assembled: AssembledContext = await assembleTurnContextAsync(
         state,
         recall,
@@ -1050,21 +1050,21 @@ export class RuntimeContextManager {
         ports,
         undefined
       );
-      // Re-pin right after the re-rendered anchor: opaque runtime controls first, then the
-      // freshly rendered L2 goal-stack block and PROGRESS SUMMARY. None may be relevance-gated.
+      // Re-pin right after the re-rendered anchor: opaque runtime controls first, then the freshly rendered L2 goal-stack
+      // block and PROGRESS SUMMARY. None may be relevance-gated. The digest changes often, so it stays behind the view's hints.
       const withPins = insertAfterLeadingAnchor(
-        assembled.messages,
-        [...leading.controls, ...(goalBlock !== undefined ? [goalBlock] : []), ...pinned, ...(digest !== undefined ? [digest] : [])]
+        digest === undefined ? assembled.messages : insertAfterLeadingAnchor(assembled.messages, [digest]),
+        [...leading.controls, ...(goalBlock !== undefined ? [goalBlock] : []), ...pinned], added, maxTokens * OWN_RULES_SHARE
       );
       // INVARIANT: a model request MUST carry at least one user/assistant message — anchor-only
       // (system/developer) context is rejected by providers ("messages: at least one message is
       // required"). If aggressive compaction OR a reseed left no conversational message, restore
       // one: the most recent user/assistant turn from the input, else a goal-restatement user msg.
       // This makes assemble() unconditionally safe to send, independent of upstream state.
-      const turnMessages = ensureConversational(repairToolPairing(withPins), input);
+      const anchored = ensureConversational(repairToolPairing(withPins), input); const turnMessages = withQuotedRequests(anchored, input.anchor.goal, transcript, added, maxTokens, (windowTokens - overheadTokens) * ESTIMATE_MARGIN, isGuarded(transcript, windowTokens));
       return {
         turnMessages,
-        estTokens: assembled.estTokens + controlTokens + (digest !== undefined ? estimateTranscriptTokens([digest]) : 0),
+        estTokens: assembled.estTokens + controlTokens + (digest !== undefined ? estimateTranscriptTokens([digest]) : 0) + estimateContextTokens(turnMessages) - estimateContextTokens(anchored),
         evictedCount: assembled.evicted.length + (unbounded.length - recent.length),
         recalled: assembled.recalled,
         engaged,
@@ -1499,4 +1499,68 @@ function escapeRoleHeaders(text: string): string {
     }
     return text[closer] === "]" ? "\\[" : bracket;
   });
+}
+
+/**
+ * A run's goal is what it was asked, and that keeps the rank of the message it came in: the goal line the working memory
+ * wrote as a developer instruction is taken out again, and the messages the run must not forget are quoted in its place,
+ * as user messages, only once the request no longer holds them (`quotedRequests`). Constraints stay a developer
+ * instruction. A `transcript` no run recorded is one a program calls `assemble` with, and its own goal: that goal is the
+ * program's instruction and stays as it is. The quotes stand behind the leading instructions, before all that the run `added`. They get
+ * shorter when that makes the request fit `room` tokens. In a `guarded` run only what the overflow guard has to leave
+ * counts for that: otherwise the quotes would change their length with the tool results, and the provider's prompt cache
+ * would end in front of them. When no step fits, the other messages are too large by themselves, or the estimate is too
+ * high (every registered tool is taken off `room`, also one the route does not send): the guard cuts those messages,
+ * and the quotes keep their bound. Only in a window with hardly any room they take the last step, so that the guard has
+ * something left to cut to.
+ */
+function withQuotedRequests(messages: readonly Message[], goal: string, transcript: readonly Message[], added: readonly Message[], maxTokens: number, room: number, guarded: boolean): readonly Message[] {
+  if (conversationUserTurns(transcript) === undefined) return messages;
+  const line = `[ANCHOR:GOAL] ${goal}`;
+  const at = messages.findIndex((message) => message.role === "developer" && typeof message.content === "string" && message.content.startsWith(line));
+  const rest = messages.flatMap((message, index) => {
+    if (index !== at) return [message];
+    const constraints = (message.content as string).slice(line.length).trimStart();
+    return constraints.length > 0 ? [{ ...message, content: constraints }] : [];
+  });
+  const quotedIn = (chars: number): readonly Message[] => insertAfterLeadingAnchor(rest, quotedRequests(transcript, rest, chars), added, maxTokens * OWN_RULES_SHARE);
+  const most = quotedCharsWithin(maxTokens);
+  for (const chars of QUOTED_CHAR_STEPS.filter((step) => step <= most)) {
+    const request = quotedIn(chars);
+    if (estimateContextTokens(guarded ? leftByGuard(request, added) : request) <= room) return request;
+  }
+  return quotedIn(most > 3_000 ? most : quotedCharsWithin(0));
+}
+
+/** What the overflow guard has to leave of `request`: all but what the run `added` before its newest assistant message. */
+function leftByGuard(request: readonly Message[], added: readonly Message[]): readonly Message[] {
+  const own = new Set(added);
+  const newest = request.map((message) => own.has(message) && message.role === "assistant").lastIndexOf(true);
+  return request.filter((message, index) => index >= newest || !own.has(message));
+}
+
+/** The share of the room a request may take by its estimate, which counts four characters as a token and no escaping. */
+const ESTIMATE_MARGIN = 0.95;
+/** The share of the room for the messages in view that the rules a run added may take in front of them. */
+const OWN_RULES_SHARE = 0.1;
+
+/**
+ * The view of `messages` beside the quotes of what it leaves out. The quotes are taken off the window like the leading
+ * controls, so the view's share of it, `maxTokens`, gets smaller by `fraction` of them.
+ */
+function viewBesideQuotes(window: ContextViewWindow, messages: readonly Message[], maxTokens: number, fraction: number, keepRecent: number, pinned: readonly Message[], transcript: readonly Message[]): readonly Message[] {
+  const most = quotedCharsWithin(maxTokens);
+  for (let quoted = 0; ; ) {
+    const view = window.view(messages, Math.floor(maxTokens - quoted * fraction), keepRecent);
+    const needed = conversationUserTurns(transcript) === undefined ? 0 : estimateContextTokens(quotedRequests(transcript, [...pinned, ...view], most));
+    // A smaller view can leave out one more of the quoted messages, so ask again until they are all counted.
+    if (needed <= quoted) return view;
+    quoted = needed;
+  }
+}
+
+/** In a multi-turn run memory is asked with the first request on every turn: its answers stand at the start of the request, which stays the same from turn to turn. */
+function steadyRecall(recall: ContextRecall | undefined, said: readonly Message[] | undefined): ContextRecall | undefined {
+  const first = said !== undefined && said.length > 1 ? firstRequest(said) : undefined;
+  return recall === undefined || first === undefined ? recall : (_goal, k) => recall(first, k);
 }

@@ -108,7 +108,7 @@ function cronLines(read: CronsRead): string[] {
     `  Crons           ${read.crons.length} on this deployment; each keeps running after the rotation:`,
     ...read.crons.flatMap((cron) => [
       `    ${cron.id}  ${cron.schedule} (${cron.timezone})  made ${cron.createdAt} by ${cron.createdBy}`,
-      `      pause or delete it with omega deploy cron pause|delete ${cron.id}`
+      `      pause or delete it with omega deploy cron pause|delete ${wordToCopy(cron.id, "ID")}`
     ]),
     advice
   ];
@@ -133,3 +133,4 @@ function errnoOf(error: unknown): string {
   const code = error !== null && typeof error === "object" ? ownField(error as { code?: unknown }, "code") : undefined;
   return typeof code === "string" && regExpTest(/^E[A-Z0-9_]+$/, code) ? code : "UNKNOWN";
 }
+import { wordToCopy } from "./copy-line.js";

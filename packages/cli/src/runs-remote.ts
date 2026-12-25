@@ -684,7 +684,7 @@ export async function runsRemoteCommand(args: readonly string[], stdout: (text: 
      */
     const waitForAnswer = async (runId: string): Promise<number> => {
       const joinUrl = new URL(url.href); joinUrl.search = ""; joinUrl.pathname = `${path}/studio/v1/runs/${encodeURIComponent(runId)}/join`;
-      const check = `omega runs get ${shellWord(runId)}${connectionFlags}`;
+      const check = `omega runs get ${wordToCopy(runId, "ID")}${connectionFlags}`;
       const started = (why: string): number => { stderr(`${human(`Run ${runId} started; ${why}. It goes on on the server; read it with: ${check}`, 4000)}\n`); return 1; };
       const deadline = Date.now() + timeout * 1000;
       let answer: unknown;
@@ -785,7 +785,7 @@ export async function runsRemoteCommand(args: readonly string[], stdout: (text: 
       if (wait) return await waitForAnswer(String(field(answer, "id")));
       if (json) emit(jsonLine({ store: raw, run: summary(answer) }, token, redact));
       // RC walk 4 R7: the line ends with the command that checks this run, on the same connection.
-      else emit(`${human(`created ${field(answer, "id")}  ${field(answer, "status")}  ·  check it: omega runs get ${shellWord(String(field(answer, "id")))}${connectionFlags}`, 4000)}\n`);
+      else emit(`${human(`created ${field(answer, "id")}  ${field(answer, "status")}  ·  check it: omega runs get ${wordToCopy(String(field(answer, "id")), "ID")}${connectionFlags}`, 4000)}\n`);
       return 0;
     }
     if (action === "cancel") {
@@ -1116,3 +1116,4 @@ function remoteRunControl(answer: unknown, action: "cancel" | "pause" | "resume"
   return runControlOfAnswer(answer) ?? runControlRecord({ scope: "run", target: id, action, actor: RUN_CONTROL_SELF,
     ...(reason === undefined ? {} : { reason }), at: new Date().toISOString(), result: { status: "applied" } });
 }
+import { wordToCopy } from "./copy-line.js";

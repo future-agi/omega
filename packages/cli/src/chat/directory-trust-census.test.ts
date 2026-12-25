@@ -72,6 +72,8 @@ export const REPLACED_SITES: Readonly<Record<string, string>> = {
   "chat-command.ts:925": "readProjectInstructions passes trustAllowsFileInstructions: instructionTrust = directoryTrustAllowsRelaxations(...); instructionTrustChanged() compares it on every input line, at each turn and in /instructions",
   "chat-command.ts:954": "chatApprovalPosture(runtimePermissionMode, directoryTrustAutoApprovalGate({ workspaceRoot, env: io.env ?? process.env })) keeps the predicate gate while clamping auto-edit for background lanes",
   "chat-command.ts:988": "the /instructions reload calls readProjectInstructions(true): a fresh config load and a fresh predicate read",
+  "chat/tui/live-controller.ts:6072": "the same gate inside refusedTeamChanges.trust(...): saved rules and /approve prefixes do not answer while a refused team change holds",
+  "chat/tui/live-controller.ts:6090": "the same gate inside refusedTeamChanges.trust(...): saved rules do not answer for a forged tool's test run either while a refused team change holds",
   "chat/tui/live-controller.ts:6107": "chatApprovalPosture(permissionModeForRun, directoryTrustAutoApprovalGate({ workspaceRoot: options.workspaceRoot, env: options.io.env ?? process.env })) keeps the predicate gate while clamping auto-edit for background lanes",
   "chat/tui/live-controller.ts:6287": "readProjectInstructions passes trustAllowsFileInstructions: liveInstructionTrust = directoryTrustAllowsRelaxations(...)",
   "chat/tui/live-controller.ts:6325": "the rebuild calls readProjectInstructions(true); liveInstructionTrustChanged() compares liveInstructionTrust at turn start, in /instructions and before a slash command runs"

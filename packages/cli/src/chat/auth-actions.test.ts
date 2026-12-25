@@ -48,6 +48,8 @@ describe("auth-actions (Phase AUTH — real in-TUI auth)", () => {
     });
     expect(out).toEqual({ ok: true, vendor: "anthropic" });
     expect(store.saved[0]!.vendor).toBe("anthropic");
+    // The mark by which an open window tells this sign-in from the one it started with.
+    expect(store.saved[0]!.meta?.signInId).toMatch(/^[0-9a-f-]{36}$/);
   });
 
   it("reuse: imports a GitHub Copilot editor login when Codex is absent", async () => {

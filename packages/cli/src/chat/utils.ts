@@ -30,6 +30,14 @@ export function writeOut(io: ChatCommandIo, value: string): void {
   (io.stdout ?? process.stdout).write(value);
 }
 
+/**
+ * {@link writeOut} for output that holds text of an agent, a model or a project's file and none of Omega's own colors: the terminal gets it
+ * without control characters. A JSON record, which starts with a brace, escapes them itself and stays as it is.
+ */
+export function writePlainOut(io: ChatCommandIo, value: string): void {
+  writeOut(io, value.startsWith("{") ? value : sanitizeExternalTerminalText(value));
+}
+
 export function contentToText(content: ModelStreamEvent["content"] | RunOutput["content"]): string {
   if (content === undefined) {
     return "";
@@ -147,3 +155,4 @@ export function deriveCognitionSignal(input: string): { readonly novelty: number
   const risk = risky ? "high" : "low";
   return { novelty, risk };
 }
+import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";

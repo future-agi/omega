@@ -505,6 +505,16 @@ describe("/login <provider>: the key a person pastes there", () => {
     await vi.waitFor(() => expect(controller.switchModel).toHaveBeenCalledWith("together", TOGETHER_MODEL));
   });
 
+  it("is said to be unchecked when the provider cannot be asked about it", async () => {
+    const controller = scriptedController();
+    const notChecked = "The together API key is saved, not checked. Your first question will show whether it works.";
+    controller.loginApiKey.mockImplementationOnce(async (vendor: string) => ({ ok: true, vendor, notChecked }));
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} detectReusableLogins={NO_SAVED_LOGIN} />);
+    await openLoginKeyField(stdin, lastFrame);
+    await paste(stdin, lastFrame, TEST_KEY);
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain(`together API key saved. ${notChecked}`));
+  });
+
   it("is not called in use when another key of that provider is read first", async () => {
     const controller = scriptedController();
     const notInUse = "TOGETHER_API_KEY in the environment is used first. To use the new key, remove that variable and start omega again.";

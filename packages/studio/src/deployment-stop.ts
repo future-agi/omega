@@ -72,7 +72,7 @@ function input(value: unknown): Omit<StudioStopped, "at"> {
 }
 
 function readSnapshot(file: string): Record<string, unknown> | undefined {
-  try { return fields(JSON.parse(readFileSync(file, "utf8"))); }
+  try { return fields(snapshotJson(readFileSync(file, "utf8"), file)); }
   catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined; throw error; }
 }
 function writeSnapshot(file: string, value: object): void {
@@ -1271,4 +1271,12 @@ function applied(affected: readonly RunControlAffected[] | undefined): RunContro
 function staleResume(current: number): StudioProtocolError {
   return new StudioProtocolError("invalid_request", "A newer stop was written by another runtime; read the deployment state and resume again", 409,
     { refusal: runControlRefusal("RUNCTL_VERSION_STALE", `Another runtime wrote a newer stop (version ${current}); read GET /studio/v1/deployment/stop and resume again.`), version: current });
+}
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { jsonParseReason } from "./project/parse-error.js";
+
+function snapshotJson(text: string, file: string): unknown {
+  try { return JSON.parse(text) as unknown; }
+  catch (error) { throw new SyntaxError(`${basename(file)} cannot be read: ${jsonParseReason(error, text)}`); }
 }

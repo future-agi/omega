@@ -334,7 +334,7 @@ export async function experimentImportCommand(
           `${created ? "Imported" : "Already imported"} local experiment ${id} (dataset: ${dataset}, workflow: ${entryId}, passed: ${passed}/${total}).\n`,
         ),
       );
-      out.write(redact(`Compare with: omega experiment compare ${id} --baseline <baseline-id>\n`));
+      out.write(redact(`Compare with: omega experiment compare ${wordToCopy(id, "ID")} --baseline <baseline-id>\n`));
     }
     return 0;
   } catch (error) {
@@ -351,3 +351,4 @@ export async function experimentImportCommand(
     return 1;
   }
 }
+import { wordToCopy } from "./copy-line.js";

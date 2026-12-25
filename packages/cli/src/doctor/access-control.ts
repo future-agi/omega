@@ -33,12 +33,12 @@ export interface GatewayAccessDoctorInput {
 function readOptionalJson(filePath: string): DoctorJsonFile {
   if (!existsSync(filePath)) return { exists: false };
   try {
-    const parsed = JSON.parse(readFileSync(filePath, "utf8")) as unknown;
+    const parsed = parseJsonOfFile(readFileSync(filePath, "utf8"), filePath);
     return isPlainObject(parsed)
       ? { exists: true, parsed }
       : { exists: true, parseError: "not a JSON object" };
   } catch (error) {
-    return { exists: true, parseError: error instanceof Error ? error.message : String(error) };
+    return { exists: true, parseError: jsonReadErrorText(error) };
   }
 }
 
@@ -204,3 +204,7 @@ export function collectGatewayAccessDoctorCheck(
     ...(nowMs !== undefined ? { nowMs } : {}),
   });
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { jsonReadErrorText } from "../json-read-error.js";
+import { parseJsonOfFile } from "../json-file.js";

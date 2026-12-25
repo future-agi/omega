@@ -30,7 +30,7 @@
       "packages/core/src/eval-registry.ts:450-462": [{ "text": "/** Filter for listing workflow eval runs. Every field that is set must match. */", "sha": "30b50d9f82ec" }],
       "packages/core/src/eval-registry.ts:464-469": [{ "text": "export interface SimulationScenarioRecordFilter {", "sha": "acf8f1afe978" }],
       "packages/core/src/eval-registry.ts:471-481": [{ "text": "export interface AppProofBundleRecordFilter {", "sha": "89974261bd2d" }],
-      "packages/core/src/eval-registry.ts:655-1038": [{ "text": "export interface EvalRegistry {", "sha": "ee38c00af6ef" }],
+      "packages/core/src/eval-registry.ts:655-1038": [{ "text": "export interface EvalRegistry {", "sha": "32d63945bd44" }],
       "packages/core/src/eval-registry.ts:846-853": [{ "text": "/**", "sha": "5bb20ecc90aa" }],
       "packages/core/src/framework.ts:3613-3657": [{ "text": "id,", "sha": "51beb1564e5b" }],
       "packages/core/src/simulation.ts:415-438": [{ "text": "export function assertSimulationScenario(value: unknown): asserts value is SimulationScenario {", "sha": "dd232956717d" }],

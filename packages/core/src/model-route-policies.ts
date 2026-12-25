@@ -411,7 +411,7 @@ export class FileModelRoutePolicyStore implements ModelRoutePolicyStore {
   private async readRecords(): Promise<Map<string, ModelRoutePolicyRecord>> {
     let records = new Map<string, ModelRoutePolicyRecord>();
     try {
-      const raw = JSON.parse(await readFile(this.filePath, "utf8")) as unknown;
+      const raw = parseJsonOfFile(await readFile(this.filePath, "utf8"), this.filePath);
       const policies = Array.isArray(raw)
         ? raw
         : isJsonObject(raw) && Array.isArray(raw.policies)
@@ -1321,3 +1321,6 @@ function isJsonObject(value: unknown): value is JsonObject {
 function isMissingFileError(error: unknown): boolean {
   return isJsonObject(error) && error.code === "ENOENT";
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { parseJsonOfFile } from "@omega/memory/json-fault";

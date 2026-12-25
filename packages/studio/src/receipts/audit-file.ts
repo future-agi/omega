@@ -131,7 +131,7 @@ export class StudioAuditFile {
         }
         return { entryId, authorization: authorization as OmegaOperationAuthorization };
       } catch (error) {
-        return { entryId, unreadable: error instanceof Error ? error.message : String(error) };
+        return { entryId, unreadable: jsonParseReason(error) };
       }
     });
   }
@@ -211,3 +211,6 @@ function repairHeadSchema(db: SqliteConnection): boolean {
   db.exec(HEAD_TRIGGER);
   return true;
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { jsonParseReason } from "../project/parse-error.js";

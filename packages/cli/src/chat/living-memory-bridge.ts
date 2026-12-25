@@ -25,6 +25,7 @@ import { ownField } from "../own-fields.js";
 import { redactSensitiveText } from "./local-diagnostics.js";
 import { isQuestionOnlyUserInput } from "./question-only.js";
 import type { TrajectDbBridge } from "./trajectdb-bridge.js";
+import { unfilteredChatMemory } from "./chat-user-memory.js";
 
 /** A procedural playbook a turn's memory recall put in front of the model, with the record that holds it. */
 export interface RecalledPlaybook {
@@ -185,14 +186,10 @@ function recordMatchesScope(
   return recScope === "workspace";
 }
 
-function livingTenant(options: LivingMemoryCoordinatorOptions, ownerUserId: string | undefined): LivingTenantBinding {
-  return {
-    scope: ownerUserId !== undefined ? "user" : "workspace",
-    workspaceId: options.projectId,
-    agentId: options.agentId,
-    ...(ownerUserId !== undefined ? { ownerId: ownerUserId } : {}),
-    strict: false
-  };
+/** Where a chat keeps and reads its living memory: the user's own scope with `--user`, else the workspace. The one builder. */
+export function chatLivingTenant(place: { readonly workspaceId: string; readonly agentId: string; readonly userId: string | undefined }): LivingTenantBinding {
+  const { workspaceId, agentId, userId } = place;
+  return { scope: userId !== undefined ? "user" : "workspace", workspaceId, agentId, ...(userId !== undefined ? { ownerId: userId } : {}), strict: false };
 }
 
 export function formatDreamReadyNotice(episodesSinceLastDream: number): string {
@@ -228,7 +225,7 @@ export function createLivingMemoryCoordinator(
   let lastDreamAt: string | undefined;
   let notifiedAtEpisodeCount = 0;
   let pendingPlaybookRecalls: Promise<void> = Promise.resolve();
-  const tenant = livingTenant(options, ownerUserId);
+  const tenant = chatLivingTenant({ workspaceId: options.projectId, agentId: options.agentId, userId: ownerUserId });
 
   return {
     isEnabled: () => enabled,
@@ -402,7 +399,7 @@ export function createLivingMemoryCoordinator(
       if (!enabled || options.memory === undefined) return dreamCount;
       try {
         const engine = new DreamingEngine({
-          store: options.memory,
+          store: unfilteredChatMemory(options.memory), // a count of dreams, over the memories of every user
           ...(options.dreamStateDir !== undefined ? { stateDir: options.dreamStateDir } : {})
         });
         const items = await engine.history({ limit: 50, includeUndo: false });

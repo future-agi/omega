@@ -1,4 +1,4 @@
-import type { JsonObject, Message, ToolCall } from "./types.js";
+import { ownField } from "./own-fields.js"; import type { JsonObject, Message, ToolCall } from "./types.js";
 
 /**
  * A record of the actions in the part of a transcript that a context window dropped from view.
@@ -92,13 +92,13 @@ export function droppedContextDigest(dropped: readonly Message[]): Message | und
 }
 
 /**
- * Whether a message is one of the user's: a `user` message the runtime or the context manager did not write. The
- * runtime marks its own continuations (`metadata.runtimeContinuation`), and a fresh start's brief begins with
- * `[ANCHOR:GOAL]`.
+ * Whether a message is one of the user's: a `user` message that the runtime, the context manager or the program did not
+ * write. The runtime marks its own continuations (`metadata.runtimeContinuation`), a program the messages its user did
+ * not say (`isSyntheticTurn`), and a fresh start's brief begins with `[ANCHOR:GOAL]`.
  */
 export function isUserTurn(message: Message): boolean {
   if (message.role !== "user") return false;
-  if (message.metadata?.runtimeContinuation !== undefined || message.metadata?.[DROPPED_DIGEST_METADATA_KEY] === true) return false;
+  if (message.metadata?.runtimeContinuation !== undefined || message.metadata?.[DROPPED_DIGEST_METADATA_KEY] === true || isSyntheticTurn(message)) return false;
   return !textOf(message.content).startsWith("[ANCHOR:GOAL]");
 }
 
@@ -107,16 +107,17 @@ function digestMessage(lines: readonly string[]): Message {
 }
 
 /**
- * The conversation part of a digest, or undefined when the dropped messages hold none of the user's: what they held
- * (the first line, to follow "It" or "That part"), the first line of each of the user's messages (past
- * MAX_USER_LINES, the oldest and the newest, with a count of the rest), and what to do about the rest.
+ * The conversation part of a digest, or undefined when the dropped messages hold none of the user's nor of the program's:
+ * what they held (the first line, to follow "It" or "That part"), the first line of each of them, the program's marked
+ * (past MAX_USER_LINES, the oldest and the newest, with a count of the rest), and what to do about the rest.
  */
 function conversationLines(dropped: readonly Message[]): string[] | undefined {
-  const said = dropped.filter(isUserTurn).map((message) => clip(firstTextLine(message.content), MAX_USER_LINE_CHARS));
+  const rows = dropped.filter((message) => isUserTurn(message) || (message.role === "user" && isSyntheticTurn(message))); const users = rows.filter(isUserTurn).length;
+  const said = rows.map((message) => `${isUserTurn(message) ? "" : "(not the user's) "}${clip(firstTextLine(message.content), MAX_USER_LINE_CHARS)}`);
   if (said.length === 0) return undefined;
   const held =
-    said.length < dropped.length
-      ? `held ${plural(dropped.length, "message")}, ${said.length} of them from the user.`
+    users < dropped.length
+      ? `held ${plural(dropped.length, "message")}, ${users === 0 ? "none" : users} of them from the user.`
       : said.length === 1
         ? "held 1 message, from the user."
         : `held ${said.length} messages, all from the user.`;
@@ -126,7 +127,7 @@ function conversationLines(dropped: readonly Message[]): string[] | undefined {
       ? said.map((line) => `- ${line}`)
       : [...said.slice(0, half).map((line) => `- ${line}`), `- (${said.length - MAX_USER_LINES} more, not listed)`, ...said.slice(-half).map((line) => `- ${line}`)];
   return [
-    `${held} ${said.length === 1 ? "The user's message, by its first line:" : "The user's messages, by their first lines, oldest first:"}`,
+    `${held} ${users < said.length ? "The messages in the user's place, by their first lines, oldest first:" : said.length === 1 ? "The user's message, by its first line:" : "The user's messages, by their first lines, oldest first:"}`,
     ...listed,
     "If you need something from that part that is not shown here, ask the user for it rather than guess."
   ];
@@ -392,4 +393,16 @@ function firstTextLine(content: Message["content"]): string {
 
 function plural(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? "" : "s"}`;
+}
+
+/**
+ * The key a program marks a `user` message with that the user did not say (a scheduled prompt, the review of another
+ * agent's work, a summary): in the metadata of a history message, or in the run's metadata for the run's own input.
+ */
+export const SYNTHETIC_TURN = "omegaSyntheticTurn";
+/** The value of that key for a summary that stands for the conversation before it. */
+export const COMPACT_SUMMARY_TURN = "compact-summary";
+
+export function isSyntheticTurn(message: Message): boolean {
+  return message.metadata !== undefined && typeof ownField(message.metadata, SYNTHETIC_TURN) === "string";
 }

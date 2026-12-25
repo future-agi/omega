@@ -199,7 +199,7 @@ async function resolveWebProvider(
     if (!env.OMEGA_MODEL_BASE_URL?.trim()) {
       throw new Error(WEB_GATEWAY_BASE_URL_MISSING);
     }
-    const provider = gatewayModel({ env, ...(requestedModel !== undefined ? { model: requestedModel } : {}) });
+    const provider = gatewayModel({ env, ...modelRetryOption(undefined, env), ...(requestedModel !== undefined ? { model: requestedModel } : {}) });
     return permittedWebModel(env, { provider, model: provider.id }, "gateway");
   }
   const provider = new EchoModelProvider();
@@ -2132,3 +2132,4 @@ function permittedWebModel(env: NodeJS.ProcessEnv, resolved: { provider: ModelPr
   return resolved;
 }
 import { requirePermittedModel } from "./model-policy.js";
+import { modelRetryOption } from "./chat/retry-policy.js";

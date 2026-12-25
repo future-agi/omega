@@ -1,7 +1,7 @@
 /** Local import of Claude Code and Codex auto-memory into governed Omega memory. */
 
 import { randomUUID } from "node:crypto";
-import { readdir, readFile, stat } from "node:fs/promises";
+import { readdir, readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import type { JsonObject, MemoryRecord, MemoryStore } from "@omega/core";
 import { createMemoryWriteGate, screenMemoryRecordFactWrite } from "@omega/memory";
@@ -242,6 +242,7 @@ async function scanSources(
   env: NodeJS.ProcessEnv,
 ): Promise<{ readonly claude: ScannedSource; readonly codex: ScannedSource }> {
   const home = env.HOME ?? env.USERPROFILE;
+  const claudeHome = env.CLAUDE_CONFIG_DIR?.trim();
   if (home === undefined || home.length === 0) {
     return {
       claude: missingSource("claude", `${CLAUDE_PROJECTS_DISPLAY}/<repo>/memory`),
@@ -250,18 +251,89 @@ async function scanSources(
   }
   const absoluteWorkspace = path.resolve(workspaceRoot);
   const encoded = absoluteWorkspace.replaceAll(path.sep, "-");
-  const claudeRoot = path.join(home, ".claude", "projects", encoded, "memory");
   const codexBase = path.join(home, ".codex", "memories");
   const codexProject = path.join(codexBase, encoded);
   const codexRoot = (await isDirectory(codexProject)) ? codexProject : codexBase;
   return {
-    claude: await scanSource("claude", claudeRoot, `${CLAUDE_PROJECTS_DISPLAY}/${encoded}/memory`),
+    claude: await scanClaudeMemory(
+      absoluteWorkspace,
+      claudeHome ? path.join(claudeHome, "projects") : path.join(home, ".claude", "projects"),
+      claudeHome ? `${claudeHome}/projects` : CLAUDE_PROJECTS_DISPLAY,
+    ),
     codex: await scanSource(
       "codex",
       codexRoot,
       codexRoot === codexBase ? "~/.codex/memories" : `~/.codex/memories/${encoded}`,
     ),
   };
+}
+
+/** The longest folder name Claude Code writes whole. It cuts a longer one there and adds a dash and a hash. */
+const CLAUDE_FOLDER_NAME_MAX = 200;
+
+/** Claude Code's folder name for a path: a dash for every character but ASCII letters and digits. */
+function claudeFolderName(directory: string): string {
+  const name = process.platform === "darwin" ? directory.normalize("NFC") : directory;
+  return name.replace(/[^a-zA-Z0-9]/g, "-");
+}
+
+/** The first line of a small file of git's, or "" when it cannot be read. */
+async function gitLine(file: string): Promise<string> {
+  const text = await readFile(file, "utf8").catch(() => "");
+  return text.slice(0, 4_096).split("\n", 1)[0]!.trim();
+}
+
+/**
+ * The folder Claude Code names a project after: its git repository, so that subfolders and worktrees share one
+ * memory. A worktree leads to the checkout it belongs to. Outside a repository it is `directory` itself.
+ */
+async function claudeProjectRoot(directory: string): Promise<string> {
+  for (let folder = directory; ; folder = path.dirname(folder)) {
+    const git = path.join(folder, ".git");
+    const entry = await stat(git).catch(() => undefined);
+    if (entry?.isDirectory()) return folder;
+    if (entry?.isFile()) {
+      const link = await gitLine(git);
+      const gitDir = path.resolve(folder, link.startsWith("gitdir:") ? link.slice(7).trim() : ".");
+      const common = await gitLine(path.join(gitDir, "commondir"));
+      const shared = path.resolve(gitDir, common);
+      return common !== "" && path.basename(shared) === ".git" ? path.dirname(shared) : folder;
+    }
+    if (path.dirname(folder) === folder) return directory;
+  }
+}
+
+/** The memory Claude Code keeps for `workspace` under `projects`: the first of its possible folders that holds one. */
+async function scanClaudeMemory(
+  workspace: string,
+  projects: string,
+  display: string,
+): Promise<ScannedSource> {
+  const real = await realpath(workspace).catch(() => workspace);
+  const folders = [await claudeProjectRoot(real), real, workspace];
+  // Last, the names of earlier versions, which kept a dot or an underscore.
+  const names = new Set([
+    ...folders.map(claudeFolderName),
+    ...folders.map((folder) => folder.replaceAll(path.sep, "-")),
+  ]);
+  const sources: ScannedSource[] = [];
+  for (const name of names) {
+    const folder = await claudeFolderOnDisk(projects, name);
+    const root = path.join(projects, folder, "memory");
+    const source = await scanSource("claude", root, `${display}/${folder}/memory`);
+    if (source.fileCount > 0) return source;
+    sources.push(source);
+  }
+  return sources.find((source) => source.status !== "missing") ?? sources[0]!;
+}
+
+/** `name`, or for one that Claude Code cut the only folder that begins like it. */
+async function claudeFolderOnDisk(projects: string, name: string): Promise<string> {
+  if (name.length <= CLAUDE_FOLDER_NAME_MAX) return name;
+  const start = `${name.slice(0, CLAUDE_FOLDER_NAME_MAX)}-`;
+  const entries = await readdir(projects).catch(() => []);
+  const fitting = entries.filter((entry) => entry.startsWith(start));
+  return fitting.length === 1 ? fitting[0]! : name;
 }
 
 async function scanSource(
@@ -273,7 +345,7 @@ async function scanSource(
   try {
     entries = await readdir(root, { withFileTypes: true });
   } catch (error) {
-    const status = (error as NodeJS.ErrnoException).code === "ENOENT" ? "missing" : "unreadable";
+    const status = ["ENOENT", "ENAMETOOLONG"].includes((error as NodeJS.ErrnoException).code ?? "") ? "missing" : "unreadable";
     return {
       platform,
       directory: displayRoot,

@@ -596,6 +596,25 @@ export function isUnusedClaudeToken(_vendor: string, _authMode: unknown): boolea
   return false;
 }
 
+/**
+ * Whether the chat can run on this stored credential. Not on a Google account: Google has no chat address for it. On
+ * Vertex only with an account, never with a key, and with a Google Cloud project, from the sign-in or from
+ * GOOGLE_CLOUD_PROJECT. `omega login vertex --key` makes Vertex the default without asking here, as in 1.9.0.
+ */
+export function canChatOn(
+  vendor: string,
+  credential: { readonly authMode?: unknown; readonly meta?: unknown } | undefined,
+  env: NodeJS.ProcessEnv
+): boolean {
+  if (credential === undefined || isUnusedClaudeToken(vendor, credential.authMode)) return false;
+  const account = typeof credential.authMode === "string" && credential.authMode.includes("oauth");
+  if (vendor === "vertex") {
+    const { projectId } = (credential.meta ?? {}) as { readonly projectId?: unknown };
+    return account && (projectId !== undefined || Boolean(env.GOOGLE_CLOUD_PROJECT?.trim()));
+  }
+  return vendor !== "google" || !account;
+}
+
 /** Whether the store holds a credential Omega can use. */
 export function hasUsableStoredCredential(config: ConnectConfig): boolean {
   return Object.entries(config.credentials).some(

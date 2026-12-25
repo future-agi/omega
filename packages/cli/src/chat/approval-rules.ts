@@ -79,7 +79,7 @@ export interface ApprovalRulesSnapshot {
   /** Prior stores that failed verification and were quarantined (only ones still on disk). */
   readonly quarantined?: readonly ApprovalRulesQuarantine[];
   /** Present for an intact store of a release before 1.10: its answers that do not count, not in `rules`, and why. `countOnceTrusted`: see `readEarlierStore`. */
-  readonly askedAgain?: { readonly rules: readonly ApprovalRule[]; readonly because: "tracked-by-git" | "git-cannot-tell" | "older-than-trust" | "not-trusted-now" | "never-trusted"; readonly countOnceTrusted?: number };
+  readonly askedAgain?: { readonly rules: readonly ApprovalRule[]; readonly because: "tracked-by-git" | "git-cannot-tell" | "older-than-trust" | "not-trusted-now" | "never-trusted" | LinkHold; readonly countOnceTrusted?: number };
 }
 
 /** Absolute path of the rules store for `workspaceRoot`. */
@@ -222,7 +222,7 @@ export function loadApprovalRules(workspaceRoot: string, env: NodeJS.ProcessEnv 
   }
   return {
     rules,
-    chainOk: allValid && verifyApprovalRuleChain(rules, workspaceRoot, env),
+    chainOk: allValid && (verifyApprovalRuleChain(rules, workspaceRoot, env) || homeOfRules(rules, workspaceRoot, env) !== undefined),
     ...(quarantined.length > 0 ? { quarantined } : {})
   };
 }
@@ -234,9 +234,12 @@ export function loadApprovalRules(workspaceRoot: string, env: NodeJS.ProcessEnv 
  * trust in this very directory and git does not track the store. One that came with a project is older than the trust,
  * newer than the update, or tracked. What a rule covers, and every check beside it, is the same for both versions.
  * While the directory is not trusted, `countOnceTrusted` is how many a yes to it brings back; git is not asked then, so none may.
+ * None counts, trusted or not, when links lead to the rules of another project or came with this one (`linkedFile`).
  */
 function readEarlierStore(rules: readonly ApprovalRule[], workspaceRoot: string, env: NodeJS.ProcessEnv): Pick<ApprovalRulesSnapshot, "rules" | "askedAgain"> {
   const trusted = directoryTrustAllowsRelaxations({ workspaceRoot, env });
+  const linked = linkedFile(approvalRulesPath(workspaceRoot), env)?.because;
+  if (linked !== undefined) return { rules: [], askedAgain: { rules, because: linked, ...(trusted ? {} : { countOnceTrusted: 0 }) } };
   if (trusted && usedByEarlierRelease(workspaceRoot, env)) return { rules, askedAgain: { rules: [], because: "older-than-trust" } };
   const trustedSince = directoryFirstTrustedAt({ workspaceRoot, env });
   const givenHere = rules.filter((rule) => trustedSince !== undefined && trustedSince <= rule.createdAt);
@@ -261,16 +264,28 @@ export function earlierRulesNotCounted(snapshot: ApprovalRulesSnapshot): string 
   const asked = snapshot.askedAgain;
   if (asked === undefined || asked.rules.length === 0) return undefined;
   const { rules, because } = asked;
+  const count = `${rules.length} saved approval${rules.length === 1 ? "" : "s"} from before 1.10`;
+  const chat = asked.countOnceTrusted === undefined ? "omega chat" : "omega chat --trust-directory trusted";
+  const inScript = `in a script, "/approve <command>" as the first line of what is piped into "${chat}" (not with -p) allows a command for that chat`;
+  if (because === "another-project")
+    return `Omega does not use ${count} here: ".omega" is a link to another project, so they may have been given there; to save answers for this folder, replace the link with a folder of its own; ${inScript}.`;
+  const saveAgain = `save them again with "always" in a chat at a terminal; ${inScript}`;
+  const cannotTell = `"git status" here shows why; saving them again with "always" works too`;
+  const afterTrust = asked.countOnceTrusted === undefined ? undefined : `after "/trust", save them again with "always"`;
   const [why, wayOut] = because === "tracked-by-git"
     ? ["git tracks the file, so it may have come with the project", `"git rm --cached ${APPROVAL_RULES_STORE_RELATIVE_PATH}" lets it count again`]
     : because === "git-cannot-tell"
-    ? ["git could not be asked whether the file came with the project", `"git status" here shows why; saving them again with "always" works too`]
+    ? ["git could not be asked whether the file came with the project", cannotTell]
+    : because === "link-tracked-by-git"
+    ? ["git tracks the link they are behind, so it may have come with the project", afterTrust ?? saveAgain]
+    : because === "link-git-cannot-tell"
+    ? ["git could not be asked whether the link they are behind came with the project", afterTrust ?? cannotTell]
     : because === "not-trusted-now"
     ? ["this folder is not trusted now", `after "/trust", answers saved while it was trusted can count again; do that before you save one with "always", which puts the earlier ones aside`]
     : because === "never-trusted"
     ? ["this folder is not trusted", `after "/trust", save them again with "always"`]
-    : ["given while this folder was not trusted", `save them again with "always" in a chat at a terminal; in a script, "/approve <command>" as the first line allows a command for that chat`];
-  return `Omega asks once more about ${rules.length} saved approval${rules.length === 1 ? "" : "s"} from before 1.10: ${why}; ${wayOut}.`;
+    : ["given while this folder was not trusted", saveAgain];
+  return `Omega asks once more about ${count}: ${why}; ${wayOut}.`;
 }
 
 /** Notices whose quarantined file still exists (deleting the file clears the warning). */
@@ -330,6 +345,7 @@ export interface SaveApprovalRuleResult {
  * appended to — the file is QUARANTINED to `approval-rules.json.corrupt-<ts>` (its untrusted
  * entries were already ignored for auto-approval) rather than laundered into a fresh valid chain,
  * and the new rule starts a clean store carrying a visible quarantine notice.
+ * Behind a link to a folder that keeps its own rules there, nothing is written: `ApprovalRulesOfOtherFolderError`.
  */
 export function saveApprovalRule(input: SaveApprovalRuleInput): SaveApprovalRuleResult {
   const pattern = normalizeWhitespace(input.pattern);
@@ -344,6 +360,8 @@ export function saveApprovalRule(input: SaveApprovalRuleInput): SaveApprovalRule
   if (existing !== undefined) {
     return { rule: existing, created: false };
   }
+  const left = rulesOfOtherFolder(input.workspaceRoot, snapshot, env);
+  if (left !== undefined) throw new ApprovalRulesOfOtherFolderError(`Approved for this session only. The rule was not saved: ${left}, and ${holdsNoRule(snapshot) ? "nothing was written there" : "the rules there were left as they are"}. To save answers for this folder, ${wayToSaveRules(input.workspaceRoot, env)}.`);
   const notices = [...(snapshot.quarantined ?? [])];
   let quarantinedTo: string | undefined;
   if (!snapshot.chainOk && existsSync(approvalRulesPath(input.workspaceRoot))) {
@@ -352,8 +370,9 @@ export function saveApprovalRule(input: SaveApprovalRuleInput): SaveApprovalRule
   }
   const earlierKeptAt = keepEarlierStore(input.workspaceRoot, snapshot, now());
   const key = loadOrCreateApprovalRulesKey(env);
+  const { folder: signer, file } = homeOfRules(base, input.workspaceRoot, env) ?? ownHomeOfRules(input.workspaceRoot);
   // The survivors of an earlier store are linked again, under this version's hash.
-  if (snapshot.askedAgain !== undefined) base.splice(0, base.length, ...chainApprovalRules(key, input.workspaceRoot, base));
+  if (snapshot.askedAgain !== undefined) base.splice(0, base.length, ...chainApprovalRules(key, signer, base));
   const id = base.reduce((max, rule) => Math.max(max, rule.id), 0) + 1;
   const unhashed = {
     id,
@@ -363,8 +382,8 @@ export function saveApprovalRule(input: SaveApprovalRuleInput): SaveApprovalRule
     sessionId: input.sessionId,
     prevHash: base.length > 0 ? (base[base.length - 1] as ApprovalRule).hash : GENESIS_HASH
   };
-  const rule: ApprovalRule = { ...unhashed, hash: ruleHash(key, input.workspaceRoot, unhashed) };
-  writeApprovalRules(input.workspaceRoot, [...base, rule], notices);
+  const rule: ApprovalRule = { ...unhashed, hash: ruleHash(key, signer, unhashed) };
+  writeApprovalRules(file, [...base, rule], notices);
   return { rule, created: true, ...(quarantinedTo !== undefined ? { quarantinedTo } : {}), ...(earlierKeptAt !== undefined ? { earlierKeptAt } : {}) };
 }
 
@@ -405,6 +424,8 @@ export interface RevokeApprovalRuleResult {
    * Nothing auto-runs from a broken chain; the next "always" quarantines it and starts fresh.
    */
   readonly chainOk: boolean;
+  /** Set when nothing was revoked because a link leads to the rules of another folder: where to. */
+  readonly ofOtherFolder?: string;
 }
 
 /**
@@ -416,8 +437,9 @@ export interface RevokeApprovalRuleResult {
  */
 export function revokeApprovalRule(workspaceRoot: string, id: number, env: NodeJS.ProcessEnv = process.env): RevokeApprovalRuleResult {
   const snapshot = loadApprovalRules(workspaceRoot, env);
-  if (!snapshot.chainOk) {
-    return { removed: undefined, remaining: snapshot.rules.length, chainOk: false };
+  const ofOtherFolder = holdsNoRule(snapshot) ? undefined : rulesOfOtherFolder(workspaceRoot, snapshot, env);
+  if (!snapshot.chainOk || ofOtherFolder !== undefined) {
+    return { removed: undefined, remaining: snapshot.rules.length, chainOk: snapshot.chainOk, ...(ofOtherFolder !== undefined ? { ofOtherFolder } : {}) };
   }
   const removed = snapshot.rules.find((rule) => rule.id === id);
   if (removed === undefined) {
@@ -425,9 +447,10 @@ export function revokeApprovalRule(workspaceRoot: string, id: number, env: NodeJ
   }
   const survivors = snapshot.rules.filter((rule) => rule.id !== id);
   const key = loadOrCreateApprovalRulesKey(env);
-  const rechained = chainApprovalRules(key, workspaceRoot, survivors.map(({ prevHash: _prev, hash: _hash, ...entry }) => entry));
+  const { folder: signer, file } = homeOfRules(snapshot.rules, workspaceRoot, env) ?? ownHomeOfRules(workspaceRoot);
+  const rechained = chainApprovalRules(key, signer, survivors.map(({ prevHash: _prev, hash: _hash, ...entry }) => entry));
   keepEarlierStore(workspaceRoot, snapshot, new Date());
-  writeApprovalRules(workspaceRoot, rechained, snapshot.quarantined ?? []);
+  writeApprovalRules(file, rechained, snapshot.quarantined ?? []);
   return { removed, remaining: rechained.length, chainOk: true };
 }
 
@@ -439,17 +462,16 @@ function revokeAskedAgain(workspaceRoot: string, snapshot: ApprovalRulesSnapshot
     return { removed, remaining: snapshot.rules.length, chainOk: true };
   }
   const left = chainApprovalRules(loadOrCreateApprovalRulesKey(env), workspaceRoot, stored.filter((rule) => rule !== removed), EARLIER_APPROVAL_RULES_PROTOCOL);
-  writeApprovalRules(workspaceRoot, left, snapshot.quarantined ?? [], EARLIER_APPROVAL_RULES_PROTOCOL);
+  writeApprovalRules(approvalRulesPath(workspaceRoot), left, snapshot.quarantined ?? [], EARLIER_APPROVAL_RULES_PROTOCOL);
   return { removed, remaining: left.length, chainOk: true };
 }
 
 function writeApprovalRules(
-  workspaceRoot: string,
+  file: string,
   rules: readonly ApprovalRule[],
   quarantined: readonly ApprovalRulesQuarantine[],
   protocol = APPROVAL_RULES_PROTOCOL
 ): void {
-  const file = approvalRulesPath(workspaceRoot);
   ensurePrivateOmegaDir(path.dirname(file));
   writeFileAtomic(file, `${JSON.stringify({
     protocol,
@@ -472,6 +494,53 @@ function writeFileAtomic(file: string, content: string): void {
 // P-POLL B2 close-out (R57-1): the key check above calls the RegExp method own-fields.ts captured at load.
 import { regExpTest } from "../own-fields.js";
 import { earlierReleaseEnd, unchangedSinceEarlierRelease } from "../first-start.js";
-import { gitMayTrack } from "../project-data-gate.js";
+import { gitMayTrack, linkedFile, type LinkHold } from "../project-data-gate.js";
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { replaceFileSync } from "../replace-file.js";
+import { printableLine } from "./terminal-text-sanitizer.js";
+
+/** The key of this machine for what a person approved here; undefined when there is none yet. `make`: it is made then. */
+export function approvalKey(env: NodeJS.ProcessEnv, missing?: "make"): Buffer | undefined {
+  return missing === "make" ? loadOrCreateApprovalRulesKey(env) : readApprovalRulesKey(env);
+}
+/** The rule is not saved: the file belongs to another project. The message is one line for the person. */
+export class ApprovalRulesOfOtherFolderError extends Error {}
+/** The folder that rules are signed for, and the file they are written to. */
+interface HomeOfRules { readonly folder: string; readonly file: string }
+const ownHomeOfRules = (workspaceRoot: string): HomeOfRules => ({ folder: workspaceRoot, file: approvalRulesPath(workspaceRoot) });
+/**
+ * The home of `rules`, of the folders that share them: this one, or with a link of the person's own its checkout and the worktrees of that (`linkedFile`).
+ * For a store without a rule it is the folder that has the file itself. Shared rules are written where the link leads: writing at a link that is the file
+ * itself would put a file of this folder in its place, with rules that are signed for the other one. Undefined when they are signed for none of these.
+ */
+function homeOfRules(rules: readonly ApprovalRule[], workspaceRoot: string, env: NodeJS.ProcessEnv): HomeOfRules | undefined {
+  const own = ownHomeOfRules(workspaceRoot);
+  if (rules.length > 0 && verifyApprovalRuleChain(rules, workspaceRoot, env)) return own;
+  const linked = linkedFile(own.file, env);
+  const shared = linked === undefined || linked.because !== undefined ? [] : linked.sameProject;
+  const folder = rules.length === 0 ? shared[0] : shared.find((one) => verifyApprovalRuleChain(rules, one, env));
+  if (linked !== undefined && folder !== undefined) return { folder, file: linked.place };
+  return rules.length === 0 ? own : undefined;
+}
+/** The way to answers that last in a folder whose rules file belongs to another one: with rules from before 1.10, a worktree's is in its checkout. */
+export function wayToSaveRules(workspaceRoot: string, env: NodeJS.ProcessEnv = process.env): string {
+  const linked = linkedFile(approvalRulesPath(workspaceRoot), env);
+  const checkout = linked?.because === undefined ? linked?.sameProject[0] : undefined;
+  return checkout === undefined ? "replace the link with a folder of its own" : `save the first new one in ${printableLine(checkout)}, which shares its rules with this worktree`;
+}
+/** An intact store without a rule: no file yet, or one whose last rule was revoked. It does not tell whose it is. */
+function holdsNoRule({ chainOk, rules, askedAgain }: ApprovalRulesSnapshot): boolean {
+  return chainOk && rules.length === 0 && (askedAgain?.rules.length ?? 0) === 0;
+}
+/**
+ * Where a link leads the rules of this folder, when another folder keeps its rules in that file: they are neither replaced, moved aside nor changed from
+ * here. A first rule is not written into the `.omega` of another project either; a worktree may start the file of its checkout. Undefined when the file
+ * holds this folder's own rules already, as this version writes them, or those it shares with its checkout.
+ */
+export function rulesOfOtherFolder(workspaceRoot: string, snapshot: ApprovalRulesSnapshot, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const none = holdsNoRule(snapshot);
+  if (!none && snapshot.chainOk && snapshot.askedAgain === undefined) return undefined;
+  const linked = linkedFile(approvalRulesPath(workspaceRoot), env);
+  if (linked === undefined || !(none ? linked.inAnotherProject : linked.keptByAnother)) return undefined;
+  return `${APPROVAL_RULES_STORE_RELATIVE_PATH} is a link to ${printableLine(linked.place)}, outside this project`;
+}

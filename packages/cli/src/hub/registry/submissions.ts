@@ -68,7 +68,7 @@ export function renderSubmission(sub: Submission): string {
       for (const note of notes) lines.push(`  ${where(note.file, note.line)} ${note.note}`);
     }
   }
-  if (sub.published) lines.push("", `Published as ${sub.published}. Add it: omega hub add hub:${sub.published}`);
+  if (sub.published) lines.push("", `Published as ${sub.published}. Add it: omega hub add ${wordToCopy(`hub:${sub.published}`, "REF")}`);
   if (sub.confirmedDisclosure) {
     const d = sub.confirmedDisclosure;
     lines.push("Disclosure, confirmed in review:", `  ${d.summary}`, `  Network: ${d.network}`, `  Files: ${d.files}`, `  Shell: ${d.shell}`, `  Keeps running: ${d.background}`, `  Credentials: ${d.credentials}`);
@@ -115,3 +115,4 @@ export async function waitForSubmission(client: RegistryClient, id: string, opti
 
 // Display cuts are masked as cut. Imported last (hoisted) so the lines above keep their numbers.
 import { cutForDisplay, cutShaped, DATE_SHAPE } from "../../display-cut.js";
+import { wordToCopy } from "../../copy-line.js";

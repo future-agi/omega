@@ -7,10 +7,13 @@
  */
 import { describeModelRoute, type ModelProvider } from "@omega/core";
 import {
+  addedProviderAddress,
   checkManagedLoginPolicy,
   inferActiveManagedLoginMethod,
   loadManagedSettings,
   matchesPolicyPattern,
+  providerAtSetAddress,
+  providerBehind,
   type ManagedCheckResult,
   type ManagedLoginMethod,
   type ManagedSettings,
@@ -22,7 +25,7 @@ import {
 import { isFutureAgiAddress, vendorBillsRequests } from "./connect/own-address.js";
 import { providerCredential } from "./connect/provider-credential.js";
 import type { ConnectVendor } from "./connect/store.js";
-import { VENDOR_PROFILES, vendorEnvApiKey } from "./connect/vendor-metadata.js";
+import { VENDOR_PROFILES, vendorAtAddress, vendorEnvApiKey } from "./connect/vendor-metadata.js";
 import { resolveVertexServiceAccount } from "./connect/vertex-service-account.js";
 import { loadGatewayAuth } from "./gateway-auth-store.js";
 
@@ -76,7 +79,15 @@ export function signInNames(
   const local = backendOf(asked) === CLAUDE_CODE ? "anthropic" : undefined; // the Claude subscription of its own program
   const ours = backendOf(asked) === "gateway" && isFutureAgiGateway(env, address);
   const gateway = same && ours ? ["gateway", ...GATEWAY_NAMES] : [];
-  const names = [vendor, local, ...gateway, ...(same ? [backendOf(asked), asked?.trim()] : [])];
+  // Whose server answers. Where nobody named a provider, its credential says which one Omega chose. A server that only
+  // OMEGA_MODEL_BASE_URL names is left to the login methods then, unless it is Future AGI's.
+  const chosen = asked ?? (credentialVendor === "gateway" ? undefined : credentialVendor);
+  const at =
+    chosen === undefined
+      ? undefined
+      : providerBehind(env, chosen, address ?? coreAddress(env, chosen));
+  if (at === "gateway") return [...ONE_KEY_NAMES]; // what is sent to Future AGI needs a rule that names it
+  const names = [vendor, local, ...gateway, ...(same ? [backendOf(asked), asked?.trim()] : []), at];
   return [...new Set(names.filter((name) => name !== undefined))];
 }
 
@@ -179,11 +190,32 @@ function resolvedMethods(
 export interface SignInAttempt {
   readonly provider: Pick<ModelProvider, "route">;
   readonly asked: string | undefined;
-  /** False for a gateway login nobody named: it answers for every provider, so the rules on providers leave it. */
+  /** False when nobody named the backend. The rules on providers then leave a server of the person's own. */
   readonly named: boolean;
   /** How the route signs in, for a provider that keeps no record of its credential. */
   readonly method?: ManagedLoginMethod | undefined;
   readonly org?: string | undefined;
+}
+
+/**
+ * Where the requests go of a provider that the CLI does not know: to the address in the person's own file, which wins over
+ * core's provider of the same name, or to where core sends them, which can come from a variable of the provider's own.
+ */
+export function coreAddress(env: SignInEnv, provider: string | undefined): string | undefined {
+  if (
+    provider === undefined ||
+    backendOf(provider) === "gateway" ||
+    vendorOf(provider) !== undefined
+  )
+    return undefined;
+  const added = addedProviderAddress(provider);
+  if (added !== undefined) return added;
+  const { AGENTCC_API_KEY: _oneKey, ...own } = env; // its requests go to Future AGI by another rule
+  try {
+    return describeModelRoute(`${provider.trim()}:any`, { env: own }).requestUrl;
+  } catch {
+    return undefined; // a name of the CLI's own
+  }
 }
 
 /** What the sign-in rules say to a resolved provider. */
@@ -195,32 +227,72 @@ export function checkSignIn(
   if (settings.auth === undefined) return { allowed: true };
   const provider = resolved as ModelProvider;
   const credential = providerCredential(provider);
-  const names = signInNames(env, asked, { credentialVendor: credential?.vendor });
-  const said =
+  // The saved Future AGI login answers for the models of every vendor. What the rules on providers are about is the login.
+  if (credential?.vendor === "gateway" && credential.source === "store")
+    return checkGatewayLogin(settings, env, org);
+  // Core built it on the gateway's one key: the request goes to Future AGI, whatever provider was asked for.
+  if (credential === undefined && provider.billingSource === "managed") {
+    const paid = checkSignInOf(settings, env, ONE_KEY_NAMES, ["gateway"], org);
+    return asked === undefined ? paid : explained(paid, asked, env);
+  }
+  const ours = credential?.vendor === "gateway" && isFutureAgiGateway(env, undefined);
+  const name = asked ?? (ours ? "gateway" : undefined);
+  const names = signInNames(env, name, { credentialVendor: credential?.vendor });
+  const methods =
     method !== undefined && credential === undefined
       ? [method]
       : resolvedMethods(provider, asked, env);
-  // Core sends a key of the vendor's own before the gateway's one key, also one that only core reads.
-  const own =
-    credential === undefined &&
-    provider.billingSource === "caller" &&
-    vendorOf(asked) !== undefined;
-  const methods: Methods = own && said.join() === "gateway" ? ["api-key"] : said;
-  if (methods.join() === "gateway") names.push(...oneKeyNames(env, asked));
-  return checkSignInOf(
+  const oneKey = methods.join() === "gateway" ? oneKeyNames(env, asked) : [];
+  if (oneKey.length > 0)
+    return explained(checkSignInOf(settings, env, oneKey, methods, org), asked!, env);
+  const result = checkSignInOf(
     settings,
     env,
-    !named && backendOf(asked) === "gateway" ? [] : names,
+    !named && !ours && backendOf(asked) === "gateway" ? [] : names,
     methods,
     org,
   );
+  return permittingFutureAgi(result, env, asked ?? credential?.vendor);
 }
 
-const ONE_KEY_NAMES: readonly string[] = ["gateway", ...GATEWAY_NAMES];
+/**
+ * A refusal by the list of providers of a request to Future AGI's own address: it says where the request would go, whatever
+ * name it goes by, and what permits it.
+ */
+export function permittingFutureAgi(
+  result: ManagedCheckResult,
+  env: SignInEnv,
+  asked: string | undefined,
+  address?: string,
+): ManagedCheckResult {
+  if (result.allowed || !result.reason.startsWith("Provider ")) return result;
+  const sentTo = address ?? coreAddress(env, asked);
+  if (providerAtSetAddress(env, asked ?? "gateway", sentTo) !== "gateway") return result;
+  const file = loadManagedSettings(env as NodeJS.ProcessEnv).sourcePath ?? "the managed settings";
+  return {
+    ...result,
+    reason: `${result.reason} The request would go to Future AGI. To permit that, an administrator adds "future-agi" or "gateway" to auth.allowedProviders in ${file}.`,
+  };
+}
+
+export const ONE_KEY_NAMES: readonly string[] = ["gateway", ...GATEWAY_NAMES];
+
+/** A refusal of the one key that answers for `asked` names the gateway, which nobody typed. This says why. */
+function explained(result: ManagedCheckResult, asked: string, env: SignInEnv): ManagedCheckResult {
+  if (result.allowed || !result.reason.startsWith("Provider ")) return result;
+  const vendor = vendorOf(asked);
+  const label = vendor === undefined ? asked.trim() : VENDOR_PROFILES[vendor].label;
+  const own = vendor === undefined ? undefined : vendorEnvApiKey(vendor, env)?.envVar;
+  const why =
+    own === undefined
+      ? `There is no key for ${label.replace(/ \(.*\)$/u, "")} here, so your AGENTCC_API_KEY would answer, which is a key of Future AGI.`
+      : `Your AGENTCC_API_KEY would answer here, which is a key of Future AGI, and not the key in ${own}. A chat with --backend ${vendor} uses that one.`;
+  return { ...result, reason: `${result.reason} ${why}` };
+}
 
 /**
- * What a rule may call the gateway when its one key answers for `vendor`: a list that permits the gateway then permits the
- * request. Empty when that key does not answer. It is always the Future AGI gateway.
+ * What a rule may call the gateway when its one key answers for `vendor`: the request goes there, so the rules are asked
+ * about the gateway and not about the vendor. Empty when that key does not answer. It is always the Future AGI gateway.
  */
 export function oneKeyNames(env: SignInEnv, vendor: string | undefined): readonly string[] {
   return vendor !== undefined && oneKeyAnswersFor(env, vendor) ? ONE_KEY_NAMES : [];
@@ -232,9 +304,15 @@ export function oneKeyNames(env: SignInEnv, vendor: string | undefined): readonl
  * that takes no key.
  */
 export function oneKeyAnswersFor(env: SignInEnv, vendor: string): boolean {
-  if (!isSet(env, "AGENTCC_API_KEY")) return false;
   const known = vendorOf(vendor);
   if (known !== undefined && vendorEnvApiKey(known, env) !== undefined) return false;
+  return coreSendsOneKey(env, vendor);
+}
+
+/** {@link oneKeyAnswersFor} for a provider that core builds from `env`: a key that only the CLI reads does not count. */
+export function coreSendsOneKey(env: SignInEnv, vendor: string): boolean {
+  if (!isSet(env, "AGENTCC_API_KEY")) return false;
+  const known = vendorOf(vendor);
   const answers = [vendor.trim(), ...(known !== undefined ? [known] : [])].flatMap((name) => {
     try {
       return [describeModelRoute(`${name}:any`, { env }).billing !== undefined];
@@ -243,6 +321,42 @@ export function oneKeyAnswersFor(env: SignInEnv, vendor: string): boolean {
     }
   });
   return answers.length > 0 && !answers.includes(false);
+}
+
+/** What the sign-in rules say to the saved Future AGI login: the same as to `--backend gateway`. */
+function checkGatewayLogin(
+  settings: ManagedSettings,
+  env: SignInEnv,
+  org?: string,
+): ManagedCheckResult {
+  const address = loadGatewayAuth(env as NodeJS.ProcessEnv)?.gatewayUrl;
+  const names = signInNames(env, "gateway", address === undefined ? {} : { address });
+  return checkSignInOf(settings, env, names, ["gateway"], org);
+}
+
+/**
+ * Whether the sign-in rules forbid the saved Future AGI login, so that a chat which names no provider passes over it. The
+ * organization is left to the start of the chat, which says which one it wants.
+ */
+export function gatewayLoginForbidden(env: SignInEnv): boolean {
+  const { settings } = loadManagedSettings(env as NodeJS.ProcessEnv);
+  return settings.auth !== undefined && !checkGatewayLogin(settings, withPermittedOrg(env)).allowed;
+}
+
+/** The chat's surroundings with the organization of `--org` in the place of OMEGA_ORG_ID, so that every later question to the sign-in rules is about it. */
+export function withTypedOrg<T extends { readonly env?: NodeJS.ProcessEnv }>(
+  io: T,
+  org: string | undefined,
+): T {
+  const env = io.env ?? process.env;
+  if (org === undefined || loadManagedSettings(env).settings.auth === undefined) return io;
+  return { ...io, env: { ...env, OMEGA_ORG_ID: org } };
+}
+
+/** `env` with an organization that the rules permit, for a question that is only about the provider or the login method. */
+export function withPermittedOrg(env: SignInEnv): NodeJS.ProcessEnv {
+  const { auth } = loadManagedSettings(env as NodeJS.ProcessEnv).settings;
+  return { ...env, OMEGA_ORG_ID: auth?.forceOrgId ?? auth?.allowedOrgIds?.[0] };
 }
 
 /**
@@ -265,19 +379,6 @@ function worded(result: ManagedCheckResult): string | undefined {
   return result.allowed ? undefined : `Blocked by managed settings: ${result.reason}`;
 }
 
-/** The vendor whose own service answers at `address`, or undefined for another server. */
-function vendorAt(address: string): string | undefined {
-  const host = (url: string | undefined): string | undefined =>
-    url !== undefined && URL.canParse(url) ? new URL(url).hostname : undefined;
-  const asked = host(address);
-  if (asked === undefined) return undefined;
-  if (asked === "api.openai.com") return "openai";
-  if (asked === "api.anthropic.com") return "anthropic";
-  return Object.entries(VENDOR_PROFILES).find(
-    ([, profile]) => profile.keyless !== true && host(profile.baseUrl) === asked,
-  )?.[0];
-}
-
 /** How a command that builds its own provider reaches it, where that is not the vendor's address and a key. */
 export interface CommandSignIn {
   readonly method?: ManagedLoginMethod | undefined;
@@ -285,9 +386,11 @@ export interface CommandSignIn {
   /**
    * Whether the gateway's one key is the one that is sent: "provider" when the provider itself says that Future AGI
    * pays, "environment" when the command builds the provider from the environment it is asked about, so that no other
-   * key can be sent than one found there. Left out where neither is known; the rules then go by the vendor alone.
+   * key can be sent than one found there, "chat" when a chat does so, which first takes a key that only the CLI reads,
+   * "none" when a key of the provider's own is sent, which may not be in that environment. Left out where nothing of this
+   * is known; the rules then go by the vendor alone.
    */
-  readonly oneKey?: "provider" | "environment" | undefined;
+  readonly oneKey?: "provider" | "environment" | "chat" | "none" | undefined;
 }
 
 /** How a command signs in that sends a key it was given, to `address` or to the vendor, and never the gateway's one key. */
@@ -306,36 +409,48 @@ export function commandSignInRefusal(
   if (id === "echo") return undefined;
   if (id === CLAUDE_CODE)
     return worded(checkSignInOf(settings, env, ["anthropic"], CLAUDE_CODE_SIGN_IN));
-  const at = address === undefined ? undefined : vendorAt(address);
+  const at = vendorAtAddress(address);
+  // Where the one key pays, the request goes to Future AGI: the rules are asked about the gateway and not about the vendor.
+  if (oneKey === "provider") {
+    const paid = checkSignInOf(settings, env, ONE_KEY_NAMES, ["gateway"]);
+    if (paid.allowed) return undefined;
+    return `${worded(paid)} The request would go to Future AGI, with AGENTCC_API_KEY.`;
+  }
+  const byEnvironment =
+    (oneKey === "environment" || oneKey === "chat") &&
+    address === undefined &&
+    method === undefined;
+  const sendsOneKey = oneKey === "chat" ? oneKeyAnswersFor : coreSendsOneKey;
+  if (byEnvironment && vendor !== undefined && sendsOneKey(env, vendor))
+    return worded(explained(checkSignInOf(settings, env, ONE_KEY_NAMES, ["gateway"]), vendor, env));
   // A key sent to a server of the person's own is not a key of the vendor whose protocol it speaks.
-  const own = id === undefined || id === "gateway" || (address !== undefined && at === undefined);
+  const own =
+    id === undefined ||
+    id === "gateway" ||
+    (address !== undefined && (at === undefined || at === "gateway"));
   const names =
-    at !== undefined && id !== "gateway"
-      ? [at]
-      : [
-          ...(at !== undefined ? [at] : []),
-          ...signInNames(env, vendor, address === undefined ? {} : { address }),
-          ...(own ? ["gateway", "custom"] : []),
-          ...(!own && method === undefined && oneKey === "environment"
-            ? oneKeyNames(env, vendor)
-            : []),
-        ];
-  if (oneKey === "provider")
-    return worded(checkSignInOf(settings, env, [...names, ...ONE_KEY_NAMES], ["gateway"]));
+    at === "gateway"
+      ? ONE_KEY_NAMES
+      : at !== undefined && id !== "gateway"
+        ? [at]
+        : [
+            ...(at !== undefined ? [at] : []),
+            ...signInNames(env, vendor, address === undefined ? {} : { address }),
+            ...(own ? ["gateway", "custom"] : []),
+          ];
   const methods = (): Methods => {
     if (method !== undefined) return [method];
     if (own)
       return id === "gateway" || id === undefined ? ENDPOINT : ["api-key", "custom", "gateway"];
-    const answers = vendor !== undefined && oneKeyAnswersFor(env, vendor);
-    if (answers && oneKey === "environment") return ["gateway"];
     const known = namedLoginMethods(env, vendor);
     if (known !== undefined) return known;
+    if (oneKey !== undefined || !isSet(env, "AGENTCC_API_KEY")) return ["api-key"];
     // Where it is not known which key is sent, it may be either one for a vendor that only core knows.
-    if (oneKey === undefined && isSet(env, "AGENTCC_API_KEY") && vendorOf(vendor) === undefined)
-      return ["api-key", "gateway"];
-    return [answers ? "gateway" : "api-key"];
+    if (vendor === undefined || vendorOf(vendor) === undefined) return ["api-key", "gateway"];
+    return [oneKeyAnswersFor(env, vendor) ? "gateway" : "api-key"];
   };
-  return worded(checkSignInOf(settings, env, names, methods()));
+  const result = checkSignInOf(settings, env, names, methods());
+  return worded(permittingFutureAgi(result, env, vendor, address));
 }
 
 /** Whether the list of allowed providers names `vendor`, or there is no list. The other rules are not asked. */
@@ -368,14 +483,6 @@ export function permittedInUse(
     : undefined;
 }
 
-/** The environment for a question that is only about the provider: the start of the chat checks the organization. */
-function withPermittedOrg(env: SignInEnv): SignInEnv {
-  const { auth } = loadManagedSettings(env as NodeJS.ProcessEnv).settings;
-  return auth === undefined
-    ? env
-    : { ...env, OMEGA_ORG_ID: auth.forceOrgId ?? auth.allowedOrgIds?.[0] };
-}
-
 /** The variable with a key of `vendor` when the rules forbid its saved sign-in and allow that key; else undefined. */
 export function keyInsteadOfSignIn(vendor: ConnectVendor, env: SignInEnv): string | undefined {
   const { settings } = loadManagedSettings(env as NodeJS.ProcessEnv);
@@ -403,7 +510,7 @@ export function signInAllowedCandidates<
   const allowed = ({ vendor: name, authMode }: T): boolean => {
     const vendor = vendorOf(name);
     if (vendor === undefined || authMode === undefined)
-      return commandSignInRefusal(env, name, { oneKey: "environment" }) === undefined; // the one chosen is asked again
+      return commandSignInRefusal(env, name, { oneKey: "chat" }) === undefined; // the one chosen is asked again
     const saved: Methods =
       authMode === "apiKey" ? (namedLoginMethods(env, name) ?? ["api-key"]) : SIGN_IN;
     return (
@@ -414,6 +521,32 @@ export function signInAllowedCandidates<
   return candidates.filter(
     (candidate) => !candidate.configured || candidate.vendor === inUse || allowed(candidate),
   );
+}
+
+/** What the person is told when a chat passes over the saved Future AGI login that the rules forbid, and who is paid instead. */
+export function passedOverLoginLine(provider: ModelProvider, name: string, env: SignInEnv): string {
+  const instead = "The managed settings do not allow the saved Future AGI sign-in, so Omega uses";
+  if (backendOf(name) === "gateway") {
+    const address = env["OMEGA_MODEL_BASE_URL"]?.trim() ?? "";
+    const host = URL.canParse(address) ? new URL(address).host : "OMEGA_MODEL_BASE_URL";
+    const own = isSet(env, "OMEGA_MODEL_API_KEY") ? " with the key in OMEGA_MODEL_API_KEY" : "";
+    return `${instead} the server at ${host}${own}.`;
+  }
+  const vendor = vendorOf(name);
+  const credential = providerCredential(provider);
+  const label =
+    vendor === undefined ? name : VENDOR_PROFILES[vendor].label.replace(/ \(.*\)$/u, "");
+  const key = vendor === undefined ? undefined : vendorEnvApiKey(vendor, env)?.envVar;
+  const signedIn = credential?.authMode === "oauth";
+  const used =
+    credential === undefined || (credential.source === "env" && key === undefined)
+      ? label
+      : credential.source === "env"
+        ? `the key in ${key}`
+        : `your saved ${label} ${signedIn ? "sign-in" : "key"}`;
+  const bills =
+    vendor !== undefined && !signedIn && vendorBillsRequests(vendor, env as NodeJS.ProcessEnv);
+  return `${instead} ${used}${bills ? `, and ${label} bills each request` : ""}.`;
 }
 
 /** What the person is told once when {@link keyInsteadOfSignIn} decides: the key may be billed, the sign-in was not. */

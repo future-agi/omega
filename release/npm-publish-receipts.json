@@ -10601,6 +10601,12 @@
       "tag": "v1.6.0",
       "gitHead": "b88af81e46c01e3975281476fbda22e9fac1acf1",
       "reason": "Recorded in release/version-policy.json and tagged on GitHub, but never published to registry.npmjs.org."
+    },
+    {
+      "version": "1.11.0",
+      "tag": "v1.11.0",
+      "gitHead": "21f7815a1414168fe77d935780737f54be817ce9",
+      "reason": "Recorded in release/version-policy.json and tagged on GitHub, but never published to registry.npmjs.org."
     }
   ],
   "unpublishedPackages": []

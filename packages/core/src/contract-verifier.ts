@@ -239,7 +239,7 @@ export function parseContractVerificationVerdict(rawText: string): {
     return { verdict: "pass", counterexamples: [], summary: text.slice(0, 600) };
   }
   const counterexamples: string[] = [];
-  for (const line of text.split("\n")) {
+  for (const line of text.split(/[\n\r\u2028\u2029]+/u)) { // every line end that `.` below stops at
     const m = /^\s*(?:[-*]\s*)?COUNTEREXAMPLE\s*:\s*(.+)$/iu.exec(line);
     if (m !== null && m[1]!.trim().length > 0) {
       counterexamples.push(m[1]!.trim());

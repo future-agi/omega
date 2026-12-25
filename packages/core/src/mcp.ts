@@ -117,7 +117,7 @@ export interface McpStdioClientOptions {
    * `subscribeResource`; others are ignored. A throwing callback is caught and dropped.
    */
   readonly onResourceUpdated?: (uri: string) => void;
-  /** Receives the server's log messages. See {@link McpLogEntry}. */
+  /** Receives the server's log messages, and the text lines it writes to standard output (`logger: "stdout"`). See {@link McpLogEntry}. */
   readonly onLog?: McpLogHandler;
   /** Log level requested with `logging/setLevel` right after initialize, when the server declared `capabilities.logging`. */
   readonly logLevel?: McpLogLevel;
@@ -1413,7 +1413,7 @@ async function callMcpToolWithInputRounds(
  */
 export class McpStdioClient implements McpClient {
   private child: ChildProcessWithoutNullStreams | undefined;
-  private stdoutBuffer = "";
+  private stdoutBuffer = ""; private readonly stdoutText: McpStdioText = { chars: 0, lines: 0 };
   private nextId = 1;
   private readonly toolsListCache: McpToolsListCache;
   private initialized = false;
@@ -1740,7 +1740,7 @@ export class McpStdioClient implements McpClient {
         })
       : spawn(plan.command, [...plan.args], spawnOptions);
     this.child = child;
-    this.stdoutBuffer = "";
+    this.stdoutBuffer = ""; forgetMcpStdioText(this.stdoutText);
 
     // Decode incrementally on this child's stream: a UTF-8 character may span data events.
     child.stdout.setEncoding("utf8");
@@ -1938,10 +1938,10 @@ export class McpStdioClient implements McpClient {
     try {
       message = JSON.parse(line) as unknown;
     } catch {
-      this.rejectAll(new Error(MCP_STDIO_INVALID_LINE));
+      if (!skipMcpStdioText(child, line, this.stdoutText, this.pending.size > 0, this.options)) this.rejectAll(new Error(MCP_STDIO_INVALID_LINE));
       return;
     }
-
+    forgetMcpStdioText(this.stdoutText);
     if (isToolsListChanged(message)) {
       this.toolsListCache.invalidate();
       dispatchMcpNotification(message, this.options, this.subscribedResources);
@@ -2082,7 +2082,7 @@ export class McpStdioClient implements McpClient {
   }
 
   private failChild(child: ChildProcessWithoutNullStreams, error: Error): boolean {
-    if (this.child !== child) {
+    if (this.child === child) deliverMcpStdioText(child, this.stdoutText.held, this.options); if (this.child !== child) {
       return false;
     }
     this.child = undefined;
@@ -3888,7 +3888,7 @@ export class FileMcpToolBridgeIntakeStore implements McpToolBridgeIntakeStore {
       return;
     }
     try {
-      const raw = JSON.parse(await readFile(this.filePath, "utf8")) as unknown;
+      const raw = parseJsonOfFile(await readFile(this.filePath, "utf8"), this.filePath);
       const records = Array.isArray(raw)
         ? raw
         : isObject(raw) && Array.isArray(raw.intakes)
@@ -3996,7 +3996,7 @@ export class FileMcpToolBridgeActivationReceiptStore implements McpToolBridgeAct
       return;
     }
     try {
-      const raw = JSON.parse(await readFile(this.filePath, "utf8")) as unknown;
+      const raw = parseJsonOfFile(await readFile(this.filePath, "utf8"), this.filePath);
       const records = Array.isArray(raw)
         ? raw
         : isObject(raw) && Array.isArray(raw.receipts)
@@ -6948,5 +6948,52 @@ async function mcpUnknownMethodAnswer(
       && answer.error.code === -32601 ? answer : undefined;
   } catch {
     return undefined;
+  }
+}
+import { parseJsonOfFile } from "@omega/memory/json-fault";
+
+/** Text a server may write to its stdout while a request waits for the next message, and how many of those lines go to `onLog`. */
+const MCP_STDIO_TEXT_MAX_CHARS = 16 * 1024 * 1024;
+const MCP_STDIO_TEXT_LOG_LINES = 200;
+
+/** The text since the last message; `held` is the last line past the limit, for `onLog` when the server stops. */
+interface McpStdioText { chars: number; lines: number; held?: string | undefined }
+
+function forgetMcpStdioText(seen: McpStdioText): void {
+  seen.chars = seen.lines = 0;
+  seen.held = undefined;
+}
+
+/**
+ * A server may print text to its standard output, such as a start-up banner. The line is no message, so it is left out,
+ * as other MCP clients do, and goes to `onLog` only, masked. False when the requests in flight must fail, because they
+ * would only wait for their timeout: a message that is cut off, or too much text without a message.
+ */
+function skipMcpStdioText(
+  child: ChildProcessWithoutNullStreams,
+  line: string,
+  seen: McpStdioText,
+  waiting: boolean,
+  options: McpStdioClientOptions
+): boolean {
+  seen.chars = (waiting ? seen.chars : 0) + line.length;
+  seen.lines += 1;
+  if ((line.startsWith("{") && line.includes('"jsonrpc"')) || seen.chars > MCP_STDIO_TEXT_MAX_CHARS) {
+    forgetMcpStdioText(seen);
+    return false;
+  }
+  if (seen.lines > MCP_STDIO_TEXT_LOG_LINES) seen.held = line;
+  else deliverMcpStdioText(child, line, options);
+  return true;
+}
+
+function deliverMcpStdioText(
+  child: ChildProcessWithoutNullStreams,
+  line: string | undefined,
+  { env, onLog, logLevel = "info" }: McpStdioClientOptions
+): void {
+  const wanted = line !== undefined && (logLevel === "info" || logLevel === "debug");
+  if (onLog !== undefined && wanted && mcpStdioSpawnEnv.get(child)?.complete !== false) {
+    deliverMcpLog(onLog, { level: "info", logger: "stdout", data: line }, mcpStdioEnvValues(child, env), []);
   }
 }

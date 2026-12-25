@@ -269,7 +269,7 @@ export function checkBackendVendor(config: DoctorChatConfig | undefined): Doctor
 export interface DoctorMcpEntry {
   readonly name?: unknown;
   readonly command?: unknown;
-  readonly args?: unknown;
+  readonly args?: unknown; readonly cwd?: unknown;
   readonly env?: unknown;
   readonly url?: unknown;
 }
@@ -299,13 +299,13 @@ export function checkMcpConfig(input: DoctorMcpInput): DoctorCheckResult {
 }
 
 /** Every stdio server's command must resolve on PATH (url servers don't spawn anything). */
-export function checkMcpCommands(entries: readonly DoctorMcpEntry[] | undefined, commandOnPath: (command: string) => boolean): DoctorCheckResult {
+export function checkMcpCommands(entries: readonly DoctorMcpEntry[] | undefined, commandFound: (command: string, folder?: string) => boolean): DoctorCheckResult {
   const base = { id: "mcp-command", group: "mcp" as const, label: "MCP commands", expected: "every stdio server's command on PATH — install it or correct the entry (omega mcp get <name>)" };
   const stdio = (entries ?? []).filter((e): e is DoctorMcpEntry & { name: string; command: string } => typeof e.name === "string" && typeof e.command === "string");
   if (stdio.length === 0) {
     return { ...base, status: "ok", measured: "no stdio servers" };
   }
-  const missing = stdio.filter((e) => !commandOnPath(e.command));
+  const missing = stdio.filter((e) => !(typeof e.cwd === "string" ? commandFound(e.command, e.cwd) : commandFound(e.command)));
   if (missing.length > 0) {
     const detail = missing.slice(0, 3).map((e) => `"${e.name}": command "${e.command}" not found on PATH`).join(" · ");
     return { ...base, status: "fail", measured: detail + (missing.length > 3 ? ` · +${missing.length - 3} more` : "") };
@@ -400,7 +400,7 @@ export interface DoctorContext {
   /** Additional credential stores (`providers.json`, `auth.json`) checked for read/parse errors. */
   readonly additionalCredentialStores?: readonly DoctorCredentialStoreFile[];
   readonly mcp: DoctorMcpInput;
-  readonly commandOnPath: (command: string) => boolean; /** The shell chat runs command lines with. */ readonly shell: DoctorShell;
+  readonly commandOnPath: (command: string, folder?: string) => boolean; /** The shell chat runs command lines with. */ readonly shell: DoctorShell;
   readonly now: number;
   /** Browser-tools readiness; undefined reports the row as not checked. */
   readonly browser?: DoctorBrowserProbe;

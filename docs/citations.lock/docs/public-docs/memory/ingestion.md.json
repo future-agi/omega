@@ -10,7 +10,7 @@
       "packages/memory/src/ingest/chunk-code.ts:74-80": [{ "text": "export function chunkCodeDocument(document: MemoryDocument, config: CodeChunkConfig): MemoryChunk[] {", "sha": "df3d5de285e3" }],
       "packages/memory/src/ingest/chunk-dispatch.ts:61-131": [{ "text": "export function chunkMemoryDocumentDetailed(document: MemoryDocument, options: MemoryChunkOptions = {}): ChunkOutcome {", "sha": "7df1f08574cb" }],
       "packages/memory/src/ingest/chunk-json.ts:1-31": [{ "text": "/**", "sha": "67670fe3e894" }],
-      "packages/memory/src/ingest/chunk-json.ts:83-117": [{ "text": "export function chunkJsonLinesDocument(document: MemoryDocument, config: JsonChunkConfig): MemoryChunk[] {", "sha": "30842634f323" }],
+      "packages/memory/src/ingest/chunk-json.ts:83-117": [{ "text": "export function chunkJsonLinesDocument(document: MemoryDocument, config: JsonChunkConfig): MemoryChunk[] {", "sha": "153506f18266" }],
       "packages/memory/src/ingest/chunk-segments.ts:69-110": [{ "text": "export function chunkMemorySegments(", "sha": "79f67be6e3e3" }, { "text": "export function chunkMemorySegments(", "sha": "79f67be6e3e3" }],
       "packages/memory/src/ingest/chunk-tabular.ts:1-35": [{ "text": "/**", "sha": "0b2ff358e56a" }],
       "packages/memory/src/ingest/chunk-text.ts:23-34": [{ "text": "export function estimateTokens(text: string): number {", "sha": "5ac86d4a133d" }],

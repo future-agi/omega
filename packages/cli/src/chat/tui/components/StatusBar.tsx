@@ -393,7 +393,7 @@ export interface StatusBarSettle {
   readonly outcome: "done" | "failed" | "interrupted";
 }
 
-const SETTLE_SHOWN_OVER: ReadonlySet<string> = new Set(["", "ready", "interrupted", "failed", "error"]);
+const SETTLE_SHOWN_OVER: ReadonlySet<string> = new Set(["", "ready", "interrupted", "failed", "error", "refused", "declined", "cancelled", "command failed"]);
 
 /**
  * Resolves whether the active theme is a light theme that requires an explicit light surface

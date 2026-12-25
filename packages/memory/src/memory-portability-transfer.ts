@@ -27,9 +27,9 @@ export function parsePortableMemoryBundle(text: string): { readonly bundle?: Por
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
-  } catch (error) {
+  } catch {
     return {
-      verification: { ok: false, checkedEntries: 0, violations: [{ code: "malformed_bundle", detail: `not JSON: ${String(error)}` }] }
+      verification: { ok: false, checkedEntries: 0, violations: [{ code: "malformed_bundle", detail: `not JSON${jsonFaultPlace(text)}` }] }
     };
   }
   const verification = verifyPortableMemoryBundle(parsed);
@@ -307,3 +307,4 @@ function refuseNulRecordIds(typed: PortableMemoryBundle): void {
     throw new TypeError("importPortableMemoryBundle refused: a record id holds U+0000, which a record id cannot hold; nothing was imported.");
   }
 }
+import { jsonFaultPlace } from "./json-fault.js";

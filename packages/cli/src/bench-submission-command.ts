@@ -69,7 +69,7 @@ export async function benchSubmissionPackageCommand(args: string[]): Promise<num
   if (!evidencePath) {
     throw new Error("Usage: omega bench submission-package --evidence evidence.json --agent-url <url> --agent-name <name> --agent-org <org> --model-name <model> [--out package.json] [--materialize --materialization-out materialization.json]");
   }
-  const evidence = parseOfficialEvidence(JSON.parse(await readFile(evidencePath, "utf8")) as unknown, evidencePath);
+  const evidence = parseOfficialEvidence(parseJsonOfFile(await readFile(evidencePath, "utf8"), evidencePath), evidencePath);
   const manifestPath = valueAfter(args, "--manifest");
   const manifest = manifestPath !== undefined ? await officialManifestFromArgs(args) : evidence.manifest;
   const submissionPackage = await createTerminalBenchSubmissionPackage({
@@ -177,8 +177,8 @@ export async function benchSubmissionTransportCommand(args: string[]): Promise<n
   if (packagePath === undefined || materializationPath === undefined) {
     throw new Error("Usage: omega bench submission-transport --package submission-package.json --materialization materialization.json [--repo-path ./terminal-bench-2-leaderboard] [--json]");
   }
-  const submissionPackage = parseSubmissionPackage(JSON.parse(await readFile(packagePath, "utf8")) as unknown, packagePath);
-  const materialization = parseSubmissionMaterialization(JSON.parse(await readFile(materializationPath, "utf8")) as unknown, materializationPath);
+  const submissionPackage = parseSubmissionPackage(parseJsonOfFile(await readFile(packagePath, "utf8"), packagePath), packagePath);
+  const materialization = parseSubmissionMaterialization(parseJsonOfFile(await readFile(materializationPath, "utf8"), materializationPath), materializationPath);
   const plan = createTerminalBenchSubmissionTransportPlan({
     submissionPackage,
     materialization,
@@ -241,7 +241,7 @@ export async function benchSubmissionTransportExecuteCommand(args: string[]): Pr
   if (planPath === undefined) {
     throw new Error("Usage: omega bench submission-transport-execute --plan transport.json [--execute] [--allow-push] [--json]");
   }
-  const plan = parseSubmissionTransportPlan(JSON.parse(await readFile(planPath, "utf8")) as unknown, planPath);
+  const plan = parseSubmissionTransportPlan(parseJsonOfFile(await readFile(planPath, "utf8"), planPath), planPath);
   const commandIds = valuesAfter(args, "--command");
   const cliMetadata = metadataFromCliArgs(args);
   const execution = await executeTerminalBenchSubmissionTransportPlan({
@@ -308,8 +308,8 @@ export async function benchSubmissionRemoteCommand(args: string[]): Promise<numb
   if (packagePath === undefined || materializationPath === undefined) {
     throw new Error("Usage: omega bench submission-remote --package submission-package.json --materialization materialization.json [--repository-id org/dataset] [--json]");
   }
-  const submissionPackage = parseSubmissionPackage(JSON.parse(await readFile(packagePath, "utf8")) as unknown, packagePath);
-  const materialization = parseSubmissionMaterialization(JSON.parse(await readFile(materializationPath, "utf8")) as unknown, materializationPath);
+  const submissionPackage = parseSubmissionPackage(parseJsonOfFile(await readFile(packagePath, "utf8"), packagePath), packagePath);
+  const materialization = parseSubmissionMaterialization(parseJsonOfFile(await readFile(materializationPath, "utf8"), materializationPath), materializationPath);
   const plan = createTerminalBenchSubmissionRemotePlan({
     submissionPackage,
     materialization,
@@ -371,7 +371,7 @@ export async function benchSubmissionRemoteExecuteCommand(args: string[]): Promi
   if (planPath === undefined) {
     throw new Error("Usage: omega bench submission-remote-execute --plan remote-plan.json [--execute] [--allow-remote] [--json]");
   }
-  const plan = parseSubmissionRemotePlan(JSON.parse(await readFile(planPath, "utf8")) as unknown, planPath);
+  const plan = parseSubmissionRemotePlan(parseJsonOfFile(await readFile(planPath, "utf8"), planPath), planPath);
   const commandIds = valuesAfter(args, "--command");
   const cliMetadata = metadataFromCliArgs(args);
   const execution = await executeTerminalBenchSubmissionRemotePlan({
@@ -647,3 +647,4 @@ function writeJson(value: unknown): void {
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskCaughtErrorText } from "./environment-variable-name.js";
+import { parseJsonOfFile } from "./json-file.js";

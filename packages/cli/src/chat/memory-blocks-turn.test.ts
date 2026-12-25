@@ -174,7 +174,10 @@ describe("omega chat sends the project's memory blocks each turn", () => {
 // requests hash to d4d1f457; no memory block.
 // Re-recorded (was a7d07299) once a chat without `-p` no longer has `workspace_snapshot` behind `tool_search`, as before the
 // answer check used snapshots ("8 more" became "7 more"). With that count put back the requests hash to a7d07299; no memory block.
-const BASE_NO_BLOCK_REQUEST_SHA256 = "9c49423e551223f5635f86d84f2e6a87455d66b6589f92a3f93fbdac803bcda9";
+// Re-recorded (was 9c49423e) once a chat no longer repeats its first message as a developer message above the user's own ("[ANCHOR:GOAL] hello"
+// stood in both requests), and the memory brief of the second request starts by saying that what the user says in this conversation wins over
+// anything saved. With that message put back into both requests and that sentence taken out the requests hash to 9c49423e; no memory block.
+const BASE_NO_BLOCK_REQUEST_SHA256 = "80d2d36168bc17e9cf16c22a3f16331334e90285e264d5730e74c7f1e72961a4";
 
 // L4k brief, LEAD DECISION: "memory blocks are a chat feature; code-worker does NOT read `--no-memory-blocks`.
 // ... keep it chat-only, so omega chat still reads it ... Do not add it to code-worker-declared-flags.ts." omega chat's

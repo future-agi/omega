@@ -5,7 +5,7 @@
     "docs/public-docs/components/prompts.md": {
       "packages/cli/src/prompt-command.ts:36-352": [{ "text": "const DEFAULT_PROMPT_STORE = \".omega/prompts.json\";", "sha": "acb14342cdb2" }],
       "packages/core/src/prompts.ts:152-161": [{ "text": "export interface PromptRegistry {", "sha": "5adaba0190e1" }],
-      "packages/core/src/prompts.ts:223-289": [{ "text": "export class FilePromptRegistry implements PromptRegistry {", "sha": "477336e29044" }],
+      "packages/core/src/prompts.ts:223-289": [{ "text": "export class FilePromptRegistry implements PromptRegistry {", "sha": "37b91300308a" }],
       "packages/core/src/prompts.ts:296-324": [{ "text": "export function createPromptVersion(input: PromptVersionCreateInput, previous?: PromptVersion, options: PromptVersionCreateOptions = {}): PromptVersion {", "sha": "b2ee85179e4c" }],
       "packages/core/src/prompts.ts:331-366": [{ "text": "export function createPromptVersionFromAgentSpec(agent: AgentSpec, options: {", "sha": "58369a19a92d" }],
       "packages/core/src/prompts.ts:372-389": [{ "text": "export function applyPromptVersionToAgentSpec(agent: AgentSpec, version: PromptVersion): AgentSpec {", "sha": "c23061d21782" }],

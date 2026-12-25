@@ -100,7 +100,15 @@ describe("/run-summary", () => {
         { status: "R ", path: "new.ts" },
         { status: "??", path: "a $(x) b.ts" },
       ]);
-      expect(receipt.runSummary.actions.keep).toEqual(["/run git add -- new.ts 'a $(x) b.ts'"]);
+      // No quotes keep that name in cmd.
+      expect(receipt.runSummary.actions.keep).toEqual(
+        process.platform === "win32"
+          ? [
+              "/run git add -- new.ts",
+              "by hand: 1 with a name that a shell could read differently",
+            ]
+          : ["/run git add -- new.ts 'a $(x) b.ts'"],
+      );
     } finally {
       await rm(workspaceRoot, { recursive: true, force: true });
     }

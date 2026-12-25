@@ -35,8 +35,8 @@ export interface MemoryChainVerification {
     | "anchor_invalid";
 }
 
-/** Recompute the hash chain over `events` (append order) and report the first break, if any. */
-export function verifyMemoryChain(events: readonly MemoryEvent[]): MemoryChainVerification {
+/** {@link verifyMemoryChain} for a caller that let the content of the events go: `contentHash` gives what {@link computeEventHash} gave for it. */
+export function verifyChainLinks<T extends MemoryChainLink>(events: readonly T[], contentHash: (event: T) => string): MemoryChainVerification {
   const ordered = [...events].sort((a, b) => a.seq - b.seq);
   let expectedPrev = OMEGA_MEMORY_EVENT_GENESIS_HASH;
   for (let index = 0; index < ordered.length; index += 1) {
@@ -50,7 +50,7 @@ export function verifyMemoryChain(events: readonly MemoryEvent[]): MemoryChainVe
     if (event.prevEventHash !== expectedPrev) {
       return { ok: false, checkedEvents: index, brokenAtSeq: event.seq, brokenEventId: event.id, reason: "prev_hash_mismatch" };
     }
-    if (computeEventHash(event) !== event.eventHash) {
+    if (contentHash(event) !== event.eventHash) {
       return { ok: false, checkedEvents: index, brokenAtSeq: event.seq, brokenEventId: event.id, reason: "content_hash_mismatch" };
     }
     expectedPrev = event.eventHash;
@@ -95,4 +95,12 @@ function canonicalizeForEventHash(value: unknown): unknown {
 
 export function sha256(text: string): string {
   return createHash("sha256").update(text).digest("hex");
+}
+
+/** What the chain needs of an event, beside the hash of its content. */
+export type MemoryChainLink = Pick<MemoryEvent, "id" | "seq" | "prevEventHash" | "eventHash">;
+
+/** Recompute the hash chain over `events` (append order) and report the first break, if any. */
+export function verifyMemoryChain(events: readonly MemoryEvent[]): MemoryChainVerification {
+  return verifyChainLinks(events, computeEventHash);
 }

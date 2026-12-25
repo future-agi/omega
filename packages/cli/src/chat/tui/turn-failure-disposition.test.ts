@@ -1,4 +1,6 @@
+import { ModelProviderOperationDeadlineError, ModelStreamStalledError } from "@omega/core";
 import { describe, expect, it } from "vitest";
+import { buildOneShotTurnFailure } from "../one-shot-turn-failure.js";
 import {
   exactAnswerWithheldError,
   formatTuiTurnFailure,
@@ -96,5 +98,38 @@ describe("formatTuiTurnFailure", () => {
     const card = formatTuiTurnFailure(new Error("401 Unauthorized: invalid api key"));
     expect(card).toContain("rejected the current credential");
     expect(card).toContain("[TUI-TURN-001]");
+  });
+});
+
+describe("a model that took longer than Omega waits", () => {
+  const stalled = new ModelStreamStalledError({ phase: "first-byte", afterMs: 300_000, providerId: "small", attempts: 2 });
+  const total = new Error("Model provider small failed: The operation was aborted due to timeout: the model call ran for 600000 ms (totalTimeoutMs, the wall-clock limit). To let it run longer, pass a larger totalTimeoutMs, or 0 to turn this limit off.");
+
+  it("the card says so and names the setting that gives more time", () => {
+    const card = formatTuiTurnFailure(stalled, { elapsedMs: 600_500, retries: 1 });
+    expect(card).toContain("the model stream stalled before finishing");
+    expect(card).toContain("Elapsed: 600.5s");
+    expect(card).toContain("To wait longer: set OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS (milliseconds) and start omega again.");
+    const middle = new ModelStreamStalledError({ phase: "idle", afterMs: 300_000, providerId: "small", attempts: 2 });
+    expect(formatTuiTurnFailure(middle, { elapsedMs: 1, retries: 1 })).toContain("set OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS");
+    const whole = formatTuiTurnFailure(total, { elapsedMs: 600_500, retries: 0 });
+    expect(turnFailureHeadline(whole)).toBe("the model call took longer than its time limit.");
+    expect(whole).toContain("set OMEGA_MODEL_TOTAL_TIMEOUT_MS");
+    expect(whole).not.toContain("/model");
+  });
+
+  it("the chat's own limit of 5 minutes for a provider on the internet is named too", () => {
+    const card = formatTuiTurnFailure(new ModelProviderOperationDeadlineError("cloud", "stream", 300_000), { elapsedMs: 300_100, retries: 0 });
+    expect(turnFailureHeadline(card)).toBe("the model call took longer than its time limit.");
+    expect(card).toContain("The answer was not complete after 5 minutes. Fix: resend, or type /model to pick a faster model.");
+  });
+
+  it("a one-line question gets the same advice, not the one to start a server that runs", () => {
+    for (const [error, setting] of [[stalled, "OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS"], [total, "OMEGA_MODEL_TOTAL_TIMEOUT_MS"]] as const) {
+      const failure = buildOneShotTurnFailure({ message: error.message, backend: "ollama", model: "small" });
+      expect(failure.fix).toBe(`The model took longer than Omega waits. Set ${setting} to more milliseconds, or to 0 for no limit, then run this command again.`);
+      expect(failure.next).toEqual([]);
+    }
+    expect(buildOneShotTurnFailure({ message: "connect ECONNREFUSED 127.0.0.1:11434", backend: "ollama", model: "small" }).fix).toContain("Start it (`ollama serve`)");
   });
 });

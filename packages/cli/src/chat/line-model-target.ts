@@ -3,7 +3,7 @@ import { isLocalServerVendor } from "../connect/local-server-probe.js";
 import { vendorForBackend } from "../connect/vendor-metadata.js";
 import { loadGatewayAuth } from "../gateway-auth-store.js";
 import { resolvedModelRefusal } from "../model-policy.js";
-import { checkSignIn } from "../sign-in-policy.js";
+import { checkSignIn, commandSignInRefusal, gatewayLoginForbidden } from "../sign-in-policy.js";
 import { CLAUDE_CODE_BACKEND } from "./claude-code-backend.js";
 import {
   customProviderModels,
@@ -372,7 +372,8 @@ export const savedProviderLeft = (
     : undefined;
 
 const gatewayAnswers = (env: NodeJS.ProcessEnv): boolean =>
-  Boolean(env.OMEGA_CHAT_LIVE?.trim()) || loadGatewayAuth(env) !== undefined;
+  Boolean(env.OMEGA_CHAT_LIVE?.trim()) ||
+  (loadGatewayAuth(env) !== undefined && !gatewayLoginForbidden(env));
 
 /**
  * Bind another provider in the middle of a line-mode chat, the way the full-screen chat's `/model` does. The company's rules
@@ -392,6 +393,8 @@ export async function rebindLineProvider(input: {
       readonly provider: ModelProvider;
       readonly model: string;
       readonly keyInsteadOfSignIn?: string;
+      /** The same question to the rules once more, for a chat that goes on with this provider. */
+      readonly rulesRefuse: () => string | undefined;
     }
   | { readonly ok: false; readonly reason: string }
 > {
@@ -406,10 +409,13 @@ export async function rebindLineProvider(input: {
   });
   if (!resolved.ok) return resolved;
   const { rebind } = resolved;
-  const refusal = resolvedModelRefusal(env, rebind, { backend: input.vendor, model: input.typed });
-  if (refusal !== undefined) return { ok: false, reason: refusal };
-  if (rebind.source !== "claude-code") {
-    // Claude Code is asked where it is resolved.
+  const rulesRefuse = (): string | undefined => {
+    const refusal = resolvedModelRefusal(env, rebind, {
+      backend: input.vendor,
+      model: input.typed,
+    });
+    if (refusal !== undefined) return refusal;
+    if (rebind.source === "claude-code") return commandSignInRefusal(env, rebind.vendor); // the same as where it is resolved
     const signIn = checkSignIn(loadManagedSettings(env).settings, env, {
       provider: rebind.provider,
       asked: input.vendor,
@@ -417,11 +423,13 @@ export async function rebindLineProvider(input: {
       method: rebind.loginMethod,
       org: input.org,
     });
-    if (!signIn.allowed)
-      return { ok: false, reason: `Blocked by managed settings: ${signIn.reason}` };
-  }
+    return signIn.allowed ? undefined : `Blocked by managed settings: ${signIn.reason}`;
+  };
+  const refusal = rulesRefuse();
+  if (refusal !== undefined) return { ok: false, reason: refusal };
   return {
     ok: true,
+    rulesRefuse,
     provider: rebind.provider,
     model: rebind.model,
     ...(rebind.keyInsteadOfSignIn !== undefined

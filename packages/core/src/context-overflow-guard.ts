@@ -387,6 +387,11 @@ export class ContextOverflowGuard {
   }
 
   /** The narrowest window known for the route: a refusal can narrow a declared window, never widen it. */
+  /** The window this guard keeps the requests to a provider in; undefined while it knows none, and then it cuts nothing. */
+  windowTokens(providerId: string, limits: ModelLimits | undefined): number | undefined {
+    return this.window(providerId, limits)?.tokens;
+  }
+
   private window(providerId: string, limits: ModelLimits | undefined): ContextWindow | undefined {
     const reserve = (tokens: number): number =>
       Math.min(limits?.outputTokens?.value ?? MAX_OUTPUT_RESERVE_TOKENS, MAX_OUTPUT_RESERVE_TOKENS, Math.floor(tokens / 4));

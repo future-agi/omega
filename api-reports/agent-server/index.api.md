@@ -3074,8 +3074,7 @@ interface ManagedRevision {
 export interface ManagedRevisionOptions extends AgentServerOptions {
     readonly deploymentStopControl?: DeploymentStopControl;
     readonly getuid?: () => number;
-    // (undocumented)
-    readonly onActive?: (receipt: RevisionActivationReceipt) => void;
+    readonly onActive?: (receipt: RevisionActivationReceipt, project?: StudioProject) => void;
     // (undocumented)
     readonly revisionAdmissionGeneration?: number;
     // (undocumented)

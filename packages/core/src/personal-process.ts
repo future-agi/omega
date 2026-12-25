@@ -234,7 +234,7 @@ export class FilePersonalAgentProcessStore implements PersonalAgentProcessStore 
 
   private async load(): Promise<Map<string, PersonalAgentProcessRecord>> {
     try {
-      const raw = JSON.parse(await readFile(this.filePath, "utf8")) as unknown;
+      const raw = parseJsonOfFile(await readFile(this.filePath, "utf8"), this.filePath);
       if (Array.isArray(raw)) {
         return new Map(raw.filter(isPersonalAgentProcessRecord).map((record) => [record.id, record]));
       } else {
@@ -654,3 +654,6 @@ function pushSyncedEvent(events: PersonalAgentProcessEvent[], request: Permissio
   events.push(createPersonalProcessEvent(input));
   return true;
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { parseJsonOfFile } from "@omega/memory/json-fault";

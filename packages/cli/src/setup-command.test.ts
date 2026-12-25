@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { chatCommand } from "./chat-command.js";
 import { RedactedSecret } from "./connect/redacted-secret.js";
-import { DEFAULT_MODELS } from "./connect/backend.js";
+import { DEFAULT_MODELS, VENDOR_PROFILES } from "./connect/backend.js";
 import { CONNECT_OAUTH_VENDORS } from "./connect/providers.js";
 import { OmegaConnectStore } from "./connect/store.js";
 import { setupCommand } from "./setup-command.js";
@@ -328,6 +328,22 @@ describe("omega setup ends with the model and the one next command", () => {
     expect(text).not.toContain("sk-or-v1-fake-env-key");
   });
 
+  it("says that a key was saved unchecked where the provider shows its model list to anybody", async () => {
+    const answers = ["nvidia", "fake-setup-key-0000"];
+    const out = capture();
+    const code = await setupCommand([], {
+      stdout: out.stdout,
+      env: { OMEGA_HOME: home } as NodeJS.ProcessEnv,
+      store: new OmegaConnectStore({ dir: home }),
+      workspaceRoot: workspace,
+      isTty: true,
+      fetch: (async () => Response.json({ data: [] })) as typeof fetch,
+      prompt: async () => answers.shift() ?? ""
+    });
+    expect(code).toBe(0);
+    expect(out.text()).toContain("✓ Stored nvidia API key (saved unverified — nvidia shows its model list without a key, so this check cannot tell whether the key is right).\nReady. Model:");
+  });
+
   it("with a key in the environment and the vendor saved as the default: the saved model and a bare omega chat", async () => {
     writeFileSync(path.join(home, "config.json"), JSON.stringify({ backend: "openrouter", model: "meta-llama/llama-3.3-70b-instruct" }));
     const out = capture();
@@ -340,6 +356,14 @@ describe("omega setup ends with the model and the one next command", () => {
     });
     expect(code).toBe(0);
     expect(out.text().endsWith("Ready. Model: meta-llama/llama-3.3-70b-instruct (change with /model). Next: omega chat\n")).toBe(true);
+  });
+
+  it("beside a Google account, which the chat cannot run on: a bare omega chat, as 1.9.0 wrote it", async () => {
+    const store = new OmegaConnectStore({ dir: home });
+    await store.setCredential({ vendor: "google", authMode: "oauth", secret: new RedactedSecret("placeholder-token") });
+    const out = capture();
+    expect(await setupCommand([], { stdout: out.stdout, env: { OMEGA_HOME: home } as NodeJS.ProcessEnv, store, workspaceRoot: workspace, isTty: false })).toBe(0);
+    expect(out.text()).toBe(`✓ Credentials ready for: google (oauth, stored).\nReady. Model: ${DEFAULT_MODELS.google} (change with /model). Next: omega chat\n`);
   });
 
   it("keeps the setup contract behind --verbose and --json", async () => {
@@ -391,6 +415,12 @@ describe("omega setup --answers rejects an unknown backend before any check or w
     const text = capture();
     expect(await setupCommand(["--answers", JSON.stringify({ backend: "nope-vendor" }), "--dry-run", "--check"], io(text))).toBe(1);
     expect(text.text()).toContain("unknown backend nope-vendor");
+  });
+
+  it("vertex needs no model in the answers: it has a default one", async () => {
+    const out = capture();
+    expect(await setupCommand(["--answers", JSON.stringify({ backend: "vertex" }), "--dry-run", "--check", "--json"], io(out))).toBe(0);
+    expect((JSON.parse(out.text()) as { setupBootstrap: unknown }).setupBootstrap).toMatchObject({ plan: { proposedConfig: { backend: "vertex", model: VENDOR_PROFILES.vertex.defaultModel } } });
   });
 
   it("the echo backend is unchanged: --apply --check --yes writes the config", async () => {
@@ -789,6 +819,10 @@ describe("omega setup recognizes Anthropic OAuth as ready and supports interacti
       expect(seenAuthUrls[0]).toContain("client_id=my-google-client.apps.googleusercontent.com");
       expect(seenTokenBodies[0]).toContain("client_id=my-google-client.apps.googleusercontent.com");
       expect((await freshStore.load()).credentials.google?.authMode).toBe("oauth");
+      // The chat cannot run on a Google account: no default is saved and no "Ready" is claimed.
+      expect(out.text()).toContain("Note: `omega chat` cannot run on the google sign-in. To chat with Gemini, store an API key");
+      expect(out.text()).not.toContain("Ready. Model:");
+      expect(existsSync(path.join(freshHome, "config.json"))).toBe(false);
 
       // Also verify --enterprise-url forwarding for GitHub Copilot
       const gheUrls: string[] = [];
@@ -823,6 +857,54 @@ describe("omega setup recognizes Anthropic OAuth as ready and supports interacti
       expect(gheUrls[0]).toBe("https://ghe.example.com/login/device/code");
     } finally {
       rmSync(freshHome, { recursive: true, force: true });
+    }
+  });
+
+  it("omega setup --provider vertex --oauth stores the sign-in of the Google Cloud CLI", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-setup-vertex-"));
+    try {
+      const setUp = async (flags: readonly string[], more: NodeJS.ProcessEnv = {}) => {
+        const out = capture();
+        const omegaHome = mkdtempSync(path.join(home, "home-"));
+        const code = await setupCommand(["--provider", "vertex", "--oauth", "--accept-subscription-terms", ...flags], {
+          stdout: out.stdout,
+          stderr: out.stdout,
+          env: { OMEGA_HOME: omegaHome, CLOUDSDK_CONFIG: home, ...more } as NodeJS.ProcessEnv,
+          store: new OmegaConnectStore({ dir: omegaHome }),
+          workspaceRoot: workspace,
+          isTty: true,
+          prompt: async () => "",
+          fetch: (async () => Response.json({ access_token: "fixture-access", expires_in: 3600 })) as unknown as typeof fetch,
+          execGcloud: async () => ""
+        });
+        const config = path.join(omegaHome, "config.json");
+        return {
+          code,
+          text: out.text(),
+          stored: (await new OmegaConnectStore({ dir: omegaHome }).load()).credentials.vertex?.authMode,
+          backend: existsSync(config) ? (JSON.parse(readFileSync(config, "utf8")) as { backend?: string }).backend : undefined
+        };
+      };
+      const without = await setUp([]);
+      expect(without.code).toBe(1);
+      expect(without.text).toContain("gcloud auth application-default login");
+      writeFileSync(
+        path.join(home, "application_default_credentials.json"),
+        JSON.stringify({ type: "authorized_user", client_id: "fixture-client", client_secret: "fixture-secret", refresh_token: "fixture-refresh" })
+      );
+      for (const flags of [[], ["--browser"], ["--default"]]) {
+        const signedIn = await setUp(flags);
+        expect(signedIn.code, signedIn.text).toBe(0);
+        expect(signedIn.stored).toBe("oauth");
+        expect(signedIn.text).toContain("needs a Google Cloud project");
+        expect(signedIn.backend).toBeUndefined();
+      }
+      const withProject = await setUp([], { GOOGLE_CLOUD_PROJECT: "fixture-project" });
+      expect(withProject.code, withProject.text).toBe(0);
+      expect(withProject.text).toContain("Ready. Model:");
+      expect(withProject.backend).toBe("vertex");
+    } finally {
+      rmSync(home, { recursive: true, force: true });
     }
   });
 

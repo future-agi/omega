@@ -1865,3 +1865,21 @@ describe("/delete confirm and what is saved beside the transcript", () => {
     }
   });
 });
+
+describe("/history with a long reply", () => {
+  it("takes time in proportion to the length of the reply", async () => {
+    const milliseconds = async (length: number) => {
+      const h = await createHarness();
+      h.history.push({ role: "assistant", content: `see ${"**x ".repeat(length / 4)}end` });
+      const times: number[] = [];
+      for (let round = 0; round < 3; round += 1) {
+        const started = performance.now();
+        await h.run("/history");
+        times.push(performance.now() - started);
+      }
+      return Math.min(...times);
+    };
+    const short = await milliseconds(8_192);
+    expect(await milliseconds(65_536)).toBeLessThan(short * 20 + 20);
+  });
+});

@@ -43,8 +43,8 @@ export function readJsonFileOrQuarantine(filePath: string): unknown | undefined 
   }
   try {
     return JSON.parse(raw);
-  } catch (e) {
-    throw new CorruptStoreFileError(filePath, quarantineCorruptFile(filePath), e);
+  } catch {
+    throw new CorruptStoreFileError(filePath, quarantineCorruptFile(filePath), `not valid JSON${jsonFaultPlace(raw)}`);
   }
 }
 
@@ -73,3 +73,6 @@ export function readJsonFileSoft(filePath: string): { value: unknown | undefined
     throw e;
   }
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { jsonFaultPlace } from "@omega/memory/json-fault";

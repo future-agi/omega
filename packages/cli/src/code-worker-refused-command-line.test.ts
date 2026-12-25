@@ -105,6 +105,26 @@ describe("omega code-worker chat after a refused command", () => {
     },
   );
 
+  it.each(["medium", "High", 2])(
+    "a profile whose risk limit is %j: named once on stderr, and a moderate line is refused",
+    async (value) => {
+      const args = await profile({ autoApproveMaxRisk: value });
+      const notice = `omega code-worker: commandApprovalPolicy.autoApproveMaxRisk in ${args[1]} is ${JSON.stringify(value)}, which is no risk level, so the strictest one counts: "low". Make the profile again with "low", "moderate", "high" or "critical".\n`;
+      const refused = await chat(["curl --version", "rm --recursive old"], ...args);
+      expect(refused.stderr.startsWith(notice)).toBe(true);
+      expect(refused.stderr.split(notice)).toHaveLength(2);
+      expect(refused.stderr).toContain(
+        "Refused: a command (risk moderate exceeds auto-approve max low; risk factors: network_fetch) and 1 more command.",
+      );
+      expect(existsSync(path.join(work, "old"))).toBe(true);
+      const script = await chat(["echo hi"], "--json", ...args);
+      expect(script.stderr).toBe(notice);
+      expect(JSON.parse(script.stdout)).toBeTypeOf("object");
+      const low = await profile({ autoApproveMaxRisk: "low" });
+      expect((await chat(["echo hi"], ...low)).stderr).toBe("");
+    },
+  );
+
   it("says nothing without a refusal, with --json, or when no command rule applies", async () => {
     expect((await chat(["echo hi"])).stderr).toBe("");
     const { stdout, stderr } = await chat(["git clean -fd"], "--json");

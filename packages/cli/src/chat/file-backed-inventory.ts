@@ -511,7 +511,7 @@ function skillActivationPlan(input: {
     activationSupportedNow: false,
     activationCommand: null,
     inspectCommand: input.source === "omega-skill-artifact"
-      ? `omega skill verify ${shellQuoteCommandArg(input.path)} --json`
+      ? `omega skill verify ${quotedToCopy(input.path) ?? "FILE"} --json`
       : "/skills --json",
     unsupportedReason,
     safety: {
@@ -545,7 +545,7 @@ function agentActivationPlan(input: {
     },
     canActivate: input.valid,
     activationSupportedNow: false,
-    activationCommand: input.valid ? `omega run --spec ${shellQuoteCommandArg(input.path)} --input "<task>"` : null,
+    activationCommand: input.valid ? `omega run --spec ${quotedToCopy(input.path) ?? "FILE"} --input "<task>"` : null,
     inspectCommand: "/agents --json",
     unsupportedReason: input.valid
       ? "chat /agents is inventory-only for file-backed AgentSpecs; launch requires an explicit operator command outside this status surface"
@@ -602,12 +602,6 @@ function stringArrayValue(value: unknown): readonly string[] | undefined {
   return out.length === value.length ? out : undefined;
 }
 
-function shellQuoteCommandArg(value: string): string {
-  if (/^[A-Za-z0-9_./:-]+$/.test(value)) {
-    return value;
-  }
-  return "'" + value.replace(/'/g, "'\\''") + "'";
-}
-
 // Imported last (hoisted) so the lines above keep their numbers.
 import { parseJsonText, readTextFileSync } from "../json-file.js";
+import { quotedToCopy } from "../copy-line.js";

@@ -659,6 +659,38 @@ describe.skipIf(process.platform !== "linux")(
       expect(readFileSync(file, "utf8")).not.toContain("Bo's");
       expect(readFileSync(path.join(bo, "events.jsonl"), "utf8")).not.toContain("Ana's");
     });
+
+    for (const off of [false, true]) {
+      it(`event log: Bo's log is not returned when his directory takes the place of Ana's during the open${off ? " (without /proc/self/fd)" : ""}`, () => {
+        seam.procOff = off;
+        const { log, contracts } = loaded;
+        const scope = contracts.createMemoryScopeRef({
+          id: "scope-a",
+          scope: "agent",
+          orgId: "acme",
+          agentId: "a",
+        });
+        for (const [who, dir] of Object.entries({ Ana: ana, Bo: bo }))
+          log
+            .createMemoryEventLog({ filePath: path.join(dir, "events.jsonl"), fsync: false })
+            .append({ kind: "claim", scope, producer, content: { text: `${who}'s event` } });
+        exchangeAround("open", "events.jsonl", false);
+        const answer = ((): string => {
+          try {
+            return JSON.stringify(
+              log
+                .createMemoryEventLog({ filePath: path.join(ana, "events.jsonl"), readOnly: true })
+                .list(),
+            );
+          } catch (error) {
+            return `refused ${(error as { code?: string }).code}`;
+          }
+        })();
+        expect(seam.hits).toBe(1);
+        expect(answer).not.toContain("Bo's event");
+        expect(answer).toContain(off ? "refused MEM_STORE_FILE_REFUSED" : "Ana's event");
+      });
+    }
   },
 );
 

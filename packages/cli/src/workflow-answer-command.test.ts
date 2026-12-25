@@ -37,17 +37,17 @@ async function park(storePath: string, resumeKey: string): Promise<string> {
 const answerLine = () => stdout.split("\n").find((line) => line.trimStart().startsWith("Answer it:"));
 
 describe("omega workflow get: the answer command pastes as printed", () => {
-  it("WF-ANSWER-QUOTES-KEY single-quotes a key with a space or glob characters", async () => {
+  it("WF-ANSWER-QUOTES-KEY quotes a key with a space or glob characters", async () => {
     const storePath = path.join(dir, "runs.json");
     const id = await park(storePath, "customer reply[1]");
     await main(["workflow", "get", id, "--run-store", storePath]);
-    expect(answerLine()).toBe(`Answer it: omega workflow resume ${id} --resume-key 'customer reply[1]' --value <answer> --run-store ${storePath}`);
+    expect(answerLine()).toBe(`Answer it: omega workflow resume ${id} --resume-key "customer reply[1]" --value <answer> --run-store ${storePath}`);
   });
 
   it("WF-ANSWER-NAMES-STORE names a store that is not the default, quoted when it needs it", async () => {
     const storePath = path.join(dir, "my runs.json");
     const id = await park(storePath, "customer-reply");
     await main(["workflow", "get", id, "--run-store", storePath]);
-    expect(answerLine()).toBe(`Answer it: omega workflow resume ${id} --resume-key customer-reply --value <answer> --run-store '${storePath}'`);
+    expect(answerLine()).toBe(`Answer it: omega workflow resume ${id} --resume-key customer-reply --value <answer> --run-store "${storePath}"`);
   });
 });

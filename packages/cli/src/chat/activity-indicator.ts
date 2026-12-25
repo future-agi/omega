@@ -30,6 +30,8 @@ export interface ChatActivityIndicatorInput {
   readonly intervalMs?: number;
   readonly maxWidth?: number;
   readonly now?: () => number;
+  /** Read at each paint: a label to show in place of `label` while it answers one. */
+  readonly labelNow?: () => string | undefined;
 }
 
 export interface ChatActivityIndicator {
@@ -130,7 +132,7 @@ export function createChatActivityIndicator(input: ChatActivityIndicatorInput): 
     const maxWidth = input.maxWidth === undefined || input.maxWidth <= 0 ? columns : Math.min(input.maxWidth, columns ?? input.maxWidth);
     writeOut(input.io, renderChatActivityFrame({
       frame: ACTIVITY_FRAMES[frameIndex % ACTIVITY_FRAMES.length]!,
-      label,
+      label: input.labelNow?.() ?? label,
       ...(state !== undefined ? { state } : {}),
       elapsedMs: Math.max(0, now() - startedAt),
       ...(hint !== undefined ? { hint } : {}),

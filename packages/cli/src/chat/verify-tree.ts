@@ -1202,7 +1202,7 @@ export function deriveDefaultAcceptanceChecks(workspaceRoot: string): readonly V
       description: "package.json parses as valid JSON",
       run: () => {
         try {
-          const parsed = JSON.parse(readFileSync(pkgPath, "utf8")) as unknown;
+          const parsed = readJsonFileSync(pkgPath);
           const valid = parsed !== null && typeof parsed === "object" && !Array.isArray(parsed);
           return { passed: valid, detail: valid ? "valid package.json" : "package.json is not a JSON object" };
         } catch (err) {
@@ -1661,3 +1661,4 @@ export function createVerifyTreeController(options: {
     }
   };
 }
+import { readJsonFileSync } from "../json-file.js";
