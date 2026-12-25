@@ -2,8 +2,9 @@
 // takes "@/lib/greeting.ts" for a package "@/lib". A load error can then say what the name is, and the relative import that
 // works. Read only for that message: nothing here changes what is loaded.
 
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
+import { insideProject } from "./import-site.js";
 
 const MAX_BYTES = 1_000_000;
 /** How many `extends` are followed. */
@@ -11,10 +12,10 @@ const MAX_EXTENDS = 5;
 const EXTENSIONS = ["", ".ts", ".mts", ".js", ".mjs", ".cts", ".cjs", "/index.ts", "/index.js"];
 
 export interface PathAlias {
-  /** The alias as the tsconfig.json writes it, as "@/*". */
-  readonly pattern: string;
-  /** The file it stands for, when it is there. */
+  /** The file of the project it stands for, when it is there. */
   readonly file: string | undefined;
+  /** Whether it leads out of the project, from where Studio loads nothing. */
+  readonly outside: boolean;
 }
 
 /** JSON with comments and trailing commas, as a tsconfig.json may hold; a string keeps what it says. */
@@ -98,10 +99,12 @@ export function pathAliasOf(
                 )}${extension}`,
             ),
           );
-        return {
-          pattern,
-          file: files.find((candidate) => existsSync(candidate) && statSync(candidate).isFile()),
-        };
+        const there = files.find(
+          (candidate) => existsSync(candidate) && statSync(candidate).isFile(),
+        );
+        const target = there === undefined ? files[0] : realpathSync(there);
+        const outside = target !== undefined && !insideProject(target, root);
+        return { file: outside ? undefined : there, outside };
       }
       return undefined;
     }

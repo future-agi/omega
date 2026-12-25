@@ -1,5 +1,5 @@
-// What `omega dev` says about agents that did not load holds no value of the project: not one of its env, not one an error of
-// its own code lists. The real start, worker and server: the terminal's lines (both kinds,
+// What `omega dev` says about agents that did not load holds no value of the project: not one of its env, not one of a file an
+// agent imports, not one an error of its own code lists. The real start, worker and server: the terminal's lines (both kinds,
 // and those of a reload), the page, the API and every file omega dev writes are searched for made-up values.
 import {
   mkdirSync,
@@ -43,6 +43,8 @@ afterAll(() => {
 const VALUES = {
   env: "made-up-env-value-51c0",
   shell: "made-up-shell-value-88d2",
+  json: "madeUpJsonValue3e7b",
+  dotenv: "madeUpDotenvValue9a14",
 };
 const core = fileURLToPath(new URL("../../../core", import.meta.url));
 const DESK =
@@ -53,12 +55,23 @@ const FILES: Readonly<Record<string, string>> = {
   "package.json": '{ "type": "module" }',
   ".env": `DESK_KEY=${VALUES.env}\n`,
   "desk.mjs": DESK,
+  "settings.js":
+    'import settings from "./settings.json" with { type: "json" };\nexport const workflow = settings;\nconst a = \'not closed;\n',
+  "settings.json": `{ "a": "k;@${VALUES.json}",\n"b": 1 }\n`,
+  "local.js": 'import "./.env.local";\nexport const workflow = 1;\nconst a = \'not closed;\n',
+  ".env.local": `A=1\n@${VALUES.dotenv}\nclass A {}\n`,
   "list.mjs": OWN_LIST,
   "account.mjs": "throw new Error(`no such account: ${process.env.DESK_KEY}`);\n",
   "flow.mjs":
     'import { defineWorkflow, inputStep, outputStep, workflowEdge } from "@omega/core";\nexport const workflow = defineWorkflow({ id: "w", name: "W", steps: [inputStep("input"), outputStep("out")], edges: [workflowEdge("input", process.env.DESK_KEY)] });\n',
 };
-const BROKEN = { list: "list.mjs", account: "account.mjs", flow: "flow.mjs" };
+const BROKEN = {
+  settings: "settings.js",
+  local: "local.js",
+  list: "list.mjs",
+  account: "account.mjs",
+  flow: "flow.mjs",
+};
 
 let root: string | undefined;
 let handle: StudioDevHandle | undefined;
@@ -108,6 +121,8 @@ it("shows no value in the terminal, the page, the API or a file it writes", asyn
   expect(said("list")).toMatch(/Error: Invalid environment variables:\.?$/);
   expect(said("account")).toContain(`no such account: ${REDACTED_PLACEHOLDER}`);
   expect(said("flow")).toContain(`Edge target "${REDACTED_PLACEHOLDER}" does not exist.`);
+
+  expect(inTerminal.join("\n")).not.toContain("decorator");
 
   // A save that breaks the good one prints its error again.
   writeFileSync(path.join(root, "desk.mjs"), OWN_LIST + DESK);

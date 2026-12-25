@@ -1,6 +1,6 @@
 // What a person reads when one entry of a project cannot load for a reason Node words badly: a .tsx file, a path alias of
 // tsconfig.json, a decorator. Each names the file and the line, and a way out.
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -99,7 +99,7 @@ describe("a path alias of tsconfig.json", () => {
     expect(errorOf(missingPackage("@/lib", importer), "./src/desk/agent.ts")).toEqual({
       code: "module_failed",
       message:
-        'Entry "desk": ./src/desk/agent.ts:2 imports "@/lib/greeting", a path of tsconfig.json ("@/*"). Studio runs the code with Node, which does not read these paths.',
+        'Entry "desk": ./src/desk/agent.ts:2 imports "@/lib/greeting", a path of tsconfig.json. Studio runs the code with Node, which does not read these paths.',
       hint: 'Import "../lib/greeting.ts", or name the folder under "imports" in package.json, which Node reads.',
     });
   });
@@ -108,7 +108,7 @@ describe("a path alias of tsconfig.json", () => {
     write("base.json", PATHS);
     write("tsconfig.json", '{ "extends": "./base" }');
     const importer = write("src/agent.ts", 'import { s } from "~shared";\n');
-    expect(pathAliasOf("~shared", importer, root)).toEqual({ pattern: "~shared", file: undefined });
+    expect(pathAliasOf("~shared", importer, root)).toEqual({ file: undefined, outside: false });
     expect(errorOf(missingPackage("~shared", importer), "./src/agent.ts").hint).toBe(
       'Import the file by its relative path, or name the folder under "imports" in package.json, which Node reads.',
     );
@@ -134,6 +134,75 @@ describe("a path alias of tsconfig.json", () => {
   });
 });
 
+describe("a path of tsconfig.json that leads out of the project", () => {
+  it("is said to, and no file there is named", () => {
+    const home = root;
+    root = path.join(home, "desk");
+    write("../far/hi.ts", "export {};\n");
+    write("tsconfig.json", '{ "compilerOptions": { "paths": { "@/*": ["../far/*"] } } }');
+    const importer = write("src/agent.ts", 'import { hi } from "@/hi";\n');
+    const said = errorOf(missingPackage("@/hi", importer), "./src/agent.ts");
+    root = home;
+    expect(said).toEqual({
+      code: "module_failed",
+      message:
+        'Entry "desk": ./src/agent.ts:1 imports "@/hi", a path of tsconfig.json that leads out of the project. Studio loads only the project\'s own files and its packages.',
+      hint: "Put the file inside the project and import it by its relative path.",
+    });
+  });
+});
+
+describe("a file that is no module", () => {
+  const value = "made-up-value-7f3a";
+  const unread = new SyntaxError("Invalid or unexpected token");
+  const plain =
+    'Entry "desk": importing ./src/agent.js failed: SyntaxError: Invalid or unexpected token';
+
+  it("is not read for an error, whatever the entry's module imports or a link is called", () => {
+    write("src/settings.json", `{ "a": "k;@${value}",\n@${value}\nclass A {} }\n`);
+    write("src/.env.local", `A=1\n@${value}\nclass A {}\n`);
+    write("src/notes", `@${value}\nclass A {}\n`);
+    symlinkSync(path.join(root, "src/.env.local"), path.join(root, "src/linked.js"));
+    for (const name of ["settings.json", ".env.local", "notes", "linked.js"]) {
+      write("src/agent.js", `import "./${name}";\nconst broken = 'not closed;\n`);
+      const said = errorOf(unread, "./src/agent.js");
+      expect(said.message).toBe(plain);
+      expect(JSON.stringify(said)).not.toContain(value);
+    }
+  });
+
+  it("and the text of a module is not repeated either: a decorator is only a line", () => {
+    write("src/agent.js", `@${value.replaceAll("-", "_")}("${value}")\nexport class A {}\n`);
+    const said = JSON.stringify(errorOf(unread, "./src/agent.js"));
+    expect(said).toContain("./src/agent.js:1 uses a decorator");
+    expect(said).not.toContain("made");
+  });
+});
+
+describe("a .cjs module that requires a file another entry failed on", () => {
+  it("names the line and the kind, not a bug in Node.js", () => {
+    write("src/lib/card.tsx", "export const card = 1;\n");
+    write(
+      "src/agent.cjs",
+      'const fs = require("node:fs");\nmodule.exports = require("./lib/card.tsx");\n',
+    );
+    // Node 22.18's words.
+    const again = Object.assign(
+      new Error(
+        "This is caused by either a bug in Node.js or incorrect usage of Node.js internals.\nPlease open an issue with this stack trace",
+      ),
+      { code: "ERR_INTERNAL_ASSERTION" },
+    );
+    expect(errorOf(again, "./src/agent.cjs").message).toBe(
+      'Entry "desk": ./src/agent.cjs:2 imports ./src/lib/card.tsx, and Studio does not load a .tsx file.',
+    );
+    write("src/agent.cjs", 'module.exports = require("node:fs");\n');
+    expect(errorOf(again, "./src/agent.cjs").message).toBe(
+      'Entry "desk": importing ./src/agent.cjs failed: Error: This is caused by either a bug in Node.js or incorrect usage of Node.js internals.',
+    );
+  });
+});
+
 describe("a decorator", () => {
   const unread = new SyntaxError("Invalid or unexpected token");
 
@@ -145,25 +214,39 @@ describe("a decorator", () => {
     );
     const said = errorOf(unread, "./src/agent.ts");
     expect(said.message).toBe(
-      'Entry "desk": ./src/tools.ts:7 uses the decorator @dec.class, which Node cannot run.',
+      'Entry "desk": ./src/tools.ts:7 uses a decorator, which Node cannot run.',
     );
     expect(said.hint).toContain("build the file to JavaScript");
   });
 
-  it("is found on a constructor's parameter too, and never made up", () => {
-    write(
-      "src/agent.ts",
-      "export class Desk {\n  constructor(@Inject() private a: string) {}\n}\n",
-    );
-    expect(errorOf(unread, "./src/agent.ts").message).toContain(
-      "./src/agent.ts:2 uses the decorator @Inject",
-    );
-    write("src/agent.ts", 'const mail = "a@b.c";\nconst broken = #;\n');
-    expect(errorOf(unread, "./src/agent.ts")).toEqual({
-      code: "module_failed",
-      message:
-        'Entry "desk": importing ./src/agent.ts failed: SyntaxError: Invalid or unexpected token',
-      hint: null,
-    });
+  it("is found on a method, behind export, and above another decorator with a class in the next line", () => {
+    for (const [text, line] of [
+      ["export class Desk {\n  @tool({ name: f(1) })\n  async answer(a = g(2)) {}\n}\n", 2],
+      ["const x = 1;\nexport @log class Desk {}\n", 2],
+      ["\n@one\n@two({ a: 1 })\nexport default abstract class Desk {}\n", 2],
+    ] as const) {
+      write("src/agent.ts", text);
+      expect(errorOf(unread, "./src/agent.ts").message).toBe(
+        `Entry "desk": ./src/agent.ts:${line} uses a decorator, which Node cannot run.`,
+      );
+    }
+  });
+
+  it("is never made up: an @ in a string, a template, a comment or before anything else is none", () => {
+    for (const text of [
+      'const mail = "a@b.c";\n',
+      "const css = `\n@media print { }\n@page class { }\n`;\n",
+      "run(); // `\n/* \n@log\nclass A {} */\n",
+      "@media print { }\n",
+      "@charset;\n",
+    ]) {
+      write("src/agent.ts", `${text}const broken = 'not closed;\n`);
+      expect(errorOf(unread, "./src/agent.ts")).toEqual({
+        code: "module_failed",
+        message:
+          'Entry "desk": importing ./src/agent.ts failed: SyntaxError: Invalid or unexpected token',
+        hint: null,
+      });
+    }
   });
 });

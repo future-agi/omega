@@ -92,6 +92,21 @@ describe("an entry that needs a .tsx file", () => {
     });
   }, 60_000);
 
+  it("is named by a .cjs entry too, also when another entry asked for the file first", async () => {
+    const root = project(
+      { desk: "./desk.ts", mail: "./mail.ts", old: "./old.cjs" },
+      {
+        "lib/card.tsx": "export const card = 1;\n",
+        "mail.ts": 'import { card } from "./lib/card.tsx";\nexport const workflow = card;\n',
+        "old.cjs": 'const card = require("./lib/card.tsx");\nexports.workflow = card;\n',
+      },
+    );
+    expect(errors(await start(root))).toMatchObject({
+      desk: undefined,
+      old: 'Entry "old": ./old.cjs:1 imports ./lib/card.tsx, and Studio does not load a .tsx file.',
+    });
+  }, 60_000);
+
   it("does not stop a reload while Studio runs", async () => {
     const root = project({ desk: "./desk.ts" }, { "page.tsx": "export const workflow = 1;\n" });
     const running = await start(root);

@@ -1,11 +1,12 @@
 // Load errors that Node words badly, in words that name the file, the line and a way out: one concern. A file of a kind
 // Studio does not load (unsupported-source.ts), a path alias of tsconfig.json that Node takes for a package, and a decorator,
-// of which Node says only "Invalid or unexpected token". Any other error is left to module-errors.ts.
+// of which Node says only "Invalid or unexpected token". Any other error is left to module-errors.ts. An error made here holds
+// words of our own, files of the project, line numbers and an import's specifier as written: nothing else a file says.
 
 import { realpathSync } from "node:fs";
 import path from "node:path";
 import type { StudioEntryLoadError } from "@omega/studio-protocol";
-import { decoratorIn, importIn, importOf } from "./import-site.js";
+import { decoratorIn, importIn, importOf, unsupportedImportOf } from "./import-site.js";
 import { pathAliasOf } from "./tsconfig-paths.js";
 import { UnsupportedSourceFile } from "./unsupported-source.js";
 
@@ -46,8 +47,15 @@ function pathAliasError(message: string, entry: FailedEntry): StudioEntryLoadErr
     root,
     (specifier) => specifier === pkg || specifier.startsWith(`${pkg}/`),
   );
-  const alias = site === undefined ? undefined : pathAliasOf(site.text, importer, root);
+  const alias = site === undefined ? undefined : pathAliasOf(site.specifier, importer, root);
   if (site === undefined || alias === undefined) return undefined;
+  if (alias.outside) {
+    return {
+      code: "module_failed",
+      message: `Entry "${entry.id}": ${site.at} imports "${site.specifier}", a path of tsconfig.json that leads out of the project. Studio loads only the project's own files and its packages.`,
+      hint: "Put the file inside the project and import it by its relative path.",
+    };
+  }
   const relative =
     alias.file === undefined
       ? undefined
@@ -58,17 +66,26 @@ function pathAliasError(message: string, entry: FailedEntry): StudioEntryLoadErr
       : `Import "${relative.startsWith("../") ? "" : "./"}${relative}"`;
   return {
     code: "module_failed",
-    message: `Entry "${entry.id}": ${site.at} imports "${site.text}", a path of tsconfig.json ("${alias.pattern}"). Studio runs the code with Node, which does not read these paths.`,
+    message: `Entry "${entry.id}": ${site.at} imports "${site.specifier}", a path of tsconfig.json. Studio runs the code with Node, which does not read these paths.`,
     hint: `${direct}, or name the folder under "imports" in package.json, which Node reads.`,
   };
 }
 
+/**
+ * Node's own assertion for a `require` of a file whose load another entry already failed: a file Studio does not load,
+ * which this entry asks for too.
+ */
+function requiredAgainError(entry: FailedEntry): StudioEntryLoadError | undefined {
+  const file = unsupportedImportOf(path.resolve(entry.root, entry.module), entry.root);
+  return file === undefined ? undefined : unsupportedSourceError(file, entry);
+}
+
 function decoratorError(entry: FailedEntry): StudioEntryLoadError | undefined {
-  const decorator = decoratorIn(path.resolve(entry.root, entry.module), entry.root);
-  if (decorator === undefined) return undefined;
+  const at = decoratorIn(path.resolve(entry.root, entry.module), entry.root);
+  if (at === undefined) return undefined;
   return {
     code: "module_failed",
-    message: `Entry "${entry.id}": ${decorator.at} uses the decorator ${decorator.text}, which Node cannot run.`,
+    message: `Entry "${entry.id}": ${at} uses a decorator, which Node cannot run.`,
     hint: "Call the function yourself instead of decorating with it, or build the file to JavaScript and name the built file.",
   };
 }
@@ -84,6 +101,7 @@ export function namedLoadError(
     const code = (error as NodeJS.ErrnoException).code;
     if (code === "ERR_MODULE_NOT_FOUND" || code === "MODULE_NOT_FOUND")
       return pathAliasError(error.message, entry);
+    if (code === "ERR_INTERNAL_ASSERTION") return requiredAgainError(entry);
     if (error.name === "SyntaxError" && error.message === "Invalid or unexpected token")
       return decoratorError(entry);
   } catch {
