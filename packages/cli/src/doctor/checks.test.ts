@@ -94,6 +94,16 @@ describe("checkUpdateCache (update-cache sanity)", () => {
     expect(r.status).toBe("ok");
     expect(r.measured).toContain("2h ago");
   });
+  it("does not count a try that got no answer as a check, and says why with advice", () => {
+    const now = 10 * 3_600_000;
+    const row = (notChecked: object) => checkUpdateCache({ exists: true, parsed: { lastCheck: now, notChecked } }, now);
+    const never = row({ why: "no-branch" });
+    expect(never).toMatchObject({ status: "ok", measured: "never checked · the last try could not check: the source checkout is not on a branch" });
+    expect(never.fixHint).toContain("git switch main");
+    const later = row({ why: "unreachable", last: now - 3 * 3_600_000 });
+    expect(later).toMatchObject({ measured: "checked 3h ago · the last try could not check: the update server gave no usable answer", fixCommand: "omega update --check" });
+    expect(row({ why: "written by a later omega" }).measured).toBe("checked just now");
+  });
 });
 
 describe("checkCredentials", () => {

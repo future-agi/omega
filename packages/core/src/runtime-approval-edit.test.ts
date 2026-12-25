@@ -33,7 +33,7 @@ const deployCall = (): ModelResponse => ({
 
 function fixture(
   approveTool: (request: ToolApprovalRequest) => ToolApprovalDecision,
-  options: { readonly validateToolInput?: boolean; readonly authorized?: JsonObject[]; readonly resumed?: boolean } = {}
+  options: { readonly validateToolInput?: boolean; readonly authorized?: JsonObject[]; readonly resumed?: boolean; readonly redactTo?: JsonObject } = {}
 ) {
   const ran: JsonObject[] = [];
   const requests: ModelRequest[] = [];
@@ -79,11 +79,22 @@ function fixture(
             }
           }
         }
+      : {}),
+    ...(options.redactTo !== undefined
+      ? {
+          guardrailChecks: [
+            { id: "scrub", stages: ["tool_call" as const], check: () => ({ action: "redact" as const, text: JSON.stringify(options.redactTo) }) }
+          ]
+        }
       : {})
   });
   const toolMessage = (index: number) =>
     requests[index]?.messages.find((message) => message.role === "tool")?.content;
-  const runWith = (runOptions: OmegaRuntimeRunOptions) => runtime.run(agent, { input: "Deploy 2.4.0 to prod." }, runOptions);
+  const runWith = (runOptions: OmegaRuntimeRunOptions) => runtime.run(
+    options.redactTo === undefined ? agent : { ...agent, guardrails: [{ id: "scrub", description: "Scrub.", severity: "block" }] },
+    { input: "Deploy 2.4.0 to prod." },
+    runOptions
+  );
   return { ran, trace, requests, toolMessage, run: () => runWith({}), runWith };
 }
 
@@ -233,6 +244,40 @@ describe("approve with edited arguments", () => {
     const result = await resumed.runWith({ pendingToolTurn: saved! });
     expect(resumed.ran).toEqual([{ version: "2.4.0", environment: "staging" }]);
     expect(result.toolResults[0]!.metadata?.["approval"]).toMatchObject({ argumentsEdited: true });
+  });
+
+  it("gives onToolResult the call that ran, and leaves the model's message as the model wrote it", async () => {
+    const f = fixture(toStaging);
+    const answered: unknown[] = [];
+    await f.runWith({ onToolResult: (_result, { call }) => { answered.push(call); } });
+    expect(answered).toEqual([{ id: "call-1", name: "deploy", arguments: { version: "2.4.0", environment: "staging" } }]);
+    const assistant = f.requests[1]!.messages.find((message) => message.toolCalls !== undefined)!;
+    expect(assistant.toolCalls).toEqual(deployCall().toolCalls);
+  });
+
+  it("gives onToolResult the model's own call when it was approved as it is", async () => {
+    const f = fixture((request) => ({ approved: true, arguments: { ...request.arguments } }));
+    const answered: unknown[] = [];
+    await f.runWith({ onToolResult: (_result, { call }) => { answered.push(call); } });
+    expect(answered).toEqual(deployCall().toolCalls);
+  });
+
+  it("gives onToolResult the edited call as a guardrail redacted it, which is how it ran", async () => {
+    const redactTo = { version: "[redacted]", environment: "staging" };
+    const f = fixture(toStaging, { redactTo });
+    const answered: unknown[] = [];
+    await f.runWith({ onToolResult: (_result, { call }) => { answered.push(call); } });
+    expect(f.ran).toEqual([redactTo]);
+    expect(answered).toEqual([{ id: "call-1", name: "deploy", arguments: redactTo }]);
+  });
+
+  it("gives onToolResult the model's own call when only a guardrail changed it", async () => {
+    const redactTo = { version: "[redacted]", environment: "prod" };
+    const f = fixture(() => ({ approved: true }), { redactTo });
+    const answered: unknown[] = [];
+    await f.runWith({ onToolResult: (_result, { call }) => { answered.push(call); } });
+    expect(f.ran).toEqual([redactTo]);
+    expect(answered).toEqual(deployCall().toolCalls);
   });
 
   it("sends the edited call through the pre-action authorizer", async () => {

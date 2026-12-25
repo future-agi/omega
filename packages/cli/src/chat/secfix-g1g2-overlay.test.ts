@@ -14,6 +14,7 @@ it("a lane edit card cannot switch the foreground permission mode", async () => 
   let confirm: ChatCommandIo["confirm"];
   const capture = vi.spyOn(inputWorkflow, "handleQuickShell").mockImplementation(async (input) => {
     confirm = input.confirm;
+    return undefined;
   });
   const provider: ModelProvider = {
     id: "fixture",

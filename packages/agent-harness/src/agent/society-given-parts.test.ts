@@ -125,6 +125,17 @@ describe("createHarnessAgent: SocietyConfig.parts runs the caller's parts withou
       .toStrictEqual({ status: "completed", plannerCalls: 0, owners: { "part-1": "harness:critic", "part-2": "harness:researcher" } });
   }, 180_000);
 
+  it("one goal for two members, and goals that differ outside a-z, are parts of their own", async () => {
+    const root = scratch();
+    const model = teamModel();
+    const goals = ["Проверь файл Север", "Проверь файл Юг", "Check your own file", "Check your own file"];
+    const parts = goals.map((goal, index) => ({ goal, ...(index < 2 ? {} : { owner: MEMBERS[index - 2]! }) }));
+    const result = await createHarnessAgent({ profile: teamProfile({ parts }), provider: model.provider, workdirRoot: root, sandboxKind: "local" })
+      .runTask({ taskId: "given-alike", goal: GOAL, workdir: givenWorkdir(root) });
+    expect({ status: result.status, parts: partRuns(result).map((row) => row.subtaskId).sort() })
+      .toStrictEqual({ status: "completed", parts: ["part-1", "part-2", "part-3", "part-4"] });
+  }, 180_000);
+
   const tooMany = Array.from({ length: 21 }, (_, index) => ({ goal: `Write section ${index + 1} of the handbook` }));
   it.each([
     ["an empty list", {}, [], "parts must list at least one part."],

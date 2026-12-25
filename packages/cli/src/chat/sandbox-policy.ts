@@ -435,38 +435,43 @@ export function chatForbiddenPaths(workspaceRoot?: string): string[] {
 export { chatSandboxStartLine, chatSessionSandboxStartLine } from "./sandbox-start-line.js";
 
 /**
- * Chat's own shell for the launch line: whether the session's tool runtime runs it on this host, and its Linux mount
- * namespace, read from a sandbox built from the policy `chatSandboxReceipt` uses, the report `omega doctor sandbox`
- * prints as its `chat's shell` row. That probe runs only when the line asks for it. `io.sandboxShellMountNamespace` is
- * the test seam for the answer.
+ * Chat's own shell for the launch line: whether the session's tool runtime runs it on this host, and what confines it
+ * there, read from the sandbox that runs the session's commands, so the line cannot say something else. A runtime without
+ * one is read from the policy `chatSandboxReceipt` uses. That probe runs only when the line asks for it.
+ * `io.sandboxShellMountNamespace` is the test seam for the mount namespace.
  */
 export function chatOwnShell(
   workspaceRoot: string,
-  runtime: { readonly tools: readonly { readonly name: string }[]; readonly hardIsolationProven: boolean },
-  io: Pick<ChatCommandIo, "sandboxShellMountNamespace"> = {}
+  runtime: { readonly tools: readonly { readonly name: string }[]; readonly hardIsolationProven: boolean; readonly mentionSandbox?: Pick<LocalSandbox, "describeConfinement"> },
+  io: Pick<ChatCommandIo, "sandboxShellMountNamespace"> = {},
+  permissionMode?: ChatPermissionMode
 ): ChatOwnShell {
-  let cachedReport: ReturnType<ChatReceiptSandbox["describeConfinement"]> | undefined;
-  const report = (): ReturnType<ChatReceiptSandbox["describeConfinement"]> => {
+  let cachedReport: SandboxConfinementReport | undefined;
+  const report = (): SandboxConfinementReport => {
     if (cachedReport !== undefined) return cachedReport;
     const root = path.resolve(workspaceRoot);
-    cachedReport = new ChatReceiptSandbox(chatSandboxPolicy(root), [root]).describeConfinement();
+    cachedReport = (runtime.mentionSandbox ?? new ChatReceiptSandbox(chatSandboxPolicy(root), [root])).describeConfinement();
     return cachedReport;
   };
   return {
     onHost: chatOwnShellOnHost(runtime),
+    asks: permissionMode !== "full-access" && permissionMode !== "plan",
     mountNamespace: () => io.sandboxShellMountNamespace !== undefined
       ? io.sandboxShellMountNamespace()
       : report().shell.mountNamespace,
     confinement: () => {
       const current = report();
       const shell = {
+        requested: current.shell.requested,
         writeConfinement: current.shell.writeConfinement,
         ...(current.shell.mountNamespace === undefined ? {} : { mountNamespace: current.shell.mountNamespace })
       };
+      const reported = ownField(current, "network");
+      const network = reported === undefined ? {} : { network: reported };
       const mountNamespace = io.sandboxShellMountNamespace?.();
       return mountNamespace === undefined
-        ? { shell }
-        : { shell: { ...shell, mountNamespace } };
+        ? { shell, ...network }
+        : { shell: { ...shell, mountNamespace }, ...network };
     }
   };
 }
@@ -528,7 +533,8 @@ export function resolveChatSandboxEgressAllowlist(
   return parsed.length > 0 ? parsed : undefined;
 }
 
-function resolveEffectiveChatShellConfinement(options: ChatSandboxPolicyOptions): SandboxShellConfinementMode {
+/** The confinement mode a chat launched with `options` really uses: the managed settings, the launch's own, then the variable. */
+export function resolveEffectiveChatShellConfinement(options: ChatSandboxPolicyOptions): SandboxShellConfinementMode {
   const env = options.env ?? process.env;
   const managed = loadManagedSettings(env).settings.sandbox?.confineShell;
   if (managed === "required") return "required";
@@ -536,12 +542,13 @@ function resolveEffectiveChatShellConfinement(options: ChatSandboxPolicyOptions)
   return options.confineShell ?? resolveChatShellConfinement(env);
 }
 
-function resolveEffectiveChatNetworkFields(
+export function resolveEffectiveChatNetworkFields(
   options: ChatSandboxPolicyOptions
 ): Partial<Pick<LocalSandboxPolicy, "network" | "egressAllowlist">> {
   const env = options.env ?? process.env;
   const network = resolveChatSandboxNetworkPolicy(env, ownField(options, "network"));
-  const egressAllowlist = resolveChatSandboxEgressAllowlist(env, options.egressAllowlist);
+  const noHosts = network === "none" && options.egressAllowlist?.length === 0; // a launch that is off whatever list is set
+  const egressAllowlist = noHosts ? undefined : resolveChatSandboxEgressAllowlist(env, options.egressAllowlist);
   return {
     ...(network !== undefined ? { network } : {}),
     ...(egressAllowlist !== undefined ? { egressAllowlist } : {})
@@ -555,3 +562,20 @@ import { namesForFullAccessScript, personAllowedReads } from "./allowed-reads.js
 export function kernelReadableReads(allowedReads: readonly string[] = []): readonly string[] {
   return [...CHAT_FORBIDDEN_PATHS.filter((entry) => allowedReads.includes(`./${entry}`)), ...allowedReads.filter(isChatHomeSecretPath)];
 }
+import { maskEchoedSpan } from "../environment-variable-name.js";
+
+/**
+ * The line for a word in `OMEGA_SHELL_CONFINEMENT` that names no mode: the variable, the words it takes and the mode
+ * `inForce`. Undefined for a mode (in any case, with spaces around it) and for an empty or unset variable.
+ */
+export function unknownShellConfinementNotice(
+  inForce: SandboxShellConfinementMode,
+  env: Record<string, string | undefined> = process.env
+): string | undefined {
+  const word = env[CHAT_SHELL_CONFINEMENT_ENV_VAR]?.trim() ?? "";
+  if (word === "" || ["auto", "required", "off"].includes(word.toLowerCase())) return undefined;
+  const shown = maskEchoedSpan(word).replace(/[\p{C}\p{Zl}\p{Zp}]/gu, "?").slice(0, 60);
+  const used = inForce === "auto" ? "auto is used: commands are confined only where this computer can do it" : `${inForce} is used`;
+  return `${CHAT_SHELL_CONFINEMENT_ENV_VAR}="${shown}" is not one of auto, required or off, so ${used}. Correct the word, or unset the variable.`;
+}
+import type { ChatPermissionMode } from "./operator-state.js";

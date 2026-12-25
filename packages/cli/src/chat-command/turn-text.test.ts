@@ -38,6 +38,20 @@ describe("ChatTurnText", () => {
     expect(turnText).toMatchObject({ streamed: "Kept. ", completed: "Kept. ", answer: "" });
   });
 
+  it("withdraws the text of an earlier call when that call is withdrawn late, and goes on with the current one", () => {
+    const turnText = new ChatTurnText();
+    const [first, second] = [0, 1].map((turn) => ({ runId: "run", turn }));
+    reply(turnText, "Half a", first);
+    turnText.observe(started, "", second);
+    turnText.observe({ kind: "model.stream.delta", content: "Who" }, "Who", second);
+    turnText.observe(retracted, "", first);
+    expect(turnText).toMatchObject({ streamed: "Who", completed: "" });
+    turnText.observe({ kind: "model.stream.delta", content: "le." }, "le.", second);
+    expect(turnText.streamed).toBe("Whole.");
+    turnText.observe(retracted, "", second);
+    expect(turnText.streamed).toBe("");
+  });
+
   it("withdraws a cut attempt together with nothing but its own text", () => {
     const turnText = new ChatTurnText();
     const source = { runId: "run", turn: 1 };
@@ -85,5 +99,23 @@ describe("ChatTurnText", () => {
     reply(answered, "Whole.", source);
     expect(answered.restoreCutParts()).toBe(false);
     expect(answered).toMatchObject({ streamed: "Kept. Whole.", answer: "Whole." });
+  });
+
+  it("reads a reply that goes on with a cut one as a part of the answer, never as the answer", () => {
+    const [first, second, third] = [0, 1, 2].map((turn) => ({ runId: "run", turn }));
+    const nested = { runId: "run", turn: 0, ns: ["member:a"] };
+    const cutTwice = new ChatTurnText();
+    reply(cutTwice, "One, ", first);
+    cutTwice.cut(first!);
+    reply(cutTwice, "two, ", second);
+    expect(cutTwice).toMatchObject({ completed: "One, two, ", answer: "" });
+    cutTwice.cut(second!);
+    reply(cutTwice, "three.", third);
+    expect(cutTwice).toMatchObject({ completed: "One, two, three.", answer: "" });
+    const other = new ChatTurnText();
+    reply(other, "A cut note of a member", nested);
+    other.cut(nested);
+    reply(other, "Whole.", first);
+    expect(other).toMatchObject({ completed: "Whole.", answer: "Whole." });
   });
 });

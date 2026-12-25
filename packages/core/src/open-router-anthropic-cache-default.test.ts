@@ -553,3 +553,57 @@ describe("openrouter: Anthropic default keeps the system marker on the stable in
     expect(provider.keepsTurnHints).not.toBe(true);
   });
 });
+
+describe("the pinned files of a chat on an Anthropic model", () => {
+  const files = "Pinned context:\nline 1\n\nline 2";
+  const pin: Message = {
+    role: "user",
+    content: files,
+    metadata: { omegaContextPinned: true, omegaSyntheticTurn: "pinned-context" },
+  };
+  const [system, ...turns] = conversation;
+  const user = (sent: Record<string, unknown>) =>
+    (sent.messages as { role: string; content: unknown }[]).find(({ role }) => role === "user")!;
+
+  it("end with a marker of their own, the same in every turn", async () => {
+    const first = await body(anthropic, request(anthropic, { messages: [system!, pin, turns[0]!] }));
+    expect(user(first).content).toEqual([
+      { type: "text", text: files, cache_control: marker },
+      { type: "text", text: "First question.", cache_control: marker },
+    ]);
+    const later = await body(anthropic, request(anthropic, { messages: [system!, pin, ...turns] }));
+    expect(user(later).content).toEqual([
+      { type: "text", text: files, cache_control: marker },
+      { type: "text", text: "First question." },
+    ]);
+    expect([markers(first), markers(later)]).toEqual([4, 4]);
+  });
+
+  it("stay marked in front of a question with an image", async () => {
+    const image: Message = {
+      role: "user",
+      content: [
+        { type: "text", text: "What is this?" },
+        { type: "image", mimeType: "image/png", data: "AA==" },
+      ],
+    };
+    const sent = await body(anthropic, request(anthropic, { messages: [system!, pin, image] }));
+    expect(user(sent).content).toEqual([{ type: "text", text: files, cache_control: marker }]);
+  });
+
+  it("have no marker when caching is off, and none on a Gemini model", async () => {
+    const messages = [system!, pin, ...turns];
+    const off = await body(
+      anthropic,
+      request(anthropic, { messages, promptCache: { breakpoints: [] } }),
+    );
+    expect(markers(off)).toBe(0);
+    const gemini = "google/gemini-3-flash";
+    const last = await body(
+      gemini,
+      request(gemini, { messages, promptCache: { breakpoints: ["lastMessage"] } }),
+    );
+    expect(markers(last)).toBe(1);
+    expect(user(last).content).toBe(`${files}\n\nFirst question.`);
+  });
+});

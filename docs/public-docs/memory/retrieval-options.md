@@ -1678,7 +1678,7 @@ Each of these is off unless it is set to an own data `true`.
 
 <details><summary>Source</summary>
 
-The option and its resolution: `packages/memory/src/stores/memory.ts:16873-16894`.
+The option and its resolution: `packages/memory/src/stores/memory.ts:16841-16862`.
 
 </details>
 

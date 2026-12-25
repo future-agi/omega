@@ -31,7 +31,7 @@ const turn = (name: string, args: JsonObject): ModelResponse => ({
 const shell = (command: string): ModelResponse => turn("shell", { command });
 const REFUSED = "wc -c .env";
 /** Longer than the checks read, so a sandbox with protected paths refuses it unread. */
-const UNREAD = `value=${"a".repeat(2_000)}; ${": $value; ".repeat(3_500)}`;
+const UNREAD = `value=${"a".repeat(5_000)}; ${": $value; ".repeat(4_000)}`;
 
 /** No test entry point in the workdir, so any command that succeeds clears the strict gate. */
 const gate = {

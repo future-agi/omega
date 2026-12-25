@@ -22,7 +22,7 @@ import {
   type Sandbox,
 } from "@omega/core";
 import os from "node:os";
-import { confinedSourceNodeCommand } from "@omega/studio";
+import { confinedSourceNodeCommand } from "@omega/studio/module-scope";
 import { ownField } from "../own-fields.js";
 import { guardCompileCacheFrom } from "./compile-cache-guard.js";
 import type { ForgeSandbox } from "./forged-tools.js";

@@ -1,0 +1,7 @@
+---
+"@omega/core": minor
+---
+
+Changed: the lead of a named team (`runNamedTeam`) now joins the parts into the one answer. Before, it was the first member that wrote no part, or the member with the first part, so a lead's finished decision could be thrown away. When the lead's own last part already puts the others together, that text is the answer and no further model call is made. When the lead does not finish, one other member that did is asked instead; when that fails too, or the lead had already concluded from the parts of others, the finished parts are given under their members' names, the lead's conclusion first. What is missing is said in one plain sentence per part, with the member's name and the reason, also when a person denied a step, with no internal ids. A team where nothing finished is `failed`, not `partial`.
+
+Upgrade: `integrator` in `@omega/core` now says who leads. Before, it only checked the runtime's own choice and failed the joining step when they differed, so a run that worked with it gives the same member. Without it, the lead is the member the team calls lead, chair, coordinator or decider, else the first of the roster; set `integrator` when another member should write the answer. A team snapshot may carry `description` and `metadata` (`metadata.lead` is a member's id or name), and `namedTeamLoader` passes the stored ones. When the lead cannot join, one more member call can be made. Code that searched `output` for "Not done (" or "The parts were not integrated" should read `status` and `memberResults`.

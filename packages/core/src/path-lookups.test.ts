@@ -183,6 +183,9 @@ describe("the guard reads each path once for a command", () => {
     reads.afterRead = undefined;
   });
 
+  /** On Windows a comparison of two paths reads the disk too, and those reads are counted here as well. */
+  const counted = process.platform === "win32" ? 3 : 1;
+
   /** Nothing is run, so the Docker program only has to be named: these pass on a machine without one. */
   const noDocker = (): string => path.join(root, "..", "never-created-docker");
   const sandboxOf = (kind: "local" | "docker", forbiddenPaths: string[]) =>
@@ -218,11 +221,8 @@ describe("the guard reads each path once for a command", () => {
   const files = `cd src && rm -f ${Array.from({ length: 400 }, (_, k) => `old/file${k}.ts`).join(" ")}`;
   const behindSeparators = `cd src && tool ${Array.from({ length: 400 }, (_, k) => `x@old/file${k}.ts:1,'old/part${k}'`).join(" ")}`;
   const inline = `cd d0 && cd d1 && cd d2 && python3 -c "${"ratio = 1/2 # see a/b/c\n".repeat(330)}"`; // 8 KB
-  // Local: twelve changes are followed to the end, so the answer is about the file the line names.
+  // Twelve changes are followed to the end, so the answer is about the file the line names.
   const kept = /protected path: keys/u;
-  // In a container every directory counts, so twelve changes are still more than are checked.
-  const unchecked =
-    /unknown, because the line names more paths or directories than can be checked/u;
 
   it.each([
     [
@@ -244,14 +244,14 @@ describe("the guard reads each path once for a command", () => {
       "twelve directory changes, then a file",
       `${into} && cat value.txt`,
       3_000,
-      unchecked,
+      undefined,
     ],
     [
       "docker",
       "twelve directory changes and back",
       `${into} && cat ${back}/keys/value.txt`,
       3_000,
-      unchecked,
+      kept,
     ],
     ["local", "twenty visits to one directory", rounds, 300, undefined],
     ["docker", "twenty visits to one directory", rounds, 300, undefined],
@@ -265,7 +265,7 @@ describe("the guard reads each path once for a command", () => {
     const refused = await inspect(kind, line, ["keys", ".env", "src/secret.txt"]);
     if (refusal === undefined) expect(refused).toBeUndefined();
     else expect(refused).toMatch(refusal);
-    expect(reads.count).toBeLessThan(most);
+    expect(reads.count).toBeLessThan(most * counted);
   });
 
   it.each(["local", "docker"] as const)(
@@ -276,11 +276,11 @@ describe("the guard reads each path once for a command", () => {
       expect(await inspect(kind, `touch ${far}new.txt`, ["keys"])).toBeUndefined();
       // In Docker each folder is also asked whether it is a link the container follows, once and once more at the end.
       const links = kind === "docker" ? 2 * 501 : 0;
-      expect(reads.count).toBeLessThan(links + 150);
+      expect(reads.count).toBeLessThan(links + 150 * counted);
       reads.count = 0;
       const missing = `touch far-${kind}/${"a/".repeat(300)}${"b/".repeat(400)}new.txt`; // the folders end between two steps
       expect(await inspect(kind, missing, ["keys"])).toBeUndefined();
-      expect(reads.count).toBeLessThan(links + 150);
+      expect(reads.count).toBeLessThan(links + 150 * counted);
       const link = path.join(root, far, "link");
       await symlink(path.join(root, "keys"), link);
       expect(await inspect(kind, `touch ${far}link/${"b/".repeat(20)}new.txt`, ["keys"])).toMatch(

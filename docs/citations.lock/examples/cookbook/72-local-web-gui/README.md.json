@@ -7,7 +7,7 @@
       "packages/cli/src/chat/omega-runtime.ts:703-716": [{ "text": "};", "sha": "775c39aeca25" }],
       "packages/cli/src/connect/backend.ts:377": [{ "text": "function codexTransportError(", "sha": "210083af440d" }],
       "packages/cli/src/web-agent-spec.ts:31-35": [{ "text": "export function webAgentFromSpec(base: OmegaAgent, spec: AgentSpec, model: string, toolkitNames: readonly string[]): OmegaAgent {", "sha": "8bc992dd2eea" }],
-      "packages/cli/src/web-approval-gate.ts:198-239": [{ "text": "// match chat's round-1 hardening — combine core + hardened classifiers,", "sha": "8efea8af5df7" }],
+      "packages/cli/src/web-approval-gate.ts:207-261": [{ "text": "// match chat's round-1 hardening — combine core + hardened classifiers,", "sha": "a4624f31a9c3" }],
       "packages/cli/src/web-command.ts:142-154": [{ "text": "function webAgent(model: string): OmegaAgent {", "sha": "ee292d90590a" }],
       "packages/cli/src/web-command.ts:175-210": [{ "text": "async function resolveWebProvider(", "sha": "d1ec8d9dde6c" }],
       "packages/cli/src/web-command.ts:185-199": [{ "text": "if (backend !== undefined && backend !== \"echo\" && backend !== \"gateway\") {", "sha": "cc565bcb7d3c" }],

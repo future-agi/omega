@@ -4,8 +4,8 @@
   "docs": {
     "docs/public-docs/how-to/tools/review-a-computer-session.md": {
       "packages/computer-use-provider/src/agent.ts:177-188": [{ "text": "function andApprovals(controller: ComputerUseController, policy: ToolApprovalHandler, caller: ToolApprovalHandler): ToolApprovalHandler {", "sha": "ee40cb99be57" }],
-      "packages/computer-use-provider/src/controller.ts:213-222": [{ "text": "recordRefusedCall(tool: string, args: JsonObject, reason: string): void {", "sha": "ba78cc38eadc" }],
-      "packages/computer-use-provider/src/controller.ts:348-363": [{ "text": "const event = this.record.append({ kind: \"action\", tool, action, risk: decision.risk,", "sha": "79f5863a27d1" }],
+      "packages/computer-use-provider/src/controller.ts:215-224": [{ "text": "recordRefusedCall(tool: string, args: JsonObject, reason: string): void {", "sha": "ba78cc38eadc" }],
+      "packages/computer-use-provider/src/controller.ts:356-371": [{ "text": "const event = this.record.append({ kind: \"action\", tool, action, risk: decision.risk,", "sha": "0109c62beb01" }],
       "packages/computer-use-provider/src/governance.ts:29-36": [{ "text": "export function createComputerUseApprovalHandler(controller: ComputerUseController): ToolApprovalHandler {", "sha": "5a504e31c417" }],
       "packages/computer-use-provider/src/governance.ts:62-73": [{ "text": "export function createComputerUseAuthorizer(controller: ComputerUseController): OmegaPreActionAuthorizer {", "sha": "cf613ab09a3c" }],
       "packages/computer-use-provider/src/session-record.ts:102-118": [{ "text": "export function createDirectoryScreenshotStore(dir: string): ComputerUseScreenshotStore {", "sha": "253dd80c489c" }],

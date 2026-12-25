@@ -121,12 +121,22 @@ export interface ManagedSettings {
   readonly permissionProfiles?: Readonly<Record<string, ManagedPermissionProfileSpec>>;
 }
 
+/** One file of the managed settings, as it was written and as it was read. */
+export interface ManagedSettingsSource {
+  readonly file: string;
+  readonly written: Record<string, unknown>;
+  readonly settings: ManagedSettings;
+  readonly errors: readonly string[];
+}
+
 export interface LoadedManagedSettings {
   readonly active: boolean;
   readonly failClosed?: boolean;
   readonly sourcePath?: string;
   readonly settings: ManagedSettings;
   readonly errors: readonly string[];
+  /** The files that were read, for managed-settings-check.ts. */
+  readonly sources?: readonly ManagedSettingsSource[];
 }
 
 const FAIL_CLOSED_MANAGED_SETTINGS: ManagedSettings = Object.freeze({
@@ -400,6 +410,7 @@ export function parseManagedSettingsObject(raw: unknown): {
         : undefined;
     const confineMcp = readBool(rawSandbox, "confineMcp"), disableAllowRead = readBool(rawSandbox, "disableAllowRead");
     const network = normalizeSandboxNetworkPolicy(readString(rawSandbox, "network"));
+    if (network === undefined && ownField(rawSandbox, "network") !== undefined) errors.push(`sandbox.network ${UNKNOWN_NETWORK}`);
     const egressAllowlist = readStringArray(rawSandbox, "egressAllowlist");
     sandbox = {
       ...(confineShell !== undefined ? { confineShell } : {}),
@@ -432,11 +443,12 @@ export function parseManagedSettingsObject(raw: unknown): {
       if (!isPlainObject(entry)) continue;
       const mode = normalizePermissionMode(ownField(entry, "mode"));
       if (mode === undefined) {
-        errors.push(`Managed permission profile "${key}" has invalid mode.`);
+        errors.push(`Managed permission profile "${key}" has invalid mode, so it is NOT in force`);
         continue;
       }
       const description = readString(entry, "description");
       const sandboxNetwork = normalizeSandboxNetworkPolicy(readString(entry, "sandboxNetwork"));
+      if (sandboxNetwork === undefined && ownField(entry, "sandboxNetwork") !== undefined) errors.push(`sandboxNetwork of the permission profile "${key}" ${UNKNOWN_NETWORK}`);
       const egressAllowlist = readStringArray(entry, "egressAllowlist");
       const profileTools = normalizeToolPolicy(ownField(entry, "tools"));
       map[key] = {
@@ -487,7 +499,7 @@ function intersectStrings(
   return [...new Set([...fromA, ...fromB])];
 }
 
-function stricterNetwork(
+export function stricterNetwork(
   a?: SandboxNetworkPolicy,
   b?: SandboxNetworkPolicy,
 ): SandboxNetworkPolicy | undefined {
@@ -693,6 +705,7 @@ function loadManagedSettingsFile(
   | { readonly kind: "fail_closed"; readonly error: string }
   | {
       readonly kind: "loaded";
+      readonly written: Record<string, unknown>;
       readonly settings: ManagedSettings;
       readonly errors: readonly string[];
     } {
@@ -730,7 +743,7 @@ function loadManagedSettingsFile(
       };
     }
     const { settings, errors } = parseManagedSettingsObject(parsed);
-    return { kind: "loaded", settings, errors };
+    return { kind: "loaded", written: parsed, settings, errors };
   } catch (error) {
     const code = (error as NodeJS.ErrnoException | undefined)?.code;
     if (code === "ENOENT" || code === "ENOTDIR") {
@@ -769,6 +782,7 @@ export function loadManagedSettings(
   let sourcePath: string | undefined = sysResult.kind === "loaded" ? sysPath : undefined;
   let merged: ManagedSettings = sysResult.kind === "loaded" ? sysResult.settings : {};
   const errors: string[] = sysResult.kind === "loaded" ? [...sysResult.errors] : [];
+  const sources: ManagedSettingsSource[] = sysResult.kind === "loaded" ? [{ file: sysPath, ...sysResult }] : [];
 
   // Optional additive admin overlays (only honored when root-owned & non-group/world-writable on POSIX).
   const extraPaths: string[] = [];
@@ -795,6 +809,7 @@ export function loadManagedSettings(
       active = true;
       sourcePath ??= extraPath;
       errors.push(...extraResult.errors);
+      sources.push({ file: extraPath, ...extraResult });
     } else if (extraResult.kind === "fail_closed") {
       return {
         active: true,
@@ -811,6 +826,7 @@ export function loadManagedSettings(
     ...(sourcePath !== undefined ? { sourcePath } : {}),
     settings: merged,
     errors,
+    ...(sources.length > 0 ? { sources } : {}),
   };
 }
 
@@ -1181,6 +1197,11 @@ function withoutCloudParts(id: string): string {
 export function claudeCodeBareName(modelId: string): string {
   return withoutCloudParts(withoutProviderName(withoutProviderName(modelId, "claude-code"), "anthropic").trim().replace(/(?:\[\dm\])+$/iu, ""));
 }
+/** The short name of the family a Claude model's id names, wherever in the id: `sonnet` for `claude-sonnet-5-5`. */
+function claudeFamily(modelId: string): string | undefined {
+  const parts = [...modelId.toLowerCase().matchAll(/(?<![a-z\d])claude-[\w.-]+/gu)].flatMap(([id]) => id.split(/[^a-z]+/u));
+  return modelAliasNames("anthropic").find((name) => parts.includes(name));
+}
 /** Names Claude Code has for a model it picks itself, by its version and the account: nobody can check that model first. */
 const CLAUDE_CODE_PICKS = ["best", "default", "opusplan"];
 /** Whether `name` is such a name, however it is typed: `Best`, `claude-code/best`, `best[1m]`. */
@@ -1297,14 +1318,22 @@ export function checkManagedModelPolicy(
     const rule = denylist.find((each) => covers([each], name, false));
     if (rule !== undefined) return { allowed: false, reason: `${deniedModelReason(name[0])}${wholeVendorNote(rule, ...name)}` };
   }
+  // A rule with a short name written out (`opus`, `opus*`) is about every model of that family there, whichever way the
+  // model is named. A pattern that only happens to match the short name (`o*`) can be meant for another vendor's models.
+  const family = claudeCode ? claudeFamily(modelId) : undefined;
+  const familyRule = family === undefined ? undefined : denylist.find((each) => each.toLowerCase().includes(family) && [vendor, providerId].some((by) => covers([each], [family, by], false)));
+  if (familyRule !== undefined) return { allowed: false, reason: `Model "${modelId}" is blocked by managed policy (models.denylist): the rule "${familyRule}" covers every Claude model of the family "${family}".` };
   if (claudeCode && claudeCodePicks(bare) && denylist.some(canDenyClaude)) return { allowed: false, reason: claudeCodePicksReason(modelId, permittedClaudeCodeModels(settings)[0]) };
   // A rule for the name as it was typed (`claude-code/*` for `claude-code/sonnet`) permits it, as in 1.9.0, and a rule
   // for Claude Code the model Omega starts it with when none is named.
   const standard = claudeCode && modelId === chatProviderCatalogEntryForBackend("claude-code")?.defaultModel;
   const permitsOwn = (rule: string): boolean => matchesPolicyPattern(rule, modelId) || (standard && covers([rule], [modelId, providerId], true));
   if (claudeCode && allowlist?.some(permitsOwn) === true) return { allowed: true };
-  // A cloud's id for a model is permitted by the rules that permit the model.
   const typedBare = claudeCode ? withoutProviderName(modelId, providerId).trim().replace(/(?:\[\dm\])+$/iu, "") : modelId;
+  // A rule for all of Claude Code names every Claude model there, by the short or the full name, new and older ones too.
+  const claude = claudeCode && /^claude-(?!code$)[\w.-]+$/iu.test(canonicalizeModelAlias("anthropic", typedBare));
+  if (claude && allowlist?.some((rule) => /^\s*claude-code[:/]\*\s*$/iu.test(rule)) === true) return { allowed: true };
+  // A cloud's id for a model is permitted by the rules that permit the model.
   if (claudeCode && withoutCloudParts(typedBare) !== typedBare && checkManagedModelPolicy(settings, withoutCloudParts(typedBare), providerId).allowed) return { allowed: true };
   const outside = allowlist === undefined ? undefined : sent.find((name) => !covers(allowlist, name, true));
   if (allowlist === undefined || outside === undefined) return { allowed: true };
@@ -1628,3 +1657,5 @@ function readRegularFile(filePath: string, mustBeRootOwned: boolean): string {
 
 // Imported last (hoisted) so the lines above keep their numbers.
 import { readTextFileSync } from "../json-file.js";
+/** What is said of a network value in the managed settings that is none of the known names. It is not used, as before. */
+const UNKNOWN_NETWORK = "is not full, allowlist (or egress) or off (or none), so it has no effect";

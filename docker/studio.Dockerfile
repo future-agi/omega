@@ -56,7 +56,8 @@ LABEL org.opencontainers.image.title="omega-studio" \
       org.opencontainers.image.url="https://github.com/future-agi/omega" \
       org.opencontainers.image.vendor="Future AGI" \
       org.opencontainers.image.licenses="Apache-2.0" \
-      org.opencontainers.image.version="${OMEGA_VERSION}"
+      org.opencontainers.image.version="${OMEGA_VERSION}" \
+      org.omega.runtime.capabilities="platform-token-digest"
 # The code stays root-owned and read-only to the server; only /data (runs, token, outbox) is node's.
 RUN mkdir -p /app /data && chown node:node /data
 WORKDIR /app

@@ -39,7 +39,13 @@ const composed = (
 const turn = (
   prompts: ChatTurnPrompts,
   spec: AgentSpec,
-  more: { detailed?: AgentSpec; note?: string; historyLength?: number; keep?: boolean } = {},
+  more: {
+    detailed?: AgentSpec;
+    note?: string;
+    blocks?: string;
+    historyLength?: number;
+    keep?: boolean;
+  } = {},
 ) => prompts.next({ spec, keep: true, historyLength: 2, ...more });
 
 describe("the system prompt of a chat", () => {
@@ -80,6 +86,19 @@ describe("the system prompt of a chat", () => {
     expect(turn(prompts, auto, { historyLength: 0 })).toMatchObject({
       spec: { instructions: auto.instructions },
     });
+  });
+
+  it("is composed again when the conversation got shorter, as after /compact", () => {
+    const prompts = new ChatTurnPrompts();
+    turn(prompts, composed(), { historyLength: 0 });
+    const auto = composed({ permissionMode: "auto" });
+    expect(turn(prompts, auto, { historyLength: 8 }).spec.instructions).toBe(
+      composed().instructions,
+    );
+    const compacted = turn(prompts, auto, { historyLength: 2 });
+    expect(compacted.spec.instructions).toBe(auto.instructions);
+    expect(compacted.turnContext).toBeUndefined();
+    expect(turn(prompts, auto, { historyLength: 4 }).turnContext).toBeUndefined();
   });
 
   it("sends the detailed section and the turn's note behind the message", () => {
@@ -127,13 +146,28 @@ describe("the system prompt of a chat", () => {
     expect(next.turnContext).toBe(brief);
   });
 
+  it("leaves out the memory blocks of a turn with pinned files, so a changed block does not change it", () => {
+    const prompts = new ChatTurnPrompts();
+    const spec = composed();
+    const withBlocks = (text: string) => ({
+      ...spec,
+      instructions: `${spec.instructions}\n\n${text}`,
+    });
+    const first = turn(prompts, withBlocks("BLOCK 1"), { blocks: "BLOCK 1", historyLength: 0 });
+    const second = turn(prompts, withBlocks("BLOCK 2"), { blocks: "BLOCK 2", historyLength: 2 });
+    expect(second.spec.instructions).toBe(first.spec.instructions);
+    expect(first.spec.instructions).not.toContain("BLOCK");
+    expect([first.turnContext, second.turnContext]).toEqual(["BLOCK 1", "BLOCK 2"]);
+  });
+
   it("is composed for each turn on a route without the one prompt", () => {
     const prompts = new ChatTurnPrompts();
     const spec = composed();
     const detailed = composed({ tuiSelfAwarenessDetail: "detailed" });
-    expect(turn(prompts, spec, { keep: false })).toEqual({ spec });
+    expect(turn(prompts, spec, { keep: false })).toEqual({ kept: false, spec });
     expect(turn(prompts, spec, { keep: false }).spec).toBe(spec);
     expect(turn(prompts, spec, { keep: false, detailed, note: "Earlier work: x" })).toEqual({
+      kept: false,
       spec: { ...detailed, instructions: `${detailed.instructions}\n\nEarlier work: x` },
     });
   });
@@ -150,25 +184,22 @@ describe("the routes that keep one system prompt", () => {
     }) as ModelProvider;
   const at = (providerId: string, endpointId = "api") => ({ providerId, endpointId, modelId: "m" });
 
-  it("are Anthropic and OpenAI with an API key at their own address", () => {
-    expect(keepsOneSystemPrompt(provider(at("anthropic")), {})).toBe(true);
-    expect(keepsOneSystemPrompt(provider(at("openai")), {})).toBe(true);
-    expect(
-      keepsOneSystemPrompt(provider(at("anthropic")), { ANTHROPIC_BASE_URL: "http://localhost:1" }),
-    ).toBe(false);
-    expect(
-      keepsOneSystemPrompt(provider(at("openai")), { OPENAI_BASE_URL: "http://localhost:1/v1" }),
-    ).toBe(false);
-    expect(keepsOneSystemPrompt(provider(at("openai"), false), {})).toBe(false);
-    expect(keepsOneSystemPrompt(provider(at("openrouter")), {})).toBe(false);
-    expect(keepsOneSystemPrompt(provider(undefined), {})).toBe(false);
-    expect(keepsOneSystemPrompt(undefined, {})).toBe(false);
+  it("are the ones that leave a turn's text where it was shown, at any address", () => {
+    const gateway = at("gateway", "chat-completions");
+    declareRouteBilling(gateway, "gateway");
+    for (const route of [at("anthropic"), at("openai"), at("openrouter"), gateway, undefined]) {
+      expect(keepsOneSystemPrompt(provider(route))).toBe(true);
+      expect(keepsOneSystemPrompt(provider(route, false))).toBe(false);
+    }
+    expect(keepsOneSystemPrompt(undefined)).toBe(false);
   });
 
-  it("are not a subscription sign-in", () => {
-    expect(keepsOneSystemPrompt(provider(at("openai", "codex")), {})).toBe(false);
+  it("are the ChatGPT sign-in, and no other subscription sign-in", () => {
+    const chatGpt = at("openai", "codex");
+    declareRouteBilling(chatGpt, "plan");
+    expect(keepsOneSystemPrompt(provider(chatGpt))).toBe(true);
     const claude = at("anthropic");
     declareRouteBilling(claude, "plan");
-    expect(keepsOneSystemPrompt(provider(claude), {})).toBe(false);
+    expect(keepsOneSystemPrompt(provider(claude))).toBe(false);
   });
 });

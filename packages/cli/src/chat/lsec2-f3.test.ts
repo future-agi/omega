@@ -82,6 +82,7 @@ it("keeps a running lane on per-edit review after the foreground edit card enabl
   let confirm: ChatCommandIo["confirm"];
   const capture = vi.spyOn(inputWorkflow, "handleQuickShell").mockImplementation(async (input) => {
     confirm = input.confirm;
+    return undefined;
   });
   const controller = createLiveTuiController({
     io: {

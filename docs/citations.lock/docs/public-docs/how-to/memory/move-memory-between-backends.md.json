@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/how-to/memory/move-memory-between-backends.md": {
       "packages/core/src/runtime-tool-forge.ts:289-314": [{ "text": "/**", "sha": "262ac183c497" }],
-      "packages/core/src/sqlite.ts:660-701": [{ "text": "}", "sha": "d88bcb2e352a" }],
+      "packages/core/src/sqlite.ts:660-701": [{ "text": "}", "sha": "3d8200a85eca" }],
       "packages/memory/src/backends/memory-pgvector.ts:344": [{ "text": "async putExact(given: MemoryRecord): Promise<MemoryRecord> { const record = memoryAdministratorRecord(given, \"putExact\", this.options); // S4c repair: its id, scope and tenant ids through the one boundary first, in either tenancy", "sha": "2fa859cbd279" }],
       "packages/memory/src/event-log/hash-chain.ts:73-75": [{ "text": "export function hashCanonical(value: unknown): string {", "sha": "f7ee9ddf128f" }],
       "packages/memory/src/memory-portability-transfer.ts:127-203": [{ "text": "export async function importPortableMemoryBundle(", "sha": "5c69242ecc9a" }],

@@ -154,7 +154,7 @@ export function serveHelp(): string {
     "(never from the command line). Either may hold the token's digest, sha256:<64 hex digits>, instead: the server",
     "then uses the digest as its configured authentication value (omega deploy does this). The variable is removed from the worker's",
     "environment, but the worker runs as the same user, so only a digest keeps the token out of reach of the",
-    "project's code. GET /health answers 200 once the worker is ready and 503 while it starts, fails or the",
+    "project's code. OMEGA_SERVE_PLATFORM_TOKEN_DIGEST may hold the digest of a second token, for the calls of the\nplatform that runs this server. GET /health answers 200 once the worker is ready and 503 while it starts, fails or the",
     "server drains, with the deployment name and revision `omega deploy` stamped into the environment. Runs",
     "are kept in a durable SQLite store (--store).",
     "",

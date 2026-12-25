@@ -269,7 +269,7 @@ export async function runOmegaAgentsCli(argv: readonly string[]): Promise<number
       }
       const cut = result.outputTruncation;
       if (cut?.reason === "byte_limit") process.stderr.write(`omega-agents: Output cut at ${cut.limitBytes} bytes (of ${cut.originalBytes})\n`);
-      else if (cut) process.stderr.write(`omega-agents: truncated: output limit (${cut.providerStopReason})\n`);
+      else if (cut) process.stderr.write(`omega-agents: truncated: output limit (${cut.providerStopReason}). This answer is not complete: ask for less at a time to get the rest.\n`);
       if (result.session) {
         const s = result.session;
         process.stderr.write(`omega-agents: session ${s.id} ${s.durable ? "persisted" : "NOT persisted"} (revision ${s.revision}, ${s.messages} messages, ${s.restoredMessages} restored, ${s.execution})\n`);

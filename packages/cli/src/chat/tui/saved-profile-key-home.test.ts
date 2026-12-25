@@ -253,6 +253,45 @@ describe("/login in a chat with a saved profile", () => {
     expect(await keyIn(homes.base)).toBe(KEY("base"));
   }, 60_000);
 
+  it.each([true, false])(
+    "names the key file that is left after /logout (saved profile: %s)",
+    async (saved) => {
+      const homes = twoHomes(saved);
+      const home = saved ? homes.work : homes.base;
+      await save(home, "stored");
+      const file = path.join(home, "openai.key");
+      writeFileSync(file, `${KEY("file")}\n`, { mode: 0o600 });
+      const { controller, ask } = await chat(homes);
+      expect(await ask()).toEqual([KEY("file")]);
+      await forget(home);
+      const { note } = (await controller.invalidateCredentials?.(["openai"])) ?? {};
+      expect(note).toContain(
+        `The key file ${file} is still there, so this chat goes on using its key for openai. Delete the file to stop that.`,
+      );
+      expect(note).not.toContain(KEY("file"));
+      expect(await ask()).toEqual([KEY("file")]);
+      rmSync(file);
+      expect(await ask()).toEqual([]);
+      expect((await controller.invalidateCredentials?.(["openai"]))?.note ?? "").not.toContain(
+        "key file",
+      );
+    },
+    60_000,
+  );
+
+  it("names the variable that the chat uses before the key file that is left after /logout", async () => {
+    const homes = twoHomes();
+    homes.env.OPENAI_API_KEY = KEY("env");
+    const file = path.join(homes.work, "openai.key");
+    writeFileSync(file, `${KEY("file")}\n`, { mode: 0o600 });
+    const { controller, ask } = await chat(homes);
+    expect(await ask()).toEqual([KEY("env")]);
+    const { note } = (await controller.invalidateCredentials?.(["openai"])) ?? {};
+    expect(note).toBe(
+      `This chat still uses OPENAI_API_KEY from the environment; unset it and start omega again to stop that. The key file ${file} is still there too, and Omega uses its key for openai when OPENAI_API_KEY is not set. Delete the file to stop that.`,
+    );
+  }, 60_000);
+
   it("sends nothing after /login and then /logout, also with a key in the other home", async () => {
     const homes = twoHomes();
     await save(homes.base, "base");

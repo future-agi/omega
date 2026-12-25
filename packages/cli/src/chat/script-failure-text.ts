@@ -10,7 +10,7 @@ import { VENDOR_PROFILES } from "../connect/backend.js";
 import { ownField } from "../own-fields.js";
 import { isAuthError, isReplyFormatError } from "./auth-error-hint.js";
 import { CONTEXT_WINDOW_FULL_FIX, isContextWindowFullError } from "./context-window-full.js";
-import { CUT_ANSWER_HEADLINE, CUT_ANSWER_KEPT } from "./cut-answer.js";
+import { CUT_ANSWER_KEPT, cutAnswerHeadline } from "./cut-answer.js";
 import { buildOneShotTurnFailure, type OneShotTurnFailureInput } from "./one-shot-turn-failure.js";
 import { chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
 import { type RefusedModelAdvice, withRefusedModel } from "./refused-model-advice.js";
@@ -27,6 +27,8 @@ export const TURN_REPLY_FORMAT =
   "Claude's reply did not match the required format, so nothing in it was used.";
 export const TURN_SIGN_IN_AGAIN =
   "/login shows how to sign in again. Then `omega chat --continue` picks this session up.";
+export const TURN_SIGN_IN_AGAIN_UNSAVED =
+  "/login shows how to sign in again. This chat is not saved, so it ends when you close it.";
 
 function hasStatus(message: string, code: string): boolean {
   return new RegExp(`(^|[^0-9])${code}([^0-9]|$)`).test(message);
@@ -191,13 +193,14 @@ export function writeTurnFailureBesideOutput(
     readonly message: string;
     readonly answerCut?: boolean;
     readonly noAnswer?: TurnWithoutAnswer;
+    readonly unsaved?: boolean;
   },
   refusedModel?: RefusedModelAdvice,
 ): void {
   if (input.noAnswer !== undefined)
     writeBesideAnswer(io, `  ${input.noAnswer.detail}.\n  ${input.noAnswer.fix}\n`);
   else if (input.answerCut === true)
-    writeBesideAnswer(io, `  ${CUT_ANSWER_HEADLINE} ${CUT_ANSWER_KEPT}\n`);
+    writeBesideAnswer(io, `  ${cutAnswerHeadline(input.message)} ${CUT_ANSWER_KEPT}\n`);
   else if (isContextWindowFullError(input.message))
     writeBesideAnswer(
       io,
@@ -207,5 +210,8 @@ export function writeTurnFailureBesideOutput(
   else if (refusedModel !== undefined)
     writeBesideAnswer(io, `  ${refusedModel.what}\n  ${refusedModel.inChat}\n`);
   else if (isAuthError(input.message))
-    writeBesideAnswer(io, `  ${TURN_CREDENTIAL_REFUSED}\n  ${TURN_SIGN_IN_AGAIN}\n`);
+    writeBesideAnswer(
+      io,
+      `  ${TURN_CREDENTIAL_REFUSED}\n  ${input.unsaved === true ? TURN_SIGN_IN_AGAIN_UNSAVED : TURN_SIGN_IN_AGAIN}\n`,
+    );
 }

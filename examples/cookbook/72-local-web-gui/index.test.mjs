@@ -212,7 +212,7 @@ test("--backend vertex without a service-account key exits 1 before it binds; an
   assert.doesNotMatch(run.stderr, /Unsupported omega web backend|running at/);
   const unknown = spawnSync(process.execPath, [OMEGA_BIN, "web", "--backend", "nosuch", "--port", "0"], { env: webEnv(), encoding: "utf8", timeout: 60_000 });
   assert.equal(unknown.status, 2);
-  assert.match(unknown.stderr, /Unsupported omega web backend: the --backend name given \(not shown\), so nothing was run\. None of the known names is close\. Known: echo, gateway, vertex, /);
+  assert.match(unknown.stderr, /Unsupported omega web backend "nosuch" \(--backend\), so nothing was run\. None of the known names is close\. Known: echo, gateway, vertex, /);
 });
 
 const runWeb = (args, extraEnv = {}) =>

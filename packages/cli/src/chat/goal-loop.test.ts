@@ -246,6 +246,17 @@ describe("createGoalLoop — bounded state machine, real turns, receipted per it
     expect(result?.stop?.stopReason).toBe("stalled");
   });
 
+  it("goes on when the reply reads the same but the turn finished a new step", () => {
+    const loop = createGoalLoop();
+    loop.start({ objective: "obj", budget: { maxIterations: 10, maxIterationsDefaulted: false }, tokensAtStart: 0 });
+    const settle = (args: Record<string, string>) =>
+      loop.recordSettledIteration({ assistantText: "Sent one more mail.", toolCalls: 1, finishedCalls: [{ name: "send_mail", arguments: args }], tokensNow: 100 });
+    expect(settle({ to: "ann@shop.test", text: "Hello" })?.action).toBe("continue");
+    expect(settle({ to: "bob@shop.test", text: "Hello" })?.action).toBe("continue");
+    // The same step again, with its arguments in another order, is no progress.
+    expect(settle({ text: "Hello", to: "bob@shop.test" })?.stop?.stopReason).toBe("stalled");
+  });
+
   it("auto-stops at the iteration cap with a stop receipt and goes inactive", () => {
     const loop = createGoalLoop();
     loop.start({ objective: "obj", budget, tokensAtStart: 0 });
@@ -783,7 +794,7 @@ describe("current correlated goal acceptance", () => {
     // This named wiring check complements the runtime settle tests above without importing the TUI.
     expect(source).toContain("let turnError: unknown;\n      let out: RunOutput | void = undefined;");
     expect(source).not.toContain("          let out: RunOutput | void;");
-    expect(source).toContain("advanceGoalLoopOnSettle(h, { assistantText: goalReply, turnFailed: turnFailedForGoal, toolCalls: turnToolsUsed }, out || undefined);");
+    expect(source).toContain("advanceGoalLoopOnSettle(h, { assistantText: goalReply, turnFailed: turnFailedForGoal, toolCalls: turnToolsUsed, finishedCalls: goalCalls }, out || undefined);");
     const settle = source.slice(source.indexOf("  const advanceGoalLoopOnSettle ="), source.indexOf("  const controller: ChatTuiController ="));
     expect(settle).toContain("runOutput?: RunOutput");
     expect(settle).toContain("goalLoop.recordSettledIteration({");

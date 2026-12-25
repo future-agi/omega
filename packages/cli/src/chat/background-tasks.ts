@@ -35,6 +35,47 @@ function liveCheckout(task: ChatBackgroundTask): ChatBackgroundWorktreeArtifact 
   return worktree !== undefined && existsSync(worktree.path) ? worktree : undefined;
 }
 
+/** The attempts of a best-of task, in the order they started; none for any other task. */
+export function bestOfAttempts(task: ChatBackgroundTask | undefined, tasks: readonly ChatBackgroundTask[]): readonly ChatBackgroundTask[] {
+  return task?.bestOf?.role !== "group" ? [] : tasks.filter((entry) => entry.bestOf?.role === "attempt" && entry.bestOf.groupId === task.id);
+}
+
+/**
+ * The best-of task that runs this attempt now. None when that task has ended, or runs again itself after /resume-task or
+ * /continue-task (only then it has an execution receipt): the attempt was then started by itself.
+ */
+export function bestOfTaskRunning(attempt: ChatBackgroundTask | undefined, tasks: readonly ChatBackgroundTask[]): ChatBackgroundTask | undefined {
+  const part = attempt?.bestOf;
+  const group = part?.role === "attempt" ? tasks.find((entry) => entry.id === part.groupId) : undefined;
+  return group?.status === "running" && backgroundObjectField(group, "executionReceipt") === undefined ? group : undefined;
+}
+
+/** Where the work of each attempt is when the best-of task itself has nothing to merge. An attempt that changed no file has no line. */
+function attemptWorkLines(attempts: readonly ChatBackgroundTask[], indent: string): string[] {
+  return attempts.flatMap((attempt) => {
+    const name = `${indent}attempt ${attempt.bestOf?.attempt ?? "?"} (${attempt.id}): `;
+    const finished = attempt.status === "done" ? attempt.artifact?.worktree : undefined;
+    if (finished !== undefined && worktreeHasChanges(finished)) {
+      return [completeMerge(attempt) !== undefined ? `${name}finished and merged` : `${name}finished, merge it with /merge-task ${attempt.id}`];
+    }
+    const patch = attempt.recoveryPatch;
+    const checkout = liveCheckout(attempt);
+    if (patch === undefined || patch.files === 0) return checkout === undefined ? [] : [`${name}work kept in ${checkout.path}`];
+    return [`${name}recovery patch ${patch.path} (${patch.files} file${patch.files === 1 ? "" : "s"})${checkout === undefined ? "" : `, its checkout is still there: ${checkout.path}`}`];
+  });
+}
+
+function attemptWorkField(attempts: readonly ChatBackgroundTask[]): { readonly attempts?: readonly object[] } {
+  return attempts.length === 0 ? {} : {
+    attempts: attempts.map((attempt) => ({
+      id: attempt.id,
+      status: attempt.status,
+      ...(attempt.recoveryPatch !== undefined ? { recoveryPatch: attempt.recoveryPatch } : {}),
+      ...(attempt.worktree !== undefined ? { worktree: attempt.worktree } : {})
+    }))
+  };
+}
+
 /** The merge that brought in everything the lane changed, once its checkout is released. */
 function completeMerge(task: ChatBackgroundTask): ChatBackgroundMergeReceipt | undefined {
   const last = task.artifact?.mergeReceipts?.at(-1);
@@ -914,7 +955,11 @@ export function buildBackgroundArtifactProvenance(
   };
 }
 
-export function formatBackgroundArtifact(task: ChatBackgroundTask | undefined, json: boolean): string {
+export function formatBackgroundArtifact(
+  task: ChatBackgroundTask | undefined,
+  json: boolean,
+  attempts: readonly ChatBackgroundTask[] = [] // of a best-of task (`bestOfAttempts`)
+): string {
   if (task === undefined) {
     return json
       ? `${stringifyTerminalSafeJson({ task: { protocol: BACKGROUND_LANE_PROTOCOL, ok: false, reason: "not_found" } })}\n`
@@ -932,6 +977,7 @@ export function formatBackgroundArtifact(task: ChatBackgroundTask | undefined, j
   const execution = executionReceipt !== undefined ? { executionReceipt } : {};
   const executionRows = executionReceiptDetail(executionReceipt, task.status === "running");
   const executionTail = executionRows.length > 0 ? `${executionRows.join("\n")}\n` : "";
+  const attemptTail = attemptWorkLines(attempts, "  ").map((line) => `\n${line}`).join("");
   if (task.status === "running") {
     return json
       ? `${stringifyTerminalSafeJson({ task: { protocol: BACKGROUND_LANE_PROTOCOL, ok: false, id: task.id, status: task.status, reason: "running", ...scriptFields, ...execution, ...(task.worktree !== undefined ? { worktree: task.worktree } : {}) } })}\n`
@@ -953,17 +999,17 @@ export function formatBackgroundArtifact(task: ChatBackgroundTask | undefined, j
   }
   if (task.status === "cancelled") {
     return json
-      ? `${stringifyTerminalSafeJson({ task: { protocol: BACKGROUND_LANE_PROTOCOL, ok: false, id: task.id, status: task.status, reason: "cancelled", error: task.error ?? "cancelled by operator", ...(task.recoveryPatch !== undefined ? { recoveryPatch: task.recoveryPatch } : {}), ...scriptFields, ...execution } })}\n`
+      ? `${stringifyTerminalSafeJson({ task: { protocol: BACKGROUND_LANE_PROTOCOL, ok: false, id: task.id, status: task.status, reason: "cancelled", error: task.error ?? "cancelled by operator", ...(task.recoveryPatch !== undefined ? { recoveryPatch: task.recoveryPatch } : {}), ...attemptWorkField(attempts), ...scriptFields, ...execution } })}\n`
       : `\n  ${task.id} was cancelled (${task.error ?? "cancelled by operator"}).${checkoutLine(task, "  its checkout is still there: ")}` +
         (task.recoveryPatch !== undefined && task.recoveryPatch.files > 0 ? `\n  recovery patch: ${task.recoveryPatch.path} (${task.recoveryPatch.files} file${task.recoveryPatch.files === 1 ? "" : "s"})` : "") +
-        `\n${sourceLine}${executionTail}`;
+        `${attemptTail}\n${sourceLine}${executionTail}`;
   }
   if (task.status === "failed" || task.artifact === undefined) {
     return json
-      ? `${stringifyTerminalSafeJson({ task: { protocol: BACKGROUND_LANE_PROTOCOL, ok: false, id: task.id, status: task.status, error: task.error ?? "no_artifact", ...(task.recoveryPatch !== undefined ? { recoveryPatch: task.recoveryPatch } : {}), ...scriptFields, ...execution } })}\n`
+      ? `${stringifyTerminalSafeJson({ task: { protocol: BACKGROUND_LANE_PROTOCOL, ok: false, id: task.id, status: task.status, error: task.error ?? "no_artifact", ...(task.recoveryPatch !== undefined ? { recoveryPatch: task.recoveryPatch } : {}), ...attemptWorkField(attempts), ...scriptFields, ...execution } })}\n`
       : `\n  ${task.id} has no mergeable artifact (${task.error ?? "no artifact was produced"}).${checkoutLine(task, "  its checkout is still there: ")}` +
         (task.recoveryPatch !== undefined && task.recoveryPatch.files > 0 ? `\n  recovery patch: ${task.recoveryPatch.path} (${task.recoveryPatch.files} file${task.recoveryPatch.files === 1 ? "" : "s"})` : "") +
-        `\n${sourceLine}${executionTail}`;
+        `${attemptTail}\n${sourceLine}${executionTail}`;
   }
   const artifact = task.artifact;
   const liveWorktree = liveCheckout(task);
@@ -1229,7 +1275,8 @@ export function formatBackgroundCancelled(
   json: boolean,
   // W1-10 — abort is per-cancel truth: a running lane's model fetch dies with the signal
   // (abortedInFlight: true); a stale lane has no live run, so nothing was aborted.
-  outcome: ChatBackgroundCancelOutcome = { abortedInFlight: false, settled: true, worktreeReleased: false }
+  outcome: ChatBackgroundCancelOutcome = { abortedInFlight: false, settled: true, worktreeReleased: false },
+  attempts: readonly ChatBackgroundTask[] = [] // of a best-of task (`bestOfAttempts`)
 ): string {
   const receipt = {
     protocol: BACKGROUND_LANE_PROTOCOL,
@@ -1252,6 +1299,7 @@ export function formatBackgroundCancelled(
     // A worktree still on the task was kept (`worktreeKept` says why) or its release FAILED (a released
     // one is deleted from the record) — surface the checkout so the operator can find it.
     ...(task.worktree !== undefined ? { worktree: task.worktree } : {}),
+    ...attemptWorkField(attempts),
     safety: {
       modelTurn: false,
       mergeableArtifact: false,
@@ -1273,9 +1321,10 @@ export function formatBackgroundCancelled(
     : `✓ cancelled ${task.id} — no run was in flight; the durable record is closed.`;
   const worktreeNote = outcome.worktreeReleased
     ? " worktree released."
-    : task.worktree !== undefined && outcome.worktreeKept !== undefined && outcome.worktreeKeptForRecovery !== true
+    : outcome.worktreeKept !== undefined && outcome.worktreeKeptForRecovery !== true
       ? " worktree kept."
-    : outcome.worktreeKeptForRecovery === true && task.worktree !== undefined
+    : outcome.worktreeKeptForRecovery === true
+
       ? " worktree kept — its recovery patch could not be written, so the checkout stays on disk with the lane's work."
       : task.worktree !== undefined
       ? " worktree not released — checkout still on disk; the startup sweep retries."
@@ -1289,6 +1338,7 @@ export function formatBackgroundCancelled(
     ...(outcome.ignored !== undefined ? [`    not saved: ${outcome.ignored} (ignored by git, removed with the worktree)`] : []),
     ...(task.worktree !== undefined && outcome.worktreeKept !== undefined
       ? [`    kept     : ${task.worktree.path}: ${outcome.worktreeKept}`, ...[removeCheckoutCommand(task.worktree.path)].flatMap((remove) => remove === undefined ? [] : [`    remove   : ${remove}`])] : []),
+    ...attemptWorkLines(attempts, "    "),
     `    inspect  : /tasks · /task ${task.id}`,
     ""
   ].join("\n");
@@ -1503,7 +1553,7 @@ export function buildTeamArtifactProtocol(
   };
 }
 
-function taskTreeRetryInstruction(task: ChatBackgroundTask): string | undefined {
+export function taskTreeRetryInstruction(task: ChatBackgroundTask): string | undefined {
   // This selects the retry entry point; the tool still validates the original receipt,
   // dependencies, lane, and latest failed attempt before it can execute any work.
   return taskTreeBackgroundRetryEligible(task) || (task.status === "failed" && task.artifact !== undefined && task.origin !== undefined && ["direct", "elastic", "society"].includes(task.target))

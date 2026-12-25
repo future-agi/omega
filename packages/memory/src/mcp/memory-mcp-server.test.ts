@@ -176,7 +176,7 @@ describe("OmegaMemoryMcpServer (JSON-RPC 2.0, All 9 Governed Tools)", () => {
     expect(Array.isArray(doctorRes["remediated"])).toBe(true);
     expect((doctorRes["remediated"] as unknown[]).length).toBeGreaterThanOrEqual(1);
 
-    // 12. omega_forget (cryptographic erasure)
+    // 12. omega_forget (the record and its history)
     const forgetRes = parseToolText(
       (await mcp.handleRequest({
         jsonrpc: "2.0",
@@ -186,6 +186,6 @@ describe("OmegaMemoryMcpServer (JSON-RPC 2.0, All 9 Governed Tools)", () => {
       }))!
     );
     expect(forgetRes["erased"]).toBe(true);
-    expect(forgetRes["cryptographicErasure"]).toBe(true);
+    expect(forgetRes).toMatchObject({ verified: true, cryptographicErasure: false });
   });
 });

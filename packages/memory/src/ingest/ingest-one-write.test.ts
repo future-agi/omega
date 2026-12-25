@@ -244,8 +244,8 @@ describe("a document's chunks go to a FileMemoryStore in one write", () => {
     const first = await ingestMemoryDocument(handbook("handbook", 5), { store });
     const writesBefore = writes(store);
     const second = await ingestMemoryDocument(handbook("handbook", 7, 5), { store });
-    // One write for the new chunks; the erase of each old chunk (a delete and a log redaction) is unchanged.
-    expect(writes(store) - writesBefore).toBe(1 + 2 * first.recordIds.length);
+    // One write for the new chunks and one for the erase of all old ones, so a stop leaves no old document half erased.
+    expect(writes(store) - writesBefore).toBe(2);
     const listed = await new FileMemoryStore(file, CLEAR).list("workspace", { identity: binding });
     expect(listed.map((record) => record.id)).toEqual(second.recordIds);
   });

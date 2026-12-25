@@ -244,7 +244,12 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   },
   [cli("features/feature-catalog.ts")]: { writes: ["config.json", "tui-preferences.json"], other: ["chat.config.json"] },
   [cli("features/feature-reset.ts")]: { writes: ["feature-reset-receipts.json"] },
+  [cli("chat/chat-send-refusal.ts")]: { writes: [] },
   [cli("chat/approval-gate.ts")]: { writes: [] },
+  // Reads the copies an upgrade made and says which one still holds an erased memory.
+  [cli("memory-backup-copies.ts")]: { writes: [] },
+  // Says when these files or the folder cannot be written; it opens none of them.
+  [cli("state-folder-notice.ts")]: { writes: [], other: ["connect.json", "directory-trust.key", "decisions.json", "mcp-servers.json"] },
   [cli("chat/sandbox-policy.ts")]: { writes: [] },
   [cli("chat/tui/live-controller.ts")]: { writes: [], other: ["trajectories.jsonl"] },
   [cli("skill-inventory.ts")]: { writes: [] },

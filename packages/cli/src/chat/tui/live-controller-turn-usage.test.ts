@@ -55,7 +55,7 @@ interface Wire {
   /** The same reply to a request that did not ask for a stream. */
   readonly whole: (text: string, usage: Record<string, unknown>) => Record<string, unknown>;
   /** What happens to a reply whose stream is cut, and whether it can have reported its usage by then. */
-  readonly cut: "sent again" | "sent again after usage" | "always sent again after usage";
+  readonly cut: "sent again" | "whole after usage" | "always sent again after usage";
 }
 interface WireReply {
   readonly text: string;
@@ -346,7 +346,7 @@ const WIRES: readonly Wire[] = [
     }),
     events: chatEvents,
     whole: chatCompletion,
-    cut: "sent again after usage",
+    cut: "whole after usage",
   },
   {
     name: "Gemini with reasoning",
@@ -362,7 +362,7 @@ const WIRES: readonly Wire[] = [
     }),
     events: chatEvents,
     whole: chatCompletion,
-    cut: "sent again after usage",
+    cut: "whole after usage",
   },
   {
     name: "OpenRouter with a billed cost",
@@ -384,7 +384,7 @@ const WIRES: readonly Wire[] = [
     }),
     events: chatEvents,
     whole: chatCompletion,
-    cut: "sent again after usage",
+    cut: "whole after usage",
   },
 ];
 
@@ -757,9 +757,15 @@ const RESENT_AFTER_USAGE_THEN_ESC: Case = {
   stop: true,
   answered: 2,
 };
+/** On Chat Completions the finish reason and the usage come last: a connection that breaks behind them breaks no answer. */
+const CUT_ONCE_WHOLE: Case = {
+  name: "a stream cut after the finish reason and the usage",
+  steps: ["tool", "usage-then-cut"],
+  answered: 2,
+};
 const CUTS: Record<Wire["cut"], readonly Case[]> = {
   "sent again": RESENT,
-  "sent again after usage": [...RESENT, RESENT_AFTER_USAGE, RESENT_AFTER_USAGE_THEN_ESC],
+  "whole after usage": [...RESENT, CUT_ONCE_WHOLE],
   "always sent again after usage": [RESENT_AFTER_USAGE, RESENT_AFTER_USAGE_THEN_ESC],
 };
 

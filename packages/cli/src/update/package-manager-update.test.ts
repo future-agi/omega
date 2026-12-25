@@ -22,6 +22,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { checkUpdateCache } from "../doctor/checks.js";
 import { autoUpdateLockPath } from "./auto-update.js";
 import {
   BACKGROUND_STEP_TIMEOUT_MS,
@@ -43,7 +44,7 @@ import {
 import { writeNpmInstall } from "./npm-install.test-helper.js";
 import { OMEGA_DATA_VERSION } from "./data-version.js";
 import { keepAsReady, npmPackageDir, READY_DIR, readyCopies } from "./ready-copy.js";
-import { cachedUpdateNotice, persistUpdateCheckState, readUpdateCheckState } from "./start-notice.js";
+import { cachedUpdateNotice, persistUpdateCheckState, readUpdateCheckState, updateCheckDue } from "./start-notice.js";
 import { defaultProbeVersion } from "./staged-install.js";
 import { detectInstallMethod, maybeShowUpdateNotice } from "./update-command.js";
 
@@ -1414,6 +1415,96 @@ describe("an update that cannot be completed on a global npm install", () => {
     };
   }
 });
+describe.each(["npm", "homebrew"] as const)("what a failed omega update of a %s install says about the check", (owner) => {
+  function install(): { method: PackageManagerInstall; env: NodeJS.ProcessEnv } {
+    const root = scratch();
+    const env = { OMEGA_HOME: path.join(root, "home"), PATH: process.env["PATH"] };
+    if (owner === "homebrew") {
+      homebrewLayout(root);
+      return { method: { kind: "homebrew", formula: "future-agi/tap/omega", version: "1.0.1", prefix: root }, env };
+    }
+    writeNpmInstall(root, "1.0.1");
+    return { method: { kind: "npm-registry", packageName: "@future-agi/omega", version: "1.0.1", prefix: root }, env };
+  }
+  async function update(
+    { method, env }: ReturnType<typeof install>,
+    args: readonly string[],
+    latest: string | undefined,
+    seams: PackageManagerSeams = {},
+  ): Promise<number> {
+    const failing: PackageManagerSeams = {
+      fetchLatestVersion: async () => latest,
+      publishedSize: async () => undefined,
+      runStep: () => ({ status: 1 }),
+      platform: "linux",
+      ...seams,
+    };
+    return runPackageManagerUpdate({ args, io: capture(env).io, env, method, seams: failing });
+  }
+  const doctorRow = (env: NodeJS.ProcessEnv): string => {
+    const parsed = readUpdateCheckState(env);
+    return checkUpdateCache(parsed === undefined ? { exists: false } : { exists: true, parsed: { ...parsed } }, Date.now()).measured;
+  };
+  const daily = ["--check", "--background"];
+  const noAnswer = "never checked · the last try could not check: the update server gave no usable answer";
+
+  it("the check counts once the newest version was read, also after a day without an answer", async () => {
+    const fresh = install();
+    expect(await update(fresh, [], "1.4.0")).toBe(1);
+    expect(doctorRow(fresh.env)).toBe("checked just now");
+
+    const offline = install();
+    await update(offline, daily, undefined);
+    expect(doctorRow(offline.env)).toBe(noAnswer);
+    expect(await update(offline, [], "1.4.0")).toBe(1);
+    expect(doctorRow(offline.env)).toBe("checked just now");
+  });
+
+  it("a later chat still asks on the same day, says what is new, and counts its own check", async () => {
+    for (const before of [undefined, "offline"] as const) {
+      const one = install();
+      const dayUsed = Date.now() - 25 * 3_600_000;
+      if (before !== undefined) persistUpdateCheckState({ lastCheck: dayUsed, notChecked: { why: "unreachable" } }, one.env);
+      expect(await update(one, [], "1.4.0")).toBe(1);
+      expect(updateCheckDue(readUpdateCheckState(one.env), Date.now())).toBe(true);
+      expect(cachedUpdateNotice(readUpdateCheckState(one.env))).toBeUndefined();
+      const steps: string[] = [];
+      await update(one, daily, "1.4.0", { runStep: (step) => (steps.push(step.tool), { status: 1 }) });
+      expect(cachedUpdateNotice(readUpdateCheckState(one.env))).toContain("omega 1.4.0 is available");
+      expect(steps.length > 0).toBe(owner === "npm"); // Homebrew updates only when asked
+      expect(updateCheckDue(readUpdateCheckState(one.env), Date.now())).toBe(false);
+    }
+  });
+
+  it("a day without an answer after it keeps the time of that check", async () => {
+    const one = install();
+    persistUpdateCheckState({ lastCheck: Date.now() - 50 * 3_600_000, answered: Date.now() - 26 * 3_600_000 }, one.env);
+    expect(doctorRow(one.env)).toBe("checked 26h ago");
+    await update(one, daily, undefined);
+    expect(doctorRow(one.env)).toBe("checked 26h ago · the last try could not check: the update server gave no usable answer");
+  });
+
+  it("it does not count when no version was read or nothing was asked", async () => {
+    const one = install();
+    await update(one, daily, undefined);
+    expect(await update(one, [], undefined)).toBe(1);
+    expect(doctorRow(one.env)).toBe(noAnswer);
+    expect(await update(one, [], "1.4.0", { writable: () => false })).toBe(1);
+    expect(doctorRow(one.env)).toBe(noAnswer);
+  });
+
+  it("the notice of the next start stays as it was, because a script reads it too", async () => {
+    const one = install();
+    await update(one, [], "1.4.0");
+    expect(cachedUpdateNotice(readUpdateCheckState(one.env))).toBeUndefined();
+    await update(one, ["--check"], "1.4.0");
+    const notice = cachedUpdateNotice(readUpdateCheckState(one.env));
+    expect(notice).toContain("omega 1.4.0 is available");
+    await update(one, [], "1.4.0");
+    expect(cachedUpdateNotice(readUpdateCheckState(one.env))).toBe(notice);
+  });
+});
+
 describe("the chat-launch refresh for package-manager installs", () => {
   const brew: PackageManagerInstall = {
     kind: "homebrew",

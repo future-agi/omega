@@ -1,5 +1,5 @@
 import type { SandboxShellConfinementMode } from "@omega/core";
-import { resolveChatShellConfinement } from "./chat/sandbox-policy.js";
+import { resolveChatShellConfinement, unknownShellConfinementNotice } from "./chat/sandbox-policy.js";
 import { OmegaCliUsageError } from "./cli-strict-flags.js";
 
 /**
@@ -35,4 +35,14 @@ export function shellConfinementFlagProblem(args: readonly string[]): string | u
   const value = args[index + 1];
   if (value !== undefined && (MODES as readonly string[]).includes(value)) return undefined;
   return `${SHELL_CONFINEMENT_FLAG} takes auto, required or off (got ${value === undefined ? "nothing" : JSON.stringify(value)}).`;
+}
+
+/**
+ * Once per launch of `omega <surface>`: checks `--confine-shell` (an unknown value throws, exit 2) and says on stderr when
+ * `OMEGA_SHELL_CONFINEMENT` decides the mode with a word that names none.
+ */
+export function writeUnknownShellConfinement(surface: string, args: readonly string[]): void {
+  const mode = resolveSurfaceShellConfinement(args);
+  const notice = args.includes(SHELL_CONFINEMENT_FLAG) ? undefined : unknownShellConfinementNotice(mode);
+  if (notice !== undefined) process.stderr.write(`omega ${surface}: ${notice}\n`);
 }

@@ -3,15 +3,15 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/deploy/run-the-image.md": {
-      "packages/agent-server/src/deploy/dockerfile.ts:128-152": [{ "text": "\"ENV NODE_ENV=production\",", "sha": "83ab6a8e5bdc" }],
-      "packages/agent-server/src/deploy/dockerfile.ts:175-209": [{ "text": "export function projectServeCommand(studio: boolean, graceMs = CONTAINER_GRACE_MS): string[] {", "sha": "aa2439e01cb0" }],
+      "packages/agent-server/src/deploy/dockerfile.ts:136-160": [{ "text": "\"ENV NODE_ENV=production\",", "sha": "83ab6a8e5bdc" }],
+      "packages/agent-server/src/deploy/dockerfile.ts:183-217": [{ "text": "export function projectServeCommand(studio: boolean, graceMs = CONTAINER_GRACE_MS): string[] {", "sha": "aa2439e01cb0" }],
       "packages/agent-server/src/deploy/dockerfile.ts:46-54": [{ "text": "export const SERVE_CONTAINER_PORT = 8080;", "sha": "4f1a3f50da58" }],
-      "packages/agent-server/src/deploy/protocol.ts:119-131": [{ "text": "/** Variables a deployment sets itself (the server token, the deployment stamp, the platform and revision control digests): never a setting or a secret. */", "sha": "2615014a1d6e" }],
+      "packages/agent-server/src/deploy/protocol.ts:119-132": [{ "text": "/** Variables a deployment sets itself (the server token, the deployment stamp, the platform's two digests and the revision control digest): never a setting or a secret. */", "sha": "8f9c209bc9b2" }],
       "packages/agent-server/src/serve/agent-server.ts:522-525": [{ "text": "health: (request) => {", "sha": "5640d53adf45" }],
       "packages/agent-server/src/serve/health.ts:76-111": [{ "text": "export function serveHealth(", "sha": "2ad62e6c68ed" }],
       "packages/agent-server/src/serve/token.ts:1-9": [{ "text": "// The agent server's bearer token: one concern. `omega serve` never runs without one. It comes from a", "sha": "a7dbc7bfc689" }],
       "packages/agent-server/src/serve/token.ts:45-64": [{ "text": "/** The digest a server can be given instead of the token: `sha256:` and the SHA-256 of the token in hex. */", "sha": "8d034457e025" }],
-      "packages/agent-server/src/serve/token.ts:79-139": [{ "text": "export function resolveServeToken(options: ServeTokenOptions = {}): ServeToken {", "sha": "95cc8de7680e" }],
+      "packages/agent-server/src/serve/token.ts:79-143": [{ "text": "export function resolveServeToken(options: ServeTokenOptions = {}): ServeToken {", "sha": "9fc8f6ce0140" }],
       "packages/cli/src/serve-token-command.ts:111-137": [{ "text": "export function serveTokenCommand(args: readonly string[], io: ServeTokenIo = DEFAULT_IO, cwd = process.cwd()): number {", "sha": "8c898dc05c37" }],
       "packages/studio/src/store/sqlite.ts:332": [{ "text": "if (location !== \":memory:\") switchStoreToWal(db, location, waitUntil);", "sha": "0fdb3b3cf2e8" }]
     }

@@ -75,6 +75,7 @@ function fakeLance(): LanceDbConnection {
           rows().filter((row) => !named(predicate, row)),
         ),
       mergeInsert: () => merge,
+      optimize: async () => undefined, // these tables keep no old versions
     };
   };
   return {

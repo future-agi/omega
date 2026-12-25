@@ -1,6 +1,5 @@
 import { ownField } from "../own-fields.js";
 import type { AgentSpec, ModelProvider } from "@omega/core";
-import { anthropicBaseUrlFromEnv } from "../connect/vendor-metadata.js";
 import { LIVING_BRIEF_MARKER } from "../living-memory-hook.js";
 import { routeBilling } from "../providers/resolve-selection.js";
 
@@ -25,19 +24,15 @@ export const DETAILED_SECTION_HEADING =
   "For this question, the full self-awareness section, in place of the short one in your instructions:";
 
 /**
- * Whether the chat keeps one system prompt on `provider`'s route: Anthropic and OpenAI with an API key, at the vendor's
- * own address. A subscription sign-in, a gateway, a user's own address and every other vendor keep the prompt composed
- * for each turn.
+ * Whether the chat keeps one system prompt on `provider`'s route: every route that leaves a turn's own text where it was
+ * shown (`ModelProvider.keepsTurnHints`), at the vendor's address, a gateway or the user's own address, and the ChatGPT
+ * sign-in. Any other subscription sign-in keeps the prompt composed for each turn.
  */
-export function keepsOneSystemPrompt(
-  provider: ModelProvider | undefined,
-  env: NodeJS.ProcessEnv,
-): boolean {
+export function keepsOneSystemPrompt(provider: ModelProvider | undefined): boolean {
   if (provider === undefined || ownField(provider, "keepsTurnHints") !== true) return false;
-  const route = provider.route;
-  if (route?.endpointId !== "api" || routeBilling(route) !== undefined) return false;
-  if (route.providerId === "anthropic") return anthropicBaseUrlFromEnv(env) === undefined;
-  return route.providerId === "openai" && !env.OPENAI_BASE_URL?.trim();
+  const { route } = provider;
+  if (route?.providerId === "openai" && route.endpointId === "codex") return true;
+  return routeBilling(route) !== "plan";
 }
 
 /** The first and last line of the settings part of a composed prompt, or undefined when it has none. */
@@ -111,6 +106,12 @@ function withoutRecordCounts(prompt: string): string {
   );
 }
 
+/** `text` without the last `piece` in it. */
+export function withoutLast(text: string, piece: string): string {
+  const at = text.lastIndexOf(piece);
+  return at < 0 ? text : text.slice(0, at) + text.slice(at + piece.length);
+}
+
 /** The self-awareness section of a composed prompt (its paragraphs are separated by an empty line). */
 function awarenessSection(instructions: string): string | undefined {
   return instructions.split("\n\n").find((part) => part.startsWith(`${AWARENESS_HEADING}\n`));
@@ -123,6 +124,11 @@ export interface ChatTurnPromptInput {
   readonly detailed?: AgentSpec | undefined;
   /** This turn's own text for the model, such as earlier work that matches the request. */
   readonly note?: string | undefined;
+  /**
+   * The memory blocks of a turn with pinned files. A block that changes would change the kept prompt, and with it all the
+   * vendor has cached of the files behind it, so on such a turn the blocks leave the prompt and go with the turn's own text.
+   */
+  readonly blocks?: string | undefined;
   /** Whether the turn's route takes one system prompt for the whole chat ({@link keepsOneSystemPrompt}). */
   readonly keep: boolean;
   /** Messages of the conversation before this turn. */
@@ -131,6 +137,8 @@ export interface ChatTurnPromptInput {
 
 export interface ChatTurnPrompt {
   readonly spec: AgentSpec;
+  /** Whether `spec` has the prompt the chat keeps for all its turns. */
+  readonly kept: boolean;
   /** `OmegaRuntimeRunOptions.turnContext` for this turn. */
   readonly turnContext?: string;
 }
@@ -138,21 +146,31 @@ export interface ChatTurnPrompt {
 /** The system prompt a chat sends, turn by turn. One instance for each chat session. */
 export class ChatTurnPrompts {
   private sent: string | undefined;
+  private earlierLength = 0;
 
   next(input: ChatTurnPromptInput): ChatTurnPrompt {
     const { spec, detailed, note } = input;
+    // A conversation that got shorter (/compact, a rewind) is read anew by the vendor, so its prompt is composed anew.
+    const shortened = input.historyLength < this.earlierLength;
+    this.earlierLength = input.historyLength;
     if (!input.keep) {
       this.sent = undefined;
       const base = detailed ?? spec;
       return {
+        kept: false,
         spec:
           note === undefined ? base : { ...base, instructions: `${base.instructions}\n\n${note}` },
       };
     }
     const { prompt: composed, brief } = splitLivingBrief(spec.instructions);
-    const prompt = withoutRecordCounts(composed);
+    // Line mode passes the blocks with the wake-up brief behind them, which is split off already.
+    const given = splitLivingBrief(input.blocks ?? "").prompt;
+    const blocks = given !== "" && composed.includes(`\n\n${given}`) ? given : undefined;
+    const prompt = withoutRecordCounts(
+      blocks === undefined ? composed : withoutLast(composed, `\n\n${blocks}`),
+    );
     const changed =
-      this.sent === undefined || input.historyLength === 0
+      this.sent === undefined || input.historyLength === 0 || shortened
         ? undefined
         : changedStateLines(this.sent, prompt);
     if (changed === undefined) this.sent = prompt;
@@ -162,12 +180,14 @@ export class ChatTurnPrompts {
         ? [CHANGED_LINES_HEADING, ...changed].join("\n")
         : undefined,
       brief,
+      blocks,
       section === undefined ? undefined : `${DETAILED_SECTION_HEADING}\n\n${section}`,
       note,
     ]
       .filter((part): part is string => part !== undefined)
       .join("\n\n");
     return {
+      kept: true,
       spec: {
         ...spec,
         instructions: this.sent!,

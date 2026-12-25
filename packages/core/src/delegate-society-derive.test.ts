@@ -57,10 +57,14 @@ describe("completedMemberResults / executedLanes", () => {
 describe("collectDecompositionDiagnostics", () => {
   it("walks sub-societies and keeps optional subtaskId only when present", () => {
     const root = node("s1", [], { decompositionDiagnostics: [{ code: "child-rejected-duplicate-objective", message: "dup", subtaskId: "t2" }] },
-      [["c", node("s2", [], { decompositionDiagnostics: [{ code: "child-rejected-unknown-role", message: "who" }] })]]);
+      [["c", node("s2", [], { decompositionDiagnostics: [
+        { code: "child-rejected-unknown-role", message: "who" },
+        { code: "child-rejected-duplicate-id", message: "again", subtaskId: "t3", runsAs: "t3-2" },
+      ] })]]);
     expect(collectDecompositionDiagnostics(root)).toEqual([
       { societyId: "s1", code: "child-rejected-duplicate-objective", message: "dup", subtaskId: "t2" },
-      { societyId: "s2", code: "child-rejected-unknown-role", message: "who" }
+      { societyId: "s2", code: "child-rejected-unknown-role", message: "who" },
+      { societyId: "s2", code: "child-rejected-duplicate-id", message: "again", subtaskId: "t3", runsAs: "t3-2" },
     ]);
     expect(collectDecompositionDiagnostics(node("s", []))).toEqual([]);
   });

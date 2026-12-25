@@ -157,7 +157,7 @@ describe("fileTuiPreferencesStore (W1-06)", () => {
     store.save({ theme: "nebula", vim: true });
     expect(store.save({ theme: undefined })).toBe(true);
     expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ vim: true });
-    expect(JSON.parse(readFileSync(path.join(dir, "config.json"), "utf8"))).toEqual({});
+    expect(JSON.parse(readFileSync(path.join(dir, "config.json"), "utf8"))).toEqual({ _configVersion: 1 });
     expect(fileTuiPreferencesStore(file).load()).toEqual({ vim: true });
   });
 

@@ -100,7 +100,7 @@ describe("agentModelProviders", () => {
         create: echo,
         infer: () => undefined,
       }),
-    ).rejects.toThrow(/no backend: the --backend name given/u);
+    ).rejects.toThrow(/no backend "nosuchvendor" \(--backend\)/u);
   });
 });
 

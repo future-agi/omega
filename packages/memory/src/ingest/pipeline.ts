@@ -1209,8 +1209,8 @@ function clampImportance(value: number): number {
  * a store that can redact its log (`redactMemoryOperations`) the earlier `put` entries lose it too. A plain
  * `delete` left every replaced chunk's text in the operation log.
  */
-async function eraseReplacedChunk(store: MemoryIngestStore, id: string): Promise<void> {
-  const removed = await store.delete(id, { redactContent: true });
+async function eraseReplacedChunk(store: MemoryIngestStore, id: string, erase: () => unknown = () => store.delete(id, { redactContent: true })): Promise<void> {
+  const removed = await erase();
   const redactor = store as Partial<{ redactMemoryOperations(memoryId: string): Promise<number> }>;
   if (removed && typeof redactor.redactMemoryOperations === "function") {
     await redactor.redactMemoryOperations(id);
@@ -1243,8 +1243,11 @@ function chunkProvenance(chunk: MemoryChunk): MemoryDocument["provenance"] {
 
 /** Erase the previous generation of a re-ingested document, once every chunk of the new one is stored. */
 async function eraseReplacedChunks(store: MemoryIngestStore, ids: readonly string[]): Promise<void> {
+  const calls = new CallsForRecords(store, "delete", ids.length, memoryEraseTogether);
+  // In one write where the store can. The links that name an old chunk stay, as after its own `delete`.
+  const gone = calls.known ? await memoryEraseTogether.get(calls.first as object)!(store, ids, "keep") : new Set<string>();
   for (const id of ids) {
-    await eraseReplacedChunk(store, id); // content leaves the operation log too
+    await eraseReplacedChunk(store, id, () => gone.has(id) || calls.next(id, { redactContent: true })); // content leaves the operation log too
   }
 }
 
@@ -1260,7 +1263,7 @@ async function putChunkOrRollBack(
   record: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">
 ): Promise<MemoryRecord> {
   try {
-    return await store.put(record);
+    const calls = ingestPuts.get(written); return await (calls === undefined ? store.put(record) : calls.next(record)) as MemoryRecord;
   } catch (error) {
     for (const id of written) {
       await eraseReplacedChunk(store, id).catch(() => undefined);
@@ -1488,23 +1491,25 @@ async function listIngestScopeBounded(
 import { onlyFactIdDigits } from "../guards/record-id-fields.js";
 // ---- one write for all the chunks of a document ----
 // Declared last so the lines above keep their numbers (docs cite them).
-import { memoryPutManyOf, type MemoryPutMany } from "../stores/memory-put-many.js";
+import { memoryPutsFor, type MemoryPutMany } from "../stores/memory-put-many.js"; import { CallsForRecords } from "../internal/calls-for-records.js"; import { memoryEraseTogether } from "../stores/memory-shared-puts.js";
 
 /** The chunk records of one ingest that wait for their one write, and the receipt field each one's masking goes under. */
 interface IngestBatch { readonly putMany: MemoryPutMany; readonly records: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">[]; readonly fields: string[]; remaining: number }
 /** Keyed by the ingest's own `recordIds` array, which every chunk's write is handed. */
 const ingestBatches = new WeakMap<readonly string[], IngestBatch>();
+/** The store's `put` for each chunk of such an ingest, as the store answered it. */
+const ingestPuts = new WeakMap<readonly string[], CallsForRecords>();
 
 /**
  * Before the chunk loop of `ingestChunkedDocument`. When the store's `put` is a store's own and has a one-write form (a
- * `FileMemoryStore` that is not wrapped, memory-put-many.ts), the chunks are queued and written together once the last one is
+ * `FileMemoryStore` that is not wrapped, or a tenant view of one, memory-put-many.ts), the chunks are queued and written together once the last one is
  * queued: the store's file is merged, sealed and written once instead of once per chunk. Any other store, a wrapped one
  * included, a document of one chunk, and the `atomicRecords` opt-in write chunk by chunk with a rollback, as before.
  */
 function openIngestBatch(options: MemoryIngestOptions, recordIds: readonly string[], chunkCount: number): void {
   const atomic = Object.getOwnPropertyDescriptor(options, "atomicRecords");
   if (chunkCount < 2 || (atomic !== undefined && Object.hasOwn(atomic, "value") && atomic.value === true)) return;
-  const putMany = memoryPutManyOf(options.store);
+  const { calls, putMany } = memoryPutsFor(options.store, chunkCount); ingestPuts.set(recordIds, calls);
   if (putMany !== undefined) ingestBatches.set(recordIds, { putMany, records: [], fields: [], remaining: chunkCount });
 }
 
@@ -1526,15 +1531,16 @@ function putChunkOrBatch(
   batch.records.push(record);
   batch.fields.push(`chunk ${chunk.index}`);
   batch.remaining -= 1;
-  return batch.remaining > 0 ? Promise.resolve(undefined) : writeIngestBatch(batch, recordIds, maskedChunks);
+  return batch.remaining > 0 ? Promise.resolve(undefined) : writeIngestBatch(store, batch, recordIds, maskedChunks);
 }
 
 /** Write a document's queued chunk records in one save, then note each one's id and masking as the chunk-by-chunk path does. */
-async function writeIngestBatch(batch: IngestBatch, recordIds: string[], maskedChunks: { field: string; kinds: string[] }[]): Promise<undefined> {
+async function writeIngestBatch(store: MemoryIngestStore, batch: IngestBatch, recordIds: string[], maskedChunks: { field: string; kinds: string[] }[]): Promise<undefined> {
   ingestBatches.delete(recordIds);
   const saved = await batch.putMany(batch.records);
-  if (saved.length !== batch.records.length) throw new TypeError(`A one-write batch of ${batch.records.length} records returned ${saved.length}.`);
-  for (const [index, record] of saved.entries()) {
+  if (saved !== undefined && saved.length !== batch.records.length) throw new TypeError(`A one-write batch of ${batch.records.length} records returned ${saved.length}.`);
+  for (const [index, given] of batch.records.entries()) {
+    const record = saved === undefined ? await putChunkOrRollBack(store, recordIds, given) : saved[index]!;
     recordIds.push(record.id);
     // Masking is never silent: what the stored chunk holds masked (this ingest's screen or the store's).
     maskedChunks.push({ field: batch.fields[index]!, kinds: maskedMemoryKinds(record) });

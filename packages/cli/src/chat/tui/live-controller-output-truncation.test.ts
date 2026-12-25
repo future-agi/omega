@@ -80,7 +80,7 @@ describe("live TUI output-limit signal", () => {
       controller.submit("Explain the idea.");
       await vi.waitFor(() => {
         expect(messages.some((message) => message.role === "assistant"
-          && message.text === "cut answer\n\ntruncated: output limit")).toBe(true);
+          && message.text.startsWith("cut answer".repeat(3) + "\n\ntruncated: output limit\nThis answer is not complete."))).toBe(true);
         expect([...status].reverse().find((next) => next.busy !== undefined)?.busy).toBe(false);
         expect([...status].reverse().find((next) => next.workflowReceipt !== undefined)?.workflowReceipt?.outputTruncation)
           .toEqual({ reason: "output_limit", providerStopReason: "MAX_TOKENS" });
@@ -97,12 +97,12 @@ describe("live TUI output-limit signal", () => {
       const secondInput = run.mock.calls.map(([, input]) => input)
         .find((input) => JSON.stringify(input.input).includes(secondPrompt));
       expect(secondInput).toBeDefined();
-      expect(secondInput?.history).toContainEqual({ role: "assistant", content: "cut answer" });
+      expect(secondInput?.history).toContainEqual({ role: "assistant", content: "cut answer".repeat(3) });
       expect(JSON.stringify(secondInput?.history)).not.toContain("truncated: output limit");
       const secondRequests = requests.slice(firstTurnRequestCount);
       expect(secondRequests.length).toBeGreaterThan(0);
       expect(secondRequests.some((request) => request.messages.some((message) => message.role === "assistant"
-        && message.content === "cut answer"))).toBe(true);
+        && message.content === "cut answer".repeat(3)))).toBe(true);
       expect(JSON.stringify(secondRequests)).not.toContain("truncated: output limit");
       expect(messages.filter((message) => message.role === "assistant"
         && message.text.includes("truncated: output limit"))).toHaveLength(1);
@@ -111,6 +111,65 @@ describe("live TUI output-limit signal", () => {
     } finally {
       await (controller.shutdown?.() ?? Promise.resolve(controller.stop()));
       run.mockRestore();
+      vi.unstubAllEnvs();
+      await rm(workspace, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 });
+    }
+  }, 60_000);
+
+  it("keeps a cut answer on screen while the model goes on with it, and when it calls a tool instead", async () => {
+    const workspace = await mkdtemp(path.join(tmpdir(), "omega-tui-cut-answer-"));
+    execFileSync("git", ["-C", workspace, "init", "--quiet"]);
+    const env = { HOME: workspace, OMEGA_HOME: path.join(workspace, ".omega"), OMEGA_BRAIN_DIR: path.join(workspace, "brain") };
+    for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
+    const length = { finishReason: "length" }, stop = { finishReason: "stop" };
+    const replies: ModelResponse[] = [
+      { content: "The keeper li", raw: length }, { content: "t the lamp.", raw: stop },
+      { content: "I will look at the wor", raw: length },
+      { content: "One moment.", toolCalls: [{ id: "list", name: "list_dir", arguments: { path: "." } }], raw: { finishReason: "tool_calls" } },
+      { content: "Nothing there.", raw: stop }
+    ];
+    const respond = (request: ModelRequest): ModelResponse => JSON.stringify(request.messages).includes("VERDICT:")
+      ? response(request) : replies.shift() ?? { content: "Unexpected.", raw: stop };
+    const provider: ModelProvider = {
+      id: "fixture", supports: ["text"],
+      async generate(request) { return respond(request); },
+      async *stream(request) {
+        const answer = respond(request);
+        yield { kind: "model.stream.delta", content: answer.content };
+        yield { kind: "model.stream.completed", response: answer };
+      }
+    };
+    const messages: TuiMessage[] = [];
+    let live = "";
+    const status: Partial<TuiStatus>[] = [];
+    const controller = createLiveTuiController({
+      io: { provider, memory: new InMemoryMemoryStore(), sessionStore: new InMemoryDurableRunStore(), workspace, env },
+      args: ["--model", "fixture", "--session", "cut-answer", "--no-society-auto", "--max-retries", "0", "--dangerously-allow-all-tools"],
+      workspaceRoot: workspace
+    });
+    const handlers: TuiEventHandlers = {
+      onMessage: (message) => { messages.push(message); if (message.liveStream === "discard") live = ""; }, onStreamDelta: (text) => { live += text; }, onStreamEnd: () => {},
+      onTool: () => {}, onThinking: () => {}, onStatus: (next) => { status.push(next); }, onApproval: () => {},
+      onModelOptions: () => {}, onSocietyTree: () => {}, onExit: () => {}
+    };
+    const answered = async (text: string): Promise<void> => vi.waitFor(() => {
+      expect(messages.filter((message) => message.role === "assistant").at(-1)?.text).toBe(text);
+      expect([...status].reverse().find((next) => next.busy !== undefined)?.busy).toBe(false);
+    }, { timeout: 20_000 });
+    try {
+      await controller.start(handlers);
+      controller.setWorkflowMode?.("direct");
+      controller.submit("Write one line.");
+      await answered("The keeper lit the lamp.");
+      expect(live).toBe("The keeper lit the lamp.");
+      expect(messages.filter((message) => message.liveStream === "discard")).toEqual([]);
+      live = "";
+      controller.submit("What is in this folder?");
+      await answered("Nothing there.");
+      expect(live + messages.map((message) => message.text).join("\n")).toContain("I will look at the wor");
+      expect(live).toContain("I will look at the wor");
+    } finally {
+      await (controller.shutdown?.() ?? Promise.resolve(controller.stop()));
       vi.unstubAllEnvs();
       await rm(workspace, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 });
     }

@@ -116,6 +116,7 @@ export interface DockerSandboxBackendOptions {
 
 // @public
 interface ExecutedSpecAdversarialVerifyConfig extends AdversarialVerifyConfigBase {
+    readonly exhaustion?: "fail_closed" | "deliver_refuted";
     readonly isolationUnavailable: "abstain" | "block";
     // (undocumented)
     readonly mode: "executed_spec";

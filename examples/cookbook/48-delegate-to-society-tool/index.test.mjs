@@ -74,7 +74,7 @@ test("each member is given the plan catalog in its prompt, so a live model answe
   }
 });
 
-test("a failed member fails the delegation, and the runtime prefixes the lead's answer with a notice", async () => {
+test("a failed member fails the delegation, and one sentence above the lead's answer says which part is missing", async () => {
   const worker = scriptedModel({ id: "scripted-members", turns: [laneTurn, () => new Error("429 rate limited")] });
   const result = await runLead({ tool: createSocietyTool({ worker }) });
   const [delegation] = result.toolResults;
@@ -98,7 +98,7 @@ test("a failed member fails the delegation, and the runtime prefixes the lead's 
   assert.equal(delegation.content.completedMemberCount, 1);
   assert.match(delegation.content.summary, /Completed 1 member result\(s\); 1 member lane\(s\) failed\./);
 
-  assert.match(result.content, /^_Verification notice — derived by the Omega runtime from this run's own receipts/);
+  assert.match(result.content, /^_Note: .+ did not finish the part ".+", so it may be missing from this answer\._\n\n/);
   assert.match(result.content, /\n\nThe research did not finish \(failed\)\.$/);
 });
 
@@ -133,7 +133,7 @@ test("an out-of-range depth is refused by the input schema in an agent loop, and
   assert.equal(direct.executionSucceeded, true);
 });
 
-test("fan-out admission: only a well-formed proposal of 2-8 lanes runs, and only once per tool", async () => {
+test("fan-out admission: only a well-formed proposal of 2-8 lanes runs, and the same one only once", async () => {
   const { result, worker, lead } = await runAdmissionDrill();
 
   assert.equal(lead.calls, PROPOSALS.length + 1);
@@ -162,7 +162,7 @@ test("fan-out admission: only a well-formed proposal of 2-8 lanes runs, and only
   assert.deepEqual(receipt.executedChildIds, ["pricing", "limits"]);
   assert.equal(admitted.content.mergedArtifact, "pricing.md: Starter $10/month\n---\nlimits.md: Starter 3 seats");
 
-  // One delegation per tool instance.
+  // The same delegation is not run twice.
   assert.deepEqual([second.content.ok, second.content.admission.decision, second.content.admission.reason], [false, "rejected", "delegation-limit"]);
 
   // Only the admitted lanes ran, each told its scope and that it is read-only.
@@ -199,7 +199,7 @@ test("node examples/cookbook/48-delegate-to-society-tool/index.mjs prints the de
   assert.match(run.stdout, /^ {2}a role outside the specialist set: refused by the input schema: /m);
   assert.match(run.stdout, /^ {2}a criterion with no quoted text: rejected \(uncheckable-criterion\)/m);
   assert.match(run.stdout, /^ {2}two valid lanes: admitted \(accepted\); ran pricing, limits; executionSucceeded=true$/m);
-  assert.match(run.stdout, /^ {2}a second delegation: rejected \(delegation-limit\)/m);
+  assert.match(run.stdout, /^ {2}the same proposal again: rejected \(delegation-limit\)/m);
 });
 
 // Runs `body` in a child node process that has imported this recipe as `recipe` and scriptedModel, so a

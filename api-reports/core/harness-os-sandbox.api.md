@@ -80,6 +80,7 @@ export function assertValidPort(port: unknown, onInvalid: (message: string) => E
 export interface CollectArtifactsOptions {
     readonly label?: string;
     readonly maxFiles?: number;
+    readonly onWorkspaceTree?: (tree: SandboxWorkspaceTree) => void;
     readonly rejectSymlinks?: boolean;
 }
 
@@ -670,6 +671,13 @@ export interface SandboxWorkspaceCleanupRecoverer {
 }
 
 // @public
+export interface SandboxWorkspaceLeftOut {
+    // (undocumented)
+    readonly path: string;
+    readonly target?: string;
+}
+
+// @public
 export interface SandboxWorkspacePauser {
     // (undocumented)
     pause(workspace: SandboxWorkspace): Promise<void>;
@@ -682,11 +690,22 @@ export interface SandboxWorkspacePauser {
 // @public
 export interface SandboxWorkspaceSpec {
     readonly baseDir?: string;
+    readonly directoryModes?: Readonly<Record<string, number>>;
     readonly fileModes?: Readonly<Record<string, number>>;
     readonly files?: Readonly<Record<string, string | Uint8Array>>;
     readonly label?: string;
+    readonly links?: Readonly<Record<string, string>>;
+    readonly modifiedTimes?: Readonly<Record<string, number>>;
     readonly ownershipScope?: string;
     readonly prefix?: string;
+}
+
+// @public
+export interface SandboxWorkspaceTree {
+    readonly directoryModes: Readonly<Record<string, number>>;
+    readonly leftOut?: readonly SandboxWorkspaceLeftOut[];
+    readonly links?: Readonly<Record<string, string>>;
+    readonly modifiedTimes?: Readonly<Record<string, number>>;
 }
 
 // @public

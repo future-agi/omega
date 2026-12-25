@@ -36,7 +36,7 @@ import { chatStyle, sectionRule } from "./theme.js";
 import { replaceControlCharsWithSpaces, sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 import { chatSessionFirstMessage } from "./session-first-message.js";
 import { liveChatSessionRef, noteChatSessionSave, resolveLiveChatSessionRecordId } from "./session-switch.js";
-import { rememberSessionRecord, saveRemovedSessionAgain, sessionRecordDeletedHere, sessionRecordWasDeleted } from "./session-record-recovery.js";
+import { isUnsavedSessionRecord, keptSessionParts, rememberSessionRecord, saveRemovedSessionAgain, sessionRecordDeletedHere, sessionRecordWasDeleted } from "./session-record-recovery.js";
 import {
   ChatSessionStoreV2,
   peekChatSessionRecords,
@@ -772,16 +772,16 @@ async function writeTranscript(
         await new Promise((resolve) => setTimeout(resolve, backoffMs));
         continue;
       }
-      if (sessionRecordDeletedHere(store, recordId)) return { saved: false };
+      let cause: unknown = error; if (sessionRecordDeletedHere(store, recordId)) return { saved: false };
       if (sessionRecordWasDeleted(store, recordId)) return { saved: false, warning: SESSION_DELETED_ELSEWHERE_NOTICE };
-      if (transcript.length > 0 && (await saveRemovedSessionAgain(store, recordId, { ...metadata, [CHAT_LAST_MESSAGE_AT_METADATA_KEY]: new Date().toISOString() }).catch(() => undefined)) !== undefined) {
-        return { saved: true, notice: SESSION_SAVED_AGAIN_NOTICE };
+      if (transcript.length > 0 && (await saveRemovedSessionAgain(store, recordId, { ...metadata, [CHAT_LAST_MESSAGE_AT_METADATA_KEY]: new Date().toISOString() }).catch((notMade: unknown) => { cause = notMade; return undefined; })) !== undefined) {
+        return { saved: true, notice: isUnsavedSessionRecord(recordId) ? "this chat could not be saved at first; it is saved now" : SESSION_SAVED_AGAIN_NOTICE };
       }
       return {
         saved: false,
-        warning: isTransientTranscriptStoreError(error)
+        warning: isTransientTranscriptStoreError(cause)
           ? "not saved to session transcript: the session store is busy"
-          : `not saved to session transcript: ${saveFailureReason(error)}`
+          : `not saved to session transcript: ${saveFailureReason(cause)}`
       };
     }
   }
@@ -2296,7 +2296,7 @@ async function boundSessionProjectId(store: DurableRunStore): Promise<string | n
     return undefined;
   }
   try {
-    const record = await store.get(live.recordId);
+    const record = isUnsavedSessionRecord(live.recordId) ? keptSessionParts(store, live.recordId) : await store.get(live.recordId);
     return record === undefined ? null : sessionProjectRef(record) ?? null;
   } catch {
     return null;

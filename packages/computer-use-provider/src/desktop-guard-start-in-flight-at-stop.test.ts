@@ -6,6 +6,7 @@ import { DockerDesktop } from "./docker-desktop.js";
 import { XDOTOOL_PATH } from "./input-session.js";
 import type { VncViewerHost } from "./vnc-tunnel.js";
 import { PersonControl } from "./xdotool-input.js";
+import { openedApp } from "./test-desktop.test-support.js";
 
 /**
  * An app start still in flight when its desktop's focus guards end leaves its guard after that end took stock. When the stop fails and
@@ -121,7 +122,7 @@ describe("a Docker desktop app start in flight at a Stop that fails", () => {
     const runner: CommandRunner = async (argv) => {
       if (argv[1] === "rm") return display.failRemoval ? { ...ok, code: 1, stderr: "daemon busy" } : ok;
       if (argv[1] !== "exec") return ok;
-      if (argv[2] === "--detach") {
+      if (openedApp(argv) !== undefined) {
         display.started = true;
         setTimeout(() => { display.active = "200"; }, 100);
         return ok;

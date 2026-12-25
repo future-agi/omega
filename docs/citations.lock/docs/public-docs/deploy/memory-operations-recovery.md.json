@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/deploy/memory-operations-recovery.md": {
       "packages/cli/src/chat/agent-runtime.ts:1009": [{ "text": "memberInstructionRenderers.set(leanInstructions, renderMember);", "sha": "8ce9d8522747" }],
-      "packages/cli/src/memory-command.ts:1235-1247": [{ "text": "throw new Error(", "sha": "c647a68ab042" }],
+      "packages/cli/src/memory-command.ts:1236-1248": [{ "text": "throw new Error(", "sha": "c647a68ab042" }],
       "packages/cli/src/memory-command.ts:149-151": [{ "text": "/**", "sha": "c35fd13a1e40" }],
       "packages/core/src/sqlite.ts:2554-2556": [{ "text": "if (databasePath !== \":memory:\") {", "sha": "fbceb059b83a" }],
       "packages/memory/src/event-log/event-log.ts:251-277": [{ "text": "this.doFsync = options.fsync ?? true;", "sha": "8267a22ef6e5" }],
@@ -32,8 +32,8 @@
       "packages/memory/src/stores/memory-file-encryption.ts:241-248": [{ "text": "/** The document in `raw` as parsed JSON: an empty file is a new store (`{}`), anything else goes through {@link open}. */", "sha": "979b56392aec" }],
       "packages/memory/src/stores/memory.ts:3952": [{ "text": "}, { replaceDocument: true, readFirst: options.expectedStateFingerprint !== undefined || !priorDocumentUnreadable });", "sha": "ae05aabbe748" }],
       "packages/memory/src/stores/memory.ts:4029": [{ "text": "this.adoptFileState(documentState(document)); this.checked.holdRead(text, this.records);", "sha": "06c388b7d3df" }],
-      "packages/memory/src/stores/memory.ts:4086-4099": [{ "text": "if (this.adoptions === adoptions) this.writtenStamp = stamp !== undefined && stamp === publishedStamp ? stamp : undefined;", "sha": "c0c2eca04fee" }],
-      "packages/memory/src/stores/memory.ts:4089-4102": [{ "text": "/** Publish and reconcile while holding the outer dispatch -> publication lease. */", "sha": "7b3f284635b1" }],
+      "packages/memory/src/stores/memory.ts:4086-4099": [{ "text": "if (this.adoptions === adoptions) this.writtenStamp = stamp !== undefined && stamp === publishedStamp ? stamp : undefined;", "sha": "620dd2edaef8" }],
+      "packages/memory/src/stores/memory.ts:4089-4102": [{ "text": "/** Publish and reconcile while holding the outer dispatch -> publication lease. */", "sha": "2572332edcaf" }],
       "packages/memory/src/stores/memory.ts:4336-4352": [{ "text": "throw new Error(\"Memory snapshot bundle store is read-only: updateBlock\");", "sha": "26f49b5318d6" }],
       "packages/memory/src/stores/memory.ts:7300": [{ "text": "if (filter.reviewStatus !== undefined) {", "sha": "799389247227" }],
       "packages/memory/src/stores/memory.ts:7415-7536": [{ "text": "planFingerprint: plan.fingerprint,", "sha": "2698cfcbd9ac" }]

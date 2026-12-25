@@ -258,9 +258,9 @@ export function isLoneKey(text: string): boolean {
   return keysIn(word).length > 0;
 }
 
-/** The last word, when more of it can come and it begins as a key does. */
+/** The last word, when more of it can come and it begins as a key does. `hf-transformers` is a name: that key has `hf_`. */
 const BEGUN_KEY =
-  /(?<!\S)(?:sk|pk|rk|whsec|ghp|gho|glpat|hf|gsk|xai|nvapi|csk|fw|tvly|r8|pplx)[-_](?=\S*\d|\S{9})\S*$/iu;
+  /(?<!\S)(?:(?:sk|pk|rk|glpat|xai|nvapi|csk|tvly|pplx)[-_]|(?:whsec|ghp|gho|hf|gsk|fw|r8)_)(?=\S*\d|\S{9})\S*$/iu;
 const holdsKey = (text: string): boolean => !regExpTest(ID, text.trim()) && keysIn(text).length > 0;
 /** What the saved copy of a line has in the place of a key. A line with it is not complete, and never runs. */
 const GAP = "[key left out]";

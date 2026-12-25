@@ -181,6 +181,7 @@ describe("K1 G4 r2-26 live background bridge", () => {
     vi.spyOn(inputWorkflow, "handleQuickShell").mockImplementation(async (input) => {
       const lane = channel({ confirm: async (request) => { sent = request; return input.confirm(request); } }, `bg-${high}`, `${low}name${hidden}`);
       await lane.io.confirm!({ ...original, onApprovalScope: scope });
+      return undefined;
     });
     const controller = createLiveTuiController({ io: { provider, workspace: root, memory: new InMemoryMemoryStore(), sessionStore: new InMemoryDurableRunStore() }, args: ["--model", provider.id], workspaceRoot: root });
     try {
@@ -222,7 +223,7 @@ describe("C26 repair background approval provenance", () => {
     // Only capture the controller's real confirmation entry point. The background runtime,
     // tool approval gate, lane adapter, safe handlers and rendered overlay below are real.
     let confirm: ((request: ChatConfirmRequest) => Promise<boolean>) | undefined;
-    vi.spyOn(inputWorkflow, "handleQuickShell").mockImplementation(async (input) => { confirm = input.confirm; });
+    vi.spyOn(inputWorkflow, "handleQuickShell").mockImplementation(async (input) => { confirm = input.confirm; return undefined; });
     const controller = createLiveTuiController({
       io: { provider, workspace: root, memory: new InMemoryMemoryStore(), sessionStore: new InMemoryDurableRunStore() },
       args: ["--model", provider.id], workspaceRoot: root

@@ -50,9 +50,10 @@ const PROJECT_PATH = 8;
 /** A `PATH` that finds the project's own files first: any name may start one of them. */
 const ANY_NAME = 16;
 /** Names the shell answers itself, without looking in `PATH`. */
-const SHELL_BUILTIN =
+export const SHELL_BUILTIN =
   /^(?:alias|bg|bind|break|builtin|caller|cd|command|compgen|complete|compopt|continue|declare|dirs|disown|echo|enable|eval|exec|exit|export|false|fc|fg|getopts|hash|help|history|jobs|kill|let|local|logout|mapfile|popd|printf|pushd|pwd|read|readarray|readonly|return|set|shift|shopt|source|suspend|test|times|trap|true|type|typeset|ulimit|umask|unalias|unset|wait)$/;
-const LOOKED_UP = /^[\w.+@-]*[\w+@-][\w.+@-]*$/;
+/** A name the shell looks up in `PATH`. */
+export const LOOKED_UP = /^[\w.+@-]*[\w+@-][\w.+@-]*$/;
 const REACHES: readonly (readonly [Reach, RegExp])[] = [
   [PLAIN, PLAIN_PROGRAM],
   [STEERED, STEERED_PROGRAM],

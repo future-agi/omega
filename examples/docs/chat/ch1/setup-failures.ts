@@ -18,7 +18,7 @@ export async function main() {
     // The banner is the same as any launch; keep the part after it.
     const chatOut = lines[1]!.split("\n");
     lines[1] = chatOut.slice(chatOut.findIndex((line) => line.includes("can't chat yet"))).join("\n");
-    show("omega login nosuch --api-key --key placeholder", await omega(["login", "nosuch", "--api-key", "--key", "placeholder"], { cwd: box.project, env }));
+    show("omega login nosuch --api-key", await omega(["login", "nosuch", "--api-key"], { cwd: box.project, env }));
     show("omega login groq --api-key < /dev/null    # no terminal to type the key into", await omega(["login", "groq", "--api-key"], { cwd: box.project, env }));
     const homeEntries = readdirSync(box.home);
     const credentialsWritten = existsSync(join(box.home, ".omega", "connect.json"));

@@ -12,7 +12,7 @@ test("a snapshot taken before an erasure keeps the content; the store refuses to
   assert.equal(refused, true);
   assert.equal(liveAfterRefusal, false);
   assert.equal(restored, true);
-  assert.equal(inOperationLog, true);
+  assert.equal(inOperationLog, false);
   assert.equal(log.mock.calls.length, 5);
 });
 

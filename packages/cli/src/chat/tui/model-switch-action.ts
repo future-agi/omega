@@ -240,5 +240,28 @@ export function modelSwitchedLine(
   const moved = vendor !== from && vendor !== "echo" && shown === model && !model.startsWith(`${vendor}/`);
   return `✓ model → ${moved ? `${vendor}/${model}` : shown}${savedWhere(result)}`;
 }
+
+/**
+ * Save the model in use for the project when it is chosen again: the write of a switch, without one. `true` only when
+ * it was written. A demo, a controller that can not switch and a chat with no model have nothing to save.
+ */
+export function saveKeptModel(
+  controller: Pick<ChatTuiController, "switchModel" | "signInRefusal" | "setAutoModel">,
+  status: Pick<TuiStatus, "vendor" | "providerId" | "keylessFallback" | "autoModel">,
+  vendor: string,
+  model: string,
+  workspaceRoot: string | undefined,
+): boolean {
+  if (workspaceRoot === undefined || controller.switchModel === undefined || controller.signInRefusal !== undefined) return false;
+  if (status.keylessFallback === true || vendor !== (status.vendor ?? status.providerId)) return false;
+  if (status.autoModel === true) controller.setAutoModel?.(false);
+  try {
+    setProjectChatModelChoice(workspaceRoot, vendor, model);
+    return true;
+  } catch {
+    return false;
+  }
+}
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import { modelWithProvider } from "../session-model-label.js";
+import type { TuiStatus } from "./types.js";

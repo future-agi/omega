@@ -28,7 +28,7 @@
  * @module society-runtime
  */
 
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto"; import { MemberWriteRefusedError } from "./society-member-write-refusal.js";
 import { ownField, ownJsonCopy, setOwn } from "./own-fields.js";
 import { dedupeSocietyLearningHits } from "./society-learning-dedup.js";
 import { renderSocietyChildHandoffs, type SocietyChildHandoff } from "./society-child-handoff.js";
@@ -1029,6 +1029,13 @@ export interface SocietyWorkerCriterionDecision {
   readonly evidence: readonly SocietyCriterionToolEvidence[];
   /** Why the verifier decided as it did. It is recorded on the verification receipt. */
   readonly reason: string;
+  /**
+   * `false`, next to `satisfied: false`, when the host had nothing to check the criterion against: an opinion, pros
+   * and cons, a summary. The member then counts as done and not checked, never as failed and never as verified.
+   * Decide it from the host's own evidence, never from what the member or the lead wrote, and leave it out when
+   * something was checked and did not hold: a test or command that failed, a file that is missing or different.
+   */
+  readonly checked?: boolean;
 }
 
 /** Exact execution binding supplied to the host criterion verifier. */
@@ -1173,6 +1180,7 @@ async function issueSocietyCriterionReceipt(
       ? normalizeCriterionToolEvidence(decision.evidence)
       : undefined;
     const satisfied = decision?.satisfied === true && evidence !== undefined && evidence.length > 0;
+    const unchecked = evidence !== undefined && decision.satisfied === false && ownField(decision, "checked") === false;
     return createSocietyCriterionReceipt({
       status: satisfied ? "verified" : "unverified",
       societyId: input.societyId,
@@ -1185,6 +1193,7 @@ async function issueSocietyCriterionReceipt(
       reason: evidence === undefined
         ? "host criterion verifier returned malformed tool-evidence bindings"
         : decision.reason,
+      ...(unchecked ? { checked: false as const } : {}),
     });
   } catch (error) {
     return createSocietyCriterionReceipt({
@@ -1205,7 +1214,7 @@ function criterionReceiptEvidenceSummary(
   receipt: SocietyCriterionVerificationReceipt,
   artifact: string
 ): string {
-  return `${receipt.status} criterion receipt ${receipt.receiptId}: ${receipt.reason}; advisory artifact: ${artifact}`;
+  return `${receipt.checked === false ? "not checked" : receipt.status} criterion receipt ${receipt.receiptId}: ${receipt.reason}; advisory artifact: ${artifact}`;
 }
 
 function subtaskMayFeedDependents(state: SubtaskState | undefined): boolean {
@@ -2036,7 +2045,7 @@ export interface SocietyRuntimeOptions {
   readonly debateJudge?: SocietyDebateJudge;
   /**
    * Keep the disagreement. Each debater whose final answer was not kept (`assignmentPolicy: "debate"`) and each member
-   * artifact the `workerCriterionVerifier` did not confirm is raised as a dissent on a register, the integrator signs a
+   * artifact the `workerCriterionVerifier` rejected is raised as a dissent on a register, the integrator signs a
    * receipt that disposes every one, and the minority report is appended to `mergedArtifact` and returned as
    * `dissent`. Off, a losing answer is only visible in `debates` and a rejected artifact in the criterion receipts.
    */
@@ -2075,6 +2084,11 @@ export interface SocietyRuntimeOptions {
    * inbox (cross-branch messages addressed to this member) is passed through so the executor can use it.
    * Falls back to the runAgent worker when absent (byte-identical default). For a managed fixed or
    * allowed-list subagent policy, use `createManagedSocietyWorker` with that task's nested runtime.
+   *
+   * An executor whose members may only read, and that does not start one because its task includes writing, throws
+   * `MemberWriteRefusedError`. `delegate_to_society` then tells the lead why, and lets it send such members again
+   * once. Text that the executor returns is the member's answer or its failure, never this refusal, whatever it
+   * says: only the host can throw.
    */
   readonly workerExecutor?: (input: {
     /** Physical executor invocation within this part, including revisions/fixes; supplied when phase tracing is enabled. */
@@ -2093,7 +2107,8 @@ export interface SocietyRuntimeOptions {
    * Trusted host boundary for criterion satisfaction. When present, non-empty worker output is advisory until
    * this verifier binds the exact declared success criterion to canonical tool evidence. Missing, malformed,
    * thrown, or negative decisions produce an `unverified` receipt and a failed member terminal outcome while
-   * retaining the artifact for root consolidation. Unset, no receipt is issued, and `checkQuotedCriteria`
+   * retaining the artifact for root consolidation. A negative decision with `checked: false` (the host had nothing to
+   * check against) produces an `unverified` receipt that says so, and the member is done. Unset, no receipt is issued, and `checkQuotedCriteria`
    * checks quoted criteria against the member's own artifact.
    */
   readonly workerCriterionVerifier?: (
@@ -2179,12 +2194,13 @@ export interface SocietyRuntimeMemberTaskControl {
 
 /**
  * A member-lifecycle event streamed live during a society run (assigned → completed per subtask). A `member.completed`
- * event's `spend` is what the subtask's member runs spent so far (`SocietySpend`), absent when none of their calls reported usage.
+ * event's `spend` is what the subtask's member runs spent so far (`SocietySpend`), absent when none of their calls reported usage;
+ * its `checked: false` means the host's verifier had nothing to check the member's work against: done, not verified.
  */
 export type SocietyMemberEvent =
   | { readonly kind: "member.assigned"; readonly memberId: string; readonly subtaskId: string; readonly objective: string }
   | { readonly kind: "member.delta"; readonly memberId: string; readonly subtaskId: string; readonly text: string; /** Which member call streamed: `subtask` (the owner or a debater), `peer` (a peer's reply; `subtaskId` is the negotiated subtask, "" when none), `review` and `fix` (the subtask), `ask` (the asking subtask), `integrate` (`subtaskId` is "(integrate)"). Absent on older hosts. */ readonly callKind?: "subtask" | "peer" | "review" | "ask" | "integrate" | "fix"; readonly turn?: number; readonly model?: string }
-  | { readonly kind: "member.completed"; readonly memberId: string; readonly subtaskId: string; readonly ok: boolean; readonly summary: string; readonly spend?: SocietySpend };
+  | { readonly kind: "member.completed"; readonly memberId: string; readonly subtaskId: string; readonly ok: boolean; readonly summary: string; readonly checked?: false; readonly spend?: SocietySpend };
 
 /** One failure of the managed shared-memory plane during a run. */
 export interface SocietySharedMemoryFailure {
@@ -3244,6 +3260,7 @@ export async function runSociety(
   const meshRoster = options.meshRoster;
   const societyLearningEnabled = options.societyLearning?.enabled !== false;
   const survivalPressureOption = options.societyLearning?.survivalPressure;
+  const teamJoin = societyTeamJoinOf(options); // a named team's lead and names (named-team-lead.ts)
   const survivalPressureEnabled = societyLearningEnabled && survivalPressureOption !== false && survivalPressureOption?.enabled !== false;
   const capabilityPlaneEnabled = options.capabilityPlane?.enabled !== false;
   const durableDispatchEnabled = durableOptions !== undefined;
@@ -3376,7 +3393,7 @@ export async function runSociety(
 
   planningSnapshot.society = society;
   endFormation("success");
-
+  const namedTeam = namedTeamPlanOf(options);
   // ==========================================================================
   // STEP 2: DECOMPOSE + ASSIGN
   // ==========================================================================
@@ -3393,8 +3410,12 @@ export async function runSociety(
       : []),
     ...(childHandoffContext.length > 0 ? [childHandoffContext] : []),
     `Available specialist roles (use these exact values for "role"): ${SUBTASK_ROLES.join(", ")}.`,
-    "First preserve the goal's domain. Then decompose it into at least two independently executable subtasks assigned to distinct roles.",
-    "Every subtask must be a materially different piece of work — do not restate the overall goal in more than one subtask.",
+    ...(namedTeam !== undefined
+      ? ["First preserve the goal's domain. Then give each member the goal needs its own part."]
+      : [
+        "First preserve the goal's domain. Then decompose it into at least two independently executable subtasks assigned to distinct roles.",
+        "Every subtask must be a materially different piece of work — do not restate the overall goal in more than one subtask.",
+      ]),
     "Give every subtask a concrete success criterion; do not rewrite non-coding work as an implementation task.",
   ].join("\n");
 
@@ -3437,6 +3458,7 @@ export async function runSociety(
     onPlanShape: (record) => { plannedShape.record = record; },
     // An admitted plan is the host's, not the planner's: a chain in it is not judged.
     ...(decompositionIsFixed ? { fixedPlan: true } : {}), requireChainReason: options.requireChainReason ?? maxConcurrentSubtasks > 1,
+    ...withNamedTeamPlan(namedTeam),
   })), signal));
   throwIfSocietyAborted(signal);
   const continued = from === undefined ? undefined
@@ -3746,8 +3768,8 @@ export async function runSociety(
         const subtask = subtasks.find((candidate) => candidate.id === subtaskId);
         if (subtask === undefined) continue;
         const named = plannedOwnerOf(subtask);
-        if (named === undefined || busy.has(named)) { toSpread.push(subtask); continue; }
-        busy.set(named, 1);
+        if (named === undefined || (busy.has(named) && namedTeam === undefined)) { toSpread.push(subtask); continue; }
+        busy.set(named, (busy.get(named) ?? 0) + 1); // a named team's member keeps every part planned for it
         ownerMap.set(subtask.id, named);
       }
       while (toSpread.length > 0 && memberOrder.length > 0) {
@@ -3817,7 +3839,14 @@ export async function runSociety(
   // of the parts, in society order, even over the planner's owner. When every member owns a part it keeps its owner,
   // and the result's `integrator` record says the check was not independent.
   const integratingSubtaskId = integratingSubtaskOf(subtasks, waves);
-  if (maxConcurrentSubtasks > 1 && integratingSubtaskId !== undefined) {
+  if (teamJoin !== undefined) {
+    // A named team's lead closes the plan, unless the planner named a member for that part.
+    const closing = subtasks.find((subtask) => subtask.id === integratingSubtaskId);
+    if (closing !== undefined && plannedOwnerOf(closing) === undefined &&
+      society.members.some((member) => member.endpoint.id === teamJoin.leadId)) {
+      ownerMap.set(closing.id, teamJoin.leadId);
+    }
+  } else if (maxConcurrentSubtasks > 1 && integratingSubtaskId !== undefined) {
     const writers = new Set(subtasks.filter((subtask) => subtask.id !== integratingSubtaskId)
       .flatMap((subtask) => ownerMap.get(subtask.id) ?? []));
     const owner = ownerMap.get(integratingSubtaskId);
@@ -4639,10 +4668,12 @@ export async function runSociety(
           ...(memberToolResults.has(debateWinner ?? toId) ? { toolResults: memberToolResults.get(debateWinner ?? toId)! } : {}),
         }, verifiedOutcome, verifier));
         criterionVerificationReceipts.push(criterionReceipt);
-        if (criterionReceipt.status !== "verified") {
+        // A criterion the host could not check is no rejection: the member is done, and its receipt says not checked.
+        const rejected = criterionReceipt.status !== "verified" && criterionReceipt.checked !== false;
+        if (rejected) {
           dissentRecorder?.recordVerifierRejection({ subtaskId, memberId: debateWinner ?? toId, artifact, reason: criterionReceipt.reason });
         }
-        if (criterionReceipt.status !== "verified" && artifactOutcome.ok) {
+        if (rejected && artifactOutcome.ok) {
           artifactOutcome = {
             kind: "criterion_unverified",
             ok: false,
@@ -4744,7 +4775,8 @@ export async function runSociety(
       }
 
       const completedSubtask = subtasks.find((s) => s.id === subtaskId);
-      if (completedSubtask !== undefined && artifactOutcome.ok) {
+      // Work the host could not check does not hand its capabilities to the other members.
+      if (completedSubtask !== undefined && artifactOutcome.ok && criterionReceipt?.checked !== false) {
         // The artifact's author: in a debate, the member whose answer was kept, not the lane's owner.
         await processForgedCapabilitiesAfterDelivery({
           societyId,
@@ -4774,6 +4806,7 @@ export async function runSociety(
         summary: (criterionReceipt !== undefined
           ? criterionReceiptEvidenceSummary(criterionReceipt, artifact)
           : artifact).slice(0, 200),
+        ...(criterionReceipt?.checked === false ? { checked: false as const } : {}),
         // What the subtask's member runs spent so far, as on its completion event in the trace; absent with none.
         ...societySpendEventField(spendRun, subtaskId),
       });
@@ -4798,11 +4831,12 @@ export async function runSociety(
           content: artifact,
           metadata: {
             subtaskId,
-            societyId,
+            societyId, ...(memberExecutionError?.error instanceof MemberWriteRefusedError ? { refused: true } : {}), // the host's own refusal, by its class: no member text sets it
             ...(criterionReceipt !== undefined
               ? {
                   criterionReceiptId: criterionReceipt.receiptId,
                   criterionVerified: criterionReceipt.status === "verified",
+                  ...(criterionReceipt.checked === false ? { criterionChecked: false } : {}),
                 }
               : {}),
             // What the subtask's member runs spent so far (the row's `spend` adds a later fix round); absent with none.
@@ -5573,7 +5607,7 @@ export async function runSociety(
         const affectedSubtaskIds: string[] = [];
         for (const subtask of subtasks) {
           if (taskTypeForSubtask(subtask) !== reassignment.taskType || [...stoppedParts.values()].includes(ownerMap.get(subtask.id) ?? "") || ownerMap.get(subtask.id) === (plannedOwnerOf(subtask) ?? null) ||
-            (maxConcurrentSubtasks > 1 && subtask.id === integratingSubtaskId)) {
+            ((maxConcurrentSubtasks > 1 || teamJoin !== undefined) && subtask.id === integratingSubtaskId)) {
             continue;
           }
           const progress = progressLedger.perSubtask.get(subtask.id);
@@ -6373,7 +6407,7 @@ export async function runSociety(
     }
     const prog = progressLedger.perSubtask.get(subtaskId);
     // Degraded advisory artifacts may feed a dependent that can independently recover/verify them, but they do
-    // not fulfill the leased assignment. Only exact criterion-verified `done` work settles as completed.
+    // not fulfill the leased assignment. Only `done` work settles as completed: verified, or not checkable by the host.
     const ok = prog?.state === "done";
     try {
       // Check current ownership before the society-first settlement path. A blocked event loop may
@@ -6937,6 +6971,13 @@ export async function runSociety(
   // Computed again after a fix round, which gives a part a new artifact.
   let contributions: WeightedContribution[] = [];
   let evidenceContributions: WeightedContribution[] = [];
+  /** A member's own words for a part, never a failure marker. */
+  const teamTextOf = (subtaskId: string): string | undefined => {
+    const own = progressLedger.perSubtask.get(subtaskId);
+    return own?.artifact !== undefined && (own.state === "done" || own.state === "degraded") && !isSocietyFailureArtifact(own.artifact)
+      ? own.artifact
+      : undefined;
+  };
   const collectContributions = (): void => {
     contributions = [];
     evidenceContributions = [];
@@ -6963,6 +7004,8 @@ export async function runSociety(
   const dissentReport = dissentFinal !== undefined ? dissentFinal.artifact.slice(fusedArtifact.length) : "";
   let mergedArtifact = dissentFinal?.artifact ?? fusedArtifact;
 
+  const teamView = { parts: subtasks, progress: progressLedger.perSubtask, textOf: teamTextOf };
+  const teamReasonOf = (team: SocietyTeamJoin, subtask: OrderedSubtask): string => teamPartReason({ team, ...teamView, terminatedBy }, subtask);
   // The parts that are not done, named on the result and in the final answer.
   const unfinishedOf = (): SocietyUnfinishedSubtask[] => subtasks.flatMap((subtask) => {
     const progress = progressLedger.perSubtask.get(subtask.id);
@@ -6972,7 +7015,7 @@ export async function runSociety(
       objective: subtask.objective,
       assignee: progress.assignee,
       state: progress.state,
-      reason: progress.failReason !== undefined
+      reason: teamJoin !== undefined ? teamReasonOf(teamJoin, subtask) : progress.failReason !== undefined
         ? plainUnfinishedReason(progress.failReason)
         : progress.state === "pending"
           ? `not started${terminatedBy !== undefined ? `: the run stopped (${terminatedBy})` : ""}`
@@ -6982,18 +7025,31 @@ export async function runSociety(
   let unfinishedSubtasks = unfinishedOf();
   // The final answer's body when nothing integrates: the members' joined work without the runtime's failure markers
   // (an empty answer's `empty-artifact:` text, for example); the note names those parts instead.
-  const joinedWorkOf = (): string => contributions.some((contribution) => isSocietyFailureArtifact(contribution.value))
-    ? weightedFusion(contributions.filter((contribution) => !isSocietyFailureArtifact(contribution.value))) + dissentReport
-    : mergedArtifact;
+  const joinedWorkOf = (): string => teamJoin !== undefined
+    ? finishedTeamParts({ team: teamJoin, ...teamView })
+    : contributions.some((contribution) => isSocietyFailureArtifact(contribution.value))
+      ? weightedFusion(contributions.filter((contribution) => !isSocietyFailureArtifact(contribution.value))) + dissentReport
+      : mergedArtifact;
 
   // WHO INTEGRATES AND CHECKS: the plan's integrating subtask's owner at a width above 1 (given to a member that wrote
   // no part when there is one, see STEP 2), else, for the integrating step, the first member in society order that
-  // owned no subtask. When every member wrote a part the record says the check was not independent.
+  // owned no subtask. When every member wrote a part the record says the check was not independent. In a named team its lead joins (planTeamJoin).
   const memberIdsInOrder = [...new Set(society.members.map((member) => member.endpoint.id))];
   const assigneeOf = (subtaskId: string): string | undefined => progressLedger.perSubtask.get(subtaskId)?.assignee;
   const writersBut = (subtaskId: string | undefined): Set<string> =>
     new Set([...progressLedger.perSubtask].flatMap(([id, progress]) => (id === subtaskId ? [] : [progress.assignee])));
-  const integratorRecord: SocietyIntegratorRecord | undefined = maxConcurrentSubtasks > 1 && integratingSubtaskId !== undefined
+  const teamPlan = teamJoin !== undefined && options.integrate !== undefined
+    ? planTeamJoin(teamJoin, subtasks, progressLedger.perSubtask, teamTextOf)
+    : undefined;
+  /** The members of a named team asked to join so far. */
+  const teamAsked: string[] = [];
+  const teamWriterRecord = (memberId: string): SocietyIntegratorRecord => {
+    const closing = teamPlan?.decision?.subtaskId;
+    return societyIntegratorRecord(memberId, writersBut(closing), memberIdsInOrder, closing);
+  };
+  let integratorRecord: SocietyIntegratorRecord | undefined = teamPlan !== undefined
+    ? teamWriterRecord(teamPlan.askInTurn[0] ?? teamJoin!.leadId)
+    : maxConcurrentSubtasks > 1 && integratingSubtaskId !== undefined
     ? societyIntegratorRecord(
       assigneeOf(integratingSubtaskId) ?? ownerMap.get(integratingSubtaskId) ?? "unknown",
       writersBut(integratingSubtaskId),
@@ -7007,16 +7063,17 @@ export async function runSociety(
           writers, memberIdsInOrder);
       })()
       : undefined;
-  if (integratorRecord !== undefined && abortFailure === undefined) {
+  const recordIntegrator = (record: SocietyIntegratorRecord): void => {
+    // The member that writes the answer, with the fields societyIntegratorRecord gave it: its id, the part it wrote
+    // when that part is the closing one, whether its check was independent, and why it was not. A named team records
+    // one per member it asks to join.
     recordRuntimeDecision({
       type: "society-integrator",
       societyId,
-      memberId: integratorRecord.memberId,
-      ...(integratorRecord.subtaskId !== undefined ? { subtaskId: integratorRecord.subtaskId } : {}),
-      independent: integratorRecord.independent,
-      ...(integratorRecord.reason !== undefined ? { reason: integratorRecord.reason } : {}),
+      ...record,
     });
-  }
+  };
+  if (integratorRecord !== undefined && abortFailure === undefined) recordIntegrator(integratorRecord);
 
   // INTEGRATE + CHECK (`integrate`, `completionCheck`): one step writes the final answer from the parts, then the
   // task's own check runs on it. Each is a host step with a time bound and the run's signal; neither runs on an
@@ -7071,9 +7128,9 @@ export async function runSociety(
         role: subtask.role,
         assignee: progress.assignee,
         state: progress.state,
-        ...(progress.artifact !== undefined && (progress.state === "done" || progress.state === "degraded")
+        ...(progress.artifact !== undefined && (progress.state === "done" || progress.state === "degraded") && (teamJoin === undefined || teamTextOf(subtask.id) !== undefined)
           ? { artifact: progress.artifact } : {}),
-        ...(progress.failReason !== undefined && progress.state !== "done" ? { failReason: progress.failReason } : {}),
+        ...(progress.failReason !== undefined && progress.state !== "done" ? { failReason: teamJoin !== undefined ? teamReasonOf(teamJoin, subtask) : progress.failReason } : {}),
       }];
     });
     const read = parts.flatMap((part) => (part.artifact !== undefined ? [part.subtaskId] : []));
@@ -7105,7 +7162,10 @@ export async function runSociety(
       endIntegration(signal?.aborted ? "abort" : record.outcome === "integrated" ? "success" : "failure");
       return { record, ...(answer !== undefined ? { answer } : {}) };
     };
-    if (read.length === 0) return settle({ outcome: "not-run", readSubtaskIds: [], reason: "no member produced a result to integrate" });
+    if (teamPlan?.decision !== undefined) {
+      return settle({ outcome: "integrated", readSubtaskIds: [teamPlan.decision.subtaskId] }, teamPlan.decision.text);
+    }
+    if (read.length === 0 || teamPlan?.askInTurn.length === 0) return settle({ outcome: "not-run", readSubtaskIds: [], reason: "no member produced a result to integrate" });
     const boundMs = hostStepBoundMs();
     if (boundMs <= 0) return settle({ outcome: "not-run", readSubtaskIds: [], reason: "no time was left on the run's clock" }); if (blocked !== undefined && !(integratorMode === "verifier-only" && integrationVerifier === undefined)) return settle({ outcome: "not-run", readSubtaskIds: [], reason: `the run starts no more work: ${blocked}` }); // a step that only joins the parts asks nobody
     const integrator = options.integrate === true ? modelIntegrator : options.integrate!;
@@ -7140,13 +7200,25 @@ export async function runSociety(
         ? settle({ outcome: "integrated", readSubtaskIds: read, ...inputPaths }, answer)
         : settle({ outcome: "failed", readSubtaskIds: read, reason: verdict.reason, ...inputPaths });
     }
-    integratorRewriteCalls += 1;
-    const outcome = await societySpendIn(spendRun, { kind: "integration" }, () => runHostStep(boundMs, (stepSignal) => integrator(inputOf(stepSignal))));
-    if (!outcome.ok) return settle({ outcome: "failed", readSubtaskIds: read, reason: outcome.reason });
-    if (typeof outcome.value !== "string" || outcome.value.trim().length === 0) {
-      return settle({ outcome: "failed", readSubtaskIds: read, reason: "the integrating step returned no answer" });
+    // One call; a named team asks its lead and, when that gives no answer, one member that finished, within what is left of the clock.
+    let failure: string | undefined;
+    for (const memberId of teamPlan?.askInTurn ?? [undefined]) {
+      const withinMs = failure === undefined ? boundMs : hostStepBoundMs();
+      // A timer may fire a few ms early.
+      if (failure !== undefined && (withinMs <= 5 || societySignalAborted(signal))) break;
+      if (memberId !== undefined && teamAsked.push(memberId) > 1) {
+        integrationRuns += 1;
+        integratorRecord = teamWriterRecord(memberId);
+        recordIntegrator(integratorRecord);
+      }
+      integratorRewriteCalls += 1;
+      const outcome = await societySpendIn(spendRun, { kind: "integration" }, () => runHostStep(withinMs, (stepSignal) => integrator(inputOf(stepSignal))));
+      if (outcome.ok && typeof outcome.value === "string" && outcome.value.trim().length > 0) {
+        return settle({ outcome: "integrated", readSubtaskIds: read }, outcome.value);
+      }
+      failure = outcome.ok ? "the integrating step returned no answer" : outcome.reason;
     }
-    return settle({ outcome: "integrated", readSubtaskIds: read }, outcome.value);
+    return settle({ outcome: "failed", readSubtaskIds: read, reason: failure ?? "no time was left on the run's clock" });
   };
   const checkSocietyCompletion = async (answer: string): Promise<SocietyCompletionCheckRecord> => {
     const endCheck = timing.start("completion-check");
@@ -7387,7 +7459,19 @@ export async function runSociety(
     (resolvedConflicts.has(conflict) ? { ...conflict, resolved: true as const } : conflict));
   const openConflicts = workDirectoryConflicts.filter((conflict) => !resolvedConflicts.has(conflict)); const reportedMerges = await markArrivedSocietyPaths(workDirectory, workDirectoryMerges); leftOutRecord.merged(reportedMerges, openConflicts);
 
-  const finalAnswer = composeSocietyFinalAnswer({
+  // What a named team's request names or its planner planned that nobody was asked for.
+  const teamGaps = teamJoin?.gaps() ?? [];
+  const finalAnswer = teamJoin !== undefined && teamPlan !== undefined ? composeTeamAnswer({
+    team: teamJoin,
+    plan: teamPlan,
+    ...teamView,
+    terminatedBy,
+    body: answerBody,
+    asked: teamAsked,
+    joined: integration?.answer !== undefined,
+    joinReason: integration?.record.reason,
+    gaps: teamGaps,
+  }) : composeSocietyFinalAnswer({
     body: answerBody,
     totalParts: progressLedger.perSubtask.size,
     unfinished: unfinishedSubtasks,
@@ -7402,11 +7486,14 @@ export async function runSociety(
   });
   // The answer a caller asked for is not complete when its integration or its check did not come through.
   const answerShortfall = (integration !== undefined && integration.record.outcome !== "integrated") ||
+    teamGaps.length > 0 ||
+    teamAsked.some((memberId) => memberId !== teamJoin?.leadId) || // not the team's lead
     (completionCheckRecord !== undefined && !completionCheckRecord.passed);
 
   // Determine overall status (before the trace: the run's outcome events below depend on it).
   const doneCount = [...progressLedger.perSubtask.values()].filter((p) => p.state === "done").length;
-  const degradedCount = [...progressLedger.perSubtask.values()].filter((p) => p.state === "degraded").length;
+  const degradedCount = [...progressLedger.perSubtask.values()].filter((p) => p.state === "degraded" &&
+    (teamJoin === undefined || (p.artifact !== undefined && !isSocietyFailureArtifact(p.artifact)))).length;
   const totalCount = progressLedger.perSubtask.size;
   if (managedMemoryRequired && sharedMemoryFailures.length > 0 && terminatedBy === undefined) {
     terminatedBy = `shared-memory-degraded:${sharedMemoryFailures[0]!.code}`;
@@ -7448,6 +7535,10 @@ export async function runSociety(
   // a deliberation contribution per finished lane, and on a completed run the runtime's acceptance decision.
   // See society-run-outcome-events.ts; every event is tagged `source: "society-runtime"`.
   const outcomeTimestamp = nowIsoFn();
+  for (const { code, subtaskId = "", message } of decompositionDiagnostics) {
+    if (code !== "child-rejected-duplicate-objective" || planSubstituted) continue;
+    recordRuntimeDecision({ type: "society-part-left-out", societyId, subtaskId, reason: message });
+  }
   const laneOutcomes: SocietyRunLaneOutcome[] = subtasks.flatMap((subtask) => {
     const progress = progressLedger.perSubtask.get(subtask.id);
     return progress === undefined ? [] : [{ subtaskId: subtask.id, objective: subtask.objective,
@@ -8985,3 +9076,7 @@ async function settleOnClock(promise: Promise<void>, clock: WorkClock): Promise<
 }
 // Imported last (imports are hoisted) so the lines above do not move.
 import { memberForPart } from "./society-tree-stopped-parts.js";
+import { namedTeamPlanOf, withNamedTeamPlan } from "./named-team-plan.js";
+import {
+  composeTeamAnswer, finishedTeamParts, planTeamJoin, societyTeamJoinOf, teamPartReason, type SocietyTeamJoin,
+} from "./named-team-lead.js";

@@ -282,6 +282,7 @@ export function classifyStepRisk(step: CommandPlanStep): RiskFinding;
 interface CollectArtifactsOptions {
     readonly label?: string;
     readonly maxFiles?: number;
+    readonly onWorkspaceTree?: (tree: SandboxWorkspaceTree) => void;
     readonly rejectSymlinks?: boolean;
 }
 
@@ -787,6 +788,9 @@ interface ManagedModelSpendReservation {
 
 // @public
 interface ManagedModelSpendSettlement {
+    readonly cacheReadInputTokens?: number;
+    readonly cacheWrite1hInputTokens?: number;
+    readonly cacheWriteInputTokens?: number;
     // (undocumented)
     readonly conservative: boolean;
     // (undocumented)
@@ -807,6 +811,9 @@ interface ManagedModelSpendSettlement {
 // @public
 interface ManagedModelUsageRecord {
     readonly accountingStatus: "reported" | "missing" | "invalid";
+    readonly cacheReadInputTokens?: number;
+    readonly cacheWrite1hInputTokens?: number;
+    readonly cacheWriteInputTokens?: number;
     readonly costUsd?: number;
     // (undocumented)
     readonly inputTokens?: number;
@@ -2181,13 +2188,31 @@ interface SandboxWorkspace {
 }
 
 // @public
+interface SandboxWorkspaceLeftOut {
+    // (undocumented)
+    readonly path: string;
+    readonly target?: string;
+}
+
+// @public
 interface SandboxWorkspaceSpec {
     readonly baseDir?: string;
+    readonly directoryModes?: Readonly<Record<string, number>>;
     readonly fileModes?: Readonly<Record<string, number>>;
     readonly files?: Readonly<Record<string, string | Uint8Array>>;
     readonly label?: string;
+    readonly links?: Readonly<Record<string, string>>;
+    readonly modifiedTimes?: Readonly<Record<string, number>>;
     readonly ownershipScope?: string;
     readonly prefix?: string;
+}
+
+// @public
+interface SandboxWorkspaceTree {
+    readonly directoryModes: Readonly<Record<string, number>>;
+    readonly leftOut?: readonly SandboxWorkspaceLeftOut[];
+    readonly links?: Readonly<Record<string, string>>;
+    readonly modifiedTimes?: Readonly<Record<string, number>>;
 }
 
 // @public
@@ -2232,6 +2257,7 @@ type SkillName = string;
 
 // @public
 interface SocietyAnswerQualification {
+    readonly answerNotice?: string;
     readonly enumerationTruncated: boolean;
     readonly failedDelegations: number;
     readonly notice: string;
@@ -2239,6 +2265,7 @@ interface SocietyAnswerQualification {
     readonly protocol: typeof OMEGA_SOCIETY_ANSWER_QUALIFICATION_PROTOCOL;
     // (undocumented)
     readonly totalCriteria: number;
+    readonly uncheckedCriteria?: number;
     readonly unverifiedCriteria: number;
     readonly verifiedCriteria: number;
 }

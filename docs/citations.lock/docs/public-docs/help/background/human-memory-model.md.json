@@ -3,11 +3,11 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/help/background/human-memory-model.md": {
-      "packages/cli/src/memory-command.ts:1628-1664": [{ "text": "try {", "sha": "868e15ed07f6" }],
+      "packages/cli/src/memory-command.ts:1629-1665": [{ "text": "try {", "sha": "868e15ed07f6" }],
       "packages/cli/src/memory-rest-cycle-apply.ts:36-60": [{ "text": "/**", "sha": "71e846e09079" }],
       "packages/core/src/brain-memory.ts:1-35": [{ "text": "/**", "sha": "a7e39a2cc4a4" }],
-      "packages/core/src/harness-os/managed/agent-loop/executor.ts:1350-1354": [{ "text": "/**", "sha": "084e3630517c" }],
-      "packages/core/src/harness-os/managed/types.ts:1428": [{ "text": "reinforceMemory?(input: ManagedMemoryReinforceInput): void;", "sha": "f4d6a5777d63" }],
+      "packages/core/src/harness-os/managed/agent-loop/executor.ts:1353-1357": [{ "text": "/**", "sha": "084e3630517c" }],
+      "packages/core/src/harness-os/managed/types.ts:1445": [{ "text": "reinforceMemory?(input: ManagedMemoryReinforceInput): void;", "sha": "f4d6a5777d63" }],
       "packages/core/src/memory-rest-cycle-runner.ts:1-20": [{ "text": "/**", "sha": "8c36261aa9c6" }],
       "packages/core/src/sleep-daemon.ts:1-20": [{ "text": "/**", "sha": "688ad0ab9eb6" }],
       "packages/memory/src/embedding.ts:40-66": [{ "text": "* ## Why the seam carries this instead of the embedder guessing", "sha": "28dae656824e" }],

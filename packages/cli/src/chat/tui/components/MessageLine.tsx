@@ -13,7 +13,7 @@ import { ReceiptBlock, TRANSCRIPT_BODY_INDENT } from "./ReceiptBlock.js";
 import { sanitizeExternalTerminalText } from "../../terminal-text-sanitizer.js";
 import type { JsonObject } from "@omega/core";
 import { ORCHESTRATION_NETWORK_DISABLED_MESSAGE, ORCHESTRATION_OUTCOME_TOOL_NAME } from "../../orchestration-script-outcome.js";
-import { bidiVisualText } from "../bidi.js";
+import { bidiVisualText } from "../bidi.js"; import { TerminalPictureRows } from "./TerminalPictureRows.js";
 
 /** Speaker gutter: a left bar + space that prefixes each turn's name (`▌ you` / `▌ omega`). */
 const GUTTER = "▌ ";
@@ -498,7 +498,7 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
             ) : null}
           </Text>
           {/* A hairline gap between the header and the body so the card reads as header + content. */}
-          {hasBody ? <Text> </Text> : null}
+          {hasBody || message.tool.picture !== undefined ? <Text> </Text> : null}<TerminalPictureRows picture={message.tool.picture} columns={columns} indent={BODY_INDENT + CARD_FRAME} />
           {refusal !== undefined ? (
             <Box paddingLeft={OUTPUT_INDENT} flexDirection="column">
               <Text color={theme.muted} wrap="wrap">{refusal.cause}</Text>
@@ -575,7 +575,16 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
   // color washed out system notices/errors on dark themes). Layout belongs to ReceiptBlock: one
   // `<Text wrap="wrap">` here let Ink re-wrap already-aligned receipts to column 2 and cut JSON
   // mid-key (OMEGA-QA-001 / OMEGA-QA-009 / OMEGA-QA-010).
-  return <ReceiptBlock theme={theme} text={message.text} {...(columns !== undefined ? { columns } : {})} {...(fullscreen ? { fullscreen: true } : {})} />;
+  const receipt = <ReceiptBlock theme={theme} text={message.text} {...(columns !== undefined ? { columns } : {})} {...(fullscreen ? { fullscreen: true } : {})} />;
+  if (message.picture === undefined) return receipt;
+  return (
+    <Box flexDirection="column">
+      {receipt}
+      <Box paddingLeft={BODY_INDENT}>
+        <TerminalPictureRows picture={message.picture} columns={columns} indent={BODY_INDENT} />
+      </Box>
+    </Box>
+  );
 });
 
 // sbqc2: the advice under "Ran and was stopped: network is off" is the next step, so it wraps between words.
@@ -587,3 +596,6 @@ function isRefusalOrOrchestrationProseCard(tool: { readonly name?: string | unde
   return GATE_REFUSAL_HEADLINE_RE.test(firstLine)
     || (tool.name === ORCHESTRATION_OUTCOME_TOOL_NAME && ORCHESTRATION_OUTCOME_HEAD_RE.test(firstLine));
 }
+
+/** Columns the border and the padding of a tool card take. */
+const CARD_FRAME = 4;

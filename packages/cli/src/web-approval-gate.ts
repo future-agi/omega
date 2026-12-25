@@ -38,9 +38,8 @@
  * annotations at all is still never gated and no posture here can refuse it; the sandbox denylist +
  * anti-leak (`web-command.ts` `webSandboxFactory`) remain the layer that governs at execution time.
  */
-import { builtInToolCallName, classifyHardenedCommandRisk, classifyOmegaCommandRisk, terminalExecArgumentsNeedShell, writtenOutAdvice, type OmegaCommandRiskLevel, type SandboxCommandInspection, type ToolApprovalDecision, type ToolApprovalRequest } from "@omega/core";
-import { SHELL_LIKE_TOOL_NAMES, SHELL_LINE_ESCALATIONS, notOmegasCommandRefusal, outsideWorkspacePathForWorkspace, refuseWithoutShell, terminalCommandEscalation } from "./chat/approval-gate.js";
-import { rateLineWhereItRuns } from "./chat/shell-confinement-posture.js";
+import { builtInToolCallName, classifyHardenedCommandRisk, classifyOmegaCommandRisk, terminalExecArgumentsNeedShell, writtenOutAdvice, type OmegaCommandRiskLevel, type SandboxCommandInspection, type ToolApprovalDecision, type ToolApprovalRequest, rateUnattendedLine } from "@omega/core";
+import { SHELL_LIKE_TOOL_NAMES, SHELL_LINE_ESCALATIONS, notOmegasCommandRefusal, filledInOutsidePath, outsideWorkspacePathForWorkspace, refuseWithoutShell, terminalCommandEscalation } from "./chat/approval-gate.js";
 import { hasHiddenApprovalText } from "./chat/terminal-text-sanitizer.js";
 import { assessWebFetchEgress, webFetchEgressApprovalRequirement } from "./chat/web-fetch-egress-gate.js";
 import { REDUCED_TRUST_WAY_OUT, reducedNetworkApprovalRequirement, reducedTrustSessionNotice, unattendedReducedTrustDecision, unattendedReducedTrustRefusal } from "./chat/unattended-trust-gate.js";
@@ -104,17 +103,27 @@ export interface WebApprovalGateOptions {
    */
   readonly shellUnconfined?: () => boolean;
   /**
-   * Whether no kernel sandbox holds the shell although the operator left confinement on (Windows, Linux without Landlock).
-   * `omega chat` then also asks about a line that decides what a name starts, such as `PATH=./bin:$PATH git status`. The
-   * line is rated by chat's own rule, so what chat asks about is refused here. Read once for each command.
+   * Whether no kernel sandbox holds the shell (Windows, Linux without Landlock, or confinement turned off). `omega chat`
+   * then also asks about a line that decides what a name starts, such as `PATH=./bin:$PATH git status`; it is refused here.
+   * `export PATH=./node_modules/.bin:$PATH && eslint src` runs, as it does with the setting in front. Read once for each command.
    */
   readonly noKernelSandbox?: () => boolean;
 }
 
+/** What `--confine-shell off` switches off, wherever a text names it as a way out. */
+const CONFINEMENT_OFF_MEANS =
+  "That switches off the operating system's limits on the shell: low-risk commands then run without a question, and a program they start can " +
+  "change any file you can.";
+
 /** Why a command is refused where the shell runs without isolation, and what to do instead. */
 export const WEB_UNCONFINED_SHELL_REFUSAL =
   "Denied: this host gives the shell no filesystem isolation (`omega doctor sandbox` says why), so every command needs a yes, and omega web " +
-  "cannot ask: run it from `omega chat`, or restart omega web with `--confine-shell off` to run low-risk commands without isolation.";
+  `cannot ask: run it from \`omega chat\`, or restart omega web with \`--confine-shell off\`. ${CONFINEMENT_OFF_MEANS}`;
+
+/** What to do with a line refused only for a variable that decides what a program starts or loads (`PATH=./bin:$PATH git status`). */
+export const WEB_STARTED_NAME_WAY_OUT =
+  " The line changes which file a program's name starts, or which settings a program loads. Put it in a script of the project and run that script; for a `PATH` line the " +
+  "program's path works too (`./bin/git status`). For installed tools, write the path in the `export` itself and each program by its name: `export PATH=./node_modules/.bin:$PATH && eslint src`. Or run it in `omega chat`, which asks first.";
 
 /** What a reduced directory refuses, and where the action can still run. */
 export function webReducedTrustRefusal(toolName: string): string {
@@ -208,34 +217,47 @@ export function createWebApprovalHandler(
         reason: "Denied: command contains hidden control characters and requires interactive approval; web is non-interactive."
       };
     }
-    const noKernelSandbox = options.noKernelSandbox?.() === true, inChat = noKernelSandbox ? " Run it in `omega chat`, which asks first." : "";
-    const rate = <T>(line: () => T): T => noKernelSandbox ? rateLineWhereItRuns(false, line) : line(); // nobody can be asked here, so `rateAskedLine` only where chat's rule says so
-    const baseRisk = rate(() => classifyOmegaCommandRisk(command));
-    const hardenedRisk = rate(() => classifyHardenedCommandRisk({ command, ...(stdin !== undefined ? { stdin } : {}) }));
     const argvLine = quotedCommandLineFromArgs(request.arguments);
-    const argvRisk = argvLine === undefined ? undefined : rate(() => classifyHardenedCommandRisk({ command: argvLine, ...(stdin !== undefined ? { stdin } : {}) }));
-    const level = maxCommandRisk(maxCommandRisk(baseRisk.level, hardenedRisk.level), argvRisk?.level ?? "low");
     const structuredTerminalExec = builtIn === "terminal_exec" && !terminalExecArgumentsNeedShell(request.arguments);
-    const escalation = rate(() => terminalCommandEscalation(command, {
-      ...(structuredTerminalExec ? { escalateFileWrites: true } : SHELL_LINE_ESCALATIONS),
-      ...(stdin !== undefined ? { stdin } : {}),
-      ...(cwd !== undefined ? { cwd } : {})
-    })) ?? (outsideWorkspacePathForWorkspace(request, options.workspaceRoot) !== undefined ? "outside_workspace_path" : undefined);
+    const outsidePath = outsideWorkspacePathForWorkspace(request, options.workspaceRoot) ?? filledInOutsidePath(request, options.workspaceRoot, inspection);
+    const assess = () => {
+      const base = classifyOmegaCommandRisk(command);
+      const hardened = classifyHardenedCommandRisk({ command, ...(stdin !== undefined ? { stdin } : {}) });
+      const argv = argvLine === undefined ? undefined : classifyHardenedCommandRisk({ command: argvLine, ...(stdin !== undefined ? { stdin } : {}) });
+      return {
+        baseRisk: base,
+        level: maxCommandRisk(maxCommandRisk(base.level, hardened.level), argv?.level ?? "low"),
+        escalation: terminalCommandEscalation(command, {
+          ...(structuredTerminalExec ? { escalateFileWrites: true } : SHELL_LINE_ESCALATIONS),
+          ...(stdin !== undefined ? { stdin } : {}),
+          ...(cwd !== undefined ? { cwd } : {})
+        }) ?? (outsidePath !== undefined ? "outside_workspace_path" : undefined)
+      };
+    };
+    // Nobody can be asked here, so a line that decides what a name starts counts only where no kernel sandbox holds the shell.
+    const noKernelSandbox = options.noKernelSandbox?.() === true;
+    const rated = noKernelSandbox ? rateUnattendedLine(assess) : assess(), { baseRisk, level, escalation } = rated;
+    const isLow = (rating: typeof rated): boolean => rating.escalation === undefined && WEB_AUTO_APPROVED_RISKS.includes(rating.level);
+    const onlyStartsAnother = !notOmegas && noKernelSandbox && !isLow(rated) && isLow(assess());
+    // Without a mount namespace every command is refused, so no other way to write the line helps.
+    if (!notOmegas && (isLow(rated) || onlyStartsAnother) && options.shellUnconfined?.() === true) {
+      return { approved: false, reason: WEB_UNCONFINED_SHELL_REFUSAL };
+    }
+    const whatElse = !noKernelSandbox
+      ? ""
+      : onlyStartsAnother ? WEB_STARTED_NAME_WAY_OUT : " Run it in `omega chat`, which asks first.";
     if (escalation !== undefined) {
       return {
         approved: false,
-        reason: `Denied: command requires interactive approval (${escalation}); web is non-interactive.${inChat}`
+        reason: `Denied: command requires interactive approval (${escalation}); web is non-interactive.${whatElse}`
       };
     }
-    if (WEB_AUTO_APPROVED_RISKS.includes(level)) {
-      if (!notOmegas && options.shellUnconfined?.() === true) {
-        return { approved: false, reason: WEB_UNCONFINED_SHELL_REFUSAL };
-      }
+    if (isLow(rated)) {
       return notOmegas ? webToolNotOmegasDecision(request) : { approved: true, reason: `Risk ${level}; auto-approved.` };
     }
     // Moderate/high/critical in a non-interactive web session → fail-closed deny.
     const advice = baseRisk.factors.includes("deployment_change") ? writtenOutAdvice(command) : undefined;
-    return { approved: false, reason: `Denied: ${level}-risk command requires interactive approval (web is non-interactive).${inChat}${advice === undefined ? "" : ` ${advice}`}` };
+    return { approved: false, reason: `Denied: ${level}-risk command requires interactive approval (web is non-interactive).${whatElse}${advice === undefined ? "" : ` ${advice}`}` };
   };
 }
 
@@ -289,7 +311,7 @@ export function webReducedTrustNotice(trustAllowsAutoApprovals: () => boolean, w
 export function webUnconfinedShellNotice(trustAllowsAutoApprovals: () => boolean, shellUnconfined: () => boolean): string {
   return trustAllowsAutoApprovals() && shellUnconfined()
     ? "omega web: this host gives the shell no filesystem isolation (`omega doctor sandbox` says why), so commands are refused here. " +
-      "Run them from `omega chat`, which asks first, or restart with `--confine-shell off` to run low-risk commands without isolation.\n"
+      `Run them from \`omega chat\`, which asks first, or restart with \`--confine-shell off\`. ${CONFINEMENT_OFF_MEANS}\n`
     : "";
 }
 import { withWayOut } from "./chat/allowed-reads.js";

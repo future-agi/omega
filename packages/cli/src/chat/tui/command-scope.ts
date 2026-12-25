@@ -39,6 +39,8 @@ export interface CommandScope {
   replaceLatestTurn?: boolean | undefined;
   /** This command rebound the live provider (was one shared flag). */
   providerRebound: boolean;
+  /** How the shell line of `/test`, `/lint` or `/run` ended: `ok`, or as `handleQuickShell` says it. */
+  commandEnd?: string;
 }
 
 export function newCommandScope(signal: AbortSignal, onWrite?: (chunk: string) => void): CommandScope {

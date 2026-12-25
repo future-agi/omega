@@ -156,7 +156,7 @@ describe("GATE-CMP-022 — the managed TERMINAL RECORD carries the delegation's 
     expect(result.failureCode).toBeUndefined();
 
     // BEFORE: the ONLY carrier of the verification truth. Still true, and still not sufficient.
-    expect(result.finalMessage?.text).toContain("_Verification notice — derived by the Omega runtime");
+    expect(result.finalMessage?.text).toContain('_Note: the part "audit sdk" by Researcher could not be confirmed');
     expect(result.finalMessage?.text).toContain(PARTIAL_CLAIM);
 
     // AFTER: the same truth as CHECKABLE STRUCTURE on the record, not English inside a string.
@@ -294,7 +294,7 @@ describe("GATE-CMP-022 — the managed TERMINAL RECORD carries the delegation's 
     expect(withCarry.societyAnswerQualification?.verifiedCriteria).toBe(0);
     expect(withCarry.societyAnswerQualification?.unverifiedCriteria).toBe(3);
     expect(withCarry.societyAnswerQualification?.failedDelegations).toBe(1);
-    expect(withCarry.finalMessage?.text).toContain("_Verification notice — derived by the Omega runtime");
+    expect(withCarry.finalMessage?.text).toMatch(/^_Note: the team's work for this answer could not be confirmed/);
     expect(withCarry.finalMessage?.text).toContain(TOTAL_CLAIM);
   });
 
@@ -391,7 +391,8 @@ describe("the bridge's narrowing, and the contract it depends on", () => {
       content: { ok: false, executionSucceeded: false, answerConstraint: "not confirmed" } as unknown as JsonValue
     } as unknown as ToolResult])!);
 
-    for (const key of Object.keys(base)) {
+    // The plain sentence is optional: a record written before it existed has none.
+    for (const key of Object.keys(base).filter((name) => name !== "answerNotice")) {
       const partial = { ...base };
       delete (partial as Record<string, unknown>)[key];
       expect(

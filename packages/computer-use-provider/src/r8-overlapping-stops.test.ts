@@ -10,6 +10,7 @@ import { DesktopBootOvertakenError, OVERTAKEN_BOOT_WAIT_MS } from "./boot-overta
 import type { CommandResult } from "./command-runner.js";
 import { ComputerUseController } from "./controller.js";
 import { DockerDesktop } from "./docker-desktop.js";
+import { isAppLookup } from "./test-desktop.test-support.js";
 
 function deferred<T = void>() {
   let resolve!: (value: T) => void;
@@ -97,6 +98,7 @@ function daemonWithHeldRemovals() {
       return { ...ok, code: 1, stderr: `Error response from daemon: No such container: ${target}` };
     }
     if (command === "exec") {
+      if (isAppLookup(argv)) return ok; // the start's look for the apps' programs
       const target = argv[2]!;
       const k = ++execs;
       sent.push(`exec ${short(target)}`);

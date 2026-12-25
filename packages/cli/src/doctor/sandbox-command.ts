@@ -125,7 +125,7 @@ export function buildDoctorSandboxReport(
     chatShellAvailability,
     ...(chatShellWrites !== undefined ? { chatShellWrites } : {}),
     shell,
-    line: chatSandboxLineFor(project, networkNone, shellOnHost ? mountNamespace : undefined, undefined, shellOnHost && chatShellWrites === "unenforced") ?? null,
+    line: chatSandboxLineFor(project, networkNone, shellOnHost ? mountNamespace : undefined, undefined, shellOnHost && chatShellWrites === "unenforced", chatShellWrites === undefined ? {} : receipt.enforcement) ?? null,
     ...(projectDocker !== undefined ? { projectDocker } : {})
   };
 }

@@ -70,7 +70,7 @@ export async function readAnthropicConsoleKey(context: ClaudeRouteContext): Prom
   if (context.prompt === undefined) {
     context.err(
       `Signing in to the Anthropic Console needs a terminal. Open ${ANTHROPIC_CONSOLE_API_KEYS_URL}, create an API key, ` +
-        "then run `omega login claude --key <value>` (or set ANTHROPIC_API_KEY).\n"
+        "then pipe it in to `omega login claude --key-stdin` (or set ANTHROPIC_API_KEY).\n"
     );
     return undefined;
   }

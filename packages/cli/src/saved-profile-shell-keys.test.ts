@@ -10,6 +10,7 @@ import { RedactedSecret } from "./connect/redacted-secret.js";
 import { OmegaConnectStore } from "./connect/store.js";
 import { runDoctorCli } from "./doctor/doctor-command.js";
 import { gatewayWhoamiCommand } from "./gateway-cli-commands.js";
+import { OmegaProviderStore } from "./providers/provider-store.js";
 import { providersCommand } from "./providers/providers-command.js";
 import { setupCommand } from "./setup-command.js";
 import { runFastAuthStatus } from "./startup-fast-path.js";
@@ -276,12 +277,91 @@ describe("the shell with a profile saved by `omega profiles use`", () => {
   it("status names also a key file and an added account of the main home", async () => {
     const homes = twoHomes();
     writeFileSync(path.join(homes.base, "openai.key"), KEY("file"), { mode: 0o600 });
-    const added = terminal(homes.env);
-    expect(await providersCommand(["add", "groq", "--key", KEY("added")], added.io)).toBe(0);
+    await new OmegaProviderStore({ dir: homes.base }).addAccount({
+      providerId: "groq",
+      label: "groq key",
+      authMethod: "api-key",
+      material: { kind: "api-key", secret: new RedactedSecret(KEY("added")) },
+    });
     const status = terminal(homes.env);
     expect(runFastAuthStatus([], status.io)).toBe(0);
     expect(status.err()).toMatch(/A key for [^.]*groq[^.]* is still saved in the home/u);
     expect(status.err()).toMatch(/A key for [^.]*openai[^.]* is still saved in the home/u);
+  });
+
+  it("omega provider add saves the account where the next chat reads it, and names the home", async () => {
+    const homes = twoHomes();
+    const inMain = await new OmegaProviderStore({ dir: homes.base }).addAccount({
+      providerId: "openai",
+      label: "main",
+      authMethod: "api-key",
+      material: { kind: "api-key", secret: new RedactedSecret(KEY("main")) },
+    });
+    const run = async (...args: string[]) => {
+      const shell = terminal(homes.env);
+      return { code: await providersCommand(args, shell.io), out: shell.out(), err: shell.err() };
+    };
+    const listed = async () => JSON.parse((await run("list", "--json")).out);
+    expect((await listed()).defaults).toEqual({ openai: inMain.id });
+
+    const added = await run("add", "openai", "--key", KEY("added"));
+    expect(added.code).toBe(0);
+    expect(added.err).toContain(`omega: keys in the home ${homes.work} of the profile "work"`);
+    const [account] = (await new OmegaProviderStore({ dir: homes.work }).list()).accounts;
+    expect((await new OmegaProviderStore({ dir: homes.base }).list()).accounts).toHaveLength(1);
+    const view = await listed();
+    expect(view.accounts.map((row: { id: string }) => row.id)).toEqual([account?.id, inMain.id]);
+    expect(view.defaults).toEqual({ openai: account?.id });
+    expect([...(await storedChatVendors(homes.env)).keys()]).toEqual(["openai"]);
+
+    const there = `omega: Changed in the home ${homes.base}, not in the one of the profile "work".\n`;
+    expect(await run("edit", inMain.id, "--label", "old")).toMatchObject({ code: 0, err: there });
+    // The profile's chats go on with the profile's own key, so the command does not say that they changed.
+    const kept = await run("default", "openai", inMain.id);
+    expect(kept).toMatchObject({ code: 1, out: "" });
+    expect(kept.err).toContain('The profile "work" has a key of its own for openai');
+    expect((await listed()).defaults).toEqual({ openai: account?.id });
+    expect(await run("remove", inMain.id)).toMatchObject({ code: 0, err: there });
+    // The last account names no home, and says that none is left for the provider.
+    const last = await run("remove", account!.id);
+    expect(last.code).toBe(0);
+    expect(last.err).toMatch(
+      /^ {2}No stored openai account is left\.\n {2}To see which key a model uses now, /u,
+    );
+    expect((await listed()).accounts).toEqual([]);
+  });
+
+  it("omega provider default changes the main home's default while the profile has no key", async () => {
+    const homes = twoHomes();
+    const base = new OmegaProviderStore({ dir: homes.base });
+    const ids: string[] = [];
+    for (const label of ["one", "two"]) {
+      const added = await base.addAccount({
+        providerId: "openai",
+        label,
+        authMethod: "api-key",
+        material: { kind: "api-key", secret: new RedactedSecret(KEY(label)) },
+      });
+      ids.push(added.id);
+    }
+    const setDefault = async (env: NodeJS.ProcessEnv, id = "") => {
+      const shell = terminal(env);
+      const code = await providersCommand(["default", "openai", id], shell.io);
+      return [code, shell.err(), (await base.list()).defaults.openai];
+    };
+    const there = `omega: Changed in the home ${homes.base}, not in the one of the profile "work".\n`;
+    expect(await setDefault(homes.env, ids[1])).toEqual([0, there, ids[1]]);
+    await homes.save(homes.work, "work");
+    expect(await setDefault(homes.env, ids[0])).toMatchObject([
+      1,
+      /its chats use that one/u,
+      ids[1],
+    ]);
+    expect(await setDefault({ ...homes.env, OMEGA_PROFILE: "default" }, ids[0])).toEqual([
+      0,
+      "",
+      ids[0],
+    ]);
   });
 
   it("omega logout names the main home as such when the key was there", async () => {

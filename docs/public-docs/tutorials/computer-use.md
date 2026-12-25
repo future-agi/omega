@@ -223,7 +223,7 @@ the model provider 'text-only' drops images a tool returns, so the agent would a
 
 <details><summary>Source</summary>
 
-The agent composes the desktop, the controller, the tools and both gates, and refuses a provider that drops tool images (`packages/computer-use-provider/src/agent.ts:88-136`, `packages/computer-use-provider/src/agent.ts:143-156`). The controller runs and records each action, with a screenshot after it (`packages/computer-use-provider/src/controller.ts:252-364`). The tool names (`packages/computer-use-provider/src/tools.ts:23-33`) and the four extra names (`packages/computer-use-provider/src/tools.ts:40`).
+The agent composes the desktop, the controller, the tools and both gates, and refuses a provider that drops tool images (`packages/computer-use-provider/src/agent.ts:88-136`, `packages/computer-use-provider/src/agent.ts:143-156`). The controller runs and records each action, with a screenshot after it (`packages/computer-use-provider/src/controller.ts:259-372`). The tool names (`packages/computer-use-provider/src/tools.ts:24-34`) and the four extra names (`packages/computer-use-provider/src/tools.ts:41`).
 
 </details>
 
@@ -308,7 +308,7 @@ note.txt: not saved
 
 <details><summary>Source</summary>
 
-The risk of each action type (`packages/computer-use-provider/src/policy.ts:11-27`), and the decision: a take-over, a denied type and an app off the list refuse; at or above the threshold asks (`packages/computer-use-provider/src/policy.ts:109-141`). The runtime's approval handler asks the approver and records a refusal (`packages/computer-use-provider/src/governance.ts:29-59`, `packages/computer-use-provider/src/controller.ts:213-222`).
+The risk of each action type (`packages/computer-use-provider/src/policy.ts:11-27`), and the decision: a take-over, a denied type and an app off the list refuse; at or above the threshold asks (`packages/computer-use-provider/src/policy.ts:109-141`). The runtime's approval handler asks the approver and records a refusal (`packages/computer-use-provider/src/governance.ts:29-59`, `packages/computer-use-provider/src/controller.ts:215-224`).
 
 </details>
 

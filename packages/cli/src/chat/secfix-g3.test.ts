@@ -128,7 +128,7 @@ describe("browser consequential-action approval provenance", () => {
       expect(started).toEqual({ ok: true, id: "bg-1" });
       await runtime.tasks[0]!.promise;
       expect(runtime.tasks[0]?.status).toBe("done");
-      expect(asked).toEqual([{ ...card, origin: "background lane bg-1 · workflow" }]);
+      expect(asked).toEqual([{ ...card, origin: "background lane bg-1 · workflow", backgroundTask: "bg-1" }]);
     } finally {
       await runtime.shutdown();
     }
@@ -162,7 +162,7 @@ describe("browser consequential-action approval provenance", () => {
       expect(runtime.tasks[0]?.status).toBe("done");
       expect(asked).toHaveLength(2);
       expect(asked[0]?.origin).toBe("background lane bg-1 · Coder");
-      expect(asked[1]).toEqual({ ...card, origin: "background lane bg-1 · Coder" });
+      expect(asked[1]).toEqual({ ...card, origin: "background lane bg-1 · Coder", backgroundTask: "bg-1" });
     } finally {
       await runtime.shutdown();
     }

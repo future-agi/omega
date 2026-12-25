@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { createMemorySnapshotBundle, verifiablyDeleteMemory, type MemoryBundleOperation, type MemoryRecord } from "@omega/memory";
 import { SqliteMemoryStore } from "./index.js";
+import { restoreEntriesHoldTheBundle } from "./restore-entry-holds-bundle.fixture.js";
 
 // Review r4 P2-2: the snapshot scrub keyed an embedded log entry on its memoryId alone, so a digest-only link.* entry (an earlier release's
 // whole-row reduction: `metadata` holds *Sha256 values) and a snapshot.* entry that names an erased id kept their digests inside the
@@ -24,6 +25,7 @@ const dbOf = (store: SqliteMemoryStore): Db => (store as unknown as { db: Db }).
 describe("SQLite restore keeps digests of an erased id out of the embedded link and snapshot entries (r4 P2-2)", () => {
   for (const replaceOperations of [true, false]) {
     it(`replaceOperations ${replaceOperations}: the snapshot.restore entry holds no digest for an embedded link.* or snapshot.* entry naming the erased id`, { timeout: 60_000 }, async () => {
+      restoreEntriesHoldTheBundle();
       const dir = await mkdtemp(join(tmpdir(), "omega-sqlite-embed-digest-"));
       try {
         const { store, ana, bo } = await seed(dir);

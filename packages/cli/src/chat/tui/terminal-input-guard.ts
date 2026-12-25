@@ -310,7 +310,7 @@ export interface TerminalInputGuard {
 
 export function createTerminalInputGuard(options: TerminalInputGuardOptions): TerminalInputGuard {
   const now = options.now ?? (() => Date.now());
-  const replies = createTerminalReplyFilter({ now, ...(options.onAttributes !== undefined ? { onAttributes: options.onAttributes } : {}) });
+  const replies = createTerminalReplyFilter({ now, nameReply: terminalNameReply, ...(options.onAttributes !== undefined ? { onAttributes: options.onAttributes } : {}) });
   const markers = options.markers ?? pasteMarkers;
   let pasting = false;
   let lastEventAt = 0;
@@ -809,3 +809,5 @@ export const terminalInputCount = (): number => inputCount;
 
 /** How long nothing had come before the key that the handlers get now (ms). */
 export const terminalQuietBefore = (): number => quietBefore;
+
+import { terminalNameReply } from "./terminal-pictures.js";

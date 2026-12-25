@@ -20,6 +20,11 @@ const FILE_PATH = /^(?:~|\.{0,2})?[\\/]|^[A-Za-z]:[\\/]/;
 const ASSIGNED =
   /([\w.-]+)["']?\s*(?:=|:-?)\s*["']?(?:(?:bearer|basic|token)\s+)?(?=([^\s"',;&}]+))/gi;
 
+/** True when `value` is nothing but a reference to a setting or a variable, such as `${config:NAME}` or `Bearer ${NAME}`. */
+export const isReference = (value: string): boolean =>
+  value.length <= LONGEST_TEXT &&
+  /[{]/.test(value) &&
+  REFERENCE.test(value.trim().replace(REFERENCES, "$$X"));
 /** True when `value`, stored under `name`, is (or carries) a key and not a reference to one. */
 export function carriesKey(name: string, value: string): boolean {
   if (value.length > LONGEST_TEXT) return true;

@@ -245,7 +245,7 @@ function buildTargetWrites(workspaceRoot: string, plan: MigrationPlan): Map<stri
   if (plan.providerPref !== undefined) {
     const existing = readJsonRecordSafe(workspaceRoot, ".omega/chat.config.json");
     const nextCfg: Record<string, unknown> = {
-      ...existing,
+      ...(Object.keys(existing).length === 0 ? newConfigFile() : existing),
       ...(plan.providerPref.model !== undefined ? { defaultModel: plan.providerPref.model } : {}),
       ...(plan.providerPref.provider !== undefined ? { defaultProvider: plan.providerPref.provider } : {}),
       migratedFrom: plan.providerPref.sourceId
@@ -684,3 +684,4 @@ export function rollbackMigration(
 
 // Imported last (hoisted) so the lines above keep their numbers.
 import { readJsonFileSync } from "../json-file.js";
+import { newConfigFile } from "../chat/config-migrations.js";

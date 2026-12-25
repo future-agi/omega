@@ -6,6 +6,7 @@ import { ComputerDesktopError } from "./desktop-error.js";
 import { DockerDesktop } from "./docker-desktop.js";
 import { XDOTOOL_PATH } from "./input-session.js";
 import type { VncViewerHost } from "./vnc-tunnel.js";
+import { openedApp } from "./test-desktop.test-support.js";
 
 /**
  * The Docker desktop while the person holds control in the browser viewer. The viewer's Take over and Hand back reach the desktop through the
@@ -110,6 +111,13 @@ async function rig(): Promise<Rig> {
   const runner: CommandRunner = async (argv) => {
     const ok: CommandResult = { code: 0, stdout: new Uint8Array(), stderr: "", timedOut: false };
     if (argv.includes("scrot")) return { ...ok, stdout: TINY_PNG };
+    const opened = openedApp(argv);
+    if (opened !== undefined) {
+      const args = ["open_app", ...opened];
+      inputs.push(args);
+      events.push(args.join(" "));
+      return ok;
+    }
     const at = argv.indexOf(XDOTOOL_PATH);
     if (argv[1] === "exec" && at >= 0) {
       const args = argv.slice(at + 1);
@@ -120,11 +128,6 @@ async function rig(): Promise<Rig> {
         await state.before(args);
       }
       return ok;
-    }
-    if (argv[1] === "exec" && argv[2] === "--detach") {
-      const args = ["open_app", ...argv.slice(4)];
-      inputs.push(args);
-      events.push(args.join(" "));
     }
     return ok;
   };

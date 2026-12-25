@@ -245,3 +245,15 @@ export async function memoryStoreOwnerMarker(wrapper: object, recordId: string):
   const subkey = createHmac("sha256", dataKey).update(ERASURE_OWNER_MARK_LABEL, "utf8").digest();
   return (field, value) => createHmac("sha256", subkey).update(JSON.stringify([recordId, field, value]), "utf8").digest("hex");
 }
+
+/** @internal The store behind `store`, through any number of wrappers; `undefined` when they lead in a circle. For the folder of a store, which has to be known also where no digest is written. */
+export function memoryStoreBehind(store: object): object | undefined {
+  const seen = new Set<object>();
+  for (let current = store; !seen.has(current); ) {
+    seen.add(current);
+    const inner = erasedDigestBacking.get(current);
+    if (inner === undefined) return current;
+    current = inner;
+  }
+  return undefined;
+}

@@ -242,7 +242,7 @@ export async function runDoctorCommand(
     ({ results } = await withUpdateServer(env, collectMachineDoctorChecks(env, workspaceRoot, io, await doctorBrowserProbe(env))));
   }
   if (online) {
-    results = await applyDoctorOnlineMcpChecks(await applyDoctorOnlineCredentialChecks(results, env, io.fetch), rawMcpServers(readJsonFile(userChatConfigPath(env)).parsed), env, io.mcpClientFactory);
+    results = await applyDoctorOnlineMcpChecks(await applyDoctorOnlineCredentialChecks(results, env, io.fetch), rawMcpServers(readJsonFile(userChatConfigPath(env)).parsed), env, io.mcpClientFactory); for (const line of await checkOwnProvidersOnline(env, io.fetch)) (io.stderr ?? process.stderr).write(`omega doctor: ${line}\n`);
   }
 
   const doctorTelemetry = getTelemetryClient({ env });
@@ -380,7 +380,7 @@ function withInitFindings(results: readonly DoctorCheckResult[], workspaceRoot: 
     checkProjectHooksConfig(readJsonFile(path.join(workspaceRoot, ".omega", "hooks.json"))),
     checkProjectSkillPacks(readJsonFile(path.join(workspaceRoot, ".omega", "skillpacks", "installations.json")))
   ].filter((row): row is DoctorCheckResult => row !== undefined);
-  return [...shown, ...(sandbox === undefined ? [] : [sandbox]), ...featureRows];
+  return [...shown, ...(sandbox === undefined ? [] : [sandbox]), ...featureRows, ...closedFolders(workspaceRoot, env)];
 }
 
 /**
@@ -536,7 +536,7 @@ function collectMachineDoctorChecks(
       fixHint: "omega doctor sandbox"
     };
   }
-  const extraRows = [row, collectGatewayAccessDoctorCheck(env), checkStartCache(env)].filter((r): r is DoctorCheckResult => r !== undefined); return extraRows.length === 0 ? collected : { ...collected, results: [...collected.results, ...extraRows] };
+  const extraRows = [row, collectGatewayAccessDoctorCheck(env), checkStartCache(env), checkManagedSettings(env)].filter((r): r is DoctorCheckResult => r !== undefined); return extraRows.length === 0 ? collected : { ...collected, results: [...collected.results, ...extraRows] };
 }
 
 /**
@@ -590,6 +590,41 @@ function checkStartCache(env: NodeJS.ProcessEnv): DoctorCheckResult | undefined 
   };
 }
 import { exitFor, verdictCode } from "../telemetry/exit-reason.js";
+import { type FolderTrouble, folderTrouble, omegaHomeTrouble } from "../state-folder-notice.js";
+
+/** A row for the Omega home and for the project's `.omega` when Omega cannot save in it. */
+function closedFolders(workspaceRoot: string, env: NodeJS.ProcessEnv): readonly DoctorCheckResult[] {
+  const row = (id: string, group: "core" | "project", shown: string, trouble: FolderTrouble | undefined): readonly DoctorCheckResult[] =>
+    trouble === undefined ? [] : [{
+      id, group, label: "state folder", status: "warn",
+      measured: `cannot save in ${shown}: ${trouble.cause}`,
+      expected: "a folder you can write to",
+      ...(trouble.repair === undefined ? {} : { fixHint: trouble.repair })
+    }];
+  const home = omegaHomeTrouble(env);
+  const project = path.join(workspaceRoot, ".omega");
+  return [...row("state-folder-home", "core", home?.shown ?? "", home),
+    ...(existsSync(project) ? row("state-folder-project", "project", ".omega", folderTrouble(project)) : [])];
+}
+
+import { managedSettingsFindings } from "../chat/managed-settings-check.js";
+import { loadManagedSettings } from "../chat/managed-settings.js";
+
+/** The parts of the managed settings without an effect, for the administrator; a chat only says them on standard error. */
+function checkManagedSettings(env: NodeJS.ProcessEnv): DoctorCheckResult | undefined {
+  const byFile = new Map<string, string[]>();
+  for (const { file, text } of managedSettingsFindings(loadManagedSettings(env))) byFile.set(file, [...(byFile.get(file) ?? []), text]);
+  if (byFile.size === 0) return undefined;
+  return {
+    id: "managed-settings",
+    group: "core",
+    label: "managed settings",
+    status: "warn",
+    measured: [...byFile].map(([file, texts]) => `${file}: ${texts.join("; ")}`).join(" · "),
+    expected: "every key is one that Omega reads, with a value it knows",
+    fixHint: "an administrator corrects the file"
+  };
+}
 
 // Imported last (hoisted) so the lines above keep their numbers.
 import { readJsonFileSync } from "../json-file.js";
@@ -648,3 +683,5 @@ function withSharedKeyNote(results: readonly DoctorCheckResult[], env: NodeJS.Pr
 
 // Imported last (hoisted) so the lines above keep their numbers.
 import { writtenMcpServers } from "../mcp-written-servers.js";
+
+import { checkOwnProvidersOnline } from "./own-provider-online-check.js";

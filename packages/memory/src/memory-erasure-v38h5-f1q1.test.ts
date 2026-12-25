@@ -8,6 +8,7 @@ import {
   InMemoryMemoryStore,
   type MemorySnapshotBundle,
 } from "./stores/memory.js";
+import { restoreEntriesHoldTheBundle } from "./restore-entry-holds-bundle.test-support.js";
 
 // v3.8 writer H5 (#18527), independent review #18486 of H4, fi-security 751d8c1d (lead steer), 28d5a8be (placement predicate):
 //  F-1 (P3, a regression vs REL 1cc1eca8): a record plainly deleted BEFORE a migration (a whole-store restore with replaceOperations into an EMPTY store)
@@ -131,6 +132,7 @@ describe("751d8c1d F-1 (v3.8 H5): a record plainly deleted before a migration in
       // Known limit (751d8c1d fallback for this shape): a restore without replaceOperations carries the history only inside its own snapshot.restore row; no
       // own delete places the id, so the erase writes nothing there and reports verified:false. Expectation as 83613d50 (counted).
       it(`h5 f1 known limit [${kind}] [${scope}] [replaceOperations false, empty store]: counted, the restore row byte-identical, verified:false`, async () => {
+        restoreEntriesHoldTheBundle();
         const { bundle, anaId } = await exportedAfterPlainDelete(kind, SCOPES[scope]);
         const target = await open(kind);
         await target.restoreSnapshot(bundle, {

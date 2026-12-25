@@ -4,6 +4,7 @@ import type { CommandResult, CommandRunner } from "./command-runner.js";
 import { DockerDesktop } from "./docker-desktop.js";
 import { XDOTOOL_PATH } from "./input-session.js";
 import type { VncViewerHost } from "./vnc-tunnel.js";
+import { openedApp } from "./test-desktop.test-support.js";
 
 /**
  * A Docker desktop whose action timed out is stopped: its container is being removed, so the focus guards an app start left after
@@ -50,7 +51,7 @@ async function guardedDesktop() {
     if (argv[1] === "rm") return display.failRemoval ? { ...ok, code: 1, stderr: "daemon busy" } : ok;
     if (argv[1] !== "exec") return ok;
     if (argv.includes("scrot")) return { ...ok, code: null, timedOut: true };
-    if (argv[2] === "--detach") {
+    if (openedApp(argv) !== undefined) {
       display.started = true;
       setTimeout(() => { display.active = "200"; }, 100);
       return ok;

@@ -372,7 +372,7 @@ The second argument of `restoreSnapshot(bundle, options)`.
 
 <!-- /fields -->
 
-Every restore replaces the records, blocks and links with the bundle's, and appends a `snapshot.restore` operation that holds the bundle. `replaceOperations: true` also replaces the operation log with the bundle's, before that entry is added. Record who restored and why in `actor` and `metadata`, so the operation log answers it later.
+Every restore replaces the records, blocks and links with the bundle's, and appends a `snapshot.restore` operation that names the bundle: its id and fingerprint, and the id, scope and tenant ids of each record. The entry holds no record text, block, link or log entry of the bundle, so it cannot be restored: to undo a restore, call `exportSnapshot()` before it and restore that bundle. `replaceOperations: true` also replaces the operation log with the bundle's, before that entry is added. Record who restored and why in `actor` and `metadata`, so the operation log answers it later.
 
 `allowErased` defaults to `false`. If a snapshot contains a record on the `FileMemoryStore`'s erased-id list, the store rejects the whole restore without changing its contents. Set `allowErased` to `true` only to bring those records back deliberately: a successful restore removes their ids from that list.
 
@@ -532,7 +532,7 @@ A bundle whose fingerprint does not cover `orgId` vouches for no organization. T
 
 A record naming another organization, or any record naming one when `orgId` is unset, is refused with `MemorySnapshotOrgRehomeError`, which lists each such organization in `unsealed` and the caller's in `restoringOrgId`. With an `actor`, the platform administrator's `allowOrgRehome` restores it, and the entry's `metadata.orgRehome.unsealed` records each organization, count and record ids.
 
-A restore that passes records the bundle on its `snapshot.restore` entry re-sealed as `sha256-v3`. That is the same content under a fingerprint that covers each `orgId`, with the `memb_` id that fingerprint gives. The store's next export is `sha256-v3` too. The undo of a durable `memory_write` step passes the organization of the record the step wrote as `orgId`, so it keeps restoring that organization's rollback bundles ([Durable run options](../orchestration/durable-runs-options.md#createomegadurabletaskmemorywritecompensatorinput)). The CLI's `omega memory snapshot restore` names no organization, so it restores such a bundle only with `--allow-org-rehome` and an actor.
+A restore that passes names the bundle on its `snapshot.restore` entry re-sealed as `sha256-v3`: by the fingerprint of the same content that also covers each `orgId`, and the `memb_` id that fingerprint gives. The store's next export is `sha256-v3` too. The undo of a durable `memory_write` step passes the organization of the record the step wrote as `orgId`, so it keeps restoring that organization's rollback bundles ([Durable run options](../orchestration/durable-runs-options.md#createomegadurabletaskmemorywritecompensatorinput)). The CLI's `omega memory snapshot restore` names no organization, so it restores such a bundle only with `--allow-org-rehome` and an actor.
 
 ### Restoring single-org data into a multi-tenant store
 

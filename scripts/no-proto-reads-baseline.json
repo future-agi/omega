@@ -16071,24 +16071,6 @@
       "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
     },
     {
-      "file": "packages/core/src/context-dropped-digest.ts",
-      "fn": "recordedResult",
-      "category": "proto-read",
-      "field": "arguments",
-      "site": "parsed.arguments",
-      "inventory": null,
-      "reason": "a parser's or validator's read of a recorded or wire record's arguments: an inherited value can pass a record that holds none; open, owner GRANTS-d, after Tuesday (approval path) (PPOLL-GRANTS-b ratchet, lead ruling 216 (3))"
-    },
-    {
-      "file": "packages/core/src/context-dropped-digest.ts",
-      "fn": "recordedResult",
-      "category": "proto-read",
-      "field": "arguments",
-      "site": "parsed.arguments",
-      "inventory": null,
-      "reason": "a parser's or validator's read of a recorded or wire record's arguments: an inherited value can pass a record that holds none; open, owner GRANTS-d, after Tuesday (approval path) (PPOLL-GRANTS-b ratchet, lead ruling 216 (3))"
-    },
-    {
       "file": "packages/core/src/context-overflow-guard.ts",
       "fn": "ContextOverflowGuard.refitAfterLimitRefusal",
       "category": "proto-read",

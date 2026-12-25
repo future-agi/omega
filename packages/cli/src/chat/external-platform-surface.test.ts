@@ -271,7 +271,7 @@ describe("external platform slash commands", () => {
       }),
       expect.objectContaining({
         externalCommand: "/agent",
-        omegaCommand: "/agent [main|researcher|coder]",
+        omegaCommand: "/agent [main|<role>]",
         coverage: "native"
       }),
       expect.objectContaining({
@@ -347,7 +347,7 @@ describe("external platform slash commands", () => {
       }),
       expect.objectContaining({
         externalCommand: "/background",
-        omegaCommand: "/background [researcher|coder] <task>",
+        omegaCommand: "/background [role] <task>",
         coverage: "workflow-equivalent"
       }),
       expect.objectContaining({
@@ -699,7 +699,7 @@ describe("external platform slash commands", () => {
     expect(workflowOnly.visible).toBe(2);
     expect(workflowOnly.visibleCounts["workflow-equivalent"]).toBe(workflowOnly.visible);
     expect(workflowOnly.rows).toEqual(expect.arrayContaining([
-      expect.objectContaining({ externalCommand: "/background", omegaCommand: "/background [researcher|coder] <task>", coverage: "workflow-equivalent" }),
+      expect.objectContaining({ externalCommand: "/background", omegaCommand: "/background [role] <task>", coverage: "workflow-equivalent" }),
       expect.objectContaining({ externalCommand: "/deep-research", omegaCommand: "/deep-research <question>", coverage: "workflow-equivalent" })
     ]));
     expect(workflowOnly.rows).not.toEqual(expect.arrayContaining([

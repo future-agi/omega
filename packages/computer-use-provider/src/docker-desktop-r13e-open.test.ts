@@ -5,6 +5,7 @@ import { ComputerDesktopError } from "./desktop-error.js";
 import { DockerDesktop } from "./docker-desktop.js";
 import { XDOTOOL_PATH } from "./input-session.js";
 import type { VncViewerHost } from "./vnc-tunnel.js";
+import { openedApp } from "./test-desktop.test-support.js";
 
 /**
  * `open_app` on the Docker desktop while a viewer is open, where the person can take over. An app started before Take over maps its
@@ -68,8 +69,8 @@ async function rig(options: { viewer?: boolean } = {}): Promise<Rig> {
   const runner: CommandRunner = async (argv) => {
     const ok: CommandResult = { code: 0, stdout: new Uint8Array(), stderr: "", timedOut: false };
     if (argv[1] !== "exec") return ok;
-    if (argv[2] === "--detach") {
-      const app = argv.slice(4);
+    const app = openedApp(argv);
+    if (app !== undefined) {
       display.started.push(app);
       display.events.push(`start ${app[0]}`);
       if (display.mapAfterMs !== undefined) {

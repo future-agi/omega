@@ -247,7 +247,8 @@ export async function multiProviderLoginCommand(args: readonly string[], io: Mul
         "",
         "Options:",
         "  --provider <id>     Provider to authenticate",
-        "  --api-key <key>     Store an API key directly (or set the provider's env var)",
+        `  (no method)         Store the API key in the provider's environment variable${isApiKeyOnlyProvider(rawProvider) ? "" : " (future-agi: --device)"}`,
+        "  --api-key <key>     Store this API key; it stays in the shell's history, and others can see it",
         "  --token <token>     Store a bearer token",
         ...(isApiKeyOnlyProvider(rawProvider) ? ["  (Anthropic takes an API key only: Omega does not sign in to Claude plans)"] : ["  --oauth, --pkce     Authenticate with OAuth 2.0 PKCE"]),
         ...(isApiKeyOnlyProvider(rawProvider) ? [] : ["  --device            Authenticate with OAuth 2.0 device flow"]),
@@ -358,11 +359,11 @@ export async function multiProviderLoginCommand(args: readonly string[], io: Mul
       (provider === "future-agi" ? env["AGENTCC_API_KEY"]?.trim() : undefined);
     if (!rawSecret) {
       const msg = (isApiKeyOnlyProvider(provider)
-        ? `No credential provided for ${profile.label}. Pass --api-key <key> or set ${profile.apiKeyEnvVar}. ` +
+        ? `No credential provided for ${profile.label}. Set ${profile.apiKeyEnvVar}, then run this again. ` +
           `${profile.label} takes an API key only: Omega does not sign in to Claude plans.`
-        : `No credential provided for ${profile.label}. Pass --api-key <key>, --token <token>, ` +
-          `set ${profile.apiKeyEnvVar}, or use --oauth / --device with --client-id <id>.`) +
-        (vendorForBackend(provider) !== undefined ? ` To paste a key instead, run: omega login ${provider}` : "");
+        : `No credential provided for ${profile.label}. Set ${profile.apiKeyEnvVar}, then run this again, ` +
+          `or use --oauth / --device with --client-id <id>.`) +
+        (vendorForBackend(provider) !== undefined ? ` To paste a key instead, run: omega login ${provider} --api-key` : "");
       if (json) writeOut(io, `${JSON.stringify({ ok: false, error: msg })}\n`);
       else writeErr(io, `${msg}\n`);
       return 1;
@@ -420,8 +421,8 @@ export async function multiProviderLoginCommand(args: readonly string[], io: Mul
   // OAuth (PKCE or device code) is never offered for an API-key-only provider: refuse before any flow starts.
   if (isApiKeyOnlyProvider(provider)) {
     const msg =
-      `OAuth sign-in isn't available for ${provider}; use \`omega login --provider ${provider} --api-key <key>\` ` +
-      `or set ${profile.apiKeyEnvVar}. Omega does not sign in to Claude plans.`;
+      `OAuth sign-in isn't available for ${provider}; set ${profile.apiKeyEnvVar} and run \`omega login --provider ${provider}\`, ` +
+      `or run \`omega login ${provider} --api-key\`, which asks for the key. Omega does not sign in to Claude plans.`;
     if (json) writeOut(io, `${JSON.stringify({ ok: false, error: msg })}\n`);
     else writeErr(io, `${msg}\n`);
     return 2;

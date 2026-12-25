@@ -432,8 +432,8 @@ describe("omega deploy rotate-token --local-docker", () => {
 // (the server would not start with the two equal). RED-* rows fail on fc912fa5 (the unmanaged rotation drops the digest;
 // neither path refuses an equal one); CONTROL-* rows hold there. A deploy refuses the name as a setting or a secret, so the
 // fixtures seed it straight into the scripted container's env, as a container started with it reports it.
-describe("omega deploy rotate-token --local-docker keeps the platform credential digest", () => {
-  const PLATFORM_ENV = "OMEGA_PLATFORM_CREDENTIAL_DIGEST";
+// The platform token digest (OMEGA_SERVE_PLATFORM_TOKEN_DIGEST) is kept and refused in the same way.
+describe.each(["OMEGA_PLATFORM_CREDENTIAL_DIGEST", "OMEGA_SERVE_PLATFORM_TOKEN_DIGEST"])("omega deploy rotate-token --local-docker keeps %s", (PLATFORM_ENV) => {
   const EQUAL = `The new access token's digest equals ${PLATFORM_ENV}; the token was not rotated and nothing was changed. Run the command again.`;
   // Digests of short words and a token of the Studio form (43 base64url characters), built at run time.
   const PLATFORM_DIGEST = serveTokenDigest("platform");
