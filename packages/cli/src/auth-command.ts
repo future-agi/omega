@@ -4,7 +4,7 @@ import { gatewayCompletionsBaseUrl, loadGatewayAuth, loadGatewayAuthStrict, reso
 import { logoutGatewaySession } from "./gateway-client.js";
 import { createInterface } from "node:readline";
 import { defaultOpenBrowser, openBrowserWithResult } from "./open-browser.js";
-import { RedactedSecret } from "./connect/redacted-secret.js";
+import { LAST4_DISPLAY_MIN_LENGTH, RedactedSecret } from "./connect/redacted-secret.js";
 import {
   OmegaConnectStore,
   connectHomeDir,
@@ -2593,7 +2593,8 @@ function authHelp(): string {
     "                                           --anthropic reads Claude Code's existing OAuth credential file (or macOS Keychain)",
     "                                           into ~/.omega/connect.json; the source is never modified",
     "                                           use the interactive Claude Code choice for `omega chat --backend claude-code`",
-    "  status  [--json]                         show configured backends without printing secrets",
+    "  status  [--json]                         show configured backends; stored credential previews show at most",
+    `                                           the final four characters (values shorter than ${LAST4_DISPLAY_MIN_LENGTH} show no tail)`,
     "  logout  [--<vendor> | <vendor>] [--yes]  remove a stored credential",
     "  logout  --claude-token [--yes]           remove only a stored Anthropic OAuth token; asks first (type y), or --yes",
     "  list | providers | switch | remove | refresh",
