@@ -581,7 +581,7 @@ export function setFeature(
         ? projectConfigPath(workspaceRoot)
         : userConfigPath(env);
 
-  const raw = readJsonStrictForWrite(file);
+  const raw = def.storage === "tui-prefs" || existsSync(file) ? readJsonStrictForWrite(file) : newConfigFile();
   let needsTrust = false;
   if (def.storage === "tui-prefs") {
     writeNestedKey(raw, def.configPath, parsed.value);
@@ -616,3 +616,4 @@ export function formatFeatureValue(value: boolean | string): string {
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { replaceFileSync } from "../replace-file.js";
 import { readJsonFileSync } from "../json-file.js";
+import { newConfigFile } from "../chat/config-migrations.js";

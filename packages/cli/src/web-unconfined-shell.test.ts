@@ -14,7 +14,11 @@ import { makeChatApproveTool } from "./chat/approval-gate.js";
 import { asBuiltInCall } from "./chat/built-in-request.test-helper.js";
 import { recordDirectoryTrustDecision } from "./chat/directory-trust.js";
 import { chatShellConfined, chatShellUnconfined } from "./chat/shell-confinement-posture.js";
-import { createWebApprovalHandler, WEB_UNCONFINED_SHELL_REFUSAL } from "./web-approval-gate.js";
+import {
+  createWebApprovalHandler,
+  WEB_STARTED_NAME_WAY_OUT,
+  WEB_UNCONFINED_SHELL_REFUSAL,
+} from "./web-approval-gate.js";
 import { createWebChatServer, type WebChatServerHandle } from "./web-command.js";
 
 // vitest.setup.ts pins an isolated host for the rest of the suite; this file reads the real report.
@@ -176,7 +180,10 @@ describe("omega web where the shell has no mount namespace", () => {
       expect(result.ran).toBe(false);
       expect(result.told).toContain(WEB_UNCONFINED_SHELL_REFUSAL);
       expect(WEB_UNCONFINED_SHELL_REFUSAL).toMatch(
-        /no filesystem isolation.*`omega doctor sandbox`.*`omega chat`.*`--confine-shell off`/,
+        /no filesystem isolation.*`omega doctor sandbox`.*`omega chat`.*`--confine-shell off`.*switches off.*change any file you can/,
+      );
+      expect(result.printed).toMatch(
+        /`--confine-shell off`.*switches off.*change any file you can/,
       );
       expect(
         result.printed.match(/omega web: this host gives the shell no filesystem isolation/g),
@@ -234,15 +241,17 @@ describe("omega web where the shell has no mount namespace", () => {
       name,
       shell,
       ran: false,
+      confineShell: undefined,
     })),
-    { name: "isolated", shell: ISOLATED, ran: true },
+    { name: "isolated", shell: ISOLATED, ran: true, confineShell: undefined },
   ])(
     "a line that puts a project folder before PATH, which chat asks about without a kernel sandbox: $name",
-    async ({ shell, ran }) => {
+    async ({ shell, ran, confineShell }) => {
+      const options = confineShell === undefined ? {} : { confineShell };
       for (const line of ["PATH=./bin:$PATH git status", "export PATH=./bin:$PATH && git status"]) {
-        const result = await turn(shell, { line });
+        const result = await turn(shell, { ...options, line });
         expect(result.projectGitRan, line).toBe(ran);
-        if (!ran) expect(result.told).toContain("Run it in `omega chat`, which asks first.");
+        if (!ran) expect(result.told).toContain(WEB_STARTED_NAME_WAY_OUT);
         await handle?.close();
       }
     },
@@ -257,7 +266,7 @@ describe("omega web where the shell has no mount namespace", () => {
   }, 60_000);
 
   it.each(Object.entries(HOSTS_CHAT_DOES_NOT_ASK_ON))(
-    "runs exactly what omega chat runs without a question: %s",
+    "runs what omega chat runs without a question, and an installed tool after PATH is set: %s",
     async (_name, shell) => {
       const root = mkdtempSync(path.join(tmpdir(), "omega-web-as-chat-"));
       cleanup.push(() => rmSync(root, { recursive: true, force: true }));
@@ -305,9 +314,21 @@ describe("omega web where the shell has no mount namespace", () => {
         expect(await runs(line), line).toEqual({ inChat: true, inWeb: true });
       for (const line of LINES_CHAT_ASKS_ABOUT)
         expect(await runs(line), line).toEqual({ inChat: false, inWeb: false });
+      // chat asks about the setting itself; web answers as for the same setting in front of the command.
+      for (const command of ["eslint src", "npm test"])
+        expect(await runs(`export PATH=./node_modules/.bin:$PATH && ${command}`), command).toEqual({
+          inChat: false,
+          inWeb: true,
+        });
     },
     60_000,
   );
+
+  it("reports a shell with confinement turned off as one no kernel sandbox holds", () => {
+    const sandbox = new LocalSandbox({ mode: "local", root: tmpdir(), confineShell: "off" });
+    expect(chatShellConfined(sandbox)).toBe(false);
+    expect(chatShellUnconfined(sandbox)).toBe(false);
+  });
 
   it("runs it as before where the operator turned confinement off, by flag or environment", async () => {
     expect(await turn(NO_MOUNT_NAMESPACE, { confineShell: "off" })).toMatchObject({

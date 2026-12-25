@@ -48,7 +48,7 @@ import { createGitLabOAuthFetch } from "../connect/gitlab-token-exchange.js";
 import { ANTHROPIC_OAUTH_BETA, normalizeEnterpriseHost, resolveOAuthInferenceRoute } from "../connect/providers.js";
 import { OmegaProviderStore } from "./provider-store.js";
 import type { ProviderAccount, ProviderSecretMaterial } from "./account.js";
-import { carryModelProviderDefaults, modelProviderDeclaration } from "@omega/core"; import { withOllamaContextWindow } from "../connect/ollama-context.js";
+import { carryModelProviderDefaults, modelProviderDeclaration } from "@omega/core"; import { withOllamaContextWindow } from "../connect/ollama-context.js"; import { vendorTurnHintOptions } from "../connect/vendor-turn-hints.js";
 
 export type SelectionFailureCode =
   | "unknown_provider"
@@ -485,7 +485,7 @@ function buildTransport(input: {
         token: useCopilotExchange || useGitLabExchange ? () => "omega-managed-oauth" : common.token,
         ...(exchangeFetch !== undefined ? { fetch: exchangeFetch } : {}),
         ...chatCompletionsTransportFlags(route.capabilities),
-        ...vendorToolChoiceNoneOptions(route.provider.id),
+        ...vendorToolChoiceNoneOptions(route.provider.id), ...vendorTurnHintOptions(route.provider.id),
         ...(input.reasoningEffort !== undefined && route.capabilities.reasoningEffort.value === "yes"
           ? { reasoningEffort: input.reasoningEffort }
           : {})

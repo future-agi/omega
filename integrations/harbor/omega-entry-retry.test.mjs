@@ -6,7 +6,8 @@ import test from "node:test";
 
 // Run the exact installed Harbor headless entry, real built harness/runtime/tools and retry
 // wrapper. Only the external provider and retry sleep are deterministic stand-ins. No network.
-function runEntry(t, status, failures, retryAfterMs = 1000) {
+function runEntry(t, status, failures, retryAfterMs = 1000,
+  check = JSON.stringify({ passed: true, confidence: 1, issues: [], feedback: "ok" })) {
   const root = new URL("../../", import.meta.url);
   const scratch = new URL(".omega/transient-retry-budget/", root);
   mkdirSync(scratch, { recursive: true });
@@ -32,7 +33,7 @@ function runEntry(t, status, failures, retryAfterMs = 1000) {
       constructor(options) { this.id = options.id; }
       async generate(request) {
         if (!request.tools.some((tool) => tool.name === "file_write")) {
-          return { content: JSON.stringify({ passed: true, confidence: 1, issues: [], feedback: "ok" }) };
+          return { content: ${JSON.stringify(check)} };
         }
         record({ turn: this.turn, messages: request.messages.length });
         if (this.turn === 3 && this.failures++ < ${failures}) {
@@ -119,9 +120,10 @@ for (const [name, status, failures] of [["one 502", 502, 1], ["two 429 with Retr
     const run = runEntry(t, status, failures);
     assert.equal(run.result.status, "completed");
     assert.equal(run.code, 0);
-    // Full profile: the skeptic refutes the fixture's reply, so one repair turn and core's two default
-    // continuations follow the final answer (3 tool turns + answer + 1 + 2).
-    assert.equal(run.result.turns, 7);
+    // Full profile: the fixture's reply to the check holds no verdict, so the answer is delivered at once
+    // (3 tool turns + answer).
+    assert.equal(run.result.verificationVerdict, "unverified");
+    assert.equal(run.result.turns, 4);
     assert.equal(run.result.turns, run.events.filter((e) => e.turn !== undefined).length - failures);
     assert.equal(run.result.toolCalls, 3);
     assert.equal(run.effects, "123");
@@ -130,6 +132,19 @@ for (const [name, status, failures] of [["one 502", 502, 1], ["two 429 with Retr
     assert.ok(run.events.filter((e) => e.wait !== undefined).every((e) => e.wait >= 1000));
   });
 }
+
+test("Harbor headless entry keeps its repair round when the check rejects the answer", (t) => {
+  const run = runEntry(t, 502, 1, 1000, "VERDICT: WRONG\nFLAW: step two was not recorded");
+  assert.equal(run.result.status, "completed");
+  assert.equal(run.code, 0);
+  assert.equal(run.result.verificationVerdict, "refuted");
+  // One repair turn and core's two default continuations follow the final answer (3 tool turns + answer + 1 + 2).
+  assert.equal(run.result.turns, 7);
+  assert.equal(run.result.turns, run.events.filter((e) => e.turn !== undefined).length - 1);
+  assert.equal(run.events.filter((e) => e.failure).length, 1);
+  assert.equal(run.result.toolCalls, 3);
+  assert.equal(run.effects, "123");
+});
 
 test("Harbor headless entry fails a mid-run 401 immediately and retains completed turns", (t) => {
   const run = runEntry(t, 401, 1);

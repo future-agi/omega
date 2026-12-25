@@ -352,7 +352,7 @@ describe("runtime automatic memory source time", () => {
         vi.setSystemTime(new Date("2026-11-01T12:00:22.000Z"));
       }
     });
-    expect(output.content).toContain("Verification notice");
+    expect(output.content).toMatch(/^_Note: the team's work for this answer could not be confirmed/);
     expect(released.join("")).toBe(output.content);
     expect(output.memoriesWritten[1]).toMatchObject({ content: output.content, metadata: { source: { timestamp: STORED_TIME } } });
   });

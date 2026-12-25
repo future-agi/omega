@@ -245,6 +245,11 @@ export function isSteerIntoRunningTurn(text: string): boolean {
   return text.startsWith(TURN_STEER_START) || SOCIETY_STEER_START.test(text);
 }
 
+/** The user's own words of a message sent into a running turn, without the lines Omega puts before them for the model. */
+export function steerWithoutFrame(text: string): string {
+  return isSteerIntoRunningTurn(text) ? text.slice(text.indexOf("\n\n") + 2) : text;
+}
+
 /**
  * Fold a follow-up message into a RUNNING background lane at its next tool-result boundary. The
  * sender is named explicitly: a message from the main chat agent is never framed as the user's.

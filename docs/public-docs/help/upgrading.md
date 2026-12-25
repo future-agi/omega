@@ -34,8 +34,8 @@ The memory recall rows apply to an agent with no `memory.retrieval` policy. Join
 - `packages/memory/src/ingest/pipeline.ts:390`
 - `packages/core/src/contexts.ts:171`
 - `packages/core/src/contexts.ts:167`
-- `packages/core/src/agent-memory-selection-reasoning.ts:83-88`
-- `packages/core/src/models.ts:7322`
+- `packages/core/src/agent-memory-selection-reasoning.ts:84-89`
+- `packages/core/src/models.ts:7335`
 
 </details>
 
@@ -65,11 +65,11 @@ pnpm build
 
 `pnpm install` installs what the new lockfile changed, and `pnpm build` rebuilds every package in dependency order ([Installation](../get-started/installation.md#clone-and-build)). Code of yours that imports a package by path, such as `packages/sdk/dist/index.js`, reads the rebuilt files.
 
-`omega update` does part of this for you; in these docs `omega` is the CLI built in your checkout ([Installation](../get-started/installation.md#check-your-setup)). It updates the checkout the running CLI was built from: it fetches, pulls with `--ff-only`, and rebuilds `@omega/cli` only. Run `pnpm install` and `pnpm build` after it, so the other packages match. The pull is fast-forward only, so it stops when your branch has diverged or your local changes conflict. With no upstream branch, it exits 1. `omega update --check` fetches and reports how many commits you are behind, without changing the checkout.
+`omega update` does part of this for you; in these docs `omega` is the CLI built in your checkout ([Installation](../get-started/installation.md#check-your-setup)). It updates the checkout the running CLI was built from: it fetches, pulls with `--ff-only`, and rebuilds `@omega/cli` only. Run `pnpm install` and `pnpm build` after it, so the other packages match. The pull is fast-forward only, so it stops when your branch has diverged or your local changes conflict. With no upstream branch, it exits 1; on a detached HEAD, switch to a branch first. `omega update --check` fetches and reports how many commits you are behind, without changing the checkout.
 
 <details><summary>Source</summary>
 
-`packages/cli/src/update/update-command.ts:248-342`; an equivalent directory-selected rebuild is `pnpm --filter ./packages/cli build` (implementation: `packages/cli/src/update/git-update.ts:65-74`).
+`packages/cli/src/update/update-command.ts:248-352`; an equivalent directory-selected rebuild is `pnpm --filter ./packages/cli build` (implementation: `packages/cli/src/update/git-update.ts:65-74`).
 
 </details>
 
@@ -95,7 +95,7 @@ To update such a copy, update your checkout as above, then run `./install.sh` ag
 
 <details><summary>Source</summary>
 
-What `install.sh` installs: `install.sh:1-12`. The install kinds and the update route of each: `packages/cli/src/update/update-command.ts:97-117` and `packages/cli/src/update/update-command.ts:287-290`. The message with no server: `packages/cli/src/update/update-command.ts:359-361`, printed with exit 1 at `packages/cli/src/update/update-command.ts:419-428`. Where the replaced copy is kept: `packages/cli/src/update/bundle-rollback.ts:28-31`, and the swap keeps it at `packages/cli/scripts/apply-bundle-swap.sh:177-204`.
+What `install.sh` installs: `install.sh:1-12`. The install kinds and the update route of each: `packages/cli/src/update/update-command.ts:97-117` and `packages/cli/src/update/update-command.ts:293-296`. The message with no server: `packages/cli/src/update/update-command.ts:369-371`, printed with exit 1 at `packages/cli/src/update/update-command.ts:429-438`. Where the replaced copy is kept: `packages/cli/src/update/bundle-rollback.ts:28-31`, and the swap keeps it at `packages/cli/scripts/apply-bundle-swap.sh:177-204`.
 
 </details>
 
@@ -281,6 +281,8 @@ To find the sections that apply to you, search your code and scripts for these s
 | `.prototype.` assigned or passed to `Object.defineProperty` in a tool, plugin, project module or polyfill that an Omega process loads | [Omega processes freeze the built-in prototypes](#omega-processes-freeze-the-built-in-prototypes) |
 | A `fetch` wrapper that rebuilds `init`, `timeoutMs` on a model provider, a recorded model stream of your own, or an `isAdditionalReplaySafe` or `isTransient` rule that matches an error's message | [Model calls wait for the whole answer](#model-calls-wait-for-the-whole-answer) |
 | `omega memory delete` with `--erase` or `--verify` in a script that reads the exit code | [omega memory delete --erase exits by its receipt](#omega-memory-delete---erase-exits-by-its-receipt) |
+| `omega memory delete --erase`, `omega memory erase` or their receipts in a script, in an Omega home that has a `backups` folder | [An erase looks at the copies of an upgrade](#an-erase-looks-at-the-copies-of-an-upgrade) |
+| A program that reads `cryptographicErasure`, `erased` or `erasedCount` from `omega_forget` or the Supermemory and Cognee classes | [A forget says what was confirmed](#a-forget-says-what-was-confirmed) |
 | `--provider`, `--backend`, `omega login <vendor>` or `omega models --provider` in a script that reads the exit code | [Unknown provider and backend names exit 2](#unknown-provider-and-backend-names-exit-2) |
 | `authMode: "oauth"` on an `AnthropicMessagesProvider`, `ANTHROPIC_OAUTH_IMPERSONATION_SYSTEM_BLOCK`, `ANTHROPIC_OAUTH_BETA_HEADER`, `clientVersion`, or `omega login claude` and `omega login --reuse` in scripts | [Claude subscriptions: native OAuth or Claude Code](#claude-subscriptions-native-oauth-or-claude-code) |
 | `signaturePolicy`, `trustedKeys`, `keyStore`, `trustProviders` or `allowSignatureJku` on an `A2AHttpClient`, one of its calls, `verifyA2AAgentCardSignatures` or `verifyA2AAgentCardSignaturesWithTrustProviders`, without `mode` | [A2A signature keys enforce by default](#a2a-signature-keys-enforce-by-default) |
@@ -423,7 +425,7 @@ On macOS the old code's `mktemp` fails and it returns an empty string. Off macOS
 
 <details><summary>Source</summary>
 
-The default and the temp directory in the confinement input (`packages/core/src/sandbox-temp-directory.ts:244`, `packages/core/src/sandbox.ts:776-780`); the network plan and its refusal (`packages/core/src/sandbox-network-confinement.ts:210-283`); the read-only restore (`packages/core/src/sandbox.ts:7464-7510`); the output cap (`packages/core/src/sandbox-output-capture.ts:167-171`).
+The default and the temp directory in the confinement input (`packages/core/src/sandbox-temp-directory.ts:244`, `packages/core/src/sandbox.ts:776-780`); the network plan and its refusal (`packages/core/src/sandbox-network-confinement.ts:210-283`); the read-only restore (`packages/core/src/sandbox.ts:7470-7516`); the output cap (`packages/core/src/sandbox-output-capture.ts:167-171`).
 
 </details>
 
@@ -595,7 +597,7 @@ The pair uses the same local fixture tool, code, test, publish request and sandb
 
 <details><summary>Source</summary>
 
-The marker: `packages/core/src/society-capability-code.ts:247-283`, the option's default: `packages/core/src/society-runtime.ts:1412-1413`. The tests: `packages/core/src/forge-tests-cannot-fail.test.ts` and `examples/docs/help/hl3/upgrading/capability-marker/capability-marker.test.ts`.
+The marker: `packages/core/src/society-capability-code.ts:247-283`, the option's default: `packages/core/src/society-runtime.ts:1421-1422`. The tests: `packages/core/src/forge-tests-cannot-fail.test.ts` and `examples/docs/help/hl3/upgrading/capability-marker/capability-marker.test.ts`.
 
 </details>
 
@@ -617,7 +619,7 @@ The digest detects edits and drift; it is not tamper-proof, since anyone who can
 
 <details><summary>Source</summary>
 
-The format the members are asked for: `packages/cli/src/society/society-turn.ts:312-321`. The gate, its limits and the reasons: `packages/cli/src/chat/forged-tool-tests.ts:1-123`, with the budget refusal at `:147-153`; the approval: `packages/cli/src/chat/forged-tool-test-approval.ts:1-55`; a test's run, with the network denied: `packages/cli/src/chat/forged-tools.ts:169-246`; the digest and the start checks: `packages/cli/src/chat/forged-tools.ts:290-322`. The store saves and loads: `packages/cli/src/chat/forged-tools-store.ts:54-93`. A turn saves or refuses them: `packages/cli/src/chat/tui/live-controller.ts:11601-11622`; the records not attached at start: `packages/cli/src/chat/tui/live-controller.ts:6930-6933`. The tests: `packages/cli/src/chat/forged-tools-tested.test.ts`, `packages/cli/src/chat/forged-tools-safety.test.ts` and `packages/cli/src/chat/tui/live-controller-forged-tools.test.ts`.
+The format the members are asked for: `packages/cli/src/society/society-turn.ts:312-321`. The gate, its limits and the reasons: `packages/cli/src/chat/forged-tool-tests.ts:1-123`, with the budget refusal at `:147-153`; the approval: `packages/cli/src/chat/forged-tool-test-approval.ts:1-55`; a test's run, with the network denied: `packages/cli/src/chat/forged-tools.ts:169-246`; the digest and the start checks: `packages/cli/src/chat/forged-tools.ts:290-322`. The store saves and loads: `packages/cli/src/chat/forged-tools-store.ts:63-102`. A turn saves or refuses them: `packages/cli/src/chat/tui/live-controller.ts:11608-11629`; the records not attached at start: `packages/cli/src/chat/tui/live-controller.ts:6932-6935`. The tests: `packages/cli/src/chat/forged-tools-tested.test.ts`, `packages/cli/src/chat/forged-tools-safety.test.ts` and `packages/cli/src/chat/tui/live-controller-forged-tools.test.ts`.
 
 </details>
 
@@ -744,7 +746,7 @@ A tool defined in code or imported from OpenAPI takes the same branch, rated by 
 
 <details><summary>Source</summary>
 
-The identity and the reserved names: `packages/core/src/built-in-tool-identity.ts:1-76`. The sources whose hints count: `packages/core/src/tool-source.ts:1-49`; the chat gate for a tool that is not Omega's own: `packages/cli/src/chat/approval-gate.ts:2658-2682`, plan mode: `packages/cli/src/chat/approval-gate.ts:566-577`, `omega web`: `packages/cli/src/web-approval-gate.ts:242-258`, a reduced directory: `packages/cli/src/chat/unattended-trust-gate.ts:66-95`. The forge refuses a reserved name: `packages/core/src/runtime-tool-forge.ts:1132-1134`; the toolkit: `packages/core/src/agent-toolkit.ts:163`; a saved record: `packages/core/src/forged-tool-persistence.ts:249`. The tests: `packages/core/src/built-in-tool-identity.test.ts`, `packages/cli/src/chat/approval-gate-identity.test.ts` and `packages/cli/src/chat/approval-gate-source.test.ts`, whose table checks every gate, every source and every capability.
+The identity and the reserved names: `packages/core/src/built-in-tool-identity.ts:1-76`. The sources whose hints count: `packages/core/src/tool-source.ts:1-49`; the chat gate for a tool that is not Omega's own: `packages/cli/src/chat/approval-gate.ts:2681-2705`, plan mode: `packages/cli/src/chat/approval-gate.ts:567-578`, `omega web`: `packages/cli/src/web-approval-gate.ts:264-280`, a reduced directory: `packages/cli/src/chat/unattended-trust-gate.ts:66-95`. The forge refuses a reserved name: `packages/core/src/runtime-tool-forge.ts:1132-1134`; the toolkit: `packages/core/src/agent-toolkit.ts:163`; a saved record: `packages/core/src/forged-tool-persistence.ts:249`. The tests: `packages/core/src/built-in-tool-identity.test.ts`, `packages/cli/src/chat/approval-gate-identity.test.ts` and `packages/cli/src/chat/approval-gate-source.test.ts`, whose table checks every gate, every source and every capability.
 
 </details>
 
@@ -884,7 +886,7 @@ To call forged tools in an unattended worker, run it without `--forge-governed` 
 
 <details><summary>Source</summary>
 
-A composite's annotations: `packages/core/src/attached-tool-annotations.ts:78-101`; its steps: `packages/core/src/agent-toolkit-compose.ts:41-75`. The runtime's checks of each step: `packages/core/src/runtime.ts:8264` and `packages/core/src/nested-tool-call.ts:178-310`; the MCP tool server: `packages/core/src/mcp-server.ts:527-549`; with no run, the tool's own policy decides: `packages/core/src/nested-tool-call.ts:82-97`. The proposal composer: `packages/core/src/tool-composition.ts:755-814`. The forged tools' policy: `packages/core/src/agent-toolkit.ts:239-248` and `packages/core/src/attached-tool-annotations.ts:52-63`; the registry that refuses a tool with no annotations: `packages/core/src/agent-toolkit.ts:250` and `packages/core/src/attached-tool-annotations.ts:108-138`. The forge's policy and the code's SHA-256 on each tool it attaches: `packages/core/src/runtime-tool-forge.ts:1006-1007`, `packages/core/src/runtime-tool-forge.ts:882` and `packages/core/src/runtime-tool-forge.ts:1038-1041`. `omega code-worker` passes the forge's approver to its runtime: `packages/cli/src/code-worker-chat-runtime.ts:465-468` and `packages/cli/src/code-worker-chat-runtime.ts:562-563`; the approver, the profile's policy and the `forge_tool` and `improve_tool` check: `packages/cli/src/code-worker-forged-tool-approval.ts:62-148`; the prompt and how it ends: `packages/cli/src/code-worker-forged-tool-approval.ts:159-205`; the notice at start: `packages/cli/src/code-worker-tool-forge.ts:103-117`. `sync_tools`: `packages/core/src/agent-toolkit.ts:265-270`. An earlier composite is refused: `packages/core/src/forged-composite-stub.ts:12-14`, `packages/core/src/agent-toolkit-compose.ts:92-95` and `packages/core/src/forged-tool-persistence.ts:240`.
+A composite's annotations: `packages/core/src/attached-tool-annotations.ts:78-101`; its steps: `packages/core/src/agent-toolkit-compose.ts:41-75`. The runtime's checks of each step: `packages/core/src/runtime.ts:8328` and `packages/core/src/nested-tool-call.ts:178-310`; the MCP tool server: `packages/core/src/mcp-server.ts:527-549`; with no run, the tool's own policy decides: `packages/core/src/nested-tool-call.ts:82-97`. The proposal composer: `packages/core/src/tool-composition.ts:755-814`. The forged tools' policy: `packages/core/src/agent-toolkit.ts:239-248` and `packages/core/src/attached-tool-annotations.ts:52-63`; the registry that refuses a tool with no annotations: `packages/core/src/agent-toolkit.ts:250` and `packages/core/src/attached-tool-annotations.ts:108-138`. The forge's policy and the code's SHA-256 on each tool it attaches: `packages/core/src/runtime-tool-forge.ts:1006-1007`, `packages/core/src/runtime-tool-forge.ts:882` and `packages/core/src/runtime-tool-forge.ts:1038-1041`. `omega code-worker` passes the forge's approver to its runtime: `packages/cli/src/code-worker-chat-runtime.ts:465-468` and `packages/cli/src/code-worker-chat-runtime.ts:562-563`; the approver, the profile's policy and the `forge_tool` and `improve_tool` check: `packages/cli/src/code-worker-forged-tool-approval.ts:62-148`; the prompt and how it ends: `packages/cli/src/code-worker-forged-tool-approval.ts:159-205`; the notice at start: `packages/cli/src/code-worker-tool-forge.ts:103-117`. `sync_tools`: `packages/core/src/agent-toolkit.ts:265-270`. An earlier composite is refused: `packages/core/src/forged-composite-stub.ts:12-14`, `packages/core/src/agent-toolkit-compose.ts:92-95` and `packages/core/src/forged-tool-persistence.ts:240`.
 
 </details>
 
@@ -953,9 +955,33 @@ The default `fetch`, the dispatcher and the proxy-variable warning: `packages/co
 
 A plain `omega memory delete <id>` and `--all-tenants` exit 0, an unknown id included, and `--json` prints the same receipt object in every case. A script that read exit 0 as success after `--erase` reads 3 or 1 in the two cases above.
 
+### An erase looks at the copies of an upgrade
+
+*Changelog: Unreleased.* Before `omega` encrypts a memory file from an older release, it copies the file to `backups/upgrade-*` in the Omega home (`~/.omega`). An erase does not change that copy. It now reads the copy, and is not verified while the copy holds the text or cannot be read.
+
+| What you run | Before | After | What to do |
+| --- | --- | --- | --- |
+| `omega memory delete <id> --erase` (or `--verify`), `omega memory erase` | `verified=true`, exit 0 | `verified=false`, exit 3. The error output names the file, and `--json` and the receipt list it in `backupCopies` | Remove the file. Then run `omega memory delete <id> --erase` for each id in `recordIds`; after `omega memory erase`, add `--receipt-out <receipt-dir>/<id>.json` to renew its receipt |
+| `omega memory delete <id>` | Exit 0 | Exit 0. The error output names the file | Remove the file if the text must go |
+| `omega_forget` of `omega memory mcp` | `erased: true` | `verified: false` with a `reason`. The error output of the server names the file | Remove the file and call it again |
+
+The file holds every memory of that time, so keep what you still need before you remove it. Omega never deletes it by itself.
+
+### A forget says what was confirmed
+
+*Changelog: Unreleased.* The MCP tool `omega_forget`, `SupermemoryCompat.forget` and `forgetAll`, `CogneeCompat.prune` and `ActionEpisodeLedger.eraseEpisode` remove the text of a memory from the store's change history as well.
+
+| The answer | Before | After | What to do |
+| --- | --- | --- | --- |
+| `cryptographicErasure` | Always `true` | Always `false`: an erase removes the text and destroys no key | Test `erased` and `verified`. For `prune`, test `verified` and `unfinished` |
+| `erased` | `true` when the record was deleted | `true` when the record and its text in the change history are confirmed gone | When it is `false`, read `recordDeleted` and `reason`. Call it again when the store or a remote copy was busy or failed; when another memory holds the text, forget that one too |
+| `erasedCount` | Deleted records | Confirmed erases; the others are in `unfinished` | Read `unfinished` |
+
+Memories forgotten with an earlier version can keep their text in the history. Call `omega_forget` or `forget` once more with the same id to remove it. [What a forget answers](../memory/erasure-and-retention-mechanics.md#what-a-forget-answers) has every field.
+
 ### Unknown provider and backend names exit 2
 
-*Changelog: Unreleased.* A provider, backend or vendor name that a command does not know is a usage error. The command exits 2 before any request, and the message names the closest known names when one is close and lists the known names. It shows the name given only when that name is a word within a typo of a known one, and `omega code-worker` does not show it. `omega code-worker` used to run an unknown `--provider` as OpenAI.
+*Changelog: Unreleased.* A provider, backend or vendor name that a command does not know is a usage error. The command exits 2 before any request, and the message names the closest known names when one is close and lists the known names. It shows the name given unless that name may be a key, and `omega code-worker` does not show it. `omega code-worker` used to run an unknown `--provider` as OpenAI.
 
 | Command | Before | After | What to do |
 | --- | --- | --- | --- |
@@ -970,7 +996,7 @@ A plain `omega memory delete <id>` and `--all-tenants` exit 0, an unknown id inc
 | `--backend <name>` of `omega run`, `omega web` and `omega mcp serve`, for a name no command knows | Exit 1 | Exit 2 | Use a backend it lists. A vendor only Omega's own routes reach, such as `cohere`, still needs `--model` and exits 1 without it |
 | `--backend` with no name after it in `omega run`, and an empty `--backend` name in `omega mcp serve` | Exit 1; with nothing after `--backend`, `omega mcp serve` already exited 2 | Exit 2 | Pass a backend name |
 | `omega login`, `omega auth login` and `omega auth logout` with an unknown vendor, as a word, `--provider <name>` or `--provider=<name>` | Exit 1; `--provider=<name>` was ignored | Exit 2, nothing written | Use a vendor it lists |
-| `omega connect --provider <name>` and `omega setup --provider <name>` | `--provider` was ignored, exit 0 | Exit 2 for a name that is no vendor, or no name. A vendor it knows is set up: reported ready when its key is stored or set, and otherwise its key asked for in a terminal. With no terminal: exit 0 for a ready vendor, and for `ollama` and `lmstudio`, which need no key, with nothing stored; exit 2 naming `omega login <vendor> --api-key --key <key>` for any other vendor, and for every vendor that needs a key with `--add` or `--force`; exit 2 naming how to start the server for `ollama` and `lmstudio` with either. `--json` or a headless flag: exit 2, naming the answers' `backend` | In a script, store the key first with `omega login <vendor> --api-key --key <key>`; for `ollama` and `lmstudio`, start the server and leave out `--add` and `--force` |
+| `omega connect --provider <name>` and `omega setup --provider <name>` | `--provider` was ignored, exit 0 | Exit 2 for a name that is no vendor, or no name. A vendor it knows is set up: reported ready when its key is stored or set, and otherwise its key asked for in a terminal. With no terminal: exit 0 for a ready vendor, and for `ollama` and `lmstudio`, which need no key, with nothing stored; exit 2 naming `omega login <vendor> --api-key --key-stdin` for any other vendor, and for every vendor that needs a key with `--add` or `--force`; exit 2 naming how to start the server for `ollama` and `lmstudio` with either. `--json` or a headless flag: exit 2, naming the answers' `backend` | In a script, store the key first with `omega login <vendor> --api-key --key-stdin`; for `ollama` and `lmstudio`, start the server and leave out `--add` and `--force` |
 | `omega models --provider <id>`, for an id the catalog does not have | Exit 1, naming no other id; with `--json`, exit 0 and an empty list | Exit 2, listing every id the catalog has | Use an id it lists |
 
 Each of these refusals sends nothing:
@@ -986,7 +1012,7 @@ The first prints `omega code-worker has no provider: the --provider name given (
 
 <details><summary>Source</summary>
 
-The code worker's names and refusal: `packages/cli/src/code-worker-provider-names.ts:16-67`. Which names a refusal shows: `packages/cli/src/provider-name-refusal.ts:73-104`. `createProvider` and the model smoke kinds: `packages/cli/src/provider-name-refusal.ts:145-177`, mapped to exit 2 at `packages/cli/src/cli-main.ts:11003-11009`. The smoke suite's check before any check runs: `packages/cli/src/model-command.ts:382`. The chat's `--provider`: `packages/cli/src/chat-command/provider-flag-refusal.ts:37-75`. An interactive or piped chat: `packages/cli/src/chat-command/unknown-backend-refusal.ts:22-60`; a one-shot chat: `packages/cli/src/chat/startup-runtime.ts:741-748`, its card's name: `packages/cli/src/chat/startup-runtime.ts:750-758`. `--backend` of `omega run`, `omega web` and `omega mcp serve`: `packages/cli/src/backend-provider.ts:51-57`, and none after it: `packages/cli/src/backend-provider.ts:36`. The code worker's `--provider=<name>`: `packages/cli/src/code-worker-equals-form.ts:132-133`, and with no subcommand `packages/cli/src/code-worker-equals-form.ts:129`. The vendor refusal and its closest names: `packages/cli/src/connect/vendor-argument.ts:128-153`, with `--provider=<name>` at `packages/cli/src/connect/vendor-argument.ts:105-111`; `omega connect` and `omega setup`: `packages/cli/src/setup-command.ts:201-205`; a vendor's setup, `packages/cli/src/setup-command.ts:261-468`, and its refusals, `packages/cli/src/connect/setup-provider-flag.ts:103-165`. `omega models --provider`: `packages/cli/src/model-catalog-list.ts:72-75`.
+The code worker's names and refusal: `packages/cli/src/code-worker-provider-names.ts:16-67`. Which names a refusal shows: `packages/cli/src/provider-name-refusal.ts:73-102`. `createProvider` and the model smoke kinds: `packages/cli/src/provider-name-refusal.ts:143-175`, mapped to exit 2 at `packages/cli/src/cli-main.ts:10950-10956`. The smoke suite's check before any check runs: `packages/cli/src/model-command.ts:382`. The chat's `--provider`: `packages/cli/src/chat-command/provider-flag-refusal.ts:37-75`. An interactive or piped chat: `packages/cli/src/chat-command/unknown-backend-refusal.ts:22-60`; a one-shot chat: `packages/cli/src/chat/startup-runtime.ts:741-748`, its card's name: `packages/cli/src/chat/startup-runtime.ts:750-758`. `--backend` of `omega run`, `omega web` and `omega mcp serve`: `packages/cli/src/backend-provider.ts:51-57`, and none after it: `packages/cli/src/backend-provider.ts:36`. The code worker's `--provider=<name>`: `packages/cli/src/code-worker-equals-form.ts:132-133`, and with no subcommand `packages/cli/src/code-worker-equals-form.ts:129`. The vendor refusal and its closest names: `packages/cli/src/connect/vendor-argument.ts:128-153`, with `--provider=<name>` at `packages/cli/src/connect/vendor-argument.ts:105-111`; `omega connect` and `omega setup`: `packages/cli/src/setup-command.ts:201-205`; a vendor's setup, `packages/cli/src/setup-command.ts:261-468`, and its refusals, `packages/cli/src/connect/setup-provider-flag.ts:103-165`. `omega models --provider`: `packages/cli/src/model-catalog-list.ts:72-75`.
 
 </details>
 
@@ -1005,7 +1031,7 @@ On the command line:
 
 | Before | After | What to do |
 | --- | --- | --- |
-| `omega login claude` signed in to your Claude plan in the browser | It opens the Anthropic Console's API-keys page and stores the key you paste (metered) | Create a key there, or pass `--key <value>` in a script; to use your Claude plan instead, run `omega login anthropic --oauth` |
+| `omega login claude` signed in to your Claude plan in the browser | It opens the Anthropic Console's API-keys page and stores the key you paste (metered) | Create a key there, or pipe one in with `--key-stdin` in a script; to use your Claude plan instead, run `omega login anthropic --oauth` |
 | `omega login --reuse` imported the login Claude Code saved | It checks that Claude Code (`claude`) is installed and names `omega code-worker chat --provider claude-code`; it reads and stores nothing | Run coding tasks through that route to use your subscription. It runs Claude Code in its `default` mode; add `--permission-mode acceptEdits --allow-accept-edits` to let it edit files |
 | A Claude token stored by either is used by `omega chat` | It is still used: `omega chat` sends a stored Anthropic OAuth token as a bearer token, and `omega setup` counts it as set up | Nothing; for metered API billing, run `omega login claude`, and to remove the stored token, `omega auth logout --anthropic` |
 | `omega code-worker chat --provider anthropic --auth-mode oauth` | It exits with an error before any request | Use `--provider claude-code`, or `--auth-mode apiKey` with `ANTHROPIC_API_KEY` |
@@ -1014,7 +1040,7 @@ On the command line:
 
 <details><summary>Source</summary>
 
-The provider's headers in both modes, with no Claude Code user-agent or system block: `packages/core/src/models.ts:5196-5225`; `clientVersion` ignored: `packages/core/src/models.ts:3480-3485`; `usesImpersonationSystemBlock`: `packages/core/src/models.ts:4772-4775`. `omega login anthropic --oauth`: `packages/cli/src/connect/providers.ts:131-153`; the beta `omega chat` adds for a stored subscription token: `packages/cli/src/connect/backend.ts:1497`, `packages/cli/src/connect/providers.ts:1058`. `omega login claude` and `omega login --reuse`: `packages/cli/src/auth-claude-routes.ts:69-169`. A stored Anthropic OAuth token used as a bearer token: `packages/cli/src/connect/store.ts:594-597`, `packages/cli/src/connect/backend.ts:1481-1503`; counted as set up: `packages/cli/src/connect/store.ts:599-604`, `packages/cli/src/setup-command.ts:1291`; removed with the rest of the `anthropic` entry by `omega auth logout --anthropic`: `packages/cli/src/auth-command.ts:1768-1799`; replaced by an API key only after a typed `y` or `--yes` too: `packages/cli/src/auth-claude-routes.ts:289-337`. `--auth-mode oauth` refused: `packages/cli/src/code-worker-provider-setup.ts:172-181`. The Claude Code route, its permission mode and opt-ins: `packages/cli/src/code-worker-claude-code-route.ts:77-204`.
+The provider's headers in both modes, with no Claude Code user-agent or system block: `packages/core/src/models.ts:5241-5270`; `clientVersion` ignored: `packages/core/src/models.ts:3480-3485`; `usesImpersonationSystemBlock`: `packages/core/src/models.ts:4777-4780`. `omega login anthropic --oauth`: `packages/cli/src/connect/providers.ts:131-153`; the beta `omega chat` adds for a stored subscription token: `packages/cli/src/connect/backend.ts:1497`, `packages/cli/src/connect/providers.ts:1058`. `omega login claude` and `omega login --reuse`: `packages/cli/src/auth-claude-routes.ts:69-169`. A stored Anthropic OAuth token used as a bearer token: `packages/cli/src/connect/store.ts:594-597`, `packages/cli/src/connect/backend.ts:1481-1503`; counted as set up: `packages/cli/src/connect/store.ts:599-604`, `packages/cli/src/setup-command.ts:1291`; removed with the rest of the `anthropic` entry by `omega auth logout --anthropic`: `packages/cli/src/auth-command.ts:1769-1800`; replaced by an API key only after a typed `y` or `--yes` too: `packages/cli/src/auth-claude-routes.ts:289-337`. `--auth-mode oauth` refused: `packages/cli/src/code-worker-provider-setup.ts:172-181`. The Claude Code route, its permission mode and opt-ins: `packages/cli/src/code-worker-claude-code-route.ts:77-204`.
 
 </details>
 
@@ -1350,7 +1376,7 @@ This app does not see a tool added there: it was built from `toolkit.tools`, a c
 
 <details><summary>Source</summary>
 
-In the `fullAccess: false` profile both tools carry an `always` approval policy: `packages/core/src/agent-toolkit.ts:107-110`, `packages/core/src/agent-toolkit.ts:144-160`, `packages/core/src/agent-toolkit.ts:260-262` and `packages/core/src/agent-toolkit.ts:255-264`. A call that needs approval is refused when the app has no handler: `packages/core/src/runtime.ts:11038-11054`. `toolkit.tools` reads the toolkit's registry each time: `packages/core/src/agent-toolkit.ts:90-102` and `packages/core/src/agent-toolkit.ts:279-284`. `createOmega` copies the list into a registry of its own when it is built: `packages/core/src/framework.ts:5515-5527`. `attachTo` also registers each later tool in the app's registry: `packages/core/src/agent-toolkit.ts:275-277` and `packages/core/src/agent-toolkit-forge.ts:314-342`.
+In the `fullAccess: false` profile both tools carry an `always` approval policy: `packages/core/src/agent-toolkit.ts:107-110`, `packages/core/src/agent-toolkit.ts:144-160`, `packages/core/src/agent-toolkit.ts:260-262` and `packages/core/src/agent-toolkit.ts:255-264`. A call that needs approval is refused when the app has no handler: `packages/core/src/runtime.ts:11108-11124`. `toolkit.tools` reads the toolkit's registry each time: `packages/core/src/agent-toolkit.ts:90-102` and `packages/core/src/agent-toolkit.ts:279-284`. `createOmega` copies the list into a registry of its own when it is built: `packages/core/src/framework.ts:5515-5527`. `attachTo` also registers each later tool in the app's registry: `packages/core/src/agent-toolkit.ts:275-277` and `packages/core/src/agent-toolkit-forge.ts:314-342`.
 
 </details>
 
@@ -1409,7 +1435,7 @@ omega gateway --platform telegram --allow 111 --allow 222 --session mine
 
 <details><summary>Source</summary>
 
-The gateway's refusals: `packages/cli/src/gateway/gateway-command.ts:50-85`. The chat gateway backend's refusal: `packages/cli/src/chat/backend-resolution.ts:126-128` and `packages/cli/src/chat/backend-resolution.ts:400-409`. The gate's exit code: `packages/cli/src/cli-main.ts:7315-7356`. The missing dataset: `packages/cli/src/learn-command.ts:74-77` and `packages/cli/src/learn-loop-command.ts:74-77`. The learn loop's evaluation flags: `packages/cli/src/learn-loop-command.ts:179-246`. The remote sandbox: `packages/cli/src/init-command.ts:995-1007`.
+The gateway's refusals: `packages/cli/src/gateway/gateway-command.ts:50-85`. The chat gateway backend's refusal: `packages/cli/src/chat/backend-resolution.ts:126-128` and `packages/cli/src/chat/backend-resolution.ts:400-409`. The gate's exit code: `packages/cli/src/cli-main.ts:7262-7303`. The missing dataset: `packages/cli/src/learn-command.ts:74-77` and `packages/cli/src/learn-loop-command.ts:74-77`. The learn loop's evaluation flags: `packages/cli/src/learn-loop-command.ts:179-246`. The remote sandbox: `packages/cli/src/init-command.ts:995-1007`.
 
 </details>
 
@@ -1445,7 +1471,7 @@ An older build's `omega schema migration-plan` reports `blocked` for a spec stam
 
 <details><summary>Source</summary>
 
-`omega update rollback` picks its route from the install: `packages/cli/src/update/update-command.ts:624-638`, and runs it at `packages/cli/src/update/update-command.ts:674-740`. A checkout update records the commit it pulled from: `packages/cli/src/update/update-command.ts:331-344`. The checkout rollback refuses, moves the branch and rebuilds: `packages/cli/src/update/checkout-rollback.ts:118-149`. It finds what the reset would write over, ignored files included, on disk: `packages/cli/src/update/checkout-in-the-way.ts:53-140`. Any git failure while listing those paths is reported, not read as an empty list: `packages/cli/src/update/checkout-in-the-way.ts:24-43`. The kept copy is checked and swapped back: `packages/cli/src/update/bundle-rollback.ts:97-183`. `packages/cli/src/update/update-rollback.test.ts` runs `omega update` and `omega update rollback` end to end on local git repositories and on install.sh's layout, with no network. The `blocked` verdict for a newer version: `packages/core/src/schema-versioning.ts:52-56`.
+`omega update rollback` picks its route from the install: `packages/cli/src/update/update-command.ts:637-651`, and runs it at `packages/cli/src/update/update-command.ts:687-753`. A checkout update records the commit it pulled from: `packages/cli/src/update/update-command.ts:341-354`. The checkout rollback refuses, moves the branch and rebuilds: `packages/cli/src/update/checkout-rollback.ts:118-149`. It finds what the reset would write over, ignored files included, on disk: `packages/cli/src/update/checkout-in-the-way.ts:53-140`. Any git failure while listing those paths is reported, not read as an empty list: `packages/cli/src/update/checkout-in-the-way.ts:24-43`. The kept copy is checked and swapped back: `packages/cli/src/update/bundle-rollback.ts:97-183`. `packages/cli/src/update/update-rollback.test.ts` runs `omega update` and `omega update rollback` end to end on local git repositories and on install.sh's layout, with no network. The `blocked` verdict for a newer version: `packages/core/src/schema-versioning.ts:52-56`.
 
 </details>
 

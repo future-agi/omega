@@ -74,7 +74,7 @@ The kernel keeps one row per process and an ordered event list for it. A charge 
 
 <details><summary>Source</summary>
 
-The table, spend and the breach check: `packages/core/src/harness-os/process/kernel.ts:312-393`. Strict `>`, so spend equal to a limit is within budget: `packages/core/src/harness-os/process/budget.ts:43-68`. The lifecycle table and its end states: `packages/core/src/harness-os/process/lifecycle.ts:11`, `packages/core/src/harness-os/process/lifecycle.ts:26-36`.
+The table, spend and the breach check: `packages/core/src/harness-os/process/kernel.ts:322-404`. Strict `>`, so spend equal to a limit is within budget: `packages/core/src/harness-os/process/budget.ts:43-68`. The lifecycle table and its end states: `packages/core/src/harness-os/process/lifecycle.ts:11`, `packages/core/src/harness-os/process/lifecycle.ts:26-36`.
 
 </details>
 
@@ -185,7 +185,7 @@ On a member that a harness runs through `defineAgentProcess`, each step also rea
 
 <details><summary>Source</summary>
 
-Tree reads and cascades: `packages/core/src/harness-os/process/tree.ts:75-79`, `packages/core/src/harness-os/process/tree.ts:120-164`, `packages/core/src/harness-os/process/tree.ts:317-337`; cycles: `packages/core/src/harness-os/process/tree.ts:241-247`. Write-through snapshots: `packages/core/src/harness-os/runtime/durable-process-kernel.ts:27-43`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:118-175`. The SQLite store: `packages/core/src/harness-os/runtime/durable-process-kernel.ts:217-222`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:246-275`. Restore rejects a missing or unknown snapshot version: `packages/core/src/harness-os/process/kernel.ts:85-111`.
+Tree reads and cascades: `packages/core/src/harness-os/process/tree.ts:75-79`, `packages/core/src/harness-os/process/tree.ts:120-164`, `packages/core/src/harness-os/process/tree.ts:317-337`; cycles: `packages/core/src/harness-os/process/tree.ts:241-247`. Write-through snapshots: `packages/core/src/harness-os/runtime/durable-process-kernel.ts:29-45`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:126-185`. The SQLite store: `packages/core/src/harness-os/runtime/durable-process-kernel.ts:350-355`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:379-412`. Restore rejects a missing or unknown snapshot version: `packages/core/src/harness-os/process/kernel.ts:91-117`.
 
 </details>
 
@@ -251,7 +251,7 @@ Only a `running` process can be stale; `paused` and `hibernating` are quiet on p
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/process/budget.ts:70-78`, `packages/core/src/harness-os/process/kernel.ts:401-469`, `packages/core/src/harness-os/process/tree.ts:100-118`, `packages/core/src/harness-os/process/tree.ts:166-212`.
+`packages/core/src/harness-os/process/budget.ts:70-78`, `packages/core/src/harness-os/process/kernel.ts:412-480`, `packages/core/src/harness-os/process/tree.ts:100-118`, `packages/core/src/harness-os/process/tree.ts:166-212`.
 
 </details>
 
@@ -687,7 +687,7 @@ export async function main() {
 
 <!-- annotations -->
 1. The source is the only place a secret value enters: a vault, an environment, or a token minter such as the [GitHub App provider](../deploy/remote-control-and-github.md).
-2. Hibernation snapshots the workspace's files into this content-addressed store; resume re-hashes every byte before it rebuilds the workspace.
+2. Hibernation snapshots the workspace's files, folders and links into this content-addressed store; resume re-hashes every byte before it rebuilds the workspace.
 3. The broker resolves each requested key against its grants for this workspace. The value is in the command's environment for this one command and is stored nowhere else.
 4. Any key the broker refuses stops the command before the provider runs it.
 5. Hibernating frees the workspace; the snapshot keeps the world.
@@ -747,7 +747,7 @@ No network, a read-only root with a small `/tmp` and a folder for Go's build fil
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/managed-sandbox/lifecycle.ts:1-29`, `packages/core/src/harness-os/managed-sandbox/lifecycle.ts:130-169`, `packages/core/src/harness-os/managed-sandbox/provider-support.ts:76-92`, `packages/core/src/harness-os/managed-sandbox/types.ts:323-352`, `packages/core/src/harness-os/managed-sandbox/metering.ts:117-124`, `packages/core/src/harness-os/sandbox-secrets/types.ts:1-16`, `packages/core/src/harness-os/sandbox-secrets/types.ts:73-79`, `packages/core/src/harness-os/sandbox-secrets/broker.ts:90-127`. Container defaults: `packages/core/src/harness-os/sandbox-docker/run-args.ts:131-183`, `packages/core/src/harness-os/sandbox-docker/provider.ts:344-358`, `packages/core/src/harness-os/sandbox-docker/provider.ts:2546-2563`.
+`packages/core/src/harness-os/managed-sandbox/lifecycle.ts:1-29`, `packages/core/src/harness-os/managed-sandbox/lifecycle.ts:130-169`, `packages/core/src/harness-os/managed-sandbox/provider-support.ts:76-92`, `packages/core/src/harness-os/managed-sandbox/types.ts:323-352`, `packages/core/src/harness-os/managed-sandbox/metering.ts:117-124`, `packages/core/src/harness-os/sandbox-secrets/types.ts:1-16`, `packages/core/src/harness-os/sandbox-secrets/types.ts:73-79`, `packages/core/src/harness-os/sandbox-secrets/broker.ts:90-127`. Container defaults: `packages/core/src/harness-os/sandbox-docker/run-args.ts:131-183`, `packages/core/src/harness-os/sandbox-docker/provider.ts:344-358`, `packages/core/src/harness-os/sandbox-docker/provider.ts:2547-2564`.
 
 </details>
 
@@ -777,7 +777,7 @@ The process table, the machine plane, the society scheduler, managed sandboxes a
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/process/errors.ts:10-22`, `packages/core/src/harness-os/process/kernel.ts:312-343`, `packages/core/src/harness-os/device/failover.ts:278-331`, `packages/core/src/harness-os/machine/types.ts:269-294`, `packages/core/src/harness-os/machine/reconciler.ts:134-154`, `packages/core/src/harness-os/society/scheduler.ts:426-436`, `packages/core/src/harness-os/managed-sandbox/types.ts:554-580`, `packages/core/src/harness-os/runtime/promotion-rollback.ts:33-37`.
+`packages/core/src/harness-os/process/errors.ts:10-22`, `packages/core/src/harness-os/process/kernel.ts:322-353`, `packages/core/src/harness-os/device/failover.ts:278-331`, `packages/core/src/harness-os/machine/types.ts:269-294`, `packages/core/src/harness-os/machine/reconciler.ts:134-154`, `packages/core/src/harness-os/society/scheduler.ts:426-436`, `packages/core/src/harness-os/managed-sandbox/types.ts:554-580`, `packages/core/src/harness-os/runtime/promotion-rollback.ts:33-37`.
 
 </details>
 
@@ -799,7 +799,7 @@ The process table, the machine plane, the society scheduler, managed sandboxes a
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/process/kernel.ts:374-390`, `packages/core/src/harness-os-runtime.test.ts:306-344`, `packages/core/src/harness-os-runtime.test.ts:1016-1082`, `packages/core/src/harness-os-runtime.test.ts:1307-1341`, `packages/core/src/harness-os/runtime/promotion-ledger.ts:95-102`, `packages/core/src/harness-os/device/failover.ts:391-394`, `packages/core/src/harness-os/machine/placement.ts:26-30`, `packages/core/src/harness-os/runtime/create-harness-os.ts:374`, `packages/core/src/harness-os/runtime/create-harness-os.ts:485`.
+`packages/core/src/harness-os/process/kernel.ts:385-401`, `packages/core/src/harness-os-runtime.test.ts:306-344`, `packages/core/src/harness-os-runtime.test.ts:1016-1082`, `packages/core/src/harness-os-runtime.test.ts:1307-1341`, `packages/core/src/harness-os/runtime/promotion-ledger.ts:95-102`, `packages/core/src/harness-os/device/failover.ts:391-394`, `packages/core/src/harness-os/machine/placement.ts:26-30`, `packages/core/src/harness-os/runtime/create-harness-os.ts:374`, `packages/core/src/harness-os/runtime/create-harness-os.ts:485`.
 
 </details>
 

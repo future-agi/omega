@@ -511,7 +511,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The options are declared at `packages/memory/src/ingest/pipeline.ts:84-133`. The replace step is `packages/memory/src/ingest/pipeline.ts:964-971` and `packages/memory/src/ingest/pipeline.ts:1042`, with the one write of a `FileMemoryStore` at `packages/memory/src/ingest/pipeline.ts:1504-1543` and `packages/memory/src/stores/memory.ts:18623-18631`, the rollback of a `put` that throws on any other store at `packages/memory/src/ingest/pipeline.ts:1257-1270`, the ontology default `packages/memory/src/ingest/pipeline.ts:883`, and the cascade call with `modelStage` `packages/memory/src/ingest/pipeline.ts:939-946`. The `writeGate` screen runs at `packages/memory/src/ingest/pipeline.ts:888-891`, before the replace step, and is `packages/memory/src/ingest/write-screen.ts:37-65`; its behaviour is tested in `packages/memory/src/memory-ingest-write-gate.test.ts`.
+The options are declared at `packages/memory/src/ingest/pipeline.ts:84-133`. The replace step is `packages/memory/src/ingest/pipeline.ts:964-971` and `packages/memory/src/ingest/pipeline.ts:1042`, with the one write of a `FileMemoryStore` at `packages/memory/src/ingest/pipeline.ts:1509-1549` and `packages/memory/src/stores/memory.ts:18589-18597`, the rollback of a `put` that throws on any other store at `packages/memory/src/ingest/pipeline.ts:1260-1273`, the ontology default `packages/memory/src/ingest/pipeline.ts:883`, and the cascade call with `modelStage` `packages/memory/src/ingest/pipeline.ts:939-946`. The `writeGate` screen runs at `packages/memory/src/ingest/pipeline.ts:888-891`, before the replace step, and is `packages/memory/src/ingest/write-screen.ts:37-65`; its behaviour is tested in `packages/memory/src/memory-ingest-write-gate.test.ts`.
 
 </details>
 
@@ -537,7 +537,7 @@ The defaults are 220, 400 and 32, counted in estimated tokens.
 
 - `targetTokens`: whole paragraphs are packed into a chunk, and the chunk closes when the next would pass it.
 - `maxTokens`: a paragraph larger than this is split at sentences, and a sentence still larger is cut at this size.
-- `overlapTokens`: the end of one chunk is repeated at the start of the next, so a pronoun or a continued clause can be resolved. Only the prose and Markdown chunker uses it.
+- `overlapTokens`: the end of one chunk is repeated at the start of the next, so a pronoun or a continued clause can be resolved. Only the prose and Markdown chunker uses it. Whole sentences are repeated, and the last one even when it is longer than `overlapTokens`. Text that does not end with a full stop, an exclamation mark or a question mark, such as a list, a table, data on one line or a script without a full stop, repeats at most `overlapTokens`, cut after a space or a comma where there is one and never inside a character. The same holds for text with a word of more than 100 tokens, such as packed code or a link of more than about 250 characters (about 150 when its letters are percent-encoded), because each punctuation mark counts.
 
 All three must be whole numbers, `targetTokens` and `maxTokens` above 0, `maxTokens` at least `targetTokens`, and `overlapTokens` below `targetTokens`, or the call throws `MEMING_INVALID_CHUNK_CONFIG`. The overlap rule means a target of 32 or less needs an explicit `overlapTokens`. Raise the target for long, uniform documents; lower it when recall should return small, precise passages.
 

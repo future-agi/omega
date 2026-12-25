@@ -303,7 +303,7 @@ describe("an answer about changed code that no check backs", () => {
       "answer",
     ] as const;
     const caveat =
-      "\u26a0 Not verified: the independent check could not run (its model call failed)";
+      "\u26a0 Not verified: the independent check could not run (its model call failed or gave no verdict)";
     // The re-check ran commands, so it was reviewed too, and that review failed as well.
     const both = await visibleNotes({
       calls: [...redToGreen, shell("npm test")],

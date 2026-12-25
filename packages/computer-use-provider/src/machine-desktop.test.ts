@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { MachineDriver, MachineHandle, SandboxProvider, SandboxWorkspace } from "@omega/core";
 
+import { lookupArguments } from "./app-start.js";
+import { DEFAULT_COMPUTER_USE_APPS } from "./desktop.js";
+import { SandboxComputerDesktop } from "./sandbox-desktop.js";
 import { createMachineDesktop } from "./machine-desktop.js";
 
 /** Stand-ins for the machine driver, the provider over it and the desktop, recording the order of what the helper does. */
@@ -96,6 +99,49 @@ describe("createMachineDesktop", () => {
     });
     expect(seen).toEqual({ exitCode: 0, stdout: "1280 800\n" });
     expect(execs).toHaveLength(1);
+    await made.close();
+  });
+
+  it("answers the first look for the default apps' programs from the same wait, and asks the machine again after it", async () => {
+    const found = "#omega-program yes\n#omega-program no\n#omega-program yes\n#omega-program no\n";
+    const { driver, provider, execs } = standIns({ probeStdout: `1280 800\n${found}` });
+    const made = await createMachineDesktop({ image: "i", user: "1000:1000", driver, createProvider: () => provider, pollMs: 1 });
+    expect(execs).toHaveLength(1);
+    expect(made.desktop.openableApps).toEqual(["terminal", "calculator"]);
+    await made.desktop.perform({ type: "open_app", app: "editor" }).catch(() => undefined);
+    expect(execs.length).toBeGreaterThan(1);
+    await made.close();
+  });
+
+  it("answers that look once: the next one reaches the machine", async () => {
+    const { driver, provider, execs } = standIns({ probeStdout: "1280 800\n#omega-program yes\n" });
+    const programs = Object.values(DEFAULT_COMPUTER_USE_APPS).map((argv) => argv[0]!);
+    const reached: number[] = [];
+    const made = await createMachineDesktop({
+      image: "i", user: "1000:1000", driver, createProvider: () => provider, pollMs: 1,
+      createDesktop: (exec) => ({
+        async start() {
+          for (let look = 0; look < 2; look += 1) {
+            // This stand-in's machine does not answer in the form the executor reads, so the look that reaches it fails.
+            await exec("sh", lookupArguments(programs), { env: { DISPLAY: ":99" }, timeoutMs: 20_000 }).catch(() => undefined);
+            reached.push(execs.length);
+          }
+        },
+        async stop() { /* nothing to stop */ }
+      })
+    });
+    expect(reached).toEqual([1, 2]);
+    await made.close();
+  });
+
+  it("looks a caller's own apps up in the machine", async () => {
+    const { driver, provider, execs } = standIns({ probeStdout: "1280 800\n#omega-program yes\n#omega-program yes\n#omega-program yes\n#omega-program yes\n" });
+    const made = await createMachineDesktop({
+      image: "i", user: "1000:1000", driver, createProvider: () => provider, pollMs: 1,
+      createDesktop: (exec) => new SandboxComputerDesktop({ exec, apps: { notes: ["gedit"] } })
+    });
+    expect(execs).toHaveLength(2);
+    expect(execs[1]!.args.at(-1)).toBe("gedit");
     await made.close();
   });
 });

@@ -5,6 +5,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { verifiablyDeleteMemory } from "./memory-deletion.js";
 import { createTenantScopedMemoryStore } from "./memory-tenant-scoped-store.js";
 import { FileMemoryStore, InMemoryMemoryStore, type MemoryStore } from "./stores/memory.js";
+import { restoreEntriesHoldTheBundle } from "./restore-entry-holds-bundle.test-support.js";
 
 // v3.8 writer H2: adversarial cells on the R-1, R-5 and R-6 rules (fi-security c88774ea; Q2 2ae5774b). Evidence class: deterministic fixtures
 // through public entry points. No model, no network. Synthetic canaries only.
@@ -224,6 +225,7 @@ describe("H2 adversarial (v3.8): R-6 controls and R-5/R-1 attacks", () => {
       });
     }
     it(`adv r1 RED [${kind}]: an administrator's restore embeds an entry claiming Ana's own put id with another text (no organization): left byte-identical, verified:false`, async () => {
+      restoreEntriesHoldTheBundle();
       const handle = await open(kind);
       const ana = await handle().put({
         orgId: "org-a",

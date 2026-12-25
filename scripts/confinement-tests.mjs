@@ -164,6 +164,11 @@ export const EXPECTED_SKIPS = {
       reason: "the macOS sandbox; confinement-macos runs it",
     },
     {
+      file: "packages/core/src/sandbox-search-process.test.ts",
+      title: "with ripgrep",
+      reason: "needs ripgrep; the CI runner has none",
+    },
+    {
       file: "packages/core/src/sandbox-temp-directory.test.ts",
       title: "is writable by a command under macOS shell confinement",
       reason: "the macOS sandbox; confinement-macos runs it",

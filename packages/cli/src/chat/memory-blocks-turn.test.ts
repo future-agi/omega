@@ -175,7 +175,9 @@ describe("omega chat sends the project's memory blocks each turn", () => {
 // Re-recorded (was a7d07299) once six lines on tools in the system prompt got shorter. Nothing else in the requests changed; no memory block.
 // Re-recorded (was af598ed8) once `workspace_snapshot` is offered only to a call with a prompt argument ("8 more" became "7 more").
 // With that count put back the requests hash to af598ed8; no memory block.
-const BASE_NO_BLOCK_REQUEST_SHA256 = "c44e4c55c5ee8f3291a80723167b41fdec13a94afa4cce77704e9535441275a7";
+// Re-recorded (was c44e4c55) once the head of the recalled memory names no time, so that the prompt stays the same from turn to turn.
+// With the time put back the requests hash to c44e4c55; no memory block.
+const BASE_NO_BLOCK_REQUEST_SHA256 = "13b91f5b0fe2460928d6e515da02844c68e15d9cae9094dbf40e9e3c4ebe6bac";
 
 // L4k brief, LEAD DECISION: "memory blocks are a chat feature; code-worker does NOT read `--no-memory-blocks`.
 // ... keep it chat-only, so omega chat still reads it ... Do not add it to code-worker-declared-flags.ts." omega chat's

@@ -5,6 +5,7 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 import { summarizeMemoryDeletionReceipt, verifiablyDeleteMemory } from "./memory-deletion.js";
 import { createTenantScopedMemoryStore } from "./memory-tenant-scoped-store.js";
 import { FileMemoryStore, InMemoryMemoryStore, isMemoryConnector, type MemoryTenancy } from "./stores/memory.js";
+import { restoreEntriesHoldTheBundle } from "./restore-entry-holds-bundle.test-support.js";
 
 const dirs: string[] = [];
 afterAll(async () => { await Promise.all(dirs.map((dir) => rm(dir, { recursive: true, force: true }))); });
@@ -60,6 +61,7 @@ for (const tenancy of ["single-org", "multi-tenant"] satisfies MemoryTenancy[]) 
     });
 
     it("detects link copies retained only inside operation-log snapshot bundles", async () => {
+      restoreEntriesHoldTheBundle();
       const { store } = await open();
       const view = createTenantScopedMemoryStore(store, identity);
       const first = await view.put(input);

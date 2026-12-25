@@ -171,7 +171,7 @@ describe("--model names a provider the user added", () => {
     expect((await launch(args("beta"))).sent).toBe("beta.test alpha/small");
     for (const [name, why] of [
       ["openai", "openai could not start — No openai credential found."],
-      ["nobody", "no backend: the backend name given (not shown)"],
+      ["nobody", 'no backend named "nobody"'],
     ] as const) {
       const started = await launch(args(name));
       expect(started.sent, name).toBeUndefined();

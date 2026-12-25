@@ -41,7 +41,7 @@ describe("SURF-09: every surface names the same model vendors", () => {
       expect(full, `help --all lacks ${vendor}`).toContain(vendor);
       expect(status, `auth status lacks ${vendor}`).toContain(`${vendor}:`);
     }
-    expect(full).toContain("omega login <vendor> --api-key [--key <value>]");
+    expect(full).toContain("omega login <vendor> --api-key [--key-stdin]");
     expect(login).toContain("--key <value>");
   });
 });

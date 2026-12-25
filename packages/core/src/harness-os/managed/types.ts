@@ -137,11 +137,11 @@ export interface ManagedBudgetLimit {
   readonly maxCostUsd?: number;
   readonly maxTokens?: number;
   /**
-   * Wall-clock ceiling in milliseconds. Under `perTask`, the agent-loop executor treats it as a
-   * drive/run deadline and aborts model/tool work in flight. Under `monthly`, it maps to the
-   * long-lived process's {@link AgentProcessBudget.maxWallMs}, enforced by the daemon watchdog from
-   * process start. The scopes are intentionally independent: a task deadline does not replace or
-   * reset the process-lifetime watchdog.
+   * Wall-clock ceiling in milliseconds. Under `perTask`, the agent-loop executor limits the time the task
+   * works, over all its drives, and aborts model/tool work in flight; time queued, paused, waiting for an
+   * approval or without a server is not counted. Under `monthly`, it maps to the long-lived process's
+   * {@link AgentProcessBudget.maxWallMs}, enforced by the daemon watchdog from process start. The scopes
+   * are intentionally independent: a task limit does not replace or reset the process-lifetime watchdog.
    */
   readonly maxWallMs?: number;
   /**
@@ -549,7 +549,7 @@ export interface ManagedModelRoutingRate {
   readonly outputPerMillionUsd: number;
 }
 
-/** The hard enforcement claims the v2 routing receipt makes explicit. */
+/** The hard enforcement claims the v2 routing receipt makes explicit. `deadlineOrigin` keeps its value because clients check it; the limit counts working time. */
 export interface ManagedModelRoutingHardLimits {
   readonly maxRunTokens: true;
   readonly maxRunCostUsd: true;
@@ -748,9 +748,9 @@ export interface ManagedTaskResult {
   /**
    * The run's OWN adversarial-verification account, copied verbatim from the completed runtime output.
    * Absent ⇒ the drive ran no adversarial verifier. `status: "abstained"` means verification did NOT
-   * run and the composition's declared abstain policy let the run finish unverified — it is never a
-   * pass. The managed sandbox is `local`, which can stage no isolated verifier, so this is the field
-   * that keeps a managed completion from reading as a verified one.
+   * run, so the answer is unverified, never passed. `status: "refuted"` means the check rejected the
+   * answer and it was delivered all the same; `claim` says what the check found. A `local` sandbox can
+   * stage no isolated verifier, so there this keeps a completion from reading as a verified one.
    */
   readonly adversarialVerification?: OmegaAdversarialVerificationReceipt;
   /**
@@ -761,7 +761,8 @@ export interface ManagedTaskResult {
    * PRESENT IS NEVER A PASS. It is derived from the run's own receipts and exists only when something
    * did NOT verify: `unverifiedCriteria > 0`, or `failedDelegations > 0`, or the receipt walk could not
    * be finished. So a consumer must read its presence as "this completion is not a confirmation",
-   * exactly the way `adversarialVerification.status: "abstained"` is read.
+   * exactly the way `adversarialVerification.status: "abstained"` is read. `uncheckedCriteria` says how
+   * many of the unverified ones the host had nothing to check against: those did not fail.
    *
    * It is a field, not only a sentence in `finalMessage`, so a program can act on it: a root task can
    * complete while its children failed criterion verification, and a notice in the answer text alone
@@ -1137,6 +1138,12 @@ export interface ManagedModelSpendSettlement {
   readonly totalTokens: number;
   readonly costUsd: number;
   readonly conservative: boolean;
+  /** Part of {@link inputTokens} the provider read from its prompt cache, as in {@link ManagedModelUsageRecord}. */
+  readonly cacheReadInputTokens?: number;
+  /** Part of {@link inputTokens} the provider wrote to its prompt cache. */
+  readonly cacheWriteInputTokens?: number;
+  /** Part of {@link cacheWriteInputTokens} written with a one-hour lifetime. */
+  readonly cacheWrite1hInputTokens?: number;
 }
 
 /** Provider-reported usage for one completed unreserved model response. */
@@ -1162,6 +1169,16 @@ export interface ManagedModelUsageRecord {
   readonly totalTokens: number;
   /** Present only when the provider supplied an authoritative monetary charge. */
   readonly costUsd?: number;
+  /**
+   * Part of {@link inputTokens} the provider read from its prompt cache. The three cache counts are a breakdown
+   * of the input, never added to it or to {@link totalTokens}. They are absent when the provider reported none,
+   * and when its counts do not fit the input. A record written before they existed has none.
+   */
+  readonly cacheReadInputTokens?: number;
+  /** Part of {@link inputTokens} the provider wrote to its prompt cache. */
+  readonly cacheWriteInputTokens?: number;
+  /** Part of {@link cacheWriteInputTokens} written with a one-hour lifetime. */
+  readonly cacheWrite1hInputTokens?: number;
 }
 
 /**
@@ -1383,7 +1400,7 @@ export interface ManagedTaskExecutionContext {
   readonly workspace: SandboxWorkspace;
   /**
    * Host-side directory for EXECUTOR-PRIVATE durable state: the tool journal, the transcript
-   * checkpoints (root and nested scopes), and the component-activation checkpoint. Absent ⇒
+   * checkpoints (root and nested scopes), the component-activation checkpoint, and the working time so far. Absent ⇒
    * {@link workspace}.rootDir — byte-identical to the historical layout, which is correct whenever the
    * workspace root is a host-visible path. Hosts MUST supply it when the bound sandbox provider's
    * workspace root is NOT a host filesystem path (e.g. a machine-exec workspace whose `rootDir` names a

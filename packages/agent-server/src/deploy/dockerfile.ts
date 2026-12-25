@@ -88,6 +88,14 @@ export const BRIDGE_RUNTIME_CONTRACT = "5";
 
 /** The label naming what the runtime was built from: `checkout` (an Omega checkout) or `package` (omega's own installed package). */
 export const RUNTIME_SOURCE_LABEL = "org.omega.runtime.source";
+/**
+ * The label naming what the server in an image understands: fixed words, separated by commas. A platform reads it before
+ * it starts a container. Images built FROM the runtime inherit it; one built on a project's own `bridge.image` only
+ * copies the runtime's files, so it has no such label. docker/agent-server.Dockerfile and docker/studio.Dockerfile set the same value.
+ */
+export const RUNTIME_CAPABILITIES_LABEL = "org.omega.runtime.capabilities";
+/** `platform-token-digest`: the server reads OMEGA_SERVE_PLATFORM_TOKEN_DIGEST. `GET /studio/v1/info` lists each word too (@omega/studio routes/capabilities.ts). */
+export const RUNTIME_CAPABILITIES: readonly string[] = Object.freeze(["platform-token-digest"]);
 
 export function nodeBridgeRuntimeEntry(source: "checkout" | "package"): string {
   return source === "checkout" ? "node_modules/@omega/studio-adapter-bridge/dist/node_runtime/runtime.mjs" : "node_runtime/runtime.mjs";
@@ -106,7 +114,7 @@ export function runtimeDockerfile(options: {
   readonly hasNodeBridge?: boolean;
   /** Whether the staged runtime carries the Python bridge launcher (default: false unless present in staged runtime). */
   readonly hasPythonBridge?: boolean;
-  /** OCI annotations for a release build (org.opencontainers.image.*), in a second LABEL instruction; none by default. */
+  /** OCI annotations for a release build (org.opencontainers.image.*), beside the capabilities in the second LABEL instruction; none by default. */
   readonly labels?: Readonly<Record<string, string>>;
 }): string {
   const entry = options.entry ?? "dist/index.js";
@@ -124,7 +132,7 @@ export function runtimeDockerfile(options: {
     "# Project images are built FROM it (`omega deploy --local-docker`); it holds no project code.",
     `FROM ${options.baseImage}`,
     `LABEL ${RUNTIME_IMAGE_LABEL}="serve" ${RUNTIME_CONTRACT_LABEL}="${RUNTIME_CONTRACT}" ${RUNTIME_SOURCE_LABEL}="${source}"`,
-    ...labelInstruction(options.labels ?? {}),
+    ...labelInstruction({ ...options.labels, [RUNTIME_CAPABILITIES_LABEL]: RUNTIME_CAPABILITIES.join(",") }),
     "ENV NODE_ENV=production",
     "COPY omega/ /srv/omega/",
     // Host umask (e.g. 077) survives COPY. Keep root ownership, allow reads/traversal, and deny node writes.

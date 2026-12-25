@@ -119,6 +119,7 @@ describe("a variable that certainly has its value", () => {
     ["set with a file but no command", `x=a <in.txt; ${READS}`],
     ["after a sum of plain numbers", `: $((1 + 2)); x=a\n${READS}`],
     ["after an index that is a number", `a[3]=1; x=a\n${READS}`],
+    ["after a part of an argument", `me=\${0##*/} to=\${1:-out}; x=a\n${READS}`],
     ["on the line that has the sum", `n=$((n + 1)); x=a; ${READS}`],
   ])("is not asked about: %s", async (_name, line) => {
     expect(await check(line)).toBe("clean");
@@ -191,4 +192,21 @@ it("reads many loops that may not run in one pass over their values", async () =
     Array.prototype.includes = original;
   }
   expect(seen.copied).toBeLessThan(300 * 300);
+});
+
+describe("a line with long values", () => {
+  const files = (count: number): string =>
+    Array.from({ length: count }, (_, i) => `src/part${i % 97}/file${i}.ts`).join(" ");
+  const times = (count: number, one: (i: number) => string): string =>
+    Array.from({ length: count }, (_, i) => one(i)).join("; ");
+
+  it("is read to its end", async () => {
+    expect(
+      await check(`x="${"A".repeat(60_000)}"; ${times(120, (i) => `echo "$x" > out${i}`)}`),
+    ).toBe("clean");
+    expect(await check(`x="${files(1_000)}"; ${times(200, (i) => `node step${i}.mjs $x`)}`)).toBe(
+      "clean",
+    );
+    expect(await check(`x=""; ${times(2_000, (i) => `x="$x part${i}"`)}; echo "$x"`)).toBe("clean");
+  }, 60_000);
 });

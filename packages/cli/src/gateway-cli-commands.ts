@@ -30,6 +30,8 @@ export interface GatewayCliIo {
   readonly env?: NodeJS.ProcessEnv;
   readonly isTty?: boolean;
   readonly fetchImpl?: typeof fetch;
+  /** Test hook for `--key-stdin`; defaults to the terminal's hidden prompt or the pipe. */
+  readonly readStdin?: () => Promise<string>;
   readonly openBrowser?: (url: string) => void | Promise<void>;
   readonly sleep?: (ms: number) => Promise<void>;
   readonly onDeviceCode?: (info: {
@@ -132,7 +134,19 @@ function formatUsd(usd: number): string {
   return `$${usd.toFixed(2)}`;
 }
 
-/** `omega login [--api-key <key> | --device | --gateway-url <url>]` */
+/** The key for `--key-stdin`: asked for with hidden input in a terminal, or read from a pipe, as a vendor's key is. */
+async function gatewayKeyFromStdin(io: GatewayCliIo): Promise<string> {
+  if (io.readStdin !== undefined) return (await io.readStdin()).trim();
+  const { closeInteractivePrompt, readAllStdinBytes, readLine } = await import("./auth-command.js");
+  if (!process.stdin.isTTY) return (await readAllStdinBytes()).trim();
+  try {
+    return (await readLine("Paste your Future AGI Gateway API key (input hidden): ", { masked: true })).trim();
+  } finally {
+    closeInteractivePrompt();
+  }
+}
+
+/** `omega login [gateway --key-stdin | --api-key <key> | --device | --gateway-url <url>]` */
 export async function gatewayLoginCommand(args: readonly string[], io: GatewayCliIo): Promise<number> {
   const env = io.env ?? process.env;
   const json = hasFlag(args, "--json");
@@ -141,11 +155,13 @@ export async function gatewayLoginCommand(args: readonly string[], io: GatewayCl
     writeOut(
       io,
       [
-        "Usage: omega login [--device | --api-key <key>] [--gateway-url <url>] [--json]",
+        "Usage: omega login [--device | gateway --key-stdin | --api-key <key>] [--gateway-url <url>] [--json]",
         "",
         "Sign in to Future AGI AI Gateway (stores credentials in ~/.omega/auth.json with 0600 permissions):",
         "  omega login --device                     Browser device-code login (default)",
-        "  omega login --api-key <key>              Authenticate with a Future AGI Gateway API key",
+        "  omega login gateway --key-stdin          Authenticate with a Future AGI Gateway API key: asked for with hidden",
+        "                                           input, or read from a pipe",
+        "  omega login --api-key <key>              The same, but the key stays in the shell's history and others can see it",
         "  omega login --gateway-url <url>          Target a specific Future AGI Gateway URL",
         "  omega login <vendor>                     Connect a BYOK model vendor (openai, anthropic, google, ...)",
         ""
@@ -155,7 +171,19 @@ export async function gatewayLoginCommand(args: readonly string[], io: GatewayCl
   }
 
   const gatewayUrl = resolveGatewayUrlFromArgs(args, env);
-  const apiKey = valueAfter(args, "--api-key");
+  let apiKey = valueAfter(args, "--api-key");
+  if (apiKey === undefined && hasFlag(args, "--key-stdin")) {
+    try {
+      apiKey = await gatewayKeyFromStdin(io);
+    } catch (error) {
+      const { promptInterruptedExit } = await import("./auth-command.js");
+      return promptInterruptedExit(io, error);
+    }
+    if (apiKey === "") {
+      writeErr(io, "No API key on stdin; nothing stored.\n");
+      return 1;
+    }
+  }
 
   if (apiKey !== undefined) {
     try {
@@ -607,7 +635,7 @@ export async function gatewayWhoamiCommand(args: readonly string[], io: GatewayC
             "Local model auth (no Future AGI Gateway session):",
             `  Providers  : ${summary}`,
             `  Auth store : ${store.file}`,
-            "Run `omega auth status` for full details, or `omega login --api-key <gateway-key>` to sign in to Future AGI Gateway.",
+            "Run `omega auth status` for full details, or `omega login gateway --key-stdin` to sign in to Future AGI Gateway.",
             ""
           ].join("\n")
         );
@@ -620,7 +648,7 @@ export async function gatewayWhoamiCommand(args: readonly string[], io: GatewayC
       writeOut(
         io,
         "Not logged in (no model providers or Future AGI Gateway session configured).\n" +
-          "Run `omega setup` or `omega login <vendor> --api-key` to connect a model, or `omega login --api-key <gateway-key>` for Future AGI Gateway.\n"
+          "Run `omega setup` or `omega login <vendor> --api-key` to connect a model, or `omega login gateway --key-stdin` for Future AGI Gateway.\n"
       );
     }
     return 1;
@@ -709,7 +737,7 @@ export async function gatewayCreditsCommand(args: readonly string[], io: Gateway
   const accessToken = stored?.accessToken ?? envToken;
 
   if (!accessToken) {
-    const msg = "Not logged in to Future AGI AI Gateway. Run `omega login --api-key <gateway-key>` first.";
+    const msg = "Not logged in to Future AGI AI Gateway. Run `omega login gateway --key-stdin` first.";
     if (json) writeOut(io, `${JSON.stringify({ ok: false, error: msg })}\n`);
     else writeErr(io, `${msg}\n`);
     return 1;

@@ -349,7 +349,7 @@ export async function writeFileExclusively(
  */
 export async function writeFileAtomically(filePath: string, contents: string): Promise<void> {
   const target = await resolveStoreTarget(filePath);
-  await inHeldDirectory(target, undefined, async (held) => {
+  await inHeldDirectory(target, undefined, async (held) => { checkBeforeWrite(); // the directory is held by now
     const name = path.basename(target), tmpPath = uniqueTempPath(held.entry(name));
     try {
       await writeSyncedInHeldDirectory(held, tmpPath, contents);
@@ -384,7 +384,7 @@ function heldTemp(temp: string): string {
 }
 
 // ---- r6 D1R-1: a publish runs inside one held directory, and a pinned root must be the directory pinned at construction ----
-import { HeldStoreDirectory, StoreFileRefusedError, storeRootPin, writePinOf, type StoreDirectoryPin, type StoreEntryIdentity } from "./store-file-write.js";
+import { checkBeforeWrite } from "./store-folder-check.js"; import { HeldStoreDirectory, StoreFileRefusedError, storeRootPin, writePinOf, type StoreDirectoryPin, type StoreEntryIdentity } from "./store-file-write.js";
 
 /** Run `write` with the directory of `key` held (`HeldStoreDirectory`). With a `pin`, taken when the store was constructed, the directory must be the one it names, else it is refused. */
 async function inHeldDirectory(key: string, pin: StoreDirectoryPin | undefined, write: (held: HeldStoreDirectory) => Promise<void>): Promise<void> {

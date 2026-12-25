@@ -402,7 +402,7 @@ The cost is computed from the recorded replies' token counts at the placeholder 
 
 <details><summary>Source</summary>
 
-Each call is planned against the remaining budget, the output cap is the smallest affordable count, and a call with no affordable output token is refused before it is sent: `packages/core/src/spend-budget.ts:429-436`, `packages/core/src/spend-budget.ts:827-859`. The OpenAI provider's upper bound counts the bytes of the request body it will send: `packages/core/src/models.ts:2460-2504`, `packages/core/src/spend-budget.ts:272-288`. The error and its `dimension`: `packages/core/src/spend-budget.ts:1605-1623`. A model with no price is refused as `usd` when `maxRunUsd` is set: `packages/core/src/spend-budget.ts:1021-1029`. The built-in prices cover only Vertex AI's `gemini-3.5-flash` and GLM-5 on Vertex AI model-as-a-service, and `knownModelPrice` looks them up: `packages/core/src/spend-budget.ts:109-138`; a table you pass is authoritative, and a missing model fails closed: `packages/core/src/spend-budget.ts:142-148`. The budget prices each call by the provider's id: `packages/core/src/spend-budget.ts:1010-1012`.
+Each call is planned against the remaining budget, the output cap is the smallest affordable count, and a call with no affordable output token is refused before it is sent: `packages/core/src/spend-budget.ts:432-439`, `packages/core/src/spend-budget.ts:835-885`. The OpenAI provider's upper bound counts the bytes of the request body it will send: `packages/core/src/models.ts:2460-2504`, `packages/core/src/spend-budget.ts:275-291`. The error and its `dimension`: `packages/core/src/spend-budget.ts:1723-1741`. A model with no price is refused as `usd` when `maxRunUsd` is set: `packages/core/src/spend-budget.ts:1074-1082`. The built-in prices cover only Vertex AI's `gemini-3.5-flash` and GLM-5 on Vertex AI model-as-a-service, and `knownModelPrice` looks them up: `packages/core/src/spend-budget.ts:110-139`; a table you pass is authoritative, and a missing model fails closed: `packages/core/src/spend-budget.ts:143-149`. The budget prices each call by the provider's id: `packages/core/src/spend-budget.ts:1063-1065`.
 
 </details>
 
@@ -554,7 +554,7 @@ The test also checks that `stop()` delivers a trace the exporter was still holdi
 
 <details><summary>Source</summary>
 
-The exporter registers its flush on `beforeExit` only: `packages/core/src/otel-egress.ts:510-518`. A refused call throws `OmegaSpendBudgetExceededError` out of the run: `packages/core/src/spend-budget.ts:1031-1034`.
+The exporter registers its flush on `beforeExit` only: `packages/core/src/otel-egress.ts:510-518`. A refused call throws `OmegaSpendBudgetExceededError` out of the run: `packages/core/src/spend-budget.ts:1084-1087`.
 
 </details>
 

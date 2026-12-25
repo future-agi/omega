@@ -1,6 +1,6 @@
 import path from "node:path";
 import { OmegaConnectStore, connectHomeDir, savedProfileHomeDir } from "../connect/store.js";
-import { OmegaProviderStore } from "../providers/provider-store.js";
+import { OmegaProviderStore, type ProviderStoreView } from "../providers/provider-store.js";
 import { CONNECT_VENDORS } from "../connect/vendor-metadata.js";
 import { holdsKeyFor, type KeyHomes, keyHomeOf, keyLeftNote, namedHome } from "./key-homes.js";
 
@@ -97,4 +97,93 @@ export function noteSavedProfileHome(
     (vendor) => `\`omega chat --model ${vendor}/<model>\``,
   );
   if (left !== undefined) stderr.write(`omega: ${left}\n`);
+}
+
+/**
+ * What `omega provider` reads and writes. With a saved profile a new account goes to its home, as a key of `omega login`
+ * does; the accounts of the main home stay in the list, and each command about one of them changes it where it is.
+ */
+export function accountStore(env: NodeJS.ProcessEnv): OmegaProviderStore {
+  const homes = savedProfileHomes(env);
+  return homes === undefined || env.OMEGA_PROVIDERS_FILE?.trim()
+    ? listedProviderStore(env)
+    : new AccountsOfBothHomes(homes);
+}
+
+/** After `omega provider` changed the account `id`: the home it is in, when that is not the one of the saved profile. */
+export async function noteAccountHome(
+  store: OmegaProviderStore,
+  id: string | undefined,
+): Promise<string | undefined> {
+  return store instanceof AccountsOfBothHomes && id !== undefined ? store.otherHome(id) : undefined;
+}
+
+/** Why the account `id` of the main home can not become the default for the chats of the saved profile, if so. */
+export async function defaultNotUsed(
+  store: OmegaProviderStore,
+  provider: string,
+  id: string,
+): Promise<string | undefined> {
+  return store instanceof AccountsOfBothHomes ? store.defaultNotUsed(provider, id) : undefined;
+}
+
+class AccountsOfBothHomes extends OmegaProviderStore {
+  private readonly base: OmegaProviderStore;
+
+  constructor(private readonly homes: KeyHomes) {
+    super({ dir: homes.own });
+    this.base = new OmegaProviderStore({ dir: homes.base });
+  }
+
+  /** The profile's accounts first. A provider's default is the one a request uses: the profile's, when it has a key. */
+  override async list(): Promise<ProviderStoreView> {
+    const [own, base] = await Promise.all([super.list(), this.base.list()]);
+    const ids = new Set(own.accounts.map((account) => account.id));
+    const defaults = Object.entries(base.defaults).filter(
+      ([provider]) => !holdsKeyFor(provider, this.homes.own),
+    );
+    return {
+      version: own.version,
+      accounts: [...own.accounts, ...base.accounts.filter((account) => !ids.has(account.id))],
+      defaults: Object.freeze({ ...Object.fromEntries(defaults), ...own.defaults }),
+    };
+  }
+
+  async otherHome(id: string): Promise<string | undefined> {
+    if ((await super.list()).accounts.some((account) => account.id === id)) return undefined;
+    return (await this.base.account(id)) === undefined
+      ? undefined
+      : `Changed in ${namedHome(this.homes.base, this.homes)}, not in the one of the profile "${this.homes.profile}".`;
+  }
+
+  /** A chat asks the main home only when the profile has no key for the provider, whatever is the default there. */
+  async defaultNotUsed(provider: string, id: string): Promise<string | undefined> {
+    if ((await this.otherHome(id)) === undefined || !holdsKeyFor(provider, this.homes.own))
+      return undefined;
+    if (!(await this.base.accountsFor(provider)).some((account) => account.id === id))
+      return undefined;
+    return `The profile "${this.homes.profile}" has a key of its own for ${provider}, and its chats use that one. The default was not changed. Set OMEGA_PROFILE=default to change it for chats without the profile.`;
+  }
+
+  override async resolveSecret(id: string) {
+    return (await super.resolveSecret(id)) ?? (await this.base.resolveSecret(id));
+  }
+
+  override async updateAccount(...change: Parameters<OmegaProviderStore["updateAccount"]>) {
+    return (await super.updateAccount(...change)) ?? (await this.base.updateAccount(...change));
+  }
+
+  override async replaceSecret(...change: Parameters<OmegaProviderStore["replaceSecret"]>) {
+    return (await super.replaceSecret(...change)) ?? (await this.base.replaceSecret(...change));
+  }
+
+  override async removeAccount(id: string): Promise<boolean> {
+    return (await super.removeAccount(id)) || (await this.base.removeAccount(id));
+  }
+
+  override async setDefault(provider: string, id: string): Promise<boolean> {
+    return (await this.otherHome(id)) === undefined
+      ? await super.setDefault(provider, id)
+      : await this.base.setDefault(provider, id);
+  }
 }

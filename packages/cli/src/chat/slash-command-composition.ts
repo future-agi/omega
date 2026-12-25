@@ -71,7 +71,7 @@ import { createPromptWorkflowSlashCommands } from "./prompt-workflow-surface.js"
 import type { IndependentReviewRunner } from "./independent-review.js";
 import { createEvalSlashCommands } from "./eval-surface.js";
 import { createForgeSlashCommands, forgeToolInventoryRows } from "./forge-surface.js";
-import { createTourSlashCommands } from "./tour-surface.js";
+import { createTourSlashCommands } from "./tour-surface.js"; import { readGettingStartedProgress } from "./getting-started-progress.js";
 import {
   createOnboardingSlashCommands,
   onboardingWizardLine,
@@ -126,7 +126,7 @@ import { adoptChatPlanFile, ensureChatPlanContext } from "./plan-file.js";
 import { createWhySlashCommand } from "./why-surface.js";
 import { COMPACT_HELPER_INSTRUCTIONS, COMPACT_KEPT_TURNS, COMPACT_TOO_SHORT_REASON, COMPACT_TRANSCRIPT_HEADER, type ChatCompactReceipt, buildCompactPrompt, buildCompactReceipt, compactArgsForModel, compactFoldedTurnsText, compactKeepRecentMessages, compactSpanTooShort, compactTooShortReceipt, estimateCompactionOnLiveHistory, landCompactionOnLiveHistory, splitCompactionTurns } from "./compact-surface.js";
 // W2-01 — anti-stale summary framing + the persisted auto-compaction opt-in behind `/compact --auto`.
-import { COMPACT_SUMMARY_FENCE_HEADER, COMPACT_SUMMARY_HEADER, autoCompactOptInFilePath, autoCompactPreferencesUnreadable, autoCompactSavedOptIn, autoCompactionThresholdsFor, loadAutoCompactOptIn, saveAutoCompactOptIn } from "./auto-compaction.js"; import { compactionSummaryMetadata, opensTranscriptTurn, turnsFoldedBy } from "./transcript-turns.js";
+import { COMPACT_SUMMARY_FENCE_HEADER, COMPACT_SUMMARY_HEADER, autoCompactOptInFilePath, autoCompactPreferencesUnreadable, autoCompactSavedOptIn, autoCompactionThresholdsFor, loadAutoCompactOptIn, saveAutoCompactOptIn } from "./auto-compaction.js"; import { compactionSummaryMetadata, opensTranscriptTurn, turnsFoldedBy } from "./transcript-turns.js"; import { isUnfinishedTurnNote, withNotesInPlace } from "./unfinished-turn-steps.js";
 import {
   CHAT_AGENT_ID,
   chatAgent,
@@ -140,7 +140,7 @@ import { countTurns, listChatSessionSummaries, resolveSessionStorePath, persistT
 import { deleteChatSessionRecord } from "./session-store-v2.js";
 import { removeSessionPrompts } from "./tui/input-history-store.js";
 import { resolveChatStateDirectory } from "./state-directory.js";
-import { liveChatSessionRef, switchLiveChatSession } from "./session-switch.js";
+import { liveChatSessionRef, switchLiveChatSession } from "./session-switch.js"; import { saveFailureReason } from "./save-failure.js"; import { sessionRecordWasDeleted } from "./session-record-recovery.js";
 import type { ChatTerminalInputLayer } from "./terminal-input-layer.js";
 import { resolveNewChatResetTarget, type NewChatResetTarget } from "./new-chat-reset-target.js";
 import type { ChatSessionRealtimeAttachment } from "./session-controls.js";
@@ -164,7 +164,7 @@ import type {
 import type { ChatActiveTurnQueueMutationReceipt, ChatActiveTurnQueueSnapshot } from "./active-turn-command-queue.js";
 import { emptyChatActiveTurnQueueSnapshot } from "./active-turn-command-queue.js";
 import { chatSubagentsFor } from "./workspace-subagents.js";
-import { CHAT_DENIED_COMMANDS, CHAT_FORBIDDEN_PATHS } from "./sandbox-policy.js";
+import { CHAT_DENIED_COMMANDS, CHAT_FORBIDDEN_PATHS, type ChatSandboxPolicyOptions } from "./sandbox-policy.js";
 import type { ChatConfig, ChatMcpServerConfig } from "./config.js";
 import type { ChatPinnedContext } from "./context-files.js";
 import { handleListCommand } from "./context-files.js";
@@ -193,13 +193,15 @@ import { createChatSlashRuntime, savedWorkflowTokenReserved, type ChatSlashRunti
 import type { ChatBuiltinSlashCommandRegistrationInput } from "./slash-command-registration.js";
 import type { ChatCommandIo, ChatEditDelta, ChatOutputStream } from "./types.js";
 import { contentToText, valueAfter, writeOut } from "./utils.js";
-import { hasInteractiveApprovalInput, quickShellEscalation, requestChatConfirmation } from "./approval-gate.js";
+import { canAsk, hasInteractiveApprovalInput, quickShellEscalation, requestChatConfirmation, UNCONFINED_SHELL_COMMAND_FACTOR } from "./approval-gate.js";
+import { chatShellRefusesCommands, chatShellUnconfined } from "./shell-confinement-posture.js";
 import { createDirectoryTrustLineCommand } from "./directory-trust-line-command.js";
 import { createCdSlashCommand } from "./cd-surface.js";
 import { createRestartSlashCommand } from "./restart-surface.js";
 import { createShareSlashCommand } from "./share-surface.js";
 import { confirmAddressed, withControlPrompt } from "./terminal-io.js";
 import { chatEffortRouteFor, isEchoEffortRoute, type ChatEffortRoute } from "./model-effort-profile.js";
+import { withUnansweredNotes } from "./unanswered-message.js";
 
 export type ChatSlashContext = ChatSlashRuntimeContext;
 
@@ -281,6 +283,8 @@ export interface ChatSlashCompositionInput {
   /** Persistent browser profile controls, when configured for this session. */
   readonly getBrowserProfile?: () => ChatBrowserProfileControl | undefined;
   readonly mentionSandbox: LocalSandbox;
+  /** The options the session's sandbox was made with, so `/sandbox` and `/permissions` report its rules. */
+  readonly sandboxPolicyOptions?: ChatSandboxPolicyOptions;
   readonly previewInputCost?: (input: string) => Promise<ChatInputCostPreview | undefined>;
   readonly memory: MemoryStore;
   readonly operatorState: ChatOperatorState;
@@ -402,7 +406,7 @@ export interface ChatSlashCompositionInput {
    * or /stop; commands that spend real time (/compact, /plan, /delegate, /task-tree run|drive, the
    * /run family) forward it so the stop actually stops them. Absent (line mode) ⇒ not cancellable.
    */
-  readonly getSignal?: () => AbortSignal | undefined;
+  readonly getSignal?: () => AbortSignal | undefined; /** How the shell line of `/test`, `/lint` or `/run` ended: see `handleQuickShell`. */ readonly onShellEnd?: (end: string | undefined) => void;
   /** Live output sink used by `/task <id> --follow` on the interactive TUI. */
   readonly onBackgroundTaskFollowOutput?: (text: string) => void;
   /**
@@ -674,6 +678,7 @@ export function createChatSlashComposition(
       tools: input.tools,
       mcpToolNames: input.mcpToolNames,
       operator: operatorSnapshot(input.operatorState),
+      ...(input.sandboxPolicyOptions !== undefined ? { sandboxPolicyOptions: input.sandboxPolicyOptions } : {}),
       ...(input.getEgressHosts !== undefined ? { egressHosts: input.getEgressHosts() } : {}),
       ...(input.getEgressHostEntries !== undefined ? { egressHostEntries: input.getEgressHostEntries() } : {}),
       ...(io.env !== undefined ? { env: io.env } : {}),
@@ -787,7 +792,7 @@ export function createChatSlashComposition(
       ...(carryBrief !== undefined ? { carryBrief } : {})
     });
     if (target.kind === "in-memory-only") {
-      input.onNewChat?.(previousSessionId, previousSessionId); return target;
+      switchLiveChatSession(input.sessionStore, { sessionId: target.sessionId, recordId: target.recordId }); input.onNewChat?.(previousSessionId, target.sessionId); return target;
     }
     // Switch BEFORE persisting so the alias redirect cannot land the emptied history anywhere else.
     switchLiveChatSession(input.sessionStore, { sessionId: target.sessionId, recordId: target.recordId }); input.onNewChat?.(previousSessionId, target.sessionId);
@@ -865,10 +870,17 @@ export function createChatSlashComposition(
     io: io,
     json: input.json,
     workspaceRoot: input.workspaceRoot,
-    runShell: async (command, shellJson) => {
+    runShell: async (command, shellJson, agentRule) => {
+      // A sandbox that starts no command needs no question: running the line reports the refusal.
+      const asks = agentRule !== undefined && input.operatorState.permissionMode !== "full-access" &&
+        chatShellUnconfined(input.mentionSandbox) && !chatShellRefusesCommands(input.mentionSandbox);
+      const canAnswer = canAsk(input.promptIo, input.isTty && !input.json);
+      if (asks && !canAnswer) {
+        (io.stderr ?? process.stderr).write(`omega chat: ${agentRule} runs without a question, because nobody here can answer one. This host does not isolate shell commands fully; see omega doctor sandbox.\n`);
+      }
       // Esc reaches the spawned process group through this signal, exactly as it does for `!cmd`.
       const signal = input.getSignal?.();
-      await handleQuickShell({
+      const end = await handleQuickShell({
         command,
         sandbox: input.mentionSandbox,
         io: io,
@@ -880,8 +892,9 @@ export function createChatSlashComposition(
         isTty: input.isTty && input.activityIndicatorEnabled !== false,
         escalation: quickShellEscalation,
         confirm: (request) => requestChatConfirmation(input.promptIo, input.isTty && !input.json, request),
+        ...(asks && canAnswer ? { askFactor: UNCONFINED_SHELL_COMMAND_FACTOR } : {}),
         ...(signal !== undefined ? { signal } : {})
-      });
+      }); input.onShellEnd?.(end);
     },
     listFiles: async (rel, listJson) => {
       await handleListCommand(rel, input.mentionSandbox, io, listJson);
@@ -921,6 +934,10 @@ export function createChatSlashComposition(
     ...(io.env !== undefined ? { env: io.env } : {}),
     // `use` saves a choice for the next launch: the running chat's model label and saved route stay where its requests go.
     namedModel: (backend) => modelNamedFor(backend, input.args, input.workspaceRoot, input.io.env ?? process.env),
+    getProgress: () => readGettingStartedProgress({
+      history: input.history, backgroundTasks: input.backgroundTasks, memory: input.memory,
+      scope: { projectId: input.projectId, sessionId: liveSessionId(), agentId: input.getAgent().spec.id, ...(ownField(input, "userId") !== undefined ? { userId: ownField(input, "userId")! } : {}) }
+    }),
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   };
   const onboardingSlashCommands = createOnboardingSlashCommands<ChatSlashContext>(onboardingWizardInput);
@@ -1217,8 +1234,8 @@ export function createChatSlashComposition(
       }
       const removedMessages = input.history.length - userIndex - 1;
       // A turn stopped before any text left its prompt with no row under it: there is nothing to take away, only a turn to run again.
-      input.history.splice(userIndex + 1, removedMessages);
-      historyCharCount.removeLast(removedMessages);
+      input.history.splice(userIndex, 0, ...input.history.splice(userIndex + 1, removedMessages).filter(isUnfinishedTurnNote)); // the finished steps of a stopped turn stay done
+      historyCharCount.replace(input.history);
       input.editUndoStack.length = 0;
       input.editRedoStack.length = 0;
       input.setLastAssistantMessage(latestAssistantMessageText(input.history));
@@ -1274,11 +1291,11 @@ export function createChatSlashComposition(
       input.setLastWorkflowReceipt(undefined);
       input.setTurn(0);
       const deletedRecordId = liveSessionRecordId();
-      const deleted = await deleteChatSessionRecord(input.sessionStore, deletedRecordId);
+      let notRemoved: string | undefined; const deleted = await deleteChatSessionRecord(input.sessionStore, deletedRecordId).catch((error: unknown) => { notRemoved = saveFailureReason(error); return false; });
       const turnRecords = eraseTurnRecords(event.sessions.map(({ id }) => id), { file: trajectDbBridge.storePath, workspaceRoot: input.workspaceRoot, userId: ownField(input, "userId"), env: io.env ?? process.env, projectId: input.projectId, all: event.all === true, otherSessions: await otherSessionNames({ store: input.sessionStore, projectId: input.projectId, userId: ownField(input, "userId"), workspaceRoot: input.workspaceRoot, env: io.env ?? process.env }), ...(event.openSessions !== undefined ? { openSessions: event.openSessions } : {}) });
       const { removed, ...prompts } = removeSessionPrompts(event.sessions, io.env ?? process.env);
       input.onSessionDeleted?.({ sessionId: event.sessionId, prompts: [...event.sessions.flatMap((session) => session.prompts), ...removed] });
-      if (deleted) {
+      if (deleted || (notRemoved === undefined && sessionRecordWasDeleted(input.sessionStore, deletedRecordId))) { // an id noted as deleted takes no turns, also when it had no record
         const startup = { sessionId: input.sessionId, recordId: input.sessionRecord.id };
         const target = await resolveNewChatResetTarget({
           store: input.sessionStore,
@@ -1288,11 +1305,10 @@ export function createChatSlashComposition(
           startup,
           live: startup
         });
-        if (target.kind !== "in-memory-only") {
-          switchLiveChatSession(input.sessionStore, { sessionId: target.sessionId, recordId: target.recordId });
-        }
+        // Also when its record cannot be made now: later turns never belong to the deleted chat.
+        switchLiveChatSession(input.sessionStore, { sessionId: target.sessionId, recordId: target.recordId });
       }
-      return { recordDeleted: deleted, ...prompts, turnRecords };
+      return { recordDeleted: deleted, ...(notRemoved !== undefined ? { notRemoved } : {}), ...prompts, turnRecords };
     },
     afterResume: async (turns) => {
       refreshPlanContext(); input.operatorState.approvedToolCalls.clear();
@@ -1476,7 +1492,7 @@ export function createChatSlashComposition(
         sessionId: liveSessionId(),
         workspaceId: input.projectId,
         ...(compositionUserId !== undefined ? { userId: compositionUserId } : {}),
-        history: carriedHistory,
+        history: withUnansweredNotes(withNotesInPlace(carriedHistory)),
         ...(signal !== undefined ? { signal } : {})
       }), (run) => run.usage);
     },
@@ -1539,7 +1555,7 @@ export function createChatSlashComposition(
         sessionId: liveSessionId(),
         workspaceId: input.projectId,
         ...(compositionUserId !== undefined ? { userId: compositionUserId } : {}),
-        ...(carriedHistory.length > 0 ? { history: [...carriedHistory] } : {}),
+        ...(carriedHistory.length > 0 ? { history: withUnansweredNotes(withNotesInPlace(carriedHistory)) } : {}),
         ...(signal !== undefined ? { signal } : {})
       }), (run) => run.usage);
     },
@@ -2240,10 +2256,10 @@ export function createChatSlashComposition(
         // Messages that arrived while the summary ran (a turn streaming beside /compact) are kept. If
         // something REWROTE the transcript meanwhile (/clear, /new, a rewind), the plan no longer
         // describes it, and folding would resurrect or drop the wrong messages: fold nothing.
-        const messagesBefore = input.history.length;
-        const adoption = landCompactionOnLiveHistory(input.history, snapshot, summaryMessage, plan.keep, true, (candidate) => historyCharCount.replace(candidate)); // active route S5: manual and automatic folds land only when the transcript gets smaller
+        const messagesBefore = input.history.length; const keep = [...plan.toSummarize.filter(isUnfinishedTurnNote), ...plan.keep]; // the finished steps of a stopped turn, which the summary may leave out
+        const adoption = landCompactionOnLiveHistory(input.history, snapshot, summaryMessage, keep, true, (candidate) => historyCharCount.replace(candidate)); // active route S5: manual and automatic folds land only when the transcript gets smaller
         if (adoption === "no-savings") {
-          return { ...foldedNothing("refused", "the summary would not reduce the estimated transcript tokens"), [COMPACT_KEPT_TURNS]: { kind: "not-shorter" as const, turns: foldedTurns, ...estimateCompactionOnLiveHistory(input.history, snapshot, summaryMessage, plan.keep) } };
+          return { ...foldedNothing("refused", "the summary would not reduce the estimated transcript tokens"), [COMPACT_KEPT_TURNS]: { kind: "not-shorter" as const, turns: foldedTurns, ...estimateCompactionOnLiveHistory(input.history, snapshot, summaryMessage, keep) } };
         }
         if (adoption === "stale") {
           return foldedNothing("refused", "the conversation changed while the summary was being written — run /compact again");

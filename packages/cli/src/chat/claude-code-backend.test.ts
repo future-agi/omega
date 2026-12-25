@@ -794,6 +794,7 @@ describe("createClaudeCodeChatProvider & resolveClaudeCodeChatBackend", () => {
       // A rule for that model itself, or a list without it: another one that is permitted.
       const others: readonly (readonly [object, string, string])[] = [
         [{ denylist: ["*opus*"] }, full("sonnet"), full("sonnet")],
+        [{ denylist: ["opus"] }, full("sonnet"), full("sonnet")],
         [{ allowlist: ["sonnet"] }, "sonnet", "sonnet"],
         [{ allowlist: ["claude-opus-4-6"] }, "claude-opus-4-6", "claude-opus-4-6"],
       ];
@@ -815,6 +816,7 @@ describe("createClaudeCodeChatProvider & resolveClaudeCodeChatBackend", () => {
         [{ denylist: [full("sonnet")] }, "claude-code/sonnet"],
         [{ denylist: ["claude-sonnet-4-6"] }, "us.anthropic.claude-sonnet-4-6-v1:0"],
         [{ denylist: ["claude-code/sonnet"] }, "sonnet"],
+        [{ denylist: ["sonnet"] }, full("sonnet")],
       ] as const;
       for (const [models, saved] of goesOn) {
         const went = await start(models, saved);

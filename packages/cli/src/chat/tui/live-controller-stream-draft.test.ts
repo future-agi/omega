@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 import {
   RUN_FAILED_RETRACTION_REASON,
+  SCHEMA_FAILURE_REASON,
   STREAM_CUT_AFTER_OUTPUT_REASON,
   VERIFICATION_NOT_PASSED_RETRACTION_REASON,
   createProvisionalStreamDraft,
@@ -29,28 +30,47 @@ describe("provisional draft withdrawal", () => {
     const draft = createProvisionalStreamDraft();
     draft.noteDelta(10, true, true);
     draft.noteDelta(14, true, true);
-    expect(draft.withdraw("canonical_response_changed", 20, 0)).toEqual({ keepLength: 10, painted: true });
+    expect(draft.withdraw("canonical_response_changed", 20, 0, undefined)).toEqual({ keepLength: 10, painted: true });
     // The draft is gone: a second retraction has nothing left to cut.
-    expect(draft.withdraw("canonical_response_changed", 20, 0)).toBeUndefined();
+    expect(draft.withdraw("canonical_response_changed", 20, 0, undefined)).toBeUndefined();
+  });
+
+  it("cuts only the text of the retracted model call when an answer went on over several", () => {
+    const draft = createProvisionalStreamDraft();
+    draft.noteDelta(10, true, true, 1);
+    draft.noteDelta(20, true, true, 2);
+    expect(draft.withdraw("nonterminal_verifier_response", 30, 0, 2)).toEqual({ keepLength: 20, painted: true });
+    expect(draft.withdraw("verification_not_passed", 20, 0, 1)).toEqual({ keepLength: 10, painted: true });
+    expect(draft.withdraw("verification_not_passed", 10, 0, 1)).toBeUndefined();
+  });
+
+  it("keeps the part before a cut in the record when the part after it is asked for again, so a refusal takes both", () => {
+    const draft = createProvisionalStreamDraft();
+    draft.noteDelta(0, true, true, 1);
+    draft.noteDelta(100, true, true, 2);
+    expect(draft.withdraw(SCHEMA_FAILURE_REASON, 112, 0, 2)).toEqual({ keepLength: 100, painted: true });
+    draft.noteDelta(100, true, true, 2);
+    expect(draft.withdraw("verification_not_passed", 120, 0, 2)).toEqual({ keepLength: 100, painted: true });
+    expect(draft.withdraw("verification_not_passed", 100, 0, 1)).toEqual({ keepLength: 0, painted: true });
   });
 
   it("never cuts text the controller already settled as its own block", () => {
     const draft = createProvisionalStreamDraft();
     draft.noteDelta(4, true, true);
-    expect(draft.withdraw("verification_not_passed", 30, 12)).toEqual({ keepLength: 12, painted: true });
+    expect(draft.withdraw("verification_not_passed", 30, 12, undefined)).toEqual({ keepLength: 12, painted: true });
   });
 
   it("leaves a failed run's partial to the turn-failure path", () => {
     const draft = createProvisionalStreamDraft();
     draft.noteDelta(0, true, true);
-    expect(draft.withdraw(RUN_FAILED_RETRACTION_REASON, 9, 0)).toBeUndefined();
+    expect(draft.withdraw(RUN_FAILED_RETRACTION_REASON, 9, 0, undefined)).toBeUndefined();
   });
 
   it("treats a non-provisional delta as an accepted publication that nothing can withdraw", () => {
     const draft = createProvisionalStreamDraft();
     draft.noteDelta(0, true, true);
     draft.noteDelta(5, false, true);
-    expect(draft.withdraw("verification_not_passed", 9, 0)).toBeUndefined();
+    expect(draft.withdraw("verification_not_passed", 9, 0, undefined)).toBeUndefined();
   });
 });
 

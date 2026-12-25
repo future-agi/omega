@@ -9,8 +9,12 @@ export interface TurnTextSource {
 
 /** One model call. It is only ever compared by identity. */
 interface ModelCall {
+  /** Its run and namespace. */
+  readonly key: string;
   readonly turn: number | undefined;
   completed: boolean;
+  /** Cut at the output limit: the next reply goes on with it. */
+  cut?: boolean;
   /** The longest part of its answer that broke off and was asked for again. */
   cutPart: string;
 }
@@ -38,14 +42,34 @@ export class ChatTurnText {
     return this.streamedText.map((entry) => entry.text).join("");
   }
 
-  /** The last completed reply with text that the run did not withdraw. */
+  /** The text ends in a reply that did not come whole: it broke off, or the output limit cut it. */
+  get endsCut(): boolean {
+    const last = this.streamedText.at(-1)?.call;
+    return last !== undefined && (!last.completed || last.cut === true);
+  }
+
+  /** The last completed reply with text that the run did not withdraw, with the cut ones it goes on with. */
   get completed(): string {
-    return this.completedText.at(-1)?.text ?? "";
+    let text = "";
+    let next: ModelCall | undefined;
+    for (const { call, text: part } of [...this.completedText].reverse()) {
+      if (next !== undefined && !goesOnWith(next, call)) break;
+      text = part + text;
+      next = call;
+    }
+    return text;
+  }
+
+  /** The run says that the reply of `source` was cut at the output limit. */
+  cut(source: TurnTextSource): void {
+    const call = this.current.get(keyOf(source));
+    if (call !== undefined && call.turn === source.turn) call.cut = true;
   }
 
   /**
    * The last reply completed after the last withdrawal. Empty when none followed: the reply of a
    * finished turn is then only in the run's output, and an earlier reply must not stand in for it.
+   * Empty too when that reply goes on with a cut one: alone it is only the end of the answer.
    */
   get answer(): string {
     return this.answerText;
@@ -77,8 +101,9 @@ export class ChatTurnText {
       call.completed = true;
       call.cutPart = "";
       if (text.length > 0) {
+        const before = this.completedText.at(-1)?.call;
         this.completedText.push({ call, text });
-        this.answerText = text;
+        this.answerText = before !== undefined && goesOnWith(call, before) ? "" : text;
       }
     }
   }
@@ -104,16 +129,32 @@ export class ChatTurnText {
   }
 
   private callOf(event: ModelStreamEvent, source: TurnTextSource): ModelCall {
-    const key = JSON.stringify([source.runId ?? "", source.ns ?? []]);
+    const key = keyOf(source);
     const known = this.current.get(key);
     // A nested agent started twice repeats its namespace and turn numbers, so a start after a
     // completed reply is a new call too.
     const starts = event.kind === "model.stream.started" && known?.completed === true;
     if (known !== undefined && known.turn === source.turn && !starts) return known;
-    const call: ModelCall = { turn: source.turn, completed: false, cutPart: "" };
+    if (event.kind === "model.stream.retracted") {
+      // The next call wrote the whole answer again, so the part of an earlier call is withdrawn late.
+      const earlier = this.streamedText
+        .filter(({ call }) => call.key === key && call.turn === source.turn)
+        .at(-1);
+      if (earlier !== undefined) return earlier.call;
+    }
+    const call: ModelCall = { key, turn: source.turn, completed: false, cutPart: "" };
     this.current.set(key, call);
     return call;
   }
+}
+
+function keyOf(source: TurnTextSource): string {
+  return [source.runId ?? "", ...(source.ns ?? [])].join("\u0000");
+}
+
+/** `call` writes on where the output limit cut `before`. */
+function goesOnWith(call: ModelCall, before: ModelCall): boolean {
+  return before.cut === true && before !== call && before.key === call.key;
 }
 
 /** The one that says more; the first when both say as much. */

@@ -9,7 +9,11 @@ import {
   newerUserDataWarning,
   OMEGA_USER_DATA_SCHEMA_VERSION
 } from "./user-data-migration.js";
+import { persistDefaultUserChatBackend, setProjectChatModelChoice } from "./chat/config.js";
 import { recordDirectoryTrustDecision } from "./chat/directory-trust.js";
+import { persistOnboardingDismissal } from "./chat/onboarding-persistence.js";
+import { savePersistedThemeToConfig } from "./chat/tui/theme-config-write.js";
+import { setFeature } from "./features/feature-catalog.js";
 import { cliVersion, isNewerRelease } from "./cli-version.js";
 import { OmegaConnectStore } from "./connect/store.js";
 import { createTrajectDbBridge } from "./chat/trajectdb-bridge.js";
@@ -234,6 +238,32 @@ describe("automatic ~/.omega/ and workspace .omega/ user-data migration (v1.0.0/
     const resDirty = await ensureOmegaUserDataMigrated({ env: { ...process.env, OMEGA_HOME: dirtyHome } });
     expect(resDirty.migrated).toBe(false);
     expect(lstatSync(path.join(dirtyHome, "brain", "memory.json")).isSymbolicLink()).toBe(true);
+  });
+
+  it.each<[string, (at: { readonly home: string; readonly workspaceRoot: string; readonly env: NodeJS.ProcessEnv }) => unknown]>([
+    ["the closed setup screen", ({ workspaceRoot }) => persistOnboardingDismissal({ workspaceRoot })],
+    ["a model choice", ({ workspaceRoot }) => setProjectChatModelChoice(workspaceRoot, "openai", "gpt-4o")],
+    ["the default provider of a login", ({ home }) => persistDefaultUserChatBackend(home, "openai", "gpt-4o")],
+    ["a theme", ({ env }) => savePersistedThemeToConfig("nord-frost", env)],
+    ["a feature switch", ({ env }) => setFeature("telemetry", "off", { env })],
+    ["a project feature switch", ({ env, workspaceRoot }) => setFeature("telemetry", "off", { env, workspaceRoot, scope: "project" })],
+  ])("finds nothing to upgrade or back up in a config file this version created: %s", async (_what, save) => {
+    const home = path.join(mkTemp("omega-new-home-"), ".omega");
+    const workspaceRoot = mkTemp("omega-new-ws-");
+    const env = { ...process.env, HOME: path.dirname(home), OMEGA_HOME: home };
+    recordDirectoryTrustDecision({ workspaceRoot, decision: "trusted", sessionId: "test", env });
+    await save({ home, workspaceRoot, env });
+    const created = [path.join(home, "config.json"), path.join(workspaceRoot, ".omega", "chat.config.json")].filter(existsSync);
+    expect(created).toHaveLength(1);
+    const before = readFileSync(created[0]!, "utf8");
+
+    const notices: string[] = [];
+    const result = await ensureOmegaUserDataMigrated({ env, workspaceRoot, notice: (line) => notices.push(line) });
+
+    expect(result).toMatchObject({ migrated: false, items: [] });
+    expect(notices).toEqual([]);
+    expect(existsSync(path.join(home, "backups"))).toBe(false);
+    expect(readFileSync(created[0]!, "utf8")).toBe(before);
   });
 
   it("auto-migrates a legacy plaintext store transparently when invoked via `omega memory list` and never writes on `--help`", async () => {

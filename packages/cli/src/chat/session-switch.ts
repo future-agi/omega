@@ -106,7 +106,7 @@ export function noteChatSessionSave(store: object, recordId: string, saved: bool
 
 function sessionLoss(state: LiveSessionState | undefined): ChatSessionLoss | undefined {
   if (state === undefined) return undefined;
-  if (state.recordId.startsWith("chat-ephemeral-")) return undefined; // the session store could not be opened: there never was a record
+  if (/^chat-(?:ephemeral|unsaved)-/u.test(state.recordId)) return undefined; // the session store could not be written: there never was a record
   const probe = state.store as Partial<RecordPresenceProbe>;
   if (typeof probe.recordPresent === "function" && !probe.recordPresent.call(state.store, state.recordId)) return "record-removed";
   return state.lastSaveFailed ? "last-save-failed" : undefined;
@@ -445,3 +445,7 @@ const switchListeners = new WeakMap<object, ChatSessionSwitchListener>();
 export function followLiveChatSession(store: object, listener: ChatSessionSwitchListener): void {
   switchListeners.set(store, listener);
 }
+
+/** The id of a session that has no record in the store (yet), so nothing can reopen it. */
+export const hasNoSavedRecord = (recordId: string | undefined): boolean =>
+  recordId !== undefined && /^chat-(?:ephemeral|unsaved)-/u.test(recordId);

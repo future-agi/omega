@@ -281,6 +281,9 @@ describe("Studio /studio/v1 routes", () => {
     expect(served).toContain("model-keys");
     expect(served).toContain("samples");
     expect(served).not.toContain("deploy");
+    // Only omega serve takes a platform's own token.
+    expect(served).toContain("platform-token-digest");
+    expect(await capabilitiesOf(await start())).not.toContain("platform-token-digest");
     // omega dev reads the status and takes session keys.
     expect(await capabilitiesOf(await start())).toEqual(expect.arrayContaining(["model-keys", "model-key-status"]));
   });

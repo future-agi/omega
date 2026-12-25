@@ -42,7 +42,7 @@ For running `omega` in scripts and CI or talking to an agent with `chat` and `we
 | Command | What it does |
 | --- | --- |
 | `omega setup` | A guided first run: finds a credential you already have (a stored one, or a vendor's API-key variable), and otherwise asks for an API key and stores it |
-| `omega login <vendor> --api-key` | Stores an API key for one vendor. Pass the key with `--key <value>`, or run it in a terminal to be prompted (without a TTY and without `--key` it exits with "No API key provided"). The vendors include `anthropic`, `openai`, `google`, `groq`, `openrouter`, `xai`, `deepseek` and `mistral` |
+| `omega login <vendor> --api-key` | Stores an API key for one vendor. Run it in a terminal to be asked for the key with hidden input, or pipe the key in with `--key-stdin` (without either it exits with "No API key provided"). The vendors include `anthropic`, `openai`, `google`, `groq`, `openrouter`, `xai`, `deepseek` and `mistral` |
 | `omega login claude` | Opens the Anthropic Console's API-keys page in your browser, then stores the key you create there (metered). Without a terminal it stores nothing and names the page |
 | `omega login --reuse` | Checks that Claude Code (`claude`) is installed and signed in (`claude auth status --json`, launching `claude auth login --claudeai` when interactive) for `omega chat --backend claude-code` and `omega code-worker chat --provider claude-code`. Reads no Claude credential and stores nothing |
 | `omega auth status` | Shows which backends have a credential. It does not print secrets |
@@ -54,7 +54,7 @@ Stored credentials go to `~/.omega/connect.json`, readable only by you. The CLI'
 
 <details><summary>Source</summary>
 
-Credentials are written with mode `0600` in a `0700` directory (`packages/cli/src/connect/store.ts:132-135`). The ChatGPT subscription paths go through one acknowledgment gate, which refuses when there is no terminal to ask on (`packages/cli/src/auth-command.ts:2076-2105`, `packages/cli/src/auth-command.ts:2048-2052`). The Claude routes need no acknowledgment: `omega login claude` reads a key (`packages/cli/src/auth-claude-routes.ts:69-90`), and `omega login --reuse` stores nothing (`packages/cli/src/auth-claude-routes.ts:97-128`).
+Credentials are written with mode `0600` in a `0700` directory (`packages/cli/src/connect/store.ts:132-135`). The ChatGPT subscription paths go through one acknowledgment gate, which refuses when there is no terminal to ask on (`packages/cli/src/auth-command.ts:2077-2106`, `packages/cli/src/auth-command.ts:2049-2053`). The Claude routes need no acknowledgment: `omega login claude` reads a key (`packages/cli/src/auth-claude-routes.ts:69-90`), and `omega login --reuse` stores nothing (`packages/cli/src/auth-claude-routes.ts:97-128`).
 
 </details>
 
@@ -88,7 +88,7 @@ If a `greeter` folder from [Project structure](project-structure.md) is still th
 
 <details><summary>Source</summary>
 
-`omega run` registers only the echo provider, and resolves a real one only with `--backend` (`packages/cli/src/cli-main.ts:1536-1555`). Its flags are checked against `RUN_FLAG_TABLE` (`packages/cli/src/strict-flag-tables.ts:10-38`, `packages/cli/src/run-spec-file.ts:9-19`); the sandbox root is prepared at `packages/cli/src/run-spec-file.ts:102-119`, and tool results are screened at `packages/cli/src/cli-main.ts:1590`.
+`omega run` registers only the echo provider, and resolves a real one only with `--backend` (`packages/cli/src/cli-main.ts:1482-1501`). Its flags are checked against `RUN_FLAG_TABLE` (`packages/cli/src/strict-flag-tables.ts:10-38`, `packages/cli/src/run-spec-file.ts:9-19`); the sandbox root is prepared at `packages/cli/src/run-spec-file.ts:102-119`, and tool results are screened at `packages/cli/src/cli-main.ts:1536`.
 
 </details>
 
@@ -97,7 +97,7 @@ If a `greeter` folder from [Project structure](project-structure.md) is still th
 | Command | What it does |
 | --- | --- |
 | `omega doctor` | Checks Node, credentials, MCP servers and project config, and exits 0 unless a check fails. It only reads. With `--fix`, it can set the chat backend, keeping a `.bak` copy of an existing project config, and `--json` prints the report |
-| `omega update --check` | Reports whether a newer version exists. In a source checkout it compares against the checkout's own git remote |
+| `omega update --check` | Reports whether a newer version exists. In a source checkout it compares against the checkout's own git remote. `--json` prints the result as one JSON object |
 | `omega completions <bash\|zsh\|fish>` | Prints a completion script; `omega completions install` explains how to load it |
 
 When a new version is ready, `omega chat` says so once, and `/restart` moves that chat to it ([Upgrading](../help/upgrading.md#restart-to-use-a-new-version)). `OMEGA_NO_UPDATE_CHECK=1` stops the background update check that `omega chat` starts.

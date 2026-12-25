@@ -84,6 +84,19 @@ describe("composer draft persistence", () => {
     }
   });
 
+  it.each(["hf-transformers", "fw-monitoring", "gho-something", "r8-converter2"])(
+    "keeps the name %s at the end, and leaves out a key there",
+    (name) => {
+      const dir = mkdtempSync(path.join(tmpdir(), "omega-composer-draft-"));
+      dirs.push(dir);
+      const store = fileComposerDraftStore({ OMEGA_HOME: dir } as NodeJS.ProcessEnv);
+      store.save("one", { text: `use ${name}`, pastes: [] });
+      expect(store.load("one")?.text).toBe(`use ${name}`);
+      store.save("one", { text: `use ${name.replace("-", "_")}`, pastes: [] });
+      expect(store.load("one")?.text).toBe("use [key left out]");
+    },
+  );
+
   it("holds nothing when a key was all there was, or its beginning", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "omega-composer-draft-"));
     dirs.push(dir);

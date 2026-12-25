@@ -7,10 +7,10 @@
  * before anything runs: an unknown one is a usage error with exit code {@link UNKNOWN_PROVIDER_EXIT_CODE} that names
  * the closest known names and lists them all, and no request is sent.
  *
- * The name given is shown only when it passes {@link providerNamePassesWordTest} and is within a typo of a known
- * name, and `omega code-worker` shows none; else it is "the --provider name given (not shown)".
+ * The name given is shown unless it may be a key ({@link providerNamePassesWordTest}), and `omega code-worker` shows
+ * none; a name not shown is "the --provider name given (not shown)".
  */
-import { looksLikeSecretValue } from "./chat/credential-value.js";
+import { mayBeKeyValue } from "./chat/credential-value.js";
 import { codeWorkerShownCommandName } from "./code-worker-refusal-names.js";
 
 /** The exit code of a refused provider name: a usage error. */
@@ -40,7 +40,7 @@ export function isUnknownProviderNameError(error: unknown): error is UnknownProv
 }
 
 /** Damerau distance (optimal string alignment): a swapped pair of letters, as in `opneai`, costs 1. */
-function editDistance(a: string, b: string): number {
+export function editDistance(a: string, b: string): number {
   const rows = Array.from({ length: a.length + 1 }, (_, i) => Array.from({ length: b.length + 1 }, (_, j) => (i === 0 ? j : j === 0 ? i : 0)));
   for (let i = 1; i <= a.length; i += 1) {
     for (let j = 1; j <= b.length; j += 1) {
@@ -71,31 +71,29 @@ export function closestProviderNames(typed: string, known: readonly KnownProvide
 }
 
 /** The longest name {@link providerNamePassesWordTest} lets a refusal show. */
-const SHOWN_NAME_MAX = 32;
+const SHOWN_NAME_MAX = 64;
 
 /**
- * Lead ruling 329's strict word test, the first half of what a refusal needs before it shows a provider, backend or
- * vendor name: at most 32 characters, each a lowercase letter, a digit, `.`, `_` or `-`; no run of 6 or more digits;
- * and no secret shape (`looksLikeSecretValue`: a vendor key prefix such as `sk-`, a JWT, a long hex blob). `opneai`
- * passes; a pasted key, a long number and a name with capitals or spaces do not.
+ * What a refusal needs before it shows a provider, backend or vendor name: at most 64 characters, each a letter, a
+ * digit, `.`, `_` or `-`, as a provider's name is written, and nothing that may be a key ({@link mayBeKeyValue}).
+ * `opneai`, `cliproxy` and `CliProxy` pass; a pasted key, a long number and text with a space do not.
  */
 export function providerNamePassesWordTest(typed: string): boolean {
-  return typed.length > 0 && typed.length <= SHOWN_NAME_MAX && regExpTest(/^[a-z0-9._-]+$/, typed) && !regExpTest(/\d{6}/, typed) && !looksLikeSecretValue(typed);
+  return typed.length > 0 && typed.length <= SHOWN_NAME_MAX && regExpTest(/^[A-Za-z0-9._-]+$/, typed) && !mayBeKeyValue(typed);
 }
 
 /**
- * Which names given a refusal may show: `near-word`, the name when it passes
- * {@link providerNamePassesWordTest} and {@link closestProviderNames} finds a known name within a typo of it (a far
- * guess, a passphrase of lowercase words among them, is not shown); `closed-list`, only a name from the known list
+ * Which names given a refusal may show: `word`, the name when it passes {@link providerNamePassesWordTest} and is no
+ * key that Omega has stored or finds in its environment; `closed-list`, only a name from the known list
  * (`codeWorkerShownCommandName`, ruling 287), which a refused name never is, so `omega code-worker` shows none.
  */
-export type ProviderNameShowRule = "near-word" | "closed-list";
+export type ProviderNameShowRule = "word" | "closed-list";
 
-/** The name given as a refusal may show it under `rule` (default `near-word`), or `undefined` when it is not shown. */
-export function shownProviderName(typed: string, known: readonly KnownProviderName[], rule: ProviderNameShowRule = "near-word"): string | undefined {
+/** The name given as a refusal may show it under `rule` (default `word`), or `undefined` when it is not shown. */
+export function shownProviderName(typed: string, known: readonly KnownProviderName[], rule: ProviderNameShowRule = "word"): string | undefined {
   if (typed.startsWith("-")) return undefined;
   if (rule === "closed-list") return codeWorkerShownCommandName(typed, new Set(known.flatMap((entry) => [entry.name, ...(entry.aliases ?? [])])));
-  return providerNamePassesWordTest(typed) && closestProviderNames(typed, known).length > 0 ? typed : undefined;
+  return providerNamePassesWordTest(typed) && !isKeyInUse(typed) ? typed : undefined;
 }
 
 /** What a refusal says in place of a name it does not show: `the --provider name given (not shown)`. */
@@ -125,7 +123,7 @@ export function unknownProviderMessage(input: {
   readonly notShown?: string;
   readonly typed: string;
   readonly known: readonly KnownProviderName[];
-  /** Which names given it may show; default `near-word`. */
+  /** Which names given it may show; default `word`. */
   readonly rule?: ProviderNameShowRule;
   readonly hint?: string;
 }): string {
@@ -178,3 +176,32 @@ export function modelSmokeUnknownProviderError(typed: string): UnknownProviderNa
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { regExpTest } from "./own-fields.js";
+import { registeredCredentialValues, savedSecretValues } from "./connect/stored-secret-values.js";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { connectStorePath } from "./connect/store.js";
+
+/**
+ * The variables that the person's model registry names for a key. Read as text, not with its loader: that one brings all
+ * of @omega/core, and `omega chat --help` answers without it but does import this file.
+ */
+function keyVariablesOfAddedProviders(): readonly string[] {
+  return ["models.json", "models.yaml", "models.yml"].flatMap((file) => {
+    try {
+      const text = readFileSync(path.join(path.dirname(connectStorePath(process.env)), file), "utf8");
+      return [...text.matchAll(/\benv["']?\s*:\s*["']?([A-Za-z_]\w*)/gu)].map((match) => match[1]!);
+    } catch {
+      return []; // no such file, or no home to find it in
+    }
+  });
+}
+
+/** Whether `typed` is, holds or starts a key that Omega has saved or finds in a variable for one, in any case. */
+function isKeyInUse(typed: string): boolean {
+  const given = typed.toLowerCase();
+  const added = keyVariablesOfAddedProviders();
+  const inEnvironment = Object.entries(process.env).flatMap(([name, value]) =>
+    value !== undefined && (regExpTest(/key|token|secret|pass|auth|credential/i, name) || added.includes(name)) ? [value.trim()] : []);
+  return [...savedSecretValues(), ...registeredCredentialValues(process.env), ...inEnvironment].map((key) => key.toLowerCase()).some((key) =>
+    key === given || (key.length >= 8 && given.includes(key)) || (given.length >= 8 && key.startsWith(given)));
+}

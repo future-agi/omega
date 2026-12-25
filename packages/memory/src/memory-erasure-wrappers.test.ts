@@ -7,6 +7,7 @@ import { createExplainableMemoryStore } from "./memory-explain.js";
 import { createProvenanceStampingMemoryStore } from "./memory-provenance.js";
 import { createTenantScopedMemoryStore } from "./memory-tenant-scoped-store.js";
 import { FileMemoryStore, InMemoryMemoryStore, isMemoryConnector, supportsMemoryOperationRedaction, type MemoryStore, type MemoryTenancy } from "./stores/memory.js";
+import { restoreEntriesHoldTheBundle } from "./restore-entry-holds-bundle.test-support.js";
 
 const dirs: string[] = [];
 afterAll(async () => { await Promise.all(dirs.map((dir) => rm(dir, { recursive: true, force: true }))); });
@@ -47,6 +48,7 @@ for (const tenancy of ["single-org", "multi-tenant"] satisfies MemoryTenancy[]) 
     }
     describe.each(wrappers)("%s", (_name, wrap) => {
       it.each(["live", "deleted", "snapshot-only"])("retains %s link obligations without lending graph authority", async (state) => {
+        if (state === "snapshot-only") restoreEntriesHoldTheBundle();
         const { store, reopen } = await open();
         const view = wrap(store);
         const own = await view.put(input);

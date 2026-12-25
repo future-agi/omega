@@ -185,12 +185,12 @@ describe("durable process kernel: restart and crash", () => {
     expect(k.getProcess("a")!.status).toBe("starting");
   });
 
-  it("the file store replaces the snapshot atomically: no temp files left, and the file is whole JSON after 200 writes", () => {
+  it("the file store replaces the snapshot atomically: only the copy next to it, no temp files left, and the file is whole JSON after 200 writes", () => {
     const dir = tmp();
     const file = path.join(dir, "kernel.json");
     const k = loadProcessKernel({ snapshotPath: file });
     for (let i = 0; i < 200; i += 1) k.spawn({ id: `p${i}`, identity: { role: "w" } });
-    expect(readdirSync(dir)).toEqual(["kernel.json"]);
+    expect(readdirSync(dir).sort()).toEqual(["kernel.json", "kernel.json.bak"]);
     expect(JSON.parse(readFileSync(file, "utf8"))).toBeTruthy();
     expect(loadProcessKernel({ snapshotPath: file }).listProcesses()).toHaveLength(200);
   });

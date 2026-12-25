@@ -30,7 +30,7 @@
 import { createHash } from "node:crypto";
 import { ownField, regExpTest } from "./own-fields.js";
 import { readOnlyBinaryWriteTargets } from "./shell-file-writes.js";
-import { hidesStartedCode } from "./shell-line-code-variables.js"; import { ratesStartedNames } from "./confined-line.js"; export { rateAskedLine, rateConfinedLine } from "./confined-line.js";
+import { hidesStartedCode } from "./shell-line-code-variables.js"; import { ratePartsOfLine, ratesStartedNames } from "./confined-line.js"; import { writesOutItsPrograms } from "./shell-line-written-out.js"; export { rateAskedLine, rateConfinedLine, rateUnattendedLine } from "./confined-line.js";
 import { parseShellEvents } from "./shell-line-commands.js";
 import { lexShellLine, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
 import {
@@ -1665,13 +1665,13 @@ function classifyHardenedWithinBudget(input: HardenedCommandRiskInput): OmegaCom
     if (RISK_ORDER[nextLevel] > RISK_ORDER[level]) level = nextLevel;
   };
 
-  for (const candidate of candidates) {
+  ratePartsOfLine(() => writesOutItsPrograms(command), () => { for (const candidate of candidates) {
     const base = classifyOmegaCommandRisk(candidate);
     for (const factor of base.factors) raise(base.level, factor);
     for (const hit of classifySingleSegment(candidate)) {
       raise(hit.level, hit.factor);
     }
-  }
+  } });
   const localGit = classifyGitLocalOperationRisk(command);
   for (const factor of localGit.factors) raise(localGit.level, factor);
   if (lineRunsRemoteInitializer(command, 0)) raise("high", "remote_code_execution");

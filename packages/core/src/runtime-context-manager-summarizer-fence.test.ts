@@ -42,7 +42,8 @@ describe("RuntimeContextManager with a custom transcriptSummarizer: the adopted 
       expect(pinned[0]!.role).toBe("user");
       const content = text(pinned[0]!);
       expect(content.startsWith(`${ORGANIZED_COMPACTION_SUMMARY_HEADER}\n${FENCE}\n"`)).toBe(true);
-      const body = JSON.parse(content.slice(`${ORGANIZED_COMPACTION_SUMMARY_HEADER}\n${FENCE}\n`.length)) as string;
+      // The list of the finished steps may follow the summary, after a blank line.
+      const body = JSON.parse(content.slice(`${ORGANIZED_COMPACTION_SUMMARY_HEADER}\n${FENCE}\n`.length).split("\n\n")[0]!) as string;
       expect(body).toContain(PLANTED);
       for (const message of request.messages) expect(plantedLines(text(message))).toEqual([]);
     }

@@ -12,7 +12,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { redactSecretsInText } from "@omega/core";
 import { credentialEnvironmentValues } from "../connect/credential-environment-values.js";
@@ -57,7 +57,7 @@ export interface LiveSessionEntry {
   /** False when this surface asks its approvals inline and does not count them (line mode). */
   readonly approvalsTracked?: false;
   /** True only when this chat explicitly opted in to local cross-session messaging. */
-  readonly messaging?: true;
+  readonly messaging?: true; readonly messagingRefused?: string; // why it takes no message all the same
   /** This window adds its turns to a session that another one saves too; one without this can write over them. */
   readonly mergesSaves?: true;
   /** The latest user input, bounded before it is written to disk. */
@@ -101,7 +101,7 @@ export function liveSessionsDir(env: NodeJS.ProcessEnv = process.env): string {
   return path.join(connectHomeDir(env), "live-sessions");
 }
 
-function liveSessionMessagesDir(pid: number, env: NodeJS.ProcessEnv): string {
+export function liveSessionMessagesDir(pid: number, env: NodeJS.ProcessEnv): string {
   return path.join(connectHomeDir(env), "live-session-messages", String(pid));
 }
 
@@ -116,6 +116,9 @@ export function sendLiveSessionMessage(input: SendLiveSessionMessageInput): Live
   }
   if (path.resolve(input.workspace) !== path.resolve(input.target.workspace)) {
     throw new Error("Cross-session messages are limited to chats in the same workspace.");
+  }
+  if (input.target.messagingRefused !== undefined) {
+    throw new Error(`Session ${input.target.sessionId} takes no messages: ${input.target.messagingRefused}.`);
   }
   const env = input.env ?? process.env;
   const message: LiveSessionMessage = {
@@ -149,6 +152,8 @@ export interface RegisterLiveSessionInput {
   readonly worktree?: string;
   readonly approvalsTracked?: boolean;
   readonly messaging?: boolean;
+  /** Why this chat takes no message, asked before the first one; null until that is known. The sender is told. */
+  readonly messageRefusal?: () => string | null | undefined;
 }
 
 /**
@@ -183,12 +188,23 @@ export function registerLiveSession(input: RegisterLiveSessionInput): LiveSessio
     ...(input.messaging === true ? { messaging: true as const } : {})
   };
   let closed = false;
+  let open = false;
   const messageHandlers = new Set<(message: LiveSessionMessage) => void>();
   const pollMessages = (): void => {
     if (closed || input.messaging !== true) return;
+    if (!open && entry.messagingRefused === undefined) {
+      const refusal = input.messageRefusal?.();
+      if (refusal === null) return; // the messages wait
+      open = refusal === undefined;
+      if (refusal !== undefined) {
+        entry = { ...entry, messagingRefused: refusal };
+        write();
+      }
+    }
+    if (!open) return; // a command could have put a link here, so nothing is read and nothing is deleted
     const messageDir = liveSessionMessagesDir(pid, env);
     let names: string[];
-    try { names = readdirSync(messageDir); } catch { return; }
+    try { if (!lstatSync(messageDir).isDirectory()) return; names = readdirSync(messageDir); } catch { return; }
     for (const name of names.sort()) {
       if (!name.endsWith(".json")) continue;
       const filePath = path.join(messageDir, name);
@@ -269,7 +285,7 @@ export function registerLiveSession(input: RegisterLiveSessionInput): LiveSessio
       if (messageTimer !== undefined) clearInterval(messageTimer);
       messageHandlers.clear();
       try { rmSync(file, { force: true }); } catch { /* already gone */ }
-      try { rmSync(liveSessionMessagesDir(pid, env), { recursive: true, force: true }); } catch { /* already gone */ }
+      if (open) try { rmSync(liveSessionMessagesDir(pid, env), { recursive: true, force: true }); } catch { /* already gone */ }
     }
   };
 }
@@ -513,6 +529,7 @@ function readEntry(file: string): LiveSessionEntry | undefined {
       ...(typeof parsed.worktree === "string" ? { worktree: parsed.worktree } : {}),
       ...(parsed.approvalsTracked === false ? { approvalsTracked: false as const } : {}),
       ...(parsed.messaging === true ? { messaging: true as const } : {}),
+      ...(typeof parsed.messagingRefused === "string" ? { messagingRefused: parsed.messagingRefused.replace(/\p{Cc}/gu, " ").slice(0, 500) } : {}),
       ...(parsed.mergesSaves === true ? { mergesSaves: true as const } : {}),
       ...(typeof parsed.lastPrompt === "string" ? { lastPrompt: boundedLiveText(parsed.lastPrompt) } : {}),
       ...(typeof parsed.lastReply === "string" ? { lastReply: boundedLiveText(parsed.lastReply) } : {})

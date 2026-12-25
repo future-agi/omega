@@ -8,7 +8,7 @@
  * after `--help`: a name that is no vendor keeps the unknown-vendor refusal, and no name after `--provider` is refused;
  * then `--json` or a headless flag (`--answers`, `--dry-run`, `--check`, ...), which do not read `--provider`, is refused
  * naming the answers' `backend`, and for a vendor that needs a key that login command ({@link setupProviderRefusal}); then
- * with no terminal, {@link setupVendorWithoutTerminal} names `omega login <vendor> --api-key --key <key>`, or for a local
+ * with no terminal, {@link setupVendorWithoutTerminal} names `omega login <vendor> --api-key --key-stdin`, or for a local
  * model server how to start it and chat. Each refusal exits {@link SETUP_PROVIDER_REFUSED_EXIT_CODE}.
  */
 import type { AuthCommandIo } from "../auth-command.js";
@@ -87,13 +87,13 @@ export function setupWordNotUsed(named: SetupProviderFlag, args: readonly string
     `omega setup: ${shown === undefined ? "the word given (not shown)" : `'${shown}'`} was not used. ` +
     (closest.length > 0 ? `Did you mean ${closest.join(" or ")}? ` : "") +
     "Setup reads the name of a vendor at a terminal (omega setup openai), and --answers <json-or-file> in a script. " +
-    "To store a key in a script run: omega login <vendor> --api-key --key <key>\n"
+    "To store a key in a script, pipe it in to: omega login <vendor> --api-key --key-stdin\n"
   );
 }
 
-/** The command that stores a key for `vendor` with no terminal: `omega login openai --api-key --key <key>`. */
+/** The command that stores a key for `vendor` with no terminal: `omega login openai --api-key --key-stdin`. */
 export function setupVendorLoginCommand(vendor: ConnectVendor): string {
-  return `omega login ${vendor} --api-key --key <key>`;
+  return `omega login ${vendor} --api-key --key-stdin`;
 }
 
 /**
@@ -112,7 +112,7 @@ export function setupProviderRefusal(named: SetupProviderFlag, receiptOrHeadless
   }
   if (named.kind !== "vendor" || !receiptOrHeadless) return undefined;
   const { vendor } = named;
-  const login = LOCAL_SERVER_VENDORS.includes(vendor) ? "" : `; store its key with: ${setupVendorLoginCommand(vendor)}`;
+  const login = LOCAL_SERVER_VENDORS.includes(vendor) ? "" : `; store its key by piping it in to: ${setupVendorLoginCommand(vendor)}`;
   return `omega setup --provider ${vendor}: --json and the headless flags (--answers, --dry-run, --check, --smoke, --live, ` +
     "--model-smoke, --apply, --write) do not read --provider, so nothing was run. Name the backend in the answers instead: " +
     `omega setup --answers '{"backend":"${vendor}"}' --dry-run --check${login}\n`;
@@ -146,7 +146,7 @@ export function setupVendorWithoutTerminal(io: AuthCommandIo, vendor: ConnectVen
   return writeSetupProviderRefusal(
     io,
     `omega setup --provider ${vendor} asks for the ${vendor} key in a terminal, and there is none here, so nothing was stored. ` +
-      `Store it with: ${setupVendorLoginCommand(vendor)}\n`
+      `Pipe it in to: ${setupVendorLoginCommand(vendor)}\n`
   );
 }
 

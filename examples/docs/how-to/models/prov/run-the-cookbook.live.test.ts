@@ -32,7 +32,7 @@ test("recipe 12 on Anthropic", { skip: keySkip("ANTHROPIC_API_KEY") }, () => {
 });
 
 // Recipe 23 caps its live run at two calls, one per turn. Before its agent turned working memory off,
-// gpt-6-luna called `update_working_memory` on turn 1 and the cap refused turn 2 (exit 1). Both
+// gpt-4o-mini called `update_working_memory` on turn 1 and the cap refused turn 2 (exit 1). Both
 // routes to the README's example model are checked: OpenAI's own and OpenRouter's.
 const SESSION_MEMORY = "examples/cookbook/23-session-memory-assistant/index.mjs";
 function assertSessionMemoryRun(run: CommandRun): void {

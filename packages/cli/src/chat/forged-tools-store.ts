@@ -43,7 +43,7 @@ export class ForgedToolStore {
   }
 
   /** Every admitted record of `entries` (the file's), tested or not (rejects secret-readers/junk even if the file was tampered). */
-  private loadAdmitted(entries: readonly unknown[] = this.readEntries()): readonly ForgedTool[] {
+  private loadAdmitted(entries: readonly unknown[]): readonly ForgedTool[] {
     return entries.filter((t): t is ForgedTool =>
       t !== null && typeof t === "object" && typeof (t as ForgedTool).name === "string" &&
       typeof (t as ForgedTool).code === "string" && typeof (t as ForgedTool).description === "string" &&
@@ -51,9 +51,18 @@ export class ForgedToolStore {
     );
   }
 
+  /** For a turn that only wants to use saved tools: a file or folder that cannot be read has none. `add` still fails there, or it would replace the file. */
+  private entriesToUse(): readonly unknown[] {
+    try {
+      return this.readEntries();
+    } catch {
+      return [];
+    }
+  }
+
   /** Load the tools that may be attached: admitted, with a saved test-result digest that matches. See `lastNotAttached`. */
   load(): readonly ForgedTool[] {
-    const admitted = this.loadAdmitted().filter((t) => !isForgeRecord(t)); // the forge's own records: `--forge-tools` restores them (chat-forge-wiring.ts)
+    const admitted = this.loadAdmitted(this.entriesToUse()).filter((t) => !isForgeRecord(t)); // the forge's own records: `--forge-tools` restores them (chat-forge-wiring.ts)
     const notAttached: ForgedToolRefusal[] = [];
     const attachable = admitted.filter((t) => {
       const problem = forgedToolRecordProblem(t);

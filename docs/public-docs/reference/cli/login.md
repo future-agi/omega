@@ -8,12 +8,13 @@
 <!-- verified-by: packages/cli/src/connect/oauth-providers.test.ts -->
 ```text
 omega login
-omega login <vendor> --api-key [--key <value>] [--yes]
+omega login <vendor> --api-key [--key-stdin | --key <value>] [--yes]
 omega login <vendor> --oauth [--device | --headless | --browser] [--enterprise-url <url>] [--client-id <id>] [--accept-subscription-terms]
-omega login claude [--key <value>] [--yes]
+omega login claude [--key-stdin | --key <value>] [--yes]
 omega login claude-code
 omega login --reuse
 omega login --pair [--ttl <minutes>]
+omega login gateway --key-stdin [--gateway-url <url>]
 omega login --api-key <key> [--gateway-url <url>]
 omega login --device [--gateway-url <url>]
 omega login --provider <id> [--api-key <key> | --token <token> | --oauth | --pkce | --device] [--client-id <id>] [--scopes <list>] [--account <label>] [--base-url <url>] [--json]
@@ -40,8 +41,8 @@ You can also type a vendor name directly at the prompt (for example `opencode`, 
 
 Stores an API key for any supported cloud vendor (39 cloud vendors including `anthropic`, `openai`, `google`, `groq`, `openrouter`, `xai`, `github-copilot`, `opencode`, `huggingface`, `moonshot`, `deepseek`, `mistral`, `qwen`, `zai`, `nvidia`, `together`, `fireworks`, `cerebras`, `perplexity`, and more; local `ollama` and `lmstudio` servers require no key — 41 Connect vendors total).
 
-- Without `--key`, Omega prompts interactively with masked input so the key stays out of shell history.
-- With `--key <value>`, Omega stores the key non-interactively.
+- In a terminal, Omega prompts interactively with masked input so the key stays out of shell history.
+- In a script, pipe the key in with `--key-stdin`. `--key <value>` also works, but the key stays in the shell's history, and other users can see it in the process list.
 - Before storing it, Omega checks the key with one authenticated `GET` to the vendor, when the vendor has a hosted endpoint for it. A key answered with `401` is not stored (exit `1`); after any other failed check the key is stored and reported as unverified. `OMEGA_OFFLINE=1` skips the request.
 
 ### Subscription and OAuth sign-in (`omega login <vendor> --oauth`)
@@ -93,7 +94,7 @@ Checks `claude auth status --json` on your local `claude` binary, launches `clau
 
 Pairs a headless machine (SSH/CI) by creating a pairing code approved from another Omega install sharing `$OMEGA_HOME` (or a configured `OMEGA_PAIR_URL_BASE`).
 
-### Future AGI AI Gateway (`omega login --api-key <key> [--gateway-url <url>]`)
+### Future AGI AI Gateway (`omega login gateway --key-stdin [--gateway-url <url>]`)
 
 Signs in to the Future AGI AI Gateway and stores the gateway session in `~/.omega/auth.json` (mode `0600`), giving one-key access to 39 frontier models.
 
@@ -123,7 +124,8 @@ Signs in to the Future AGI AI Gateway and stores the gateway session in `~/.omeg
 | Flag | Value | Description |
 | --- | --- | --- |
 | `--api-key` | optional (`<key>` for Gateway) | Store a vendor API key in `~/.omega/connect.json`, or sign in to Future AGI AI Gateway when combined with a gateway key and `--gateway-url`. |
-| `--key <value>` | string | Provide the vendor API key inline for non-interactive scripts instead of using the masked prompt. |
+| `--key-stdin` | none | Read the API key from a pipe, or ask for it with a masked prompt in a terminal. With `gateway` or `--gateway-url`, it is the Gateway API key. |
+| `--key <value>` | string | The vendor API key itself. It stays in the shell's history, and other users can see it in the process list. |
 | `--oauth` | none | Run OAuth / subscription sign-in for a supported vendor (`anthropic`, `openai`, `openai-chatgpt`, `google`, `vertex`, `github-copilot`, `openrouter`, `xai`, `gitlab`, `qwen`, `moonshot`, `huggingface`, `opencode`, `snowflake-cortex`, `digitalocean`, `poe`; `vertex` uses `--adc`). Exits `2` for unsupported vendors, and for Google or self-managed GitLab without a client ID. |
 | `--device`, `--headless` | none | Force the headless OAuth variant (device-code flow or manual PKCE code-paste) even on a desktop machine. Auto-selected over SSH, in CI, and in containers. |
 | `--browser` | none | Force the browser loopback PKCE S256 flow. |
@@ -151,7 +153,7 @@ When running over SSH (`SSH_CONNECTION`, `SSH_CLIENT`, `SSH_TTY`), in CI (`CI`, 
 omega login anthropic --api-key
 
 # Store an API key non-interactively in CI
-omega login openrouter --api-key --key "$OPENROUTER_API_KEY"
+printf %s "$OPENROUTER_API_KEY" | omega login openrouter --api-key --key-stdin
 
 # Connect Claude Pro/Max through native OAuth PKCE (stored 0600 in ~/.omega/connect.json)
 omega login claude --oauth
@@ -192,7 +194,7 @@ omega login --provider github-copilot --device --client-id "$COPILOT_CLIENT_ID" 
 omega login --device --gateway-url https://app.futureagi.com/omega/api
 
 # Sign in to Future AGI AI Gateway with an API key (inference gateway; whoami/credits use GET /v1/key)
-omega login --api-key "$OMEGA_GATEWAY_KEY" --gateway-url https://gateway.futureagi.com
+printf %s "$OMEGA_GATEWAY_KEY" | omega login gateway --key-stdin --gateway-url https://gateway.futureagi.com
 ```
 
 ## Exit codes

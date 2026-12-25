@@ -48,7 +48,7 @@ const AUTH_SUBCOMMAND_HINTS: Readonly<Record<string, string>> = {
 export function looksLikePastedCredential(input: string): boolean {
   const value = input.trim();
   if (value.length < 16) return false;
-  if (/^(?:sk-|pk-|rk_|sk_(?:live|test)_|whsec_|gh[pousr]_|glpat-|hf_|(?:AKIA|ASIA)[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{20,}|xox[baprs]-|eyJ[A-Za-z0-9_-]{8,}\.)/i.test(value)) {
+  if (/^hf_/i.test(value) || regExpTest(PASTED_KEY_START, value)) {
     return true;
   }
   if (/^(?:Bearer|Basic)\s+\S{10,}/i.test(value)) return true;
@@ -126,8 +126,8 @@ export function resolveVendorArgument(
 }
 
 /**
- * The refusal message for an unknown vendor (exit code {@link UNKNOWN_VENDOR_EXIT_CODE}). It names the offending token only
- * when it is a word within a typo of a vendor (lead ruling 337 (3); else `the <flag> name given (not shown)`, `flag` being
+ * The refusal message for an unknown vendor (exit code {@link UNKNOWN_VENDOR_EXIT_CODE}). It names the offending token
+ * unless it may be a key (`shownProviderName`; then `the <flag> name given (not shown)`, `flag` being
  * `--provider` or `vendor`), the closest vendors when one is within a typo, and every vendor the build supports, `more` included.
  */
 export function unknownVendorMessage(token: string, command: string, flag = "vendor", more: readonly string[] = []): string {
@@ -230,5 +230,5 @@ export function localServerLine(): string {
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { looksLikeSecretValue } from "../chat/credential-value.js";
+import { looksLikeSecretValue, PASTED_KEY_START } from "../chat/credential-value.js";
 import { regExpTest } from "../own-fields.js";

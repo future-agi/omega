@@ -13,7 +13,7 @@ test("piped: one receipt per command; the researcher is read-only and its lane i
     assert.equal(run.status, 0, run.stderr);
     assert.deepEqual(run.records.map((record) => Object.keys(record)[0]), ["agents", "delegate", "background", "tasks"]);
     const [agents, delegate, background, tasks] = run.records;
-    assert.deepEqual((at(agents, "agents.roster") as { id: string }[]).map((agent) => agent.id), ["researcher", "coder"]);
+    assert.deepEqual((at(agents, "agents.roster") as { id: string }[]).map((agent) => agent.id), ["researcher", "coder", "tutor", "writer", "design-reviewer", "data-helper"]);
     assert.equal(at(delegate, "delegate.ok"), true);
     assert.equal(at(delegate, "delegate.target.scope"), "read-only");
     assert.equal(at(delegate, "delegate.result"), "Echo: list the files in this project");
@@ -36,7 +36,7 @@ test("failures: an unknown sub-agent is refused, and a coder lane outside git ru
     const [refused, notice, lane] = run.records;
     assert.equal(at(refused, "delegate.ok"), false);
     assert.equal(at(refused, "delegate.status"), "unknown-agent");
-    assert.deepEqual(at(refused, "delegate.available"), ["researcher", "coder"]);
+    assert.deepEqual(at(refused, "delegate.available"), ["researcher", "coder", "tutor", "writer", "design-reviewer", "data-helper"]);
     assert.equal(at(notice, "notice.worktreeUnavailableReason"), "not_git_workspace");
     assert.equal(at(notice, "notice.enableWrites"), "git init");
     assert.equal(at(lane, "background.agent"), "coder");
@@ -49,7 +49,7 @@ test("failures: an unknown sub-agent is refused, and a coder lane outside git ru
 test("the summary the page shows, after the lane settles", async () => {
   const receipts = await main();
   assert.deepEqual(receipts.map(({ line, record }) => describe(line, record)), [
-    "/agents: researcher (read-only), coder (all)",
+    "/agents: researcher (read-only), coder (all), tutor (read-only), writer (all), design-reviewer (read-only), data-helper (read-only)",
     '/delegate researcher: success, scope read-only, result "Echo: list the files in this project"',
     "/background researcher: started bg-1, scope read-only, artifact only true",
     "/tasks: bg-1 researcher done"

@@ -11,6 +11,7 @@ import type { ComputerDesktop } from "./desktop.js";
 import { DockerDesktop } from "./docker-desktop.js";
 import { COMPUTER_FILE_TRANSFER_SCRIPT, COMPUTER_WRITE_FILE_SCRIPT, ComputerFileTransferError, DEFAULT_COMPUTER_FILE_ROOT, OMEGA_COMPUTER_MAX_FILE_BYTES } from "./file-transfer.js";
 import { SandboxComputerDesktop, type SandboxExec } from "./sandbox-desktop.js";
+import { isAppLookup } from "./test-desktop.test-support.js";
 
 const CAP = OMEGA_COMPUTER_MAX_FILE_BYTES;
 const sha = (data: Uint8Array): string => createHash("sha256").update(data).digest("hex");
@@ -106,7 +107,7 @@ function make(kind: Kind, options: Make = {}): Harness {
     const runner: CommandRunner = async (argv: readonly string[], commandOptions: CommandOptions): Promise<CommandResult> => {
       const ok = { code: 0, stdout: new Uint8Array(), stderr: "", timedOut: false };
       if (argv[1] === "run") return { ...ok, stdout: new TextEncoder().encode("a".repeat(64)) };
-      if (argv.includes("test")) return ok;
+      if (argv.includes("test") || isAppLookup(argv)) return ok;
       hit();
       // docker exec [flags] <name> <command...>
       let index = 2;
@@ -123,7 +124,7 @@ function make(kind: Kind, options: Make = {}): Harness {
     return { desktop, start: async () => { await desktop.start(); counting = true; }, calls: () => count, transfers };
   }
   const exec: SandboxExec = async (command, args, execOptions) => {
-    if (command === "xdotool") return { exitCode: 0, stdout: new TextEncoder().encode("1280 800\n"), stderr: "" };
+    if (command === "xdotool" || isAppLookup(args)) return { exitCode: 0, stdout: new TextEncoder().encode("1280 800\n"), stderr: "" };
     hit();
     const rest = args.slice(3);
     transfers.push([...rest]);
@@ -404,7 +405,7 @@ describe.skipIf(process.platform !== "linux").each<Kind>(["docker", "sandbox"])(
           const seen: string[][] = [];
           const runner: CommandRunner = async (argv) => {
             if (argv[1] === "run") return { code: 0, stdout: new TextEncoder().encode("a".repeat(64)), stderr: "", timedOut: false };
-            if (argv.includes("test")) return { code: 0, stdout: new Uint8Array(), stderr: "", timedOut: false };
+            if (argv.includes("test") || isAppLookup(argv)) return { code: 0, stdout: new Uint8Array(), stderr: "", timedOut: false };
             seen.push([...argv.slice(-4)]);
             return { code: 13, stdout: new Uint8Array(), stderr: "", timedOut: false };
           };
@@ -415,7 +416,7 @@ describe.skipIf(process.platform !== "linux").each<Kind>(["docker", "sandbox"])(
         : await (async () => {
           const seen: string[][] = [];
           const exec: SandboxExec = async (command, args) => {
-            if (command === "xdotool") return { exitCode: 0, stdout: new TextEncoder().encode("1 1\n"), stderr: "" };
+            if (command === "xdotool" || isAppLookup(args)) return { exitCode: 0, stdout: new TextEncoder().encode("1 1\n"), stderr: "" };
             seen.push([...args.slice(-4)]);
             return { exitCode: 13, stdout: new Uint8Array(), stderr: "" };
           };

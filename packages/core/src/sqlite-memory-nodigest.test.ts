@@ -10,6 +10,7 @@ import {
   type JsonObject, type MemoryBundleOperation, type MemoryOperation, type MemoryRecord, type MemorySnapshotBundle
 } from "@omega/memory";
 import { SqliteMemoryStore } from "./sqlite.js";
+import { restoreEntriesHoldTheBundle } from "./restore-entry-holds-bundle.fixture.js";
 
 // Ruling (fi-security, binding): SQLite holds no key, so at erase it DROPS every content-derived value: record, actor and payload
 // digests, memv_/memb_ fingerprints and any operationChain hashes or head inside snapshot rows, legacy rows and rows a restore
@@ -253,6 +254,7 @@ async function foreignBundle(includeOperationChain: boolean): Promise<{ bundle: 
 
 describe("SQLite erase drops the operation chain a restored bundle carried (R5)", () => {
   it("a bundle built with includeOperationChain, restored then erased, leaves no chain hash or head in the file, the log or an export", { timeout: 60_000 }, async () => {
+    restoreEntriesHoldTheBundle();
     const { bundle, ana } = await foreignBundle(true);
     expect(bundle.operationChain, "the bundle carries a chain").toBeDefined();
     const file = await scratch();

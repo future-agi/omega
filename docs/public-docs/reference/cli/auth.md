@@ -7,7 +7,7 @@
 
 <!-- verified-by: packages/cli/src/connect/oauth-providers.test.ts -->
 ```text
-omega auth login [--<vendor> | <vendor>] [--api-key] [--key <value>] [--yes]
+omega auth login [--<vendor> | <vendor>] [--api-key] [--key-stdin | --key <value>] [--yes]
 omega auth login [--<vendor> | <vendor>] --oauth [--device | --headless | --browser] [--enterprise-url <url>] [--client-id <id>] [--accept-subscription-terms]
 omega auth login --anthropic --reuse
 omega auth login --openai --reuse [--accept-subscription-terms]
@@ -32,7 +32,7 @@ Authenticates a vendor and persists its credential in `~/.omega/connect.json` (m
 
 Stores a vendor API key:
 
-- Pass `--key <value>` for non-interactive use, or omit it in a terminal to paste the key into a masked prompt.
+- In a terminal, it asks for the key with a masked prompt. In a script, pipe the key in with `--key-stdin`.
 - Checks the key with one authenticated `GET` to the vendor, when the vendor has a hosted endpoint for it. A key the vendor answers with `401` is not stored (exit `1`); after any other failed check the key is stored and reported as unverified. `OMEGA_OFFLINE=1` skips the request.
 - Prints the redacted preview (`secret(<vendor>-apiKey:…<last4>)`) and default model.
 
@@ -90,7 +90,7 @@ Reports the credential store path, whether subscription/OAuth terms have been ac
 
 Removes a vendor's stored credential everywhere Omega keeps it: `~/.omega/connect.json` (the active profile's), the vendor's saved accounts, its entry in `~/.omega/auth.json`, and copies in upgrade backups. Environment variables and other vendors are not affected:
 
-- `omega auth logout <vendor>` or `omega auth logout --<vendor>`: removes `<vendor>`'s stored API key or OAuth token from `~/.omega/connect.json`, asking the provider to revoke an OAuth token first when it offers a revoke endpoint. It also removes `<vendor>`'s accounts in `~/.omega/providers.json`, its entry in the multi-provider keyring (`~/.omega/auth.json`), and its entry in the `connect.json` copies kept under `~/.omega/backups/`. If none of these holds anything for `<vendor>`, prints `No <vendor> credential stored; nothing removed.` and exits `0`. `omega auth logout --anthropic` is the way to remove a stored Anthropic OAuth token together with these copies.
+- `omega auth logout <vendor>` or `omega auth logout --<vendor>`: removes `<vendor>`'s stored API key or OAuth token from `~/.omega/connect.json`, asking the provider to revoke an OAuth token first when it offers a revoke endpoint. It also removes `<vendor>`'s accounts in `~/.omega/providers.json`, its entry in the multi-provider keyring (`~/.omega/auth.json`), and its entry in the `connect.json` copies kept under `~/.omega/backups/`. If none of these holds anything for `<vendor>`, prints `No <vendor> credential stored; nothing removed.` and exits `0`. A key file such as `~/.omega/openai.key` is not deleted: Omega goes on using its key, and one line on stderr names the file, after the environment variable when one is set. `omega auth logout --anthropic` is the way to remove a stored Anthropic OAuth token together with these copies.
 - `omega auth logout --claude-token [--yes]`: acts only on a stored Anthropic OAuth token (Claude subscription token) and asks for confirmation first (`y`, or `--yes`). It never removes an Anthropic API key or another vendor's entry. If no such token is stored, prints `No Claude subscription token is stored in <file>; nothing removed.` and exits `0`.
 
 ### Multi-provider keyring (`list`, `providers`, `switch`, `remove`, `refresh`)
@@ -111,7 +111,8 @@ An invalid or missing `<provider>` for `switch`, `remove`, or `refresh` exits `1
 | --- | --- | --- |
 | `--<vendor>`, `<vendor>` | `login`, `logout` | Target vendor ID or alias (`anthropic`/`claude`, `openai`/`codex`/`gpt`, `github-copilot`/`copilot`/`github`, `xai`/`grok`, `google`/`gemini`, `openrouter`, `groq`, etc.). |
 | `--api-key` | `login` | Store an API key (default when no method flag is passed). |
-| `--key <value>` | `login` | Provide the API key inline instead of prompting. |
+| `--key-stdin` | `login` | Read the API key from a pipe, or ask for it with a masked prompt in a terminal. |
+| `--key <value>` | `login` | The API key itself. It stays in the shell's history, and other users can see it in the process list. |
 | `--oauth` | `login` | Run OAuth / subscription sign-in for a supported provider. |
 | `--device`, `--headless` | `login` | Force headless device-code or code-paste OAuth flow (auto-selected over SSH, CI, and containers). |
 | `--browser` | `login` | Force browser loopback PKCE S256 flow. |

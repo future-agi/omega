@@ -110,7 +110,6 @@ import type {
   TraceSink
 } from "../../../types.js";
 import { ManagedAgentError } from "../errors.js";
-import { MAX_NODE_TIMEOUT_MS } from "../spec.js";
 import { createCommandPlanExecutor } from "../executor.js";
 import {
   createManagedEffectiveModelRouting,
@@ -148,6 +147,7 @@ import {
 import { isAgentLoopAwaitingApproval } from "./errors.js";
 import { assertManagedCompletionContract, runOutputCompletionContract } from "./completion-contract.js";
 import { commitTurnEvidence } from "./evidence.js";
+import { rememberRanCall } from "./ran-call.js";
 import { createWorkspaceArtifactHarvest } from "./workspace-artifacts/harvest.js";
 import {
   resolveWorkspaceArtifactHarvestOptions,
@@ -155,6 +155,7 @@ import {
   type WorkspaceArtifactHarvestOptions
 } from "./workspace-artifacts/options.js";
 import { LIVE_NARRATION_CAP_CHARS } from "./live-narration.js";
+import { createPerTaskDeadline, type PerTaskDeadline } from "./work-time.js";
 import {
   createBoundedManagedNestedAgentRuntime,
   type ManagedNestedAgentModel,
@@ -177,6 +178,8 @@ import {
 } from "./surface-declaration.js";
 import { ToolOutputCaptureBudget } from "./tool-output.js";
 import { modelProviderDeclaration } from "../../../model-provider-declaration.js";
+import { settleApprovalDecision } from "../../../approval-arguments.js";
+import { ownField } from "../../../own-fields.js";
 import {
   bindManagedMemberModelScope,
   bindManagedSocietyNestedRuntime,
@@ -676,7 +679,7 @@ export function createAgentLoopExecutor(options: AgentLoopExecutorOptions): Agen
         }
         subagent = { ...subagent, physicalProvider };
       }
-      return runAgentGoal(ctx, input, {
+      return runTimedAgentGoal(ctx, input, {
         provider,
         ...(model !== undefined ? { model } : {}),
         ...(subagent !== undefined ? { subagent } : {}),
@@ -1657,11 +1660,26 @@ function resolveManagedSkills(
   return Object.freeze(requested.map((name) => byName.get(name)!));
 }
 
+/** Drive one agent-goal task and count its working time, also of a drive that is refused before its first model call. */
+async function runTimedAgentGoal(
+  ctx: ManagedTaskExecutionContext,
+  input: AgentGoalTaskInput,
+  cfg: RunAgentGoalConfig
+): Promise<ExecutorOutcome> {
+  const deadline = createPerTaskDeadline(ctx.signal, ctx.spec.budget?.perTask?.maxWallMs, ctx.task, executorHostStateDir(ctx));
+  try {
+    return await runAgentGoal(ctx, input, cfg, deadline);
+  } finally {
+    deadline.dispose();
+  }
+}
+
 /** Drive one canonical controller run for an agent-goal task, mapping it to a managed {@link ExecutorOutcome}. */
 async function runAgentGoal(
   ctx: ManagedTaskExecutionContext,
   input: AgentGoalTaskInput,
-  cfg: RunAgentGoalConfig
+  cfg: RunAgentGoalConfig,
+  deadline: PerTaskDeadline
 ): Promise<ExecutorOutcome> {
   const skillManifests = resolveManagedSkills(ctx, cfg.resolveSkills);
   const workspaceRunContext = trustedWorkspaceRunContext(ctx);
@@ -1684,7 +1702,6 @@ async function runAgentGoal(
   let nextIndex = priorResults.length;
   // Authoritative ToolResults for the in-flight turn (ok/content/metadata), keyed by call id.
   const resultsByCallId = new Map<string, ToolResult>();
-  const deadline = createPerTaskDeadline(ctx.signal, ctx.spec.budget?.perTask?.maxWallMs, ctx.task.createdAt);
   const taskSignal = deadline.signal;
   const taskCtx: ManagedTaskExecutionContext = taskSignal === ctx.signal
     ? ctx
@@ -1918,7 +1935,7 @@ async function runAgentGoal(
               outputTokens: settlement.chargedUsage.outputTokens,
               totalTokens: settlement.chargedUsage.totalTokens,
               costUsd: settlement.chargedSpend.usd,
-              conservative: settlement.conservative
+              conservative: settlement.conservative, ...settlement.cachedInput
             },
             {
               costUsd: settlement.reservationAdjustment.usd,
@@ -2277,16 +2294,31 @@ async function runAgentGoal(
       })
     : undefined;
 
+  const noteToolTarget = (callId: string, toolName: string, args: JsonObject): void => {
+    if (observations === undefined) return;
+    const [command, summary] = managedToolCommand(toolName, args);
+    observations.noteToolTarget(callId, summary.length > 0 ? summary : command);
+  };
   // P-C3 (per-agent approval posture): the agent's approvalPolicy drives how RISKY actions are handled for
   // THIS agent. `require_approval` routes them through the human approval bridge (durable suspend/resume);
   // `deny` refuses them outright — an immediate, model-repairable blocked result with NO human in the loop, so
   // a deny-policy agent can never take a risky action even when an operator would have approved it. The runtime
   // only consults `approveTool` for threshold-risky calls, so `deny` refuses exactly those and leaves non-risky
   // tools untouched.
+  const approvalBridge = ctx.spec.approvalPolicy.riskyActions === "deny" ? undefined : createApprovalBridge(taskCtx);
   const approveTool =
-    ctx.spec.approvalPolicy.riskyActions === "deny"
+    approvalBridge === undefined
       ? denyRiskyToolHandler(ctx.spec.id)
-      : createApprovalBridge(taskCtx).handler;
+      : async (request: ToolApprovalRequest): Promise<ToolApprovalDecision> => {
+          const decision = await approvalBridge.handler(request);
+          // A person changed the arguments: what follows acts on those, not on the ones the model proposed. Settled as the
+          // runtime will settle it, so an edit it refuses to run does not become the call's target.
+          const { resolved } = settleApprovalDecision(toolRegistry.get(request.toolName), request.arguments, decision);
+          const kinds = ownField(ownField(ownField(request, "annotations") ?? {}, "approval") ?? {}, "allowedDecisions");
+          const takesEdits = kinds === undefined || (Array.isArray(kinds) && kinds.includes("edit"));
+          if (takesEdits && Object.hasOwn(resolved, "arguments")) noteToolTarget(request.callId, request.toolName, resolved.arguments!);
+          return decision;
+        };
 
   // P-14: build the syscall table + effect broker BEFORE the sandbox, so the sandbox's ACTUAL fs/exec effects are
   // brokered through it (real interposition — the effect is gated + receipted, not the tool's self-declared
@@ -2558,7 +2590,7 @@ async function runAgentGoal(
     const nestedHistory = nestedCheckpointState?.messages;
     const nestedControllerInstance = createTaskController(subagentProviders, subagentBoundedProvider);
     try {
-      const output = await memberCallScope.run(nestedAgent.id, nestedControllerInstance.controller.run.bind(nestedControllerInstance.controller),
+      const output = withFailedCheckSentence(await memberCallScope.run(nestedAgent.id, nestedControllerInstance.controller.run.bind(nestedControllerInstance.controller),
         nestedAgent,
         {
           input: nestedInput.input,
@@ -2595,7 +2627,7 @@ async function runAgentGoal(
           journal: { store: toolJournal, runId: nestedSessionId, epochId: "nested-agent-loop" },
           ...(nestedSignal !== undefined ? { signal: nestedSignal } : {})
         }
-      );
+      ));
       if (nestedControllerInstance.activationSegment !== undefined) {
         organActivation!.markSegmentReady(nestedControllerInstance.activationSegment);
       }
@@ -2627,12 +2659,7 @@ async function runAgentGoal(
       toolActivity.reserveTurn(runtimeContext.sessionId, calls);
       // Register each call's target before dispatch, using the same bounded/redacted projection as the
       // durable step feed, so concurrent same-name tool cards remain distinguishable and correlatable.
-      if (observations !== undefined) {
-        for (const call of calls) {
-          const [command, summary] = managedToolCommand(call.name, call.arguments);
-          observations.noteToolTarget(call.id, summary.length > 0 ? summary : command);
-        }
-      }
+      for (const call of calls) noteToolTarget(call.id, call.name, call.arguments);
     },
     onModelStreamEvent: (event, streamContext) => {
       if (event.kind === "model.stream.reasoning" && event.content !== undefined) {
@@ -2655,8 +2682,9 @@ async function runAgentGoal(
       rootResponseModel = observedModel;
       latestCompletedModelTurn = responseContext.turn;
     },
-    onToolResult: (result) => {
+    onToolResult: (result, { call }) => {
       resultsByCallId.set(result.id, result);
+      rememberRanCall(result, call);
     },
     onToolApprovalPending: ({ index, messages, receiptCarry }) => {
       const attribution = checkpointMemberModelAttribution();
@@ -2807,7 +2835,7 @@ async function runAgentGoal(
     }
     // The baseline is loaded or taken before any tool runs, so the first turn's files are new against it.
     await workspaceHarvest?.begin();
-    out = await controller.run(agentSpec, runInput, runOptions);
+    out = withFailedCheckSentence(await controller.run(agentSpec, runInput, runOptions));
   } catch (error) {
     if (isAgentLoopAwaitingApproval(error)) {
       // A parallel delegation can finish after the pending checkpoint. Dispatch has drained it here.
@@ -2827,12 +2855,10 @@ async function runAgentGoal(
       return { kind: "failed", result: assembled(committedResults, "failed", "nested_finding_persistence_failed",
         "Managed nested member finding persistence failed.", undefined, durableModelSpend(), organActivation?.receipt()) };
     }
-    if (deadline.expired()) {
-      const reason = error instanceof Error && error.message.length > 0
-        ? error.message
-        : `Task exceeded perTask.maxWallMs (${deadline.maxWallMs} ms).`;
-      observeTerminal("run.failed", "budget_exceeded", reason, error);
-      return { kind: "failed", result: assembled(committedResults, "failed", "budget_exceeded", reason, undefined, durableModelSpend(), organActivation?.receipt()) };
+    const limitReason = deadline.expiredReason();
+    if (limitReason !== undefined) {
+      observeTerminal("run.failed", "budget_exceeded", limitReason, error);
+      return { kind: "failed", result: assembled(committedResults, "failed", "budget_exceeded", limitReason, undefined, durableModelSpend(), organActivation?.receipt()) };
     }
     const reason = error instanceof Error ? error.message : String(error);
     const code = error instanceof OmegaSpendBudgetExceededError ||
@@ -2846,7 +2872,6 @@ async function runAgentGoal(
       ...(admissionRefusal !== undefined ? { admissionRefusal } : {})
     } };
   } finally {
-    deadline.dispose();
     observations?.finish();
   }
 
@@ -2943,52 +2968,6 @@ function combineAbortSignals(
   if (parent === undefined) return child;
   if (child === undefined || child === parent) return parent;
   return AbortSignal.any([parent, child]);
-}
-
-interface PerTaskDeadline {
-  readonly signal: AbortSignal | undefined;
-  readonly maxWallMs: number | undefined;
-  expired(): boolean;
-  dispose(): void;
-}
-
-/** Create one drive-scoped wall deadline without changing the process-lifetime monthly watchdog. */
-function createPerTaskDeadline(
-  parent: AbortSignal | undefined,
-  maxWallMs: number | undefined,
-  taskCreatedAt: string
-): PerTaskDeadline {
-  if (maxWallMs === undefined) {
-    return { signal: parent, maxWallMs: undefined, expired: () => false, dispose: () => {} };
-  }
-  if (!Number.isSafeInteger(maxWallMs) || maxWallMs <= 0 || maxWallMs > MAX_NODE_TIMEOUT_MS) {
-    throw new ManagedAgentError(
-      "invalid_budget",
-      `budget.perTask.maxWallMs must be a positive safe integer no greater than ${MAX_NODE_TIMEOUT_MS}.`,
-      { value: String(maxWallMs), max: MAX_NODE_TIMEOUT_MS }
-    );
-  }
-  const controller = new AbortController();
-  let didExpire = false;
-  const expire = (): void => {
-    didExpire = true;
-    controller.abort(new Error(`Task exceeded perTask.maxWallMs (${maxWallMs} ms).`));
-  };
-  const createdAtMs = Date.parse(taskCreatedAt);
-  const elapsedMs = Number.isFinite(createdAtMs) ? Math.max(0, Date.now() - createdAtMs) : maxWallMs;
-  const remainingMs = maxWallMs - elapsedMs;
-  const timer = remainingMs > 0 ? setTimeout(expire, remainingMs) : undefined;
-  if (remainingMs <= 0) {
-    expire();
-  }
-  return {
-    signal: parent !== undefined ? AbortSignal.any([parent, controller.signal]) : controller.signal,
-    maxWallMs,
-    expired: () => didExpire,
-    dispose: () => {
-      if (timer !== undefined) clearTimeout(timer);
-    }
-  };
 }
 
 function sleepWithAbort(delayMs: number, signal: AbortSignal | undefined): Promise<void> {
@@ -3147,7 +3126,7 @@ function inspectReportedModelUsage(
       ...(outputTokens !== undefined ? { outputTokens } : {}),
       ...(reasoningTokens !== undefined ? { reasoningTokens } : {}),
       totalTokens,
-      ...(costUsd !== undefined ? { costUsd } : {})
+      ...(costUsd !== undefined ? { costUsd } : {}), ...cachedInputUsage(usage, inputTokens)
     }
   };
 }
@@ -3169,8 +3148,8 @@ function safeTokenSum(left: number | undefined, right: number | undefined): numb
 
 /**
  * Read the runtime's own verification account off a completed run, or `undefined` when the run had no
- * adversarial verifier configured. Narrow on purpose: only the three statuses the runtime emits are
- * accepted, so nothing else in `metadata` can dress itself up as a verification claim.
+ * adversarial verifier configured. Narrow on purpose: only statuses the runtime emits are accepted
+ * (`refuted` too, a rejected answer that was delivered), so nothing else can pass as a verification claim.
  */
 function runOutputAdversarialVerification(
   out: RunOutput
@@ -3178,7 +3157,7 @@ function runOutputAdversarialVerification(
   const value = out.metadata?.["adversarialVerification"];
   if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
   const status = (value as { readonly status?: unknown }).status;
-  if (status !== "verified" && status !== "abstained" && status !== "deferred_to_official_grader") {
+  if (status !== "verified" && status !== "abstained" && status !== "refuted" && status !== "deferred_to_official_grader") {
     return undefined;
   }
   return value as unknown as OmegaAdversarialVerificationReceipt;
@@ -3371,3 +3350,16 @@ function trustedDeploymentVersion(ctx: ManagedTaskExecutionContext): number {
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskModelRequestForProvider } from "../../../provider-secret-mask.js"; import { isOneKeyFailoverForbidden } from "../../../one-key-gateway.js";
 import { keepInternalCallsOnGenerate, overridesOnlyGenerate } from "../../../provider-generate-layer.js";
+import { cachedInputUsage } from "../../../spend-usage.js";
+
+/** An answer delivered although its executed check failed, with the one sentence that says so, for the person who reads it. */
+function withFailedCheckSentence(out: RunOutput): RunOutput {
+  const receipt = runOutputAdversarialVerification(out);
+  if (receipt?.status !== "refuted" || receipt.mode !== "executed_spec") return out;
+  return {
+    ...out,
+    content: typeof out.content === "string"
+      ? `${out.content}\n\n${receipt.claim}`.trim()
+      : [...out.content, { type: "text", text: `\n\n${receipt.claim}` }]
+  };
+}

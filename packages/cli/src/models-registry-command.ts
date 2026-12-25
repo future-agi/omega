@@ -1919,24 +1919,6 @@ async function listProviderModels(
     : { ok: false, url, reason: mapped.error };
 }
 
-/** Ask the server of a custom provider in use for the ids of its models, and save nothing. */
-export async function askCustomProvider(
-  id: string,
-  io: ModelRegistryCommandIo,
-): Promise<
-  | { readonly ok: true; readonly url: string; readonly modelIds: readonly string[] }
-  | { readonly ok: false; readonly refused: boolean; readonly reason: string }
-> {
-  const provider = loadModelRegistry(locationOf(io)).providers.find((entry) => entry.id === id);
-  if (provider === undefined)
-    return { ok: false, refused: false, reason: `"${id}" is not in models.json any more.` };
-  const listed = await listProviderModels(provider, io);
-  if (listed.ok)
-    return { ok: true, url: listed.url, modelIds: listed.models.map((model) => model.id) };
-  const reason = `${listed.url !== undefined ? `GET ${listed.url}: ` : ""}${listed.reason}`;
-  return { ok: false, refused: /HTTP 40[13]\b/.test(listed.reason), reason };
-}
-
 async function discoverCommand(
   args: readonly string[],
   io: ModelRegistryCommandIo,

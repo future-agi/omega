@@ -43,7 +43,7 @@ A Docker desktop sends its input commands through one persistent `docker exec` s
 
 <details><summary>Source</summary>
 
-The container's `docker run` flags (`packages/computer-use-provider/src/docker-desktop.ts:79-107`); the image (`docker/computer-use/Dockerfile`). The refusal of a provider that drops tool images (`packages/computer-use-provider/src/agent.ts:143-156`). The run's tool-media budget, 16 parts and 16 MiB by default (`packages/core/src/tools.ts:73-74`, `packages/core/src/runtime.ts:1704-1714`), and the computer tools' `resultMediaRetention: "recent"` (`packages/computer-use-provider/src/tools.ts:286-287`), which lets a new screenshot evict the oldest (`packages/core/src/tools.ts:344-454`) and takes each evicted one out of the transcript (`packages/core/src/tool-media-window.ts:152-171`, `packages/core/src/runtime.ts:8952-8956`). The long scripted runs (`packages/computer-use-provider/src/agent.test.ts:56-93`, `packages/computer-use-provider/src/agent.test.ts:116-155`).
+The container's `docker run` flags (`packages/computer-use-provider/src/docker-desktop.ts:79-107`); the image (`docker/computer-use/Dockerfile`). The refusal of a provider that drops tool images (`packages/computer-use-provider/src/agent.ts:143-156`). The run's tool-media budget, 16 parts and 16 MiB by default (`packages/core/src/tools.ts:73-74`, `packages/core/src/runtime.ts:1704-1714`), and the computer tools' `resultMediaRetention: "recent"` (`packages/computer-use-provider/src/tools.ts:300-301`), which lets a new screenshot evict the oldest (`packages/core/src/tools.ts:344-454`) and takes each evicted one out of the transcript (`packages/core/src/tool-media-window.ts:152-171`, `packages/core/src/runtime.ts:9016-9020`). The long scripted runs (`packages/computer-use-provider/src/agent.test.ts:56-93`, `packages/computer-use-provider/src/agent.test.ts:116-155`).
 
 </details>
 
@@ -140,7 +140,7 @@ note.txt: "Hello from Omega"
 | `computer_key` | `keys`: a chord such as `ctrl+s`, or up to eight separated by spaces. Key names are listed after this table; an unknown name such as `Retun` is refused, except in the pattern-checked families below | medium (`high`) |
 | `computer_scroll` | `x`, `y`, `direction` (`up`, `down`, `left` or `right`); optional `amount` of wheel steps (1 to 20, default 3) and `modifiers`, as for a click; with `modifiers` it counts as a `key` too | low (`high`) |
 | `computer_wait` | `ms`, up to 10,000 | low |
-| `computer_open_app` | `app`: one of the desktop's app ids | medium |
+| `computer_open_app` | `app`: the id of an app whose program the desktop has ([Opening an app](#opening-an-app)) | medium |
 | `computer_zoom` | `x0`, `y0`, `x1`, `y1`: a region, 8 to 1,568 pixels a side; normalized: 0 to 999, far corner excluded; needs `zoom` | low |
 | `computer_hold_key` | `key`: one key, not a chord; `duration`: 0 to 10 seconds; needs `supportsHoldKey`; denying `key` denies it | medium (`high`) |
 | `computer_cursor_position` | none; needs `cursorPosition` | low |
@@ -201,7 +201,7 @@ For per-action approval hooks, watching the desktop live and vendor-native compu
 
 <details><summary>Source</summary>
 
-The event kinds and the record (`packages/computer-use-provider/src/session-record.ts:23-31`, `packages/computer-use-provider/src/session-record.ts:136-217`); refusals recorded by the gates (`packages/computer-use-provider/src/controller.ts:213-222`, `packages/computer-use-provider/src/governance.ts:29-36`).
+The event kinds and the record (`packages/computer-use-provider/src/session-record.ts:23-31`, `packages/computer-use-provider/src/session-record.ts:136-217`); refusals recorded by the gates (`packages/computer-use-provider/src/controller.ts:215-224`, `packages/computer-use-provider/src/governance.ts:29-36`).
 
 </details>
 
@@ -260,10 +260,25 @@ The event kinds and the record (`packages/computer-use-provider/src/session-reco
 | `browserApp` | `browser` | The id, among `apps`, of the app `computer_open_url` starts. A value that is not among `apps` throws when the desktop is built |
 | `fileRoot` | `$HOME/Downloads` in the sandbox | The folder `uploadFile` and `downloadFile` work in; paths are relative to it. A folder that is a symbolic link, or sits under one, is refused. Set it when you use `sandboxExecFromProvider`: the exec environment holds only `DISPLAY`, so the sandbox's `HOME` is not seen. |
 
+### Opening an app
+
+`computer_open_app` reports what happened to the program, not only that a command was sent. It checks that the program exists, starts it, and looks for a new window for up to 3 seconds: at most 1 second while a viewer is open, and never longer than half of `commandTimeoutMs` or `timeoutMs`. The command that starts the app gets up to 3 seconds on top of that limit, so a short limit does not end it.
+
+| What happened | What the call gives |
+| --- | --- |
+| A window opened | The usual result, as soon as the window is there |
+| The program runs and has no window yet, or it ended without an error (a copy that was already running may have taken over) | The usual result with a `note`: `'editor' started, no window yet. …`. The session record holds the same text |
+| The program is not installed | A failure, reason `app_not_installed`, that names the program and the apps that can be opened. Nothing was started |
+| The program ended with an error before it showed a window | A failure, reason `app_start_failed`, with its exit status and the apps that can be opened |
+
+`desktop.perform({ type: "open_app", app }, { onNote })` gives your own code the note. A cancel or a stop while the app starts gives the desktop half a second more to answer. Without an answer the call fails and says that the desktop has not said whether the app opened. With a viewer open the call waits until the look is over, up to about a second or two on a slow desktop, and then fails with what went wrong at the start, or else with the cancel's own reason. The app may have opened all the same, so look at the screen. `computer_open_url` opens the browser app the same way.
+
+A desktop looks up its apps' programs each time it starts, and again when a start fails or an app opens that was not on the list. `computer_open_app` names only the apps whose program is there, also when you built the tools before the start, and `desktop.openableApps` holds the same list; `desktop.apps` stays the set you gave. The list refuses no call: a program you install later opens at once, through the tool or `perform`, and is on the list from then on. A desktop that gives no answer keeps every app on the list.
+
 `computer_open_url` starts the browser app with the address as its last argument: one argument, no shell.
 
 - Only `http:` and `https:` are accepted. `file:`, `javascript:`, `data:`, a bare host and an address with a user name or password are refused with `url must be an http or https address without credentials`.
-- The tool is offered only when `apps` include the browser app, so a desktop built with the default apps does not offer it. A direct `perform` call without one fails with `open_url needs a browser app: set the 'browserApp' option to the id of an app in 'apps'`. A desktop that does not carry out `open_url` refuses the action before any approval.
+- The tool is offered only when `apps` include the browser app, so a desktop built with the default apps does not offer it. While the browser's program is not installed, its description says so and a call fails with `app_not_installed`. A direct `perform` call without one fails with `open_url needs a browser app: set the 'browserApp' option to the id of an app in 'apps'`. A desktop that does not carry out `open_url` refuses the action before any approval.
 - It is governed like `open_app`, at medium risk. Policy written for `open_app` covers it: `deniedActions: ["open_app"]` denies it, and `risk: { open_app: "high" }` is its floor. `deniedActions: ["open_url"]` denies only it. With `allowedApps` set, the list must include the browser app.
 - The address is at most 2,048 characters once normalized.
 - The session record keeps the address without its query or fragment, so a recorded event reads `open_url https://example.com/docs`. The tool's result describes it as `open_url https://example.com/docs?...` when it had a query, and an approval prompt shows the whole address.
@@ -277,7 +292,7 @@ In the connector catalog the computer tools are Desktop Control, `tool.desktop-c
 
 <details><summary>Source</summary>
 
-The agent's options (`packages/computer-use-provider/src/agent.ts`); `DockerDesktopOptions` (`packages/computer-use-provider/src/docker-desktop.ts:29-66`) and its `fileRoot` field (`packages/computer-use-provider/src/docker-desktop.ts:1042-1046`). The Desktop Control entry (`packages/core/src/connectors.ts:590-613`) and the default connectors, which include it (`packages/core/src/connectors.ts:1132-1170`); the Docker status and the refusal tools (`packages/core/src/desktop-control-host.ts`).
+The agent's options (`packages/computer-use-provider/src/agent.ts`); `DockerDesktopOptions` (`packages/computer-use-provider/src/docker-desktop.ts:29-66`) and its `fileRoot` field (`packages/computer-use-provider/src/docker-desktop.ts:1067-1071`). The Desktop Control entry (`packages/core/src/connectors.ts:590-613`) and the default connectors, which include it (`packages/core/src/connectors.ts:1132-1170`); the Docker status and the refusal tools (`packages/core/src/desktop-control-host.ts`).
 
 </details>
 
@@ -295,7 +310,7 @@ Once the view is full, each new screenshot moves the oldest one out. An early me
 
 <details><summary>Source</summary>
 
-The annotation (`packages/core/src/types.ts:2039-2048`) and the option (`packages/core/src/runtime.ts:1704-1714`). The budget evicts the oldest replaceable media, by default just enough, and refuses without evicting when even evicting all of it would not make room (`packages/core/src/tools.ts:344-454`); only a call's final, retained media is replaceable (`packages/core/src/tools.ts:884-892`). With `evictToParts` set, it evicts down to that mark at once. The runtime creates the run's budget with its eviction window (`packages/core/src/runtime.ts:3883-3884`, `packages/core/src/tool-media-window.ts:57-89`) and replaces each evicted part with its placeholder before the turn's checkpoint and the next request (`packages/core/src/runtime.ts:4945`, `packages/core/src/runtime.ts:8952-8956`, `packages/core/src/tool-media-window.ts:152-171`). Media an `afterTool` middleware returns in place of a call's takes that call's place in the budget (`packages/core/src/runtime.ts:8536`, `packages/core/src/tool-media-window.ts:92-151`). `run` refuses a budget with no room for one screenshot (`packages/computer-use-provider/src/agent.ts:123`, `packages/computer-use-provider/src/agent.ts:163-171`). The token formula (`packages/core/src/anthropic-media-token-bound.ts:7-9`). The refusal after the tools' own screenshot is left out with `budget_exceeded` (`blindRuns` in `createComputerUseTools` in `packages/computer-use-provider/src/tools.ts`).
+The annotation (`packages/core/src/types.ts:2039-2048`) and the option (`packages/core/src/runtime.ts:1704-1714`). The budget evicts the oldest replaceable media, by default just enough, and refuses without evicting when even evicting all of it would not make room (`packages/core/src/tools.ts:344-454`); only a call's final, retained media is replaceable (`packages/core/src/tools.ts:884-892`). With `evictToParts` set, it evicts down to that mark at once. The runtime creates the run's budget with its eviction window (`packages/core/src/runtime.ts:3883-3884`, `packages/core/src/tool-media-window.ts:57-89`) and replaces each evicted part with its placeholder before the turn's checkpoint and the next request (`packages/core/src/runtime.ts:4949`, `packages/core/src/runtime.ts:9016-9020`, `packages/core/src/tool-media-window.ts:152-171`). Media an `afterTool` middleware returns in place of a call's takes that call's place in the budget (`packages/core/src/runtime.ts:8600`, `packages/core/src/tool-media-window.ts:92-151`). `run` refuses a budget with no room for one screenshot (`packages/computer-use-provider/src/agent.ts:123`, `packages/computer-use-provider/src/agent.ts:163-171`). The token formula (`packages/core/src/anthropic-media-token-bound.ts:7-9`). The refusal after the tools' own screenshot is left out with `budget_exceeded` (`blindRuns` in `createComputerUseTools` in `packages/computer-use-provider/src/tools.ts`).
 
 </details>
 

@@ -368,4 +368,42 @@ describe("line/headless completion alerts (routing, sanitization, and approvals-
     );
     expect(stdoutBuf).not.toContain(`${ESC}]9;`);
   }, 20_000);
+
+  it.each([
+    { args: [], said: 1 },
+    { args: ["--json"], said: 0 },
+  ])(
+    "says once on stderr why a background task failed, and leaves stdout alone ($args)",
+    async ({ args, said }) => {
+      const workspace = mkdtempSync(path.join(tmpdir(), "omega-line-lane-failed-"));
+      const omegaHome = mkdtempSync(path.join(tmpdir(), "omega-line-lane-failed-home-"));
+      tempDirs.push(workspace, omegaHome);
+      let stdout = "";
+      let stderr = "";
+      await chatCommand(
+        ["--model", "fixture", "--no-society-auto", "--max-retries", "0", ...args],
+        {
+          stdout: { write: (chunk: string) => ((stdout += chunk), true) },
+          stderr: { write: (chunk: string) => ((stderr += chunk), true) },
+          isTty: false,
+          env: { ...process.env, OMEGA_HOME: omegaHome },
+          provider: {
+            id: "fixture:no-network",
+            supports: ["text"],
+            generate: async () => {
+              throw new TypeError("fetch failed");
+            },
+          },
+          workspace,
+          memory: new InMemoryMemoryStore(),
+          sessionStore: new InMemoryDurableRunStore(),
+          stdin: lines(["/background researcher read the docs", "/task bg-1", "/exit"]),
+        },
+      );
+      const line = "background task bg-1 failed: couldn't reach the AI provider.";
+      expect(stderr.split(line)).toHaveLength(said + 1);
+      expect(stdout).not.toContain(line);
+    },
+    20_000,
+  );
 });

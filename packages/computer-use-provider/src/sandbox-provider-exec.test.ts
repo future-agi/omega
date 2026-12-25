@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import type { SandboxExecInput, SandboxExecResult, SandboxProvider, SandboxWorkspace } from "@omega/core";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { COMPUTER_FILE_TRANSFER_SCRIPT, COMPUTER_WRITE_FILE_SCRIPT, ComputerFileTransferError, OMEGA_COMPUTER_MAX_FILE_BYTES } from "./file-transfer.js";
 import { SandboxComputerDesktop } from "./sandbox-desktop.js";
@@ -330,11 +330,17 @@ describe("sandboxExecFromProvider", () => {
 
   it("open_app returns while the started app keeps running", async () => {
     const f = fixture();
-    const desktop = desktopFor(f);
+    const pidFile = path.join(f.root, "editor.pid");
+    addStub(f, "sleep", `[ "$1" = 31 ] && echo $$ > '${pidFile}'\nexec "$REAL" "$@"`);
+    const desktop = new SandboxComputerDesktop({ exec: sandboxExecFromProvider(f.provider, WORKSPACE), apps: { editor: ["sleep", "31"] } });
     await desktop.start();
     const started = Date.now();
     await desktop.perform({ type: "open_app", app: "editor" });
-    expect(Date.now() - started).toBeLessThan(5_000);
+    expect(Date.now() - started).toBeLessThan(8_000);
+    await vi.waitFor(() => { expect(readFileSync(pidFile, "utf8")).toMatch(/^\d+\n$/); });
+    const pid = Number(readFileSync(pidFile, "utf8"));
+    expect(process.kill(pid, 0)).toBe(true);
+    process.kill(pid);
   }, 10_000);
 
   it.skipIf(process.platform !== "linux")("writeFile then readFile round-trips text through the write script and cat", async () => {

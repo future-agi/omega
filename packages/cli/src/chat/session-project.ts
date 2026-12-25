@@ -17,6 +17,9 @@ export function sessionProjectKey(projectId: string): string {
   return `${PREFIX}${createHash("sha256").update(projectId).digest("hex")}`;
 }
 
+/** What of a session's record says which project it is of. */
+type ProjectFields = Pick<DurableRunRecord, "input" | "metadata">;
+
 /** The hash of the project `ref` names: a project id, or a {@link sessionProjectRef} that is the hash already. */
 export function projectKeyOfRef(ref: string): string {
   return ref.startsWith(PREFIX) ? ref : sessionProjectKey(ref);
@@ -47,13 +50,13 @@ export function withSessionProjectKey(
  * What names the project of `record`: the hash, or the project id as it is stored. Undefined when it names none, or two.
  * Either can stand for the project id in {@link sessionIsOfProject}.
  */
-export function sessionProjectRef(record: DurableRunRecord): string | undefined {
+export function sessionProjectRef(record: ProjectFields): string | undefined {
   const refs = sessionProjectRefs(record);
   return refs.length === 1 ? refs[0] : undefined;
 }
 
 /** {@link sessionProjectRef} for a record that can name two projects: its metadata one, the input of its run another. */
-export function sessionProjectRefs(record: DurableRunRecord): string[] {
+export function sessionProjectRefs(record: ProjectFields): string[] {
   const key = storedProjectKey(record);
   return key !== undefined ? [key] : storedProjectIds(record);
 }
@@ -99,7 +102,7 @@ export function sessionMayBeOfProject(record: DurableRunRecord, projectId: strin
 }
 
 /** The project ids a record names: the chat's metadata, and the input of its run. */
-function storedProjectIds(record: DurableRunRecord): string[] {
+function storedProjectIds(record: ProjectFields): string[] {
   const workspaceId = ownField(
     (record.input as DurableRunRecord["input"] | undefined) ?? {},
     "workspaceId",
@@ -113,11 +116,11 @@ function storedProjectIds(record: DurableRunRecord): string[] {
   ];
 }
 
-function storedProjectKey(record: DurableRunRecord): string | undefined {
+function storedProjectKey(record: ProjectFields): string | undefined {
   return storedText(record, CHAT_SESSION_PROJECT_KEY_METADATA_KEY);
 }
 
-function storedText(record: DurableRunRecord, key: string): string | undefined {
+function storedText(record: ProjectFields, key: string): string | undefined {
   const value = ownField(record.metadata ?? {}, key);
   return typeof value === "string" ? value : undefined;
 }

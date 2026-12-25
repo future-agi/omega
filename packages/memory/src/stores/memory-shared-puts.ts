@@ -1,4 +1,15 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+/**
+ * For the `delete` of a store that can erase several records in one write: the function that does, given their ids. It answers the ids that were live and
+ * that it erased; their text has left the operation log in the same write. `links: "keep"` leaves the links that name them, as `delete` does. It is known
+ * by itself, not by a property (`CallsForRecords`), so a `delete` that stands in its place gets the records one by one.
+ */
+export const memoryEraseTogether = new WeakMap<
+  object,
+  (store: object, ids: readonly string[], links?: "cut" | "keep") => Promise<ReadonlySet<string>>
+>();
+/** The `deleteLink` and `redactMemoryOperations` of such a store: a verified erase in one write stands in for them too. */
+export const memoryEraseSteps = new WeakSet<object>();
 const DAY_MS = 24 * 60 * 60 * 1000;
 /**
  * Records that are saved in one memory file at the same time share one write. Each write of the file reads, seals and replaces the whole document, so

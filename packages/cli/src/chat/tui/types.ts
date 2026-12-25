@@ -1,4 +1,4 @@
-import type { K1DisplayCarrier } from "../decision-surface-envelope.js";
+import type { GettingStartedProgress } from "../getting-started-checklist.js"; import type { K1DisplayCarrier } from "../decision-surface-envelope.js";
 /**
  * The data contract for the Ink chat TUI. Every component is a pure function of (its slice of this
  * state + the theme), so components can be built and render-tested in isolation, and the app/controller
@@ -28,6 +28,7 @@ import type { TuiOAuthLoginHooks } from "./oauth-login-relay.js";
 import type { PendingLoginInfo } from "./pending-login.js";
 import type { SocietyRetryWait } from "./society-retry-wait.js";
 import type { DiffSummary } from "./markdown-format.js";
+import type { TerminalPicture } from "./terminal-pictures.js";
 
 export type TuiRole = "user" | "assistant" | "system" | "tool";
 
@@ -49,6 +50,8 @@ export interface TuiToolCard {
   readonly diffTruncated?: boolean;
   /** Total line count of the full diff before truncation. */
   readonly diffTotalLines?: number;
+  /** The picture the tool returned, when the terminal draws pictures (terminal-pictures.ts). */
+  readonly picture?: TerminalPicture;
   /** Trusted controller-provided host where this tool executed. */
   readonly executionTarget?: string;
 }
@@ -84,6 +87,8 @@ export interface TuiMessage {
   readonly failedTurn?: ChatFailedTurnRecord;
   /** For a `tool` card: the tool that ran and its outcome (persisted into the transcript). */
   readonly tool?: TuiToolCard;
+  /** A picture the person attached, below the line of text that names it. */
+  readonly picture?: TerminalPicture;
   /** Consecutive successful read-only tools, coalesced into one transcript entry. */
   readonly toolGroup?: readonly TuiToolCard[];
   /** Immutable managed-workspace context recorded with this durable message. */
@@ -122,6 +127,8 @@ export interface TuiTool {
   readonly raw?: string;
   /** Short human-readable result summary for compact transcript rows. */
   readonly summary?: string;
+  /** See {@link TuiToolCard.picture}. */
+  readonly picture?: TerminalPicture;
   readonly elapsedMs?: number;
   /** Trusted controller-provided host where this tool executed. */
   readonly executionTarget?: string;
@@ -238,6 +245,11 @@ export interface TuiStatus {
    * unrelated turn settles. Kept apart from `settledTurn` because startup is not a turn.
    */
   readonly sessionReady?: boolean;
+  /**
+   * TRANSIENT, on the frame that ends a `!` command, `/test`, `/lint` or `/run`: "ok" when it ended well, otherwise how it
+   * ended (`exit 7`, `timed out`, `stopped`, `did not run`). The status line says that instead of "done".
+   */
+  readonly commandEnd?: string;
   /** "ready" | "thinking" | "running tools" | "error" | … */
   readonly statusLabel: string;
   /** Last visible route choice: direct, organism/task-tree, or live society. */
@@ -386,6 +398,8 @@ export interface TuiApprovalRequest extends K1DisplayCarrier {
   readonly command: string;
   /** Separate lane provenance, including legacy approvals; sanitize at paint, never join to command. */
   readonly origin?: string;
+  /** The background task that asks (`bg-1`), when it is not the running turn: Ctrl-C at the card stops that task. */
+  readonly backgroundTask?: string;
   /** Trusted controller-provided host where this approval will execute. */
   readonly executionTarget?: string;
   readonly risk: string;
@@ -549,7 +563,7 @@ export interface ChatTuiController {
     readonly accepted: boolean;
     readonly turnId?: string;
     readonly error?: string;
-  };
+  }; /** Why this chat takes no prompt from another program, when it takes none; null until that is known. */ externalRefusal?(): string | null | undefined;
   /** Ctrl-C / interrupt the active turn. Remote controllers may wait for server acknowledgement. */
   interrupt(): void | Promise<void>;
   /** RESUME-AFTER-CANCEL: re-run the most-recently-cancelled turn (e.g. a society run stopped by Esc).
@@ -775,6 +789,8 @@ export interface ChatTuiController {
   /** The deliberate facts Omega remembers about the user in this workspace (R14, `/memory`) — inspectable
    *  governed memory. Resolves to the stored `user-fact` contents (newest-ish first), or [] if none / no store. */
   recallUserFacts?(): Promise<readonly string[]>;
+  /** What this chat has done of the getting-started checklist, read when the setup wizard shows it. */
+  readGettingStartedProgress?(): Promise<GettingStartedProgress>;
   /** Full project memory table (facts + conventions + session notes) — `/memory` / bare `/recall`. */
   inspectProjectMemory?(): Promise<string>;
   /** Search project memory — `/recall <query>` and `/memory search <query>`. */

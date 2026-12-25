@@ -62,13 +62,15 @@ export async function resolveExistingInsideRoot(root: string, inputPath: string)
  * taken directly; a pattern containing `*`/`?` triggers a bounded recursive walk matched
  * by regex. Every candidate is realpath-resolved and rejected if it lands outside `root`
  * (blocks `../` and in-workspace symlinks to host files). When requested, the
- * wildcard walk rejects symlinks rather than omitting entries a file-only snapshot cannot preserve.
+ * wildcard walk rejects symlinks rather than omitting entries a file-only snapshot cannot preserve. `walked` holds the
+ * files of a walk that was already done (`./workspace-tree.js`).
  */
 export async function resolveArtifactMatches(
   root: string,
   patterns: readonly string[],
   maxFiles: number,
-  rejectSymlinks = false
+  rejectSymlinks = false,
+  walked?: readonly string[]
 ): Promise<string[]> {
   const out: string[] = [];
   const seen = new Set<string>();
@@ -78,7 +80,7 @@ export async function resolveArtifactMatches(
       out.push(candidate);
     }
   };
-  let tree: string[] | undefined;
+  let tree: readonly string[] | undefined = walked;
   for (const pattern of patterns) {
     if (!pattern || pattern.trim().length === 0) {
       continue;
@@ -91,7 +93,7 @@ export async function resolveArtifactMatches(
       for (const filePath of tree) {
         const relative = path.relative(root, filePath).split(path.sep).join("/");
         if (regex.test(relative)) {
-          const safe = await confineToRoot(root, filePath);
+          const safe = walked !== undefined ? filePath : await confineToRoot(root, filePath);
           if (safe !== undefined) {
             add(safe);
           }
@@ -137,6 +139,14 @@ async function assertNoSymlinkComponentInsideRoot(root: string, target: string):
   }
 }
 
+/** The refusal of a link by a collection that cannot keep it. */
+export function symlinkRefusal(relativePath: string): SandboxError {
+  return new SandboxError(
+    "invalid_workspace",
+    `Cannot capture symbolic link '${relativePath}' in a file-only workspace snapshot.`
+  );
+}
+
 async function confineToRoot(root: string, candidate: string): Promise<string | undefined> {
   const resolvedRoot = await realpath(path.resolve(root)).catch(() => path.resolve(root));
   let real: string;
@@ -165,10 +175,7 @@ async function walkFiles(root: string, maxFiles: number, rejectSymlinks: boolean
     for (const entry of entries) {
       const full = path.join(dir, entry.name);
       if (rejectSymlinks && entry.isSymbolicLink()) {
-        throw new SandboxError(
-          "invalid_workspace",
-          `Cannot capture symbolic link '${path.relative(root, full)}' in a file-only workspace snapshot.`
-        );
+        throw symlinkRefusal(path.relative(root, full));
       }
       if (entry.isDirectory()) {
         stack.push(full);
@@ -215,7 +222,7 @@ function globToRegExp(pattern: string): RegExp {
     }
   }
   out += "$";
-  return new RegExp(out);
+  return new RegExp(out, "s"); // a name can hold a line break
 }
 
 async function isFile(target: string): Promise<boolean> {

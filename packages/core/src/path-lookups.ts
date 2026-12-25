@@ -6,7 +6,9 @@
  */
 import { realpath } from "node:fs/promises";
 import path from "node:path";
+import { isNormalizedInside, NOTHING_THERE, normalizedPlace } from "./containment-lookup.js";
 import { askDisk } from "./disk-paths.js";
+import { isPathInsideRoot } from "./path-containment.js";
 
 export type PathLookup<T> = (absolute: string) => Promise<T | undefined>;
 
@@ -86,11 +88,39 @@ export function pathLookup<T extends string>(
 /** The lookups of one check of a command line. With `remember` false, every question reads the disk. */
 export class PathReads {
   private readonly made: RememberingLookup<string>[] = [];
-  /** Where a path really leads, shared by the whole check. */
-  readonly realPath: PathLookup<string>;
+  /** Where a path really leads, or {@link NOTHING_THERE}, shared by the whole check. */
+  private readonly disk: PathLookup<string>;
+  /** What {@link inside} compares for a path, found once for the whole check. */
+  private readonly place: PathLookup<string>;
 
   constructor(private readonly remember: boolean) {
-    this.realPath = this.lookup((absolute) => realpath(absolute));
+    this.disk = this.lookup(
+      (absolute) =>
+        realpath(absolute).catch((error: unknown) => {
+          if ((error as NodeJS.ErrnoException).code === "ENOTDIR") return NOTHING_THERE;
+          throw error;
+        }),
+      NOTHING_THERE,
+    );
+    this.place = this.once((value) => normalizedPlace(value, this.disk));
+  }
+
+  /** Where a path really leads, shared by the whole check. */
+  readonly realPath: PathLookup<string> = async (absolute) =>
+    (await this.disk(absolute)) || undefined;
+
+  /**
+   * What `isPathInsideRoot` says, from the paths this check has read: on Windows it looks up both paths, and a check compares
+   * the same few hundreds of times. A spelling that {@link normalizedPlace} does not read is asked about each time instead, as
+   * `isPathInsideRoot` does, and is not among the paths read once more; a sandbox resolves its paths first.
+   */
+  async inside(root: string, candidate: string): Promise<boolean> {
+    if (!this.remember || process.platform !== "win32") return isPathInsideRoot(root, candidate);
+    const at = await this.place(root);
+    const place = at === undefined ? undefined : await this.place(candidate);
+    return at === undefined || place === undefined
+      ? isPathInsideRoot(root, candidate)
+      : isNormalizedInside(at, place, process.platform);
   }
 
   /** {@link pathLookup}; without memory, a path that does not exist is `undefined` like any other failure. */
@@ -131,6 +161,19 @@ export async function checkReadingOnce<T>(
   const reads = new PathReads(true);
   const result = await check(reads);
   return refuses(result) || !(await reads.changed()) ? result : check(new PathReads(false));
+}
+
+/**
+ * {@link checkReadingOnce} for a check that mostly compares paths. Only on Windows does a comparison read the disk; elsewhere
+ * reading each path once more would cost more than it saves, and every question reads the disk.
+ */
+export function checkComparing<T>(
+  check: (reads: PathReads) => Promise<T>,
+  refuses: (result: T) => boolean,
+): Promise<T> {
+  return process.platform === "win32"
+    ? checkReadingOnce(check, refuses)
+    : check(new PathReads(false));
 }
 
 /** The bytes one system call takes for a path, its end included. */

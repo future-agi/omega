@@ -103,7 +103,7 @@ export const COMPLETION_SPEC: CompletionSpec = {
       { name: "logout", summary: "forget the session on this machine" }
     ] },
     { name: "login", summary: "store a model API key", flags: [
-      { name: "--api-key", summary: "store an API key (masked prompt, or --key <value>; stdin is not read)" },
+      { name: "--api-key", summary: "store an API key (masked prompt, or --key-stdin to pipe it in)" },
       { name: "--reuse", summary: "reuse an existing stored key" },
       { name: "--oauth", summary: "sign in via OAuth" }
     ] },
@@ -126,6 +126,7 @@ export const COMPLETION_SPEC: CompletionSpec = {
     ], flags: [
       { name: "--json", summary: "machine-readable output" },
       { name: "--key-stdin", summary: "read the API key from stdin (keeps it out of argv)" },
+      { name: "--allow-unverified", summary: "rotate: save a key that the vendor rejects" },
       { name: "--label", summary: "human-readable account name" },
       { name: "--endpoint", summary: "pin the account to one endpoint" },
       { name: "--default", summary: "make this the provider's default account" }

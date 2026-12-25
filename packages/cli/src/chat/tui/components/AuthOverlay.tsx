@@ -99,7 +99,7 @@ export const AUTH_METHODS: readonly AuthMethodEntry[] = ([
   {
     method: "gateway",
     label: "Future AGI AI Gateway",
-    hint: "one Future AGI Gateway login for 39 frontier models (`omega login --device` or `--api-key <key> --gateway-url <url>`)"
+    hint: "one Future AGI Gateway login for 39 frontier models (`omega login --device` or `omega login gateway --key-stdin --gateway-url <url>`)"
   },
   {
     method: "reuse",

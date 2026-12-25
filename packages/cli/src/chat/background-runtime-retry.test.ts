@@ -87,6 +87,7 @@ interface RuntimeFixtureInput {
   readonly provider: ModelProvider;
   readonly tools?: readonly ToolDefinition[];
   readonly maxRetries: number;
+  readonly retryWindowMs?: number;
   readonly sleep: (ms: number) => Promise<void>;
 }
 
@@ -131,6 +132,7 @@ async function createRuntimeFixture(input: RuntimeFixtureInput): Promise<{
     getHistory: () => [],
     approvedCommandPrefixes: () => [],
     maxRetries: input.maxRetries,
+    ...(input.retryWindowMs !== undefined ? { retryWindowMs: input.retryWindowMs } : {}),
     sleep: input.sleep,
     onTaskSettled: (event) => settled.push(event),
     subagents: [{
@@ -209,6 +211,25 @@ describe("chat background runtime transport retry", () => {
     expect(fixture.runtime.tasks[0]?.artifact).toBeUndefined();
     expect(fixture.settled.map((event) => event.status)).toEqual(["failed"]);
     await expect(durableTask(fixture)).resolves.toMatchObject({ status: "failed" });
+  });
+
+  it("keeps trying for the retry window, as a turn does", async () => {
+    const provider = new TransportThenSuccessProvider("retry-window-provider", 4);
+    const fixture = await createRuntimeFixture({
+      provider,
+      maxRetries: 1,
+      retryWindowMs: 60_000,
+      sleep: async () => {},
+    });
+
+    await fixture.runtime.startBackgroundTaskFromTool({
+      agentId: "researcher",
+      task: "wait for the network",
+    });
+    await fixture.runtime.tasks[0]?.promise;
+
+    expect(provider.calls).toBe(5);
+    expect(fixture.runtime.tasks[0]).toMatchObject({ status: "done" });
   });
 
   it("cancels immediately during retry backoff without launching another request", async () => {

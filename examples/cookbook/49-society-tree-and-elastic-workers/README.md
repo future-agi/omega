@@ -126,7 +126,7 @@ The workers' model (`createWorkerModel` in `index.mjs`) reads each subtask's obj
 
 <details><summary>Source</summary>
 
-A node calls `runSociety` unless work or its token budget is already blocked (`packages/core/src/society-tree.ts:2069-2082`); its runtime options carry the remaining tree wall-clock budget (`packages/core/src/society-tree.ts:2015-2026`). The planner's prompt is built at `packages/core/src/society-runtime.ts:3388-3399`. The child handoff block is built at `packages/core/src/society-child-handoff.ts:16-40`.
+A node calls `runSociety` unless work or its token budget is already blocked (`packages/core/src/society-tree.ts:2069-2082`); its runtime options carry the remaining tree wall-clock budget (`packages/core/src/society-tree.ts:2015-2026`). The planner's prompt is built at `packages/core/src/society-runtime.ts:3405-3420`. The child handoff block is built at `packages/core/src/society-child-handoff.ts:16-40`.
 
 </details>
 
@@ -341,7 +341,7 @@ The loop, its defaults and the breaker: `packages/core/src/elastic-society.ts:24
 >
 <details><summary>Source</summary>
 
-The spend-ledger check: `packages/core/src/society-runtime.ts:2939-2969`. The peer review default: `packages/core/src/society-runtime.ts:3085`, `packages/core/src/society-peer-review.ts:62-119`. Membership, the `whole` unit and the round cap: `packages/core/src/elastic-society.ts:269-293`, `packages/core/src/elastic-society.ts:118-128`. The empty-reply retry and the error: `packages/core/src/runtime.ts:6377-6421`, `packages/core/src/runtime.ts:877-912`.
+The spend-ledger check: `packages/core/src/society-runtime.ts:2955-2985`. The peer review default: `packages/core/src/society-runtime.ts:3101`, `packages/core/src/society-peer-review.ts:62-119`. Membership, the `whole` unit and the round cap: `packages/core/src/elastic-society.ts:269-293`, `packages/core/src/elastic-society.ts:118-128`. The empty-reply retry and the error: `packages/core/src/runtime.ts:6427-6471`, `packages/core/src/runtime.ts:877-912`.
 
 </details>
 

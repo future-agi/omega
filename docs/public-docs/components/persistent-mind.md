@@ -234,7 +234,7 @@ A missing file is read as empty; a file that is not a JSON list is refused with 
 
 Three backends rank memories the way the `MemoryLifecycleOptions` page describes:
 
-- `SqliteBrainMemoryBackend` keeps memories, their uses and their links in a SQLite database file. `retrieve` and `reinforce` each record a use.
+- `SqliteBrainMemoryBackend` keeps memories, their uses and their links in a SQLite database file. `retrieve` and `reinforce` each record a use. `forget` and `decay` overwrite the bytes of a removed memory and empty the write-ahead log; `physicalErasureResidual()` is `true` while another connection prevents that.
 - `LayeredMemory` gives an agent private, society and shared layers. It reads only the layers the agent may see, and moves a memory up a layer only through your gate, with a rollback.
 - `MemoryLifecycle` runs one in-process backend through write, recall, reinforcement, forgetting and consolidation. Consolidation writes a summary of related episodes, and the snapshot it takes can undo it.
 

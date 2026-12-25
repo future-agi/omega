@@ -52,7 +52,7 @@ import {
 } from "../stores/memory.js";
 import { createMemoryRecord, FileMemoryStore, InMemoryMemoryStore, memorySnapshotStateFingerprint } from "../stores/memory.js";
 import { MemorySnapshotRestoreConflictError } from "../stores/memory-store-guards.js";
-import { memoryErasedDigestBacking, memoryStoreDataKey } from "../stores/memory-audit-digests.js";
+import { memoryErasedDigestBacking, memoryStoreBehind, memoryStoreDataKey } from "../stores/memory-audit-digests.js";
 import { MemoryFileKeyError } from "../stores/memory-file-encryption.js";
 import { supportsMemoryTombstones } from "../stores/memory-tombstones.js";
 import {
@@ -546,16 +546,16 @@ function serializeReceiptFileWork<T>(filePath: string, work: () => Promise<T>): 
 
 export class FileDreamReceiptStore implements DreamReceiptStore {
   readonly filePath: string;
-  private readonly undoDir: string;
+  private readonly undoDir: string; private readonly folder: StoreFolderCheck; // the receipts and the undo copies are used only in the directory they were opened in
   private readonly keyStore: object | undefined;
   private readonly explicitKey: Buffer | undefined;
   private readonly explicitKeyFile: string | undefined;
 
   constructor(filePath: string, options: FileDreamReceiptStoreOptions = {}) {
     this.filePath = path.resolve(filePath);
-    this.undoDir = `${this.filePath}.undo`;
+
     const keyStore = ownField(options, "keyStore");
-    this.keyStore = keyStore !== null && typeof keyStore === "object" ? keyStore : undefined;
+    this.keyStore = keyStore !== null && typeof keyStore === "object" ? keyStore : undefined; this.folder = folderBeside(this.filePath, this.keyStore); this.undoDir = `${this.folder.filePath}.undo`;
     const explicitKeyOpt = ownField(options, "key");
     this.explicitKey = (typeof explicitKeyOpt === "string" || explicitKeyOpt instanceof Uint8Array)
       ? decodeDreamKeyMaterial(explicitKeyOpt)
@@ -636,12 +636,12 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
   private async readAll(): Promise<DreamReceipt[]> {
     let raw: string;
     try {
-      raw = await readFile(this.filePath, "utf8");
+      raw = await readFile(this.folder.filePath, "utf8");
     } catch (error) {
       const code = (error as NodeJS.ErrnoException | undefined)?.code;
       if (code === "ENOENT") return [];
       throw error;
-    }
+    } finally { this.folder.refuseMovedSync("read"); }
     let parsed = JSON.parse(raw) as unknown;
     if (isSealedDreamReceipts(parsed)) {
       parsed = JSON.parse(openDreamReceipts(await this.sealKey(), parsed, this.filePath)) as unknown;
@@ -651,7 +651,7 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
   }
 
   private async writeAll(receipts: readonly DreamReceipt[]): Promise<void> {
-    await mkdir(path.dirname(this.filePath), { recursive: true });
+    this.folder.refuseMovedSync("write"); await mkdir(path.dirname(this.folder.filePath), { recursive: true });
     const plain = JSON.stringify(
       { protocol: OMEGA_MEMORY_DREAMING_PROTOCOL, receipts },
       null,
@@ -659,7 +659,7 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
     );
     const key = await this.sealKey();
     const body = key === undefined ? plain : sealDreamReceipts(key, plain);
-    await writeFileAtomically(this.filePath, body);
+    await writeChecked(() => this.folder.refuseMovedSync("write"), () => writeFileAtomically(this.folder.filePath, body));
   }
 
   private async writeUndoPayload(dreamId: string, undo: DreamUndoSnapshot): Promise<boolean> {
@@ -668,10 +668,10 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
       return false;
     }
     const key = await this.sealKey();
-    await mkdir(this.undoDir, { recursive: true });
+    this.folder.refuseMovedSync("write"); await mkdir(this.undoDir, { recursive: true });
     const target = this.undoFilePath(dreamId);
     const body = key === undefined ? plain : sealDreamReceipts(key, plain);
-    await writeFileAtomically(target, body);
+    await writeChecked(() => this.folder.refuseMovedSync("write"), () => writeFileAtomically(target, body));
     return true;
   }
 
@@ -684,7 +684,7 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
       const code = (error as NodeJS.ErrnoException | undefined)?.code;
       if (code === "ENOENT") return undefined;
       throw error;
-    }
+    } finally { this.folder.refuseMovedSync("read"); }
     let parsed = JSON.parse(raw) as unknown;
     if (isSealedDreamReceipts(parsed)) {
       parsed = JSON.parse(openDreamReceipts(await this.sealKey(), parsed, target)) as unknown;
@@ -710,7 +710,7 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
     }
   }
   private async deleteUndoPayload(dreamId: string): Promise<void> {
-    await rm(this.undoFilePath(dreamId), { force: true }).catch(() => {});
+    this.folder.refuseMovedSync("erase"); await rm(this.undoFilePath(dreamId), { force: true }).catch(() => {});
   }
 
   async save(receipt: DreamReceipt): Promise<void> {
@@ -763,11 +763,11 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
         read: () => this.readUndoPayload(dreamId),
         forget: undoWithoutTrimmedRecords,
         write: async (undo) => {
-          if (!(await this.writeUndoPayload(dreamId, undo))) await rm(this.undoFilePath(dreamId), { force: true });
+          if (!(await this.writeUndoPayload(dreamId, undo))) { this.folder.refuseMovedSync("erase"); await rm(this.undoFilePath(dreamId), { force: true }); }
         }
       });
     }
-    await forgetTrimmedInFile(this.filePath, ids, {
+    await forgetTrimmedInFile(this.folder.filePath, ids, {
       read: () => this.readAll(),
       forget: (receipts, named) => {
         const next = receipts.map((receipt) => {
@@ -973,15 +973,15 @@ function registerPathReceiptFile(storePath: string, receiptPath: string): void {
 }
 
 async function scrubReceiptFileIfPresent(receiptPath: string, erasedId: string, keyStore?: object): Promise<void> {
-  try {
-    await stat(receiptPath).catch(() => stat(`${receiptPath}.undo`)); // a first dream that still runs has its copies there and no receipt yet
+  const receiptStore = new FileDreamReceiptStore(receiptPath, keyStore !== undefined ? { keyStore } : {}), folder = receiptStore["folder"]; try {
+    await stat(folder.filePath).catch(() => stat(`${folder.filePath}.undo`)); // a first dream that still runs has its copies there and no receipt yet
   } catch (error) {
     const code = (error as NodeJS.ErrnoException | undefined)?.code;
-    if (code === "ENOENT") return;
+    if (code === "ENOENT") return folder.refuseMovedSync("erase"); // none there: only the directory of the store that erases can say so
     throw error;
   }
-  const receiptStore = new FileDreamReceiptStore(receiptPath, keyStore !== undefined ? { keyStore } : {});
-  await scrubReceiptStoreForErasedId(receiptStore, erasedId);
+
+  await scrubReceiptStoreForErasedId(receiptStore, erasedId); folder.refuseMovedSync("erase");
 }
 
 function registerGlobalFileErasureScrubber(): void {
@@ -1627,10 +1627,10 @@ export class DreamingEngine {
     const backingPath = this.storeFilePath ?? storeBackingPath(this.store);
     if (this.receiptStore instanceof FileDreamReceiptStore) {
       if (backingPath !== undefined) {
-        registerPathReceiptFile(backingPath, this.receiptStore.filePath);
+        for (const file of new Set([backingPath, storeBackingPath(this.store) ?? backingPath])) registerPathReceiptFile(file, this.receiptStore["folder"].filePath); // an erase names the store's own path, links resolved
       } else {
-        registerStoreReceiptFilePath(this.store, this.receiptStore.filePath);
-        if (backing !== this.store) registerStoreReceiptFilePath(backing, this.receiptStore.filePath);
+        registerStoreReceiptFilePath(this.store, this.receiptStore["folder"].filePath);
+        if (backing !== this.store) registerStoreReceiptFilePath(backing, this.receiptStore["folder"].filePath);
       }
     } else {
       registerMemoryReceiptStore(this.store, this.receiptStore);
@@ -3177,7 +3177,7 @@ export class DreamingEngine {
 
     const clock = options.now ?? nowIso;
     const restoredAt = clock();
-    const { storeFilePath, resolvedPath } = await rollbackFile(this.storeFilePath, this.store, receipt); // the file of the store that is open
+    const { storeFilePath, resolvedPath, root } = await rollbackFile(this.storeFilePath, this.store, receipt); // the file of the store that is open
     const lock = await acquireSingleFlightLock(
       this.store,
       `rollback:${dreamId}`,
@@ -3351,7 +3351,7 @@ export class DreamingEngine {
                   }
                   const skippedConcurrentSentinel = Symbol("rollbackFileChanged");
                   try {
-                    await writeFileExclusively(storeFilePath, async () => { if ((await resolveStorePath(storeFilePath)) !== resolvedPath) throw new DreamingError("DREAM_NOT_REVERSIBLE", "The memory file is no longer where it was when the rollback started; it was not written.", { dreamId });
+                    await writeFileExclusively(root === undefined ? storeFilePath : resolvedPath!, async () => { if ((await resolveStorePath(storeFilePath)) !== resolvedPath) throw new DreamingError("DREAM_NOT_REVERSIBLE", "The memory file is no longer where it was when the rollback started; it was not written.", { dreamId });
                       if (expectedPostRestoreBytes !== undefined) {
                         const currentOnDisk = await readStoreDocument(storeFilePath);
                         if (Buffer.compare(currentOnDisk, expectedPostRestoreBytes) !== 0) {
@@ -3359,7 +3359,7 @@ export class DreamingEngine {
                         }
                       }
                       return expectedText;
-                    });
+                    }, root === undefined ? {} : pinnedWriteOptions(() => root)); // only in the directory the rollback started in
                   } catch (error) {
                     if (error !== skippedConcurrentSentinel) throw error;
                   }
@@ -3762,7 +3762,7 @@ export async function rollbackDreamCycle(
 async function readStoreDocument(storeFilePath: string): Promise<Buffer> {
   return (await readStoreFileDescriptor(await resolveStorePath(storeFilePath), { allowHardlink: true })).bytes;
 }
-import { readStoreFileDescriptor } from "../store-file-read.js"; // at the end of the file so that no line above it moves
+import { readStoreFileDescriptor } from "../store-file-read.js"; import { pinnedWriteOptions, storeRootPin, type StoreDirectoryPin } from "../store-file-write.js"; import { StoreFolderCheck, writeChecked } from "../store-folder-check.js"; function folderBeside(filePath: string, keyStore: object | undefined): StoreFolderCheck { const store = keyStore === undefined ? undefined : memoryStoreBehind(keyStore); return new StoreFolderCheck(filePath, store instanceof FileMemoryStore ? { filePath: store["filePath"], pin: store["rootPin"] } : undefined); } // at the end of the file so that no line above it moves
 /**
  * The memory file a rollback of `receipt` works on, and where it is now: the file `opened` with the store, the same one a dream locks. The
  * receipt has to match it; otherwise the rollback is refused before anything is locked, read or written.
@@ -3771,7 +3771,7 @@ async function rollbackFile(
   opened: string | undefined,
   store: MemoryStore,
   receipt: DreamReceipt
-): Promise<{ readonly storeFilePath: string | undefined; readonly resolvedPath: string | undefined }> {
+): Promise<{ readonly storeFilePath: string | undefined; readonly resolvedPath: string | undefined; readonly root: StoreDirectoryPin | undefined }> {
   const resolvedPath = opened === undefined ? undefined : await resolveStorePath(opened);
   const named: unknown = receipt.undo?.storeFilePath;
   if (named !== undefined) {
@@ -3782,7 +3782,7 @@ async function rollbackFile(
       });
     }
   }
-  return { storeFilePath: opened, resolvedPath };
+  return { storeFilePath: opened, resolvedPath, root: resolvedPath === undefined ? undefined : storeRootPin(path.dirname(resolvedPath)) };
 }
 // ---- a dream that did not finish: `dream-changes.ts` holds what it was about to change, from before its first change ----
 const runningDreamChanges = new WeakMap<DreamingEngine, DreamChanges>();
@@ -3790,7 +3790,7 @@ const runningDreamChanges = new WeakMap<DreamingEngine, DreamChanges>();
 function dreamChangesFiles(receiptStore: DreamReceiptStore): DreamChangesFiles | undefined {
   if (!(receiptStore instanceof FileDreamReceiptStore)) return undefined;
   return {
-    dir: receiptStore["undoDir"],
+    dir: receiptStore["undoDir"], refuseMoved: (operation) => receiptStore["folder"].refuseMovedSync(operation),
     sealer: async () => {
       const key = await receiptStore["sealKey"]();
       return (plain) => (key === undefined ? plain : sealDreamReceipts(key, plain));

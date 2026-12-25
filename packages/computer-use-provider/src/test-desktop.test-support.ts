@@ -79,3 +79,14 @@ export class RecordingDesktop implements ComputerDesktop {
 export function writtenTag(bytes: Uint8Array): string {
   return `\n#omega-written ${bytes.length} ${createHash("sha256").update(bytes).digest("hex")}\n`;
 }
+
+/** Whether a command a desktop ran is the look for its apps' programs that each start makes. */
+export function isAppLookup(argv: readonly string[]): boolean {
+  return argv.includes("omega-programs");
+}
+
+/** The app's own argument vector when a command a desktop ran opens an app; `undefined` for any other command. */
+export function openedApp(argv: readonly string[]): string[] | undefined {
+  const at = argv.indexOf("omega-open-app");
+  return at < 0 ? undefined : argv.slice(at + 3);
+}

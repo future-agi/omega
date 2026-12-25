@@ -100,7 +100,7 @@ describe("delegate_to_society bounded fan-out admission", () => {
       maxDepth: 1,
       // The width the surface advertises is the width admission enforces (fan-out-limits.ts: 8).
       maxChildren: 8,
-      maxDelegations: 1,
+      maxDelegations: "unlimited",
       assignmentPolicy: "direct",
       maxPeerRounds: 0,
     });
@@ -206,7 +206,7 @@ describe("delegate_to_society bounded fan-out admission", () => {
     );
   });
 
-  it("refuses a repeat call after one delegation is admitted", async () => {
+  it("refuses a repeat of the same call after it is admitted", async () => {
     let workerCalls = 0;
     const tool = makeTool({
       workerExecutor: async () => {

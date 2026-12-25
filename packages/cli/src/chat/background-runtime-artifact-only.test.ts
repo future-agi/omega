@@ -13,7 +13,10 @@ import {
   type ModelResponse,
 } from "@omega/core";
 import { createChatBackgroundRuntime } from "./background-runtime.js";
+import { backgroundTaskAttention, formatBackgroundTasks } from "./background-tasks.js";
 import { browserOriginPolicyFromConfig } from "./browser-origin-policy.js";
+import { createLaneFixture, RESEARCHER } from "./lane-runtime-fixture.test-helper.js";
+import { READY_MADE_SUBAGENTS } from "./subagents.js";
 
 class FixtureProvider implements ModelProvider {
   readonly supports = ["text"] as const;
@@ -258,6 +261,59 @@ describe("DX8-B-001 no-change merge retention", () => {
       if (checkout !== undefined && existsSync(checkout)) {
         try { execFileSync("git", ["-C", workspace, "worktree", "remove", "--force", checkout]); }
         catch { rmSync(checkout, { recursive: true, force: true }); }
+      }
+      rmSync(workspace, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("review of a finished lane that may write, whatever its role is called", () => {
+  const writer = READY_MADE_SUBAGENTS.find((role) => role.id === "writer")!;
+  const scribe = { ...writer, id: "scribe", name: "Scribe", source: "workspace" as const };
+
+  it("keeps a writer and a project's own role ready to review until their merge receipt, and a read-only lane out", async () => {
+    const workspace = mkdtempSync(path.join(tmpdir(), "omega-role-review-"));
+    let release!: (response: ModelResponse) => void;
+    const response = new Promise<ModelResponse>((resolve) => { release = resolve; });
+    try {
+      execFileSync("git", ["init", "-q", workspace]);
+      writeFileSync(path.join(workspace, "README.md"), "fixture\n");
+      execFileSync("git", ["-C", workspace, "add", "README.md"]);
+      execFileSync("git", ["-C", workspace, "-c", "user.name=Omega Test", "-c", "user.email=omega-test@example.invalid", "commit", "-qm", "fixture"]);
+      const { runtime } = await createLaneFixture({
+        provider: { id: "fixture-provider", supports: ["text"], generate: async () => response },
+        workspaceRoot: workspace,
+        subagents: [RESEARCHER, writer, scribe],
+      });
+      for (const agentId of ["writer", "scribe"]) {
+        const started = await runtime.startBackgroundTaskFromTool({ agentId, task: "draft the note" });
+        writeFileSync(path.join(started.worktree!.path, "note.md"), "draft\n");
+      }
+      // A read-only lane gets a checkout too when it starts from a ref; it has nothing to merge.
+      const reading = await runtime.startBackgroundTaskFromTool({ agentId: "researcher", task: "read the note", baseRef: "HEAD" });
+      expect(reading.worktree).toBeDefined();
+      release({ content: "Done." });
+      await Promise.allSettled(runtime.tasks.map((task) => task.promise));
+
+      const states = () => runtime.tasks.map((task) => [task.target, task.status, backgroundTaskAttention(task).state]);
+      expect(states()).toEqual([
+        ["writer", "done", "ready-to-review"],
+        ["scribe", "done", "ready-to-review"],
+        ["researcher", "done", "landed"],
+      ]);
+      expect(formatBackgroundTasks(runtime.tasks, false).match(/attention: ready-to-review/g)).toHaveLength(2);
+
+      const task = runtime.tasks[0]!;
+      await runtime.recordMergeReceipt({
+        taskId: task.id, artifactId: task.artifact!.id, turn: 1,
+        deltas: [{ path: "note.md", before: null, after: "draft\n" }],
+      });
+      expect(states().map(([, , state]) => state)).toEqual(["landed", "ready-to-review", "landed"]);
+    } finally {
+      release({ content: "fixture cleanup" });
+      const list = execFileSync("git", ["-C", workspace, "worktree", "list", "--porcelain"], { encoding: "utf8" });
+      for (const [, checkout] of [...list.matchAll(/^worktree (.+)$/gm)].slice(1)) {
+        execFileSync("git", ["-C", workspace, "worktree", "remove", "--force", checkout!]);
       }
       rmSync(workspace, { recursive: true, force: true });
     }

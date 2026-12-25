@@ -34,7 +34,8 @@
  *
  * An answer of the gateway that goes silent is asked for once more. The first request may be charged and reports no
  * usage, so it counts by estimate (its prompt and what came), and the second one asks for its own place. When what is
- * left of the token budget does not cover that second request, it is not sent and the run stops.
+ * left of the token budget does not cover that second request, it is not sent and the run stops. An answer of the gateway
+ * that fails after it had begun counts by the same estimate.
  *
  * The stop does not bound what a provider bills. The calls still running at the stop were already sent: aborting them
  * stops the run from waiting for them, not the provider from serving them, and providers bill an aborted request's
@@ -312,7 +313,7 @@ export function createSocietyRunBudget(limits: SocietyRunBudgetLimits, modelId: 
     const physical: ModelRequest = { ...request, signal: callSignal(request) };
     running.set(physical, inner);
     let streamed = "";
-    const reading = createSilenceReading(inner, request);
+    const reading = createSilenceReading(inner, physical);
     let iterator: AsyncIterator<ModelStreamEvent> | undefined;
     try {
       iterator = inner.stream!(physical)[Symbol.asyncIterator]();
@@ -348,6 +349,10 @@ export function createSocietyRunBudget(limits: SocietyRunBudgetLimits, modelId: 
         }
         yield event;
       }
+    } catch (error) {
+      const lost = running.delete(physical) ? reading.lostUsage() : undefined;
+      if (lost !== undefined) spend(lost.inputTokens + lost.outputTokens, 0); // no cost budget on the gateway
+      throw error;
     } finally {
       running.delete(physical);
       leave();

@@ -16,7 +16,7 @@ export interface WatchedSocietyModel {
    * failed call of the planner or the roles step is not one, and neither is a call the run stopped.
    */
   memberFailure(): { readonly error: unknown } | undefined;
-  /** What the gateway's answers that went silent and were asked for again probably used. No answer reports it. */
+  /** What the gateway's answers that went silent or broke off probably used. No answer reports it. */
   silentUsage(): { readonly inputTokens: number; readonly outputTokens: number };
 }
 
@@ -24,6 +24,12 @@ export interface WatchedSocietyModel {
 export function watchSocietyModel(inner: ModelProvider): WatchedSocietyModel {
   const failures = new Map<string, { readonly error: unknown }>();
   const silent = { inputTokens: 0, outputTokens: 0 };
+  const addLost = (
+    usage: { readonly inputTokens: number; readonly outputTokens: number } | undefined,
+  ): void => {
+    silent.inputTokens += usage?.inputTokens ?? 0;
+    silent.outputTokens += usage?.outputTokens ?? 0;
+  };
   const answered = (request: ModelRequest): void => {
     failures.delete(memberOfCall(request) ?? "");
   };
@@ -47,13 +53,12 @@ export function watchSocietyModel(inner: ModelProvider): WatchedSocietyModel {
     const reading = createSilenceReading(inner, request);
     try {
       for await (const event of readWithin(reading.run, () => inner.stream!(request))) {
-        const usage = reading.silentUsage(event);
-        silent.inputTokens += usage?.inputTokens ?? 0;
-        silent.outputTokens += usage?.outputTokens ?? 0;
+        addLost(reading.silentUsage(event));
         if (event.kind === "model.stream.completed") answered(request);
         yield event;
       }
     } catch (error) {
+      addLost(reading.lostUsage());
       failed(error, request);
       throw error;
     }

@@ -441,7 +441,7 @@ describe("Omega CLI product login, credits, auto-gateway routing & 0600 auth.jso
           env
         })
       ).toBe(1);
-      expect(devErr.text()).toContain("omega login --api-key");
+      expect(devErr.text()).toContain("omega login gateway --key-stdin --gateway-url");
     } finally {
       await new Promise<void>((resolve) => releaseServer.close(() => resolve()));
       rmSync(releaseHome, { recursive: true, force: true });

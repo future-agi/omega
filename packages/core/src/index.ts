@@ -140,7 +140,7 @@ export * from "./context-rot.js";
 export * from "./reliability-policy.js";
 export * from "./pre-action-authorization.js";
 export * from "./pre-write-verify.js";
-export * from "./context-budget.js";
+export * from "./context-budget.js"; export { finishedCallsText } from "./finished-calls.js";
 export * from "./goal-stack.js";
 export * from "./context-admission.js";
 export * from "./weak-task-training-cohort.js";
@@ -686,6 +686,7 @@ export { runWithScopedTools } from "./tool-scope.js";
 export type { SocietyPeerReviewContext } from "./society-peer-review.js";
 export * from "./society-scaling.js";
 export * from "./delegate-society-tool.js";
+export { MemberWriteRefusedError } from "./society-member-write-refusal.js";
 // The ONE fan-out concurrency contract every surface derives from — see the module header.
 export * from "./fan-out-limits.js";
 export * from "./context-manager-monitor.js";
@@ -939,6 +940,7 @@ export {
   secretValueSpellings, secretValueSpellingsOf, secretValueSpellingsWithPercentForm,
   type KnownSecretValueAdmission, type KnownSecretValuesSource, type ProviderTextPiece
 } from "./provider-secret-mask.js";
+export { namesRoute as sentValueNamesRoute, sentCredentialParts, sentCredentialValues } from "./sent-credential-parts.js";
 // One canonical masked form for JSON documents that are re-read and re-written (the society brain files).
 export * from "./json-canonical-redaction.js";
 
