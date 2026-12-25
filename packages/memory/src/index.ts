@@ -48,3 +48,4 @@ export * from "./causal-credit.js";
 export * from "./traject-memory-bridge.js";
 export * from "./multimodal/index.js";
 export * from "./living-exports.js";
+export * from "./dreaming/repo-skill-consolidator.js";
