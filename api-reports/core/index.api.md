@@ -15047,7 +15047,7 @@ export function buildSynthesisReceipt(input: SynthesisReceiptInput): SynthesisRe
 export function buildToolPromotionSubject(input: ToolPromotionSubjectInput): PromotionSubject;
 
 // @public
-export function buildTribunalUserPrompt<TAnswer>(taskPrompt: string, leadA: SolverCandidateResult<TAnswer>, leadB: SolverCandidateResult<TAnswer>, maxDerivationChars?: number): string;
+export function buildTribunalUserPrompt<TAnswer>(taskPrompt: string, leadA: SolverCandidateResult<TAnswer>, leadB: SolverCandidateResult<TAnswer>, maxDerivationChars?: number, leadC?: SolverCandidateResult<TAnswer>): string;
 
 // @public
 export function buildUnderstandingPrompt(instruction: string, opts?: BuildPromptOptions): UnderstandMessage[];
@@ -15476,10 +15476,92 @@ export interface Capability {
 // @public
 export const CAPABILITY_PUBLISH_AUTHORITY: "capability:publish";
 
+// @public
+export class CapabilityAcquisitionEngine {
+    constructor(options: CapabilityAcquisitionEngineOptions);
+    acquire(request: CapabilityRequest): Promise<CapabilityAcquisitionResult>;
+    getLedger(): CapabilityAcquisitionLedger;
+    registerProvider(descriptor: DormantProviderDescriptor): this;
+    registerResolver(resolver: EcosystemCapabilityResolver): this;
+    runEvolutionMaintenance(): Promise<CapabilityEvolutionMaintenanceResult>;
+}
+
+// @public
+export interface CapabilityAcquisitionEngineOptions {
+    readonly clock?: () => number;
+    readonly forge?: CapabilityForgePort;
+    readonly onEvolutionPublish?: CapabilityEvolutionHook;
+    readonly providers?: readonly DormantProviderDescriptor[];
+    readonly registry: ToolRegistry;
+    readonly resolvers?: readonly EcosystemCapabilityResolver[];
+    readonly searchDeferredTools?: DeferredToolSearchFn;
+    readonly tier0MinScore?: number;
+}
+
+// @public
+export class CapabilityAcquisitionLedger {
+    list(): readonly CapabilityLedgerEntry[];
+    record(entry: CapabilityLedgerEntry): void;
+    summary(): {
+        readonly total: number;
+        readonly acquired: number;
+        readonly successRate: number;
+        readonly tierCounts: Readonly<Record<CapabilityAcquisitionTier, number>>;
+    };
+}
+
+// @public
+export interface CapabilityAcquisitionResult {
+    // (undocumented)
+    readonly acquired: boolean;
+    // (undocumented)
+    readonly approvalOrCredentialNeeded?: CapabilityApprovalOrCredentialRequirement;
+    // (undocumented)
+    readonly bootstrapAction?: CapabilityBootstrapAction;
+    // (undocumented)
+    readonly empowermentDelta?: EmpowermentDelta;
+    // (undocumented)
+    readonly hint?: string;
+    // (undocumented)
+    readonly latencyMs: number;
+    // (undocumented)
+    readonly matchedTools: readonly string[];
+    // (undocumented)
+    readonly mountedTools: readonly string[];
+    // (undocumented)
+    readonly reason?: string;
+    // (undocumented)
+    readonly tier: CapabilityAcquisitionTier;
+    // (undocumented)
+    readonly tierName: CapabilityAcquisitionTierName;
+    // (undocumented)
+    readonly trace: readonly CapabilityCascadeStep[];
+}
+
+// @public
+export type CapabilityAcquisitionTier = 0 | 1 | 2 | 3 | 4;
+
+// @public
+export type CapabilityAcquisitionTierName = "active_or_deferred" | "provider_hot_attach" | "ecosystem_discovery" | "runtime_tool_forge" | "health_and_evolution";
+
 // @public @deprecated
 export interface CapabilityAgentContext {
     readonly agentId: string;
     readonly societyId?: string;
+}
+
+// @public
+export interface CapabilityApprovalOrCredentialRequirement {
+    // (undocumented)
+    readonly envVars?: readonly string[];
+    // (undocumented)
+    readonly kind: "approval" | "credential" | "approval_and_credential";
+    // (undocumented)
+    readonly scopes?: readonly string[];
+    // (undocumented)
+    readonly sourceId: string;
+    // (undocumented)
+    readonly summary: string;
 }
 
 // @public (undocumented)
@@ -15490,6 +15572,85 @@ export interface CapabilityArtifact {
         readonly content: string;
     }[];
     readonly verifyCommand?: string;
+}
+
+// @public
+export interface CapabilityBootstrapAction {
+    // (undocumented)
+    readonly command?: string;
+    // (undocumented)
+    readonly description: string;
+    // (undocumented)
+    readonly kind: "install_binary" | "install_package" | "enable_permission" | "configure_runtime" | (string & {});
+    // (undocumented)
+    readonly prerequisite: string;
+}
+
+// @public
+export interface CapabilityCascadeStep {
+    // (undocumented)
+    readonly detail?: string;
+    // (undocumented)
+    readonly status: "hit" | "miss" | "blocked" | "rejected" | "error";
+    // (undocumented)
+    readonly tier: CapabilityAcquisitionTier;
+    // (undocumented)
+    readonly tierName: CapabilityAcquisitionTierName;
+}
+
+// @public
+export type CapabilityEvolutionHook = (summary: CapabilityEvolutionMaintenanceResult) => Promise<void> | void;
+
+// @public
+export interface CapabilityEvolutionMaintenanceResult {
+    // (undocumented)
+    readonly failed: readonly {
+        readonly name: string;
+        readonly reason: string;
+    }[];
+    // (undocumented)
+    readonly repaired: readonly string[];
+    // (undocumented)
+    readonly retired: readonly string[];
+    // (undocumented)
+    readonly skipped: readonly string[];
+    // (undocumented)
+    readonly successRate: number;
+    // (undocumented)
+    readonly tierCounts: Readonly<Record<CapabilityAcquisitionTier, number>>;
+    // (undocumented)
+    readonly totalAcquisitions: number;
+    // (undocumented)
+    readonly unhealthyBefore: readonly string[];
+}
+
+// @public
+export interface CapabilityForgeHealthPassResult {
+    // (undocumented)
+    readonly failed: readonly {
+        readonly name: string;
+        readonly reason: string;
+    }[];
+    // (undocumented)
+    readonly repaired: readonly string[];
+    // (undocumented)
+    readonly retired: readonly string[];
+    // (undocumented)
+    readonly skipped: readonly string[];
+}
+
+// @public
+export interface CapabilityForgePort {
+    // (undocumented)
+    readonly forge: (input: ToolForgeInput) => Promise<ToolForgeResult>;
+    // (undocumented)
+    readonly getRegisteredTool: (name: string) => ToolDefinition | undefined;
+    // (undocumented)
+    readonly runHealthPass?: () => Promise<CapabilityForgeHealthPassResult>;
+    // (undocumented)
+    readonly unhealthyTools?: () => readonly {
+        readonly name: string;
+    }[];
 }
 
 // @public
@@ -15569,6 +15730,36 @@ export interface CapabilityLeaseGrant {
     readonly reason: "GRANTED" | "TRANSFERRED" | "CONFLICT_HELD_BY_PEER" | "INVALID_RESOURCE" | "INVALID_AGENT";
     // (undocumented)
     readonly resourceId: number;
+}
+
+// @public
+export interface CapabilityLedgerEntry {
+    // (undocumented)
+    readonly acquired: boolean;
+    // (undocumented)
+    readonly capability: string;
+    // (undocumented)
+    readonly domain?: string;
+    // (undocumented)
+    readonly empowermentDelta?: EmpowermentDelta;
+    // (undocumented)
+    readonly intent: string;
+    // (undocumented)
+    readonly latencyMs: number;
+    // (undocumented)
+    readonly matchedTools: readonly string[];
+    // (undocumented)
+    readonly mountedTools: readonly string[];
+    // (undocumented)
+    readonly reason?: string;
+    // (undocumented)
+    readonly target?: string;
+    // (undocumented)
+    readonly tier: CapabilityAcquisitionTier;
+    // (undocumented)
+    readonly tierName: CapabilityAcquisitionTierName;
+    // (undocumented)
+    readonly timestamp: number;
 }
 
 // @public (undocumented)
@@ -16235,6 +16426,22 @@ export interface CapabilityPlaneHttpResponse {
 }
 
 // @public
+export interface CapabilityProbePlan {
+    // (undocumented)
+    readonly executeWith: ExecutePort;
+    // (undocumented)
+    readonly executeWithout: ExecutePort;
+    // (undocumented)
+    readonly probes: readonly OutcomeProbe[];
+    // (undocumented)
+    readonly reliabilityThreshold?: number;
+    // (undocumented)
+    readonly timeoutMs?: number;
+    // (undocumented)
+    readonly trials?: number;
+}
+
+// @public
 interface CapabilityRecord {
     readonly authorAgentId: string;
     readonly capability?: SocietyCapabilityCode;
@@ -16270,6 +16477,19 @@ export interface CapabilityRegistryPort {
     publish(input: PublishCapabilityInput, options?: PublishCapabilityOptions): SharedCapability | Promise<SharedCapability>;
     // (undocumented)
     recordAdoption(id: string): boolean | Promise<boolean>;
+}
+
+// @public
+export interface CapabilityRequest {
+    readonly capability: string;
+    readonly domain?: string;
+    readonly intent: string;
+    readonly maxTier?: CapabilityAcquisitionTier;
+    readonly metadata?: Readonly<Record<string, unknown>>;
+    readonly minTier?: CapabilityAcquisitionTier;
+    readonly probePlan?: CapabilityProbePlan;
+    readonly target?: string;
+    readonly turn?: number;
 }
 
 // @public
@@ -17051,6 +17271,13 @@ export function classifyOmegaCommandRisk(rawCommand: string): OmegaCommandRiskAs
 export function classifyProtectedPath(entry: string, root?: string): ProtectedPathKernelClass;
 
 // @public
+export function classifyProviderFailoverError(error: unknown): {
+    readonly retryable: boolean;
+    readonly reason: ProviderFailoverReason;
+    readonly statusCode?: number;
+};
+
+// @public
 export function classifyProviderRejection(input: ClassifyRejectionInput): RejectionClassification;
 
 // @public (undocumented)
@@ -17578,6 +17805,107 @@ export const CODEX_MODEL_ALLOWLIST: readonly string[];
 
 // @public
 export function codexResponsesTransportFlags(model: string): ResponsesTransportFlags;
+
+// @public
+export interface CognitiveAutoRouter {
+    // (undocumented)
+    promote(current: CognitiveExecutionTier, signal: CognitiveEscalationSignal, options?: {
+        readonly availableModels?: readonly string[];
+    }): CognitiveExecutionTier;
+    // (undocumented)
+    route(input: CognitiveRoutingInput): CognitiveRoutingDecision;
+}
+
+// @public
+export interface CognitiveAutoRouterOptions {
+    // (undocumented)
+    readonly costWeight?: number;
+    // (undocumented)
+    readonly defaultWorkspaceSignals?: CognitiveWorkspaceSignals;
+    // (undocumented)
+    readonly latencyWeight?: number;
+}
+
+// @public
+export interface CognitiveEscalationSignal {
+    // (undocumented)
+    readonly detail?: string;
+    // (undocumented)
+    readonly kind: "stagnation" | "policy_violation" | "provider_refusal" | "effort_drop" | "repeated_test_failure";
+}
+
+// @public
+export type CognitiveExecutionTier = "solo_fast" | "solo_apex" | "advisor_watch" | "society_leased" | "society_deliberation";
+
+// @public
+export interface CognitiveRoutingDecision {
+    // (undocumented)
+    readonly confidence: number;
+    // (undocumented)
+    readonly evcScore: number;
+    // (undocumented)
+    readonly latencyMs: number;
+    // (undocumented)
+    readonly reasons: readonly string[];
+    // (undocumented)
+    readonly requiredCapabilities: readonly string[];
+    // (undocumented)
+    readonly suggestedApex: boolean;
+    // (undocumented)
+    readonly suggestedDeliberation: boolean;
+    // (undocumented)
+    readonly tier: CognitiveExecutionTier;
+    // (undocumented)
+    readonly tierScores: Readonly<Record<CognitiveExecutionTier, number>>;
+}
+
+// @public
+export interface CognitiveRoutingInput {
+    readonly costWeight?: number;
+    readonly latencyWeight?: number;
+    // (undocumented)
+    readonly prompt: string;
+    // (undocumented)
+    readonly workspaceSignals?: CognitiveWorkspaceSignals;
+}
+
+// @public
+export interface CognitiveTaskFeatures {
+    // (undocumented)
+    readonly ambiguity: number;
+    // (undocumented)
+    readonly decomposability: number;
+    // (undocumented)
+    readonly highStakes: number;
+    // (undocumented)
+    readonly mutationRisk: number;
+    // (undocumented)
+    readonly requiredCapabilities: readonly string[];
+    // (undocumented)
+    readonly scope: number;
+}
+
+// @public
+export interface CognitiveWorkspaceSignals {
+    // (undocumented)
+    readonly availableModels?: readonly string[];
+    // (undocumented)
+    readonly changedFiles?: number;
+    // (undocumented)
+    readonly dirtyFiles?: number;
+    // (undocumented)
+    readonly fileCount?: number;
+    // (undocumented)
+    readonly hasBrowserTools?: boolean;
+    // (undocumented)
+    readonly hasComputerUseTools?: boolean;
+    // (undocumented)
+    readonly hasTests?: boolean;
+    // (undocumented)
+    readonly historicalFailRate?: number;
+    // (undocumented)
+    readonly mentionedFiles?: readonly string[];
+}
 
 // @public
 export const COHERE_API_KEY_ENV = "COHERE_API_KEY";
@@ -21586,6 +21914,9 @@ export function createA2AAgentCardTrustProviderRotationSnapshot(input: {
     readonly metadata?: JsonObject;
 }): A2AAgentCardTrustProviderRotationSnapshot;
 
+// @public
+export function createAcquireCapabilityTool(engine: CapabilityAcquisitionEngine): ToolDefinition<JsonObject, JsonValue>;
+
 // @public (undocumented)
 export function createAdaptiveWorkflowCommunicationOptimizationProfile(options: AdaptiveWorkflowCommunicationOptimizationOptions): AdaptiveWorkflowCommunicationOptimizationResult;
 
@@ -22248,6 +22579,9 @@ export interface CreateCanonicalOmegaExecutionCompositionAttestationInput {
     readonly surface: OmegaExecutionCompositionSurface;
 }
 
+// @public
+export function createCapabilityAcquisitionEngine(options: CapabilityAcquisitionEngineOptions): CapabilityAcquisitionEngine;
+
 // @public (undocumented)
 export function createCapabilityPackInstallPlan(pack: CapabilityPackManifest, evidence?: CapabilityPackActivationEvidence, policy?: CapabilityPackInstallPolicy): CapabilityPackInstallPlan;
 
@@ -22315,6 +22649,9 @@ export function createCodeActTool(options: CodeActToolOptions): ToolDefinition<{
 
 // @public
 export function createCodeInterpreterTool(options: CodeInterpreterToolOptions): ToolDefinition;
+
+// @public
+export function createCognitiveAutoRouter(options?: CognitiveAutoRouterOptions): CognitiveAutoRouter;
 
 // @public
 export function createCohereChatProvider(options: CohereChatProviderOptions): CohereChatProvider;
@@ -25693,6 +26030,9 @@ export function createRequestsToolkit(options: RequestsToolkitOptions): ToolDefi
 export function createRerankCompressor(options: RerankCompressorOptions): DocumentCompressor;
 
 // @public
+export function createResilientProviderRouter(providers: readonly ModelProvider[], options?: ResilientProviderRouterOptions): ResilientModelProvider;
+
+// @public
 export function createRetrievalChatEngine(options: RetrievalChatEngineOptions): RetrievalChatEngine;
 
 // @public
@@ -25835,6 +26175,9 @@ export function createServiceAccountTokenSource(sa: ServiceAccount, options?: To
 export function createServiceNowTools(options: ServiceNowToolsOptions): ToolDefinition[];
 
 // @public
+export function createShadowUndoManager(repoRoot: string, options?: ShadowUndoManagerOptions): ShadowUndoManager;
+
+// @public
 export function createSharedMemoryPlane(options: SharedMemoryPlaneOptions): SharedMemoryPlane;
 
 // @public
@@ -25902,6 +26245,9 @@ export function createSocietyCollaborationHub(options: SocietyCollaborationHubOp
 
 // @public (undocumented)
 export function createSocietyCriterionReceipt(input: SocietyCriterionReceiptFields): SocietyCriterionVerificationReceipt;
+
+// @public
+export function createSocietyDeliberationOrchestrator<TAnswer = string>(options: SocietyDeliberationOptions<TAnswer>): SocietyDeliberationOrchestrator<TAnswer>;
 
 // @public
 export function createSocietyDispatch(deps: SocietyDispatchDeps): SocietyDispatch;
@@ -28455,6 +28801,9 @@ export interface DefaultTraceSinkResolution {
 export const DEFERRED_TRACE_KINDS: ReadonlySet<string>;
 
 // @public
+export type DeferredToolSearchFn = (query: string) => readonly ToolDefinition[];
+
+// @public
 export class DeferredTraceSink implements TraceSink {
     constructor(inner: TraceSink, options?: DeferredTraceSinkOptions);
     get failureCount(): number;
@@ -28940,6 +29289,212 @@ export function deleteChildCheckpointRows(db: WorkflowChildCheckpointDatabase, r
 
 // @public
 export function deleteWorkflowThread(checkpointer: WorkflowCheckpointer, threadId: string): Promise<WorkflowThreadLifecycleReceipt>;
+
+// @public
+export type DeliberationEventSubtype = "society.deliberation.started" | "society.deliberation.round" | "society.deliberation.quorum" | "society.deliberation.matrix" | "society.deliberation.synthesized";
+
+// @public
+export interface DeliberationExcludedMember {
+    // (undocumented)
+    readonly memberId: string;
+    // (undocumented)
+    readonly reason: DeliberationExclusionReason;
+    // (undocumented)
+    readonly round: number;
+}
+
+// @public
+export type DeliberationExclusionReason = "refusal" | "abstention" | "empty" | "effort_drop" | "error";
+
+// @public
+export interface DeliberationMember<TAnswer = string> {
+    // (undocumented)
+    readonly apex?: boolean;
+    // (undocumented)
+    readonly family?: string;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly model: string;
+    // (undocumented)
+    readonly provider?: string;
+    // (undocumented)
+    readonly role?: DeliberationRole;
+    // (undocumented)
+    readonly run: (input: DeliberationRoundInput) => Promise<DeliberationMemberResult<TAnswer>>;
+}
+
+// @public
+export interface DeliberationMemberResult<TAnswer = string> {
+    // (undocumented)
+    readonly answer: TAnswer | null;
+    // (undocumented)
+    readonly confidence?: number;
+    // (undocumented)
+    readonly error?: string;
+    // (undocumented)
+    readonly evidence?: readonly string[];
+    // (undocumented)
+    readonly rawText: string;
+    // (undocumented)
+    readonly reasoningTokens?: number;
+    // (undocumented)
+    readonly refused?: boolean;
+    // (undocumented)
+    readonly requestedEffort?: string;
+    // (undocumented)
+    readonly servedModel?: string;
+}
+
+// @public
+export interface DeliberationMemberSnapshot<TAnswer = string> {
+    // (undocumented)
+    readonly excludedReason?: DeliberationExclusionReason;
+    // (undocumented)
+    readonly family: string;
+    // (undocumented)
+    readonly memberId: string;
+    // (undocumented)
+    readonly model: string;
+    // (undocumented)
+    readonly result: DeliberationMemberResult<TAnswer>;
+    // (undocumented)
+    readonly role?: DeliberationRole;
+}
+
+// @public
+export type DeliberationMode = "answer" | "patch" | "auto";
+
+// @public
+export interface DeliberationPeerClaim {
+    // (undocumented)
+    readonly answerSummary: string;
+    // (undocumented)
+    readonly derivationTail: string;
+    // (undocumented)
+    readonly evidence?: readonly string[];
+    readonly label: string;
+}
+
+// @public
+export interface DeliberationResult<TAnswer = string> {
+    // (undocumented)
+    readonly dissentSummary: string;
+    // (undocumented)
+    readonly elapsedMs: number;
+    // (undocumented)
+    readonly events: readonly DeliberationTraceEvent[];
+    // (undocumented)
+    readonly excludedMembers: readonly DeliberationExcludedMember[];
+    // (undocumented)
+    readonly finalAnswer: TAnswer | null;
+    // (undocumented)
+    readonly finalPatch?: PatchProposal;
+    // (undocumented)
+    readonly matrix?: PatchCrossTestMatrix;
+    // (undocumented)
+    readonly mode: Exclude<DeliberationMode, "auto">;
+    // (undocumented)
+    readonly policyAuditPassed?: boolean;
+    // (undocumented)
+    readonly quorumReached: boolean;
+    // (undocumented)
+    readonly quorumSize: number;
+    // (undocumented)
+    readonly quorumThreshold: number;
+    // (undocumented)
+    readonly roundsCompleted: number;
+    // (undocumented)
+    readonly roundSnapshots: readonly DeliberationRoundSnapshot<TAnswer>[];
+    // (undocumented)
+    readonly route: DeliberationRoute;
+    // (undocumented)
+    readonly servedModels: readonly string[];
+}
+
+// @public
+export type DeliberationRole = "architect" | "implementer" | "adversarial_tester" | "security_auditor" | "synthesizer" | (string & {});
+
+// @public
+export interface DeliberationRoundInput {
+    readonly anonymizedPeers?: readonly DeliberationPeerClaim[];
+    // (undocumented)
+    readonly crossExamPrompt?: string;
+    // (undocumented)
+    readonly metadata?: Readonly<Record<string, unknown>>;
+    // (undocumented)
+    readonly prompt: string;
+    readonly round: number;
+    // (undocumented)
+    readonly systemPrompt?: string;
+}
+
+// @public
+export interface DeliberationRoundSnapshot<TAnswer = string> {
+    // (undocumented)
+    readonly members: readonly DeliberationMemberSnapshot<TAnswer>[];
+    // (undocumented)
+    readonly quorumReached: boolean;
+    // (undocumented)
+    readonly quorumSize: number;
+    // (undocumented)
+    readonly quorumThreshold: number;
+    // (undocumented)
+    readonly round: number;
+}
+
+// @public
+export type DeliberationRoute = "quorum_fastpath" | "peer_refined" | "synthesized" | "patch_fastpath" | "patch_synthesized" | "unresolved";
+
+// @public
+export type DeliberationSynthesizerFn<TAnswer = string> = (input: DeliberationSynthesizerInput<TAnswer>) => Promise<DeliberationMemberResult<TAnswer>>;
+
+// @public
+export interface DeliberationSynthesizerInput<TAnswer = string> {
+    // (undocumented)
+    readonly anonymizedClaims: readonly DeliberationPeerClaim[];
+    // (undocumented)
+    readonly dissentSummary: string;
+    // (undocumented)
+    readonly metadata?: Readonly<Record<string, unknown>>;
+    // (undocumented)
+    readonly prompt: string;
+    // (undocumented)
+    readonly rounds: readonly DeliberationRoundSnapshot<TAnswer>[];
+    // (undocumented)
+    readonly synthesizerSystemPrompt: string;
+    // (undocumented)
+    readonly synthesizerUserPrompt: string;
+    // (undocumented)
+    readonly systemPrompt?: string;
+}
+
+// @public
+export interface DeliberationTraceEvent {
+    // (undocumented)
+    readonly details?: Readonly<Record<string, unknown>>;
+    // (undocumented)
+    readonly distinctModelCount: number;
+    // (undocumented)
+    readonly excludedCount?: number;
+    // (undocumented)
+    readonly memberCount: number;
+    // (undocumented)
+    readonly mode: Exclude<DeliberationMode, "auto">;
+    // (undocumented)
+    readonly quorumSize?: number;
+    // (undocumented)
+    readonly quorumThreshold?: number;
+    // (undocumented)
+    readonly round?: number;
+    // (undocumented)
+    readonly route?: DeliberationRoute;
+    // (undocumented)
+    readonly subtype: DeliberationEventSubtype;
+}
+
+// @public
+export type DeliberationTrigger = "auto_multimodel" | "explicit" | "stagnation" | "high_risk_mutation" | "provider_refusal" | "effort_drop";
 
 // @public (undocumented)
 export const DELIVERABLE_COMPARE_DEFAULT_CHANGES = 100;
@@ -29689,12 +30244,18 @@ export interface DetectKnowledgeGapsOptions {
 export function detectLoginWall(input: LoginWallInput): LoginWallResult;
 
 // @public
+export function detectReasoningEffortDrop(input: ReasoningEffortDropInput): ReasoningEffortDropSignal;
+
+// @public
 export function detectShellNetworkIsolation(result: {
     readonly exitCode: number;
     readonly stdout?: string;
     readonly stderr?: string;
     readonly timedOut?: boolean;
 }): ShellNetworkIsolationNotice | undefined;
+
+// @public
+export function detectSilentEffortDrop(response: ModelResponse, request?: ModelRequest): boolean;
 
 // @public
 export function detectStall(signals: readonly EmbodiedProgressSignal[], config?: StallDetectorConfig): boolean;
@@ -30862,6 +31423,37 @@ export interface DocuSignToolsOptions {
     readonly token?: string;
 }
 
+// @public
+export interface DormantProviderDescriptor {
+    // (undocumented)
+    readonly description: string;
+    // (undocumented)
+    readonly domains: readonly string[];
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly keywords: readonly string[];
+    // (undocumented)
+    readonly mount: (ctx: {
+        readonly request: CapabilityRequest;
+        readonly registry: ToolRegistry;
+    }) => Promise<DormantProviderMountResult>;
+    // (undocumented)
+    readonly name: string;
+}
+
+// @public
+export interface DormantProviderMountResult {
+    // (undocumented)
+    readonly bootstrapAction?: CapabilityBootstrapAction;
+    // (undocumented)
+    readonly mounted: boolean;
+    // (undocumented)
+    readonly reason?: string;
+    // (undocumented)
+    readonly tools?: readonly ToolDefinition[];
+}
+
 // @public (undocumented)
 export function driveRealtimeMediaFrameSpeechInput(input: RealtimeMediaFrameSpeechInputDriverInput): Promise<RealtimeMediaFrameSpeechInputDriverResult>;
 
@@ -30945,12 +31537,14 @@ export interface DroppedSubQuestions {
 // @public
 export interface DualFamilyTribunalOptions<TAnswer> {
     readonly answersEqual?: (a: TAnswer, b: TAnswer) => boolean;
-    readonly fallbackTribunal?: TribunalAdjudicatorFn<TAnswer>;
+    readonly fallbackTribunal?: TribunalAdjudicatorFn<TAnswer> | undefined;
     readonly invokeTribunalOnSingleLeadError?: boolean;
+    readonly isAbstentionAnswer?: (answer: TAnswer) => boolean;
     // (undocumented)
     readonly leadA: TribunalSolverFn<TAnswer>;
     // (undocumented)
     readonly leadB: TribunalSolverFn<TAnswer>;
+    readonly leadC?: TribunalSolverFn<TAnswer> | undefined;
     readonly maxDerivationChars?: number;
     readonly primaryTribunal: TribunalAdjudicatorFn<TAnswer>;
     readonly tribunalSystemPrompt?: string;
@@ -30965,6 +31559,7 @@ export class DualFamilyTribunalOrchestrator<TAnswer> {
 
 // @public
 export interface DualFamilyTribunalResult<TAnswer> {
+    readonly abstentionBlockedConsensus: boolean;
     // (undocumented)
     readonly elapsedMs: number;
     // (undocumented)
@@ -30974,13 +31569,15 @@ export interface DualFamilyTribunalResult<TAnswer> {
     // (undocumented)
     readonly leadB: SolverCandidateResult<TAnswer>;
     // (undocumented)
-    readonly rescuedRefusalFrom: "lead_a" | "lead_b" | null;
+    readonly leadC?: SolverCandidateResult<TAnswer> | undefined;
+    // (undocumented)
+    readonly rescuedRefusalFrom: "lead_a" | "lead_b" | "lead_c" | null;
     // (undocumented)
     readonly route: TribunalRoute;
     // (undocumented)
     readonly servedModels: readonly string[];
     // (undocumented)
-    readonly tribunal?: SolverCandidateResult<TAnswer>;
+    readonly tribunal?: SolverCandidateResult<TAnswer> | undefined;
     // (undocumented)
     readonly tribunalFallbackUsed: boolean;
 }
@@ -31650,6 +32247,34 @@ export class EchoOmegaTrainer implements OmegaTrainer {
     train(input: OmegaTrainerInput): Promise<OmegaTrainerResult>;
     // (undocumented)
     readonly trainerId: "omega-echo-trainer/v0";
+}
+
+// @public
+export interface EcosystemCapabilityResolver {
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly kind: "mcp" | "cli" | "capability_pack" | (string & {});
+    // (undocumented)
+    readonly resolve: (ctx: {
+        readonly request: CapabilityRequest;
+        readonly registry: ToolRegistry;
+    }) => Promise<EcosystemDiscoveryResult>;
+}
+
+// @public
+export interface EcosystemDiscoveryResult {
+    // (undocumented)
+    readonly approvalOrCredentialNeeded?: CapabilityApprovalOrCredentialRequirement;
+    // (undocumented)
+    readonly found: boolean;
+    readonly readOnly?: boolean;
+    // (undocumented)
+    readonly reason?: string;
+    // (undocumented)
+    readonly sourceId?: string;
+    // (undocumented)
+    readonly tools?: readonly ToolDefinition[];
 }
 
 // @public
@@ -34412,6 +35037,9 @@ export function extractAuthoredScript(text: string): string;
 
 // @public
 export function extractCitations(report: string): Extracted[];
+
+// @public
+export function extractCognitiveFeatures(input: CognitiveRoutingInput): CognitiveTaskFeatures;
 
 // @public
 export function extractContract(options: {
@@ -38276,10 +38904,16 @@ export function getBuiltInPersonalTool(id: string): BuiltInPersonalToolDefinitio
 export function getBuiltInPersonalToolByName(name: ToolName): BuiltInPersonalToolDefinition | undefined;
 
 // @public
+export function getCapabilityAcquisitionEngine(options: object | undefined): CapabilityAcquisitionEngine | undefined;
+
+// @public
 export function getCatalogServer(id: string): McpCatalogServer | undefined;
 
 // @public
 export function getCategoryConfig(categories: readonly WorkCategoryConfig[], category: WorkCategory): WorkCategoryConfig;
+
+// @public
+export function getCognitiveAutoRouter(target: object | undefined): CognitiveAutoRouter | undefined;
 
 // @public
 export function getObservedDockerExecutedVerificationAttempt(attempt: SandboxExecutedVerificationAttempt): ObservedDockerExecutedVerificationAttempt | undefined;
@@ -38295,6 +38929,12 @@ export function getOmegaSchemaArtifactDefinition(kind: OmegaSchemaArtifactKind):
 
 // @public
 export function getPreviousState<State extends JsonValue = JsonValue>(): State | undefined;
+
+// @public
+export function getSocietyDeliberationConfig(options: object | undefined): SocietyDeliberationAutoOptions | undefined;
+
+// @public
+export function getSocietyDeliberationTelemetry(result: object | undefined): SocietyDeliberationTelemetry | undefined;
 
 // @public
 export function getSocietyRegionLeaseStats(result: object | undefined): SocietyRegionLeaseStats | undefined;
@@ -42756,6 +43396,9 @@ export interface InvestmentSelection {
 
 // @public
 export function isAbortedSpendProvenanceScope(): boolean;
+
+// @public
+export function isAbstentionOrRefusalAnswer(answer: unknown): boolean;
 
 // @public
 export function isAdmittedTurnOutcome<R, C>(outcome: WrappedTurnOutcome<R, C>): outcome is AdmittedTurnOutcome<R, C>;
@@ -55524,6 +56167,9 @@ export function normalizeLeasePath(rawPath: string): string;
 export function normalizeLessonDedupeText(text: string): string;
 
 // @public
+export function normalizeModelFamily(model: string, explicitFamily?: string): string;
+
+// @public
 export function normalizeModelUsage(value: unknown): ModelUsage | undefined;
 
 // @public
@@ -57231,6 +57877,9 @@ export const OMEGA_SOCIETY_CAPABILITY_PLANE_PROTOCOL: "omega-society-capability-
 
 // @public
 export const OMEGA_SOCIETY_CRITERION_VERIFICATION_PROTOCOL: "omega-society-criterion-verification/v0";
+
+// @public
+export const OMEGA_SOCIETY_DELIBERATION_SYNTHESIZER_PROMPT: string;
 
 // @public (undocumented)
 export const OMEGA_SOCIETY_EMERGENCE_PROTOCOL: "omega-society-emergence/v1";
@@ -59448,14 +60097,22 @@ export interface OmegaAppHandoffResume {
 // @public
 export interface OmegaAppOptions extends Omit<OmegaRuntimeOptions, "providers" | "tools"> {
     readonly agents?: readonly OmegaAgentLike[];
+    // (undocumented)
+    readonly apex?: boolean | undefined;
     readonly askAgents?: false | AskAgentAppOptions;
     readonly controller?: OmegaAppControllerOptions;
     readonly defaultAgent?: AgentId;
+    // (undocumented)
+    readonly fallbackModel?: string | ModelProvider | undefined;
+    // (undocumented)
+    readonly preMutationVerifier?: PolicyPreMutationVerifier | PolicyPreMutationVerifierOptions | undefined;
     readonly providers?: ProviderRegistry | readonly ModelProvider[];
     readonly threadHistoryMode?: "summary" | "full";
     readonly threadMutations?: boolean;
     readonly threadStore?: ThreadStore;
     readonly tools?: ToolRegistry | readonly ToolDefinition[] | LiveToolSource;
+    // (undocumented)
+    readonly tribunal?: OmegaTribunalConfig | undefined;
     readonly workflowNodeCache?: WorkflowNodeCache | false;
 }
 
@@ -69755,6 +70412,13 @@ export interface OmegaTransportReadinessVerdict {
 // @public (undocumented)
 export function omegaTransportReadinessVerdictToJson(verdict: OmegaTransportReadinessVerdict): JsonObject;
 
+// @public
+export interface OmegaTribunalConfig {
+    readonly adjudicator?: string | ModelProvider | undefined;
+    readonly equivalence?: ((a: string, b: string) => boolean) | undefined;
+    readonly models: readonly [string | ModelProvider, string | ModelProvider] | readonly [string | ModelProvider, string | ModelProvider, string | ModelProvider];
+}
+
 // @public (undocumented)
 export interface OmegaUnifiedMind {
     readonly capabilities: MultiGoalCapabilityPlane & {
@@ -73692,6 +74356,9 @@ export interface PassthroughSpec {
 }
 
 // @public
+export type PatchBuildStrategy = "isolated_proposals" | "cooperative_leased";
+
+// @public
 export type PatchContentComparison = "same" | "different" | "unverified";
 
 // @public
@@ -73700,8 +74367,115 @@ export interface PatchContentDigestIndex {
     readonly undigestedPaths: readonly string[];
 }
 
+// @public
+export interface PatchCrossTestCell {
+    // (undocumented)
+    readonly failingCases?: readonly string[];
+    // (undocumented)
+    readonly output?: string;
+    // (undocumented)
+    readonly passed: boolean;
+    // (undocumented)
+    readonly patchMemberId: string;
+    // (undocumented)
+    readonly testMemberId: string;
+}
+
+// @public
+export interface PatchCrossTestMatrix {
+    // (undocumented)
+    readonly bestPatchMemberId: string | null;
+    // (undocumented)
+    readonly cells: readonly PatchCrossTestCell[];
+    readonly passMatrix: readonly (readonly boolean[])[];
+    // (undocumented)
+    readonly passRatesByPatch: Readonly<Record<string, number>>;
+    // (undocumented)
+    readonly patchMemberIds: readonly string[];
+    // (undocumented)
+    readonly testMemberIds: readonly string[];
+}
+
+// @public
+export type PatchCrossTestRunnerFn = (patch: PatchProposal, testOwner: PatchProposal) => Promise<{
+    readonly passed: boolean;
+    readonly failingCases?: readonly string[];
+    readonly output?: string;
+}>;
+
+// @public
+export interface PatchDeliberationMember {
+    // (undocumented)
+    readonly apex?: boolean;
+    // (undocumented)
+    readonly family?: string;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly model: string;
+    // (undocumented)
+    readonly proposePatch: (input: PatchProposalInput) => Promise<Omit<PatchProposal, "memberId" | "model" | "family">>;
+    // (undocumented)
+    readonly provider?: string;
+    // (undocumented)
+    readonly role?: DeliberationRole;
+}
+
 // @public (undocumented)
 export function patchDurableRunRecord(current: DurableRunRecord, patch: DurableRunPatch): DurableRunRecord;
+
+// @public
+export interface PatchProposal {
+    // (undocumented)
+    readonly diff: string;
+    // (undocumented)
+    readonly error?: string;
+    // (undocumented)
+    readonly family: string;
+    // (undocumented)
+    readonly filesTouched?: readonly string[];
+    // (undocumented)
+    readonly memberId: string;
+    // (undocumented)
+    readonly model: string;
+    // (undocumented)
+    readonly refused?: boolean;
+    // (undocumented)
+    readonly summary?: string;
+    // (undocumented)
+    readonly testDescription?: string;
+    // (undocumented)
+    readonly testSuiteId?: string;
+}
+
+// @public
+export interface PatchProposalInput {
+    // (undocumented)
+    readonly metadata?: Readonly<Record<string, unknown>>;
+    // (undocumented)
+    readonly prompt: string;
+    // (undocumented)
+    readonly strategy: PatchBuildStrategy;
+}
+
+// @public
+export type PatchSynthesizerFn = (input: PatchSynthesizerInput) => Promise<Omit<PatchProposal, "memberId" | "model" | "family"> & {
+    readonly memberId?: string;
+    readonly model?: string;
+    readonly family?: string;
+}>;
+
+// @public
+export interface PatchSynthesizerInput {
+    // (undocumented)
+    readonly matrix: PatchCrossTestMatrix;
+    // (undocumented)
+    readonly metadata?: Readonly<Record<string, unknown>>;
+    // (undocumented)
+    readonly prompt: string;
+    // (undocumented)
+    readonly proposals: readonly PatchProposal[];
+}
 
 // @public
 export function patternCheck(pattern: RegExp | string, options?: PatternGuardrailCheckOptions): GuardrailCheckFunction;
@@ -76187,6 +76961,11 @@ export function projectTurnCoordinatorReceipt(receipt: RealtimeTurnCoordinatorRe
 };
 
 // @public
+export function promoteCognitiveTier(current: CognitiveExecutionTier, signal: CognitiveEscalationSignal, options?: {
+    readonly availableModels?: readonly string[];
+}): CognitiveExecutionTier;
+
+// @public
 export interface PromotedCandidateRouteProposal {
     readonly candidateModelId: string;
     readonly loopFingerprint: string;
@@ -77254,6 +78033,24 @@ export interface ProviderFailover extends ModelProvider {
     breakerState(providerId: string): BreakerSnapshot;
 }
 
+// @public
+export interface ProviderFailoverEvent {
+    // (undocumented)
+    readonly cooldownUntilMs?: number;
+    // (undocumented)
+    readonly detail?: string;
+    // (undocumented)
+    readonly fromProviderId: string;
+    // (undocumented)
+    readonly reason: ProviderFailoverReason;
+    // (undocumented)
+    readonly statusCode?: number;
+    // (undocumented)
+    readonly timestampMs: number;
+    // (undocumented)
+    readonly toProviderId: string;
+}
+
 // @public (undocumented)
 export interface ProviderFailoverOptions {
     // (undocumented)
@@ -77265,6 +78062,9 @@ export interface ProviderFailoverOptions {
     readonly providers: readonly ModelProvider[];
     readonly registry?: DeviceRegistry;
 }
+
+// @public
+export type ProviderFailoverReason = "rate_limit_429" | "transient_403_503" | "provider_refusal" | "effort_drop" | "provider_error";
 
 // @public
 export class ProviderFileIdNotAllowedError extends Error {
@@ -80540,6 +81340,36 @@ export type RealtimeWireData = string | Uint8Array;
 export const REASON_OVER_MEMORIES_LINE: string;
 
 // @public
+export interface ReasoningEffortDropInput {
+    // (undocumented)
+    readonly outputTokens?: number | undefined;
+    // (undocumented)
+    readonly reasoningTokens?: number | undefined;
+    // (undocumented)
+    readonly requestedEffort?: string | undefined;
+}
+
+// @public
+export interface ReasoningEffortDropSignal {
+    // (undocumented)
+    readonly dropped: boolean;
+    // (undocumented)
+    readonly reason: string;
+}
+
+// @public
+export interface ReasoningEffortSample {
+    // (undocumented)
+    readonly outputTokens?: number;
+    // (undocumented)
+    readonly rawText?: string;
+    // (undocumented)
+    readonly reasoningTokens?: number;
+    // (undocumented)
+    readonly requestedEffort?: string;
+}
+
+// @public
 export function rebuildWorkflowForkInput(workflow: AgentWorkflow, parent: AgentWorkflowRunInput, finished: ReadonlySet<string>): {
     readonly input: AgentWorkflowRunInput;
     readonly inherited: WorkflowForkDecision[];
@@ -80860,6 +81690,9 @@ export interface RecordManager {
         timeAtLeast?: number;
     }): Promise<void>;
 }
+
+// @public
+export function recordSocietyDeliberationTelemetry(target: object, telemetry: SocietyDeliberationTelemetry): void;
 
 // @public
 export function recordSocietyRegionLeaseStats<T extends object>(result: T, stats: SocietyRegionLeaseStats): T;
@@ -82716,6 +83549,22 @@ export function resetSandboxDockerProbeForTests(): void;
 // @public
 export function resetSandboxNetworkNamespaceProbeForTests(): void;
 
+// @public
+export interface ResilientModelProvider extends ModelProvider {
+    getCooldowns(): ReadonlyMap<string, number>;
+    resetCooldown(providerId: string): void;
+}
+
+// @public
+export interface ResilientProviderRouterOptions {
+    readonly cooldownMs?: number;
+    readonly detectEffortDrop?: boolean;
+    readonly id?: string;
+    readonly maxFailovers?: number;
+    readonly now?: () => number;
+    readonly onFailover?: (event: ProviderFailoverEvent) => void;
+}
+
 // @public (undocumented)
 export function resolveA2AAgentCardTrustProviders(card: JsonObject | undefined, input?: A2AAgentCardSignatureVerificationOptions | A2AAgentCardSignaturePolicyInput): Promise<A2AAgentCardTrustProviderResolutionReport>;
 
@@ -84374,6 +85223,9 @@ export interface RouteSelectionRequest {
 export interface RouteSelector {
     select(request: RouteSelectionRequest): Promise<RouteChoice[]>;
 }
+
+// @public
+export function routeTaskCognitively(input: CognitiveRoutingInput): CognitiveRoutingDecision;
 
 // @public
 export function routeWslProcess(command: string, args: readonly string[], cwd: string, env: NodeJS.ProcessEnv, options?: {
@@ -89926,6 +90778,57 @@ export function setTracestateEntry(entries: readonly TraceStateEntry[], key: str
 export type Sha256Digest = `sha256:${string}`;
 
 // @public
+export interface ShadowCheckpoint {
+    // (undocumented)
+    readonly commitSha: string;
+    // (undocumented)
+    readonly createdAtIso: string;
+    // (undocumented)
+    readonly label?: string;
+    // (undocumented)
+    readonly refName: string;
+    // (undocumented)
+    readonly treeSha: string;
+    // (undocumented)
+    readonly turnId: string;
+}
+
+// @public
+export interface ShadowUndoManager {
+    checkpoint(options?: {
+        readonly turnId?: string;
+        readonly label?: string;
+    }): Promise<ShadowCheckpoint>;
+    diffFromCheckpoint(turnId: string): Promise<string>;
+    listCheckpoints(): Promise<readonly ShadowCheckpoint[]>;
+    pruneOldShadows(keepCount?: number): Promise<number>;
+    undo(turnId: string): Promise<ShadowUndoResult>;
+}
+
+// @public
+export interface ShadowUndoManagerOptions {
+    readonly gitBin?: string;
+    readonly maxCheckpoints?: number;
+    readonly refPrefix?: string;
+}
+
+// @public
+export interface ShadowUndoResult {
+    // (undocumented)
+    readonly durationMs: number;
+    // (undocumented)
+    readonly ok: boolean;
+    // (undocumented)
+    readonly refName: string;
+    // (undocumented)
+    readonly removedUntrackedFiles: number;
+    // (undocumented)
+    readonly restoredFiles: number;
+    // (undocumented)
+    readonly turnId: string;
+}
+
+// @public
 export function shannonEntropy(distribution: readonly number[]): number;
 
 // @public
@@ -90678,6 +91581,9 @@ export interface ShopifyToolsOptions {
     readonly timeoutMs?: number;
     readonly token?: string;
 }
+
+// @public
+export function shouldAutoEnableDeliberation(members: readonly SocietyDeliberationModelDescriptor[], options?: SocietyDeliberationAutoOptions): boolean;
 
 // @public
 export function shouldDeferParallelMutations(options: {
@@ -92534,6 +93440,93 @@ export interface SocietyDebateWinner {
 export interface SocietyDefinition {
     readonly members: readonly SocietyMemberDefinition[];
     readonly name: string;
+}
+
+// @public
+export interface SocietyDeliberationAutoOptions {
+    readonly enabled?: boolean;
+    readonly maxRounds?: number;
+    readonly minDistinctModels?: number;
+    readonly mode?: DeliberationMode;
+    readonly quorumThreshold?: number;
+    readonly trigger?: DeliberationTrigger;
+}
+
+// @public
+export interface SocietyDeliberationModelDescriptor {
+    // (undocumented)
+    readonly family?: string;
+    // (undocumented)
+    readonly id?: string;
+    // (undocumented)
+    readonly metadata?: Readonly<Record<string, unknown>>;
+    // (undocumented)
+    readonly model?: string;
+    // (undocumented)
+    readonly provider?: string;
+}
+
+// @public
+export interface SocietyDeliberationOptions<TAnswer = string> {
+    readonly answersEqual?: (a: TAnswer, b: TAnswer) => boolean;
+    readonly clock?: () => number;
+    readonly fallbackSynthesizer?: DeliberationSynthesizerFn<TAnswer>;
+    readonly maxDerivationChars?: number;
+    readonly maxRounds?: number;
+    readonly members?: readonly DeliberationMember<TAnswer>[];
+    readonly onEvent?: (event: DeliberationTraceEvent) => void;
+    readonly patchMembers?: readonly PatchDeliberationMember[];
+    readonly patchSynthesizer?: PatchSynthesizerFn;
+    readonly policyVerifier?: PolicyPreMutationVerifier;
+    readonly quorumThreshold?: number;
+    readonly runPatchTest?: PatchCrossTestRunnerFn;
+    readonly synthesizer?: DeliberationSynthesizerFn<TAnswer>;
+    readonly synthesizerSystemPrompt?: string;
+}
+
+// @public
+export class SocietyDeliberationOrchestrator<TAnswer = string> {
+    constructor(options: SocietyDeliberationOptions<TAnswer>);
+    deliberateAnswer(input: {
+        readonly prompt: string;
+        readonly systemPrompt?: string;
+        readonly metadata?: Readonly<Record<string, unknown>>;
+    }): Promise<DeliberationResult<TAnswer>>;
+    deliberatePatch(input: {
+        readonly prompt: string;
+        readonly strategy?: PatchBuildStrategy;
+        readonly metadata?: Readonly<Record<string, unknown>>;
+    }): Promise<DeliberationResult<string>>;
+}
+
+// @public
+export interface SocietyDeliberationTelemetry {
+    // (undocumented)
+    readonly autoActivated: boolean;
+    // (undocumented)
+    readonly distinctFamilies: readonly string[];
+    // (undocumented)
+    readonly distinctModels: readonly string[];
+    // (undocumented)
+    readonly enabled: boolean;
+    // (undocumented)
+    readonly eventsEmitted: number;
+    // (undocumented)
+    readonly memberCount: number;
+    // (undocumented)
+    readonly mode: DeliberationMode;
+    // (undocumented)
+    readonly quorumReached: boolean;
+    // (undocumented)
+    readonly quorumSize?: number;
+    // (undocumented)
+    readonly quorumThreshold?: number;
+    // (undocumented)
+    readonly roundsCompleted: number;
+    // (undocumented)
+    readonly route?: DeliberationRoute;
+    // (undocumented)
+    readonly trigger: DeliberationTrigger;
 }
 
 // @public
@@ -94812,6 +95805,7 @@ export interface SolverCandidateResult<TAnswer> {
     readonly error?: string;
     // (undocumented)
     readonly rawText: string;
+    readonly reasoningTokens?: number;
     // (undocumented)
     readonly refused?: boolean;
     // (undocumented)
@@ -98036,6 +99030,12 @@ export function summarizeContextVersionRepairRehearsal(rehearsal: ContextVersion
 
 // @public (undocumented)
 export function summarizeDelegatedWorkSession(session: DelegatedWorkSession): JsonObject;
+
+// @public
+export function summarizeDeliberationRoster(members: readonly SocietyDeliberationModelDescriptor[]): {
+    readonly distinctModels: readonly string[];
+    readonly distinctFamilies: readonly string[];
+};
 
 // @public (undocumented)
 export function summarizeDeploymentHealthCheckResult(result: AgentDeploymentHealthCheckResult): JsonObject;
@@ -103986,6 +104986,8 @@ export interface TribunalAdjudicationInput<TAnswer> {
     // (undocumented)
     readonly leadB: SolverCandidateResult<TAnswer>;
     // (undocumented)
+    readonly leadC?: SolverCandidateResult<TAnswer> | undefined;
+    // (undocumented)
     readonly task: TribunalTaskInput;
     // (undocumented)
     readonly tribunalSystemPrompt: string;
@@ -103997,7 +104999,7 @@ export interface TribunalAdjudicationInput<TAnswer> {
 export type TribunalAdjudicatorFn<TAnswer> = (input: TribunalAdjudicationInput<TAnswer>) => Promise<SolverCandidateResult<TAnswer>>;
 
 // @public
-export type TribunalRoute = "consensus" | "lead_a_fallback" | "lead_b_fallback" | "tribunal" | "tribunal_fallback" | "unresolved";
+export type TribunalRoute = "consensus" | "lead_a_fallback" | "lead_b_fallback" | "lead_c_fallback" | "tribunal" | "tribunal_fallback" | "unresolved";
 
 // @public
 export type TribunalSolverFn<TAnswer> = (task: TribunalTaskInput) => Promise<SolverCandidateResult<TAnswer>>;
@@ -106491,6 +107493,12 @@ export interface WithBodyCycleConfig<Args extends readonly unknown[], C> {
 export function withBuiltInToolIdentity<T extends ToolAnnotations>(name: string, annotations: T): T;
 
 // @public
+export function withCapabilityAcquisition<TOptions extends object>(options: TOptions, engine: CapabilityAcquisitionEngine): TOptions;
+
+// @public
+export function withCognitiveAutoRouter<T extends object>(target: T, router: CognitiveAutoRouter): T;
+
+// @public
 export function withCustomSpan<T>(name: string, fn: () => T | Promise<T>): Promise<T>;
 
 // @public
@@ -106578,6 +107586,9 @@ export function withSemanticIndex(store: WorkflowStore, options: SemanticWorkflo
 
 // @public
 export function withSemanticResponseCache(provider: ModelProvider, cache: SemanticResponseCacheStore, options: SemanticResponseCacheOptions): ModelProvider;
+
+// @public
+export function withSocietyDeliberation<TOptions extends object>(options: TOptions, config: SocietyDeliberationAutoOptions): TOptions;
 
 // @public
 export function withSocietyRegionLeases<T extends object>(options: T, regionLeases: SocietyRegionLeaseOptions): T;

@@ -2830,6 +2830,32 @@ export function connectorProvenance(source: MemoryConnectorSource, parse: Memory
 export const CONSOLIDATED_FROM_KEY: "consolidatedFrom";
 
 // @public
+export interface ConsolidatedRepoCommand {
+    // (undocumented)
+    readonly avgDurationMs?: number;
+    // (undocumented)
+    readonly category: RepoCommandCategory;
+    // (undocumented)
+    readonly command: string;
+    // (undocumented)
+    readonly consecutiveFailures: number;
+    // (undocumented)
+    readonly failCount: number;
+    // (undocumented)
+    readonly lastFailedAt?: number;
+    // (undocumented)
+    readonly lastPassedAt?: number;
+    // (undocumented)
+    readonly lastSeenAt: number;
+    // (undocumented)
+    readonly passCount: number;
+    // (undocumented)
+    readonly promoted: boolean;
+    // (undocumented)
+    readonly strength: number;
+}
+
+// @public
 export interface ConsolidatedSessionDigestsResult {
     // (undocumented)
     readonly allSourceRecordIds: readonly string[];
@@ -3988,6 +4014,9 @@ export function createRedisRespClient(options?: RedisClientOptions): RedisComman
 
 // @public
 export function createRelationPass(options: ModelPassOptions): RelationPass;
+
+// @public
+export function createRepoSkillConsolidator(options?: RepoSkillConsolidatorOptions): RepoSkillConsolidator;
 
 // @public
 export function createS3VectorsFetchClient(options: S3VectorsFetchClientOptions): S3VectorsTransport;
@@ -6264,6 +6293,16 @@ export interface FileMemoryStoreWriteOptions extends MemoryStoreMutationOptions 
 }
 
 // @public
+export class FileRepoPlaybookStore implements RepoPlaybookStore {
+    constructor(stateDir: string, filename?: string);
+    // (undocumented)
+    load(_repoRoot: string): Promise<RepoSkillPlaybook | undefined>;
+    get path(): string;
+    // (undocumented)
+    save(playbook: RepoSkillPlaybook): Promise<void>;
+}
+
+// @public
 export class FileSystemMediaVault implements MediaVault {
     constructor(rootDir: string);
     // (undocumented)
@@ -6480,6 +6519,24 @@ export function formatSurvivalRate(scores: readonly FormatQuestionScore[]): numb
 
 // @public
 export function formatTimestampMs(ms: number): string;
+
+// @public
+export interface FragileFileRegion {
+    // (undocumented)
+    readonly failureCount: number;
+    // (undocumented)
+    readonly failureRate: number;
+    // (undocumented)
+    readonly file: string;
+    // (undocumented)
+    readonly lastSeenAt: number;
+    // (undocumented)
+    readonly recurringRootCauses: readonly string[];
+    // (undocumented)
+    readonly strength: number;
+    // (undocumented)
+    readonly touchCount: number;
+}
 
 // @public
 export function fuseConversationFactSources(rows: readonly MemorySearchResult[], options?: FactSourceFusionOptions): MemorySearchResult[];
@@ -7486,6 +7543,14 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
 
 // @public (undocumented)
 export interface InMemoryMemoryStore extends MemoryTombstoneStore {
+}
+
+// @public
+export class InMemoryRepoPlaybookStore implements RepoPlaybookStore {
+    // (undocumented)
+    load(repoRoot: string): Promise<RepoSkillPlaybook | undefined>;
+    // (undocumented)
+    save(playbook: RepoSkillPlaybook): Promise<void>;
 }
 
 // @public
@@ -19397,6 +19462,9 @@ export function renderCitation(citation: MemoryCitation): string;
 export function renderCitations(citations: readonly MemoryCitation[]): string;
 
 // @public
+export function renderCompactRepoBriefing(playbook: RepoSkillPlaybook, options?: RenderRepoBriefingOptions): string;
+
+// @public
 export function renderCompiledPageMarkdown(page: CompiledEntityPage): string;
 
 // @public
@@ -19473,6 +19541,15 @@ export function renderPlaybookAsSkillMarkdown(playbook: ProceduralPlaybook): str
 export function renderPlaybookRecordContent(playbook: ProceduralPlaybook): string;
 
 // @public
+export interface RenderRepoBriefingOptions {
+    readonly fragileMinFailures?: number;
+    readonly maxCapabilities?: number;
+    readonly maxChars?: number;
+    readonly maxCommands?: number;
+    readonly maxFragileRegions?: number;
+}
+
+// @public
 export function renderReportMarkdown(report: BenchmarkReport): string;
 
 // @public
@@ -19513,6 +19590,97 @@ type RepairStore = {
 };
 
 // @public
+export interface RepoCapabilityAffinity {
+    // (undocumented)
+    readonly capability: string;
+    // (undocumented)
+    readonly domain?: string;
+    // (undocumented)
+    readonly failureCount: number;
+    // (undocumented)
+    readonly lastSeenAt: number;
+    // (undocumented)
+    readonly strength: number;
+    // (undocumented)
+    readonly successCount: number;
+    // (undocumented)
+    readonly toolOrProvider: string;
+}
+
+// @public
+export interface RepoCapabilityOutcome {
+    // (undocumented)
+    readonly capability: string;
+    // (undocumented)
+    readonly domain?: string;
+    // (undocumented)
+    readonly succeeded: boolean;
+    // (undocumented)
+    readonly toolOrProvider: string;
+}
+
+// @public
+export type RepoCommandCategory = "build" | "test" | "lint" | "typecheck" | "format" | "other";
+
+// @public
+export interface RepoCommandObservation {
+    // (undocumented)
+    readonly category?: RepoCommandCategory;
+    // (undocumented)
+    readonly command: string;
+    // (undocumented)
+    readonly durationMs?: number;
+    // (undocumented)
+    readonly exitCode: number;
+    // (undocumented)
+    readonly timestamp?: number;
+}
+
+// @public
+export interface RepoEpisodeReceipt {
+    // (undocumented)
+    readonly capabilityOutcomes?: readonly RepoCapabilityOutcome[];
+    // (undocumented)
+    readonly commands: readonly RepoCommandObservation[];
+    // (undocumented)
+    readonly configHash?: string;
+    // (undocumented)
+    readonly episodeId: string;
+    // (undocumented)
+    readonly failureInvariants?: readonly RepoFailureInvariant[];
+    // (undocumented)
+    readonly lockfileHash?: string;
+    // (undocumented)
+    readonly repoRoot: string;
+    // (undocumented)
+    readonly succeeded: boolean;
+    // (undocumented)
+    readonly timestamp: number;
+    // (undocumented)
+    readonly touchedFiles: readonly string[];
+}
+
+// @public
+export interface RepoFailureInvariant {
+    // (undocumented)
+    readonly file?: string;
+    // (undocumented)
+    readonly pattern: string;
+    // (undocumented)
+    readonly rootCause: string;
+    // (undocumented)
+    readonly verifiedFix?: string;
+}
+
+// @public
+export interface RepoPlaybookStore {
+    // (undocumented)
+    readonly load: (repoRoot: string) => Promise<RepoSkillPlaybook | undefined>;
+    // (undocumented)
+    readonly save: (playbook: RepoSkillPlaybook) => Promise<void>;
+}
+
+// @public
 export interface ReportDenominator {
     readonly available: number;
     readonly exclusions: readonly {
@@ -19547,6 +19715,51 @@ export interface ReportsPhysicalErasureResidual {
 
 // @public
 export function reportsPhysicalErasureResidual(store: unknown): store is ReportsPhysicalErasureResidual;
+
+// @public
+export class RepoSkillConsolidator {
+    constructor(options?: RepoSkillConsolidatorOptions);
+    consolidate(episodes: readonly RepoEpisodeReceipt[], existing?: RepoSkillPlaybook): RepoSkillPlaybook;
+    ingest(episodes: RepoEpisodeReceipt | readonly RepoEpisodeReceipt[]): Promise<RepoSkillPlaybook>;
+    load(repoRoot: string): Promise<RepoSkillPlaybook | undefined>;
+    renderBriefing(playbook: RepoSkillPlaybook, options?: RenderRepoBriefingOptions): string;
+}
+
+// @public
+export interface RepoSkillConsolidatorOptions {
+    readonly clock?: () => number;
+    readonly fragileMinFailures?: number;
+    readonly halfLifeMs?: number;
+    readonly maxCapabilityAffinities?: number;
+    readonly maxCommands?: number;
+    readonly maxFragileRegions?: number;
+    readonly minConfirmations?: number;
+    readonly pruneAfterConsecutiveFailures?: number;
+    readonly stateDir?: string;
+    readonly store?: RepoPlaybookStore;
+}
+
+// @public
+export interface RepoSkillPlaybook {
+    // (undocumented)
+    readonly capabilityAffinities: readonly RepoCapabilityAffinity[];
+    // (undocumented)
+    readonly commands: readonly ConsolidatedRepoCommand[];
+    // (undocumented)
+    readonly configHash?: string;
+    // (undocumented)
+    readonly episodeCount: number;
+    // (undocumented)
+    readonly fragileRegions: readonly FragileFileRegion[];
+    // (undocumented)
+    readonly lockfileHash?: string;
+    // (undocumented)
+    readonly repoRoot: string;
+    // (undocumented)
+    readonly updatedAt: number;
+    // (undocumented)
+    readonly version: 1;
+}
 
 // @public
 export function reprojectMultiHopResolvedFacts(options: ReprojectMultiHopResolvedFactsOptions): ResolvedFactsResult | undefined;

@@ -571,7 +571,7 @@ export interface OmegaAppOptions extends Omit<OmegaRuntimeOptions, "providers" |
   readonly threadMutations?: boolean;
   /** Stable receipt semantics for the canonical runtime controller. These settings do not change how runs execute. */
   readonly controller?: OmegaAppControllerOptions;
-  /** Agents asking agents. On by default: every registered agent with another agent that takes its asks is offered the `ask_agent` and `ask_agent_result` tools, and an asked agent answers in a run of its own (its own memory, tools, sandbox and approvals) under the asking run's user, org and workspace. `false` offers no ask tools; an object sets the limits (`timeoutMs`, `maxRunMs`, `maxDepth`, `maxConcurrent`, `maxPerRun`) and `handles`, the store that keeps asks for `ask_agent_result`. See `ask-agent.ts`. */ readonly askAgents?: false | AskAgentAppOptions; } // On one line, so the cited lines below keep their numbers.
+  /** Agents asking agents. On by default: every registered agent with another agent that takes its asks is offered the `ask_agent` and `ask_agent_result` tools, and an asked agent answers in a run of its own (its own memory, tools, sandbox and approvals) under the asking run's user, org and workspace. `false` offers no ask tools; an object sets the limits (`timeoutMs`, `maxRunMs`, `maxDepth`, `maxConcurrent`, `maxPerRun`) and `handles`, the store that keeps asks for `ask_agent_result`. See `ask-agent.ts`. */ readonly askAgents?: false | AskAgentAppOptions; /** Optional cross-family fallback model id or provider used automatically on upstream provider refusals. */ readonly fallbackModel?: string | ModelProvider | undefined; /** Optional 2- or 3-lead parallel consensus and adversarial falsifier tribunal configuration. */ readonly tribunal?: OmegaTribunalConfig | undefined; /** Optional pre-mutation policy verifier or options applied to confirmation-gated replies. */ readonly preMutationVerifier?: PolicyPreMutationVerifier | PolicyPreMutationVerifierOptions | undefined; /** When true, enables Omega-Apex verification defaults on this app. */ readonly apex?: boolean | undefined; } // On one line, so the cited lines below keep their numbers.
 
 export type OmegaAgentLike = OmegaAgent | AgentSpec;
 
@@ -1759,7 +1759,7 @@ export class OmegaApp {
       throw new TypeError("OmegaApp workflowNodeCache must be false or a cache with get and set.");
     }
     this.workflowNodeCache = appNodeCache === false ? undefined : (appNodeCache as WorkflowNodeCache | undefined) ?? new InMemoryWorkflowNodeCache();
-    this.workflowNodeCacheIsDefault = appNodeCache === undefined;
+    this.workflowNodeCacheIsDefault = appNodeCache === undefined; registerAppCognitiveOptions(this, options, runtimeOptions);
     this.providers = normalizeProviders(providers);
     // Providers the app was given, other than the ones runAgent built from the agent's model string.
     if (providers instanceof ProviderRegistry || (Array.isArray(providers) && providers.some((provider: unknown) =>
@@ -1904,10 +1904,10 @@ export class OmegaApp {
     return withSessionRun(sessionRunGate(this.threadMutations, this.threadStore, plan.input), ownField(plan.input, "sessionId"), async () => {
       const input = this.threadStore === undefined ? plan.input : await this.threadInput(plan.input);
       // every hop of one app run shares one prompt-injection taint (run-injection-taint.ts), whatever its contextMode.
+      const cognitive = appCognitiveOptions.get(this); if (cognitive !== undefined) return runAppWithCognitiveGuards(this, cognitive, plan, agent, input, resumedRequest, runtimeRunOptions, (hop, hopInput, opts) => runAsRegisteredAgent(this, hop.id, () => this.controller.run(askAgentRunSpec(this, hop), hopInput, opts)), (p, a, inp, resReq, rOpts, disp) => this.routeHandoffs(p, a, inp, resReq, rOpts, disp), (inp, out, req) => this.threadStore !== undefined ? this.appendThreadTurn(inp, out, req) : Promise.resolve());
       const routed = await withRunInjectionChain(() => this.routeHandoffs(plan, agent, input, resumedRequest, runtimeRunOptions,
         (hop, hopInput, options) => runAsRegisteredAgent(this, hop.id, () => this.controller.run(askAgentRunSpec(this, hop), hopInput, options))));
-      if (this.threadStore !== undefined) await this.appendThreadTurn(input, routed.output, routed.threadRequest);
-      return withHandoffMetadata(routed.output, routed);
+      if (this.threadStore !== undefined) await this.appendThreadTurn(input, routed.output, routed.threadRequest); return withHandoffMetadata(routed.output, routed);
     }, plan.input.signal);
   }
 
@@ -9422,3 +9422,253 @@ function textAfterTurnRecallBlock(text: string): string | undefined {
   const after = text.slice(end + TURN_RECALL_BLOCK_CLOSE.length);
   return after === "" ? "" : after.startsWith("\n\n") ? after.slice(2) : undefined;
 }
+
+import {
+  OMEGA_ADVERSARIAL_TRIBUNAL_SYSTEM_PROMPT,
+  createDualFamilyTribunalOrchestrator,
+  isProviderRefusalError,
+  type SolverCandidateResult,
+} from "./dual-family-tribunal.js";
+import {
+  PolicyPreMutationVerifier,
+  createPolicyPreMutationVerifier,
+  ensurePendingExecutionFraming,
+  isConcreteConfirmationProposal,
+  type PolicyPreMutationVerifierOptions,
+} from "./policy-prewrite-verifier.js";
+
+/** Configuration for parallel 2- or 3-lead cross-family consensus and adversarial tribunal adjudication in createOmega(). */
+export interface OmegaTribunalConfig {
+  /** Two or three orthogonal lead model ids or ModelProvider instances. */
+  readonly models:
+    | readonly [string | ModelProvider, string | ModelProvider]
+    | readonly [string | ModelProvider, string | ModelProvider, string | ModelProvider];
+  /** Optional adjudicator model id or ModelProvider invoked on disagreement or abstention (defaults to models[0]). */
+  readonly adjudicator?: string | ModelProvider | undefined;
+  /** Optional custom answer equivalence predicate for fast-path consensus. */
+  readonly equivalence?: ((a: string, b: string) => boolean) | undefined;
+}
+
+interface AppCognitiveConfig {
+  readonly fallbackModelSpec: string | ModelProvider | undefined;
+  readonly tribunalConfig: OmegaTribunalConfig | undefined;
+  readonly preMutationVerifier: PolicyPreMutationVerifier | undefined;
+  readonly apexEnabled: boolean;
+}
+
+const appCognitiveOptions = new WeakMap<OmegaApp, AppCognitiveConfig>();
+
+function registerAppCognitiveOptions(
+  app: OmegaApp,
+  options: OmegaAppOptions,
+  runtimeOptions: Record<string, unknown>,
+): void {
+  const fallbackModelSpec = takeOwnAppOption(options, runtimeOptions, "fallbackModel");
+  const tribunalConfig = takeOwnAppOption(options, runtimeOptions, "tribunal");
+  const rawVerifier = takeOwnAppOption(options, runtimeOptions, "preMutationVerifier");
+  const apexEnabled = takeOwnAppOption(options, runtimeOptions, "apex") === true;
+  if (
+    fallbackModelSpec === undefined &&
+    tribunalConfig === undefined &&
+    rawVerifier === undefined &&
+    !apexEnabled
+  ) {
+    return;
+  }
+  const preMutationVerifier =
+    rawVerifier === undefined
+      ? undefined
+      : rawVerifier instanceof PolicyPreMutationVerifier
+        ? rawVerifier
+        : createPolicyPreMutationVerifier(rawVerifier);
+  appCognitiveOptions.set(app, {
+    fallbackModelSpec,
+    tribunalConfig,
+    preMutationVerifier,
+    apexEnabled,
+  });
+}
+
+function applyCognitiveReplyFraming(config: AppCognitiveConfig, output: RunOutput): RunOutput {
+  if (config.preMutationVerifier === undefined || typeof output.content !== "string") {
+    return output;
+  }
+  if (isConcreteConfirmationProposal(output.content)) {
+    return { ...output, content: ensurePendingExecutionFraming(output.content) };
+  }
+  return output;
+}
+
+async function runAppWithCognitiveGuards(
+  _app: OmegaApp,
+  config: AppCognitiveConfig,
+  plan: { readonly agentId?: AgentId; readonly input: RunInput; readonly options?: OmegaAppRunOptions },
+  agent: AgentSpec,
+  input: RunInput,
+  resumedRequest: RunInput["input"] | undefined,
+  runtimeRunOptions: OmegaRuntimeRunOptions,
+  dispatch: HandoffHopDispatch,
+  routeHandoffs: (
+    p: { readonly agentId?: AgentId; readonly input: RunInput; readonly options?: OmegaAppRunOptions },
+    a: AgentSpec,
+    inp: RunInput,
+    resReq: RunInput["input"] | undefined,
+    rOpts: OmegaRuntimeRunOptions,
+    disp: HandoffHopDispatch,
+  ) => Promise<RoutedHandoffRun>,
+  appendTurn: (inp: RunInput, out: RunOutput, req: RunInput["input"] | undefined) => Promise<void>,
+): Promise<RunOutput> {
+  if (config.tribunalConfig !== undefined && !Object.hasOwn(runtimeRunOptions, "model")) {
+    const tCfg = config.tribunalConfig;
+    const modelIdOf = (m: string | ModelProvider): string => (typeof m === "string" ? m : m.id);
+    const outputsByModel = new Map<string, RunOutput>();
+    const runSingleLead = async (
+      modelSpec: string | ModelProvider,
+      overridePrompt?: string,
+    ): Promise<SolverCandidateResult<string>> => {
+      const id = modelIdOf(modelSpec);
+      const leadInput: RunInput = overridePrompt === undefined ? input : { ...input, input: overridePrompt };
+      const leadOpts: OmegaRuntimeRunOptions = { ...runtimeRunOptions, model: id };
+      const routed = await withRunInjectionChain(() =>
+        routeHandoffs(plan, agent, leadInput, resumedRequest, leadOpts, dispatch),
+      );
+      const out = withHandoffMetadata(routed.output, routed);
+      outputsByModel.set(id, out);
+      const txt = typeof out.content === "string" ? out.content : JSON.stringify(out.content);
+      return { answer: txt, rawText: txt, servedModel: id };
+    };
+    const leadA = tCfg.models[0];
+    const leadB = tCfg.models[1];
+    const leadC = tCfg.models.length === 3 ? tCfg.models[2] : undefined;
+    const adjudicator = tCfg.adjudicator ?? leadA;
+    const orchestrator = createDualFamilyTribunalOrchestrator<string>({
+      leadA: () => runSingleLead(leadA),
+      leadB: () => runSingleLead(leadB),
+      ...(leadC !== undefined ? { leadC: () => runSingleLead(leadC) } : {}),
+      primaryTribunal: (adjInput) =>
+        runSingleLead(adjudicator, `${OMEGA_ADVERSARIAL_TRIBUNAL_SYSTEM_PROMPT}
+
+${adjInput.tribunalUserPrompt}`),
+      fallbackTribunal: (adjInput) =>
+        runSingleLead(leadB, `${OMEGA_ADVERSARIAL_TRIBUNAL_SYSTEM_PROMPT}
+
+${adjInput.tribunalUserPrompt}`),
+      ...(tCfg.equivalence !== undefined ? { answersEqual: tCfg.equivalence } : {}),
+    });
+    const promptStr = typeof input.input === "string" ? input.input : JSON.stringify(input.input);
+    const res = await orchestrator.solve({ prompt: promptStr });
+    const baseOutput =
+      outputsByModel.get(modelIdOf(adjudicator)) ??
+      outputsByModel.get(modelIdOf(leadA)) ??
+      outputsByModel.get(modelIdOf(leadB));
+    if (baseOutput === undefined) {
+      throw new Error("Tribunal completed without any candidate output.");
+    }
+    const finalOut: RunOutput = {
+      ...baseOutput,
+      content: res.finalAnswer ?? baseOutput.content,
+      metadata: {
+        ...(baseOutput.metadata ?? {}),
+        tribunalRoute: res.route,
+        rescuedRefusalFrom: res.rescuedRefusalFrom,
+        abstentionBlockedConsensus: res.abstentionBlockedConsensus,
+        tribunalServedModels: [...res.servedModels],
+      },
+    };
+    await appendTurn(input, finalOut, input.input);
+    return applyCognitiveReplyFraming(config, finalOut);
+  }
+
+  try {
+    const routed = await withRunInjectionChain(() =>
+      routeHandoffs(plan, agent, input, resumedRequest, runtimeRunOptions, dispatch),
+    );
+    await appendTurn(input, routed.output, routed.threadRequest);
+    return applyCognitiveReplyFraming(config, withHandoffMetadata(routed.output, routed));
+  } catch (err) {
+    if (config.fallbackModelSpec !== undefined && isProviderRefusalError(err)) {
+      const fbId =
+        typeof config.fallbackModelSpec === "string"
+          ? config.fallbackModelSpec
+          : config.fallbackModelSpec.id;
+      const fbOpts: OmegaRuntimeRunOptions = { ...runtimeRunOptions, model: fbId };
+      const routed = await withRunInjectionChain(() =>
+        routeHandoffs(plan, agent, input, resumedRequest, fbOpts, dispatch),
+      );
+      await appendTurn(input, routed.output, routed.threadRequest);
+      const baseOut = withHandoffMetadata(routed.output, routed);
+      return applyCognitiveReplyFraming(config, {
+        ...baseOut,
+        metadata: { ...(baseOut.metadata ?? {}), fallbackUsed: true, fallbackModel: fbId },
+      });
+    }
+    throw err;
+  }
+}
+
+export {
+  DualFamilyTribunalOrchestrator,
+  createDualFamilyTribunalOrchestrator,
+  detectReasoningEffortDrop,
+  isAbstentionOrRefusalAnswer,
+  isProviderRefusalError,
+  type DualFamilyTribunalOptions,
+  type DualFamilyTribunalResult,
+  type ReasoningEffortDropInput,
+  type ReasoningEffortDropSignal,
+} from "./dual-family-tribunal.js";
+export {
+  PolicyPreMutationVerifier,
+  createPolicyPreMutationVerifier,
+  ensurePendingExecutionFraming,
+  type PolicyPreMutationVerifierOptions,
+} from "./policy-prewrite-verifier.js";
+export {
+  FileRegionLeaseCoordinator,
+  RegionLeaseProtocol,
+} from "./society-region-lease.js";
+
+export {
+  OMEGA_SOCIETY_DELIBERATION_SYNTHESIZER_PROMPT,
+  SocietyDeliberationOrchestrator,
+  createSocietyDeliberationOrchestrator,
+  getSocietyDeliberationConfig,
+  getSocietyDeliberationTelemetry,
+  normalizeModelFamily,
+  recordSocietyDeliberationTelemetry,
+  shouldAutoEnableDeliberation,
+  summarizeDeliberationRoster,
+  withSocietyDeliberation,
+  type DeliberationEventSubtype,
+  type DeliberationExcludedMember,
+  type DeliberationExclusionReason,
+  type DeliberationMember,
+  type DeliberationMemberResult,
+  type DeliberationMemberSnapshot,
+  type DeliberationMode,
+  type DeliberationPeerClaim,
+  type DeliberationResult,
+  type DeliberationRole,
+  type DeliberationRoundInput,
+  type DeliberationRoundSnapshot,
+  type DeliberationRoute,
+  type DeliberationSynthesizerFn,
+  type DeliberationSynthesizerInput,
+  type DeliberationTraceEvent,
+  type DeliberationTrigger,
+  type PatchBuildStrategy,
+  type PatchCrossTestCell,
+  type PatchCrossTestMatrix,
+  type PatchCrossTestRunnerFn,
+  type PatchDeliberationMember,
+  type PatchProposal,
+  type PatchProposalInput,
+  type PatchSynthesizerFn,
+  type PatchSynthesizerInput,
+  type ReasoningEffortSample,
+  type SocietyDeliberationAutoOptions,
+  type SocietyDeliberationModelDescriptor,
+  type SocietyDeliberationOptions,
+  type SocietyDeliberationTelemetry,
+} from "./society-deliberation.js";
+export * from "./autonomous-runtime.js";

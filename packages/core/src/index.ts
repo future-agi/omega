@@ -1593,7 +1593,59 @@ export {
   type TribunalSolverFn,
   type TribunalTaskInput,
 } from "./dual-family-tribunal.js";
+export {
+  OMEGA_SOCIETY_DELIBERATION_SYNTHESIZER_PROMPT,
+  SocietyDeliberationOrchestrator,
+  createSocietyDeliberationOrchestrator,
+  getSocietyDeliberationConfig,
+  getSocietyDeliberationTelemetry,
+  normalizeModelFamily,
+  recordSocietyDeliberationTelemetry,
+  shouldAutoEnableDeliberation,
+  summarizeDeliberationRoster,
+  withSocietyDeliberation,
+  type DeliberationEventSubtype,
+  type DeliberationExcludedMember,
+  type DeliberationExclusionReason,
+  type DeliberationMember,
+  type DeliberationMemberResult,
+  type DeliberationMemberSnapshot,
+  type DeliberationMode,
+  type DeliberationPeerClaim,
+  type DeliberationResult,
+  type DeliberationRole,
+  type DeliberationRoundInput,
+  type DeliberationRoundSnapshot,
+  type DeliberationRoute,
+  type DeliberationSynthesizerFn,
+  type DeliberationSynthesizerInput,
+  type DeliberationTraceEvent,
+  type DeliberationTrigger,
+  type PatchBuildStrategy,
+  type PatchCrossTestCell,
+  type PatchCrossTestMatrix,
+  type PatchCrossTestRunnerFn,
+  type PatchDeliberationMember,
+  type PatchProposal,
+  type PatchProposalInput,
+  type PatchSynthesizerFn,
+  type PatchSynthesizerInput,
+  type ReasoningEffortSample,
+  type SocietyDeliberationAutoOptions,
+  type SocietyDeliberationModelDescriptor,
+  type SocietyDeliberationOptions,
+  type SocietyDeliberationTelemetry,
+} from "./society-deliberation.js";
+export * from "./autonomous-runtime.js";
 // @internal: local-only mode's one check and sender, for Omega's own packages.
 export { LocalOnlyError, assertLocalOnlyUrl, localOnlyEnabled, localOnlyFetch } from "./local-only.js"; export { localOnlyProviderBlockReason } from "./local-only-provider.js";
 export { localOnlyBlockReason, localOnlyRedirectError } from "./local-only-rule.js";
 export * from "./society-region-lease-wiring.js";
+
+export {
+  detectReasoningEffortDrop,
+  isAbstentionOrRefusalAnswer,
+  type ReasoningEffortDropInput,
+  type ReasoningEffortDropSignal,
+} from "./dual-family-tribunal.js";
+
