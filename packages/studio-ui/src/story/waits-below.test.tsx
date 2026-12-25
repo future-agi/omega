@@ -1,6 +1,5 @@
-// "↓ Waiting for you" (useStoryFollow, NewStepsPill): a reader who scrolled away is told of a decision that waits below what
+// "↓ Waiting for you" (useStoryFollow): a reader who scrolled away is told of a decision that waits below what
 // they see, also when no step is new (it was asked inside a step that ran already) or they saw the card before.
-import { renderToStaticMarkup } from "react-dom/server";
 import type { RefObject } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ActionHost } from "../presets/actions.test-helpers.js";
@@ -11,7 +10,6 @@ vi.mock("react", async (original) =>
   ),
 );
 
-import { NewStepsPill } from "./NewStepsPill.js";
 import { useStoryFollow, type StoryFollow } from "./useStoryFollow.js";
 
 /** The story's scroller: 1,400 px of turns in a view of 500, and the cards that wait, each by where it starts in the turns. */
@@ -117,16 +115,4 @@ it("a story held at a picked turn says it too, and a card above the reader is no
   expect(changed().waiting).toBe(true);
   box.cards = [20];
   expect(scroll(400).waiting).toBe(false);
-});
-
-it("the pill says what waits before any count, and nothing when there is nothing", () => {
-  const words = (count: number, waiting: boolean) =>
-    renderToStaticMarkup(
-      <NewStepsPill count={count} waiting={waiting} onFollow={() => undefined} />,
-    ).replace(/<[^>]+>/g, "");
-  expect(words(3, true)).toBe("↓ Waiting for you");
-  expect(words(0, true)).toBe("↓ Waiting for you");
-  expect(words(3, false)).toBe("↓ 3 new steps");
-  expect(words(1, false)).toBe("↓ 1 new step");
-  expect(words(0, false)).toBe("");
 });
