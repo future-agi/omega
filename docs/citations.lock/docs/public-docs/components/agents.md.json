@@ -31,7 +31,7 @@
       "packages/core/src/models.ts:5248-5250": [{ "text": "return toolWireNameMaps(`anthropic:${this.id}`, tools, this.toolAliasRules(), commit, (maps, prior) => {", "sha": "36944d143673" }],
       "packages/core/src/models.ts:5260-5266": [{ "text": "const properties: unknown = ownField(tool.inputSchema, \"properties\");", "sha": "7e87a77a2697" }],
       "packages/core/src/models.ts:5491-5500": [{ "text": ": request.toolChoice !== undefined", "sha": "cecb897f9f4f" }],
-      "packages/core/src/models.ts:7273-7293": [{ "text": "refuseResponsesOnlyOptions(modelSpec, options);", "sha": "60ba01bac360" }],
+      "packages/core/src/models.ts:7273-7293": [{ "text": "refuseResponsesOnlyOptions(modelSpec, options);", "sha": "749a1edc41ec" }],
       "packages/core/src/runtime.ts:10896": [{ "text": "detectors: [...untrusted.detectors],", "sha": "3f90055c4807" }],
       "packages/core/src/runtime.ts:10922-10927": [{ "text": "}", "sha": "76c64d8c5c99" }],
       "packages/core/src/runtime.ts:10994-11023": [{ "text": "toolName,", "sha": "77c9bae0b1f4" }],

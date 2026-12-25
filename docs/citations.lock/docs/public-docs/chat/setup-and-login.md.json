@@ -84,7 +84,7 @@
       "packages/cli/src/code-worker-provider-names.ts:16-67": [{ "text": "/** Every `--provider` name `omega code-worker` runs; its refusals list them in this order. */", "sha": "00c88b5cbe1d" }],
       "packages/cli/src/code-worker-provider-setup.ts:110": [{ "text": "const providerFlag = codeWorkerKnownProvider(args); // an unknown or missing name never runs as OpenAI", "sha": "cda2b6949ebc" }],
       "packages/cli/src/code-worker-provider-setup.ts:111-114": [{ "text": "const baseUrl = valueAfter(args, \"--base-url\") ?? env.OMEGA_CODE_WORKER_BASE_URL ?? env.OPENAI_BASE_URL ?? \"https://api.openai.com/v1\";", "sha": "8b065554aab3" }],
-      "packages/cli/src/code-worker-provider-setup.ts:172-181": [{ "text": "const rawAnthropicBaseUrl = valueAfter(args, \"--base-url\") ?? env.OMEGA_CODE_WORKER_BASE_URL ?? env.ANTHROPIC_BASE_URL;", "sha": "10a324313cd5" }],
+      "packages/cli/src/code-worker-provider-setup.ts:172-181": [{ "text": "const rawAnthropicBaseUrl = valueAfter(args, \"--base-url\") ?? env.OMEGA_CODE_WORKER_BASE_URL ?? env.ANTHROPIC_BASE_URL;", "sha": "5d0b2a866c6c" }],
       "packages/cli/src/code-worker-provider-setup.ts:218-219": [{ "text": "const apiKeyEnv = valueAfter(args, \"--api-key-env\") ?? \"OPENAI_API_KEY\";", "sha": "f54eece9e583" }],
       "packages/cli/src/code-worker-refusal-names.ts:17-131": [{ "text": "* is named by that word and \"with text glued to it (not shown)\". So the only text a refusal names is the CLI's own.", "sha": "8c89868d6d20" }],
       "packages/cli/src/code-worker-repl-command.ts:181-194": [{ "text": "const exit = /^\\/(exit|quit)(?:\\s+([\\s\\S]*))?$/.exec(task);", "sha": "7399f192bda3" }],

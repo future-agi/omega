@@ -14,7 +14,7 @@
       "packages/memory/src/stores/memory.ts:10999-11002": [{ "text": "// A strategy REPLACES the policy the scorers read, and nothing else. It cannot reach the admission", "sha": "6831ab92cfc0" }],
       "packages/memory/src/stores/memory.ts:13938-14090": [{ "text": "// Unstemmed: the query's words against the record's words.", "sha": "96780ddb135c" }],
       "packages/memory/src/stores/memory.ts:14033-14034": [{ "text": "const recency = memoryRecencyScore(record);", "sha": "b679f895fd91" }],
-      "packages/memory/src/strategy/classify.ts:64-192": [{ "text": "const CUES: readonly Cue[] = [", "sha": "9ded6629abf8" }],
+      "packages/memory/src/strategy/classify.ts:64-192": [{ "text": "const CUES: readonly Cue[] = [", "sha": "35333f9a80fd" }],
       "packages/memory/src/strategy/coverage.ts:65-162": [{ "text": "export function coverageRerank<T extends CoverageCandidate>(", "sha": "0c120c9680f3" }],
       "packages/memory/src/strategy/plan.ts:52-66": [{ "text": "const OVERRIDES: Readonly<Record<MemoryRetrievalStrategy, MemoryRetrievalPolicy>> = {", "sha": "7ef3ecd190da" }],
       "packages/memory/src/strategy/plan.ts:88-122": [{ "text": "/**", "sha": "fdc12f2ca3db" }],
