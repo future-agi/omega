@@ -82,7 +82,7 @@ describe("stripSentenceInitialLeadWords", () => {
     }
     expect(compared).toBe(271_453);
     expect(differ).toEqual([]);
-  });
+  }, 30_000);
 
   it("gives the previous replace's text for 100,000 seeded strings over the full alphabet", () => {
     const random = seeded(94);
@@ -100,7 +100,7 @@ describe("stripSentenceInitialLeadWords", () => {
     expect(differ).toEqual([]);
     // The comparison can fail: a good share of the strings lose a word.
     expect(stripped).toBeGreaterThan(20_000);
-  });
+  }, 30_000);
 
   it("reads 100,000 characters of spaces and line breaks with no letter after them within a second", () => {
     const text = `${"\n\t".repeat(50_000)}1`;

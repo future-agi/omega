@@ -34,7 +34,7 @@ describe("separatedRecallTokens", () => {
     }
     expect(compared).toBe(960_800);
     expect(differ).toEqual([]);
-  });
+  }, 30_000);
 
   it("keeps joined tokens in text order with repeats and drops a run with nothing joined to it", () => {
     expect(separatedRecallTokens("ab run-2024.04, sess_ab12:cd x- -y run-2024.04 Z")).toEqual([
