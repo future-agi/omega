@@ -21,12 +21,11 @@
 // explanation and the docs link, before the entries; a withheld entry reads "Instruction withheld (content capture off)"
 // or names each edited argument with "Edited value withheld (content capture off)" (withheld-labels.ts).
 
-import { Fragment, useEffect, useRef, useState, type ReactElement } from "react";
+import { Fragment, lazy, Suspense, useEffect, useRef, useState, type ReactElement } from "react";
 import {
   listReceipts, StudioClientError, verifyReceipts, type StudioCaller, type StudioListedReceipt, type StudioReceipt, type StudioReceiptVerification, type StudioRunStarter
 } from "@omega/studio-protocol/client";
-import { chunkLine, ChunkRetry, drawerTab, useDrawerEscape, useRecordFocus } from "../app/chunk-frame.js";
-import { importChunk, lazyChunk } from "../app/lazy-chunk.js";
+import { drawerTab, useDrawerEscape, useRecordFocus } from "../app/chunk-frame.js";
 import type { DrawerProps } from "../app/registry.js";
 import { useModalFocus } from "../app/useModalFocus.js";
 import { When } from "../app/when-words.js";
@@ -46,10 +45,8 @@ import { CAPTURE_OFF, chainCountWords, contentLines, decisionContentOf, hasWithh
 import { CAPTURE_OFF_DOCS, EDITED_VALUE_WITHHELD, INSTRUCTION_WITHHELD, WHY_HIDDEN, captureOffLead } from "./withheld-labels.js";
 import "./receipts.css";
 
-// The feedback list loads when a run record is opened, not with the page. When it does not load, its place in the record says
-// so and the record stays.
-const RunFeedback = lazyChunk<{ readonly runId: string }>((retry) => importChunk(retry, "runfeedback", () => import("../evaluators/RunFeedback.js")).then((found) => found.RunFeedback),
-  { label: "Feedback", whenShown: true, Shell: ({ failed, retry }) => failed ? <div><p className="muted" role="status">{chunkLine("Feedback", "", failed, retry)}</p><ChunkRetry retry={retry} /></div> : null });
+// The feedback list loads when a run record is opened, not with the page.
+const RunFeedback = lazy(() => import("../evaluators/RunFeedback.js").then((found) => ({ default: found.RunFeedback })));
 
 /** Below 1024 px the run record takes the map's place over the whole window: a modal sheet there. From 1024 px it sits beside the story. */
 const RECORD_MODAL_QUERY = "(max-width: 1023px)";
@@ -251,7 +248,7 @@ export function AuditDrawer({ close, runId, threadId, focus, run }: DrawerProps)
         {runId !== undefined && <GatewayEvidencePanel runId={runId} />}
         {runId !== undefined && <RunEvaluations runId={runId} revision={scored} />}
         {runId !== undefined && <ScoreRun runId={runId} onScored={() => setScored((value) => value + 1)} />}
-        {runId !== undefined && <RunFeedback runId={runId} />}
+        {runId !== undefined && <Suspense fallback={null}><RunFeedback runId={runId} /></Suspense>}
         {runId !== undefined && <RunEventsPanel runId={runId} />}
       </div>
     </aside>

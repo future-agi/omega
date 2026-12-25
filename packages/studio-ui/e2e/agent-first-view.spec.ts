@@ -77,7 +77,7 @@ function requests(page: Page): Set<string> {
 /** The sheets of an answer's ⋯: the item, the sheet's name and its chunk. */
 const SHEETS = [
   ["subagents", "Subagents", "subagentsview"],
-  ["audit", "Run record", "auditdrawer"],
+  ["record", "Run record", "auditdrawer"],
   ["edit-state", "Edit state", "editstatedrawer"],
   ["compare-run-checkpoints", "Compare checkpoints across runs", "checkpointcompare"],
   ["thread-history", "Thread state history", "threadhistorydrawer"],
@@ -86,9 +86,9 @@ const SHEETS = [
   ["keyed-store", "Keyed store", "keyedstoresheet"],
 ] as const;
 
-/** Omega was replaced by another build: it no longer has the page's files. */
-const replaced = (page: Page) =>
-  page.route(/\/assets\/[^?]*\.js/, (route) =>
+/** Omega was replaced by another build: it no longer has these files of the page. */
+const replaced = (page: Page, files: RegExp) =>
+  page.route(files, (route) =>
     route.fulfill({ status: 404, contentType: "text/plain", body: "not found" }),
   );
 
@@ -163,11 +163,11 @@ describe.each(e2eEngines())("an agent's first view in %s", (engine) => {
           timeout: 40_000,
         })
         .toEqual([]);
-      // The feedback of a run is a part of the run record with a chunk of its own.
-      await expect.poll(() => requested.has(chunk("runfeedback"))).toBe(true);
+      // The link to a run's project is a part of the run record with a chunk of its own.
+      await expect.poll(() => requested.has(chunk("lazy-pages"))).toBe(true);
       await page.waitForTimeout(1_000);
 
-      await replaced(page);
+      await replaced(page, /\/assets\/[^?]*\.js/);
       for (const [item, name] of SHEETS) {
         await turnAction(page, item);
         const sheet = page.getByRole("dialog", { name, exact: true });
@@ -190,14 +190,14 @@ describe.each(e2eEngines())("an agent's first view in %s", (engine) => {
     watched = await watchedContext(browser, { viewport: { width: 1440, height: 900 } });
     try {
       const page = await watched.context.newPage();
+      await replaced(page, new RegExp(`/assets/${chunk("auditdrawer")}`));
       await page.goto(dev.link);
       await page.locator(S.entriesHome).waitFor();
       await page.evaluate((hash) => {
         window.location.hash = hash;
       }, answer);
       await page.locator('[data-testid="map-pane"] .react-flow__node').first().waitFor();
-      await replaced(page);
-      await turnAction(page, "audit");
+      await turnAction(page, "record");
       const sheet = page.getByRole("dialog", { name: "Run record", exact: true });
       const reload = sheet.getByRole("button", { name: "Reload the page", exact: true });
       await reload.waitFor();
@@ -209,11 +209,32 @@ describe.each(e2eEngines())("an agent's first view in %s", (engine) => {
       await page.unrouteAll({ behavior: "wait" });
       await Promise.all([page.waitForEvent("domcontentloaded"), reload.click()]);
       await page.locator('[data-testid="map-pane"] .react-flow__node').first().waitFor();
-      await turnAction(page, "audit");
+      await turnAction(page, "record");
       await sheet.locator(S.chainStatus).waitFor();
       expect(await reload.count()).toBe(0);
     } finally {
       await watched.context.close();
     }
   }, 90_000);
+
+  it("keeps the run record when only the code of its project link is gone", async () => {
+    watched = await watchedContext(browser, { viewport: { width: 1440, height: 900 } });
+    try {
+      const page = await watched.context.newPage();
+      await replaced(page, new RegExp(`/assets/${chunk("lazy-pages")}`));
+      await page.goto(dev.link);
+      await page.locator(S.entriesHome).waitFor();
+      await page.evaluate((hash) => {
+        window.location.hash = hash;
+      }, answer);
+      await page.locator('[data-testid="map-pane"] .react-flow__node').first().waitFor();
+      await turnAction(page, "record");
+      const sheet = page.getByRole("dialog", { name: "Run record", exact: true });
+      await sheet.getByText("The run's project did not load.", { exact: true }).waitFor();
+      await sheet.locator(S.chainStatus).waitFor();
+      expect(await page.getByText("Something went wrong in Omega Studio").count()).toBe(0);
+    } finally {
+      await watched.context.close();
+    }
+  }, 60_000);
 });
