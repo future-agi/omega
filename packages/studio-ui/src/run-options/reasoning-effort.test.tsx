@@ -79,7 +79,12 @@ describe("Run settings: Reasoning effort", () => {
     ["anthropic:claude-haiku-5", true], ["google:gemini-2.5-pro", true], ["google:gemini-3-flash", true], ["gemini:gemini-3.5-pro", true],
     // These answer a request with an effort with an error, or are not known to take one.
     ["anthropic:claude-opus-4-20250514", false], ["anthropic:claude-opus-4-5", false], ["anthropic:claude-3-7-sonnet-latest", false], ["google:gemini-2.0-flash", false],
-    ["mistral:mistral-large", false], ["ollama:llama3", false]
+    ["mistral:mistral-large", false], ["ollama:llama3", false],
+    // Google lists only low and high for the first, and no thinking levels, or not all three, for the others.
+    ["google:gemini-3-pro-preview", false], ["gemini:gemini-3-pro-image-preview", false], ["google:gemini-2.5-flash-image", false],
+    ["google:gemini-3.1-flash-lite-image", false], ["google:gemini-2.5-pro-preview-tts", false], ["google:gemini-3.1-pro-preview", true],
+    // Claude on another host is not known to take one.
+    ["openrouter:anthropic/claude-opus-4.6", false], ["bedrock:anthropic.claude-opus-4-6-v1", false], ["vertex:claude-opus-4-6", false]
   ])("is offered on %s: %s", (model, offered) => {
     expect(runOptionsModule.sendsReasoningEffort(model, [])).toBe(offered);
     expect(runOptionsModule.sendsReasoningEffort(undefined, [model, "openai:gpt-6.3-astra"])).toBe(offered);

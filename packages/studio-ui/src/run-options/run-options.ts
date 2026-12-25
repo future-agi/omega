@@ -50,9 +50,10 @@ export const REASONING_EFFORT_CHOICES: ReadonlyArray<{ readonly value: StudioRea
 
 /**
  * The models a run's reasoning effort reaches: every `openai:` one, and those of Anthropic and Google that think by an
- * effort (Claude 4.6 and newer, Gemini 2.5 and newer). An older one answers such a request with an error.
+ * effort (Claude 4.6 and newer, Gemini 2.5 and newer). An older one answers such a request with an error. Left out too:
+ * Gemini 3 Pro, which has no medium, and Gemini's image and speech models, which have no effort.
  */
-const TAKES_EFFORT = /^(?:openai:|anthropic:claude-(?:(?:opus|sonnet)-4[-.][6-9]|[a-z]+-[5-9])(?!\d)|(?:google|gemini):gemini-(?:2\.5|[3-9])(?!\d))/;
+const TAKES_EFFORT = /^(?:openai:|anthropic:claude-(?:(?:opus|sonnet)-4[-.][6-9]|[a-z]+-[5-9])(?!\d)|(?:google|gemini):gemini-(?!3-pro|.*-(?:image|tts|audio))(?:2\.5|[3-9])(?!\d))/;
 
 /**
  * Whether a run on these models sends a reasoning effort that they take.
