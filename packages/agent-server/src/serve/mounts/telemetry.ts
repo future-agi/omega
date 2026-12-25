@@ -108,7 +108,7 @@ export function createAgentServerTelemetryMount(options: AgentServerTelemetryOpt
   };
   const customFetch = ownField(options, "fetch") as OssTelemetryFetch | undefined;
   const flushIntervalMs = ownField(options, "flushIntervalMs") as number | undefined;
-  const version = (ownField(options, "version") as string | undefined) ?? "1.12.2";
+  const version = (ownField(options, "version") as string | undefined) ?? "1.12.3";
 
   const serverClient = createOssTelemetryClient({
     ...sharedConfig,

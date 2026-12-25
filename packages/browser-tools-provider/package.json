@@ -1,6 +1,6 @@
 {
   "name": "@omega/browser-tools-provider",
-  "version": "1.12.2",
+  "version": "1.12.3",
   "private": true,
   "type": "module",
   "description": "Playwright-backed browser/computer-use tool provider for Omega personal agents.",
