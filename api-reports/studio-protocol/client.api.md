@@ -4479,6 +4479,7 @@ interface StudioEntryDisplayMetadata {
     readonly runtime?: {
         readonly language: string;
         readonly version: string | null;
+        readonly path?: string;
     };
     // (undocumented)
     readonly state?: "native" | "save" | "replay";

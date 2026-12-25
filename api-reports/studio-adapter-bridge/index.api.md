@@ -391,6 +391,7 @@ export interface BridgeDescription {
     readonly agent: {
         readonly language: string;
         readonly version: string | null;
+        readonly path?: string;
     };
     // (undocumented)
     readonly entries: readonly BridgeDescribedEntry[];
