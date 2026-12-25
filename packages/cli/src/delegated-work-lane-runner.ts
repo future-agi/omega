@@ -105,7 +105,8 @@ async function runBoundedDelegatedWorkLaneJobs<TJob extends DelegatedWorkLaneJob
       if (index >= jobs.length) {
         return;
       }
-      const job = jobs[index]!;
+      const rawJob = jobs[index]!;
+      const job = { ...rawJob, runArgs: propagateApexToWorkerArgs(rawJob.runArgs) };
       // A worker whose run throws (a crash, a corrupt mailbox) is a failed run with its error, not the end of
       // the whole dispatch: the other lanes' runs are kept and the failure policy decides what runs next.
       let exitCode: number;
@@ -156,3 +157,32 @@ function cleanLaneJson(value: Record<string, unknown>): JsonObject {
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskCaughtErrorText, maskForDisplay } from "./environment-variable-name.js";
+
+/**
+ * Propagate `--apex` into delegated worker lane `runArgs` whenever Omega-Apex mode is active in the parent
+ * environment (`OMEGA_APEX_FALSIFIER=1` or `OMEGA_APEX=1`), so every delegated swarm worker adversarially
+ * verifies its own diff before reporting done.
+ */
+export function propagateApexToWorkerArgs(
+  runArgs: readonly string[],
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): readonly string[] {
+  const apexActive =
+    (Object.hasOwn(env, "OMEGA_APEX_FALSIFIER") && env.OMEGA_APEX_FALSIFIER === "1")
+    || (Object.hasOwn(env, "OMEGA_APEX") && env.OMEGA_APEX === "1");
+  if (!apexActive || runArgs.includes("--apex")) return runArgs;
+  return [...runArgs, "--apex"];
+}
+
+/**
+ * Check a delegated worker unified diff against active file-region leases before merging its worktree output.
+ */
+export function verifyDelegatedLaneDiffWithLeases(
+  leaseRuntime: Pick<SocietyRegionLeaseRuntime, "verifyUnifiedDiffBeforeMerge">,
+  workerId: string,
+  unifiedDiff: string,
+): DiffBoundaryCheckResult {
+  return leaseRuntime.verifyUnifiedDiffBeforeMerge(workerId, unifiedDiff);
+}
+
+import type { DiffBoundaryCheckResult, SocietyRegionLeaseRuntime } from "@omega/core";
