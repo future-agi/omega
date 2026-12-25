@@ -242,6 +242,10 @@ describe.each(e2eEngines())("the Runs page's filters in %s", (engine) => {
   it("what is taken off stays off while the fields are open, and Back takes one step", async () => {
     const watched = await watchedContext(browser, { viewport: { width: 1440, height: 900 } });
     const page = await watched.context.newPage();
+    let reads = 0;
+    page.on("request", (request) => {
+      if (request.url().includes("/studio/v1/runs/analytics")) reads += 1;
+    });
     /** Longer than a typed time waits before it is taken. */
     const later = () => page.waitForTimeout(900);
     const filters = () => new URLSearchParams(new URL(page.url()).hash.split("?")[1] ?? "");
@@ -290,15 +294,34 @@ describe.each(e2eEngines())("the Runs page's filters in %s", (engine) => {
       await at(page, "runs-feedback-key").focus();
       await at(page, "runs-status").focus();
       expect(new URL(page.url()).hash).toBe("#/runs");
+
+      // The models are asked for once, however often the fields are opened: the answer is dear with many runs.
+      for (let n = 0; n < 3; n += 1) {
+        await at(page, "runs-more-filters").click();
+        await at(page, "runs-more-fields").waitFor({ state: "detached" });
+        await at(page, "runs-more-filters").click();
+        await at(page, "runs-more-fields").waitFor();
+      }
+      await expect
+        .poll(() => page.locator('[data-testid="runs-model"] option').count())
+        .toBeGreaterThan(1);
+      expect(reads).toBe(1);
       expect([watched.errors, watched.violations, watched.elsewhere]).toEqual([[], [], []]);
     } finally {
       await watched.context.close();
     }
   }, 90_000);
 
-  it.each([390, 360])(
-    "long names stay inside a phone %i px wide",
-    async (width) => {
+  it.each([
+    [360, "long"],
+    [390, "long"],
+    [360, "short"],
+    [390, "short"],
+    [430, "short"],
+    [599, "short"],
+  ])(
+    "every filter stays inside a window %i px wide, with %s names",
+    async (width, names) => {
       const watched = await watchedContext(browser, { viewport: { width, height: 800 } });
       const page = await watched.context.newPage();
       try {
@@ -309,14 +332,19 @@ describe.each(e2eEngines())("the Runs page's filters in %s", (engine) => {
           entry: "agent-".padEnd(70, "a"),
           model: "provider:model-".padEnd(80, "m"),
         });
-        await page.evaluate((hash) => {
-          location.hash = hash;
-        }, `#/runs?${query}`);
+        await page.evaluate(
+          (hash) => {
+            location.hash = hash;
+          },
+          names === "long" ? `#/runs?${query}` : "#/runs",
+        );
         await at(page, "runs-more-filters").click();
         await at(page, "runs-more-fields").waitFor();
         await expect
           .poll(() => page.locator('[data-testid="runs-project"] option:checked').innerText())
-          .toBe(LONG_PROJECT);
+          .toBe(names === "long" ? LONG_PROJECT : "All projects");
+        await at(page, "runs-started").selectOption({ label: "Between two times" });
+        await at(page, "runs-until").waitFor();
         const past = await page.evaluate(() =>
           [...document.querySelectorAll(".runs-content *")]
             .map(
@@ -334,7 +362,7 @@ describe.each(e2eEngines())("the Runs page's filters in %s", (engine) => {
         await screenshotAsIs(
           page,
           engine,
-          path.join(artifactsDir(), `runs-filters-long-${engine}-${width}.png`),
+          path.join(artifactsDir(), `runs-filters-${names}-${engine}-${width}.png`),
           watched,
         );
       } finally {

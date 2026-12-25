@@ -25,41 +25,59 @@ interface Used {
   readonly problem?: string;
 }
 
-/** The models and feedback keys of the last 30 days' runs, the most used first. */
+type Connection = ReturnType<typeof useConnection>["connection"];
+
+/**
+ * The models and feedback keys of the last 30 days' runs, the most used first. The server reads every one of those runs for
+ * it, so the answer is kept for as long as the page is open; one that failed is not.
+ */
+const kept = new WeakMap<Connection, { readonly epoch: number; readonly used: Promise<Used> }>();
+function readUsed(connection: Connection, epoch: number): Promise<Used> {
+  const known = kept.get(connection);
+  if (known?.epoch === epoch) return known.used;
+  const today = Date.now();
+  const used = connection
+    .call((api) =>
+      api.getRunAnalytics({
+        since: new Date(today - MONTH).toISOString(),
+        until: new Date(today).toISOString(),
+        bucket: "day",
+        by: "model",
+      }),
+    )
+    .then(({ buckets }): Used => {
+      const models = new Map<string, number>(),
+        keys = new Map<string, number>();
+      for (const { groups, total } of buckets) {
+        for (const { key, runs } of groups) models.set(key, (models.get(key) ?? 0) + runs);
+        for (const { key, count } of total.feedback) keys.set(key, (keys.get(key) ?? 0) + count);
+      }
+      const names = (counts: ReadonlyMap<string, number>) =>
+        [...counts].sort((a, b) => b[1] - a[1]).map(([name]) => name);
+      return { models: names(models), keys: names(keys) };
+    });
+  kept.set(connection, { epoch, used });
+  used.catch(() => {
+    if (kept.get(connection)?.used === used) kept.delete(connection);
+  });
+  return used;
+}
+
 function useUsed(): Used | undefined {
   const { connection, epoch } = useConnection();
   const [used, setUsed] = useState<Used>();
   useEffect(() => {
     let live = true;
-    const today = Date.now();
-    connection
-      .call((api) =>
-        api.getRunAnalytics({
-          since: new Date(today - MONTH).toISOString(),
-          until: new Date(today).toISOString(),
-          bucket: "day",
-          by: "model",
-        }),
-      )
-      .then(({ buckets }) => {
-        const models = new Map<string, number>(),
-          keys = new Map<string, number>();
-        for (const { groups, total } of buckets) {
-          for (const { key, runs } of groups) models.set(key, (models.get(key) ?? 0) + runs);
-          for (const { key, count } of total.feedback) keys.set(key, (keys.get(key) ?? 0) + count);
-        }
-        const names = (counts: ReadonlyMap<string, number>) =>
-          [...counts].sort((a, b) => b[1] - a[1]).map(([name]) => name);
-        if (live) setUsed({ models: names(models), keys: names(keys) });
-      })
-      .catch((error: unknown) => {
-        if (live)
-          setUsed({
-            models: [],
-            keys: [],
-            problem: error instanceof Error ? error.message : String(error),
-          });
-      });
+    const show = (next: Used) => {
+      if (live) setUsed(next);
+    };
+    readUsed(connection, epoch).then(show, (error: unknown) =>
+      show({
+        models: [],
+        keys: [],
+        problem: error instanceof Error ? error.message : String(error),
+      }),
+    );
     return () => {
       live = false;
     };
