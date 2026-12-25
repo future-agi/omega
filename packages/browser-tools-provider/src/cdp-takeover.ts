@@ -728,7 +728,8 @@ export class CdpTakeoverChannel {
     // Chromium inserts a character on a keyDown only when `text` is set; navigation/edit keys (Enter, Tab,
     // Backspace, arrows…) and shortcuts (Ctrl+A) need a virtual-key code to fire their default action. Supply both
     // so typing AND control keys drive the page faithfully.
-    const virtualKey = evt.key !== undefined ? KEY_VIRTUAL_CODES[evt.key] ?? letterOrDigitCode(evt.key, evt.code) : undefined;
+    const namedKey = evt.key !== undefined ? KEY_VIRTUAL_CODES[evt.key] : undefined;
+    const virtualKey = namedKey ?? (evt.key !== undefined ? letterOrDigitCode(evt.key, evt.code) : undefined);
     let modifiers = clampInt(evt.modifiers ?? 0, 0, 15);
     // Cmd of the person's Mac is Ctrl for a browser that runs on Linux or Windows.
     if (virtualKey !== undefined && EDITING_KEYS.has(virtualKey) && (modifiers & (CTRL | META)) === META) {
@@ -752,7 +753,9 @@ export class CdpTakeoverChannel {
       ...(evt.key !== undefined ? { key: evt.key } : {}),
       ...(evt.code !== undefined ? { code: evt.code } : {}),
       ...(text !== "" ? { text, unmodifiedText: text } : {}),
-      ...(virtualKey !== undefined ? { windowsVirtualKeyCode: virtualKey, nativeVirtualKeyCode: virtualKey } : {}),
+      ...(virtualKey !== undefined ? { windowsVirtualKeyCode: virtualKey } : {}),
+      // Not for a letter or digit: a browser window on a Mac reads this number as another key there (V as keypad 4).
+      ...(namedKey !== undefined ? { nativeVirtualKeyCode: namedKey } : {}),
       modifiers
     }).catch(() => undefined);
   }

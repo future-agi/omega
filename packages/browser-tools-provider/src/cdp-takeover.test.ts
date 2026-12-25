@@ -296,6 +296,8 @@ describe("CdpTakeoverChannel — input dispatch fidelity", () => {
   ])("gives %s its virtual-key code", async (_name, key, code, expected) => {
     const { keys } = await pressed([{ keyAction: "down", key, code, modifiers: 2 }, { keyAction: "up", key, code, modifiers: 2 }]);
     expect(keys.map((sent) => sent["windowsVirtualKeyCode"])).toEqual([expected, expected]);
+    // On a Mac the native number of a letter or digit names another key.
+    expect(keys.map((sent) => sent["nativeVirtualKeyCode"])).toEqual([undefined, undefined]);
     expect(keys.map((sent) => sent["modifiers"])).toEqual([2, 2]);
   });
 
