@@ -68,7 +68,7 @@ export function importLoadError(error: unknown, entry: { readonly id: string; re
 
 /** How many of a list of reasons a load error gives in full; the rest are counted. */
 const REASONS_SHOWN = 5;
-/** The longest list of reasons a load error gives. */
+/** The longest list of reasons a load error gives, each of them whole: a cut could leave a part of an env value that the mask no longer knows. */
 const REASONS_MAX_LENGTH = 1_000;
 
 /**
@@ -90,10 +90,14 @@ export function reasonOf(message: string): string {
   const [first = "", ...rest] = message.split("\n").map((line) => line.trim());
   const reasons = DEFINITION_CHECKS.has(first) ? rest.filter((line) => DEFINITION_REASON.test(line)) : [];
   if (reasons.length === 0) return first;
-  const more = reasons.length - REASONS_SHOWN;
-  const shown = reasons.slice(0, REASONS_SHOWN).join(" ");
-  const cut = shown.length > REASONS_MAX_LENGTH ? `${shown.slice(0, REASONS_MAX_LENGTH).trimEnd()}…` : shown;
-  return `${first} ${cut}${more > 0 ? ` (and ${more} more)` : ""}`;
+  let shown = "", count = 0;
+  for (const reason of reasons.slice(0, REASONS_SHOWN)) {
+    if (shown.length + 1 + reason.length > REASONS_MAX_LENGTH) break;
+    shown = `${shown} ${reason}`; count += 1;
+  }
+  const more = reasons.length - count;
+  if (count === 0) return `${first} ${more} reason${more === 1 ? "" : "s"}, too long to show.`;
+  return `${first}${shown}${more > 0 ? ` (and ${more} more)` : ""}`;
 }
 
 /**

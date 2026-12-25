@@ -2,10 +2,13 @@
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { REDACTED_PLACEHOLDER } from "@omega/core";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { discoverStudioProject } from "./manifest.js";
+import { StudioSecretValues } from "../http/redaction.js";
 import { loadStudioProject } from "./entry-loader.js";
 import { withMaskedLoadErrors } from "./load-error-mask.js";
+import { discoverStudioProject } from "./manifest.js";
+import { importLoadError } from "./module-errors.js";
 
 const VALUE = "made-up-value-7f3a";
 let root: string;
@@ -18,7 +21,6 @@ afterEach(() => {
 
 it("masks the message and the hint, and leaves an entry without an error as it is", () => {
   const good = { id: "good" };
-  const mask = (text: string) => text.replaceAll(VALUE, "***");
   const [kept, failed, plain] = withMaskedLoadErrors(
     [
       good,
@@ -28,17 +30,59 @@ it("masks the message and the hint, and leaves an entry without an error as it i
       },
       { id: "plain", loadError: { code: "module_failed", message: "no", hint: null } },
     ],
-    mask,
+    new StudioSecretValues([VALUE]),
   );
   expect(kept).toBe(good);
   expect(failed).toEqual({
     id: "bad",
-    loadError: { code: "module_failed", message: "no ***", hint: "not ***" },
+    loadError: {
+      code: "module_failed",
+      message: `no ${REDACTED_PLACEHOLDER}`,
+      hint: `not ${REDACTED_PLACEHOLDER}`,
+    },
   });
   expect(plain).toEqual({
     id: "plain",
     loadError: { code: "module_failed", message: "no", hint: null },
   });
+});
+
+const shownFor = (message: string, values: readonly string[]): string => {
+  const loadError = importLoadError(new Error(message), { id: "desk", module: "./desk.ts", root });
+  return withMaskedLoadErrors([{ loadError }], new StudioSecretValues(values))[0]!.loadError!
+    .message;
+};
+
+it("leaves no part of a value, wherever a long list of reasons ends", () => {
+  let whole = 0;
+  for (let before = 900; before <= 1_010; before += 1) {
+    const said = shownFor(
+      `Invalid workflow definition:\n$.a: ${"x".repeat(before)}\n$.b: Edge target "${VALUE}" does not exist.\n$.c: wrong.`,
+      [VALUE],
+    );
+    expect(said, String(before)).not.toContain(VALUE.slice(0, 3));
+    expect(said, String(before)).toMatch(
+      /(?:x \(and 2 more\)|does not exist\. \(and 1 more\)|\$\.c: wrong\.|: 3 reasons, too long to show\.)$/,
+    );
+    if (said.includes(`"${REDACTED_PLACEHOLDER}" does not exist.`)) whole += 1;
+  }
+  // Both sides of the end of the list were met.
+  expect(whole).toBeGreaterThan(0);
+  expect(whole).toBeLessThan(111);
+});
+
+it("leaves no line of a value that has several, where a message is cut at its first line break", () => {
+  const key = "-----BEGIN MADE UP-----\n  bWFkZS11cC1saW5lLW9uZQ==\r\nbWFkZS11cC1saW5lLXR3bw==\n";
+  for (const message of [
+    `no such key: ${key} in this account`,
+    `Invalid AgentSpec:\n$.model: key "${key}" is wrong`,
+  ]) {
+    const said = shownFor(message, [key]);
+    expect(said).toContain(REDACTED_PLACEHOLDER);
+    expect(said).not.toMatch(/MADE UP|bWFk/);
+  }
+  const second = key.split("\n")[1]!.trim();
+  expect(shownFor(`no such key: ${second}`, [key])).toMatch(/no such key: \S*redacted/);
 });
 
 it("holds for a project loaded in this process: an entry's own error that names a value of its env", async () => {

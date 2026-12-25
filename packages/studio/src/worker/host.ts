@@ -440,7 +440,7 @@ export class StudioWorkerHost implements StudioDevControl {
     if (current.observation === undefined) void ended(spawned.child).then(({ code, signal }) => this.exited(current, code, signal));
     const before = this.fingerprints;
     this.description = spawned.project;
-    this.loaded = withEntryUi(remoteProject({ ...spawned.project, entries: withMaskedLoadErrors(spawned.project.entries, this.secrets.redact) }, generation, (bound, attempt) => this.execute(bound, attempt),
+    this.loaded = withEntryUi(remoteProject({ ...spawned.project, entries: withMaskedLoadErrors(spawned.project.entries, this.secrets) }, generation, (bound, attempt) => this.execute(bound, attempt),
       (request) => this.whenReady().then(() => this.current!.ipc.call("tryCall", request)),
       async (bound, request) => {
         const current = this.current;

@@ -153,7 +153,10 @@ describe("an error that announces a list of reasons", () => {
     const reasons = Array.from({ length: 8 }, (_, index) => `$.edges[${index}]: wrong.`);
     expect(failed(["Invalid workflow definition:", ...reasons].join("\n")))
       .toBe(`Entry "booker": importing ./src/booker.ts failed: Error: Invalid workflow definition: ${reasons.slice(0, 5).join(" ")} (and 3 more)`);
-    expect(failed(`Invalid AgentSpec:\n$.name: ${"x".repeat(5_000)}`).length).toBeLessThan(1_100);
+    const long = `$.name: ${"x".repeat(5_000)}`;
+    expect(reasonOf(["Invalid AgentSpec:", "$.id: missing", long, "$.model: unknown"].join("\n"))).toBe("Invalid AgentSpec: $.id: missing (and 2 more)");
+    expect(reasonOf(`Invalid AgentSpec:\n${long}`)).toBe("Invalid AgentSpec: 1 reason, too long to show.");
+    expect(reasonOf(`Invalid AgentSpec:\n${long}\n${long}`)).toBe("Invalid AgentSpec: 2 reasons, too long to show.");
   });
 
   it("does the same for an error thrown while an entry is set up", () => {

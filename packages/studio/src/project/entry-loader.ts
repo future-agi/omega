@@ -81,7 +81,7 @@ export async function loadStudioProject(source: StudioProjectSource, options: St
     entries.push(entry);
   }
   const project: StudioProject = withEntryUi({
-    name: source.name, root: source.root, source: source.source, entries: withMaskedLoadErrors(entries, new StudioSecretValues(environment.secretValues()).redact), secretValues: environment.secretValues(),
+    name: source.name, root: source.root, source: source.source, entries: withMaskedLoadErrors(entries, new StudioSecretValues(environment.secretValues())), secretValues: environment.secretValues(),
     ...(source.skippedConfigs === undefined ? {} : { skippedConfigs: source.skippedConfigs })
   }, await projectEntryUi(source.root));
   return { project, modules };
