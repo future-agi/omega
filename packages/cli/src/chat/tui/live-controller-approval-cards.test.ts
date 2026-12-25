@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import { saveApprovalRule, loadApprovalRules } from "../approval-rules.js";
 import { recordDirectoryTrustDecision } from "../directory-trust.js";
 import { approvalOptionsForRequest } from "./components/approval-keys.js";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
@@ -167,7 +167,8 @@ describe("live controller — edit approval card (F4)", () => {
     await vi.waitFor(() => expect(status.some((frame) => frame.busy === false && frame.settledTurn === true)).toBe(true), { timeout: 20_000 });
     expect(approvals).toHaveLength(1);
     expect(approvals[0]).toMatchObject({ factor: "git_destructive_local", allowPermanent: false });
-    expect(approvalOptionsForRequest(approvals[0]!)).toEqual(["deny", "once", "session"]);
+    expect(approvalOptionsForRequest(approvals[0]!)).toEqual(["deny", "once"]);
+    expect(approvals[0]!.yes?.always).toBe("this can lose files that are in no commit");
     expect(approvalEnterDefault(approvals[0]!)).toBe("deny");
     expect(await readFile(path.join(ws, "fixture.txt"), "utf8")).toBe("preserve fixture\n");
   }, 30_000);
@@ -259,10 +260,9 @@ describe("live controller — edit approval card (F4)", () => {
     expect(await readFile(path.join(ws, "notes.md"), "utf8")).toBe(original);
   }, 30_000);
 
-  // X07 (LOOP-12, PAR-16) — the card's "allow edits this session" is the session's auto-edit posture,
-  // exactly what Shift+Tab and `/mode auto-edit` set: the edit is applied, the HUD mode reads auto-edit,
-  // the transcript says so, and the next edit in the session does not ask.
-  it("allow edits this session applies the edit and switches the session to auto-edit, like Shift+Tab", async () => {
+  // X07 (LOOP-12, PAR-16) — the card's answer for the chat applies the edit and is kept with the folder the card names.
+  // The mode stays what the person picked.
+  it("the answer for the chat applies the edit and leaves the mode as it is", async () => {
     ws = await mkdtemp(path.join(tmpdir(), "omega-approval-card-"));
     execFileSync("git", ["-C", ws, "init", "--quiet"], { stdio: "ignore" });
     await writeFile(path.join(ws, "math.ts"), "export function add(a: number, b: number): number {\n  return a - b;\n}\n");
@@ -286,9 +286,10 @@ describe("live controller — edit approval card (F4)", () => {
 
     expect(approvals).toHaveLength(1);
     expect(await readFile(path.join(ws, "math.ts"), "utf8")).toContain("return a + b;");
-    expect(live.permissionMode?.()).toBe("auto-edit");
-    expect(status.some((frame) => frame.mode === "auto-edit")).toBe(true);
-    expect(messages).toContain("permission mode → auto-edit — file edits auto-approved; delete & shell still ask");
+    expect(approvals[0]!.yes?.again).toBe(`all edits, new files and renames in ${path.basename(ws)}, in this chat`);
+    expect(live.permissionMode?.()).toBe("default");
+    expect(status.some((frame) => frame.mode === "auto-edit")).toBe(false);
+    expect(messages.some((message) => message.startsWith("permission mode"))).toBe(false);
   }, 30_000);
 
   it("allow edits this session on a command card never changes the permission mode", async () => {
@@ -389,4 +390,33 @@ describe("DX8-CORE-01 deletes always ask through the real controller", () => {
     expect(existsSync(path.join(workspace, target))).toBe(true); // deny preserves the new bytes
     expect(await readFile(path.join(workspace, target), "utf8")).toBe(scenario === "earlier session" ? "original contents\n" : "replacement contents\n");
   }, 60_000);
+
+  // The gate asks about these each time, so their cards offer nothing to keep, and "always" that an earlier version
+  // saved for exactly this line does not count there: the same in the full screen and in the line chat.
+  it.each([
+    ["a place outside, nothing saved", "outside", false, 1],
+    ["a place outside, exactly this line saved", "outside", true, 1],
+    ["input that the saved line does not name", "input", true, 1],
+    ["a link whose target the saved line does not name", "link", true, 1]
+  ] as const)("a command with %s", async (scenario, what, saved, cards) => {
+    const outside = path.join(home, "probe");
+    await symlink(outside, path.join(workspace, "link.txt"));
+    await writeFile(outside, "x");
+    const [line, args]: readonly [string, JsonObject] = what === "outside" ? [`chmod 777 ${outside}`, { command: "chmod", args: ["777", outside] }]
+      : what === "input" ? ["bash", { command: "bash", args: [], stdin: "true" }]
+        : ["cat link.txt", { command: "cat", args: ["link.txt"] }];
+    if (saved) saveApprovalRule({ workspaceRoot: workspace, pattern: line, sessionId: "old-session" });
+    const approvals: TuiApprovalRequest[] = [];
+    const status: Partial<TuiStatus>[] = [];
+    live = createLiveTuiController({
+      io: { provider: new EditOnceProvider({ name: "terminal_exec", arguments: args }), memory: new InMemoryMemoryStore(), workspace, env: process.env },
+      args: ["--model", "fixture", "--max-retries", "0", "--no-society-auto"], workspaceRoot: workspace,
+    });
+    await live.start(handlers(approvals, status, (request) => { live!.resolveApproval(request.id, "deny"); }));
+    live.setWorkflowMode?.("direct");
+    live.submit("run the probe");
+    await vi.waitFor(() => expect(status.some((s) => s.busy === false && s.settledTurn === true)).toBe(true), { timeout: 20_000 });
+    expect(approvals, scenario).toHaveLength(cards);
+    for (const card of approvals) expect(approvalOptionsForRequest(card)).toEqual(["deny", "once"]);
+  }, 30_000);
 });

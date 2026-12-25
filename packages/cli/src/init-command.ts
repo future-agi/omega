@@ -250,7 +250,7 @@ export async function initCommand(args: readonly string[], io: InitCommandIo = {
     { path: "scripts/check-scaffold.ts", content: scaffoldCheckSource() },
     { path: "AGENTS.md", content: agentsMd(agentSpec, firstRun) },
     { path: "README.md", content: readmeSource({ name, id, model, commands, runIt: initReadmeRunIt(commands, dependencyPlan, io.platform), firstRun, dependencyPlan, sandboxNote: initRefusedSandboxLine(sandboxChoice), sandboxFixParts: initRefusedSandboxFixParts(sandboxChoice), sandboxHost: ownField(sandboxChoice, "host"), rerunArgs: initRerunArgs(args, io.platform), dockerSandbox: initDockerRerunSandbox(requestedSandbox) }) },
-    { path: "package.json", content: jsonContent(packageJson(name, id, dependencyPlan)) }, ...initPnpmWorkspaceFiles(dependencyPlan), // pnpm 10+ reads overrides there
+    { path: "package.json", content: jsonContent(packageJson(name, id, dependencyPlan)) }, ...initPnpmWorkspaceFiles(dependencyPlan, targetDir), // pnpm 10+ reads overrides there
     { path: "tsconfig.json", content: jsonContent(tsconfigJson()) },
     { path: ".env.example", content: envExample(modelEnvironment, agentSpec.tools ?? []) },
     // Fail-closed: ignore everything under .omega/ (runtime state + chat transcripts)
@@ -1301,9 +1301,9 @@ function initPackageJsonManagerFields(plan: ScaffoldDependencyPlan): Record<stri
   return { ...pinned, ...Object.fromEntries(initWritesPnpmWorkspace(plan) ? fields.filter(([field]) => field !== "pnpm") : fields) };
 }
 
-/** pnpm-workspace.yaml for a project whose core links a checkout by path (initWritesPnpmWorkspace); otherwise no file. */
-function initPnpmWorkspaceFiles(plan: ScaffoldDependencyPlan): readonly InitFile[] {
-  if (!initWritesPnpmWorkspace(plan)) return [];
+/** pnpm-workspace.yaml: overrides where the core links a checkout by path, else only the answer about build scripts (init-pnpm-builds.ts). */
+function initPnpmWorkspaceFiles(plan: ScaffoldDependencyPlan, targetDir: string): readonly InitFile[] {
+  if (!initWritesPnpmWorkspace(plan)) return plan.dependencies[plan.rootPackage]?.startsWith("workspace:") === true ? [] : initPnpmBuildFiles(targetDir); // workspace:* must join one
   const overrides = Object.entries(plan.overrides);
   const lines = [
     "# Written by omega init. This project is its own pnpm workspace, so pnpm does not join a workspace around it.",
@@ -1313,7 +1313,7 @@ function initPnpmWorkspaceFiles(plan: ScaffoldDependencyPlan): readonly InitFile
     "packages:",
     "  - \".\"", // pnpm's own default pattern for a workspace without a packages list: the root project only
     // JSON strings are valid YAML double-quoted scalars, so a path with any character stays one value.
-    ...(overrides.length === 0 ? [] : ["overrides:", ...overrides.map(([name, spec]) => `  ${JSON.stringify(name)}: ${JSON.stringify(spec)}`)]),
+    ...(overrides.length === 0 ? [] : ["overrides:", ...overrides.map(([name, spec]) => `  ${JSON.stringify(name)}: ${JSON.stringify(spec)}`)]), ...INIT_PNPM_BUILD_LINES,
     ""
   ];
   return [{ path: "pnpm-workspace.yaml", content: lines.join("\n") }, initProjectNpmrc()];
@@ -1443,6 +1443,7 @@ function writeInitSummary(io: InitCommandIo, input: {
     : "opens Studio; workflow runs wait for your approval under \"Waiting for you\"";
   writeOut(io, `${initNextLine("omega dev", `next: ${studio}`)}\n`); // RC walk R3: what to run after the install
   if (input.model === "echo") writeOut(io, `${initNextLine(INIT_RUN_COMMAND, "runs the agent in this terminal")}\n`);
+  const workspaceNote = initWritesPnpmWorkspace(input.plan) ? undefined : initPnpmWorkspaceNote(input.targetDir); if (workspaceNote !== undefined) writeOut(io, `${display(workspaceNote)}\n`);
   for (const line of initSandboxDisplayLines(input.sandboxChoice, input.rerun, input.noneRerun)) writeOut(io, `${initSandboxShownLine(line, line.includes(input.noneRerun) ? input.noneRerun : input.rerun, display, workflowApprovalHasHiddenCharacters)}\n`);
   writeOut(io, `${initChecksLine(input.firstRun, input.frameworkCheck, input.frameworkManifest)}\n`);
 }
@@ -1487,6 +1488,7 @@ function refuseInitOutsideCheckout(io: InitCommandIo, json: boolean): number {
   return 1;
 }
 
+import { INIT_PNPM_BUILD_LINES, initPnpmBuildFiles, initPnpmWorkspaceNote } from "./init-pnpm-builds.js";
 import { initPnpmLockfile } from "./init-pnpm-lockfile.js"; // here, after the code, so the lines above keep the numbers the docs cite
 import { cliRefusal, printRefusal } from "./refusal-output.js"; // here for the same reason
 

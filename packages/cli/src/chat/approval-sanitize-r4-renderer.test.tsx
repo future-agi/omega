@@ -9,7 +9,7 @@ import { directoryTrustAutoApprovalGate, recordDirectoryTrustDecision } from "./
 import { asBuiltInCall } from "./built-in-request.test-helper.js";
 import { cp, fixtureSandbox, producerInput, WARNING } from "./approval-sanitize-test-support.js";
 import { ApprovalOverlay } from "./tui/components/ApprovalOverlay.js";
-import { ownPromptTime } from "./tui/prompt-ready.test-helper.js";
+import { keyAlone, ownPromptTime } from "./tui/prompt-ready.test-helper.js";
 import * as layout from "./tui/components/approval-card-layout.js";
 import * as text from "./tui/components/approval-card-text.js";
 import { createManagedTuiController, type ManagedTuiClient } from "./tui/managed-controller.js";
@@ -57,9 +57,10 @@ async function produce(id: string, input: ReturnType<typeof producerInput>): Pro
     allowedDecisions: ["deny", "once", ...(request.grants ?? ["session", "always"])] };
 }
 async function newFile(id: string, content: string) {
+  // The open folder is the home folder here: a file right in it is asked about each time, one in a folder of it is not.
   const input = producerInput("WRITENEW", "fixture");
   const request = await produce(id, { ...input,
-    request: asBuiltInCall({ ...input.request, arguments: { path: "fixture.txt", content } }) });
+    request: asBuiltInCall({ ...input.request, arguments: { path: "notes/fixture.txt", content } }) });
   expect(request.kind === "file_edit" && request.detail !== undefined,
     `${id}: real new file preview reached the overlay`).toBe(true);
   return request;
@@ -77,7 +78,7 @@ async function choose(view: ReturnType<typeof mount>, route: Route) {
   arm();
   view.stdin.write(route === "ENTER" ? cp(13) : route === "ONCE" ? "1"
     : route === "SESSION" ? "2" : route === "ALWAYS" ? "3" : cp(27) + "[B");
-  await pause();
+  await keyAlone(); await pause();
   if (route === "SESSION" || route === "ALWAYS" || route === "NAV") {
     view.stdin.write(cp(13)); await pause();
   }
@@ -226,7 +227,7 @@ for (const point of [0x4e00, 0x1f260]) {
     const view = mount(request, 120, 18);
     const seen = new Set<number>();
     try {
-      await pause(); arm(); view.stdin.write("v"); await pause();
+      await pause(); arm(); view.stdin.write("v"); await keyAlone(); await pause();
       expect((view.lastFrame() ?? "").includes("the whole change"), `${id}: actual expanded review opened`).toBe(true);
       for (let page = 0; page < 4; page += 1) {
         const screen = await paint(view.lastFrame() ?? "", 120, 16);
@@ -283,7 +284,7 @@ async function takeover(id: string, length: number, hidden: boolean) {
     `${id}: producer preserved the exact destination and independent short title`).toBe(true);
   return request!;
 }
-for (const [rows, length] of [[40, 8192], [18, 1000]] as const) {
+for (const [rows, length] of [[40, 8192], [18, 2000]] as const) {
   for (const route of ["ONCE", "NAV"] as const) {
     const id = `AS4-C-R${rows}-N${length}-${route}`;
     it(id, async () => {
@@ -311,7 +312,7 @@ for (const [rows, length] of [[40, 8192], [18, 1000]] as const) {
   it(id, async () => {
     const view = mount(await takeover(id, length, true), 120, rows);
     try {
-      await pause(); view.stdin.write(cp(27)); await pause();
+      await pause(); arm(); view.stdin.write(cp(27)); await pause();
       expect(view.decisions.length === 1 && view.decisions[0] === "deny",
         `${id}: decline remains available with overflowing destination`).toBe(true);
     } finally { view.unmount(); }

@@ -1,10 +1,17 @@
 """Native Pydantic AI execution with caller-mediated, SDK-serialized history."""
 import json
 
+from omega_bridge.project_environment import missing
 from omega_bridge.registry import Found
 
 ADAPTER_ID = "pydantic-ai"
 IMPORT_ROOTS = ("pydantic_ai",)
+ANY_PROVIDER = True
+
+
+# A model that is only named is made at the first run, with the key of the environment and with no other.
+_NAMED = {"openai": "OPENAI_API_KEY", "openai-chat": "OPENAI_API_KEY", "openai-responses": "OPENAI_API_KEY",
+          "anthropic": "ANTHROPIC_API_KEY"}
 
 
 def find(module):
@@ -20,6 +27,7 @@ def find(module):
             "framework": "pydantic-ai", "state": "save", "streams": [],
             "interrupts": False, "requiredEnv": [], "inputSchema": {"type": "string"},
             "optionalEnv": ["ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL", "OPENAI_API_KEY", "OPENAI_BASE_URL"],
+            **missing(_NAMED.get(agent.model.partition(":")[0]) if isinstance(agent.model, str) else None),
         }))
     if found:
         from omega_bridge._tracing import initialize_tracing

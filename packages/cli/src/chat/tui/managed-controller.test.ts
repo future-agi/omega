@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type { SocietyTreeStreamEvent } from "@omega/core";
 import type { SocietyTree } from "../../society/contract.js";
@@ -229,19 +232,24 @@ describe("managed TUI controller", () => {
       stateStore: memoryStore()
     });
 
+    const folder = mkdtempSync(path.join(tmpdir(), "omega-managed-files-"));
+    const [picture, quoted] = ["private.png", "My Image.png"].map((name) => path.join(folder, name));
+    for (const file of [picture!, quoted!]) writeFileSync(file, "a picture");
     await controller.start(sink.value);
-    controller.submit('inspect @"/tmp/My Image.png"');
-    controller.submit("inspect @./screenshots/failure.webp");
-    controller.submit("inspect /tmp/private.png");
-    controller.submit("inspect ./screenshots/failure.webp");
-    controller.submit("inspect C:\\shots\\failure.jpg");
-    controller.submit("inspect \\\\server\\share\\failure.jpeg");
+    const questions = [`inspect @${JSON.stringify(quoted)}`, `inspect @${picture}`, `inspect ${picture}`];
+    for (const question of questions) controller.submit(question);
     await flush();
 
     expect(create).not.toHaveBeenCalled();
-    expect(sink.messages.map((message) => message.text).join("\n"))
-      .toContain("attach the file from the managed Library");
+    const refused = sink.messages.filter((message) => message.text.includes("attach the file from the managed Library"));
+    expect(refused).toHaveLength(questions.length);
+
+    // The name of a file that is not there is ordinary text.
+    controller.submit(`save the chart as @${folder}/out.png`);
+    await flush();
+    expect(JSON.stringify(create.mock.calls)).toContain(`save the chart as @${JSON.stringify(folder).slice(1, -1)}/out.png`);
     controller.stop();
+    rmSync(folder, { recursive: true, force: true });
   });
 
   it("does not mistake image filenames in prose for managed attachments", async () => {

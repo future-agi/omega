@@ -96,7 +96,8 @@ import { CHECKPOINT_SOURCE_METADATA_KEY, CHECKPOINT_SOURCE_METADATA_VALUE } from
 import { createRetrySlashCommand } from "./retry-surface.js";
 import { createSessionLifecycleSlashCommands } from "./session-lifecycle-surface.js"; import { findChatWordsLeft } from "../chat-words-left.js";
 import { createFreshStartSlashCommand } from "./fresh-start-surface.js";
-import { createEditHistorySlashCommands, noteFileLeft } from "./edit-history-surface.js";
+import { recordSavedFile } from "./edit-history-recorder.js"; import { personTypesLines } from "./own-slash-commands.js";
+import { createEditHistorySlashCommands } from "./edit-history-surface.js";
 import path from "node:path";
 import { chatScopeMemoryBlockReader, createMemoryTransparencySlashCommand } from "./memory-transparency-surface.js";
 import { createDreamSlashCommand } from "./dream-slash-command.js";
@@ -182,7 +183,7 @@ import { chatProviderBackendId } from "./provider-catalog.js";
 import { inspectSetupStoredCredentials } from "./setup-credentials.js";
 import { createChatSlashRuntime, savedWorkflowTokenReserved, type ChatSlashRuntime, type ChatSlashRuntimeContext } from "./slash-command-runtime.js";
 import type { ChatBuiltinSlashCommandRegistrationInput } from "./slash-command-registration.js";
-import type { ChatCommandIo, ChatEditDelta, ChatOutputStream } from "./types.js";
+import type { ChatCommandIo, ChatEditDelta, ChatEditReply, ChatOutputStream } from "./types.js";
 import { contentToText, valueAfter, writeOut } from "./utils.js";
 import { hasInteractiveApprovalInput, quickShellEscalation, requestChatConfirmation } from "./approval-gate.js";
 import { createDirectoryTrustLineCommand } from "./directory-trust-line-command.js";
@@ -303,7 +304,7 @@ export interface ChatSlashCompositionInput {
   readonly forgeEnabled: boolean; readonly forgeTools?: readonly string[]; // createChatOmegaRuntime's forgeTools, for /forge
   readonly preactionDeny: boolean;
   readonly editUndoStack: ChatEditDelta[];
-  readonly editRedoStack: ChatEditDelta[];
+  readonly editRedoStack: ChatEditDelta[]; /** The newest message, for the question before /undo. */ readonly getLastMessage?: () => ChatEditReply | undefined;
   /** Monotonic cursor for bounded edit history; falls back to the array length for line-mode callers. */
   readonly getEditStackSize?: () => number;
   /** Reset the monotonic cursor when the owning TUI clears bounded edit history. */
@@ -351,7 +352,7 @@ export interface ChatSlashCompositionInput {
   /** Live controllers route model mutation through their revision-owned provider binder. */
   readonly switchModel?: (target: string) => Promise<ChatModelSwitchResult>;
   /** Line mode: the provider the session is on (`undefined`: the echo demo), moved by a `/model` switch. Absent: switches stay on `chatVendor`. */
-  readonly activeVendor?: { readonly get: () => string | undefined; readonly set: (vendor: string) => void };
+  readonly activeVendor?: { readonly get: () => string | undefined; readonly set: (vendor: string) => void }; readonly insteadOfDefault?: () => LineModelTarget | undefined; // the model that takes the place of a refused default: it is not saved for the project
   readonly getAgent: () => OmegaAgent; readonly getMemoryBlockSend?: () => ChatMemoryBlockSendSetting; // whether each turn sends the project blocks, and the cap
   readonly setAgent: (agent: OmegaAgent) => void;
   readonly getProjectInstructionText: () => string | undefined;
@@ -547,7 +548,7 @@ export function createChatSlashComposition(
     whyAvailable: () => input.getLastTraceSink() !== undefined,
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
     getHookState: () => ({
-      approvals: input.operatorState.approvedCommandPrefixes,
+      approvals: [...input.operatorState.approvedCommandPrefixes, ...input.operatorState.approvedToolCalls.allowed],
       extraReadDirs: input.operatorState.extraReadDirs,
       statusline: input.operatorState.statusline
     }),
@@ -592,7 +593,7 @@ export function createChatSlashComposition(
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
     switchModel: async (target): Promise<ChatModelSwitchResult> => {
       if (input.switchModel !== undefined) return await input.switchModel(target);
-      const onBedrock = onBuiltInBedrock(), other = otherRoute(target), left = input.activeVendor?.get(), vendor = other?.vendor ?? left ?? input.chatVendor;
+      const onBedrock = onBuiltInBedrock(), instead = input.insteadOfDefault?.(), other = instead ?? otherRoute(target), left = input.activeVendor?.get(), vendor = other?.vendor ?? left ?? input.chatVendor;
       if (vendor === undefined && !onBedrock) {
         return { ok: false, reason: "This chat process was not started with a Connect backend." };
       }
@@ -627,7 +628,7 @@ export function createChatSlashComposition(
           : undefined,
       );
       input.setAgent(nextAgent);
-      return { ok: true, model: input.getModel(), providerId: input.getActiveProviderId(), ...saveSwitchedModel(io, input.workspaceRoot, moves ? vendor : valueAfter(input.cfgArgs, "--backend"), input.getModel()) };
+      return { ok: true, model: input.getModel(), providerId: input.getActiveProviderId(), ...(instead !== undefined ? {} : saveSwitchedModel(io, input.workspaceRoot, moves ? vendor : valueAfter(input.cfgArgs, "--backend"), input.getModel())) };
     }
   });
 
@@ -705,7 +706,7 @@ export function createChatSlashComposition(
       effort: input.operatorState.effortChosen === true ? input.operatorState.effort : undefined,
       verify: input.verifyTree !== undefined && (io.env?.[CHAT_VERIFY_TREE_ENV] !== undefined || input.verifyTree.getMode() !== atStart.verify) ? input.verifyTree.getMode() : undefined,
       spentUsd: hardBudgetSpentUsd(input.getHardBudget?.()),
-      grants: input.operatorState.approvedCommandPrefixes.length + input.operatorState.approvedToolCalls.tools.length + input.operatorState.extraReadDirs.length + (input.operatorState.extraWritableDirs ?? []).length > 0
+      grants: input.operatorState.approvedCommandPrefixes.length + input.operatorState.approvedToolCalls.tools.length + input.operatorState.approvedToolCalls.commands.length + input.operatorState.extraReadDirs.length + (input.operatorState.extraWritableDirs ?? []).length > 0
     }),
     getSessionId: liveSessionId,
     getHistory: () => input.history,
@@ -923,8 +924,7 @@ export function createChatSlashComposition(
     getCdpEndpoint: () => input.config.browser?.cdpEndpoint
   });
   const recordFileUndo = (delta: ChatEditDelta): void => {
-    input.editUndoStack.push(noteFileLeft(delta, input.workspaceRoot));
-    input.editRedoStack.length = 0;
+    recordSavedFile({ undoStack: input.editUndoStack, redoStack: input.editRedoStack }, input.workspaceRoot, delta, input.getTurn());
   };
   const contextSlashCommands = createContextSlashCommands<ChatSlashContext>({
     recordFileUndo,
@@ -1158,8 +1158,9 @@ export function createChatSlashComposition(
     getHistory: () => input.history,
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
     afterFilesRestored: ({ turns, mode }) => {
-      // Clear stale line-mode undo/redo entries whenever disk files are restored by rewind (SC-001).
-      input.editUndoStack.length = 0;
+      // The files are as before the removed turns (SC-001): only the changes of earlier turns can still be undone.
+      const remaining = Math.max(0, input.getTurn() - turns);
+      while ((input.editUndoStack.at(-1)?.reply?.turn ?? 0) > remaining) input.editUndoStack.pop();
       input.editRedoStack.length = 0;
       if (mode === "files") {
         input.onRewind?.({ remainingTurns: Math.max(0, input.getTurn() - turns), removedTurns: 0, filesRestored: true });
@@ -1172,10 +1173,6 @@ export function createChatSlashComposition(
       const filesRestored = rewindRestoredFilesThisCall;
       rewindRestoredFilesThisCall = false;
       const nextTurn = Math.max(0, input.getTurn() - result.removedTurns);
-      if (result.removedTurns > 0) {
-        input.editUndoStack.length = 0;
-        input.editRedoStack.length = 0;
-      }
       input.setLastAssistantMessage(latestAssistantMessageText(input.history));
       input.setLastRunOutput(undefined);
       input.setLastTraceSink(undefined);
@@ -1207,8 +1204,6 @@ export function createChatSlashComposition(
       if (removedMessages <= 0) return false;
       input.history.splice(userIndex + 1, removedMessages);
       historyCharCount.removeLast(removedMessages);
-      input.editUndoStack.length = 0;
-      input.editRedoStack.length = 0;
       input.setLastAssistantMessage(latestAssistantMessageText(input.history));
       input.setLastRunOutput(undefined);
       input.setLastTraceSink(undefined);
@@ -1328,10 +1323,18 @@ export function createChatSlashComposition(
   const editHistorySlashCommands = createEditHistorySlashCommands<ChatSlashContext>({
     io: io,
     json: input.json, workspaceRoot: input.workspaceRoot,
-    sandbox: input.mentionSandbox,
     undoStack: input.editUndoStack,
     redoStack: input.editRedoStack,
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
+    ...(input.getLastMessage !== undefined ? { getLastMessage: input.getLastMessage } : {}),
+    // A person at the terminal is asked. The full-screen chat has /undo of its own, and a script is never asked.
+    ...(!input.json && input.inputLayer !== "ink" && personTypesLines(input.promptIo) && hasInteractiveApprovalInput(input.promptIo, input.isTty)
+      ? {
+          ask: (question: string) => withControlPrompt(input.promptIo, {
+            allowLineSourceFallback: input.promptIo.stdin !== undefined || input.promptIo.readControlLine !== undefined || process.stdin.isTTY === true
+          }, (session) => session.readLine(() => { writeOut(input.promptIo, question); })).catch(() => undefined)
+        }
+      : {}),
     ...(rewindCheckpoints !== undefined
       ? { redoRewindRestore: createRewindRedoHandler(rewindCheckpoints) }
       : {})
@@ -2855,6 +2858,7 @@ export function createPermissionModeSlashCommand<Ctx>(
         return;
       }
       state.permissionMode = normalized;
+      if (normalized === "default") state.approvedToolCalls.clearEdits(); // typed on purpose: every edit asks again
       writeOut(io, json
         ? receipt({ ok: true, mode: normalized, description: describePermissionMode(normalized), valid: CHAT_PERMISSION_MODES, changed: true })
         : `\n  mode → ${describePermissionMode(normalized)}\n`);

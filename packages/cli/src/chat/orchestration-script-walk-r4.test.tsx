@@ -57,7 +57,7 @@ function tallScriptRequest(lines: number): TuiApprovalRequest {
 const cardLines = (frame: string): string[] => readable(frame).replace(/[║╔╗╚╝═]/gu, " ").split("\n").map((line) => line.trim());
 
 describe("G4: the script card says why once is unavailable and how to reach v", () => {
-  it("explains that once needs every line on screen, and that Tab or the arrow keys focus the card before v", async () => {
+  it("explains that once needs every line on screen, before and after a choice, and what Enter does with typed text", async () => {
     const onDecide = vi.fn();
     const { lastFrame, stdin, unmount } = render(<ApprovalOverlay theme={defaultTuiTheme} request={tallScriptRequest(40)} onDecide={onDecide} columns={160} rows={40} />);
     try {
@@ -66,16 +66,17 @@ describe("G4: the script card says why once is unavailable and how to reach v", 
         /\bonce\b/iu.test(line) && /\b(every|all|whole)\b/iu.test(line) && /\b(lines?|rows?|script)\b/iu.test(line);
       // Not every row was on screen: once is held. The card says why, beyond the pill itself.
       expect(cardLines(lastFrame() ?? "").filter(explainsOnce)).not.toEqual([]);
+      await sleep(300);
       stdin.write(DOWN);
       await sleep(80);
-      const afterDown = cardLines(lastFrame() ?? "");
-      expect(afterDown.some((line) => line.includes("⏎ deny"))).toBe(true);
-      expect(afterDown.filter(explainsOnce)).not.toEqual([]);
-      // A typed letter hands the keys to the composer; v then types into the draft. The card says how to get back.
-      stdin.write("o");
+      expect(cardLines(lastFrame() ?? "").filter(explainsOnce)).not.toEqual([]);
+      stdin.write("\r");
+      await sleep(400);
+      expect(cardLines(lastFrame() ?? "").join(" ")).toContain("review hidden lines first: press v");
+      expect(onDecide).not.toHaveBeenCalled();
+      stdin.write("only the first part");
       await sleep(80);
-      const typed = cardLines(lastFrame() ?? "");
-      expect(typed.filter((line) => /\btab\b/iu.test(line) && /(arrow|↑|↓)/u.test(line) && /(^|[^\w])v([^\w]|$)/u.test(line))).not.toEqual([]);
+      expect(cardLines(lastFrame() ?? "").join(" ")).toContain("Enter: no, and Omega reads this");
       expect(onDecide).not.toHaveBeenCalled();
     } finally {
       unmount();

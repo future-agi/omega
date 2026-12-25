@@ -174,8 +174,8 @@ describe("the page a web fetch keeps", () => {
       try {
         await chat.turn("read the first page");
         await chat.turn("read the second page");
-        expect(chat.cards).toHaveLength(answer === "session" ? 1 : 2); // both pages lie on one host
-        for (const card of chat.cards) expect(card).toContain("(web_fetch) url=");
+        expect(chat.cards).toHaveLength(2); // the model made up the second address after it had read a page
+        for (const card of chat.cards) expect(card).toMatch(/^https:\/\/fixture\.example\/\S+$/u);
         expect(savedPages(chat.workspace)).toHaveLength(2);
       } finally {
         await chat.close();
@@ -189,7 +189,7 @@ describe("the page a web fetch keeps", () => {
     try {
       chat.controller.setPermissionMode?.("plan");
       await chat.turn("read the page");
-      for (const card of chat.cards) expect(card).toContain("(web_fetch) url=");
+      for (const card of chat.cards) expect(card).toMatch(/^https:\/\/fixture\.example\/\S+$/u);
       expect(savedPages(chat.workspace)).toEqual([]);
     } finally {
       await chat.close();

@@ -13,6 +13,7 @@ import {
 import { assertHeldSecretAdmission, heldSecretValuesNow, knownSecretValues, stringifyRedacted } from "../connect/known-secret-values.js";
 import { toToolCallRecord, toToolResultRecord } from "./stream-records.js";
 import type { ChatToolCallRecord, ChatToolResultRecord } from "./types.js";
+import { namedWaitMs } from "./asked-wait.js";
 import { isQuestionOnlyUserInput } from "./question-only.js";
 import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 import { workDone, workSteps, type CommandOutput } from "./turn-work-done.js";
@@ -29,6 +30,8 @@ export const CHECKPOINT_SOURCE_METADATA_KEY = "checkpointSource";
 export const CHECKPOINT_SOURCE_METADATA_VALUE = "omega-chat/turn-checkpoint";
 
 export interface InterruptedTurnCheckpointInput {
+  /** Rows between the question and the turn's answer: an answer that the person has read and that was worked on (refused-answer.ts). */
+  readonly shownBefore?: readonly Message[] | undefined;
   readonly history: Message[];
   readonly sessionStore: DurableRunStore;
   readonly sessionRecordId: string;
@@ -60,12 +63,16 @@ export interface ChatFailedTurnRecord {
   readonly partialText: string;
   readonly error: string;
   readonly cause?: string;
+  /** When the provider said that it takes requests again. */
+  readonly retryAt?: string;
   readonly toolCalls: readonly ChatToolCallRecord[];
   readonly toolResults: readonly ChatToolResultRecord[];
   readonly outputs: readonly ChatFailedTurnOutput[];
 }
 
 export interface FailedTurnCheckpointInput {
+  /** Rows between the question and the turn's answer: an answer that the person has read and that was worked on (refused-answer.ts). */
+  readonly shownBefore?: readonly Message[] | undefined;
   readonly history: Message[];
   readonly sessionStore: DurableRunStore;
   readonly sessionRecordId: string;
@@ -83,6 +90,8 @@ export interface FailedTurnCheckpointInput {
 }
 
 export interface CompletedTurnCheckpointInput {
+  /** Rows between the question and the turn's answer: an answer that the person has read and that was worked on (refused-answer.ts). */
+  readonly shownBefore?: readonly Message[] | undefined;
   readonly history: Message[];
   readonly sessionStore: DurableRunStore;
   readonly sessionRecordId: string;
@@ -141,7 +150,7 @@ export function questionRow(
 
 export async function checkpointInterruptedTurn(input: InterruptedTurnCheckpointInput): Promise<void> {
   await knownSecretValues().catch(() => undefined); // the saved keys too, for the list
-  input.history.push(...questionRow(input));
+  input.history.push(...questionRow(input), ...(ownField(input, "shownBefore") ?? []));
   const done = stoppedTurnWork(input.toolCalls ?? [], input.toolResults ?? []);
   input.history.push({ role: "assistant", content: done === undefined ? input.assistantContent : `${input.assistantContent}\n\n${done}`.trimStart() });
   await persistTranscript(input.sessionStore, input.sessionRecordId, input.history);
@@ -176,7 +185,7 @@ function heldValues(): readonly string[] | undefined {
 
 export async function checkpointFailedTurn(input: FailedTurnCheckpointInput): Promise<void> {
   const failedTurn = await createFailedTurnRecord(input);
-  input.history.push(...questionRow(input));
+  input.history.push(...questionRow(input), ...(ownField(input, "shownBefore") ?? []));
   input.history.push(failedTurnMessage(failedTurn));
   await persistTranscript(input.sessionStore, input.sessionRecordId, input.history);
 }
@@ -259,6 +268,7 @@ async function failedTurnRecord(input: Pick<FailedTurnCheckpointInput, "assistan
     return redacted.length <= max ? redacted : `${redacted.slice(0, Math.max(0, max - 1))}…`;
   };
   const rawError = input.error instanceof Error ? input.error.message : String(input.error);
+  const wait = namedWaitMs(input.error);
   const rawResults = (input.toolResults ?? []).slice(-FAILED_TURN_MAX_TOOL_ROWS);
   const toolResults = rawResults.map(toToolResultRecord).map((result) => ({
     ...result,
@@ -302,6 +312,7 @@ async function failedTurnRecord(input: Pick<FailedTurnCheckpointInput, "assistan
     partialText: safe(input.assistantContent ?? "", FAILED_TURN_TEXT_MAX_CHARS),
     error: safe(rawError, FAILED_TURN_ERROR_MAX_CHARS),
     ...(input.cause !== undefined ? { cause: safe(input.cause, FAILED_TURN_ERROR_MAX_CHARS) } : {}),
+    ...(wait > 0 ? { retryAt: new Date(Date.now() + wait).toISOString() } : {}),
     toolCalls: (input.toolCalls ?? []).slice(-FAILED_TURN_MAX_TOOL_ROWS).map((call) => {
       const callArguments = ownField(call, "arguments");
       let argumentsValue: JsonObject | undefined;
@@ -361,7 +372,7 @@ export async function checkpointCompletedTurn(input: CompletedTurnCheckpointInpu
   if (input.reuseExistingUser !== true || !hasReusableUserRow(input.history, input.transcriptUserContent)) {
     input.history.push(withChatTurnAuthor(withTurnOrigin({ role: "user", content: input.transcriptUserContent }, ownField(input, "rowTag")), ownField(input, "userId")));
   }
-  input.history.push({ role: "assistant", content: input.assistantContent });
+  input.history.push(...(ownField(input, "shownBefore") ?? []), { role: "assistant", content: input.assistantContent });
   const transcript = await persistTranscript(input.sessionStore, input.sessionRecordId, input.history);
   const sessionFields = !transcript.saved && transcript.warning !== undefined ? { sessionWarning: transcript.warning } : {};
 

@@ -59,7 +59,7 @@ async function decide(command: string, script = false, tools?: ManagedToolPolicy
     script,
     () => [],
     undefined,
-    () => {},
+    true,
     () => "default",
     undefined,
     () => true,

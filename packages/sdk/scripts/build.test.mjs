@@ -3,9 +3,9 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, lstatSync } from 'node:fs';
 import { chmod, copyFile, mkdir, mkdtemp, readFile, readdir, readlink, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
-import { createRequire } from 'node:module';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { namedModules } from '../../../scripts/lib/module-specifiers.mjs';
 
 const packageRoot = fileURLToPath(new URL('../', import.meta.url));
 const repoRoot = resolve(packageRoot, '../..');
@@ -219,16 +219,15 @@ test('SDK source facade keeps the canonical client exports unchanged', async () 
   assert.equal(await readFile(join(packageRoot, 'src/deployments.ts'), 'utf8'), sourceFacade);
 });
 
-// Every relative module a file names, found by TypeScript's own import scanner (static import and export-from in any
+// Every relative module a file names, found in TypeScript's syntax tree (static import and export-from in any
 // form, side-effect imports, and import() calls or types with or without a second argument). A specifier is type-only
 // when the statement it belongs to starts with `import type` or `export type`.
-const typescript = createRequire(join(repoRoot, 'package.json'))('typescript');
 function relativeImports(text) {
   const found = [];
-  for (const { fileName, pos } of typescript.preProcessFile(text, true, true).importedFiles) {
-    const match = /^\.\/([\w.-]+?)\.js$/.exec(fileName);
+  for (const { specifier, start: quoted } of namedModules(text, 'module.ts')) {
+    const match = /^\.\/([\w.-]+?)\.js$/.exec(specifier);
     if (match === null) continue;
-    const before = text.slice(0, pos);
+    const before = text.slice(0, quoted - 1);
     const start = Math.max(before.lastIndexOf('import'), before.lastIndexOf('export'));
     const typeOnly = start >= 0 && /^(?:import|export)\s+type\s/.test(text.slice(start)) && !/\bimport\s*\(\s*$/.test(before);
     found.push({ module: match[1], typeOnly });

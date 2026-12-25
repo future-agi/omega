@@ -1,3 +1,5 @@
+import { FAR_ACT_FACTOR, farAct } from "./far-acts.js";
+import { statSync } from "node:fs"; import { homedir } from "node:os";
 import path from "node:path";
 import { classifyOmegaCommandRisk, rateAskedLine, type OmegaCommandRiskLevel } from "@omega/core";
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
@@ -11,6 +13,8 @@ import {
   wayToSaveRules,
   type ApprovalRule
 } from "./approval-rules.js";
+import { keptFamily } from "./kept-families.js";
+import type { SessionToolApprovals } from "./session-tool-approvals.js";
 import {
   formatControlReceipt,
   normalizeWhitespace,
@@ -196,6 +200,8 @@ function runPermissionsRulesCommand(input: SafetyControlSlashCommandInput, line:
 }
 
 function formatApprovalRuleRow(rule: ApprovalRule, chainMark: string): string {
+  const family = keptFamily(rule);
+  if (family !== undefined) return `#${rule.id}  "${printableName(family.name)}", with options, in ${printableName(family.place)}  saved ${formatRuleTimestamp(rule.createdAt)} · ${chainMark}`;
   return `#${rule.id}  ${rule.kind}  ${JSON.stringify(rule.pattern)}  saved ${formatRuleTimestamp(rule.createdAt)} · session ${rule.sessionId} · ${chainMark}`;
 }
 
@@ -262,6 +268,12 @@ function runPermissionsRevokeCommand(input: SafetyControlSlashCommandInput, line
   writeOut(input.io, `\n  ✓ revoked rule #${id} — ${JSON.stringify(result.removed.pattern)} prompts again · ${remainderNote}\n`);
 }
 
+/** The folder a person typed: `~` is the home folder, as in a shell and as this chat shows paths, and quotes around it go. */
+function typedFolder(workspaceRoot: string, typed: string): string {
+  const name = typed.trim().replace(/^(["'])(.+)\1$/u, "$2");
+  return path.resolve(workspaceRoot, name.replace(/^~(?=$|[\\/])/u, () => homedir()));
+}
+
 function runSandboxAddReadDirCommand(input: SafetyControlSlashCommandInput, line: string): void {
   const parsed = parseSafetyArgs(input, line);
   if (parsed.value.length === 0) {
@@ -279,7 +291,7 @@ function runSandboxAddReadDirCommand(input: SafetyControlSlashCommandInput, line
     return;
   }
 
-  const resolved = path.resolve(input.workspaceRoot, parsed.value);
+  const resolved = typedFolder(input.workspaceRoot, parsed.value);
   const risk = classifyReadRootRisk(resolved, input.workspaceRoot);
   pushUniqueBounded(input.state.extraReadDirs, resolved, 20);
   writeOut(input.io, formatSafetyControlReceipt("sandboxAddReadDir", {
@@ -307,7 +319,7 @@ function runSandboxAddWriteDirCommand(input: SafetyControlSlashCommandInput, lin
     return;
   }
 
-  const resolved = path.resolve(input.workspaceRoot, (match[1] ?? "").trim());
+  const resolved = typedFolder(input.workspaceRoot, match[1] ?? "");
   const workspace = path.resolve(input.workspaceRoot);
   if (resolved === ROOT_PATH || isPathAncestorOf(resolved, workspace)) {
     input.preview?.("refused");
@@ -319,8 +331,22 @@ function runSandboxAddWriteDirCommand(input: SafetyControlSlashCommandInput, lin
     return;
   }
 
+  if (statSync(resolved, { throwIfNoEntry: false })?.isDirectory() !== true) {
+    input.preview?.("refused");
+    writeOut(input.io, formatSafetyControlArgumentError(parsed, {
+      detail: `there is no folder ${printableName(resolved)}, so nothing was changed`,
+      valid: ["/add-dir --write <path>", "/add-repo <path>", "--json"],
+      examples: ["/add-dir --write ../backend", "/add-dir --write ~/work/backend"]
+    }));
+    return;
+  }
+
   const risk = classifyWriteRootRisk(resolved, workspace);
   pushUniqueBounded(input.state.extraWritableDirs ?? (input.state.extraWritableDirs = []), resolved, 20);
+  if (!parsed.json) {
+    writeOut(input.io, `\n  Omega can now change files in ${printableName(resolved)}, for this chat. This does not hold for commands.\n`);
+    return;
+  }
   writeOut(input.io, formatSafetyControlReceipt("sandboxAddWriteDir", {
     path: resolved,
     activeNow: true,
@@ -337,12 +363,12 @@ function runApproveCommand(input: SafetyControlSlashCommandInput, line: string):
   const workflow = safetyWorkflowCockpit(input).workflow;
   if (value.length === 0 || /^list$/i.test(value)) {
     input.preview?.("read");
-    writeOut(input.io, formatApprovalList(input.state.approvedCommandPrefixes, input.state.approvedToolCalls.tools, parsed.json, workflow));
+    writeOut(input.io, formatApprovalList(input.state.approvedCommandPrefixes, input.state.approvedToolCalls, parsed.json, workflow));
     return;
   }
 
   if (/^clear$/i.test(value)) {
-    const cleared = input.state.approvedCommandPrefixes.length + input.state.approvedToolCalls.tools.length;
+    const cleared = input.state.approvedCommandPrefixes.length + input.state.approvedToolCalls.allowed.length;
     input.state.approvedCommandPrefixes.length = 0; input.state.approvedToolCalls.clear();
     writeOut(input.io, formatSafetyControlReceipt("approve", {
       action: "clear",
@@ -394,26 +420,29 @@ function runApproveCommand(input: SafetyControlSlashCommandInput, line: string):
 
 function formatApprovalList(
   prefixes: readonly string[],
-  tools: readonly string[],
+  { tools, commands, editFolders, allowed, noes }: Pick<SessionToolApprovals, "tools" | "commands" | "editFolders" | "allowed" | "noes">,
   json: boolean,
   workflow: ChatWorkflowCockpitSummary | undefined
 ): string {
   const payload = {
     action: "list",
-    approvals: prefixes.length + tools.length,
-    approvedCommands: [...prefixes],
+    approvals: prefixes.length + allowed.length,
+    approvedCommands: [...prefixes, ...commands],
     ...(tools.length > 0 ? { approvedTools: [...tools] } : {}),
+    ...(editFolders.length > 0 ? { approvedEditFolders: [...editFolders] } : {}),
+    ...(noes.length > 0 ? { declined: [...noes] } : {}),
     ...(workflow !== undefined ? { workflow } : {})
   };
   if (json) {
     return formatSafetyControlReceipt("approve", payload, true, false, undefined);
   }
   const workflowLine = workflow !== undefined ? `  workflow: ${formatWorkflowCockpitSummary(workflow)}\n` : "";
-  const entries = [...prefixes, ...tools.map((tool) => `${printableName(tool)} (this exact tool call)`)];
+  const entries = [...prefixes.map((prefix) => `${prefix} (terminal_exec commands that begin with it)`), ...allowed.map(printableName)];
+  const said = noes.length === 0 ? "" : `  you said no to: ${noes.map((label) => printableName(label)).join(", ")}\n`;
   if (entries.length === 0) {
-    return `\n  approve: no session command approvals.\n${workflowLine}`;
+    return `\n  approve: no session command approvals.\n${said}${workflowLine}`;
   }
-  return `\n  approve: ${entries.length} session approval${entries.length === 1 ? "" : "s"}\n${workflowLine}${entries.map((entry) => `    - ${entry}`).join("\n")}\n`;
+  return `\n  approve: ${entries.length} session approval${entries.length === 1 ? "" : "s"}\n${workflowLine}${entries.map((entry) => `    - ${entry}`).join("\n")}\n  /approve clear ends them all; the ones kept after you close Omega are under /permissions rules\n${said}`;
 }
 
 function formatSafetyControlReceipt(
@@ -473,6 +502,13 @@ function classifyApprovalPrefixRisk(command: string): SafetyRiskMetadata {
   if (looksUnclassifiedDestructive(command)) {
     factors.add("unknown_destructive_shape");
     classification = maxRisk(classification, "high");
+  }
+
+  const far = farAct(command);
+  if (far !== undefined) {
+    factors.add(FAR_ACT_FACTOR);
+    classification = maxRisk(classification, "high");
+    warnings.push({ code: "asked-each-time", detail: `Omega still asks each time: ${far}.` });
   }
 
   if (isDestructiveApprovalRisk([...factors])) {

@@ -7,7 +7,8 @@
 // bytes: 1 s, doubling to 5 minutes, each varied by up to 20 %, or after the answer's Retry-After (at most 15 minutes)
 // on 429 and 503. A notice not sent within 72 hours of its attempt's end is `expired`; beyond 50,000 pending notices
 // the oldest are `expired` too. Settled notices are purged after 7 days. Up to 4 tries are in flight, oldest notice
-// first. Log lines carry a notice id, a status and a code, never a body, a webhook or the credential.
+// first. Servers that share a Postgres run store share the queue: each takes a notice for the time of one try before it
+// sends it, so one notice is not sent by two, and one whose server went away is sent by another. Log lines carry a notice id, a status and a code, never a body, a webhook or the credential.
 
 import { createHash, createHmac } from "node:crypto";
 import { STUDIO_SERVER_VERSION, type StudioDevStore, type StudioRunNotices, type StudioRunNoticeRow } from "@omega/studio";
@@ -15,6 +16,8 @@ import type { ServeRunEventsCredential } from "./config.js";
 
 const IN_FLIGHT = 4;
 const REQUEST_TIMEOUT_MS = 10_000;
+/** How long a taken notice is one sender's: a whole try, and the time to record how it ended. */
+const TAKEN_MS = REQUEST_TIMEOUT_MS + 20_000;
 const FIRST_RETRY_MS = 1_000;
 const MAX_RETRY_MS = 5 * 60_000;
 const MAX_RETRY_AFTER_MS = 15 * 60_000;
@@ -38,6 +41,8 @@ type Maybe<T> = T | Promise<T>;
  */
 export interface ServeRunEventsNotices {
   due(now: string, limit: number): Maybe<StudioRunNoticeRow[]>;
+  /** On a queue that other servers read too: due notices that nobody else is given before `until`. */
+  take?(now: string, until: string, limit: number): Maybe<StudioRunNoticeRow[]>;
   pendingCount(): Maybe<number>;
   sent(noticeId: string, at: string, accepted: { readonly eventId: string | null; readonly webhookStatus: string | null }, status?: number): Maybe<void>;
   rejected(noticeId: string, at: string, status: number, code: string): Maybe<void>;
@@ -63,6 +68,7 @@ export function serveRunEventsNotices(devStore: StudioDevStore): ServeRunEventsN
   const queue: StudioDevStore["records"]["notices"] = devStore.records.notices;
   return {
     due: (now, limit) => queue.due(now, limit), pendingCount: () => queue.pendingCount(),
+    ...(queue.take === undefined ? {} : { take: (now, until, limit) => queue.take!(now, until, limit) }),
     sent: (id, at, accepted, status) => queue.sent(id, at, accepted, status), rejected: (id, at, status, code) => queue.rejected(id, at, status, code),
     retryLater: (id, next, status, code) => queue.retryLater(id, next, status, code),
     expire: (before, at) => queue.expire(before, at), capPending: (max, at) => queue.capPending(max, at), purge: (before) => queue.purge(before),
@@ -160,8 +166,12 @@ export class ServeRunEventsSender {
   private async pumpOnce(deadline: number | undefined): Promise<void> {
     const free = IN_FLIGHT - this.inFlight.size;
     if (free <= 0) return;
-    const due = (await this.options.notices.due(new Date().toISOString(), IN_FLIGHT + this.inFlight.size))
-      .filter((row) => !this.inFlight.has(row.noticeId) && this.claimed(row.noticeId)).slice(0, free);
+    const { notices, ownership } = this.options;
+    const now = Date.now();
+    const due = notices.take !== undefined && ownership === undefined
+      ? await notices.take(new Date(now).toISOString(), new Date(now + TAKEN_MS).toISOString(), free)
+      : (await notices.due(new Date(now).toISOString(), IN_FLIGHT + this.inFlight.size))
+        .filter((row) => !this.inFlight.has(row.noticeId) && this.claimed(row.noticeId)).slice(0, free);
     for (const row of due) {
       const attempt = this.send(row, deadline).finally(() => {
         this.inFlight.delete(row.noticeId);

@@ -21,7 +21,8 @@ distinct native agents remain distinct entries. IDs are not truncated to fit.
 
 The SDK must already be installed in the execution environment. The adapter does
 not install packages at import or run time. For a default OpenAI-backed agent,
-`requiredEnv` reports `OPENAI_API_KEY` as a variable **name**, not its value.
+`requiredEnv` reports `OPENAI_API_KEY` as a variable **name**, not its value. A project that has a key of its own, from a
+`.env` file that it loads or given to the SDK in code, is not asked for one.
 With the key the agent also gets the `OPENAI_BASE_URL`, organization, project,
 headers and proxy that are set for it: see
 [What goes along with a provider's key](../gateway-routing.md#what-goes-along-with-a-providers-key).

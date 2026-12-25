@@ -46,28 +46,13 @@ describe("StreamingAssistant (Ink)", () => {
     unmount();
   });
 
-  it("compact reasoning-as-status shows the latest bold header, not earlier paragraphs", () => {
-    const thinking = {
-      text: "**Mapping the runtime** long dump that must not paint.\nmore dump\n**Auditing the server surface**",
-      streaming: true
-    };
-    const { lastFrame, unmount } = render(
-      <StreamingAssistant theme={defaultTuiTheme} streamingText={"ok\n"} thinking={thinking} tools={[]} />
-    );
-    const frame = lastFrame() ?? "";
-    expect(frame).toContain("thinking… Auditing the server surface");
-    expect(frame).not.toContain("Mapping the runtime");
-    expect(frame).not.toContain("long dump that must not paint");
-    unmount();
-  });
-
-  it("verbose reasoning still shows the full thinking stream", () => {
+  it("shows the full thinking stream", () => {
     const thinking = {
       text: "**Mapping the runtime** keep this in verbose\n**Auditing the server surface**",
       streaming: true
     };
     const { lastFrame, unmount } = render(
-      <StreamingAssistant theme={defaultTuiTheme} streamingText={"ok\n"} thinking={thinking} tools={[]} verbose />
+      <StreamingAssistant theme={defaultTuiTheme} streamingText={"ok\n"} thinking={thinking} tools={[]} />
     );
     const frame = lastFrame() ?? "";
     expect(frame).toContain("Mapping the runtime");
@@ -334,11 +319,11 @@ describe("StreamingAssistant live row budget (F16)", () => {
     unmount();
   });
 
-  it("verbose mode is budgeted too: the thinking stream and the answer both fit", () => {
+  it("thinking is budgeted too: its stream and the answer both fit", () => {
     const thinking = { text: Array.from({ length: 40 }, (_, i) => `step ${i} of the reasoning`).join("\n"), streaming: false };
     const answer = `${Array.from({ length: 40 }, (_, i) => `answer-line-${i}`).join("\n")}\n`;
     const { lastFrame, unmount } = render(
-      <StreamingAssistant theme={defaultTuiTheme} streamingText={answer} thinking={thinking} tools={[]} columns={COLUMNS} maxRows={16} verbose />
+      <StreamingAssistant theme={defaultTuiTheme} streamingText={answer} thinking={thinking} tools={[]} columns={COLUMNS} maxRows={16} />
     );
     const frame = lastFrame() ?? "";
     expect(height(frame)).toBeLessThanOrEqual(16);
@@ -372,26 +357,24 @@ describe("StreamingAssistant live row budget (F16)", () => {
     unmount();
   });
 
-  it("holds the floor budget with tools and compact thinking present (the lane and thinking give way)", () => {
+  it("holds the floor budget with tools and thinking present (the lane and thinking give way)", () => {
     const tools: TuiTool[] = Array.from({ length: 3 }, (_, i) => ({ id: `t${i}`, name: "grep", state: "running", detail: `pattern-${i}` }));
     const thinking = { text: "weighing the options", streaming: true };
     const answer = `${Array.from({ length: 30 }, (_, i) => `answer-line-${i}`).join("\n")}\n`;
-    for (const verbose of [false, true]) {
-      for (const streamingText of [answer, `${answer}still typing`]) {
-        const { lastFrame, unmount } = render(
-          <StreamingAssistant theme={defaultTuiTheme} streamingText={streamingText} thinking={thinking} tools={tools} columns={COLUMNS} maxRows={4} verbose={verbose} />
-        );
-        const frame = lastFrame() ?? "";
-        expect(height(frame), frame).toBeLessThanOrEqual(4);
-        expect(frame).toContain("▌ omega");
-        unmount();
-      }
+    for (const streamingText of [answer, `${answer}still typing`]) {
+      const { lastFrame, unmount } = render(
+        <StreamingAssistant theme={defaultTuiTheme} streamingText={streamingText} thinking={thinking} tools={tools} columns={COLUMNS} maxRows={4} />
+      );
+      const frame = lastFrame() ?? "";
+      expect(height(frame), frame).toBeLessThanOrEqual(4);
+      expect(frame).toContain("▌ omega");
+      unmount();
     }
   });
 });
 
 describe("StreamingAssistant beside the live activity line", () => {
-  it("drops its own pre-answer shimmer and 'thinking…' wording; the reasoning summary stays as a quiet ✻ row", () => {
+  it("drops its own pre-answer shimmer; the thinking stays", () => {
     const { lastFrame, unmount } = render(
       <StreamingAssistant
         theme={defaultTuiTheme}
@@ -402,17 +385,16 @@ describe("StreamingAssistant beside the live activity line", () => {
       />
     );
     const frame = lastFrame() ?? "";
-    expect(frame).toContain("✻ Planning the migration");
-    expect(frame).not.toContain("thinking…");
+    expect(frame).toContain("Planning the migration");
     expect(frame).not.toMatch(/[░▒▓]/u); // no shimmer bar
     unmount();
   });
 
-  it("without the line it keeps the shimmer and its own wording", () => {
+  it("without the line it keeps the shimmer", () => {
     const { lastFrame, unmount } = render(
       <StreamingAssistant theme={defaultTuiTheme} streamingText="" thinking={{ text: "**Planning the migration**", streaming: true }} tools={[]} />
     );
-    expect(lastFrame() ?? "").toContain("thinking… Planning the migration");
+    expect(lastFrame() ?? "").toMatch(/thinking…\n +\*\*Planning the migration\*\*/u);
     unmount();
   });
 });

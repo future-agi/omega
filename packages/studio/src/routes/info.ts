@@ -72,5 +72,8 @@ export function studioInfo(state: StudioServerState, caller?: StudioCaller | nul
 }
 
 export const infoRoutes: readonly StudioRoute[] = [
-  { method: "GET", path: "/studio/v1/info", group: "api", operationId: "getInfo", handle: (context) => context.reply.json(200, studioInfo(context.state, context.state.identity.mode === "serve" ? studioCaller(context) : undefined)) }
+  { method: "GET", path: "/studio/v1/info", group: "api", operationId: "getInfo", handle: (context) => context.reply.json(200, servingVisitor() ? visitorInfo(studioInfo(context.state, context.state.identity.mode === "serve" ? studioCaller(context) : undefined)) : studioInfo(context.state, context.state.identity.mode === "serve" ? studioCaller(context) : undefined)) }
 ];
+
+// Imported last (imports are hoisted) so the cited line numbers above are unchanged.
+import { servingVisitor, visitorInfo } from "../auth/visitors.js";

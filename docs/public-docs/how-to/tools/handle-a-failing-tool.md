@@ -146,7 +146,7 @@ Arguments that break the tool's schema fail before the body runs, with `Invalid 
 
 <details><summary>Source</summary>
 
-The `tool.finished` trace event carries the call's name, id, `ok` and metadata, and for a failed call its error, redacted and bounded (`packages/core/src/runtime.ts:8592-8602`). The registry races the tool body against a timer only when a limit is set (`packages/core/src/tools.ts:785`, `packages/core/src/tools.ts:828-839`), and the timer aborts the call's signal (`packages/core/src/tool-guards.ts:78-107`). A failed call's message goes in `{ ok: false, error }`, injection-screened by default (`packages/core/src/runtime-tool-result-screen.ts:406-416`).
+The `tool.finished` trace event carries the call's name, id, `ok` and metadata, and for a failed call its error, redacted and bounded (`packages/core/src/runtime.ts:8592-8602`). The registry races the tool body against a timer only when a limit is set (`packages/core/src/tools.ts:785`, `packages/core/src/tools.ts:828-839`), and the timer aborts the call's signal (`packages/core/src/tool-guards.ts:78-107`). A failed call's message goes in `{ ok: false, error }`, injection-screened by default (`packages/core/src/runtime-tool-result-screen.ts:428-438`).
 
 </details>
 

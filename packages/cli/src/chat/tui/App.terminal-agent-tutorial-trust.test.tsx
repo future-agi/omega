@@ -46,7 +46,7 @@ const STATUS: TuiStatus = {
 /** The bytes a terminal sends for each key the page names. */
 const KEY_BYTES: Record<string, string> = { "↑": "\x1b[A", Space: " ", Enter: "\r" };
 /** What the card shows once it has taken a key. */
-const KEY_SHOWS: Record<string, string> = { "↑": "❯ trust this directory", Space: "[x] remember (space)" };
+const KEY_SHOWS: Record<string, string> = { "↑": "❯ 1 trust this directory", Space: "[x] remember (space)" };
 
 const flat = (frame: string | undefined): string => (frame ?? "").replace(/[│╭╮╰╯─]/gu, " ").replace(/\s+/gu, " ").trim();
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -85,7 +85,7 @@ async function pressOnLaunchCard(keys: readonly string[]): Promise<Array<{ decis
       trustCeremony={buildTrustCeremony({ workspaceRoot: ws, homeDir: "/home/dev" })} workspaceRoot={ws} env={env} />
   );
   await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
-  // A person reads the card first; Space and Enter count only once the card could be read (consent rules 9 and 10).
+  // A person reads the card first; Space and Enter count only once the card could be read.
   await promptTakesEnter();
   for (const key of keys) {
     const bytes = KEY_BYTES[key];
@@ -103,9 +103,9 @@ async function pressOnLaunchCard(keys: readonly string[]): Promise<Array<{ decis
 }
 
 describe("terminal-agent tutorial — the trust-card keys the page documents", () => {
-  it("the page names ↑, Space, Enter, and no longer says Space then Enter trusts", () => {
+  it("the page names ↑ and Enter: the answer is kept without another key", () => {
     const sentence = documentedTrustSentence();
-    expect(keysIn(sentence)).toEqual(["↑", "Space", "Enter"]);
+    expect(keysIn(sentence)).toEqual(["↑", "Enter"]);
     const page = readFileSync(PAGE, "utf8");
     expect(page).not.toContain("Press Space to tick remember, then Enter to trust this project");
     expect(page).not.toContain("Enter alone trusts it for this session only");
@@ -117,8 +117,8 @@ describe("terminal-agent tutorial — the trust-card keys the page documents", (
     expect(entries.map((entry) => entry.decision)).toEqual(["trusted"]);
   });
 
-  it("control: the old wording's Space then Enter saves `reduced` (the card opens on run reduced)", async () => {
-    const entries = await pressOnLaunchCard(["Space", "Enter"]);
+  it("control: Enter alone saves `reduced` (the card opens on run reduced)", async () => {
+    const entries = await pressOnLaunchCard(["Enter"]);
     expect(entries.map((entry) => entry.decision)).toEqual(["reduced"]);
   });
 });

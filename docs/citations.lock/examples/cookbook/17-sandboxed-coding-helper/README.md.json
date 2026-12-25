@@ -5,7 +5,7 @@
     "examples/cookbook/17-sandboxed-coding-helper/README.md": {
       "packages/core/src/agent-toolkit.ts:215": [{ "text": "export function createFullAccessAgentToolkit(options: FullAccessToolkitOptions = {}): FullAccessToolkit {", "sha": "5f519f5e9cb2" }],
       "packages/core/src/agent-toolkit.ts:217-226": [{ "text": "const accessOverrides: Partial<FullAccessToolkitOptions> = fullAccess", "sha": "66ef9d908318" }],
-      "packages/core/src/baseline-bash-tools.ts:106": [{ "text": "* Must be bounded/cancellable via context.signal and must not mutate files or reacquire their locks. */", "sha": "caccb147f1fd" }],
+      "packages/core/src/baseline-bash-tools.ts:107": [{ "text": "* Must be bounded/cancellable via context.signal and must not mutate files or reacquire their locks. */", "sha": "caccb147f1fd" }],
       "packages/core/src/runtime.ts:2397-2401": [{ "text": "private readonly availabilityExemptForgeTools = new Map<string, ToolDefinition>();", "sha": "7a0b16769a9b" }],
       "packages/core/src/runtime.ts:5696-5712": [{ "text": "toolGuidance.nonReadOnlyActionCalls > 0 &&", "sha": "9da72fb19e6e" }],
       "packages/core/src/sandbox-shell-confinement.ts:487": [{ "text": "if (platform !== \"darwin\") {", "sha": "eead83ce3cf3" }],
@@ -17,7 +17,7 @@
       "packages/core/src/sandbox.ts:7099-7125": [{ "text": "* against the PATH the guard fixed. A name with a directory in it is not matched by its base name (a", "sha": "7825df90d851" }],
       "packages/core/src/sandbox.ts:777-781": [{ "text": "private shellConfinementInputFor(directory: string | undefined): SandboxShellConfinementInput {", "sha": "63ce2f7b14eb" }],
       "packages/core/src/sandbox.ts:827": [{ "text": "describeConfinement(): SandboxConfinementReport {", "sha": "65421bd0ef04" }],
-      "packages/core/src/sandbox.ts:973-987": [{ "text": "/**", "sha": "9e017a86782b" }],
+      "packages/core/src/sandbox.ts:973-987": [{ "text": "/**", "sha": "5ce07ba9a2fc" }],
       "packages/core/src/types.ts:1356": [{ "text": "export interface SandboxPolicy {", "sha": "a94add566a53" }],
       "packages/core/src/worker-command-approval.ts:943": [{ "text": "function matchesCommandRule(rule: string, command: string, wholeWords = false): boolean {", "sha": "f9157f502988" }]
     }

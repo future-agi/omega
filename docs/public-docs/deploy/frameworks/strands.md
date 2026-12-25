@@ -81,8 +81,8 @@ The SDK must already be installed in the child interpreter's environment.
 <details>
 <summary>Source</summary>
 
-- Cooperative task cancellation and responses: `sdks/python/omega_bridge/bootstrap.py:169-174`, `sdks/python/omega_bridge/bootstrap.py:951-968`.
-- Thread forget and scoped cleanup: `sdks/python/omega_bridge/bootstrap.py:483-486`, `sdks/python/omega_bridge/bootstrap.py:1517-1538`, `sdks/python/omega_bridge/registry.py:1401-1424`.
+- Cooperative task cancellation and responses: `sdks/python/omega_bridge/bootstrap.py:174-179`, `sdks/python/omega_bridge/bootstrap.py:977-994`.
+- Thread forget and scoped cleanup: `sdks/python/omega_bridge/bootstrap.py:509-512`, `sdks/python/omega_bridge/bootstrap.py:1543-1564`, `sdks/python/omega_bridge/registry.py:1488-1511`.
 
 </details>
 

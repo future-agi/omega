@@ -206,6 +206,7 @@ describe("K1 G4 r2-26 live background bridge", () => {
       });
       expect(view.lastFrame()).not.toContain(hidden);
       expect(decide).not.toHaveBeenCalled();
+      await promptTakesEnter();
       view.stdin.write(String.fromCharCode(27));
       await vi.waitFor(() => expect(decide).toHaveBeenCalledWith("deny"));
       view.unmount();

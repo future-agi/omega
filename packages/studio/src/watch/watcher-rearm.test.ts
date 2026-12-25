@@ -2,6 +2,9 @@
 // recorder: the new watch is opened before the old one is closed and the old one stays open for the overlap, so at no
 // moment is nothing watching; a change the old one reports during the overlap still counts (once); closing the
 // watcher closes every watch, retiring ones included. The real-directory behaviour is in watcher.test.ts.
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 interface FakeWatch { readonly listener: (event: string, filename: string | null) => void; closed: boolean }
@@ -58,5 +61,27 @@ describe("the watch opened again after a change", () => {
     expect(live()).toHaveLength(2);
     watcher.close();
     expect(live()).toHaveLength(0);
+  });
+});
+
+describe("the change of a folder itself, which Windows reports beside each file that came or went in it", () => {
+  it("is no change of the project; a folder that came or went is one", async () => {
+    vi.useFakeTimers();
+    opened.length = 0;
+    const root = mkdtempSync(path.join(tmpdir(), "omega-studio-watch-folder-"));
+    mkdirSync(path.join(root, "data"));
+    const batches: string[][] = [];
+    const watcher = watchStudioProject({ root, debounceMs: 100, rearm: false, onChange: (files) => { batches.push([...files]); } });
+    opened[0]!.listener("change", "data");
+    await vi.advanceTimersByTimeAsync(500);
+    expect(batches).toEqual([]);
+    opened[0]!.listener("rename", "data");
+    opened[0]!.listener("rename", "gone");
+    opened[0]!.listener("change", "data/a.ts");
+    await vi.advanceTimersByTimeAsync(500);
+    expect(batches).toEqual([["data", "data/a.ts", "gone"]]);
+    watcher.close();
+    vi.useRealTimers();
+    rmSync(root, { recursive: true, force: true });
   });
 });

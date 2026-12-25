@@ -500,11 +500,7 @@ export function SubscriptionTermsCard({ theme, notice, vendor, keyHome, onAccept
   useInput((ch, inkKey) => {
     if (answered.current) { return; }
     const key = asConsentKey(inkKey);
-    const armed = consentShortcutsArmed({
-      shownMs: Date.now() - shownAtRef.current,
-      strayText: false,
-      arrivalBarrier: false
-    });
+    const armed = consentShortcutsArmed({ shownMs: Date.now() - shownAtRef.current });
     const action = subscriptionTermsAction(ch, key, armed);
     if (action === "accept") { answered.current = true; onAccept(); }
     else if (action === "decline") { answered.current = true; onDecline(); }

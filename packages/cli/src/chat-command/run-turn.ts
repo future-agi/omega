@@ -19,6 +19,7 @@ import {
 } from "../chat/stream-records.js";
 import { isInteractiveChatIo, speaksToPerson, writeBesideAnswer } from "../chat/terminal-io.js";
 import { replacedChangeNotice } from "../chat/tui/tool-output-preview.js";
+import type { RefusedAnswers } from "../chat/refused-answer.js";
 import type { ChatCommandIo, ChatToolCallRecord } from "../chat/types.js";
 import { contentToText, writeOut } from "../chat/utils.js";
 
@@ -75,6 +76,8 @@ export interface ChatCommandTurnRuntimeInput {
   readonly eventStream?: Pick<ReturnType<typeof import("../event-stream.js").createEventStream>, "beginAttempt" | "retried" | "askedAgain" | "trace" | "model" | "heldBack" | "close">;
   /** Set when the answer waits for a check before it is printed: `io` is then the one that keeps it back. */
   readonly held?: Pick<HeldAnswer, "hold" | "pass" | "withdraw" | "drop">;
+  /** Set for a person: shows an answer that the second model refused, before the repair round starts. */
+  readonly refusedAnswers?: Pick<RefusedAnswers, "newTurn" | "observe">;
   /** Keep masked tool-call arguments on the turn record (default true). */
   readonly recordToolArguments?: boolean;
   readonly turnRich: boolean;
@@ -126,6 +129,7 @@ export async function runChatCommandTurnRuntime(
     output = undefined;
   };
 
+  input.refusedAnswers?.newTurn();
   while (true) {
     attempt += 1;
     clearAttemptRecord();
@@ -140,7 +144,7 @@ export async function runChatCommandTurnRuntime(
     let presentedTextInModelCall = false;
     let repairTurn: number | undefined;
     let foregroundRunId: string | undefined;
-    const answer = trackCutAnswer(events, toolCalls);
+    const answer = trackCutAnswer(events, toolCalls); const layout = input.turnRich && input.turnLiveStream && !input.json && input.held === undefined ? streamLayoutFor(input.io) : undefined;
     if (!input.json) input.activity.set({ phase: "thinking", attempt });
 
     let first: { readonly streamed: string; readonly completedContent: string; readonly events: number } | undefined;
@@ -174,6 +178,10 @@ export async function runChatCommandTurnRuntime(
             // A missing judgement is not an objection, and exhaustion starts no repair.
             repairTurn = event.data.exhausted === false && event.data.unavailableCapability === undefined &&
               typeof event.data.turn === "number" ? event.data.turn : undefined;
+            if (repairTurn !== undefined && input.refusedAnswers !== undefined) {
+              input.activity.stop();
+              if (input.refusedAnswers.observe(event)) repairTurn = undefined; // what it found stands below the answer
+            }
           } else if (event.kind === "model.requested") {
             if (repairTurn !== undefined && typeof event.data.turn === "number" && event.data.turn > repairTurn) {
               input.activity.stop();
@@ -208,6 +216,7 @@ export async function runChatCommandTurnRuntime(
               completedContent = "";
             }
           }
+          if (cutAnswer || event.kind === "model.stream.retracted") layout?.drop(); if (event.kind === "model.stream.completed") layout?.flush();
           if (cutAnswer) {
             const shown = streamed;
             streamed = answer.withdraw(streamed);
@@ -273,7 +282,7 @@ export async function runChatCommandTurnRuntime(
           if (event.kind === "model.stream.delta") input.held?.hold();
           handleStreamRender(event, input.io, (text) => {
             streamed += text; printed ||= input.held === undefined && (!input.turnRich || input.turnLiveStream);
-          }, input.turnRich, input.turnLiveStream, speaksToPerson(input.io, input.verboseTools));
+          }, input.turnRich, input.turnLiveStream, speaksToPerson(input.io, input.verboseTools), layout);
           if (event.kind === "model.stream.tool_call" && input.held !== undefined) { input.held.pass(); printed = true; }
           if (event.kind === "model.stream.retracted") {
             // A held rejection retracts before the repair request is assembled. Keep a neutral
@@ -304,7 +313,7 @@ export async function runChatCommandTurnRuntime(
           const shown = toolResultForStdout(input.io, result, input.json);
           if (!input.json) {
             modelActivityActive = false;
-            input.activity.stop();
+            input.activity.stop(); layout?.flush();
             writeOut(input.io, renderToolResultCard(shown, { verbose: input.verboseTools, person: speaksToPerson(input.io, input.verboseTools) }));
             // Only a person's chat says it on screen; a script's output stays as it was, and the model is told either way.
             const replaced = isInteractiveChatIo(input.io) && input.io.oneShot !== true ? replacedChangeNotice(result.content, "line") : undefined;
@@ -320,7 +329,7 @@ export async function runChatCommandTurnRuntime(
       runError = error;
     } finally {
       // Each retry is a fresh runtime run; keep the logical stream, not the old detail subscription.
-      activeAttempt = false; resends.stop();
+      activeAttempt = false; resends.stop(); layout?.flush();
       input.eventStream?.close();
     }
     if (output === undefined) streamed = answer.restore(streamed);
@@ -491,6 +500,7 @@ import { EMPTY_ANSWER_RESENDS, isCutAnswerWithdrawn, type TurnResends } from "..
 import { restoreCutAnswer, type WithdrawnCutAnswer } from "../chat/cut-answer.js";
 import { oneShotFailureDetail } from "../chat/one-shot-turn-failure.js";
 import type { HeldAnswer } from "../chat/held-answer.js";
+import { streamLayoutFor } from "../chat/stream-layout.js";
 
 /**
  * What a line about a request that is sent again says of the error: the provider's own sentence at a terminal, and on a

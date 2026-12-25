@@ -1,17 +1,16 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTrackedInkRenderer } from "../ink-test-renderer.test-helper.js";
-import { promptTakesEnter } from "../prompt-ready.test-helper.js";
+import { noAnswerBefore, promptTakesEnter } from "../prompt-ready.test-helper.js";
 import {
   APPROVAL_ALWAYS_NEEDS_TRUST_GLOSS,
   APPROVAL_SESSION_NEEDS_TRUST_GLOSS,
-  APPROVAL_ARRIVAL_BARRIER_MS,
   APPROVAL_OPTION_GLOSS,
   APPROVAL_PERMISSION_RANK,
   APPROVAL_TIMEOUT_MS,
   ApprovalOverlay,
-  approvalAction,
-  approvalDefaultIndex,
+  approvalOpeningIndex,
   approvalOptionsForRequest,
+  approvalWords,
   approvalQueueLabel,
   approvalTimedOut,
   approvalAutoDenyRemainingMs,
@@ -31,12 +30,16 @@ import { makeChatApproveTool } from "../../approval-gate.js";
 import { asBuiltInCall } from "../../built-in-request.test-helper.js";
 import type { ChatConfirmRequest } from "../../types.js";
 import { safeTuiHandlers } from "../error-safety.js";
-import { APPROVAL_FULL_VIEW_HINT, APPROVAL_MIN_DIFF_ROWS, APPROVAL_WINDOW_TOO_SMALL, approvalCardRowBudget, planApprovalCard } from "./approval-card-layout.js";
+import { APPROVAL_FULL_VIEW_HINT, APPROVAL_WINDOW_TOO_SMALL, approvalCardRowBudget, planApprovalCard } from "./approval-card-layout.js";
+import { QUESTION_NEW_MS, QUESTION_OVER_WINDOW_MS } from "../consent-gesture.js";
 import { defaultTuiTheme } from "../theme.js";
+import { NO_WAITS_MS } from "./said-no.js";
+import { KEY_ALONE_MS } from "../typing-pause.js";
 import type { TuiApprovalDecision, TuiApprovalRequest } from "../types.js";
 
 // A card left mounted keeps drawing, and the next test would wait for it.
 const { render, cleanup } = createTrackedInkRenderer();
+beforeEach(noAnswerBefore);
 afterEach(cleanup);
 
 /** T4b — menu order is now least permissive FIRST, derived from {@link APPROVAL_PERMISSION_RANK}. It
@@ -57,6 +60,10 @@ const ENTER = "\r";
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 /** Ink attaches its stdin listener on mount — a chunk written before that is dropped on the floor. */
 const SETTLE = 50;
+/** A fresh card takes keys after this. */
+const takesKeys = (): Promise<void> => sleep(QUESTION_NEW_MS + 100);
+/** A key of the card counts once nothing has followed it. */
+const alone = (): Promise<void> => sleep(KEY_ALONE_MS + 100);
 
 /** A frame as one line of words: no colour codes, no card border, whitespace collapsed (the pill row). */
 const plain = (text: string): string =>
@@ -83,58 +90,22 @@ const baseRequest: TuiApprovalRequest = {
   factor: "filesystem write"
 };
 
-describe("approvalAction (pure reducer)", () => {
-  it("Esc decides deny", () => {
-    expect(approvalAction("", { escape: true }, 0, ALL)).toEqual({ kind: "decide", decision: "deny" });
+describe("what an Enter does with text on the card", () => {
+  it.each([
+    ["y", "yes"], ["yes", "yes"], ["YES", "yes"], ["ok", "yes"], ["Ok.", "yes"], ["once", "yes"], ["oui", "yes"], ["हाँ", "yes"],
+    ["n", "no"], ["no", "no"], ["No!", "no"], ["deny", "no"],
+    ["ok do this instead", "wish"], ["stop, run the tests first", "wish"], ["yes but only the first one", "wish"], ["no, use npm ci", "wish"],
+    ["x", "none"], ["?!", "none"], ["yes?", "none"], ["no \\", "none"], ["session", "none"], ["always", "none"],
+    ["/model", "message"], ["!ls", "message"]
+  ] as const)("%j is %s", (line, kind) => {
+    expect(approvalWords(line, "").kind).toBe(kind);
   });
 
-  // P2 — Ink delivers Ctrl-C as `c` + key.ctrl; the reducer used to read it as the LETTER c (draft
-  // text + an armed Enter barrier) and nothing stopped. Ctrl-C now means stop; other chords are inert.
-  it("Ctrl-C is interrupt and every other control chord is inert — never text", () => {
-    expect(approvalAction("c", { ctrl: true }, 0, ALL)).toEqual({ kind: "interrupt" });
-    expect(approvalAction("s", { ctrl: true }, 0, ALL)).toEqual({ kind: "noop" });
-    expect(approvalAction("t", { ctrl: true }, 0, ALL)).toEqual({ kind: "noop" });
-    expect(approvalAction("c", { ctrl: true }, 3, ALL, true, "always")).toEqual({ kind: "interrupt" });
-  });
-
-  // T4 — bare letters NEVER decide. An approval lands asynchronously, so it routinely arrives while
-  // the user is mid-sentence; binding o/s/a/d meant the next thing they typed made the security
-  // decision. Reproduced live against a parked `rm -rf`: "ok do this instead" approved it, "stop, run
-  // the tests first" approved it for the session, and the `d` in "never mind" denied. The letters are
-  // now inert and the text is preserved for the composer instead.
-  it("bare o/s/a/d letters never decide — they are kept as the user's text", () => {
-    expect(approvalAction("o", {}, 0, ALL)).toEqual({ kind: "text", text: "o" });
-    expect(approvalAction("s", {}, 0, ALL)).toEqual({ kind: "text", text: "s" });
-    expect(approvalAction("a", {}, 0, ALL)).toEqual({ kind: "text", text: "a" });
-    expect(approvalAction("d", {}, 0, ALL)).toEqual({ kind: "text", text: "d" });
-  });
-
-  it("no letter decides regardless of which options are offered", () => {
-    expect(approvalAction("a", {}, 0, NO_ALWAYS)).toEqual({ kind: "text", text: "a" });
-  });
-
-  it("a whole typed sentence makes no decision at any character", () => {
-    for (const ch of "ok do this instead / stop, run the tests first / never mind") {
-      expect(approvalAction(ch, {}, 0, ALL).kind).not.toBe("decide");
-    }
-  });
-
-  // T4b — Tab used to WRAP at the end while every arrow clamped, and the option it wrapped onto was
-  // `always`. It now clamps like the rest: no key moves from the end of the menu at all.
-  it("Tab moves the highlight forward and CLAMPS at the end (it used to wrap onto `always`)", () => {
-    expect(approvalAction("", { tab: true }, 0, ALL)).toEqual({ kind: "move", delta: 1 });
-    expect(approvalAction("", { tab: true }, ALL.length - 1, ALL)).toEqual({ kind: "noop" });
-  });
-
-  it("Enter confirms the highlighted option", () => {
-    expect(approvalAction("", { return: true }, 1, ALL)).toEqual({ kind: "decide", decision: "once" });
-    expect(approvalAction("", { return: true }, 2, ALL)).toEqual({ kind: "decide", decision: "session" });
-  });
-
-  it("arrows move within bounds", () => {
-    expect(approvalAction("", { downArrow: true }, 0, ALL)).toEqual({ kind: "move", delta: 1 });
-    expect(approvalAction("", { upArrow: true }, 0, ALL)).toEqual({ kind: "noop" });
-    expect(approvalAction("", { downArrow: true }, ALL.length - 1, ALL)).toEqual({ kind: "noop" });
+  it("goes on with a message that was begun before the card, and approves nothing with its end", () => {
+    expect(approvalWords("ok", "is this ").kind).toBe("message");
+    expect(approvalWords(" yes", "is this").kind).toBe("message");
+    expect(approvalWords("only the first one", "also look at the").kind).toBe("message");
+    expect(approvalWords("yes", "also look at the").kind).toBe("message");
   });
 });
 
@@ -196,15 +167,10 @@ describe("ApprovalOverlay (render + keystrokes)", () => {
     expect(frame).not.toMatch(/Shift\+Tab/);
   });
 
-  // T4 — an approval lands asynchronously and replaces the composer. Whatever the prompt opens on is
-  // what an unread or reflexive Enter chooses, so it must be the recoverable option.
-  it("opens highlighted on the SAFE option (deny), whichever options are offered", () => {
-    expect(approvalDefaultIndex(ALL)).toBe(ALL.indexOf("deny"));
-    expect(approvalDefaultIndex(NO_ALWAYS)).toBe(NO_ALWAYS.indexOf("deny"));
-    // T4b — and when a caller offers no deny at all, fall back to the FIRST option: the menu runs
-    // least-permissive first, so the first option is the least permissive one on offer.
-    expect(approvalDefaultIndex(["once"] as const)).toBe(0);
-    expect(approvalDefaultIndex(["once", "session", "always"] as const)).toBe(0);
+  it("opens on deny, and on the smallest choice of a card without one", () => {
+    expect(approvalOpeningIndex(ALL, baseRequest)).toBe(ALL.indexOf("deny"));
+    expect(approvalOpeningIndex(NO_ALWAYS, baseRequest)).toBe(NO_ALWAYS.indexOf("deny"));
+    expect(approvalOpeningIndex(["once", "session", "always"], baseRequest)).toBe(0);
   });
 
   // T4b — the ordering is what keeps the grants FAR from the opening index, so it is pinned against an
@@ -262,7 +228,7 @@ describe("ApprovalOverlay (render + keystrokes)", () => {
       const { lastFrame, stdin } = render(
         <ApprovalOverlay theme={defaultTuiTheme} request={request} onDecide={() => {}} columns={120} rows={40} />
       );
-      await sleep(SETTLE);
+      await takesKeys();
       for (let step = 0; step < steps; step += 1) { stdin.write(RIGHT); await sleep(SETTLE); }
       return plain(lastFrame() ?? "");
     };
@@ -328,8 +294,8 @@ describe("ApprovalOverlay (render + keystrokes)", () => {
     );
 
     expect(widest).toBeLessThanOrEqual(columns);
-    expect(frame).toContain(" once ");
-    expect(frame).toContain(" deny ");
+    expect(frame).toMatch(/\bonce\b/u);
+    expect(frame).toMatch(/\bdeny\b/u);
   });
 
   it("redacts login query and fragment text from the terminal destination", () => {
@@ -351,18 +317,64 @@ describe("ApprovalOverlay (render + keystrokes)", () => {
     await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("once"));
   });
 
-  // T4 — the gesture that used to approve by accident. A bare Enter is what a user produces when they
-  // finish typing a message, so it must land on the recoverable side.
-  it("a bare Enter with no navigation denies rather than approving", async () => {
+  it("the end of a word that was begun before the card goes back to that message as it was typed", async () => {
+    for (const [begun, end] of [["only then deplo", "y"], ["also look at", " the tests"]] as const) {
+      let draft: string = begun;
+      const onDecide = vi.fn();
+      const { stdin, unmount } = render(
+        <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} draft={() => draft} onStrayInput={(text) => { draft += text; }} />
+      );
+      await promptTakesEnter();
+      stdin.write(end);
+      await alone();
+      stdin.write(ENTER);
+      await vi.waitFor(() => expect(draft).toBe(begun + end));
+      expect(onDecide).not.toHaveBeenCalled();
+      unmount();
+    }
+  }, 20_000);
+
+  it("an Enter on a no that the card had marked waits: 1 or yes allows it after all, and another Enter lets it go out", async () => {
+    for (const [then, decision] of [[ENTER, "deny"], ["1", "once"], ["yes\r", "once"], [ESC, "deny"]] as const) {
+      noAnswerBefore();
+      const onDecide = vi.fn();
+      const { stdin, lastFrame, unmount } = render(
+        <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} />
+      );
+      await promptTakesEnter();
+      stdin.write(ENTER);
+      await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain("you said no, and it has not run · press 1 to allow it after all"));
+      expect(onDecide).not.toHaveBeenCalled();
+      await alone();
+      stdin.write(then);
+      await vi.waitFor(() => expect(onDecide.mock.calls, then).toEqual([[decision]]));
+      unmount();
+    }
+  }, 30_000);
+
+  it("the no goes out by itself, and a message typed behind that Enter approves nothing, also one that begins with u", async () => {
     const onDecide = vi.fn();
-    const { stdin } = render(
-      <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} />
-    );
+    const { stdin } = render(<ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} />);
+    await promptTakesEnter();
+    stdin.write(ENTER);
+    await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([["deny"]]), { timeout: NO_WAITS_MS + 2_000 });
+
+    const typed = vi.fn();
+    const onWish = vi.fn();
+    const second = render(<ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={typed} onWish={onWish} />);
+    await promptTakesEnter();
+    second.stdin.write(ENTER);
     await sleep(SETTLE);
-    stdin.write("\r");
-    await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("deny"));
-    expect(onDecide).not.toHaveBeenCalledWith("once");
-  });
+    for (const ch of "update the readme") {
+      second.stdin.write(ch);
+      await sleep(30);
+    }
+    await sleep(NO_WAITS_MS + 200);
+    expect(typed).not.toHaveBeenCalled();
+    second.stdin.write(ENTER);
+    await vi.waitFor(() => expect(typed.mock.calls).toEqual([["deny"]]));
+    expect(onWish.mock.calls).toEqual([["update the readme"]]);
+  }, 30_000);
 
   // T4 — the live reproduction, at the component level: typing a sentence while the approval is
   // parked must decide NOTHING and must hand the text back for the composer.
@@ -390,6 +402,7 @@ describe("ApprovalOverlay (render + keystrokes)", () => {
     const { stdin } = render(
       <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} />
     );
+    await takesKeys();
     stdin.write(ESC);
     await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("deny"));
   });
@@ -425,17 +438,38 @@ describe("ApprovalOverlay · a typed sentence never decides (T4)", () => {
       expect(onStrayInput.mock.calls.map((c) => c[0] as string).join("")).toBe(sentence);
     });
 
-    it(`"${sentence}" + Enter still decides nothing, and the refusal is visible`, async () => {
+    it(`"${sentence}" + Enter is a no that Omega gets to read, and never a yes`, async () => {
       const onDecide = vi.fn();
+      const onWish = vi.fn();
+      const onStrayInput = vi.fn();
       const { stdin, lastFrame } = render(
-        <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} onStrayInput={() => {}} />
+        <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} onStrayInput={onStrayInput} onWish={onWish} />
+      );
+      await promptTakesEnter();
+      await type(stdin, sentence);
+      await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain(`› ${sentence}▍ Enter: no, and Omega reads this`));
+      expect(onDecide).not.toHaveBeenCalled();
+      stdin.write("\r");
+      await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([["deny"]]));
+      expect(onWish.mock.calls).toEqual([[sentence]]);
+      expect(onStrayInput).not.toHaveBeenCalled();
+    });
+
+    it(`"${sentence}" + Enter typed while the card comes goes on in the message and answers nothing`, async () => {
+      const onDecide = vi.fn();
+      const onStrayInput = vi.fn();
+      const { stdin } = render(
+        <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} onStrayInput={onStrayInput} />
       );
       await sleep(SETTLE);
-      await type(stdin, sentence);
+      for (const ch of sentence) {
+        stdin.write(ch);
+        await sleep(40);
+      }
       stdin.write("\r");
-      await sleep(SETTLE);
+      await alone();
       expect(onDecide).not.toHaveBeenCalled();
-      expect(lastFrame() ?? "").toMatch(/typing/i);
+      expect(onStrayInput.mock.calls.map((c) => c[0] as string).join("")).toBe(sentence);
     });
   }
 
@@ -454,8 +488,6 @@ describe("ApprovalOverlay · a typed sentence never decides (T4)", () => {
     expect(onDecide).not.toHaveBeenCalled();
   });
 
-  // A character followed IMMEDIATELY by Enter, with no render between — the staleness class that made
-  // the composer drop characters (T1). If the typing barrier were React state this would approve.
   it("a character and Enter inside one commit window cannot approve", async () => {
     const onDecide = vi.fn();
     const { stdin } = render(
@@ -468,25 +500,52 @@ describe("ApprovalOverlay · a typed sentence never decides (T4)", () => {
     expect(onDecide).not.toHaveBeenCalled();
   });
 
-  // The barrier must be liftable, or a stray keystroke would make the approval unanswerable.
-  it("a navigation gesture lifts the barrier so the user can still approve deliberately", async () => {
+  it("text on the card can be deleted, and then the keys of the card work again", async () => {
+    for (const rubbed of ["\u007f\u007f\u007f", "\u0015"]) {
+      const onDecide = vi.fn();
+      const { stdin, lastFrame, unmount } = render(
+        <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} onStrayInput={() => {}} />
+      );
+      await promptTakesEnter();
+      await type(stdin, "hmm");
+      await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain("› hmm▍"));
+      for (const key of rubbed) stdin.write(key);
+      await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain("esc deny 1 once 2 session 3 always"));
+      stdin.write("1");
+      await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([["once"]]));
+      unmount();
+    }
+  }, 30_000);
+
+  it.each([["y", "once"], ["yes", "once"], ["ok", "once"], ["n", "deny"], ["no", "deny"]] as const)("%j + Enter is the answer, for this one time", async (word, decision) => {
     const onDecide = vi.fn();
+    const onWish = vi.fn();
     const { stdin } = render(
-      <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} onStrayInput={() => {}} />
+      <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} onWish={onWish} />
     );
     await promptTakesEnter();
-    await type(stdin, "hmm");
-    stdin.write("\r");
-    await sleep(SETTLE);
-    expect(onDecide).not.toHaveBeenCalled();
+    await type(stdin, `${word}\r`);
+    await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([[decision]]));
+    expect(onWish).not.toHaveBeenCalled();
+  });
 
-    // T4b — the FIRST ↓ is spent lifting the barrier (it moves nothing); the second reaches "once".
-    stdin.write(DOWN);
-    await sleep(SETTLE);
-    stdin.write(DOWN);
-    await sleep(SETTLE);
-    stdin.write("\r");
-    await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("once"));
+  it("a message begun before the card keeps Enter from answering, and goes on when text is typed", async () => {
+    const onDecide = vi.fn();
+    let draft = "is this ";
+    const { stdin, lastFrame } = render(
+      <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} onStrayInput={(text) => { draft += text; }} draft={() => draft} />
+    );
+    await promptTakesEnter();
+    stdin.write(ENTER);
+    await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain("your message is kept, not sent · 1 once"));
+    await type(stdin, "ok");
+    await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain("Enter: kept for your message"));
+    stdin.write(ENTER);
+    await alone();
+    expect(onDecide).not.toHaveBeenCalled();
+    expect(draft).toBe("is this ok");
+    stdin.write("1");
+    await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([["once"]]));
   });
 
   // Esc is the one key that always works: it can only ever choose the SAFE outcome.
@@ -495,7 +554,7 @@ describe("ApprovalOverlay · a typed sentence never decides (T4)", () => {
     const { stdin } = render(
       <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} onStrayInput={() => {}} />
     );
-    await sleep(SETTLE);
+    await takesKeys();
     await type(stdin, "no wait");
     stdin.write(ESC);
     await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("deny"));
@@ -537,12 +596,12 @@ describe("ApprovalOverlay · one reflex keystroke after typing cannot approve (T
       const { stdin } = render(
         <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} onStrayInput={() => {}} />
       );
-      await sleep(SETTLE);
+      await promptTakesEnter();
       await type(stdin, "ok do this instead");
       stdin.write(bytes);
       await sleep(SETTLE);
       stdin.write(ENTER);
-      await sleep(SETTLE);
+      await alone();
       for (const grant of ["once", "session", "always"]) {
         expect(onDecide, `${name} must not approve`).not.toHaveBeenCalledWith(grant);
       }
@@ -558,27 +617,24 @@ describe("ApprovalOverlay · one reflex keystroke after typing cannot approve (T
     const { stdin } = render(
       <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} onStrayInput={() => {}} />
     );
-    await sleep(SETTLE);
+    await takesKeys();
     await type(stdin, "ok do this instead");
     stdin.write(ESC);
     await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("deny"));
   });
 
-  // The exact live reproduction, byte for byte.
-  it("the reproduction: sentence, Tab, Enter → deny, and the highlight never left `deny`", async () => {
+  it("the reproduction: sentence, Tab, Enter → deny, and the card says what Enter does", async () => {
     const onDecide = vi.fn();
     const { stdin, lastFrame } = render(
       <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} onStrayInput={() => {}} />
     );
-    await sleep(SETTLE);
+    await promptTakesEnter();
     await type(stdin, "please just run the tests first");
     stdin.write(TAB);
     await sleep(SETTLE);
-    // the prompt says, in words, that the choice did NOT move
-    expect(lastFrame() ?? "").toMatch(/did NOT move/i);
+    expect(plain(lastFrame() ?? "")).toContain("Enter: no, and Omega reads this");
     stdin.write(ENTER);
-    await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("deny"));
-    expect(onDecide).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([["deny"]]));
   });
 
   it("two distracted keystrokes still cannot reach the SAVED grant", async () => {
@@ -587,7 +643,7 @@ describe("ApprovalOverlay · one reflex keystroke after typing cannot approve (T
       const { stdin } = render(
         <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} onStrayInput={() => {}} />
       );
-      await sleep(SETTLE);
+      await takesKeys();
       await type(stdin, "hmm hold on");
       for (const bytes of pair) {
         stdin.write(bytes);
@@ -620,6 +676,7 @@ describe("ApprovalOverlay · one reflex keystroke after typing cannot approve (T
       // GATE-CT-011 — and it is clear nothing has been written yet.
       expect(lastFrame() ?? "").toMatch(/nothing is saved yet/i);
     }, { timeout: 2_000 });
+    await sleep(500);
     stdin.write(ENTER);
     await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("always"));
   });
@@ -631,7 +688,7 @@ describe("ApprovalOverlay · one reflex keystroke after typing cannot approve (T
     const { stdin, lastFrame } = render(
       <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={() => {}} onStrayInput={() => {}} />
     );
-    await sleep(SETTLE);
+    await takesKeys();
     expect(lastFrame() ?? "").not.toMatch(/takes two enters/i);
 
     for (let i = 0; i < ALL.length - 1; i += 1) {
@@ -656,7 +713,7 @@ describe("ApprovalOverlay · one reflex keystroke after typing cannot approve (T
     stdin.write(UP);    // backs out — and moves to `session`
     await sleep(SETTLE);
     stdin.write(ENTER);
-    await sleep(SETTLE);
+    await alone();
     expect(onDecide).not.toHaveBeenCalledWith("always");
     expect(onDecide).toHaveBeenCalledWith("session");
   });
@@ -775,35 +832,53 @@ describe("approval wait timer + one-card queue (UX, not the floor)", () => {
   });
 });
 
-// ── P1 · A CARD THAT TAKES THE KEYBOARD FROM ANOTHER OVERLAY ──────────────────────────────────────
-// Keys in flight were aimed at the overlay underneath (Esc to close the pager, ↓⏎ in a picker). The
-// first non-text key is spent handing the keys to the card; the second one decides. D4: once the card
-// has been up past APPROVAL_ARRIVAL_BARRIER_MS a DENY passes (nothing else does).
-//
-// The card counts its on-screen time with Date and an interval, so these tests fake those two: frozen, every key
-// lands inside the arrival window however slow the machine is, and advanceTimersByTime moves a key past it.
-// setTimeout and Ink stay real.
-describe("ApprovalOverlay arrival barrier (preempted)", () => {
-  afterEach(() => {
-    vi.useRealTimers();
-  });
+// ── A CARD THAT COMES UP OVER ANOTHER WINDOW ──────────────────────────────────────────────────────
+// Keys on their way were aimed at the window underneath (Esc to close the pager, ↓⏎ in a list, a digit that picks a
+// row), so such a card takes keys only after a longer moment, and shows none before that.
+describe("ApprovalOverlay over another window (preempted)", () => {
+  it("takes no key at first and says so, shows its keys when they work, and then takes the first one", async () => {
+    for (const [key, decision] of [[ESC, "deny"], ["1", "once"], ["2", "session"]] as const) {
+      const onDecide = vi.fn();
+      const onStrayInput = vi.fn();
+      const { stdin, lastFrame, unmount } = render(
+        <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} onStrayInput={onStrayInput} preempted />
+      );
+      await takesKeys();
+      expect(plain(lastFrame() ?? "")).toContain("pnpm install deny once session always");
+      stdin.write(key);
+      await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain("too early, this had only just opened"));
+      await alone();
+      expect(onDecide).not.toHaveBeenCalled();
+      await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain("esc deny 1 once 2 session 3 always"), { timeout: 3_000 });
+      stdin.write(key);
+      await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([[decision]]));
+      expect(onStrayInput).not.toHaveBeenCalled();
+      unmount();
+    }
+  }, 30_000);
 
-  it("the first Esc after a preempting arrival is not a deny; the second one is", async () => {
-    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
-    const onDecide = vi.fn();
-    const { stdin, lastFrame } = render(
-      <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} preempted />
-    );
-    await sleep(SETTLE);
-    stdin.write(ESC);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("that key was not used"));
-    expect(onDecide).not.toHaveBeenCalled();
-    await sleep(SETTLE);
-    stdin.write(ESC);
-    await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("deny"));
-  });
+  it("↓⏎⏎ and ⏎⏎ aimed at that window never approve, on a card that opens on once either", async () => {
+    const edit: TuiApprovalRequest = {
+      id: "edit", command: "edit a.js", risk: "high", factor: "file_edit", kind: "file_edit", detail: "@@ -1,1 +1,1 @@\n-old\n+new",
+      allowedDecisions: ["deny", "once"], workspaceContained: true, fromLocalGate: true
+    };
+    for (const request of [baseRequest, edit]) {
+      for (const keys of [[ENTER, ENTER], [DOWN, ENTER, ENTER], [DOWN, DOWN, ENTER]]) {
+        const onDecide = vi.fn();
+        const { stdin, unmount } = render(<ApprovalOverlay theme={defaultTuiTheme} request={request} onDecide={onDecide} preempted />);
+        await sleep(SETTLE);
+        for (const key of keys) {
+          stdin.write(key);
+          await sleep(200);
+        }
+        await alone();
+        expect(onDecide).not.toHaveBeenCalled();
+        unmount();
+      }
+    }
+  }, 30_000);
 
-  it("typing through the barrier is still kept for the draft and still decides nothing", async () => {
+  it("typing goes into the message and decides nothing", async () => {
     const onDecide = vi.fn();
     const onStrayInput = vi.fn();
     const { stdin } = render(
@@ -815,59 +890,7 @@ describe("ApprovalOverlay arrival barrier (preempted)", () => {
     await sleep(SETTLE);
     expect(onStrayInput.mock.calls.map((call) => call[0]).join("")).toBe("gpt");
     expect(onDecide).not.toHaveBeenCalled();
-  });
-
-  // D4 (stuck-states lane) — a card that preempted /ps and had been up for two minutes answered its
-  // first Esc with "that key was not used". Past the window Esc denies, and the pill says so.
-  it("past the arrival window the FIRST Esc denies, and the pills advertise esc (but no digit)", async () => {
-    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
-    const onDecide = vi.fn();
-    const { stdin, lastFrame } = render(
-      <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} preempted />
-    );
-    await sleep(SETTLE);
-    expect(plain(lastFrame() ?? "")).toContain("pnpm install deny once session always");
-    vi.advanceTimersByTime(APPROVAL_ARRIVAL_BARRIER_MS);
-    // The pills follow the window on the (real) motion tick.
-    await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain("esc deny once session always"), { timeout: 3_000 });
-    expect(plain(lastFrame() ?? "")).not.toContain("1 once");
-    stdin.write(ESC);
-    await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("deny"));
-    expect(onDecide).toHaveBeenCalledTimes(1);
-    expect(lastFrame() ?? "").not.toContain("that key was not used");
-  });
-
-  // Review of the stuck-states lane (blocker) — the pickers take 1-9 as quick picks, and a `2` that
-  // reached a card two seconds after it took over the /model picker became a SESSION grant.
-  it("past the arrival window a digit is still text and decides nothing", async () => {
-    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
-    const onDecide = vi.fn();
-    const onStrayInput = vi.fn();
-    const { stdin } = render(
-      <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} onStrayInput={onStrayInput} preempted />
-    );
-    await sleep(SETTLE);
-    vi.advanceTimersByTime(120_000);
-    stdin.write("2");
-    await vi.waitFor(() => expect(onStrayInput).toHaveBeenCalledWith("2"));
-    await sleep(SETTLE);
-    expect(onDecide).not.toHaveBeenCalled();
-  });
-
-  it("past the arrival window ↓ is still spent on the hand-over (the highlight stays on deny)", async () => {
-    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
-    const onDecide = vi.fn();
-    const { stdin, lastFrame } = render(
-      <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} preempted />
-    );
-    await sleep(SETTLE);
-    vi.advanceTimersByTime(120_000);
-    stdin.write(DOWN);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("that key was not used"));
-    expect(onDecide).not.toHaveBeenCalled();
-    await sleep(SETTLE);
-    stdin.write(ENTER);
-    await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("deny"));
+    expect(QUESTION_OVER_WINDOW_MS).toBeGreaterThan(QUESTION_NEW_MS);
   });
 });
 
@@ -916,13 +939,13 @@ describe("approval auto-deny timeout (BLOCKER 4 — no more infinite wait)", () 
   it("a real decision before the deadline wins — the timer never overrides or double-fires", async () => {
     const onDecide = vi.fn();
     const { stdin } = render(
-      <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} timeoutMs={40} />
+      <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} timeoutMs={900} />
     );
-    await sleep(10);
-    stdin.write(ESC); // the operator answers well before the 40ms deadline
+    await takesKeys();
+    stdin.write(ESC); // the operator answers before the deadline
     await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("deny"));
     // Wait well past the deadline the timer was armed for; it must not fire a second decision.
-    await sleep(80);
+    await sleep(900);
     expect(onDecide).toHaveBeenCalledTimes(1);
   });
 
@@ -966,12 +989,13 @@ describe("approval auto-deny timeout (BLOCKER 4 — no more infinite wait)", () 
         onDecide={onDecide}
         onAutoDeny={onAutoDeny}
         motion="off"
-        timeoutMs={60}
+        timeoutMs={900}
       />
     );
+    await takesKeys();
     stdin.write(ESC); // a human deny: the receipt would be a lie here
     await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("deny"));
-    await sleep(120); // past the armed deadline — the timer must not also fire
+    await sleep(900); // past the armed deadline — the timer must not also fire
     expect(onAutoDeny).not.toHaveBeenCalled();
 
     const second = render(
@@ -1013,8 +1037,9 @@ describe("approval card drops stray mouse reports", () => {
     stdin.write("[<64;10;5M[<65;12;7m");
     await sleep(SETTLE);
     expect(onStrayInput).not.toHaveBeenCalled();
-    stdin.write(ENTER); // no typing happened, so Enter decides — the highlighted, safe option
-    await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("deny"));
+    await takesKeys();
+    stdin.write("1"); // no typing happened, so the keys of the card work
+    await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("once"));
   });
 
   it("real text around a report is kept, minus the report", async () => {
@@ -1118,7 +1143,7 @@ describe("approval card content by kind (F3/F4)", () => {
     await vi.waitFor(() => {
       const armed = readable(lastFrame() ?? "");
       expect(armed).toContain("2 allow edits this session");
-      expect(armed).toContain("tip: 2 or ⇧⇥ allows file edits for the rest of this session (/mode auto-edit)");
+      expect(armed).toContain("tip: 2 or ⇧⇥ allows edits in this folder for the rest of this chat");
     }, { timeout: 2000 });
   });
 });
@@ -1221,20 +1246,18 @@ describe("approval overlay footer matches the real keys (BLOCKER 4)", () => {
     );
     const frame = flattenFrame(lastFrame() ?? "");
     // A high-risk command card opens on deny, and the footer says so: Enter picks deny.
-    expect(frame).toContain("↑/↓ or tab select · ⏎ deny · esc deny · typing goes to your next message");
-    expect(frame).not.toContain("hands the keys back");
+    expect(frame).toContain("↑/↓ or tab select · ⏎ deny · esc deny · or type what to do instead");
+    expect(frame).not.toContain("answers with what you typed");
   });
 
-  it("typed: footer switches to \"hands the keys back\" once the user has typed at the prompt", async () => {
+  it("typed: the footer says what Enter does with the text on the card", async () => {
     const { stdin, lastFrame } = render(
       <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={() => {}} onStrayInput={() => {}} />
     );
-    await sleep(SETTLE);
+    await takesKeys();
     stdin.write("o");
-    await vi.waitFor(() => expect(flattenFrame(lastFrame() ?? "")).toContain("hands the keys back"));
-    const frame = flattenFrame(lastFrame() ?? "");
-    expect(frame).toContain("↑/↓ or tab hands the keys back (choice does not move) · esc deny · your typing is kept for your next message");
-    expect(frame).not.toContain("enter confirm");
+    await vi.waitFor(() => expect(flattenFrame(lastFrame() ?? "")).toContain("⏎ answers with what you typed · ⌫ deletes · esc deny"));
+    expect(flattenFrame(lastFrame() ?? "")).not.toContain("tab select");
   });
 });
 
@@ -1243,12 +1266,6 @@ describe("approval overlay footer matches the real keys (BLOCKER 4)", () => {
 // out, Tab — and the card sat until timeout. Each pill now names its key, and the digits answer in one
 // press once the card has been up 600 ms with nothing typed at it.
 describe("ApprovalOverlay · one-key answers (F24) and a first-press Esc (F20)", () => {
-  /** Past the shipped 600 ms arming window (a literal, so this block needs no new import). */
-  const ARMED_AFTER_MS = 700;
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
   it("each option shows its live key inline in the roomy and compact layouts", async () => {
     for (const [columns, rows] of [[110, 30], [48, 20], [40, 16]] as const) {
       const { lastFrame, unmount } = render(
@@ -1313,25 +1330,28 @@ describe("ApprovalOverlay · one-key answers (F24) and a first-press Esc (F20)",
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Submitting session..."));
   });
 
-  it("3 only asks for `always` — Enter confirms it, and a held 3 never does", async () => {
-    const onDecide = vi.fn();
-    const { stdin, lastFrame } = render(
-      <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} onStrayInput={() => {}} />
-    );
-    await promptTakesEnter();
-    stdin.write("3");
-    await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain("press enter to confirm it"));
-    expect(plain(lastFrame() ?? "")).toContain("nothing is saved yet");
-    stdin.write("3");
-    stdin.write("3");
-    await sleep(SETTLE);
-    expect(onDecide).not.toHaveBeenCalled();
-    stdin.write(ENTER);
-    await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("always"));
-    expect(onDecide).toHaveBeenCalledTimes(1);
-  });
+  it("3 only asks for `always`: a held 3 never saves it, Enter or a new 3 does", async () => {
+    for (const second of [ENTER, "3"]) {
+      const onDecide = vi.fn();
+      const { stdin, lastFrame, unmount } = render(
+        <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} onStrayInput={() => {}} />
+      );
+      await promptTakesEnter();
+      for (let held = 0; held < 20; held += 1) {
+        stdin.write("3");
+        await sleep(30);
+      }
+      await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain("press Enter once more, or 3, to save it"));
+      expect(plain(lastFrame() ?? "")).toContain("nothing is saved yet");
+      expect(onDecide).not.toHaveBeenCalled();
+      await alone();
+      stdin.write(second);
+      await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([["always"]]));
+      unmount();
+    }
+  }, 30_000);
 
-  it("a digit inside the arming window is the user's text, and the digit hints go away", async () => {
+  it("a digit that comes too early is not used, says so, and works when it is pressed again", async () => {
     const onDecide = vi.fn();
     const onStrayInput = vi.fn();
     const { stdin, lastFrame } = render(
@@ -1339,118 +1359,75 @@ describe("ApprovalOverlay · one-key answers (F24) and a first-press Esc (F20)",
     );
     await sleep(SETTLE);
     stdin.write("1");
-    await vi.waitFor(() => expect(onStrayInput).toHaveBeenCalledWith("1"));
-    expect(onDecide).not.toHaveBeenCalled();
-    // the pill row: Esc still works after typing, so it is still advertised; the digits are not
-    await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain("esc deny once session always"));
-    expect(plain(lastFrame() ?? "")).not.toContain("1 once");
-    // and the digits stay off for this card, even once the window has passed
+    await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain("too early, this had only just opened: press 1 again"));
     await promptTakesEnter();
-    stdin.write("1");
-    await sleep(SETTLE);
     expect(onDecide).not.toHaveBeenCalled();
-    expect(onStrayInput.mock.calls.map((call) => call[0]).join("")).toBe("11");
-  });
-
-  it("a preempting card advertises Esc after handover and digits after arming", async () => {
-    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] }); // frozen inside the arrival window (see the arrival-barrier suite)
-    const onDecide = vi.fn();
-    const { stdin, lastFrame } = render(
-      <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} preempted />
-    );
-    await sleep(SETTLE);
-    // the pill row names no key: the first one pressed is spent on the hand-over
-    expect(plain(lastFrame() ?? "")).toContain("pnpm install deny once session always");
-    expect(plain(lastFrame() ?? "")).not.toContain("1 once");
-    stdin.write(DOWN); // spent on the hand-over
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("that key was not used"));
-    expect(plain(lastFrame() ?? "")).toContain("esc deny once session always");
-    expect(plain(lastFrame() ?? "")).not.toContain("1 once");
-    vi.advanceTimersByTime(ARMED_AFTER_MS);
-    await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain("esc deny 1 once 2 session 3 always"));
+    expect(plain(lastFrame() ?? "")).toContain("esc deny 1 once 2 session 3 always");
     stdin.write("1");
-    await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("once"));
+    await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([["once"]]));
+    expect(onStrayInput).not.toHaveBeenCalled();
   });
 
-  // F20 — Esc spent on the arrival barrier AFTER the person had typed at the card left it up, reading
-  // as stuck. The typing is kept; the first Esc denies.
-  it("Esc after typing at a preempting card denies on the first press", async () => {
+  it("a digit that this card does not offer says so, and 1 goes on working", async () => {
     const onDecide = vi.fn();
-    const onStrayInput = vi.fn();
     const { stdin, lastFrame } = render(
-      <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} onStrayInput={onStrayInput} preempted />
+      <ApprovalOverlay theme={defaultTuiTheme} request={{ ...baseRequest, allowedDecisions: ["deny", "once"] }} onDecide={onDecide} />
     );
-    await sleep(SETTLE);
-    await type(stdin, "wait");
-    await sleep(SETTLE);
-    stdin.write(ESC);
-    await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("deny"));
-    expect(onDecide).toHaveBeenCalledTimes(1);
-    expect(lastFrame() ?? "").not.toContain("that key was not used");
-    expect(onStrayInput.mock.calls.map((call) => call[0]).join("")).toBe("wait");
+    await promptTakesEnter();
+    stdin.write("2");
+    await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain("this card has no 2 · 1 once · Esc deny"));
+    stdin.write("1");
+    await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([["once"]]));
   });
 
-  // F24 review (major) — a PASTE is not a keystroke. The chat app turns bracketed paste on, and Ink's
-  // input parser hands a pasted `1` to the card as three events: `[200~` (ESC stripped), `1`, `[201~`.
-  // The marker-only event sanitized to nothing and returned before it marked the card as typed at, so
-  // the bare `1` then arrived as an ARMED digit — measured on a real PTY, pasting `1` ran the command
-  // once. These writes go through Ink's own parser, exactly as a terminal's would.
-  describe("a bracketed paste of a digit at an armed card is the user's text, never an answer", () => {
+  it.each(["1 more thing: run the tests", "2 files only", "3 of them are wrong"])("%j typed at a card that takes keys answers nothing with its digit", async (sentence) => {
+    const onDecide = vi.fn();
+    const { stdin, lastFrame } = render(<ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} />);
+    await promptTakesEnter();
+    for (const ch of sentence) {
+      stdin.write(ch);
+      await sleep(90);
+    }
+    await alone();
+    expect(onDecide).not.toHaveBeenCalled();
+    expect(plain(lastFrame() ?? "")).toContain(`› ${sentence}▍`);
+  }, 30_000);
+
+
+
+  // Ink hands a pasted `1` to the card as three events: `[200~` (ESC stripped), `1`, `[201~`. Measured on a real PTY,
+  // such a `1` once ran the command.
+  describe("a bracketed paste is for the message, never an answer", () => {
     const PASTE_START = `${ESC}[200~`;
     const PASTE_END = `${ESC}[201~`;
-    const shapes: ReadonlyArray<readonly [string, (digit: string) => readonly string[]]> = [
-      ["in one write", (digit) => [`${PASTE_START}${digit}${PASTE_END}`]],
-      ["split across writes, like a terminal flush", (digit) => [PASTE_START, digit, PASTE_END]]
+    const shapes: ReadonlyArray<readonly [string, (text: string) => readonly string[]]> = [
+      ["in one write", (text) => [`${PASTE_START}${text}${PASTE_END}`]],
+      ["split across writes, like a terminal flush", (text) => [PASTE_START, text, PASTE_END]]
     ];
     for (const [shape, writesFor] of shapes) {
-      for (const digit of ["1", "2", "3"]) {
-        it(`pasting "${digit}" ${shape} decides nothing and asks nothing`, async () => {
+      for (const text of ["1", "2", "3", "yes", "y\n"]) {
+        it(`pasting ${JSON.stringify(text)} ${shape} decides nothing, also with an Enter behind it, and 1 goes on working`, async () => {
           const onDecide = vi.fn();
           const onStrayInput = vi.fn();
           const { stdin, lastFrame, unmount } = render(
             <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} onStrayInput={onStrayInput} />
           );
           await promptTakesEnter();
-          for (const chunk of writesFor(digit)) {
+          for (const chunk of writesFor(text)) {
             stdin.write(chunk);
             await sleep(5);
           }
-          await vi.waitFor(() => expect(onStrayInput).toHaveBeenCalledWith(digit));
-          // the pasted text is typing: the digit hints go and the digits stay off for this card…
-          await vi.waitFor(() => expect(plain(lastFrame() ?? "")).not.toContain(`${digit} ${digit === "1" ? "once" : digit === "2" ? "session" : "always"}`));
-          expect(onDecide).not.toHaveBeenCalled();
-          // `3` would only ASK — but a pasted `3` must not even do that
-          expect(plain(lastFrame() ?? "")).not.toContain("would be saved");
-          stdin.write("1");
-          await sleep(SETTLE);
-          // …and Enter right after the paste is refused, as after any typing
+          await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain("pasted text is kept for your message"));
           stdin.write(ENTER);
-          await sleep(SETTLE);
+          await alone();
           expect(onDecide).not.toHaveBeenCalled();
-          expect(onStrayInput.mock.calls.map((call) => call[0]).join("")).toBe(`${digit}1`);
+          expect(onStrayInput.mock.calls).toEqual([[text]]);
+          stdin.write("1");
+          await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([["once"]]));
           unmount();
         });
       }
     }
-
-    it("a paste with nothing in it still turns the digits off (the marker alone is not a keypress)", async () => {
-      const onDecide = vi.fn();
-      const onStrayInput = vi.fn();
-      const { stdin, unmount } = render(
-        <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} onStrayInput={onStrayInput} />
-      );
-      await promptTakesEnter();
-      stdin.write(PASTE_START);
-      await sleep(5);
-      stdin.write(PASTE_END);
-      await sleep(SETTLE);
-      expect(onStrayInput).not.toHaveBeenCalled();
-      stdin.write("1");
-      await sleep(SETTLE);
-      expect(onDecide).not.toHaveBeenCalled();
-      expect(onStrayInput).toHaveBeenCalledWith("1");
-      unmount();
-    });
   });
 });
 
@@ -1459,11 +1436,8 @@ describe("ApprovalOverlay · one-key answers (F24) and a first-press Esc (F20)",
 // coder-rename, coder-py-cli) pressed Enter on an EDIT card meaning "approve" and got "Tool edit_file
 // was declined … [TUI-TOOL-002]", because every card opened on deny. An edit inside the workspace (the
 // gate stamps `workspaceContained`; /undo reverts it) now opens on `once`; everything else still opens
-// on deny. Every barrier in front of Enter stays: arming, stray typing, paste, always's second Enter.
+// on deny.
 describe("ApprovalOverlay · tiered default (Enter picks once on a workspace edit, deny elsewhere)", () => {
-  const ARMED_AFTER_MS = 700;
-  const PASTE_START = `${ESC}[200~`;
-  const PASTE_END = `${ESC}[201~`;
   const editRequest: TuiApprovalRequest = {
     id: "edit-1",
     command: "edit dedupe.js",
@@ -1506,6 +1480,8 @@ describe("ApprovalOverlay · tiered default (Enter picks once on a workspace edi
     expect(flat(lastFrame() ?? "")).toContain("⏎ deny");
     await promptTakesEnter();
     stdin.write(ENTER);
+    await sleep(500);
+    stdin.write(ENTER); // the first one waits for a `u`
     await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("deny"));
   });
 
@@ -1526,6 +1502,8 @@ describe("ApprovalOverlay · tiered default (Enter picks once on a workspace edi
       );
       expect(flat(lastFrame() ?? ""), risk).toContain("⏎ deny");
       await promptTakesEnter();
+      stdin.write(ENTER);
+      await sleep(500);
       stdin.write(ENTER);
       await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("deny"));
       expect(onDecide).not.toHaveBeenCalledWith("once");
@@ -1551,6 +1529,8 @@ describe("ApprovalOverlay · tiered default (Enter picks once on a workspace edi
       expect(flat(lastFrame() ?? ""), String(workspaceContained)).toContain("⏎ deny");
       await promptTakesEnter();
       stdin.write(ENTER);
+      await sleep(500);
+      stdin.write(ENTER);
       await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("deny"));
       unmount();
     }
@@ -1563,7 +1543,7 @@ describe("ApprovalOverlay · tiered default (Enter picks once on a workspace edi
     );
     await sleep(SETTLE);
     stdin.write(ENTER); // e.g. the Enter that submitted the user's message, landing on the new card
-    await vi.waitFor(() => expect(flat(lastFrame() ?? "")).toContain("press Enter again for “once”"));
+    await vi.waitFor(() => expect(flat(lastFrame() ?? "")).toContain("press Enter again"));
     expect(onDecide).not.toHaveBeenCalled();
     await promptTakesEnter();
     stdin.write(ENTER);
@@ -1571,127 +1551,52 @@ describe("ApprovalOverlay · tiered default (Enter picks once on a workspace edi
     expect(onDecide).toHaveBeenCalledTimes(1);
   });
 
-  it("Enter after stray typing still never decides — and the typing puts the highlight back on deny", async () => {
+  it("a sentence at it is a no, although it opened on once", async () => {
     const onDecide = vi.fn();
-    const onStrayInput = vi.fn();
-    const { stdin, lastFrame } = render(
-      <ApprovalOverlay theme={defaultTuiTheme} request={editRequest} onDecide={onDecide} onStrayInput={onStrayInput} columns={100} rows={40} />
+    const onWish = vi.fn();
+    const { stdin } = render(
+      <ApprovalOverlay theme={defaultTuiTheme} request={editRequest} onDecide={onDecide} onWish={onWish} columns={100} rows={40} />
     );
     await promptTakesEnter();
     await type(stdin, "ok do this instead");
-    stdin.write(ENTER);
-    await sleep(SETTLE);
-    expect(onDecide).not.toHaveBeenCalled();
-    // T4b — one reflex key only hands the keys back; the highlight is the SAFE option now, not once.
     stdin.write(UP);
-    // The frame renders in a React scheduler task after the key, so wait for it rather than a fixed time.
-    await vi.waitFor(() => expect(flat(lastFrame() ?? "")).toContain("⏎ deny"));
     stdin.write(ENTER);
-    await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("deny"));
-    expect(onDecide).not.toHaveBeenCalledWith("once");
+    await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([["deny"]]));
+    expect(onWish.mock.calls).toEqual([["ok do this instead"]]);
   });
 
-  it("a bracketed paste never answers: it puts the untouched highlight back on deny", async () => {
-    const onDecide = vi.fn();
-    const { stdin, lastFrame } = render(
-      <ApprovalOverlay theme={defaultTuiTheme} request={editRequest} onDecide={onDecide} onStrayInput={() => {}} columns={100} rows={40} />
-    );
-    await promptTakesEnter();
-    stdin.write(PASTE_START);
-    await sleep(5);
-    stdin.write(PASTE_END);
-    await vi.waitFor(() => expect(flat(lastFrame() ?? "")).toContain("⏎ deny"));
-    expect(onDecide).not.toHaveBeenCalled();
-    stdin.write(ENTER);
-    await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("deny"));
-  });
-
-  it("an Enter in the same read as the paste denies, before the card is drawn again", async () => {
+  it("an Enter behind a paste answers nothing, in the same read or later", async () => {
     const onDecide = vi.fn();
     const { stdin } = render(
       <ApprovalOverlay theme={defaultTuiTheme} request={editRequest} onDecide={onDecide} onStrayInput={() => {}} columns={100} rows={40} />
     );
     await promptTakesEnter();
-    stdin.write(`${PASTE_START}${PASTE_END}${ENTER}`);
-    await vi.waitFor(() => expect(onDecide).toHaveBeenCalled());
-    expect(onDecide.mock.calls).toEqual([["deny"]]);
-  });
-
-  // Review of f7fa60d7b (major): the arrival barrier's own contract — "the first non-text key is spent
-  // handing the keys to the card; the second one DECIDES" — was written when every card opened on deny,
-  // so that second in-flight key could only deny. A preempted edit card left up past the arming window
-  // used to approve on ⏎⏎ (and on ↓⏎⏎: ↓ at the bottom of the menu is a no-op, so the first ⏎ is the
-  // handover). The handover now puts the untouched highlight back on deny.
-  it("a preempted edit card: ⏎⏎ aimed at the overlay underneath never approves, even after the arming window", async () => {
-    const onDecide = vi.fn();
-    const { stdin, lastFrame } = render(
-      <ApprovalOverlay theme={defaultTuiTheme} request={editRequest} onDecide={onDecide} columns={100} rows={40} preempted />
-    );
-    await promptTakesEnter();
+    stdin.write(`${ESC}[200~some text${ESC}[201~${ENTER}`);
+    await alone();
     stdin.write(ENTER);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("that key was not used"));
+    await alone();
     expect(onDecide).not.toHaveBeenCalled();
-    expect(flat(lastFrame() ?? "")).toContain("⏎ deny");
-    await sleep(60);
-    stdin.write(ENTER);
-    await vi.waitFor(() => expect(onDecide).toHaveBeenCalled());
-    expect(onDecide).toHaveBeenCalledTimes(1);
-    expect(onDecide).toHaveBeenCalledWith("deny");
-    expect(onDecide).not.toHaveBeenCalledWith("once");
   });
 
-  it("a preempted edit card: ↓⏎⏎ aimed at a picker underneath never approves", async () => {
-    const onDecide = vi.fn();
-    const { stdin } = render(
-      <ApprovalOverlay theme={defaultTuiTheme} request={editRequest} onDecide={onDecide} columns={100} rows={40} preempted />
-    );
-    await promptTakesEnter();
-    stdin.write(DOWN);
-    await sleep(SETTLE);
-    stdin.write(ENTER);
-    await sleep(60);
-    stdin.write(ENTER);
-    await sleep(SETTLE * 2);
-    expect(onDecide).not.toHaveBeenCalledWith("once");
-  });
 
-  it("a preempted edit card still approves once when the person CHOOSES it after the handover", async () => {
+
+
+
+  it("arrows and Enter that come too early answer nothing, and work when they are pressed again", async () => {
     const onDecide = vi.fn();
     const { stdin, lastFrame } = render(
-      <ApprovalOverlay theme={defaultTuiTheme} request={editRequest} onDecide={onDecide} columns={100} rows={40} preempted />
+      <ApprovalOverlay theme={defaultTuiTheme} request={{ ...baseRequest, allowedDecisions: ["deny", "once"] }} onDecide={onDecide} columns={100} rows={40} />
     );
     await sleep(SETTLE);
-    stdin.write(ESC); // the handover key (it was meant to close the pager)
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("that key was not used"));
-    await promptTakesEnter();
     stdin.write(DOWN);
-    // Wait for the frame that shows the moved highlight, as the handover notice above does: a constant 50 ms sleep raced
-    // Ink's repaint of the ↓ under full-suite load.
-    await vi.waitFor(() => expect(flat(lastFrame() ?? "")).toContain("⏎ once"));
+    await takesKeys();
     stdin.write(ENTER);
-    await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("once"));
-    expect(onDecide).toHaveBeenCalledTimes(1);
-  });
-
-  it("a highlight the person moved waits too: ↑ to deny, ↓ back to once, and Enter approves only after the wait", async () => {
-    const onDecide = vi.fn();
-    const { stdin, lastFrame } = render(
-      <ApprovalOverlay theme={defaultTuiTheme} request={editRequest} onDecide={onDecide} columns={100} rows={40} />
-    );
-    await sleep(SETTLE);
-    stdin.write(UP);
-    await sleep(SETTLE);
-    stdin.write(DOWN);
-    await sleep(SETTLE);
-    stdin.write(ENTER);
-    await vi.waitFor(() => expect(flat(lastFrame() ?? "")).toContain("press Enter again for “once”"));
+    await vi.waitFor(() => expect(flat(lastFrame() ?? "")).toContain("the arrow came too early and moved nothing: press it again, then Enter"));
     await promptTakesEnter();
-    stdin.write(ENTER);
-    await vi.waitFor(() => expect(flat(lastFrame() ?? "")).toContain("“once” was chosen before this card could be read"));
     expect(onDecide).not.toHaveBeenCalled();
-    await promptTakesEnter();
+    stdin.write(DOWN);
     stdin.write(ENTER);
-    await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("once"));
+    await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([["once"]]));
   });
 
   it("Esc still denies an edit card that opened on once", async () => {
@@ -1704,22 +1609,6 @@ describe("ApprovalOverlay · tiered default (Enter picks once on a workspace edi
     await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("deny"));
   });
 
-  it("the pure reducer: an untouched grant needs an ARMED Enter; a chosen one needs the wait, and a deny needs nothing", () => {
-    const opts = ["deny", "once"] as const;
-    const early = { shownMs: 100, strayText: false, arrivalBarrier: false };
-    const armed = { shownMs: 700, strayText: false, arrivalBarrier: false };
-    const afterText = { shownMs: 5_000, strayText: true, arrivalBarrier: false };
-    expect(approvalAction("", { return: true }, 1, opts, false, undefined, early, false).kind).toBe("refuse");
-    expect(approvalAction("", { return: true }, 1, opts, false, undefined, afterText, false).kind).toBe("refuse");
-    expect(approvalAction("", { return: true }, 1, opts, false, undefined, undefined, false).kind).toBe("refuse");
-    expect(approvalAction("", { return: true }, 1, opts, false, undefined, armed, false)).toEqual({ kind: "decide", decision: "once" });
-    expect(approvalAction("", { return: true }, 1, opts, false, undefined, early, true).kind).toBe("refuse");
-    expect(approvalAction("", { return: true }, 1, opts, false, undefined, { ...armed, keyHeld: true }, true).kind).toBe("refuse");
-    expect(approvalAction("", { return: true }, 1, opts, false, undefined, afterText, true)).toEqual({ kind: "decide", decision: "once" });
-    expect(approvalAction("", { return: true }, 0, opts, false, undefined, early, false)).toEqual({ kind: "decide", decision: "deny" });
-    // …and the typing barrier still outranks everything.
-    expect(approvalAction("", { return: true }, 1, opts, true, undefined, armed, true).kind).toBe("refuse");
-  });
 });
 
 // ── X01 · X06 · X07 · THE CARD FITS, SHOWS THE CHANGE, AND OFFERS THE SESSION SWITCH ──────────────────
@@ -1757,16 +1646,19 @@ describe("ApprovalOverlay · height budget, changed lines first, v, and allow-ed
       expect(frame).toContain("esc deny");
     }, 30_000);
 
-    it(`a diff with more changes than fit at ${columns}x${rows} opens on deny and says how many are hidden`, async () => {
+    it(`a diff with more changes than fit at ${columns}x${rows} is not approved by Enter, and says how many are hidden`, async () => {
       const onDecide = vi.fn();
       const { lastFrame, stdin } = render(<ApprovalOverlay theme={defaultTuiTheme} request={bigWrite} onDecide={onDecide} columns={columns} rows={rows} />);
       await promptTakesEnter();
       const frame = strip(lastFrame() ?? "");
       expect(frame.split("\n").length, frame).toBeLessThanOrEqual(approvalCardRowBudget(rows) + 1);
-      expect(readable(frame)).toMatch(/\+\d+ changed lines hidden — v to view/u);
-      expect(readable(frame)).toContain("⏎ deny");
+      expect(readable(frame)).toMatch(/\+\d+ (?:changed lines hidden — v to view|lines, v shows them)/u);
       stdin.write(ENTER);
-      await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("deny"), { timeout: 5_000 });
+      await vi.waitFor(() => expect(readable(lastFrame() ?? "")).toMatch(/review hidden lines first|Press v first, \d+ lines are not on the screen/u), { timeout: 5_000 });
+      await alone();
+      expect(onDecide).not.toHaveBeenCalled();
+      stdin.write(ESC);
+      await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([["deny"]]), { timeout: 5_000 });
     }, 30_000);
   }
 
@@ -1806,6 +1698,7 @@ describe("ApprovalOverlay · height budget, changed lines first, v, and allow-ed
     await vi.waitFor(() => expect(readable(lastFrame() ?? "")).toContain("+def step_60(x): return x + 60"), { timeout: 5_000 });
     for (const key of ["q", "v", ESC]) {
       if (key !== "q") {
+        await promptTakesEnter();
         stdin.write("v");
         await vi.waitFor(() => expect(readable(lastFrame() ?? "")).toContain("the whole change"), { timeout: 5_000 });
       }
@@ -1874,7 +1767,7 @@ describe("ApprovalOverlay · height budget, changed lines first, v, and allow-ed
     expect(readable(frame)).toContain("on remote workspace https://workspace.example");
   }, 30_000);
 
-  it("v is text (kept for the draft) before the card is armed, after typing, and on a card that hides nothing", async () => {
+  it("v is text before the card takes keys, as the start of a word, and on a card that hides nothing", async () => {
     const onStray = vi.fn();
     const early = render(<ApprovalOverlay theme={defaultTuiTheme} request={bigWrite} onDecide={() => {}} onStrayInput={onStray} columns={80} rows={24} />);
     await sleep(SETTLE);
@@ -1883,11 +1776,16 @@ describe("ApprovalOverlay · height budget, changed lines first, v, and allow-ed
     expect(readable(early.lastFrame() ?? "")).not.toContain("the whole change");
     early.unmount();
 
-    const onStrayFits = vi.fn();
-    const fits = render(<ApprovalOverlay theme={defaultTuiTheme} request={smallEdit} onDecide={() => {}} onStrayInput={onStrayFits} columns={120} rows={40} />);
+    const sentence = render(<ApprovalOverlay theme={defaultTuiTheme} request={bigWrite} onDecide={() => {}} columns={80} rows={24} />);
+    await promptTakesEnter();
+    await type(sentence.stdin, "very good");
+    await vi.waitFor(() => expect(readable(sentence.lastFrame() ?? "")).toContain("› very good▍"), { timeout: 5_000 });
+    sentence.unmount();
+
+    const fits = render(<ApprovalOverlay theme={defaultTuiTheme} request={smallEdit} onDecide={() => {}} columns={120} rows={40} />);
     await promptTakesEnter();
     fits.stdin.write("v");
-    await vi.waitFor(() => expect(onStrayFits).toHaveBeenCalledWith("v"), { timeout: 5_000 });
+    await vi.waitFor(() => expect(readable(fits.lastFrame() ?? "")).toContain("› v▍"), { timeout: 5_000 });
     expect(readable(fits.lastFrame() ?? "")).not.toContain("the whole change");
   }, 30_000);
 
@@ -1896,7 +1794,7 @@ describe("ApprovalOverlay · height budget, changed lines first, v, and allow-ed
     const { lastFrame, stdin } = render(<ApprovalOverlay theme={defaultTuiTheme} request={smallEdit} onDecide={onDecide} columns={120} rows={40} />);
     await promptTakesEnter();
     stdin.write(DOWN);
-    await vi.waitFor(() => expect(readable(lastFrame() ?? "")).toContain("allow edits this session: make this change, then stop asking about file edits until you close Omega — the same switch as ⇧⇥ and /mode auto-edit; deletes and shell commands still ask, /mode default asks again"));
+    await vi.waitFor(() => expect(readable(lastFrame() ?? "")).toContain("allow edits this session: make this change, then stop asking about edits, new files and renames in this folder until you start a new chat or close Omega; deletes and shell commands still ask, /mode default asks again"));
     stdin.write("2");
     await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("session"), { timeout: 5_000 });
   }, 30_000);
@@ -1926,14 +1824,19 @@ describe("ApprovalOverlay · height budget, changed lines first, v, and allow-ed
     expect(typed).not.toHaveBeenCalled();
   }, 30_000);
 
-  it("Shift+Tab on a command card keeps its old meaning (it never grants a session)", () => {
-    const opts = ["deny", "once", "session"] as const;
-    const armed = { shownMs: 5_000, strayText: false, arrivalBarrier: false };
-    expect(approvalAction("", { tab: true, shift: true }, 0, opts, false, undefined, armed, false, false)).toEqual({ kind: "move", delta: 1 });
-    expect(approvalAction("", { tab: true, shift: true }, 0, opts, false, undefined, armed, false, true)).toEqual({ kind: "decide", decision: "session" });
-    // An edit card that does not offer the session grant (a remote workspace's): navigation as before.
-    expect(approvalAction("", { tab: true, shift: true }, 0, ["deny", "once"], false, undefined, armed, false, true)).toEqual({ kind: "move", delta: 1 });
-  });
+  it("Shift+Tab on a command card, and on an edit card without that choice, is one step back", async () => {
+    for (const request of [baseRequest, { ...smallEdit, allowedDecisions: ["deny", "once"] as const }]) {
+      const onDecide = vi.fn();
+      const { stdin, unmount } = render(<ApprovalOverlay theme={defaultTuiTheme} request={request} onDecide={onDecide} columns={100} rows={30} />);
+      await promptTakesEnter();
+      if (request === baseRequest) stdin.write(DOWN);
+      stdin.write(SHIFT_TAB);
+      await sleep(SETTLE);
+      stdin.write(ENTER);
+      await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([["deny"]]));
+      unmount();
+    }
+  }, 30_000);
 
   /** The gate's own preview of a new 200-line file: its header, lines 1-78, then `… +122 more diff lines`. */
   const longWrite: TuiApprovalRequest = {
@@ -1947,25 +1850,25 @@ describe("ApprovalOverlay · height budget, changed lines first, v, and allow-ed
     detail: [smallEdit.detail!, ...Array.from({ length: 72 }, (_, i) => ` tail ${i + 1}`), "… +40 more diff lines"].join("\n")
   };
 
-  it("a change longer than the gate's preview keeps `… +N more diff lines` on the card and opens on deny; v names it as previewed", async () => {
+  it("a change longer than the gate's preview keeps `… +N more diff lines` on the card and is not approved; v names it as previewed", async () => {
     const onDecide = vi.fn();
     const { lastFrame, stdin } = render(<ApprovalOverlay theme={defaultTuiTheme} request={longWrite} onDecide={onDecide} columns={120} rows={40} />);
     await promptTakesEnter();
     const card = readable(lastFrame() ?? "");
     expect(card).toContain("… +122 more diff lines");
     expect(card).toMatch(/\+\d+ changed lines hidden — v to view/u);
-    expect(card).toContain("⏎ deny");
     stdin.write("v");
     await vi.waitFor(() => expect(readable(lastFrame() ?? "")).toContain("the change as previewed · lines 1–"), { timeout: 5_000 });
     stdin.write("G");
     await vi.waitFor(() => expect(readable(lastFrame() ?? "")).toMatch(/\+line 78 … \+122 more diff lines/u), { timeout: 5_000 });
     stdin.write("q");
-    await vi.waitFor(() => expect(readable(lastFrame() ?? "")).toContain("⏎ deny"), { timeout: 5_000 });
+    await vi.waitFor(() => expect(readable(lastFrame() ?? "")).toContain("esc deny"), { timeout: 5_000 });
     stdin.write(ENTER);
-    await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("deny"), { timeout: 5_000 });
+    await alone();
+    expect(onDecide).not.toHaveBeenCalled();
   }, 30_000);
 
-  it("an edit whose every previewed change is on the card still opens on deny when the preview was cut", async () => {
+  it("an edit whose every previewed change is on the card is not approved when the preview was cut", async () => {
     const onDecide = vi.fn();
     const { lastFrame, stdin } = render(<ApprovalOverlay theme={defaultTuiTheme} request={cutEdit} onDecide={onDecide} columns={120} rows={40} />);
     await promptTakesEnter();
@@ -1973,69 +1876,47 @@ describe("ApprovalOverlay · height budget, changed lines first, v, and allow-ed
     expect(card).toContain("+status: ready for review");
     expect(card).toContain("… +40 more diff lines");
     expect(card).not.toMatch(/changed lines? hidden/u);
-    expect(card).toContain("⏎ deny");
     stdin.write(ENTER);
-    await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("deny"), { timeout: 5_000 });
+    await alone();
+    expect(onDecide).not.toHaveBeenCalled();
   }, 30_000);
 
-  it("at 40x12 even the smallest edit card is taller than the terminal: it opens on deny", async () => {
-    const plan = planApprovalCard({
-      request: smallEdit, columns: 40, rows: 12,
-      headline: { full: "⚠ Omega wants to change a file · a file edit", short: "Approval required · a file edit" },
-      metaLines: 0, pills: [" esc deny ", " 1 once ", " 2 allow edits this session "],
-      gloss: { text: "once: make this change", notice: false },
-      footer: { full: "↑/↓ or tab select · ⏎ once · esc deny · typing goes to your next message · ctrl-c deny + stop the turn", tight: "↑/↓ select · ⏎ once · esc deny · ctrl-c deny + stop" },
-      viewKey: true,
-      previewLines: 12
-    });
-    expect(plan.hiddenChanged).toBe(0);
-    expect(plan.hidesChanges).toBe(true);
-    const roomy = planApprovalCard({
-      request: smallEdit, columns: 120, rows: 40,
-      headline: { full: "⚠ Omega wants to change a file · a file edit", short: "Approval required · a file edit" },
-      metaLines: 0, pills: [" esc deny ", " 1 once ", " 2 allow edits this session "],
-      gloss: { text: "once: make this change", notice: false },
-      footer: { full: "↑/↓ or tab select · ⏎ once · esc deny · typing goes to your next message · ctrl-c deny + stop the turn", tight: "↑/↓ select · ⏎ once · esc deny · ctrl-c deny + stop" },
-      viewKey: true,
-      previewLines: 12
-    });
-    expect(roomy.hidesChanges).toBe(false);
+  it("a one-line edit is approved at 40x12, where the larger layouts do not fit", async () => {
     const onDecide = vi.fn();
     const { lastFrame, stdin } = render(<ApprovalOverlay theme={defaultTuiTheme} request={smallEdit} onDecide={onDecide} columns={40} rows={12} />);
     await promptTakesEnter();
-    expect(readable(lastFrame() ?? "")).toContain("⏎ deny");
+    const card = readable(lastFrame() ?? "");
+    for (const part of ["edit notes.md", "-status: draft", "+status: ready for review", "esc deny", "1 once"]) expect(card).toContain(part);
     stdin.write(ENTER);
-    await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("deny"), { timeout: 5_000 });
+    await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([["once"]]), { timeout: 5_000 });
   }, 30_000);
 
-  it.each([[16, true], [20, false]])("says near the top that the window is too small to approve, only when it is: 80x%i", async (rows, tooSmall) => {
+  it.each([
+    [4, APPROVAL_WINDOW_TOO_SMALL],
+    [16, "Press v first, 60 lines are not on the screen"],
+  ])("a yes that does not count says why at once: 80x%i", async (rows, reason) => {
     const onDecide = vi.fn();
     const { lastFrame, stdin } = render(<ApprovalOverlay theme={defaultTuiTheme} request={bigWrite} onDecide={onDecide} columns={80} rows={rows} />);
     await sleep(ARMED_AFTER_MS);
-    // A terminal of this height never shows the last rows of a card that is taller, the choices among them.
-    const top = (): string => readable((lastFrame() ?? "").split("\n").slice(0, 4).join("\n"));
-    expect(top().includes(APPROVAL_WINDOW_TOO_SMALL)).toBe(tooSmall);
     stdin.write("1");
-    // The refusal gives the same reason again, below; to read the hidden lines first would not help here.
-    const count = (text: string): number => readable(lastFrame() ?? "").split(text).length - 1;
-    await vi.waitFor(() => expect([count(APPROVAL_WINDOW_TOO_SMALL), count("review hidden lines first")]).toEqual(tooSmall ? [2, 0] : [0, 1]), { timeout: 5_000 });
+    await vi.waitFor(() => expect(readable(lastFrame() ?? "").replace(/\d+ lines are/u, "60 lines are")).toContain(reason), { timeout: 5_000 });
     expect(onDecide).not.toHaveBeenCalled();
-    stdin.write(ENTER);
+    stdin.write(ESC);
     await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("deny"), { timeout: 5_000 });
   }, 30_000);
 
-  it("plans a tight card at 60x20 and never gives the diff fewer than six rows", () => {
+  it("plans a small card at 60x20 for a change that does not fit, with most of the rows for the diff", () => {
     const plan = planApprovalCard({
       request: bigWrite, columns: 60, rows: 20,
       headline: { full: "⚠ Omega wants to change a file · a file edit — review the diff before it lands", short: "Approval required · a file edit — review the diff before it lands" },
       metaLines: 0, pills: [" esc deny ", " 1 once ", " 2 allow edits this session "],
       gloss: { text: "deny: don't run it (Esc)", notice: false },
-      footer: { full: "↑/↓ or tab select · ⏎ deny · esc deny · typing goes to your next message · ctrl-c deny + stop the turn", tight: "↑/↓ select · ⏎ deny · esc deny · ctrl-c deny + stop" },
+      footer: { full: "↑/↓ or tab select · ⏎ deny · esc deny · or type what to do instead · ctrl-c deny + stop the turn", tight: "↑/↓ select · ⏎ deny · esc deny · ctrl-c deny + stop" },
       viewKey: true,
       previewLines: 12
     });
-    expect(plan.tier).toBe("tight");
-    expect(plan.detail.length).toBeGreaterThanOrEqual(APPROVAL_MIN_DIFF_ROWS - 1);
+    expect(plan.tier).toBe("small");
+    expect(plan.detail.length).toBeGreaterThanOrEqual(12);
     expect(plan.hiddenChanged).toBeGreaterThan(0);
     expect(plan.anythingHidden).toBe(true);
   });

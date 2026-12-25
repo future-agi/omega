@@ -405,6 +405,12 @@ export function renderPostTurnActions(io: ChatCommandIo, options: { readonly jso
   writeOut(io, `  ${formatPostTurnActionFooter(true)}\n`);
 }
 
+/** A chat lays tables and formulas out; the answer of a one-shot (`-p`) keeps the form it has. */
+function answerLayout(io: ChatCommandIo, color: boolean): { readonly color: boolean; readonly width: number; readonly laidOut?: true } {
+  const width = chatOutputColumns(io) ?? 80;
+  return io.oneShot === true ? { color, width } : { color, width, laidOut: true };
+}
+
 function renderAssistantReply(input: RenderSuccessfulTurnOutputInput): void {
   if (input.streamed.length > 0 && (!input.turnRich || input.turnLiveStream)) {
     if (!renderMissingStreamSuffix(input)) {
@@ -415,11 +421,10 @@ function renderAssistantReply(input: RenderSuccessfulTurnOutputInput): void {
   }
   if (input.turnRich) {
     if (input.content.length > 0) {
-      const width = chatOutputColumns(input.io) ?? 80;
       const color = input.io.color ?? process.env.NO_COLOR === undefined;
       // QA #13: sanitize the MODEL text first, then style it — renderAssistant's own SGR theme
       // escapes are applied after the strip, so Omega's colors survive while injected ones don't.
-      writeOut(input.io, indentSubsequentLines(renderAssistant(sanitizeExternalTerminalText(input.content), { color, width }), "  "));
+      writeOut(input.io, indentSubsequentLines(renderAssistant(sanitizeExternalTerminalText(input.content), answerLayout(input.io, color)), "  "));
     }
     writeOut(input.io, "\n");
     return;
@@ -431,6 +436,14 @@ function renderAssistantReply(input: RenderSuccessfulTurnOutputInput): void {
     return;
   }
   writeOut(input.io, "\n");
+}
+
+/** An answer that the check refused, as the line chat prints an answer, with what was found below it (refused-answer.ts). */
+export function renderRefusedAnswer(io: ChatCommandIo, refused: RefusedAnswer, turnRich: boolean): void {
+  const text = sanitizeExternalTerminalText(refused.answer);
+  const color = io.color ?? process.env.NO_COLOR === undefined;
+  const shown = turnRich ? indentSubsequentLines(renderAssistant(text, { color, width: chatOutputColumns(io) ?? 80 }), "  ") : text;
+  writeOut(io, `${shown.trimEnd()}\n\n  ${refusedAnswerLine(refused.flaw)}\n`);
 }
 
 function renderMissingStreamSuffix(input: RenderSuccessfulTurnOutputInput): boolean {
@@ -449,11 +462,10 @@ function renderStreamFinalUpdate(input: RenderSuccessfulTurnOutputInput): void {
   if (input.content.length === 0) {
     return;
   }
-  const width = chatOutputColumns(input.io) ?? 80;
   const color = input.io.color ?? process.env.NO_COLOR === undefined;
   const safeContent = sanitizeExternalTerminalText(input.content);
   const content = input.turnRich
-    ? renderAssistant(safeContent, { color, width })
+    ? renderAssistant(safeContent, answerLayout(input.io, color))
     : safeContent;
   const indentedContent = content.split("\n").map((line) => `  ${line}`).join("\n");
   writeOut(input.io, `\n  final update:\n${indentedContent}`);
@@ -612,4 +624,5 @@ import { waitInWords } from "./asked-wait.js";
 import { accountFailureLines } from "./auth-error-hint.js";
 import { copilotRefusalIn190 } from "../connect/copilot-token-exchange.js";
 import { failedTestLine } from "./interactive-verification.js";
+import { refusedAnswerLine, type RefusedAnswer } from "./refused-answer.js";
 import { failedTestOfTurn } from "./tui/turn-progress-guard.js";

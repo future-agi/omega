@@ -46,11 +46,11 @@ function project(source = "from synthetic_framework import NativeAgent\nzulu = N
   put(root, "agent.py", source);
   return root;
 }
-async function start(root: string, target?: string) {
+async function start(root: string, target?: string, more: { readonly environment?: Record<string, string>; readonly output?: (text: string) => void } = {}) {
   const started = await startBridge({
-    source: { id: "bridge", module: "synthetic-test", argv: [process.execPath, path.join(root, ".installed/runtimes.js"), ...(target ? [target] : [])], cwd: root, env: [] },
+    source: { id: "bridge", module: "synthetic-test", argv: [process.execPath, path.join(root, ".installed/runtimes.js"), ...(target ? [target] : [])], cwd: root, env: Object.keys(more.environment ?? {}) },
     root, dataRoot: path.join(root, ".omega/bridge"), timeoutMs: 5_000,
-    environment: { PATH: process.env.PATH ?? "/usr/bin" }, output: () => undefined
+    environment: { PATH: process.env.PATH ?? "/usr/bin", ...more.environment }, output: more.output ?? (() => undefined)
   });
   expect(started.ok, "installed runtime reaches authenticated describe").toBe(true);
   if (!started.ok) throw new Error("synthetic bridge did not start");
@@ -184,16 +184,54 @@ describe("synthetic Python registry frozen contract", () => {
     await failedCatalog(root);
   });
 
-  it("sanitizes adapter import, selected module import, syntax and find failures", async () => {
-    for (const where of ["adapter", "module", "syntax", "find", "collision"]) {
+  it("lists a file that does not load under its own name, with the reason and its line, and keeps the agents of the other files", async () => {
+    const cases: readonly [file: string, source: string, message: string | RegExp, hint: string | RegExp][] = [
+      ["raises.py", "import synthetic_framework\nraise RuntimeError('no database')\n", "RuntimeError (raises.py:2)", /^Line 2 of raises\.py stopped it\. To see the whole error, run `\S+ -c "import raises"`\. Repair the cause and save the file\.$/],
+      ["pkg/uses.py", "import synthetic_framework\nimport raises_nothing\n", "ModuleNotFoundError: No module named 'raises_nothing' (pkg/uses.py:2)", /^Studio runs \S+ \(3\.\d+\.\d+\)/],
+      ["syntax.py", "import synthetic_framework\ninvalid syntax here\n", /^syntax\.py:2:\d+ has a syntax error: invalid syntax/, "Correct line 2 of syntax.py and save the file."],
+      ["ends.py", "import synthetic_framework\nraise SystemExit(3)\n", "ends.py ends the program while it is loaded", /__main__/],
+      ["masked.py", "import synthetic_framework\nraise RuntimeError('refused sk-proj-abcdefgh12345678')\n", "RuntimeError (masked.py:2)", /^Line 2 of masked\.py stopped it\./],
+      ["json.py", "import synthetic_framework\nalpha = synthetic_framework.NativeAgent()\n", "json.py is hidden by another Python module with the name json", "Rename the file."]
+    ];
+    for (const [file, source, message, hint] of cases) {
       const root = project();
-      if (where === "adapter") put(root, ".installed/omega_bridge/adapters/broken.py", "raise RuntimeError('private-import-detail')\n");
-      if (where === "module") put(root, "agent.py", "import synthetic_framework\nraise RuntimeError('private-import-detail')\n");
-      if (where === "syntax") put(root, "agent.py", "import synthetic_framework\ninvalid syntax here\n");
-      if (where === "collision") put(root, "json.py", "import synthetic_framework\nalpha = synthetic_framework.NativeAgent()\n");
-      if (where === "find") put(root, ".installed/omega_bridge/adapters/synthetic.py", adapter + "\ndef find(module):\n    raise RuntimeError('private-find-detail')\n");
-      await failedCatalog(root);
+      put(root, file, source);
+      const child = await start(root);
+      const id = file.replace(/\.py$/, "").replaceAll("/", ".");
+      expect(child.description.entries.map((entry) => entry.id), file).toEqual(["agent.alpha", id].sort());
+      const failed = child.description.entries.find((entry) => entry.id === id)!;
+      expect(failed, file).toMatchObject({ label: id, framework: null, state: "replay", loadError: { code: "module_failed" } });
+      if (typeof message === "string") expect(failed.loadError!.message).toBe(message); else expect(failed.loadError!.message).toMatch(message);
+      if (typeof hint === "string") expect(failed.loadError!.hint).toBe(hint); else expect(failed.loadError!.hint).toMatch(hint);
+      expect(await frames(child, request({ entryId: id }))).toEqual([{ kind: "error", message: failed.loadError!.message, code: "module_failed" }]);
+      expect((await frames(child))[0]?.kind).toBe("final");
     }
+  }, 30_000);
+
+  it("shows no value of the environment, also not one in a path, and prints no line of the source", async () => {
+    const root = project();
+    put(root, "folder_secret1/uses.py", "import synthetic_framework\ndef connect():\n    raise RuntimeError('no access for folder_secret1')\nconnect()\n");
+    let printed = "";
+    const child = await start(root, undefined, { environment: { DEMO_TOKEN: "folder_secret1" }, output: (text) => { printed += text; } });
+    const failed = child.description.entries.find((entry) => entry.loadError !== undefined)!;
+    expect(failed.loadError).toMatchObject({ code: "module_failed", message: "RuntimeError ([REDACTED]/uses.py:3)" });
+    expect(failed.loadError!.hint).toMatch(/^Line 3 of \[REDACTED\]\/uses\.py stopped it\./u);
+    expect(JSON.stringify(failed.loadError)).not.toContain("folder_secret1");
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    expect(printed).not.toMatch(/Traceback|raise |folder_secret1/u);
+  });
+
+  it("reads a file with a syntax error only when it names a framework", async () => {
+    const root = project();
+    put(root, "notes.py", "invalid syntax here\n");
+    expect((await start(root)).description.entries.map((entry) => entry.id)).toEqual(["agent.alpha"]);
+  });
+
+  it("says why an adapter does not load; nothing is listed then", async () => {
+    const root = project();
+    put(root, ".installed/omega_bridge/adapters/broken.py", "raise RuntimeError('adapter detail')\n");
+    const child = await start(root);
+    expect(child.description.entries).toMatchObject([{ id: "discovery-error", loadError: { code: "discovery_failed", message: "RuntimeError", hint: null } }]);
   });
 
   it("forwards all camelcase state fields unchanged into stable private hashed namespaces", async () => {

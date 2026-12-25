@@ -4,7 +4,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import ts from "typescript";
+import { namedModules } from "./lib/module-specifiers.mjs";
 
 const CLASSIFICATIONS = new Set(["framework", "managed", "mixed"]);
 const DEPENDENCY_MAP_FIELDS = [
@@ -374,7 +374,7 @@ function isForbiddenPrivatePackageSpecifier(specifier, privatePackageNames) {
   );
 }
 
-function checkPrivatePackageReferences(rootDir, discovered, policy) {
+function checkPrivatePackageReferences(rootDir, discovered, policy, modulesOf) {
   const violations = [];
   if (policy.privatePackageNames.length === 0) return violations;
 
@@ -396,8 +396,8 @@ function checkPrivatePackageReferences(rootDir, discovered, policy) {
     const workspacePackagePath = path.join(rootDir, packagePath);
     for (const sourceFile of collectWorkspaceSourceFiles(workspacePackagePath)) {
       const relativeSourceFile = path.relative(rootDir, sourceFile).replaceAll(path.sep, "/");
-      for (const importedFile of ts.preProcessFile(readFileSync(sourceFile, "utf8"), true, true).importedFiles) {
-        const specifier = importedFile.fileName;
+      for (const namedModule of modulesOf(sourceFile)) {
+        const specifier = namedModule.specifier;
         if (isForbiddenPrivatePackageSpecifier(specifier, policy.privatePackageNames)) {
           violations.push({
             kind: "private-import",
@@ -437,11 +437,19 @@ function collectWorkspaceSourceFiles(workspacePackagePath) {
   return sourceFiles;
 }
 
-function relativeSourceSpecifiers(source) {
+/** The modules each source file names. Two checks ask for the same files, and each is parsed once. */
+function moduleReader() {
+  const read = new Map();
+  return (filePath) => {
+    if (!read.has(filePath)) read.set(filePath, namedModules(readFileSync(filePath, "utf8"), filePath));
+    return read.get(filePath);
+  };
+}
+
+function relativeSourceSpecifiers(modules) {
   return new Set(
-    ts
-      .preProcessFile(source, true, true)
-      .importedFiles.map((importedFile) => importedFile.fileName)
+    modules
+      .map((namedModule) => namedModule.specifier)
       .filter((specifier) => specifier.startsWith("./") || specifier.startsWith("../"))
   );
 }
@@ -452,7 +460,7 @@ function findWorkspacePackage(pathToCheck, workspacePackages) {
   );
 }
 
-function checkRelativeSourceImports(rootDir, discovered) {
+function checkRelativeSourceImports(rootDir, discovered, modulesOf) {
   const violations = [];
   const workspacePackages = [...discovered.entries()]
     .filter(([packagePath]) => packagePath.startsWith("packages/") || packagePath.startsWith("apps/"))
@@ -462,7 +470,7 @@ function checkRelativeSourceImports(rootDir, discovered) {
   for (const sourcePackage of workspacePackages) {
     for (const sourceFile of collectWorkspaceSourceFiles(sourcePackage.absolutePath)) {
       const relativeSourceFile = path.relative(rootDir, sourceFile).replaceAll(path.sep, "/");
-      for (const specifier of relativeSourceSpecifiers(readFileSync(sourceFile, "utf8"))) {
+      for (const specifier of relativeSourceSpecifiers(modulesOf(sourceFile))) {
         const resolvedTarget = path.resolve(path.dirname(sourceFile), specifier.split(/[?#]/, 1)[0]);
         const targetPackage = findWorkspacePackage(resolvedTarget, workspacePackages);
         if (!targetPackage || targetPackage.packagePath === sourcePackage.packagePath) continue;
@@ -650,9 +658,10 @@ export function checkProductBoundary({ rootDir = process.cwd(), npmCommand = pro
   const privatePathViolations = checkPrivatePaths(absoluteRoot, policy);
   const semanticPrivatePathResult = checkSemanticPrivatePaths(absoluteRoot, discovered, policy);
   const dependencyResult = checkDependencyDirection(discovered, policy);
-  const privatePackageReferenceViolations = checkPrivatePackageReferences(absoluteRoot, discovered, policy);
+  const modulesOf = moduleReader();
+  const privatePackageReferenceViolations = checkPrivatePackageReferences(absoluteRoot, discovered, policy, modulesOf);
   const packResult = checkPackSurfaces(absoluteRoot, discovered, policy, npmCommand);
-  const relativeSourceImportViolations = checkRelativeSourceImports(absoluteRoot, discovered);
+  const relativeSourceImportViolations = checkRelativeSourceImports(absoluteRoot, discovered, modulesOf);
   const violations = [
     ...privatePathViolations,
     ...semanticPrivatePathResult.violations,

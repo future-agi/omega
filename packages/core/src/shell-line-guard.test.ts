@@ -176,7 +176,7 @@ describe("shell-line guard — a protected path however bash spells it is refuse
   });
 
   it("`.*` names every dot entry, protected ones included", async () => {
-    expect((await line("ls .*")).refusal).toMatch(/protected path: \.(?:env|git|omega)$/);
+    expect((await line("cat .*")).refusal).toMatch(/protected path: \.(?:env|git|omega)$/);
   });
 
   it("a loop variable is checked for every value the loop gives it", async () => {
@@ -590,16 +590,17 @@ describe("shell-line guard — quoted patterns under a protected path", () => {
     if (!text.startsWith("echo")) expect(inspection, text).toEqual({ unresolved: [] });
   });
 
-  it("any other quoted pattern under a protected path is asked about, not refused", async () => {
-    const inspection = await line("find . -path './.git/*' | head");
+  it("any other quoted pattern under a protected path is asked about, not refused, unless the names are only listed", async () => {
+    const inspection = await line("find . -path './.git/*' | xargs wc -l");
     expect(inspection.refusal).toBeUndefined();
     expect(inspection.unresolved.map((entry) => entry.factor)).toContain("unresolvable_path_shape");
+    expect(await line("find . -path './.git/*' | head")).toEqual({ unresolved: [] });
   });
 
   it("unquoted it is a glob bash expands, and a redirect target is opened as written: both refused", async () => {
     expect((await line("cat .git/* | head")).refusal).toContain("protected path: .git");
     expect((await line("echo x > '.git/*'")).refusal).toContain("protected path: .git");
-    expect((await line("find . -not -path ./.git/config")).refusal).toContain("protected path: .git");
+    expect((await line("find . -path ./.git/config | xargs cat")).refusal).toContain("protected path: .git");
   });
 
   it("a direct argv keeps the sandbox's historical scan: pattern words are not paths", async () => {

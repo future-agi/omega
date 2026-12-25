@@ -215,6 +215,8 @@ export interface ChatOperatorSnapshot {
   readonly sideNotes: readonly string[];
   readonly feedbackCount: number;
   readonly approvedCommands: readonly string[];
+  /** What the person allowed and declined on the cards of this chat, in words. */
+  readonly chatAnswers?: { readonly allowed: readonly string[]; readonly declined: readonly string[] };
   readonly extraReadDirs: readonly string[];
   readonly extraWritableDirs?: readonly string[];
   readonly archivedAt: string | undefined;
@@ -315,6 +317,8 @@ export function operatorSnapshot(state: ChatOperatorState): ChatOperatorSnapshot
     sideNotes: [...state.sideNotes],
     feedbackCount: state.feedbackItems.length,
     approvedCommands: [...state.approvedCommandPrefixes],
+    ...(state.approvedToolCalls.allowed.length + state.approvedToolCalls.noes.length > 0
+      ? { chatAnswers: { allowed: state.approvedToolCalls.allowed, declined: state.approvedToolCalls.noes } } : {}),
     extraReadDirs: [...state.extraReadDirs],
     ...(state.extraWritableDirs !== undefined && state.extraWritableDirs.length > 0
       ? { extraWritableDirs: [...state.extraWritableDirs] }

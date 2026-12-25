@@ -2,35 +2,30 @@
 import asyncio
 import copy
 import json
+import os
 
-from omega_bridge.project_environment import set_by_project
+from omega_bridge.project_environment import missing
 from omega_bridge.registry import Found
 
 ADAPTER_ID = "crewai"
 IMPORT_ROOTS = ("crewai",)
-# The keys that CrewAI's own clients read, each with its address. None is required: a project may load its own, from a
-# .env file or in code, and which models a flow uses is not known before it runs.
-_CONTROLS = ("CREWAI_DISABLE_VERSION_CHECK", "CREWAI_DISABLE_TELEMETRY", "CREWAI_DISABLE_TRACKING", "OTEL_SDK_DISABLED")
-_KEYS = (
-    ("OPENAI_API_KEY", "OPENAI_BASE_URL"), ("ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL"),
-    ("GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_GEMINI_BASE_URL"), ("AZURE_API_KEY", "AZURE_API_BASE"),
-    ("OPENROUTER_API_KEY", "OPENROUTER_BASE_URL"), ("DEEPSEEK_API_KEY", "DEEPSEEK_BASE_URL"),
-    ("CEREBRAS_API_KEY", "CEREBRAS_BASE_URL"), ("DASHSCOPE_API_KEY", "DASHSCOPE_BASE_URL"),
-    ("DEEPINFRA_API_KEY", "DEEPINFRA_BASE_URL"),
-)
-
-
-def _optional_env():
-    """Without the names of a provider for which the project loaded a key itself: that key stays the one that is used, where it was used.
-    An address that the project loaded itself stays as well, also for a key from the host."""
-    names = list(_CONTROLS)
-    for *keys, address in _KEYS:
-        if not any(set_by_project(key) for key in keys):
-            names += [name for name in (*keys, address) if not set_by_project(name)]
-    return names
-
-
+ANY_PROVIDER = True
+# The key that CrewAI's own client of a provider reads, and without which its call fails.
+_CLIENT_KEYS = {"openai": "OPENAI_API_KEY", "anthropic": "ANTHROPIC_API_KEY", "openrouter": "OPENROUTER_API_KEY",
+                "deepseek": "DEEPSEEK_API_KEY", "cerebras": "CEREBRAS_API_KEY", "dashscope": "DASHSCOPE_API_KEY",
+                "deepinfra": "DEEPINFRA_API_KEY"}
 _FLOW_EVENTS = frozenset(("flow_started", "flow_finished", "method_execution_started", "method_execution_finished"))
+
+
+def _key_of(crew):
+    """A key that an agent of the crew cannot run without and does not have: CrewAI's own client, with none given in the project."""
+    for member in crew.agents:
+        model = getattr(member, "llm", None)
+        name = _CLIENT_KEYS.get(getattr(model, "provider", None))
+        if (name is not None and type(model).__module__.startswith("crewai.llms.providers.")
+                and not getattr(model, "api_key", None) and not os.environ.get(name)):
+            return name
+    return None
 
 
 def find(module):
@@ -49,7 +44,9 @@ def find(module):
                                   "framework": "crewai", "state": "save" if flow else "replay",
                                   "streams": ["message", "update"] if flow else [],
                                   "interrupts": False, "requiredEnv": [],
-                                  "optionalEnv": _optional_env()}))
+                                  "optionalEnv": ["CREWAI_DISABLE_VERSION_CHECK", "CREWAI_DISABLE_TELEMETRY",
+                                                  "CREWAI_DISABLE_TRACKING", "OTEL_SDK_DISABLED"],
+                                  **missing(None if flow else _key_of(agent))}))
     return tuple(found)
 
 

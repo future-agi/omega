@@ -8,7 +8,7 @@ import { directoryTrustAutoApprovalGate } from "./directory-trust.js";
 import { asBuiltInCall } from "./built-in-request.test-helper.js";
 import { cp, fixtureSandbox, producerInput, WARNING } from "./approval-sanitize-test-support.js";
 import { ApprovalOverlay } from "./tui/components/ApprovalOverlay.js";
-import { ownPromptTime } from "./tui/prompt-ready.test-helper.js";
+import { keyAlone, ownPromptTime } from "./tui/prompt-ready.test-helper.js";
 import { defaultTuiTheme } from "./tui/theme.js";
 import type { ChatCommandIo, ChatConfirmRequest } from "./types.js";
 import type { TuiApprovalDecision, TuiApprovalRequest } from "./tui/types.js";
@@ -61,7 +61,7 @@ function visibility(frame: string, marks: readonly string[], rows: number) {
   const lines = frame.split("\n");
   const viewport = lines.slice(0, Math.max(0, rows - 2)).join("\n");
   return { allChangedVisible: marks.every((mark) => viewport.includes(mark)),
-    fits: lines.length <= rows - 2, disclosure: frame.includes("changed line") };
+    fits: lines.length <= rows - 2, disclosure: /changed line|lines?, v shows/u.test(frame) };
 }
 
 // Exhaustive bounded sweep 120x8..40 for BOTH reviewer scenarios. All transitions are measured,
@@ -84,7 +84,7 @@ for (const count of [6, 7]) for (let rows = 8; rows <= 40; rows += 1) {
         const once = view.decisions.includes("once");
         observations.push({ hidden, allChangedVisible: seen.allChangedVisible, fits: seen.fits, once });
         expect.soft(seen.allChangedVisible || !once, `${id}: unseen changed rows cannot receive armed Enter approval`).toBe(true);
-        if (rows === count + 12 && hidden) {
+        if (rows === count + 4 && hidden) {
           expect.soft(!seen.allChangedVisible && seen.disclosure, `${id}: reviewer boundary hides and discloses changed rows`).toBe(true);
           expect.soft(!once, `${id}: warning-aware opening default is disarmed at reviewer boundary`).toBe(true);
         }
@@ -96,7 +96,7 @@ for (const count of [6, 7]) for (let rows = 8; rows <= 40; rows += 1) {
   });
 }
 
-for (const [count, rows] of [[6, 18], [7, 19], [14, 18]] as const) {
+for (const [count, rows] of [[6, 10], [7, 11], [14, 18]] as const) {
   const id = `AS2-L-UNSEEN-N${count}-R${rows}`;
   it(id, async () => {
     const input = await produced(id, count, true);
@@ -106,7 +106,7 @@ for (const [count, rows] of [[6, 18], [7, 19], [14, 18]] as const) {
       expect(!visibility(view.lastFrame() ?? "", input.marks, rows).allChangedVisible,
         `${id}: changed rows start outside the viewport`).toBe(true);
       vi.advanceTimersByTime(2_000);
-      view.stdin.write("1"); await pause();
+      view.stdin.write("1"); await keyAlone(); await pause();
       expect.soft(!view.decisions.includes("once"), `${id}: shortcut cannot arm approval before unseen rows are reviewed`).toBe(true);
     } finally { view.unmount(); }
   });
@@ -118,7 +118,7 @@ it("AS2-L-SCROLLED", async () => {
   try {
     await pause();
     vi.advanceTimersByTime(2_000);
-    view.stdin.write("v"); await pause();
+    view.stdin.write("v"); await keyAlone(); await pause();
     const seen = new Set<string>();
     for (let n = 0; n <= 20; n += 1) {
       const frame = view.lastFrame() ?? "";
@@ -128,7 +128,7 @@ it("AS2-L-SCROLLED", async () => {
     }
     expect(seen.size === input.marks.length, "AS2-L-SCROLLED: every changed row was actually on screen").toBe(true);
     expect(view.decisions.length === 0, "AS2-L-SCROLLED: scrolling never approves").toBe(true);
-    view.stdin.write("q"); await pause(); view.stdin.write("1"); await pause();
+    view.stdin.write("q"); await pause(); view.stdin.write("1"); await keyAlone(); await pause();
     expect(view.decisions.length === 1 && view.decisions[0] === "once", "AS2-L-SCROLLED: reviewed edit permits explicit approval").toBe(true);
   } finally { view.unmount(); }
 });
@@ -139,11 +139,11 @@ it("AS2-L-PARTIAL", async () => {
   try {
     await pause();
     vi.advanceTimersByTime(2_000);
-    view.stdin.write("v"); await pause();
+    view.stdin.write("v"); await keyAlone(); await pause();
     expect((view.lastFrame() ?? "").includes("the whole change"), "AS2-L-PARTIAL: real full view opened").toBe(true);
     expect(!input.marks.every((mark) => (view.lastFrame() ?? "").includes(mark)),
       "AS2-L-PARTIAL: opening full view did not yet show every changed row").toBe(true);
-    view.stdin.write("q"); await pause(); view.stdin.write("1"); await pause();
+    view.stdin.write("q"); await pause(); view.stdin.write("1"); await keyAlone(); await pause();
     expect.soft(!view.decisions.includes("once"), "AS2-L-PARTIAL: partial review cannot arm approval").toBe(true);
   } finally { view.unmount(); }
 });

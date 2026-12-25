@@ -41,6 +41,9 @@ const CORPUS: readonly string[] = [
   "> a quoted remark that keeps going and going so that the quote bar has to wrap it across rows\n> second quote line",
   "- first bullet item with enough words to wrap around at the narrow width we test\n  - nested bullet also long enough to wrap when the terminal is narrow\n1. numbered item\n- [x] done task that is long enough to wrap at forty columns for sure\n- [ ] open task",
   "| name | value | notes |\n|---|---|---|\n" + Array.from({ length: 6 }, (_, i) => `| row${i} | ${i * i} | ${"note ".repeat(i + 1)}|`).join("\n"),
+  "| Day | Workout |\n|---|---|\n| **Wednesday** | **Intervals:** 5-minute warm-up, then 6 × 1 minute brisk running / 2 minutes `easy walking or jogging`, followed by a *slow and easy cool-down* and **`npm run stretch -- --slow` once** |\n| **Thursday** | **Rest or gentle recovery, a longer bold part that goes on in the next line:** 20–30-minute walk |",
+  "Calculate it by:\n\n\\[\n\\text{Mean}=\\frac{\\text{sum of all values that were measured in the week}}{\\text{number of values}}\n\\]\n\n- the dataset \\(2, 4, 6, 8\\) has the mean **\\(5\\)** and \\(\\sigma^2=5\\)\n\n| what | formula |\n|---|---|\n| variance of a whole population | \\(\\sigma^2=\\frac{1}{n}\\sum_{i=1}^{n}(x_i-\\mu)^2\\) |",
+  "2*3*4 = 24 and 10 * 5 * 2 = 100, **bold 2**, 2**3**2 and *so on* with w*h*d, long enough to wrap at a narrow width of the screen",
   "Line one\n\n---\n\nLine after a rule\n\n$$\nE = mc^2\n$$\n\nInline math $a^2 + b^2$ in prose.",
   "averyveryverylongtokenwithoutanyspacesthatmustbehardwrappedbyinkbecauseitisfarwiderthantheterminal ok",
   "```\n\n```\nstray empty fence above\n\n```diff\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n```",
@@ -208,7 +211,7 @@ describe("live-viewport: sharing the block's budget", () => {
   });
 
   it("folds an oversized tool lane and caps verbose thinking once the answer streams", () => {
-    const plan = planLiveBlock({ maxRows: 20, settledCount: 4, toolRows: Array.from({ length: 12 }, () => 1), thinking: "verbose", thinkingTextRows: 40, hasAnswer: true, extraRows: 1 });
+    const plan = planLiveBlock({ maxRows: 20, settledCount: 4, toolRows: Array.from({ length: 12 }, () => 1), thinking: true, thinkingTextRows: 40, hasAnswer: true, extraRows: 1 });
     // 17 rows after header + cursor → lane ≤ 8 (7 newest tools + the note), thinking 2 + 2, body the rest.
     expect(plan).toEqual({ settledShown: 0, toolsShown: 7, laneHidden: 9, laneNote: true, thinkingShown: true, thinkingTextRows: 2, bodyRows: 5 });
     const total = 2 + 1 + (plan.toolsShown + plan.settledShown + 1) + (2 + plan.thinkingTextRows) + plan.bodyRows;
@@ -220,7 +223,7 @@ describe("live-viewport: sharing the block's budget", () => {
     const rowsOf = (plan: ReturnType<typeof planLiveBlock>, extraRows: number): number =>
       2 + extraRows + plan.settledShown + toolRows.slice(toolRows.length - plan.toolsShown).reduce((sum, r) => sum + r, 0)
       + (plan.laneNote ? 1 : 0) + (plan.thinkingShown ? 2 + plan.thinkingTextRows : 0) + plan.bodyRows;
-    for (const thinking of ["none", "compact", "verbose"] as const) {
+    for (const thinking of [false, true]) {
       for (const extraRows of [0, 1]) {
         for (let maxRows = MIN_LIVE_BLOCK_ROWS; maxRows <= 12; maxRows += 1) {
           const plan = planLiveBlock({ maxRows, settledCount: 2, toolRows, thinking, thinkingTextRows: 6, hasAnswer: true, extraRows });
@@ -229,7 +232,7 @@ describe("live-viewport: sharing the block's budget", () => {
         }
       }
     }
-    const floor = planLiveBlock({ maxRows: 4, settledCount: 0, toolRows: [1, 1], thinking: "none", thinkingTextRows: 0, hasAnswer: true, extraRows: 1 });
+    const floor = planLiveBlock({ maxRows: 4, settledCount: 0, toolRows: [1, 1], thinking: false, thinkingTextRows: 0, hasAnswer: true, extraRows: 1 });
     expect(floor).toEqual({ settledShown: 0, toolsShown: 0, laneHidden: 2, laneNote: false, thinkingShown: false, thinkingTextRows: 0, bodyRows: 1 });
   });
 });

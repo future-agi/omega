@@ -4,8 +4,9 @@ import type { ConnectVendor } from "../connect/store.js";
 import { isAuthError, isModelUnavailableError, withoutQuotedText } from "./auth-error-hint.js";
 import { asksOwnServer } from "./config.js";
 import { checkManagedModelPolicy, loadManagedSettings } from "./managed-settings.js";
-import { namesModelRefusal } from "./model-refusals.js";
+import { namesModelRefusal, saysNvidiaHasNoPage } from "./model-refusals.js";
 import { oldDefaultModel } from "./old-default-models.js";
+import { otherModels, typedAt, type UnnamedDefault, unnamedDefaultOf } from "./other-models.js";
 import type { OneShotTurnFailure } from "./one-shot-turn-failure.js";
 import { chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
 import { safeTuiDetailText } from "./tui/error-safety.js";
@@ -16,19 +17,26 @@ export interface AskedModel {
   readonly model: string;
   readonly provider: string | undefined;
   readonly env: NodeJS.ProcessEnv;
+  /** For a model that nobody named. */
+  readonly unnamed?: UnnamedDefault | undefined;
 }
 
-/** What `provider` asks for. `named` is what the chat calls them, for a provider that does not say. */
+/**
+ * What `provider` asks for. `named` is what the chat calls them, for a provider that does not say. `inner` is the provider
+ * without the chat's own wrappers.
+ */
 export function askedModel(
   provider: ModelProvider | undefined,
   named: { readonly model: string; readonly provider: string | undefined },
   env: NodeJS.ProcessEnv,
+  inner: ModelProvider | undefined = provider,
 ): AskedModel {
   const route = provider?.route;
   return {
     model: route?.modelId ?? named.model,
     provider: route?.providerId ?? named.provider,
     env,
+    unnamed: unnamedDefaultOf(inner),
   };
 }
 
@@ -51,10 +59,15 @@ export function refusedModelAdvice(
 ): RefusedModelAdvice | undefined {
   if (asked === undefined) return undefined;
   const said = withoutQuotedText(message);
-  if (!namesModelRefusal(said) && (isAuthError(said) || !isModelUnavailableError(said)))
-    return undefined;
   const entry = chatProviderCatalogEntryForBackend(asked.provider);
   const own = entry?.vendor !== undefined && asksOwnServer(entry.vendor, asked.env);
+  const hasNoPage = entry?.vendor === "nvidia" && saysNvidiaHasNoPage(said);
+  if (
+    !hasNoPage &&
+    !namesModelRefusal(said) &&
+    (isAuthError(said) || !isModelUnavailableError(said))
+  )
+    return undefined;
   const model = safeTuiDetailText(asked.model, 120);
   const name = own
     ? "Your model server"
@@ -73,6 +86,18 @@ export function refusedModelAdvice(
   if (entry?.vendor !== undefined && /\bwith a ChatGPT account\b/u.test(said))
     return chatGptAdvice(entry.vendor, model, asked.env);
   const vendor = entry?.vendor;
+  if (asked.unnamed !== undefined) {
+    const { standard } = asked.unnamed;
+    const [other] = own ? [] : otherModels(asked.unnamed, [standard, asked.model], asked.env);
+    if (other !== undefined) {
+      const name = wordToCopy(typedAt(asked.unnamed.vendor, other), "MODEL");
+      return {
+        what,
+        inChat: `Go on with another one there: /model ${name}. \`omega models\` lists others.`,
+        again: `Run this command again with --model ${name}. \`omega models\` lists others.`,
+      };
+    }
+  }
   const next =
     !own && vendor !== undefined && oldDefaultModel(vendor, asked.model) !== undefined
       ? allowedDefault(vendor, "apiKey", asked.env)
@@ -89,6 +114,14 @@ export function refusedModelAdvice(
         inChat: `Omega's default there is now ${next}: type /model ${next}. \`omega models\` lists others.`,
         again: `Omega's default there is now ${next}: run this command again with --model ${next}. \`omega models\` lists others.`,
       };
+}
+
+/** The same in one line on the stderr of a script: with the way out for a model that the script did not name. */
+export function refusedModelInOneLine(message: string, asked: AskedModel): string | undefined {
+  const advice = refusedModelAdvice(message, asked);
+  return asked.unnamed === undefined || advice === undefined
+    ? advice?.what
+    : `${advice.what} ${advice.again}`;
 }
 
 /** For an Ollama without any model that was asked when nobody named one: which model to download first. */

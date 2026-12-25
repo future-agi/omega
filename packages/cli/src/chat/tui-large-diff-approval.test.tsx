@@ -3,11 +3,10 @@ import { render } from "ink-testing-library";
 import { describe, expect, it, vi } from "vitest";
 import { writeApprovalPreview } from "./approval-edit-preview.js";
 import { ApprovalOverlay } from "./tui/components/ApprovalOverlay.js";
-import { ownPromptTime } from "./tui/prompt-ready.test-helper.js";
+import { keyAlone, ownPromptTime } from "./tui/prompt-ready.test-helper.js";
 import { defaultTuiTheme } from "./tui/theme.js";
 import type { TuiApprovalRequest } from "./tui/types.js";
 
-const pause = (ms = 20) => new Promise((r) => setTimeout(r, ms));
 /** Long enough for a busy machine; each wait ends as soon as the screen shows what it waits for. */
 const WAIT = { timeout: 20_000, interval: 5 } as const;
 const REFUSED = "review hidden lines first";
@@ -102,7 +101,7 @@ describe("Large file write/edit approval (>80 diff lines)", () => {
           />,
         );
         try {
-          await pause();
+          await keyAlone(); // the card counts its time from the frame on the screen
           vi.advanceTimersByTime(2_000);
           const lastMarker = `VALUE_${String(lines).padStart(3, "0")}`;
           const initiallyVisible = (view.lastFrame() ?? "").includes(lastMarker);
@@ -139,7 +138,7 @@ describe("Large file write/edit approval (>80 diff lines)", () => {
       />,
     );
     try {
-      await pause();
+      await keyAlone(); // the card counts its time from the frame on the screen
       vi.advanceTimersByTime(2_000);
       view.stdin.write("1");
       await shows(view, REFUSED);
@@ -173,10 +172,9 @@ describe("Large file write/edit approval (>80 diff lines)", () => {
       for (const [line] of (view.lastFrame() ?? "").matchAll(/VALUE_\d{3}/gu)) seen.add(line);
     };
     try {
-      await pause();
+      await keyAlone(); // the card counts its time from the frame on the screen
       vi.advanceTimersByTime(2_000);
       view.stdin.write("v");
-      view.stdin.write(" "); // before the first page is drawn
       await vi.waitFor(() => expect(firstLine(view)).toBe(1), WAIT);
       look();
       const pages = [firstLine(view)];

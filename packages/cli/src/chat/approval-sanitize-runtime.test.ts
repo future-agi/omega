@@ -9,6 +9,7 @@ import { makeChatApproveTool } from "./approval-gate.js";
 import { directoryTrustAutoApprovalGate, recordDirectoryTrustDecision } from "./directory-trust.js";
 import { asBuiltInCall } from "./built-in-request.test-helper.js";
 import { cp, fixtureSandbox, payload, probes, producerInput, scripted } from "./approval-sanitize-test-support.js";
+import { SessionToolApprovals } from "./session-tool-approvals.js";
 
 // A fresh store with the real production trust posture, in which the fixture workspace is recorded trusted: a session
 // grant is a relaxation, and a directory with no decision is reduced, so it would withhold the grant under test.
@@ -58,23 +59,23 @@ for (const kind of ["TERMINAL", "MCP"] as const) for (const probe of probes) {
 for (const point of [0x200b, 127, 0xfeff]) {
   const id = point === 0x200b ? "AS-G-Z01" : point === 127 ? "AS-G-H07" : "AS-G-Z09";
   it(id, async () => {
-    const prefixes: string[] = [];
+    const answers = new SessionToolApprovals();
     const chunks: string[] = [];
     let reads = 0;
     const stdout = Object.assign(new PassThrough(), { isTTY: true });
     stdout.on("data", (chunk: Buffer) => chunks.push(chunk.toString()));
     const input = producerInput("TERMEXEC", "ordinary");
     trustFixtureWorkspace(input.workspace);
-    const approve = makeChatApproveTool({ stdout, isTty: true, color: false,
+    const approve = makeChatApproveTool({ stdout, isTty: true, color: false, sessionToolApprovals: answers,
       readControlLine: async () => ++reads === 1 ? "s" : "n" }, true, fixtureSandbox(input), false,
-      () => prefixes, undefined, (prefix) => prefixes.push(prefix), undefined, undefined,
+      () => [], undefined, true, undefined, undefined,
       directoryTrustAutoApprovalGate({ workspaceRoot: input.workspace, env: { OMEGA_HOME: trustHome } }));
     const request = (value: string) => asBuiltInCall({ ...input.request, arguments: { command: "chmod", args: ["777", value] } });
     try {
       const first = await approve(request("fixture"));
       const repeat = await approve(request("fixture"));
       const changed = await approve(request("fixture" + cp(point)));
-      expect(first.approved && repeat.approved && prefixes.length === 1, `${id}: real session grant and identical replay succeed`).toBe(true);
+      expect(first.approved && repeat.approved && answers.commands.length === 1, `${id}: real session grant and identical replay succeed`).toBe(true);
       expect(chunks.some((chunk) => chunk.includes("chmod 777 fixture")), `${id}: grant originated from printable display`).toBe(true);
       expect(!changed.approved && reads === 2, `${id}: hidden variant requires a new approval`).toBe(true);
     } finally { stdout.destroy(); }

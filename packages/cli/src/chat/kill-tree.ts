@@ -379,6 +379,19 @@ export function withKilledProcesses(salvageNote: string, killedProcesses: number
     : `${salvageNote} · ${segment}`;
 }
 
+const ENDED_NAMES_SHOWN = 3;
+/**
+ * The line for what a stop ended after its sweep, by the names of the programs only: a whole command line can hold a secret.
+ * `commands`: the command lines of what was ended, one for each program.
+ */
+export function formatEndedLeftBehind(commands: readonly string[]): string {
+  const names = [...new Set(commands.map((command) =>
+    /^[\w.@+-]+/u.exec(command.split(/\s/u, 1)[0]!.split("/").at(-1)!)?.[0] ?? "a program"))];
+  const more = names.length - ENDED_NAMES_SHOWN;
+  return `⊘ also ended: ${names.slice(0, ENDED_NAMES_SHOWN).join(", ")}${more > 0 ? ` and ${more} more` : ""}. `
+    + `The stopped command had started ${commands.length === 1 ? "it" : "them"} in the background.`;
+}
+
 /**
  * For a process that is about to exit: SIGKILL the servers it started in its own process group (MCP servers over
  * stdio), with everything they started, before it returns. A child that leads its own group is left alone: a

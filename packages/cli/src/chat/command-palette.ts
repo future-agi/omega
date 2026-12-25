@@ -145,7 +145,7 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   // `/help schedule` and `/help remind` found nothing. Keywords: schedule, remind, later, repeat.
   ["/schedule", "run a prompt later, on a repeat, or as a reminder — /schedule in 5m <prompt> · every 1h <prompt> · at <iso> <prompt> · list · cancel <id>"],
   ["/clear", "clear chat context; use /cls or /clear screen for screen-only clearing"],
-  ["/undo", "revert the agent's most recent file edit this session"],
+  ["/undo", "undo the file changes from the last reply"],
   ["/redo", "re-apply the most recently undone edit"],
   ["/tools", "what I can do — governed tools + risk (built-in + MCP)"],
   ["/capabilities", "one governed inventory for tools, MCP, apps, plugins, and skills"],
@@ -1778,7 +1778,7 @@ const CHAT_COMMAND_ACTION_DETAILS_BY_NAME: Partial<Record<string, ChatCommandAct
       "/context --json"
     ],
     nextSteps: [
-      "Use after /diff when the most recent agent edit should be reverted.",
+      "Use after /diff when the file changes of your last message should be taken back.",
       "Run /redo if the revert was accidental."
     ],
     safety: [

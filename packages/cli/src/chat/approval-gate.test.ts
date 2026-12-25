@@ -14,6 +14,7 @@ import { createChatInputCoordinator, withControlPrompt } from "./terminal-io.js"
 import type { ChatCommandIo, ChatConfirmRequest } from "./types.js";
 import type { ApprovalRule } from "./approval-rules.js";
 import { asBuiltInCall } from "./built-in-request.test-helper.js";
+import { SessionToolApprovals } from "./session-tool-approvals.js";
 
 function capture(): { readonly stdout: { write(value: string): boolean }; readonly text: () => string } {
   const buffer: string[] = [];
@@ -39,7 +40,7 @@ async function* scriptedLines(lines: readonly string[]): AsyncIterable<string> {
  * the surface uses to say WHY it answered "no") — so assertions compare what the operator SEES.
  */
 function promptOf(request: ChatConfirmRequest): ChatConfirmRequest {
-  const { reportDecline: _channel, ...card } = request;
+  const { reportDecline: _channel, settledMeanwhile: _again, ...card } = request;
   return card;
 }
 
@@ -219,40 +220,21 @@ describe("chat approval gate", () => {
     expect(confirmCalls).toBe(1);
   });
 
-  // GATE-CT-018 (/undo) — a write that never happened must leave nothing to revert.
-  it("records NO undo entry for a declined file_write", async () => {
-    const edits: string[] = [];
+  it("says that the operator declined a file_write", async () => {
     const approve = makeChatApproveTool(
       { confirm: async () => false },
       false,
       fakeSandbox({ "hello.txt": "before" }),
       true,
-      () => [],
-      (editPath) => { edits.push(editPath); }
+      () => []
     );
 
     const decision = await approve(approval("file_write", { path: "hello.txt", content: "after" }));
 
     expect(decision.approved).toBe(false);
-    expect(edits).toEqual([]);
     // GATE-CT-009's residual: the reason now opens the way every other decline does, so the TUI
     // renders it as a decline instead of "couldn't complete — check the connection".
     expect(decision.reason).toBe("Declined: the operator did not confirm the write to hello.txt.");
-  });
-
-  it("records the undo entry for an APPROVED file_write, unchanged", async () => {
-    const edits: Array<{ path: string; before: string | null; after: string }> = [];
-    const approve = makeChatApproveTool(
-      { confirm: async () => true },
-      false,
-      fakeSandbox({ "hello.txt": "before" }),
-      true,
-      () => [],
-      (editPath, before, after) => { edits.push({ path: editPath, before, after }); }
-    );
-
-    expect((await approve(approval("file_write", { path: "hello.txt", content: "after" }))).approved).toBe(true);
-    expect(edits).toEqual([{ path: "hello.txt", before: "before", after: "after" }]);
   });
 
   it("gates classifier-LOW opaque/egress shapes (inline interpreter eval, raw sockets, remote copy)", async () => {
@@ -896,7 +878,8 @@ describe("chat approval gate", () => {
     expect(out.text()).toContain("| command: delete note.txt");
     expect(out.text()).toContain("| risk   : high");
     expect(out.text()).toContain("| factor : file_delete");
-    expect(out.text()).toContain("deleting a file is irreversible");
+    expect(out.text()).toContain("deletes it from the disk");
+    expect(out.text()).toContain("/undo cannot bring it back");
     expect(out.text()).toContain("| sandbox: /workspace/project");
     expect(out.text()).toContain("| choices: [o] once / [d] deny");
   });
@@ -930,10 +913,10 @@ describe("chat approval gate", () => {
     expect(out.text()).not.toContain("[s] session");
   });
 
-  it("an interactive card surface is offered allow-edits-this-session on an edit and a write", async () => {
+  it("an interactive card surface is offered all edits in the folder on an edit and a write", async () => {
     const prompts: ChatConfirmRequest[] = [];
     const approve = makeChatApproveTool(
-      { confirm: async (request) => { prompts.push(promptOf(request)); return false; } },
+      { workspace: process.cwd(), confirm: async (request) => { prompts.push(promptOf(request)); return false; } },
       true,
       fakeSandbox({ "note.txt": "before\n" }),
       false,
@@ -966,17 +949,13 @@ describe("chat approval gate", () => {
   });
 
   it.each([[false, "non-interactive"], [true, "JSON"]] as const)("fails closed for file_write without explicit confirmation (tty: %s)", async (isTty, surface) => {
-    const deltas: Array<{ readonly path: string; readonly before: string | null; readonly after: string }> = [];
     const readControlLine = vi.fn(async () => "yes");
     const approve = makeChatApproveTool(
       { readControlLine },
       isTty,
       fakeSandbox({ "note.txt": "before\n" }),
       true,
-      () => [],
-      (path, before, after) => {
-        deltas.push({ path, before, after });
-      }
+      () => []
     );
 
     const decision = await approve(approval("file_write", { path: "note.txt", content: "after\n" }));
@@ -986,22 +965,17 @@ describe("chat approval gate", () => {
       reason: `File write to note.txt requires review; ${surface} sessions need an explicit confirmation handler.`,
       reviewerId: "operator"
     });
-    expect(deltas).toEqual([]);
     expect(readControlLine).not.toHaveBeenCalled();
   });
 
-  it("applies non-interactive file_write only after explicit confirmation and records edit deltas", async () => {
+  it("applies non-interactive file_write only after explicit confirmation", async () => {
     const prompts: ChatConfirmRequest[] = [];
-    const deltas: Array<{ readonly path: string; readonly before: string | null; readonly after: string }> = [];
     const approve = makeChatApproveTool(
       { confirm: async (request) => { prompts.push(promptOf(request)); return true; } },
       false,
       fakeSandbox({ "note.txt": "before\n" }),
       true,
-      () => [],
-      (path, before, after) => {
-        deltas.push({ path, before, after });
-      }
+      () => []
     );
 
     const decision = await approve(approval("file_write", { path: "note.txt", content: "after\n" }));
@@ -1013,13 +987,12 @@ describe("chat approval gate", () => {
       reason: "Edit applied to note.txt (operator-approved).",
       reviewerId: "operator"
     });
-    expect(deltas).toEqual([{ path: "note.txt", before: "before\n", after: "after\n" }]);
   });
 });
 
 describe("chat approval quick-pick (once/session/deny)", () => {
   it("maps once to allow WITHOUT registering a scope", () => {
-    for (const token of ["o", "once", "O", "  once  "]) {
+    for (const token of ["o", "once", "O", "  once  ", "y", "yes", "YES", "ok", "1"]) {
       let scoped: string | undefined;
       const allowed = resolveConfirmChoice(token, {
         command: "x",
@@ -1043,7 +1016,7 @@ describe("chat approval quick-pick (once/session/deny)", () => {
   });
 
   it("is FAIL-CLOSED: deny/no/empty(Enter)/EOF/garbage all decline", () => {
-    for (const token of ["d", "deny", "y", "yes", "a", "always", "n", "no", undefined, "", " ", "maybe", ""]) {
+    for (const token of ["d", "deny", "a", "always", "n", "no", undefined, "", " ", "maybe", "yes but only the first", "ok do this instead", "11", "\u0004"]) {
       expect(resolveConfirmChoice(token, { command: "x", risk: "high" })).toBe(false);
     }
   });
@@ -1062,40 +1035,34 @@ describe("chat approval quick-pick (once/session/deny)", () => {
     ]);
   });
 
-  it("session choice registers the command so an identical re-issue auto-approves with no second prompt", async () => {
-    const prefixes: string[] = [];
-    const addPrefix = (p: string): void => {
-      if (p.length > 0 && !prefixes.includes(p)) {
-        prefixes.push(p);
-      }
-    };
+  it("session choice keeps the command so an identical re-issue auto-approves with no second prompt", async () => {
+    const answers = new SessionToolApprovals();
     const out1 = capture();
     const approve1 = makeChatApproveTool(
-      { stdout: out1.stdout, stdin: scriptedLines(["s"]), workspace: "/workspace/project" },
+      { stdout: out1.stdout, stdin: scriptedLines(["s"]), workspace: "/workspace/project", sessionToolApprovals: answers },
       true,
       fakeSandbox(),
       false,
-      () => prefixes,
+      () => [],
       undefined,
-      addPrefix,
+      true,
       undefined, undefined, trustedDirectory
     );
     const first = await approve1(approval("terminal_exec", { command: "chmod", args: ["777", "perm.txt"] }));
     expect(first.approved).toBe(true);
-    expect(prefixes).toContain("chmod 777 perm.txt");
+    expect(answers.commands).toEqual(["chmod 777 perm.txt"]);
 
-    // A second identical command with NO stdin available must auto-approve via the registered prefix
-    // (the gate matches approvedCommandPrefixes before it would ever prompt) — proving the session
-    // registration is real, not cosmetic.
+    // A second identical command with NO stdin available must auto-approve on that answer, before the gate would
+    // ever prompt.
     const out2 = capture();
     const approve2 = makeChatApproveTool(
-      { stdout: out2.stdout, stdin: scriptedLines([]), workspace: "/workspace/project" },
+      { stdout: out2.stdout, stdin: scriptedLines([]), workspace: "/workspace/project", sessionToolApprovals: answers },
       true,
       fakeSandbox(),
       false,
-      () => prefixes,
+      () => [],
       undefined,
-      addPrefix,
+      true,
       undefined, undefined, trustedDirectory
     );
     const second = await approve2(approval("terminal_exec", { command: "chmod", args: ["777", "perm.txt"] }));
@@ -1281,7 +1248,7 @@ describe("DX8-CORE-01 delete grants", () => {
     }, true, fakeSandbox(), false, () => []);
     const result = await approve(approval("file_delete", { path: "note.txt" }));
     expect(result.approved).toBe(answer);
-    expect(prompts).toEqual([{ command: "delete note.txt", risk: "high", factor: "file_delete", grants: [] }]);
+    expect(prompts).toEqual([{ command: "delete note.txt", risk: "high", factor: "file_delete", detail: "/undo cannot bring it back", grants: [], yes: { title: "delete a file", about: "file", always: "this deletes a file" } }]);
   });
 });
 

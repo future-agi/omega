@@ -299,6 +299,9 @@ const permitted: readonly string[] = [
     "revoke | cancelPendingRead | activeIterator?.cancelPendingRead?.()",
     "read | activeIterator | activeIterator?.beginControlLine?.()",
     "read | beginControlLine | activeIterator?.beginControlLine?.()",
+    // Neither reads input: one says what stood in the composer when the question came, one puts text back behind it.
+    "begun | activeIterator | activeIterator?.begunLine?.()",
+    "giveBack | activeIterator | activeIterator?.addToParkedLine?.(text)",
     "withPrompt | io | io.getControlPromptSignal?.()",
     "createChatInputCoordinator | io | bind confirm io.confirm",
     "confirm | io | io.getControlPromptSignal?.()",
@@ -331,6 +334,8 @@ const permitted: readonly string[] = [
   ...routes(
     `${chat}slash-command-composition.ts`,
     "confirmStep | readControlLine | BinaryExpression input.promptIo.readControlLine",
+    // The question before /undo in the line chat: only for a person who types there, never with --json.
+    "ask | readControlLine | BinaryExpression input.promptIo.readControlLine",
   ),
   ...routes(
     `${chat}types.ts`,
@@ -518,6 +523,7 @@ const permittedTerminalReaders = [
   // Standalone slash questions opt in for an injected stream, an injected control reader or a real operator terminal.
   // Ruling 4: an opt-in reading the same lineSource (no new stdin reader), EOF = skip, within C1-C3.
   `${chat}slash-command-composition.ts | confirmStep | allowLineSourceFallback | allowLineSourceFallback: input.promptIo.stdin !== undefined || input.promptIo.readControlLine !== undefined || process.stdin.isTTY === true`,
+  `${chat}slash-command-composition.ts | ask | allowLineSourceFallback | allowLineSourceFallback: input.promptIo.stdin !== undefined || input.promptIo.readControlLine !== undefined || process.stdin.isTTY === true`,
   // Standalone setup questions opt in for an injected stream or a real operator terminal.
   `${chat}setup-surface.ts | run | allowLineSourceFallback | allowLineSourceFallback: input.io.stdin !== undefined || process.stdin.isTTY === true`,
   // This one-shot standalone CLI question owns stdin outside the chat input loop.

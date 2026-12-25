@@ -248,7 +248,7 @@ describe("seedTuiAppearance (W1-06 mount seeding)", () => {
   it("saved theme/skin/indicator/vim/verbose all seed the next launch", () => {
     setAutoThemeBackground("dark"); // nebula is drawn for a dark terminal: its panel is painted there
     const seeded = seedTuiAppearance(
-      { theme: "nebula", skin: "neon", indicator: "line", vim: true, verbose: true },
+      { theme: "nebula", skin: "neon", indicator: "line", vim: true, stepsOpen: true },
       opts,
     );
     setAutoThemeBackground(undefined);
@@ -258,6 +258,13 @@ describe("seedTuiAppearance (W1-06 mount seeding)", () => {
     expect(seeded.spinnerFrames).toEqual(SPINNER_STYLES.line);
     expect(seeded.vimEnabled).toBe(true);
     expect(seeded.verbose).toBe(true);
+  });
+
+  it("the verbose value that Ctrl+O of an earlier version saved opens nothing, and stays in the file for that version", () => {
+    expect(seedTuiAppearance({ verbose: true }, opts).verbose).toBe(false);
+    const store = memoryTuiPreferencesStore({ verbose: true });
+    expect(store.save({ stepsOpen: false, stepsClosedSaid: true })).toBe(true);
+    expect(store.load()).toEqual({ verbose: true, stepsOpen: false, stepsClosedSaid: true });
   });
 
   it("NO_COLOR always opens plain — a saved color theme/skin never re-introduces hex", () => {

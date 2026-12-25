@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { render } from "ink-testing-library";
 import { ApprovalOverlay } from "./ApprovalOverlay.js";
 import { TrustPrompt } from "./TrustPrompt.js";
-import { promptTakesEnter } from "../prompt-ready.test-helper.js";
+import { keyAlone, promptTakesEnter } from "../prompt-ready.test-helper.js";
 import { defaultTuiTheme } from "../theme.js";
 import { buildTrustCeremony } from "../../directory-trust.js";
 import type { TuiApprovalRequest } from "../types.js";
@@ -79,9 +79,10 @@ describe("ApprovalOverlay — the decision applies the option on screen (ref, no
     stdin.write(ENTER);
     await sleep(SETTLE);
     expect(onDecide).not.toHaveBeenCalled();
+    await keyAlone();
     stdin.write(ENTER);
-    await sleep(SETTLE);
-    expect(onDecide).toHaveBeenCalledWith("always");
+    await keyAlone();
+    expect(onDecide.mock.calls).toEqual([["always"]]);
   });
 
   it("↓ past the end of the menu clamps — it never wraps back toward the safe option", async () => {
@@ -94,8 +95,11 @@ describe("ApprovalOverlay — the decision applies the option on screen (ref, no
       stdin.write(DOWN);
     }
     stdin.write(ENTER);
-    stdin.write(ENTER); // `always` is persisted: confirm it
-    await sleep(SETTLE);
+    stdin.write(ENTER); // the same press, still held down
+    await keyAlone();
+    expect(onDecide).not.toHaveBeenCalled();
+    stdin.write(ENTER); // `always` is saved: confirm it
+    await keyAlone();
     expect(onDecide).toHaveBeenCalledWith("always");
   });
 });
@@ -117,21 +121,20 @@ describe("ApprovalOverlay — a paste at the prompt is the user talking, not ter
     expect(onStrayInput.mock.calls.flat().join("")).toBe("actually, run the tests first");
   });
 
-  it("a marker-only chunk is not typing, so it neither reaches the composer nor arms the barrier", async () => {
+  it("a marker-only chunk is not typing: it does not reach the composer, and the keys go on working", async () => {
     const onDecide = vi.fn();
     const onStrayInput = vi.fn();
     const { stdin } = render(
       <ApprovalOverlay theme={defaultTuiTheme} request={request} onDecide={onDecide} onStrayInput={onStrayInput} />
     );
-    await sleep(SETTLE);
+    await promptTakesEnter();
     stdin.write("[200~");
+    stdin.write("[201~");
     await sleep(SETTLE);
     expect(onStrayInput).not.toHaveBeenCalled();
-    // The barrier is for prose. A marker is not prose, so Enter still decides — and what it decides is
-    // the option the prompt opened on, which is the safe one.
-    stdin.write(ENTER);
-    await sleep(SETTLE);
-    expect(onDecide).toHaveBeenCalledWith("deny");
+    stdin.write("1");
+    await keyAlone();
+    expect(onDecide.mock.calls).toEqual([["once"]]);
   });
 
   it("a pasted SENTENCE still arms the barrier — Enter after it must not decide", async () => {

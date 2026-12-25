@@ -1,3 +1,4 @@
+import { printableName } from "../consent-text.js";
 import { describeKernelRules, type JsonObject, type MemoryBlock, type Message, type ModelContextWindow, type SandboxConfinementReport, type SandboxNetworkNoneHostInput, type ToolDefinition } from "@omega/core";
 import type { GatewayMonthlyQuota } from "../gateway-auth-store.js";
 import { ownField } from "../own-fields.js";
@@ -2495,6 +2496,7 @@ export function formatPermissionsStatus(input: ChatPermissionsStatusInput): stri
       irreversibleDeletes: gates.irreversibleDeletes,
       preactionDeny: input.preactionDeny,
       sessionApprovals: input.operator.approvedCommands,
+      ...(input.operator.chatAnswers === undefined ? {} : { chatAnswers: input.operator.chatAnswers }),
       sessionEgressGrants,
       egressHosts,
       egressHostDetails
@@ -2519,7 +2521,8 @@ export function formatPermissionsStatus(input: ChatPermissionsStatusInput): stri
   if (sessionEgressGrants.length > 0) {
     sessionAllowParts.push(`session host grant(s): ${sessionEgressGrants.join(", ")}`);
   }
-  const sessionAllows = sessionAllowParts.length > 0 ? sessionAllowParts.join(" · ") : "none";
+  const chatAnswers = input.operator.chatAnswers, inChat = (chatAnswers?.allowed ?? []).map(printableName), saidNoTo = (chatAnswers?.declined ?? []).map(printableName);
+  const sessionAllows = [...sessionAllowParts, ...inChat].join(" · ") || "none";
   const egressLine = egressHostDetails.length > 0
     ? [`    Egress hosts: ${egressHostDetails.map((entry) => `${entry.host} (${entry.labels.join(", ")})`).join(", ")}`]
     : [];
@@ -2535,10 +2538,11 @@ export function formatPermissionsStatus(input: ChatPermissionsStatusInput): stri
         ? `writes confined by ${confinement.shell.mechanism}; other reads NOT confined`
         : "NOT confined — a command can read AND write outside the workspace; protected paths are checked by the text guard only"}${confinement.shell.unixSockets === "open" ? "; the host's Unix sockets are open to a command" : ""} · /sandbox for the rules`,
     ...(networkNone.enforceable ? [] : [`    Network "none": ${networkNone.summary.replace(/^network "none": /u, "")}`]),
-    `    Allowed without asking this session: ${sessionAllows}`,
+    `    Allowed without asking this session: ${sessionAllows}${sessionAllows === "none" ? "" : " (/approve clear ends all of it)"}`,
+    ...(saidNoTo.length > 0 ? [`    You said no to: ${saidNoTo.join(" · ")}`] : []),
     ...egressLine,
     `    Tools: ${readOnlyTools.length} read-only · ${mutatingTools.length} can make changes · ${mcpTools.length} from connected apps`,
-    "    Details: /permissions --json · switch modes with /mode or Shift+Tab",
+    "    Details: /permissions --json · what you allowed for later chats: /permissions rules · switch modes with /mode or Shift+Tab",
     ""
   ].join("\n");
 }

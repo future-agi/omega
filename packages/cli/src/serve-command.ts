@@ -345,7 +345,9 @@ export function serveStartLines(handle: AgentServerHandle, token: ServeToken, te
       : "  Studio  off (started with --no-studio or OMEGA_SERVE_NO_STUDIO=1; start without them to serve the page)"]),
     ...(handle.allowedOrigins.length === 0 ? [] : [`  Origins ${handle.allowedOrigins.join(", ")}`]),
     ...a2aCardLines(handle, entries.filter((entry) => entry.loadError === undefined).map((entry) => entry.id)),
-    ...failing.map(({ id, loadError }) => `  ! ${id}: ${loadError!.message}${loadError!.hint === null ? "" : ` ${loadError!.hint}`}`),
+    ...failing.map(({ id, loadError }) => `  ! ${id}: ${loadError!.message}${loadError!.hint === null ? "" : `${/[.!?]$/.test(loadError!.message) ? "" : "."} ${loadError!.hint}`}`),
+    // A hint says to save the file. Only omega dev loads a project again then.
+    ...(failing.length === 0 ? [] : ["  omega serve reads the project when it starts. After a correction, start it again."]),
     ...serveNextLines(handle, token)
   ];
 }

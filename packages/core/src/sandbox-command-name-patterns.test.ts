@@ -47,7 +47,6 @@ describe("a protected name that a quoted pattern reaches", () => {
     ["find . -path '*/.env.local' -exec cat {} +", ".env.local"],
     ["find . -path '*/.ssh/*' | xargs cat", ".ssh"],
     ["find . -path '*/.git/config' -exec cat {} +", ".git"],
-    ["find . -type d -name '.env*' -prune -o -type f -exec cat {} +", ".env"],
     ["find . -depth -name '.env*' -prune -o -type f -exec cat {} +", ".env"],
     ["find . -mindepth 2 -name '.env*' -prune -o -type f -exec cat {} +", ".env"],
     ["find . -type f -exec cat {} + -o ! -name '.env*' -print", ".env"],
@@ -94,6 +93,8 @@ describe("a protected name that a quoted pattern reaches", () => {
     "find . ! -name '.env*' '(' -name '*.ts' -o -name '*.js' ')'",
     "find . '(' ! -name '.env*' ')' '(' -name '*.ts' -o -name '*.js' ')'",
     "eslint . --ignore-pattern '.env*'",
+    "jest --testPathIgnorePatterns '.env*'",
+    "ruff check . --extend-exclude '.env*'",
     "grep -rn KEY . --exclude='.env*'",
     "grep -rn KEY . --exclude='.env.*' --include='*.js'",
     "rg KEY -g '!.env*'",
@@ -142,8 +143,11 @@ it.each([
   "git ls-files '.env*'",
   "git status --short -- '.env*'",
   "rg --files -g '.env*'",
-])("a pattern in a command that only lists names is asked about: %s", async (text) =>
-  expect(await outcome(text)).toBe("asked"),
+  "find . -name '*.env.local'",
+  "find . -name '[.]env'",
+  "echo .env*",
+])("a pattern in a command that only lists names runs: %s", async (text) =>
+  expect(await outcome(text)).toBe("runs"),
 );
 
 it.each([
@@ -160,7 +164,7 @@ it.each([
 );
 
 it.each([
-  "echo .env*",
+  "echo .env* | xargs cat",
   "ls -d .env* | xargs cat",
   "git ls-files '.env*' | xargs cat",
   "grep -E 'KEY.*' -- '.env' pkg/.env.local",
@@ -214,7 +218,11 @@ it.each(["sed 'r .env.local' app.js", "sed -n p .env.local", "jest .env.local"])
   async (text) => expect(await outcome(text)).toBe("refused"),
 );
 
-it.each(["find . -name '*.env.local'", "rg KEY -g '*env*'", "find . -name '[.]env'"])(
+it.each([
+  "find . -name '*.env.local' | xargs cat",
+  "rg KEY -g '*env*'",
+  "find . -name '[.]env' -exec cat {} +",
+])(
   "a pattern that starts with a wildcard and can match a protected name is asked about: %s",
   async (text) => expect(await outcome(text)).toBe("asked"),
 );

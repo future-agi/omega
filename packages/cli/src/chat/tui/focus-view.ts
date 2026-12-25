@@ -19,6 +19,11 @@ function oneLine(text: string, max = 180): string {
   return compact.length > max ? `${compact.slice(0, max - 1)}…` : compact;
 }
 
+/** What was done for a message (run-closing.ts): its steps, the changed files, a command that failed last. */
+function isClosingRow(message: TuiMessage): boolean {
+  return message.id.startsWith("run-closed-");
+}
+
 function lastIndexWhere(
   messages: readonly TuiMessage[],
   predicate: (message: TuiMessage) => boolean,
@@ -58,9 +63,11 @@ function previousTurnSummary(messages: readonly TuiMessage[], turn: number): str
   const answer = [...messages].reverse().find((message) => message.role === "assistant");
   const failed = messages.flatMap(failedTools).length;
   const files = [...new Set(messages.flatMap(editedFiles))];
+  const closing = [...messages].reverse().find(isClosingRow)?.text.split("\n")[0];
   const parts = [`earlier ${turn}`];
   if (user !== undefined) parts.push(`you: ${oneLine(user.text)}`);
   if (answer !== undefined) parts.push(`omega: ${oneLine(answer.text)}`);
+  if (closing !== undefined) parts.push(closing.replace(/ · (?:Ctrl\+O|\/steps) .*$/u, ""));
   if (failed > 0) parts.push(`${failed} failed tool${failed === 1 ? "" : "s"}`);
   if (files.length > 0) parts.push(`${files.length} file${files.length === 1 ? "" : "s"} edited`);
   return parts.join(" · ");
@@ -110,6 +117,7 @@ export function buildFocusItems(messages: readonly TuiMessage[]): readonly Focus
     (message) =>
       (message.role === "user" && isConversationUserMessage(message)) ||
       failedTools(message).length > 0 ||
+      isClosingRow(message) ||
       message === latestAnswer,
   );
   for (const message of selected) {

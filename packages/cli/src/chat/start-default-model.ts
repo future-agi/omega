@@ -2,7 +2,7 @@ import { defaultModelForVendor } from "../connect/backend.js";
 import type { ConnectCredential, ConnectVendor } from "../connect/store.js";
 import { VENDOR_PROFILES } from "../connect/vendor-metadata.js";
 import { asksOwnServer } from "./config.js";
-import { isRefusedDefaultModel } from "./default-model-notice.js";
+import { insteadOfDefault, isRefusedDefaultModel } from "./default-model-notice.js";
 import { checkManagedModelPolicy, loadManagedSettings } from "./managed-settings.js";
 import { defaultModelIn190, oldDefaultModel } from "./old-default-models.js";
 
@@ -14,10 +14,18 @@ export function isAllowed(vendor: string, model: string, env: NodeJS.ProcessEnv)
   );
 }
 
-/** The default before the one of now, and why a start uses it: at once, or only after the provider has refused the default. */
+/**
+ * The default before the one of now, or the model that the person took in its place, and why a start uses it: at once, or
+ * only after the provider has refused the default.
+ */
 export interface EarlierDefault {
   readonly model: string;
-  readonly because: "own address" | "refused before" | "not allowed" | "if refused";
+  readonly because:
+    | "own address"
+    | "taken instead"
+    | "refused before"
+    | "not allowed"
+    | "if refused";
 }
 
 /** The earlier default that a start on `vendor` can use for `standard`, its default now, when nobody has named a model. */
@@ -27,11 +35,14 @@ export function earlierDefault(
   env: NodeJS.ProcessEnv,
 ): EarlierDefault | undefined {
   const profile = VENDOR_PROFILES[vendor];
+  if ((env[profile.modelEnv]?.trim() ?? "") !== "") return undefined;
+  const instead = insteadOfDefault(vendor, standard, env);
+  if (instead !== undefined && isAllowed(vendor, instead, env))
+    return { model: instead, because: "taken instead" };
   const model = defaultModelIn190(vendor);
   const old = model === undefined ? undefined : oldDefaultModel(vendor, model);
   const own = asksOwnServer(vendor, env);
   if (
-    (env[profile.modelEnv]?.trim() ?? "") !== "" ||
     standard !== profile.defaultModel ||
     model === undefined ||
     old === undefined ||

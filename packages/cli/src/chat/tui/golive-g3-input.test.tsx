@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { promptTakesEnter } from "./prompt-ready.test-helper.js";
 import { ChatApp } from "./App.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { createTuiTurnQueue } from "./turn-queue.js";
@@ -86,14 +87,14 @@ describe("G3 real Ink input journeys", () => {
     const ui = render(<ChatApp controller={f.controller} initialStatus={STATUS} columns={80} detectReusableLogins={() => []} />);
     await settle();
     f.h().onApproval({ id: "delete", command: "delete fixture.txt", risk: "delete", kind: "file_delete", allowedDecisions: ["once", "deny"] });
-    await settle();
-    ui.stdin.write("2"); await settle();
+    await promptTakesEnter();
+    ui.stdin.write("keep 2"); await settle();
     ui.stdin.write("\x1b"); await settle(350);
     burst(ui.stdin, command); ui.stdin.write("\r"); await settle();
     expect(f.submit).not.toHaveBeenCalled();
     if (command === "/exit") expect(f.stop).toHaveBeenCalled();
     else expect(f.dispatchSlash).toHaveBeenCalledWith(command);
-    expect(ui.lastFrame()).toContain("2");
+    expect(ui.lastFrame()).toContain("keep 2");
   });
 
   it.each([50, 60, 80])("FR-18: cancelling the key field returns to the same guided login step at %s columns", async (columns) => {

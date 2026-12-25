@@ -504,10 +504,10 @@ describe("sandbox QC 5: core journey README, walk.sh, and pty-walk match the tru
     expect(ifItFails).toContain("`/trust reset` forgets a saved trust");
   });
 
-  it("examples/journeys/core/walk.sh says ↑ then Enter trusts it for this session", () => {
+  it("examples/journeys/core/walk.sh says ↑ then Enter trusts it, also next time", () => {
     const walk = readFileSync(path.join(coreJourneyDir, "walk.sh"), "utf8");
-    expect(walk).not.toContain('"Enter trusts it for this session"');
-    expect(walk).toContain('"↑ then Enter trusts it for this session"');
+    expect(walk).not.toContain('"Enter trusts it, also next time"');
+    expect(walk).toContain('"↑ then Enter trusts it, also next time"');
   });
 
   it("examples/journeys/core/pty-walk.mjs sends Enter for reduced and ↑ then Enter for accept", () => {

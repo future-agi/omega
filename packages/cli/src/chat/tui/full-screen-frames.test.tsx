@@ -21,7 +21,8 @@ import { ChatApp } from "./App.js";
 import { buildTrustCeremony } from "../directory-trust.js";
 import { ApprovalOverlay } from "./components/ApprovalOverlay.js";
 import { TrustPrompt } from "./components/TrustPrompt.js";
-import { CONSENT_SHORTCUT_ARM_MS } from "./consent-gesture.js";
+import { QUESTION_NEW_MS, SAME_KEY_AGAIN_MS } from "./consent-gesture.js";
+import { keyAlone } from "./prompt-ready.test-helper.js";
 import { FIRST_REPEAT_MS } from "./held-key.js";
 import { suspendTuiToShell } from "./suspend-to-shell.js";
 import { defaultTuiTheme } from "./theme.js";
@@ -652,6 +653,7 @@ describe("full-screen chat", () => {
       <ChatApp
         controller={controller}
         initialStatus={STATUS}
+        stepsOpen
         columns={columns}
         rows={rows}
         fullscreen
@@ -773,22 +775,25 @@ describe("consent cards on a slow screen", () => {
       />
     </Frame>
   );
-  /** Rule 9: refused until the card has been on the terminal for 600 ms, taken after that. */
+  /** The time a card has stood begins with its frame on the terminal, never before. */
   it.each([
-    ["refuses a grant until it has been on the terminal for 600 ms", -1],
-    ["takes a grant after that", 1],
-  ])("an approval card, a second one in its place and a resized one: %s", async (_, offset) => {
+    ["does not take a key until it has been on the terminal for a moment", -1],
+    ["takes one after that", 1],
+  ])("an approval card and a second one in its place: %s", async (_, offset) => {
     const press = async (
       screen: ReturnType<typeof slowScreen>,
       decided: ReturnType<typeof vi.fn>,
+      newFor = QUESTION_NEW_MS,
     ) => {
       expect(screen.shownAt(), "on the terminal before it takes a key").toBeGreaterThan(0);
-      screen.rest(screen.shownAt() + CONSENT_SHORTCUT_ARM_MS + offset - screen.clock.now);
+      await new Promise((resolve) => setTimeout(resolve, 50)); // the input that waited is read
+      screen.rest(newFor + offset);
       await screen.press("1");
+      await keyAlone();
       expect(decided.mock.calls).toEqual(offset < 0 ? [] : [["once"]]);
     };
     const screen = slowScreen();
-    const [first, second, resized] = [vi.fn(), vi.fn(), vi.fn()];
+    const [first, second] = [vi.fn(), vi.fn()];
     screen.watch("touch /tmp/first");
     screen.instance.rerender(approval("first", first));
     await press(screen, first);
@@ -796,37 +801,32 @@ describe("consent cards on a slow screen", () => {
     // The screen rests after that frame: the next card must not wait for its turn, nor inherit the clock.
     screen.watch("touch /tmp/second");
     screen.instance.rerender(approval("second", second));
-    await press(screen, second);
-    screen.rest(FIRST_REPEAT_MS);
-    screen.instance.rerender(approval("resized", resized));
-    screen.rest(5_000);
-    screen.stdout.resizeTo(70, 34);
-    screen.watch("touch /tmp/resized");
-    screen.instance.rerender(approval("resized", resized, 70));
-    await press(screen, resized);
+    // The key that answered the first card answers the second one a little later.
+    await press(screen, second, offset < 0 ? QUESTION_NEW_MS : SAME_KEY_AGAIN_MS);
   });
   it.each([
-    ["no resize", [], 1],
-    ["a narrower terminal", [[80, 34]], 0],
-    ["a shorter terminal", [[100, 22]], 0],
+    ["no resize", []],
+    ["a narrower terminal", [[80, 34]]],
+    ["a shorter terminal", [[100, 22]]],
     [
       "a narrower terminal and back",
       [
         [80, 34],
         [100, 34],
       ],
-      0,
     ],
-  ])("a key right after %s, before the card is drawn at that size", async (_, sizes, grants) => {
+  ])("a key right after %s counts: the person had seen the card", async (_, sizes) => {
     const screen = slowScreen();
     const decided = vi.fn();
     screen.instance.rerender(approval("open", decided));
+    await new Promise((resolve) => setTimeout(resolve, 50));
     screen.rest(5_000);
     await new Promise((resolve) => setTimeout(resolve, 50)); // everything the open card had to draw is drawn
     for (const [columns, rows] of sizes) screen.stdout.resizeTo(columns!, rows!);
     screen.type("1"); // in the same turn: no render between the two
     await screen.press("");
-    expect(decided).toHaveBeenCalledTimes(grants);
+    await keyAlone();
+    expect(decided.mock.calls).toEqual([["once"]]);
   });
   it("each arrow on an open card is on the terminal before the next key, not at the frame's turn", async () => {
     const screen = slowScreen();
@@ -839,32 +839,19 @@ describe("consent cards on a slow screen", () => {
       expect(screen.clock.now, "a frame takes time on this screen").toBeGreaterThan(before);
     }
   });
-  it("a key read before the signal for the resize that came first grants nothing", async () => {
+  it.each([0, 5_000])("a key on an open card %i ms after a stop from outside counts too", async (afterMs) => {
     const screen = slowScreen();
     const decided = vi.fn();
     screen.instance.rerender(approval("open", decided));
-    screen.rest(5_000);
     await new Promise((resolve) => setTimeout(resolve, 50));
-    screen.stdout.terminal.resize(80, 34);
-    screen.type("1");
-    await screen.press("");
-    expect(decided).not.toHaveBeenCalled();
-  });
-  it.each([
-    ["at once", 0, 0],
-    ["just before 600 ms", CONSENT_SHORTCUT_ARM_MS - 1, 0],
-    ["after 600 ms", CONSENT_SHORTCUT_ARM_MS, 1],
-  ])("a key on an open card after a stop from outside: %s", async (_, afterMs, grants) => {
-    const screen = slowScreen();
-    const decided = vi.fn();
-    screen.instance.rerender(approval("open", decided));
     screen.rest(5_000);
     await new Promise((resolve) => setTimeout(resolve, 50));
     process.emit("SIGCONT"); // draws the card again
     screen.rest(afterMs);
     screen.type("1"); // in the same turn: no render between the two
     await screen.press("");
-    expect(decided).toHaveBeenCalledTimes(grants);
+    await keyAlone();
+    expect(decided.mock.calls).toEqual([["once"]]);
   });
   it("an open card is written again within a second when something else draws over it", async () => {
     const stdout = new ScreenStdout(100, 34);
@@ -892,7 +879,7 @@ describe("consent cards on a slow screen", () => {
     expect(stdout.written).not.toContain(CLEAR); // no blank screen in between
   });
   it.each([
-    ["ignores its remember key until it has been on the terminal for 600 ms", -1],
+    ["ignores its remember key until it has been on the terminal for a moment", -1],
     ["takes it after that", 1],
   ])("the trust card %s", async (_, offset) => {
     const screen = slowScreen();
@@ -909,9 +896,12 @@ describe("consent cards on a slow screen", () => {
       </Frame>,
     );
     expect(screen.shownAt(), "on the terminal before it takes a key").toBeGreaterThan(0);
-    screen.rest(screen.shownAt() + CONSENT_SHORTCUT_ARM_MS + offset - screen.clock.now);
+    await new Promise((resolve) => setTimeout(resolve, 50)); // the input that waited is read
+    screen.rest(QUESTION_NEW_MS + offset);
     await screen.press(" ");
+    await keyAlone();
     await screen.press(ENTER);
+    await keyAlone();
     if (offset > 0)
       expect(decided).toHaveBeenCalledWith(expect.objectContaining({ remember: true }));
     else expect(decided).not.toHaveBeenCalledWith(expect.objectContaining({ remember: true }));

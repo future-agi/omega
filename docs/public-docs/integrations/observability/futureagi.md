@@ -209,7 +209,7 @@ The agent's name still goes: it is the project name.
 Before anything is encoded, every content value goes through three redactions:
 
 - Fields whose names carry secrets (`apiKey`, `password`, `token`, `secret` and their spellings) are replaced with `[redacted]`.
-- Secret shapes in free text are replaced: `sk-…` and `hf_…` keys, Google API keys, AWS access and session key ids, GitHub tokens (classic and fine-grained), Slack tokens, JSON Web Tokens, `Authorization: Bearer …`, credentials inside URLs, `api_key=…` pairs, `?key=…` query parameters and private key blocks. So is a value with no prefix next to a secret-like name, as in `aws_secret_access_key = …` or `--password …`.
+- Secret shapes in free text are replaced: `sk-…` and `hf_…` keys, Google API keys, AWS access and session key ids, GitHub tokens (classic and fine-grained), Slack tokens, JSON Web Tokens, `Authorization: Bearer …`, credentials inside URLs, `api_key=…` pairs, `?key=…` query parameters and private key blocks. So is a value with no prefix next to a secret-like name, as in `aws_secret_access_key = …` or `--password …`. What only stands for a secret stays: `$MY_TOKEN`, `<your key>`, `password: string`.
 - Content redaction selects values of at least eight characters from recognized credential variables, excluding passphrase variables, and includes configured Future AGI keys. Selected values and supplied `secretValues` of at least eight characters undergo literal replacement with `[redacted]` before JSON text is parsed. JSON escaping can prevent a match, and later JSON reserialization can expose a supplied value. Other fields and unrecognized values require separate review.
 
 A value longer than 16,000 characters is cut and ends with `…[truncated N chars]`. A model span carries the system messages and the newest messages, up to 64,000 characters; `omega.llm.input_messages.omitted` counts the older ones left out. Images, audio and files inside messages are sent as placeholders such as `[image]`, not as data or URLs.
@@ -219,7 +219,7 @@ A value longer than 16,000 characters is cut and ends with `…[truncated N char
 
 <details><summary>Source</summary>
 
-The content switch, redaction and truncation (`packages/core/src/futureagi-content.ts:40-115`); the text rules (`packages/core/src/secret-redaction.ts:314-470`); the credential variables (`packages/core/src/futureagi-content.ts:166-170`).
+The content switch, redaction and truncation (`packages/core/src/futureagi-content.ts:40-115`); the text rules (`packages/core/src/secret-redaction.ts:314-473`); the credential variables (`packages/core/src/futureagi-content.ts:166-170`).
 
 </details>
 

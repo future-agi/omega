@@ -11,6 +11,7 @@ import tempfile
 from types import ModuleType
 from typing import AsyncGenerator
 
+from omega_bridge.project_environment import set_by_project
 from omega_bridge.registry import Found
 
 ADAPTER_ID = "claude-agent-sdk-python"
@@ -28,10 +29,11 @@ def find(module: ModuleType) -> tuple[Found, ...]:
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", identifier):
             raise ValueError("Invalid adapter entry ID")
         seen.add(id(agent))
+        own_key = set_by_project("ANTHROPIC_API_KEY")  # From the project's .env file: none is asked for.
         found.append(Found(agent, dict(id=identifier, label=name, framework="claude-agent-sdk",
                                       state="native", streams=["message"], interrupts=False,
-                                      requiredEnv=["ANTHROPIC_API_KEY"],
-                                      optionalEnv=["ANTHROPIC_BASE_URL"])))
+                                      requiredEnv=[] if own_key else ["ANTHROPIC_API_KEY"],
+                                      optionalEnv=[*(["ANTHROPIC_API_KEY"] if own_key else []), "ANTHROPIC_BASE_URL"])))
     return tuple(found)
 
 

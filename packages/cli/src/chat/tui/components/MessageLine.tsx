@@ -245,6 +245,22 @@ function ToolLine({ theme, tool, line }: WithTheme & { readonly tool: NonNullabl
   );
 }
 
+/** What stays of a run (run-status.ts): one or two rows with what was done, fitted to the window when they were printed. */
+function RunRow({ theme, message }: WithTheme & { readonly message: TuiMessage }) {
+  const mark = message.id.startsWith("run-closed-") ? message.text.slice(0, 1) : "";
+  const color = mark === "✓" ? theme.success : mark === "✗" ? theme.danger : mark === "!" || mark === "■" ? theme.warn : theme.muted;
+  const [first = "", ...more] = message.text.slice(mark.length).split("\n");
+  return (
+    <Box flexDirection="column" marginLeft={BODY_INDENT} marginTop={message.id.startsWith("run-time-") ? 0 : 1}>
+      <Text wrap="truncate-end" color={theme.muted}>
+        <Text color={color} bold>{mark}</Text>
+        {first}
+      </Text>
+      {more.map((line, index) => <Text key={index} wrap="truncate-end" color={theme.muted}>{line === "" ? " " : line}</Text>)}
+    </Box>
+  );
+}
+
 /**
  * One transcript entry. User → magenta `you` label + plain text. Assistant →
  * an `omega` label + a <Markdown> body. System → muted single block.
@@ -584,6 +600,8 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
       <Text key={label}>{i + 1}. {label} · <Text underline color={theme.accent}>{osc8Link("Open", href)}</Text> · /links copy {i + 1}</Text>
     ))}</Box>;
   }
+
+  if (message.id.startsWith("run-")) return <RunRow theme={theme} message={message} />;
 
   // system: a quiet aside — a slash-command receipt, a notice, an error — indented to sit under the
   // conversation column. Muted but READABLE (no `dimColor`: the ANSI dim attribute on top of a muted

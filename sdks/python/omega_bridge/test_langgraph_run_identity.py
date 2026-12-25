@@ -26,7 +26,7 @@ import sys
 
 import _pg_reads as P
 
-SELECTION_SHA256 = "b3887e43bd6873d04f4665d22331948b4aba21923b443639e8695bc80f940d58"
+SELECTION_SHA256 = "efb8f99bb162be5926405800934874cb4516f26d53148760e8c5c422e0db51ba"
 S = None
 DOCS_PAIR = ("agent", "fe096781-5601-53d2-b2f6-0d3403f7e9ca")  # LangGraph docs, "background run" example
 GRAPHS = {"agent": "./selected.py:agent"}

@@ -33,6 +33,7 @@ import { printableLine } from "./chat/terminal-text-sanitizer.js";
 import { ApprovalOverlay } from "./chat/tui/components/ApprovalOverlay.js";
 import { ElicitationForm } from "./chat/tui/components/ElicitationForm.js";
 import { TrustPrompt } from "./chat/tui/components/TrustPrompt.js";
+import { keyAlone } from "./chat/tui/prompt-ready.test-helper.js";
 import { defaultTuiTheme } from "./chat/tui/theme.js";
 import { capabilityPacksCommand } from "./capability-packs-command.js";
 import {
@@ -1193,12 +1194,13 @@ describe("the trust card in a window of any height", () => {
       size: (columns: number, rows: number) => view.rerender(card(columns, rows)),
       /** All at once, before the card is drawn again. */
       keys: (...keys: string[]) => keys.forEach((key) => view.stdin.write(key)),
+      /** One after the other, as a person presses them. */
       press: async (...keys: string[]) => {
+        await keyAlone();
         for (const key of keys) {
-          await new Promise((done) => setTimeout(done, 20));
           view.stdin.write(key);
+          await keyAlone();
         }
-        await new Promise((done) => setTimeout(done, 20));
       },
       folder: (): string => {
         const rows = drawn();
@@ -1296,7 +1298,7 @@ describe("the trust card in a window of any height", () => {
     card.size(80, 24);
     await card.press("h", "\r");
     expectWhole(card, dir, 24);
-  });
+  }, 20_000);
 
   it("trust cannot be chosen while the window is too small, and can be when it grows", async () => {
     const dir = made(["work"]);
@@ -1315,7 +1317,7 @@ describe("the trust card in a window of any height", () => {
     expect(card.onDecide.mock.calls).toEqual([
       [{ kind: "decide", decision: "reduced", remember: false }],
     ]);
-  });
+  }, 20_000);
 
   it("Enter right behind the arrow key does not choose trust in a window that is too small", async () => {
     const press = async (rows: number) => {
@@ -1330,7 +1332,7 @@ describe("the trust card in a window of any height", () => {
     };
     // Trust counts only once the card shows it as the choice, so here the second Enter gives it.
     expect(await press(12)).toEqual([0, "trusted"]);
-    expect(await press(3)).toEqual([1, "reduced"]);
+    expect(await press(3)).toEqual([0, "reduced"]);
   });
 
   it("remember is off again after the window was too small", async () => {

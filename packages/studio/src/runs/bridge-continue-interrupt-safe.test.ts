@@ -29,15 +29,23 @@ const sse = (body: string) => new Response(body, { headers: { "content-type": "t
 
 // The scripted child asks one question on a fresh run and finishes on a resume, or asks again with `askAgain`.
 // `crash` makes the next attempt's worker exit after the child answered, before Studio settled the attempt.
-async function serve(options: { crash?: boolean; askAgain?: boolean; native?: () => unknown } = {}) {
-  const asked = [{ id: "int-a", value: { question: "Approve A?" } }, { id: "int-b", value: { question: "Approve B?" } }];
+// `upgraded` records the question with an entry that names no checkpoint capability (a LangGraph release Omega was not tested
+// with), then serves the same store with one that names them all and reads the native head with it.
+// `cutOff` makes the next attempt's worker exit right after Studio recorded that event (a checkpoint of the graph).
+async function serve(options: { crash?: boolean; cutOff?: "workflow.started" | "workflow.checkpointed"; askAgain?: boolean; native?: () => unknown; upgraded?: () => unknown; asks?: unknown } = {}) {
+  const asked = options.asks ?? [{ id: "int-a", value: { question: "Approve A?" } }, { id: "int-b", value: { question: "Approve B?" } }];
   vi.stubEnv("OMEGA_DEPLOY_NAME", "");
   const root = await mkdtemp(path.join(tmpdir(), "studio-bridge-continue-waiting-"));
   cleanups.push(() => rm(root, { recursive: true, force: true }));
   const requests: BridgeRunRequest[] = [];
+  const replayed: unknown[] = [];
   let head = 0;
   const bridge = new BridgeClient({ port: 1, token: "scripted-token" }, async (url, init) => {
-    if (url.endsWith("/history") || url.endsWith("/replay")) return Response.json({ error: "unsupported" }, { status: 404 });
+    if (url.endsWith("/replay")) {
+      replayed.push((JSON.parse(String(init.body)) as { checkpointId: unknown }).checkpointId);
+      return sse(frame("update", { node: "finish", data: { event: "graph_update" } }) + frame("final", { output: { replayed: true } }));
+    }
+    if (url.endsWith("/history")) return Response.json({ error: "unsupported" }, { status: 404 });
     const request = JSON.parse(String(init.body)) as BridgeRunRequest;
     requests.push(request);
     head += 1;
@@ -47,31 +55,50 @@ async function serve(options: { crash?: boolean; askAgain?: boolean; native?: ()
       : sse(frame("update", { node: "ask", data: { event: "graph_update" } }) + identity + frame("final", { output: { answered: request.resume } }));
   });
   const threads = new BridgeThreadStore(bridgeDataRoot(root, process.env), ENTRY.id);
-  const body = bridgeEntryKind.load({ omegaBridgeEntry: true, entry: ENTRY, client: bridge, threads, hidden: [], lastLine: () => "" });
   const devStore = await StudioDevStore.open({ location: path.join(root, "studio.sqlite") });
   const described = { id: ENTRY.id, kind: "bridge", label: ENTRY.label, source: { module: "./omega.studio.json#bridge", export: ENTRY.id } };
-  // The shipped remote-app seam, with a scripted worker dispatcher (not process/IPC execution proof).
-  const execute: StudioRemoteExecute = async (_generation, attempt) => {
-    const crash = options.crash === true;
-    options.crash = false;
-    const result = await (attempt.from === undefined
-      ? body.fixture.app.runWorkflow(body.workflow, attempt.input, attempt.options)
-      : body.fixture.app.resumeWorkflow(body.workflow, attempt.input, { ...attempt.options, ...attempt.from }));
-    if (crash) throw new StudioWorkerExited(12345, null, "SIGKILL", "exit");
-    return result;
+  const open = async (entry: BridgeDescribedEntry, native: (() => unknown) | undefined) => {
+    // The shipped remote-app seam, with a scripted worker dispatcher (not process/IPC execution proof).
+    const body = bridgeEntryKind.load({ omegaBridgeEntry: true, entry, client: bridge, threads, hidden: [], lastLine: () => "" });
+    const execute: StudioRemoteExecute = async (_generation, attempt) => {
+      const crash = options.crash === true, cutOff = options.cutOff;
+      options.crash = false;
+      delete options.cutOff;
+      const run = (attemptOptions: typeof attempt.options) => attempt.from === undefined
+        ? body.fixture.app.runWorkflow(body.workflow, attempt.input, attemptOptions)
+        : body.fixture.app.resumeWorkflow(body.workflow, attempt.input, { ...attemptOptions, ...attempt.from });
+      if (cutOff !== undefined) return new Promise((_, reject) => void run({ ...attempt.options, onEvent: async (event) => {
+        await attempt.options.onEvent?.(event);
+        if (event.kind !== cutOff) return;
+        reject(new StudioWorkerExited(12345, null, "SIGKILL", "exit"));
+        await new Promise(() => undefined); // Nothing of this attempt goes on.
+      } }));
+      const result = await run(attempt.options);
+      if (crash) throw new StudioWorkerExited(12345, null, "SIGKILL", "exit");
+      return result;
+    };
+    const project = remoteProject({ root, name: "Bridge continue", source: "manifest", secretValues: [], tracing: "off", entries: [
+      { ...described, body: { workflow: body.workflow, agents: [], tools: [], runnable: true } }
+    ] }, 1, execute, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      native === undefined ? undefined : (async () => native()) as never);
+    return startStudioServer({ devStore, project });
   };
-  const project = remoteProject({ root, name: "Bridge continue", source: "manifest", secretValues: [], tracing: "off", entries: [
-    { ...described, body: { workflow: body.workflow, agents: [], tools: [], runnable: true } }
-  ] }, 1, execute, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
-    options.native === undefined ? undefined : (async () => options.native!()) as never);
-  const server = await startStudioServer({ devStore, project });
+  const { checkpointReplay: _none, ...untested } = ENTRY;
+  let server = await open(options.upgraded === undefined ? ENTRY : untested, options.native);
   cleanups.push(async () => { await server.close(); devStore.close(); });
-  const client = new StudioClient({ baseUrl: server.url, token: server.token });
+  let client = new StudioClient({ baseUrl: server.url, token: server.token });
   const thread = await client.createThread({ entryId: ENTRY.id });
   const started = await client.runOnThread(thread.id, { input: { message: "first message" } }).then(() => undefined, (error: unknown) => error);
   if (started !== undefined && !(started instanceof StudioClientError && started.status === 503)) throw started;
+  // The same store under a new server, as after a restart: with tested packages (and what they read in the thread), or untested ones.
+  const reopen = async (native: (() => unknown) | undefined): Promise<StudioClient> => {
+    await server.close();
+    server = await open(native === undefined ? untested : { ...ENTRY, subgraphReplay: "declared-subgraph-v1", stateEdit: "native-update-only-v1", stateEditContinue: "idle-root-sdk-v1", pendingInterrupts: "head-v1" }, native);
+    return client = new StudioClient({ baseUrl: server.url, token: server.token });
+  };
+  if (options.upgraded !== undefined) await reopen(options.upgraded);
   const first = await client.getRun(devStore.threads.runsOf(thread.id)[0]!);
-  return { client, thread, first, requests, devStore, options };
+  return { client, thread, first, requests, replayed, devStore, options, reopen };
 }
 
 const resume = (client: StudioClient, runId: string, checkpointId: string | null | undefined) =>
@@ -176,5 +203,130 @@ describe("K1: the native head is read in the same request", () => {
     const run = await continueWith(client, first.id, { checkpointId: first.lastCheckpointId, answer: { interruptId: "int-a", value: "yes" } });
     expect(run.status).toBe("succeeded");
     expect(requests).toHaveLength(2);
+  });
+});
+
+describe("a question recorded before Omega could read the graph's checkpoints", () => {
+  const pending = () => ({ checkpointId: "sdk-1", interruptIds: ["int-a", "int-b"] });
+  type Served = Awaited<ReturnType<typeof serve>>;
+  const answers: ReadonlyArray<readonly [string, (served: Served) => Promise<unknown>]> = [
+    ["resume", ({ client, first }) => client.send("POST", `/studio/v1/runs/${first.id}/resume`, { checkpointId: first.lastCheckpointId, command: { resume: { "int-a": "yes" } } })],
+    ["Continue with an answer", ({ client, first }) => continueWith(client, first.id, { checkpointId: first.lastCheckpointId, answer: { interruptId: "int-a", value: "yes" } })],
+    ["the interrupt's row", async ({ client, first }) => {
+      const { interrupts } = await client.send<{ interrupts: Array<{ id: string }> }>("GET", `/studio/v1/interrupts?runId=${first.id}`);
+      return client.send("POST", `/studio/v1/interrupts/${encodeURIComponent(interrupts[0]!.id)}/resolve`, { decision: "answer", answer: "yes" });
+    }]
+  ];
+
+  it.each(answers)("is answered through %s while the thread still holds it", async (_route, answer) => {
+    const served = await serve({ upgraded: pending });
+    expect(served.first.status).toBe("waiting");
+    await answer(served);
+    await expect.poll(async () => (await served.client.getRun(served.first.id)).status).toBe("succeeded");
+    expect(served.requests).toHaveLength(2);
+    expect(JSON.stringify(served.requests[1]!.resume)).toContain('"int-a":"yes"');
+  });
+
+  it.each(answers)("is refused through %s once the thread holds another one, and nothing is sent", async (_route, answer) => {
+    for (const interruptIds of [["int-b", "int-later"], ["int-a", "int-b", "int-later"], ["int-a"], []]) {
+      const served = await serve({ upgraded: () => ({ checkpointId: "sdk-9", interruptIds }) });
+      expect(await refusal(answer(served))).toMatchObject({ status: 409, details: { refusal: "native_head_moved" } });
+      expect(served.requests).toHaveLength(1);
+      expect((await served.client.getRun(served.first.id)).status).toBe("waiting");
+    }
+  });
+
+  it("is refused when the thread cannot be read, or when the question was recorded without its id", async () => {
+    const unread = await serve({ upgraded: () => ({ status: "failed" }) });
+    expect(await refusal(answers[0]![1](unread))).toMatchObject({ status: 409, details: { refusal: "native_head_unreadable" } });
+    const unnamed = await serve({ upgraded: pending, asks: "Approve?" });
+    expect(await refusal(unnamed.client.send("POST", `/studio/v1/runs/${unnamed.first.id}/resume`, { checkpointId: unnamed.first.lastCheckpointId, command: { resume: "yes" } })))
+      .toMatchObject({ status: 409, details: { refusal: "native_head_moved" } });
+    expect([unread.requests.length, unnamed.requests.length]).toEqual([1, 1]);
+  });
+
+  it("a compiled breakpoint is refused: it has no id, so another run of the thread may stand at the next one by now", async () => {
+    const go = async ({ client, first }: Served) => {
+      const { interrupts } = await client.send<{ interrupts: Array<{ id: string }> }>("GET", `/studio/v1/interrupts?runId=${first.id}`);
+      return client.send("POST", `/studio/v1/interrupts/${encodeURIComponent(interrupts[0]!.id)}/resolve`, { decision: "continue" });
+    };
+    const asks = { breakpoint: "before", node: "done" };
+    for (const upgraded of [() => ({ checkpointId: "sdk-1", interruptIds: [] }), () => ({ checkpointId: "sdk-9", interruptIds: [] }), pending]) {
+      const served = await serve({ asks, upgraded });
+      const error = await refusal(go(served));
+      expect(error).toMatchObject({ status: 409, details: { refusal: "native_head_unknown" } });
+      expect(error.message).toContain("Nothing ran. Start the run again.");
+      expect(served.requests).toHaveLength(1);
+      expect((await served.client.getRun(served.first.id)).status).toBe("waiting");
+    }
+  });
+
+  it("is answered too when the question before it was recorded with tested packages", async () => {
+    const served = await serve({ askAgain: true });
+    const next = async (client: StudioClient) => {
+      const run = await client.getRun(served.first.id);
+      return client.send<{ status: string }>("POST", `/studio/v1/runs/${run.id}/resume`, { checkpointId: run.lastCheckpointId, command: { resume: { "int-a": "yes" } } });
+    };
+    expect((await next(await served.reopen(undefined))).status).toBe("waiting");
+    served.options.askAgain = false;
+    // The newest checkpoint Studio recorded is the first question's (sdk-1); the thread is at the second one's by now.
+    const tested = await served.reopen(() => ({ checkpointId: "sdk-2", interruptIds: ["int-a", "int-b"] }));
+    expect((await next(tested)).status).toBe("succeeded");
+    expect(served.requests).toHaveLength(3);
+  });
+});
+
+describe("a run cut off by a crash, while the server has LangGraph packages Omega was not tested with", () => {
+  type Served = Awaited<ReturnType<typeof serve>>;
+  const idle = (checkpointId: string) => () => ({ checkpointId, interruptIds: [] });
+  /** Continue under untested packages changes nothing; with tested ones again it goes on from the last recorded checkpoint. */
+  const keptThenContinued = async (served: Served, checkpointId: string) => {
+    const id = served.first.id, cut = served.devStore.index.get(id)!;
+    expect(cut).toMatchObject({ status: "interrupted", checkpoints: expect.anything() });
+    expect(cut.checkpoints.at(-1)).toMatchObject({ phase: "after_superstep", state: { bridge: { sdkCheckpoint: { checkpointId } } } });
+    const dispatched = served.requests.length;
+    const untested = await served.reopen(undefined);
+    for (let press = 0; press < 2; press += 1) {
+      const error = await refusal(continueRun(untested, id));
+      expect(error).toMatchObject({ status: 409, details: { refusal: "bridge_checkpoint_unreadable", runId: id, checkpointId: cut.lastCheckpointId } });
+      expect(error.message).toContain("Nothing ran, and the run is kept as it is.");
+    }
+    expect(served.devStore.index.get(id)).toEqual(cut);
+    expect([served.requests.length, served.replayed]).toEqual([dispatched, []]);
+    const tested = await served.reopen(idle(checkpointId));
+    expect(await continueRun(tested, id)).toMatchObject({ status: "succeeded", output: { replayed: true } });
+    expect([served.requests.length, served.replayed]).toEqual([dispatched, [checkpointId]]);
+  };
+
+  it("is refused by Continue and kept, and continues once tested packages are back", async () => {
+    await keptThenContinued(await serve({ cutOff: "workflow.checkpointed" }), "sdk-1");
+  });
+
+  it("is refused by Continue at a breakpoint it reached with untested packages, and nothing is sent", async () => {
+    const served = await serve({ asks: { breakpoint: "before", node: "done" }, upgraded: idle("sdk-1") });
+    const untested = await served.reopen(undefined);
+    served.options.cutOff = "workflow.started";
+    const { interrupts } = await untested.send<{ interrupts: Array<{ id: string }> }>("GET", `/studio/v1/interrupts?runId=${served.first.id}`);
+    await untested.send("POST", `/studio/v1/interrupts/${encodeURIComponent(interrupts[0]!.id)}/resolve`, { decision: "continue" });
+    await expect.poll(() => served.devStore.index.get(served.first.id)!.status).toBe("interrupted");
+    const dispatched = served.requests.length;
+    expect(await refusal(continueRun(await served.reopen(idle("sdk-9")), served.first.id))).toMatchObject({ status: 409, details: { refusal: "native_head_unknown" } });
+    expect(served.requests).toHaveLength(dispatched);
+  });
+
+  it("is kept too when it paused with untested packages and went on with tested ones", async () => {
+    const served = await serve({ upgraded: () => ({ checkpointId: "sdk-1", interruptIds: ["int-a", "int-b"] }) });
+    served.options.cutOff = "workflow.checkpointed";
+    await refusal(served.client.send("POST", `/studio/v1/runs/${served.first.id}/resume`, { checkpointId: served.first.lastCheckpointId, command: { resume: { "int-a": "yes" } } }));
+    await expect.poll(() => served.devStore.index.get(served.first.id)!.status).toBe("interrupted");
+    await keptThenContinued(served, "sdk-2");
+  });
+
+  it("is still told to answer its question when it was cut off at one", async () => {
+    const served = await serve();
+    served.options.cutOff = "workflow.started";
+    await refusal(served.client.send("POST", `/studio/v1/runs/${served.first.id}/resume`, { checkpointId: served.first.lastCheckpointId, command: { resume: { "int-a": "yes" } } }));
+    expect(served.devStore.index.get(served.first.id)!.status).toBe("interrupted");
+    expect(await refusal(continueRun(await served.reopen(undefined), served.first.id))).toMatchObject({ status: 409, details: { refusal: "interrupt_pending" } });
   });
 });

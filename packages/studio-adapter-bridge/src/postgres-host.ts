@@ -226,6 +226,8 @@ function runHelper(input: BridgePostgresInput, action: "provision" | "erase", ex
       // The helper prints exactly one JSON object with fixed tokens; nothing it prints can carry a URI, host or path.
       let answer: unknown;
       try { answer = JSON.parse(stdout.trim()); } catch { answer = undefined; }
+      const absent = answer === undefined ? incompleteInstallation(helper) : undefined;
+      if (absent !== undefined) { reject(absent); return; }
       const fields = typeof answer === "object" && answer !== null ? answer as Record<string, unknown> : {};
       if (error === null && fields.ok === true) { resolve(); return; }
       const code = typeof fields.code === "string" && /^[a-z_0-9]{1,64}$/.test(fields.code) ? fields.code : "persistence_provision_failed";
@@ -269,4 +271,9 @@ export async function eraseBridgePostgres(input: BridgePostgresInput): Promise<b
   if (named(input.environment, BRIDGE_POSTGRES_ADMIN_PATH_VARIABLE) === undefined) return false;
   await runHelper(input, "erase", []);
   return true;
+}
+
+/** Why a program could not start from `file`, one this package ships: the installation lacks it. Undefined when it is there. */
+export function incompleteInstallation(file: string): Error | undefined {
+  return existsSync(file) ? undefined : new Error(`This installation of Omega lacks ${path.basename(file)}; install Omega again`);
 }

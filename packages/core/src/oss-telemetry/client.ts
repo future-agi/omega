@@ -15,6 +15,8 @@ import {
   type OssTelemetrySurface
 } from "./allowlist.js";
 import { buildScrubbedExceptionProperties, type OssTelemetryScrubOptions } from "./scrub.js";
+import { omegaVersion } from "../omega-version.js";
+import { BUILD_OMEGA_VERSION } from "./build-defaults.js";
 
 /** Minimal fetch signature accepted by `createOssTelemetryClient` for transport and testing. */
 export type OssTelemetryFetch = (input: string, init: RequestInit) => Promise<{ readonly ok: boolean; readonly status: number }>;
@@ -72,7 +74,7 @@ function ownProp<T>(obj: unknown, key: string): T | undefined {
 }
 
 function buildEnvelope(options: OssTelemetryClientOptions): Readonly<Record<string, OssTelemetryPrimitive | undefined>> {
-  const version = ownProp<string>(options, "version") ?? "1.12.3";
+  const version = ownProp<string>(options, "version") ?? (BUILD_OMEGA_VERSION || omegaVersion());
   const sdkLanguage = ownProp<string>(options, "sdkLanguage") ?? "typescript";
   return {
     surface: options.surface,

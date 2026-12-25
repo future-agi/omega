@@ -1,10 +1,13 @@
-import type { ProviderCredential } from "../connect/provider-credential.js";
+import type { ModelProvider } from "@omega/core";
+import { providerCredential, type ProviderCredential } from "../connect/provider-credential.js";
+import { wordToCopy } from "../copy-line.js";
 import { detectAllProviderOptions } from "./custom-providers/options.js";
 import {
   type AccessChoice,
   accessChoices,
   choiceWords,
   type EndedAccess,
+  keptWords,
   SEND_AGAIN,
   withEndedAccess,
 } from "./ended-access.js";
@@ -16,7 +19,10 @@ import { hasFlag } from "./utils.js";
 
 /** The question after a sign-in, key or plan ended, as the line chat asks it: a typed number answers. */
 export interface LineAccessQuestion {
-  readonly sent: ProviderCredential;
+  /** The provider that ended it, or that refused its default model. */
+  readonly vendor: string;
+  /** What the chat was connected with when the question came: see {@link connectionOf}. */
+  readonly connection: object;
   readonly choices: readonly AccessChoice[];
   /** The message the provider refused, when it left no trace and can be sent again. */
   readonly refused: string | undefined;
@@ -27,36 +33,45 @@ export interface LineAccessQuestion {
   readonly shownAt: number;
   /** A number chose another provider. The question stays until the chat is connected to it. */
   readonly goesOn?: boolean;
+  /** The model it chose in the place of a refused default. */
+  readonly instead?: GoOn;
 }
+
+type GoOn = Extract<AccessChoice, { readonly kind: "go-on" }>;
+
+/** What a chat is connected with: another one after each sign-in and each change of the model. */
+export const connectionOf = (provider: ModelProvider): object =>
+  providerCredential(provider) ?? provider;
+
+/** The ways on for a sign-in, key or plan that ended. */
+export const lineAccessChoices = (
+  ended: EndedAccess,
+  sent: ProviderCredential,
+  env: NodeJS.ProcessEnv,
+): readonly AccessChoice[] =>
+  accessChoices(ended, sent, withEndedAccess(detectAllProviderOptions(env), keyHomes(env)), env);
 
 /** `typed` takes the lines that wait and reads the one that is begun, at the moment the question is shown. */
 export async function lineAccessQuestion(
-  ended: EndedAccess,
-  sent: ProviderCredential,
-  refused: string | undefined,
+  asked: Pick<LineAccessQuestion, "vendor" | "connection" | "choices" | "refused">,
   typed: () => { readonly lines: readonly string[]; readonly begun: string },
-  env: NodeJS.ProcessEnv,
 ): Promise<LineAccessQuestion> {
-  const listed = withEndedAccess(detectAllProviderOptions(env), keyHomes(env));
-  const choices = accessChoices(ended, sent, listed, env);
   const { lines, begun } = typed();
   const waiting: string[] = [];
   // Only microtasks run in here, so no line arrives before the question is there.
   for await (const message of assembleMultilineInputLines(oneByOne(lines))) waiting.push(message);
-  return { sent, choices, refused, waiting, begun: begun.trim(), shownAt: Date.now() };
+  return { ...asked, waiting, begun: begun.trim(), shownAt: Date.now() };
 }
 
 async function* oneByOne(lines: readonly string[]): AsyncIterable<string> {
   yield* lines;
 }
 
-export function lineAccessText({ sentence }: EndedAccess, question: LineAccessQuestion): string {
+export function lineAccessText(sentence: string, question: LineAccessQuestion): string {
   const count = question.waiting.length + (question.refused === undefined ? 0 : 1);
-  const kept =
-    count === 0 ? "" : count === 1 ? " Your message is kept." : ` Your ${count} messages are kept.`;
   return [
     "",
-    `  ${sentence}${kept}`,
+    `  ${sentence}${keptWords(count)}`,
     ...question.choices.map((choice, index) => `  ${index + 1}  ${choiceWords(choice, count)}`),
     "  Type a number.",
     "",
@@ -98,6 +113,22 @@ export function sentAfterQuestion({ goesOn, refused, waiting }: LineAccessQuesti
   return { lines: waiting, note };
 }
 
+/** The question while the chat is connected with `choice`, and the line that does it. */
+export function choosing(
+  question: LineAccessQuestion,
+  choice: GoOn,
+): readonly [LineAccessQuestion, string] {
+  const instead = choice.insteadOfDefault === true ? { instead: choice } : {};
+  return [
+    { ...question, goesOn: true, ...instead },
+    `/model ${choice.vendor}/${choice.model} --quiet`,
+  ];
+}
+
+/** The model that takes the place of a refused default right now: it is asked for by its whole name, and not the project's own. */
+export const insteadOfDefaultIn = (question: LineAccessQuestion | undefined): GoOn | undefined =>
+  question?.goesOn === true ? question.instead : undefined;
+
 /** The choice that a line names, when the line is its number and nothing else. */
 export function typedAccessChoice(
   question: LineAccessQuestion | undefined,
@@ -117,16 +148,44 @@ export interface SignInAgain {
 /** The messages of a {@link LineAccessQuestion}, for the chat that goes on after the sign-in. */
 export type KeptMessages = Pick<LineAccessQuestion, "refused" | "waiting">;
 
-/** Runs the sign-in, and returns how the chat goes on after it. */
+/** What is saved after a sign-in, and how to go on when Omega ends before the chat stands again. */
+export function savedAfterSignIn(
+  { account, sessionId, kept: { refused, waiting } }: SignInAgain,
+  isStored: boolean,
+): string | undefined {
+  const access = isStored ? [account ? "your sign-in" : "your key"] : [];
+  const saved = [...access, ...(refused === undefined ? [] : ["your message"])].join(" and ");
+  if (saved === "") return undefined;
+  const start = saved.charAt(0).toUpperCase() + saved.slice(1);
+  const verb = isStored && refused !== undefined ? "are" : "is";
+  const send = refused === undefined ? "" : ", then /retry sends the message";
+  const lost = waiting.length === 0 ? "" : " What you typed after it is not saved.";
+  const goOn = `omega chat --session ${wordToCopy(sessionId, "ID")}`;
+  return `${start} ${verb} saved. To go on: ${goOn}${send}.${lost}`;
+}
+
+/** Says that on Ctrl+C until the returned function is called. Without another listener Omega ends here, as it would. */
+function sayOnInterrupt(text: string | undefined): () => void {
+  const say = (): void => {
+    if (text !== undefined) process.stderr.write(`\n${text}\n`);
+    if (process.listenerCount("SIGINT") === 0) process.exit(130);
+  };
+  process.once("SIGINT", say);
+  return () => process.off("SIGINT", say);
+}
+
+/** Runs the sign-in, and returns how the chat goes on after it. `stands` is called as soon as it does. */
 export async function signInAgain(
-  { vendor, account, sessionId, kept }: SignInAgain,
+  signIn: SignInAgain,
   args: readonly string[],
   io: ChatCommandIo,
 ): Promise<{
   readonly args: readonly string[];
   readonly io: ChatCommandIo;
   readonly kept: KeptMessages;
+  readonly stands: () => void;
 }> {
+  const { vendor, account, sessionId, kept } = signIn;
   const { loginCommand } = await import("../auth-command.js");
   // Ctrl+C while the browser is open ends the sign-in, not the chat: the question comes back. A second one ends Omega.
   const stopped = new AbortController();
@@ -139,6 +198,7 @@ export async function signInAgain(
     signal: stopped.signal,
     ...(io.env !== undefined ? { env: io.env } : {}),
   }).finally(() => process.off("SIGINT", stop));
+  const stands = sayOnInterrupt(savedAfterSignIn(signIn, exitCode === 0));
   const { firstMessage: _, ...rest } = io;
   const isSentNow = exitCode === 0 && kept.refused !== undefined;
   return {
@@ -150,6 +210,7 @@ export async function signInAgain(
     ],
     io: isSentNow ? { ...rest, firstMessage: SEND_AGAIN } : rest,
     kept: isSentNow ? { refused: undefined, waiting: kept.waiting } : kept,
+    stands,
   };
 }
 

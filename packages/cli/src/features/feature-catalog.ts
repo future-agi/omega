@@ -211,7 +211,7 @@ export const OMEGA_FEATURES: readonly FeatureDefinition[] = [
     values: ["on", "off"],
     defaultValue: false,
     storage: "tui-prefs",
-    configPath: "verbose",
+    configPath: "stepsOpen",
   },
   {
     key: "motion",

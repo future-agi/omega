@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createRefusedAnswers } from "../chat/refused-answer.js";
 import {
   InMemoryTraceSink,
   OmegaRuntime,
@@ -203,6 +204,47 @@ describe("held-stream turn activity", () => {
       checkRelease.forEach((gate) => gate.resolve());
       await running;
       out.activity.stop();
+    }
+  });
+
+  it("shows a refused answer before the repair round, in place of the line that says another check follows", async () => {
+    for (const isShown of [true, false]) {
+      const out = capture(180);
+      const seen: unknown[] = [];
+      await turnRuntime.runChatCommandTurnRuntime({
+        ...options, ...out, json: false, controller: new AbortController(),
+        refusedAnswers: { newTurn: () => undefined, observe: (event) => { seen.push(event.data); return isShown; } },
+        run: async (hooks) => {
+          const event = (kind: string, data: object) => hooks.onTraceEvent({ kind, runId: "r", traceId: "t", data } as never);
+          event("model.adversarial_verify.refuted", { turn: 0, exhausted: false, refutation: "no" });
+          event("model.requested", { turn: 1 });
+          event("model.adversarial_verify.refuted", { turn: 1, exhausted: true, refutation: "no" });
+          return result;
+        },
+      });
+      out.activity.stop();
+      expect(seen).toEqual([{ turn: 0, exhausted: false, refutation: "no" }]);
+      expect(out.text().includes("Checking the answer once more.")).toBe(!isShown);
+    }
+  });
+
+  it("shows the same refused answer again in the next turn", async () => {
+    const shown: string[] = [];
+    const refusedAnswers = createRefusedAnswers(({ answer }) => { shown.push(answer); });
+    for (const turn of [1, 2]) {
+      const out = capture(180);
+      await turnRuntime.runChatCommandTurnRuntime({
+        ...options, ...out, json: false, controller: new AbortController(), refusedAnswers,
+        run: async (hooks) => {
+          for (const round of [0, 1]) {
+            refusedAnswers.refused({ answer: "Done.", flaw: "no" });
+            hooks.onTraceEvent({ kind: "model.adversarial_verify.refuted", runId: "r", traceId: "t", data: { turn: round, exhausted: false, refutation: "no" } } as never);
+          }
+          return result;
+        },
+      });
+      out.activity.stop();
+      expect(shown).toHaveLength(turn);
     }
   });
 

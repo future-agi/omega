@@ -29,7 +29,7 @@ from unittest.mock import patch
 
 import _pg_reads as P
 
-SELECTION_SHA256 = "b3887e43bd6873d04f4665d22331948b4aba21923b443639e8695bc80f940d58"
+SELECTION_SHA256 = "efb8f99bb162be5926405800934874cb4516f26d53148760e8c5c422e0db51ba"
 S = None
 # Raw langgraph.json text shared with Studio's foreign-sources.test.ts.
 CORPUS_FILE = Path(__file__).with_name("test_langgraph_store_index_corpus.json")
@@ -600,7 +600,7 @@ def cases():
                 self.assertFalse(graph_marker.exists(), "graph executed during the refusal")
                 self.assertFalse(embed_marker.exists(), "embedder executed during the refusal")
 
-        def refused_selector(self, embed, relative, raw=None, selected_source=EMBED_SOURCE):
+        def refused_selector(self, embed, relative, raw=None, selected_source=EMBED_SOURCE, message="Adapter discovery failed"):
             # Studio refuses the same selectors (config.test.ts; the shared corpus in
             # foreign-sources.test.ts); neither side may execute them.
             with project() as root:
@@ -622,16 +622,16 @@ def cases():
                     with S.child(root) as runtime:
                         status, _ = runtime.get("describe")
                         self.assertEqual(status, 200)
-                        self.failure(runtime)
+                        self.failure(runtime, message)
                     self.assertFalse(marker.exists(), "selector executed during the refusal")
                 finally:
                     for path in outside:
                         path.unlink(missing_ok=True)
 
-        def refused_corpus(self, case_id):
+        def refused_corpus(self, case_id, message="Adapter discovery failed"):
             raw = corpus_config(case_id)
             embed = json.loads(raw)["store"]["index"]["embed"]
-            self.refused_selector(embed, embed.split(":")[0][2:], raw)
+            self.refused_selector(embed, embed.split(":")[0][2:], raw, message=message)
 
         def nested(self, package, folder="vectors"):
             # Regression control for the pre-import resolution check: nested local selectors still
@@ -1086,7 +1086,7 @@ agent = builder.compile()
             self.refused_corpus("dims-true")
 
         def test_extra_store_key_refused_without_import(self):
-            self.refused_corpus("extra-store-key")
+            self.refused_corpus("extra-store-key", "Unsupported LangGraph store settings")
 
         def test_extra_index_key_refused_without_import(self):
             self.refused_corpus("extra-index-key")

@@ -6,10 +6,12 @@ import re
 from threading import Lock
 from weakref import WeakKeyDictionary
 
+from omega_bridge.project_environment import missing
 from omega_bridge.registry import Found, json_value
 
 ADAPTER_ID = "strands"
 IMPORT_ROOTS = ("strands",)
+ANY_PROVIDER = True
 _slots = WeakKeyDictionary()
 _slots_lock = Lock()
 
@@ -30,6 +32,15 @@ def _validate(agent):
         raise ValueError("Unsupported Strands external session or stateful configuration")
 
 
+def _key_of(model):
+    """The key without which this model cannot run: OpenAI's client takes it from the environment when the project gives neither one nor a client."""
+    if type(model).__module__ != "strands.models.openai" or getattr(model, "_custom_client", None) is not None:
+        return None
+    given = getattr(model, "client_args", None)
+    plain = isinstance(given, dict) and not {"api_key", "admin_api_key", "workload_identity"} & given.keys()
+    return "OPENAI_API_KEY" if plain and getattr(model, "_bedrock_mantle_config", None) is None else None
+
+
 def find(module):
     from strands import Agent
 
@@ -41,7 +52,8 @@ def find(module):
         seen.add(id(agent))
         found.append(Found(agent, {"id": module.__name__ + "." + name, "label": name,
                                   "framework": "strands-agents", "state": "native",
-                                  "streams": ["message"], "interrupts": False, "requiredEnv": []}))
+                                  "streams": ["message"], "interrupts": False, "requiredEnv": [],
+                                  **missing(_key_of(agent.model))}))
     return tuple(found)
 
 

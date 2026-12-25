@@ -5,7 +5,6 @@ import {
   type OssTelemetryFetch
 } from "@omega/core/oss-telemetry";
 
-const SDK_VERSION = "1.12.3";
 const EXIT_FLUSH_TIMEOUT_MS = 500;
 
 let sharedClient: OssTelemetryClient | undefined;
@@ -27,7 +26,6 @@ export function getSdkTelemetryClient(): OssTelemetryClient {
   if (sharedClient === undefined) {
     sharedClient = createOssTelemetryClient({
       surface: "sdk-ts",
-      version: SDK_VERSION,
       sdkLanguage: "typescript",
       flushTimeoutMs: EXIT_FLUSH_TIMEOUT_MS
     });
@@ -47,7 +45,6 @@ export function createSdkTelemetryClient(
   return createOssTelemetryClient({
     ...options,
     surface: "sdk-ts",
-    version: SDK_VERSION,
     sdkLanguage: "typescript",
     flushTimeoutMs: EXIT_FLUSH_TIMEOUT_MS
   });

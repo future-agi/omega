@@ -134,6 +134,16 @@ export class PostgresStudioRunNoticeStore implements StudioRunNoticeStore {
       ORDER BY created_at ASC, notice_id ASC LIMIT $3`, [this.environment, now, limit])).rows.map(noticeFromRow);
   }
 
+  /** One statement, so of two servers that ask at once each gets other notices, and one that was just settled is not given out. */
+  async take(now: string, until: string, limit: number): Promise<StudioRunNoticeRow[]> {
+    if (this.environment === undefined) return [];
+    const { rows } = await this.sql("take due run notices", `WITH taken AS MATERIALIZED (
+        SELECT notice_id FROM studio_run_notices WHERE state = 'pending' AND environment = $1 AND next_try_at <= $2
+        ORDER BY created_at ASC, notice_id ASC LIMIT $3 FOR UPDATE SKIP LOCKED)
+      UPDATE studio_run_notices AS notice SET next_try_at = $4 FROM taken WHERE notice.notice_id = taken.notice_id RETURNING notice.*`, [this.environment, now, limit, until]);
+    return rows.map(noticeFromRow).sort((a, b) => (a.createdAt < b.createdAt || (a.createdAt === b.createdAt && a.noticeId < b.noticeId) ? -1 : 1));
+  }
+
   async pendingCount(): Promise<number> {
     const row = (this.environment === undefined
       ? await this.sql("count pending run notices", "SELECT COUNT(*) AS n FROM studio_run_notices WHERE state = 'pending'")

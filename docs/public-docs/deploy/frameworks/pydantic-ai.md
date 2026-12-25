@@ -20,7 +20,7 @@ other's. For the configured example's deployment instructions, see
 
 <details><summary>Source</summary>
 
-Native entry and save: `sdks/python/omega_bridge/adapters/pydantic_ai.py:10-53`.
+Native entry and save: `sdks/python/omega_bridge/adapters/pydantic_ai.py:17-61`.
 Native example layout: `sdks/python/omega_bridge/fixtures/pydantic-ai/README.md:3-14`.
 Configured command: `packages/studio-adapter-bridge/fixtures/pydantic-ai/omega.studio.json:1-12`.
 Replay entry and messages: `packages/studio-adapter-bridge/fixtures/pydantic-ai/server.py:20-22`,
@@ -54,9 +54,9 @@ validated output to finite JSON and emits one final frame.
 
 <details><summary>Source</summary>
 
-Discovery and entry fields: `sdks/python/omega_bridge/adapters/pydantic_ai.py:6-28`.
-Input, output and model call: `sdks/python/omega_bridge/adapters/pydantic_ai.py:31-53`.
-Discovery-mode dispatch: `sdks/python/omega_bridge/bootstrap.py:124-145`.
+Discovery and entry fields: `sdks/python/omega_bridge/adapters/pydantic_ai.py:7-36`.
+Input, output and model call: `sdks/python/omega_bridge/adapters/pydantic_ai.py:39-61`.
+Discovery-mode dispatch: `sdks/python/omega_bridge/bootstrap.py:125-146`.
 Installed launcher: `packages/studio-adapter-bridge/src/runtimes.ts:1-29`.
 Fixture dependencies and provider responsibility:
 `sdks/python/omega_bridge/fixtures/pydantic-ai/README.md:9-14`,
@@ -82,7 +82,7 @@ Invalid input or saved history is refused before the model call.
 <details><summary>Source</summary>
 
 Native history validation, execution and serialization:
-`sdks/python/omega_bridge/adapters/pydantic_ai.py:31-53`.
+`sdks/python/omega_bridge/adapters/pydantic_ai.py:39-61`.
 Fixture's tool-history checks and state boundary:
 `sdks/python/omega_bridge/fixtures/pydantic-ai/README.md:26-29`,
 `sdks/python/omega_bridge/fixtures/pydantic-ai/README.md:45-68`.

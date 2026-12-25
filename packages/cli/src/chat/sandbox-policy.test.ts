@@ -101,7 +101,7 @@ describe("chatSandboxPolicy terminal mutation evidence", () => {
     await writeFile(objectPath, "after!", "utf8");
     await utimes(objectPath, before.atime, before.mtime);
 
-    await expect(command).rejects.toThrow("command mutation");
+    await expect(command).rejects.toThrow("changed while the command ran, by the command or another program");
   });
 });
 

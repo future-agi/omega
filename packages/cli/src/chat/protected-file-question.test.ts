@@ -59,11 +59,16 @@ const chat = async (command: string, mode: "default" | "full-access") => {
   return { decision: await approve(shell(command)), cards };
 };
 
+const web = (command: string) =>
+  createWebApprovalHandler({
+    trustAllowsAutoApprovals: () => true,
+    inspect: (request) => inspectBeforeApproval(sandbox, request),
+  })(shell(command));
+
 describe.each([
+  // Both hand what stands in the file to a program.
   "node --env-file=.env.local app.js",
   "docker run --env-file .env.local image",
-  "git log --oneline -- .env.local",
-  "git diff --name-only -- .env.local",
 ])("%s", (command) => {
   it("asks in chat, and the card names the protected file", async () => {
     const { decision, cards } = await chat(command, "default");
@@ -82,15 +87,39 @@ describe.each([
   });
 
   it("is declined in the web chat, which says what to do instead", async () => {
-    const gate = createWebApprovalHandler({
-      trustAllowsAutoApprovals: () => true,
-      inspect: (request) => inspectBeforeApproval(sandbox, request),
-    });
-    const decision = await gate(shell(command));
+    const decision = await web(command);
     expect(decision).toMatchObject({ approved: false });
     expect(JSON.stringify(decision)).toContain("Denied: .env.local is protected (");
     expect(JSON.stringify(decision)).toContain("Run the command in `omega chat`");
   });
+});
+
+describe.each([
+  // Both only name the file and print nothing that stands in it.
+  "git log --oneline -- .env.local",
+  "git diff --name-only -- .env.local",
+])("%s", (command) => {
+  it("runs without a question, in chat and in the web chat", async () => {
+    const { decision, cards } = await chat(command, "default");
+    expect(decision.approved).toBe(true);
+    expect(cards).toHaveLength(0);
+    expect(await web(command)).toMatchObject({ approved: true });
+  });
+});
+
+it.each([
+  "git log -p -- .env.local",
+  "git log --oneline -U1 -- .env.local",
+  "git log -L1,1:.env.local",
+  "git diff -- .env.local",
+  "git diff --name-only -p -- .env.local",
+  "git diff --name-only -- .env.local | xargs cat",
+  "git diff --name-only -- .env.local > list; xargs cat < list",
+  "cat $(git diff --name-only -- .env.local)",
+  'git diff --name-only -- .env.local; cat "$_"',
+  "git show HEAD:.env.local",
+])("the web chat declines what shows the text of the file: %s", async (command) => {
+  expect(await web(command)).toMatchObject({ approved: false });
 });
 
 it.each([

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Text } from "ink";
 import { ApprovalOverlay } from "./components/ApprovalOverlay.js";
-import { ownPromptTime } from "./prompt-ready.test-helper.js";
+import { keyAlone, ownPromptTime } from "./prompt-ready.test-helper.js";
 import { defaultTuiTheme } from "./theme.js";
 import { render, cleanup } from "ink-testing-library";
 import { useApprovalSubmission, type ApprovalSubmission, type ApprovalSubmissionInput } from "./useApprovalSubmission.js";
@@ -65,11 +65,13 @@ describe("C26 repair origin paint custody", () => {
     ownPromptTime();
     const view = render(<ApprovalOverlay theme={defaultTuiTheme}
       request={{ ...request, origin: `background lane bg-long · ${"lane ".repeat(100)}` }}
-      onDecide={onDecide} columns={52} rows={20} motion="off" />);
+      onDecide={onDecide} columns={52} rows={12} motion="off" />);
     await vi.waitFor(() => expect(view.lastFrame()).toContain("background lane bg-long"));
+    await keyAlone(); // the card counts its time from the frame on the screen
     vi.advanceTimersByTime(1_000);
     view.stdin.write("1");
-    await vi.waitFor(() => expect(view.lastFrame()).toContain("window too small to approve"));
+    await keyAlone();
+    expect(view.lastFrame()).toContain("window too small to approve");
     expect(onDecide).not.toHaveBeenCalled();
     view.stdin.write(String.fromCharCode(27));
     await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("deny"));

@@ -25,7 +25,7 @@
   {"id":"cli:omega/delegated-work/delegated-work","kind":"command","signature":"de34cbd9ed95b646","doc":"a5d9e4316f07fb56","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega delegated-work","omega delegated"]},
   {"id":"cli:omega/deploy/deploy","kind":"command","signature":"dfd3753bb07aaadf","doc":"ce9faad591fb661e","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega deploy"]},
   {"id":"cli:omega/deployment/deployment","kind":"command","signature":"0abed0af964b5829","doc":"1e314aa455a5e0c1","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega deployment","omega deployments"]},
-  {"id":"cli:omega/dev/dev","kind":"command","signature":"9b4af1d1f4a796e0","doc":"16d437a85c21a522","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega dev","omega studio"]},
+  {"id":"cli:omega/dev/dev","kind":"command","signature":"9b4af1d1f4a796e0","doc":"d6d5d237543e6b0f","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega dev","omega studio"]},
   {"id":"cli:omega/doctor/doctor","kind":"command","signature":"2d38e767337845c7","doc":"2e70c9f3aeaa8ca1","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega doctor"]},
   {"id":"cli:omega/durable-task/durable-task","kind":"command","signature":"9d0fa5a25fa80e61","doc":"8ad3179b5a649601","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega durable-task","omega durable-tasks"]},
   {"id":"cli:omega/eval/eval","kind":"command","signature":"1186cce9700be86e","doc":"a032c767738e70c9","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega eval"]},

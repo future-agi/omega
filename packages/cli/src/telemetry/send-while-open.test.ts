@@ -1,21 +1,45 @@
-import { existsSync } from "node:fs";
-import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmodSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdtemp } from "node:fs/promises";
 import { createServer, type ServerResponse } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  acquireFlushLock,
   createTelemetryClient,
   loadTelemetryQueue,
   type QueuedTelemetryEvent,
-  releaseFlushLock,
   runTelemetryFlushChild,
   type TelemetryClient,
   type TelemetryClientOptions,
-  telemetryFlushLockPath,
 } from "./index.js";
 import { telemetryCommand } from "./telemetry-command.js";
+
+/** The disk as the client asks it while a chat is open: how many questions are open, and whether the drive answers. */
+const disk = vi.hoisted(() => ({
+  open: 0,
+  asked: 0,
+  isSilent: false,
+  held: undefined as Promise<void> | undefined,
+}));
+vi.mock("node:fs/promises", async (original) => {
+  const real = await original<typeof import("node:fs/promises")>();
+  const watched =
+    <A extends unknown[], R>(ask: (...args: A) => Promise<R>, isWrite = false) =>
+    async (...args: A): Promise<R> => {
+      disk.asked += 1;
+      if (disk.isSilent) return new Promise<R>(() => undefined);
+      if (isWrite && disk.held !== undefined) await disk.held;
+      disk.open += 1;
+      return ask(...args).finally(() => (disk.open -= 1));
+    };
+  return {
+    ...real,
+    stat: watched(real.stat),
+    writeFile: watched(real.writeFile, true),
+    rename: watched(real.rename),
+    rm: watched(real.rm),
+  };
+});
 
 /** One run of the client's timer. */
 const RUN = 30_000;
@@ -55,7 +79,25 @@ const codes = (events: readonly QueuedTelemetryEvent[]) =>
   events.map((event) => event.properties["exit_code"]);
 const ids = (events: readonly QueuedTelemetryEvent[]) => events.map((event) => event.uuid);
 const batches = () => sent.map(({ events }) => codes(events));
-const onDisk = () => codes(loadTelemetryQueue(env)).sort();
+const queued = () => codes(loadTelemetryQueue(env)).sort();
+/** The copies that open chats keep of events which have not arrived. */
+const copies = () =>
+  readdirSync(path.join(dir, ".omega"))
+    .filter((name) => name.startsWith("telemetry-queue.json."))
+    .map((name) => path.join(dir, ".omega", name));
+const copied = () =>
+  copies().flatMap((copy) =>
+    codes(JSON.parse(readFileSync(copy, "utf8")) as QueuedTelemetryEvent[]),
+  );
+
+/** Lets time pass for the client. The disk is real, so its answers are waited for after each step. */
+async function pass(ms: number): Promise<void> {
+  for (let left = ms; left > 0; left -= 1_000) {
+    await vi.advanceTimersByTimeAsync(Math.min(left, 1_000));
+    do await new Promise((resolve) => setImmediate(resolve));
+    while (disk.open > 0);
+  }
+}
 
 beforeEach(async () => {
   dir = await mkdtemp(path.join(os.tmpdir(), "omega-tel-open-"));
@@ -67,42 +109,45 @@ beforeEach(async () => {
   };
   sent = [];
   answer = { ms: 0, is: "ok" };
+  Object.assign(disk, { asked: 0, isSilent: false, held: undefined });
 });
-afterEach(async () => {
+afterEach(() => {
   for (const client of clients.splice(0)) client.dispose();
   vi.useRealTimers();
-  await rm(dir, { recursive: true, force: true, maxRetries: 3 });
+  rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
 });
 
 describe("usage events of an open chat", () => {
   beforeEach(() => {
-    vi.useFakeTimers();
+    vi.useFakeTimers({
+      toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"],
+    });
   });
 
   it("arrive over a line that needs a second for its answer, once, and leave nothing on disk", async () => {
     answer = { ms: 1_000, is: "ok" };
     const client = chat();
     say(client, 1);
-    await vi.advanceTimersByTimeAsync(RUN + 1_500);
+    await pass(RUN + 500);
+    expect(copied()).toEqual([1]); // until the answer is here
+    await pass(4 * RUN);
     expect(batches()).toEqual([[1]]);
-    await vi.advanceTimersByTimeAsync(3 * RUN);
-    expect(batches()).toEqual([[1]]);
-    expect(loadTelemetryQueue(env)).toEqual([]);
-    expect(existsSync(telemetryFlushLockPath(env))).toBe(false);
+    expect(copies()).toEqual([]);
+    expect(queued()).toEqual([]);
   });
 
   it("are tried again at the next run of the timer after a failed send, each under the same id", async () => {
     answer = { ms: 10, is: "refused" };
     const client = chat();
     say(client, 1);
-    await vi.advanceTimersByTimeAsync(RUN + 100);
-    expect(onDisk()).toEqual([1]);
+    await pass(RUN + 1_000);
+    expect(copied()).toEqual([1]);
     answer = { ms: 10, is: "ok" };
     say(client, 2);
-    await vi.advanceTimersByTimeAsync(RUN);
+    await pass(RUN);
     expect(batches()).toEqual([[1], [1, 2]]);
-    expect(ids(sent[1]!.events)).toContain(ids(sent[0]!.events)[0]);
-    expect(loadTelemetryQueue(env)).toEqual([]);
+    expect(ids(sent[1]!.events)[0]).toBe(ids(sent[0]!.events)[0]);
+    expect(copies()).toEqual([]);
   });
 
   it("wait longer after each further failure, 16 runs at most, and go out at every run again once one arrived", async () => {
@@ -110,19 +155,19 @@ describe("usage events of an open chat", () => {
     const client = chat();
     const start = Date.now();
     say(client, 1);
-    await vi.advanceTimersByTimeAsync(64 * RUN + 100);
-    const runs = sent.map(({ at }) => (at - start) / RUN);
+    await pass(64 * RUN + 1_000);
+    const runs = sent.map(({ at }) => Math.floor((at - start) / RUN));
     expect(runs).toEqual([1, 2, 4, 8, 16, 32, 48, 64]);
     // A full batch goes out at once on a good line only.
     for (let code = 0; code < 25; code += 1) say(client, code);
-    await vi.advanceTimersByTimeAsync(RUN);
+    await pass(RUN);
     expect(sent).toHaveLength(runs.length);
     answer = { ms: 10, is: "ok" };
-    await vi.advanceTimersByTimeAsync(16 * RUN);
-    expect(loadTelemetryQueue(env)).toEqual([]);
+    await pass(16 * RUN);
+    expect(copies()).toEqual([]);
     const before = sent.length;
     say(client, 99);
-    await vi.advanceTimersByTimeAsync(RUN);
+    await pass(RUN);
     expect(batches().slice(before)).toEqual([[99]]);
   });
 
@@ -130,66 +175,82 @@ describe("usage events of an open chat", () => {
     answer = { ms: 0, is: "lost" };
     const client = chat();
     say(client, 1);
-    await vi.advanceTimersByTimeAsync(RUN + 5_100);
+    await pass(RUN + 6_000);
     answer = { ms: 10, is: "ok" };
-    await vi.advanceTimersByTimeAsync(2 * RUN);
+    await pass(2 * RUN);
     expect(batches()).toEqual([[1], [1]]);
     expect(ids(sent[1]!.events)).toEqual(ids(sent[0]!.events));
     expect(sent[0]!.events[0]!.uuid).toMatch(/^[0-9a-f-]{36}$/u);
   });
 
-  it("are sent by one process at a time", async () => {
-    const earlier = chat();
-    say(earlier, 1);
-    await earlier.flushDetached();
-    earlier.dispose(); // that chat has ended, and its events wait on disk
-    const token = acquireFlushLock(env, Date.now()); // another process has begun to send them
-    const client = chat();
-    say(client, 2);
-    await vi.advanceTimersByTimeAsync(RUN + 100);
-    expect(batches()).toEqual([]);
-    expect(onDisk()).toEqual([1, 2]);
-    releaseFlushLock(token!, env);
-    await vi.advanceTimersByTimeAsync(RUN);
-    expect(batches()).toEqual([[1, 2]]);
-  });
-
-  it("are on disk within one run of the timer, also while sends fail, so a chat that is killed loses few", async () => {
+  it("are on disk within one run of the timer, in one private file, so the next command sends what a killed chat left", async () => {
     answer = { ms: 10, is: "refused" };
     const client = chat();
     let most = 0;
-    for (let code = 0; code < 180; code += 1) {
+    for (let code = 0; code < 90; code += 1) {
       say(client, code);
       most = Math.max(most, client.getPendingCount());
-      await vi.advanceTimersByTimeAsync(20_000);
+      await pass(20_000);
+      expect(copies().length).toBeLessThanOrEqual(1);
     }
     expect(most).toBeLessThanOrEqual(2);
-    expect(onDisk()).toHaveLength(180 - client.getPendingCount());
+    expect(copied()).toHaveLength(90 - client.getPendingCount());
+    if (process.platform !== "win32") expect(statSync(copies()[0]!).mode & 0o777).toBe(0o600);
+    client.dispose(); // killed: nothing else of it runs
+    const saved = copied();
+    answer = { ms: 0, is: "ok" };
+    sent = [];
+    const later = runTelemetryFlushChild({ env, allowInTest: true, fetchImpl: posthog });
+    await pass(1_000);
+    expect(await later).toBe(saved.length);
+    expect(batches()).toEqual([saved]);
+    expect(copies()).toEqual([]);
+  });
+
+  it("are left to another command that has taken their copy to send it", async () => {
+    answer = { ms: 10, is: "refused" };
+    const client = chat();
+    say(client, 1);
+    await pass(RUN + 1_000);
+    answer = { ms: 0, is: "ok" };
+    sent = [];
+    const other = runTelemetryFlushChild({ env, allowInTest: true, fetchImpl: posthog });
+    await pass(1_000);
+    expect(await other).toBe(1);
+    say(client, 2);
+    await pass(2 * RUN);
+    expect(batches()).toEqual([[1], [2]]);
   });
 
   it("are neither sent nor kept once usage data is turned off, also in the middle of a send", async () => {
     answer = { ms: 1_000, is: "refused" };
     const client = chat();
     say(client, 1);
-    await vi.advanceTimersByTimeAsync(RUN + 100);
+    await pass(RUN + 500);
     expect(batches()).toEqual([[1]]);
     await telemetryCommand(["off"], { env, allowInTest: true, stdout: { write: () => true } });
     say(client, 2);
-    await vi.advanceTimersByTimeAsync(20 * RUN);
+    await pass(20 * RUN);
     expect(batches()).toEqual([[1]]);
-    expect(onDisk()).toEqual([]);
-    expect(client.getPendingCount()).toBe(0);
+    expect([copies(), queued(), client.getPendingCount()]).toEqual([[], [], 0]);
+    await client.flushDetached();
+    expect([copies(), queued()]).toEqual([[], []]);
   });
 
-  it("that wait in memory are not written to disk when the settings file turned usage data off meanwhile", async () => {
+  it.each([
+    ["before a send", RUN - 1_000],
+    ["in the middle of a send that fails", RUN + 500],
+  ])("are not kept when the settings file turns usage data off %s", async (_when, at) => {
+    answer = { ms: 1_000, is: "refused" };
     const client = chat();
     say(client, 1);
     say(client, 2); // from here on the client has the settings in memory
-    await writeFile(path.join(dir, ".omega", "config.json"), JSON.stringify({ telemetry: false }));
-    await vi.advanceTimersByTimeAsync(2 * RUN);
-    expect(batches()).toEqual([]);
-    expect(onDisk()).toEqual([]);
-    expect(client.getPendingCount()).toBe(0);
+    await pass(at);
+    const before = sent.length;
+    writeFileSync(path.join(dir, ".omega", "config.json"), JSON.stringify({ telemetry: false }));
+    await pass(3 * RUN);
+    expect(sent).toHaveLength(before);
+    expect([copies(), queued(), client.getPendingCount()]).toEqual([[], [], 0]);
   });
 
   it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
@@ -198,49 +259,77 @@ describe("usage events of an open chat", () => {
       const client = chat();
       say(client, 1);
       const home = path.join(dir, ".omega");
-      await chmod(home, 0o500);
+      chmodSync(home, 0o500);
       try {
-        await vi.advanceTimersByTimeAsync(RUN + 100);
+        await pass(RUN + 1_000);
         expect(batches()).toEqual([[1]]);
       } finally {
-        await chmod(home, 0o700);
+        chmodSync(home, 0o700);
       }
     },
   );
+
+  it("cost the chat nothing while the drive does not answer: one open question, no other look at the disk", async () => {
+    const client = chat();
+    say(client, 1);
+    say(client, 2);
+    disk.isSilent = true;
+    const settings = vi.spyOn(JSON, "parse"); // every look at the settings reads JSON
+    for (let code = 3; code < 60; code += 1) {
+      await pass(10_000);
+      say(client, code);
+    }
+    expect(disk.asked).toBe(1);
+    expect(settings).not.toHaveBeenCalled();
+    settings.mockRestore();
+    expect(sent).toEqual([]);
+  });
 
   // No timer runs while these two wait for `flushDetached`: a wait for the answer would never end.
   it("in the middle of a send are handed over at the exit, which does not wait for the answer", async () => {
     answer = { ms: 4_000, is: "ok" };
     const client = chat();
     say(client, 1);
-    await vi.advanceTimersByTimeAsync(RUN + 100);
+    await pass(RUN + 1_000);
     say(client, 2);
     expect(await client.flushDetached()).toBe(true);
     expect(batches()).toEqual([[1]]);
-    expect(onDisk()).toEqual([1, 2]);
-    expect(existsSync(telemetryFlushLockPath(env))).toBe(false);
+    expect(queued()).toEqual([1, 2]);
+    expect(copies()).toEqual([]);
+  });
+
+  it("leave no copy behind when the exit comes while one is being written", async () => {
+    answer = { ms: 4_000, is: "ok" };
+    const client = chat();
+    say(client, 1);
+    let goOn = (): void => undefined;
+    disk.held = new Promise((resolve) => (goOn = resolve));
+    await pass(RUN + 1_000);
+    expect(copies()).toEqual([]);
+    expect(await client.flushDetached()).toBe(true);
+    const asked = disk.asked;
+    goOn();
+    await pass(1_000);
+    expect(disk.asked).toBeGreaterThan(asked); // it was written after the exit
+    expect(copies()).toEqual([]);
+    expect(queued()).toEqual([1]);
   });
 
   it("are on disk at once when an uncaught error ends the chat in the middle of a send, and each counts once", async () => {
     answer = { ms: 4_000, is: "ok" };
     const client = chat();
     say(client, 1);
-    await vi.advanceTimersByTimeAsync(RUN + 100);
+    await pass(RUN + 1_000);
     say(client, 2);
     say(client, 3);
     client.captureCrash("cli_crash", new Error("placeholder"), { subcommand: "chat" });
-    const handOver = client.flushDetached(); // the process ends here: nothing after this call would run
+    void client.flushDetached(); // the process ends here: nothing after this call would run
     const saved = loadTelemetryQueue(env);
-    expect(codes(saved)).toEqual(expect.arrayContaining([2, 3]));
-    expect(saved.filter(({ event }) => event === "cli_crash")).toHaveLength(1);
-    await handOver;
-    client.dispose();
-    answer = { ms: 0, is: "ok" };
-    sent = [];
-    const later = runTelemetryFlushChild({ env, allowInTest: true, fetchImpl: posthog });
-    await vi.advanceTimersByTimeAsync(100);
-    expect(await later).toBe(4);
-    expect(new Set(sent.flatMap(({ events }) => ids(events))).size).toBe(4);
+    expect(saved.map(({ event, properties }) => properties["exit_code"] ?? event)).toEqual(
+      expect.arrayContaining([1, 2, 3, "cli_crash"]),
+    );
+    expect(new Set(ids(saved)).size).toBe(4);
+    expect(saved).toHaveLength(4);
   });
 });
 

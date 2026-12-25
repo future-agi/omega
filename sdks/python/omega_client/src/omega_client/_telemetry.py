@@ -28,6 +28,7 @@ import urllib.parse
 import urllib.request
 import uuid
 from datetime import datetime, timezone
+from importlib import metadata
 from pathlib import Path
 from typing import Any, Mapping, Optional
 
@@ -36,7 +37,17 @@ DO_NOT_TRACK_ENV = "DO_NOT_TRACK"
 OMEGA_POSTHOG_KEY_ENV = "OMEGA_POSTHOG_KEY"
 OMEGA_POSTHOG_HOST_ENV = "OMEGA_POSTHOG_HOST"
 DEFAULT_POSTHOG_HOST = "https://us.i.posthog.com"
-SDK_VERSION = "1.12.3"
+
+
+def _installed_version() -> str:
+    """The version of the installed omega-client; a number written here would be the release before."""
+    try:
+        return metadata.version("omega-client")
+    except metadata.PackageNotFoundError:
+        return "0.0.0-dev"
+
+
+SDK_VERSION = _installed_version()
 
 # Release builds write `_build_config.py` (git-ignored) with the PostHog ingest key and host from the
 # publish workflow. Source control holds no key; OMEGA_POSTHOG_KEY / OMEGA_POSTHOG_HOST override both.

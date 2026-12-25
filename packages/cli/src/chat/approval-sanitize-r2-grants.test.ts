@@ -8,6 +8,7 @@ import { makeChatApproveTool } from "./approval-gate.js";
 import { directoryTrustAutoApprovalGate, recordDirectoryTrustDecision } from "./directory-trust.js";
 import { asBuiltInCall } from "./built-in-request.test-helper.js";
 import { cp, fixtureSandbox, producerInput, scripted, WARNING } from "./approval-sanitize-test-support.js";
+import { SessionToolApprovals } from "./session-tool-approvals.js";
 
 // A fresh store with the real production trust posture, in which the fixture workspace is recorded trusted: a session
 // grant is a relaxation, and a directory with no decision is reduced, so it would withhold the grant under test.
@@ -23,11 +24,12 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
-// The oracle is the requested policy, not commandMatchesApprovedPrefix.
+// The oracle is the requested policy, not the gate's own comparison.
 // The first scripted call obtains a real session grant; the second goes through runAgent and
 // the same gate. The executor is a byte-observing stub: no shell or filesystem mutation occurs.
-async function sequence(id: string, granted: string[], candidate: string[], rePrompt: boolean, hidden: boolean): Promise<void> {
-  const prefixes: string[] = [];
+// `offered`: the first card offers "session". One with characters nobody can see does not: it is asked about each time.
+async function sequence(id: string, granted: string[], candidate: string[], rePrompt: boolean, hidden: boolean, offered = true): Promise<void> {
+  const answers = new SessionToolApprovals();
   const cards: string[] = [];
   const received: JsonObject[] = [];
   let reads = 0;
@@ -36,9 +38,9 @@ async function sequence(id: string, granted: string[], candidate: string[], rePr
   stdout.on("data", (chunk: Buffer) => { output += chunk.toString("utf8"); });
   const input = producerInput("TERMEXEC", "fixture");
   trustFixtureWorkspace(input.workspace);
-  const approveTool = makeChatApproveTool({ stdout, isTty: true, color: false,
-    readControlLine: async () => { cards.push(output); output = ""; return ++reads === 1 ? "s" : "d"; }
-  }, true, fixtureSandbox(input), false, () => prefixes, undefined, (prefix) => prefixes.push(prefix),
+  const approveTool = makeChatApproveTool({ stdout, isTty: true, color: false, sessionToolApprovals: answers,
+    readControlLine: async () => { cards.push(output); output = ""; return ++reads === 1 ? (offered ? "s" : "o") : "d"; }
+  }, true, fixtureSandbox(input), false, () => [], undefined, true,
     undefined, undefined, directoryTrustAutoApprovalGate({ workspaceRoot: input.workspace, env: { OMEGA_HOME: trustHome } }));
   const tool = defineTool({
     name: "terminal_exec", description: "Scripted byte observer; no process is spawned",
@@ -54,8 +56,8 @@ async function sequence(id: string, granted: string[], candidate: string[], rePr
       providers: [scripted(calls)], tools: [tool], approveTool, approvalRequired: () => "fixture review"
     });
     const firstArgs = received[0]?.["args"];
-    expect(prefixes.length === 1 && cards[0]?.includes("Safety approval required") === true,
-      `${id}: real displayed session grant was created`).toBe(true);
+    expect(answers.commands.length === (offered ? 1 : 0) && cards[0]?.includes("Safety approval required") === true && cards[0].includes("[s] session") === offered,
+      `${id}: real displayed session grant was created where the card offers one`).toBe(true);
     expect(Array.isArray(firstArgs) && firstArgs.length === granted.length && firstArgs.every((value, n) => value === granted[n]),
       `${id}: explicit approval executes original argv bytes`).toBe(true);
     expect.soft(reads === (rePrompt ? 2 : 1), `${id}: raw candidate receives the required fresh prompt`).toBe(true);
@@ -64,7 +66,7 @@ async function sequence(id: string, granted: string[], candidate: string[], rePr
     if (!rePrompt) {
       const secondArgs = received[1]?.["args"];
       expect(Array.isArray(secondArgs) && secondArgs.length === candidate.length && secondArgs.every((value, n) => value === candidate[n]),
-        `${id}: printable extension executes original argv bytes`).toBe(true);
+        `${id}: the same line executes original argv bytes`).toBe(true);
     }
   } finally { stdout.destroy(); }
 }
@@ -78,19 +80,19 @@ for (const [index, point] of points.entries()) for (const shape of ["INARG", "NE
   it(id, async () => {
     const value = cp(point);
     const candidate = shape === "NEWARG" ? ["777", "fixture", value] : ["777", "fixture" + cp(0x20) + value];
-    await sequence(id, shape === "EXACT" ? candidate : ["777", "fixture"], candidate, true, true);
+    await sequence(id, shape === "EXACT" ? candidate : ["777", "fixture"], candidate, true, true, shape !== "EXACT");
   }, 15_000);
 }
+// "session" covers the line on the card, and a line with one word more is another one (P02, P03, P04, P07).
 const printableCases = [
   { id: "AS2-G-P01", granted: ["777", "fixture"], candidate: ["777", "fixture"], rePrompt: false },
-  { id: "AS2-G-P02", granted: ["777", "fixture"], candidate: ["777", "fixture", "extra"], rePrompt: false },
-  { id: "AS2-G-P03", granted: ["777", "fixture"], candidate: ["777", "fixture", "extra", "--verbose"], rePrompt: false },
-  { id: "AS2-G-P04", granted: ["777", "fixture part"], candidate: ["777", "fixture part", "extra"], rePrompt: false },
+  { id: "AS2-G-P02", granted: ["777", "fixture"], candidate: ["777", "fixture", "extra"], rePrompt: true },
+  { id: "AS2-G-P03", granted: ["777", "fixture"], candidate: ["777", "fixture", "extra", "--verbose"], rePrompt: true },
+  { id: "AS2-G-P04", granted: ["777", "fixture part"], candidate: ["777", "fixture part", "extra"], rePrompt: true },
   { id: "AS2-G-P05", granted: ["777", "fixture"], candidate: ["777", "fixture-extra"], rePrompt: true },
   { id: "AS2-G-P06", granted: ["777", "fixture "], candidate: ["777", "fixture "], rePrompt: false },
-  { id: "AS2-G-P07", granted: ["777", "fixture "], candidate: ["777", "fixture ", "extra"], rePrompt: false },
+  { id: "AS2-G-P07", granted: ["777", "fixture "], candidate: ["777", "fixture ", "extra"], rePrompt: true },
   { id: "AS2-G-P08", granted: ["777", "fixture "], candidate: ["777", "fixture"], rePrompt: true },
-  // Intentional changed behavior mandated by whole-argv matching, not printable extension controls:
   { id: "AS2-G-A04", granted: ["777", "fixture"], candidate: ["777", "fixture "], rePrompt: true },
   { id: "AS2-G-A01", granted: ["777", "fixture"], candidate: ["777", "fixture extra"], rePrompt: true },
   { id: "AS2-G-A02", granted: ["777", "fixture part"], candidate: ["777", "fixture", "part"], rePrompt: true },

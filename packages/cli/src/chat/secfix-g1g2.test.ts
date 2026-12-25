@@ -25,6 +25,7 @@ import {
 import { directoryTrustAutoApprovalGate, recordDirectoryTrustDecision } from "./directory-trust.js";
 import { loadSavedWorkflows } from "./saved-workflows.js";
 import type { ChatCommandIo, ChatConfirmRequest } from "./types.js";
+import { SessionToolApprovals } from "./session-tool-approvals.js";
 
 const COMMAND = "chmod 777 fixture.txt";
 const WORKFLOW = {
@@ -106,6 +107,7 @@ async function fixture(surface: Surface, callCount = 1) {
       : {}),
   };
   const foregroundPrefixes: string[] = [];
+  const answers = new SessionToolApprovals();
   const readPrefixes = vi.fn(() => foregroundPrefixes);
   const readRules = vi.fn(() => {
     const snapshot = loadApprovalRules(root);
@@ -157,13 +159,13 @@ async function fixture(surface: Surface, callCount = 1) {
     memory,
     tools: [terminal],
     approveTool: makeChatApproveTool(
-      io,
+      { ...io, sessionToolApprovals: answers },
       isTty,
       sandbox,
       json,
       readPrefixes,
       undefined,
-      (prefix) => foregroundPrefixes.push(prefix),
+      true,
       mode,
       readRules,
       directoryTrustAutoApprovalGate({ workspaceRoot: root, env }),
@@ -210,6 +212,7 @@ async function fixture(surface: Surface, callCount = 1) {
     readControlLine,
     readRawInput,
     foregroundPrefixes,
+    answers,
     ran,
     handlesCards,
     readRules,
@@ -293,7 +296,7 @@ describe.each(["workflow", "artifact"] as const)("%s lane on the chat runtime", 
       await f.launch(kind);
       expect(f.ran).toHaveBeenCalledTimes(2);
       expect(f.confirm).toHaveBeenCalledTimes(1);
-      expect(f.foregroundPrefixes).toEqual([]);
+      expect(f.answers.commands).toEqual([]);
 
       f.answer("deny");
       await f.foreground();
@@ -315,13 +318,13 @@ describe.each(["workflow", "artifact"] as const)("%s lane on the chat runtime", 
     await f.launch(kind);
     expect(f.readControlLine).toHaveBeenCalledTimes(1);
     expect(f.ran).toHaveBeenCalledTimes(2);
-    expect(f.foregroundPrefixes).toEqual([]);
+    expect(f.answers.commands).toEqual([]);
 
     await f.foreground();
     await f.foreground();
     expect(f.readControlLine).toHaveBeenCalledTimes(2);
     expect(f.ran).toHaveBeenCalledTimes(6);
-    expect(f.foregroundPrefixes).toEqual([COMMAND]);
+    expect(f.answers.commands).toEqual([COMMAND]);
   });
 
   it("does not create an uncoordinated terminal prompt", async () => {
@@ -339,6 +342,6 @@ describe.each(["workflow", "artifact"] as const)("%s lane on the chat runtime", 
     expect(f.ran).toHaveBeenCalledTimes(2);
     expect(f.readPrefixes).not.toHaveBeenCalled();
     expect(f.readRules).not.toHaveBeenCalled();
-    expect(f.foregroundPrefixes).toEqual([]);
+    expect(f.answers.commands).toEqual([]);
   });
 });

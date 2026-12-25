@@ -1,9 +1,11 @@
 import { useInput, useStdin, useStdout } from "ink";
-import { type ReactElement, useRef } from "react";
+import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildTrustCeremony } from "../../directory-trust.js";
 import type { MigrationPlan } from "../../../migrate/types.js";
 import { keyRuns } from "../held-key.js";
+import { noAnswerBefore } from "../prompt-ready.test-helper.js";
+import { KEY_ALONE_MS } from "../typing-pause.js";
 import { createTrackedInkRenderer } from "../ink-test-renderer.test-helper.js";
 import { defaultTuiTheme } from "../theme.js";
 import type { TuiApprovalRequest } from "../types.js";
@@ -11,11 +13,11 @@ import { ApprovalOverlay } from "./ApprovalOverlay.js";
 import { MigrateWizardOverlay } from "./MigrateWizardOverlay.js";
 import { ResourceManager } from "./ResourceManager.js";
 import { TrustPrompt } from "./TrustPrompt.js";
-import { type PromptClock, usePromptClock } from "./use-shown-ms.js";
+import { usePromptClock } from "./use-shown-ms.js";
 
 /**
- * Consent rule 10, the same for every prompt: a key grants only once the prompt could be read for 600 ms while the
- * app was reading keys, a key held down since before that never does, and an Enter joined to an Esc is the Esc.
+ * The same for every question: nothing is granted before it has stood for 600 ms, a key held down since before it came
+ * never grants, a key pressed while the program stood still counts, and an Enter joined to an Esc is the Esc.
  */
 const { render, cleanup } = createTrackedInkRenderer();
 const ENTER = "\r";
@@ -23,6 +25,8 @@ const ESC = "\u001b";
 const UP = `${ESC}[A`;
 const DOWN = `${ESC}[B`;
 const WAIT_MS = 600;
+/** The cards take keys from here on, and answer a moment later. */
+const NEW_MS = 300;
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
@@ -40,6 +44,8 @@ interface Kind {
   readonly card: Card;
   readonly grant: readonly string[];
   readonly ask?: readonly string[];
+  /** A form or a list: it takes keys only after {@link WAIT_MS}, and reads several Enters in one read as a held one. */
+  readonly form?: true;
 }
 
 const approval =
@@ -123,6 +129,7 @@ const KINDS: readonly Kind[] = [
       <MigrateWizardOverlay theme={defaultTuiTheme} plan={plan} onApply={granted} />
     ),
     grant: [ENTER],
+    form: true,
   },
   {
     name: "deleting a row",
@@ -145,6 +152,7 @@ const KINDS: readonly Kind[] = [
     ),
     ask: ["d"],
     grant: [ENTER],
+    form: true,
   },
 ];
 
@@ -161,7 +169,14 @@ const settle = async (): Promise<void> => {
   for (let turn = 0; turn < 10; turn += 1) await new Promise((resolve) => setImmediate(resolve));
 };
 
+/** A key that waits to be alone does so in real time. */
+const rest = async (): Promise<void> => {
+  await new Promise((resolve) => setTimeout(resolve, KEY_ALONE_MS + 30));
+  await settle();
+};
+
 async function mount(kind: Kind, held?: string) {
+  noAnswerBefore();
   const granted = vi.fn();
   const view = render(<Host />);
   await settle();
@@ -188,49 +203,71 @@ describe.each(KINDS)("$name", (kind) => {
     const { granted, press } = await mount(kind);
     vi.advanceTimersByTime(WAIT_MS);
     await press(...kind.grant);
+    await rest();
     expect(granted).toHaveBeenCalledTimes(1);
   });
 
-  it("grants nothing before that", async () => {
+  it("does not take a key before that", async () => {
     const { granted, press } = await mount(kind);
-    vi.advanceTimersByTime(WAIT_MS - 1);
+    vi.advanceTimersByTime(kind.form ? WAIT_MS - 1 : NEW_MS - 1);
     await press(...kind.grant);
+    await rest();
     expect(granted).not.toHaveBeenCalled();
   });
 
-  it("grants nothing for keys pressed while the app was busy", async () => {
+  it("grants nothing at the moment it begins to take keys", async () => {
+    const { granted, press } = await mount(kind);
+    vi.advanceTimersByTime(NEW_MS);
+    await press(...kind.grant);
+    expect(granted).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(NEW_MS);
+    await rest();
+    expect(granted).toHaveBeenCalledTimes(kind.form ? 0 : 1);
+  });
+
+  it("takes a key pressed while the program stood still: the question was on the screen", async () => {
     const { granted, press } = await mount(kind);
     vi.setSystemTime(Date.now() + 5_000); // no key was read and no timer ran
     await press(...kind.grant);
-    expect(granted).not.toHaveBeenCalled();
+    await rest();
+    expect(granted).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes a key after the system clock was set back", async () => {
+    const { granted, press } = await mount(kind);
+    vi.advanceTimersByTime(5_000);
+    vi.setSystemTime(Date.now() - 3_600_000);
+    await press(...kind.grant);
+    await rest();
+    expect(granted).toHaveBeenCalledTimes(1);
   });
 
   it("grants nothing for several keys in one read before the wait is over", async () => {
     const { granted, stdin } = await mount(kind);
-    vi.advanceTimersByTime(300);
+    vi.advanceTimersByTime(NEW_MS - 1);
     stdin.write(kind.grant.join(""));
-    await settle();
+    await rest();
     expect(granted).not.toHaveBeenCalled();
   });
 
-  it.each([ENTER.repeat(3), "\n"])(
-    "takes %j as a held Enter, and one new press answers",
-    async (enters) => {
-      if (kind.grant.at(-1) !== ENTER) return;
-      const { granted, press } = await mount(kind);
-      vi.advanceTimersByTime(5_000);
-      await press(...kind.grant.slice(0, -1), enters);
-      expect(granted).not.toHaveBeenCalled();
-      vi.advanceTimersByTime(500);
-      await press(ENTER);
-      expect(granted).toHaveBeenCalledTimes(1);
-    },
-  );
+  it.each([ENTER.repeat(3), "\n"])("%j is one Enter at a card", async (enters) => {
+    if (kind.grant.at(-1) !== ENTER) return;
+    const { granted, press } = await mount(kind);
+    vi.advanceTimersByTime(5_000);
+    await press(...kind.grant.slice(0, -1), enters);
+    await rest();
+    expect(granted).toHaveBeenCalledTimes(kind.form ? 0 : 1);
+    if (!kind.form) return;
+    vi.advanceTimersByTime(500);
+    await press(ENTER);
+    expect(granted).toHaveBeenCalledTimes(1);
+  });
 
   it("grants nothing for an Enter that is an Esc", async () => {
     const { granted, press } = await mount(kind);
     vi.advanceTimersByTime(5_000);
     await press(...kind.grant.slice(0, -1), `${ESC}${ENTER}`);
+    await rest();
     expect(granted).not.toHaveBeenCalled();
   });
 });
@@ -238,26 +275,28 @@ describe.each(KINDS)("$name", (kind) => {
 /** The prompts whose granting option takes an arrow first. */
 const CHOSEN = KINDS.filter((kind) => kind.grant.length === 2);
 
-describe.each(CHOSEN)("$name, with an arrow from before the end of the wait", (kind) => {
+describe.each(CHOSEN)("$name, with an arrow that came too early", (kind) => {
   it.each([
     ["alone", kind.grant.slice(0, 1)],
     ["and an Enter", kind.grant],
-  ])("%s: a later Enter grants nothing and says so, and one more answers", async (_name, early) => {
+  ])("%s: a later Enter grants nothing and says so, and the arrow again answers", async (_name, early) => {
     const { granted, press, frame } = await mount(kind);
-    vi.advanceTimersByTime(WAIT_MS - 1);
+    vi.advanceTimersByTime(NEW_MS - 1);
     await press(...early);
     vi.advanceTimersByTime(2_000);
     await press(ENTER);
+    await rest();
     expect(granted).not.toHaveBeenCalled();
-    expect(frame()).toMatch(/chosen (?:before|too early)/u);
+    expect(frame()).toMatch(/arrow (?:came|was) too early/u);
     vi.advanceTimersByTime(1_000);
-    await press(ENTER);
+    await press(...kind.grant);
+    await rest();
     expect(granted).toHaveBeenCalledTimes(1);
   });
 
   it("an arrow away and back after the wait answers with one Enter", async () => {
     const { granted, press } = await mount(kind);
-    vi.advanceTimersByTime(300);
+    vi.advanceTimersByTime(NEW_MS);
     await press(kind.grant[0]!);
     vi.advanceTimersByTime(2_000);
     await press(kind.grant[0] === UP ? DOWN : UP, ...kind.grant);
@@ -314,104 +353,80 @@ describe("a card that changes between the arrow and the Enter", () => {
     ["the next card in the queue", { ...COMMAND, ...NEXT }, 100, 40],
     ["a new command", { ...COMMAND, command: "rm -r build" }, 100, 40],
     ["a command that no longer fits", { ...COMMAND, command: LONG }, 100, 40],
-    ["a window that hides the command", COMMAND, 40, 8],
-    ["another window size", COMMAND, 90, 38],
+    ["a window that hides the command", COMMAND, 40, 4],
   ])(
-    "%s: the wait starts again, and the arrow no longer counts",
+    "%s: the arrow no longer counts",
     async (_name, next, columns, rows) => {
       const { granted, press, change } = await open(COMMAND);
       await press(DOWN);
       await change(next, columns, rows);
       await press(ENTER); // at once
-      vi.advanceTimersByTime(WAIT_MS - 1);
+      vi.advanceTimersByTime(2_000);
       await press(ENTER);
+      await rest();
       expect(granted).not.toHaveBeenCalled();
     },
   );
 
-  it.each([
-    ["a new command", { ...COMMAND, command: "rm -r build" }, 100],
-    ["another window size", COMMAND, 90],
-  ])("%s: only an Enter after the notice answers", async (_name, next, columns) => {
-    const { granted, press, change, frame } = await open(COMMAND);
+  it("another window size: the person has seen the card, so the arrow and the next key count", async () => {
+    const { granted, press, change } = await open(COMMAND);
     await press(DOWN);
-    await change(next, columns);
-    vi.advanceTimersByTime(2_000);
-    await press(ENTER);
-    expect(granted).not.toHaveBeenCalled();
-    expect(frame()).toContain("chosen before");
-    vi.advanceTimersByTime(1_000);
+    await change(COMMAND, 90, 38);
     await press(ENTER);
     expect(granted.mock.calls).toEqual([["once"]]);
   });
 
-  it("a stop of the chat: only an Enter after the notice answers", async () => {
-    const { granted, press, frame } = await open(COMMAND);
+  it("a stop of the chat: the same", async () => {
+    const { granted, press } = await open(COMMAND);
     await press(DOWN);
-    process.emit("SIGCONT"); // the terminal showed the shell in between
+    process.emit("SIGCONT");
     await settle();
-    vi.advanceTimersByTime(2_000);
-    await press(ENTER);
-    expect(granted).not.toHaveBeenCalled();
-    expect(frame()).toContain("chosen before");
-    vi.advanceTimersByTime(1_000);
     await press(ENTER);
     expect(granted.mock.calls).toEqual([["once"]]);
   });
 
-  it("the first of the two Enters for `always` does not hold for a new command", async () => {
+  it("the first of the two keys for `always` does not hold for a new command", async () => {
     const { granted, press, change } = await open(COMMAND);
     await press("3");
+    await rest();
     await change({ ...COMMAND, command: "rm -r build" });
     vi.advanceTimersByTime(2_000);
-    await press(ENTER); // names it
-    vi.advanceTimersByTime(1_000);
-    await press(ENTER); // asks for one more
+    await press("3"); // asks
+    await rest();
     expect(granted).not.toHaveBeenCalled();
-    vi.advanceTimersByTime(1_000);
+    vi.advanceTimersByTime(2_000);
     await press(ENTER);
     expect(granted.mock.calls).toEqual([["always"]]);
   });
 });
 
 it("asks the terminal for its size before the prompt's own handler takes a key", async () => {
+  let asked = 0;
   const seen: number[] = [];
   function Prompt(): null {
     const { stdout } = useStdout();
-    const clock = useRef<PromptClock | undefined>(undefined);
-    useInput(() => void seen.push(clock.current!.shownMs())); // ahead of the hook, as in the trust card
-    clock.current = usePromptClock("question");
-    const size = useRef(0);
-    (stdout as { _refreshSize?: () => void })._refreshSize = () => {
-      if (size.current === 0) return;
-      size.current = 0;
-      stdout.emit("resize");
-    };
-    resized = () => (size.current = 1);
+    useInput(() => void seen.push(asked)); // ahead of the hook, as in the trust card
+    usePromptClock("question");
+    (stdout as { _refreshSize?: () => void })._refreshSize = () => void (asked += 1);
     return null;
   }
-  let resized: () => void = () => undefined;
   const view = render(<Prompt />);
   await settle();
-  vi.advanceTimersByTime(5_000);
   view.stdin.write(ENTER);
   await settle();
-  resized(); // the signal has not come yet
-  view.stdin.write(ENTER);
-  await settle();
-  expect(seen[0]).toBeGreaterThanOrEqual(WAIT_MS);
-  expect(seen[1]).toBeLessThan(WAIT_MS);
+  expect(seen).toEqual([1]);
 });
 
 describe("five approvals in a row, answered at a steady pace", () => {
-  // At 0.7 s a press may still be the one that answered the card before, held down: one more press answers.
   it.each([
+    // The key that answered a card counts on the next one only when that has stood for 0.8 seconds.
+    { everyMs: 400, presses: 9 },
     { everyMs: 700, presses: 9 },
     { everyMs: 1_100, presses: 5 },
     { everyMs: 2_000, presses: 5 },
   ])("one press every $everyMs ms takes $presses presses", async ({ everyMs, presses }) => {
     let answered = 0;
-    const refused: string[] = [];
+    noAnswerBefore();
     const view = render(<Host />);
     await settle();
     const show = async (): Promise<void> => {
@@ -436,13 +451,11 @@ describe("five approvals in a row, answered at a steady pace", () => {
       const before = answered;
       view.stdin.write(ENTER);
       pressed += 1;
-      await settle();
+      await rest();
       if (answered > before) await show();
-      else refused.push(view.lastFrame() ?? "");
     }
     expect({ answered, pressed }).toEqual({ answered: 5, pressed: presses });
-    for (const frame of refused) expect(frame.replace(/[\s║]+/gu, " ")).toContain("press it again");
-  });
+  }, 20_000);
 });
 
 describe.each(KINDS)("$name, under a key held down", (kind) => {
@@ -454,10 +467,11 @@ describe.each(KINDS)("$name, under a key held down", (kind) => {
       vi.advanceTimersByTime(33);
       await press(kind.grant.at(-1)!);
     }
+    await rest();
     expect(granted).not.toHaveBeenCalled();
-    if (kind.grant.at(-1) !== ENTER) return; // the early ones were kept as text, so this card has no shortcut left
-    vi.advanceTimersByTime(500);
-    await press(ENTER);
+    vi.advanceTimersByTime(1_000);
+    await press(...kind.grant);
+    await rest();
     expect(granted).toHaveBeenCalledTimes(1);
   });
 });

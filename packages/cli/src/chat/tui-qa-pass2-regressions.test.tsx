@@ -1,4 +1,5 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { keyAlone } from "./tui/prompt-ready.test-helper.js";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createElement } from "react";
@@ -214,7 +215,7 @@ describe("TUI QA Pass 2 regressions (M10K-001..013 & SC-001..015)", () => {
     // Past the 600ms arming window, pressing `1` (the exact M10K-003 repro!) must NOT silently
     // decide and must show APPROVAL_REVIEW_REQUIRED_HINT (never pager-only back hint).
     await new Promise((r) => setTimeout(r, 750));
-    app.stdin.write("1");
+    app.stdin.write("1"); await keyAlone();
     await new Promise((r) => setTimeout(r, 50));
     const after = stripAnsi(app.lastFrame() ?? "").replace(/[║╔╗╚╝═]/g, " ").replace(/\s+/g, " ");
     expect(decided).toBeUndefined();

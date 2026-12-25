@@ -17,6 +17,9 @@
  */
 import { linkCheck, placeFinder, replaceEach } from "./forward-match.js";
 import { lineColours } from "./chat/line-colours.js";
+import { BOLD_OPEN } from "./chat/tui/inline-marks.js";
+import { parseTableAt, renderTableLines, visibleInlineText } from "./chat/tui/markdown-format.js";
+import { parseBlockMathAt, withPlainFormulas } from "./chat/tui/math-format.js";
 
 /** ANSI SGR codes used by the default theme. The `plain` theme maps all of these to "". */
 const SGR = {
@@ -40,6 +43,8 @@ export interface RenderOptions {
   readonly color?: boolean;
   /** Terminal width for rule/wrap decisions. Default 80. */
   readonly width?: number;
+  /** A person reads this in a chat: tables stand in columns and formulas in plain signs, as in the full screen. */
+  readonly laidOut?: boolean;
 }
 
 /** Resolve color from explicit option → NO_COLOR env → default on. */
@@ -63,7 +68,7 @@ function paint(on: boolean, code: string, text: string): string {
 // as bold/italic/link markup; then links, then bold, then italic.
 
 const LINK = /\[([^\]]+)\]\(([^)\s]+)\)/g;
-const BOLD = /(\*\*|__)(?=\S)(.+?)(?<=\S)\1/g;
+const BOLD = new RegExp(String.raw`(${BOLD_OPEN}|__)(?=\S)(.+?)(?<=\S)\1`, "g");
 
 /** Whether the bold marker at a place has a closing one on its line. */
 function boldCheck(text: string): (start: number) => boolean {
@@ -72,6 +77,9 @@ function boldCheck(text: string): (start: number) => boolean {
   const lineEnd = placeFinder(text, /[\n\r\u2028\u2029]/g);
   return (start) => (text[start] === "*" ? stars : underscores)(start + 3) < lineEnd(start + 2);
 }
+
+// Underscores of a name: inside a word (`my_file.py`, `MAX_RETRY_COUNT`), or around one (`__init__`).
+const NAME_UNDERSCORES = /(?<=[\p{L}\p{N}])_+(?=[\p{L}\p{N}])|(?<![\p{L}\p{N}_])__[a-z][a-z0-9]*(?:_[a-z0-9]+)*__(?!_)/gu;
 
 /** Render inline markdown within a single line of text (no block constructs). */
 export function renderInline(text: string, color: boolean): string {
@@ -82,6 +90,9 @@ export function renderInline(text: string, color: boolean): string {
     codeSpans.push(paint(color, SGR.brightCyan, code));
     return `\u0000CODE${idx}\u0000`;
   });
+
+  // They are no markers, so they stand aside until the markers are read.
+  if (shielded.includes("_")) shielded = shielded.replace(NAME_UNDERSCORES, (name) => name.replaceAll("_", "\u0001"));
 
   // 2. Links: [label](url) → "label (url)" with the label emphasized + url dimmed.
   if (shielded.includes("](")) {
@@ -99,14 +110,15 @@ export function renderInline(text: string, color: boolean): string {
   }
 
   // 4. Italic: *x* or _x_ (single marker; avoid matching the bold we already consumed).
-  shielded = shielded.replace(/(^|[^*])\*(?=\S)([^*]+?)(?<=\S)\*(?!\*)/g, (_m, pre: string, inner: string) =>
+  shielded = shielded.replace(/(^|[^*A-Za-z0-9)\]])\*(?=[^\s.])([^*]+?)(?<=\S)\*(?![*A-Za-z0-9])/g, (_m, pre: string, inner: string) =>
     `${pre}${paint(color, SGR.italic, inner)}`
   );
   shielded = shielded.replace(/(^|[^_])_(?=\S)([^_]+?)(?<=\S)_(?!_)/g, (_m, pre: string, inner: string) =>
     `${pre}${paint(color, SGR.italic, inner)}`
   );
 
-  // 5. Restore shielded code spans.
+  // 5. Restore the underscores of names, then the shielded code spans.
+  shielded = shielded.replaceAll("\u0001", "_");
   shielded = shielded.replace(/\u0000CODE(\d+)\u0000/g, (_m, n: string) => codeSpans[Number(n)] ?? "");
   return shielded;
 }
@@ -169,6 +181,8 @@ function renderCodeBlock(lines: readonly string[], langRaw: string, color: boole
 export function renderMarkdown(text: string, opts?: RenderOptions): string {
   const color = colorEnabled(opts);
   const width = opts?.width ?? 80;
+  const laidOut = opts?.laidOut === true;
+  const inline = (part: string): string => renderInline(laidOut ? withPlainFormulas(part) : part, color);
   try {
     const lines = text.replace(/\r\n/g, "\n").split("\n");
     const out: string[] = [];
@@ -189,6 +203,25 @@ export function renderMarkdown(text: string, opts?: RenderOptions): string {
         out.push(renderCodeBlock(body, lang, color, width));
         continue;
       }
+      const formula = laidOut ? parseBlockMathAt(lines, i) : null;
+      if (formula !== null) {
+        out.push(...formula.body.map((row) => (row.length > 0 ? `  ${paint(color, SGR.brightCyan, row)}` : "")));
+        i = formula.next;
+        continue;
+      }
+      const table = laidOut ? parseTableAt(lines, i) : null;
+      if (table !== null) {
+        // The chat prints an answer two cells in.
+        for (const { segments } of renderTableLines(table, width - 2).lines) {
+          out.push(segments.map(({ text: cell, kind }, column) => {
+            const part = column === segments.length - 1 ? cell.trimEnd() : cell;
+            if (kind === "border") return paint(color, SGR.gray, part);
+            return kind === "header" ? paint(color, SGR.bold, visibleInlineText(part)) : renderInline(part, color);
+          }).join(""));
+        }
+        i = table.next;
+        continue;
+      }
       // Horizontal rule.
       if (/^\s*(---+|\*\*\*+|___+)\s*$/.test(line)) {
         out.push(paint(color, SGR.gray, "─".repeat(Math.min(width, 60))));
@@ -199,7 +232,7 @@ export function renderMarkdown(text: string, opts?: RenderOptions): string {
       const heading = line.match(/^(#{1,6})\s+(.*)$/);
       if (heading) {
         const level = heading[1]!.length;
-        const content = renderInline(heading[2]!, color);
+        const content = inline(heading[2]!);
         out.push(level <= 2 ? paint(color, SGR.bold + SGR.brightCyan, content) : paint(color, SGR.bold, content));
         i += 1;
         continue;
@@ -207,26 +240,26 @@ export function renderMarkdown(text: string, opts?: RenderOptions): string {
       // Blockquote.
       const quote = line.match(/^\s*>\s?(.*)$/);
       if (quote) {
-        out.push(`${paint(color, SGR.gray, "▏")} ${paint(color, SGR.dim, renderInline(quote[1]!, color))}`);
+        out.push(`${paint(color, SGR.gray, "▏")} ${paint(color, SGR.dim, inline(quote[1]!))}`);
         i += 1;
         continue;
       }
       // Unordered list.
       const ul = line.match(/^(\s*)[-*+]\s+(.*)$/);
       if (ul) {
-        out.push(`${ul[1]}${paint(color, SGR.cyan, "•")} ${renderInline(ul[2]!, color)}`);
+        out.push(`${ul[1]}${paint(color, SGR.cyan, "•")} ${inline(ul[2]!)}`);
         i += 1;
         continue;
       }
       // Ordered list.
       const ol = line.match(/^(\s*)(\d+)\.\s+(.*)$/);
       if (ol) {
-        out.push(`${ol[1]}${paint(color, SGR.cyan, `${ol[2]}.`)} ${renderInline(ol[3]!, color)}`);
+        out.push(`${ol[1]}${paint(color, SGR.cyan, `${ol[2]}.`)} ${inline(ol[3]!)}`);
         i += 1;
         continue;
       }
       // Plain paragraph line (blank lines preserved).
-      out.push(line.length > 0 ? renderInline(line, color) : "");
+      out.push(line.length > 0 ? inline(line) : "");
       i += 1;
     }
     return out.join("\n");

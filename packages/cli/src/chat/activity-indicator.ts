@@ -85,6 +85,11 @@ function paintFor(io: ChatCommandIo): ChatActivityPaint {
   return paint;
 }
 
+/** `copy` writes to the same terminal as `output`, so a question on one of them pauses the row of the other too. */
+export function sharesTerminal(copy: object, output: NonNullable<ChatCommandIo["stdout"]>): void {
+  activityPaint.set(copy, paintFor({ stdout: output }));
+}
+
 /** Clear transient paint before a card takes input. The idempotent return value resumes painting.
  * Nested approvals share the pause; starts, label updates and stops cannot repaint their input row.
  */

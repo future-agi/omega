@@ -1364,6 +1364,7 @@ describe("each way to a model reads the policy at that moment", () => {
         OPENROUTER_API_KEY: "openrouter-stub",
         TOGETHER_API_KEY: "",
         OLLAMA_HOST: "http://127.0.0.1:9",
+        OMEGA_ALLOW_REMOTE_FAILOVER: "1", // without it nobody takes the place of a provider that the person added
       },
     );
     const { controller, said, settled } = await chat.tui([

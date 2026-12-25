@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatApp } from "./App.js";
+import { promptTakesEnter } from "./prompt-ready.test-helper.js";
 import { RedactedSecret } from "../../connect/redacted-secret.js";
 import { OmegaConnectStore } from "../../connect/store.js";
 import { oauthMethodToVendor } from "./auth-menu-offers.js";
@@ -440,6 +441,7 @@ describe("finding where to connect a model", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
     await settle(150);
     expect(lastFrame() ?? "").not.toContain("log in / add a provider");
+    await promptTakesEnter();
     stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/trust check/i));
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("log in / add a provider"));
@@ -665,8 +667,8 @@ it("/logout never makes a Google account the default provider: the chat cannot r
   await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
   await submitSlashLine(stdin, lastFrame, "/logout openai");
   await vi.waitFor(() => expect(flat(lastFrame())).toContain("Confirm sign-out"));
-  await settle(1_200); // the question takes no key before it was on the screen for a moment
-  stdin.write("y");
+  await promptTakesEnter();
+  stdin.write("1");
   await vi.waitFor(() => expect(flat(lastFrame())).toContain("Signed out"));
   expect((JSON.parse(readFileSync(config, "utf8")) as { backend?: unknown }).backend).toBe("groq");
 });

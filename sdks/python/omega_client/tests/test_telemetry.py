@@ -295,6 +295,14 @@ class TestPythonTelemetry(unittest.TestCase):
         finally:
             slow_sink.close()
 
+    def test_event_names_the_installed_version_not_a_number_in_the_source(self) -> None:
+        with mock.patch.object(_telemetry.metadata, "version", return_value="9.8.7") as version:
+            self.assertEqual(_telemetry._installed_version(), "9.8.7")
+        version.assert_called_once_with("omega-client")
+        missing = _telemetry.metadata.PackageNotFoundError("omega-client")
+        with mock.patch.object(_telemetry.metadata, "version", side_effect=missing):
+            self.assertEqual(_telemetry._installed_version(), "0.0.0-dev")
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()

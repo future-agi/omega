@@ -8,6 +8,7 @@ import { RedactedSecret } from "../../connect/redacted-secret.js";
 import { OmegaConnectStore } from "../../connect/store.js";
 import { settleProfileName } from "../../profile-name.js";
 import { ChatApp } from "./App.js";
+import { promptTakesEnter } from "./prompt-ready.test-helper.js";
 import type { ChatTuiController, TuiStatus } from "./types.js";
 
 const folders: string[] = [];
@@ -106,14 +107,15 @@ describe("a chat that goes on without an invalid OMEGA_PROFILE", () => {
     inst.unmount();
   });
 
-  it("names the home in the question of /logout, before y, and in its answer", async () => {
+  it("names the home in the question of /logout, before the yes, and in its answer", async () => {
     const { inst, last, seen, home, store } = await chat("my.work", true, "/logout");
     await vi.waitFor(() => {
       expect(last()).toContain("Confirmsign-out");
       expect(last()).toContain(packed(`This deletes from the home ${home}, ${BECAUSE}`));
     }, waits);
     expect((await store.load()).credentials.openai).toBeDefined();
-    inst.stdin.write("y");
+    await promptTakesEnter();
+    inst.stdin.write("1");
     await vi.waitFor(
       () => expect(seen()).toContain(packed(`Deleted from the home ${home}, ${BECAUSE}`)),
       waits,

@@ -781,6 +781,15 @@ describe("/permissions derives from the LIVE operator mode (never a static polic
     expect(text).not.toMatch(/fail-closed|preaction-deny|posture|low\/moderate/i);
   });
 
+  it("counts what was allowed on cards as allowed, and names where the kept answers are", () => {
+    const input = permissionsInput("default", false);
+    const chatAnswers = { allowed: ["\"npm test\" with plain options, in /ws"], declined: ["npm install left"] };
+    const text = formatPermissionsStatus({ ...input, operator: { ...input.operator, chatAnswers } });
+    expect(text).toContain("Allowed without asking this session: \"npm test\" with plain options, in /ws (/approve clear ends all of it)");
+    expect(text).toContain("You said no to: npm install left");
+    expect(text).toContain("/permissions rules");
+  });
+
   it("emits mode-derived approval JSON with no hardcoded threshold", () => {
     const raw = formatPermissionsStatus(permissionsInput("full-access", true));
     const parsed = JSON.parse(raw) as {

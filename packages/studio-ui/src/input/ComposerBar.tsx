@@ -24,6 +24,8 @@ export type ComposerPhase =
       /** A bridged LangGraph static breakpoint: its Continue decides the pause, which a caller refused running cannot. */
       readonly bridged?: true }
   | { readonly kind: "interrupted"; readonly during: string | undefined; readonly cause: InterruptionCause | undefined;
+      /** The changed files that began the reload which stopped it. */
+      readonly files?: readonly string[] | undefined;
       /** Cut off while a bridged agent waited on its own question: Continue would not answer it, so only Stop is offered. */
       readonly answerPending?: boolean }
   | { readonly kind: "elsewhere"; readonly note: string };
@@ -82,7 +84,7 @@ export function ComposerBar({ agent, phase, onCancel, onContinue, onEditStateAnd
           <p className="composer-bar-line">
             <Icon name="broken" size={16} className="tone-warning" />
             <span data-testid="interrupted-line" data-cause={phase.cause ?? ""}>
-              {interruptedLead(phase.cause)} during {phase.during === undefined ? "this turn" : <strong>{phase.during}</strong>}. Every finished step is kept.
+              {interruptedLead(phase.cause, phase.files)} during {phase.during === undefined ? "this turn" : <strong>{phase.during}</strong>}. Every finished step is kept.
             </span>
           </p>
           {phase.answerPending === true ? (

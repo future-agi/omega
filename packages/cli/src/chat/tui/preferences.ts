@@ -38,8 +38,15 @@ export interface TuiPreferences {
   readonly indicator?: string;
   /** `/vim` composer editing mode. */
   readonly vim?: boolean;
-  /** `/verbose` output mode (full tool output + thinking). */
+  /**
+   * Written by 1.12.2 and older, where Ctrl+O saved it in passing. It is kept for them and opens nothing here: `/verbose`
+   * is saved as {@link stepsOpen}.
+   */
   readonly verbose?: boolean;
+  /** `/verbose`: every step stays open in the chat (full tool output + thinking). */
+  readonly stepsOpen?: boolean;
+  /** The one line about the closed steps was said (run-words.ts, `stepsClosedNotice`). */
+  readonly stepsClosedSaid?: boolean;
   /** `/focus` answer-first transcript projection. */
   readonly focus?: boolean;
   /** W2-12 — animation motion level (one of {@link MOTION_LEVELS}). `off` = the `/access` calm surface. */
@@ -94,7 +101,7 @@ export function sanitizeTuiPreferences(raw: unknown): TuiPreferences {
   }
   const input = raw as Record<string, unknown>;
   const out: {
-    theme?: string; skin?: string; indicator?: string; vim?: boolean; verbose?: boolean; focus?: boolean; motion?: string; progressGrouping?: boolean; tips?: boolean;
+    theme?: string; skin?: string; indicator?: string; vim?: boolean; verbose?: boolean; stepsOpen?: boolean; stepsClosedSaid?: boolean; focus?: boolean; motion?: string; progressGrouping?: boolean; tips?: boolean;
     hardwareCursor?: boolean; backgrounds?: Record<string, "light" | "dark">;
   } = {};
   if (typeof input.theme === "string" && TUI_THEME_NAMES.includes(input.theme.toLowerCase())) {
@@ -111,6 +118,12 @@ export function sanitizeTuiPreferences(raw: unknown): TuiPreferences {
   }
   if (typeof input.verbose === "boolean") {
     out.verbose = input.verbose;
+  }
+  if (typeof input.stepsOpen === "boolean") {
+    out.stepsOpen = input.stepsOpen;
+  }
+  if (typeof input.stepsClosedSaid === "boolean") {
+    out.stepsClosedSaid = input.stepsClosedSaid;
   }
   if (typeof input.focus === "boolean") {
     out.focus = input.focus;
@@ -274,7 +287,7 @@ export function seedTuiAppearance(
     skinName: skin?.name ?? DEFAULT_SKIN_NAME,
     spinnerFrames: sane.indicator !== undefined ? resolveSpinnerFrames(sane.indicator) : TUI_SPINNER_FRAMES,
     vimEnabled: (sane.vim ?? options.configVim?.()) === true,
-    verbose: sane.verbose === true,
+    verbose: sane.stepsOpen === true,
     ...(sane.focus === true ? { focus: true } : {}),
     motionLevel: sane.motion !== undefined ? resolveMotionLevel(sane.motion) : DEFAULT_MOTION_LEVEL,
     progressGrouping: sane.progressGrouping !== false,

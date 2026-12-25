@@ -9,6 +9,7 @@ import { createWorkspaceTuiEventAdapter } from "./tui/workspace-events.js";
 import { emitWorkspaceTuiEventToHandlers } from "./tui/workspace-controller.js";
 import type { ManagedStreamFrame } from "./tui/managed-stream.js";
 import { ApprovalWaitingBanner } from "./tui/components/ApprovalWaitingBanner.js";
+import { promptTakesEnter } from "./tui/prompt-ready.test-helper.js";
 import { defaultTuiTheme } from "./tui/theme.js";
 import type { ChatTuiController, TuiApprovalRequest, TuiEventHandlers, TuiStatus } from "./tui/types.js";
 import { assertMeasurement, begin, end, cp, emitMeasurements, measure, payload, probes } from "./approval-sanitize-test-support.js";
@@ -90,7 +91,7 @@ for (const field of ["TITLE", "FACTOR", "URL", "F23", "DETAIL", "KIND", "SUMMARY
       await vi.waitFor(() => expect(request !== undefined, `${id}: real remote producer emitted approval`).toBe(true));
       await new Promise((resolve) => setTimeout(resolve, 50));
       if (field === "F23") {
-        const now = Date.now(); vi.spyOn(Date, "now").mockReturnValue(now + 2000);
+        await promptTakesEnter();
         view.stdin.write(cp(27));
         await vi.waitFor(() => expect(submissions === 1 && (view.lastFrame() ?? "").includes("Submission failed:"),
           `${id}: real submission rejection reached F23`).toBe(true));

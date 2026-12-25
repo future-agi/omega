@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import importlib.metadata
+import io
 import operator
 import os
 import sqlite3
@@ -20,6 +21,7 @@ from pathlib import Path
 from typing import Annotated, TypedDict
 from unittest.mock import patch
 
+from omega_bridge.adapters import _langgraph_versions as versions
 from omega_bridge.adapters import langgraph as adapter
 
 PACKAGES = ("langgraph", "langgraph-checkpoint", "langgraph-checkpoint-sqlite")
@@ -106,14 +108,100 @@ class VersionRange(unittest.TestCase):
     # ---- fail-closed rows: these pass at RED (the exact pins already refuse) and must keep passing
 
     def test_untested_minor_versions_stay_off(self):
-        for package, version in (("langgraph-checkpoint", "4.4.0"), ("langgraph-checkpoint-sqlite", "3.2.0"),
-                                 ("langgraph", "1.3.0"), ("langgraph", "1.2.24"), ("langgraph-checkpoint", "4.3.3"),
+        for package, version in (("langgraph-checkpoint", "4.4.3"), ("langgraph-checkpoint-sqlite", "3.2.1"),
+                                 ("langgraph", "1.3.7"), ("langgraph", "1.2.26"), ("langgraph-checkpoint", "4.3.3"),
                                  ("langgraph-checkpoint-sqlite", "3.1.4"), ("langgraph-checkpoint", "5.0.0"),
                                  ("langgraph-checkpoint", "4.3.1rc1"), ("langgraph-checkpoint", "4.3")):
             with self.subTest(package=package, version=version), self.fake(**{package: version}):
                 self.assertFalse(adapter.supports_thread_copy(self.agent))
                 self.assertFalse(adapter.supports_native_replay(self.agent))
                 self.assertFalse(adapter.supports_state_edit_continue(self.agent))
+
+    def test_the_sets_pip_installs_today_are_admitted_whatever_is_installed_here(self):
+        for langgraph, checkpoint, sqlite in (("1.2.25", "4.4.2", "3.1.3"), ("1.3.0", "4.4.0", "3.2.0"), ("1.3.6", "4.4.2", "3.2.0")):
+            with self.subTest(langgraph=langgraph), self.fake(**{"langgraph": langgraph, "langgraph-checkpoint": checkpoint, "langgraph-checkpoint-sqlite": sqlite}):
+                self.assertTrue(versions.graph_supported())
+                self.assertEqual(versions.untested(), [])
+
+    # ---- the start notice: names what is untested, what is off and the pip command
+
+    def notice(self):
+        output = io.StringIO()
+        with contextlib.redirect_stderr(output):
+            adapter.untested_versions_notice()
+        return output.getvalue()
+
+    def test_tested_versions_print_no_notice(self):
+        self.assertEqual(self.notice(), "", self.installed())
+
+    def test_an_untested_version_is_named_with_what_is_off_and_the_command_that_turns_it_on(self):
+        with self.fake(langgraph="9.8.7"):
+            text = self.notice()
+        self.assertEqual(text.count("\n"), 1)
+        self.assertIn("this project has langgraph 9.8.7, which", text)
+        for lost in ("does not get the question when a graph pauses", "state and history", "edited, replayed, forked or copied",
+                     "a run cut off by a crash or a restart cannot be continued"):
+            self.assertIn(lost, text)
+        command = text.split("pip install ")[1].split()
+        self.assertEqual([part.split("==")[0] for part in command], [*PACKAGES])
+        for part in command:
+            self.assertTrue(versions.in_range(*part.split("==")), part)
+
+    # ---- a newer release is tried at start with a graph of the bridge's own
+
+    def test_a_newer_release_that_answers_as_expected_keeps_the_features_and_says_so(self):
+        with self.fake(langgraph="1.99.0"):
+            self.assertFalse(adapter.supports_native_replay(self.agent))
+            text = self.notice()
+            self.assertTrue(adapter.supports_native_replay(self.agent))
+            self.assertTrue(adapter.supports_state_edit_continue(self.agent))
+        self.assertEqual(text.count("\n"), 1)
+        self.assertIn("this project has langgraph 1.99.0, newer than", text)
+        self.assertIn("a pause and its answer", text)
+        self.assertNotIn("pip install", text)
+
+    def test_a_newer_release_that_answers_otherwise_stays_off_and_is_named(self):
+        async def nothing(agent, thread_state):
+            return {"checkpoint_id": None, "interrupts": []}
+        with self.fake(langgraph="1.99.0"), patch.object(adapter, "native_pending_interrupts", nothing):
+            text = self.notice()
+            self.assertFalse(adapter.supports_native_replay(self.agent))
+        self.assertIn("this project has langgraph 1.99.0, which", text)
+        self.assertIn("Omega tried it at this start and got another answer than expected", text)
+        self.assertIn("does not get the question when a graph pauses", text)
+
+    def test_an_older_release_another_major_version_and_a_pre_release_are_not_tried(self):
+        from omega_bridge.adapters import _langgraph_try
+        for package, version in (("langgraph", "1.2.21"), ("langgraph", "2.0.0"), ("langgraph", "1.99.0rc1"), ("langgraph-checkpoint", "4.3.3"),
+                                 ("langgraph-checkpoint-sqlite", "4.0.0")):
+            with self.subTest(package=package, version=version), self.fake(**{package: version}), \
+                    patch.object(_langgraph_try, "works", side_effect=AssertionError("tried")):
+                self.assertIn("which this Omega release was not tested with", self.notice())
+                self.assertFalse(adapter.supports_native_replay(self.agent))
+
+    def test_the_trial_leaves_no_folder_and_traces_nothing(self):
+        from langsmith.client import Client
+        from omega_bridge.adapters import _langgraph_try
+        folder = self.root / "tmp"
+        folder.mkdir()
+        sent = []
+        with patch.dict(os.environ, {"LANGSMITH_TRACING": "true", "LANGSMITH_API_KEY": "not-a-key", "LANGSMITH_ENDPOINT": "http://127.0.0.1:9"}), \
+                patch.object(tempfile, "tempdir", str(folder)), patch.object(Client, "create_run", lambda *a, **k: sent.append(k)):
+            self.assertTrue(_langgraph_try.works(adapter))
+        self.assertEqual((sent, list(folder.iterdir())), ([], []))
+
+    def test_a_missing_sqlite_saver_is_said_to_fail_every_run_with_the_package_to_install(self):
+        real = importlib.metadata.version
+
+        def missing(name):
+            if name == "langgraph-checkpoint-sqlite":
+                raise importlib.metadata.PackageNotFoundError(name)
+            return real(name)
+        with patch("importlib.metadata.version", missing):
+            text = self.notice()
+        self.assertIn("langgraph-checkpoint-sqlite is not installed", text)
+        self.assertIn("every run of a graph fails without it", text)
+        self.assertTrue(text.endswith(f"pip install {versions.newest_tested()[-1]}\n"), text)
 
     def test_a_missing_package_stays_off(self):
         def missing(name):

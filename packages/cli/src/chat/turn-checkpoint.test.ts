@@ -47,6 +47,24 @@ describe("turn checkpoint", () => {
     await expectLoadedTranscript(store, "session-interrupted", history);
   });
 
+  it("writes what the person had read before the turn's answer, however the turn ended", async () => {
+    const shownBefore: Message[] = [{ role: "assistant", content: "Made it.\n\n[a check found something in this answer: no]" }];
+    const base = { sessionRecordId: "", userContent: "make it", assistantContent: "Now it works.", shownBefore };
+    for (const end of ["interrupted", "failed", "completed"] as const) {
+      const { store, record } = await createSession(`session-shown-${end}`);
+      const history: Message[] = [];
+      const input = { ...base, history, sessionStore: store, sessionRecordId: record.id };
+      if (end === "interrupted") await checkpointInterruptedTurn(input);
+      else if (end === "failed") await checkpointFailedTurn({ ...input, error: new Error("gone") });
+      else await checkpointCompletedTurn({ ...input, memory: new InMemoryMemoryStore(), agentId: agent.id!, projectId: "p", sessionId: "s", runId: "r", transcriptUserContent: "make it", userInputForMemory: "make it" });
+      expect(history.map((row) => row.role), end).toEqual(["user", "assistant", "assistant"]);
+      expect(history[1], end).toEqual(shownBefore[0]);
+      expect(String(history[2]?.content), end).toContain("Now it works.");
+      const reopened = await loadSessionTranscript(store, `session-shown-${end}`);
+      expect(reopened.ok && reopened.history.map((row) => row.content), end).toContain(shownBefore[0]!.content);
+    }
+  });
+
   it("persists a bounded failure card and its tool evidence for resume", async () => {
     const { store, record } = await createSession("session-failed");
     const history: Message[] = [];

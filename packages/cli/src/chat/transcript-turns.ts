@@ -182,7 +182,7 @@ function failedTurnCounter() {
     assistantRow: (failure: ChatFailedTurnRecord | undefined): void => { current = failure; },
     result: (): Pick<TranscriptTurnCount, "failed" | "lastFailure" | "lastFailureWords"> => {
       const last = current;
-      const words = last === undefined ? undefined : providerFailureWords(last.error)?.replace(/[.\s]+$/u, "");
+      const words = last === undefined ? undefined : providerFailureWords(last)?.replace(/[.\s]+$/u, "");
       close();
       return {
         ...(failed > 0 ? { failed } : {}),

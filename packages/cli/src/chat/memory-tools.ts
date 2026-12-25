@@ -533,7 +533,8 @@ import { regExpReplace } from "../own-fields.js";
  * The list is the store's own scoped list for this caller, so another owner's record is not read. A match whose read-back
  * fails, or a list that fails, means no match: the fact is stored as a new record.
  */
-async function heldChatFact(deps: ChatMemoryToolsDeps, userId: string | undefined, fact: string): Promise<JsonObject | undefined> {
+/** The live fact of this project that says the same already. */
+export async function heldChatFact(deps: Pick<ChatMemoryToolsDeps, "memory" | "workspaceId">, userId: string | undefined, fact: string): Promise<JsonObject | undefined> {
   try {
     const scope = userId !== undefined ? "user" : "workspace";
     const listed = await deps.memory.list(scope, { identity: { ...(userId !== undefined ? { ownerId: userId } : {}), workspaceId: deps.workspaceId } });

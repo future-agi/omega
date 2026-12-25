@@ -71,7 +71,7 @@ export function formatRecentEditDiffs(
     return formatMissingDiffPath(deltas, requestedPath ?? normalizedRequestedPath, json, color);
   }
   const rows = recent.map((delta) => {
-    const diff = computeLineDiff(delta.before ?? "", delta.after);
+    const diff = computeLineDiff(delta.before ?? "", delta.after ?? "");
     return {
       path: delta.path,
       isNew: delta.before === null,
@@ -112,7 +112,7 @@ export function formatRecentEditDiffs(
     ].join("\n");
   }
   const rendered = recent
-    .map((delta) => renderReadOnlyEditDiffCard(delta.path, computeLineDiff(delta.before ?? "", delta.after), delta.before === null, color))
+    .map((delta) => renderReadOnlyEditDiffCard(delta.path, computeLineDiff(delta.before ?? "", delta.after ?? ""), delta.before === null, color))
     .join("");
   return [
     "",

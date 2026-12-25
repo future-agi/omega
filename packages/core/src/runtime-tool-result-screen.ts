@@ -1,6 +1,6 @@
 import { redactFindings, scanSecretsAndPii } from "@omega/memory";
 import { builtInToolCallName } from "./built-in-tool-identity.js";
-import { ownField, regExpReplace } from "./own-fields.js";
+import { ownField, regExpExec, regExpReplace } from "./own-fields.js";
 import { redactSecretsInJsonValue } from "./secret-redaction.js"; import { markerDetectors, mergedRegionDetectors, type LeafCounter } from "./runtime-tool-result-screen-markers.js";
 import { recordRaisedErrorMessage, toolResultFailure, toolResultModelError } from "./tool-result-failure.js"; import type { JsonValue, ToolCall, ToolDefinition, ToolResult, TraceSink } from "./types.js"; import { traceEvent } from "./tracing.js";
 import { isUntrustedResultScreenOptedOut, notePreRedactedStrings, preRedactedStrings, screenUntrustedToolResult, untrustedResultSource, type UntrustedContentEnvelope } from "./untrusted-tool-result-screen.js";
@@ -32,6 +32,28 @@ export function redactSecretSpansKeepingLines(text: string): string {
     finding.span === undefined ? [] : spanLines(text, finding.span).map((span) => ({ ...finding, span }))
   );
   return perLine.length === 0 ? text : redactFindings(text, perLine);
+}
+
+/** Longer than a private key, the longest secret there is. */
+const SECRET_REACH = 8_192;
+/** The name in front of a value, with the `=` or `:` and a quote. */
+const NAME_BEFORE = /[A-Za-z0-9_.-]{1,128}(?:\\?["'])?\s{0,16}[:=]?\s{0,16}(?:\\?["'])?$/;
+
+/**
+ * The secret that a cut of `text` at `at` would divide, as the screen finds it, with the name in front of it: half of a key,
+ * or a value without its name, no longer looks like a secret and would be shown. A tool cuts in front of it or behind it
+ * instead.
+ */
+export function secretAround(text: string, at: number): { readonly start: number; readonly end: number } | undefined {
+  const from = Math.max(0, at - SECRET_REACH);
+  const divided = scanSecretsAndPii(text.slice(from, at + SECRET_REACH)).flatMap(({ class: kind, span }) => {
+    if (kind !== "secret" || span === undefined || from + span.end <= at) return [];
+    const name = regExpExec(NAME_BEFORE, text.slice(Math.max(0, from + span.start - 170), from + span.start))?.[0] ?? "";
+    return from + span.start - name.length < at ? [{ start: span.start - name.length, end: span.end }] : [];
+  });
+  return divided.length === 0
+    ? undefined
+    : { start: from + Math.min(...divided.map((span) => span.start)), end: from + Math.max(...divided.map((span) => span.end)) };
 }
 
 /** The parts of `span` between line breaks, each non-empty. */

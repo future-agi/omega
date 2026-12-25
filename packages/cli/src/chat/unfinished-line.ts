@@ -84,7 +84,7 @@ export function yesToUnfinishedLine(
 ): () => void {
   const { lines, primaryRoot } = sandbox as Partial<AskedSandbox>;
   if (lines === undefined || primaryRoot === undefined) return () => undefined;
-  const key = keyOf(command, primaryRoot);
+  const key = runKey(command, primaryRoot);
   let used = false;
   return () => {
     if (used) return;
@@ -120,7 +120,7 @@ export function hasYesToLine(): boolean {
 function takeYes(sandbox: AskedSandbox, command: SandboxRunCommand): OneRun | undefined {
   const all = given.get(sandbox.lines);
   if (all === undefined || all.size === 0) return undefined;
-  const key = keyOf(command, sandbox.primaryRoot);
+  const key = runKey(command, sandbox.primaryRoot);
   const [first, ...others] = (all.get(key) ?? []).filter((yes) => yes.until > Date.now());
   if (others.length === 0) all.delete(key);
   else all.set(key, others);
@@ -128,7 +128,7 @@ function takeYes(sandbox: AskedSandbox, command: SandboxRunCommand): OneRun | un
 }
 
 /** The command's environment is not part of it: the host adds the session's own variables when the command starts. */
-function keyOf(command: SandboxRunCommand, root: string): string {
+export function runKey(command: SandboxRunCommand, root: string): string {
   const folder = path.resolve(root, command.cwd ?? ".");
   const input = command.stdin === undefined ? "none" : `text ${command.stdin}`;
   const parts = [realFolder(folder), input, command.command, ...(command.args ?? [])];

@@ -189,7 +189,7 @@ import {
   type OmegaTuiSelfAwarenessMcpServer
 } from "./chat/tui-self-awareness.js";
 import { memberSafeTools } from "./society/tool-member-runner.js";
-import { addUnsettledTurn, chatModelPrice, countTurnRequest, createChatSessionSpend, estimateChatTurnCostUsd, modelCallChild, priceChatTurn, type ChatSessionCost, type ChatTurnRequests } from "./chat/turn-cost.js";
+import { addUnsettledTurn, chatModelPrice, countTurnRequest, createChatSessionSpend, estimateChatTurnCostUsd, modelCallChild, priceChatTurn, type ChatSessionCost, type ChatTurnRequests } from "./chat/turn-cost.js"; import { costFactsForQuestion } from "./chat/cost-question.js";
 import { previewInputCost as estimateInputPreview } from "./chat/input-cost-preview.js";
 import { createAtifTrajectoryRecorder, resolveAtifPath, resolveLaunchReasoningEffort, resolvePositiveIntLaunchOption, type AtifTrajectoryRecorder } from "./chat/atif-trajectory.js"; import { createLeftOutOutputLimitNote } from "./chat/left-out-output-limit.js";
 import { createRequire } from "node:module";
@@ -315,7 +315,7 @@ import { buildChatWorkflowTurnReceipt, type ChatWorkflowTurnReceipt } from "./ch
 import type {
   ChatCommandIo,
   ChatConfirmRequest,
-  ChatEditDelta,
+  ChatEditDelta, ChatEditReply,
   ChatLearnedRecord,
   ChatToolCallRecord,
   ChatTurnRecord
@@ -549,8 +549,8 @@ export async function chatCommand(
     }
     for (let again = setup.signIn; again !== undefined; again = setup.signIn) {
       setup.signIn = undefined;
-      const next = await signInAgain(again, launch.args, sessionIo); setup.kept = next.kept;
-      exitCode = await runChatCommand(next.args, next.io, setup, promptText);
+      const next = await signInAgain(again, launch.args, sessionIo); setup.kept = next.kept; setup.stands = next.stands;
+      exitCode = await runChatCommand(next.args, next.io, setup, promptText).finally(next.stands);
     }
   } finally {
     await setup.release?.();
@@ -566,6 +566,8 @@ interface ChatSetupRelease {
   signIn?: SignInAgain | undefined;
   /** The messages that were not sent before that sign-in. */
   kept?: KeptMessages | undefined;
+  /** The chat stands again after that sign-in. */
+  stands?: (() => void) | undefined;
 }
 
 /** The body of {@link chatCommand}. It hands the caller the release of what setup holds, and clears it once the loop's own cleanup takes over. */
@@ -1020,7 +1022,7 @@ async function runChatCommand(
   };
   // Every model call this session makes is counted here, once. `/cost`, the session budgets and the hard cap read the
   // same records; a call sent outside every turn and side task still reaches the session.
-  let countUnownedCall: ((call: ModelCallRecord) => void) | undefined; const refusedTeamChanges = createRefusedTeamChanges();
+  let countUnownedCall: ((call: ModelCallRecord) => void) | undefined; const refusedTeamChanges = createRefusedTeamChanges(); let accessQuestion: LineAccessQuestion | undefined; // after a sign-in, key or plan ended (chat/line-access-ended.ts)
   const modelCalls = createModelCallMeter({
     getContext: () => ({ providerId: activeProviderId, model, route: activeProvider.route }),
     beforeCall: (pricing) => hardBudget?.beforeCall(pricing),
@@ -1056,7 +1058,7 @@ async function runChatCommand(
   const reasoningProvider = decorateReasoningProvider(startupProvider);
   activeProvider = reasoningProvider; const showDebugReceiptLines = (): boolean => debugReceiptLinesEnabled({ verbose: operatorState.verboseMode, env: io.env ?? process.env }); if (!json) io = withDebugReceiptFilter(io, showDebugReceiptLines); // receipt lines only under /verbose or OMEGA_DEBUG; --json keeps every field.
   const editUndoStack: ChatEditDelta[] = [];
-  const editRedoStack: ChatEditDelta[] = [];
+  const editRedoStack: ChatEditDelta[] = []; let editReply: ChatEditReply = { turn: 0 }; // the newest message
   let pendingBackgroundMerge: ChatPendingBackgroundMerge | undefined;
   let sharedSocietyBrain: SocietyBrain | undefined;
   let activeElasticSessionId: string | undefined;
@@ -1262,7 +1264,7 @@ async function runChatCommand(
       });
       signalTurnController?.abort();
       const recordWritten = Promise.resolve(turnFinished).then(() => legacyRecordWrite);
-      signalShutdown = Promise.race([Promise.allSettled([recordWritten, toolRuntime.dispose(), closeScriptApprovals()]), shutdownDeadline()])
+      signalShutdown = Promise.race([Promise.allSettled([recordWritten, toolRuntime.dispose({ leaving: true }), closeScriptApprovals()]), shutdownDeadline()])
         .then(() => process.exit(code));
       return;
     }
@@ -1274,7 +1276,7 @@ async function runChatCommand(
       process.stdout.write(line, () => finalWritten());
       finalPending = true;
     } : undefined;
-    signalShutdown = Promise.race([Promise.allSettled([finalWrite, toolRuntime.dispose(), closeScriptApprovals()]), shutdownDeadline()])
+    signalShutdown = Promise.race([Promise.allSettled([finalWrite, toolRuntime.dispose({ leaving: true }), closeScriptApprovals()]), shutdownDeadline()])
       .then(() => process.exit(code));
     try {
       finishEvents(writeFinal);
@@ -1557,23 +1559,12 @@ async function runChatCommand(
   // continues. The sandbox denylist/anti-leak still runs at execution time on APPROVED commands, so
   // the 1B hard blocks (rm -rf, .git/.env) stay blocked regardless of confirmation — this gate is the
   // gray zone (risky-but-allowed), never a bypass of the hard blocks.
-  // X16/X17 undo+redo: each approved file_write records {before, after} for the edited path. `/undo`
-  // restores `before` (or deletes a newly-created file) and moves the entry to the redo stack; `/redo`
-  // re-applies `after` and moves it back. A fresh edit clears the redo stack (standard editor LIFO).
-  // In-session only.
   const runtimePermissionMode = () => refusedTeamChanges.permissionMode(permissionModeForChatRun(operatorState.permissionMode));
   const sessionEgressHostSources = new Map<string, Set<EgressHostSource>>();
   let saidNotCounted = false;
-  const approveTool = notingOwnEdits(makeChatApproveTool({ ...promptIo, sessionToolApprovals: operatorState.approvedToolCalls }, isTty, mentionSandbox, json, () => operatorState.approvedCommandPrefixes, (path, before, after, callId, bytes) => {
-    editUndoStack.push(approvedEdit(workspaceRoot, path, before, after, callId, bytes));
-    endRedo(editUndoStack.at(-1)!, editRedoStack); // a new edit invalidates the redo history
-  }, (prefix) => {
-    // Quick-pick "session" approval: register the exact command so an identical re-issue auto-approves
-    // (same store `/approve <prefix>` writes to). De-duplicated; bounded by normal session lifetime.
-    if (prefix.length > 0 && !operatorState.approvedCommandPrefixes.includes(prefix)) {
-      operatorState.approvedCommandPrefixes.push(prefix);
-    }
-  }, runtimePermissionMode,
+  const approveTool = makeChatApproveTool({ ...promptIo, sessionToolApprovals: operatorState.approvedToolCalls }, isTty, mentionSandbox, json, () => operatorState.approvedCommandPrefixes, (file) => undoKeepsDeletedFile(workspaceRoot, file),
+  true, // "session" on a command's card covers exactly that line, for the rest of this chat (operatorState.approvedToolCalls)
+  runtimePermissionMode,
   // W1-05 durable "always" rules bite in LINE MODE too — same store the TUI overlay saves to and
   // `/permissions rules` lists on this surface, read fresh per approval so a `/permissions revoke`
   // applies immediately; a store whose hash chain fails verification is IGNORED (fail-closed).
@@ -1590,7 +1581,7 @@ async function runChatCommand(
   // constructor as the other two assemblies, read fresh per approval.
   refusedTeamChanges.trust(directoryTrustAutoApprovalGate({ workspaceRoot, env: io.env ?? process.env })),
   () => operatorState.browserAutonomy, undefined, getSubagents,
-  (host, kind) => { recordEgressHostSource(sessionEgressHostSources, host, kind); }), workspaceRoot, editUndoStack);
+  (host, kind) => { recordEgressHostSource(sessionEgressHostSources, host, kind); });
   // GATE-CT-018 — a decline binds the FILE, not just the tool call that asked. Wrapping here (rather
   // than inside the gate) keeps the refusal ABOVE every remembered approval: a saved "always" rule
   // must not outrank a decline the operator gave a moment ago in this same conversation.
@@ -1598,7 +1589,8 @@ async function runChatCommand(
     approveTool: withOrchestrationScriptGateRecording(approveTool, autonomyTools.orchestrationScriptRecorder),
     declinedWritePaths: operatorState.declinedWritePaths,
     workspaceRoot,
-    permissionMode: runtimePermissionMode
+    permissionMode: runtimePermissionMode,
+    editsAllowed: () => operatorState.approvedToolCalls.editFolders.length > 0
   });
   // Phase 6B: opt-in default-deny pre-action authorizer. With `--preaction-deny`, every tool call is
   // intercepted BEFORE execution; only tools whose read-only claim counts (`countsAsReadOnlyTool`) are trusted to pass
@@ -1662,6 +1654,8 @@ async function runChatCommand(
   // has no /trust, so it names the flag that re-decides; on stderr, so a --json stream stays one record per line.
   const withheldLine = directoryTrustWithheldLine(directoryTrustWithheldFiles(projectInstructionStatus), "omega chat --trust-directory trusted (at a terminal)");
   if (withheldLine !== undefined && !plainStart) process.stderr.write(`omega chat: ${withheldLine}\n`);
+  let lineRunInput: RunInput | undefined;
+  const refusedAnswers = person && !oneShot ? createRefusedAnswers((refused) => renderRefusedAnswer(io, refused, chatRichEnabled(rich, operatorState))) : undefined;
   const {
     app,
     preActionAuthorizer,
@@ -1670,7 +1664,7 @@ async function runChatCommand(
     forgeEnabled, forgeTools,
     composeAgentInstructions,
     toolSurface, reducedRunStop
-  } = createChatOmegaRuntime({
+  } = createChatOmegaRuntime({ // refusedAnswers: a person sees an answer that the check refused (chat/refused-answer.ts); a one-shot run prints one answer
     args,
     cfgArgs,
     provider: reasoningProvider,
@@ -1678,7 +1672,7 @@ async function runChatCommand(
     model: activeProviderId,
     tools,
     // MCP servers are operator-enabled; Omega MCP v3.1 smart routing auto-defers >12 MCP tools behind tool_search unless opted out.
-    oneShot, personAtTerminal: person,
+    oneShot, personAtTerminal: person, ...(refusedAnswers !== undefined ? { onAnswerRefused: (run, refused) => run !== undefined && run.input === lineRunInput && refusedAnswers.refused(refused) } : {}),
     alwaysVisibleToolNames: [
       ...(toolRuntime.mcpSmartRouting?.active === true
         ? [...toolRuntime.mcpSmartRouting.eagerToolNames, "tool_search"] // the only way to the withheld ones, also in one-shot mode
@@ -1690,6 +1684,7 @@ async function runChatCommand(
     // Benchmark hard isolation attests the exact inventory, so it keeps the full surface here too.
     hardIsolationProven: toolRuntime.hardIsolationProven, forgeHost: { workspaceRoot, toolSearch: toolRuntime, writeNote: (text) => writeOut(io, text) }, // forgeHost: the forge's store directory, the tool_search index and its startup lines (chat-forge-wiring.ts)
     memory,
+    cardFacts: () => operatorState.approvedToolCalls.facts,
     approveTool: approveToolGoverned,
     // Plan mode reaches the gate for EVERY writer, and a reduced directory for every network tool.
     ...chatApprovalPosture(runtimePermissionMode, refusedTeamChanges.trust(directoryTrustAutoApprovalGate({ workspaceRoot, env: io.env ?? process.env }))),
@@ -1698,7 +1693,7 @@ async function runChatCommand(
     // operator configured a collector or a trace file — into the egress beside it. The activity
     // adapter observes only the foreground run's existing lifecycle, never its draft content.
     trace: teeWithDefaultTraceEgress(turnActivityTrace),
-    isTty,
+    isTty, editHistory: { undoStack: editUndoStack, redoStack: editRedoStack, reply: () => editReply },
     json, ...chatReducedRunStopOption(io, isTty, workspaceRoot), // nobody can answer: a reduced directory stops the run at its first command or network tool
     onLifecycleHookAudit: createLifecycleHookConfigWarner((line) => { if (json) process.stderr.write(`omega chat: ${line}\n`); else writeOut(io, `omega chat: ${line}\n`); }), io: { ...io, getPermissionProfile: promptIo.getPermissionProfile } // skipped .omega/hooks.json entries, once per error set
   });
@@ -1759,7 +1754,7 @@ async function runChatCommand(
       browserAutonomy: operatorState.browserAutonomy,
       toolSurface,
       ...(replyLanguageInstruction !== undefined ? { replyLanguageInstruction } : {}),
-      ...(userId !== undefined ? { userId } : {})
+      ...(userId !== undefined ? { userId } : {}), ...(isInteractiveChatIo(io) && !json && !oneShot && io.oneShot !== true ? { answerFromRecalledEvidence: false } : {}) // a person gets the notes without the order to answer "not in memory", as in the full screen
     };
     if (oneShot || io.oneShot === true || toolSurface.mode === "lean") {
       return base;
@@ -2227,7 +2222,7 @@ async function runChatCommand(
     flagshipOrgans,
     forgeEnabled, forgeTools,
     preactionDeny,
-    editUndoStack, learnedSkillRows: () => learnedSkillRows(learnedSkills), // SW-TOOLS-11: line-mode /skills lists the learned set
+    editUndoStack, getLastMessage: () => editReply, learnedSkillRows: () => learnedSkillRows(learnedSkills), // SW-TOOLS-11: line-mode /skills lists the learned set
     editRedoStack,
     backgroundRuntime,
     getOrchestrationRuns: () => autonomyTools.orchestrationRuns, // /scripts
@@ -2237,7 +2232,7 @@ async function runChatCommand(
     persistPinnedContexts: () => persistSessionPinnedContexts(sessionStore, resolveLiveChatSessionRecordId(sessionStore, sessionRecord.id), pinnedContexts),
     healthRuntime,
     getModel: () => model, requestedModel: { get: () => requestedModel, set: (next) => { requestedModel = next; } },
-    autoModel: { get: () => autoModelMode, set: (next) => { autoModelMode = next; } },
+    autoModel: { get: () => autoModelMode, set: (next) => { autoModelMode = next; } }, insteadOfDefault: () => insteadOfDefaultIn(accessQuestion),
     setModel: (next) => { model = next; },
     getActiveProviderId: () => activeProviderId,
     getEffortRoute: lineEffortRoute,
@@ -2492,10 +2487,10 @@ async function runChatCommand(
     if (json) process.stderr.write(summary); else writeOut(io, summary);
   };
   // set when the operator's input ends (end of piped stdin), not on /exit or a signal.
-  let accessQuestion: LineAccessQuestion | undefined; // after a sign-in, key or plan ended (chat/line-access-ended.ts)
+  const defaultModelWayOut = createDefaultModelWayOut(); let startsOnLine: string | undefined; // after the provider refused a model that nobody named (chat/refused-default.ts)
   let endedCredential: ProviderCredential | undefined; // the one that connect.json has noted as ended, until it answers
   let newerTakenFor: string | undefined; // the message that is sent again with a newer sign-in or key, until an answer comes
-  const nextLines = [...setup.kept?.waiting ?? []], notSentYet = setup.kept?.refused; setup.kept = undefined; // what an answer to that question runs and sends
+  const nextLines = [...setup.kept?.waiting ?? []], notSentYet = setup.kept?.refused; setup.kept = undefined; setup.stands?.(); // what an answer to that question runs and sends
   let operatorInputEnded = false; const sayUpdateLine = json || !isTty ? undefined : lineModeUpdates(io, workspaceRoot, () => { const chat = liveChatSessionRef(sessionStore); return turn > 0 && !sessionRecord.id.startsWith("chat-ephemeral-") ? chat?.sessionId ?? sessionId : undefined; });
   const chatTurnLines = (async function* endTurnPasses(): AsyncGenerator<{
     rawLine: string; origin: "schedule" | "operator";
@@ -2508,7 +2503,7 @@ async function runChatCommand(
       }
       while (!stopping) {
         // The question is over once the chat has another connection than the one that ended.
-        if (accessQuestion !== undefined && providerCredential(lineInnerProvider) !== accessQuestion.sent) {
+        if (accessQuestion !== undefined && connectionOf(lineInnerProvider) !== accessQuestion.connection) {
           const { lines, note } = sentAfterQuestion(accessQuestion);
           accessQuestion = undefined; nextLines.push(...lines); writeOut(io, note);
         } else if (accessQuestion?.goesOn === true && nextLines.length === 0) {
@@ -2526,7 +2521,7 @@ async function runChatCommand(
           lastWasScheduled = true;
           yield { rawLine: scheduled.prompt, origin: "schedule" }; if (!stopping) settleScheduledRuns(({ id }) => scheduledPrompts.some((waiting) => waiting.id === id));
         } else {
-          lastWasScheduled = false; await sayUpdateLine?.();
+          lastWasScheduled = false; await sayUpdateLine?.(); if (startsOnLine !== undefined) { writeOut(io, `  ${startsOnLine}\n\n`); startsOnLine = undefined; }
           const next = await operatorLines.next();
           if (next.done) {
             operatorInputEnded = true;
@@ -2544,17 +2539,17 @@ async function runChatCommand(
   // With no model at all, a person's first message leads into setup and is sent afterwards, instead of being echoed. Not when setup cannot read the saved keys.
   const holdsKeylessMessage = keylessFallback && !await (await import("./chat-command/env-key-question.js")).noteClosedSavedKeys(io) && person && io.firstMessage === undefined && !hasFlag(args, "--no-onboarding");
   const isMessageLine = (line: string): boolean => !/^\s*(?:$|[/!])/u.test(line) && ![CHAT_COMMAND_QUIT_COMMANDS, CHAT_COMMAND_STOP_COMMANDS].some((words) => words.has(line.trim().toLowerCase()));
-  const askAccess = async (ended: EndedAccess, sent: ProviderCredential, refused?: string): Promise<void> => {
-    accessQuestion = await lineAccessQuestion(ended, sent, refused, () => {
+  const askAccess = async ({ vendor, sentence }: Pick<EndedAccess, "vendor" | "sentence">, choices: readonly AccessChoice[], refused?: string): Promise<void> => {
+    accessQuestion = await lineAccessQuestion({ vendor, connection: connectionOf(lineInnerProvider), choices, refused }, () => {
       const queued = bufferedLineQueue.removeMatching(isMessageLine);
       queued.forEach(activeTurnCommands.noteLineDequeued);
       return { lines: [...nextLines.splice(0), ...queued], begun: typing().begun };
-    }, io.env ?? process.env);
-    writeOut(io, lineAccessText(ended, accessQuestion));
+    });
+    writeOut(io, lineAccessText(sentence, accessQuestion));
   };
   if (person && !oneShot && !keylessFallback && io.provider === undefined) {
     const sent = providerCredential(lineInnerProvider), ended = endedBefore(sent, io.env ?? process.env);
-    if (sent !== undefined && ended !== undefined) { endedCredential = sent; await askAccess(ended, sent, notSentYet); }
+    if (sent !== undefined && ended !== undefined) { endedCredential = sent; await askAccess(ended, lineAccessChoices(ended, sent, io.env ?? process.env), notSentYet); }
     else lineToPutBack = notSentYet;
   }
   let jsonlLineNumber = 0;
@@ -2647,15 +2642,15 @@ async function runChatCommand(
       }
       const choice = typedAccessChoice(accessQuestion, line);
       if (choice !== undefined && accessQuestion !== undefined) {
-        const { sent, refused, waiting } = accessQuestion;
+        const { vendor: endedVendor, refused, waiting } = accessQuestion;
         if (choice.kind === "go-on") {
-          accessQuestion = { ...accessQuestion, goesOn: true };
-          nextLines.push(`/model ${choice.vendor}/${choice.model} --quiet`);
+          const [asked, goOnLine] = choosing(accessQuestion, choice);
+          accessQuestion = asked; nextLines.push(goOnLine);
           continue;
         }
         accessQuestion = undefined;
         if (choice.kind === "sign-in") {
-          setup.signIn = { vendor: sent.vendor, account: choice.account, sessionId: liveChatSessionRef(sessionStore)?.sessionId ?? sessionId, kept: { refused, waiting } };
+          setup.signIn = { vendor: endedVendor, account: choice.account, sessionId: liveChatSessionRef(sessionStore)?.sessionId ?? sessionId, kept: { refused, waiting } };
           break;
         }
         const kept = [...(refused === undefined ? [] : [refused]), ...waiting];
@@ -2775,7 +2770,7 @@ async function runChatCommand(
     const prompt = slashTurnInput ?? correction?.prompt ?? line; const rowTag = origin === "schedule" ? "scheduled" : slashTurnInput === undefined ? undefined : tagOfSentAgain(history, prompt);
     // GATE-CT-018 · ask again — the operator's new message lifts the declines of earlier turns, so the
     // next attempt at those paths prompts again; inside a turn a decline still binds every tool.
-    if (operatorInput) { liftDeclinedWritesForNewUserTurn(operatorState.declinedWritePaths); refusedTeamChanges.lift(); }
+    if (operatorInput) { liftDeclinedWritesForNewUserTurn(operatorState.declinedWritePaths); refusedTeamChanges.lift(); operatorState.approvedToolCalls.nextMessage(line); }
     const turnBackgroundMerge = pendingBackgroundMerge;
     pendingBackgroundMerge = undefined;
 
@@ -3063,7 +3058,7 @@ async function runChatCommand(
         eventStreamProvisional = false;
       }
       signalTurnController = controller;
-      turnInFlight = true; closeEarlierEdits(editUndoStack);
+      turnInFlight = true; editReply = beginReply(turn, line);
       // Scoped to this single turn's retry attempts so completed turn tool payloads are released for GC.
       const turnToolJournal = new InMemoryOmegaDurableTaskJournalStore();
       const turnInquiryText = typeof runInput.input === "string" ? runInput.input : line;
@@ -3075,9 +3070,9 @@ async function runChatCommand(
         memberBaseAgentSpec.instructions === lastLineBaseInstructions
           ? composeChatAgent(chatAgent(activeProviderId, tools, projectInstructionText, lineChatEnvironment("detailed"))).spec
           : agent.spec;
-      let turnAgentSpec = preTurnTrajectHint !== undefined
-        ? { ...baseTurnAgentSpec, instructions: `${baseTurnAgentSpec.instructions}\n\n${preTurnTrajectHint}` }
-        : baseTurnAgentSpec;
+      const costFacts = personReads ? costFactsForQuestion(prompt, { cost: sessionCost, model, ...(activeProvider.route !== undefined ? { route: activeProvider.route } : {}) }) : undefined;
+      const turnNotes = [preTurnTrajectHint, costFacts].filter((note) => note !== undefined); // sent with this turn, not stored
+      let turnAgentSpec = turnNotes.length > 0 ? { ...baseTurnAgentSpec, instructions: [baseTurnAgentSpec.instructions, ...turnNotes].join("\n\n") } : baseTurnAgentSpec;
       if (outputSchemaFlag.schema !== undefined) {
         const outputMetadata = typeof outputSchemaFlag.schema === "object"
           ? {
@@ -3112,7 +3107,7 @@ async function runChatCommand(
           const keepFirst = (first: RunOutput, later: readonly RunOutput[]): RunOutput => { hooks.keepFirst(); held?.settle(); return withEarlierAttemptUsage(first, later); };
           const namedRetries = resolveExplicitMaxRetries(cfgArgs, io.env ?? process.env); let retriesLeft: number | undefined; // a number the person gave counts the second try too
           for (;;) {
-            const rejected = earlierAttempts[0]; let output: RunOutput; try { output = await withResendLimit(retriesLeft, () => turnCalls.run(() => turnActivityTrace.run((event) => {
+            lineRunInput = currentRunInput; const rejected = earlierAttempts[0]; let output: RunOutput; try { output = await withResendLimit(retriesLeft, () => turnCalls.run(() => turnActivityTrace.run((event) => {
               atifRecorder?.observeTrace(event);
               hooks.onTraceEvent(event);
             }, () => app.runtime.run(turnAgentSpec, currentRunInput, {
@@ -3137,7 +3132,7 @@ async function runChatCommand(
           onModelStreamEvent: hooks.onModelStreamEvent,
           onToolExecutionSettled: (result, { call }) => instructionFileEvents.record(liveSessionId, result, call),
           onToolResult: (result, { call }) => {
-            hooks.onToolResult(result); settleEdit(editUndoStack, editRedoStack, workspaceRoot, result, call.arguments);
+            hooks.onToolResult(result);
             // DEFECT 2 — capture task-tree dispatch receipts AT THE TOOL BOUNDARY (the TUI's
             // recoverTaskTreeReceipts posture, live-controller.ts). Settlement-time-only capture left
             // mid-turn drive_task_tree / inspect_task_tree / task_tree_receipts calls reading an EMPTY
@@ -3186,7 +3181,7 @@ async function runChatCommand(
         json,
         recordToolArguments,
         ...(eventStream !== undefined ? { eventStream } : {}),
-        turnRich,
+        turnRich, ...(refusedAnswers !== undefined ? { refusedAnswers } : {}),
         turnLiveStream,
         verboseTools: operatorState.verboseMode,
         maxRetries, resends: turnResends,
@@ -3339,7 +3334,7 @@ async function runChatCommand(
       // which puts the rows of this turn in the history.
       // Phase 3A: checkpoint the (partial) transcript so a kill after a barge-in still resumes — the
       // interrupted turn's user line + partial assistant text are durable for the next process.
-      await checkpointInterruptedTurn({ rowTag,
+      await checkpointInterruptedTurn({ rowTag, shownBefore: refusedAnswers?.takeRows(),
         history,
         sessionStore,
         sessionRecordId: sessionRecord.id,
@@ -3416,20 +3411,21 @@ async function runChatCommand(
         turnApprovalsAsked = 0;
         turnApprovalsGranted = 0;
         turnApprovalsDenied = 0;
-        const asked = askedModel(activeProvider, { model, provider: askedBackend }, io.env ?? process.env), sent = providerCredential(lineInnerProvider), ended = person && !oneShot && reducedStop === undefined ? endedAccess(runError, sent, asked) : undefined;
-        const unanswered = person && !oneShot ? renewalUnanswered(runError, sent) : undefined;
+        const asked = askedModel(activeProvider, { model, provider: askedBackend }, io.env ?? process.env, lineInnerProvider), sent = providerCredential(lineInnerProvider), ended = person && !oneShot && reducedStop === undefined ? endedAccess(runError, sent, asked) : undefined;
+        const unanswered = person && !oneShot ? renewalUnanswered(runError, sent) : undefined, refusedDefault = person && !oneShot && reducedStop === undefined && ended === undefined && !autoModelMode ? await defaultModelWayOut.refused(runError, lineInnerProvider, asked) : undefined;
+        const typed = /^\/(?:retry|again|rerun|regenerate)\b/u.test(line) ? prompt : line, refused = operatorInput && streamed.length === 0 && toolCalls.length === 0 ? typed : undefined;
         if (reducedStop !== undefined) renderReducedRunStop({ io: legacyRecordIo, json, turn, line, sessionId: liveSessionId, stop: reducedStop });
+        else if (refusedDefault !== undefined) await askAccess(refusedDefault, refusedDefault.choices, refused);
         else if (ended !== undefined && sent !== undefined) {
-          const typed = /^\/(?:retry|again|rerun|regenerate)\b/u.test(line) ? prompt : line, refused = operatorInput && streamed.length === 0 && toolCalls.length === 0 ? typed : undefined;
           if (newerTakenFor !== typed && await sent.hasNewer?.().catch(() => false) === true) { // signed in again meanwhile, in another window say
             writeOut(io, `\n  ${newerAccessText(sent, refused !== undefined)}\n`);
             if (refused !== undefined) { newerTakenFor = refused; nextLines.unshift(SEND_AGAIN); }
           } else {
             if (ended.mark !== undefined && sent.markEnded !== undefined) { endedCredential = sent; await sent.markEnded(ended.mark).catch(() => false); }
-            await askAccess(ended, sent, refused);
+            await askAccess(ended, lineAccessChoices(ended, sent, io.env ?? process.env), refused);
           }
         } else if (unanswered !== undefined) writeOut(io, `\n  ${unanswered}\n\n`);
-        else renderFailedTurnOutput({ io: legacyRecordIo, json, verbose: operatorState.verboseMode, turn, line, sessionId: liveSessionId, error: runError, message: json || !isInteractiveChatIo(io) ? message : failedTurnMessage(runError), notRunning: localServerNotRunning(runError)?.what, untrustedCertificate: isTlsCertificateVerificationError(runError), askedWaitMs: namedWaitMs(runError), ...(streamed.trim().length > 0 && isAnswerCutError(runError) ? { answerCut: true } : {}), ...(initiator !== undefined ? { initiator } : {}), attempt, maxAttempts, asked: askedModel(activeProvider, { model, provider: askedBackend }, io.env ?? process.env), ...(oneShot ? { oneShot: oneShotFailureContext(cfgArgs, model, liveSessionId, sessionRecord.id) } : {}) });
+        else renderFailedTurnOutput({ io: legacyRecordIo, json, verbose: operatorState.verboseMode, turn, line, sessionId: liveSessionId, error: runError, message: json || !isInteractiveChatIo(io) ? message : failedTurnMessage(runError), notRunning: localServerNotRunning(runError)?.what, untrustedCertificate: isTlsCertificateVerificationError(runError), askedWaitMs: namedWaitMs(runError), ...(streamed.trim().length > 0 && isAnswerCutError(runError) ? { answerCut: true } : {}), ...(initiator !== undefined ? { initiator } : {}), attempt, maxAttempts, asked, ...(oneShot ? { oneShot: oneShotFailureContext(cfgArgs, model, liveSessionId, sessionRecord.id) } : {}) });
         legacyTurnAwaitingRecord = undefined;
       }
       if (autoModelMode && rulesRefusedErrorIn(runError) === undefined && namesModelRefusal(message)) autoModelRefusals.add(askedBackend, model);
@@ -3441,10 +3437,10 @@ async function runChatCommand(
       });
       if (json) {
         // A headless run's stderr says the turn failed in plain words; the details stay in the JSON record.
-        const cause = rulesRefusedErrorIn(runError)?.advice.what ?? refusedModelAdvice(message, askedModel(activeProvider, { model, provider: askedBackend }, io.env ?? process.env))?.what ?? turnFailureHeadline(decorateTurnError(message));
+        const cause = rulesRefusedErrorIn(runError)?.advice.what ?? refusedModelInOneLine(message, askedModel(activeProvider, { model, provider: askedBackend }, io.env ?? process.env, lineInnerProvider)) ?? turnFailureHeadline(decorateTurnError(message));
         process.stderr.write(`omega chat: turn ${turn} failed${cause.length > 0 ? `: ${cause}` : "."} The JSON record's "error" field has the details.\n`);
       }
-      await checkpointFailedTurn({ rowTag,
+      await checkpointFailedTurn({ rowTag, shownBefore: refusedAnswers?.takeRows(),
         history,
         sessionStore,
         sessionRecordId: sessionRecord.id,
@@ -3544,7 +3540,7 @@ async function runChatCommand(
 
     // S5 Glass Mind — update lastRunOutput for /why (item 2+3). Updated only on success so /why
     // always attributes the most recent COMPLETED run, not an interrupted or errored one.
-    lastTurnFailed = false; turnsAnswered += 1; newerTakenFor = undefined; if (endedCredential !== undefined && endedCredential === providerCredential(lineInnerProvider)) { await endedCredential.markEnded?.(undefined).catch(() => false); endedCredential = undefined; }
+    lastTurnFailed = false; turnsAnswered += 1; newerTakenFor = undefined; startsOnLine = defaultModelWayOut.answered(askedModel(activeProvider, { model, provider: askedBackend }, io.env ?? process.env)); if (endedCredential !== undefined && endedCredential === providerCredential(lineInnerProvider)) { await endedCredential.markEnded?.(undefined).catch(() => false); endedCredential = undefined; }
     lastRunOutput = run;
 
     // Phase 2B capture→promote→store: if this turn carried a correction AND learning is enabled,
@@ -3593,7 +3589,7 @@ async function runChatCommand(
     lastWorkflowReceipt = workflowReceipt;
     await persistWorkflowReceipt(sessionStore, sessionRecord.id, workflowReceipt);
     // Checkpointed before the turn is shown, so its masked-write line counts the project note this stores.
-    const checkpoint = await checkpointCompletedTurn({ rowTag,
+    const checkpoint = await checkpointCompletedTurn({ rowTag, shownBefore: refusedAnswers?.takeRows(),
       history,
       sessionStore,
       sessionRecordId: sessionRecord.id,
@@ -3798,7 +3794,7 @@ async function runChatCommand(
         taskId: completedBackgroundMerge.taskId,
         artifactId: completedBackgroundMerge.artifactId,
         turn,
-        deltas: editUndoStack.slice(completedBackgroundMerge.editStackStart)
+        deltas: mergedEdits(editUndoStack, completedBackgroundMerge.editStackStart)
       });
       if (receiptArtifact !== undefined) {
         if (!json) {
@@ -4022,7 +4018,7 @@ async function runChatCommand(
     atifRecorder?.dispose();
     await closeScriptApprovals();
     workspaceTransactions?.dispose();
-    await toolRuntime.dispose().catch(() => undefined);
+    await toolRuntime.dispose({ leaving: ownsProcessSignals && !oneShot }).catch(() => undefined);
   }
   if (timedOut) return CHAT_TIMEOUT_EXIT_CODE;
   if (hardBudgetExitCode !== undefined) return hardBudgetExitCode;
@@ -4124,7 +4120,7 @@ async function resolveContinueWord(
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { chatContinueWord, chatContinueWordIndex, formatContinueWordRefusal, resolveContinueWordAsTitle, withoutLaterContinueWords } from "./chat/session-switch.js";
 import { maskEchoedSpan, maskEchoedField } from "./environment-variable-name.js";
-import { approvedEdit, closeEarlierEdits, endRedo, notingOwnEdits, settleEdit } from "./chat/edit-history-surface.js";
+import { beginReply, undoKeepsDeletedFile } from "./chat/edit-history-recorder.js"; import { mergedEdits } from "./chat/background-merge-receipt.js";
 // (S4): the project's memory blocks in each turn's prompt (fenced, capped; --no-memory-blocks turns it off). Appended so no line above moves.
 import { planChatMemoryBlockSend, renderChatMemoryBlockSection, withChatMemoryBlockSection } from "./chat/memory-block-send.js"; import { resolveChatMemoryBlockSend } from "./chat/memory-block-flag.js";
 import { chatScopeMemoryBlockReader } from "./chat/memory-transparency-surface.js";
@@ -4191,6 +4187,8 @@ function createCapturingTraceSink(
 // (appended so no line above moves): `omega chat --worktree <name>`, the live session view and the `/cd` relaunch.
 import { recordEarlierMcpServersAtStart } from "./chat/mcp-earlier-servers.js";
 import { chatSendRefusal } from "./chat/chat-send-refusal.js"; import { anotherChatNotice, liveSessionMessagingEnabled, processIsGone, registerLiveSession } from "./chat/live-sessions.js"; import { scheduleCutOffNotice, scheduleNotSavedNotice } from "./chat/schedule-surface.js";
+import { createRefusedAnswers } from "./chat/refused-answer.js";
+import { renderRefusedAnswer } from "./chat/turn-output.js";
 import { DEMO_ANSWER_LINE, dropRefusedEnvKeys, personAtTerminal, personAutoChoice, rememberChatVendor } from "./chat/unnamed-model.js"; import { startSafetyLine } from "./chat/start-safety-line.js"; import { chattedBefore } from "./earlier-work.js";
 import { pendingChatRelaunch, relaunchCommand, runChatRelaunchSync, takeChatRelaunch } from "./chat/chat-relaunch.js"; import { automaticPin, typedBackend } from "./chat/kept-backend.js"; import { envBeforeTaking } from "./chat/taken-env-keys.js";
 import { chatWorktreeOptions, formatChatWorktreeNotice, prepareChatWorktree, withoutWorktreeAndWorkspaceArgs } from "./chat/chat-worktree.js";
@@ -4317,7 +4315,7 @@ function noteChatWorkspace(args: readonly string[], io: ChatCommandIo): void {
 }
 import { withDroppedProfileName } from "./profile-name.js"; // appended so no line above moves
 import { ciEnvironment } from "./cli-headless-exit.js";
-import { askedModel, refusedModelAdvice } from "./chat/refused-model-advice.js";
+import { askedModel, refusedModelInOneLine } from "./chat/refused-model-advice.js";
 import { plainNamesNotice, withPlainNames } from "./chat-command/plain-names.js";
 import { removedCredential, signedOutGoesOn, signedOutStop } from "./chat/line-signed-out.js";
 import { rebindLineProvider } from "./chat/line-model-target.js";
@@ -4334,6 +4332,7 @@ import { namedWaitMs } from "./chat/asked-wait.js";
 import { unreadMessagesNote } from "./chat/session-controls.js";
 import { toolsCountedInWindow } from "./chat/tool-surface.js";
 import { hasInteractiveApprovalInput } from "./chat/approval-gate.js"; // last, so no line above moves
-import { endedAccess, type EndedAccess, endedBefore, newerAccessText, renewalUnanswered, SEND_AGAIN } from "./chat/ended-access.js";
-import { BEGUN_BEFORE, NOT_CONNECTED, type KeptMessages, type LineAccessQuestion, lineAccessQuestion, lineAccessText, sentAfterQuestion, signInAgain, type SignInAgain, typedAccessChoice, typedAfterQuestion } from "./chat/line-access-ended.js";
+import { type AccessChoice, endedAccess, type EndedAccess, endedBefore, newerAccessText, renewalUnanswered, SEND_AGAIN } from "./chat/ended-access.js";
+import { BEGUN_BEFORE, choosing, connectionOf, insteadOfDefaultIn, NOT_CONNECTED, type KeptMessages, lineAccessChoices, type LineAccessQuestion, lineAccessQuestion, lineAccessText, sentAfterQuestion, signInAgain, type SignInAgain, typedAccessChoice, typedAfterQuestion } from "./chat/line-access-ended.js";
 import { questionRow } from "./chat/turn-checkpoint.js"; import { createUnfinishedTurn, type UnfinishedTurn } from "./chat/unfinished-turn.js";
+import { createDefaultModelWayOut } from "./chat/refused-default.js";

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startDevTunnel } from "./dev-tunnel.js";
 
 const url = "https://test-project.trycloudflare.com";
-const notice = `Tunnel  ${url}  (public: anyone with this URL and the Studio key can use this project; Ctrl+C closes it)`;
+const notice = `Tunnel  ${url}  (Ctrl+C closes it)\nWhoever has this link and the key can read all runs this project has kept: what was typed, the answers and what the tools returned. They can't change or start anything.`;
 function fixture(env: Record<string, string | undefined> = {}, signal = new AbortController().signal) {
   const child = Object.assign(new EventEmitter(), {
     stdout: new PassThrough(), stderr: new PassThrough(), kill: vi.fn(() => true)

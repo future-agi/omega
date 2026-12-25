@@ -24,6 +24,17 @@ describe("loadProblemWords", () => {
     expect(words.next).toBe("Send comes back as soon as it loads: this card updates itself when you save the file.");
   });
 
+  it("does not promise a card that updates itself with a save when the step is to start omega again or to deploy", () => {
+    const next = (hint: string): string => loadProblemWords({ code: "module_failed", message: "Error (agent.py:2)", hint }, "agent.py", { hadTurns: false }).next;
+    expect(next("agent.py line 2 needs OPENAI_API_KEY: set it in the shell where you start omega, and start omega again."))
+      .toBe("Send comes back once omega has started again and it loads.");
+    expect(next("Studio runs .venv/bin/python (3.12.3). Run `.venv/bin/python -m pip install -r requirements.txt`, then start Omega again."))
+      .toBe("Send comes back once omega has started again and it loads.");
+    expect(next("agent.py line 2 needs OPENAI_API_KEY: give it to the deployment with omega deploy --secret OPENAI_API_KEY."))
+      .toBe("Send comes back once it is deployed again and loads.");
+    expect(next("Line 2 of agent.py stopped it. Repair the cause and save the file.")).toBe("Send comes back as soon as it loads; this card updates itself.");
+  });
+
   it("names what comes back by the screen's own action: Run on a run bar's screen, Send unless it says so", () => {
     const run = loadProblemWords({ ...syntax, hint: null }, "./entries/plan.ts", { hadTurns: true, action: "Run" });
     expect(run.next).toBe("Run comes back as soon as it loads: this card updates itself when you save the file.");

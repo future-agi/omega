@@ -21,6 +21,7 @@ import { HELD_NAME_WARNING, isBrowserAsset, lintStagedText } from "./held-text-l
 import { isSourceFile, moduleSpecifiers, rewriteGuidance, rewriteMentions, rewriteProse, rewriteText } from "./rewrite-specifiers.mjs";
 import { checkLoadSites, loadSitesReport, OPTIONAL_PEERS, shippedFileKind } from "./load-sites.mjs";
 import { checkRuntimeLoads } from "./runtime-imports.mjs";
+import { readStaged, stagedImportProblems } from "./staged-imports.mjs";
 import { requireThirdPartyNotices } from './third-party-notices.mjs';
 import { preparePackageBins } from '../lib/package-bins.mjs';
 import { packageReadme } from './package-readme.mjs';
@@ -196,20 +197,23 @@ export function stagedReadme(dist, { published, description, kind, homepage, pub
  */
 export async function stagedRuntimeLoads(stageDir, { artifact }) {
   const files = {};
+  const nodeBridge = {};
   const shipped = await walk(stageDir);
   for (const file of shipped) {
     if (isBrowserAsset(file)) continue;
     // For the CLI artifact, load-sites.mjs classifies isolated bridge runtimes ("node-bridge",
-    // "python-bridge") and browser assets separately from CLI "js" and "shell" code; only feed
-    // CLI "js"/"shell" files to checkLoadSites so node_runtime/ user-project loaders aren't scanned
-    // as CLI self-imports while unknown node_runtime/* files still fail shippedFileKind() in checkLoadSites.
+    // "python-bridge") and browser assets separately from CLI "js" and "shell" code: node_runtime/ loads the
+    // user's project, so its files are not CLI self-imports. They are the adapter bridge's own files, and
+    // each load in them has to be one that is reviewed for that package (REVIEWED_COMPUTED_IMPORTS).
     const kind = artifact === "cli" ? shippedFileKind(file) : undefined;
+    if (kind === "node-bridge") nodeBridge[`dist/${file}`] = await readFile(path.join(stageDir, file), "utf8");
     if (artifact === "cli" ? (kind === "js" || kind === "shell") : /\.[cm]?js$/.test(file)) {
       files[file] = await readFile(path.join(stageDir, file), "utf8");
     }
   }
   if (artifact === "cli") {
     const { problems, ...summary } = loadSitesReport(checkLoadSites(files, { shipped, everyRowUsed: true }));
+    problems.push(...checkRuntimeLoads(nodeBridge, { artifact: "@omega/studio-adapter-bridge", everyRowUsed: false }).problems);
     return { problems, summary: { files: Object.keys(files).length, ...summary } };
   }
   const { problems, sites } = checkRuntimeLoads(files, { artifact });
@@ -265,10 +269,10 @@ export async function stageLibrary(dist, { repoRoot, workspaceName, version, out
     // A browser bundle's bytes are recorded in its asset manifest, so it is never edited here; the
     // lint below still reads it, and a held name in it fails the staging.
     if (isBrowserAsset(file)) {
-      if (moduleSpecifiers(original).some((entry) => entry.specifier.startsWith("@omega/"))) throw new Error(`${workspaceName}: the browser bundle ${file} imports an @omega/ name`);
+      if (moduleSpecifiers(original, file).some((entry) => entry.specifier.startsWith("@omega/"))) throw new Error(`${workspaceName}: the browser bundle ${file} imports an @omega/ name`);
       continue;
     }
-    const result = rewriteText(dist, original);
+    const result = rewriteText(dist, original, file);
     const readable = rewriteProse(dist, result.text, file);
     const guided = rewriteGuidance(dist, readable.text, file);
     prose.comments += readable.comments;
@@ -355,7 +359,7 @@ export async function stageCli(dist, { repoRoot, version, outDir, publicRegistry
   for (const file of await walk(stageDir)) {
     if (!isSourceFile(file) || isBrowserAsset(file)) continue;
     const text = await readFile(path.join(stageDir, file), "utf8");
-    const omegaImports = moduleSpecifiers(text).filter((entry) => entry.specifier.startsWith("@omega/"));
+    const omegaImports = moduleSpecifiers(text, file).filter((entry) => entry.specifier.startsWith("@omega/"));
     if (omegaImports.length > 0) throw new Error(`the CLI bundle still imports ${omegaImports[0].specifier} (${file}); it must inline every Omega package`);
     const readable = rewriteProse(dist, text, file);
     const guided = rewriteGuidance(dist, readable.text, file);
@@ -406,5 +410,8 @@ export async function stageAll(dist, { repoRoot, version, outDir, publicRegistry
     problems.push(...loads.problems.map((line) => `${result.published}: ${line}`));
   }
   if (problems.length > 0) throw new Error(`staged files send readers to third-party names:\n  ${problems.join("\n  ")}`);
+  const libraries = await Promise.all(results.filter((result) => result.workspace !== dist.ship.cli).map((result) => readStaged(result.stageDir)));
+  const unresolved = stagedImportProblems(libraries);
+  if (unresolved.length > 0) throw new Error(`staged files import modules that an npm install does not bring:\n  ${unresolved.join("\n  ")}`);
   return { scope: npmScope(dist), version, publishConfigRegistry: stagingRegistry(dist, { publicRegistry }), packages: results };
 }

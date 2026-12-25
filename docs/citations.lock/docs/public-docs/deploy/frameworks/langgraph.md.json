@@ -44,8 +44,8 @@
       "packages/studio/src/threads/run-start.ts:68-72": [{ "text": "/** The thread a route names, or 404. */", "sha": "c0d3597f97cc" }],
       "packages/studio/src/threads/thread-stamp.ts:19-27": [{ "text": "export function assertThreadWriteInScope(context: Pick<StudioRouteContext, \"req\" | \"state\">, threadId: string, recordedMetadata?: JsonObject): void {", "sha": "74def7c78a3c" }],
       "packages/studio/src/threads/thread-views.ts:88-89": [{ "text": "(query.metadata === undefined || Object.entries(query.metadata).every(([key, value]) =>", "sha": "799cc1562906" }],
-      "sdks/python/omega_bridge/adapters/langgraph.py:151": [{ "text": "SCHEMA_BYTES_MAX = 1048576  # Per schema, as compact UTF-8 JSON (1 MiB); Studio refuses a larger one (BRIDGE_SCHEMA_BYTES_MAX).", "sha": "25506ff17885" }],
-      "sdks/python/omega_bridge/adapters/langgraph.py:2568-2580": [{ "text": "# Native `interrupt(value, response_schema=...)`: its JSON Schema, only for the ids that have one. A schema", "sha": "c3934bd63f12" }]
+      "sdks/python/omega_bridge/adapters/langgraph.py:173": [{ "text": "SCHEMA_BYTES_MAX = 1048576  # Per schema, as compact UTF-8 JSON (1 MiB); Studio refuses a larger one (BRIDGE_SCHEMA_BYTES_MAX).", "sha": "25506ff17885" }],
+      "sdks/python/omega_bridge/adapters/langgraph.py:2590-2602": [{ "text": "# Native `interrupt(value, response_schema=...)`: its JSON Schema, only for the ids that have one. A schema", "sha": "c3934bd63f12" }]
     }
   }
 }

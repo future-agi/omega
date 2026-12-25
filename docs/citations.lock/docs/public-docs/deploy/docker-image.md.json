@@ -13,9 +13,9 @@
       "packages/cli/src/update/release-source.ts:114-121": [{ "text": "export function resolveReleaseBaseUrl(ctx: ReleaseSourceContext = {}): string {", "sha": "314a94cc1e1d" }],
       "packages/cli/src/update/release-source.ts:29": [{ "text": "export const DEFAULT_RELEASE_BASE_URL = \"\";", "sha": "5fc010068f13" }],
       "packages/cli/src/update/release-source.ts:371-379": [{ "text": "export function resolveReleaseSource(env: NodeJS.ProcessEnv = process.env): {", "sha": "9b241a99d40e" }],
-      "packages/cli/src/update/update-command.ts:361-362": [{ "text": "const NO_RELEASE_SERVER_MESSAGE =", "sha": "80881dfc67da" }],
-      "packages/cli/src/update/update-command.ts:443-449": [{ "text": "if (source.baseUrl.length === 0) {", "sha": "1557afd14b09" }],
-      "packages/cli/src/update/update-command.ts:84-110": [{ "text": "}", "sha": "f5dacdcd60cc" }],
+      "packages/cli/src/update/update-command.ts:366-367": [{ "text": "const NO_RELEASE_SERVER_MESSAGE =", "sha": "80881dfc67da" }],
+      "packages/cli/src/update/update-command.ts:448-454": [{ "text": "if (source.baseUrl.length === 0) {", "sha": "1557afd14b09" }],
+      "packages/cli/src/update/update-command.ts:87-113": [{ "text": "}", "sha": "4ca3f92c0064" }],
       "packages/cli/src/web-command.ts:1888-1912": [{ "text": "process.stderr.write(\"\\n  --token-file requires a path.\\n\");", "sha": "f703c0e49275" }],
       "packages/cli/src/web-command.ts:650-652": [{ "text": "await new Promise<void>((resolve, reject) => {", "sha": "750f50fd4109" }]
     }

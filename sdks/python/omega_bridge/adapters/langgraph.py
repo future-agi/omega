@@ -25,6 +25,7 @@ from omega_bridge.registry import Found, json_value, state_parts, valid_checkpoi
 
 ADAPTER_ID = "langgraph"
 IMPORT_ROOTS = ("langgraph",)
+ANY_PROVIDER = True
 OPTIONAL_ENV = ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_BASE_URL", "ANTHROPIC_BASE_URL",
                 "LANGSMITH_TRACING", "LANGSMITH_API_KEY", "LANGSMITH_ENDPOINT", "LANGSMITH_PROJECT")
 
@@ -96,6 +97,27 @@ def own_checkpointer_notice(entry_id, agent):
     else:
         print("graph " + entry_id + ": own checkpointer (" + name + ") replaced; threads live in the bridge store",
               file=sys.stderr)
+
+
+def untested_versions_notice():
+    """Says once per start what a LangGraph release that is not a tested one means for the project: a newer one is tried first."""
+    from . import _langgraph_try, _langgraph_versions
+
+    untested = _langgraph_versions.untested()
+    if "no langgraph-checkpoint-sqlite" in untested and persistence.active_target() is None:
+        print("LangGraph: langgraph-checkpoint-sqlite is not installed in the agent's Python. Omega keeps a graph's state with it, so every "
+              "run of a graph fails without it. Install it, then start again: pip install " + _langgraph_versions.newest_tested()[-1], file=sys.stderr)
+    elif untested:
+        trial = persistence.active_target() is None and _langgraph_versions.worth_trying()
+        if trial and _langgraph_try.works(sys.modules[__name__]):
+            print("LangGraph: this project has " + ", ".join(untested) + ", newer than the releases this Omega release was tested with. Omega "
+                  "tried it at this start: a pause and its answer, a thread's state and history, replay, edit and copy work.", file=sys.stderr)
+            return
+        failed = "Omega tried it at this start and got another answer than expected, so a pause may fail too. A " if trial else "Graphs run, but a "
+        print("LangGraph: this project has " + ", ".join(untested) + ", which this Omega release was not tested with. " + failed +
+              "LangGraph client does not get the question when a graph pauses, nor a thread's state and history; threads cannot be edited, "
+              "replayed, forked or copied, and a run cut off by a crash or a restart cannot be continued. All of it works with: "
+              "pip install " + " ".join(_langgraph_versions.newest_tested()), file=sys.stderr)
 
 
 def select(module: ModuleType, name: str, *, factory: bool = False) -> Found:
@@ -3557,7 +3579,10 @@ async def run(agent: object, input: object, thread_state: dict[str, object], *, 
                 # only at that base's immediate update child, never any SDK update.
                 if (marked == checkpoint or (_state_edit_head(saved, thread_id, _state_edit_intent(state_edit_intent))
                                              and marked != [*checkpoint, "consumed"])):
-                    input = None  # Continue the edit once, without reinjecting request state.
+                    # Continue the edit once, without reinjecting request state. An edit after END has nothing to continue:
+                    # what comes then is the thread's next input, and an empty one still ends the edit as before.
+                    if not input or (await graph.aget_state(saved.config)).next:
+                        input = None
         previous_head = None
         if resume is not None:
             snapshot = await graph.aget_state(config, subgraphs=True)
@@ -3908,16 +3933,19 @@ run = _per_run_factory(run)
 
 
 def _native_versions_supported():
-    """Tested langgraph, checkpoint and checkpoint-sqlite releases, and the saver layout the bridge reads."""
+    """Tested langgraph, checkpoint and checkpoint-sqlite releases (or newer ones that passed the trial at start), and the saver layout the bridge reads."""
     from . import _langgraph_versions
     from ._langgraph_thread_copy import saver_schema_matches
 
-    return _langgraph_versions.graph_supported() and saver_schema_matches()
+    tried = _langgraph_versions.TRIED and persistence.active_target() is None
+    return (tried or _langgraph_versions.graph_supported()) and saver_schema_matches()
 
 
 def _forget_version_range():
+    from . import _langgraph_versions
     from ._langgraph_thread_copy import forget_saver_schema
 
+    _langgraph_versions.TRIED = False
     forget_saver_schema()
 
 

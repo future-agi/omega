@@ -38,6 +38,10 @@ An agent that gets a provider's key without the address set for it sends that ke
 | `HEROKU_INFERENCE_KEY`, `HEROKU_API_KEY` | `HEROKU_INFERENCE_URL`, `HEROKU_API_BASE` | |
 | `OLLAMA_API_KEY` | `OLLAMA_BASE_URL`, `OLLAMA_HOST`, `OLLAMA_API_BASE` | |
 
+Agents that Omega finds by itself get their keys this way: those of the OpenAI Agents SDK get `OPENAI_API_KEY`, those of the Claude Agent SDK `ANTHROPIC_API_KEY`, and those of a framework that runs models of any provider (LangGraph, Pydantic AI, CrewAI, Google ADK, AutoGen, Strands, Mastra, the Vercel AI SDK) every key of the table that is set. A provider for which the project loads a key itself, for example from a `.env` file, is left out. Another variable that your code reads, such as a search service's key, is not handed on by itself: name it in `env` of `langgraph.json`, in `bridge.env`, or load it in the project.
+
+When an agent's model needs a key that is missing, one line at the start says which one and where to set it. The agent can still be run: a project may load its key only when a run starts.
+
 `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY` reach an agent process by a rule of their own and need no entry.
 
 What goes along comes from the same place as the key. A key from your shell goes with the address from your shell. A project that loads its own key, for example from a `.env` file, gets nothing from your shell beside it: its calls go to the provider's own address, and when another one is set in your shell, one line at the start says so. A project that has an address of its own keeps it, also for a key from your shell; one line at the start then says both, for example `OPENAI_API_KEY from your shell goes to proxy.example.com, the OPENAI_BASE_URL of this project.`

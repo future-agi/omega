@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { INIT_PNPM_BUILD_LINES } from "./init-pnpm-builds.js";
 import { INIT_PNPM_PACKAGE_MANAGER, initCommand, type InitCommandResult, initSmallerDirPath } from "./init-command.js";
 
 // RC walk G1 + G6. These tests only read the scaffold files and the printed output; no printed command runs, and
@@ -66,6 +67,7 @@ function expectedWorkspaceYaml(overrides: Readonly<Record<string, string>>): str
       "overrides:",
       ...Object.entries(overrides).map(([name, spec]) => `  ${JSON.stringify(name)}: ${JSON.stringify(spec)}`)
     ]),
+    ...INIT_PNPM_BUILD_LINES,
     ""
   ].join("\n");
 }

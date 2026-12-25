@@ -88,6 +88,8 @@ it("keeps a composer draft typed before the question from becoming its answer", 
   });
   await setImmediate();
   expect(writes.join("")).toContain("inert label");
+  input.write("\r"); // the Enter of that message: the question is asked once more
+  await vi.waitFor(() => expect(writes.join("")).toContain("Your message is kept. Your answer, please:"));
   input.write("\r");
   await expect(question).resolves.toBe(false);
   await setImmediate();

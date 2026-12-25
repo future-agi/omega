@@ -6,8 +6,11 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { deserialize, serialize } from 'node:v8';
 
+import { runFailure } from '../load-failure.mjs';
+
 export const ADAPTER_ID = 'langgraph-js';
 export const IMPORT_ROOTS = ['@langchain/langgraph'];
+export const ANY_PROVIDER = true;
 const contexts = new WeakMap<object, any>();
 const failure = () => ({ kind: 'error', message: 'Agent execution failed', code: 'adapter_failed' });
 const plain = (value: any) => value !== null && typeof value === 'object' &&
@@ -219,8 +222,8 @@ export async function* run(agent: any, input: unknown, thread_state: any, contro
       check(output.length > 0);
       terminal = { kind: 'final', output };
     }
-  } catch {
-    terminal = failure();
+  } catch (error) {
+    terminal = runFailure(error);
   } finally {
     // Abort before closing: the native iterator may be waiting for its execution loop.
     owned.abort();

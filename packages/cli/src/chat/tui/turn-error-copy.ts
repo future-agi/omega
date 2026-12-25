@@ -317,7 +317,7 @@ const SKIPPED_RE = /^Tool call skipped:\s/u;
  * messages — `Sandbox byte-read maxBytes must be…`, `Sandbox destination already exists…`,
  * `Sandbox copy source is a directory…` — are genuine failures and keep the failure card.
  */
-const SANDBOX_DENIED_RE = /^Sandbox (?:anti-leak policy\b|path escapes root\b|command is denied by policy\b|command is not in commandAllowlist\b|command-approval\b)/u;
+const SANDBOX_DENIED_RE = /^Sandbox (?:anti-leak policy\b|path escapes root\b|command is (?:denied by policy|refused)\b|command is not in commandAllowlist\b|command-approval\b)/u;
 
 const TUI_TOOL_DECLINED_CODE = "TUI-TOOL-002";
 const TUI_TOOL_DECLINED_WRITE_CODE = "TUI-TOOL-005";
@@ -333,7 +333,7 @@ const TUI_TOOL_NOT_IN_SESSION_CODE = "TUI-TOOL-009";
  * deny only (one approval per script), so it names once alone; other cards offer once or session.
  */
 function declinedAllowChoice(toolName: string): string {
-  return toolName === ORCHESTRATION_OUTCOME_TOOL_NAME ? "choose once (the script card offers once or deny)" : "choose once or session";
+  return toolName === ORCHESTRATION_OUTCOME_TOOL_NAME ? "choose once (the script card offers once or deny)" : "choose yes";
 }
 
 /**
@@ -400,6 +400,17 @@ export function formatTuiToolNotRun(toolName: string, error: string, content?: u
       `Next: ${notInSession.next}`
     ].join("\n");
   }
+  // The person said no to this before, so nobody was asked: the rest of the reason is for the model.
+  const saidNoTo = /^Declined: the person said no to (.+?) before, so it was not asked again and did not run\./su.exec(error)?.[1];
+  if (saidNoTo !== undefined) {
+    const what = safeTuiDetailText(saidNoTo);
+    return [
+      `Not run: you said no to ${what}. [${TUI_TOOL_DECLINED_CODE}]`,
+      `Nothing was changed. If you want it after all, say so in your next message and name ${what}.`
+    ].join("\n");
+  }
+  if (/^(?:file_write|edit_file|file_delete|file_move)$/u.test(toolName) && outsideFolderSentence(error) !== undefined)
+    return [`Tool ${toolName} was not run. [${TUI_TOOL_SANDBOX_CODE}]`, safeTuiDetailText(error, Number.POSITIVE_INFINITY)].join("\n");
   if (DECLINED_RE.test(error)) {
     const headline = error.includes(APPROVAL_CHOSE_DENY_MARK)
       ? `Tool ${toolName} was declined — you chose deny on its approval card. [${TUI_TOOL_DECLINED_CODE}]`
@@ -423,7 +434,7 @@ export function formatTuiToolNotRun(toolName: string, error: string, content?: u
   // sending an operator whose agent had just reached outside the workspace to "check the connection
   // and configuration". Nothing was wrong with the connection; a rule did exactly what it exists to
   // do, and the two commands that can change that rule are the ones worth naming.
-  if (SANDBOX_DENIED_RE.test(error)) {
+  if (/^Sandbox anti-leak policy.* \(the command ran\b/u.test(error)) return [`Tool ${toolName} ran, and a protected path changed while it ran. [${TUI_TOOL_SANDBOX_CODE}]`, detail, "What it printed is not shown here. Look at what it did before you run it again."].join("\n"); if (SANDBOX_DENIED_RE.test(error)) { const refusedGit = refusedGitSentence(error); if (refusedGit !== undefined) return [`Tool ${toolName} did not run. [${TUI_TOOL_SANDBOX_CODE}]`, safeTuiDetailText(refusedGit, Number.POSITIVE_INFINITY)].join("\n");
     if (refusesOwnFolder(error)) return [`Tool ${toolName} did not run: it names Omega's own folder, which is protected. [${TUI_TOOL_SANDBOX_CODE}]`, detail].join("\n");
     return [
       `Tool ${toolName} was blocked by the sandbox — a policy rule refused it before any approval prompt, so you were not asked and it did not run. [${TUI_TOOL_SANDBOX_CODE}]`,
@@ -470,7 +481,7 @@ function providerReason(error: unknown): string {
 
 // Last, so the documented line numbers above stay right.
 import { vendorReplyMessage } from "../../model-network-error.js";
-import { ownField, regExpExec, regExpMatchAll } from "../../own-fields.js"; import { refusesOwnFolder } from "../own-folder-refusal.js";
+import { ownField, regExpExec, regExpMatchAll } from "../../own-fields.js"; import { outsideFolderSentence, outsideFolderWords, refusedGitSentence, refusesOwnFolder } from "../own-folder-refusal.js";
 
 /** A promise that failed with nobody waiting for it (installTuiUnhandledRejectionHandler): the chat stays open. */
 export function formatTuiBackgroundError(error: unknown): string {
@@ -480,4 +491,22 @@ export function formatTuiBackgroundError(error: unknown): string {
     `details: ${causeText(error)}`,
     `[${TUI_CRASH_CODE}]`
   ].join("\n");
+}
+
+/**
+ * Why a call did not run, in a few words for the person; undefined when it ran. Reads the first line of every card of
+ * {@link formatTuiToolNotRun} and the notes for calls that never started, so that no other file compares these sentences.
+ */
+export function whyToolDidNotRun(card: string): string | undefined {
+  const note = /^Not run: (.+?)(?:, so the reply was sent again)?\.?$/u.exec(card.split("\n", 1)[0] ?? "")?.[1];
+  if (note !== undefined) return note;
+  if (card.startsWith("Tool was not executed because the provider failed")) return "the model did not answer";
+  if (!/^Tool \S+ (?:was declined|was refused|was not run|was blocked|did not run|did not load)\b/u.test(card)) return undefined;
+  if (/you chose deny|you declined/u.test(card)) return "you said no";
+  return card.includes("got no answer") ? "nobody answered" : outsideFolderWords(card) ?? "not allowed here";
+}
+
+/** A call that had started when the work was stopped or ended, or one that waited for its turn then. */
+export function isToolCutOffCard(card: string): boolean {
+  return /^Tool (?:was interrupted before it produced|did not produce) a result\b/u.test(card);
 }

@@ -123,8 +123,11 @@ describe("a line for an sh that is not Bash", () => {
   });
   it("is refused for a closed file, whichever shell reaches it", async () => {
     for (const line of ["echo &>x cat .env", "[[ a > .env ]]", "(( 1 > .env ))"])
-      for (const shell of ["dash", "bash"])
-        expect((await read(shell, line)).refusal).toContain("protected path: .env");
+      expect((await read("dash", line)).refusal).toContain("protected path: .env");
+    // Bash prints the first text and compares the second.
+    for (const line of ["echo &>x cat .env", "[[ a > .env ]]"])
+      expect((await read("bash", line)).refusal, line).toBeUndefined();
+    expect((await read("bash", "(( 1 > .env ))")).refusal).toContain("protected path: .env");
   });
   it("is asked about when only that sh runs a program whose name is not known", async () => {
     const line = "read -r c <a; [[ x || $c b ]]";

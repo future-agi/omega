@@ -21,6 +21,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { ownField } from "./own-fields.js";
 import type { OmegaCommandRiskLevel, OmegaWorkerCommandApproval } from "./worker-command-approval.js";
 import { redactSecretsInText } from "./secret-redaction.js";
+import { maskByCommand } from "./secret-text-values.js";
 import type { JsonObject, ToolApprovalDecision, ToolDefinition, ToolRiskLevel } from "./types.js";
 
 /**
@@ -77,8 +78,11 @@ export function mergeCommandApprovals(held: readonly { readonly approval: OmegaW
 /** The most text of a command the request carries; longer is cut. */
 const REQUEST_TEXT_MAX_CHARS = 4_000;
 
+/** `text` without its secrets, but with every command in it: a yes covers the whole line. */
+const masked = (text: string): string => maskByCommand(text, (piece) => redactSecretsInText(piece));
+
 function shown(text: string): string {
-  const redacted = redactSecretsInText(text);
+  const redacted = masked(text);
   return redacted.length > REQUEST_TEXT_MAX_CHARS ? `${redacted.slice(0, REQUEST_TEXT_MAX_CHARS)}…` : redacted;
 }
 
@@ -104,7 +108,7 @@ export function withSandboxCommandApprovalGate<T>(
     open: true,
     ask: async (approval, context) => {
       const rawStdin = ownField(context, "stdin");
-      if (!gate.open || [context.command, ...context.programs, ...(context.mounts ?? []), ...(rawStdin !== undefined ? [rawStdin] : [])].some((text) => redactSecretsInText(text).length > REQUEST_TEXT_MAX_CHARS)) return false; // a yes covers the whole line, so a line the request would cut is refused, not asked
+      if (!gate.open || [context.command, ...context.programs, ...(context.mounts ?? []), ...(rawStdin !== undefined ? [rawStdin] : [])].some((text) => masked(text).length > REQUEST_TEXT_MAX_CHARS)) return false; // a yes covers the whole line, so a line the request would cut is refused, not asked
       const sequence = (sequences.get(key) ?? 0) + 1;
       sequences.set(key, sequence);
       const programs = context.programs.map(shown);

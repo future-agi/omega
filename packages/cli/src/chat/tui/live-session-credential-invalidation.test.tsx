@@ -34,6 +34,7 @@ import { getProviderCredential, saveProviderCredential } from "../../auth/keyrin
 import { clearGatewayAuth, loadGatewayAuth, saveGatewayAuth } from "../../gateway-auth-store.js";
 import { OmegaProviderStore } from "../../providers/provider-store.js";
 import { ChatApp } from "./App.js";
+import { keyAlone, promptTakesEnter } from "./prompt-ready.test-helper.js";
 import { createLiveTuiController } from "./live-controller.js";
 import { resolveTuiProviderRebind } from "./provider-rebind.js";
 import {
@@ -118,10 +119,6 @@ function createStubController(
       handlers?.onExit();
     },
   };
-}
-
-async function flushAsync(ms = 60): Promise<void> {
-  await new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 describe("live session credential invalidation, redaction, and logout hardening", () => {
@@ -354,6 +351,7 @@ describe("live session credential invalidation, redaction, and logout hardening"
     expect(invalidate).not.toHaveBeenCalled();
 
     // Bare Enter cancels instead of deleting the key.
+    await promptTakesEnter();
     inst.stdin.write("\r");
     await vi.waitFor(
       () => {
@@ -366,7 +364,7 @@ describe("live session credential invalidation, redaction, and logout hardening"
     inst.unmount();
   });
 
-  it("ignores y on a pending sign-out confirmation while an approval card covers the screen", async () => {
+  it("ignores a yes to a pending sign-out question while an approval card covers the screen", async () => {
     const omegaHome = makeTempDir("omega-pr-c-appr-cover-");
     const workspace = makeTempDir("omega-pr-c-appr-cover-ws-");
     const env: NodeJS.ProcessEnv = { OMEGA_HOME: omegaHome };
@@ -412,8 +410,9 @@ describe("live session credential invalidation, redaction, and logout hardening"
       { timeout: 5_000 },
     );
 
+    await promptTakesEnter();
     inst.stdin.write("y");
-    await flushAsync(80);
+    await keyAlone();
     expect((await connectStore.load()).credentials.openai).toBeDefined();
     expect(invalidate).not.toHaveBeenCalled();
     inst.unmount();
@@ -454,7 +453,9 @@ describe("live session credential invalidation, redaction, and logout hardening"
       },
       { timeout: 5_000 },
     );
+    await promptTakesEnter();
     inst.stdin.write("y");
+    inst.stdin.write("\r");
     await vi.waitFor(
       async () => {
         expect((await connectStore.load()).credentials.openai).toBeUndefined();
@@ -1671,8 +1672,11 @@ describe("live session credential invalidation, redaction, and logout hardening"
       { timeout: 5_000 },
     );
 
-    inst.stdin.write("y");
-    await new Promise((r) => setTimeout(r, 150));
+    await promptTakesEnter();
+    for (const key of ["1", "y", "\r"]) {
+      inst.stdin.write(key);
+      await keyAlone();
+    }
 
     expect((await store.load()).credentials.openai).toBeDefined();
     expect(invalidate).not.toHaveBeenCalled();

@@ -136,13 +136,15 @@ describe("omega serve from the installed bundle in a chat folder", () => {
     expect(cause).toContain("./hello.js");
     expect(next).toContain("omega.agent.json");
     expect(next).toContain("pnpm build");
+    expect(next).toContain("Install Omega again");
     expect(cause).toContain("is missing");
     expect(refusal.message).toBe(`${cause} ${next}`);
     // The words name project files by their path in the project, not a home or temp path.
     for (const words of [cause, next, refusal.message]) {
       expect(words).not.toContain(folder);
       expect(words).not.toContain(runtimeless);
-      expect(words).not.toMatch(/reinstall/i);
+      // Every published install carries the runtime: no word that npm's package has none.
+      expect(words).not.toMatch(/carries none|npm installs/i);
     }
     // With the workspace's own runtime the same project starts its discovery bridge.
     expect(discoverNodeBridge(folder)?.id).toBe("node-discovery");

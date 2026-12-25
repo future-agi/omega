@@ -27,11 +27,11 @@ import {
 } from "./workflow-task-tree-execution-capabilities.js";
 import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 import { forgeToolCardSummary } from "./forge-surface.js"; import { loadSkillTrustRefusal } from "./load-skill-trust-refusal.js"; import { toolAllowlistRefusal } from "./tool-allowlist-refusal.js";
-import { withoutHeldSecrets } from "./tui/error-safety.js";
+import { withoutHeldSecrets } from "./tui/error-safety.js"; import { withoutSecretsInText } from "./shown-secrets.js";
 import { isOwnTool, screenCause, screenToolDetail, screenToolName, screenToolOutcome } from "./tui/plain-screen.js";
-import { salientToolDetail } from "./tui/tool-format.js";
+import { salientToolDetail } from "./tui/tool-format.js"; import type { StreamLayout } from "./stream-layout.js";
 import { summarizeToolResult } from "./tui/tool-result-summary.js";
-import { releasedWorktreeContinuation } from "./background-continue-presentation.js"; import { withoutScriptLines } from "./approval-decline-copy.js";
+import { releasedWorktreeContinuation } from "./background-continue-presentation.js"; import { withoutScriptLines } from "./approval-decline-copy.js"; import { pathChangeOf } from "./kept-result.js";
 
 export function handleStreamRender(
   event: ModelStreamEvent,
@@ -39,7 +39,7 @@ export function handleStreamRender(
   onText: (text: string) => void,
   rich = false,
   liveStream = false,
-  person = false
+  person = false, layout?: StreamLayout
 ): void {
   if (event.kind === "model.stream.delta" && event.content !== undefined) {
     const text = contentToText(event.content);
@@ -50,40 +50,31 @@ export function handleStreamRender(
         // QA #13: model-originated deltas are sanitized at the WRITE (not in `onText`, which feeds
         // the transcript accumulator) so raw escape sequences never reach the terminal in line mode.
         const safe = sanitizeExternalTerminalText(text);
-        writeOut(io, rich ? safe.replace(/\n/g, "\n  ") : safe);
+        if (layout !== undefined) layout.push(safe); else writeOut(io, rich ? safe.replace(/\n/g, "\n  ") : safe);
       }
     }
     return;
   }
   if (event.kind === "model.stream.tool_call" && event.toolCall) {
-    writeOut(io, renderToolCallCard(event.toolCall, person));
+    layout?.flush(); writeOut(io, renderToolCallCard(event.toolCall, person));
   }
   // A stalled model stream sent once more (the stream-idle guard): show its status line.
   const stallStatus = modelStreamStallStatusOf(event);
-  if (stallStatus !== undefined) writeOut(io, `\n  ${sanitizeExternalTerminalText(stallStatus)}\n  `);
+  if (stallStatus !== undefined) layout?.flush(); if (stallStatus !== undefined) writeOut(io, `\n  ${sanitizeExternalTerminalText(stallStatus)}\n  `);
 }
 
-/**
- * What core's screen leaves, because it stands there without a name: the value of an authorization header, the password of
- * an address without a user, and the value behind an option such as `--password`. Only a value with a digit, and no variable,
- * path or number, so that code and help texts stay as they are.
- */
-const UNNAMED_SECRETS: readonly (readonly [RegExp, string])[] = [
-  [/(\bauthorization["']?[^\S\r\n]*[:=][^\S\r\n]*["']?(?:Bearer|Basic|Token)[^\S\r\n]+)(?=[\w.~+/-]*\d)[\w.~+/-]{8,}=*/giu, "$1[redacted]"],
-  [/(?<=:\/\/):(?![$<{%])[^\s/@"']+(?=@)/gu, ":[redacted]"],
-  [
-    /(?<![\w-])(--?(?:[a-z]+[-_])*(?:passwords?|passwd|passphrase|api[-_]?key|token)[^\S\r\n]+["']?)(?![-$<{.~/]|[\d.]+(?:["'\s]|$)|[\w.-]+=[^=\s"'])(?=[^\s"']*\d)[^\s"']{6,}/giu,
-    "$1[redacted]"
-  ]
-];
+/** `text` with the secrets in it masked: what the model may not read, and then what the other outputs mask besides. */
+function withoutSecrets(text: string): string {
+  return withoutSecretsInText(String(screenToolResultSecrets(text).value));
+}
 
 /** A variable or a placeholder where an address has its password (`://$USER:$PASS@`): no secret, but core's screen takes it for one. */
-const VARIABLE_PASSWORD = /(:(?=[$<])(?<=:\/\/[^\s/@:"']*:)(?:\$\{?\w+\}?|<[\w-]+>)@)/u;
+const VARIABLE_PASSWORD = /(:(?=[$<])(?<=:\/\/[^\s/@:"']*:)(?:\$(?:\{\w+\}|[A-Z_][A-Z0-9_]*|[A-Za-z_]+)|<[^<>\d\s]+>)@)/u;
 
 /** `text` for a row at the terminal, with the secrets in it masked as `--json` masks them. Before any cut: half a key is one too. */
 function withoutKeys(text: string): string {
   const screened = withoutHeldSecrets(text).split(VARIABLE_PASSWORD).map((part, at) => at % 2 === 1 ? part : String(screenToolResultSecrets(part).value)).join("");
-  return UNNAMED_SECRETS.reduce((out, [pattern, mark]) => out.replace(pattern, mark), screened);
+  return withoutSecretsInText(screened);
 }
 
 const TOOL_CARD_MAX_WIDTH = 100;
@@ -343,7 +334,8 @@ export interface ToolCallRecordOptions {
   readonly recordArguments?: boolean;
 }
 
-function boundStrings(value: JsonValue): JsonValue {
+function boundStrings(raw: JsonValue): JsonValue {
+  const value = typeof raw === "string" ? withoutSecretsInText(raw) : raw;
   if (typeof value === "string") {
     return value.length <= RECORDED_ARGUMENT_MAX_CHARS
       ? value
@@ -392,14 +384,14 @@ export function toolCallRecordsFromModelStreamEvent(
 function reportedFailure(result: ToolResult): string | undefined {
   if (!result.ok || !isJsonObject(result.content)) return undefined;
   const content = result.content;
-  return content["ok"] === false && typeof content["error"] === "string" ? content["error"] : undefined;
+  return content["ok"] === false && typeof content["error"] === "string" ? content["error"] : pathChangeOf(content);
 }
 
 /** Maximum length of an emitted tool error string (matches MCP error cap). */
 const RECORDED_TOOL_ERROR_MAX_CHARS = 512;
 
 function screenAndBoundToolError(text: string): string {
-  const screened = String(screenToolResultSecrets(text).value);
+  const screened = withoutSecrets(text);
   return screened.length > RECORDED_TOOL_ERROR_MAX_CHARS
     ? `${screened.slice(0, RECORDED_TOOL_ERROR_MAX_CHARS)}...`
     : screened;
@@ -413,7 +405,7 @@ export function toToolResultRecord(result: ToolResult): ChatToolResultRecord {
     error !== undefined && result.error !== undefined ? { ...result, error } : result,
     error
   );
-  const summary = String(screenToolResultSecrets(rawSummary).value);
+  const summary = withoutSecrets(rawSummary);
   return {
     id: result.id,
     name: result.name,

@@ -51,7 +51,7 @@ export async function modelCatalogList(
   const write = (line: string): void => {
     (io.stdout ?? process.stdout).write(`${line}\n`);
   };
-  const env = io.env ?? process.env; if (args[0] === "refresh") { const [, ...rest] = args; return await (await import("./connect/model-list-refresh.js")).modelsRefreshCommand(rest, io); } // `omega models refresh`
+  const env = io.env ?? process.env; if (args[0] === "refresh") { const [, ...rest] = args; return await (await import("./models-refresh-command.js")).modelsRefreshCommand(rest, io); } // `omega models refresh`
   const json = args.includes("--json");
   const providerFilter = parseFlag(args, "--provider")?.trim().toLowerCase();
   const grep = parseFlag(args, "--grep")?.trim().toLowerCase();

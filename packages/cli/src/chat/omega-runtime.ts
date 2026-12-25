@@ -10,6 +10,7 @@ import {
   conversationFactWriterFromProvider,
   type ConversationParticipant,
   OMEGA_ADVERSARIAL_VERIFY_PROTOCOL,
+  type AdversarialVerifyResult,
   type AdversarialVerifyRuntimeOptions,
   type AgentSpec,
   type CanonicalResolvedRuntimeValue,
@@ -65,6 +66,7 @@ import {
   type ChatTurnReview,
   type ChatTurnReviewSource, hasWorkToCheck, needsNoCheck,
 } from "./interactive-verification.js";
+import { SEND_BACK, sendBackWords, type RefusedAnswer } from "./refused-answer.js";
 import { chatBenchmarkAssembly } from "./completion-audit-posture.js";
 import {
   chatSkepticInstructions,
@@ -77,6 +79,8 @@ import path from "node:path"; import { chatForgeGovernedWithoutForgeWarning, cre
 import { bindChatForgeReceipts } from "./chat-forge-receipts.js";
 import { createOrchestrationRefusalStopMiddleware } from "./orchestration-script-refusal-stop.js";
 import { ORCHESTRATION_SCRIPT_TOOL_NAME } from "./orchestration-script-tool.js";
+import { builtInToolIdentity } from "@omega/core";
+import { cardFactsMiddleware, type CardFacts } from "./card-facts.js";
 export interface ChatOmegaRuntimeOptions extends ChatForgeHostOptions {
   readonly args: readonly string[];
   readonly cfgArgs: readonly string[];
@@ -107,6 +111,8 @@ export interface ChatOmegaRuntimeOptions extends ChatForgeHostOptions {
     readonly participants?: readonly ConversationParticipant[];
   };
   readonly approveTool: ToolApprovalHandler;
+  /** What the approval cards have to know of the chat, fed while it runs (card-facts.ts). */
+  readonly cardFacts?: () => CardFacts;
   /** The runtime's `approvalRequired` posture, normally from `chatApprovalPosture(...)`: plan mode sends every writer
    *  to `approveTool`, and a reduced directory every tool that reaches the network. */
   readonly approvalRequired?: OmegaRuntimeOptions["approvalRequired"];
@@ -133,6 +139,11 @@ export interface ChatOmegaRuntimeOptions extends ChatForgeHostOptions {
    * (`chatBenchmarkAssembly`), whose verifier contract is exact.
    */
   readonly turnReview?: ChatTurnReviewSource;
+  /**
+   * The surface shows an answer that the second model refused (refused-answer.ts): asked for each refusal, with the
+   * run it belongs to; `true` says that the person will see it. Ignored on a benchmark assembly.
+   */
+  readonly onAnswerRefused?: (run: ChatTurnCompletionEvidenceRun | undefined, refused: RefusedAnswer) => boolean;
   readonly isTty: boolean;
   readonly json: boolean;
   readonly io: ChatCommandIo;
@@ -441,6 +452,8 @@ export function buildLocalSurfaceOrgans(options: {
    */
   readonly skepticEffort?: ChatNativeReasoningEffort;
   readonly compactSkepticVerdict?: boolean;
+  /** See {@link createChatModelSkepticVerifier}. */
+  readonly onRefused?: (refused: RefusedAnswer) => boolean;
 }): OrganWiring {
   const getProvider = options.getProvider ?? ((): ModelProvider => options.provider);
   return {
@@ -456,6 +469,7 @@ export function buildLocalSurfaceOrgans(options: {
       model: options.model,
       maxRetries: options.verifyRetries ?? resolveChatVerifyRetries(options.env ?? process.env),
       ...(options.getTurnReview !== undefined ? { getTurnReview: options.getTurnReview } : {}),
+      ...(options.onRefused !== undefined ? { onRefused: options.onRefused } : {}),
       ...(options.skepticEffort !== undefined ? { reasoningEffort: options.skepticEffort } : {}),
       ...(options.compactSkepticVerdict === true ? { compactVerdict: true } : {})
     })
@@ -569,6 +583,11 @@ export function createChatModelSkepticVerifier(options: {
   readonly reasoningEffort?: ChatNativeReasoningEffort;
   /** Ask for the verdict and flaw lines only (skeptic-posture.ts). Absent ⇒ the role line alone, as before. */
   readonly compactVerdict?: boolean;
+  /**
+   * Given by a surface that shows a refused answer to a person (refused-answer.ts): `true` says that it will. The agent is
+   * then told that the person has its answer on the screen.
+   */
+  readonly onRefused?: (refused: RefusedAnswer) => boolean;
 }): AdversarialVerifyRuntimeOptions {
   const alphaConfig = alphaAdversarialVerifyConfig();
   const skeptic = createDynamicChatProviderAgentSpec({
@@ -600,6 +619,13 @@ export function createChatModelSkepticVerifier(options: {
   };
   const onError = alphaConfig.onError ?? "block";
   const modelVerifier = createModelAdversarialVerifier({ generate: generateVerdictText, onError });
+  /** A refusal that can send the agent back: the surface gets the answer, and the agent hears that the person has it. */
+  const handOver = (answer: string, verdict: AdversarialVerifyResult): AdversarialVerifyResult => {
+    if (verdict.accept || verdict.verificationUnavailable !== undefined || verdict.refutation === undefined) return verdict;
+    return options.onRefused?.({ answer, flaw: verdict.refutation }) === true
+      ? Object.assign({}, verdict, { [SEND_BACK]: sendBackWords(verdict.refutation) })
+      : verdict;
+  };
   return {
     verifier: {
       async verify(input) {
@@ -733,9 +759,9 @@ export function createChatModelSkepticVerifier(options: {
         // workspace diff since the turn began, with a test-tampering checklist (core prompt),
         // because the transcript evidence keeps each tool observation to a short excerpt.
         const turnReview = await readReview();
-        if (turnReview === undefined) return await modelVerifier.verify(input);
+        if (turnReview === undefined) return handOver(input.claimedSolution, await modelVerifier.verify(input));
         const turnEvidence = chatTurnReviewEvidence(turnReview);
-        if (turnReview.evidence?.kind !== "red-green") return await modelVerifier.verify({ ...input, turnEvidence });
+        if (turnReview.evidence?.kind !== "red-green") return handOver(input.claimedSolution, await modelVerifier.verify({ ...input, turnEvidence }));
         const verdict = await modelVerifier.verify({ ...input, turnEvidence });
         // A skeptic whose model call FAILED never looked at the diff. Delivering that as a one-pass
         // "errored (fail-closed)" caveat would leave the red→green turn unreviewed, so it is typed as
@@ -983,6 +1009,7 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
   // benchmark assembly's verifier contract is exact, so a turn review never reaches its skeptic.
   const benchmarkAssembly = chatBenchmarkAssembly(options);
   const turnReview = benchmarkAssembly === undefined ? options.turnReview : undefined;
+  const onAnswerRefused = benchmarkAssembly === undefined ? options.onAnswerRefused : undefined;
   const trustedExecutedVerifierEligibilityGoals = new WeakMap<RunInput, string>();
   const bindExecutedVerifierEligibilityGoal = <T extends RunInput>(input: T, originalTask: string): T => {
     const normalized = originalTask.trim();
@@ -1056,6 +1083,9 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
             ...interactiveSkepticPosture,
             ...(turnReview !== undefined
               ? { getTurnReview: () => turnReview(activeRunIdentity.getStore()) }
+              : {}),
+            ...(onAnswerRefused !== undefined
+              ? { onRefused: (refused: RefusedAnswer) => onAnswerRefused(activeRunIdentity.getStore(), refused) }
               : {}),
             ...(options.io.fetch !== undefined ? { fetchImpl: options.io.fetch } : {})
           })
@@ -1254,7 +1284,13 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
         excludedAgentIds: CHAT_INTERNAL_HELPER_AGENT_IDS
       })
     : undefined;
+  const editHistory = forgeWorkspace !== undefined && benchmarkAssembly === undefined && options.editHistory !== undefined
+    ? createEditHistoryMiddleware({ workspaceRoot: forgeWorkspace, history: options.editHistory })
+    : undefined;
+  const cardFacts = ownField(options, "cardFacts");
   const runtimeMiddleware: RuntimeMiddleware[] = [
+    ...(editHistory !== undefined ? [editHistory.first] : []), // stays the first: see createEditHistoryMiddleware
+    ...(cardFacts === undefined ? [] : [cardFactsMiddleware(cardFacts, (name) => options.tools.some((tool) => tool.name === name && builtInToolIdentity(ownField(tool, "annotations")) === name))]),
     ...(untrustedTurnRead !== undefined ? [untrustedTurnRead.middleware] : []),
     ...(options.tools.some((tool) => tool.name === ORCHESTRATION_SCRIPT_TOOL_NAME) ? [createOrchestrationRefusalStopMiddleware()] : []), // a script refused for a reason a retry cannot change ends the repair loop
     ...(forgeWorkspace !== undefined && benchmarkAssembly === undefined
@@ -1291,7 +1327,8 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
             excludedAgentIds: CHAT_INTERNAL_HELPER_AGENT_IDS
           })
         ]
-      : [])
+      : []),
+    ...(editHistory !== undefined ? [editHistory.last] : []) // stays the last
   ];
   const approvalOptions = chatApprovalOptions(options); const reducedRunStop: ReducedRunStopLatch = {}; const trifectaEgress = untrustedTurnRead === undefined ? undefined : trifectaEgressGate(options.permissionMode ?? (() => "default"), untrustedTurnRead, options.reducedRunStop === undefined ? undefined : options.io); const gateApproveTool = approvalOptions.approveTool === undefined || trifectaEgress === undefined ? approvalOptions.approveTool : trifectaEgress.approveTool(approvalOptions.approveTool); const app = createOmega({ // core reads a tool's own approval policy (shell, terminal_exec) before approvalRequired, so the handler adds the trifecta reason
     ...runtimeWiring,
@@ -1460,6 +1497,7 @@ import {
   createRewindCheckpointStore,
   type RewindCheckpointStore
 } from "./rewind-checkpoints.js";
+import { createEditHistoryMiddleware, type ChatEditHistory } from "./edit-history-recorder.js";
 import { createUntrustedTurnReadTracker, rememberSupersessionApprovalRequirement, trifectaEgressGate } from "./approval-gate.js";
 import { firstApprovalRequirement } from "./unattended-trust-gate.js";
 
@@ -1475,6 +1513,8 @@ const CHAT_INTERNAL_HELPER_AGENT_IDS: ReadonlySet<string> = new Set([
 export interface ChatOmegaRuntimeOptions {
   /** Optional shared rewind file-checkpoint store; created automatically when a workspace root is available. */
   readonly rewindCheckpoints?: RewindCheckpointStore;
+  /** What /undo and /redo can take back; filled as Omega's file tools run. */
+  readonly editHistory?: ChatEditHistory;
   /** Optional observer for `.omega/hooks.json` lifecycle hook audit records. */
   readonly onLifecycleHookAudit?: (audit: LifecycleHookAuditRecord) => void;
 }

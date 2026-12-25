@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/deploy/web-gui.md": {
       "examples/cookbook/72-local-web-gui/index.test.mjs:113-154": [{ "text": "test(\"a task whose tools only read gets one model call; a task that writes gets the adversarial verifier\", async () => {", "sha": "e3e843f6b85c" }],
-      "packages/cli/src/agent-platform-tools.ts:211-216": [{ "text": "if (options.enableBrowser !== false) {", "sha": "557b4dd82260" }],
+      "packages/cli/src/agent-platform-tools.ts:213-218": [{ "text": "if (options.enableBrowser !== false) {", "sha": "557b4dd82260" }],
       "packages/cli/src/backend-provider.ts:54-58": [{ "text": "if (backend !== undefined && !isChatBackendName(backend, env) && !isCoreModelVendor(backend)) {", "sha": "2bce3a0d8553" }],
       "packages/cli/src/chat/unattended-trust-gate.ts:55-88": [{ "text": "* `shell` declare both; an untrusted MCP server's tools are imported `openWorld`.", "sha": "17ee322b6b99" }],
       "packages/cli/src/chat/unattended-trust-gate.ts:97-104": [{ "text": "/**", "sha": "9f7222d47b82" }],

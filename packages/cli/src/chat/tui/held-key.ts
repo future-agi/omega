@@ -38,7 +38,7 @@ export function isEnterRun(event: string): boolean {
 }
 
 /** The key an input event ends with, or undefined for what is no key: a mouse or focus report, an answer, a paste mark. */
-function pressedKey(event: string): string | undefined {
+export function pressedKey(event: string): string | undefined {
   if (event === `${ESC}\r` || KITTY_ENTER.test(event)) return "enter";
   if (event.startsWith(ESC)) {
     return event === ESC || regExpTest(KEY_SEQUENCE, event)
@@ -51,6 +51,10 @@ function pressedKey(event: string): string | undefined {
 
 export class KeyRuns {
   private run: KeyRun | undefined;
+  /** The latest key, as {@link pressedKey} names it. */
+  lastKey: string | undefined;
+  /** Reading time between the latest press and the one before it when both were the same key (to {@link FIRST_REPEAT_MS}). */
+  sinceSame: number | undefined;
   private readonly sincePress = createReadingClock(FIRST_REPEAT_MS);
   private readonly listeners = new Set<() => void>();
 
@@ -86,6 +90,8 @@ export class KeyRuns {
       event.startsWith(ESC) ||
       isEnterRun(event) ||
       Array.from(event).every((char) => char === event[0]);
+    this.sinceSame = this.lastKey === key && alone ? this.sincePress.elapsed() : undefined;
+    this.lastKey = key;
     const run = before?.key === key && alone ? before : { key, presses: 0, repeat: false };
     const presses = alone && !event.startsWith(ESC) ? Array.from(event).length : 1;
     run.presses += presses;

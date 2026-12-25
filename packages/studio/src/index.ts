@@ -51,6 +51,7 @@ export {
 export { STUDIO_CONTEXT_REPAIR_POLICY_RECORD_STORE_ENV, STUDIO_CONTEXT_STORE_ENV } from "./worker/context-repair-policies.js";
 export { STUDIO_TOOL_JOURNAL_REQUIRED_ENV, STUDIO_TOOL_JOURNAL_STORE_ENV, studioToolJournalEnv, withoutStudioToolJournalEnv } from "./worker/tool-journal-env.js";
 export { importedLangGraphAuth, readForeignSources, type ForeignSources, type ForeignGraphDescriptor, type LangGraphAuthSelection } from "./project/foreign-sources.js";
+export { langGraphVersionTable } from "./project/langgraph-version-table.js";
 // Whether a thread's server-stamped metadata satisfies an authorization list scope (serve's A2A ListTasks).
 export { threadScopeCovers } from "./threads/thread-stamp.js";
 export { holdStudioScheduleStart } from "./threads/run-starter.js";

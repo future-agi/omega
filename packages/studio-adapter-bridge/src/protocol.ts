@@ -1142,6 +1142,10 @@ function parseDescribedEntry(value: unknown, index: number): BridgeDescribedEntr
   if (ownEnv?.some(([name, host]) => !isVariableName(name) || (host !== null && typeof host !== "string")) === true) {
     throw new BridgeProtocolError(`${where} (${id}) has ownEnv that is not a map of variable names`);
   }
+  const missingEnv = field(entry, "missingEnv");
+  if (missingEnv !== undefined && !(Array.isArray(missingEnv) && missingEnv.length <= 100 && missingEnv.every((item) => typeof item === "string" && isVariableName(item)))) {
+    throw new BridgeProtocolError(`${where} (${id}) has missingEnv that is not a list of variable names`);
+  }
   const threadCopy = field(entry, "threadCopy");
   if (Object.hasOwn(entry, "threadCopy") && threadCopy !== "idle-full-history-v1") {
     throw new BridgeProtocolError(`${where} (${id}) has an unsupported threadCopy capability`);
@@ -1207,6 +1211,8 @@ function parseDescribedEntry(value: unknown, index: number): BridgeDescribedEntr
     requiredEnv: [...(requiredEnv as string[])],
     ...(optionalEnv === undefined ? {} : { optionalEnv: [...optionalEnv as string[]] }),
     ...(ownEnv === undefined ? {} : { ownEnv: Object.fromEntries(ownEnv) as Record<string, string | null> }),
+    ...(field(entry, "anyProvider") === true ? { anyProvider: true } : {}),
+    ...(missingEnv === undefined ? {} : { missingEnv: [...missingEnv as string[]] }),
     ...(threadCopy === undefined ? {} : { threadCopy: "idle-full-history-v1" as const }),
     ...(threadFork === undefined ? {} : { threadFork: "idle-root-checkpoint-v1" as const }),
     ...(checkpointReplay === undefined ? {} : { checkpointReplay: "idle-root-sdk-v1" as const }),

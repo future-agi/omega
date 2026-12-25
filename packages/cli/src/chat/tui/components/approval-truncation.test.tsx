@@ -12,9 +12,9 @@
  *   notice (the control that holds that).
  */
 import { describe, expect, it, vi } from "vitest";
+import { keyAlone } from "../prompt-ready.test-helper.js";
 import { render } from "ink-testing-library";
 import { ApprovalOverlay } from "./ApprovalOverlay.js";
-import { approvalAction } from "./approval-keys.js";
 import { wrapWords } from "./approval-card-text.js";
 import { defaultTuiTheme } from "../theme.js";
 import { renderConfirmGate } from "../../approval-gate.js";
@@ -109,7 +109,7 @@ describe("lead ruling 226: the TUI approval card says what it does not show, sho
       expect(rows.join(" ")).not.toContain("more bytes not shown");
       // Enter and a shortcut while viewing cannot approve; arrows/pages are viewer navigation only.
       stdin.write("\r");
-      stdin.write("1");
+      stdin.write("1"); await keyAlone();
       await sleep(20);
       expect(onDecide).not.toHaveBeenCalled();
       if (last === total) break;
@@ -173,11 +173,6 @@ describe("lead ruling 226: the TUI approval card says what it does not show, sho
       unmount();
     });
   }
-
-  it("Ctrl-O is the card's expand key, never a decision or the person's text", () => {
-    expect(approvalAction("o", { ctrl: true }, 0, ["deny", "once"], false)).toEqual({ kind: "expand" });
-    expect(approvalAction("c", { ctrl: true }, 0, ["deny", "once"], false)).toEqual({ kind: "interrupt" });
-  });
 });
 
 describe("lead ruling 226, line mode: the line-mode card prints every byte of the command (control: nothing hidden, no notice)", () => {

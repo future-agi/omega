@@ -5,7 +5,7 @@ import { truncateText } from "../../utils.js";
 import { filterChunkText, usePickerInput } from "../picker-input.js";
 import { boundedOverlayWidth } from "./overlay-width.js";
 import { ownField } from "../../../own-fields.js";
-import { consentEnterWait } from "../consent-gesture.js";
+import { consentShortcutsArmed } from "../consent-gesture.js";
 import { asAnswerKey } from "../terminal-input-guard.js";
 import { usePromptClock } from "./use-shown-ms.js";
 
@@ -218,10 +218,10 @@ export function ResourceManager({
     if (armed !== undefined) {
       const answer = asAnswerKey(key, input);
       const enter = answer.return && !answer.meta;
-      // Too early or a held Enter (consent rule 10): the question stays, and the next Enter answers it.
+      // Too early or a held Enter: the question stays, and the next Enter answers it.
       if (
         enter &&
-        consentEnterWait({ shownMs: clock.shownMs(), keyHeld: clock.keyHeld() }) !== undefined
+        !consentShortcutsArmed({ shownMs: clock.shownMs(), keyHeld: clock.keyHeld() })
       )
         return;
       sync({ confirmId: undefined });

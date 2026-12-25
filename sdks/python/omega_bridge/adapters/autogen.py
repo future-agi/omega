@@ -7,6 +7,7 @@ from omega_bridge.registry import Found, json_value
 
 ADAPTER_ID = "autogen-agentchat"
 IMPORT_ROOTS = ("autogen_agentchat",)
+ANY_PROVIDER = True
 
 
 def find(module: ModuleType) -> tuple[Found, ...]:

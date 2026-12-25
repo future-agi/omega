@@ -12,7 +12,7 @@ import { cleanup, render } from "ink-testing-library";
 import { Profiler } from "react";
 import { Terminal } from "@xterm/headless";
 import { ApprovalOverlay } from "./tui/components/ApprovalOverlay.js";
-import { promptTakesEnter } from "./tui/prompt-ready.test-helper.js";
+import { QUESTION_OVER_WINDOW_MS } from "./tui/consent-gesture.js";
 import { defaultTuiTheme } from "./tui/theme.js";
 import { afterEach, expect, it, vi } from "vitest";
 
@@ -128,9 +128,10 @@ it("AS4C-GESTURE-FRAME", async () => {
   try {
     await new Promise<void>((resolve) => setTimeout(resolve, 50));
     view.stdin.write(String.fromCodePoint(27));
-    await vi.waitFor(() => expect((view.lastFrame() ?? "").includes("that key was not used"),
-      "AS4C-GESTURE-FRAME: handover notice is painted").toBe(true));
-    await promptTakesEnter();
+    await vi.waitFor(() => expect((view.lastFrame() ?? "").includes("too early"),
+      "AS4C-GESTURE-FRAME: the early key is answered with a notice").toBe(true));
+    expect(decided).toEqual([]);
+    await new Promise<void>((resolve) => setTimeout(resolve, QUESTION_OVER_WINDOW_MS));
     const at = performance.now(); const before = commits.length;
     view.stdin.write(String.fromCodePoint(27) + "[B");
     await new Promise<void>((resolve) => setTimeout(resolve, 50));

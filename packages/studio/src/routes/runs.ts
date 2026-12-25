@@ -15,7 +15,7 @@ import { decodePathSegment, drainRequest, parseJsonBody, readBody, studioRunBody
 import { studioReceiptActor, studioRunRecordActor } from "../receipts/receipt-actor.js";
 import { cancelStudioRunWith } from "../runs/cancel.js";
 import { startStudioRunBatch } from "../runs/batch.js";
-import { studioRunFeedback } from "../runs/feedback-store.js";
+import { runFeedbackStore } from "../runs/feedback-store.js";
 import { startStudioRunCommand } from "../runs/run-command.js";
 import { studioTracingProjects } from "../projects/store.js";
 import { cancelRuns } from "../runs/bulk-cancel.js";
@@ -173,7 +173,7 @@ async function listRuns(context: StudioRouteContext, threadId?: string): Promise
   const offset = listInteger(params, "offset", 0, 0, Number.MAX_SAFE_INTEGER);
   if (threadId !== undefined) { const read = threadOnStore(context.state, threadId); if (read !== undefined) await read; }
   const scope = threadId === undefined ? studioThreadScope(context) : undefined;
-  const withFeedback = feedback === undefined ? undefined : studioRunFeedback(context.state.devStore).runsWith(feedback.key, feedback.value);
+  const withFeedback = feedback === undefined ? undefined : await runFeedbackStore(context.state.devStore).runsWith(feedback.key, feedback.value);
   // An unknown id has no tagged run: an empty page, not 404. The scope applies first (listRunItems), so a tag shows no out-of-scope run.
   // The filter follows the rule that names a run's project: the projects decision (the list's own scope without one) must cover it,
   // and a project it does not cover, or a "none" decision, answers as an unknown id does, however many runs carry its tag.

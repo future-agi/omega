@@ -6,6 +6,7 @@
  * At 9ec32be4 the card and the question name the risks and the scope only, so every case here fails there.
  */
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { promptTakesEnter } from "../prompt-ready.test-helper.js";
 import { render } from "ink-testing-library";
 import { TrustPrompt } from "./TrustPrompt.js";
 import { ChatApp } from "../App.js";
@@ -135,7 +136,7 @@ describe("trust card: the folder's inventory", () => {
     await vi.waitFor(() => expect(flat(lastFrame())).toContain("Loads from this folder (11 items):"));
     expect(flat(lastFrame())).toContain("MCP servers (2): repo-db, docs-search");
     expectNoSecrets(lastFrame() ?? "");
-    await sleep(50);
+    await promptTakesEnter();
     stdin.write("\u001b"); // decide later
     await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/trust check/i));
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));

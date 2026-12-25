@@ -275,6 +275,8 @@ function interactiveLineSource(
   const input = process.stdin;
   let editGeneration = 0;
   let parkedDraft: { line: string; cursor: number } | undefined;
+  /** What stood in the composer when the question came, without what was pasted at the question. */
+  let begunLine = "";
   const completer: AsyncCompleter = (line, callback) => {
     if (parkedDraft !== undefined) { callback(null, [[], line]); return; }
     const generation = editGeneration;
@@ -376,6 +378,8 @@ function interactiveLineSource(
   });
   type InteractiveIterator = AsyncIterator<string> & {
     beginControlLine(): () => void;
+    begunLine(): string;
+    addToParkedLine(text: string): void;
     cancelPendingRead(): void;
   };
   return {
@@ -398,6 +402,7 @@ function interactiveLineSource(
         },
         beginControlLine(): () => void {
           const { line, cursor } = editor;
+          if (parkedDraft === undefined) begunLine = line;
           const parked = parkedDraft ??= { line, cursor };
           editGeneration += 1;
           question = {};
@@ -414,6 +419,12 @@ function interactiveLineSource(
             editor.line = parked.line;
             editor.cursor = parked.cursor;
           };
+        },
+        begunLine: () => (parkedDraft === undefined ? "" : begunLine),
+        addToParkedLine(text): void {
+          if (parkedDraft === undefined || text.length === 0) return;
+          parkedDraft.line += text;
+          parkedDraft.cursor = parkedDraft.line.length;
         },
         cancelPendingRead(): void {
           if (pending === null) return;

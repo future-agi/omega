@@ -2,12 +2,15 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
-import { STUDIO_LOCAL_ACTOR, STUDIO_RECEIPT_HEADER, StudioClient, withStudioToken } from "@omega/studio-protocol";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { STUDIO_LOCAL_ACTOR, STUDIO_RECEIPT_HEADER, StudioClient, withStudioToken, type StudioRunFeedback } from "@omega/studio-protocol";
 import { loadStudioProject } from "../project/entry-loader.js";
 import { discoverStudioProject } from "../project/manifest.js";
 import { startStudioServer } from "../server.js";
 import { StudioDevStore } from "../store/dev-store.js";
+import { dropPostgresStudioRunStoreSchema } from "../runs/postgres-run-store.js";
+import { openStudioRunStoreUrl } from "../runs/run-store-url.js";
+import { runFeedbackStore } from "../runs/feedback-store.js";
 import { STUDIO_ROUTES } from "../routes/index.js";
 import { withStudioWriteReceipts } from "../receipts/write-receipts.js";
 
@@ -20,6 +23,11 @@ const ROOT = "/studio/v1/annotation-queues";
 
 type Json = Record<string, any>;
 
+const url = process.env.OMEGA_TEST_POSTGRES_URL;
+/** Where the runs of the case are: this server's file, or a Postgres schema of its own. */
+let onPostgres = false;
+let schemas = 0;
+
 /** A Studio on a temp store with `count` stored runs; in serve mode the runs sit on two stamped threads (alice's and bob's). */
 async function serve(options: { mode?: "serve"; runs?: number } = {}) {
   const dir = await mkdtemp(path.join(tmpdir(), "studio-annotation-queues-"));
@@ -27,24 +35,35 @@ async function serve(options: { mode?: "serve"; runs?: number } = {}) {
   const { project } = await loadStudioProject(discoverStudioProject(FIXTURE));
   const location = path.join(dir, "studio.sqlite");
   const runIds: string[] = [];
-  const seed = await StudioDevStore.open({ location });
+  const schema = onPostgres ? `omega_queues_${process.pid}_${String(schemas += 1)}` : undefined;
+  if (schema !== undefined) cleanups.push(() => dropPostgresStudioRunStoreSchema(url!, schema));
+  /** The dev store of one server of the case, with the run store it reads. */
+  const storeOf = async () => {
+    if (schema === undefined) return { store: await StudioDevStore.open({ location }), masks: undefined, end: async () => undefined };
+    const remote = await openStudioRunStoreUrl(url!, { schema, masks: { key: Buffer.alloc(32, 9), deployment: "queues" } });
+    return { store: await StudioDevStore.open({ location, runStore: remote.store, runs: remote.runs }), masks: remote.masks, end: () => remote.close() };
+  };
+  const { store: seed, masks: scope, end } = await storeOf();
+  // A server writes on each of its runs which servers may show it.
+  if (scope !== undefined) (seed.records.index as { setMaskScope?(scope: string): void }).setMaskScope?.(scope.maskScope());
   const workflow = { id: "flow", name: "Flow", nodes: [{ id: "input", kind: "input" as const }], edges: [] };
   for (let n = 0; n < (options.runs ?? 3); n += 1) {
     const owner = n % 2 === 0 ? "alice" : "bob", run = `run-${n}`, thread = `thread-${n}`, stamp = `2026-01-01T00:00:0${n}.000Z`;
-    seed.threads.create({ id: thread, entryId: "router", name: thread, metadata: { owner, "omega:stamped": ["owner"] }, createdAt: stamp, updatedAt: stamp });
-    seed.threads.link({ runId: run, threadId: thread, entryId: "router", createdAt: stamp });
-    seed.index.start({
+    await seed.records.threads.create({ id: thread, entryId: "router", name: thread, metadata: { owner, "omega:stamped": ["owner"] }, createdAt: stamp, updatedAt: stamp });
+    await seed.records.threads.link({ runId: run, threadId: thread, entryId: "router", createdAt: stamp });
+    await seed.records.index.start({
       id: run, workflowId: "flow", traceId: "4bf92f3577b34da6a3ce929d0e0e4736", executionId: run, createdAt: stamp, startedAt: stamp,
       workflow, input: { input: "hi" }, steps: [], checkpoints: []
     }, { pid: process.pid, server: "seed", attempt: `${run}-1` });
     runIds.push(run);
   }
   seed.close();
+  await end();
   const open = async () => {
-    const store = await StudioDevStore.open({ location });
-    const server = await startStudioServer({ project, devStore: store, ...(options.mode === undefined ? {} : { identity: { mode: options.mode } }) });
+    const { store, masks, end } = await storeOf();
+    const server = await startStudioServer({ project, devStore: store, ...(masks === undefined ? {} : { sharedMasks: masks }), ...(options.mode === undefined ? {} : { identity: { mode: options.mode } }) });
     let closed = false;
-    const close = async () => { if (!closed) { closed = true; await server.close(); store.close(); } };
+    const close = async () => { if (!closed) { closed = true; await server.close(); store.close(); await end(); } };
     cleanups.push(close);
     const call = (method: string, route: string, body?: unknown, actor?: string, extra: Record<string, string> = {}) => fetch(server.url + route, withStudioToken(server.token, {
       method, headers: { ...extra, ...(actor === undefined ? {} : { "x-omega-actor": actor }), ...(body === undefined ? {} : { "content-type": "application/json" }) },
@@ -73,7 +92,10 @@ async function refusal(response: Response, status: number, code: string) {
 const scope = (owner: string) => ({ "x-omega-thread-scope": JSON.stringify({ owner }) });
 const stamp = (owner: string) => ({ "x-omega-thread-stamp": JSON.stringify({ owner }) });
 
-describe("annotation queues", () => {
+describe.each([{ where: "in SQLite", postgres: false }, { where: "in Postgres (OMEGA_TEST_POSTGRES_URL)", postgres: true }]
+  .filter(({ postgres }) => !postgres || (url !== undefined && url !== "")))("annotation queues $where", ({ postgres }) => {
+  beforeEach(() => { onPostgres = postgres; });
+
   it("creates a queue with null for fields not sent, receipts the write and lists newest first across reopen", async () => {
     const f = await serve();
     const response = await f.call("POST", ROOT, { name: "Weekly review" });
@@ -290,10 +312,9 @@ describe("annotation queues", () => {
     await f.add(queue.id, ["run-0"]);
     const [item] = await f.items(queue.id);
     await f.json("POST", "/studio/v1/runs/run-0/feedback", 201, { key: "k", value: 1 });
-    const insert = f.store.sqlite.prepare("INSERT INTO studio_run_feedback(id, run_id, key, value_text, feedback_json, created_at) VALUES (?, 'run-0', 'k', NULL, ?, ?)");
-    f.store.sqlite.exec("BEGIN");
-    for (let n = 0; n < 998; n += 1) insert.run(`filler-${n}`, JSON.stringify({ protocol: "studio-run-feedback/1", id: `filler-${n}`, runId: "run-0", key: "k", score: null, value: 1, comment: null, correction: null, source: "api", actor: "local", createdAt: at }), at);
-    f.store.sqlite.exec("COMMIT");
+    const records = runFeedbackStore(f.store);
+    const filler = (n: number): StudioRunFeedback => ({ protocol: "studio-run-feedback/1", id: `filler-${n}`, runId: "run-0", key: "k", score: null, value: 1, comment: null, correction: null, source: "api", actor: "local", createdAt: at });
+    expect(new Set(await Promise.all(Array.from({ length: 998 }, (_, n) => records.save(filler(n), 1_000))))).toEqual(new Set(["saved"]));
     await refusal(await f.call("POST", `${ROOT}/${queue.id}/items/${item!.id}/review`, { feedback: [{ key: "a", value: 1 }, { key: "b", value: 2 }] }), 409, "feedback_limit");
     expect((await f.items(queue.id, "?status=pending"))).toHaveLength(1);
     expect((await f.json("GET", "/studio/v1/runs/run-0/feedback?key=a", 200)).feedback).toEqual([]);

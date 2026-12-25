@@ -59,7 +59,7 @@ function composerDraft(frame: string): string {
     out.push((out.length === 0 ? inner.replace(/^ › /, "") : inner.replace(/^ {3}/, "")).replace(/▍/g, "").trimEnd());
   }
   const draft = out.join("\n").replace(/\n+$/, "");
-  return ["type a task, or /help", "working…"].some((p) => draft.startsWith(p)) ? "" : draft;
+  return ["type a task, or /help", "write here: "].some((p) => draft.startsWith(p)) ? "" : draft;
 }
 
 /** A mock controller whose turns settle synchronously, recording every submitted payload. */
@@ -174,7 +174,7 @@ describe("idle Ctrl-C with a draft (flow-idle-exit-with-draft, flow-exit-habits,
       );
       await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
       handlers!.onStatus({ busy: true, statusLabel: "running /delegate" });
-      await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/running \/delegate/u));
+      await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/Running \/delegate/u));
       stdin.write("next I want the tests fixed");
       await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("next I want the tests fixed"));
       stdin.write(CTRL_C);

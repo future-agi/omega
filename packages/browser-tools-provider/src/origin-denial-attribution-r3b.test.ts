@@ -187,6 +187,8 @@ describe("r3b item 3: every tool call raises a pending denial", () => {
     "currentNativeDialog", "downloadDiagnostics", "downloadsEnabled", "modelPixelGeneration", "contentScreenScope", "contentScreenPage",
     // Synchronous getters with no page action: nothing to wrap, nothing to judge.
     "secretsEnabled", "contentSecretHolds",
+    // Whether the browser itself still answers, for whoever leaves it: no page action and no page text.
+    "endWhenSilent", "answers",
     // The take-over UI's own calls: pending for the agent, not for them (item 6).
     "dispatchInput", "openTab", "closeTab", "navigateActiveTab", "tabBack", "tabForward", "tabReload", "tabStop"
   ]);

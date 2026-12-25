@@ -82,15 +82,21 @@ gate_graph = gate_builder.compile(interrupt_before=["finish"])
 `;
 
 // LangGraph alone: compile the same builder with an in-memory saver, run to the pause, then resume with each step's
-// value. A step is { command } (Command(**command)), { byBranch, command? } (resume keyed by the pending interrupt
+// value. A step is { command } (Command(**command), with a goto of { node, input } as a Send and pairs as tuples), { byBranch, command? } (resume keyed by the pending interrupt
 // ids, each answered by its {"branch": name} value), or { none: true } (a breakpoint's plain continuation).
 // Prints the final state values.
 const ORACLE = `import json, sys
 sys.path.insert(0, sys.argv[1])
 import graph
 from langgraph.checkpoint.memory import InMemorySaver
-from langgraph.types import Command
+from langgraph.types import Command, Send
 spec = json.loads(sys.argv[2])
+def native(key, part):
+    if key == "update" and isinstance(part, list):
+        return [tuple(pair) for pair in part]
+    if key == "goto" and isinstance(part, list):
+        return [native(key, item) for item in part]
+    return Send(part["node"], part["input"]) if key == "goto" and isinstance(part, dict) else part
 builder = getattr(graph, spec["graph"] + "_builder")
 compiled = builder.compile(checkpointer=InMemorySaver(), **spec.get("compile", {}))
 config = {"configurable": {"thread_id": "oracle"}}
@@ -103,7 +109,7 @@ for step in spec["steps"]:
         value = Command(resume={item.id: step["byBranch"][item.value["branch"]] for item in pending if item.value["branch"] in step["byBranch"]},
                         **step.get("command", {}))
     else:
-        value = Command(**step["command"])
+        value = Command(**{key: native(key, part) for key, part in step["command"].items()})
     compiled.invoke(value, config)
 print(json.dumps(compiled.get_state(config).values))
 `;
@@ -424,6 +430,17 @@ describe.skipIf(!ready)("row14 LangGraph wire: runs with a LangGraph command res
       expect(nodes, answer.text).toContain("side");
       expect(nodes, answer.text).not.toContain("before");
       expect((await runOf(f, streamed.runId))).toMatchObject({ status: "succeeded", output: f.oracle({ graph: "ask", input: INPUT, steps: [{ command: goto }] }) });
+      // A goto in the Send form, alone and in a list, and an update as pairs.
+      for (const command of [
+        { resume: "yes", goto: { node: "side", input: {} } },
+        { resume: "yes", goto: ["side", { node: "side", input: { note: "sent" } }] },
+        { resume: "yes", update: [["note", "pairs"], ["steps", ["extra"]]] }
+      ]) {
+        const { threadId, runId } = await f.wireWaiting("ask");
+        const taken = await f.wire("POST", `/threads/${threadId}/runs/wait`, { assistant_id: "ask", command });
+        expect(taken.status, taken.text).toBe(200);
+        expect(await runOf(f, runId), JSON.stringify(command)).toMatchObject({ status: "succeeded", output: f.oracle({ graph: "ask", input: INPUT, steps: [{ command }] }) });
+      }
       // runs.create (background) with resume keyed by interrupt id, then join.
       const pair = await f.wireWaiting("pair");
       const rows = await pending(f, pair.runId);
@@ -445,9 +462,6 @@ describe.skipIf(!ready)("row14 LangGraph wire: runs with a LangGraph command res
       const { threadId, runId } = await f.wireWaiting("ask");
       for (const body of [
         { assistant_id: "ask", command: { resume: "x" }, input: { steps: [] } },
-        { assistant_id: "ask", command: { goto: { node: "side", input: {} } } },
-        { assistant_id: "ask", command: { goto: ["middle", { node: "side", input: {} }] } },
-        { assistant_id: "ask", command: { update: [["note", "x"]] } },
         { assistant_id: "ask", command: { graph: "PARENT", resume: "x" } },
         { assistant_id: "ask", command: { resume: "x" }, metadata: { m: 1 } },
         { assistant_id: "ask", command: { resume: "x" }, interrupt_before: ["middle"] },

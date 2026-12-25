@@ -69,6 +69,8 @@ export interface SocietyWatchOverlayProps extends WithTheme {
   /** Pending approvals are collapsed here as one row per fingerprint, not one row per member. */
   readonly approvalGroups?: readonly SocietyBoardApprovalGroup[];
   readonly onClose: () => void;
+  /** Tab: the list of all steps. */
+  readonly onSteps?: () => void;
 }
 
 function statusGlyph(status: SocietyStatus): string {
@@ -153,7 +155,7 @@ function MemberSection({ theme, member, index, total, selected, expanded, now }:
  * state and the dismiss/nav keys while mounted (App stands its global handler down, same as every
  * overlay). Live elapsed clocks tick through motion.ts.
  */
-function SocietyWatchLedgerOverlay({ theme, ledger = EMPTY_WATCH_LEDGER, motion = DEFAULT_MOTION_LEVEL, approvalGroups = [], onClose }: SocietyWatchOverlayProps) {
+function SocietyWatchLedgerOverlay({ theme, ledger = EMPTY_WATCH_LEDGER, motion = DEFAULT_MOTION_LEVEL, approvalGroups = [], onClose, onSteps }: SocietyWatchOverlayProps) {
   const members = watchMembers(ledger);
   const total = members.length;
   const working = watchRunningCount(ledger);
@@ -176,7 +178,8 @@ function SocietyWatchLedgerOverlay({ theme, ledger = EMPTY_WATCH_LEDGER, motion 
       else if (mouse.kind === "wheel-down") { setSel((s) => Math.min(Math.max(0, total - 1), s + 1)); setExpanded(false); }
       return;
     }
-    if (key.escape || ch === "q" || (key.ctrl && (ch === "a" || ch === "c"))) { onClose(); return; }
+    if (key.escape || ch === "q" || (key.ctrl && (ch === "a" || ch === "c" || ch === "o"))) { onClose(); return; }
+    if (key.tab) { onSteps?.(); return; }
     if (key.ctrl || key.meta) { return; } // no other chord is a watch key (Ctrl-K is not `k`)
     if (ch === "j" || key.downArrow) { setSel((s) => Math.min(Math.max(0, total - 1), s + 1)); setExpanded(false); return; }
     if (ch === "k" || key.upArrow) { setSel((s) => Math.max(0, s - 1)); setExpanded(false); return; }
@@ -187,7 +190,7 @@ function SocietyWatchLedgerOverlay({ theme, ledger = EMPTY_WATCH_LEDGER, motion 
   return (
     <Box borderStyle="round" borderColor={theme.glow} backgroundColor={theme.panel} flexDirection="column" paddingX={1}>
       <Box>
-        <Text color={theme.highlight} bold>{"⧉ society"}</Text>
+        <Text color={theme.highlight} bold>{"Agents"}</Text>
         <Text color={theme.muted}>{`   ${total} member${total === 1 ? "" : "s"} · `}</Text>
         {/* "all joined" is a claim about members; with none in the ledger yet it contradicted "0 members". */}
         <Text color={working > 0 || total === 0 ? theme.accent : theme.success}>{working > 0 ? `${working} working` : total === 0 ? "forming" : "all joined"}</Text>
@@ -204,7 +207,7 @@ function SocietyWatchLedgerOverlay({ theme, ledger = EMPTY_WATCH_LEDGER, motion 
       ) : null}
       <Box flexDirection="column" marginTop={1}>
         {total === 0 ? (
-          <Text color={theme.muted}>{"no member activity yet — the society is still forming."}</Text>
+          <Text color={theme.muted}>{"No agent has started yet."}</Text>
         ) : (
           members.map((member, i) => (
             <MemberSection
@@ -363,7 +366,7 @@ function selectedRowIndex(rows: readonly BoardDisplayRow[], selection: BoardSele
   return at >= 0 ? at : rows.findIndex((row) => row.kind === "team" && row.group === selection.team);
 }
 
-function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, approvalGroups, onClose }: SocietyWatchOverlayProps & { readonly board: SocietyBoardModel }) {
+function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, approvalGroups, onClose, onSteps }: SocietyWatchOverlayProps & { readonly board: SocietyBoardModel }) {
   // Everything a key changes is live state: several keys can arrive before the board is drawn again.
   const [selection, setSelection, readSelection] = useLiveState<BoardSelection | undefined>(undefined);
   const [groupBy, setGroupBy, readGroupBy] = useLiveState<SocietyBoardGroupBy>("node");
@@ -476,8 +479,9 @@ function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, ap
 
   const pressAtQuestion = (open: BoardQuestion, ch: string, key: Key): PickerKeyOutcome => {
     if (key.escape || /^[nN]$/u.test(ch)) { dropQuestion(undefined); return "drop"; }
+    if (key.return) { setNotice("Enter is no answer here: 1 or y is yes, Esc or n is no"); return "drop"; }
     if (key.ctrl || key.meta || filterChunkText(ch) === undefined) return;
-    if (!/^[yY]+$/u.test(ch)) {
+    if (!/^(?:[yY]+|1+)$/u.test(ch)) {
       // The key that asked may still be held down. Any other text is not for this question, so its `y` is not either.
       if (Array.from(ch).some((typed) => typed !== VERB_KEYS[open.verb])) dropQuestion(boardQuestionRefused(open.verb));
       return "drop";
@@ -489,7 +493,7 @@ function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, ap
       setNotice(WINDOW_TOO_SMALL);
       return "drop";
     }
-    if (read?.question !== open || read.at === undefined || !consentShortcutsArmed({ shownMs: Date.now() - read.at, strayText: false, arrivalBarrier: false })) {
+    if (read?.question !== open || read.at === undefined || !consentShortcutsArmed({ shownMs: Date.now() - read.at })) {
       setNotice("read the question first, then press y");
       return "drop";
     }
@@ -537,7 +541,8 @@ function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, ap
   };
 
   const pressBoardKey = (ch: string, key: Key): PickerKeyOutcome => {
-    if (key.escape || ch === "q" || (key.ctrl && ch === "a")) { onClose(); return "closed"; }
+    if (key.escape || ch === "q" || (key.ctrl && (ch === "a" || ch === "o"))) { onClose(); return "closed"; }
+    if (key.tab && onSteps !== undefined) { onSteps(); return "closed"; }
     if (key.ctrl || key.meta) return;
     if (ch === "j" || key.downArrow) { move(1); return; }
     if (ch === "k" || key.upArrow) { move(-1); return; }
@@ -613,7 +618,7 @@ function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, ap
   return (
     <Box borderStyle="round" borderColor={theme.glow} backgroundColor={theme.panel} flexDirection="column" paddingX={1}>
       {/* A full screen shows the top of a board that does not fit, so this notice stands there too. */}
-      <Text color={theme.highlight} bold>{asked !== undefined && notice === WINDOW_TOO_SMALL ? WINDOW_TOO_SMALL : "⧉ society board"}</Text>
+      <Text color={theme.highlight} bold>{asked !== undefined && notice === WINDOW_TOO_SMALL ? WINDOW_TOO_SMALL : "Agents"}</Text>
       <Text color={theme.muted}>{header}</Text>
       {filter.length > 0 ? <Text color={theme.accent}>{`filter: ${filter}`}</Text> : null}
       {input !== undefined ? <Text color={theme.accentBright} wrap="truncate-end">{`${input.mode === "filter" ? "filter" : `steer ${input.target.label}`}: ${input.text}▌`}</Text> : null}
@@ -624,7 +629,7 @@ function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, ap
       ))}
       {groups.length > APPROVAL_GROUP_ROWS ? <Text color={theme.dim}>{`  +${groups.length - APPROVAL_GROUP_ROWS} more approval groups`}</Text> : null}
       <Box flexDirection="column" marginTop={1}>
-        {memberCount === 0 ? <Text color={theme.muted}>{"no member activity yet — the society is still forming."}</Text> : displayRows.map((row, index) =>
+        {memberCount === 0 ? <Text color={theme.muted}>{"No agent has started yet."}</Text> : displayRows.map((row, index) =>
           row.kind === "team"
             ? <BoardTeamRow key={row.key} theme={theme} group={boardGroupLabel(row.group, groupBy)} rollup={row.rollup} selected={index === selectedAt} expanded={expandedGroups.has(row.group)} />
             : <BoardMemberRow key={row.key} theme={theme} member={row.member} selected={index === selectedAt} expanded={expandedMember === row.member.id} />

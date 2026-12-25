@@ -174,7 +174,8 @@ LangGraph imports. An entry ID combines the project-relative dotted module and
 export, such as `quickstart.agent`. Aliases of one graph in a module use the
 lexicographically first public export name. Invalid entry IDs are refused, not
 truncated. Importing a module executes its top-level code; discovery is not an
-import sandbox.
+import sandbox. A module that does not load is listed under its own name with the
+reason, the file and the line; the graphs of the other modules stay.
 
 To select exports explicitly, the bridge also accepts a `langgraph.json` containing
 `{"graphs":{"chosen":"./quickstart.py:agent"}}`. Selectors name project-local Python
@@ -507,9 +508,9 @@ continuation are subject to the version and saver-schema checks below.
 The runtime-created child pause proof is not version-gated. It admits a dynamic
 pause only when persisted records pass the checks under Dynamic interrupts and resume.
 
-The admitted ranges for the gated features are `langgraph` 1.2.22 up to but not including 1.2.24, `langgraph-checkpoint` 4.3.1 up to but not including 4.3.3, and `langgraph-checkpoint-sqlite` 3.1.3 up to but not including 3.1.4. The tests ran on langgraph 1.2.22 and 1.2.23, checkpoint 4.3.1 and 4.3.2, and sqlite 3.1.3. The bridge also probes the installed saver: if its tables, columns or keys differ from the ones the bridge copies, the features stay off.
+The tested releases are `langgraph` 1.2.22 to 1.2.25 and 1.3.0 to 1.3.6, `langgraph-checkpoint` 4.3.1, 4.3.2 and 4.4.0 to 4.4.2, and `langgraph-checkpoint-sqlite` 3.1.3 and 3.2.0. The bridge also probes the installed saver: if its tables, columns or keys differ from the ones the bridge copies, the features stay off.
 
-A newer, untested version keeps them off, and the entry does not advertise them, unless a passing test run widens the range (`omega_bridge/adapters/_langgraph_versions.py`).
+A newer release of the same major version is tried when `omega serve` or `omega dev` starts: a small graph of Omega's own pauses, is answered, read, replayed, edited and copied in a private folder. When every answer is the expected one, the features stay on; the same line at start says so. With any other untested version, with one that fails the trial, and with the Postgres backend, they stay off and the entry does not advertise them. Graphs still run, but a run that a crash or a restart cut off cannot be continued with it. A run that was cut off while it ran with tested releases is kept: Continue answers 409 with `details.refusal` `bridge_checkpoint_unreadable`, nothing runs, and the run continues once tested releases are installed again. A run that was cut off while it ran with an untested version has to be started again. A run that waits for an answer can be answered, also after the packages change to tested ones. The line at start then names the untested package, what does not work and the `pip install` command that turns the features on.
 
 ## Start a run
 
@@ -614,7 +615,7 @@ How Studio checks answers on the other paths: [Answer an interrupt](../connect-f
 
 <details><summary>Source</summary>
 
-`sdks/python/omega_bridge/adapters/langgraph.py:151`, `sdks/python/omega_bridge/adapters/langgraph.py:2568-2580`.
+`sdks/python/omega_bridge/adapters/langgraph.py:173`, `sdks/python/omega_bridge/adapters/langgraph.py:2590-2602`.
 
 </details>
 
@@ -1045,7 +1046,10 @@ thread ID and an entry that advertises `stateEdit: "native-update-only-v1"`.
 The next plain run (`resume: null`, `input: {}`) continues the edited checkpoint
 once, without reinjecting that request's input. Later plain runs apply their input
 normally. This one-continuation behavior survives a child restart and native
-thread copy, including an edit whose continuation has no remaining nodes.
+thread copy. After an edit that leaves no node to run, as on a finished thread,
+there is nothing to continue: a run with an input applies that input. After an
+edit that leaves a next step, send an empty input (`{}`) first; a message sent
+together with it is not used.
 
 At a dynamic pause, supply `as_node` or `checkpoint_id` to select this edit
 operation; without either selector an update-only envelope is the Command update
@@ -2663,4 +2667,4 @@ Routes: `packages/agent-server/src/serve/mounts/langgraph/translate.ts:143-144`.
 - [Double-texting and concurrent requests](https://docs.langchain.com/langsmith/double-texting)
 - [Cancel a run](https://docs.langchain.com/langsmith/cancel-run)
 
-When the entry reads native pending interrupts (`pendingInterrupts: head-v1`), Continue and an explicit Continue answer are checked against the native head read in the same request: any native pending interrupt gives 409 `invalid_run` with `details.refusal` `interrupt_pending` and the native ids, an answer must name an id pending at the native head and the head must still be the recorded checkpoint, and an unreadable head refuses (409 `native_head_unreadable`).
+When the entry reads native pending interrupts (`pendingInterrupts: head-v1`), Continue and an explicit Continue answer are checked against the native head read in the same request: any native pending interrupt gives 409 `invalid_run` with `details.refusal` `interrupt_pending` and the native ids, an answer must name an id pending at the native head and the head must still be the recorded checkpoint, and an unreadable head refuses (409 `native_head_unreadable`). A pause made with LangGraph packages Omega was not tested with has no recorded checkpoint. It can still be answered once tested packages are installed, as long as exactly its interrupt ids are still pending in the thread. A pause that is only a compiled breakpoint has no id, so nothing shows that the thread is still at it: it answers 409 with `details.refusal` `native_head_unknown`, nothing runs, and the run has to be started again.

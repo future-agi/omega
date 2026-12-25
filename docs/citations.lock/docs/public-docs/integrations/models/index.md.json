@@ -5,7 +5,7 @@
     "docs/public-docs/integrations/models/index.md": {
       "packages/cli/src/chat/tui/model-catalog.ts:123-139": [{ "text": "export function ratesForVendor(vendor: string): ModelRateTable {", "sha": "11b3b70816dc" }],
       "packages/cli/src/chat/turn-cost.ts:154-241": [{ "text": "/** A `vendor:` prefix, as on `vertex:gemini-3.5-flash` or `anthropic:claude-sonnet-5`. */", "sha": "a38fff74e1f0" }],
-      "packages/cli/src/chat/turn-cost.ts:253-317": [{ "text": "/** One settled turn's price: its USD figure, or the reason it has none. */", "sha": "e9a79b3be644" }, { "text": "/** One settled turn's price: its USD figure, or the reason it has none. */", "sha": "e9a79b3be644" }],
+      "packages/cli/src/chat/turn-cost.ts:253-317": [{ "text": "/** One settled turn's price: its USD figure, or the reason it has none. */", "sha": "eeced113fb15" }, { "text": "/** One settled turn's price: its USD figure, or the reason it has none. */", "sha": "eeced113fb15" }],
       "packages/cli/src/connect/configured-endpoint.ts:59-110": [{ "text": "export function azureApiKeyProvider(", "sha": "c4ce6f7f9e4c" }],
       "packages/cli/src/os-serve-provider.ts:196-209": [{ "text": "const rates = catalogRatesForVendor(vendor);", "sha": "77c5431e2504" }],
       "packages/cli/src/providers/resolve-selection.ts:355-370": [{ "text": "function serviceAccountEndpointMessage(route: ResolvedRoute): string {", "sha": "be2ede717a4e" }],

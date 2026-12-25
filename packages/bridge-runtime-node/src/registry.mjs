@@ -78,12 +78,27 @@ function files(root) {
   return found.sort();
 }
 const parser = "const {SourceTextModule}=require('node:vm');const source=require('node:fs').readFileSync(0,'utf8');process.stdout.write(JSON.stringify(new SourceTextModule(source).dependencySpecifiers));";
+/** The names that a file loads at its start by import and export-from. */
 function imports(file) {
   if (/\.(cjs|cts)$/.test(file)) return [];
   const bytes = readFileSync(file); requireContract(bytes.length <= 1048576);
-  const source = /\.(ts|mts)$/.test(file) ? stripTypeScriptTypes(bytes.toString('utf8'), { mode: 'strip' }) : bytes.toString('utf8');
-  // Construction parses only: no linking, evaluation, optional SDK import or inherited environment.
-  return JSON.parse(execFileSync(process.execPath, ['--experimental-vm-modules', '-e', parser], { input: source, encoding: 'utf8', timeout: 3000, maxBuffer: 1048576, env: {}, stdio: ['pipe', 'pipe', 'ignore'] }));
+  return nativeImports(file, bytes);
+}
+/** The names that a CommonJS file loads by a require that begins a line. One inside a function is not followed, as a dynamic import is not.
+ * A file that exports nothing holds no agent: it is a script, and is not run. */
+function requires(file) {
+  let text;
+  try { text = lstatSync(file).size <= 1048576 ? readFileSync(file, 'utf8') : ''; } catch { return []; }
+  if (!/\bexports?\b/.test(text)) return [];
+  return [...text.matchAll(/^(?:(?:const|let|var)\s[^=;()]*=\s*)?require\(\s*(['"])([^'"\n]+)\1\s*\)/gm)].map(match => match[2]);
+}
+/** A file that does not parse keeps its name: load-failure.mjs says it with the line. */
+function nativeImports(file, bytes) {
+  try {
+    const source = /\.(ts|mts)$/.test(file) ? stripTypeScriptTypes(bytes.toString('utf8'), { mode: 'strip' }) : bytes.toString('utf8');
+    // Construction parses only: no linking, evaluation, optional SDK import or inherited environment.
+    return JSON.parse(execFileSync(process.execPath, ['--experimental-vm-modules', '-e', parser], { input: source, encoding: 'utf8', timeout: 3000, maxBuffer: 1048576, env: {}, stdio: ['pipe', 'pipe', 'ignore'] }));
+  } catch (error) { throw Object.assign(error instanceof SyntaxError ? error : new SyntaxError('This file cannot be read as a module'), { projectFile: file }); }
 }
 // A present omega.agents list is authoritative; native find remains unchanged.
 async function declaredCatalog(root, adapters) {
@@ -126,7 +141,8 @@ async function declaredCatalog(root, adapters) {
   for (const plan of plans) {
     let module = modules.get(plan.file);
     if (!module) {
-      const loaded = await import(pathToFileURL(plan.file).href);
+      let loaded;
+      try { loaded = await import(pathToFileURL(plan.file).href); } catch (error) { throw ofFile(error, plan.file); }
       module = Object.freeze({ ...Object.fromEntries(Object.entries(loaded).filter(([key]) => !key.startsWith('_'))), __name__: plan.name, __file__: plan.file });
       modules.set(plan.file, module);
     }
@@ -139,21 +155,45 @@ async function declaredCatalog(root, adapters) {
   }
   return new Map([...catalog].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
 }
+/** An error of a file that was being loaded, with the file: it can have no line of the project on its stack. */
+function ofFile(error, file) {
+  const named = error instanceof Error && Object.isExtensible(error) ? error : new Error('The file threw something that is no error');
+  return Object.defineProperty(named, 'loadedFile', { value: file, configurable: true });
+}
+const looksLikeAgent = value => value !== null && typeof value === 'object' && ['generate', 'stream'].every(name => typeof value[name] === 'function');
+/** An export with an agent's methods that no adapter takes: listed with the reason, so that a project is not shown as an empty one. */
+function untaken(name, exported, sdk) {
+  const entry = { id: `${name}.${exported}`, label: exported, framework: null, state: 'replay', streams: [], interrupts: false, requiredEnv: [] };
+  if (!entryName(entry.id)) return undefined;
+  entry.loadError = { code: 'agent_not_taken', message: `${exported} has the methods of an agent, but it is not one of the ${sdk} package that this project has installed, so it cannot be run.`,
+    hint: `Make it with the agent class of ${sdk} itself. When you do, look at "npm ls ${sdk}": the project may hold two copies of the package.` };
+  return { entry, adapter: null, agent: null };
+}
 export async function discover(projectRoot, adapters) {
-  const root = realpathSync(projectRoot), catalog = new Map(), ids = new Set();
+  const root = realpathSync(projectRoot), catalog = new Map(), ids = new Set(), left = new Map();
   for (const adapter of adapters) { validateAdapter(adapter); requireContract(!ids.has(adapter.ADAPTER_ID)); ids.add(adapter.ADAPTER_ID); }
   const ordered = [...adapters].sort((a, b) => a.ADAPTER_ID < b.ADAPTER_ID ? -1 : a.ADAPTER_ID > b.ADAPTER_ID ? 1 : 0);
   const declared = await declaredCatalog(root, ordered);
   if (declared !== null) return declared;
   if (!ordered.length) return catalog;
-  for (const file of files(root)) {
-    const requested = imports(file).filter(name => !name.startsWith('.') && !name.startsWith('/')).map(name => name.startsWith('@') ? name.split('/').slice(0, 2).join('/') : name.split('/')[0]);
+  // To look for agents in a file is to run it. CommonJS files come second, and only when the files with an import hold no agent: a script
+  // that lies beside the agents is left alone.
+  function* candidates() {
+    for (const file of files(root)) yield { file, loads: imports(file), common: false };
+    if (catalog.size === 0 && left.size === 0) for (const file of files(root)) yield { file, loads: requires(file), common: true };
+  }
+  for (const { file, loads, common } of candidates()) {
+    const requested = loads.filter(name => !name.startsWith('.') && !name.startsWith('/')).map(name => name.startsWith('@') ? name.split('/').slice(0, 2).join('/') : name.split('/')[0]);
     const matching = ordered.filter(adapter => adapter.IMPORT_ROOTS.some(name => requested.includes(name)));
     if (!matching.length) continue;
     const name = path.relative(root, file).slice(0, -path.extname(file).length).split(path.sep).join('.');
     requireContract(entryName(name) && realpathSync(file) === file);
-    const loaded = await import(pathToFileURL(file).href);
-    const module = Object.freeze({ ...Object.fromEntries(Object.entries(loaded).filter(([key]) => !key.startsWith('_'))), __name__: name, __file__: file });
+    let loaded;
+    try { loaded = await import(pathToFileURL(file).href); } catch (error) { throw ofFile(error, file); }
+    // Of a CommonJS module import() shows only the names that it can read from the source: all of them are in `default`.
+    const names = common && record(loaded.default) ? { ...loaded.default, ...loaded } : loaded;
+    const module = Object.freeze({ ...Object.fromEntries(Object.entries(names).filter(([key]) => !key.startsWith('_'))), __name__: name, __file__: file });
+    const taken = new Set();
     for (const adapter of matching) {
       const found = await adapter.find(module); requireContract(Array.isArray(found));
       for (const item of found) {
@@ -163,13 +203,20 @@ export async function discover(projectRoot, adapters) {
         requireContract(item.entry.id === name + '.' + exported && !exported.startsWith('_') && Object.hasOwn(module, exported) && module[exported] === item.agent);
         requireContract(!catalog.has(item.entry.id) && catalog.size < 64);
         catalog.set(item.entry.id, { entry: JSON.parse(JSON.stringify(item.entry)), adapter, agent: item.agent });
+        taken.add(item.agent);
       }
+    }
+    const sdk = matching.flatMap(adapter => adapter.IMPORT_ROOTS).find(root => requested.includes(root));
+    for (const [exported, value] of Object.entries(module)) if (left.size < 64 && !taken.has(value) && looksLikeAgent(value)) {
+      const item = untaken(name, exported, sdk);
+      if (item !== undefined) left.set(item.entry.id, item);
     }
   }
   // Which keys and addresses the project set itself: the host hands on none that belongs to another place.
   const own = ownEnvironment();
   if (Object.keys(own).length > 0) for (const item of catalog.values()) item.entry.ownEnv = own;
-  return new Map([...catalog].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
+  for (const { entry, adapter } of catalog.values()) if (adapter.ANY_PROVIDER === true) entry.anyProvider = true;
+  return new Map([...(catalog.size > 0 ? catalog : left)].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
 }
 export class LangGraphSelectionError extends Error {}
 export async function selectLangGraph(projectRoot, id, target, exported) {

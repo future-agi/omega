@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AcpClient } from "./acpClient.js";
 import { activateWithApi } from "./extension.js";
-import { createVsCodeTelemetryClient } from "./telemetry.js";
+import { createVsCodeTelemetryClient, extensionVersionAt } from "./telemetry.js";
 import type { VsCodeApi, VsCodeUri } from "./vscode-types.js";
 
 const FIXTURE_KEY = ["phc", "vscodetestkey0123456789abcdef012"].join("_");
@@ -170,6 +170,32 @@ describe("VS Code extension telemetry & crash scrubbing", () => {
         await telemetry.shutdown(200);
       }
       expect(sink.batches).toHaveLength(0);
+    } finally {
+      await sink.close();
+    }
+  });
+
+  it("names the version in the installed extension's manifest, which a release writes when it packs", async () => {
+    const sink = await startLoopbackPostHog();
+    try {
+      const dir = mkdtempSync(path.join(tmpdir(), "omega-vs-version-"));
+      dirs.push(dir);
+      writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: "omega-vscode", version: "9.8.7" }), "utf8");
+      const extensionVersion = extensionVersionAt(dir);
+      expect(extensionVersion).toBe("9.8.7");
+      const telemetry = createVsCodeTelemetryClient({
+        vscode: createMockVsCode().vscode,
+        configDir: dir,
+        env: {},
+        apiKey: FIXTURE_KEY,
+        host: sink.url,
+        allowInTest: true,
+        extensionVersion
+      });
+      expect(telemetry.capture("vscode_activated", { acp_mode: "default" })).toBe(true);
+      await telemetry.shutdown(500);
+      expect(sink.batches[0]?.batch[0]?.properties["omega_version"]).toBe("9.8.7");
+      expect(extensionVersionAt(path.join(dir, "missing"))).toBeUndefined();
     } finally {
       await sink.close();
     }

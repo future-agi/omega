@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { request as httpRequest, type ClientRequest, type IncomingMessage } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { BridgeChildOwner } from "./postgres-host.js";
+import { incompleteInstallation, type BridgeChildOwner } from "./postgres-host.js";
 import { BRIDGE_PASSED_VARIABLES, startBridgeProcess } from "./process.js";
 
 /** The buffered proxy's cap when maxResponseBytes is omitted (the agent-server custom-route limit). */
@@ -50,8 +50,9 @@ export async function startAsgiApplication(options: {
   for (const [name, value] of variables) environment[name] = value;
   const hostConfiguration = Object.hasOwn(own, "hostConfiguration") ? own.hostConfiguration : undefined;
   const childOwner = Object.hasOwn(own, "childOwner") ? own.childOwner : undefined;
+  const launcher = fileURLToPath(new URL("./omega_bridge/_asgi_launch.py", import.meta.url));
   const child = await startBridgeProcess({ ...options, root, environment, hostConfiguration, ...(childOwner === undefined ? {} : { childOwner }), command: {
-    argv: [existsSync(venv) ? venv : "python3", "-I", "-B", fileURLToPath(new URL("./omega_bridge/_asgi_launch.py", import.meta.url)),
+    argv: [existsSync(venv) ? venv : "python3", "-I", "-B", launcher,
       own.app, ...(own.rootPath ? [own.rootPath] : []), ...(appFile === undefined ? [] : [`--app-file=${appFile}`])], cwd: root, env: variables.map(([name]) => name)
   } });
   let closing: Promise<void> | undefined;
@@ -132,7 +133,7 @@ export async function startAsgiApplication(options: {
     await Promise.race([child.exited, new Promise((resolve) => setTimeout(resolve, Math.max(1, Math.min(50, deadline - Date.now()))))]);
   }
   await close();
-  throw new Error(`ASGI application did not become ready: ${child.lastLine()}`);
+  throw incompleteInstallation(launcher) ?? new Error(`ASGI application did not become ready: ${child.lastLine()}`);
 }
 
 /** Streaming owns only this request's sockets, never the shared application process. */

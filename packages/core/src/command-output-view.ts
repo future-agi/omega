@@ -59,6 +59,11 @@ export function viewCommandOutput(text: string, budget: number): CommandOutputVi
   const tailStart = newline >= 0 && newline + 1 < text.length && newline + 1 - tailFloor <= tailBudget / 2
     ? newline + 1
     : tailFloor;
+  return viewBetween(text, headEnd, tailStart);
+}
+
+/** The view that shows `text` up to `headEnd` and from `tailStart` on. */
+export function viewBetween(text: string, headEnd: number, tailStart: number): CommandOutputView {
   const firstOmittedLine = 1 + countNewlines(text, 0, headEnd);
   const tailLine = firstOmittedLine + countNewlines(text, headEnd, tailStart);
   return {

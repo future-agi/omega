@@ -116,7 +116,7 @@ omega gateway — run Omega as a bot you DM (self-hosted, local, one session per
 
 <details><summary>Source</summary>
 
-`accessErrors` (`packages/cli/src/gateway/gateway-command.ts:54-57`), the allowlist (`packages/cli/src/gateway/gateway-config.ts:38`), the per-user stores (`packages/cli/src/gateway/gateway-command.ts:127-131`), and the slash refusal (`packages/cli/src/gateway/gateway-command.ts:139-140`).
+`accessErrors` (`packages/cli/src/gateway/gateway-command.ts:54-57`), the allowlist (`packages/cli/src/gateway/gateway-config.ts:38`), the per-user stores (`packages/cli/src/gateway/gateway-command.ts:127-131`), and the slash refusal (`packages/cli/src/gateway/gateway-command.ts:140-141`).
 
 </details>
 
@@ -132,7 +132,7 @@ omega gateway — run Omega as a bot you DM (self-hosted, local, one session per
 
 <details><summary>Source</summary>
 
-The reply (`packages/cli/src/gateway/gateway-turn-policy.ts:147-148`), the check (`packages/cli/src/gateway/gateway-sessions.ts:206-208`), and the two-or-more-ids switch (`packages/cli/src/gateway/gateway-command.ts:139-140`).
+The reply (`packages/cli/src/gateway/gateway-turn-policy.ts:147-148`), the check (`packages/cli/src/gateway/gateway-sessions.ts:206-208`), and the two-or-more-ids switch (`packages/cli/src/gateway/gateway-command.ts:140-141`).
 
 </details>
 
@@ -190,7 +190,7 @@ The bot starts only when this answers `"ok":true`.
 
 <details><summary>Source</summary>
 
-`packages/cli/src/gateway/gateway-command.ts:183-188` and the token check (`packages/gateway/src/adapters/telegram.ts:457-485`).
+`packages/cli/src/gateway/gateway-command.ts:184-189` and the token check (`packages/gateway/src/adapters/telegram.ts:457-485`).
 
 </details>
 <a id="the-bot-is-live-but-never-answers"></a>
@@ -238,7 +238,7 @@ export function supportRunner(brain: GatewayBrain, log: (line: string) => void =
 
 <details><summary>Source</summary>
 
-The bot's log line (`packages/cli/src/gateway/gateway-command.ts:162`) and the default deny (`packages/gateway/src/runner.ts:151`).
+The bot's log line (`packages/cli/src/gateway/gateway-command.ts:163`) and the default deny (`packages/gateway/src/runner.ts:151`).
 
 </details>
 

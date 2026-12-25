@@ -36,6 +36,7 @@ import { checkLoadSites } from '../../../scripts/release/load-sites.mjs';
 import { thirdPartyNotices, requireThirdPartyNotices } from '../../../scripts/release/third-party-notices.mjs';
 import { HELD_NAME_WARNING } from '../../../scripts/release/held-text-lint.mjs';
 import { GUARD_IMPORT, GUARD_NAME, assertHeldNameGuard, assertPackageScope, prewarmNoopPlugin } from './bundle-held-names.mjs';
+import { missingFiles, readPackage } from '../../../scripts/release/shipped-imports.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const cliDir = path.resolve(here, '..');
@@ -51,6 +52,12 @@ const studioWorkerEntry = path.resolve(cliDir, '..', 'studio', 'dist', 'worker',
 const outDir = path.join(cliDir, 'dist-bundle');
 const outFile = path.join(outDir, 'omega.mjs');
 const studioWorkerFile = path.join(outDir, 'studio-worker.mjs');
+
+/**
+ * The one folder the shipped code names and the package leaves out: the hub's entry templates (packages/hub/src/template.mjs).
+ * `omega hub new` from a template refuses outside an Omega checkout before it looks for them.
+ */
+const ABSENT_ON_PURPOSE = /^chunks\/[^ ]+ names \.\.\/template\/$/;
 
 /**
  * The launcher's floor is the packages' declared engines floor, Node 22.18.0: node:sqlite needs 22.13
@@ -322,6 +329,19 @@ async function main() {
   };
 
 
+  // @omega/studio-adapter-bridge starts Python files that lie beside its own code. The bundle moves that code into chunks/ and
+  // has the files in python-bridge/. The check of the finished package below proves that each one is where this says.
+  const pythonBridgePlacePlugin = {
+    name: 'python-bridge-place',
+    setup(build) {
+      build.onLoad({ filter: /[\\/]studio-adapter-bridge[\\/]dist[\\/][^\\/]+\.js$/ }, async (args) => {
+        const src = await readFile(args.path, 'utf8');
+        const contents = src.replace(/(new URL\(["'])\.(\/omega_bridge\/)/g, '$1../python-bridge$2');
+        return contents === src ? null : { contents, loader: 'js' };
+      });
+    },
+  };
+
   // Hub runtime entrypoints let `omega hub run --from github:...` resolve `@future-agi/omega-core`,
   // `@future-agi/omega-core/testing`, `@future-agi/omega-gateway`, and `@future-agi/omega-memory`
   // from a globally installed CLI in an empty directory with no local node_modules. The CLI bundle
@@ -437,9 +457,10 @@ async function main() {
     define: {
       __OMEGA_BUILD_POSTHOG_KEY__: JSON.stringify(process.env.OMEGA_POSTHOG_KEY ?? ''),
       __OMEGA_BUILD_POSTHOG_HOST__: JSON.stringify(process.env.OMEGA_POSTHOG_HOST ?? ''),
+      __OMEGA_BUILD_VERSION__: JSON.stringify(releaseVersion),
     },
     external,
-    plugins: [stripBinSelfExecPlugin, optionalDevtoolsPlugin, absentNativePlugin, studioUiBundleTwinPlugin, orchestrationParserPlugin, hubRuntimeEntryPlugin, prewarm.plugin],
+    plugins: [stripBinSelfExecPlugin, optionalDevtoolsPlugin, absentNativePlugin, studioUiBundleTwinPlugin, orchestrationParserPlugin, pythonBridgePlacePlugin, hubRuntimeEntryPlugin, prewarm.plugin],
     splitting: true, // keep the TUI (ink/react) and browser tools (playwright) in lazy chunks
     logLevel: 'info',
     metafile: true,
@@ -682,23 +703,16 @@ async function main() {
   } catch {
     throw new Error(`the Node bridge runtime is not built (${nodeRuntimeSrc}); run pnpm --filter @omega/studio-adapter-bridge build first`);
   }
-  const nodeRuntimeOut = path.join(outDir, 'node_runtime');
-  await mkdir(path.join(nodeRuntimeOut, 'adapters'), { recursive: true });
+  // The folder goes whole, as the bridge's own build made it: a file that is new there is shipped without a word here.
   const nodeBridgeShipped = [];
-  for (const name of ['runtime.mjs', 'registry.mjs', 'project-environment.mjs', 'typescript-resolution.mjs']) {
-    const src = path.join(nodeRuntimeSrc, name);
-    const dst = path.join(nodeRuntimeOut, name);
+  for (const entry of await readdir(nodeRuntimeSrc, { withFileTypes: true, recursive: true })) {
+    if (!entry.isFile() || !/\.[cm]?js$/.test(entry.name)) continue;
+    const src = path.join(entry.parentPath, entry.name);
+    const file = `node_runtime/${path.relative(nodeRuntimeSrc, src).split(path.sep).join('/')}`;
     const raw = await readFile(src, 'utf8');
-    await writeFile(dst, raw.replace(/\n?\/\/# sourceMappingURL=[^\n]*\n?$/, '\n'));
-    nodeBridgeShipped.push(`node_runtime/${name}`);
-  }
-  for (const entry of await readdir(path.join(nodeRuntimeSrc, 'adapters'), { withFileTypes: true })) {
-    if (!entry.isFile() || !/^[a-z0-9-]+\.js$/.test(entry.name)) continue;
-    const src = path.join(nodeRuntimeSrc, 'adapters', entry.name);
-    const dst = path.join(nodeRuntimeOut, 'adapters', entry.name);
-    const raw = await readFile(src, 'utf8');
-    await writeFile(dst, raw.replace(/\n?\/\/# sourceMappingURL=[^\n]*\n?$/, '\n'));
-    nodeBridgeShipped.push(`node_runtime/adapters/${entry.name}`);
+    await mkdir(path.dirname(path.join(outDir, file)), { recursive: true });
+    await writeFile(path.join(outDir, file), raw.replace(/\n?\/\/# sourceMappingURL=[^\n]*\n?$/, '\n'));
+    nodeBridgeShipped.push(file);
   }
   if (!nodeBridgeShipped.includes('node_runtime/runtime.mjs') ||
       !nodeBridgeShipped.includes('node_runtime/adapters/langgraph-js.js')) {
@@ -862,6 +876,14 @@ Built by \`node packages/cli/scripts/bundle.mjs\` in the Omega source checkout,
 after the CLI and its workspace dependencies are built.
 `;
   await writeFile(path.join(outDir, 'README.md'), readme);
+
+  // The finished package holds every file that its own code names (scripts/release/shipped-imports.mjs).
+  const absent = missingFiles(await readPackage(outDir, [...thinPkg.files, 'package.json']));
+  const onPurpose = absent.filter((line) => ABSENT_ON_PURPOSE.test(line));
+  if (onPurpose.length !== 1) throw new Error(`the bundle names the hub's template folder ${onPurpose.length} times, not once; review ABSENT_ON_PURPOSE`);
+  if (absent.length > onPurpose.length) {
+    throw new Error(`the package names files that it does not hold:\n  ${absent.filter((line) => !onPurpose.includes(line)).join('\n  ')}`);
+  }
 
   const { size: entrySize } = await stat(outFile);
   let totalSize = 0;

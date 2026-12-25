@@ -104,12 +104,12 @@ describe("the edit card's session answer (X07)", () => {
     expect(approvalOptionLabel("file_edit", "session")).toBe("allow edits this session");
     expect(approvalOptionLabel("file_edit", "once")).toBeUndefined();
     expect(approvalOptionLabel("command", "session")).toBeUndefined();
-    expect(approvalKindGloss("file_edit", "session")).toBe("make this change, then stop asking about file edits until you close Omega — the same switch as ⇧⇥ and /mode auto-edit; deletes and shell commands still ask, /mode default asks again");
+    expect(approvalKindGloss("file_edit", "session")).toBe("make this change, then stop asking about edits, new files and renames in this folder until you start a new chat or close Omega; deletes and shell commands still ask, /mode default asks again");
     expect(approvalKindGloss("file_edit", "once")).toBeUndefined();
   });
 
   it("the tip names 2 and ⇧⇥ when the card offers the session switch, and the command otherwise", () => {
-    expect(approvalTip("file_edit", false, true)).toBe("tip: 2 or ⇧⇥ allows file edits for the rest of this session (/mode auto-edit)");
+    expect(approvalTip("file_edit", false, true)).toBe("tip: 2 or ⇧⇥ allows edits in this folder for the rest of this chat");
     expect(approvalTip("file_edit", false, false)).toBe("tip: /mode auto-edit stops file-edit prompts after this");
     expect(approvalTip("file_edit", false)).toBe("tip: /mode auto-edit stops file-edit prompts after this");
   });

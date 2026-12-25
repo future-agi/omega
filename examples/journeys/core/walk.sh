@@ -74,8 +74,8 @@ mkdir -p "$HOME/proj-tui"
 echo hello > "$HOME/proj-tui/notes.txt"
 node "$here/pty-walk.mjs" accept "$HOME/proj-tui" "$work/chat-tui-accept.txt" || fail "full-screen chat, trust accepted"
 expect_in "$work/chat-tui-accept.txt" "Trust check: do you trust this folder?" "the trust card shows in an untrusted folder"
-expect_in "$work/chat-tui-accept.txt" "folder: trusted (for this chat; the next one asks again)" "↑ then Enter trusts it for this session"
-expect_in "$work/chat-tui-accept.txt" "Read · notes.txt" "the tool card"
+expect_in "$work/chat-tui-accept.txt" "folder: trusted (saved" "↑ then Enter trusts it, also next time"
+expect_in "$work/chat-tui-accept.txt" "Read notes.txt" "the row of the finished step"
 expect_in "$work/chat-tui-accept.txt" "notes.txt says: hello" "the final answer"
 printf '   note: the full-screen chat writes no trace file; step 5/6 opens the line-mode trace of step 3\n'
 
@@ -84,10 +84,10 @@ mkdir -p "$HOME/proj-reduced"
 echo hello > "$HOME/proj-reduced/notes.txt"
 node "$here/pty-walk.mjs" reduced "$HOME/proj-reduced" "$work/chat-tui-reduced.txt" || fail "full-screen chat, run reduced"
 expect_in "$work/chat-tui-reduced.txt" "Omega asks before it changes anything here." "run reduced is said in plain words"
-expect_in "$work/chat-tui-reduced.txt" "folder: not trusted (for this chat; the next one asks again)" "/status says that the answer is not saved"
+expect_in "$work/chat-tui-reduced.txt" "folder: not trusted (saved" "/status says that the answer is saved"
 expect_in "$work/chat-tui-reduced.txt" "notes.txt says: hello" "file_read only reads, so it runs without asking"
-[ ! -e "$HOME/.omega/directory-trust/decisions.json" ] || fail "a session-only answer saved a trust decision"
-printf '   ok: no trust decision saved for a session-only answer\n'
+[ -e "$HOME/.omega/directory-trust/decisions.json" ] || fail "the answer of the trust card was not saved"
+printf '   ok: the answers of the trust card are saved\n'
 
 step "5/6. omega runs, and the run's trace with its tool step"
 cd "$HOME/proj"

@@ -55,7 +55,7 @@ async function open(): Promise<{
   );
   await vi.waitFor(() => expect(handlers).toBeDefined());
   handlers.onSocietyTree?.(foldSocietyTree(TREE));
-  await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/member(s)? working/));
+  await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/agents +\d+ working · \d+ done/u));
   return { handlers, stdin, frame: () => lastFrame() ?? "" };
 }
 
@@ -79,13 +79,13 @@ describe("Society Watch in the app", () => {
       }
     stdin.write(CTRL_A);
     await vi.waitFor(() => {
-      expect(frame()).toContain("society board");
+      expect(frame()).toMatch(/│ Agents +│/u);
       expect(frame()).toContain("4 running");
       expect(frame()).toContain("team root (run 2)");
     });
     stdin.write(CTRL_C);
-    await vi.waitFor(() => expect(frame()).not.toContain("society board"));
-    expect(frame()).toMatch(/member(s)? working/);
+    await vi.waitFor(() => expect(frame()).not.toMatch(/│ Agents +│/u));
+    expect(frame()).toMatch(/agents +\d+ working · \d+ done/u);
   });
 
   it("shows the members of a run whose controller sends trees but no board events, and Ctrl-C closes that too", async () => {

@@ -13762,6 +13762,55 @@ describe("chatCommand (X16 /undo — revert the agent's last file edit)", () => 
     expect(provider.lastUserInput).toBe(""); // /undo is not a model turn
   });
 
+  it.each([
+    ["in the default mode", []],
+    ["with full access", ["--dangerously-allow-all-tools"]]
+  ])("/undo takes back every change of the file tools, one at a time, %s", async (_mode, flags) => {
+    const before: Record<string, string> = { "a.txt": "one\ntwo\n", "gone.log": "\u0000log\n", "from.txt": "from\n" };
+    for (const [name, content] of Object.entries(before)) writeFileSync(path.join(workspace, name), content, "utf8");
+    writeFileSync(path.join(workspace, ".gitignore"), "*.log\n", "utf8");
+    // All of them come in one answer of the model, two for one file.
+    const provider = new ScriptedToolProvider(
+      [
+        toolCall("edit_file", { path: "a.txt", oldString: "one", newString: "1" }, "c1"),
+        toolCall("edit_file", { path: "a.txt", oldString: "two", newString: "2" }, "c2"),
+        toolCall("file_delete", { path: "gone.log" }, "c3"),
+        toolCall("file_move", { from: "from.txt", to: "to.txt" }, "c4")
+      ],
+      "done"
+    );
+    const seen: Array<Record<string, string>> = [];
+    const files = (): Record<string, string> =>
+      Object.fromEntries(["a.txt", "gone.log", "from.txt", "to.txt"]
+        .filter((name) => existsSync(path.join(workspace, name)))
+        .map((name) => [name, readFileSync(path.join(workspace, name), "utf8")]));
+    const lines = ["edit it", ...Array<string>(5).fill("/undo"), ...Array<string>(4).fill("/redo"), "/exit"];
+    async function* typed(): AsyncGenerator<string> {
+      for (const line of lines) {
+        seen.push(files());
+        yield line;
+      }
+    }
+    const out = capture();
+    await chatCommand(["--model", "fixture-tools", "--session", "undo-all-tools", ...flags], {
+      stdout: out.stdout,
+      isTty: false,
+      provider,
+      workspace,
+      memory: new InMemoryMemoryStore(),
+      sessionStore: new InMemoryDurableRunStore(),
+      stdin: typed(),
+      confirm: async () => true
+    });
+    const done = { "a.txt": "1\n2\n", "to.txt": "from\n" };
+    expect(seen[1]).toEqual(done);
+    expect(seen.slice(2, 7).at(-1)).toEqual(before);
+    expect(seen[5]).toEqual(before); // four changes, four /undo
+    expect(seen[10]).toEqual(done);
+    expect(new Set(seen.map((one) => JSON.stringify(one))).size).toBe(5);
+    expect(out.text()).toContain("Nothing to undo: no change of Omega's file tools is left.");
+  });
+
   it("/undo then /redo round-trips an edit (restore, then re-apply)", async () => {
     writeFileSync(path.join(workspace, "note.txt"), "ORIGINAL\n", "utf8");
     const provider = new ScriptedToolProvider(
@@ -15148,7 +15197,7 @@ describe("chatCommand (Phase 1B tools + sandboxed execution)", () => {
       expect(read.ok).toBe(true);
       expect(list.ok).toBe(true);
       expect(write.ok).toBe(false);
-      expect(write.error).toMatch(/escapes root/i);
+      expect(write.error).toMatch(/lies outside the folder that is open here/u);
       expect(run.ok).toBe(false);
       expect(run.error).toMatch(/escapes root/i);
       expect(readFileSync(extraFile, "utf8")).toBe("extra context\n");

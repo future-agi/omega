@@ -22,6 +22,23 @@ describe("Markdown (Ink renderer)", () => {
     unmount();
   });
 
+  it("draws code inside bold and italic words without its backticks, in a table too", () => {
+    const text = "See **`/cost`** or **run `npm test` now**, *`add.js`*.\n\n| Command | What |\n|---|---|\n| **`/cost` now** | shows it |";
+    const { lastFrame, unmount } = render(<Markdown theme={defaultTuiTheme} text={text} />);
+    const frame = lastFrame() ?? "";
+    expect(frame).toContain("See /cost or run npm test now, add.js.");
+    expect(frame).toMatch(/^\/cost now │ shows it/mu);
+    expect(frame).not.toMatch(/[`*]/u);
+    unmount();
+  });
+
+  it("keeps the stars of a product and of a power", () => {
+    const lines = ["2*3*4 = 24", "10 * 5 * 2 = 100", "2 ** 3 ** 2 = 512", "2**3**2 = 512", "area = w*h*d", "f(x)*g(x)*h(x)", "x**2 + y**2 = z**2", "2**n + 3**n", "files *.js,*.ts", "char *a,*b;", "f(*args, **kwargs)"];
+    const { lastFrame, unmount } = render(<Markdown theme={defaultTuiTheme} text={[...lines, "**a** * **b** and (*so*)", "3**种方法** and the 1**st** place, Hyper**T**ext"].join("\n")} />);
+    expect((lastFrame() ?? "").split("\n")).toEqual([...lines, "a * b and (so)", "3种方法 and the 1st place, HyperText"]);
+    unmount();
+  });
+
   it("renders multiple inline tokens on one line", () => {
     const { lastFrame, unmount } = render(
       <Markdown theme={defaultTuiTheme} text={"plain *italic* then **strong** end"} />
@@ -224,6 +241,16 @@ describe("Markdown (Ink renderer)", () => {
     unmount();
   });
 
+  it("shows a model's formula in brackets as a sentence a person can read", () => {
+    const text = "Calculate it by:\n\n\\[\n\\frac{2+4+6}{3}=4\n\\]\n\n- for \\(2, 4, 6\\) the mean is **\\(4\\)**";
+    const { lastFrame, unmount } = render(<Markdown theme={defaultTuiTheme} text={text} />);
+    const frame = lastFrame() ?? "";
+    expect(frame).toContain("  (2 + 4 + 6) / 3 = 4");
+    expect(frame).toContain("• for 2, 4, 6 the mean is 4");
+    expect(frame).not.toMatch(/[\\*{}]/u);
+    unmount();
+  });
+
   it("renders inline math in a heading (W4-07)", () => {
     const { lastFrame, unmount } = render(
       <Markdown theme={defaultTuiTheme} text={"# The identity $\\alpha + \\beta$"} />
@@ -273,6 +300,19 @@ describe("Markdown (Ink renderer)", () => {
     expect(frame).toContain("Promise<T>");
     expect(frame).not.toContain("…");
     unmount();
+  });
+
+  it("shows bold names in a table whole, with no star, when a long cell beside them wraps", () => {
+    const table = ["| Day | Workout |", "|---|---|", "| **Monday** | **Easy run:** 20–30 minutes at a conversational pace |",
+      "| **Wednesday** | **Intervals:** 5-minute warm-up, then 6 × 1 minute brisk running / 2 minutes easy walking or jogging, followed by a cool-down |"];
+    for (const columns of [60, 80, 98]) {
+      const { lastFrame, unmount } = render(<Markdown theme={defaultTuiTheme} text={table.join("\n")} columns={columns} />);
+      const frame = lastFrame() ?? "";
+      expect(frame).toMatch(/^Monday +│/mu);
+      expect(frame).toMatch(/^Wednesday│/mu);
+      expect(frame).not.toContain("*");
+      unmount();
+    }
   });
 
   it("renders inline markdown inside table cells without raw backticks or asterisks", () => {

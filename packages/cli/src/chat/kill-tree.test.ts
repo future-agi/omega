@@ -4,6 +4,7 @@ import {
   collectProcessDescendants,
   collectProcessGroupMembers,
   governedShellCommandHint,
+  formatEndedLeftBehind,
   killGovernedShellTree,
   killOwnGroupChildrenNow,
   killProcessGroups,
@@ -155,6 +156,15 @@ describe("killProcessGroups", () => {
     const result = await killProcessGroups([201], TABLE, { kill: fabric.kill, sleep: instantSleep });
     expect(result).toEqual({ targetedGroups: 1, killedProcesses: 0, escalatedGroups: 0 });
     expect(fabric.sent).toHaveLength(0);
+  });
+});
+
+describe("formatEndedLeftBehind", () => {
+  it("names programs, never their whole line, and at most three", () => {
+    expect(formatEndedLeftBehind(["/usr/lib/postgresql/16/bin/postgres -D /data --secret=hunter2"]))
+      .toBe("⊘ also ended: postgres. The stopped command had started it in the background.");
+    expect(formatEndedLeftBehind(["postgres: checkpointer", "node a.js", "node b.js", "/opt/x/python3 -m http.server", "ruby c.rb", "\u001b[31m"]))
+      .toBe("⊘ also ended: postgres, node, python3 and 2 more. The stopped command had started them in the background.");
   });
 });
 

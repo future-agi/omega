@@ -75,7 +75,7 @@ export const REDACTION_RULE_NAMES: readonly string[] = REDACTION_RULES.map((rule
 
 const SEPARATED_ASSIGNMENT_PREFIX_RE = /^\\?["']?[^\S\r\n]*[:=][^\S\r\n]*\\?["']?/u;
 
-function applyRedactionRules(text: string, rules: readonly RedactionRule[]): string {
+function applyRedactionRules(text: string, rules: readonly RedactionRule[], isStandIn?: (value: string) => boolean): string {
   let out = text;
   for (const rule of rules) {
     out =
@@ -90,7 +90,7 @@ function applyRedactionRules(text: string, rules: readonly RedactionRule[]): str
               if (offset > 0 && whole[offset - 1] === "/" && separatorAndValue.startsWith(":"))
                 return match;
               const value = regExpReplace(separatorAndValue, SEPARATED_ASSIGNMENT_PREFIX_RE, "");
-              if (!credentialValueMustBeHidden(value)) return match;
+              if (!credentialValueMustBeHidden(value) || isStandIn?.(value) === true) return match;
               const prose = credentialAssignmentIsProse({
                 before: whole.slice(0, offset),
                 separatorAndValue,
@@ -119,21 +119,24 @@ const URL_USERINFO_REDACT_RE = /\b([a-z](?<!\b[a-z][a-z0-9+.-]*?\b[a-z])[a-z0-9+
 const SENSITIVE_LOCAL_PATH_REDACT_RE =
   /(?:~|\/Users\/[^/\s]+|\/home\/[^/\s]+)\/(?:\.?(?:aws|config|credentials)|\.omega\/[^\s:]+|\.config\/[^\s:]+|\.ssh\/[^\s:]+)/g;
 
-/** Non-approval screen redaction: credentials, home paths, URL userinfo, and sensitive local paths. */
-export function redactVisibleCredentialAndPathText(value: string): string {
+/** Non-approval screen redaction: credentials, home paths, URL userinfo, and sensitive local paths. A value that `isStandIn` accepts stays. */
+export function redactVisibleCredentialAndPathText(value: string, isStandIn?: (value: string) => boolean): string {
   return regExpReplace(
-    regExpReplace(redactSensitiveText(value), URL_USERINFO_REDACT_RE, "$1://[redacted]@"),
+    withoutUserinfo(applyRedactionRules(value, REDACTION_RULES, isStandIn), isStandIn),
     SENSITIVE_LOCAL_PATH_REDACT_RE,
     "[redacted-local-path]",
   );
 }
 
-/** Approval-card redaction: mask credential values and URL userinfo only, never target/home paths. */
-export function redactApprovalVisibleText(value: string): string {
-  return regExpReplace(
-    applyRedactionRules(value, CREDENTIAL_REDACTION_RULES),
-    URL_USERINFO_REDACT_RE,
-    "$1://[redacted]@",
+/** Approval-card redaction: mask credential values and URL userinfo only, never target/home paths. A value that `isStandIn` accepts stays. */
+export function redactApprovalVisibleText(value: string, isStandIn?: (value: string) => boolean): string {
+  return withoutUserinfo(applyRedactionRules(value, CREDENTIAL_REDACTION_RULES, isStandIn), isStandIn);
+}
+
+/** The user and password of an address, unless the password only stands for one: `://$USER:$PASS@`. */
+function withoutUserinfo(text: string, isStandIn?: (value: string) => boolean): string {
+  return regExpReplace(text, URL_USERINFO_REDACT_RE, (match: string, scheme: string) =>
+    isStandIn?.(match.slice(match.indexOf(":", scheme.length + 3) + 1, -1)) === true ? match : `${scheme}://[redacted]@`,
   );
 }
 

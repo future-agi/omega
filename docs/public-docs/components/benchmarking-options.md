@@ -750,7 +750,7 @@ A run that only collected tests, skipped every test, ran none or exited with cod
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/profiles.ts:287-294`, `packages/agent-harness/src/agent/create-harness-agent.ts:347-357`, `packages/agent-harness/src/agent/toolkit.ts:59-70`, `packages/core/src/baseline-bash-tools.ts:105-110`, `packages/core/src/baseline-bash-tools.ts:211-221`, `packages/core/src/personal-tools.ts:463-466`, `packages/core/src/personal-tools.ts:1380-1390`, `packages/core/src/command-output-view.ts:12-22`, `packages/core/src/command-output-view.ts:47-51`, `packages/core/src/command-output-spill.ts:93-118`, `packages/core/src/command-output-spill.ts:153-174`.
+`packages/agent-harness/src/agent/profiles.ts:287-294`, `packages/agent-harness/src/agent/create-harness-agent.ts:347-357`, `packages/agent-harness/src/agent/toolkit.ts:59-70`, `packages/core/src/baseline-bash-tools.ts:106-111`, `packages/core/src/baseline-bash-tools.ts:214-224`, `packages/core/src/personal-tools.ts:463-466`, `packages/core/src/personal-tools.ts:1380-1390`, `packages/core/src/command-output-view.ts:12-22`, `packages/core/src/command-output-view.ts:47-51`, `packages/core/src/command-output-spill.ts:94-119`, `packages/core/src/command-output-spill.ts:160-181`.
 
 </details>
 

@@ -23,7 +23,7 @@ from typing import TypedDict
 
 import _pg_reads as P
 
-SELECTION_SHA256 = "b3887e43bd6873d04f4665d22331948b4aba21923b443639e8695bc80f940d58"
+SELECTION_SHA256 = "efb8f99bb162be5926405800934874cb4516f26d53148760e8c5c422e0db51ba"
 MODEL_SHA256 = "1baf018eac98b6e0176c7a03688b09cba6250003b043956e191675b703b5137e"
 LIMIT = 8 * 1024 * 1024
 # Documented langgraph.events frame cap (ensure_ascii JSON), below the transport guard.

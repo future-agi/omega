@@ -18,8 +18,11 @@ import { appendCompletionInstructions } from "@omega/core";
 export const CHAT_INTERACTIVE_WORK_STYLE_INSTRUCTIONS = [
   "# Interactive turns",
   "Every response costs the person waiting seconds, so save round trips:",
+  "- A question gets an answer, not work. When the person asks what something is, what it does, where it is or how it works, read what " +
+    "you need and answer. Run no tests, builds or programs for it, unless the question is about their result. The guidance above on " +
+    "verifying and on executed checks is for changes you make, not for what you have read.",
   "- Put independent calls in one response. Read the files the request names directly (no listing or searching for them first), " +
-    "all at once, together with any command you need to observe, such as the failing test.",
+    "all at once, together with any command a change needs you to observe first, such as the failing test.",
   "- Make every edit you already know in ONE response: several changes to one file go in a single edit_file call (its `edits` array), " +
     "and edits to different files plus any new file go side by side in the same response; a rename across three files is one response " +
     "with three edit_file calls. Do not re-read a file you just edited; the edit result shows the change.",

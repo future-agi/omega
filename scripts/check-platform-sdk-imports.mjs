@@ -5,7 +5,7 @@
 //
 // Every tracked file is read, so there is no hand-picked list:
 //   - JavaScript and TypeScript: import, export-from, dynamic import() and require() specifiers, from the
-//     TypeScript scanner, so a name in a string or a comment is not an import;
+//     TypeScript parser, so a name in a string or a comment is not an import;
 //   - Python: `import fi`, `import fi.x`, `import a, fi` and `from fi[.x] import ...` statements;
 //   - manifests: package.json dependency fields, and `futureagi` requirements in pyproject.toml and
 //     requirements*.txt.
@@ -18,7 +18,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import ts from "typescript";
+import { namedModules } from "./lib/module-specifiers.mjs";
 
 export const NPM_PACKAGE = "@future-agi/sdk";
 export const PYPI_PACKAGE = "futureagi";
@@ -42,8 +42,8 @@ export function trackedFiles(root) {
 }
 
 /** Module specifiers a JavaScript or TypeScript source imports, exports from or requires. */
-function scriptImports(source) {
-  return ts.preProcessFile(source, true, true).importedFiles.map((entry) => entry.fileName);
+function scriptImports(source, file) {
+  return namedModules(source, file).map((entry) => entry.specifier);
 }
 
 /** Python modules a source imports, statement by statement (one per line, as Omega's Python is written). */
@@ -76,7 +76,7 @@ export function findPlatformSdkUse(root, files) {
     if (!isScript && !isPython && !isManifest) continue;
     let source;
     try { source = readFileSync(path.join(root, file), "utf8"); } catch { continue; }
-    if (isScript) for (const specifier of scriptImports(source)) if (isNpmPackage(specifier)) findings.push({ file, what: `imports ${specifier}` });
+    if (isScript && source.includes(NPM_PACKAGE)) for (const specifier of scriptImports(source, file)) if (isNpmPackage(specifier)) findings.push({ file, what: `imports ${specifier}` });
     if (isPython) for (const name of pythonImports(source)) if (isFiModule(name)) findings.push({ file, what: `imports ${name}` });
     if (path.posix.basename(file) === "package.json") {
       let manifest;

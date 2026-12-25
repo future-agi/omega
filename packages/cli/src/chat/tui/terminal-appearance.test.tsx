@@ -120,7 +120,7 @@ describe("X02 — body text uses the terminal's own foreground (ROB-01)", () => 
   it("on a LIGHT terminal the answer, the `omega` header and the user's `you` header carry no colour code", async () => {
     setAutoThemeBackground("light"); // what entry.tsx registers after the terminal answers OSC 11 with white
     const { lastFrame } = render(
-      <ChatApp controller={conversation()} initialStatus={STATUS} columns={80} theme={resolveTuiTheme("auto")}
+      <ChatApp stepsOpen controller={conversation()} initialStatus={STATUS} columns={80} theme={resolveTuiTheme("auto")}
         env={{ TERM: "xterm-256color" } as NodeJS.ProcessEnv} />
     );
     await settle();
@@ -136,7 +136,7 @@ describe("X02 — body text uses the terminal's own foreground (ROB-01)", () => 
   it("with the background UNKNOWN, no panel is filled and the answer is still the terminal's foreground", async () => {
     setAutoThemeBackground(undefined); // no OSC 11 answer, no COLORFGBG, no remembered measurement
     const { lastFrame } = render(
-      <ChatApp controller={conversation()} initialStatus={STATUS} columns={80} theme={resolveTuiTheme("auto")}
+      <ChatApp stepsOpen controller={conversation()} initialStatus={STATUS} columns={80} theme={resolveTuiTheme("auto")}
         env={{ TERM: "xterm-256color" } as NodeJS.ProcessEnv} />
     );
     await settle();
@@ -169,7 +169,7 @@ describe("X02 — `/access off` restores the shipped default theme, `auto`, not 
     try {
       const omegaHome = path.join(dir, "omega-home");
       const { lastFrame, stdin, unmount } = render(
-        <ChatApp controller={conversation()} initialStatus={STATUS} columns={100} theme={resolveTuiTheme("auto")}
+        <ChatApp stepsOpen controller={conversation()} initialStatus={STATUS} columns={100} theme={resolveTuiTheme("auto")}
           workspaceRoot={dir} env={{ TERM: "xterm-256color", OMEGA_HOME: omegaHome } as NodeJS.ProcessEnv} />
       );
       await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"), WAIT);
@@ -197,7 +197,7 @@ describe("X02 — `/access off` restores the shipped default theme, `auto`, not 
 describe("X13 — NO_COLOR writes no colour SGR at all (ROB-02)", () => {
   it("a whole exchange renders with zero 3x / 9x / 38 / 4x / 10x / 48 codes; bold marks what matters, frames are dim", async () => {
     const { lastFrame } = render(
-      <ChatApp controller={conversation()} initialStatus={STATUS} columns={80}
+      <ChatApp stepsOpen controller={conversation()} initialStatus={STATUS} columns={80}
         env={{ TERM: "xterm-256color", NO_COLOR: "1" } as NodeJS.ProcessEnv} />
     );
     await settle();
@@ -276,7 +276,7 @@ describe("the mono skin draws the brand and the user's prefix in the terminal's 
     const { root, omegaHome } = savedPreferences({ skin: "mono" });
     try {
       const { lastFrame } = render(
-        <ChatApp controller={conversation()} initialStatus={STATUS} columns={80} theme={resolveTuiTheme("auto")}
+        <ChatApp stepsOpen controller={conversation()} initialStatus={STATUS} columns={80} theme={resolveTuiTheme("auto")}
           workspaceRoot={root} env={{ TERM: "xterm-256color", OMEGA_HOME: omegaHome } as NodeJS.ProcessEnv} />
       );
       await vi.waitFor(() => expect(lastFrame() ?? "").toContain(ANSWER), WAIT_LONG);
@@ -298,7 +298,7 @@ describe("the mono skin draws the brand and the user's prefix in the terminal's 
     const { root, omegaHome } = savedPreferences({ theme: "plain", skin: "mono", motion: "off", indicator: "line" });
     try {
       const { lastFrame, frames } = render(
-        <ChatApp controller={conversation()} initialStatus={STATUS} columns={80}
+        <ChatApp stepsOpen controller={conversation()} initialStatus={STATUS} columns={80}
           workspaceRoot={root} env={{ TERM: "xterm-256color", OMEGA_HOME: omegaHome } as NodeJS.ProcessEnv} />
       );
       await vi.waitFor(() => expect(lastFrame() ?? "").toContain(ANSWER), WAIT_LONG);
@@ -368,7 +368,7 @@ describe("NO_COLOR: every main screen of the whole App writes no colour SGR, the
       const live = crashableController();
       const { lastFrame, frames, stdin } = render(
         <TuiCrashBoundary env={env}>
-          <ChatApp controller={live.controller} initialStatus={STATUS} columns={100} workspaceRoot={root} env={env} />
+          <ChatApp stepsOpen controller={live.controller} initialStatus={STATUS} columns={100} workspaceRoot={root} env={env} />
         </TuiCrashBoundary>
       );
       const seen = (needle: string): Promise<void> =>
@@ -421,7 +421,7 @@ describe("NO_COLOR: every main screen of the whole App writes no colour SGR, the
       const live = crashableController();
       const { lastFrame, frames, stdin } = render(
         <TuiCrashBoundary env={env}>
-          <ChatApp controller={live.controller} initialStatus={STATUS} columns={100} workspaceRoot={root} env={env} />
+          <ChatApp stepsOpen controller={live.controller} initialStatus={STATUS} columns={100} workspaceRoot={root} env={env} />
         </TuiCrashBoundary>
       );
       await vi.waitFor(() => expect(stripSgr(lastFrame())).toContain("type a task"), WAIT_LONG);
@@ -515,7 +515,7 @@ describe("ruling 272 — an explicitly chosen theme always wins, whether or not 
     const saved = savedPreferences(prefs);
     const live = liveConversation();
     const mounted = render(
-      <ChatApp controller={live.controller} initialStatus={STATUS} columns={80} theme={resolveTuiTheme(DEFAULT_TUI_THEME_NAME)}
+      <ChatApp stepsOpen controller={live.controller} initialStatus={STATUS} columns={80} theme={resolveTuiTheme(DEFAULT_TUI_THEME_NAME)}
         workspaceRoot={saved.root} env={{ TERM: "xterm-256color", OMEGA_HOME: saved.omegaHome, ...env } as NodeJS.ProcessEnv} />
     );
     return { ...mounted, ...saved, live };

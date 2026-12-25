@@ -1,14 +1,14 @@
 // Rewrite @omega/* module specifiers in built JavaScript and declaration files to their published names.
 //
 // Only real module specifiers change: static imports, `export ... from`, dynamic `import()`, type-level
-// `import("...")`, `require()` and ambient `declare module` names. They are found with TypeScript's own
-// scanner (`ts.preProcessFile`), which skips comments, strings and regular-expression literals, so a
-// doc comment that says `import { x } from "@omega/server"` or a provenance label such as
+// `import("...")`, `require()` and ambient `declare module` names. They are found in TypeScript's syntax
+// tree, so a doc comment that says `import { x } from "@omega/server"` or a provenance label such as
 // "@omega/cli/chat/memory-tools" is left alone and only counted. A specifier for an @omega package that
 // is not shipped stops the staging: a published file must never import a name a third party holds.
 
 import { createRequire } from "node:module";
 import path from "node:path";
+import { namedModules } from "../lib/module-specifiers.mjs";
 import { REPO_ROOT, mapSpecifier } from "./coordinates.mjs";
 
 export const SOURCE_EXTENSIONS = Object.freeze([".js", ".mjs", ".cjs", ".d.ts", ".d.mts", ".d.cts"]);
@@ -29,26 +29,13 @@ export function isSourceFile(file) {
   return SOURCE_EXTENSIONS.some((extension) => file.endsWith(extension));
 }
 
-/** Every module specifier in `text`, with the offset of its first character (after the quote). */
-export function moduleSpecifiers(text, ts = loadTypeScript()) {
-  const info = ts.preProcessFile(text, true, true);
-  const found = [];
-  for (const reference of info.importedFiles) {
-    const quote = text[reference.pos];
-    const start = quote === '"' || quote === "'" || quote === "`" ? reference.pos + 1 : reference.pos;
-    if (text.slice(start, start + reference.fileName.length) !== reference.fileName) {
-      throw new Error(`could not locate the specifier ${reference.fileName} at offset ${reference.pos}`);
-    }
-    found.push({ specifier: reference.fileName, start, kind: "import" });
+/** Every module `text` names (../lib/module-specifiers.mjs), each one found again at its offset: only then can it be rewritten. */
+export function moduleSpecifiers(text, file = "index.d.ts", ts = loadTypeScript()) {
+  const found = namedModules(text, file, ts);
+  for (const { specifier, start } of found) {
+    if (text.slice(start, start + specifier.length) !== specifier) throw new Error(`could not locate the specifier ${specifier} at offset ${start}`);
   }
-  // `declare module "x"` names are reported without positions; locate each one exactly.
-  for (const name of info.ambientExternalModules ?? []) {
-    const pattern = new RegExp(`declare\\s+module\\s+(["'])${name.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}\\1`, "g");
-    for (const match of text.matchAll(pattern)) {
-      found.push({ specifier: name, start: match.index + match[0].indexOf(name), kind: "ambient" });
-    }
-  }
-  return found.sort((a, b) => a.start - b.start);
+  return found;
 }
 
 const MENTION = /@omega\/([a-z0-9][a-z0-9-]*)((?:\/[A-Za-z0-9._-]+)*)/g;
@@ -195,8 +182,9 @@ export function rewriteGuidance(dist, text, file, ts = loadTypeScript()) {
  * Rewrite one file's text. Returns the new text, the specifiers it changed, and how many @omega/
  * mentions remain outside module specifiers (comments and string labels, reported but not changed).
  */
-export function rewriteText(dist, text, ts = loadTypeScript()) {
-  const specifiers = moduleSpecifiers(text, ts).filter((entry) => entry.specifier.startsWith("@omega/"));
+export function rewriteText(dist, text, file = "index.d.ts", ts = loadTypeScript()) {
+  if (!text.includes("@omega/")) return { text, changed: [], labels: 0 };
+  const specifiers = moduleSpecifiers(text, file, ts).filter((entry) => entry.specifier.startsWith("@omega/"));
   let output = "";
   let cursor = 0;
   const changed = [];
@@ -207,7 +195,7 @@ export function rewriteText(dist, text, ts = loadTypeScript()) {
     changed.push({ from: entry.specifier, to: published, kind: entry.kind });
   }
   output += text.slice(cursor);
-  const left = moduleSpecifiers(output, ts).filter((entry) => entry.specifier.startsWith("@omega/"));
+  const left = moduleSpecifiers(output, file, ts).filter((entry) => entry.specifier.startsWith("@omega/"));
   if (left.length > 0) {
     throw new Error(`@omega/ specifiers survived the rewrite: ${left.map((entry) => entry.specifier).join(", ")}`);
   }

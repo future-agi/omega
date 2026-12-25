@@ -205,7 +205,7 @@ node scripts/release/registry-leftovers.mjs     # exit 0
   package's files; the deployment answers `/health` and a run; teardown leaves nothing; no trap records.
   Built in an Omega checkout, the runtime is still staged with `pnpm deploy`, in that checkout only.
 - **`build-release.mjs`** stages the CLI bundle and each library from its `files` whitelist (source maps
-  and tests dropped), rewrites `@omega/*` module specifiers with TypeScript's scanner
+  and tests dropped), rewrites `@omega/*` module specifiers from TypeScript's syntax tree
   (`rewrite-specifiers.mjs`), and rewrites what a reader sees (`rewriteProse`): in every comment (JSDoc,
   so IDE hovers on the `.d.ts` files) and every string that is prose (it contains whitespace: an error
   message, a tool summary, a code template), a shipped package's name becomes its published name and any
@@ -228,6 +228,12 @@ node scripts/release/registry-leftovers.mjs     # exit 0
   code, a dependency or a Python import, project or path under a held name (`from "@omega/…"`,
   `"@omega/…": "…"`, or a held Python import/path), or install guidance held as data (a
   held name as a `packageHint`-like property, or as the `name` of a generated package manifest).
+  Last, `staged-imports.mjs` reads every module name in the libraries and refuses the release on one that
+  an `npm install` does not bring: a workspace name, a package that `package.json` does not name, or a
+  subpath that the other Omega package does not export.
+  The CLI bundle is checked where it is made: at its end `packages/cli/scripts/bundle.mjs` reads the finished package
+  (`shipped-imports.mjs`) and stops when a shipped JavaScript or Python file names a file beside it that the package
+  does not hold, by an import or by `new URL("...", import.meta.url)`.
   `HELD_TEXT_OWED` lists reviewed instances another lane owns, each matched exactly as often as it says:
   today three strings in the Hub command's chunk (`packages/hub`), which the published CLI never prints:
   every `omega hub` subcommand (`list`, `show`, `check`, `new`, `test`, `run`, `install`) exits 2 with

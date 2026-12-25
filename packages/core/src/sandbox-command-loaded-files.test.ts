@@ -205,11 +205,8 @@ describe("git and a protected file", () => {
     "git diff --name-only -- .env.local",
     "git diff --stat HEAD~1 -- '.env.l*'",
     "git diff --cached --numstat .env.local",
-  ])("is asked about when only names, commits or numbers are shown: %s", async (text) => {
-    for (const { refusal, unresolved } of await inspect(text)) {
-      expect(refusal).toBeUndefined();
-      expect(unresolved.length).toBeGreaterThan(0);
-    }
+  ])("runs when only names, commits or numbers are shown: %s", async (text) => {
+    for (const report of await inspect(text)) expect(report).toEqual({ unresolved: [] });
   });
 
   it.each([

@@ -11,7 +11,7 @@ import type { StudioCheckpoint, StudioGraphDocument, StudioInterrupt } from "@om
 import { useMediaQuery } from "../app/hooks.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
 import { useDevState } from "../drift/DevEvents.js";
-import { interruptionCause } from "../drift/interruption.js";
+import { interruption } from "../drift/interruption.js";
 import { ReloadLine } from "../drift/ReloadLine.js";
 import { chatTurnMessage } from "../chat/chat-turn.js";
 import { noCheckpointsSaved } from "../run-options/NoCheckpointsNote.js";
@@ -270,7 +270,7 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
 
   // Why an interrupted turn stopped, from what omega dev said about its worker (never "omega dev stopped" after a reload).
   const dev = useDevState();
-  const causeOf = (record: ConversationRunRecord) => interruptionCause(record.view?.status === "interrupted" ? record.view.interruptedAt : undefined, dev);
+  const whyOf = (record: ConversationRunRecord) => interruption(record.view?.status === "interrupted" ? record.view.interruptedAt : undefined, dev);
   // A bridged LangGraph static breakpoint keeps its run waiting with no card (TurnView shows none for a breakpoint): the bar
   // reads it as the pause it is, and its Continue decides that breakpoint's row. Once that decision is taken, the row reads
   // as decided while the run still says it waits: through the run's continuing window the bar keeps the pause, Continue busy.
@@ -293,7 +293,7 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
             // Cut off before it saved a checkpoint (Run options: saved only when a run stops), it has nothing to continue
             // from: the turn says so, and the composer sends again.
             : lastRecord.status === "interrupted" && !noCheckpointsSaved(lastRecord.view)
-              ? { kind: "interrupted", during: interruptedDuring(lastRecord, title), cause: causeOf(lastRecord),
+              ? { kind: "interrupted", during: interruptedDuring(lastRecord, title), cause: whyOf(lastRecord)?.cause, files: whyOf(lastRecord)?.files,
                 ...(awaitsBridgeAnswer(lastRecord.view) ? { answerPending: true } : {}) }
               : { kind: "idle" };
   const barRunId = canRun && phase.kind === "paused" ? last?.version.runId : undefined;
@@ -523,7 +523,7 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
               onSelectNode={(runId, nodeId, occurrence) => props.onSelectNode(runId, nodeId, occurrence === undefined ? { step: undefined } : occurrenceAt(record, nodeId, occurrence))}
               onWhy={props.onWhy} onPickVersion={props.onShowRun} onRetried={props.onShowRun} onDecided={props.onRunChanged}
               primary={primary} activeDecision={decision} onChooseDecision={setChosenDecision} onRetryPlan={onRetryPlan}
-              interruptedCause={record.status === "interrupted" ? causeOf(record) : undefined} following={following} blockedFile={blockedFile}
+              interruptedCause={record.status === "interrupted" ? whyOf(record)?.cause : undefined} interruptedFiles={record.status === "interrupted" ? whyOf(record)?.files : undefined} following={following} blockedFile={blockedFile}
               caller={connection.info?.caller} {...(repeatOf === undefined ? {} : { repeatOf })} />
           );
         })}

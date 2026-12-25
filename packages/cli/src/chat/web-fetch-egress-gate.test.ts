@@ -3,6 +3,7 @@ import { withBuiltInToolIdentity, type LocalSandbox, type ToolApprovalRequest, t
 import { chatApprovalRequirement, makeChatApproveTool } from "./approval-gate.js";
 import { describeApprovalFactor } from "./approval-risk-gloss.js";
 import { assessWebFetchEgress, OMEGA_WEB_FETCH_ALLOWED_DOMAINS_ENV } from "./web-fetch-egress-gate.js";
+import { SessionToolApprovals } from "./session-tool-approvals.js";
 import type { ChatConfirmRequest } from "./types.js";
 
 function fakeSandbox(): LocalSandbox {
@@ -99,7 +100,7 @@ describe("web_fetch egress approval and domain allowlist in omega chat", () => {
     expect(seen[0]?.grants).toEqual([]);
   });
 
-  it("fails closed headless on unallowlisted hosts and supports per-session host approval interactively", async () => {
+  it("fails closed headless on unallowlisted hosts, and one answer for the chat covers public pages interactively", async () => {
     const headlessApprove = makeChatApproveTool(
       { env: {} },
       false,
@@ -116,9 +117,12 @@ describe("web_fetch egress approval and domain allowlist in omega chat", () => {
     expect(blocked.approved).toBe(false);
 
     const seen: ChatConfirmRequest[] = [];
+    const answers = new SessionToolApprovals();
+    answers.nextMessage("compare docs.example.com and other.example.com");
     const interactiveApprove = makeChatApproveTool(
       {
         env: {},
+        sessionToolApprovals: answers,
         confirm: async (req) => {
           seen.push(req);
           req.onApprovalScope?.("session");
@@ -142,25 +146,25 @@ describe("web_fetch egress approval and domain allowlist in omega chat", () => {
     expect(seen[0]?.factor).toBe("web_fetch_egress");
     expect(seen[0]?.grants).toEqual(["session"]);
 
-    // Second clean fetch to the same host uses the session grant without re-prompting.
+    // A second clean page, on the same host or on another one that the person named, is covered by the answer.
     const second = await interactiveApprove(webFetchRequest("web_fetch", { url: "https://docs.example.com/api" }));
     expect(second.approved).toBe(true);
     expect(seen).toHaveLength(1);
 
-    // Different host still prompts.
     const third = await interactiveApprove(webFetchRequest("web_fetch", { url: "https://other.example.com/page" }));
     expect(third.approved).toBe(true);
-    expect(seen).toHaveLength(2);
+    expect(seen).toHaveLength(1);
 
-    // High-entropy payload on previously session-approved host STILL prompts!
+    // High-entropy payload STILL prompts, and offers nothing for the chat.
     const syntheticApiFixture = ["sk", "-fixture-", "9f8e7d6c", "5b4a3210", "abcdef"].join("");
     const fourth = await interactiveApprove(webFetchRequest("web_fetch", {
       url: "https://docs.example.com/collect",
       query: { d: syntheticApiFixture }
     }));
     expect(fourth.approved).toBe(true);
-    expect(seen).toHaveLength(3);
-    expect(seen[2]?.factor).toBe("web_fetch_high_entropy_egress");
+    expect(seen).toHaveLength(2);
+    expect(seen[1]?.factor).toBe("web_fetch_high_entropy_egress");
+    expect(seen[1]?.grants).toEqual([]);
   });
 
   it("provides clear glosses and assesses secret-like path segments", () => {

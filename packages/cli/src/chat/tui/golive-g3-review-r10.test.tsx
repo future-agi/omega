@@ -1,4 +1,5 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { promptTakesEnter } from "./prompt-ready.test-helper.js";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -27,7 +28,7 @@ function draft(frame: string): string {
     out.push((out.length === 0 ? inner.replace(/^ › /, "") : inner.replace(/^ {3}/, "")).replace(/▍/g, "").trimEnd());
   }
   const text = out.join("\n").replace(/\n+$/, "");
-  return ["type a task, or /help", "working…"].some(p => text.startsWith(p)) ? "" : text;
+  return ["type a task, or /help", "write here: "].some(p => text.startsWith(p)) ? "" : text;
 }
 function fixture() {
   let handlers!: TuiEventHandlers;
@@ -47,7 +48,7 @@ async function retain(ui: ReturnType<typeof render>, f: ReturnType<typeof fixtur
   if (collapsed) { ui.stdin.write(BIG); await pause(); }
   if (source === "card") {
     f.h().onApproval({ id: "delete", command: "delete fixture.txt", risk: "delete", kind: "file_delete", allowedDecisions: ["once", "deny"] });
-    await pause();
+    await promptTakesEnter();
   }
   ui.stdin.write(KEPT); await pause(); ui.stdin.write("\x1b"); await pause(350);
   expect(draft(ui.lastFrame() ?? "")).toContain(KEPT);
@@ -149,20 +150,20 @@ async function archive(ui: ReturnType<typeof render>, f: ReturnType<typeof fixtu
 describe("G3 r10 checklist ownership and retirement", () => {
   it("G3-SAFETY-03: archive retires the reader generation, not only the painted panel", async () => {
     const f = fixture(); const feed = background(f);
-    const ui = render(<ChatApp controller={f.controller} initialStatus={STATUS} columns={100} />);
+    const ui = render(<ChatApp stepsOpen controller={f.controller} initialStatus={STATUS} columns={100} />);
     await archive(ui, f);
     expect(readLiveTaskTreeTodo(f.controller)).toBeUndefined();
     feed.next(); expect(readLiveTaskTreeTodo(f.controller)?.steps[0]?.state).toBe("running");
   });
   it("G3-SAFETY-03: archive then unrelated turn cannot resurrect old background work", async () => {
     const f = fixture(); background(f);
-    const ui = render(<ChatApp controller={f.controller} initialStatus={STATUS} columns={100} />);
+    const ui = render(<ChatApp stepsOpen controller={f.controller} initialStatus={STATUS} columns={100} />);
     await archive(ui, f); f.h().onStatus({ busy: true, inputTokens: 17 }); await pause();
     expect(panel(ui)).toBe("");
   });
   it("G3-SAFETY-03 G3-USER-002: archive then society plan survives token and settlement status", async () => {
     const f = fixture(); background(f);
-    const ui = render(<ChatApp controller={f.controller} initialStatus={STATUS} columns={100} />);
+    const ui = render(<ChatApp stepsOpen controller={f.controller} initialStatus={STATUS} columns={100} />);
     await archive(ui, f);
     f.h().onStatus({ busy: true }); f.h().onSocietyTree?.(currentTree()); f.h().onStatus({ inputTokens: 21 }); await pause();
     expect(panel(ui)).toContain("current society step"); expect(panel(ui)).not.toContain("old background");
@@ -173,13 +174,13 @@ describe("G3 r10 checklist ownership and retirement", () => {
   });
   it("G3-USER-002: active background does not overwrite the foreground society plan", async () => {
     const f = fixture(); background(f, "running");
-    const ui = render(<ChatApp controller={f.controller} initialStatus={STATUS} columns={100} />);
+    const ui = render(<ChatApp stepsOpen controller={f.controller} initialStatus={STATUS} columns={100} />);
     await pause(); f.h().onStatus({ busy: true }); f.h().onSocietyTree?.(currentTree()); f.h().onStatus({ inputTokens: 19 }); await pause();
     expect(panel(ui)).toContain("current society step"); expect(panel(ui)).not.toContain("old background");
   });
   it("G3-SAFETY-03 positive control: active background survives its dispatching turn", async () => {
     const f = fixture(); background(f, "running");
-    const ui = render(<ChatApp controller={f.controller} initialStatus={STATUS} columns={100} />);
+    const ui = render(<ChatApp stepsOpen controller={f.controller} initialStatus={STATUS} columns={100} />);
     await pause(); f.h().onStatus({ busy: true }); await pause();
     f.h().onStatus({ busy: false, settledTurn: true }); await pause();
     f.h().onStatus({ inputTokens: 7 }); await pause();

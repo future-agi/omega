@@ -1,5 +1,4 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { coalesceProgressSegments, summarizeToolProgressGroup } from "../tool-progress.js";
 import { Box, Text, useStdout } from "ink";
 import type { TuiThinking, TuiTool, TuiToolCard, WithTheme } from "../types.js";
 import { Markdown } from "./Markdown.js";
@@ -7,7 +6,6 @@ import { isOrchestrationChipRow } from "../../orchestration-script-chip.js";
 import { ActivityLane } from "./ActivityLane.js";
 import { Shimmer } from "./Shimmer.js";
 import { looksLikeTableRow } from "../markdown-format.js";
-import { reasoningStatusPhrase } from "../reasoning-status.js";
 import { isIncompleteJsonDocument, splitStreamForRender } from "../stream-format.js";
 import { classifyJsonDocumentPrefix } from "../json-document-prefix.js";
 import { advanceReveal } from "../stream-reveal.js";
@@ -39,8 +37,6 @@ export interface StreamingAssistantProps extends WithTheme {
   readonly tools: readonly TuiTool[];
   /** Settled tools waiting to coalesce at the next transcript boundary. */
   readonly settledRun?: readonly TuiToolCard[];
-  /** Verbose mode shows the full thinking; compact shows only the last few lines (ST4). */
-  readonly verbose?: boolean;
   /** Spinner frame set for the activity lane (ST7). */
   readonly frames?: readonly string[];
   /**
@@ -63,12 +59,9 @@ export interface StreamingAssistantProps extends WithTheme {
   readonly columns?: number;
   /** Fullscreen (alternate screen) has no scrollback: the earlier-lines note points at the transcript view instead. */
   readonly fullscreen?: boolean;
-  /** Group completed read/search/edit/command items cleanly in the live progress lane. */
-  readonly progressGrouping?: boolean;
   /**
    * The App's live activity line is on screen below this block and owns "what is happening": the
-   * block then drops its own pre-answer shimmer and "thinking…" wording, and shows the reasoning
-   * summary as a quiet `✻` row.
+   * block then drops its own pre-answer shimmer.
    */
   readonly activityLine?: boolean;
 }
@@ -82,11 +75,6 @@ function earlierNote(count: number, noun: string): string {
   return `↑ ${count} earlier ${noun}${count === 1 ? "" : "s"}`;
 }
 
-function sharedExecutionTarget(tools: readonly { readonly executionTarget?: string }[]): string | undefined {
-  const targets = [...new Set(tools.map((tool) => tool.executionTarget).filter((target): target is string => target !== undefined))];
-  return targets.length === 1 ? targets[0] : undefined;
-}
-
 /** Open-table pending is pipe-paragraph flicker if painted; hold a cursor until the block closes. */
 function isTablePending(pending: string): boolean {
   if (pending.length === 0) return false;
@@ -95,30 +83,6 @@ function isTablePending(pending: string): boolean {
   const first = pending.split("\n").find((line) => line.trim().length > 0) ?? "";
   return looksLikeTableRow(first);
 }
-
-/**
- * The live in-flight assistant block: optional muted thinking (with a "thinking…"
- * header and a blinking cursor while streaming), the tool activity lane, then the
- * live streaming markdown body. Mirrors the settled assistant block's `omega`
- * label so the stream lands in place when the turn settles.
- */
-const MemoSettledProgressGroup = memo(function MemoSettledProgressGroup({
-  theme,
-  tools,
-}: WithTheme & { readonly tools: readonly TuiToolCard[] }) {
-  const grp = summarizeToolProgressGroup(tools);
-  const elapsed = grp.totalMs > 0 ? (grp.totalMs / 1000 < 10 ? `(${(grp.totalMs / 1000).toFixed(1)}s)` : `(${Math.round(grp.totalMs / 1000)}s)`) : undefined;
-  const executionTarget = sharedExecutionTarget(tools);
-  return (
-    <Text wrap="truncate-end">
-      <Text color={theme.success}>{"✓ "}</Text>
-      <Text color={theme.accent}>{grp.title}</Text>
-      <Text color={theme.muted}>{` ${grp.summary}`}</Text>
-      {elapsed !== undefined ? <Text color={theme.dim}>{` · ${elapsed}`}</Text> : null}
-      {executionTarget !== undefined ? <Text color={theme.dim}>{` · on remote workspace ${executionTarget}`}</Text> : null}
-    </Text>
-  );
-});
 
 const MemoSettledToolRow = memo(function MemoSettledToolRow({
   theme,
@@ -137,7 +101,13 @@ const MemoSettledToolRow = memo(function MemoSettledToolRow({
   );
 });
 
-export const StreamingAssistant = memo(function StreamingAssistant({ theme, streamingText, thinking, tools, settledRun, verbose = false, frames, revealCadenceMs, motion = DEFAULT_MOTION_LEVEL, maxRows, columns, fullscreen = false, progressGrouping = true, activityLine = false }: StreamingAssistantProps) {
+/**
+ * The live in-flight assistant block: optional muted thinking (with a "thinking…"
+ * header and a blinking cursor while streaming), the tool activity lane, then the
+ * live streaming markdown body. Mirrors the settled assistant block's `omega`
+ * label so the stream lands in place when the turn settles.
+ */
+export const StreamingAssistant = memo(function StreamingAssistant({ theme, streamingText, thinking, tools, settledRun, frames, revealCadenceMs, motion = DEFAULT_MOTION_LEVEL, maxRows, columns, fullscreen = false, activityLine = false }: StreamingAssistantProps) {
   const { stdout } = useStdout();
   const cadenceOn = revealCadenceMs !== undefined && revealCadenceMs > 0;
   // ST1a — paced reveal: `committedLength` trails `streamingText`, advanced one whole line per tick so the
@@ -178,11 +148,7 @@ export const StreamingAssistant = memo(function StreamingAssistant({ theme, stre
   const moreToReveal = cadenceOn && Math.min(committedLength, streamingText.length) < streamingText.length;
 
   const showThinking = thinking !== undefined && (thinking.text.length > 0 || thinking.streaming);
-  // Reasoning-as-status (Codex trick): compact mode distills a short phrase for the live pane.
-  // The working-indicator unmounts while this block is up, so the phrase MUST live here — dumping
-  // the last N reasoning lines was a wall. `/verbose` keeps the full stream.
-  const thinkingPhrase = thinking !== undefined ? reasoningStatusPhrase(thinking.text) : "";
-  const thinkingShown = verbose ? thinking?.text ?? "" : thinkingPhrase;
+  const thinkingShown = thinking?.text ?? "";
   // Fence-safe split: render the settled prefix as markdown; hold an open code fence as raw/dim so it
   // never renders broken mid-stream (ST1b). When the fence closes, `pending` is empty and it all renders.
   // LINE-BY-LINE reveal (owner ask): hold back the in-flight PARTIAL line — the text after the last newline — so
@@ -224,19 +190,18 @@ export const StreamingAssistant = memo(function StreamingAssistant({ theme, stre
   const bodyWidth = Math.max(1, terminalColumns - 2);
   const budgeted = maxRows !== undefined && maxRows > 0;
   const settled = settledRun ?? [];
-  const thinkingMode = !showThinking ? "none" : verbose ? "verbose" : "compact";
   const thinkingCursor = thinking?.streaming === true ? CURSOR_CELL : "";
-  // Verbose thinking is re-wrapped only when its text or the width changes, not on every tick.
+  // Thinking is re-wrapped only when its text or the width changes, not on every tick.
   const thinkingTextRowCount = useMemo(
-    () => (thinkingMode === "verbose" ? textRowCount(thinkingShown + thinkingCursor, bodyWidth) : 0),
-    [thinkingMode, thinkingShown, thinkingCursor, bodyWidth]
+    () => (showThinking ? textRowCount(thinkingShown + thinkingCursor, bodyWidth) : 0),
+    [showThinking, thinkingShown, thinkingCursor, bodyWidth]
   );
   const plan = budgeted
     ? planLiveBlock({
         maxRows,
         settledCount: settled.length,
         toolRows: tools.map((tool) => isOrchestrationChipRow(tool) ? 1 : textRowCount(`${screenToolName(tool.name)} · queued${tool.detail !== undefined && tool.detail.length > 0 ? ` · ${tool.detail}` : ""}`, bodyWidth - TOOL_ROW_CHROME_CELLS)),
-        thinking: thinkingMode,
+        thinking: showThinking,
         thinkingTextRows: thinkingTextRowCount,
         hasAnswer: streamingText.length > 0,
         extraRows: (awaitingFirstToken ? 1 : 0) + (trailingCursor ? 1 : 0)
@@ -244,7 +209,7 @@ export const StreamingAssistant = memo(function StreamingAssistant({ theme, stre
     : undefined;
   const settledShown = plan !== undefined ? settled.slice(settled.length - plan.settledShown) : settled;
   const toolsShown = plan !== undefined ? tools.slice(tools.length - plan.toolsShown) : tools;
-  const thinkingTailRows = plan !== undefined && thinkingMode === "verbose" && plan.thinkingShown ? plan.thinkingTextRows : undefined;
+  const thinkingTailRows = plan !== undefined && plan.thinkingShown ? plan.thinkingTextRows : undefined;
   const thinkingTail = useMemo(
     () => (thinkingTailRows !== undefined
       ? tailWrappedRows(thinkingShown, bodyWidth, thinkingTailRows, thinkingCursor)
@@ -311,26 +276,13 @@ export const StreamingAssistant = memo(function StreamingAssistant({ theme, stre
       <Box paddingLeft={2} flexDirection="column">
         {thinkingVisible ? (
           <Box flexDirection="column" marginBottom={1}>
-            {verbose ? (
-              <>
-                <Text color={theme.muted} wrap="truncate-end">
-                  {thinkingTail.hiddenRows > 0 ? `thinking… ${earlierNote(thinkingTail.hiddenRows, "line")}` : "thinking…"}
-                </Text>
-                <Text color={theme.muted} wrap="wrap">
-                  {thinkingTail.text}
-                  {thinking!.streaming ? <BlinkingCursor color={theme.muted} motion={motion} /> : null}
-                </Text>
-              </>
-            ) : (
-              activityLine ? (
-                <Text color={theme.muted} wrap="truncate-end">{`✻ ${thinkingShown.length > 0 ? thinkingShown : "thinking…"}`}</Text>
-              ) : (
-              <Text color={theme.muted} wrap="truncate-end">
-                {thinkingShown.length > 0 ? `thinking… ${thinkingShown}` : "thinking…"}
-                {thinking!.streaming ? <BlinkingCursor color={theme.muted} motion={motion} /> : null}
-              </Text>
-              )
-            )}
+            <Text color={theme.muted} wrap="truncate-end">
+              {thinkingTail.hiddenRows > 0 ? `thinking… ${earlierNote(thinkingTail.hiddenRows, "line")}` : "thinking…"}
+            </Text>
+            <Text color={theme.muted} wrap="wrap">
+              {thinkingTail.text}
+              {thinking!.streaming ? <BlinkingCursor color={theme.muted} motion={motion} /> : null}
+            </Text>
           </Box>
         ) : null}
 
@@ -338,19 +290,9 @@ export const StreamingAssistant = memo(function StreamingAssistant({ theme, stre
           <Text color={theme.dim} wrap="truncate-end">{earlierNote(plan.laneHidden, "tool call")}</Text>
         ) : null}
 
-        {settledShown.length > 0
-          ? (progressGrouping && !verbose
-              ? coalesceProgressSegments(settledShown, 2).map((segment, index) =>
-                  segment.kind === "group" ? (
-                    <MemoSettledProgressGroup key={`grp-${index}-${segment.category}-${segment.tools.length}`} theme={theme} tools={segment.tools} />
-                  ) : (
-                    <MemoSettledToolRow key={`run-${index}-${segment.tool.name}`} theme={theme} tool={segment.tool} />
-                  ),
-                )
-              : settledShown.map((tool, index) => (
-                  <MemoSettledToolRow key={`run-${index}-${tool.name}`} theme={theme} tool={tool} />
-                )))
-          : null}
+        {settledShown.map((tool, index) => (
+          <MemoSettledToolRow key={`run-${index}-${tool.name}`} theme={theme} tool={tool} />
+        ))}
 
         <ActivityLane theme={theme} tools={toolsShown} columns={bodyWidth} motion={motion} still={activityLine} {...(frames !== undefined ? { frames } : {})} />
 

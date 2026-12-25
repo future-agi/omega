@@ -2,13 +2,14 @@ import { useStdin, useStdout } from "ink";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { subscribeMotion } from "../motion.js";
 import { keyRuns, type KeyRun, type KeyRuns } from "../held-key.js";
-import { CONSENT_SHORTCUT_ARM_MS } from "../consent-gesture.js";
+import { CONSENT_SHORTCUT_ARM_MS, TYPING_STOPS_MS } from "../consent-gesture.js";
 import { createReadingClock, type ReadingClock } from "../reading-clock.js";
-import { APPROVAL_ARRIVAL_BARRIER_MS } from "./approval-keys.js";
+import { msSince } from "../typing-pause.js";
+import { answeredWithKey, questionOnScreen, questionTookKey, typedElsewhereAt } from "../terminal-input-guard.js";
 
 /**
  * Writes the frame at once when `says` changes, instead of at its turn on a slow screen. `says` names what the next
- * key does (the highlight, a pause after typing, a notice), so that what is on screen and what Enter does agree.
+ * key does (the highlight, the typed text, a notice), so that what is on screen and what Enter does agree.
  *
  * Returns what was on the screen when the key being handled was read. Keys of one read are handled together, so a
  * frame counts only from the next turn of the event loop.
@@ -26,133 +27,162 @@ export function usePaintAtOnce(says: string): () => string | undefined {
   return () => drawn.current;
 }
 
-/** What a prompt knows about the key it is handling (consent rules 9 and 10). */
+/** What a question knows about its own time and about the keys that came before it. */
 export interface PromptClock {
-  /** How long the prompt has been on the terminal while keys were read. Not finite until it is drawn. Counts to {@link APPROVAL_ARRIVAL_BARRIER_MS}. */
-  shownMs(): number;
-  /** The key being handled may be one that was already held down when the prompt could not be answered yet. */
-  keyHeld(): boolean;
-  /** Start the wait again: the keys right behind this moment were not aimed at the prompt. */
-  restart(): void;
   /**
-   * The key being handled chose `what`. That counts only if the wait was over when the key went down. `named`: the
-   * prompt now says what the next Enter answers, so it counts for a key that was held down as well.
+   * How long the question has stood on the terminal. Not finite until it is drawn and the keys that waited before that
+   * are read. A program that stood still did not stop this time: the person saw the question all the while.
    */
-  choose(what: string, named?: boolean): void;
-  /** `what` was chosen since the wait ended. Another question, a resize or a stop of the process forgets it. */
-  chose(what: string): boolean;
+  shownMs(): number;
+  /** The same without the time in which the program read no keys. */
+  readMs(): number;
+  /** How long it has stood without another window size, another layout or a stop of the process in between. */
+  unchangedMs(): number;
+  /** The key being handled may be one that was already held down when the question came. */
+  keyHeld(): boolean;
+  /** Start the time again: the keys right behind this moment were not aimed at the question. */
+  restart(): void;
+  /** Whether text that was begun before the question is still being typed ({@link TYPING_STOPS_MS}). */
+  typing(): boolean;
+  /** More of that text came. */
+  typedOn(): void;
+  /** Reading time since the same key was pressed before, with no other key in between. */
+  sinceSameKey(): number | undefined;
+  /** The key being handled was for this question. */
+  tookKey(): void;
+  /** That key answered it: its repeats are not text for what comes after. */
+  answered(): void;
 }
 
+/** The most reading time that is counted. */
+const COUNTED_MS = 1_500;
+
 /**
- * Consent rule 9's clock: how long the terminal has SHOWN this prompt at its present size. It starts when the
- * frame that holds the prompt has been written, never when the prompt mounts: frames are paced by their cost,
- * so on a slow screen a prompt could otherwise be answered before it was drawn. A waiting frame is painted at
- * once here, and painted again every second. Another prompt in its place, a resize, or a stop of the process
- * (the terminal showed the shell) starts the clock again; until that frame is out, the time shown is not a
- * finite number, which never arms a prompt. It counts only the time in which the app was reading keys
- * (`reading-clock.ts`): keys pressed while it was busy arrive afterwards, all at once.
- *
- * `prompt` names what is asked; undefined while nothing is.
+ * The time a question has stood. It starts when the frame that holds it has been written and the input that was
+ * waiting has been read, never when it mounts. `prompt` names what is asked; undefined while nothing is. Another
+ * question starts it again; another window size or a stop of the process does not, because the person has seen it.
+ * `layout` names where its parts stand, for a question whose parts can move.
  */
 export function usePromptClock(
   prompt: string | undefined,
   now: () => number = Date.now,
+  layout?: string,
 ): PromptClock {
   const { stdout, paintPending, repaint } = useStdout();
   const { internal_eventEmitter: emitter } = useStdin();
-  const latest = useRef({ prompt, now });
-  latest.current = { prompt, now };
+  const latest = useRef({ now });
+  latest.current = { now };
   const state = useRef<
     | {
-        clock: ReadingClock;
-        drawn: string | undefined;
+        drawnAt: number | undefined;
+        changedAt: number;
+        /** Reading time since the last text for something else; only while such text is on its way. */
+        pause: ReadingClock;
+        /** How long that text had stopped before the question was drawn. */
+        stopped: number | undefined;
+        reading: ReadingClock;
         runs: KeyRuns | undefined;
         early: KeyRun | undefined;
-        choice: string | undefined;
       }
     | undefined
   >(undefined);
   state.current ??= {
-    clock: createReadingClock(APPROVAL_ARRIVAL_BARRIER_MS, () => latest.current.now()),
-    drawn: undefined,
+    drawnAt: undefined,
+    changedAt: Number.NEGATIVE_INFINITY,
+    pause: createReadingClock(TYPING_STOPS_MS, () => latest.current.now()),
+    stopped: undefined,
+    reading: createReadingClock(COUNTED_MS, () => latest.current.now()),
     runs: undefined,
     early: undefined,
-    choice: undefined,
   };
   const at = state.current;
-  const keyNow = (): string | undefined =>
-    latest.current.prompt === undefined
-      ? undefined
-      : `${latest.current.prompt} ${stdout?.columns}x${stdout?.rows}`;
-  const key = keyNow();
   const handle = useRef<PromptClock | undefined>(undefined);
   handle.current ??= {
     shownMs: () => {
-      const wanted = keyNow();
-      return wanted !== undefined && wanted === at.drawn
-        ? at.clock.elapsed()
-        : Number.NEGATIVE_INFINITY;
+      if (at.drawnAt === undefined) return Number.NEGATIVE_INFINITY;
+      // While text for something else was on its way, keys that waited may still belong to it.
+      return at.stopped !== undefined ? at.reading.elapsed() : msSince(at.drawnAt, latest.current.now());
     },
+    readMs: () => (at.drawnAt === undefined ? Number.NEGATIVE_INFINITY : at.reading.elapsed()),
+    unchangedMs: () => Math.min(handle.current!.shownMs(), msSince(at.changedAt, latest.current.now())),
     keyHeld: () => {
       const run = at.runs?.current();
       return run !== undefined && (run.repeat || run === at.early);
     },
     restart: () => {
-      at.clock.restart();
+      at.drawnAt = latest.current.now();
+      at.reading.restart();
       at.early = at.runs?.current();
     },
-    choose: (what, named = false) => {
-      const begunEarly = at.early !== undefined && at.runs?.current() === at.early;
-      const counts = clock.shownMs() >= CONSENT_SHORTCUT_ARM_MS && (named || !begunEarly);
-      at.choice = counts ? what : undefined;
+    typing: () => at.stopped !== undefined && at.stopped + at.pause.elapsed() < TYPING_STOPS_MS,
+    typedOn: () => {
+      at.stopped = 0;
+      at.pause.restart();
     },
-    chose: (what) => at.choice === what,
+    sinceSameKey: () => at.runs?.sinceSame,
+    tookKey: questionTookKey,
+    answered: () => {
+      const key = at.runs?.lastKey;
+      if (key !== undefined) answeredWithKey(key);
+    },
   };
   const clock = handle.current;
-  // Ahead of the prompt's own key handler, wherever the prompt calls this hook. Node may hand over a key before the
-  // signal for a resize that came first: ask the terminal, and a changed size arrives as the event below. A key that
-  // comes too early is remembered, so that the same key still held down later does not count either.
+  useLayoutEffect(() => {
+    if (layout !== undefined) at.changedAt = latest.current.now();
+  }, [at, layout]);
+  // Ahead of the question's own key handler, wherever it calls this hook. Node may hand over a key before the signal
+  // for a resize that came first: ask the terminal, so that a window that became too small is known.
   useLayoutEffect(() => {
     if (emitter === undefined) return undefined;
     const runs = keyRuns(emitter);
     at.runs = runs;
     return runs.onKey(() => {
-      if (latest.current.prompt === undefined) return;
+      if (at.drawnAt === undefined && prompt === undefined) return;
       (stdout as { _refreshSize?: () => void } | undefined)?._refreshSize?.();
       if (clock.shownMs() < CONSENT_SHORTCUT_ARM_MS) at.early = runs.current();
     });
-  }, [at, clock, emitter, stdout]);
+  }, [at, clock, emitter, stdout, prompt]);
   useLayoutEffect(() => {
-    at.drawn = undefined;
-    at.choice = undefined;
-    at.clock.stop();
-    if (key === undefined) return;
+    at.drawnAt = undefined;
+    if (prompt === undefined) return undefined;
     paintPending();
-    at.drawn = key;
-    clock.restart();
-  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => () => at.clock.stop(), [at]);
-  // Something else may draw over what the person is deciding on: write all of it again every second.
-  const asking = key !== undefined;
+    let turn = setImmediate(() => {
+      turn = setImmediate(() => {
+        const sinceText = msSince(typedElsewhereAt(), latest.current.now());
+        at.stopped = sinceText < TYPING_STOPS_MS ? sinceText : undefined;
+        at.pause.restart();
+        clock.restart();
+      });
+    });
+    const off = questionOnScreen();
+    return () => {
+      clearImmediate(turn);
+      off();
+    };
+  }, [prompt]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => {
+    at.reading.stop();
+    at.pause.stop();
+  }, [at]);
+  // Something else may draw over what the person is deciding on: write all of it again every second, and at once when
+  // the window changes or the process goes on after a stop.
+  const asking = prompt !== undefined;
   useEffect(
     () => (asking ? subscribeMotion({ level: "full", baseMs: 1_000, onTick: repaint }) : undefined),
     [repaint, asking],
   );
-  // A key can arrive after a resize and before the prompt is drawn at the new size: the clock starts again on the
-  // event itself, not at the next render.
   useEffect(() => {
     if (!asking) return undefined;
-    const restart = (): void => {
-      at.choice = undefined;
-      clock.restart();
-      repaint(); // a terminal that goes back to its old size may have moved the rows
+    const changed = (): void => {
+      at.changedAt = latest.current.now();
+      repaint();
     };
-    stdout?.on("resize", restart);
-    process.on("SIGCONT", restart);
+    stdout?.on("resize", changed);
+    process.on("SIGCONT", changed);
     return () => {
-      stdout?.off("resize", restart);
-      process.off("SIGCONT", restart);
+      stdout?.off("resize", changed);
+      process.off("SIGCONT", changed);
     };
-  }, [at, stdout, repaint, clock, asking]);
+  }, [at, stdout, repaint, asking]);
   return clock;
 }

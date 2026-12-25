@@ -1,6 +1,7 @@
 import { constants as fsConstants, statSync } from "node:fs";
 import { lstat, open } from "node:fs/promises";
-import { basename } from "node:path";
+import { homedir } from "node:os";
+import { basename, join } from "node:path";
 import {
   hasGifSignature,
   OMEGA_TOOL_MEDIA_MAX_PARTS_PER_RUN,
@@ -181,7 +182,7 @@ function shellPathTokens(text: string): ShellToken[] {
 
     const start = index;
     const pathStart = text[start] === '"' || text[start] === "'" ? start + 1 : start;
-    const windowsPath = /^[A-Za-z]:\\|^\\\\/.test(text.slice(pathStart));
+    const windowsPath = /^(?:[A-Za-z]:|~)\\|^\\\\/.test(text.slice(pathStart));
     const value: string[] = [];
     let quote: '"' | "'" | undefined;
     let quotedEnd: number | undefined;
@@ -357,13 +358,18 @@ export function detectAttachmentRefs(
   return detectRefs(text, wanted);
 }
 
+/** Where an attached file lies: `~/` or `~\` at the start of its name stands for the home folder. */
+export function attachmentOnDisk(name: string): string {
+  return /^~[\\/]/.test(name) ? join(homedir(), name.slice(2)) : name;
+}
+
 /**
  * Whether an attachment can be read: a web address, or a file that is there. The name of a file that is not there, as in
  * `save the chart as @out.png`, is ordinary text.
  */
 export function attachmentIsThere({ kind, value }: AttachmentRef): boolean {
   try {
-    return kind === "url" || statSync(value, { throwIfNoEntry: false }) !== undefined;
+    return kind === "url" || statSync(attachmentOnDisk(value), { throwIfNoEntry: false }) !== undefined;
   } catch {
     return true; // It is there and may not be looked at: reading it says why.
   }
@@ -441,7 +447,7 @@ async function prepareLocalImage(
   // read-only open of a FIFO waits forever for a writer. Symlinks remain supported, but the eventual
   // descriptor is opened nonblocking and fstat'd below so a symlink or path-swap to a FIFO is safe.
   try {
-    const pathMetadata = await lstat(filePath);
+    const pathMetadata = await lstat(attachmentOnDisk(filePath));
     throwIfImageInputAborted(options.signal);
     if (!pathMetadata.isFile() && !pathMetadata.isSymbolicLink()) {
       throw new Error(`${label} path is not a regular file: "${filePath}"`);
@@ -455,7 +461,7 @@ async function prepareLocalImage(
 
   let file: Awaited<ReturnType<typeof open>>;
   try {
-    file = await open(filePath, fsConstants.O_RDONLY | fsConstants.O_NONBLOCK);
+    file = await open(attachmentOnDisk(filePath), fsConstants.O_RDONLY | fsConstants.O_NONBLOCK);
   } catch (err) {
     throwIfImageInputAborted(options.signal);
     const reason = err instanceof Error ? err.message : String(err);

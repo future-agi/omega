@@ -1,5 +1,6 @@
-import { parseStudioRunFeedback, type StudioRunFeedback } from "@omega/studio-protocol";
+import { parseStudioRunFeedback, StudioProtocolError, type StudioRunFeedback } from "@omega/studio-protocol";
 import type { StudioDevStore } from "../store/dev-store.js";
+import type { StudioRunFeedbackStore } from "./run-store-records.js";
 
 const parse = (row: Record<string, unknown>) => parseStudioRunFeedback(JSON.parse(String(Object.hasOwn(row, "feedback_json") ? row.feedback_json : "null")));
 
@@ -12,7 +13,22 @@ function prepare(db: StudioDevStore["sqlite"]): void {
   db.prepare("CREATE INDEX IF NOT EXISTS studio_run_feedback_by_key ON studio_run_feedback(key, value_text)").run();
   prepared.add(db);
 }
-/** Feedback lives beside the run; the foreign key removes it with the run in the existing whole-run transaction. */
+/** The feedback of the runs this server shows: on the database that holds them (a run store URL), else in its own file. */
+export function runFeedbackStore(store: StudioDevStore): StudioRunFeedbackStore {
+  if (store.records.feedback !== undefined) return store.records.feedback;
+  if (store.runStoreExternal) throw new StudioProtocolError("storage_unavailable", "This run store does not keep feedback on runs.", 501);
+  const own = studioRunFeedback(store);
+  return {
+    save: async (item, limit) => { if (own.count(item.runId) >= limit) return "full"; own.save(item); return "saved"; },
+    page: async (runId, options) => own.page(runId, options),
+    scoresFor: async (runIds) => own.scoresFor(runIds),
+    get: async (runId, id) => own.get(runId, id),
+    remove: async (runId, id) => own.remove(runId, id),
+    runsWith: async (key, value) => own.runsWith(key, value)
+  };
+}
+
+/** Feedback in the SQLite file lives beside the run; the foreign key removes it with the run in the existing whole-run transaction. */
 export function studioRunFeedback(store: StudioDevStore) {
   const db = store.sqlite;
   prepare(db);

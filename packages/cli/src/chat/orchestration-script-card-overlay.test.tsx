@@ -6,6 +6,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { render } from "ink-testing-library";
 import { ApprovalOverlay } from "./tui/components/ApprovalOverlay.js";
+import { keyAlone, promptTakesEnter } from "./tui/prompt-ready.test-helper.js";
 import { defaultTuiTheme } from "./tui/theme.js";
 import type { TuiApprovalRequest } from "./tui/types.js";
 
@@ -45,10 +46,13 @@ describe("orchestration-script card in the approval overlay", () => {
     expect(card).not.toMatch(/always/u);
     expect(card).not.toMatch(/session/u);
     expect(card).not.toContain("  40 │ return 1;");
-    // Not every row was on screen: moving to once snaps back to deny.
+    // Not every row was on screen: Enter on once runs nothing and says what to look at first.
+    await promptTakesEnter();
     stdin.write(DOWN);
-    await sleep(80);
-    expect(readable(lastFrame() ?? "")).toContain("⏎ deny");
+    await keyAlone();
+    stdin.write(ENTER);
+    await vi.waitFor(() => expect(readable(lastFrame() ?? "")).toMatch(/hidden lines|look at the rest/u), { timeout: 5_000 });
+    expect(onDecide).not.toHaveBeenCalled();
     stdin.write("v");
     await vi.waitFor(() => expect(readable(lastFrame() ?? "")).toMatch(/the whole request · lines 1–\d+ of \d+/u), { timeout: 5_000 });
     expect(readable(lastFrame() ?? "")).toContain("script");

@@ -6,7 +6,7 @@ import { importUserModule } from "@omega/studio";
 import { bridgeHostConfiguration, startAsgiApplication } from "@omega/studio-adapter-bridge";
 import { parseStudioProjectManifest } from "@omega/studio-protocol";
 import { LAYOUT_H_CUSTOM_JS_REFUSAL, layoutHChildIdentity, layoutHRefusal } from "../layout-h.js";
-import type { ServeMount, ServeMountContext } from "./types.js";
+import type { ServeMount, ServeMountContext } from "./types.js"; import { asgiStartReason } from "./asgi-start-reason.js";
 import { langGraphApp, langGraphAppFailure, langGraphAppMatches, loadLangGraphRoutes, type LangGraphApp } from "./custom-langgraph-app.js";
 
 type Declaration = { module: string; export: string };
@@ -292,8 +292,8 @@ export async function createCustomMount(projectPath: string, dataRoot?: string, 
           return child.fetch(new Request(url, request));
         };
       } catch (error) {
-        const missing = "uvicorn is not installed; add uvicorn to your project's requirements";
-        const detail = error instanceof Error && error.message === `ASGI application did not become ready: ${missing}` ? missing : "ASGI application failed to start";
+        // The app's own text stays private; the kind of failure is named (asgi-start-reason.ts).
+        const detail = asgiStartReason(error, item.asgi);
         startupFailure ??= item === langgraph ? langGraphAppFailure(langgraph, error, detail) : new Error(`Custom ASGI mount ${item.prefix} failed to start: ${detail}`);
         throw startupFailure;
       }

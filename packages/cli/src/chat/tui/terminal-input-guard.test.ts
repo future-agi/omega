@@ -10,9 +10,12 @@ import {
   decodeWin32InputRecord,
   isCtrlCEvent,
   isKittyKeyReleaseEvent,
+  missedAnswerKey,
   metaPunctuationAsKitty,
   modifyOtherKeysAsKitty,
-  normalizeKittyKeypadEnter,
+  answeredWithKey,
+  normalizeKeypad,
+  questionOnScreen,
   splitCoalescedEscape,
 } from "./terminal-input-guard.js";
 import { COMPOSER_ALT_ENTER_MS } from "./terminal-input.js";
@@ -238,9 +241,9 @@ describe("createTerminalInputGuard", () => {
     expect(modifyOtherKeysAsKitty(`${ESC}[27;2;127~`)).toBe(`${ESC}[127;2u`); // Shift+Backspace
     expect(modifyOtherKeysAsKitty(`${ESC}[27;2;9~`)).toBe(`${ESC}[9;2u`);     // Shift+Tab
     expect(modifyOtherKeysAsKitty(`${ESC}[27;5;99~`)).toBe(`${ESC}[99;5u`);   // Ctrl+C
-    expect(normalizeKittyKeypadEnter(`${ESC}[57414u`)).toBe(`${ESC}[13u`);
-    expect(normalizeKittyKeypadEnter(`${ESC}[57414;2u`)).toBe(`${ESC}[13;2u`);
-    expect(normalizeKittyKeypadEnter(`${ESC}[57414;130u`)).toBe(`${ESC}[13;130u`);
+    expect(normalizeKeypad(`${ESC}[57414u`)).toBe(`${ESC}[13u`);
+    expect(normalizeKeypad(`${ESC}[57414;2u`)).toBe(`${ESC}[13;2u`);
+    expect(normalizeKeypad(`${ESC}[57414;130u`)).toBe(`${ESC}[13;130u`);
 
     const clock = { t: 1_000 };
     const { guard, onExit } = guardAt(clock);
@@ -252,6 +255,98 @@ describe("createTerminalInputGuard", () => {
     clock.t += 200;
     expect(guard.filter(`${ESC}[27;5;99~`)).toBeUndefined();
     expect(onExit).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the number pad", () => {
+  it("is the keys it shows, in the kitty codes that iTerm2 and Alacritty send", () => {
+    for (let digit = 0; digit < 10; digit += 1) {
+      expect(normalizeKeypad(`${ESC}[${57399 + digit}u`)).toBe(`${ESC}[${48 + digit}u`);
+      expect(normalizeKeypad(`${ESC}[${57399 + digit};129u`)).toBe(`${ESC}[${48 + digit};129u`); // NumLock
+    }
+    const signs = { 57409: ".", 57410: "/", 57411: "*", 57412: "-", 57413: "+", 57415: "=", 57416: "," };
+    for (const [code, sign] of Object.entries(signs)) {
+      expect(normalizeKeypad(`${ESC}[${code}u`)).toBe(`${ESC}[${sign.charCodeAt(0)}u`);
+    }
+    const moves = { 57417: "[D", 57418: "[C", 57419: "[A", 57420: "[B", 57421: "[5~", 57422: "[6~", 57423: "[H", 57424: "[F", 57425: "[2~", 57426: "[3~" };
+    for (const [code, move] of Object.entries(moves)) {
+      expect(normalizeKeypad(`${ESC}[${code}u`)).toBe(`${ESC}${move}`);
+      expect(normalizeKeypad(`${ESC}[${code};129u`)).toBe(`${ESC}${move}`);
+    }
+    expect(normalizeKeypad(`${ESC}[57420;2u`)).toBe(`${ESC}[1;2B`);
+    expect(normalizeKeypad(`${ESC}[57421;5u`)).toBe(`${ESC}[5;5~`);
+  });
+
+  it("is the keys it shows in application mode, and leaves every other key alone", () => {
+    expect([..."pqrstuvwxy"].map((letter) => normalizeKeypad(`${ESC}O${letter}`)).join("")).toBe("0123456789");
+    expect([..."jklmnoMX"].map((letter) => normalizeKeypad(`${ESC}O${letter}`)).join("")).toBe("*+,-./\r=");
+    for (const other of ["1", "\r", `${ESC}OA`, `${ESC}OP`, `${ESC}[49u`, `${ESC}[97;5u`, `${ESC}[A`, `${ESC}[57428u`]) {
+      expect(normalizeKeypad(other)).toBeUndefined();
+    }
+    expect(normalizeKeypad(`${ESC}[49;;49u`)).toBe(`${ESC}[49;1u`);
+  });
+
+  it("drops a focus report", () => {
+    const { guard } = guardAt({ t: 1_000 });
+    expect(guard.filter(`${ESC}[I`)).toBeUndefined();
+    expect(guard.filter(`${ESC}[O`)).toBeUndefined();
+  });
+});
+
+describe("the key that answered a question", () => {
+  const heard = () => {
+    const emitter = new EventEmitter();
+    const got: string[] = [];
+    emitter.on("input", (event: string) => got.push(event));
+    const { guard } = guardAt({ t: 1_000 });
+    const off = installTerminalInputGuard(emitter as unknown as Parameters<typeof installTerminalInputGuard>[0], guard, () => undefined);
+    return { got, press: (event: string) => void emitter.emit("input", event), off };
+  };
+
+  it("held down or pressed again it is no text for the message line, and an Enter behind it sends nothing", () => {
+    const { got, press, off } = heard();
+    answeredWithKey("1");
+    for (const event of ["1", "1", `${ESC}[49u`, "\r"]) press(event);
+    expect(got).toEqual([]);
+    press("h");
+    press("1");
+    press("\r");
+    expect(got).toEqual(["h", "1", "\r"]);
+    off();
+  });
+
+  it("the next question can say that such a press was not used, once", () => {
+    const { press, off } = heard();
+    answeredWithKey("1");
+    expect(missedAnswerKey()).toBeUndefined();
+    press(`${ESC}[49u`);
+    expect(missedAnswerKey()).toBe("1");
+    expect(missedAnswerKey()).toBeUndefined();
+    press("\r");
+    expect(missedAnswerKey()).toBe("Enter");
+    off();
+  });
+
+  it("a second Esc is never dropped: it stops the turn", () => {
+    const { got, press, off } = heard();
+    answeredWithKey(ESC);
+    press(ESC);
+    expect(got).toEqual([ESC]);
+    off();
+  });
+
+  it("is given back when a text begins with it, and goes to the next question", () => {
+    const { got, press, off } = heard();
+    answeredWithKey("1");
+    press("1");
+    press(" more thing");
+    expect(got).toEqual(["1", " more thing"]);
+    answeredWithKey("1");
+    const gone = questionOnScreen();
+    press("1");
+    expect(got.at(-1)).toBe("1");
+    gone();
+    off();
   });
 });
 

@@ -15,7 +15,7 @@ import { AcpClient } from "./acpClient.js";
 import { configuredAcpMode } from "./acpMode.js";
 import { OmegaChatViewProvider, type AcpSessionStore } from "./chatViewProvider.js";
 import { OMEGA_DIFF_SCHEME, OmegaDiffProvider } from "./diffProvider.js";
-import { createVsCodeTelemetryClient, type VsCodeTelemetryClient } from "./telemetry.js";
+import { createVsCodeTelemetryClient, extensionVersionAt, type VsCodeTelemetryClient } from "./telemetry.js";
 import { startIdeBridgeServer, type IdeBridgeServerHandle } from "./ideBridgeServer.js";
 import type { VsCodeApi, VsCodeExtensionContext } from "./vscode-types.js";
 
@@ -102,7 +102,8 @@ export function activateWithApi(
   const acp = options.acpClient ?? new AcpClient({ command: launch.command, args: launch.args, cwd: workspaceRoot });
   activeClient = acp;
 
-  const telemetry = options.telemetry ?? createVsCodeTelemetryClient({ vscode });
+  const extensionVersion = extensionVersionAt(context.extensionPath);
+  const telemetry = options.telemetry ?? createVsCodeTelemetryClient({ vscode, ...(extensionVersion === undefined ? {} : { extensionVersion }) });
   activeTelemetry = telemetry;
   const sessionKey = `omega.acp.session:${workspaceRoot}`;
   const sessionStore: AcpSessionStore | undefined = context.workspaceState

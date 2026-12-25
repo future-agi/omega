@@ -26,7 +26,6 @@ async function makeGate(opts: {
   await writeFile(path.join(root, ".omega-artifacts", "web-fetch", "abc123.js"), "console.log(1);\n", "utf8");
   const sandbox = new LocalSandbox(chatSandboxPolicy(root, { confineShell: "off" }));
   const cards: ChatConfirmRequest[] = [];
-  const addedPrefixes: string[] = [];
   const io = {
     stdout: { write: () => true },
     stderr: { write: () => true },
@@ -42,13 +41,13 @@ async function makeGate(opts: {
     sandbox,
     false,
     () => opts.approvedPrefixes ?? [],
-    (prefix) => addedPrefixes.push(prefix),
     undefined,
+    true,
     () => "default",
     () => opts.durableRules ?? [],
     () => true
   );
-  return { root, approve, cards, addedPrefixes };
+  return { root, approve, cards };
 }
 
 describe("chat approval gate: fetch-then-execute under .omega-artifacts/", () => {

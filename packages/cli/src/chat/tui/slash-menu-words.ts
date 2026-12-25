@@ -108,6 +108,7 @@ export const SLASH_MENU_WORDS: Readonly<
     "/init": "scan the project and remember how it is built",
     "/cd": "move this chat to another folder",
     "/context": "what the model sees right now",
+    "/steps": "every step of this chat and what it printed",
     "/mention": "keep a file in view, read only",
     "/drop": "take a file out of the chat",
     "/ls": "list files",

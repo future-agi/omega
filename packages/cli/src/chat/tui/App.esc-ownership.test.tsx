@@ -67,7 +67,7 @@ function composerDraft(frame: string): string {
     out.push((out.length === 0 ? inner.replace(/^ › /, "") : inner.replace(/^ {3}/, "")).replace(/▍/g, "").trimEnd());
   }
   const draft = out.join("\n").replace(/\n+$/, "");
-  return ["type a task, or /help", "working…"].some((p) => draft.startsWith(p)) ? "" : draft;
+  return ["type a task, or /help", "write here: "].some((p) => draft.startsWith(p)) ? "" : draft;
 }
 
 interface TestController extends ChatTuiController {
@@ -133,7 +133,7 @@ async function goBusy(stdin: { write: (data: string) => void }, lastFrame: () =>
   burst(stdin, "first job");
   await vi.waitFor(() => expect(lastFrame() ?? "").toContain("first job"));
   stdin.write("\r");
-  await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/working/i));
+  await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/Enter sends it when this is done/u));
   await settle(60);
 }
 
@@ -184,7 +184,7 @@ describe("busy Esc — the Composer's Esc never also stops the turn", () => {
     await escWindow();
     await settle(100);
     expect(controller.interrupts()).toBe(0);
-    expect(lastFrame() ?? "").toMatch(/working/i);
+    expect(lastFrame() ?? "").toMatch(/Enter sends it when this is done/u);
     expect(composerDraft(lastFrame() ?? "")).toBe("");
     // With nothing left for the Composer to close, the next Esc IS the stop key.
     stdin.write(ESC);
@@ -248,7 +248,7 @@ describe("busy Esc — the Composer's Esc never also stops the turn", () => {
     stdin.write(ESC); // closes the menu; the turn keeps running
     await escWindow();
     controller.settle();
-    await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/working/i));
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/Enter sends it when this is done/u));
     burst(stdin, "scratch");
     await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("scratch"));
     stdin.write(ESC); // well inside the 1 s double-tap window — but no turn was stopped
@@ -336,7 +336,7 @@ describe("submit-pending paint — Enter to the controller's answer", () => {
     const fromEnter = frames.length;
     stdin.write("\r");
     await vi.waitFor(() => expect(controller.submitted).toEqual(["first job"]));
-    await vi.waitFor(() => expect(composerFirstRow(lastFrame() ?? "")).toContain("working…"));
+    await vi.waitFor(() => expect(composerFirstRow(lastFrame() ?? "")).toContain("Enter sends it when this is done"));
     await settle(60);
     const idleAfterEnter = frames.slice(fromEnter).filter((frame) => composerFirstRow(frame).includes("type a task"));
     expect(idleAfterEnter).toEqual([]);
@@ -417,7 +417,7 @@ describe("vim mode — busy Esc", () => {
     await escWindow();
     await settle(100);
     expect(controller.interrupts()).toBe(0);
-    expect(lastFrame() ?? "").toMatch(/working/i);
+    expect(lastFrame() ?? "").toMatch(/Enter sends it when this is done/u);
     stdin.write(ESC);
     await vi.waitFor(() => expect(controller.interrupts()).toBe(1));
   });

@@ -10,6 +10,7 @@
  * Each card comes from the real chat approval gate (parser loaded, test roster). No model or provider is called.
  */
 import { createHash } from "node:crypto";
+import { keyAlone } from "./tui/prompt-ready.test-helper.js";
 import { render } from "ink-testing-library";
 import { describe, expect, it } from "vitest";
 import { renderConfirmGate } from "./approval-gate.js";
@@ -146,7 +147,7 @@ describe("s2 (c): the card keeps every byte", () => {
       await sleep(700);
       const sha = createHash("sha256").update(PRIMES_SCRIPT, "utf8").digest("hex");
       expect(readableFrame(lastFrame() ?? "")).toContain(sha);
-      stdin.write("v");
+      stdin.write("v"); await keyAlone();
       await sleep(400);
       const frame = readableFrame(lastFrame() ?? "");
       for (const [index, line] of PRIMES_SCRIPT.split("\n").entries())

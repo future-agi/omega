@@ -38,7 +38,7 @@ A browser session is the record of one agent's browsing: every navigation, actio
 
 <details><summary>Source</summary>
 
-The contract (`packages/core/src/harness-os/agent-browser/provider.ts:127-163`); the reference provider (`packages/core/src/harness-os/agent-browser/in-memory-provider.ts:81`); the Playwright provider (`packages/browser-tools-provider/src/session-provider.ts:729`, `:2811`).
+The contract (`packages/core/src/harness-os/agent-browser/provider.ts:127-163`); the reference provider (`packages/core/src/harness-os/agent-browser/in-memory-provider.ts:81`); the Playwright provider (`packages/browser-tools-provider/src/session-provider.ts:734`, `:2818`).
 
 </details>
 
@@ -323,7 +323,7 @@ second wall on https://search.example: repeated-origin-challenge
 
 <details><summary>Source</summary>
 
-The governance gate (`packages/core/src/harness-os/agent-browser/governance.ts:57-151`); the content screen (`packages/core/src/harness-os/agent-browser/content-screen.ts:33-38`, `:137-147`); login walls (`packages/core/src/harness-os/agent-browser/login-detect.ts:86-102`); the person's action log (`packages/core/src/harness-os/agent-browser/human-action-log.ts:122-243`, `:250-281`); the recording wrapper (`packages/core/src/harness-os/agent-browser/state-store.ts:96-110`, `:131-502`); conformance (`packages/core/src/harness-os/agent-browser/conformance.ts:62-230`). The Playwright provider records rather than drives (`packages/browser-tools-provider/src/session-provider.ts:1085-1108`); the screencast and input channel (`packages/browser-tools-provider/src/cdp-takeover.ts:6-21`, `:246`); tabs (`packages/browser-tools-provider/src/browser-tab-manager.ts:5-18`, `:75`); the browsing profile and challenge notices (`packages/browser-tools-provider/src/human-browsing-profile.ts:117-251`); the advisories (`packages/browser-tools-provider/src/semantic-progress.ts:25-47`, `packages/browser-tools-provider/src/navigation-repetition.ts:54-109`).
+The governance gate (`packages/core/src/harness-os/agent-browser/governance.ts:57-151`); the content screen (`packages/core/src/harness-os/agent-browser/content-screen.ts:33-38`, `:137-147`); login walls (`packages/core/src/harness-os/agent-browser/login-detect.ts:86-102`); the person's action log (`packages/core/src/harness-os/agent-browser/human-action-log.ts:122-243`, `:250-281`); the recording wrapper (`packages/core/src/harness-os/agent-browser/state-store.ts:96-110`, `:131-502`); conformance (`packages/core/src/harness-os/agent-browser/conformance.ts:62-230`). The Playwright provider records rather than drives (`packages/browser-tools-provider/src/session-provider.ts:1090-1113`); the screencast and input channel (`packages/browser-tools-provider/src/cdp-takeover.ts:6-21`, `:246`); tabs (`packages/browser-tools-provider/src/browser-tab-manager.ts:5-18`, `:75`); the browsing profile and challenge notices (`packages/browser-tools-provider/src/human-browsing-profile.ts:117-251`); the advisories (`packages/browser-tools-provider/src/semantic-progress.ts:25-47`, `packages/browser-tools-provider/src/navigation-repetition.ts:54-109`).
 
 </details>
 
@@ -368,7 +368,7 @@ The built-in screen flags four classes of page text: `instruction_override`, `im
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/agent-browser/provider.ts:174-188`, `packages/core/src/harness-os/agent-browser/governance.ts:57-72`, `packages/browser-tools-provider/src/session-provider.ts:434-484`, `packages/core/src/harness-os/agent-browser/state-store.ts:88-118`, `packages/core/src/harness-os/agent-browser/conformance.ts:46-55`.
+`packages/core/src/harness-os/agent-browser/provider.ts:174-188`, `packages/core/src/harness-os/agent-browser/governance.ts:57-72`, `packages/browser-tools-provider/src/session-provider.ts:439-489`, `packages/core/src/harness-os/agent-browser/state-store.ts:88-118`, `packages/core/src/harness-os/agent-browser/conformance.ts:46-55`.
 
 </details>
 

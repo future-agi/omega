@@ -121,7 +121,7 @@ export interface WindowsSpellings {
   readonly places: readonly string[];
   /** See {@link DriveReadings.outside}. */
   readonly outside: readonly string[];
-  /** It names a share of this computer, and which folder that is cannot be told from the text. */
+  /** It names a share or a disk of this computer, and which folder that is cannot be told from the text. */
   readonly ownShare: boolean;
 }
 
@@ -142,6 +142,13 @@ function withoutDevice(given: string): string {
     ? withoutDevicePrefix(text.replaceAll("/", "\\"))
     : text;
 }
+
+/**
+ * A disk of this computer by a name of the system, such as `\\\\?\\Volume{…}`, `\\\\?\\BootPartition` or `\\\\.\\PhysicalDrive0`: a disk by such a
+ * name alone, and any device with a path behind it but a drive, another computer, a pipe or a mail slot.
+ */
+const OWN_DISK =
+  /^(?:[\\/]{2}(?:[\\/]{2})?[?.]|[\\/]{1,2}\?\?)[\\/]{1,2}(?:(?:Volume\{|Harddisk|PhysicalDrive)|(?!(?:[a-z]:|unc|pipe|mailslot)[\\/])[^\\/]+[\\/]+[^\\/])/i;
 
 /** The path in a `file:` address (`file:///C:/a%20b`, `file://localhost/tmp/x`), as it stands there and with its `%20` read. */
 export function pathsOfAddress(word: string): string[] {
@@ -195,7 +202,8 @@ export function windowsSpellings(
   }
   const [server, share] = names.filter((name) => name !== "");
   const ownShare =
-    isShare && places.length === 0 && share !== undefined && isThisComputer(server ?? "");
+    regExpTest(OWN_DISK, given) ||
+    (isShare && places.length === 0 && share !== undefined && isThisComputer(server ?? ""));
   return { places: [...new Set(places)], outside, ownShare };
 }
 

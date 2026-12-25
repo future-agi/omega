@@ -36,6 +36,7 @@ import { approvalEnterDefault, approvalFromLocalGate } from "./tui/components/ap
 import { approvalOptionsForRequest } from "./tui/components/approval-keys.js";
 import { safeTuiHandlers } from "./tui/error-safety.js";
 import { createLiveTuiController } from "./tui/live-controller.js";
+import { promptTakesEnter } from "./tui/prompt-ready.test-helper.js";
 import { defaultTuiTheme } from "./tui/theme.js";
 import type { TuiApprovalRequest, TuiEventHandlers } from "./tui/types.js";
 import type { ChatCommandIo, ChatConfirmRequest } from "./types.js";
@@ -63,7 +64,7 @@ class ListOnceProvider implements ModelProvider {
     if (request.toolChoice === "none" || request.messages.some((message) => message.role === "tool")) {
       return { content: "lane artifact" };
     }
-    return { content: "", toolCalls: [{ id: "list-1", name: "terminal_exec" as ToolCall["name"], arguments: { command: "ls" } }] };
+    return { content: "", toolCalls: [{ id: "list-1", name: "terminal_exec" as ToolCall["name"], arguments: { command: "tar cf list.tar ." } }] };
   }
 }
 
@@ -79,8 +80,7 @@ function handlers(onApproval: (request: TuiApprovalRequest) => void): TuiEventHa
 /**
  * The chat's own runtime with its FOREGROUND gate (asking through `foreground`), and a background
  * runtime whose read-only "Reader" lane is artifact-only, so it runs on that same chat runtime.
- * The directory is reduced (`trustAllowsAutoApprovals` false), so even a low-risk `ls` asks: on the
- * operator's own turn that card is the kind a bare Enter opens on "once".
+ * The directory is reduced (`trustAllowsAutoApprovals` false), so even a low-risk `ls` asks.
  */
 async function chatWithReaderLane(root: string, foreground: ChatCommandIo) {
   const ran: string[] = [];
@@ -140,7 +140,7 @@ describe("SEC-2 — a lane's approval at the foreground gate carries its lane or
       expect(runtime.tasks[0]?.artifactOnly).toBe(true);
 
       expect(asked).toHaveLength(1);
-      expect(asked[0]).toMatchObject({ command: "ls", risk: "low", origin: "background lane bg-1 · Reader" });
+      expect(asked[0]).toMatchObject({ command: "tar cf list.tar .", risk: "low", origin: "background lane bg-1 · Reader" });
       expect(approvalFromLocalGate(asked[0]!)).toBe(false);
 
       // The same gate on the operator's own turn: no origin, the card this terminal raised itself.
@@ -173,7 +173,7 @@ describe("SEC-2 — a lane's approval at the foreground gate carries its lane or
       await Promise.all(runtime.tasks.map((task) => task.promise));
 
       expect(asked).toHaveLength(1);
-      expect(asked[0]).toMatchObject({ command: "ls", origin: "background lane bg-1 · workflow" });
+      expect(asked[0]).toMatchObject({ command: "tar cf list.tar .", origin: "background lane bg-1 · workflow" });
       expect(approvalFromLocalGate(asked[0]!)).toBe(false);
       expect(ran).toEqual([]);
     } finally {
@@ -204,8 +204,10 @@ describe("SEC-2 — a lane's approval at the foreground gate carries its lane or
       await vi.waitFor(() => expect(requests).toHaveLength(1), { timeout: 15_000 });
       const request = requests[0]!;
 
-      // The fixture is a card the foreground would open on "once" with a saved rule on offer.
-      expect(approvalEnterDefault({ ...request, fromLocalGate: true })).toBe("once");
+      // The same card of an edit in the folder would open on "once", if the chat's own gate had raised it.
+      const edit = { ...request, factor: "file_edit", workspaceContained: true };
+      expect(approvalEnterDefault({ ...edit, fromLocalGate: true })).toBe("once");
+      expect(approvalEnterDefault(edit)).toBe("deny");
 
       expect(request.origin).toBe("background lane bg-1 · Reader");
       expect(request.fromLocalGate).toBe(false);
@@ -218,6 +220,7 @@ describe("SEC-2 — a lane's approval at the foreground gate carries its lane or
         theme: defaultTuiTheme, request, onDecide: decide, columns: 120, rows: 40, motion: "off"
       }));
       await vi.waitFor(() => expect(view.lastFrame()).toContain("from · background lane bg-1 · Reader"));
+      await promptTakesEnter();
       view.stdin.write(String.fromCharCode(27));
       await vi.waitFor(() => expect(decide).toHaveBeenCalledWith("deny"));
       view.unmount();

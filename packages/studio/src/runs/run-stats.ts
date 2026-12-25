@@ -3,7 +3,7 @@ import * as protocol from "@omega/studio-protocol";
 import type { StudioServerState } from "../routes/route.js";
 import { readStudioRunTotals } from "../summary/routes.js";
 import { listRunItems } from "../threads/run-views.js";
-import { studioRunFeedback } from "./feedback-store.js";
+import { runFeedbackStore } from "./feedback-store.js";
 import { existingStudioScheduler } from "./schedule.js";
 
 export const studioRunInstant = (value: unknown): number => protocol.isStudioIsoInstant(value) ? Date.parse(value) : NaN;
@@ -67,7 +67,7 @@ export async function readStudioRunAnalytics(state: StudioServerState, query: pr
   const newest = matching.slice(0, maxRuns);
   const totals = await mapStudioRunTotals(state, newest.map(({ run }) => run), totals => totals, now, signal, deadline);
   const read = newest.slice(0, totals.length);
-  const feedback = studioRunFeedback(state.devStore).scoresFor(read.map(({ run }) => run.id));
+  const feedback = await runFeedbackStore(state.devStore).scoresFor(read.map(({ run }) => run.id));
   const rows = read.map(({ run }, i) => ({ run, totals: totals[i] ?? null, feedback: feedback.get(run.id) ?? [] }));
   return protocol.aggregateStudioRunAnalytics(rows, query, { maxRuns, truncated: matching.length > read.length });
 }

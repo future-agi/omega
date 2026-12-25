@@ -24,8 +24,8 @@ import { describe, expect, it, vi } from "vitest";
 import { mkdtemp, rm, writeFile, access } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { InMemoryMemoryStore, type ModelProvider, type ModelStreamEvent, type ToolCall } from "@omega/core";
-import { createLiveTuiController } from "./live-controller.js";
+import { InMemoryMemoryStore, LocalSandbox, type ModelProvider, type ModelStreamEvent, type ToolCall } from "@omega/core";
+import { createLiveTuiController, lifetimeFromLinuxStat } from "./live-controller.js";
 import { listGovernedShellChildren } from "../kill-tree.js";
 import { tuiSteerOf } from "../steer-delivery.js";
 import type { TuiEventHandlers, TuiMessage, TuiStatus } from "./types.js";
@@ -62,15 +62,18 @@ class FixtureProvider implements ModelProvider {
   }
 }
 
-/** Runs one `shell` command as its turn; the answer after it is never reached when the turn is interrupted. */
+/** Runs `shell` commands one after the other as its turn; the answer after them is never reached when the turn is interrupted. */
 class ShellCommandProvider implements ModelProvider {
   readonly id = "fixture";
   readonly supports = ["text"] as const;
-  constructor(private readonly command: string) {}
+  private readonly commands: readonly string[];
+  constructor(...commands: string[]) { this.commands = commands; }
   private answer(request: unknown): { content: string; toolCalls?: ToolCall[] } {
-    return JSON.stringify(request).includes("esc-shell-1")
+    const sent = JSON.stringify(request);
+    const next = this.commands.findIndex((_, at) => !sent.includes(`esc-shell-${at + 1}`));
+    return next === -1
       ? { content: "done" }
-      : { content: "", toolCalls: [{ id: "esc-shell-1", name: "shell" as ToolCall["name"], arguments: { command: this.command } }] };
+      : { content: "", toolCalls: [{ id: `esc-shell-${next + 1}`, name: "shell" as ToolCall["name"], arguments: { command: this.commands[next]! } }] };
   }
   async generate(request: unknown): Promise<{ content: string; toolCalls?: ToolCall[] }> {
     return this.answer(request);
@@ -113,20 +116,36 @@ const exists = async (p: string): Promise<boolean> => {
  * do. Where the sandbox gives a command process numbers of its own, the number that the command writes down is that of another program
  * out here, or of none. When `stop` closes the reading end, a program that still runs ends by itself.
  */
-function follow(pipe: string): { readonly started: Promise<void>; readonly ended: Promise<void>; stop(): void } {
+function follow(pipe: string): { readonly started: Promise<void>; readonly ended: Promise<void>; beat(): Promise<void>; stop(): void } {
   execFileSync("mkfifo", [pipe]);
   const reader = spawn("cat", [pipe], { stdio: ["ignore", "pipe", "ignore"] });
   return {
     started: new Promise((resolve) => { reader.stdout.once("data", () => resolve()); }),
     ended: new Promise((resolve) => { reader.once("close", () => resolve()); }),
+    beat: () => new Promise((resolve) => { reader.stdout.once("data", () => resolve()); }),
     stop: () => { reader.kill("SIGKILL"); },
   };
+}
+/** Waits for what has to happen, but not for ever: a test that fails still ends what it started. */
+async function happens<T>(what: string, work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => { timer = setTimeout(() => { reject(new Error(`not in 40 seconds: ${what}`)); }, 40_000); });
+  try { return await Promise.race([work, late]); } finally { clearTimeout(timer); }
 }
 const HOLDS_THE_PIPE = [
   'const fs = require("node:fs"), pipe = fs.openSync(process.argv[1], "w");',
   'const beat = () => { try { fs.writeSync(pipe, "."); } catch { process.exit(); } };',
-  'beat(); setInterval(beat, 500);'
+  'beat(); process.send?.("it runs"); setInterval(beat, 500);'
 ].join(" ");
+/**
+ * Ends once the daemon that it starts runs. Where the sandbox gives a command process numbers of its own, the daemon ends with this
+ * program, and one that ended at once would take it along before its first beat.
+ */
+const STARTS_A_DAEMON = [
+  `const daemon = require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(HOLDS_THE_PIPE)}, process.argv[2]],`,
+  '  { detached: true, stdio: ["ignore", "ignore", "ignore", "ipc"] });',
+  'daemon.once("message", () => { daemon.disconnect(); daemon.unref(); });'
+].join("\n");
 
 describe.skipIf(process.platform === "win32")("Esc ends everything the turn's shell command started", () => {
   it("also a child that left the command's process group, and counts it", async () => {
@@ -154,7 +173,7 @@ describe.skipIf(process.platform === "win32")("Esc ends everything the turn's sh
       await controller.start(c.handlers);
       controller.setWorkflowMode?.("direct");
       controller.submit("run the command");
-      await child.started;
+      await happens("the child starts", child.started);
 
       controller.interrupt();
 
@@ -171,6 +190,121 @@ describe.skipIf(process.platform === "win32")("Esc ends everything the turn's sh
       await rm(dir, { recursive: true, force: true }).catch(() => undefined);
     }
   }, 120000);
+
+  it("also a daemon that the running command started, but none of a command that had ended by itself", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-cancel-daemon-"));
+    const c = collector();
+    const script = path.join(dir, "daemon.cjs");
+    const [keptPipe, leftPipe] = [path.join(dir, "kept.pipe"), path.join(dir, "left.pipe")];
+    const [kept, left] = [follow(keptPipe), follow(leftPipe)];
+    await writeFile(
+      script,
+      STARTS_A_DAEMON,
+      "utf8"
+    );
+    const start = `${process.execPath} ${script}`;
+    const controller = createLiveTuiController({
+      io: { provider: new ShellCommandProvider(`${start} ${keptPipe}`, `${start} ${leftPipe}; sleep 600`), memory: new InMemoryMemoryStore(), workspace: dir },
+      args: ["--model", "fixture", "--dangerously-allow-all-tools"],
+      workspaceRoot: dir
+    });
+    c.handlers.onApproval = (request) => { controller.resolveApproval(request.id, "once"); };
+    const runs = (one: typeof kept): Promise<boolean> => Promise.race([one.beat().then(() => true), one.ended.then(() => false)]);
+    try {
+      await controller.start(c.handlers);
+      controller.setWorkflowMode?.("direct");
+      controller.submit("run the commands");
+      await happens("the first daemon starts", kept.started);
+      await happens("the second daemon starts", left.started);
+      // Where the sandbox gives a command process numbers of its own, nothing outlives the command, and Esc has nothing left to end.
+      const outlivesItsCommand = await runs(kept) && await runs(kept);
+
+      controller.interrupt();
+
+      await happens("the daemon of the running command ends", left.ended);
+      if (outlivesItsCommand) {
+        expect(await runs(kept) && await runs(kept), "the daemon of the first command was ended").toBe(true);
+        await vi.waitFor(() => {
+          expect(c.messages.map((m) => m.text)).toContain(
+            `⊘ also ended: ${path.basename(process.execPath)}. The stopped command had started it in the background.`);
+        }, { timeout: 30000 });
+      }
+    } finally {
+      kept.stop();
+      left.stop();
+      await controller.shutdown?.();
+      await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+    }
+  }, 180000);
+});
+
+describe.skipIf(process.platform === "win32")("Esc while Omega still looks at the protected folders after a command", () => {
+  it("leaves alone what that command left running: its program is over", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-cancel-over-"));
+    const c = collector();
+    const script = path.join(dir, "daemon.cjs");
+    const [keptPipe, leftPipe] = [path.join(dir, "kept.pipe"), path.join(dir, "left.pipe")];
+    const [kept, left] = [follow(keptPipe), follow(leftPipe)];
+    await writeFile(
+      script,
+      STARTS_A_DAEMON,
+      "utf8"
+    );
+    const start = `${process.execPath} ${script}`;
+    // The look can take seconds in a large home. Here the result of the first command comes only when the test lets it.
+    let release = (): void => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    let isOver = (): void => {};
+    const over = new Promise<void>((resolve) => { isOver = resolve; });
+    const run = LocalSandbox.prototype.run;
+    const spy = vi.spyOn(LocalSandbox.prototype, "run").mockImplementation(async function (this: LocalSandbox, command) {
+      const result = await run.call(this, command);
+      if (JSON.stringify(command.args ?? []).includes("kept.pipe")) { isOver(); await held; }
+      return result;
+    });
+    const controller = createLiveTuiController({
+      io: { provider: new ShellCommandProvider(`${start} ${keptPipe}`), memory: new InMemoryMemoryStore(), workspace: dir },
+      args: ["--model", "fixture", "--dangerously-allow-all-tools"],
+      workspaceRoot: dir
+    });
+    c.handlers.onApproval = (request) => { controller.resolveApproval(request.id, "once"); };
+    const runs = (one: typeof kept): Promise<boolean> => Promise.race([one.beat().then(() => true), one.ended.then(() => false)]);
+    try {
+      await controller.start(c.handlers);
+      controller.setWorkflowMode?.("direct");
+      controller.submit("run the command");
+      await happens("the first daemon starts", kept.started);
+      await happens("the first command is over", over);
+      const outlivesItsCommand = await runs(kept) && await runs(kept);
+      // A second command, of the person, runs beside it. Esc stops both, and ends only what this one started.
+      controller.runShell!(`${start} ${leftPipe}; sleep 600`);
+      await happens("the second daemon starts", left.started);
+
+      controller.interrupt();
+
+      await happens("the daemon of the running command ends", left.ended);
+      if (outlivesItsCommand) {
+        for (let beat = 0; beat < 5; beat += 1) expect(await runs(kept), "the daemon of the finished command was ended").toBe(true);
+      }
+    } finally {
+      release();
+      kept.stop();
+      left.stop();
+      await controller.shutdown?.();
+      spy.mockRestore();
+      await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+    }
+  }, 180000);
+});
+
+describe("the lifetime of a process on Linux", () => {
+  it("says that one has ended when it only waits to be collected, whatever its name", () => {
+    const stat = (name: string, state: string): string => `220 (${name}) ${state} 1 220 220 0 -1 4227084 114 0 0 0 0 0 0 0 20 0 1 0 24921886 0 0`;
+    expect(lifetimeFromLinuxStat(stat("sleep", "S"))).toBe("linux:24921886");
+    expect(lifetimeFromLinuxStat(stat("a) Z 1 (b", "R"))).toBe("linux:24921886");
+    expect(lifetimeFromLinuxStat(stat("python3", "Z"))).toBe("ended");
+    expect(lifetimeFromLinuxStat("")).toBeUndefined();
+  });
 });
 
 describe("T5 — Esc cancels a running `!` shell command", () => {

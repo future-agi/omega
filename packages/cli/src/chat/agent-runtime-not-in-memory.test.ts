@@ -15,6 +15,7 @@ import {
 import { afterAll, describe, expect, it } from "vitest";
 import { CHAT_AGENT_ID, chatAgent, chatMemoryPolicy } from "./agent-runtime.js";
 import { createChatOmegaRuntime } from "./omega-runtime.js";
+import { resolveChatToolSurface } from "./tool-surface.js";
 
 // chat S7: when memory cannot answer, omega chat replies with one full sentence that names the missing thing
 // ("Your manager is not in memory."), not the bare fragment the core automatic answer contract asks for. The wording is
@@ -91,6 +92,18 @@ async function askBoth(): Promise<{ chat: string; plain: string; chatInstruction
 describe("chat S7: a not-in-memory answer is one full sentence (chat scope)", () => {
   it("(a) the chat agent's instructions carry the one-sentence wording", () => {
     expect(chatAgent("model-x", []).spec.instructions).toContain(CHAT_NOT_IN_MEMORY_WORDING);
+  });
+
+  it("(a2) a person at a terminal gets a sentence that names the words it takes back; a script's prompt stays as it was", () => {
+    const words = (personAtTerminal: boolean): string => chatAgent("model-x", [], undefined, {
+      toolSurface: resolveChatToolSurface({ env: {}, tools: [], ...(personAtTerminal ? { personAtTerminal: true } : {}) }),
+    }).spec.instructions;
+    const person = words(true);
+    expect(person).toContain("I don't know your birthday, you haven't told me.");
+    expect(person).toContain("Never answer with only \"not in memory\"");
+    expect(person).not.toContain(CHAT_NOT_IN_MEMORY_WORDING);
+    expect(words(false)).toContain(CHAT_NOT_IN_MEMORY_WORDING);
+    expect(words(false)).not.toContain("you haven't told me");
   });
 
   it("(b) a chat request carries the wording ahead of the core contract it overrides", async () => {

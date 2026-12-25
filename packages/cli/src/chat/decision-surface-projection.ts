@@ -146,6 +146,10 @@ function rawAtoms(fieldId: string, text: string, start: number): Atom[] {
     sourceStart: token.sourceStart, sourceEnd: token.sourceEnd, tokens: Object.freeze([token])
   }));
 }
+/** One atom for each character, too many for one call of `push`: that overflowed the stack from about 120,000 on. */
+function addAll(atoms: Atom[], more: readonly Atom[]): void {
+  for (const atom of more) atoms.push(atom);
+}
 function finishProjection(fieldId: string, sourceUnits: number, hasHidden: boolean, atoms: Atom[]): DecisionProjection {
   const tokens = Object.freeze(atoms.flatMap((atom) => atom.tokens));
   const projection = Object.freeze({ fieldId, sourceUnits, hasHidden, tokens });
@@ -213,13 +217,13 @@ export function projectRedactedDecisionField(
       requireString(replacement);
       if (start < cursor || end <= start || end > original.length || replacement.length === 0
         || !scalarBoundary(original, start) || !scalarBoundary(original, end)) fail("K1_REDACTION_FAILED");
-      atoms.push(...rawAtoms(fieldId, original.slice(cursor, start), cursor));
+      addAll(atoms, rawAtoms(fieldId, original.slice(cursor, start), cursor));
       const tokens = Object.freeze(tokensFor(fieldId, replacement, start, end));
       atoms.push(Object.freeze({ sourceStart: start, sourceEnd: end, tokens }));
       hidden = hidden || hasHiddenDecisionText(replacement);
       cursor = end;
     }
-    atoms.push(...rawAtoms(fieldId, original.slice(cursor), cursor));
+    addAll(atoms, rawAtoms(fieldId, original.slice(cursor), cursor));
     return finishProjection(fieldId, original.length, hidden, atoms);
   } catch {
     // No original payload, replacement or policy exception is exposed by an error.

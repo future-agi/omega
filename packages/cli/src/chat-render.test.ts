@@ -71,6 +71,67 @@ describe("renderMarkdown (plain mode — byte-stable, the test + pipe path)", ()
   });
 });
 
+describe("stars of a product", () => {
+  it.each(["2*3*4 = 24", "10 * 5 * 2 = 100", "2 ** 3 ** 2 = 512", "2**3**2 = 512", "area = w*h*d", "f(x)*g(x)*h(x)", "x**2 + y**2 = z**2", "2**n + 3**n", "files *.js,*.ts", "char *a,*b;", "f(*args, **kwargs)"])("keeps every one in %s", (text) => {
+    expect(renderMarkdown(text, plain)).toBe(text);
+  });
+
+  it("still reads stars around words as emphasis", () => {
+    expect(renderMarkdown("**a** * **b** and (*so*), *yes*", plain)).toBe("a * b and (so), yes");
+    expect(renderMarkdown("3**种方法** and the 1**st** place, Hyper**T**ext", plain)).toBe("3种方法 and the 1st place, HyperText");
+  });
+});
+
+describe("underscores in names", () => {
+  it.each([
+    "open my_file_name.py and __init__.py",
+    "set MAX_RETRY_COUNT=3 in config_local_dev.json, or call __dirname",
+    "[the_long_name](https://example.com/a_b_c)",
+    "größe_in_cm and a__b",
+  ])("keeps every one in %s", (text) => {
+    const shown = renderMarkdown(text, plain).replace("the_long_name (https", "[the_long_name](https");
+    expect(shown).toBe(text);
+  });
+
+  it("still reads underscores around words as emphasis", () => {
+    expect(renderMarkdown("_really_ and __Very__ good, (_so_)", plain)).toBe("really and Very good, (so)");
+  });
+});
+
+describe("an answer laid out for a chat", () => {
+  const laidOut = { color: false, width: 110, laidOut: true } as const;
+  const plan = "| Day | Workout |\n|---|---|\n| **Monday** | **Easy run:** 20–30 minutes at a conversational pace |\n| **Wednesday** | **Intervals:** 5-minute warm-up, then 6 × 1 minute brisk running / 2 minutes easy walking or jogging, followed by a cool-down |";
+
+  it("draws a table in columns, with its bold words whole", () => {
+    expect(renderMarkdown(`Here it is:\n\n${plan}\n\nGood luck.`, laidOut).split("\n")).toEqual([
+      "Here it is:",
+      "",
+      "Day      │Workout",
+      `─────────┼${"─".repeat(98)}`,
+      "Monday   │Easy run: 20–30 minutes at a conversational pace",
+      "Wednesday│Intervals: 5-minute warm-up, then 6 × 1 minute brisk running / 2 minutes easy walking or jogging,",
+      "         │followed by a cool-down",
+      "",
+      "Good luck.",
+    ]);
+    const colored = renderMarkdown(plan, { ...laidOut, color: true });
+    expect(colored).toContain("\u001b[1mWednesday\u001b[0m");
+    expect(colored.replace(/\u001b\[[0-9;]*m/gu, "")).toBe(renderMarkdown(plan, laidOut));
+  });
+
+  it("reads a formula, but not in code", () => {
+    const text = "Calculate:\n\\[\n\\frac{2+4+6}{3}=4\n\\]\n- for \\(2, 4, 6\\) it is **\\(4\\)**\n```tex\n\\[x\\]\n```";
+    const shown = renderMarkdown(text, laidOut).split("\n");
+    expect(shown.slice(0, 3)).toEqual(["Calculate:", "  (2 + 4 + 6) / 3 = 4", "• for 2, 4, 6 it is 4"]);
+    expect(shown.join("\n")).toContain("\\[x\\]");
+  });
+
+  it("is as before without it", () => {
+    expect(renderMarkdown(plan, plain)).toContain("| Monday | Easy run: 20–30 minutes at a conversational pace |");
+    expect(renderMarkdown("\\(x\\)", plain)).toBe("\\(x\\)");
+  });
+});
+
 describe("renderMarkdown (color mode)", () => {
   it("emits ANSI escapes for styled spans but keeps the literal text intact", () => {
     const out = renderMarkdown("# H\n**b** `c`", { color: true });

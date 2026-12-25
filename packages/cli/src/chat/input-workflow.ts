@@ -14,9 +14,9 @@ import {
 import type { ChatConfirmRequest, ChatCommandIo } from "./types.js"; import { chatShellConfined, rateLineWhereItRuns } from "./shell-confinement-posture.js";
 import type { QuickShellNoResult } from "./tui/quick-shell-cancel.js";
 import { shellTerminationLabel } from "./tui/tool-result-summary.js";
-import { createChatActivityIndicator } from "./activity-indicator.js";
+import { createChatActivityIndicator } from "./activity-indicator.js"; import { readGitWork } from "./git-work-card.js";
 import { writeOut } from "./utils.js";
-import { ATTACHMENT_ENDINGS, attachmentKind } from "./image-input.js"; import { MENTIONED_FILE_READ_BYTES, mentionedFile, type MentionedFile } from "./mentioned-files.js";
+import { ATTACHMENT_ENDINGS, attachmentKind, attachmentOnDisk } from "./image-input.js"; import { MENTIONED_FILE_READ_BYTES, mentionedFile, type MentionedFile } from "./mentioned-files.js";
 import {
   buildK1Display, createK1Identity, k1OriginalRedactions,
   type K1ByteDomain, type K1FieldInput, type K1Part, type K1Requirement, type K1Section
@@ -144,7 +144,7 @@ export async function resolveFileMentions(
     const { path: relPath, range } = parseLineRange(rel);
     if (options.files === true && attachmentKind(relPath) !== undefined) {
       try {
-        files.push(mentionedFile(relPath, await sandbox.readFileBytes(relPath, MENTIONED_FILE_READ_BYTES), files));
+        files.push(mentionedFile(relPath, await sandbox.readFileBytes(attachmentOnDisk(relPath), MENTIONED_FILE_READ_BYTES), files));
       } catch (error) {
         notices.push(`  \u21b3 could not include ${relPath}: ${errorDetail(error)}`);
       }
@@ -363,7 +363,7 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
   const confinedDelete = inspection?.unresolved.find((entry) => entry.factor === "confined_file_delete");
   const unfinished = unfinishedLine(inspection); // a line the sandbox could not check to its end: asked every time, too
   const escalation = unfinished !== undefined ? UNFINISHED_LINE_FACTOR : autoApprovable
-    ? confinedDelete?.factor ?? rateLineWhereItRuns(isConfined, () => input.escalation(cmd, spawn.shell)) ?? inspection?.unresolved[0]?.factor
+    ? confinedDelete?.factor ?? rateLineWhereItRuns(isConfined, () => input.escalation(cmd, spawn.shell)) ?? readGitWork(inspection).others[0]?.factor // git commands that change the repository: the person typed them
       // A zsh line outside the subset both shells read the same way is asked about even when the
       // sandbox has no line guard to report it.
       ?? (zshCommandLineDivergence(spawn.argv) !== undefined ? "unresolvable_shell_construct" : undefined)

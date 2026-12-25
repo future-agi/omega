@@ -32,7 +32,8 @@
  */
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import type { ModelLimits } from "@omega/core";
+import { type ModelLimits, normalizeOpenAIBaseUrl } from "@omega/core";
+import { hasUnfilledPart } from "./configured-endpoint.js";
 import { readProviderKeyFile } from "./key-file.js";
 import { probeLocalServer } from "./local-server-probe.js";
 import {
@@ -579,6 +580,36 @@ export async function listProviderModels(
   }
 }
 
+/** The models a provider lists for `key`, asked at the address the chat sends its messages to. */
+export async function modelsForKey(
+  { vendor, baseUrl, key }: { readonly vendor: ConnectVendor; readonly baseUrl: string; readonly key: string },
+  env: NodeJS.ProcessEnv,
+  fetchImpl: typeof fetch,
+): Promise<readonly string[] | undefined> {
+  if (modelListOffline(env)) return undefined;
+  if (vendor === "gitlab" || vendor === "sarvam" || vendor === "github-copilot") return undefined; // they take no key as a bearer token
+  if (vendor === "anthropic" && anthropicBaseUrlFromEnv(env) !== undefined) return undefined; // the key is for another server
+  const other = vendor === "openai" ? env.OPENAI_BASE_URL?.trim() || undefined : undefined;
+  const listing = other === undefined ? PROVIDER_LIST_VENDORS.find((name) => name === vendor) : undefined;
+  if (listing !== undefined) {
+    const settled = await listProviderModels(listing, key, env, fetchImpl, KEY_MODELS_TIMEOUT_MS);
+    return settled.ok ? settled.models : undefined;
+  }
+  const address = other ?? baseUrl;
+  if (address === "" || hasUnfilledPart(address)) return undefined;
+  const body = await getJson(
+    fetchImpl,
+    `${normalizeOpenAIBaseUrl(address)}/models`,
+    { authorization: `Bearer ${key}` },
+    KEY_MODELS_TIMEOUT_MS,
+  );
+  const listed = body.ok ? modelsFrom(dataModels(body.value)) : body;
+  return listed.ok ? listed.models : undefined;
+}
+
+/** A person waits for this answer. */
+const KEY_MODELS_TIMEOUT_MS = 2500;
+
 /** GET a JSON body with a timeout, refusing redirects (a key never follows one to another host). */
 async function getJson(
   fetchImpl: typeof fetch,
@@ -824,33 +855,4 @@ export function formatModelListRefresh(result: ModelListRefreshResult): string {
   return lines.join("\n");
 }
 
-/** `omega models refresh [--json]`: refresh now and print the result. Exit 0, 1 when every source failed, 2 on a usage error. */
-export async function modelsRefreshCommand(
-  args: readonly string[],
-  io: {
-    readonly stdout?: { write(chunk: string): void };
-    readonly stderr?: { write(chunk: string): void };
-    readonly env?: Readonly<Record<string, string | undefined>>;
-  } = {},
-): Promise<number> {
-  const unknown = args.filter((arg) => arg !== "--json");
-  if (unknown.length > 0) {
-    (io.stderr ?? process.stderr).write(
-      `omega models refresh: unknown argument ${unknown[0]}. Usage: omega models refresh [--json]\n`,
-    );
-    return 2;
-  }
-  const { dropRefusedEnvKeys } = await import("../chat/unnamed-model.js");
-  await dropRefusedEnvKeys((io.env as NodeJS.ProcessEnv | undefined) ?? process.env);
-  const result = await refreshModelList({
-    trigger: "manual",
-    ...(io.env !== undefined ? { env: io.env as NodeJS.ProcessEnv } : {}),
-  });
-  (io.stdout ?? process.stdout).write(
-    args.includes("--json")
-      ? `${JSON.stringify(result, null, 2)}\n`
-      : `${formatModelListRefresh(result)}\n`,
-  );
-  return result.status === "failed" ? 1 : 0;
-}
 import { keyHomeOf, keyHomes } from "../chat/key-homes.js";

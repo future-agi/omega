@@ -159,7 +159,7 @@ afterEach(async () => {
   vi.unstubAllEnvs();
 });
 
-async function fixture(extraArgs: readonly string[] = []) {
+async function fixture(extraArgs: readonly string[] = [], stepsOpen = false) {
   const workspace = await createGitTestWorkspace("omega-stream-cut-");
   const home = await mkdtemp(path.join(tmpdir(), "omega-stream-cut-home-"));
   vi.stubEnv("OMEGA_HOME", home);
@@ -191,7 +191,9 @@ async function fixture(extraArgs: readonly string[] = []) {
     c.handlers.onApproval = (request) => controller.resolveApproval(request.id, "once");
     return controller.start(c.handlers);
   };
-  const view = render(<ChatApp controller={wrapped} initialStatus={STATUS} columns={160} />);
+  const view = render(
+    <ChatApp controller={wrapped} initialStatus={STATUS} columns={160} stepsOpen={stepsOpen} />,
+  );
   await vi.waitFor(() => expect(c?.status.some((s) => s.sessionReady)).toBe(true), {
     timeout: 20_000,
   });
@@ -242,7 +244,7 @@ describe("a reply cut mid-stream after it was painted", () => {
   }, 60_000);
 
   it("closes a tool card the cut attempt streamed as not run, then shows the resent reply", async () => {
-    const f = await fixture();
+    const f = await fixture([], true);
     f.provider.toolCallBeforeCut = true;
     f.controller.submit("explain the fixture");
     await vi.waitFor(() => expect(f.lastFrame()).toContain(PARTIAL), { timeout: 15_000 });

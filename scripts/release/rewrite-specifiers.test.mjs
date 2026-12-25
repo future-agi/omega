@@ -31,6 +31,15 @@ test("every module-specifier position is rewritten, and nothing else is", () => 
   assert.ok(result.labels >= 3);
 });
 
+test("an import is found behind a quote or a backquote in a regular expression", () => {
+  // ts.preProcessFile reports no import behind either of these lines.
+  for (const line of ["const a = (v) => `'${v.replace(/'/g, \"''\")}'`;", "const b = /^```[^\\n]*/;"]) {
+    const source = `${line}\nimport { x } from "@omega/memory/stores";\n`;
+    assert.deepEqual(moduleSpecifiers(source, "a.js").map((entry) => [entry.specifier, source.slice(entry.start, entry.start + entry.specifier.length)]), [["@omega/memory/stores", "@omega/memory/stores"]], line);
+    assert.ok(rewriteText(dist, source, "a.js").text.endsWith('import { x } from "@future-agi/omega-memory/stores";\n'), line);
+  }
+});
+
 test("an import of an @omega package that is not shipped stops the staging", () => {
   assert.throws(() => rewriteText(dist, 'import { x } from "@omega/server";'), /not a shipped package/);
 });

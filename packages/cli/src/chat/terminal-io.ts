@@ -1,3 +1,4 @@
+import type { QuestionLine } from "./answer-words.js";
 import { lineSource } from "./input-source.js";
 import type { ChatCommandIo, ChatConfirmRequest } from "./types.js";
 import { writeOut } from "./utils.js";
@@ -11,6 +12,8 @@ export interface ControlPromptOptions {
 export interface ControlPromptSession {
   readonly origin: string;
   readonly signal: AbortSignal;
+  /** The chat's message line under the question, where there is one. */
+  readonly line?: QuestionLine;
   readLine(render: (origin: string) => void): Promise<string | undefined>;
 }
 
@@ -93,13 +96,14 @@ export function createWithControlPrompt(serializer: ControlPromptSerializer, rea
   return (options, run) => serializer.run(options.signal, (signal) => run(controlPromptSession(options, signal, read)));
 }
 
-function controlPromptSession(options: ControlPromptOptions, signal: AbortSignal, read: ControlLineTransport): ControlPromptSession {
+function controlPromptSession(options: ControlPromptOptions, signal: AbortSignal, read: ControlLineTransport, line?: QuestionLine): ControlPromptSession {
   const origin = options.origin ?? "foreground";
   let reading = false;
   let ended = false;
   return {
     origin,
     signal,
+    ...(line !== undefined ? { line } : {}),
     async readLine(render) {
       if (signal.aborted || reading || ended) return undefined;
       reading = true;
@@ -242,6 +246,9 @@ export async function confirmAddressed(io: ChatCommandIo, request: ChatConfirmRe
 type ChatPhysicalIterator = AsyncIterator<string> & {
   /** Clear the question editor, returning a function that restores the composer at session end. */
   beginControlLine?(): () => void;
+  /** What stood in the composer when the question came, and a way to put text behind it. */
+  begunLine?(): string;
+  addToParkedLine?(text: string): void;
   cancelPendingRead?(): void;
 };
 
@@ -389,7 +396,11 @@ export function createChatInputCoordinator(io: ChatCommandIo): ChatInputCoordina
     return run(liveSignal);
   });
   const withPrompt: WithControlPrompt = (options, run) => occupy(options.signal ?? io.getControlPromptSignal?.(),
-    (signal) => run(controlPromptSession(options, signal, read)));
+    (signal) => run(controlPromptSession(options, signal, read, {
+      begun: () => activeIterator?.begunLine?.() ?? "",
+      giveBack: (text) => activeIterator?.addToParkedLine?.(text),
+      send: (line) => { heldComposerLines.push(line); }
+    })));
   const confirm = io.confirm;
 
   return {

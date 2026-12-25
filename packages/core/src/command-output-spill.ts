@@ -26,6 +26,7 @@ import {
   countCommandOutputLines,
   firstCommandOutputLines,
   fitCommandOutputBytes,
+  viewBetween,
   viewCommandOutput,
   type CommandOutputView
 } from "./command-output-view.js";
@@ -33,7 +34,7 @@ import {
   collapseTerminalProgressAndRepeats,
   extractSalientDiagnosticHunks
 } from "./salience-output-compressor.js";
-import { redactSecretSpansKeepingLines } from "./runtime-tool-result-screen.js";
+import { redactSecretSpansKeepingLines, secretAround } from "./runtime-tool-result-screen.js";
 import type { Sandbox } from "./types.js";
 
 export {
@@ -116,8 +117,14 @@ export async function spillCommandOutput(
       return { text: `${note}${whole(collapsed.text, cut)}` };
     }
   }
-  const view = viewCommandOutput(output, options.budget);
-  if (view === undefined) return { text: whole(output, cut) };
+  const planned = viewCommandOutput(output, options.budget);
+  if (planned === undefined) return { text: whole(output, cut) };
+  // The screen that hides secrets from the model reads what is shown: a cut inside a secret would leave it half of one.
+  const view = options.redactSecrets !== true ? planned : viewBetween(
+    output,
+    secretAround(output, planned.omittedStart)?.start ?? planned.omittedStart,
+    secretAround(output, planned.omittedEnd)?.end ?? planned.omittedEnd
+  );
   const lines = view.firstOmittedLine === view.lastOmittedLine
     ? `line ${view.firstOmittedLine}`
     : `lines ${view.firstOmittedLine}-${view.lastOmittedLine}`;

@@ -130,7 +130,7 @@ export const KNOWN_CHAT_COMMANDS: ReadonlySet<string> = new Set(
   run-skill-generator run-summary safety sandbox sandbox-add-read-dir save schedule schedules scripts scroll-speed search secret
   security-review send-held sessions settings setup setup-bedrock setup-vertex share shell-setup ship shortcuts side signin
   signout simplify skills skin society society-config society-mode society-settings society_mode societyconfig societymode
-  spinner start start-here state stats status statusline steer stickers stop stop-task style subscribe summary talk task task-tree
+  spinner start start-here state stats status statusline steer steps stickers stop stop-task style subscribe summary talk task task-tree
   tasks team-onboarding teleport terminal-setup test theme think title today todo todos token tokens tools tour tp traces
   trajectdb transcript trust tty-check tui turn-queue ultraplan ultrareview unarchive undo unpin upgrade usage usage-credits
   verbose verbosity verify vim voice web-setup webhooks whatsnew why wiring workflow workflow-approve workflow-mode workflows

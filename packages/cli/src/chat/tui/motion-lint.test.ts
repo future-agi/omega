@@ -56,6 +56,12 @@ const TIMER_ALLOWLIST: readonly string[] = [
   "load-app.ts",
   "managed-stream.ts",
   "mock-controller.ts",
+  // Non-animation: the running rows follow the work (every 0.4 s at most) and their clock (once a second, every ten
+  // seconds with /access on). Both must go on with motion off, or the rows stand still while Omega works.
+  "run-status.ts",
+  // Non-animation: status frames with numbers only are shown together, once a second. The last one must
+  // come with motion off too, or the bar below keeps old numbers.
+  "status-frames.ts",
   "terminal-background.ts",
   // Non-animation: an Esc read together with the next key delivers that key after the Esc deadline
   // (COMPOSER_ALT_ENTER_MS), so it must fire with motion off or the typed key is lost.
@@ -82,6 +88,9 @@ const TIMER_ALLOWLIST: readonly string[] = [
   // Enter. The motion clock ticks slower at reduced and off, which would refuse an Enter the person meant.
   "reading-clock.ts",
   "turn-retry.ts",
+  // Non-animation: the question about a busy provider waits and tries again by itself when nobody touches it. It must
+  // do so with motion off too, or an unattended goal run stands still.
+  "components/AccessEndedCard.tsx",
   // Non-animation: when a card or menu was first drawn. It must run with motion off, or the card never takes a key.
   "use-shown-at.ts",
   // Non-animation: looks for a sign-in finished in another window while the start screen is open, also with motion off.
@@ -93,9 +102,6 @@ const TIMER_ALLOWLIST: readonly string[] = [
   "components/ActivityLane.tsx",
   "components/Composer.tsx",
   "components/StreamingAssistant.tsx",
-  // Non-animation: how long a trust card that just opened takes no answer, so a key pressed for the screen
-  // before it does not answer it. It must run with motion off too.
-  "components/TrustPrompt.tsx",
   // Calm 35s idle footer tip rotation (self-disabled when motion === "off", isolated leaf component).
   "components/TipsBar.tsx",
   // The approval card's auto-deny deadline. A SECURITY timer, not an animation: it must fire even when
@@ -114,6 +120,11 @@ const TIMER_ALLOWLIST: readonly string[] = [
   "stream-event-batcher.ts",
   // Test-only fixture (never ships): a session store whose transcript writes are deliberately slow.
   "settle-fixture.test-helper.ts",
+  // Test-only helpers of the live controller tests (never ship): providers and tools that are deliberately slow.
+  "live-controller.test-helper.ts",
+  // How long a key waits to be alone, and how long a "no" waits for a `u`: they decide what a key means.
+  "consent-gesture.ts",
+  "components/said-no.ts",
 ];
 
 /** The animation components this packet routed through motion.ts — they must stay raw-timer-free forever. */

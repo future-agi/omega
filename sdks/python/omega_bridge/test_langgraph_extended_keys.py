@@ -23,7 +23,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-SELECTION_SHA256 = "b3887e43bd6873d04f4665d22331948b4aba21923b443639e8695bc80f940d58"
+SELECTION_SHA256 = "efb8f99bb162be5926405800934874cb4516f26d53148760e8c5c422e0db51ba"
 S = None
 GRAPHS = {"chosen": "./selected.py:agent"}
 SECRET = "pip-index-secret-0f3a9c"
@@ -172,9 +172,10 @@ def cases():
             with S.project(source, config=self.config(dependencies=[".", "omega-not-installed-pkg"])) as root:
                 with patch("subprocess.run", side_effect=AssertionError("nothing is installed")), \
                         patch("subprocess.Popen", side_effect=AssertionError("nothing is installed")):
-                    with self.assertRaises(ModuleNotFoundError) as caught:
-                        self.discover(root)
-                self.assertEqual(caught.exception.name, "omega_not_installed_pkg")
+                    ((entry, _, _),) = S.REGISTRY.discover(root, S.REGISTRY.load_adapters()).values()
+                error, _ = entry["loadError"]
+                self.assertIsInstance(error, ModuleNotFoundError)
+                self.assertEqual(error.name, "omega_not_installed_pkg")
 
         def test_invalid_requirements_are_refused_before_import(self):
             source = 'raise AssertionError("imported")\n' + S.GRAPH_SOURCE

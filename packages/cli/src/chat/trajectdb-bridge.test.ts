@@ -12,6 +12,7 @@ import {
   formatPriorTrajectoriesHint,
   MAX_PRIOR_TRAJECTORIES_CHARS,
   rankTrajectoriesBm25,
+  readLocalTrajectories,
   TRAJECTDB_TURN_INGEST_COOLDOWN_MS,
   TRAJECTDB_TURN_INGEST_RECHECK_TIMEOUT_MS,
   type ChatTrajectoryRecord,
@@ -324,6 +325,86 @@ describe("TrajectDB bridge zero-config fallback, secret redaction, and remote sy
     expect(merged.config.trajectdb?.url).toBeUndefined();
     expect(merged.config.trajectdb?.recall).toBe(false);
     expect(merged.diagnostics.some((d) => d.code === "safety-floor" && d.path === "trajectdb.url")).toBe(true);
+  });
+});
+
+// A record stores a folder in a home as `~/...`. The names are made up; nothing has to exist there.
+describe("a project in the user's home folder", () => {
+  const home = (name: string, ...rest: string[]) =>
+    path.join(...(process.platform === "win32" ? ["C:\\", "Users"] : ["/home"]), name, ...rest);
+  const HOME = home("alice"), APP = home("alice", "app"), OTHER = home("alice", "other");
+  const ROW_APP = path.join("~", "app"), ROW_OTHER = path.join("~", "other");
+  const store = () => path.join(makeTempDir("omega-tdb-home-"), "own", "trajectories.jsonl");
+  const open = (workspaceRoot: string, storePath: string, transport?: TrajectDbRemoteTransport) =>
+    createTrajectDbBridge({
+      workspaceRoot,
+      storePath,
+      autoDetect: false,
+      env: { HOME, OMEGA_HOME: path.dirname(storePath) },
+      ...(transport === undefined ? {} : { transport, url: "http://127.0.0.1:9" }),
+    });
+  const ask = (workspace: string, goal: string) => ({
+    workspace,
+    goal,
+    model: "m",
+    status: "completed" as const,
+    toolsUsed: ["read_file"],
+  });
+  const found = (hits: Awaited<ReturnType<ReturnType<typeof open>["search"]>>) =>
+    hits.map(({ record, sameWorkspace }) => [record.workspace, sameWorkspace]);
+
+  it("has its own earlier turns first in what a request recalls, and named as its own", async () => {
+    const file = store();
+    const bridge = open(APP, file);
+    await bridge.recordTurn(ask(APP, "repair the invoice printer in the shop of the harbour"));
+    for (const goal of ["repair the invoice parser", "repair the invoice parser again", "repair the invoice parser now"])
+      await bridge.recordTurn(ask(OTHER, goal));
+    expect(new Set(readLocalTrajectories(file).map(({ workspace }) => workspace))).toEqual(new Set([ROW_APP, ROW_OTHER]));
+    const { hits, hint } = await bridge.recallForPrompt("Please repair the invoice parser and the printer of this project");
+    expect(found(hits)[0]).toEqual([ROW_APP, true]);
+    expect(found(hits).slice(1)).toEqual([[ROW_OTHER, false], [ROW_OTHER, false]]);
+    expect(hint).toContain("|ws] repair the invoice printer");
+  });
+
+  it("is counted in the status", async () => {
+    const file = store();
+    const bridge = open(APP, file);
+    await bridge.recordTurn(ask(OTHER, "repair the invoice parser"));
+    await bridge.recordTurn(ask(APP, "repair the invoice printer"));
+    expect(bridge.getStatus()).toMatchObject({ totalTrajectories: 2, workspaceTrajectories: 1 });
+    expect(open(HOME, file).getStatus()).toMatchObject({ workspaceTrajectories: 0 });
+    expect(open(home("alice", "ap"), file).getStatus()).toMatchObject({ workspaceTrajectories: 0 });
+  });
+
+  it("is known when a server finds the turn", async () => {
+    const file = store();
+    const trace: string[] = [];
+    const bridge = open(APP, file, {
+      health: async () => true,
+      ingest: async () => undefined,
+      searchHybrid: async () => trace.map((trace_id) => ({ trace_id, rrf_score: 0.5 })) as never,
+    });
+    trace.push((await bridge.recordTurn(ask(APP, "repair the invoice printer"))).id);
+    expect(await bridge.warmupAutoDetect()).toBe(true);
+    expect((await bridge.search("repair the invoice")).map(({ sameWorkspace, source }) => [sameWorkspace, source])).toEqual([[true, "remote"]]);
+  });
+
+  it("takes its own turns along to a store of its own, and no other project's", async () => {
+    const file = store();
+    const env = { HOME, OMEGA_HOME: path.dirname(path.dirname(file)) };
+    const shared = createTrajectDbBridge({ workspaceRoot: APP, autoDetect: false, env });
+    await shared.recordTurn(ask(APP, "repair the invoice printer"));
+    await shared.recordTurn(ask(OTHER, "repair the invoice parser"));
+    createTrajectDbBridge({ workspaceRoot: APP, storePath: file, autoDetect: false, env });
+    expect(readLocalTrajectories(file).map(({ workspace }) => workspace)).toEqual([ROW_APP]);
+  });
+
+  it("is not taken for one of the same name in another home, which a record stores alike", async () => {
+    const file = store();
+    const bridge = open(home("ana", "app"), file);
+    await bridge.recordTurn(ask(home("ana", "app"), "repair the invoice printer"));
+    expect(readLocalTrajectories(file).map(({ workspace }) => workspace)).toEqual([ROW_APP]);
+    expect(found(await bridge.search("repair the invoice"))).toEqual([[ROW_APP, false]]);
   });
 });
 

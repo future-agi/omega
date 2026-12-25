@@ -554,7 +554,7 @@ function bareRoot(specifier) {
 export function shippedFileKind(file) {
   if (file.startsWith("studio-ui-app/")) return "browser";
   if (/^python-bridge\/omega_bridge\/(?:[A-Za-z0-9_]+\/)*[A-Za-z0-9_]+\.py$/.test(file)) return "python-bridge";
-  if (/^node_runtime\/(?:(?:runtime|registry|project-environment|typescript-resolution)\.mjs|adapters\/[a-z0-9-]+\.js)$/.test(file)) return "node-bridge";
+  if (/^node_runtime\/(?:[a-z0-9_-]+\/)*[a-z0-9_-]+\.[cm]?js$/.test(file)) return "node-bridge";
   if (/\.[cm]?js$/.test(file)) return "js";
   if (/\.sh$/.test(file)) return "shell";
   if (/\.(?:json|md|txt)$/.test(file) || /^(?:LICENSE|NOTICE|COPYING|THIRD-PARTY-NOTICES)(?:\.[a-z]+)?$/i.test(path.posix.basename(file))) return "data";

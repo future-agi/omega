@@ -108,12 +108,12 @@ export function createAgentServerTelemetryMount(options: AgentServerTelemetryOpt
   };
   const customFetch = ownField(options, "fetch") as OssTelemetryFetch | undefined;
   const flushIntervalMs = ownField(options, "flushIntervalMs") as number | undefined;
-  const version = (ownField(options, "version") as string | undefined) ?? "1.12.3";
+  const version = ownField(options, "version") as string | undefined;
 
   const serverClient = createOssTelemetryClient({
     ...sharedConfig,
     surface: "agent-server",
-    version,
+    ...(version === undefined ? {} : { version }),
     ...(customFetch === undefined ? {} : { fetch: customFetch }),
     ...(flushIntervalMs === undefined ? {} : { flushIntervalMs })
   });
@@ -121,7 +121,7 @@ export function createAgentServerTelemetryMount(options: AgentServerTelemetryOpt
   const uiForwarder = createOssTelemetryClient({
     ...sharedConfig,
     surface: "studio-ui",
-    version,
+    ...(version === undefined ? {} : { version }),
     ...(customFetch === undefined ? {} : { fetch: customFetch }),
     ...(flushIntervalMs === undefined ? {} : { flushIntervalMs })
   });

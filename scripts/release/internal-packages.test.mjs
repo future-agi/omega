@@ -7,8 +7,8 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import ts from "typescript";
 import { INTERNAL_PACKAGES, INTERNAL_PACKAGE_DIRS, INTERNAL_PACKAGE_NAMES, isInInternalPackage, isInternalPackageDir } from "../lib/internal-packages.mjs";
+import { namedModules } from "../lib/module-specifiers.mjs";
 import { EXCLUDED_PACKAGES as NO_PACKAGE_PAGE, referencedPackages } from "../docs/generate-package-reference.mjs";
 import { isScannedFile } from "../docs/generate-env-reference.mjs";
 import { EXCLUDED_PACKAGES as NO_OPTIONS_TABLES } from "../docs/generate-options-tables.mjs";
@@ -82,7 +82,7 @@ test("no shipped library depends on or imports an internal package", () => {
     const files = sourceFiles(path.join(ROOT, "packages", dir, "src"));
     assert.ok(files.length > 0, `${library} has sources`);
     for (const file of files) {
-      const specifiers = ts.preProcessFile(readFileSync(file, "utf8"), true, true).importedFiles.map((entry) => entry.fileName);
+      const specifiers = namedModules(readFileSync(file, "utf8"), file).map((entry) => entry.specifier);
       for (const specifier of specifiers) {
         const hit = INTERNAL_PACKAGE_NAMES.find((name) => specifier === name || specifier.startsWith(`${name}/`));
         assert.equal(hit, undefined, `${path.relative(ROOT, file)} imports ${specifier}`);

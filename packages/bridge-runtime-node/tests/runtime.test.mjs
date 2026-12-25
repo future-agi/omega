@@ -388,6 +388,8 @@ for (const failure of ['module-import', 'find-throws', 'invalid-metadata', 'dupl
     assert.equal(catalog.entries.length, 1);
     assert.equal(catalog.entries[0].id, 'discovery-error');
     assert.equal(catalog.entries[0].loadError.code, 'discovery_failed');
+    // The kind of the error, its file and its line, and nothing of its text.
+    if (failure === 'module-import') assert.match(catalog.entries[0].loadError.message, /^Error \(z-bad\.mjs:\d+\)$/);
     assert.doesNotMatch(JSON.stringify(catalog), /fixture-private-detail/);
     genericFailure(await run(runtime, bodyFor(runtime)), 'discovery_failed');
     const partial = await runtime.http(`${api}/runs`, { method: 'POST', body: request({ entryId: 'a-good.agent' }) });

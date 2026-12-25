@@ -103,7 +103,7 @@ export interface TurnViewProps {
   /** The failure card's dry run: refused means Retry is not offered (the composer takes the primary back). */
   readonly onRetryPlan: (runId: string, refused: boolean) => void;
   /** Why this turn was interrupted, when the page can tell (drift/interruption.ts). */
-  readonly interruptedCause?: InterruptionCause | undefined;
+  readonly interruptedCause?: InterruptionCause | undefined; readonly interruptedFiles?: readonly string[] | undefined; // The changed files that began the reload.
   /** The story follows its end now: a decision card that appears takes focus only then (never one the reader cannot see). */
   readonly following?: () => boolean;
   /** The workspace's items for the turn's ⋯ (turn-actions.ts). */
@@ -277,7 +277,7 @@ export function TurnView(props: TurnViewProps): ReactElement {
       )}
       {!barContinues && (status === "paused" || (status === "interrupted" && !noCheckpointsSaved(view))) && (
         <p className="turn-note turn-stopped" data-testid="turn-stopped">
-          <span>{status === "paused" ? "Paused here." : interruptedNote(props.interruptedCause)}</span>
+          <span>{status === "paused" ? "Paused here." : interruptedNote(props.interruptedCause, props.interruptedFiles)}</span>
           {onContinue !== undefined && !awaitsBridgeAnswer(view) && (
             <>
               {" "}

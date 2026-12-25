@@ -38,17 +38,20 @@ type TierRow = readonly [string, ApprovalTierInput, "once" | "deny"];
  * never just the missing source marker.
  */
 const LOCAL_ROWS: readonly TierRow[] = [
-  // ── once: reversible and inside the workspace ──
+  // ── once: a file edit inside the folder that /undo takes back, and nothing else ──
   ["edit_file inside the workspace (/undo reverts it)", EDIT_INSIDE, "once"],
   ["file_write inside the workspace", without(EDIT_INSIDE, "kind"), "once"],
-  ["a moderate command with no deny-tier factor", { ...LOCAL, risk: "moderate", factor: "some_moderate_rule" }, "once"],
-  ["a low-risk card with no factor", { ...LOCAL, risk: "low" }, "once"],
-  ["a moderate orchestration step (owner-visible choice)", { ...LOCAL, risk: "moderate", factor: "orchestration", kind: "orchestration" }, "once"],
+  // ── deny: no file edit, however low its risk ──
+  ["a moderate command with no deny-tier factor", { ...LOCAL, risk: "moderate", factor: "some_moderate_rule" }, "deny"],
+  ["a low-risk card with no factor", { ...LOCAL, risk: "low" }, "deny"],
+  ["a low-risk command where every command asks", { ...LOCAL, risk: "low", factor: "unconfined_shell" }, "deny"],
+  ["starting helpers", { ...LOCAL, risk: "moderate", factor: "orchestration", kind: "orchestration" }, "deny"],
+  ["an edit that always asks (AGENTS.md)", { ...EDIT_INSIDE, yes: { always: "AGENTS.md tells Omega what to do" } }, "deny"],
   // ── deny: outside the workspace, or not known to be inside ──
   ["an edit whose target is outside the workspace", { ...EDIT_INSIDE, workspaceContained: false }, "deny"],
   ["an edit from a source that does not say where it lands", without(EDIT_INSIDE, "workspaceContained"), "deny"],
   // ── deny: not revertable ──
-  ["file_delete (/undo cannot revert a delete)", { risk: "high", factor: "file_delete" }, "deny"],
+  ["file_delete (/undo brings back only what it could keep)", { risk: "high", factor: "file_delete" }, "deny"],
   ["a shell line that writes a file (no /undo snapshot)", { risk: "high", factor: "writes_workspace_file" }, "deny"],
   // ── deny: high / critical risk ──
   ["rm -rf (recursive_force_remove)", { risk: "high", factor: "recursive_force_remove" }, "deny"],
@@ -132,9 +135,10 @@ describe("approvalEnterDefault — the tier table", () => {
     }
   });
 
-  it("the only way a high-risk card opens on once is a file edit the gate placed inside the workspace", () => {
+  it("the only card that opens on once is a file edit the gate placed inside the workspace, whatever the risk", () => {
     const shapes: ApprovalTierInput[] = [
-      { ...LOCAL, risk: "high" },
+      ...["low", "moderate", "high", "critical"].map((risk) => ({ ...LOCAL, risk })),
+      { ...LOCAL, risk: "low", workspaceContained: true },
       { ...LOCAL, risk: "high", kind: "orchestration" },
       { ...LOCAL, risk: "high", factor: "mutating_tool" },
       { ...LOCAL, risk: "high", factor: "destructive_tool" },
@@ -171,7 +175,7 @@ describe("approvalFromLocalGate — which cards the once rows may trust", () => 
   });
 
   it("so a lane's in-worktree edit card opens on deny even when its gate called it workspace-contained", () => {
-    const laneEdit = { risk: "moderate", kind: "edit", workspaceContained: true, fromLocalGate: approvalFromLocalGate({ origin: "background lane bg-1 · coder" }) } as const;
+    const laneEdit = { risk: "moderate", kind: "file_edit", workspaceContained: true, fromLocalGate: approvalFromLocalGate({ origin: "background lane bg-1 · coder" }) } as const;
     expect(approvalEnterDefault(laneEdit as never)).toBe("deny");
     const foregroundEdit = { ...laneEdit, fromLocalGate: approvalFromLocalGate({}) };
     expect(approvalEnterDefault(foregroundEdit as never)).toBe("once");

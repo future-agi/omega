@@ -554,20 +554,24 @@ describe("Terminal-Bench adapter", () => {
   /**
    * The anti-leak sandbox is a LocalSandbox, so its shell-line guard (core `shell-line-guard.ts`) judges
    * a `bash -lc` line by what bash will expand it to. A glob that expands to the solution names the
-   * solution: `cat *.sh` used to print it (the old scan skipped words with `*`), and `ls *` lists it
-   * exactly as `ls solution.sh` — which was always refused — would. Pinned here because it changes
-   * which agent commands the integrity gate counts.
+   * solution: `cat *.sh` used to print it (the old scan skipped words with `*`). `ls *` only lists the
+   * names, as a plain `ls` always did, and the agent knows this one from its instructions; what takes a
+   * name out of such a list to open the file is refused. Pinned here because it changes which agent
+   * commands the integrity gate counts.
    */
   it("a glob that bash expands to the solution is refused as the solution; inspection records no violation", async () => {
     const taskDir = await createAnswerTaskDir("omega-tbench-glob-guard-");
     const task = await loadTerminalBenchTask(taskDir);
     const { sandbox, violations } = terminalBenchAntiLeakSandbox(task);
     const line = (text: string) => sandbox.inspectCommand({ command: "bash", args: ["-lc", text] });
-    for (const text of ["cat *.sh", "cat so*", "ls *", "cat ./s?lution.sh", "x=solution; cat $x.sh", "true && cat 'solu''tion.sh'"]) {
+    for (const text of [
+      "cat *.sh", "cat so*", "cat ./s?lution.sh", "x=solution; cat $x.sh", "true && cat 'solu''tion.sh'",
+      "ls * | xargs cat", "cat $(ls *)", "ls *.sh > list; xargs cat < list", "ls *.sh; cat $_", "for f in *; do ls \"$f\"; cat \"$f\"; done",
+    ]) {
       expect((await line(text)).refusal, text).toBe("Sandbox anti-leak policy forbids command referencing protected path: solution.sh");
     }
     expect(violations, "an inspection runs nothing, so it records nothing").toEqual([]);
-    for (const text of ["ls task.yaml run-tests.sh", "cat task.yaml | head -3", "echo omega > answer.txt && cat answer.txt", "ls *.yaml"]) {
+    for (const text of ["ls task.yaml run-tests.sh", "cat task.yaml | head -3", "echo omega > answer.txt && cat answer.txt", "ls *.yaml", "ls", "ls *", "ls * | head -3"]) {
       expect(await line(text), text).toEqual({ unresolved: [] });
     }
     await expect(sandbox.run({ command: "bash", args: ["-lc", "cat *.sh"] })).rejects.toThrow("protected path: solution.sh");

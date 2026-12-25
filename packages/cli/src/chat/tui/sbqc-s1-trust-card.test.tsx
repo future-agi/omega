@@ -4,6 +4,7 @@
  * model name.
  */
 import { rmSync, mkdtempSync } from "node:fs";
+import { promptTakesEnter } from "./prompt-ready.test-helper.js";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -65,7 +66,7 @@ describe("the trust card names what each key does", () => {
       />,
     );
     await sleep(50);
-    expect(flat(lastFrame())).toContain("❯ run reduced");
+    expect(flat(lastFrame())).toContain("❯ 2 run reduced");
     expect(flat(lastFrame())).toContain(KEYS_LINE);
     unmount();
   });
@@ -80,10 +81,10 @@ describe("the trust card names what each key does", () => {
         onDecide={() => undefined}
       />,
     );
-    await sleep(50);
+    await promptTakesEnter();
     stdin.write(UP);
     await vi.waitFor(() =>
-      expect(flat(lastFrame())).toContain("❯ trust this directory"),
+      expect(flat(lastFrame())).toContain("❯ 1 trust this directory"),
     );
     unmount();
   });
@@ -99,7 +100,7 @@ describe("the trust card names what each key does", () => {
       />,
     );
     await sleep(50);
-    expect(flat(lastFrame())).toContain("❯ run reduced");
+    expect(flat(lastFrame())).toContain("❯ 2 run reduced");
     expect(flat(lastFrame())).toContain("p preview");
     for (const line of (lastFrame() ?? "").split("\n")) expect(line.length).toBeLessThanOrEqual(56);
     unmount();
@@ -116,7 +117,7 @@ describe("the trust card names what each key does", () => {
         onDecide={(c) => choices.push(c)}
       />,
     );
-    await sleep(50);
+    await promptTakesEnter();
     stdin.write("\r");
     await vi.waitFor(() =>
       expect(choices).toEqual([{ kind: "decide", decision: "reduced", remember: false }]),
@@ -163,7 +164,7 @@ describe("the footer row under the launch card", () => {
         .at(-1) ?? "";
     expect(footer).toContain("trust card · Enter confirm the highlighted row");
     expect(footer).not.toMatch(/\becho\b/u);
-    await sleep(50);
+    await promptTakesEnter();
     stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/trust check/i));
     expect(lastFrame() ?? "").toMatch(/\becho\b/u);

@@ -1,109 +1,32 @@
+import { answerInWords, questionKey } from "../answer-words.js";
+import { KEY_ALONE_MS, msSince, TYPING_PAUSE_MS } from "./typing-pause.js";
+
 /**
- * T4 — what counts as CONSENT at a security prompt.
+ * Which key answers a question of Omega, and when.
  *
- * One concern: given a keystroke and the prompt's current state, decide whether the user just made a
- * deliberate choice, moved the highlight, said something to the agent, or did something the prompt
- * must visibly refuse. Both security overlays (the command-approval gate and the first-run directory
- * trust ceremony) route every key through here, so "who is allowed to decide" is defined ONCE instead
- * of being re-invented per overlay — which is how the defect below shipped twice.
+ * A question comes up while a person may be typing, and it stands where the message line was. Five rules:
  *
- * ── THE DEFECT THIS EXISTS TO PREVENT ───────────────────────────────────────────────────────────
- *
- * These prompts appear ASYNCHRONOUSLY. They land while the user is mid-sentence, and they REPLACE the
- * composer, so whatever the user types next is delivered to the prompt rather than to their message.
- * When a prompt binds bare letters, the user's sentence answers it. Reproduced on the real binary
- * against a parked `rm -rf`:
- *
- *   "ok do this instead"          → the leading `o` APPROVED and ran it
- *   "stop, run the tests first"   → the `s` approved it for the whole session
- *   "actually never mind …"       → the `d` in "mind" silently DENIED
- *   "stop, run the tests first"   → at the trust ceremony, fired SEVEN decisions, settling on trusted
- *
- * Making letters inert is only half the fix. "Type a sentence, press Enter" is how you send a message,
- * so a prompt that decides on a bare Enter still lets prose decide — measured: with letters already
- * inert, "ok do this instead" + Enter approved and ran the `rm -rf`. Consent therefore requires a
- * gesture that typing a message cannot produce:
- *
- *   1. Letters never decide. They are the user talking; they are handed back for the composer.
- *   2. Enter decides ONLY when the user has not been typing at the prompt. Typing arms a barrier that
- *      Enter cannot pass. So no amount of typing — with or without a trailing Enter, however many
- *      times — can produce a decision.
- *   3. The barrier is REFUSED VISIBLY, never silently. The user is told why their Enter did nothing.
- *   4. Esc is always honored, because every caller maps Esc to its SAFE outcome (deny / run reduced).
- *      It is a control key no sentence can produce, and it can only ever choose the recoverable side.
- *   5. Callers open on the SAFE option (see {@link safeDefaultIndex}), so even a decision made without
- *      reading is the recoverable one.
- *
- * ── THE HOLE THAT SURVIVED THAT FIX (T4b) ───────────────────────────────────────────────────────
- *
- * Rules 1–5 shipped, and one reflex keystroke still reached the MOST permissive option. Reproduced on
- * the real binary against a parked `chmod -R 777` (victim file 0o600 → 0o777):
- *
- *   type a sentence, then Tab (or ↑, or ←), then Enter  →  APPROVED as `always` — a SAVED rule
- *
- * Three separate mistakes composed into that:
- *
- *   a. ONE keystroke both cleared the typing barrier AND moved the highlight, so the "I am driving the
- *      prompt now" act and the "choose that option" act were the same act.
- *   b. Tab WRAPPED at the end of the menu (`delta = sel < last ? +1 : -1`) while the arrows clamped, so
- *      from the opening index it stepped BACKWARD into the neighbouring option.
- *   c. The menu was ordered `once · session · always · deny`, so the option neighbouring the safe
- *      opening index was `always` — the durable, saved grant.
- *
- * Tab is the completion key and ↑ is the history key in the composer this prompt REPLACES, so "type,
- * then reflexively Tab/↑, then Enter" is a gesture users produce without deciding anything. Three rules
- * now stand between prose and a grant, and each one alone would have closed the reproduction:
- *
- *   6. DISARM AND MOVE ARE SEPARATE ACTS. While the barrier is armed a navigation key produces
- *      {@link ConsentGesture} `disarm`: it hands the keyboard back to the prompt and moves NOTHING. The
- *      highlight therefore still sits on the safe option the prompt opened on, so a typed sentence plus
- *      any ONE keystroke plus Enter takes the safe outcome. Choosing costs a SECOND, aimed keystroke.
- *   7. CLAMP, NEVER WRAP, AND ORDER THE MENU BY ESCALATING PERMISSION. Tab clamps exactly like ↓/→, and
- *      callers list options least-permissive FIRST (see {@link safeDefaultIndex}), so no key moves from
- *      the opening index toward a grant, and the most permissive option is the FARTHEST one.
- *      THE DIRECTORY TRUST CARD IS THE EXCEPTION to this rule and to rule 5 (TUI-B08, X16; lead rulings 270
- *      and 307). It lists "trust this directory" FIRST, and it opens on "run reduced" wherever this session
- *      runs reduced (`trustCardOpensOn` in TrustPrompt.tsx), so one Enter on the opening option cannot widen
- *      it. An undecided directory is reduced, so every launch card opens there; `/trust` opens on "trust"
- *      only in a session the trust predicate trusts with nothing saved `reduced`, where one Enter on it
- *      grants nothing new. Tab still clamps, typing still moves its highlight to "run reduced", and rule 6
- *      still holds, so the T4b guarantee holds on this card too.
- *   8. A GRANT THAT PERSISTS COSTS A SECOND, EXPLICIT ENTER. `always` outlives the run it was given in,
- *      so Enter on it returns `confirm`, not `commit`; only a second Enter on the same option commits it.
- *      See {@link ConsentConfirmState}. THE DIRECTORY TRUST CARD IS THE EXCEPTION (TUI-B08, X16): it
- *      passes no {@link ConsentConfirmState}, and saving is its separate "remember" toggle (Space, armed
- *      by rule 9; typed or pasted text locks it off) followed by the same single Enter. That second Enter
- *      was the one the user meant for their message.
- *
- * This is the shape codex and Claude Code both use for destructive confirmations: a select list driven
- * by arrows plus an explicit confirm, never a bare letter bound to a verb.
- *
- * ── F24 · ONE-KEY ANSWERS, ONLY ONCE THE PROMPT IS ARMED ────────────────────────────────────────
- *
- * Rules 1–8 made the prompt safe and, measured with a persona simulation, hard to answer: people
- * pressed → without Enter, typed "once", pressed Tab, and the card sat until its timeout. Claude Code
- * and Codex answer with one key. A prompt may now opt into DIGIT shortcuts, under a rule that keeps
- * the T4 guarantee (prose cannot decide):
- *
- *   9. A DIGIT DECIDES ONLY WHEN THE PROMPT IS ARMED ({@link consentShortcutsArmed}): it has been on
- *      screen for {@link CONSENT_SHORTCUT_ARM_MS}, NO stray text has reached it since it appeared, and
- *      no arrival barrier is up. Digits, not letters: "ok do this instead" contains no digit, and a
- *      digit that is the tail of a sentence ("run step 1") lands inside the window or after other
- *      typing — either way it is handed back as text exactly as before. A PASTED digit is not a
- *      keypress either: the caller counts a bracketed-paste marker as stray text, so the lone `1` that
- *      Ink delivers between `[200~` and `[201~` is text. Rule 8 still holds: a digit on a persisted
- *      grant only ASKS; the second step is Enter, never the same digit (a held key repeats).
- *
- *  10. NO KEY GRANTS BEFORE THE PERSON COULD READ THE PROMPT ({@link consentEnterWait}). Rule 9's wait holds
- *      for every key that grants, Enter included, also when an arrow was pressed first. The wait counts only the
- *      time in which the app was reading keys, and an Enter that was already held down when the prompt could not
- *      be answered yet does not count until it is let go. An option chosen before then, or before the card or the
- *      window changed, is only named by the first Enter; the next one grants it. The safe outcome never waits.
- *
- * Every rule here is a PURE function so the keystroke contract is testable without driving Ink stdin.
+ *  1. A question takes keys once it has stood for a moment ({@link QUESTION_NEW_MS}). An earlier key is not used, and
+ *     the question says so. No yes goes out before it has stood for two moments.
+ *  2. Text that was being typed when the question came goes on into the message, until the person pauses
+ *     ({@link TYPING_STOPS_MS}).
+ *  3. A key of the question (1, 2, 3) counts when nothing follows it for a moment. "1 more thing" is a sentence. The key
+ *     that answered the question before waits a little longer ({@link SAME_KEY_AGAIN_MS}).
+ *  4. Any other text stands on the question itself, and Enter answers with it: "yes" is yes for this one time, "no" is
+ *     no, a sentence is a no that Omega gets to read. While it stands there, no key but Esc answers.
+ *  5. A key that is held down is one press. It counts where it began.
  */
 
-/** The subset of Ink's key flags that can constitute a gesture. */
+/** Nobody can have aimed a key at a question that has stood for less than this (ms). */
+export const QUESTION_NEW_MS = 300;
+/** The same for a question that came up over another window of Omega. A digit picks a row there, and must not answer here. */
+export const QUESTION_OVER_WINDOW_MS = 1_500;
+/** The key that answered one question answers the next one only when that has stood this long (ms): nobody reads faster. */
+export const SAME_KEY_AGAIN_MS = 800;
+/** A pause this long (ms) ends the text that was being typed when the question came. */
+export const TYPING_STOPS_MS = 800;
+
+/** The key flags of Ink that a question reads. */
 export interface ConsentKey {
   readonly upArrow?: boolean;
   readonly downArrow?: boolean;
@@ -112,280 +35,408 @@ export interface ConsentKey {
   readonly return?: boolean;
   readonly escape?: boolean;
   readonly tab?: boolean;
-  /** Alt/Meta held (Ink strips the ESC of `ESC 1` and reports `1` + meta): never a shortcut. */
+  readonly shift?: boolean;
+  readonly ctrl?: boolean;
   readonly meta?: boolean;
+  readonly backspace?: boolean;
+  readonly delete?: boolean;
 }
 
-/**
- * What a keystroke means at a security prompt.
- *
- * `commit` and `cancel` are the only two outcomes that decide anything; `cancel` is always the caller's
- * safe outcome. `confirm` is a decision ASKED FOR but not yet made (rule 8). `text` is the user talking
- * and must be preserved. `refuse` and `disarm` MUST be surfaced to the user — they are the barrier
- * explaining itself and then standing down.
- */
-export type ConsentGesture<T> =
-  | { readonly kind: "commit"; readonly option: T }
-  /** A persisted grant asking for its second Enter. The caller shows the notice and arms
-   *  {@link ConsentConfirmState.awaiting}; it must NOT decide anything yet. `viaShortcut` — a digit
-   *  asked (rule 9), so the caller must also move the highlight onto `option` for Enter to confirm it. */
-  | { readonly kind: "confirm"; readonly option: T; readonly viaShortcut?: true }
-  | { readonly kind: "cancel" }
+/** Why a key was not used. The question says it in words. */
+export type KeyNotUsed = "new" | "arrow" | "typing" | "held" | "text" | "alt";
+
+/** What a key means at a question. */
+export type QuestionInput =
+  /** One of the question's own keys, pressed alone. */
+  | { readonly kind: "key"; readonly key: string }
+  /** Enter, with nothing typed: the marked choice. */
+  | { readonly kind: "enter" }
+  /** Enter after text. */
+  | { readonly kind: "words"; readonly text: string }
+  | { readonly kind: "esc" }
   | { readonly kind: "move"; readonly delta: -1 | 1 }
-  /** Rule 6 — the first navigation key after typing: lift the barrier, move NOTHING. */
-  | { readonly kind: "disarm" }
-  | { readonly kind: "text"; readonly text: string }
-  | { readonly kind: "refuse"; readonly reason: string }
-  | { readonly kind: "noop" };
+  /** The text on the question changed, or a key waits to be alone. */
+  | { readonly kind: "line" }
+  /** Text for the message, not for the question. */
+  | { readonly kind: "message"; readonly text: string; readonly pasted?: boolean }
+  /** Backspace in that message. */
+  | { readonly kind: "erase" }
+  | { readonly kind: "unused"; readonly key: string; readonly why: KeyNotUsed };
 
-/** Shown when Enter is blocked because the user has been typing at the prompt. */
-export const CONSENT_TYPING_REFUSAL =
-  "you were typing, so Enter did not decide — press ↑/↓ once to give this prompt the keys, then choose";
-
-/**
- * Shown when a navigation key is spent lifting the typing barrier (rule 6). It says the highlight did
- * NOT move, because a user who believes their Tab moved the selection is a user who will press Enter
- * on an option they never chose.
- */
-export const CONSENT_DISARM_NOTICE =
-  "this prompt has the keys now — the choice did NOT move · ↑/↓ to choose, enter to confirm";
-
-/**
- * Shown when a PERSISTED grant asks for its second step (rule 8). `viaShortcut` — the ask came from a
- * digit (rule 9), so no Enter has been pressed yet and "once more" would misdescribe the gesture.
- */
-export function consentConfirmNotice(label: string, viaShortcut = false): string {
-  // GATE-CT-011 — "would be", not "is": nothing has been saved at this point. A reader who did not
-  // read the row must be able to tell from this line alone that they are mid-gesture, not refused.
-  const ask = viaShortcut ? "press enter to confirm it" : "press enter once more to confirm it";
-  // F24 review — not "any other key to back out": at a prompt with digit shortcuts, `1`/`2` here answer
-  // once/session rather than doing nothing. What EVERY other key does is skip the save, so say only that.
-  return `“${label}” would be saved and outlive this run — ${ask}, or any other key to skip saving it (nothing is saved yet)`;
+export interface QuestionHost {
+  /** How long the question has stood (ms). */
+  readonly shownMs: () => number;
+  /** From when on it takes keys: {@link QUESTION_NEW_MS} or more. */
+  readonly newForMs: () => number;
+  /** Whether text begun before the question is still being typed. */
+  readonly typing: () => boolean;
+  /** More of that text came. */
+  readonly typedOn: () => void;
+  /** Whether a message that was begun before the question still waits to be sent. */
+  readonly begun: () => boolean;
+  /** Reading time since the same key was pressed before, with no other key in between (ms). */
+  readonly sinceSameKey: () => number | undefined;
+  /** The key that answered the question before this one. */
+  readonly answeredLast?: () => string | undefined;
+  /** Whether `key` is one of the question's own keys now. */
+  readonly isKey: (key: string) => boolean;
+  /** Returns true when this answered the question: nothing that is left of the read counts. */
+  readonly on: (input: QuestionInput) => boolean;
 }
 
-/**
- * Rule 9 — how long a prompt must have been ON SCREEN before a digit may decide. It is measured from
- * when the prompt appeared (never from when the request was raised: a queued card's request is old, and
- * would be armed the instant it was revealed). Long enough that the tail of a sentence the user was
- * typing when the prompt landed arrives inside it; short against the time it takes to read a card.
- */
+/** A key pressed again after longer than this was let go in between. */
+const FIRST_REPEAT_MS = 1_000;
+/** A paste whose end never came is over after this. */
+const PASTE_STALE_MS = 1_000;
+export const ENTER_KEY = "Enter";
+const DIGIT = /^\d$/u;
+
+/** The keys of one question: what was typed on it, and the key that waits to be alone. */
+export class QuestionKeys {
+  /** What stands on the question. */
+  line = "";
+  private lineAt = 0;
+  private waiting: { readonly key: string; readonly text: string; readonly mayBeHeld: boolean } | undefined;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  /** The key that was pressed last, and whether it began at this question. */
+  private down: { readonly key: string; readonly counts: boolean } | undefined;
+  /** The key before this one in the same read. */
+  private inRead: string | undefined;
+  /** An arrow came too early and moved nothing, so the Enter behind it does not take what is marked. */
+  private missedMove = false;
+  /** The latest key for the window under this question. Another key right behind it is meant for that window too. */
+  private forWindow: { readonly key: string; readonly at: number } | undefined;
+  /** A digit that came too early: the start of a sentence when more follows it. */
+  private early: { readonly text: string; readonly at: number } | undefined;
+  private pastingAt: number | undefined;
+  private answered = false;
+
+  constructor(private readonly host: QuestionHost) {}
+
+  /** The key that waits to be alone, for the screen. */
+  pressed(): string | undefined {
+    return this.waiting?.key;
+  }
+
+  /** The answer did not go out: the question takes keys again. */
+  reopen(): void {
+    this.answered = false;
+  }
+
+  /** A key that waits to be alone does not count: something else ended the question or took the keyboard. */
+  dropWaiting(): void {
+    if (this.waiting === undefined) return;
+    this.stopWaiting();
+    this.host.on({ kind: "line" }); // the question no longer shows it
+  }
+
+  /** Forget everything, and return the text that was not used. */
+  clear(): string {
+    const text = this.line + (this.waiting?.text ?? "");
+    this.line = "";
+    this.stopWaiting();
+    this.down = undefined;
+    this.missedMove = false;
+    this.forWindow = undefined;
+    this.early = undefined;
+    this.pastingAt = undefined;
+    this.answered = false;
+    return text;
+  }
+
+  /** One event as Ink gives it. Keys that came in one read are one event, and are taken one after the other. */
+  press(input: string, key: ConsentKey): void {
+    this.inRead = undefined;
+    for (const part of this.partsOf(input, key)) {
+      if (this.answered) return;
+      this.take(part);
+      this.inRead = pressedKeyOf(part);
+    }
+  }
+
+  private *partsOf(input: string, key: ConsentKey): Generator<Part> {
+    if (key.escape === true) yield { kind: "esc" };
+    else if (key.return === true) {
+      if (key.meta === true) return;
+      for (let enter = 0; enter < Math.max(1, input.length); enter += 1) yield { kind: "enter" };
+    } else if (key.ctrl === true) {
+      if (input === "u") yield { kind: "clear" };
+    } else if (key.backspace === true || key.delete === true) yield { kind: "erase" };
+    else if (key.upArrow === true || key.leftArrow === true) yield { kind: "move", delta: -1 };
+    else if (key.tab === true) yield { kind: "move", delta: key.shift === true ? -1 : 1 };
+    else if (key.downArrow === true || key.rightArrow === true) yield { kind: "move", delta: 1 };
+    else yield* this.partsOfText(input, key.meta === true);
+  }
+
+  private *partsOfText(input: string, alt: boolean): Generator<Part> {
+    if (this.pastingAt !== undefined && msSince(this.pastingAt) > PASTE_STALE_MS) this.pastingAt = undefined;
+    const marks = input.split(/\u001b?(\[20[01]~)/u);
+    if (this.pastingAt !== undefined || marks.length > 1) {
+      for (const mark of marks) {
+        if (mark === "[201~") this.pastingAt = undefined;
+        else if (mark === "[200~" || this.pastingAt !== undefined) this.pastingAt = Date.now();
+        if (!/^\[20[01]~$/u.test(mark)) yield* textPart(mark, "paste");
+      }
+      return;
+    }
+    if (alt) {
+      if (printableRun(input) !== undefined) yield { kind: "alt", key: input };
+      return;
+    }
+    const signs = Array.from(input);
+    // Digits and Enter that came together are keys pressed one after the other.
+    if (signs.length === 1 || /^[\p{Nd}\r\n]+$/u.test(input)) {
+      for (const sign of signs) {
+        if (sign === "\r" || sign === "\n") yield { kind: "enter" };
+        else if (printableRun(sign) !== undefined) yield { kind: "press", key: questionKey(sign), text: sign };
+      }
+      return;
+    }
+    const [text, ...ends] = input.split(/\r\n|\r|\n/u);
+    if (ends.length === 0 || ends.some((end) => end !== "")) yield* textPart(input, "text");
+    else {
+      yield* textPart(text ?? "", "text");
+      yield { kind: "enter" };
+    }
+  }
+
+  private take(part: Part): void {
+    if (part.kind === "alt") return this.tell({ kind: "unused", key: `Alt+${part.key}`, why: "alt" });
+    if (isText(part)) {
+      const begun = this.begunText(part);
+      if (begun !== undefined) return this.toMessage(begun + part.text);
+    }
+    if (this.host.shownMs() < this.host.newForMs() || this.stillAtWindow(part) || this.answeredAnother(part)) return this.tooEarly(part);
+    this.forWindow = undefined;
+    if (part.kind === "esc") {
+      this.stopWaiting();
+      return this.tell({ kind: "esc" });
+    }
+    if (this.host.typing()) return this.stillTyping(part);
+    switch (part.kind) {
+      case "press":
+        return this.pressKey(part.key, part.text);
+      case "enter":
+        return this.pressKey(ENTER_KEY, "");
+      case "paste":
+        // A paste with nothing typed before it is for the message.
+        if (this.line.length === 0 && this.waiting === undefined) return this.tell({ kind: "message", text: part.text, pasted: true });
+        return this.write(part.text);
+      case "text":
+        return this.write(part.text);
+      case "clear":
+        this.stopWaiting();
+        return this.setLine("");
+      case "erase":
+        this.stopWaiting();
+        return this.setLine(signsOf(this.line).slice(0, -1).join(""));
+      case "move":
+        this.dropWaiting(); // an arrow takes back a key that still waits, as the question says
+        this.missedMove = false;
+        return this.tell(
+          this.line.trim().length > 0
+            ? { kind: "unused", key: "", why: "text" }
+            : { kind: "move", delta: part.delta },
+        );
+    }
+  }
+
+  private pressKey(key: string, text: string): void {
+    const waited = this.waiting;
+    const since = this.inRead === key ? 0 : this.host.sinceSameKey();
+    const isKey = key === ENTER_KEY || this.host.isKey(key);
+    if (since !== undefined && since < TYPING_PAUSE_MS && isKey && (key === ENTER_KEY || this.line.length === 0)) {
+      // The same press goes on. It counts when it began at this question and was not held down since before.
+      if (this.down?.key === key && this.down.counts && waited?.mayBeHeld !== true) {
+        if (waited !== undefined) this.wait(key, waited.text + text, false);
+        return;
+      }
+      this.stopWaiting();
+      this.down = { key, counts: false };
+      return this.tell({ kind: "unused", key, why: "held" });
+    }
+    const mayBeHeld = since !== undefined && since < FIRST_REPEAT_MS;
+    this.down = { key, counts: true };
+    if (key === ENTER_KEY) return this.enter(mayBeHeld);
+    if (waited !== undefined && DIGIT.test(waited.key) && DIGIT.test(key)) {
+      const both = waited.text + text; // "12 files" is a sentence: what follows gets both
+      if (this.inRead !== undefined) return this.wait(waited.key, both, waited.mayBeHeld); // "12" in one read
+      if (key !== waited.key) return this.wait(key, both, mayBeHeld); // another choice
+      // The same key again can be a number, "111 lines", so it waits its whole time again.
+      return this.wait(key, both, waited.mayBeHeld);
+    }
+    if (DIGIT.test(key) && this.lineIsNoSentence()) this.line = "";
+    if (!isKey || waited !== undefined || this.line.length > 0) return this.write(text);
+    this.wait(key, text, mayBeHeld);
+  }
+
+  /** Whether the question has stood for the second moment too, before which no yes goes out. */
+  private settled(): boolean {
+    return this.host.shownMs() >= this.host.newForMs() + TYPING_PAUSE_MS;
+  }
+
+  private enter(mayBeHeld: boolean): void {
+    const waited = this.waiting;
+    const settled = this.settled();
+    if (waited !== undefined && waited.key !== ENTER_KEY) {
+      // Behind a message that was begun before the question, "1" and Enter are the end of that message.
+      if (!this.host.begun() && !settled) return this.wait(waited.key, waited.text, waited.mayBeHeld, TYPING_PAUSE_MS);
+      this.stopWaiting();
+      return this.tell(this.host.begun() ? { kind: "words", text: waited.text } : { kind: "key", key: waited.key });
+    }
+    this.stopWaiting();
+    const words = this.line.trim().length > 0;
+    if (!words) this.line = "";
+    if (!words && this.missedMove) {
+      this.missedMove = false;
+      return this.tell({ kind: "unused", key: ENTER_KEY, why: "arrow" });
+    }
+    if (!settled || (!words && mayBeHeld)) return this.wait(ENTER_KEY, "", mayBeHeld);
+    this.answerWithLine();
+  }
+
+  private answerWithLine(): void {
+    this.tell(this.line.trim().length > 0 ? { kind: "words", text: this.line } : { kind: "enter" });
+  }
+
+  /** Signs without a letter, or a finished "y" or "n": after a pause a digit is a key again. */
+  private lineIsNoSentence(): boolean {
+    if (msSince(this.lineAt) < TYPING_PAUSE_MS) return false;
+    return !/[\p{L}\p{N}]/u.test(this.line) || (answerInWords(this.line) !== undefined && !/\s$/u.test(this.line));
+  }
+
+  private wait(key: string, text: string, mayBeHeld: boolean, ms = key === ENTER_KEY ? TYPING_PAUSE_MS : KEY_ALONE_MS): void {
+    this.stopWaiting();
+    const waiting = { key, text, mayBeHeld };
+    this.waiting = waiting;
+    // On a busy machine the time can be over while the next key is still unread, so read once more first.
+    this.timer = setTimeout(() => setImmediate(() => {
+      if (this.waiting !== waiting) return;
+      this.stopWaiting();
+      if (key === ENTER_KEY) this.answerWithLine();
+      else this.tell({ kind: "key", key });
+    }), ms);
+    this.host.on({ kind: "line" });
+  }
+
+  private stopWaiting(): void {
+    clearTimeout(this.timer);
+    this.waiting = undefined;
+  }
+
+  private write(text: string): void {
+    const before = this.waiting?.text ?? "";
+    this.stopWaiting();
+    this.setLine(this.line + before + text);
+  }
+
+  private setLine(line: string): void {
+    this.line = line;
+    this.lineAt = Date.now();
+    this.host.on({ kind: "line" });
+  }
+
+  /** The same key pressed again is a new try at this question. */
+  private stillAtWindow(part: Part): boolean {
+    const last = this.forWindow;
+    return last !== undefined && part.kind !== "esc" && msSince(last.at) < TYPING_STOPS_MS && last.key !== (pressedKeyOf(part) ?? part.kind);
+  }
+
+  /** The press of the key that answered the question before, too soon after this one came up. */
+  private answeredAnother(part: Part): boolean {
+    const key = pressedKeyOf(part);
+    // An Enter behind a word or a digit that was typed at this question is meant for it, whatever answered the last one.
+    if (key === ENTER_KEY && (this.line.length > 0 || this.waiting !== undefined)) return false;
+    return key !== undefined && this.host.shownMs() < SAME_KEY_AGAIN_MS && key === this.host.answeredLast?.();
+  }
+
+  private tooEarly(part: Part): void {
+    if (part.kind === "erase") return this.tell({ kind: "erase" });
+    if (this.host.newForMs() > QUESTION_NEW_MS) this.forWindow = { key: pressedKeyOf(part) ?? part.kind, at: Date.now() };
+    this.notHere(part);
+    if (isText(part)) {
+      if (this.host.typing() || part.kind !== "press" || !DIGIT.test(part.key)) return this.toMessage(part.text);
+      this.early = { text: part.text, at: Date.now() };
+    }
+    this.tell({ kind: "unused", key: pressedKeyOf(part) ?? (part.kind === "esc" ? "Esc" : ""), why: "new" });
+  }
+
+  private stillTyping(part: Part): void {
+    this.notHere(part);
+    if (isText(part)) return this.toMessage(part.text);
+    if (part.kind !== "erase") return this.tell({ kind: "unused", key: pressedKeyOf(part) ?? "", why: "typing" });
+    this.host.typedOn();
+    this.tell({ kind: "erase" });
+  }
+
+  /** This press does not count, however long it is held. */
+  private notHere(part: Part): void {
+    if (part.kind === "move") this.missedMove = true;
+    const key = pressedKeyOf(part);
+    if (key !== undefined) this.down = { key, counts: false };
+  }
+
+  private toMessage(text: string): void {
+    this.early = undefined;
+    this.host.typedOn();
+    this.tell({ kind: "message", text });
+  }
+
+  /** The digit that came too early, when `part` goes on with the sentence it began. The same digit again is a new try. */
+  private begunText(part: Extract<Part, { readonly text: string }>): string | undefined {
+    const early = this.early;
+    if (early === undefined || msSince(early.at) >= KEY_ALONE_MS || early.text === part.text) return undefined;
+    return early.text;
+  }
+
+  private tell(input: QuestionInput): void {
+    if (this.host.on(input)) this.answered = true;
+  }
+}
+
+type Part =
+  | { readonly kind: "press"; readonly key: string; readonly text: string }
+  | { readonly kind: "text" | "paste"; readonly text: string }
+  | { readonly kind: "move"; readonly delta: -1 | 1 }
+  | { readonly kind: "alt"; readonly key: string }
+  | { readonly kind: "enter" | "esc" | "erase" | "clear" };
+
+function isText(part: Part): part is Extract<Part, { readonly text: string }> {
+  return part.kind === "text" || part.kind === "paste" || part.kind === "press";
+}
+
+function pressedKeyOf(part: Part): string | undefined {
+  return part.kind === "press" ? part.key : part.kind === "enter" ? ENTER_KEY : undefined;
+}
+
+function* textPart(raw: string, kind: "text" | "paste"): Generator<Part> {
+  const text = printableRun(raw);
+  if (text !== undefined) yield { kind, text };
+}
+
+/** What a person sees as single signs. */
+function signsOf(text: string): string[] {
+  return Array.from(new Intl.Segmenter().segment(text), ({ segment }) => segment);
+}
+
+/** How long a form or a list of Omega stands before a key answers its own question (ms). */
 export const CONSENT_SHORTCUT_ARM_MS = 600;
 
-/** Rule 9 — everything that decides whether the digit shortcuts are armed. */
-export interface ConsentShortcutArm {
-  /** Ms the prompt has been on screen while the app was reading keys, read AT THE KEYPRESS (not a render mirror). */
-  readonly shownMs: number;
-  /** Stray text has reached the prompt since it appeared — typed, or PASTED (a paste is never a
-   *  keystroke, so its bracketed-paste marker alone sets this). Unlike the Enter barrier, a navigation
-   *  key never clears this: once the user has typed at the prompt, digits stay text for its lifetime. */
-  readonly strayText: boolean;
-  /** The prompt opened over another overlay and has not yet been handed the keys. */
-  readonly arrivalBarrier: boolean;
-  /** Rule 10 — this key may be one that was already held down before the prompt could be answered. */
-  readonly keyHeld?: boolean;
-  /** Rule 10 — the highlight was put where it is before the prompt could be answered. */
-  readonly choseEarly?: boolean;
-}
-
-/** Rule 9 — are the digit shortcuts live for this keystroke? Pure. */
-export function consentShortcutsArmed(arm: ConsentShortcutArm): boolean {
-  return Number.isFinite(arm.shownMs)
-    && arm.shownMs >= CONSENT_SHORTCUT_ARM_MS
-    && !arm.strayText
-    && !arm.arrivalBarrier
-    && arm.keyHeld !== true;
-}
-
-/** Rule 10 — why an Enter may not grant yet: the prompt just opened, the key was already held down, or the choice was made before the prompt could be read. */
-export type ConsentEnterWait = "opened" | "held" | "early";
-
-/** Rule 10 — undefined when an Enter may grant now. Every prompt asks this before it takes a grant. Pure. */
-export function consentEnterWait(arm: Pick<ConsentShortcutArm, "shownMs" | "keyHeld" | "choseEarly">): ConsentEnterWait | undefined {
-  if (!Number.isFinite(arm.shownMs) || arm.shownMs < CONSENT_SHORTCUT_ARM_MS) {
-    return "opened";
-  }
-  if (arm.keyHeld === true) return "held";
-  return arm.choseEarly === true ? "early" : undefined;
-}
-
-/** Rule 10 — said when a key came too early for `label`. */
-export function consentEnterWaitNotice(wait: ConsentEnterWait, label: string): string {
-  if (wait === "early") {
-    return `nothing decided yet: “${label}” was chosen before this card could be read — press Enter again for it`;
-  }
-  return wait === "opened"
-    ? `nothing decided yet: this card just opened — press Enter again for “${label}”`
-    : `nothing decided yet: that key may still be held down — let go, wait a moment, then press it again for “${label}”`;
-}
-
-/** Rule 9 — a prompt's digit shortcuts, and whether they are armed for THIS keystroke. */
-export interface ConsentShortcuts<T> {
-  /** Single digit → the option it chooses. A digit whose option is not on offer is not a shortcut. */
-  readonly keys: Readonly<Record<string, T>>;
-  /** From {@link consentShortcutsArmed}. False ⇒ every digit is text, exactly as without shortcuts. */
-  readonly armed: boolean;
-}
-
-/** The option a keystroke chooses under rule 9, or undefined when it is not an armed shortcut. */
-function shortcutOption<T>(
-  ch: string,
-  key: ConsentKey,
-  opts: readonly T[],
-  typed: boolean,
-  shortcuts: ConsentShortcuts<T> | undefined
-): T | undefined {
-  if (shortcuts === undefined || !shortcuts.armed || typed || key.meta === true || !/^[0-9]$/u.test(ch)) {
-    return undefined;
-  }
-  const option = Object.prototype.hasOwnProperty.call(shortcuts.keys, ch) ? shortcuts.keys[ch] : undefined;
-  return option !== undefined && opts.includes(option) ? option : undefined;
-}
-
-/**
- * Rule 8 — which options persist beyond the run they are granted in, plus which one is currently
- * holding its second Enter. Omitted entirely ⇒ no option persists and every Enter commits directly.
- */
-export interface ConsentConfirmState<T> {
-  /** Options whose grant OUTLIVES this run (`always`): they take a second Enter. The directory trust card passes
-   *  none; it saves through its "remember" toggle (rule 8). */
-  readonly persisted: readonly T[];
-  /** The option whose second Enter is currently armed. The caller sets it from a `confirm` gesture and
-   *  MUST clear it on any other gesture, so the confirmation cannot be inherited by a different key. */
-  readonly awaiting?: T;
-}
-
-/** True for the keys that drive the highlight — the ones rule 6 spends on disarming. */
-export function isNavigationKey(key: ConsentKey): boolean {
-  return key.tab === true
-    || key.upArrow === true
-    || key.downArrow === true
-    || key.leftArrow === true
-    || key.rightArrow === true;
-}
-
-/**
- * Map one keystroke to a gesture.
- *
- * @param typed whether the user has typed at this prompt since it opened or since their last
- *   navigation gesture. When true, Enter is refused rather than honored — this is the barrier that
- *   stops a typed sentence plus its trailing Enter from deciding — and the next navigation key is
- *   spent lifting the barrier rather than moving the highlight (rule 6). It must be tracked in a REF,
- *   not React state: state is a commit behind, so a character followed immediately by Enter would be
- *   evaluated against a stale `false` and decide after all (the same staleness class as T1).
- * @param confirm rule 8 — the persisted options and the one currently awaiting its second Enter.
- * @param shortcuts rule 9 — the prompt's digit shortcuts and whether they are armed. Omitted ⇒ no
- *   shortcuts: every digit is text, exactly as before rule 9 existed.
- */
-export function consentGesture<T>(
-  ch: string,
-  key: ConsentKey,
-  sel: number,
-  opts: readonly T[],
-  typed: boolean,
-  confirm?: ConsentConfirmState<T>,
-  shortcuts?: ConsentShortcuts<T>
-): ConsentGesture<T> {
-  // Esc is always honored: callers map it to their safe outcome, so it can only ever choose the
-  // recoverable side, and no sentence can produce it.
-  if (key.escape === true) {
-    return { kind: "cancel" };
-  }
-
-  if (key.return === true) {
-    if (key.meta === true) {
-      return { kind: "noop" }; // Alt+Enter is no answer; `asAnswerKey` makes it the Esc it began with
-    }
-    if (typed) {
-      return { kind: "refuse", reason: CONSENT_TYPING_REFUSAL };
-    }
-    const option = opts[sel];
-    if (option === undefined) {
-      return { kind: "noop" };
-    }
-    // Rule 8 — a grant that outlives this run is not committed by the same single Enter that runs a
-    // command once. The first Enter ASKS; only a second Enter on the same option commits.
-    if (confirm !== undefined && confirm.persisted.includes(option) && confirm.awaiting !== option) {
-      return { kind: "confirm", option };
-    }
-    return { kind: "commit", option };
-  }
-
-  if (isNavigationKey(key)) {
-    // Rule 6 — the barrier is armed: this keystroke buys the prompt the keyboard, nothing else. It is
-    // the whole reason "sentence + one reflex key + Enter" can no longer reach a grant.
-    if (typed) {
-      return { kind: "disarm" };
-    }
-    // Rule 7 — clamp, never wrap. Tab moves FORWARD like ↓/→ and stops at the end of the menu; the old
-    // `sel < last ? +1 : -1` bounce is exactly how one Tab reached the most permissive option.
-    if (key.tab === true || key.downArrow === true || key.rightArrow === true) {
-      return sel < opts.length - 1 ? { kind: "move", delta: 1 } : { kind: "noop" };
-    }
-    return sel > 0 ? { kind: "move", delta: -1 } : { kind: "noop" };
-  }
-
-  // Rule 9 — an ARMED digit is a deliberate one-key answer. A persisted grant only asks (rule 8), and
-  // asking again on a repeat of the same digit never commits: the second step is always Enter.
-  const chosen = shortcutOption(ch, key, opts, typed, shortcuts);
-  if (chosen !== undefined) {
-    return confirm !== undefined && confirm.persisted.includes(chosen)
-      ? { kind: "confirm", option: chosen, viaShortcut: true }
-      : { kind: "commit", option: chosen };
-  }
-
-  // Anything else printable is the user talking, not deciding. Hand it back so their sentence
-  // survives the prompt that interrupted it.
-  const text = printableRun(ch);
-  if (text !== undefined) {
-    return { kind: "text", text };
-  }
-
-  return { kind: "noop" };
+/** Whether such a question takes a key now. */
+export function consentShortcutsArmed(arm: { readonly shownMs: number; readonly keyHeld?: boolean }): boolean {
+  return arm.shownMs >= CONSENT_SHORTCUT_ARM_MS && arm.keyHeld !== true;
 }
 
 /** The escape byte that introduces every terminal control sequence. */
 const ESC = "\u001b";
 
-/**
- * The printable content of a raw stdin chunk, or undefined when there is none.
- *
- * A chunk containing ESC is a terminal control sequence (an unmapped key, a mouse report, a
- * bracketed-paste marker), NOT typing: it is rejected outright so sequence garbage like `[200~` can
- * never be typed into the user's draft. Other control bytes are dropped; line breaks are kept as
- * content and normalised, because a coalesced `"text\r"` chunk is a paste — never a submit, and never
- * a decision.
- */
+/** The text of a read, without control bytes. A read with an escape sequence in it is no text. */
 export function printableRun(input: string): string | undefined {
-  if (input.length === 0 || input.includes(ESC)) {
-    return undefined;
+  if (input.length === 0 || input.includes(ESC)) return undefined;
+  let text = "";
+  for (const sign of input.replace(/\r\n?/gu, "\n")) {
+    const code = sign.codePointAt(0)!;
+    if (sign === "\n" || (code >= 0x20 && code !== 0x7f)) text += sign;
   }
-  let out = "";
-  for (const c of input) {
-    if (c === "\r" || c === "\n") {
-      out += "\n";
-      continue;
-    }
-    const code = c.codePointAt(0) ?? 0;
-    if (code < 0x20 || code === 0x7f) {
-      continue;
-    }
-    out += c;
-  }
-  return out.length > 0 ? out : undefined;
-}
-
-/**
- * Index of the option a prompt should OPEN on: the caller's safe outcome when it is offered, else the
- * FIRST option.
- *
- * Rule 7 — every caller lists its options least-permissive first, so the fallback is the least
- * permissive one on offer, and the most permissive option is always the FARTHEST from where the prompt
- * opens. (It used to fall back to the LAST option, which was correct only while menus ordered
- * least-destructive last; combined with Tab's wrap, that ordering put `always` one keystroke from the
- * opening index.) Opening on the safe option means the worst a decision made without reading can do is
- * the recoverable thing — every grant costs deliberate, aimed navigation.
- */
-export function safeDefaultIndex<T>(opts: readonly T[], safe: T): number {
-  const at = opts.indexOf(safe);
-  return at >= 0 ? at : 0;
+  return text.length > 0 ? text : undefined;
 }

@@ -397,3 +397,6 @@ function forbiddenPaths(): { readonly forbiddenName: (name: string) => boolean; 
     stores: forbidden.filter(entry => path.isAbsolute(entry)).flatMap(entry => [entry, real(entry) ?? entry]).map(entry => entry.toLowerCase())
   };
 }
+
+/** Every file this loader reads by its name: whoever writes one gives Omega orders. At the end so that no line above it moves. */
+export const INSTRUCTION_FILE_NAMES: readonly string[] = ["AGENTS.override.md", "AGENTS.md", "AGENTS.local.md", ...COMPAT];

@@ -2088,11 +2088,13 @@ function truncate(value: string, maxChars: number): string {
   if (value.length <= maxChars) {
     return value;
   }
-  return `${value.slice(0, maxChars)}\n[omega truncated ${value.length - maxChars} chars]`;
+  const end = secretAround(value, maxChars)?.start ?? maxChars;
+  return `${value.slice(0, end)}\n[omega truncated ${value.length - end} chars]`;
 }
 
 // The own-options copy (P-POLL). At the end so that no line above it moves (the docs cite this file by line number).
 import { ownOptions } from "./own-options.js";
+import { secretAround } from "./runtime-tool-result-screen.js";
 
 // The read that never takes a field from Object.prototype (PPOLL-RUNTIME). At the end so that no line above it moves (the docs cite this file by line number).
 import { declaredField } from "./declared-field.js";

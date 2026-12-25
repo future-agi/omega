@@ -17,6 +17,14 @@ export function roleCant(action: string): string {
   return `Your role can't ${action}`;
 }
 
+/** Whether this page was opened by a shared link. The server says so beside StudioInfo's own fields; the type gets the field in a later release. */
+export function onSharedLink(info: StudioInfo | undefined): boolean {
+  return (info as (StudioInfo & { readonly sharedLink?: boolean }) | undefined)?.sharedLink === true;
+}
+
+/** Why every action is off for who opened a shared link: the server's own words for whatever they ask beside looking. */
+export const SHARED_LINK_REASON = "This is a shared link. It is for looking only.";
+
 /** An action only the server operator may take, whatever the caller's role: "Only the server operator can <action>". */
 export function operatorOnly(action: string): string {
   return `Only the server operator can ${action}`;
@@ -77,6 +85,7 @@ export function callerRefusedReason(ability: StudioCallerAbility, info?: unknown
 
 /** `null` when the action is allowed (or undecided); else the reason it is off. */
 export function refusedReason(info: StudioInfo | undefined, ability: StudioCallerAbility): string | null {
+  if (onSharedLink(info)) return SHARED_LINK_REASON;
   const may = info?.caller?.may;
   return may === undefined || may.includes(ability) ? null : callerRefusedReason(ability, info);
 }
@@ -146,10 +155,11 @@ export function serverRefusedWords(error: unknown): string | undefined {
 /** A 403 the role does not explain (no list, or a list that allows the ability): the server's refusal, with its reason when it gave one. */
 function serverRefused(error: unknown): string {
   const reason = forbiddenReason(error);
+  if (reason === SHARED_LINK_REASON) return reason;
   return reason === "" ? SERVER_REFUSED_WORDS : `${SERVER_REFUSED_WORDS}: ${reason}`;
 }
 
 /** Whether a line is one of the refusal reasons above (said as it is, never after "Something went wrong:"). */
 export function isRefusalWords(text: string | undefined): boolean {
-  return text !== undefined && (text.startsWith(SERVER_REFUSED_WORDS) || text.startsWith(roleCant("")) || text.startsWith(operatorOnly("")) || Object.values(CALLER_REFUSED_REASON).includes(text));
+  return text !== undefined && (text === SHARED_LINK_REASON || text.startsWith(SERVER_REFUSED_WORDS) || text.startsWith(roleCant("")) || text.startsWith(operatorOnly("")) || Object.values(CALLER_REFUSED_REASON).includes(text));
 }

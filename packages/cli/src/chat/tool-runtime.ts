@@ -110,7 +110,7 @@ export interface ChatToolRuntime {
   /** Persistent profile controls, when a named profile is configured. */
   readonly browserProfile?: import("../agent-platform-tools.js").PlatformBrowserProfile;
   /** Tear down what this runtime owns: MCP clients, the browser, the session sandbox's temp directory unless kept. Repeatable. */
-  readonly dispose: (options?: { readonly keepSessionSandbox?: boolean }) => Promise<void>;
+  readonly dispose: (options?: { readonly keepSessionSandbox?: boolean; /** The process ends right after: a browser that hangs is not waited for. */ readonly leaving?: boolean }) => Promise<void>;
 }
 
 /**
@@ -119,6 +119,8 @@ export interface ChatToolRuntime {
  */
 export interface ChatBrowserProviderHandle {
   close(): Promise<void>;
+  /** Whether the open browser answers within this time; absent on older providers. */
+  answers?(withinMs: number): Promise<boolean>;
   lockAgentInput(): void;
   unlockAgentInput(): void;
   isAgentInputLocked(): boolean;
@@ -1583,6 +1585,8 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
         const rawText = typeof result["textPreview"] === "string" ? String(result["textPreview"]) : "";
         const maxChars = browserOptions?.maxChars ?? 8_000;
         const openedUrl = Object.hasOwn(result, "url") && typeof result["url"] === "string" ? String(result["url"]) : url;
+        // A page can send the browser on. One that ends on this computer or in the person's own network was not asked for: the text read without the browser stays.
+        if (ownNetworkHost(openedUrl) !== undefined && ownNetworkHost(url) === undefined) throw new Error("The page led to an address in the person's own network.");
         const title = typeof result["title"] === "string" ? String(result["title"]) : openedUrl;
         return {
           url: openedUrl,
@@ -1808,7 +1812,9 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
       platform.uploadAttachments?.clear();
       // Persist cookies/local storage before closing the owned browser. CDP attachments are never
       // snapshotted: Chrome remains the source of truth and its existing profile is shared by design.
-      if (platform.browserProfile !== undefined) await platform.browserProfile.save().catch(() => false);
+      // Someone who leaves does not wait for a browser that hangs: its login cannot be read any more, and its close ends it at once.
+      const hangs = disposeOptions?.leaving === true && (await platform.browserProvider?.answers?.(LEAVING_BROWSER_ANSWER_MS)) === false;
+      if (platform.browserProfile !== undefined && !hangs) await platform.browserProfile.save().catch(() => false);
       platform.downloadAttachments?.clear();
       await closeMcpClients(openMcpClients);
       await platform.browserProvider?.close().catch(() => undefined);
@@ -1820,6 +1826,9 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     }
   };
 }
+
+/** How long a browser may take to answer when a person leaves the chat. */
+const LEAVING_BROWSER_ANSWER_MS = 500;
 
 // Declared last (interfaces merge, imports are hoisted) so the line numbers the docs cite above are unchanged.
 import type { ChatUploadAttachmentStore } from "./browser-upload-attachments.js";
@@ -1848,6 +1857,7 @@ import { browserConsequentialConfirmer } from "./browser-approval-posture.js";
 import { browserCdpEndpointFromConfig, browserOriginPolicyFromConfig, browserPolicyOptions, type ChatBrowserOriginPolicy } from "./browser-origin-policy.js";
 import { isIsolatedLinuxContainer } from "./sandbox-policy.js";
 import { keepsPagesWithCaller, makeFetchedPageFolder } from "./fetched-page-save-consent.js";
+import { ownNetworkHost } from "./card-facts.js";
 
 export interface CreateChatToolRuntimeOptions {
   /** True only when the operator explicitly requested full-access (`--dangerously-allow-all-tools`). */

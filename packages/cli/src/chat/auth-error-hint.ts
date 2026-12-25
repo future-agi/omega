@@ -6,6 +6,7 @@
 import { managedRefusalAdvice } from "./managed-settings.js";
 import { isModelUnavailableError } from "./model-unavailable-error.js";
 import { saysKeyRefused } from "./key-refused-words.js";
+import { waitInWords } from "./asked-wait.js";
 import { withoutStreamCounts } from "./stream-counts.js";
 import { safeTuiDetailText } from "./tui/error-safety.js";
 
@@ -277,6 +278,19 @@ export function isNetworkError(message: string): boolean {
 
 const PROVIDER_REASON_KEYS = ["message", "detail", "reason", "description"] as const;
 
+/** All that OpenRouter says itself when the provider behind it refused. That one's own words stand in `metadata.raw`. */
+const RELAYED = /^provider returned error\.?$/iu;
+function relayedReason(metadata: unknown, depth: number): string | undefined {
+  const value = isRecord(metadata) ? ownField(metadata, "raw") : undefined;
+  const raw = typeof value === "string" ? value.trim() : "";
+  if (raw === "" || raw.startsWith("<")) return undefined;
+  try {
+    return providerReasonFromPayload(JSON.parse(raw), depth);
+  } catch {
+    return raw;
+  }
+}
+
 function providerReasonFromPayload(value: unknown, depth = 0): string | undefined {
   if (depth > 4 || value === null) return undefined;
   if (typeof value === "string") return value.trim() || undefined;
@@ -295,7 +309,9 @@ function providerReasonFromPayload(value: unknown, depth = 0): string | undefine
   }
   for (const key of PROVIDER_REASON_KEYS) {
     const candidate = record[key];
-    if (typeof candidate === "string" && candidate.trim().length > 0) return candidate.trim();
+    if (typeof candidate !== "string" || candidate.trim().length === 0) continue;
+    const said = candidate.trim();
+    return (RELAYED.test(said) ? relayedReason(ownField(record, "metadata"), depth + 1) : undefined) ?? said;
   }
   return undefined;
 }
@@ -321,9 +337,27 @@ function providerSentence(message: string): string | undefined {
   }
 }
 
-/** Why a provider refused a turn, in its own words, when `error` is its raw answer. Undefined for any other error. */
-export const providerFailureWords = (error: string): string | undefined =>
-  /^Model provider (?:\S+ )?failed: /u.test(error) ? providerSentence(error) : undefined;
+/**
+ * Why a provider refused a turn, in its own words, when `error` is its raw answer. Undefined for any other error. A limit
+ * is called one, unless the provider says that it is overloaded or that the account is out of credit. How long to wait is
+ * said as long as the time that the provider named (`retryAt`) is not over.
+ */
+export function providerFailureWords({ error, retryAt }: { readonly error: string; readonly retryAt?: unknown }, now = Date.now()): string | undefined {
+  const answer = /^Model provider (?:\S+ )?failed: (\d{3})?/u.exec(error);
+  const sentence = answer === null ? undefined : providerSentence(error);
+  if (sentence === undefined || answer?.[1] !== "429") return sentence;
+  const wait = (typeof retryAt === "string" ? Date.parse(retryAt) : limitResetIn(providerPayload(error))) - now;
+  const words = sentence.replace(/[.\s]+$/u, "");
+  const said = isQuotaError(error) || /\boverloaded\b/iu.test(words) ? `${words} (429)`
+    : `the provider's limit was reached (429)${RELAYED.test(sentence) ? "" : `: ${words}`}`;
+  return `${said}.${wait > 0 ? ` Try again in ${waitInWords(wait)}.` : ""}`;
+}
+
+/** When OpenRouter's own limit ends. It stands in the body, in milliseconds: `error.metadata.headers`. */
+function limitResetIn(payload: unknown): number {
+  const at = (value: unknown, key: string): unknown => (isRecord(value) ? ownField(value, key) : undefined);
+  return finiteNonNegative(at(at(at(at(payload, "error"), "metadata"), "headers"), "X-RateLimit-Reset")) ?? Number.NaN;
+}
 
 /** Extract only a provider's reason field; never render a request or the raw error envelope. */
 export function providerReasonExcerpt(message: string): string {
@@ -796,7 +830,7 @@ const TLS_CERTIFICATE_VERIFICATION_MESSAGES: readonly RegExp[] = [
   /unable to (?:get local issuer certificate|verify (?:the )?(?:first )?certificate)/iu,
   /hostname\/(?:ip )?does not match certificate/iu
 ];
-import { regExpReplace, regExpTest } from "../own-fields.js";
+import { ownField, regExpReplace, regExpTest } from "../own-fields.js";
 import { isUsageLimitError } from "./usage-limit-error.js";
 import { maskEchoedValue } from "../environment-variable-name.js";
 import { MODEL_REQUEST_REFUSAL_FIX, modelRequestRefusal } from "./model-request-refusal.js";

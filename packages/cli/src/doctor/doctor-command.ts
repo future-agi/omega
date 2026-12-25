@@ -240,7 +240,7 @@ export async function runDoctorCommand(
     }
     // Re-measure so the printed rows / report describe the post-fix state, not the one just repaired.
     results = collectMachineDoctorChecks(env, workspaceRoot, io, await doctorBrowserProbe(env)).results;
-  }
+  } const langGraph = await checkLangGraphPackages(workspaceRoot, env); if (langGraph !== undefined) results = [...results, langGraph];
   results = withProviderAddressRow(results, env, workspaceRoot); if (online) {
     results = await applyDoctorOnlineMcpChecks(await applyDoctorOnlineCredentialChecks(results, env, io.fetch), rawMcpServers(readJsonFile(userChatConfigPath(env)).parsed), env, io.mcpClientFactory);
   }
@@ -583,6 +583,7 @@ import { writtenMcpServers } from "../mcp-written-servers.js";
 // The compile cache of the chat start comes last for the same reason: the lines the docs cite stay where they are.
 import { cliVersion } from "../cli-version.js";
 import { compileCacheFolder, HOME_BEHIND_LINK } from "../compile-cache-folder.js";
+import { checkLangGraphPackages } from "./langgraph-packages.js";
 import { omegaHomeDirectory } from "../telemetry/config.js";
 
 /** The compile cache of the chat start: a row only where a start does not use the folder (compile-cache-folder.ts). */

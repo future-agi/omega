@@ -90,8 +90,8 @@ describe("grouped tool progress blocks", () => {
     });
     expect(s.toolRun).toHaveLength(2);
 
-    // Compact live streaming view coalesces settledRun into one grouped block.
-    const liveCompact = render(
+    // While they wait for the rest of the group the live view names each of them.
+    const live = render(
       <StreamingAssistant
         theme={defaultTuiTheme}
         streamingText="Working..."
@@ -99,8 +99,9 @@ describe("grouped tool progress blocks", () => {
         settledRun={s.toolRun}
       />,
     );
-    expect(liveCompact.lastFrame() ?? "").toContain("Explored");
-    liveCompact.unmount();
+    expect(live.lastFrame() ?? "").toMatch(/✓ Read[^\n]*src\/a\.ts/u);
+    expect(live.lastFrame() ?? "").toMatch(/✓ Grep[^\n]*pattern/u);
+    live.unmount();
 
     // Flushing on streamEnd commits the grouped tool message to transcript.
     s = applyTuiEvent(s, { type: "streamDelta", text: "Done." });
