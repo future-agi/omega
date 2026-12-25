@@ -8,7 +8,6 @@
  */
 import { createHash } from "node:crypto";
 import { SERVICE_LOOPBACK_HOST } from "../sandbox/service-support.js";
-import { forgetFreshWorkspace } from "./container-starts.js";
 import type { ResolvedContainerPolicy } from "./run-args.js";
 import { CONTAINER_WORKSPACE_MOUNT } from "./types.js";
 import { containerRuntimeFromExecutable, containerVolumeMount } from "../../container-runtime.js";
@@ -41,7 +40,6 @@ export interface ServiceRunArgsParams {
  */
 export function buildServiceRunArgs(policy: ResolvedContainerPolicy, params: ServiceRunArgsParams): string[] {
   policy = ownContainerPolicy(policy); params = ownIsolationFields(params, SERVICE_RUN_ARGS_PARAMS_FIELDS, "buildServiceRunArgs's params"); const publish: string[] = [];
-  forgetFreshWorkspace(params.ownershipNonce); // from here on a container with this label may exist
   const serviceNetwork = ownField(params, "serviceNetwork");
   if (serviceNetwork !== undefined) {
     if (serviceNetwork === "host" || serviceNetwork.startsWith("container:") || !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/u.test(serviceNetwork)) {

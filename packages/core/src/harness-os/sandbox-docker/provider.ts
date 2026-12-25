@@ -531,8 +531,6 @@ export class ContainerSandboxProvider
         state = await ledger.append(state, { kind: "returned" });
         // Durable returned does not assert delivery. In particular a SIGKILL here leaves a recoverable returned row.
         await this.allocationCheckpoint?.("after-returned");
-        // A workspace of a pool can be claimed by another process, so nothing is known about its containers.
-        if (!hasContainerSandboxPool(this)) noteFreshWorkspace(identity.recoveryToken, this.providerId);
         return workspace;
       } catch (error) {
         // Checkpoint aborts retain their cut. Pre-marker failures retain the reservation/created row for reconciliation.
@@ -1292,8 +1290,7 @@ export class ContainerSandboxProvider
         try {
           for (const epoch of containerWorkspaceOwnershipEpochs(ownership.durableOwnership)) {
             await this.checkAllocationOwner(ownership.durableOwnership);
-            if (epoch.providerId === this.providerId &&
-                (surelyWithoutContainer(epoch.recoveryToken, this.providerId) || this.neverHadUsableCli())) continue;
+            if (epoch.providerId === this.providerId && this.neverHadUsableCli()) continue;
             await removeWorkspaceContainers(this.binaryPath, buildCliEnv([]), {
               workspaceId: ownership.id,
               workspaceRoot: ownership.rootDir,
@@ -1360,7 +1357,6 @@ export class ContainerSandboxProvider
   private disposeWorkspaceRecord(ownership: ContainerWorkspaceRegistryRecord, workspace: SandboxWorkspace): void {
     if (this.created.get(ownership.id) !== ownership) throw new ContainerSandboxError("unsafe_destroy", "Workspace registry changed during disposal.");
     ownership.state = "disposed";
-    forgetFreshWorkspace(ownership.ownershipNonce);
     this.created.delete(ownership.id);
     this.workspaceAdmissions.delete(ownership.id);
     this.disposed.set(workspace, {
@@ -3006,7 +3002,6 @@ function sameBrowserCleanupOwnership(left: BrowserContainerOwnership, right: Bro
 
 // Imported last (imports are hoisted) so every cited line above is unchanged.
 import type { SandboxPooledClaimOptions } from "../managed-sandbox/adopt.js";
-import { forgetFreshWorkspace, noteFreshWorkspace, surelyWithoutContainer } from "./container-starts.js";
 import { checkedPooledWorkspaceScope, claimPooledContainerWorkspace, hasContainerSandboxPool, listClaimedPooledContainerWorkspaces, listPooledContainerWorkspaces, recordContainerSandboxPool, type ContainerSandboxPoolConfig, type PooledClaimProviderAccess } from "./pooled-workspace-claim.js";
 
 /**
