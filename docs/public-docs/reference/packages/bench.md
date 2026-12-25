@@ -5,11 +5,11 @@
 
 Benchmark harnesses for Omega agents, starting with Terminal-Bench style tasks.
 
-Publication receipt: `@future-agi/omega-bench@1.9.3` at `https://registry.npmjs.org/` (2026-12-24T19:25:46.179Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
+Publication receipt: `@future-agi/omega-bench@1.10.0` at `https://registry.npmjs.org/` (2026-12-24T23:37:13.564Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
 
 ```sh
 npm config set @future-agi:registry https://registry.npmjs.org/
-npm install @future-agi/omega-bench@1.9.3
+npm install @future-agi/omega-bench@1.10.0
 ```
 
 ## Entry points
