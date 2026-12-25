@@ -5,11 +5,11 @@
 
 Studio entries for agents that run in a process of their own and speak omega-bridge/1.
 
-Publication receipt: `@future-agi/omega-studio-adapter-bridge@1.12.1` at `https://registry.npmjs.org/` (2026-12-25T10:35:34.773Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
+Publication receipt: `@future-agi/omega-studio-adapter-bridge@1.12.2` at `https://registry.npmjs.org/` (2026-12-25T14:41:09.580Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
 
 ```sh
 npm config set @future-agi:registry https://registry.npmjs.org/
-npm install @future-agi/omega-studio-adapter-bridge@1.12.1
+npm install @future-agi/omega-studio-adapter-bridge@1.12.2
 ```
 
 ## Entry points

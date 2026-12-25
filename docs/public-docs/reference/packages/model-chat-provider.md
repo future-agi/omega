@@ -5,11 +5,11 @@
 
 Concrete chat-style model provider package for Omega model adapter admission.
 
-Publication receipt: `@future-agi/omega-model-chat-provider@1.12.1` at `https://registry.npmjs.org/` (2026-12-25T10:34:56.695Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
+Publication receipt: `@future-agi/omega-model-chat-provider@1.12.2` at `https://registry.npmjs.org/` (2026-12-25T14:41:11.291Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
 
 ```sh
 npm config set @future-agi:registry https://registry.npmjs.org/
-npm install @future-agi/omega-model-chat-provider@1.12.1
+npm install @future-agi/omega-model-chat-provider@1.12.2
 ```
 
 ## Entry points
