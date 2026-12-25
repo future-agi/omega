@@ -363,15 +363,19 @@ describe("the command a person approves", () => {
     "^",
     "a=",
     "://",
-  ])("is written soon for a long text of %j", (part) => {
-    const long = part.repeat(20_000);
-    const start = performance.now();
-    for (const args of [["-c", long], [long], ["--eval", `x${long}`], ["--token", `${long}!`]])
-      expect(lines({ command: "zsh", args, env: { A_TOKEN: long, [long]: "x" } })).toContain(
-        "sets A_TOKEN",
-      );
-    expect(performance.now() - start).toBeLessThan(20_000);
-  }, 30_000);
+  ])(
+    "is written soon for a long text of %j",
+    (part) => {
+      const long = part.repeat(20_000);
+      const start = performance.now();
+      for (const args of [["-c", long], [long], ["--eval", `x${long}`], ["--token", `${long}!`]])
+        expect(lines({ command: "zsh", args, env: { A_TOKEN: long, [long]: "x" } })).toContain(
+          "sets A_TOKEN",
+        );
+      expect(performance.now() - start).toBeLessThan(20_000);
+    },
+    30_000,
+  );
   it("is written soon for a long option before a variable", () => {
     const start = performance.now();
     for (const part of ["_", "a.", "a-", "token"])
