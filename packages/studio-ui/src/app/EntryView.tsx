@@ -74,7 +74,7 @@ import { restoreStepFocus, StepView } from "../inspector/StepView.js";
 import { stepWhere } from "../inspector/step-words.js";
 import { nodeStepPlace } from "../graph/map-moment.js";
 import { runTitle } from "../input/composer-shape.js";
-import { startedStep } from "../node-panel/node-record.js";
+import { startedPass, startedStep } from "../node-panel/node-record.js";
 import { NodeActionsScope } from "../presets/NodeActions.js";
 import { assistantModel } from "../presets/assistant-words.js";
 import { useModelChoice } from "../presets/useModelChoice.js";
@@ -128,7 +128,7 @@ import { tabStops } from "./useModalFocus.js";
 import { ShortcutsSheet } from "./ShortcutsSheet.js";
 import { useEntryKeys } from "./useEntryKeys.js";
 import { useTurnMoves } from "./turn-moves.js";
-import { useShownTotals } from "./useShownTotals.js";
+import { useShownTotals } from "./useShownTotals.js"; import { graphTotals } from "../run/graph-steps.js";
 import { forkOfGone, RunGoneNote } from "./RunGoneNote.js";
 import { RunGoneNote as AskedRunGoneNote, runOwnerRoute } from "./asked-run.js";
 import { SEGMENTED_QUERY, ViewToggle } from "./ViewToggle.js";
@@ -402,7 +402,7 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
   const selectedStep = route.step === undefined || route.step > steps.length ? undefined : route.step - 1;
   // The map at the moment selected (lane U3, graph/map-overlay.ts): statuses by the shown-run rule, outputs on nodes.
   // A card's own time and a person's wait come from the server's run totals (lane L3), read at each checkpoint.
-  const totals = useShownTotals(readRunId, `${model?.status ?? ""}:${steps.length}`);
+  const readTotals = useShownTotals(readRunId, `${model?.status ?? ""}:${steps.length}`), totals = useMemo(() => graphTotals(model?.view, readTotals), [model?.view, readTotals]);
   // A failed turn's map card names the model the way its failure card does (one model for the entry: add-model/useEntryModel.ts).
   const entryModel = useEntryModel(entryId, model?.status === "failed");
   // A bridged run waits with no `view.pause`: its pending breakpoint's lists say where, so the map marks those nodes.
@@ -626,7 +626,7 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
   const atRun = (id: string, nodeId: string, at: StepAt, tab?: PanelTab) => {
     rememberStepOpener();
     const base = id === route.runId ? route : { ...route, runId: id, step: undefined };
-    const next = withNodeAt(base, nodeId, at.step);
+    const next = withNodeAt(base, nodeId, at.step, at.pass);
     navigate(tab === undefined ? next : { ...next, tab });
     // The step view opens in the story's column (§6.3): a narrow window shows that column.
     if (!wide) setMapOpen(false);
@@ -797,7 +797,7 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
   // The step's time as its card on the map says it (one figure, from the server's totals); a card that sums several runs gives none.
   const cardTime = (card: CardFacts | undefined) => card === undefined || card.runs !== undefined ? undefined : card.time;
   const stepView = editorView ?? (selection?.kind === "node" ? (
-    <StepView run={model} graph={named} nodeId={selection.nodeId} stepIndex={selectedStep} entryId={entryId} route={route} readOnly={cannotRun !== undefined}
+    <StepView run={model} graph={named} nodeId={selection.nodeId} stepIndex={selectedStep} pass={route.pass} entryId={entryId} route={route} readOnly={cannotRun !== undefined}
       child={childStep(childStatus, selection.nodeId, childRead.ns)}
       canTry={canTry} visible={showStory}
       runAgain={runsHere && !run.busy && model !== undefined && !["starting", "running", "queued"].includes(model.status) ? runTurnAgain : undefined}
@@ -834,7 +834,7 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
   // does; a run with no saved record opens the newest, with no step.
   const timingAt = (nodeId: string, startedAt: string | null): StepAt => {
     const index = model === undefined ? undefined : startedStep(model.view, steps, nodeId, startedAt);
-    return { step: index === undefined ? undefined : index + 1 };
+    return { step: index === undefined ? undefined : index + 1, pass: startedPass(model?.view, nodeId, startedAt) };
   };
   const traceActions = runId === undefined || selection?.kind === "node" ? {} : {
     openStep: (nodeId: string, startedAt: string | null) => { drawers.close(); atRun(runId, nodeId, timingAt(nodeId, startedAt)); },

@@ -20,8 +20,8 @@ import { useConnection } from "../connection/ConnectionProvider.js";
 import { refusedOnAttempt } from "../connection/caller-may.js";
 import { stopRefusalOf } from "../deployment/stop-state.js";
 import { parseRunFrame } from "../stream/frames.js";
-import { GraphValues, graphStepValues, ranElsewhere, withGraphSteps, withoutMarks } from "./graph-steps.js";
-import { readRunTotals, servesRunTotals } from "./run-totals.js";
+import { GraphTasks, ranElsewhere, withLiveGraph } from "./graph-steps.js";
+import { readGraphRun } from "./read-graph.js";
 import { startEntryRun, type RunStartOptions, type RunTarget } from "../threads/run-target.js";
 import { continueWithWords } from "./continue-words.js";
 import { continuedRun, followedRun, runFromView, startingRun, type RunModel } from "./run-model.js";
@@ -120,26 +120,19 @@ export function useRun(entryId: string, runId: string | undefined, showRun: (run
         return undefined;
       }
     };
-    // A graph that another framework ran has its own steps in the totals, and their values in the run's events: the ones
-    // this page followed (`seen`), else the stored ones, read after the steps are on the page.
-    const showEnded = async (view: StudioRunView, followed?: GraphValues): Promise<void> => {
-      const read = ranElsewhere(view) && servesRunTotals(connection.info?.capabilities) ? await connection.call((api) => readRunTotals(api, runId)).catch(() => undefined) : undefined;
-      if (controller.signal.aborted) return;
-      const shown = withGraphSteps(view, read);
-      setModel(runFromView(followed === undefined ? shown : followed.into(shown)));
-      if (followed !== undefined || !shown.steps.some((step) => graphStepValues(step) === "reading")) return;
-      const values = new GraphValues();
-      await connection.api.streamRun(runId, { lastEventId: "0", signal: controller.signal, onFrame: (frame) => values.see(frame) }).done.catch(() => undefined);
-      if (!controller.signal.aborted) setModel((current) => (current?.view === shown ? runFromView(values.into(shown)) : current));
+    // A graph that another framework ran is shown with its own steps (read-graph.ts), not with the one step of its record.
+    const showEnded = async (view: StudioRunView): Promise<void> => {
+      const show = (shown: StudioRunView) => { if (!controller.signal.aborted) setModel(runFromView(shown)); };
+      if (ranElsewhere(view)) show((await readGraphRun(connection, view, undefined, (early) => show(early.view))).view); else show(view);
     };
-    const seen = new GraphValues();
+    const tasks = new GraphTasks();
     // A checkpoint, or the end of a step of such a graph, means new outputs: read them, keeping the statuses the stream gave.
     const refreshView = () => {
       clearTimeout(refresh);
       refresh = setTimeout(() => void readView().then((view) => {
         // The record of such a graph that has ended holds one step for all of it: showEnded shows it with the graph's own.
         if (view === undefined || controller.signal.aborted || (ranElsewhere(view) && !isRunExecuting(view.status))) return;
-        setModel((current) => current === undefined || current.runId !== view.id ? current : { ...current, view: seen.into(withoutMarks(view, current.executions ?? [])) });
+        setModel((current) => current === undefined || current.runId !== view.id ? current : { ...current, view: withLiveGraph(view, current.executions ?? [], tasks) });
       }), 50);
     };
     void (async () => {
@@ -151,7 +144,7 @@ export function useRun(entryId: string, runId: string | undefined, showRun: (run
       // stream's replay gives its executions again, in order.
       const live = view.status === "running" || view.status === "queued";
       if (!live) { await showEnded(view); return; }
-      setModel(followedRun(withoutMarks(view, [])));
+      setModel(followedRun(withLiveGraph(view, [], tasks)));
       setFollowing(true);
       const stream = connection.api.streamRun(runId, {
         lastEventId: "0",
@@ -159,9 +152,9 @@ export function useRun(entryId: string, runId: string | undefined, showRun: (run
         onFrame: (frame) => {
           setReconnecting(false);
           const event = parseRunFrame(frame);
-          seen.see(frame);
+          tasks.see(frame);
           setModel((current) => current === undefined ? current : reduceRunEvent(current, event));
-          if (event.kind === "checkpointed" || (seen.any && event.kind === "step.finished")) refreshView();
+          if (event.kind === "checkpointed" || (tasks.any && event.kind === "step.finished")) refreshView();
         },
         onReconnect: (_attempt, error) => {
           setReconnecting(true);
@@ -174,7 +167,7 @@ export function useRun(entryId: string, runId: string | undefined, showRun: (run
         setReconnecting(false);
         readKey.current = latestKey.current;
         const final = await readView();
-        if (final !== undefined && !controller.signal.aborted) await showEnded(final, seen);
+        if (final !== undefined && !controller.signal.aborted) await showEnded(final);
       } catch (error) {
         if (controller.signal.aborted) return;
         // The stream gave up: nothing reconnects it. The gate checks the server; the run is read and followed again.

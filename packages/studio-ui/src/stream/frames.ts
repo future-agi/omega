@@ -54,7 +54,8 @@ export function parseRunFrame(frame: Pick<StudioSseFrame, "event" | "data">): Ru
   const kind = typeof data.kind === "string" ? data.kind : frame.event;
   const nodeId = typeof data.nodeId === "string" ? data.nodeId : undefined;
   const superstep = superstepOf(data);
-  if (ofWholeGraph(kind, data)) return { kind: "ignored" };
+  // The graph's start is a place on its map, and it is done once the graph runs.
+  if (ofWholeGraph(kind, data)) return kind === "workflow.step.started" ? { kind: "step.finished", nodeId: "__start__", superstep: -1, waiting: false } : { kind: "ignored" };
   switch (kind) {
     case "workflow.step.started": return nodeId === undefined ? { kind: "ignored" } : { kind: "step.started", nodeId, superstep };
     case "workflow.step.finished": {

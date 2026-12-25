@@ -23,7 +23,7 @@ import { composerShape, messageInput, PLAIN_MESSAGE_SHAPE, type InputSchema } fr
 import { useAgentLastInput } from "../input/useAgentLastInput.js";
 import { composerRefusal } from "../input/composer-refusal.js";
 import { readerLine } from "../chat/viewer-words.js";
-import { occurrenceStep, recordOccurrence } from "../node-panel/node-record.js";
+import { occurrenceStep, recordOccurrence } from "../node-panel/node-record.js"; import { graphPass } from "../run/graph-steps.js";
 import type { GraphRoute } from "../router/routes.js";
 import { routeHash } from "../router/routes.js";
 import { stepCheckpoints, type RunModel } from "../run/run-model.js";
@@ -170,7 +170,7 @@ export type StepMove = "previous" | "next" | "first" | "last";
 
 /** The route's step (1-based) a selection in the story goes to; undefined for the newest point. */
 export interface StepAt {
-  readonly step: number | undefined;
+  readonly step: number | undefined; /** The run of its node, where no step shows it (routes.ts `pass`). */ readonly pass?: number | undefined;
 }
 
 /** The strip's steps of a turn's run, as the page numbers them: the live model's checkpoints, else its record's. */
@@ -184,7 +184,7 @@ export const readyLine = (agent: string, message: boolean): string => message ? 
 /** Where a step row's own run of its node is: the step that shows it, none for the node's newest run (node-record.ts). */
 function occurrenceAt(record: ConversationRunRecord, nodeId: string, occurrence: number): StepAt {
   const index = occurrenceStep(record.view, stripOf(record), nodeId, occurrence);
-  return { step: index === undefined ? undefined : index + 1 };
+  return index === undefined ? { step: undefined, pass: graphPass(record.view, nodeId, occurrence) } : { step: index + 1 };
 }
 
 /**
@@ -192,8 +192,8 @@ function occurrenceAt(record: ConversationRunRecord, nodeId: string, occurrence:
  * no step is selected, so its newest.
  */
 function routeOccurrence(record: ConversationRunRecord, route: GraphRoute): number | undefined {
-  if (record.runId !== route.runId || route.nodeId === undefined || route.step === undefined) return undefined;
-  const checkpoint = stripOf(record)[route.step - 1];
+  if (record.runId !== route.runId || route.nodeId === undefined || (route.step === undefined && route.pass === undefined)) return undefined;
+  const checkpoint = route.step === undefined ? undefined : stripOf(record)[route.step - 1]; if (route.pass !== undefined) return route.pass;
   return checkpoint === undefined ? undefined : recordOccurrence(record.view, route.nodeId, checkpoint) ?? 0;
 }
 
@@ -351,7 +351,7 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
 
   // [ ] Home End: along the selected turn's step rows, selecting each as a click does (the row, its run of its node,
   // its panel).
-  const stepAt = useRef<{ readonly runId: string; readonly index: number; readonly step: number | undefined } | undefined>(undefined);
+  const stepAt = useRef<{ readonly runId: string; readonly index: number; readonly step: number | undefined; readonly pass: number | undefined } | undefined>(undefined);
   const stepState = useRef({ shown: plan.shown, runs: conversation.runs, route, onSelectNode: props.onSelectNode });
   stepState.current = { shown: plan.shown, runs: conversation.runs, route, onSelectNode: props.onSelectNode };
   const { stepper } = props;
@@ -368,14 +368,14 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
       // run of it with no checkpoint of its own has no step to tell it apart), else the row the route selects: the
       // selected node's run at the selected step, else its newest row.
       const last = stepAt.current;
-      const kept = last?.runId === runId && rows[last.index]?.nodeId === now.nodeId && last.step === now.step ? last.index : undefined;
+      const kept = last?.runId === runId && rows[last.index]?.nodeId === now.nodeId && last.step === now.step && last.pass === now.pass ? last.index : undefined;
       const key = selectedRowKey(rows, now.nodeId, routeOccurrence(record, now));
       const selected = kept ?? rows.findIndex((row) => row.key === key);
       const index = movedStep(rows.length, selected < 0 ? undefined : selected, move);
       if (index === undefined) return;
       const row = rows[index]!;
       const at = occurrenceAt(record, row.nodeId, row.occurrence);
-      stepAt.current = { runId, index, step: at.step };
+      stepAt.current = { runId, index, step: at.step, pass: at.pass };
       onSelectNode(runId, row.nodeId, at);
     };
     return () => { stepper.current = undefined; };

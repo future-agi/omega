@@ -10,7 +10,8 @@ import { listInterrupts, StudioClientError, type StudioInterrupt, type StudioRun
 import { useProject } from "../changes/ProjectProvider.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
 import type { RunModel } from "../run/run-model.js";
-import { graphTotals, withGraphSteps } from "../run/graph-steps.js";
+import { askingNode } from "../run/graph-steps.js";
+import { readGraphRun, type GraphRun } from "../run/read-graph.js";
 import { readRunTotals, readThreadTotals, servesRunTotals, servesThreadTotals, type ThreadTotals, type TurnTotals } from "../run/run-totals.js";
 import { isRunExecuting } from "../run/status.js";
 import type { RunPhase } from "../run/status.js";
@@ -88,7 +89,9 @@ export function useConversation(threadId: string | undefined, routeRunId: string
         const view = await connection.call((api) => api.getRun(runId));
         const settled = TERMINAL.has(view.status);
         const totals = withTotals && settled ? await connection.call((api) => readRunTotals(api, runId)).catch(() => undefined) : undefined;
-        if (alive) cache.current.set(runId, { key, view: withGraphSteps(view, totals), totals: graphTotals(view, totals) });
+        const early = (first: GraphRun) => { if (alive) { cache.current.set(runId, { key, ...first }); setVersion((count) => count + 1); } };
+        const shown = settled ? await readGraphRun(connection, view, totals, early) : { view, totals };
+        if (alive) cache.current.set(runId, { key, ...shown });
       } catch (error) {
         // Not on this server (404): never shown. Otherwise (the server is away) it is read again on the next change.
         if (alive && error instanceof StudioClientError && error.status === 404) setUnknown((set) => new Set([...set, runId]));
@@ -143,7 +146,8 @@ export function useConversation(threadId: string | undefined, routeRunId: string
         runId, status, view, live: mine,
         // Totals of an older attempt are not this one's: shown only while the run is where they were read.
         totals: cached !== undefined && cached.key === keyOf(runId) ? cached.totals : undefined,
-        decisions: [...decisions.values()].filter((item) => item.runId === runId).sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+        decisions: [...decisions.values()].filter((item) => item.runId === runId).map((item) => { const nodeId = askingNode(view, item.nodeId, item.createdAt); return nodeId === item.nodeId ? item : { ...item, nodeId }; })
+          .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
       });
       const threadRun = threadRuns.find((item) => item.id === runId);
       const lineage = view?.lineage;

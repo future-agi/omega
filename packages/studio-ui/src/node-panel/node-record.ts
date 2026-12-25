@@ -5,6 +5,7 @@
 // checkpoint at that step, else the last checkpoint before it.
 
 import type { StudioCheckpoint, StudioGraphNode, StudioRunView } from "@omega/studio-protocol/client";
+import { graphPass } from "../run/graph-steps.js";
 import type { RunModel } from "../run/run-model.js";
 import type { NodeStatus } from "../run/status.js";
 import { recordedStatus } from "../story/step-rows.js";
@@ -58,6 +59,12 @@ export function startedStep(view: StudioRunView | undefined, checkpoints: readon
     else if (began === latest) ambiguous = true;
   }
   return occurrence === undefined || ambiguous ? undefined : occurrenceStep(view, checkpoints, nodeId, occurrence);
+}
+
+/** `startedStep` for a graph without a step strip (run/graph-steps.ts): which run of its node began at `startedAt`. */
+export function startedPass(view: StudioRunView | undefined, nodeId: string, startedAt: string | null): number | undefined {
+  const at = view?.steps.filter((step) => step.nodeId === nodeId).findIndex((step) => step.startedAt === startedAt) ?? -1;
+  return at < 0 ? undefined : graphPass(view, nodeId, at + 1);
 }
 
 /** Which of the node's records (1 for its first) `nodeRecord` gives at `checkpoint`; undefined when it gives none. */

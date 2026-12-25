@@ -78,6 +78,20 @@ describe.skipIf(VENV === "").each(e2eEngines())(
       await page.locator(`[data-node-id="${nodeId}"]`).first().click();
       await page.waitForSelector('[data-testid="step-view"]');
     };
+    /** The story's row of one run of a node. */
+    const row = async (nodeId: string, nth: number) => {
+      const toggle = page.locator('[data-testid="steps-toggle"]').first();
+      if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+      await page
+        .locator(`[data-testid="step-row"][data-step-node="${nodeId}"] .step-main`)
+        .nth(nth - 1)
+        .click();
+      await page.waitForSelector('[data-testid="step-view"]');
+    };
+    const closeStep = async () => {
+      await page.keyboard.press("Escape");
+      await page.waitForSelector('[data-testid="step-view"]', { state: "detached" });
+    };
 
     it("keeps each step done, with what it was given and returned", async () => {
       await open("straight");
@@ -102,7 +116,7 @@ describe.skipIf(VENV === "").each(e2eEngines())(
       expect(await words(page, "step-given")).toContain("claim: C-307");
     }, 90_000);
 
-    it("counts a step that ran three times three times", async () => {
+    it("counts a step that ran three times three times, and opens each pass from its own row", async () => {
       await open("loop");
       await startRun(page, CLAIM);
       await waitForRunStatus(page, "succeeded");
@@ -113,8 +127,92 @@ describe.skipIf(VENV === "").each(e2eEngines())(
           .toContain("×3");
         expect(await words(page, "turn")).toContain("7 steps");
       });
-      await step("check");
-      await expect.poll(() => words(page, "step-did")).toContain("checked 3");
+      for (const pass of [1, 2, 3]) {
+        await row("check", pass);
+        await both(async () => {
+          await expect.poll(() => words(page, "step-did")).toContain(`checked ${pass}`);
+          expect(await words(page, "step-given")).toContain(`round: ${pass}`);
+          expect(await words(page, "step-view-meta")).toContain(`run ${pass} of 3`);
+        });
+        await closeStep();
+      }
+    }, 90_000);
+
+    it("counts runs of one node that went on at once, each with its own values", async () => {
+      await open("fan_out");
+      await startRun(page, CLAIM);
+      await waitForRunStatus(page, "succeeded");
+      await both(async () => {
+        await expect.poll(() => words(page, "turn")).toContain("6 steps");
+        await expect
+          .poll(() => page.locator('[data-node-id="inspect"]').first().textContent())
+          .toContain("×4");
+      });
+      await row("inspect", 1);
+      await expect.poll(() => words(page, "step-did")).toContain("kitchen inspected");
+      expect(await words(page, "step-given")).toContain("room: kitchen");
+    }, 90_000);
+
+    it("says that a value was too long to be kept, never that it was empty", async () => {
+      await open("long_value");
+      await startRun(page, CLAIM);
+      await waitForRunStatus(page, "succeeded");
+      await both(() => statuses({ long_report: "done", estimate: "done" }));
+      await step("long_report");
+      await expect
+        .poll(() => words(page, "step-did"))
+        .toContain("What it returned is not kept: it was too long.");
+      expect(await words(page, "step-given")).toContain("claim: C-307");
+      await closeStep();
+      await step("estimate");
+      await expect
+        .poll(() => words(page, "step-given-not-kept"))
+        .toContain("What it was given is not kept: it was too long.");
+      expect(await words(page, "step-did")).toContain("420");
+    }, 90_000);
+
+    it("keeps the passes apart when one of them is too long to be kept", async () => {
+      await open("long_pass");
+      await startRun(page, CLAIM);
+      await waitForRunStatus(page, "succeeded");
+      const pass = async (nodeId: string, nth: number, given: RegExp, returned: RegExp) => {
+        await row(nodeId, nth);
+        await both(async () => {
+          await expect.poll(() => words(page, "step-did")).toMatch(returned);
+          expect(await words(page, "step-why")).toMatch(given);
+          expect(await words(page, "step-view-meta")).toContain(`run ${nth} of 3`);
+        });
+        await closeStep();
+      };
+      await pass("write", 1, /claim: C-307/u, /page 1/u);
+      await pass("write", 2, /page 1/u, /What it returned is not kept: it was too long/u);
+      // The second reading was given the long page and returned it: nothing of its task was stored.
+      await pass(
+        "read",
+        2,
+        /What it was given is not kept: it was too long/u,
+        /What it returned is not kept: it was too long/u,
+      );
+      await pass("write", 3, /What it was given is not kept: it was too long/u, /page 3/u);
+      await pass("read", 3, /page 3/u, /page 3/u);
+    }, 120_000);
+
+    it("says that nothing is kept where content capture is off", async () => {
+      const project = path.join(ws.dir, "graphs-off");
+      mkdirSync(project);
+      cpSync(path.join(import.meta.dirname, "python-graphs"), project, { recursive: true });
+      symlinkSync(VENV, path.join(project, ".venv"));
+      const off = await startDev(project, ws.env, 0, ["--content-lane=off"]);
+      await page.goto("about:blank");
+      await page.goto(off.link);
+      await page.waitForSelector(S.entriesHome);
+      await openEntry(page, "straight");
+      await startRun(page, CLAIM);
+      await waitForRunStatus(page, "succeeded");
+      await both(() => statuses({ classify: "done", finish: "done" }));
+      await step("classify");
+      await expect.poll(() => words(page, "step-did")).toContain("content capture is off");
+      expect(await words(page, "step-given-not-kept")).toContain("content capture is off");
     }, 90_000);
 
     it("says which step failed and why, and leaves the steps after it not run", async () => {
@@ -133,7 +231,7 @@ describe.skipIf(VENV === "").each(e2eEngines())(
       await step("boom");
       await expect
         .poll(() => words(page, "step-did-error"))
-        .toContain("The policy service answered 503");
+        .toContain("ValueError: The policy service answered 503");
       expect(await words(page, "step-given")).toContain("water damage");
     }, 90_000);
 
@@ -142,6 +240,8 @@ describe.skipIf(VENV === "").each(e2eEngines())(
       await startRun(page, CLAIM);
       await waitForRunStatus(page, "waiting");
       await both(() => statuses({ classify: "done", approve: "waiting", finish: "not-run" }));
+      expect(await words(page, "turn")).toContain("approve needs an answer");
+      expect(await words(page, "turn")).not.toContain("Agent needs");
       await step("approve");
       expect(await words(page, "step-did")).toContain("it waits for you");
       const run = /run=([^&]+)/u.exec(page.url())![1]!;
@@ -163,7 +263,12 @@ describe.skipIf(VENV === "").each(e2eEngines())(
     it("shows a finished step while the next one runs, and what a stop cut off", async () => {
       await open("slow");
       await startRun(page, CLAIM);
-      await statuses({ classify: "done", wait_long: "running", finish: "not-run" });
+      await statuses({
+        __start__: "done",
+        classify: "done",
+        wait_long: "running",
+        finish: "not-run",
+      });
       await step("classify");
       await expect.poll(() => words(page, "step-did")).toContain("water damage");
       await page.getByRole("button", { name: "Stop", exact: true }).first().click();

@@ -6,7 +6,7 @@ from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
-from langgraph.types import interrupt
+from langgraph.types import Send, interrupt
 
 
 class State(TypedDict, total=False):
@@ -91,6 +91,47 @@ asks = build([(START, "classify"), ("classify", "approve"), ("approve", "finish"
 
 inner = build([(START, "lookup"), ("lookup", "estimate"), ("estimate", END)], lookup=lookup, estimate=estimate).compile()
 nested = build([(START, "classify"), ("classify", "costs"), ("costs", "finish"), ("finish", END)], classify=classify, costs=inner, finish=finish).compile()
+
+
+class Part(TypedDict):
+    room: str
+
+
+def split(state):
+    return {"notes": ["split"]}
+
+
+def inspect(state):
+    # The first one sent is the last one done.
+    time.sleep({"kitchen": 0.4, "hall": 0.3, "cellar": 0.2, "attic": 0.1}[state["room"]])
+    return {"notes": [f"{state['room']} inspected"]}
+
+
+_fan_out = build([(START, "split"), ("inspect", "finish"), ("finish", END)], split=split, inspect=inspect, finish=finish)
+_fan_out.add_conditional_edges("split", lambda s: [Send("inspect", {"room": room}) for room in ("kitchen", "hall", "cellar", "attic")], ["inspect"])
+fan_out = _fan_out.compile()
+
+
+def long_report(state):
+    return {"answer": "page " * 60_000}
+
+
+long_value = build([(START, "long_report"), ("long_report", "estimate"), ("estimate", END)], long_report=long_report, estimate=estimate).compile()
+
+
+# A loop whose second pass makes a page too long to be stored, in a state that the steps after it are given and give on.
+def write_page(state):
+    turn = state.get("round", 0) + 1
+    return {"round": turn, "answer": "page " * 60_000 if turn == 2 else f"page {turn}"}
+
+
+def read_page(state):
+    return {"cost": state["round"], "answer": state["answer"]}
+
+
+_long_pass = build([(START, "write"), ("write", "read")], write=write_page, read=read_page)
+_long_pass.add_conditional_edges("read", lambda s: END if s["round"] >= 3 else "write", ["write", END])
+long_pass = _long_pass.compile()
 
 
 class Chat(TypedDict):

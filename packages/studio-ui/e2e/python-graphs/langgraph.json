@@ -1,1 +1,17 @@
-{ "dependencies": ["."], "graphs": { "straight": "./graphs.py:straight", "loop": "./graphs.py:loop", "fails": "./graphs.py:fails", "slow": "./graphs.py:slow", "asks": "./graphs.py:asks", "nested": "./graphs.py:nested", "named_agent": "./graphs.py:named_agent" } }
+{
+  "dependencies": [
+    "."
+  ],
+  "graphs": {
+    "straight": "./graphs.py:straight",
+    "loop": "./graphs.py:loop",
+    "fails": "./graphs.py:fails",
+    "slow": "./graphs.py:slow",
+    "asks": "./graphs.py:asks",
+    "nested": "./graphs.py:nested",
+    "named_agent": "./graphs.py:named_agent",
+    "fan_out": "./graphs.py:fan_out",
+    "long_value": "./graphs.py:long_value",
+    "long_pass": "./graphs.py:long_pass"
+  }
+}
