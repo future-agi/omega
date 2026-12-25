@@ -194,7 +194,7 @@ describe("held-stream turn activity", () => {
         expect(line.length).toBeLessThanOrEqual(columns);
         expect(line).toContain("Ctrl-C, /stop, or /cancel to interrupt");
       }
-      expect(out.text().match(/Check objected; starting a repair round\./g)).toHaveLength(1);
+      expect(out.text().match(/Checking the answer once more\./g)).toHaveLength(1);
       const waitingAt = out.text().indexOf("[queued] turn 1 queued: waiting for model");
       expect(waitingAt).toBeGreaterThanOrEqual(0);
       expect(out.text().indexOf("[running] turn 1 thinking")).toBeGreaterThan(waitingAt);

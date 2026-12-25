@@ -192,6 +192,8 @@ export interface ChatConfig {
   readonly streamIdleTimeoutMs?: number;
   /** Continue a normal turn once when its answer explicitly leaves goal work open. */
   readonly autoContinue?: boolean;
+  /** true checks every answer before it is final, false none; absent, only when the message asks for a computed or checked result (answer-checks.ts). */
+  readonly answerChecks?: boolean;
   readonly plain?: boolean;
   readonly learning?: boolean; /** false keeps the project memory blocks out of each turn (`--no-memory-blocks`). */ readonly memoryBlocks?: boolean; /** "off" turns off the verify gate of a one-shot run (`--verify-gate off`, chat/headless-verify-gate.ts). */ readonly verifyGate?: "on" | "off";
   /** OMEGA-VERIFY-TREE mode ("off" | "fast" | "deep"); defaults to "fast" for file-mutating turns. */
@@ -430,6 +432,7 @@ export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatCo
     if (typeof value === "number" && Number.isFinite(value) && value >= 0) out[key] = Math.floor(value);
   }
   if (typeof chat.autoContinue === "boolean") out.autoContinue = chat.autoContinue;
+  if (typeof chat.answerChecks === "boolean") out.answerChecks = chat.answerChecks;
   if (typeof chat.plain === "boolean") out.plain = chat.plain;
   if (typeof chat.learning === "boolean") out.learning = chat.learning; if (typeof chat.memoryBlocks === "boolean") out.memoryBlocks = chat.memoryBlocks; if (chat.verifyGate === "on" || chat.verifyGate === "off") out.verifyGate = chat.verifyGate; // verifyGate: chat/headless-verify-gate.ts
   if (Object.hasOwn(chat, "verifyMode") && (chat.verifyMode === "off" || chat.verifyMode === "fast" || chat.verifyMode === "deep")) {

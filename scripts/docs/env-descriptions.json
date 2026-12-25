@@ -763,6 +763,10 @@
       "group": "Chat and the terminal CLI",
       "description": "`always` runs the full completion audit (the completion guard, the fresh-context critic and the skeptic's repair budget) on every interactive coding turn. Unset, a turn whose test went from failing to passing skips the guard and the critic; the skeptic still reviews its diff."
     },
+    "OMEGA_CHAT_ANSWER_CHECKS": {
+      "group": "Chat and the terminal CLI",
+      "description": "`on` turns on the checks of a finished answer in the full-screen chat: more model calls for a command that must print a number, a second source or a typed evidence receipt, each listed under `/verbose`. Benchmark runs use it. `off` turns them off. Unset, they run only when the message asks for a computed or checked result in so many words, or the chat config has `\"answerChecks\": true`; the evidence receipt then stays off."
+    },
     "OMEGA_CHAT_ORGANISM_AUTO": {
       "group": "Chat and the terminal CLI",
       "description": "`1`, `true`, `yes` or `on` lets complexity signals alone route a chat turn to the task-tree engine (`organism`). Unset, only an explicit request (\"use the task tree\", \"use the society\") or an operator `/workflow` route to the organism, society or elastic engine does."

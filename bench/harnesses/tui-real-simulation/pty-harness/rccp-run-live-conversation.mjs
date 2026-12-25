@@ -214,6 +214,8 @@ const isolation = modelIsolationEnvironment({
   baseEnv: cleanEnv,
 });
 const childEnv = {
+  // A measured run keeps the checks of a finished answer; an ordinary chat runs none (packages/cli/src/chat/answer-checks.ts).
+  OMEGA_CHAT_ANSWER_CHECKS: "on",
   ...isolation.env,
   TERM: "xterm-256color",
   PYTHONNOUSERSITE: "1",

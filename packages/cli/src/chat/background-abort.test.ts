@@ -62,13 +62,13 @@ describe("background lane abort registry", () => {
 describe("interrupt salvage note", () => {
   it("reports kept results and discarded in-flight calls from tool state", () => {
     expect(formatInterruptSalvageNote({ keptToolResults: 2, discardedInFlightCalls: 1 })).toBe(
-      "⊘ interrupted — kept 2 finished tool results · discarded 1 in-flight call · your next message steers from here."
+      "⊘ interrupted — kept 2 finished tool results · stopped 1 running tool call · your next message steers from here."
     );
   });
 
   it("uses singular/plural forms that match the counts", () => {
     expect(formatInterruptSalvageNote({ keptToolResults: 1, discardedInFlightCalls: 2 })).toBe(
-      "⊘ interrupted — kept 1 finished tool result · discarded 2 in-flight calls · your next message steers from here."
+      "⊘ interrupted — kept 1 finished tool result · stopped 2 running tool calls · your next message steers from here."
     );
   });
 
@@ -77,7 +77,7 @@ describe("interrupt salvage note", () => {
       "⊘ interrupted — kept 3 finished tool results · your next message steers from here."
     );
     expect(formatInterruptSalvageNote({ keptToolResults: 0, discardedInFlightCalls: 1 })).toBe(
-      "⊘ interrupted — discarded 1 in-flight call · your next message steers from here."
+      "⊘ interrupted — stopped 1 running tool call · your next message steers from here."
     );
     expect(formatInterruptSalvageNote({ keptToolResults: 0, discardedInFlightCalls: 0 })).toBe(
       "⊘ interrupted — your next message steers from here."
@@ -87,7 +87,7 @@ describe("interrupt salvage note", () => {
       discardedInFlightCalls: 1,
       discardedCompletedCalls: 2,
     })).toBe(
-      "⊘ interrupted — discarded 1 in-flight call · discarded 2 completed-but-uncommitted results · your next message steers from here."
+      "⊘ interrupted — stopped 1 running tool call · dropped 2 results that came too late · your next message steers from here."
     );
   });
 });

@@ -26,6 +26,12 @@ export function decideOrganismWorkflowChoice(input: {
    * chat surfaces pass {@link organismSignalAutoRouteEnabled} so `OMEGA_CHAT_ORGANISM_AUTO=1` opts in.
    */
   readonly autoRoute?: boolean;
+  /**
+   * A person is at this chat and chose no route: no word of a message starts agents, because no pattern can tell a
+   * question from an order. The route stays direct and the model decides with its tools. A script, an operator route
+   * and `OMEGA_CHAT_ORGANISM_AUTO=1` leave it off.
+   */
+  readonly modelDecides?: boolean;
 }): OrganismWorkflowChoice {
   const threshold = Math.max(1, Math.floor(input.threshold ?? 2));
   const text = input.text.trim();
@@ -83,8 +89,9 @@ export function decideOrganismWorkflowChoice(input: {
   const autoRoute = input.autoRoute === true;
   const frontierAmbition = autoRoute && !explicitOrganismRequest && signalRoute === "direct" &&
     isFrontierAmbitionRequest(normalized);
+  const explicitRoute = explicitOrganismRequest && input.modelDecides !== true;
   const route: OrganismWorkflowRoute =
-    explicitOrganismRequest || (autoRoute && signalRoute === "organism") || frontierAmbition ? "organism" : "direct";
+    explicitRoute || (autoRoute && signalRoute === "organism") || frontierAmbition ? "organism" : "direct";
   return {
     protocol: ORGANISM_WORKFLOW_CHOICE_PROTOCOL,
     route,
@@ -101,11 +108,18 @@ export function decideOrganismWorkflowChoice(input: {
         : frontierAmbition
           ? "frontier chat-OS ambition request (signal auto-routing opted in)"
           : `${signals.length} organism signals meet threshold ${threshold}`
+      : explicitOrganismRequest
+        ? "the message names agent work; the model decides whether to start any"
       : signalRoute === "organism"
         ? `${signals.length} organism signals meet threshold ${threshold}, but signal auto-routing is off ` +
           `(${OMEGA_CHAT_ORGANISM_AUTO_ENV}=1 enables it); keep the turn direct unless orchestration is asked for explicitly`
         : `${signals.length} organism signal${signals.length === 1 ? "" : "s"} below threshold ${threshold}; keep the turn direct`,
   };
+}
+
+/** The message names agent work that was left to the model, so no note may tell the model to start nothing. */
+export function agentWorkLeftToModel(choice: OrganismWorkflowChoice): boolean {
+  return choice.explicitOrganismRequest && choice.route === "direct";
 }
 
 export function workflowChoiceSummary(choice: OrganismWorkflowChoice): string {

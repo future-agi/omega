@@ -103,7 +103,7 @@ const SALIENT_KEYS: readonly string[] = [
   "selector", "ref",
   "text", "key",
   "name", "prompt",
-  "task", "goal", "objective", "question", "topic", "title", "description", "message", "instruction", "input",
+  "task", "goal", "objective", "fact", "question", "topic", "title", "description", "message", "instruction", "input",
   "id"
 ];
 

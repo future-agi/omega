@@ -110,10 +110,18 @@ export interface ConnectCredential {
   readonly expiresAt?: number;
   /** Epoch milliseconds until which this credential is skipped after a quota exhaustion. */
   readonly quotaExhaustedUntil?: number;
+  /** Set when the provider ended this credential. A new sign-in, a renewal or an answer takes it away. */
+  readonly ended?: EndedMark;
   /** Provenance: "login" (Connect ran the OAuth flow), "reuse" (read a foreign CLI store), or "manual". */
   readonly source?: "login" | "reuse" | "manual";
   /** Free-form non-secret metadata (e.g. subscriptionType, scopes) for `auth status`. */
   readonly meta?: Record<string, string>;
+}
+
+/** Why the provider ended a credential (chat/ended-access.ts), and until when, if it said so. */
+export interface EndedMark {
+  readonly why: string;
+  readonly until?: number;
 }
 
 /** The on-disk Connect config. `tosAcknowledged` / `tosAcknowledgedVendors` gate subscription/OAuth paths. */
@@ -326,6 +334,22 @@ export class OmegaConnectStore {
     });
   }
 
+  /**
+   * Notes that the provider ended the credential of `vendor`, or with undefined that it answers again, while the one saved
+   * is the one it is about (`isIt`). Returns whether the store now says so.
+   */
+  async markEnded(vendor: ConnectVendor, ended: EndedMark | undefined, isIt: (saved: ConnectCredential) => boolean = () => true): Promise<boolean> {
+    return await this.withLock(async () => {
+      const config = await this.load();
+      const current = config.credentials[vendor];
+      if (current === undefined || !isIt(current)) return false;
+      const { ended: _before, ...rest } = current;
+      const next = ended === undefined ? rest : { ...rest, ended };
+      await this.saveUnlocked({ ...config, credentials: { ...config.credentials, [vendor]: next } });
+      return true;
+    });
+  }
+
   /** Remove one vendor's credential (logout) and persist. */
   async clearCredential(vendor: ConnectVendor): Promise<ConnectConfig> {
     return await this.withLock(async () => {
@@ -489,6 +513,7 @@ function serializeConfig(config: ConnectConfig): string {
       ...(cred.refreshToken !== undefined ? { refreshToken: cred.refreshToken.reveal() } : {}),
       ...(cred.expiresAt !== undefined ? { expiresAt: cred.expiresAt } : {}),
       ...(cred.quotaExhaustedUntil !== undefined ? { quotaExhaustedUntil: cred.quotaExhaustedUntil } : {}),
+      ...(cred.ended !== undefined ? { ended: cred.ended } : {}),
       ...(cred.source !== undefined ? { source: cred.source } : {}),
       ...(cred.meta !== undefined ? { meta: cred.meta } : {})
     };
@@ -536,6 +561,7 @@ function parseConfig(raw: string, file: string): ConnectConfig {
       ...(typeof value.expiresAt === "number" ? { expiresAt: value.expiresAt } : {}),
       ...(typeof value.quotaExhaustedUntil === "number" && Number.isFinite(value.quotaExhaustedUntil) && value.quotaExhaustedUntil >= 0
         ? { quotaExhaustedUntil: value.quotaExhaustedUntil } : {}),
+      ...parseEndedMark(value.ended),
       ...(value.source === "login" || value.source === "reuse" || value.source === "manual"
         ? { source: value.source }
         : {}),
@@ -563,6 +589,12 @@ function parseConfig(raw: string, file: string): ConnectConfig {
     ...(tosAcknowledgedVendors !== undefined ? { tosAcknowledgedVendors } : {}),
     credentials
   };
+}
+
+function parseEndedMark(value: unknown): { readonly ended?: EndedMark } {
+  if (value === null || typeof value !== "object") return {};
+  const { why, until } = value as Record<string, unknown>;
+  return typeof why === "string" ? { ended: { why, ...(typeof until === "number" ? { until } : {}) } } : {};
 }
 
 /** A built-in Connect vendor id. Config-declared OAuth provider ids are not built-in vendors. */

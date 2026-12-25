@@ -314,6 +314,8 @@ const OVERLAY_LOADING_NOTE_MS = 300;
 /** Under the message box, while it holds a message that the managed rules did not let out. */
 const REFUSED_MESSAGE_NOTE =
   "not sent: this model is not permitted · /model chooses another, and the message comes back";
+/** The same, after "Not now" on the card of an ended sign-in. */
+const KEPT_MESSAGE_NOTE = "not sent · ⏎ sends it · / types a command, and the message comes back";
 /** How many collapsed pastes one draft's ledger keeps (a draft can't reasonably hold more). */
 const PASTE_LEDGER_MAX = 32;
 /** How many recent lines keep their paste payloads for ↑ recall in token form. */
@@ -804,14 +806,20 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // What was typed on the first screen has the box. An unsent line of before then waits in the ↑ history. Under the name
   // every window starts with, only earlier versions saved one: it stays there until it is safe elsewhere.
   const typedFirst = initialDraft !== undefined && initialDraft.length > 0;
+  // A chat that could not start gets no id: its text stays under the name of every start, for the next one. Often a key
+  // is missing then, and this box is where somebody may paste one: a text that may hold a key is not kept here.
+  const keepDraft = (draft: ComposerDraft): void => {
+    const id = draftSessionIdRef.current;
+    if (id === STARTING_SESSION_ID && controller.hasStartupFailure?.() !== true) return;
+    if (id === STARTING_SESSION_ID && mayHoldKey(draft)) draftStore.clear(id);
+    else draftStore.save(id, draft);
+  };
   const composerDraft = useComposerDraft({
     subscribeToPaint: false,
     ...(typedFirst
       ? { initialText: initialDraft }
       : persistedDraftRef.current.draft !== undefined ? { initialDraft: persistedDraftRef.current.draft } : {}),
-    onDraftChange: (draft) => {
-      if (draftSessionIdRef.current !== STARTING_SESSION_ID) draftStore.save(draftSessionIdRef.current, draft);
-    },
+    onDraftChange: (draft) => keepDraft(draft),
   });
   const syncDraftSession = (sessionId: string): void => {
     const previous = draftSessionIdRef.current;
@@ -938,6 +946,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     if (draftSessionId === STARTING_SESSION_ID) draftStore.clear(draftSessionId);
     dispatch({ type: "message", message: { id: "unsent-line-kept", role: "system", text: "Your unsent line from before is kept: ↑ brings it back." } });
   }, []);
+  // The failure is known after the text was typed: its card is a message, and no letter need follow it.
+  useEffect(() => {
+    if (draftSessionIdRef.current === STARTING_SESSION_ID && liveInput().length > 0) keepDraft(composerDraft.snapshot());
+  }, [state.messages.length]);
   const clearComposerDraft = (): void => {
     const draft = liveInput();
     if (draft.trim().length > 0) rememberInputLine(draft);
@@ -1135,6 +1147,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // X03 — the subscription terms card the ChatGPT browser login waits on (its answer resolves the login's prompt).
   const [termsCard, setTermsCard] = useState<{ readonly request: SubscriptionTermsRequest; readonly answer: (acknowledged: boolean) => void } | undefined>(undefined);
   const [apiKeyOverlayOpen, setApiKeyOverlayOpen] = useState(false);
+  // The ways on after the sign-in, key or plan of this chat ended. The card stands aside while one of them is tried.
+  const [accessQuestion, setAccessQuestion] = useState<TuiAccessQuestion | undefined>(undefined);
+  const [accessTried, setAccessTried] = useState(false);
+  const accessCardOpen = accessQuestion !== undefined && !accessTried;
+  const [authPicked, setAuthPicked] = useState<AuthMethod | undefined>(undefined);
   // TUI-B06 (FR-03): a /model pick of a provider with no key opens the key field for THAT provider; once
   // the key is saved, the switch goes on to the model already chosen.
   const [apiKeyPick, setApiKeyPick] = useState<{ readonly vendor: string; readonly modelId?: string; readonly requestedName?: string; readonly source?: "login" | "model" | "retry" } | undefined>(undefined);
@@ -2098,7 +2115,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         if (reauth?.[1] !== undefined) pendingMcpReauthRef.current = reauth[1];
         // Model-steering machinery (gates, guards, audit receipts) is /verbose-only: the compact
         // transcript is the conversation, not the controller's notes to the model.
-        liveActivity.handle.message(message.role, message.text);
+        liveActivity.handle.message(message.role, message.text, message.failed);
         if (message.role === "assistant" && message.id.startsWith("a-final-")) {
           speakIfEnabled(message.text);
         }
@@ -2210,6 +2227,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           setTodoModel(annotateTodoChanges(todo, previous?.background === true ? undefined : previous));
         }
       },
+      onAccessQuestion: setAccessQuestion,
       onUnknownSlash: (line) => unknownSlashRef.current(line), onTextReturned: (text) => queueMicrotask(() => returnText(() => composerDraft.giveBack(text))),
       onAttachmentFailure: ({ text, operator }) => {
         const action = heldAttachmentDraftAction({ operator: operator !== false, composerHasText: composerDraft.hasNonWhitespace() });
@@ -2602,7 +2620,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
 
   // Every overlay that owns the keyboard, other than an approval card. A card that takes over from any
   // of them opens behind the arrival barrier below, so this one list keeps the two in step.
-  const otherOverlayActive = (state.onboarding && slashQuestion === undefined) || state.showModelPicker || state.showCommandPalette || sessionPickerOpen || resourceManagerOpen || processPanelOpen || authOverlayOpen || pendingLogoutConfirm !== undefined || termsCard !== undefined || apiKeyOverlayOpen || providerKeyPrompt !== undefined || mcpSecretEnvVar !== undefined || mcpToolsChecklist !== undefined || elicitation !== undefined || pagerOpen || quickHelpOpen || societyWatchOpen || (trustCeremonyOpen && trustCeremony !== undefined) || configurator !== undefined || creditsOverlay !== undefined || gatewayModelPicker !== undefined || toolsExplorer !== undefined || insufficientCredits !== undefined || migrateOverlay !== undefined || subscribeOverlay !== undefined || authProvidersOverlay !== undefined;
+  const otherOverlayActive = (state.onboarding && slashQuestion === undefined) || state.showModelPicker || state.showCommandPalette || sessionPickerOpen || resourceManagerOpen || processPanelOpen || authOverlayOpen || pendingLogoutConfirm !== undefined || termsCard !== undefined || accessCardOpen || apiKeyOverlayOpen || providerKeyPrompt !== undefined || mcpSecretEnvVar !== undefined || mcpToolsChecklist !== undefined || elicitation !== undefined || pagerOpen || quickHelpOpen || societyWatchOpen || (trustCeremonyOpen && trustCeremony !== undefined) || configurator !== undefined || creditsOverlay !== undefined || gatewayModelPicker !== undefined || toolsExplorer !== undefined || insufficientCredits !== undefined || migrateOverlay !== undefined || subscribeOverlay !== undefined || authProvidersOverlay !== undefined;
   const overlayActive = otherOverlayActive || activeApproval !== undefined;
   // The escape hatch under every handler (terminal-input-guard.ts): escape sequences that crash Ink's
   // key parser are dropped (a colored paste used to kill the process), a key handler that throws
@@ -2913,6 +2931,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       }).catch((error: unknown) => {
         dispatch({ type: "system", text: safeTuiError("TUI-PROVIDER-001", "Model switch", error) });
       }).finally(() => {
+        setAccessTried(false);
         clearTimeout(pendingNote);
         clearTimeout(slowNote);
       });
@@ -3028,7 +3047,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     const restored = composeSteerFlushText({ queued: [draft, ...queued], steers });
     if (restored.length > 0 && restored !== draft) {
       queueMicrotask(() => returnText(() => setInput(restored)));
-    } if (queued.length > 0) { dispatch({ type: "message", message: { id: `queue-returned-${crypto.randomUUID()}`, role: "system", text: `Returned ${queued.length} queued message${queued.length === 1 ? "" : "s"} to the composer draft.` } }); }
+    } if (queued.length > 0) { dispatch({ type: "message", message: { id: `queue-returned-${crypto.randomUUID()}`, role: "system", text: queued.length === 1 ? "Your waiting message is back in the input box." : `Your ${queued.length} waiting messages are back in the input box.` } }); }
   };
   // Phase R — Escape: tracks the last Esc time so a quick double-Esc (when idle) rewinds the previous
   // message into the composer for editing (Claude-Code-style). The Composer reducer treats Esc as a no-op,
@@ -3794,7 +3813,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     } else if (action.kind === "followSelected") {
       const selected = processesRef.current.find((p) => p.id === processSelIdRef.current);
       if (selected?.kind !== "background-task") {
-        dispatch({ type: "system", text: "only background lanes have live output to follow." });
+        dispatch({ type: "system", text: "only background tasks have live output to follow." });
         return;
       }
       setProcessPanelOpen(false);
@@ -3814,6 +3833,19 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   };
 
   const captureOverlayDraft = composerDraft.capture;
+  const goOnAfterAccessEnded = (question: TuiAccessQuestion, choice: AccessChoice): void => {
+    if (choice.kind === "not-now") {
+      controller.dismissAccessQuestion?.();
+      queueMicrotask(() => { if (liveInput().length > 0) holdRefused(); });
+    } else if (choice.kind === "go-on") {
+      setAccessTried(true);
+      switchModelFromPicker(choice.vendor);
+    } else {
+      setApiKeyPick({ vendor: question.vendor, source: "login" });
+      setAuthPicked(choice.account ? vendorToOAuthMethod(question.vendor as ConnectVendor, env) : "apikey");
+      setAuthOverlayOpen(true);
+    }
+  };
   const submitWizardCommand = (line: string): void => {
     if (liveSlashAnswer() !== undefined) return;
     composerDraft.stageCommand(line);
@@ -5560,7 +5592,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // empty route/routing/plan breakdown.
   const workflowReceiptPanelVisible =
     workflowReceiptSettled && verbose && workflowReceipt !== undefined && workflowReceiptIsNotable(workflowReceipt);
-  const workflowReceiptLine = workflowReceiptSettled && !verbose
+  // A failed or stopped turn leaves no receipt: the one still held is an earlier turn's.
+  const workflowReceiptLine = workflowReceiptSettled && !verbose && (liveActivity.settle?.outcome ?? "done") === "done"
     ? workflowReceiptSettledLine(workflowReceipt)
     : undefined;
   // W4-01 — the ambient crew strip: one glyph per live society agent, mood from real state. The pure
@@ -6368,7 +6401,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           columns={cols}
         />
       ) : authOverlayOpen ? (
-        <AuthOverlay
+        <AuthOverlay picked={authPicked}
           theme={theme} {...(chatKeyHomes.own !== chatKeyHomes.base ? { keyHome: chatKeyHomes.own } : {})}
           columns={cols}
           {...(reusableLoginOfferLine !== undefined ? { reusableOffer: reusableLoginOfferLine } : {})}
@@ -6384,7 +6417,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onChoose={(method: AuthMethod) => {
             keyFieldUnaskedRef.current = loginMenuUnaskedRef.current;
             loginMenuUnaskedRef.current = false;
-            setAuthOverlayOpen(false);
+            setAuthOverlayOpen(false); setAuthPicked(undefined);
             // Enforce managed auth policy (forceLoginMethod, allowedLoginMethods, allowedProviders, forceOrgId).
             {
               const loadedManaged = loadManagedSettings(env);
@@ -6597,6 +6630,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                 setupStandsAsideRef.current = false;
                 dispatch({ type: "onboarding", show: true });
               };
+              setAccessTried(accessQuestion !== undefined);
               void controller.loginOAuth?.(vendor, {
                 confirmTerms: (request) => new Promise<boolean>((answer) => { setTermsCard({ request, answer }); }),
                 onProceed: () => dispatch({ type: "system", text: `starting ${name} OAuth sign-in… complete authorization, then return here.` }),
@@ -6610,6 +6644,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                 }
               }).then(async (r) => {
                 pendingLogin.end(waitingId);
+                if (!r.ok) setAccessTried(false);
                 if (r.cancelled === true) {
                   restoreSetup();
                   dispatch({ type: "system", text: `${r.reason ?? "Login cancelled; nothing was stored."} /login to start again.` });
@@ -6660,6 +6695,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                 restoreSetup();
                 reopenAfterFailure(signInFailureText(r.reason, "OAuth login didn't complete."));
               }).catch(() => {
+                setAccessTried(false);
                 pendingLogin.end(waitingId);
                 restoreSetup();
                 // No floating rejection: a failed OAuth flow lands on the same recoverable copy.
@@ -6859,6 +6895,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           // The sheet opens only over an EMPTY composer, so what was typed becomes the draft.
           onType={(text) => setInput(text)}
         />
+      ) : accessCardOpen ? (
+        <AccessEndedCard
+          theme={theme}
+          choices={accessQuestion.choices}
+          waits={accessQuestion.waits}
+          onChoose={(choice) => goOnAfterAccessEnded(accessQuestion, choice)}
+          onStrayInput={(text) => setInput((draft) => draft + text)}
+        />
       ) : pendingLogoutConfirm !== undefined ? (
         <Box flexDirection="column" borderStyle="round" borderColor={theme.warn} paddingX={1}>
           <Text color={theme.warn} bold>Confirm sign-out</Text>
@@ -6915,7 +6959,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             argumentChoices: modelArgSource(state.modelOptions, { vendor: state.status.vendor, model: state.status.model }),
             ...(messageDraft !== undefined ? { messageDraft } : {}),
             ...(messageDraft !== undefined && refusedMessage.shows(messageDraft)
-              ? { messageDraftNote: REFUSED_MESSAGE_NOTE, onMessageDraftReplaced: refusedMessage.setAside }
+              ? { messageDraftNote: controller.modelRuleRefusal?.() === undefined ? KEPT_MESSAGE_NOTE : REFUSED_MESSAGE_NOTE, onMessageDraftReplaced: refusedMessage.setAside }
               : {}),
             ...(controller.listPathEntries !== undefined ? { listPathEntries: controller.listPathEntries } : {}),
             ...(controller.previewInputCost !== undefined ? { previewInputCost: controller.previewInputCost } : {}),
@@ -7097,3 +7141,14 @@ function chatSecretReceipt(name: string, shell: "given" | "waiting" | "refused")
 }
 import { useRefusedMessage, type HeldLine } from "./refused-message.js";
 import { localModelWait } from "../../connect/local-model-wait.js";
+import { AccessEndedCard } from "./components/AccessEndedCard.js";
+import { vendorToOAuthMethod } from "./auth-menu-offers.js";
+import type { AccessChoice } from "../ended-access.js";
+import type { TuiAccessQuestion } from "./types.js";
+import type { ConnectVendor } from "../../connect/store.js";
+import { maskSecretShapes } from "../../environment-variable-name.js";
+
+/** Whether any part of an unsent text looks like a key: one of a known form, a long random one, or one of this environment. */
+function mayHoldKey({ text, held = "", pastes }: ComposerDraft): boolean {
+  return [text, held, ...pastes.map(({ payload }) => payload)].some((part) => maskSecretShapes(part) !== part);
+}

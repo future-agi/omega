@@ -78,6 +78,13 @@ describe("a sign-in over a stored credential", () => {
     expect(await storedToken()).toBe("second-account-access");
   });
 
+  it("says nothing when the provider has ended the first account", async () => {
+    await signIn("first");
+    await new OmegaConnectStore({ env: io().env! }).markEnded("xai", { why: "revoked" });
+    expect(await signIn("second")).not.toContain("already stored");
+    expect(await storedToken()).toBe("second-account-access");
+  });
+
   it("says it before the browser opens", async () => {
     const key = ["login", "--google", "--api-key", "--key", "placeholder-gemini-value"];
     expect(await authCommand(key, io()), events.join("")).toBe(0);

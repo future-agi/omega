@@ -16,6 +16,10 @@ What changed in Omega, newest first. Releases from `v1.0.0` onward are grouped b
 
 ## Highlights
 
+### v1.12.1 (2026-12-25)
+
+- **Omega 1.12.1.** 3 changes, with no breaking changes to stable exports. See the [Omega 1.12.1 release notes](docs/public-docs/releases/1.12.1.md).
+
 ### v1.12.0 (2026-12-25)
 
 - **Omega 1.12.0.** 94 changes, with no breaking changes to stable exports. See the [Omega 1.12.0 release notes](docs/public-docs/releases/1.12.0.md).
@@ -152,6 +156,19 @@ omega provider catalog --json
 ### Docs
 
 - Future AGI tracing sends no prompts, answers or tool input and output unless `OMEGA_FI_CAPTURE_CONTENT=true`. Up to `v1.0.1` content was sent by default; the default is off from `v1.1.0` (`1.2.0` was the first npm release with it off). Upgrade: set `OMEGA_FI_CAPTURE_CONTENT=true` to keep sending content to Future AGI Observe. [Upgrading](docs/public-docs/help/upgrading.md#future-agi-traces-carry-no-content-unless-you-turn-it-on)
+
+## v1.12.1 (2026-12-25)
+
+A patch release on the `1.x` line with no breaking changes to stable exports. See the [Omega 1.12.1 release notes](docs/public-docs/releases/1.12.1.md).
+
+### Fixed
+
+- in a chat on Claude that names no model, or uses `--model auto`, Omega put a changing hint before the conversation while the model worked with tools. So Anthropic's cache covered only part of it, and after every tool call more of it was billed again or taken from your Claude plan. Since 1.10.0. A chat that names its model was not affected. (@future-agi/omega) Upgrade: nothing to do. If you stay on an earlier version, name the model: `omega chat --model anthropic/claude-opus-5-6`, or `/model claude-opus-5-6` in the chat.
+- what you type right after `omega chat` opens no longer disappears when the chat has finished loading. It was lost when an earlier chat had left an empty or unsent line behind. Such an unsent line is now kept too: press ↑ to bring it back. (@future-agi/omega)
+
+### Security
+
+- on Windows, Omega starts its helper programs, such as git, only from your PATH. (@future-agi/omega, @future-agi/omega-core, @future-agi/omega-studio) Upgrade: programs on your `PATH` need no change. On Windows, to use a program from the project folder as an MCP server, a notification command or an editor, write its path, for example `.\tools\server.exe`.
 
 ## v1.12.0 (2026-12-25)
 

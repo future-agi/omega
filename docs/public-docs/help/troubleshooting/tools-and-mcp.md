@@ -210,13 +210,13 @@ Launch `omega chat` in a terminal with full-screen mode enabled. In an affected 
 | --- | --- | --- |
 | `/mcp` and `/tools --mcp` | `MCP <name>: <state> — withheld tools: <names>. /mcp reconnect <name> retries the connection in full-screen chat.` Here `<state>` is `dead` or `restarting`. A startup bridge failure can instead show `unavailable` in `/mcp`. | For a user entry, [probe and reconnect](#probe-and-reconnect-an-mcp-server). For plugin or project entries, [check the configuration source](#mcp-probe-cannot-find-the-server). |
 | `/processes` | On a `dead` row, `breaker open — do not retry for <n>s` or `breaker cooldown elapsed — retry permitted`. | Cooldown expiry permits a retry; it does not reconnect the server. [Probe the server](#probe-and-reconnect-an-mcp-server) to find the connection problem before reconnecting. |
-| `/mcp reconnect <name>` | For an enabled user entry, the named retry clears that server's retry delay. On success look for `reconnected "<name>" → +<n> tools` (or `tool`), `ready` in `/processes` and the expected names in `/tools --mcp`. | If you see `MCP reconnect couldn't complete. [TUI-MCP-006] Check the connection and configuration, then retry.` or `reconnect added no new tools`, [run the probe](#probe-and-reconnect-an-mcp-server). If the probe passes but a tool is missing, check [per-tool selection](../../chat/mcp-plugins-and-skills.md#keep-a-tool-out-of-the-session). |
+| `/mcp reconnect <name>` | For an enabled user entry, the named retry clears that server's retry delay. On success look for `reconnected "<name>" → +<n> tools` (or `tool`), `ready` in `/processes` and the expected names in `/tools --mcp`. | If you see `MCP reconnect couldn't complete. Check the connection and configuration, then retry.` (with `/verbose` on it also shows its code, `TUI-MCP-006`) or `reconnect added no new tools`, [run the probe](#probe-and-reconnect-an-mcp-server). If the probe passes but a tool is missing, check [per-tool selection](../../chat/mcp-plugins-and-skills.md#keep-a-tool-out-of-the-session). |
 
 A stale call refused for withdrawal displays `Tool <name>: tool withdrawn. Check /mcp or /tools before retrying.` Reconnect attempts to clear saved failure cautions only for the tools it reloads. The full-screen chat trace is in memory; the [line-mode export](#capture-withdrawal-events-in-line-mode) cannot capture this session's supervisor withdrawal.
 
 <details><summary>Source</summary>
 
-Outage row: `packages/cli/src/chat/status-formatters.ts:154-156`. Status list and tool card: `packages/cli/src/chat/process-registry.ts:214-232` and `packages/cli/src/chat/tui/tool-output-preview.ts:450-452`. Reconnect: `packages/cli/src/chat/tui/live-controller.ts:8019-8024`, `packages/cli/src/chat/tui/live-controller.ts:8032-8040`, `packages/cli/src/chat/tui/live-controller.ts:8056-8064`, and `packages/cli/src/chat/tui/error-safety.ts:77-80`. Trace sink: `packages/cli/src/chat/tui/live-controller.ts:7579`.
+Outage row: `packages/cli/src/chat/status-formatters.ts:154-156`. Status list and tool card: `packages/cli/src/chat/process-registry.ts:214-232` and `packages/cli/src/chat/tui/tool-output-preview.ts:450-452`. Reconnect: `packages/cli/src/chat/tui/live-controller.ts:8060-8065`, `packages/cli/src/chat/tui/live-controller.ts:8073-8081`, `packages/cli/src/chat/tui/live-controller.ts:8097-8105`, and `packages/cli/src/chat/tui/error-safety.ts:77-80`. Trace sink: `packages/cli/src/chat/tui/live-controller.ts:7616`.
 
 </details>
 
@@ -228,7 +228,7 @@ Time spent on MCP servers never causes `startup timed out after 30s` (`TUI-START
 
 <details><summary>Source</summary>
 
-The wait for servers: `packages/cli/src/chat/tui/live-controller.ts:3293`, `packages/cli/src/chat/tui/live-controller.ts:6641-6652`; the waiting line: `packages/cli/src/chat/tui/live-controller.ts:16792-16806`; the line naming them: `packages/cli/src/chat/mcp-bridge.ts:1160-1172`; the 30 seconds: `packages/cli/src/chat/mcp-bridge.ts:635`. The startup limit: `packages/cli/src/chat/tui/live-controller.ts:3291`, `packages/cli/src/chat/tui/live-controller.ts:3295-3306`, `packages/cli/src/chat/tui/live-controller.ts:6616-6632`. Returned messages: `packages/cli/src/chat/tui/App.tsx:2213`.
+The wait for servers: `packages/cli/src/chat/tui/live-controller.ts:3295`, `packages/cli/src/chat/tui/live-controller.ts:6677-6688`; the waiting line: `packages/cli/src/chat/tui/live-controller.ts:16886-16900`; the line naming them: `packages/cli/src/chat/mcp-bridge.ts:1160-1172`; the 30 seconds: `packages/cli/src/chat/mcp-bridge.ts:635`. The startup limit: `packages/cli/src/chat/tui/live-controller.ts:3293`, `packages/cli/src/chat/tui/live-controller.ts:3297-3308`, `packages/cli/src/chat/tui/live-controller.ts:6652-6668`. Returned messages: `packages/cli/src/chat/tui/App.tsx:2231`.
 
 </details>
 
@@ -238,7 +238,7 @@ For a user-configured server, `/mcp disable <name>` reports `✓ disabled "<name
 
 <details><summary>Source</summary>
 
-Disable and enable receipts: `packages/cli/src/chat/tui/mcp-toggle.ts:89-115`. Disabled-entry reconnect response: `packages/cli/src/chat/tui/live-controller.ts:7965-7972`. Live unload: `packages/cli/src/chat/tui/live-controller.ts:8313-8330`.
+Disable and enable receipts: `packages/cli/src/chat/tui/mcp-toggle.ts:89-115`. Disabled-entry reconnect response: `packages/cli/src/chat/tui/live-controller.ts:8006-8013`. Live unload: `packages/cli/src/chat/tui/live-controller.ts:8354-8371`.
 
 </details>
 
@@ -304,7 +304,7 @@ If the entry is not in the user list, check for a [project entry](#probe-a-proje
 
 <details><summary>Source</summary>
 
-Missing name response and reconnect scope: `packages/cli/src/mcp-command.ts:582-589`, `packages/cli/src/chat/tui/live-controller.ts:7949-7952`.
+Missing name response and reconnect scope: `packages/cli/src/mcp-command.ts:582-589`, `packages/cli/src/chat/tui/live-controller.ts:7990-7993`.
 
 </details>
 
@@ -314,7 +314,7 @@ From the project, run `omega mcp test <name> --scope project` only for an entry 
 
 <details><summary>Source</summary>
 
-Scoped probe: `packages/cli/src/mcp-command.ts:582-604`. Chat configuration: `packages/cli/src/chat/config.ts:1040-1058`.
+Scoped probe: `packages/cli/src/mcp-command.ts:582-604`. Chat configuration: `packages/cli/src/chat/config.ts:1043-1061`.
 
 </details>
 

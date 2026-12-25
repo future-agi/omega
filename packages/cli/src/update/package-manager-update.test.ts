@@ -1264,6 +1264,89 @@ describe("an update that cannot be completed on a global npm install", () => {
     };
   }
 });
+// A person's npm can hold back young versions (min-release-age, before); `@latest` then gives the newest one it allows.
+describe("an npm that gives an older omega than the installed one", () => {
+  function install(): {
+    bin: string;
+    method: PackageManagerInstall;
+    env: NodeJS.ProcessEnv;
+    npmRuns: () => number;
+    seams: PackageManagerSeams;
+  } {
+    const root = scratch();
+    const prefix = path.join(root, "prefix");
+    writeNpmInstall(prefix, "1.10.1");
+    let runs = 0;
+    return {
+      bin: path.join(prefix, "bin", "omega"),
+      method: { kind: "npm-registry", packageName: "@future-agi/omega", version: "1.10.1", prefix },
+      env: { OMEGA_HOME: path.join(root, "home"), PATH: process.env["PATH"] },
+      npmRuns: () => runs,
+      seams: {
+        fetchLatestVersion: async () => "1.12.0",
+        publishedAt: async () => "2026-12-25T09:13:43.996Z",
+        publishedSize: async () => undefined,
+        waitForLauncherExit: async () => true,
+        otherInstallProcesses: () => [],
+        platform: "linux",
+        runStep: (step) => {
+          runs += 1;
+          if (step.tool === "npm") writeNpmInstall(step.prefix, "1.9.0");
+          return { status: 0 };
+        },
+      },
+    };
+  }
+
+  it("omega update keeps the installed version and says why and when to try again", async () => {
+    const { bin, method, env, seams } = install();
+    const out = capture(env);
+    expect(await runPackageManagerUpdate({ args: [], io: out.io, env, method, seams })).toBe(1);
+    const at = new Date("2026-12-25T09:13:43.996Z");
+    const local = at.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
+    expect(out.text()).toContain(
+      "  ✗ not updated: npm gave omega 1.9.0, which is older than the installed 1.10.1.\n" +
+        "    omega 1.10.1 is still installed; nothing about it changed.\n" +
+        "    npm does this when its settings hold back new versions (min-release-age or before), or when its registry does not have them yet.\n" +
+        `    omega 1.12.0 came out on ${local}. Run \`omega update\` again once it is old enough for them.\n`,
+    );
+    expect(out.text()).not.toContain("✓");
+    expect(defaultProbeVersion(bin, env)).toBe("1.10.1");
+
+    const unknown = capture(env);
+    const noTime = { ...seams, publishedAt: async () => undefined };
+    await runPackageManagerUpdate({ args: [], io: unknown.io, env, method, seams: noTime });
+    expect(unknown.text()).toContain("    omega 1.12.0 is out. Run `omega update` again once");
+  });
+
+  it("the automatic update keeps it too, says nothing, and does not try again at the next start", async () => {
+    const { bin, method, env, npmRuns, seams } = install();
+    const out = capture(env);
+    const args = ["--check", "--background"];
+    expect(await runPackageManagerUpdate({ args, io: out.io, env, method, seams })).toBe(0);
+    expect(out.text()).toBe("");
+    expect(npmRuns()).toBe(1);
+    expect(defaultProbeVersion(bin, env)).toBe("1.10.1");
+    expect(readFileSync(path.join(env["OMEGA_HOME"]!, "auto-update.log"), "utf8")).toMatch(
+      /omega 1\.10\.1 was not updated to 1\.12\.0: npm gave omega 1\.9\.0, which is older than the installed 1\.10\.1\. npm does this when .*\. omega 1\.10\.1 is still installed\.\n$/u,
+    );
+    expect(readUpdateCheckState(env)?.autoUpdatedTo).toBeUndefined();
+
+    let started = 0;
+    const next = capture(env);
+    maybeShowUpdateNotice(next.io, tmpdir(), env, {
+      spawn: () => {
+        started += 1;
+        return { unref: () => undefined };
+      },
+      detectMethod: () => method,
+      interactive: true,
+    });
+    expect(next.text()).toBe("↑ omega 1.12.0 is available — run `omega update`\n");
+    expect(started).toBe(0);
+  });
+});
+
 describe("the chat-launch refresh for package-manager installs", () => {
   const brew: PackageManagerInstall = {
     kind: "homebrew",

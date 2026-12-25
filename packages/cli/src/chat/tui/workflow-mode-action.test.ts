@@ -11,7 +11,7 @@ describe("workflow mode TUI action helpers", () => {
     expect(renderWorkflowModeInspect("auto")).toContain("current: auto");
     expect(renderWorkflowModeInspect("auto")).toContain("options: elastic (elastic society) · auto (smart default) · direct (direct answer) · organism (full Omega task tree) · society (fixed society)");
     // The guide says what `auto` does: the explicit-only default, same as its route description.
-    expect(renderWorkflowModeInspect("auto")).toContain("default: answers directly; the task tree or team runs only when you ask for it");
+    expect(renderWorkflowModeInspect("auto")).toContain("default: answers directly; the model starts agents when you ask for them or the work needs them");
     expect(renderWorkflowModeInspect("auto")).toContain("say \"use the task tree\" or \"use the team\"");
     expect(renderWorkflowModeInspect("auto")).not.toMatch(/complex work uses (?:run_task_tree|task-tree distribution)/);
     expect(renderWorkflowModeSetReceipt("auto")).toContain("workflow -> auto - answers directly");

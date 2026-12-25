@@ -10,7 +10,8 @@
  *
  * The interactive policy:
  *  1. Verify only a run that CLAIMS EFFECTS — one that dispatched a tool which changes state or runs
- *     a command. A read-only answer is never sent to the skeptic, nor is a conversational one —
+ *     a command. A read-only answer is never sent to the skeptic, nor one from commands that only looked
+ *     something up ({@link chatRunOnlyLooked}), nor is a conversational one —
  *     except an effectful run carrying red→green evidence (rule 4), which has a contract to check.
  *  2. At most {@link CHAT_VERIFY_RETRIES_DEFAULT} repair re-drive, configurable through
  *     {@link CHAT_VERIFY_RETRIES_ENV} (0 = check once, never re-drive).
@@ -72,6 +73,8 @@ export interface ChatTurnReview {
   readonly reproducer?: ChatTurnReproducer;
   /** The workspace diff, bounded and redacted (tui/workspace-diff.ts). */
   readonly workspaceDiff?: string;
+  /** Every command of the turn only looked something up, and this many ran: nothing was changed that a skeptic could check. */
+  readonly readCommands?: number;
 }
 
 /**
@@ -184,6 +187,12 @@ export function chatRunClaimsEffects(
   // per-tool counts, not answer prose or call-id membership: providers can reuse call ids.
   // Any mismatch remains uncertain and is checked, including a failed sibling beside a denial.
   return [...attemptedByName].some(([name, count]) => rejectedByName.get(name) !== count);
+}
+
+/** Rule 1 for commands: true when the surface saw each of the run's effectful calls and every one only read (`ls`, `wc -l`). */
+export function chatRunOnlyLooked(toolCalls: readonly AdversarialVerifyToolCall[] | undefined, review: ChatTurnReview | undefined): boolean {
+  if (toolCalls === undefined || review?.readCommands === undefined) return false;
+  return review.readCommands >= toolCalls.filter((call) => !call.readOnly && !OBSERVATIONAL_CACHE_WRITE_TOOLS.has(call.name)).length;
 }
 
 /** Rule 3's caveat for an answer whose skeptic was asked and could not answer, every time. */

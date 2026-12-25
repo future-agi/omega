@@ -476,7 +476,7 @@ class ExactDraftProvider implements ModelProvider {
   }
 }
 
-async function oneTurn(provider: ModelProvider, task: string, session: string) {
+async function oneTurn(provider: ModelProvider, task: string, session: string, env: Record<string, string> = {}) {
   hermeticOmegaHome();
   const workspace = tempWorkspace(true);
   recordDirectoryTrustDecision({
@@ -488,7 +488,7 @@ async function oneTurn(provider: ModelProvider, task: string, session: string) {
   const log: Array<{ readonly role: string; readonly text: string }> = [];
   let settled = 0;
   const controller = createLiveTuiController({
-    io: { provider, memory: new InMemoryMemoryStore(), workspace, env: process.env },
+    io: { provider, memory: new InMemoryMemoryStore(), workspace, env: { ...process.env, ...env } },
     args: ["--model", "fixture", "--session", session, "--max-retries", "0", "--no-society-auto"],
     workspaceRoot: workspace,
   });
@@ -553,6 +553,7 @@ describe('item 3: a coding turn\'s interim "Fixed" is labelled as progress', () 
       provider,
       "How many papers met the recommendation?",
       "progress-label-exact",
+      { OMEGA_CHAT_ANSWER_CHECKS: "on" },
     );
     expect(provider.calls).toBeGreaterThanOrEqual(2);
     expect(log.some((entry) => entry.text === AUTOMATIC_CONTINUATION_PROGRESS_LABEL)).toBe(false);

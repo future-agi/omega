@@ -19,7 +19,7 @@ export function createTaskTreeRunTool(
 ): ToolDefinition<TaskTreeRunToolInput, JsonValue> {
   return {
     name: "run_task_tree",
-    description:
+    description: STARTS_AGENTS +
       "One-call path for a new complex Omega chat task: plan a generic dependency tree, dispatch ready " +
       "background lanes, optionally wait briefly for fast lanes, and drive ready direct coordinator nodes and " +
       "society nodes through the bounded task-tree driver when possible. Returns preflightAudit from organism_entry snapshots when " +
@@ -57,7 +57,7 @@ export function createTaskTreeRunTool(
           description: taskTreeRouteSchemaDescription("drive"),
         },
         nodeId: { type: "string", description: "Optional node id matching the selected route: direct for direct coordinator nodes, elastic/society for society nodes." },
-        maxMembers: { type: "number", description: "Maximum elastic members: any number, 6 unless set." },
+        maxMembers: { type: "number", description: "How many members the team may have. No limit: ask for as many as the work has parts. When not set, 6." },
         maxConcurrent: { type: "number", description: "Maximum concurrent elastic members: 3 unless set, at most the host's width (6 unless the host raised it)." },
         depth: { type: "number", description: "Optional delegated-society recursion depth, up to delegate_to_society's own limit." },
         roles: {
@@ -118,3 +118,6 @@ export function createTaskTreeRunTool(
     },
   };
 }
+
+// Imported last (imports are hoisted), so the lines above keep their numbers (docs cite them).
+import { STARTS_AGENTS } from "../tool-surface.js";

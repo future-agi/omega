@@ -33,7 +33,7 @@ import { formatRecall, MEMBER_SEARCH_QUERY_GUIDANCE, SOCIETY_FORGE_GUIDANCE, SOC
 import { classifyVerdict, type VerdictClass } from "./execution-verifier.js";
 import { looksLikeReasoningScratchpad, societyWorkingNotesFinalAnswer } from "./final-answer.js";
 import { societyCandidateReconciliation } from "./candidate-reconciliation.js";
-import { createElasticExecutionBound, elasticToolCallAllowanceAvailable, type ElasticExecutionBound } from "./elastic-execution-bound.js";
+import { createElasticExecutionBound, ELASTIC_TEAM_DEADLINE_MS, elasticToolCallAllowanceAvailable, type ElasticExecutionBound } from "./elastic-execution-bound.js";
 
 export interface ElasticChatTurnInput {
   readonly text: string;
@@ -376,7 +376,7 @@ function retainedMemberOutputs(evidence: ElasticExecutionEvidence): MemberResult
 }
 
 export async function runElasticSocietyChatTurn(input: ElasticChatTurnInput): Promise<SocietyChatTurnResult> { return withSocietyModelRetry(() => runRetriedElasticSocietyChatTurn(input)); } async function runRetriedElasticSocietyChatTurn(input: ElasticChatTurnInput): Promise<SocietyChatTurnResult> {
-  const bound = createElasticExecutionBound(input.signal, input.deadlineMs ?? 120_000);
+  const bound = createElasticExecutionBound(input.signal, input.deadlineMs ?? ELASTIC_TEAM_DEADLINE_MS);
   // One ledger for every call of the turn: decomposer, members (provider or memberRunner), joiner, session budget.
   const provider = createSocietyUsageLedger(input.spend !== undefined ? { session: input.spend } : {}).provider(input.provider);
   const evidence: ElasticExecutionEvidence = { tree: EMPTY_SOCIETY_TREE, members: [] };

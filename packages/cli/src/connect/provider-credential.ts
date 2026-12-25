@@ -1,6 +1,6 @@
 import type { ModelProvider } from "@omega/core";
 import type { OtherServer } from "./other-server.js";
-import type { ConnectCredential, ConnectVendor, OmegaConnectStore } from "./store.js";
+import type { ConnectCredential, ConnectVendor, EndedMark, OmegaConnectStore } from "./store.js";
 
 /**
  * Where the credential a provider sends was read from. The key itself is not in this record: `held` answers, from the
@@ -16,6 +16,17 @@ export interface ProviderCredential {
   readonly account?: { readonly id: string; readonly label: string };
   /** For a saved sign-in that goes to a server which a variable names, and not to the provider it was made for. */
   readonly elsewhere?: OtherServer | undefined;
+  /** What an earlier chat noted about this entry of connect.json: the provider had ended it. */
+  readonly ended?: EndedMark | undefined;
+  /** Notes in connect.json that the provider ended this entry, or with undefined that it answers again. */
+  readonly markEnded?: (ended: EndedMark | undefined) => Promise<boolean>;
+  /**
+   * Asked after the provider refused this entry: whether connect.json has a newer sign-in or key in its place. From then on
+   * `held` is false, so the chat takes the newer one up as it does after a sign-out and a new sign-in.
+   */
+  readonly hasNewer?: () => Promise<boolean>;
+  /** Whether the last try to renew this sign-in got no answer, so that a refused old token says nothing about it. */
+  readonly renewalCutOff?: () => boolean;
   /** False once the credential was removed or replaced. Rejects when its store cannot be read. */
   readonly held: () => Promise<boolean>;
 }

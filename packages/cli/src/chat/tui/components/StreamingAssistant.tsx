@@ -12,7 +12,8 @@ import { isIncompleteJsonDocument, splitStreamForRender } from "../stream-format
 import { classifyJsonDocumentPrefix } from "../json-document-prefix.js";
 import { advanceReveal } from "../stream-reveal.js";
 import { DEFAULT_MOTION_LEVEL, type MotionLevel } from "../motion.js";
-import { salientToolDetail, toolDisplayName } from "../tool-format.js";
+import { screenToolDetail, screenToolName, screenToolOutcome } from "../plain-screen.js";
+import { salientToolDetail } from "../tool-format.js";
 import { fitLiveBody, planLiveBlock, tailWrappedRows, textRowCount } from "../live-viewport.js";
 
 /**
@@ -123,13 +124,14 @@ const MemoSettledToolRow = memo(function MemoSettledToolRow({
   theme,
   tool,
 }: WithTheme & { readonly tool: TuiToolCard }) {
-  const detail = salientToolDetail(tool.detail ?? "");
+  const detail = screenToolDetail(tool.name, salientToolDetail(tool.detail ?? ""));
+  const outcome = screenToolOutcome(tool.name, tool.summary);
   return (
     <Text wrap="truncate-end">
       <Text color={theme.success}>{"✓ "}</Text>
-      <Text color={theme.accent}>{toolDisplayName(tool.name)}</Text>
-      {detail.length > 0 ? <Text color={theme.muted}>{` ${detail}`}</Text> : null}
-      {tool.summary !== undefined ? <Text color={theme.dim} dimColor>{` · ${tool.summary}`}</Text> : null}
+      <Text color={theme.accent}>{screenToolName(tool.name)}</Text>
+      {detail !== undefined ? <Text color={theme.muted}>{` ${detail}`}</Text> : null}
+      {outcome !== undefined ? <Text color={theme.dim} dimColor>{` · ${outcome}`}</Text> : null}
       {tool.executionTarget !== undefined ? <Text color={theme.dim}>{` · on remote workspace ${tool.executionTarget}`}</Text> : null}
     </Text>
   );
@@ -233,7 +235,7 @@ export const StreamingAssistant = memo(function StreamingAssistant({ theme, stre
     ? planLiveBlock({
         maxRows,
         settledCount: settled.length,
-        toolRows: tools.map((tool) => isOrchestrationChipRow(tool) ? 1 : textRowCount(`${toolDisplayName(tool.name)} · queued${tool.detail !== undefined && tool.detail.length > 0 ? ` · ${tool.detail}` : ""}`, bodyWidth - TOOL_ROW_CHROME_CELLS)),
+        toolRows: tools.map((tool) => isOrchestrationChipRow(tool) ? 1 : textRowCount(`${screenToolName(tool.name)} · queued${tool.detail !== undefined && tool.detail.length > 0 ? ` · ${tool.detail}` : ""}`, bodyWidth - TOOL_ROW_CHROME_CELLS)),
         thinking: thinkingMode,
         thinkingTextRows: thinkingTextRowCount,
         hasAnswer: streamingText.length > 0,

@@ -177,7 +177,7 @@ The forge embeds the descriptions of its tools with a model only when `OMEGA_SEM
 
 <details><summary>Source</summary>
 
-The flag descriptions are the chat's help text (`omega chat --help`). The launch allowlist is `packages/cli/src/chat-command/tui-routing.ts:49-92`, and the surface choice is `shouldRouteToChatTui`, `packages/cli/src/chat-command/tui-routing.ts:11-35`. Unknown flags and the `--spend-*` family are refused before startup at `packages/cli/src/chat-command.ts:577-625`. A saved backend is injected by `augmentArgsWithConfig`, `packages/cli/src/chat/config.ts:1057-1110`. An explicit `--backend` that disagrees with a `provider/model` wins at `packages/cli/src/chat/backend-resolution.ts:598-620`. The full-access posture is set at `packages/cli/src/chat-command.ts:848-941`. `--lean` and `--organs` are in the launch allowlist and read by `resolveChatOrganPosture`, `packages/cli/src/chat/omega-runtime.ts:339-351`. The session records directory is `chatSessionStoreV2Root`, `packages/cli/src/chat/session-store-v2.ts:122-126`. `--rsi` calls `applyGovernedChatRsiTurn` with no evaluation input (`packages/cli/src/chat-command.ts:3401-3407`), which returns the proposal unapplied, `packages/cli/src/chat/rsi-session.ts:187-197`. The wizard flags are read by `shouldOnboard`, `packages/cli/src/chat/tui/entry.tsx:565-577`, and `--workspace-server` by the full-screen workspace controller, `packages/cli/src/chat/tui/workspace-controller.ts:128-130`. `--no-forge-tools` wins at `packages/cli/src/chat/omega-runtime.ts:462-464`, and `--preaction-deny` builds a default-deny authorizer at `:465-477`.
+The flag descriptions are the chat's help text (`omega chat --help`). The launch allowlist is `packages/cli/src/chat-command/tui-routing.ts:49-92`, and the surface choice is `shouldRouteToChatTui`, `packages/cli/src/chat-command/tui-routing.ts:11-35`. Unknown flags and the `--spend-*` family are refused before startup at `packages/cli/src/chat-command.ts:587-635`. A saved backend is injected by `augmentArgsWithConfig`, `packages/cli/src/chat/config.ts:1060-1113`. An explicit `--backend` that disagrees with a `provider/model` wins at `packages/cli/src/chat/backend-resolution.ts:598-620`. The full-access posture is set at `packages/cli/src/chat-command.ts:859-952`. `--lean` and `--organs` are in the launch allowlist and read by `resolveChatOrganPosture`, `packages/cli/src/chat/omega-runtime.ts:340-352`. The session records directory is `chatSessionStoreV2Root`, `packages/cli/src/chat/session-store-v2.ts:122-126`. `--rsi` calls `applyGovernedChatRsiTurn` with no evaluation input (`packages/cli/src/chat-command.ts:3481-3487`), which returns the proposal unapplied, `packages/cli/src/chat/rsi-session.ts:187-197`. The wizard flags are read by `shouldOnboard`, `packages/cli/src/chat/tui/entry.tsx:565-577`, and `--workspace-server` by the full-screen workspace controller, `packages/cli/src/chat/tui/workspace-controller.ts:128-130`. `--no-forge-tools` wins at `packages/cli/src/chat/omega-runtime.ts:463-465`, and `--preaction-deny` builds a default-deny authorizer at `:466-478`.
 
 </details>
 
@@ -202,17 +202,17 @@ The chat's `delegate_to_society` wraps core's `createDelegateSocietyTool`, with 
 
 ## How agents work together inside it
 
-The chat has five routes. The default, `auto`, answers directly and runs the task tree or a team only when you ask. Switch with `/route <name>` in line mode or `/workflow <name>` in the full-screen interface; `/route last` shows why the last turn went where it did.
+The chat has five routes. The default, `auto`, answers directly; the model starts agents when you ask for them or the work needs them. Switch with `/route <name>` in line mode or `/workflow <name>` in the full-screen interface; `/route last` shows why the last turn went where it did.
 
 | Route | Aliases | What a turn does |
 | --- | --- | --- |
-| `auto` | `default` | Answers directly; the task tree or a team runs only when you ask for it |
+| `auto` | `default` | Answers directly; the model starts agents when you ask for them or the work needs them |
 | `direct` | `single`, `off` | One agent every time |
 | `organism` | `task-tree`, `omega` | Plans a task tree for the turn; its society nodes run as an elastic team. Only a request about Omega itself gets Omega's workstream contract and the nodes the chat adds; a request that names neither Omega nor one of its modules, such as "fix the bridge fast", "complete handover doc" or "Audit diagnostics", is not about Omega |
 | `society` | `fixed` | A fixed-roster team for explicit delegations. Line mode plans the request with the task tree and runs one fixed-roster team per society step, or parallel teams: derived ones for a request about Omega, or the ones a tool call names in `parallelTeams` |
 | `elastic` | `team`, `multi-agent`, `parallel`, `fork-join` | The recommended multi-agent route. An adaptive team: the work is split into independent units, one member per unit, and joined. Line mode plans the request with the task tree and runs one elastic team per society step |
 
-In `auto`, asking by name is what starts a team: "use the task tree", "put this in background lanes", "split this across agents", "use the society". A question about the feature ("what is a task tree?", "can you use subagents for this kind of work?") or a negation ("don't use sub-agents") stays with one agent.
+In `auto` at a terminal and in the chat gateway, the model decides, and no word starts agents by itself: "use the society to compare these five libraries" is an order the model carries out with its tools, and "can you run 2,000 agents?" is a question it answers. In a script, asking by name starts the task tree: "use the task tree", "put this in background lanes", "split this across agents", "use the society".
 
 When a team runs, these parts do the work:
 
@@ -338,7 +338,7 @@ Without [directory trust](sandbox-and-safety-trust.md#directory-trust), as in th
 
 <details><summary>Source</summary>
 
-The shared composition: `createAlphaParityRuntimeComposition`, `packages/agent-harness/src/agent/runtime-composition.ts:169-184`, used by the chat at `packages/cli/src/chat/omega-runtime.ts:195`; its organs, `alphaParityProfile`, `packages/agent-harness/src/agent/profiles.ts:433-464`. Organs are built on every assembly and `--lean` is the switch: `packages/cli/src/chat/omega-runtime.ts:313-351`; the skeptic is armed only on an interactive terminal, `:345-382`. Which tools a request carries: `chatToolSurfaceLoad`, `packages/cli/src/chat/deferred-tools-provider.ts:146-217`. The core tools are what [Set up and log in](setup-and-login.md#use-a-model-on-your-machine-or-your-own-endpoint) shows an endpoint receiving. The forge: `resolveChatForgeEnabled`, `packages/cli/src/chat/omega-runtime.ts:462-464`, and its engine, `:1062-1069`; where forged tools run: `packages/cli/src/chat/forge-sandbox.ts:22-74`.
+The shared composition: `createAlphaParityRuntimeComposition`, `packages/agent-harness/src/agent/runtime-composition.ts:169-184`, used by the chat at `packages/cli/src/chat/omega-runtime.ts:196`; its organs, `alphaParityProfile`, `packages/agent-harness/src/agent/profiles.ts:433-464`. Organs are built on every assembly and `--lean` is the switch: `packages/cli/src/chat/omega-runtime.ts:314-352`; the skeptic is armed only on an interactive terminal, `:346-383`. Which tools a request carries: `chatToolSurfaceLoad`, `packages/cli/src/chat/deferred-tools-provider.ts:146-217`. The core tools are what [Set up and log in](setup-and-login.md#use-a-model-on-your-machine-or-your-own-endpoint) shows an endpoint receiving. The forge: `resolveChatForgeEnabled`, `packages/cli/src/chat/omega-runtime.ts:463-465`, and its engine, `:1063-1070`; where forged tools run: `packages/cli/src/chat/forge-sandbox.ts:22-74`.
 
 </details>
 
@@ -386,7 +386,7 @@ A turn record carries `turn`, `input`, `content`, `toolCalls`, `toolResults`, `s
 
 <details><summary>Source</summary>
 
-Line mode reads one line at a time and stops at the end of input: `packages/cli/src/chat-command.ts:2369-2409`. The turn receipt protocol is `omega-chat-workflow-turn-receipt/v0` (`packages/cli/src/chat/workflow-turn-receipt.ts`).
+Line mode reads one line at a time and stops at the end of input: `packages/cli/src/chat-command.ts:2380-2420`. The turn receipt protocol is `omega-chat-workflow-turn-receipt/v0` (`packages/cli/src/chat/workflow-turn-receipt.ts`).
 
 </details>
 
@@ -432,7 +432,7 @@ Sources, checked 2026-09-27: [pi.dev](https://pi.dev); [the coding agent README]
 
 <details><summary>Source</summary>
 
-Unknown and spend flags: `packages/cli/src/chat-command.ts:577-625`, the refusal text `packages/cli/src/chat/spend-cap-guard.ts:1-32`. The implicit Vertex AI route and its notice: `packages/cli/src/chat/backend-resolution.ts:389-433` and `:155-169`. Headless approvals: `packages/cli/src/chat/approval-gate.ts:77-134` and `:479-497`.
+Unknown and spend flags: `packages/cli/src/chat-command.ts:587-635`, the refusal text `packages/cli/src/chat/spend-cap-guard.ts:1-32`. The implicit Vertex AI route and its notice: `packages/cli/src/chat/backend-resolution.ts:389-433` and `:155-169`. Headless approvals: `packages/cli/src/chat/approval-gate.ts:77-134` and `:479-497`.
 
 </details>
 

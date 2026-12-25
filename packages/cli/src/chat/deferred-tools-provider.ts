@@ -69,9 +69,9 @@ const BROWSER_INTENT_PATTERNS: readonly RegExp[] = [
 ];
 
 /**
- * Plain requests to START background lanes, task trees, subagents or society delegation. Status
- * questions and code that merely names them load nothing: the organism route (its own control
- * message) and `tool_search` cover everything else.
+ * Plain requests to START background lanes, task trees, subagents or society delegation, read only in a script
+ * (`ChatToolSurface.modelDecides` turns them off where a person types). Status questions and code that merely names
+ * them load nothing: the organism route (its own control message) and `tool_search` cover everything else.
  */
 const ORGANISM_INTENT_PATTERNS: readonly RegExp[] = [
   imperative(
@@ -152,7 +152,7 @@ export interface ChatToolSurfaceLoad {
  * - a route that requires tools, from this turn's control message: the organism route / task-tree
  *   continuation controls load the task-tree family, a status-inspection control loads its
  *   suggested tools;
- * - a plain request to drive a site (browser family) or for background / task-tree / subagent work
+ * - a plain request to drive a site (browser family) or, in a script, for background / task-tree / subagent work
  *   (task-tree family, without the escalation rubric), a PDF/spreadsheet mention (its extractor),
  *   a YouTube/audio URL (the deferred transcript tool), or a deferred tool the operator named.
  */
@@ -208,7 +208,7 @@ export function chatToolSurfaceLoad(request: ModelRequest, surface: ChatToolSurf
   if (surface.mode === "lean") {
     return { loaded: new Set([...present].filter((name) => wanted.has(name))), organismRoute: false };
   }
-  if (usedOrganism || ORGANISM_INTENT_PATTERNS.some((pattern) => pattern.test(userText))) {
+  if (usedOrganism || (surface.modelDecides !== true && ORGANISM_INTENT_PATTERNS.some((pattern) => pattern.test(userText)))) {
     for (const name of CHAT_ORGANISM_FAMILY_TOOL_NAMES) wanted.add(name);
   }
   if (usedBrowser || BROWSER_INTENT_PATTERNS.some((pattern) => pattern.test(userText))) {

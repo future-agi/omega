@@ -408,6 +408,21 @@ test("a recovered tool failure inside a tool-result card is not an answer-level 
   assert.equal(diag.answerPreview, "Implemented task_func without numpy; the checked sum is 45.");
 });
 
+test("a stopped turn and a failed start are surfaced without their code, as the default view draws them", () => {
+  for (const headline of ["Message stopped: the model context is full.", "Startup failed: a file this session needs is missing."]) {
+    const dir = mkdtempSync(join(tmpdir(), "diagnose-plain-"));
+    try {
+      const rawPath = join(dir, "capture.txt");
+      writeFileSync(rawPath, `${["▌ you", "  do the thing", "", `  ${headline}`].join("\r\n")}\r\n`);
+      const diag = runJson(diagnosePath, [rawPath, "-", "-", "100"]);
+      assert.equal(diag.errorSurfaced, headline);
+      assert.equal(diag.answered, false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
 test("a fatal [TUI-TURN-001] failure outside any tool card is still surfaced", () => {
   const diag = runJson(diagnosePath, [
     join(here, "diagnose-fatal-turn-failure.fixture.txt"),

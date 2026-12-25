@@ -57,7 +57,7 @@ describe("formatSlashCommandFailure (failed backend slash copy)", () => {
   it("a sandbox denial on a slash command points at /sandbox, not /help", () => {
     const text = formatSlashCommandFailure("/diff", new Error("denied by sandbox: git is not permitted"));
     expect(text).toContain("denied by sandbox: git is not permitted");
-    expect(text).toContain("Fix: type /sandbox to see what's allowed, or /mode to change permission posture.");
+    expect(text).toContain("Fix: type /sandbox to see what's allowed, or /mode to change what Omega may do.");
     expect(text).not.toContain("Try /help /diff");
   });
 

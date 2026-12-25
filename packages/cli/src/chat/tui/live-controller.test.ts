@@ -4598,9 +4598,10 @@ async function persistedTaskTreeReceipts(
 // at start, and nothing here may write the developer's real ~/.omega. Set in process.env before each test and
 // restored after it; a test that passes an explicit io.env adds `fileOmegaHome()`. A block that sets its own
 // (society mode, forge compounding) overrides these for its tests.
-const fileHomeEnvAtLoad = { OMEGA_HOME: process.env.OMEGA_HOME, OMEGA_BRAIN_DIR: process.env.OMEGA_BRAIN_DIR };
+const fileHomeEnvAtLoad = { OMEGA_HOME: process.env.OMEGA_HOME, OMEGA_BRAIN_DIR: process.env.OMEGA_BRAIN_DIR, OMEGA_CHAT_ANSWER_CHECKS: process.env.OMEGA_CHAT_ANSWER_CHECKS };
 let fileHomeDir = "";
-const fileOmegaHome = (): Record<string, string> => (fileHomeDir === "" ? {} : { OMEGA_HOME: fileHomeDir, OMEGA_BRAIN_DIR: path.join(fileHomeDir, "brain") });
+// Many cases here pin the checks of a finished answer, so those are on; the ordinary chat is in live-controller-answer-checks.test.ts.
+const fileOmegaHome = (): Record<string, string> => (fileHomeDir === "" ? {} : { OMEGA_HOME: fileHomeDir, OMEGA_BRAIN_DIR: path.join(fileHomeDir, "brain"), OMEGA_CHAT_ANSWER_CHECKS: "on" });
 beforeEach(async () => {
   fileHomeDir = await mkdtemp(path.join(tmpdir(), "omega-lc-file-home-"));
   Object.assign(process.env, fileOmegaHome());
@@ -9246,7 +9247,7 @@ describe("live TUI controller (real runtime turn)", () => {
     expect(c.deltas.join("")).toContain("REJECTED_DRAFT_TOKEN"); // it DID stream live
     const card = c.messages.find((m) => m.text.includes("TUI-TURN-001"))?.text ?? "";
     expect(card).toContain("withheld");
-    expect(card).toContain("local-executor evidence");
+    expect(card).toContain("comes only from a calculation that ran");
     let state = initialTuiState({
       model: "fixture", sandbox: true, turn: 0, inputTokens: 0, outputTokens: 0,
       costUsd: 0, costPriced: false, bgTasks: 0, busy: false, statusLabel: "ready",
@@ -10922,8 +10923,8 @@ describe("live TUI controller (real runtime turn)", () => {
       expect.objectContaining({ id: "fast-read", state: "ok" }),
     ]);
     expect(c.messages.some((message) => (
-      message.text.includes("discarded 1 in-flight call")
-      && message.text.includes("discarded 1 completed-but-uncommitted result")
+      message.text.includes("stopped 1 running tool call")
+      && message.text.includes("dropped 1 result that came too late")
       && !message.text.includes("kept")
     ))).toBe(true);
   }, 30000);
@@ -10981,7 +10982,7 @@ describe("live TUI controller (real runtime turn)", () => {
       expect.objectContaining({ id: "abort-before-execution-tool-1", state: "failed" }),
     ]);
     expect(c.messages.some((message) =>
-      message.text.includes("discarded 1 in-flight call") && !message.text.includes("kept")
+      message.text.includes("stopped 1 running tool call") && !message.text.includes("kept")
     )).toBe(true);
     await expect(readFile(sideEffectFile, "utf8")).rejects.toThrow();
   }, 30000);
@@ -11692,7 +11693,30 @@ describe("live TUI controller (real runtime turn)", () => {
     expect(c.tools.some((tool) => tool.name === "run_task_tree")).toBe(false);
   }, 30000);
 
+  it("leaves a prompt that names an elastic society to the model on the default route: its words start nothing", async () => {
+    const provider = new CapturingProvider();
+    const c = collector();
+    const approvals: unknown[] = [];
+    const controller = createLiveTuiController({
+      io: { provider, memory: new InMemoryMemoryStore(), workspace: workspaceRoot },
+      args: ["--model", "fixture", "--no-society-auto"],
+      workspaceRoot
+    });
+    c.handlers.onApproval = (req) => { approvals.push(req); controller.resolveApproval(req.id, "once"); };
+    await controller.start(c.handlers);
+    controller.submit(FRONTIER_ORGANISM_PROMPT);
+
+    await vi.waitFor(() => expect(c.status.some((s) => s.settledTurn === true)).toBe(true), { timeout: 20_000 });
+
+    expect(provider.seen[0]).toContain("tool_search");
+    expect(c.status.some((s) => s.workflow?.mode === "organism" || s.workflow?.suggestedTool !== undefined)).toBe(false);
+    expect(latestTaskTreeWorkflowReceipt(c.status)).toBeUndefined();
+    expect(c.tools.some((tool) => tool.name === "run_task_tree")).toBe(false);
+    expect(approvals).toEqual([]);
+  }, 30000);
+
   it("routes frontier chat-OS prompts through organism task-tree from the TUI submit path", async () => {
+    vi.stubEnv("OMEGA_CHAT_ORGANISM_AUTO", "1"); // the opt-in that lets words choose the route
     const provider = new CapturingProvider();
     const c = collector();
     const controller = createLiveTuiController({

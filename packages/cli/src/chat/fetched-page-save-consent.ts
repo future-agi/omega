@@ -1,3 +1,6 @@
+import { lstatSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { containedWorkspaceDir } from "./contained-workspace-dir.js";
 import {
   checkManagedModePolicy,
   evaluateManagedToolPolicy,
@@ -6,37 +9,63 @@ import {
 import type { ChatPermissionMode } from "./operator-state.js";
 import type { PermissionProfile } from "./permission-profiles.js";
 
-/** The tools a rule can name to have a person asked about a fetched page that is saved in the workspace. */
-const PAGE_SAVING_TOOLS = ["web_fetch", "web_fetch_many", "file_write"] as const;
+/** Where Omega keeps the files of its own in a workspace. The gate asks about a model's write there as about any other. */
+const OWN_FILES = ".omega-artifacts";
+/** A page's file, as `web_fetch` names it: the hash of its content and an ending. */
+const PAGE_FILE = /^\.omega-artifacts\/web-fetch\/\w[\w.-]*$/u;
 
 /**
- * Whether full access has already answered for saving a page `web_fetch` or `web_fetch_many` read. The save asks
- * outside the approval gate, from inside a call the gate let through, so the gate's full-access answer never reached
- * it and a session started with `--dangerously-allow-all-tools` waited on a card. The limits the gate keeps in full
- * access hold here too: admin settings that fail to load or lock the mode, and an `ask` or `deny` rule in the admin
- * settings or the permission profile. Then, and in every other mode, the save asks as before.
+ * Whether Omega may keep a page that `web_fetch` or `web_fetch_many` read as a file of its own, so that the model can read
+ * all of it later. Nobody is asked: the person has allowed the page itself, and the file is named after its content, so an
+ * "always" on a card could never count for the next page. Where the answer is no, the page is not kept and the chat goes on:
+ * in plan mode, after the person refused a team's changes, under admin settings that do not load, and where a rule of the
+ * admin settings or the permission profile denies `file_write` at that path or asks about it. A run with nobody at the chat
+ * keeps a page only in full access.
  */
-export function fullAccessApprovesPageSave(input: {
+export function mayKeepFetchedPage(input: {
   readonly path: string;
   readonly mode: ChatPermissionMode;
   readonly profile: PermissionProfile | undefined;
   readonly env: Readonly<Record<string, string | undefined>>;
+  readonly changesRefused: boolean;
+  readonly personIsThere: boolean;
 }): boolean {
-  if (input.mode !== "full-access") return false;
   const managed = loadManagedSettings(input.env);
-  if (
-    managed.failClosed === true ||
-    !checkManagedModePolicy(managed.settings, "full-access").allowed
-  )
+  if (managed.failClosed === true || input.changesRefused) return false;
+  const allows = (mode: ChatPermissionMode): boolean =>
+    checkManagedModePolicy(managed.settings, mode).allowed;
+  // The gate works in the default mode, or else in plan mode, where the admin settings do not allow the chosen one.
+  const mode = allows(input.mode) ? input.mode : allows("default") ? "default" : "plan";
+  if (mode === "plan" || (mode !== "full-access" && !input.personIsThere)) return false;
+  return [managed.settings.tools, input.profile?.tools].every((policy) => {
+    const { decision } = evaluateManagedToolPolicy(policy, "file_write", input.path);
+    return decision !== "ask" && decision !== "deny";
+  });
+}
+
+/**
+ * Make the folder for such a page, one real folder at a time, and keep it out of git. False, and then nothing is written,
+ * when a link or a file stands in the place of a folder, or anything but a file at the page's own name: a cloned
+ * repository can hold one that leads to the person's files.
+ */
+export function makeFetchedPageFolder(workspaceRoot: string, page: string): boolean {
+  try {
+    if (!PAGE_FILE.test(page)) return false;
+    const folder = containedWorkspaceDir(workspaceRoot, path.posix.dirname(page).split("/"));
+    if (folder === undefined) return false;
+    const there = lstatSync(path.join(folder, path.posix.basename(page)), { throwIfNoEntry: false });
+    if (there !== undefined && !there.isFile()) return false;
+    try {
+      const add = (name: string, text: string): void =>
+        writeFileSync(path.join(workspaceRoot, OWN_FILES, name), text, { flag: "wx", mode: 0o600 });
+      add(".gitignore", "# Files Omega keeps for itself, such as pages it read.\n*\n");
+      // ripgrep, and with it the model's own search, leaves out what git ignores, unless this file says otherwise.
+      add(".ignore", "!*\n");
+    } catch {
+      // It is there already, and it can be the person's own.
+    }
+    return true;
+  } catch {
     return false;
-  return [managed.settings.tools, input.profile?.tools].every((policy) =>
-    PAGE_SAVING_TOOLS.every((tool) => {
-      const { decision } = evaluateManagedToolPolicy(
-        policy,
-        tool,
-        tool === "file_write" ? input.path : undefined,
-      );
-      return decision !== "ask" && decision !== "deny";
-    }),
-  );
+  }
 }

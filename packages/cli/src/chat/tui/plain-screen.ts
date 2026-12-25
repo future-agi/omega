@@ -1,0 +1,176 @@
+/**
+ * What the default view says. One card can hold words for the person, notes for the model ("do not claim …", the receipts of
+ * Omega's own tools) and marks for support (`[TUI-TURN-001]`, a diagnosis row). The default view draws the first kind;
+ * `/verbose`, the pager and the stored receipts keep all three. Only drawing goes through this file: what is stored, sent to
+ * the model or printed for a script does not change.
+ */
+import { toolDisplayName } from "./tool-format.js";
+import { VERBOSE_RECEIPT_HINT } from "./turn-summary.js";
+import type { TuiMessage, TuiToolCard } from "./types.js";
+
+/** Omega's own tools. Their results are notes for the model, so their card is one line that says what the call does. */
+const OWN_TOOLS: ReadonlyMap<string, string> = new Map([
+  ["tool_search", "Tool search"],
+  ["society_status", "Agent status"],
+  ["workflow_status", "Workflow status"],
+  ["organism_status", "System status"],
+  ["framework_status", "System status"],
+  ["harness_status", "Setup status"],
+  ["component_status", "Setup status"],
+  ["memory_status", "Memory status"],
+  ["tooling_status", "Tooling status"],
+  ["realtime_status", "Live session status"],
+  ["safety_status", "Permission status"],
+  ["plan_task_tree", "Plan tasks"],
+  ["run_task_tree", "Plan tasks"],
+  ["dispatch_task_tree", "Plan tasks"],
+  ["run_task_tree_direct", "Plan tasks"],
+  ["run_task_tree_society", "Plan tasks"],
+  ["run_task_tree_elastic", "Plan tasks"],
+  ["drive_task_tree", "Continue plan"],
+  ["advance_task_tree", "Continue plan"],
+  ["continue_task_tree", "Continue plan"],
+  ["inspect_task_tree", "Check plan"],
+  ["task_tree_receipts", "Check plan"],
+  ["start_background_task", "Start background work"],
+  ["continue_background_task", "Continue background work"],
+  ["inspect_background_tasks", "Inspect background tasks"],
+  ["request_background_merge", "Merge background work"],
+]);
+
+/** How a plan call ended (task-tree-result-presentation.ts), for the person. */
+const PLAN_OUTCOMES: ReadonlyMap<string, string> = new Map([
+  ["direct path selected", "no plan needed"],
+  ["merge review pending", "changes ready to bring in"],
+  ["waiting for task-tree work", "still working"],
+  ["task-tree evidence complete", "finished"],
+  ["node result recorded", "one step finished"],
+  ["no task-tree step ran", "nothing was ready to run"],
+  ["task tree incomplete", "not finished yet"],
+  ["task tree blocked", "blocked"],
+  ["deferred", "put off, nothing ran"],
+  ["task-tree step failed", "a step did not finish"],
+  ["task-tree tool failed", "failed"],
+]);
+
+export function isOwnTool(name: string): boolean {
+  return OWN_TOOLS.has(name);
+}
+
+/** The name of a tool on the screen. The line chat keeps {@link toolDisplayName}, whose words scripts read. */
+export function screenToolName(name: string): string {
+  return (
+    OWN_TOOLS.get(name) ?? (name === "delegate_to_society" ? "Run agents" : toolDisplayName(name))
+  );
+}
+
+/** What the call is about; the settings of an own tool (`route=auto waitMs=300`) say nothing to a person. */
+export function screenToolDetail(name: string, detail: string | undefined): string | undefined {
+  const text = detail?.trim() ?? "";
+  if (text.length === 0 || (isOwnTool(name) && /^[a-z]\w*=/iu.test(text))) return undefined;
+  return text;
+}
+
+/** How the call ended, in a few words. "done" says no more than the check mark, so it is left out. */
+export function screenToolOutcome(name: string, summary: string | undefined): string | undefined {
+  if (summary === undefined || summary === "done") return undefined;
+  if (!isOwnTool(name)) return summary;
+  const known = PLAN_OUTCOMES.get(summary.split(" · ", 1)[0]!) ?? summary;
+  return /[_=·]/u.test(known) ? undefined : known;
+}
+
+export interface ScreenToolLine {
+  readonly detail?: string | undefined;
+  readonly outcome?: string | undefined;
+}
+
+const NOT_COMPLETED_RE =
+  /^Tool \S+ couldn't complete\. \[TUI-[A-Z]+-\d{3}\] ([^\n]+)\nCheck the connection and configuration, then retry\.$/u;
+
+/**
+ * The card as one line, when a box around it would hold nothing more: a call of an own tool, a result that is only its
+ * outcome, a failure with one plain cause. Undefined for a card with a body to read (output, a diff, a refusal).
+ */
+export function screenToolLine(tool: TuiToolCard): ScreenToolLine | undefined {
+  const detail = screenToolDetail(tool.name, tool.detail);
+  const output = tool.output?.trim() ?? "";
+  const cause = tool.state === "failed" ? NOT_COMPLETED_RE.exec(output)?.[1] : undefined;
+  if (cause !== undefined) {
+    return { detail, outcome: screenCause(cause) };
+  }
+  const refused = tool.state === "failed" && /^Tool \S+ /u.test(output);
+  if (
+    refused ||
+    tool.outputPath !== undefined ||
+    !(isOwnTool(tool.name) || output === tool.summary)
+  )
+    return undefined;
+  return { detail, outcome: screenToolOutcome(tool.name, tool.summary) };
+}
+
+/** Causes that are written for the model, by how they begin, and what they mean for the person. */
+const CAUSES: readonly (readonly [string, string])[] = [
+  ["Invalid input for ", "did not run, Omega filled in the request wrongly"],
+  ["Declined: the operator chose deny", "you declined it, so it did not run"],
+  ["Declined: no answer —", "its question got no answer, so it did not run"],
+  ["Declined earlier in this turn:", "you declined this change earlier, so it did not run"],
+];
+
+/** Why a call failed, for the person. */
+export function screenCause(cause: string): string {
+  return CAUSES.find(([start]) => cause.startsWith(start))?.[1] ?? withoutModelNotes(cause);
+}
+
+/** A row of a refused call's card that the rows around it already say to the person. */
+function saidAbove(line: string): boolean {
+  return line.startsWith("Declined") && CAUSES.some(([start]) => line.startsWith(start));
+}
+
+/** A refusal also tells the model what it may not try instead, whether anybody was asked, and the name of the rule. */
+function withoutModelNotes(text: string): string {
+  const cause = text.replace(
+    / — the sandbox policy refused this before any approval prompt.*$/u,
+    "",
+  );
+  return cause.startsWith("Declined: ")
+    ? cause.replace(/ The write to .*$/u, "").replace(/ \([a-z]+(?:_[a-z]+)+\)/gu, "")
+    : cause;
+}
+
+/** A masked-secret notice that only names a field of Omega's own receipt: no secret of the person was in it. */
+export function aboutOwnReceipt(name: string, notice: string): boolean {
+  return isOwnTool(name) && /^\d+ secret-named/u.test(notice);
+}
+
+const CODE_RE = / ?\[TUI-[A-Z]+-\d{3}\]/gu;
+const SUPPORT_ROW_RE = /^(?:Diagnosis: route=.*|Details withheld\.)$/u;
+
+/** A card Omega wrote about a failure, without the rows and codes that are for support or for the model. */
+export function screenFailure(text: string): string {
+  return text
+    .split("\n")
+    .filter((line) => !SUPPORT_ROW_RE.test(line) && !saidAbove(line))
+    .map((line) =>
+      withoutModelNotes(line)
+        .replace(CODE_RE, "")
+        .replace(
+          /^Tool (\S+) (?=was |did not |couldn't )/u,
+          (_, name: string) => `${screenToolName(name)} `,
+        ),
+    )
+    .filter((line, index, lines) => line.length > 0 || (index > 0 && index < lines.length - 1))
+    .join("\n");
+}
+
+/** A notice as this view draws it. What a `/command` or the person's own `!command` printed stays as it is. */
+export function screenNotice(message: Pick<TuiMessage, "id" | "text">, verbose: boolean): string {
+  const { id, text } = message;
+  if (verbose)
+    return id.startsWith("worked-")
+      ? text.replace(VERBOSE_RECEIPT_HINT, "/verbose hides the details")
+      : text;
+  if (id.startsWith("stream-withdrawn-")) return text.replace(/ \([a-z0-9_]+\)\.$/u, ".");
+  return /\[TUI-[A-Z]+-\d{3}\]/u.test(text) && !/^(?:sh|cmd)-(?!err-)/u.test(id)
+    ? screenFailure(text)
+    : text;
+}

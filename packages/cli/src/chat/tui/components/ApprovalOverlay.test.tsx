@@ -1054,7 +1054,7 @@ describe("approval card content by kind (F3/F4)", () => {
       />
     );
     const frame = readable(lastFrame() ?? "");
-    expect(frame).toContain("Omega wants to split this into a task tree");
+    expect(frame).toContain("Omega wants to split this into several tasks");
     expect(frame).toContain("their file edits and shell commands stay behind the approval gate and sandbox");
     // Word-boundary wrap: rejoining the rows gives back the exact sentence (a mid-word cut would not).
     expect(frame).toContain(sentence);

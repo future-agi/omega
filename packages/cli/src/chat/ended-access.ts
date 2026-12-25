@@ -1,0 +1,325 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import type { ProviderCredential } from "../connect/provider-credential.js";
+import type { EndedMark } from "../connect/store.js";
+import { vendorForBackend } from "../connect/vendor-metadata.js";
+import { signInAllowedCandidates } from "../sign-in-policy.js";
+import { waitInWords } from "./asked-wait.js";
+import {
+  accountFailureKind,
+  providerReasonExcerpt,
+  providerUsageStatusFromError,
+  withoutQuotedText,
+} from "./auth-error-hint.js";
+import type { KeyHomes } from "./key-homes.js";
+import { managedModelRefusal } from "./managed-settings.js";
+import { chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
+import { type AskedModel, refusedModelAdvice } from "./refused-model-advice.js";
+import { rulesRefusedErrorIn } from "./rules-in-use.js";
+import { payingCredential, savedPayer } from "./saved-payer.js";
+import { signedOutErrorIn } from "./tui/signed-out.js";
+
+/**
+ * Why a provider no longer answers a sign-in, a key, a plan or an account, so that sending the message again cannot help.
+ * A network fault, a busy provider and a refused model are none of these.
+ */
+const ACCESS_ENDS = [
+  "revoked",
+  "expired",
+  "refused",
+  "plan used up",
+  "not in the plan",
+  "no credit",
+  "no access",
+] as const;
+export type AccessEnd = (typeof ACCESS_ENDS)[number];
+
+/** What ended, in one plain sentence. */
+export interface EndedAccess {
+  readonly vendor: string;
+  readonly why: AccessEnd;
+  readonly sentence: string;
+  /** The same in a few words, for the status line. */
+  readonly short: string;
+  /** What the saved entry remembers; undefined for an end that passes by itself at a time nobody named. */
+  readonly mark?: EndedMark;
+}
+
+type Sent = Pick<
+  ProviderCredential,
+  "vendor" | "source" | "authMode" | "elsewhere" | "renewalCutOff"
+>;
+
+const isGone = (why: AccessEnd | undefined): boolean =>
+  why === "revoked" || why === "expired" || why === "refused";
+
+/** What the provider's reply says ended, if anything did. */
+export function accessEnd(reply: string): AccessEnd | undefined {
+  const said = withoutQuotedText(reply);
+  if (/\bfailed: (?:(?:408|5\d\d)\b|\d{3}\s*<)/u.test(said)) return undefined; // a server in trouble, or a page in its place
+  if (/\busage_not_included\b/u.test(said)) return "not in the plan";
+  switch (accountFailureKind(said)) {
+    case "revoked":
+    case "auth":
+      if (/revoked|invalidated/iu.test(said)) return "revoked";
+      return /\bexpired\b/iu.test(said) ? "expired" : "refused";
+    case "usage":
+      return "plan used up";
+    case "quota":
+      return "no credit";
+    case "copilot":
+      return "no access";
+    case "entitlement":
+      return /403\s*\{/u.test(said) ? "no access" : undefined; // a proxy on the way answers with a page
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * What the failure of a request says ended, when it went with `sent` to the provider's own address. Not for a refusal of
+ * Omega's own, and not when only the asked model is refused.
+ */
+export function endedAccess(
+  error: unknown,
+  sent: Sent | undefined,
+  asked: AskedModel,
+  now = Date.now(),
+): EndedAccess | undefined {
+  const { env } = asked;
+  if (sent === undefined || sent.elsewhere !== undefined) return undefined;
+  if (savedPayer(sent.vendor, env) === "address") return undefined;
+  if (signedOutErrorIn(error) !== undefined || rulesRefusedErrorIn(error) !== undefined)
+    return undefined;
+  const reply = error instanceof Error ? error.message : String(error);
+  if (refusedModelAdvice(reply, asked) !== undefined) return undefined;
+  const why = accessEnd(reply);
+  if (why === undefined) return undefined;
+  if (isGone(why) && sent.renewalCutOff?.() === true) return undefined; // nobody said no to the renewal
+  const until =
+    why === "plan used up" ? providerUsageStatusFromError(error, now)?.resetAtMs : undefined;
+  const mark: EndedMark = { why, ...(until !== undefined ? { until } : {}) };
+  const reason = why === "no access" ? providerReasonExcerpt(reply) : undefined;
+  return {
+    vendor: sent.vendor,
+    why,
+    sentence: endedSentence(sent, mark, env, now, reason),
+    short: endedInShort(sent, why),
+    ...(why === "no credit" || (why === "plan used up" && until === undefined) ? {} : { mark }),
+  };
+}
+
+/** What an earlier chat noted about the credential this one starts with, unless its time is over. */
+export function endedBefore(
+  sent: (Sent & Pick<ProviderCredential, "ended">) | undefined,
+  env: NodeJS.ProcessEnv,
+  now = Date.now(),
+): EndedAccess | undefined {
+  const mark = sent?.ended;
+  const why = ACCESS_ENDS.find((end) => end === mark?.why);
+  if (sent === undefined || mark === undefined || why === undefined) return undefined;
+  if (mark.until !== undefined && mark.until <= now) return undefined;
+  const sentence = endedSentence(sent, mark, env, now);
+  return { vendor: sent.vendor, why, sentence, short: endedInShort(sent, why), mark };
+}
+
+/** For the status line, after {@link renewalUnanswered}. */
+export const NOT_RENEWED = "the sign-in could not be renewed";
+
+/** What a person is told when the sign-in server did not answer a renewal: that is no end of the sign-in. */
+export function renewalUnanswered(error: unknown, sent: Sent | undefined): string | undefined {
+  if (sent?.renewalCutOff?.() !== true || sent.elsewhere !== undefined) return undefined;
+  if (!isGone(accessEnd(error instanceof Error ? error.message : String(error)))) return undefined;
+  const account = accountName(sent.vendor);
+  return `Omega could not renew your ${account} sign-in just now, because the sign-in server gave no usable answer. Send your message again in a moment with /retry, or sign in again with /login.`;
+}
+
+/** What a person is told when the refused sign-in or key was replaced meanwhile, in another window say. */
+export function newerAccessText({ vendor, authMode }: Sent, isSentAgain: boolean): string {
+  const [what, that] =
+    authMode === "oauth"
+      ? [`You signed in to ${accountName(vendor)} again in the meantime.`, "that sign-in"]
+      : [`Another ${makerName(vendor)} key was saved in the meantime.`, "that key"];
+  return isSentAgain
+    ? `${what} Your message is sent with ${that}.`
+    : `${what} This chat uses ${that} from your next message on.`;
+}
+
+/** A key in the environment goes before a saved one, but not before an account: another key is no way on then. */
+function signInChoice({ vendor, why }: EndedAccess, sent: Sent): readonly AccessChoice[] {
+  const account = accountName(vendor);
+  if (sent.authMode === "oauth") {
+    const label = isGone(why)
+      ? `Sign in to ${account} again`
+      : `Sign in with another ${account} account`;
+    return [{ kind: "sign-in", label, account: true }];
+  }
+  if (sent.source !== "env")
+    return [{ kind: "sign-in", label: `Enter another ${makerName(vendor)} key`, account: false }];
+  return vendor === "anthropic" || isOpenAi(vendor)
+    ? [{ kind: "sign-in", label: `Sign in to ${account}`, account: true }]
+    : [];
+}
+
+/** The model list with what the provider ended about a saved sign-in or key on its row. */
+export function withEndedAccess<T extends { readonly vendor: string; readonly via?: string }>(
+  listed: readonly T[],
+  { own, base }: Pick<KeyHomes, "own" | "base">,
+): readonly (T & { readonly ended?: string })[] {
+  const words = endedInStore([own, base]);
+  return listed.map((option) => {
+    const ended = option.via === "connect" ? words.get(option.vendor) : undefined;
+    return ended === undefined ? option : { ...option, ended };
+  });
+}
+
+/** What the list says about the saved entries that ended, by vendor. The first of `homes` that has an entry counts. */
+function endedInStore(homes: readonly string[], now = Date.now()): ReadonlyMap<string, string> {
+  const words = new Map<string, string>();
+  const seen = new Set<string>();
+  for (const home of homes) {
+    let saved: Record<string, { authMode?: unknown; ended?: Partial<EndedMark> } | undefined>;
+    try {
+      saved = JSON.parse(readFileSync(path.join(home, "connect.json"), "utf8")).credentials ?? {};
+    } catch {
+      continue; // the provider's own row says what is wrong with the file
+    }
+    for (const [vendor, entry] of Object.entries(saved)) {
+      if (seen.has(vendor)) continue;
+      seen.add(vendor);
+      const why = ACCESS_ENDS.find((end) => end === entry?.ended?.why);
+      if (why === undefined || (entry?.ended?.until ?? Number.POSITIVE_INFINITY) <= now) continue;
+      words.set(
+        vendor,
+        isGone(why) ? (entry?.authMode === "oauth" ? "sign-in ended" : "key refused") : why,
+      );
+    }
+  }
+  return words;
+}
+
+function endedSentence(
+  sent: Sent,
+  { why, until }: EndedMark,
+  env: NodeJS.ProcessEnv,
+  now: number,
+  reason?: string,
+): string {
+  const maker = makerName(sent.vendor);
+  const account = accountName(sent.vendor);
+  const what = credentialWords(sent, env);
+  const own = what.replace(`saved ${maker} key`, "saved key");
+  const start = `${what.charAt(0).toUpperCase()}${what.slice(1)}`;
+  switch (why) {
+    case "revoked":
+      return `${start} has ended. ${maker} no longer accepts it.`;
+    case "expired":
+      return `${start} has expired.`;
+    case "plan used up":
+      return `Your ${account} plan is used up${until === undefined ? "" : ` for the next ${waitInWords(until - now)}`}.`;
+    case "not in the plan":
+      return `Your ${account} plan does not cover these requests.`;
+    case "no credit":
+      return `Your ${maker} account has no quota or credit left.`;
+    case "no access":
+      if (sent.vendor === "github-copilot")
+        return "GitHub gives this account no access to Copilot.";
+      return `${maker} gives ${own} no access${reason === undefined ? "" : `: ${reason.replace(/[.\s]+$/u, "")}`}.`;
+    default:
+      return `${maker} does not accept ${own}.`;
+  }
+}
+
+function endedInShort({ vendor, authMode }: Sent, why: AccessEnd): string {
+  const [maker, account] = [makerName(vendor), accountName(vendor)];
+  switch (why) {
+    case "plan used up":
+      return `${account} plan used up`;
+    case "not in the plan":
+      return `not in the ${account} plan`;
+    case "no credit":
+      return `no credit at ${maker}`;
+    case "no access":
+      return `no access at ${maker}`;
+    default:
+      return authMode === "oauth" ? `${account} sign-in ended` : `${maker} key refused`;
+  }
+}
+
+/** `Anthropic` or `GitHub Copilot`: the provider's name without the note in brackets. */
+export const makerName = (vendor: string): string =>
+  (chatProviderCatalogEntryForBackend(vendor)?.label ?? vendor).replace(/ \(.*\)$/u, "");
+
+/** What a person calls the account they sign in with. */
+const accountName = (vendor: string): string =>
+  vendor === "anthropic" ? "Claude" : isOpenAi(vendor) ? "ChatGPT" : makerName(vendor);
+
+const isOpenAi = (vendor: string): boolean => vendor === "openai" || vendor === "openai-chatgpt";
+
+function credentialWords(sent: Sent, env: NodeJS.ProcessEnv): string {
+  if (sent.authMode === "oauth") return `your ${accountName(sent.vendor)} sign-in`;
+  const variable = sent.source === "env" ? payingCredential(sent.vendor, env)?.envVar : undefined;
+  return variable === undefined
+    ? `your ${sent.source === "env" ? "" : "saved "}${makerName(sent.vendor)} key`
+    : `the key in ${variable}`;
+}
+
+/** One way on after an access ended. */
+export type AccessChoice =
+  | { readonly kind: "not-now"; readonly label: string }
+  /** `account`: its sign-in; else a key is typed. */
+  | { readonly kind: "sign-in"; readonly label: string; readonly account: boolean }
+  | {
+      readonly kind: "go-on";
+      readonly label: string;
+      readonly vendor: string;
+      readonly model: string;
+    };
+
+/** A provider as the model list shows it. */
+interface ListedProvider {
+  readonly vendor: string;
+  readonly defaultModel: string;
+  readonly configured: boolean;
+  readonly authMode?: "oauth" | "apiKey";
+  readonly waiting?: true;
+  readonly sharedKey?: true;
+  readonly ended?: string;
+}
+
+const MOST_OTHERS = 3;
+
+/** Sends the last message again in the place of the try that failed, without the receipt of `/retry`. */
+export const SEND_AGAIN = "/retry --replace --quiet";
+
+/**
+ * The ways on: the same provider again, another one that is already connected, with its model and who pays for it, or not
+ * now. Nothing here changes who pays: that is what the person chooses. A provider whose payer is not known, or whose key
+ * the person said no to, is left to `/model`.
+ */
+export function accessChoices(
+  ended: EndedAccess,
+  sent: Sent,
+  listed: readonly ListedProvider[],
+  env: NodeJS.ProcessEnv,
+): readonly AccessChoice[] {
+  const others = signInAllowedCandidates(listed, env, ended.vendor)
+    .filter((other) => other.configured && !other.waiting && !other.sharedKey && !other.ended)
+    .filter(({ vendor }) => !(isOpenAi(vendor) && isOpenAi(ended.vendor)))
+    .filter(({ vendor }) => vendor !== ended.vendor && vendorForBackend(vendor) !== undefined)
+    .filter((other) => managedModelRefusal(env, other.defaultModel, other.vendor) === undefined)
+    .flatMap(({ vendor, defaultModel }) => {
+      const paying = payingCredential(vendor, env);
+      if (paying === undefined) return [];
+      const isAccount = paying.authMode === "oauth";
+      const paid = isAccount
+        ? `paid with your ${accountName(vendor)} ${vendor === "anthropic" || isOpenAi(vendor) ? "plan" : "sign-in"}`
+        : `each request charged to ${credentialWords({ vendor, source: paying.source === "env" ? "env" : "store" }, env)}`;
+      const label = `Go on with ${makerName(vendor)} (${defaultModel}), ${paid}`;
+      return [{ kind: "go-on" as const, label, vendor, model: defaultModel, isAccount }];
+    })
+    .sort((left, right) => Number(right.isAccount) - Number(left.isAccount))
+    .slice(0, MOST_OTHERS)
+    .map(({ isAccount: _, ...choice }) => choice);
+  return [...signInChoice(ended, sent), ...others, { kind: "not-now", label: "Not now" }];
+}

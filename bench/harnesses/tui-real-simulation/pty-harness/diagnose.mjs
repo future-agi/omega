@@ -46,7 +46,9 @@ const recoverableTuiErrorRe = /\[TUI-TOOL-\d+\]/;
 // Everything else is recoverable BY DESIGN and must stay out — a tool, approval, command, file, MCP,
 // process or shell error is returned into the loop as a result the agent can act on, and treating one
 // as fatal would resurrect the defect where a recovered `✗ Browser: hover` killed a passing run.
-const fatalTuiErrorRe = /\[TUI-(?:TURN|STARTUP|PROVIDER|AUTH|SESSION|BRIDGE|MANAGED)-\d+\]/;
+// The default view leaves the code out (packages/cli/src/chat/tui/plain-screen.ts), so the two headlines the TUI writes for
+// a stopped turn and a failed start count as well; `Message failed:` is already a provider error above.
+const fatalTuiErrorRe = /\[TUI-(?:TURN|STARTUP|PROVIDER|AUTH|SESSION|BRIDGE|MANAGED)-\d+\]|^(?:Message stopped|Startup failed): /;
 
 const isBoxLine = (line) => /^[\s\u2500-\u257f\u2580-\u259f]+$/u.test(stripAnsi(line).trim());
 const ignoredAnswerLine = (line) => {

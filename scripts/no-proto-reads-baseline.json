@@ -8409,6 +8409,15 @@
       "reason": "lead ruling 381 Q1 (PPOLL-DOCKER-DEFAULTS): annotations joined the field list on 2026-10-25 and this read was recorded as found, not reviewed site by site; open: the RATCHET lane's burn-down after Tuesday"
     },
     {
+      "file": "packages/cli/src/chat/tui/turn-progress-guard.ts",
+      "fn": "createImplementationProgressGuard.observe",
+      "category": "proto-read",
+      "field": "readOnly",
+      "site": "result.readOnly",
+      "inventory": null,
+      "reason": "A readOnly answered by the prototype can only keep the count of look-up commands; the second model is skipped only when that count covers every call that core recorded as not read-only, and core's record always sets its own readOnly."
+    },
+    {
       "file": "packages/cli/src/chat/tui/turn-retry.ts",
       "fn": "turnRetryReason",
       "category": "proto-read",

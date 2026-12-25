@@ -58,8 +58,8 @@ export interface LiveActivityTracker {
   thinking(text: string, now: number): void;
   /** A tool row changed state. */
   tool(tool: { readonly id: string; readonly state: TuiToolState }, now: number): void;
-  /** A transcript message: a failure or a failover the controller announced. */
-  message(role: string, text: string, now: number): void;
+  /** A transcript message: a failure or a failover the controller announced. `failed`: what failed, when the text has no code for it. */
+  message(role: string, text: string, now: number, failed?: string): void;
   /** Anything else that proves the turn is alive (an approval answered). */
   touch(now: number): void;
   /** When the oldest of these running tools started; undefined when none of them is known. */
@@ -180,10 +180,10 @@ export function createLiveActivityTracker(now: number = Date.now()): LiveActivit
         toolStarts.delete(tool.id);
       }
     },
-    message(role, text, at) {
+    message(role, text, at, failed) {
       lastDataAt = at;
       if (role !== "system") return;
-      const reason = turnFailureReason(text);
+      const reason = failed ?? turnFailureReason(text);
       if (reason !== undefined && busy) failureReason = reason;
       const switched = parseFailoverNotice(text);
       if (switched !== undefined) {

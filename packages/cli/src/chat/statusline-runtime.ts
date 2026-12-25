@@ -46,14 +46,14 @@ export function renderChatTurnStatusline(input: RenderChatTurnStatuslineInput): 
   if (input.json || !input.operatorState.statusline) {
     return false;
   }
-  // Live terminals: a human is reading, so ordinary turns print NO telemetry line — a plain reply
-  // ends the exchange (consumer-chat behavior). The full machine line stays for pipes/scripts
-  // (non-TTY, byte-compatible), for verbose mode (/verbose), and for error/interrupt recovery
-  // states. When background work is actually running, ONE plain line replaces the telemetry.
+  // Live terminals: a human is reading, so a turn prints NO telemetry line — the reply, or the failure
+  // text, ends the exchange (consumer-chat behavior). The full machine line stays for pipes/scripts
+  // (non-TTY, byte-compatible), for a failed `-p`, and for verbose mode (/verbose). When background
+  // work is actually running, ONE plain line replaces the telemetry.
   const ordinaryTurn = input.responseStatus === undefined ||
     input.responseStatus === "queued" ||
     input.responseStatus === "ready";
-  if (input.isTty && ordinaryTurn && input.operatorState.verboseMode !== true) {
+  if (input.isTty && (ordinaryTurn || input.io.oneShot !== true) && input.operatorState.verboseMode !== true) {
     if (input.responseStatus !== "queued") {
       const running = input.backgroundTasks.filter((task) => task.status === "running").length;
       const failed = input.backgroundTasks.filter((task) => task.status === "failed" || task.status === "stale").length;

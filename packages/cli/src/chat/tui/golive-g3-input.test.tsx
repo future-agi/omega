@@ -45,6 +45,22 @@ function fixture() {
   return { controller, turnQueue, submit, dispatchSlash, interrupt, stop, h: () => handlers };
 }
 
+/** A model that carries out an order for a task tree: no word loads the tool, so it finds it, then calls it once. */
+function modelCallsTaskTree(provider: Awaited<ReturnType<typeof createPressureController>>["provider"]): { readonly calls: string[] } {
+  const original = provider.stream.bind(provider);
+  const calls: string[] = [];
+  provider.stream = async function* (request) {
+    const name = ["run_task_tree", "tool_search"].find((tool) => request.tools.some((offered) => offered.name === tool));
+    if (name === undefined || calls.includes(name)) return yield* original(request);
+    calls.push(name);
+    const toolCall = { id: `g3-${name}`, name, arguments: name === "tool_search"
+      ? { names: ["run_task_tree"] } : { task: "add a CONTRIBUTING file and review it", maxLaunches: 1 } };
+    yield { kind: "model.stream.tool_call", toolCall };
+    yield { kind: "model.stream.completed", response: { content: "", toolCalls: [toolCall] } };
+  };
+  return { calls };
+}
+
 describe("G3 real Ink input journeys", () => {
   it.each([
     ["CSI", ["\x1b[1;3A"]],
@@ -120,7 +136,6 @@ describe("G3 real Ink input journeys", () => {
   it.each(["slash", "model"] as const)("CT-06: a real %s task-tree dispatch feeds the live plan checklist", async (route) => {
     // The operator trusted this workspace: an undecided one runs reduced.
     const { controller, provider } = await createPressureController({ autoFold: false, trusted: true });
-    const original = provider.stream.bind(provider);
     const generate = provider.generate.bind(provider);
     provider.generate = async request => request.agent.id === "omega-chat-task-planner"
       ? { content: JSON.stringify({ mode: "tree", rationale: "Inspect then integrate.", nodes: [
@@ -128,17 +143,7 @@ describe("G3 real Ink input journeys", () => {
         { id: "integrate", title: "Integrate evidence", objective: "Integrate the inspected evidence", role: "integrator", lane: "society", dependsOn: ["inspect"], successCriteria: ["Evidence integrated"], expectedEvidence: ["summary"] },
       ] }) }
       : generate(request);
-    let requested = false;
-    if (route === "model") {
-      provider.stream = async function* (request) {
-        if (!requested && request.tools?.some(tool => tool.name === "run_task_tree")) {
-          requested = true;
-          const toolCall = { id: "g3-task-tree", name: "run_task_tree", arguments: { task: "add a CONTRIBUTING file and review it", maxLaunches: 1 } };
-          yield { kind: "model.stream.tool_call", toolCall };
-          yield { kind: "model.stream.completed", response: { content: "", toolCalls: [toolCall] } };
-        } else yield* original(request);
-      };
-    }
+    const model = route === "model" ? modelCallsTaskTree(provider) : undefined;
     const ready = controllerReady(controller);
     const ui = render(<ChatApp controller={controller} initialStatus={STATUS} fullscreen columns={80} rows={35} />);
     await ready;
@@ -146,29 +151,20 @@ describe("G3 real Ink input journeys", () => {
     controller.setWorkflowMode?.("direct");
     burst(ui.stdin, route === "slash" ? "/task-tree run add a CONTRIBUTING file and review it" : "use the task tree: add a CONTRIBUTING file and review it"); ui.stdin.write("\r");
     await vi.waitFor(() => expect(ui.frames.join("\n")).toMatch(/plan \d+\/\d+/), { timeout: 30_000 });
-    if (route === "model") expect(requested).toBe(true);
+    if (model !== undefined) expect(model.calls).toEqual(["tool_search", "run_task_tree"]);
   }, 45_000);
 
   it("CT-06: in an undecided directory a model task-tree dispatch asks first, and no plan runs before an answer", async () => {
     const { controller, provider } = await createPressureController({ autoFold: false });
-    const original = provider.stream.bind(provider);
-    let requested = false;
-    provider.stream = async function* (request) {
-      if (!requested && request.tools?.some(tool => tool.name === "run_task_tree")) {
-        requested = true;
-        const toolCall = { id: "g3-task-tree", name: "run_task_tree", arguments: { task: "add a CONTRIBUTING file and review it", maxLaunches: 1 } };
-        yield { kind: "model.stream.tool_call", toolCall };
-        yield { kind: "model.stream.completed", response: { content: "", toolCalls: [toolCall] } };
-      } else yield* original(request);
-    };
+    const model = modelCallsTaskTree(provider);
     const ready = controllerReady(controller);
     const ui = render(<ChatApp controller={controller} initialStatus={STATUS} fullscreen columns={80} rows={35} />);
     await ready;
     await vi.waitFor(() => expect(ui.lastFrame()).toContain("type a task"), { timeout: 20_000 });
     controller.setWorkflowMode?.("direct");
     burst(ui.stdin, "use the task tree: add a CONTRIBUTING file and review it"); ui.stdin.write("\r");
-    await vi.waitFor(() => expect(ui.lastFrame()).toContain("Omega wants to split this into a task tree"), { timeout: 30_000 });
-    expect(requested).toBe(true);
+    await vi.waitFor(() => expect(ui.lastFrame()).toContain("Omega wants to split this into several tasks"), { timeout: 30_000 });
+    expect(model.calls).toEqual(["tool_search", "run_task_tree"]);
     expect(ui.frames.join("\n")).toContain("this directory is running REDUCED (directory trust)");
     expect(ui.frames.join("\n")).not.toMatch(/plan \d+\/\d+/);
   }, 45_000);

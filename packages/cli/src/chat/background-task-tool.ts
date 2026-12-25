@@ -70,7 +70,7 @@ export function createBackgroundTaskTool(
 ): ToolDefinition {
   return {
     name: "start_background_task",
-    description:
+    description: STARTS_AGENTS +
       "Start a governed background sub-agent lane for work that can run in parallel with the main chat. " +
       "Use `researcher` for read-only investigation and `coder` for implementation work; coder lanes run in " +
       "an isolated git worktree when available and never merge automatically. Requires user approval.",
@@ -108,3 +108,6 @@ export function createBackgroundTaskTool(
     },
   };
 }
+
+// Imported last (imports are hoisted), so the lines above keep their numbers (docs cite them).
+import { STARTS_AGENTS } from "./tool-surface.js";

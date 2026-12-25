@@ -44,7 +44,7 @@ export interface LiveActivityHandle {
   delta(text: string): void;
   thinking(thinking: TuiThinking): void;
   tool(tool: Pick<TuiTool, "id" | "state">): void;
-  message(role: string, text: string): void;
+  message(role: string, text: string, failed?: string): void;
   touch(): void;
   /** Wrap a promise the TUI waits on so the tray shows it while it runs. Returns the same promise. */
   track<T>(label: string, work: Promise<T>): Promise<T>;
@@ -73,7 +73,9 @@ export interface LiveActivityState {
  */
 export function useLiveActivity(input: {
   /** May resolve later: the live controller reads `ps` off the Ink event loop. */
-  readonly listProcesses?: (() => readonly RunningProcess[] | Promise<readonly RunningProcess[]>) | undefined;
+  readonly listProcesses?:
+    | (() => readonly RunningProcess[] | Promise<readonly RunningProcess[]>)
+    | undefined;
   readonly busy: boolean;
   readonly bgTasks: number;
   readonly env?: Readonly<Record<string, string | undefined>> | undefined;
@@ -110,11 +112,16 @@ export function useLiveActivity(input: {
       if (Array.isArray(listed)) {
         live.processEntries = trayEntriesFromProcesses(listed, now);
       } else {
-        void Promise.resolve(listed).then((rows) => {
-          const at = Date.now();
-          live.processEntries = trayEntriesFromProcesses(rows, at);
-          setTray((prev) => advanceTray(prev, [...live.processEntries, ...live.activity.entries()], at));
-        }, () => undefined);
+        void Promise.resolve(listed).then(
+          (rows) => {
+            const at = Date.now();
+            live.processEntries = trayEntriesFromProcesses(rows, at);
+            setTray((prev) =>
+              advanceTray(prev, [...live.processEntries, ...live.activity.entries()], at),
+            );
+          },
+          () => undefined,
+        );
       }
     }
     const observed = [...live.processEntries, ...live.activity.entries()];
@@ -133,7 +140,7 @@ export function useLiveActivity(input: {
       delta: (text) => live.tracker.delta(text, Date.now()),
       thinking: (thinking) => live.tracker.thinking(thinking.text, Date.now()),
       tool: (tool) => live.tracker.tool(tool, Date.now()),
-      message: (role, text) => live.tracker.message(role, text, Date.now()),
+      message: (role, text, failed) => live.tracker.message(role, text, Date.now(), failed),
       touch: () => live.tracker.touch(Date.now()),
       track: (label, work) => live.activity.track(label, work),
       source: (view) => {

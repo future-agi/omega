@@ -137,7 +137,7 @@ async function run(script: string, decision: "once" | "deny" = "once"): Promise<
       provider,
       memory: new InMemoryMemoryStore(),
       workspace,
-      env: { OMEGA_HOME: path.join(workspace, ".omega", "home") },
+      env: { OMEGA_HOME: path.join(workspace, ".omega", "home"), OMEGA_CHAT_ANSWER_CHECKS: "on" },
     },
     args: ["--model", "fixture", "--orchestration-scripts", "--max-retries", "0", "--no-society-auto", "--solo"],
     workspaceRoot: workspace,
@@ -197,7 +197,7 @@ describe("live controller exact answers from orchestration scripts", () => {
     });
     const card = messages.find((message) => message.text.includes("TUI-TURN-001"))?.text ?? "";
     expect(card).toContain("withheld");
-    expect(card).toContain("local-executor evidence");
+    expect(card).toContain("comes only from a calculation that ran");
     expect(messages.some((message) => message.role === "assistant" && message.id.startsWith("a-final-"))).toBe(false);
   }, 30_000);
 
@@ -221,7 +221,7 @@ describe("live controller exact answers from orchestration scripts", () => {
     });
     const card = messages.find((message) => message.text.includes("TUI-TURN-001"))?.text ?? "";
     expect(card).toContain("withheld");
-    expect(card).toContain("local-executor evidence");
+    expect(card).toContain("comes only from a calculation that ran");
     expect(messages.some((message) => message.role === "assistant" && message.id.startsWith("a-final-"))).toBe(false);
   }, 30_000);
 });

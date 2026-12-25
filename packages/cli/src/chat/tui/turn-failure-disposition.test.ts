@@ -48,12 +48,12 @@ describe("turnFailureDisposition", () => {
 describe("formatTuiTurnFailure", () => {
   it("names a host refusal as a withheld draft, with the reason and one next step", () => {
     const card = formatTuiTurnFailure(
-      new HostRejectedAnswerError("An exact deterministic answer cannot settle without successful local-executor evidence."),
+      new HostRejectedAnswerError("An exact answer comes only from a calculation that ran, and none did."),
     );
     const lines = card.split("\n");
     expect(lines).toHaveLength(4);
     expect(lines[0]).toContain("withheld");
-    expect(lines[1]).toBe("Why: An exact deterministic answer cannot settle without successful local-executor evidence.");
+    expect(lines[1]).toBe("Why: An exact answer comes only from a calculation that ran, and none did.");
     expect(card).toContain("[TUI-TURN-001]");
     expect(card).not.toContain("HostRejectedAnswerError");
     // The OSC-9 headline strips the shared prefix exactly as it does for every other turn failure.

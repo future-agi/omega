@@ -487,6 +487,8 @@ function childEnv() {
   if (process.env.TUI_SIM_KEEP_PYTHONPATH !== "1") {
     delete env.PYTHONPATH;
   }
+  // A measured run keeps the checks of a finished answer; an ordinary chat runs none (packages/cli/src/chat/answer-checks.ts).
+  env.OMEGA_CHAT_ANSWER_CHECKS ??= "on";
   // Harness-only continuation controls must not leak into the model process.
   delete env.TUI_SIM_MAX_CONTINUATIONS;
   delete env.TUI_SIM_CONTINUATIONS;

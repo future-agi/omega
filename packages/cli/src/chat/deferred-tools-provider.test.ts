@@ -293,6 +293,17 @@ describe("chat tool surface: discovery", () => {
     expect(names(shaped).includes("run_task_tree")).toBe(expected);
   });
 
+  it.each([
+    "can you use subagents?",
+    "start a background researcher on the docs",
+  ])("loads no agent tool from the words of a person: %s", (text) => {
+    const options = { tools: INVENTORY.map((name) => ({ name })), personAtTerminal: true };
+    const messages: Message[] = [{ role: "user", content: text }];
+    expect([...chatToolSurfaceLoad(request(messages), resolveChatToolSurface({ ...options, env: {} })).loaded]).toEqual([]);
+    const optedIn = resolveChatToolSurface({ ...options, env: { OMEGA_CHAT_ORGANISM_AUTO: "1" } });
+    expect([...chatToolSurfaceLoad(request(messages), optedIn).loaded]).toContain("start_background_task");
+  });
+
   it("loads a deferred tool the operator names, but not a file that shares its name", () => {
     const load = chatToolSurfaceLoad(request([{ role: "user", content: "run safety_status first" }]), surface);
     expect([...load.loaded]).toEqual(["safety_status"]);

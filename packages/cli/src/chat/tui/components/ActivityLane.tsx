@@ -4,7 +4,7 @@ import type { TuiTool, WithTheme } from "../types.js";
 import { TUI_SPINNER_FRAMES } from "../theme.js";
 import { DEFAULT_MOTION_LEVEL, type MotionLevel } from "../motion.js";
 import { fitOrchestrationChipText, isOrchestrationChipRow } from "../../orchestration-script-chip.js";
-import { toolDisplayName } from "../tool-format.js";
+import { screenToolDetail, screenToolName } from "../plain-screen.js";
 
 /**
  * An animated braille spinner. Isolated into its own component so the hook +
@@ -86,13 +86,14 @@ export const ActivityLane = memo(function ActivityLane({ theme, tools, frames, c
         const elapsed = tool.elapsedMs !== undefined ? ` (${fmtElapsed(tool.elapsedMs)})` : "";
         // S4: use the same ` · ` separator the settled MessageLine card uses, so the row doesn't visibly
         // restyle (a `·` appearing) the instant a tool settles — live lane + settled card read identically.
-        const detail = tool.detail !== undefined && tool.detail.length > 0 ? ` · ${tool.detail}` : "";
+        const about = screenToolDetail(tool.name, tool.detail);
+        const detail = about !== undefined ? ` · ${about}` : "";
         return (
           <Box key={tool.id}>
             {tool.state === "queued" ? (
               <Text color={theme.muted} dimColor>
                 {"· "}
-                {toolDisplayName(tool.name)}
+                {screenToolName(tool.name)}
                 {" · queued"}
                 {detail}
               </Text>
@@ -101,7 +102,7 @@ export const ActivityLane = memo(function ActivityLane({ theme, tools, frames, c
                 {runningGlyph(theme.accent)}
                 <Text color={theme.muted}>
                   {" "}
-                  {toolDisplayName(tool.name)}
+                  {screenToolName(tool.name)}
                   <Text color={theme.dim} dimColor>
                     {detail}
                   </Text>
@@ -116,7 +117,7 @@ export const ActivityLane = memo(function ActivityLane({ theme, tools, frames, c
               <Text color={theme.muted}>
                 <Text color={theme.success}>{"✓"}</Text>
                 {" "}
-                {toolDisplayName(tool.name)}
+                {screenToolName(tool.name)}
                 <Text color={theme.dim} dimColor>
                   {detail}
                   {elapsed}
@@ -126,7 +127,7 @@ export const ActivityLane = memo(function ActivityLane({ theme, tools, frames, c
               <Text color={theme.muted}>
                 <Text color={theme.danger}>{"✗"}</Text>
                 {" "}
-                {toolDisplayName(tool.name)}
+                {screenToolName(tool.name)}
                 <Text color={theme.dim} dimColor>
                   {detail}
                   {elapsed}

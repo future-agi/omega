@@ -58,6 +58,7 @@ import {
   CHAT_VERIFY_RETRIES_DEFAULT,
   CHAT_VERIFY_TURN_REVIEW_POLICY_ID,
   chatRunClaimsEffects,
+  chatRunOnlyLooked,
   chatTurnReviewEvidence,
   resolveChatVerifyRetries,
   type ChatTurnCompletionEvidenceRun,
@@ -91,7 +92,7 @@ export interface ChatOmegaRuntimeOptions extends ChatForgeHostOptions {
    */
   readonly alwaysVisibleToolNames?: readonly string[];
   /** True for non-interactive one-shot headless chat invocations (enables minimal-entropy lean ACI). */
-  readonly oneShot?: boolean;
+  readonly oneShot?: boolean; /** A person types this chat, so no word of a message loads agent tools. */ readonly personAtTerminal?: boolean;
   readonly memory: MemoryStore;
   /**
    * Host-selected conversational fact profile. No flag/env fallback and no implicit paid provider:
@@ -704,7 +705,7 @@ export function createChatModelSkepticVerifier(options: {
         // prose itself — which is how a looked-up answer got argued with for 30 s. Decided on the
         // runtime's own dispatch record (`input.toolCalls`), never on the answer's wording; a run
         // with no record at all is still checked. Typed, so the receipt says `abstained`.
-        if (!claimsEffects) {
+        if (!claimsEffects || chatRunOnlyLooked(input.toolCalls, await readReview())) {
           return {
             protocol: OMEGA_ADVERSARIAL_VERIFY_PROTOCOL,
             verdict: "uncertain",
@@ -1225,7 +1226,7 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
   const toolSurface = resolveChatToolSurface({
     env: options.io.env ?? process.env,
     tools: options.tools,
-    ...(options.oneShot === true ? { oneShot: true } : {}),
+    ...(options.oneShot === true ? { oneShot: true } : {}), ...(options.personAtTerminal === true ? { personAtTerminal: true } : {}),
     ...(options.alwaysVisibleToolNames !== undefined
       ? { alwaysVisibleToolNames: options.alwaysVisibleToolNames }
       : {}),

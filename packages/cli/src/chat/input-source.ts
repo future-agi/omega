@@ -57,6 +57,12 @@ function withBufferedQueue(source: AsyncIterable<string>, queue: ChatBufferedLin
   };
 }
 
+/** What a person does at the line editor: the line they have begun, and when they sent the last one. */
+export interface ChatTyping {
+  readonly begun: string;
+  readonly sentAt?: number | undefined;
+}
+
 export interface ChatLineSourceOptions {
   readonly history?: readonly string[];
   readonly multiline?: boolean;
@@ -70,6 +76,8 @@ export interface ChatLineSourceOptions {
   readonly onInterrupt?: () => boolean;
   /** A message that was not sent, to put back on the input line when the next one is asked for. */
   readonly takeDraft?: () => string | undefined;
+  /** Is handed a function that tells what the person has begun and not sent, and when they sent their last line. */
+  readonly watchTyping?: (read: () => ChatTyping) => void;
   /** Every line read here answers a question, so pasted lines are refused instead of being composed into a prompt. */
   readonly answersOnly?: boolean;
   /**
@@ -288,7 +296,9 @@ function interactiveLineSource(
   let closed = false;
   // Pastes in the line being edited (or in the draft a question parked), so an interrupt can drop them.
   let draftPastes: string[] = [];
+  let sentAt: number | undefined;
   const submit = (line: string): void => {
+    sentAt = Date.now();
     const pasted = draftPastes.some((text) => line.includes(text));
     if (parkedDraft === undefined) draftPastes = [];
     const result: IteratorYieldResult<string> = { value: line, done: false };
@@ -307,6 +317,7 @@ function interactiveLineSource(
       queue.enqueue(line, pasted);
     }
   };
+  options.watchTyping?.(() => ({ begun: parkedDraft?.line ?? editor.line, sentAt }));
   rl.on("line", (line) => {
     // Readline also emits a line for an unsubmitted draft when the stream ends.
     if (!input.readableEnded) submit(line);

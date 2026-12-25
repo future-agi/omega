@@ -81,6 +81,19 @@ describe("live activity tracker", () => {
     });
   });
 
+  it("names what the last message says failed, not the technical cause behind it", () => {
+    const t = createLiveActivityTracker(T0);
+    t.status({ busy: true, statusLabel: "thinking" }, T0);
+    const cause =
+      "Message failed: the AI provider rejected the current credential.\n[TUI-TURN-001]";
+    t.message("system", cause, T0 + 1_000);
+    t.message("system", "Your Claude sign-in has ended.", T0 + 1_001, "Claude sign-in ended");
+    expect(t.status({ busy: false, statusLabel: "ready" }, T0 + 2_000)).toMatchObject({
+      outcome: "failed",
+      reason: "Claude sign-in ended",
+    });
+  });
+
   it("a failure notice followed by more work (a failover re-run) does not decide the outcome", () => {
     const t = createLiveActivityTracker(T0);
     t.status({ busy: true, statusLabel: "thinking" }, T0);

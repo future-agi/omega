@@ -82,7 +82,8 @@ describe("card kinds", () => {
   });
 
   it("\"session\" on an orchestration card says what it really grants", () => {
-    expect(approvalKindGloss("orchestration", "session")).toContain("stop asking about task-tree orchestration");
+    // The grant covers every call that plans tasks, starts agents for them or starts more of them (approval-orchestration.ts).
+    expect(approvalKindGloss("orchestration", "session")).toBe("run it, and stop asking before it splits work into tasks and starts agents for them until you close Omega — the agents' file edits and shell commands stay behind the approval gate");
     expect(approvalKindGloss("orchestration", "once")).toBeUndefined();
     expect(approvalKindGloss("command", "session")).toBeUndefined();
   });

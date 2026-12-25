@@ -302,6 +302,16 @@ export function isReadOnlyShellPiece(text: string, testRun: (piece: string) => b
   return READ_ONLY_COMMAND.test(rest);
 }
 
+/** Commands that print what is there. Builds, checkers and test runs also change nothing, but they are work. */
+const LOOK_UP = /^(?:ls|cat|head|tail|wc|pwd|stat|du|df|grep|egrep|fgrep|which|realpath|basename|dirname|echo|printf|nl|cut|sort|find|whoami|uname|git (?:status|diff|log|show|blame|ls-files))(?=\s|$)/u;
+
+/** Did this line only look something up? Narrower than {@link shellCommandIsReadOnly}: a wrong yes skips the check of the turn. */
+export function shellCommandOnlyLooks(command: string): boolean {
+  const pieces = splitShellPieces(unwrapSubshell(command));
+  return pieces.length > 0 && pieces.every(({ text }) =>
+    LOOK_UP.test(text) && !/--output|--ext-diff|--textconv|[<>]\(/u.test(text) && isReadOnlyShellPiece(text, () => false));
+}
+
 /** Is every simple command of this line recognised as read-only (or a test run)? */
 export function shellCommandIsReadOnly(command: string, testRun: (piece: string) => boolean): boolean {
   const pieces = splitShellPieces(unwrapSubshell(command));

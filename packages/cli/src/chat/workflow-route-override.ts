@@ -61,7 +61,7 @@ export function parseChatWorkflowRouteOverride(raw: string | undefined): ChatWor
 export function describeChatWorkflowRouteOverride(mode: ChatWorkflowRouteOverride): string {
   switch (mode) {
     case "auto":
-      return "auto - answers directly; the task tree or team runs only when you ask for it (OMEGA_CHAT_ORGANISM_AUTO=1 routes complex work automatically)";
+      return "auto - answers directly; the model starts agents when you ask for them or the work needs them (OMEGA_CHAT_ORGANISM_AUTO=1 routes complex work automatically)";
     case "direct":
       return "direct - single-agent route";
     case "organism":

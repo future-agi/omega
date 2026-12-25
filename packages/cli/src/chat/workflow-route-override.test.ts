@@ -29,7 +29,7 @@ describe("workflow route override", () => {
       "society",
     ]);
     expect(describeChatWorkflowRouteOverride("elastic")).toContain("recommended adaptive team route");
-    expect(describeChatWorkflowRouteOverride("auto")).toContain("runs only when you ask for it");
+    expect(describeChatWorkflowRouteOverride("auto")).toContain("the model starts agents when you ask for them");
     expect(describeChatWorkflowRouteOverride("auto")).toContain("OMEGA_CHAT_ORGANISM_AUTO=1");
     expect(describeChatWorkflowRouteOverride("organism")).toContain("its society steps run as an elastic team");
     expect(describeChatWorkflowRouteOverride("society")).toContain("fixed-society route");

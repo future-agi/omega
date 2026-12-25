@@ -951,8 +951,8 @@ const LEAN_HEADLESS_ENGINEERING_INSTRUCTIONS = [
       ].filter((part): part is string => part !== undefined && part.length > 0).join("\n\n")
     : render(
         surface.mode === "full"
-          ? chatCapabilityOperatingInstructions(tools)
-          : chatCapabilityOperatingInstructions(visibleTools, { organismRoute: false, deferredToolNames }),
+          ? chatCapabilityOperatingInstructions(tools, { agentFacts: surface.personAtTerminal === true })
+          : chatCapabilityOperatingInstructions(visibleTools, { organismRoute: false, deferredToolNames, agentFacts: surface.personAtTerminal === true }),
         (name) => !surface.deferred.has(name),
         true,
       );

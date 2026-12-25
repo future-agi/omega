@@ -30,10 +30,12 @@ class RefutingSkepticProvider implements ModelProvider {
   readonly id = "fixture";
   readonly supports = ["text"] as const;
   skepticCalls = 0;
+  toolAnswers: string[] = [];
 
   constructor(
-    private readonly toolName: "file_write" | "file_read" | undefined,
+    private readonly toolName: "file_write" | "file_read" | "shell" | undefined,
     private readonly answer: string,
+    private readonly toolArguments?: { readonly command: string },
   ) {}
 
   private respond(request: ModelRequest): ModelResponse {
@@ -42,12 +44,13 @@ class RefutingSkepticProvider implements ModelProvider {
       return { content: `VERDICT: WRONG\nFLAW: ${FLAW}` };
     }
     const offersTool = this.toolName !== undefined && request.tools.some((tool) => tool.name === this.toolName);
-    const toolSettled = request.messages.some((message) => message.role === "tool");
+    this.toolAnswers = request.messages.filter((message) => message.role === "tool").map((message) => JSON.stringify(message.content));
+    const toolSettled = this.toolAnswers.length > 0;
     if (offersTool && !toolSettled) {
       const args = this.toolName === "file_write"
         ? { path: "notes.txt", content: "hello from the fixture\n" }
         : { path: "README.md" };
-      return { content: "", toolCalls: [{ id: `${this.toolName}-1`, name: this.toolName!, arguments: args }] };
+      return { content: "", toolCalls: [{ id: `${this.toolName}-1`, name: this.toolName!, arguments: this.toolArguments ?? args }] };
     }
     return { content: this.answer };
   }
@@ -195,6 +198,19 @@ describe("TUI turns and the interactive adversarial verifier", () => {
     expect(transcript).toContain("The README is empty.");
     expect(transcript).not.toContain("could not confirm");
     expect(transcript).not.toContain("Message failed");
+  }, 60_000);
+
+  it("never consults the skeptic after a command that only looked something up", async () => {
+    const looked = new RefutingSkepticProvider("shell", "It has 9 words.", { command: "echo 9" });
+    const { c } = await runOneTurn(looked, "count the words in notes.txt");
+    expect(looked.toolAnswers.join("")).toContain("9");
+    expect(looked.skepticCalls).toBe(0);
+    expect(c.messages.some((message) => message.role === "assistant" && message.text.includes("It has 9 words."))).toBe(true);
+
+    const changed = new RefutingSkepticProvider("shell", "Made the file.", { command: "echo 9 > made.txt" });
+    const { workspaceRoot } = await runOneTurn(changed, "count the words in notes.txt and write them to made.txt");
+    expect(await readFile(path.join(workspaceRoot, "made.txt"), "utf8")).toBe("9\n");
+    expect(changed.skepticCalls).toBeGreaterThan(0);
   }, 60_000);
 
   it("stops the skeptic's model call when the user interrupts the turn", async () => {

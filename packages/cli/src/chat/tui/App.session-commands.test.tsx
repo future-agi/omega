@@ -355,7 +355,7 @@ describe("native command arguments do what their usage line says", () => {
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={160} />);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     await submitLine(stdin, lastFrame, "/import agents apply");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("TUI-IMPORT-002"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("The local agent import couldn't complete."));
     expect(lastFrame() ?? "").toContain("probing MCP servers");
   });
 });

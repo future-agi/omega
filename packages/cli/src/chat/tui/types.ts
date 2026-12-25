@@ -104,6 +104,8 @@ export interface TuiMessage {
    * compact default never shows it. The status line still names the work while it runs.
    */
   readonly verboseOnly?: true;
+  /** What failed, in a few words for the status line, when the turn ended with this message. */
+  readonly failed?: string;
 }
 
 export type TuiToolState = "queued" | "running" | "ok" | "failed";
@@ -433,6 +435,8 @@ export interface TuiModelOption {
   readonly serverStatus?: string;
   /** A provider of the project's models.json that is not in use until the person answers `/trust`. */
   readonly waiting?: true;
+  /** What the provider ended about the saved sign-in or key, as the list says it: `sign-in ended`. */
+  readonly ended?: string;
   /** The launch or the settings asked for this provider, for `model` of it, or for both. Setup starts what was asked. */
   readonly asked?: { readonly provider: boolean; readonly model?: string };
 }
@@ -794,6 +798,8 @@ export interface ChatTuiController {
   keyHomeInUse?(vendor: string): string | undefined;
   /** The key or sign-in of this chat is gone and another one is left: the model in use has to be chosen again to use that one. */
   awaitsModelChoice?(): boolean;
+  /** "Not now" to {@link TuiEventHandlers.onAccessQuestion}: nothing is sent, and the message goes back to the box. */
+  dismissAccessQuestion?(): void;
   /** What to tell the person when the managed settings, as they are now, do not allow the model in use: no message is sent to it. */
   modelRuleRefusal?(): string | undefined;
   /** Retry provider startup in-process after fixing credentials (e.g. via /login or /retry-start). */
@@ -862,6 +868,11 @@ export interface TuiEventHandlers {
    * message box, before what is there now. Called once per text, in the order they were sent.
    */
   onTextReturned?(text: string): void;
+  /**
+   * The sign-in, key or plan of this chat ended: the ways on. No message is sent until one is chosen. Undefined when the
+   * chat goes on with another connection.
+   */
+  onAccessQuestion?(question: TuiAccessQuestion | undefined): void;
   /** An image attachment failed before the model turn began; the composer can restore the raw refs. */
   onAttachmentFailure?(failure: {
     readonly text: string;
@@ -894,6 +905,15 @@ export interface TuiOAuthLoginResult {
   readonly timedOut?: boolean;
 }
 
+/** See {@link TuiEventHandlers.onAccessQuestion}. */
+export interface TuiAccessQuestion {
+  /** The provider that ended it. */
+  readonly vendor: string;
+  readonly choices: readonly AccessChoice[];
+  /** Whether the message it refused is sent after the choice. */
+  readonly waits: boolean;
+}
+
 /** What a chat that did not start was asked for with a flag or in the settings. */
 export interface StartAsked {
   /** As it was typed: `openai/gpt-4o`, `claude-sonnet-5-5`, or a provider when no model was named. */
@@ -903,3 +923,4 @@ export interface StartAsked {
   /** The provider answered that it has no such model, so setup does not ask for it again. */
   readonly unavailable: boolean;
 }
+import type { AccessChoice } from "../ended-access.js";

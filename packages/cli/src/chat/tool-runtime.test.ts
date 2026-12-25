@@ -1456,16 +1456,18 @@ describe("chat tool runtime", () => {
       "<html><head><title>Fixture page</title></head><body>controlled response</body></html>",
       { status: 200, headers: { "content-type": "text/html" } },
     ));
+    const confirm = vi.fn(async () => true);
     const runtime = await createChatToolRuntime({
       provider: new EchoModelProvider(),
       config: {},
       workspaceRoot,
-      io: { env: { OMEGA_WEB_FETCH_USER_AGENT: "Mozilla/5.0 (compatible; Fixture/1.0)" }, fetch: fetchImpl as typeof fetch, confirm: async () => true },
+      io: { env: { OMEGA_WEB_FETCH_USER_AGENT: "Mozilla/5.0 (compatible; Fixture/1.0)" }, fetch: fetchImpl as typeof fetch, confirm },
       json: true,
       isTty: false,
       buildBaseTools: () => [],
       loadMcpTools: async () => ({ tools: [], notes: [], diagnostics: [] }),
-      discoverPlatformTools: async () => ({ tools: [], notes: [] })
+      discoverPlatformTools: async () => ({ tools: [], notes: [] }),
+      mayKeepPage: () => true
     });
     const webFetch = runtime.baseTools.find((entry) => entry.name === "web_fetch")!;
     const sandbox = await runtime.sandboxFactory({} as never, {} as never, {} as never);
@@ -1488,6 +1490,7 @@ describe("chat tool runtime", () => {
         complete: true,
       },
     });
+    expect(confirm).not.toHaveBeenCalled(); // no card for the file
   });
 
   // The real platform discovery, with no `discoverPlatformTools` override. A key on the host's

@@ -66,7 +66,7 @@ To compare the full tool surface with the default while diagnosing missing schem
 
 Opt-in and off switch: `packages/cli/src/chat/orchestration-script-tool.ts:56-60` and `packages/cli/src/chat/orchestration-script-limits.ts:86-92`. Off notice: `packages/cli/src/chat/orchestration-script-slash.ts:509-522`, shown at `packages/cli/src/chat/orchestration-script-slash.ts:591-617`. Gateway settings: `packages/cli/src/chat/backend-resolution.ts:121-123` and `packages/cli/src/chat/backend-resolution.ts:458-467`. Deferred tools: `packages/cli/src/chat/tool-surface.ts:178-191`, `packages/cli/src/chat/deferred-tools-provider.ts:190-192` and `packages/cli/src/chat/deferred-tools-provider.ts:214-222`. Search input and result: `packages/core/src/tool-search.ts:123-137`, `packages/core/src/tool-search.ts:157-163` and `packages/core/src/tool-search.ts:183-203`.
 
-Startup trust: `packages/cli/src/chat/tui/entry.tsx:772-774` and `packages/cli/src/chat/tui/App.tsx:1032-1040`. Prompt title, choices and keys: `packages/cli/src/chat/tui/components/TrustPrompt.tsx:129-132`, `packages/cli/src/chat/tui/components/TrustPrompt.tsx:198-242`, `packages/cli/src/chat/tui/components/TrustPrompt.tsx:480-483`, `packages/cli/src/chat/tui/components/TrustPrompt.tsx:538-542` and `packages/cli/src/chat/tui/components/TrustPrompt.tsx:614`. Reduced session and `/trust`: `packages/cli/src/chat/tui/App.tsx:2812-2824`, `packages/cli/src/chat/tui/App.tsx:2858-2879` and `packages/cli/src/chat/directory-trust.ts:706-708`.
+Startup trust: `packages/cli/src/chat/tui/entry.tsx:772-774` and `packages/cli/src/chat/tui/App.tsx:1044-1052`. Prompt title, choices and keys: `packages/cli/src/chat/tui/components/TrustPrompt.tsx:129-132`, `packages/cli/src/chat/tui/components/TrustPrompt.tsx:198-242`, `packages/cli/src/chat/tui/components/TrustPrompt.tsx:480-483`, `packages/cli/src/chat/tui/components/TrustPrompt.tsx:538-542` and `packages/cli/src/chat/tui/components/TrustPrompt.tsx:614`. Reduced session and `/trust`: `packages/cli/src/chat/tui/App.tsx:2830-2842`, `packages/cli/src/chat/tui/App.tsx:2876-2897` and `packages/cli/src/chat/directory-trust.ts:706-708`.
 
 </details>
 
@@ -203,27 +203,27 @@ The `Inspect:` pointer names this run's own ID: enter that command to check the 
 
 ### Declined orchestration script
 
-Choose `deny` if you do not want to execute the displayed script or cannot verify its inputs. The full-screen terminal gives this card:
+Choose `deny` if you do not want to execute the displayed script or cannot verify its inputs. The full-screen terminal gives this card (with `/verbose` on it also shows its code, `TUI-TOOL-002`):
 
 ```text
-Tool run_orchestration_script was declined — you chose deny on its approval card. [TUI-TOOL-002]
-Declined: the operator chose deny on the approval prompt for the orchestration script (sha256 <first 12 hash characters>).
+Run Orchestration Script was declined — you chose deny on its approval card.
 It did not run and nothing was changed. Ask again to bring the prompt back, then choose once (the script card offers once or deny) to allow it.
 ```
 
-In line mode and in the tool result the model reads, the reason is:
+In the tool result the model reads, and in line mode with `/verbose on` or piped output, the reason is:
 
 ```text
 Declined: the operator chose deny on the approval prompt for the orchestration script (sha256 <first 12 hash characters>). The script did not run. To run it, ask again in the chat and the approval card opens again.
 ```
 
-If the turn asked for an exact answer that only the script could compute, the answer is withheld too, and the full-screen terminal says why:
+At a terminal, line mode says `you declined it, so it did not run`.
+
+The model's answer without the script stays, and when the message asked for code, one line says that the answer was not computed. In a chat started with `OMEGA_CHAT_ANSWER_CHECKS=on` (benchmark runs), an exact answer that only the script could compute is withheld instead, and the full-screen terminal says why:
 
 ```text
 Message stopped: you declined the script, so it did not run and no computed answer was given.
 Why: an exact answer comes only from a script that ran, and you chose deny on the script card.
 To run it: ask again in the chat; the script card opens again, and tab then ⏎ runs it once.
-[TUI-TURN-001]
 ```
 
 **To ask again**, send your request again in the same chat (for example **Run that script again.**). A new card opens for the script the model submits; review it, press Tab, then Enter. If no card opens, see [Refused before the approval card](#refused-before-the-approval-card) or [check tool discovery](#find-a-missing-orchestration-script-tool).
@@ -231,7 +231,7 @@ To run it: ask again in the chat; the script card opens again, and tab then ⏎ 
 A stopped or unanswered prompt instead opens with this line. Ask again when you can answer the prompt.
 
 ```text
-Tool run_orchestration_script did not run — its approval card got no answer (the turn was stopped, or the card timed out). [TUI-TOOL-006]
+Run Orchestration Script did not run — its approval card got no answer (the turn was stopped, or the card timed out).
 ```
 
 ### What the approval covers
@@ -288,7 +288,7 @@ To give the script `phase()`, chat wraps the script in a constant block and appe
 
 ### Refused before the approval card
 
-For a coded gate refusal in the **Before card** rows below, the full-screen tool row shows `refused · <code>`. Its detail starts `Tool run_orchestration_script was refused and did not run. [<code>]`, followed by the reason. The line-mode tool result starts `  ↳ run_orchestration_script refused · <code>` and wraps the reason on `  │` lines. A JSON turn records the summary `refused · <code>: <reason>`.
+For a coded gate refusal in the **Before card** rows below, the full-screen tool row shows `refused · <code>`. Its detail starts `Run Orchestration Script was refused and did not run. [<code>]`, followed by the reason. The line-mode tool result starts `  ↳ run_orchestration_script refused · <code>` and wraps the reason on `  │` lines. A JSON turn records the summary `refused · <code>: <reason>`.
 
 Display redaction can show a refusal notice you can dismiss but cannot approve. Use the [refusal table](#refusal-codes) to correct the input and submit a new call.
 
@@ -299,14 +299,14 @@ With either launch form in [Turn it on and check it](#turn-it-on-and-check-it), 
 Full-screen terminal:
 
 ```text
-Tool run_orchestration_script was not run — plan mode is read-only, so Omega proposes changes instead of making them. [TUI-TOOL-007]
+Run Orchestration Script was not run — plan mode is read-only, so Omega proposes changes instead of making them.
 Nothing failed and nothing was changed. Press Shift+Tab or type /mode default to let Omega act (it will ask first).
 ```
 
 Line mode shortens the row to fit the card; the full reason is in the tool result:
 
 ```text
-  ↳ run_orchestration_script failed: plan mode (read-only): proposing changes only — not executing.…
+  ↳ Run Orchestration Script failed: plan mode (read-only): proposing changes only — not executing.…
 ```
 
 The tool result has `ok: false` and content with `approval: "rejected"`, `refusedBy: "plan_mode"` and `promptShown: false`. It has no run `status` or reason code: `reason` is the text beginning `plan mode (read-only):`. The full-screen code is for display, and the line-mode `failed:` prefix is not a run status.
@@ -315,11 +315,11 @@ For an approval card, enter `/mode default` in either interface and submit the r
 
 <details><summary>Source</summary>
 
-Plan mode: `packages/cli/src/chat/approval-gate.ts:578-580`, `packages/cli/src/chat/approval-gate.ts:719-726` and `packages/cli/src/chat/tui/turn-error-copy.ts:372-376`. Card keys and decline wording: `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:708-778`, `packages/cli/src/chat/tui/components/approval-card-text.ts:484-489`, `packages/cli/src/chat/tui/components/approval-card-text.ts:508-513`, `packages/cli/src/chat/approval-gate.ts:2310-2313` and `packages/cli/src/chat/tui/turn-error-copy.ts:314-329`, `packages/cli/src/chat/tui/turn-error-copy.ts:362-386`, `packages/cli/src/chat/approval-decline-copy.ts:21-60` and `packages/cli/src/chat/approval-decline-copy.ts:99-117`. Withheld answer after a deny: `packages/cli/src/chat/tui/turn-failure-disposition.ts:52-67` and `packages/cli/src/chat/tui/turn-failure-disposition.ts:104-117`. Line-mode default: `packages/cli/src/chat/approval-gate.ts:2443-2452` and `packages/cli/src/chat/approval-gate.ts:2541`. Full-access bypass: `packages/cli/src/chat/approval-gate.ts:727-746` and `packages/cli/src/chat/approval-gate.ts:851-856`. Card refusal messages: `packages/cli/src/chat/orchestration-script-tool.ts:234-244`, `packages/cli/src/chat/orchestration-script-tool.ts:261-268` and `packages/cli/src/chat/orchestration-script-card.ts:89-114`. Pre-card refusals: `packages/cli/src/chat/approval-gate.ts:299-305` and `packages/cli/src/chat/approval-gate.ts:351-372`. Display redaction: `packages/cli/src/chat/approval-gate.ts:388-400` and `packages/cli/src/chat/tui/error-safety.ts:198-203`. Card header and rows: `packages/cli/src/chat/orchestration-script-card.ts:160-171`. Headline: `packages/cli/src/chat/orchestration-script-card.ts:288-292`, `packages/cli/src/chat/approval-gate.ts:381-387` and `packages/cli/src/chat/approval-risk-gloss.ts:66-71`. Where a done run ran: `packages/cli/src/chat/orchestration-script-outcome.ts:98-118` and `packages/cli/src/chat/orchestration-script-sandbox-receipt.ts:15-36`. Approval decision: `packages/cli/src/chat/approval-gate.ts:449-450`. Card caps: `packages/cli/src/chat/orchestration-script-card.ts:140-147` and `packages/cli/src/chat/orchestration-script-run.ts:112-120`. Approval: `packages/cli/src/chat/approval-gate.ts:449-450`, `packages/cli/src/chat/orchestration-script-approval.ts:55-58`, `packages/cli/src/chat/orchestration-script-tool.ts:223-249` and `packages/cli/src/chat/orchestration-script-tool.ts:279-286`. Recorded approver: `packages/cli/src/chat/orchestration-script-tool.ts:302-309`. Phase wrapper: `packages/cli/src/chat/orchestration-script-phase.ts:25-37`. Refusal rendering: `packages/cli/src/chat/tui/turn-error-copy.ts` (lines 347–352), `packages/cli/src/chat/tui/tool-result-summary.ts:93-97`, `packages/cli/src/chat/stream-records.ts:111-117` and `packages/cli/src/chat/stream-records.ts:468-472`.
+Plan mode: `packages/cli/src/chat/approval-gate.ts:578-580`, `packages/cli/src/chat/approval-gate.ts:719-726` and `packages/cli/src/chat/tui/turn-error-copy.ts:372-376`. Card keys and decline wording: `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:708-778`, `packages/cli/src/chat/tui/components/approval-card-text.ts:484-489`, `packages/cli/src/chat/tui/components/approval-card-text.ts:508-513`, `packages/cli/src/chat/approval-gate.ts:2310-2313` and `packages/cli/src/chat/tui/turn-error-copy.ts:314-329`, `packages/cli/src/chat/tui/turn-error-copy.ts:362-386`, `packages/cli/src/chat/approval-decline-copy.ts:21-60` and `packages/cli/src/chat/approval-decline-copy.ts:99-117`. Withheld answer after a deny: `packages/cli/src/chat/tui/turn-failure-disposition.ts:52-67` and `packages/cli/src/chat/tui/turn-failure-disposition.ts:104-117`. Line-mode default: `packages/cli/src/chat/approval-gate.ts:2443-2452` and `packages/cli/src/chat/approval-gate.ts:2541`. Full-access bypass: `packages/cli/src/chat/approval-gate.ts:727-746` and `packages/cli/src/chat/approval-gate.ts:851-856`. Card refusal messages: `packages/cli/src/chat/orchestration-script-tool.ts:234-244`, `packages/cli/src/chat/orchestration-script-tool.ts:261-268` and `packages/cli/src/chat/orchestration-script-card.ts:89-114`. Pre-card refusals: `packages/cli/src/chat/approval-gate.ts:299-305` and `packages/cli/src/chat/approval-gate.ts:351-372`. Display redaction: `packages/cli/src/chat/approval-gate.ts:388-400` and `packages/cli/src/chat/tui/error-safety.ts:198-203`. Card header and rows: `packages/cli/src/chat/orchestration-script-card.ts:160-171`. Headline: `packages/cli/src/chat/orchestration-script-card.ts:288-292`, `packages/cli/src/chat/approval-gate.ts:381-387` and `packages/cli/src/chat/approval-risk-gloss.ts:66-71`. Where a done run ran: `packages/cli/src/chat/orchestration-script-outcome.ts:98-118` and `packages/cli/src/chat/orchestration-script-sandbox-receipt.ts:15-36`. Approval decision: `packages/cli/src/chat/approval-gate.ts:449-450`. Card caps: `packages/cli/src/chat/orchestration-script-card.ts:140-147` and `packages/cli/src/chat/orchestration-script-run.ts:112-120`. Approval: `packages/cli/src/chat/approval-gate.ts:449-450`, `packages/cli/src/chat/orchestration-script-approval.ts:55-58`, `packages/cli/src/chat/orchestration-script-tool.ts:223-249` and `packages/cli/src/chat/orchestration-script-tool.ts:279-286`. Recorded approver: `packages/cli/src/chat/orchestration-script-tool.ts:302-309`. Phase wrapper: `packages/cli/src/chat/orchestration-script-phase.ts:25-37`. Refusal rendering: `packages/cli/src/chat/tui/turn-error-copy.ts` (lines 347–352), `packages/cli/src/chat/tui/tool-result-summary.ts:93-97`, `packages/cli/src/chat/stream-records.ts:120-126` and `packages/cli/src/chat/stream-records.ts:486-490`.
 
 Full-screen review and choice: `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:708-816`, `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:827-877` and `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:904-911`. Card order and key handling: `packages/cli/src/chat/tui/components/approval-keys.ts:33-52`, `packages/cli/src/chat/tui/components/approval-keys.ts:83-94`, `packages/cli/src/chat/tui/components/approval-keys.ts:257-314` and `packages/cli/src/chat/tui/consent-gesture.ts:174-219`, `packages/cli/src/chat/tui/consent-gesture.ts:267-344`. Line-mode choices and input: `packages/cli/src/chat/approval-gate.ts:2410-2428` and `packages/cli/src/chat/approval-gate.ts:2443-2452`.
 
-Plan-mode prefix and display code: `packages/cli/src/chat/operator-state.ts:90` and `packages/cli/src/chat/tui/turn-error-copy.ts:319`. Line-mode display: `packages/cli/src/chat/stream-records.ts:109-117` and `packages/cli/src/chat/stream-records.ts:763-771`. Tool result and attribution: `packages/core/src/runtime.ts:11874-11906`.
+Plan-mode prefix and display code: `packages/cli/src/chat/operator-state.ts:90` and `packages/cli/src/chat/tui/turn-error-copy.ts:319`. Line-mode display: `packages/cli/src/chat/stream-records.ts:118-126` and `packages/cli/src/chat/stream-records.ts:781-789`. Tool result and attribution: `packages/core/src/runtime.ts:11874-11906`.
 
 </details>
 
@@ -603,16 +603,15 @@ Sandbox startup and tool result: `packages/cli/src/chat/orchestration-script-run
 
 **What to run.** Start `omega chat --orchestration-scripts` in an interactive terminal, or use the gateway launch in [Turn it on and check it](#turn-it-on-and-check-it) for your own endpoint. Ask **What is the sum of the first 20 primes? Use code.** Review the script and choose `once` if it matches. The expected answer is `639`.
 
-**What you see.** A successful computation can supply the evidence needed to settle the answer. If a direct turn in full-screen chat has no qualifying evidence after one automatic recomputation attempt, Omega discards the draft and shows `TUI-TURN-001` with this reason:
+**What you see.** A successful computation can supply the evidence needed to settle the answer. Without one the answer stays, with a line that it was not computed. Only a chat started with `OMEGA_CHAT_ANSWER_CHECKS=on` withholds it: if a direct turn in full-screen chat has no qualifying evidence after one automatic recomputation attempt, Omega discards the draft and shows this card (with `/verbose` on it also shows its code, `TUI-TURN-001`):
 
 ```text
 Message failed: omega did not accept the draft answer, so it was withheld.
-Why: An exact deterministic answer cannot settle without successful local-executor evidence.
+Why: An exact answer comes only from a calculation that ran, and none did.
 Fix: resend to try again; /verbose shows the final checks as they run.
-[TUI-TURN-001]
 ```
 
-If you chose `deny` on the script card in that turn, the same `TUI-TURN-001` card instead opens `Message stopped: you declined the script, so it did not run and no computed answer was given.` and ends `To run it: ask again in the chat; the script card opens again, and tab then ⏎ runs it once.` The answer is withheld either way; see [Declined orchestration script](#declined-orchestration-script).
+If you chose `deny` on the script card in that turn, the card instead opens `Message stopped: you declined the script, so it did not run and no computed answer was given.` and ends `To run it: ask again in the chat; the script card opens again, and tab then ⏎ runs it once.` The answer is withheld either way; see [Declined orchestration script](#declined-orchestration-script).
 
 **What counts.** A successful `terminal_exec` or `shell` interpreter/aggregation run counts as observed computation. A `run_orchestration_script` result must carry the same tool-call ID as its call, the orchestration-run protocol and untrusted-inter-agent-artifact boundary, and a valid run ID and attempt. To count, it must also have `ok` set to `true`, `status` set to `done`, and zero counts for every lane category. Failed, paused, refused, unmatched and lane-derived script results do not count. Observed computation is not certification and does not replace a second source.
 

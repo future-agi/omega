@@ -33,7 +33,7 @@ import {
 import { refreshTokens } from "./oauth-flow.js";
 import {
   OmegaConnectStore,
-  type ConnectCredential, type ConnectVendor
+  type ConnectCredential, type ConnectVendor, type EndedMark
 } from "./store.js";
 import { ollamaHostBaseUrl } from "./ollama-host.js";
 import { canonicalizeModelAlias } from "./model-aliases.js";
@@ -982,7 +982,7 @@ export async function resolveConnectBackend(
       ...(options.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: options.firstByteTimeoutMs } : {}),
       ...(options.streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs: options.streamIdleTimeoutMs } : {}),
       fetch: oauthFetch
-    }), { vendor, source: "store", authMode: "oauth", place: "connect", held: () => connectCredentialHeld(store, vendor, storedUsable) });
+    }), { vendor, source: "store", authMode: "oauth", place: "connect", held: () => connectCredentialHeld(store, vendor, storedUsable), renewalCutOff: () => cutOffRenewals.has(storedUsable) });
     return { ok: true, provider, authMode: "oauth", source: "store", model };
   }
 
@@ -1076,7 +1076,7 @@ export async function resolveConnectBackend(
       : undefined;
     return {
       ok: true,
-      provider: withProviderCredential(routed.provider, source === "local" ? undefined : { vendor, source, authMode: credential.authMode, place, held, ...(credential.authMode === "oauth" ? { elsewhere: otherServerFor(vendor, env, credential.meta) } : {}) }),
+      provider: withProviderCredential(routed.provider, source === "local" ? undefined : { vendor, source, authMode: credential.authMode, place, held, ...(credential.authMode === "oauth" ? { elsewhere: otherServerFor(vendor, env, credential.meta), renewalCutOff: () => cutOffRenewals.has(credential) } : {}), ...(place === "connect" ? endedRecord(store, vendor, credential, held) : {}) }),
       authMode: credential.authMode,
       source,
       model,
@@ -1393,6 +1393,7 @@ function createOAuthTokenManager(
       accessToken = stored.secret.reveal();
       refreshToken = stored.refreshToken ?? refreshToken;
       expiresAt = stored.expiresAt;
+      cutOffRenewals.delete(credential);
     }
   });
   const oauthCfg = resolveOAuthProviderConfig(vendor, {
@@ -1432,6 +1433,7 @@ function createOAuthTokenManager(
     if (currentRefresh === undefined || oauthCfg === undefined) {
       return false;
     }
+    cutOffRenewals.add(credential); // until the provider answers
     try {
       const rotated = await refreshTokens({
         provider: oauthCfg,
@@ -1440,6 +1442,7 @@ function createOAuthTokenManager(
         now: () => Date.now(),
         ...(signal !== undefined ? { signal } : {})
       });
+      cutOffRenewals.delete(credential);
       accessToken = rotated.accessToken.reveal();
       refreshToken = rotated.refreshToken ?? currentRefresh;
       expiresAt = rotated.expiresAt ?? expiresAt;
@@ -1454,7 +1457,8 @@ function createOAuthTokenManager(
         ...(held.meta !== undefined ? { meta: held.meta } : {})
       });
       return true;
-    } catch {
+    } catch (error) {
+      if (isRenewalRefused(error)) cutOffRenewals.delete(credential);
       return false;
     }
   };
@@ -1585,6 +1589,7 @@ function buildProvider(
           renewed = renewedSignIn(store, stored, accountId);
           accessToken = stored.secret.reveal();
           refreshToken = stored.refreshToken ?? refreshToken;
+          cutOffRenewals.delete(credential);
         }
       });
       const performRefresh = async (signal: AbortSignal | undefined): Promise<boolean> => await inTurn(() => renew(signal), signal);
@@ -1593,6 +1598,7 @@ function buildProvider(
         if (currentRefreshToken === undefined || oauthCfg === undefined) {
           return false;
         }
+        cutOffRenewals.add(credential); // until the provider answers
         try {
           const t = await refreshTokens({
             provider: oauthCfg,
@@ -1601,6 +1607,8 @@ function buildProvider(
             now: () => Date.now(),
             ...(signal !== undefined ? { signal } : {})
           });
+          // Also when it answered for another account: this sign-in can not be renewed any more.
+          cutOffRenewals.delete(credential);
           // A refresh is bound to the account selected at login. Do not adopt an account returned by
           // a different session, and never send the rejected prompt with that account's header.
           if (t.accountId !== undefined && t.accountId.trim() !== accountId) return false;
@@ -1623,6 +1631,7 @@ function buildProvider(
           return true;
         } catch (error) {
           if (isAbortFailure(error, signal)) throw abortReason(signal, error);
+          if (isRenewalRefused(error)) cutOffRenewals.delete(credential);
           return false;
         }
       };
@@ -2028,5 +2037,37 @@ export async function accountSignIn(
 import type { ProviderAccount, ProviderSecretMaterial } from "../providers/account.js";
 import type { AccountSignIn } from "../providers/resolve-selection.js";
 import { keyInsteadOfSignIn, keyInsteadOfSignInLine } from "../sign-in-policy.js";
-import { sharedRenewal } from "./shared-renewal.js";
+import { isThisSignIn, sharedRenewal } from "./shared-renewal.js";
 import { agreedKeyBeside } from "./agreed-key.js";
+
+/** The sign-ins whose last renewal the provider did not answer (`ProviderCredential.renewalCutOff`). */
+const cutOffRenewals = new WeakSet<ConnectCredential>();
+
+/**
+ * Whether the provider itself said no to a renewal: not a lost connection, a busy server, the page of a proxy, or a no that
+ * is about the moment or the place and not about the sign-in.
+ */
+const isRenewalRefused = (error: unknown): boolean =>
+  regExpTest(/token refresh failed: (?:40[01] \{|[a-z_]+\b)|\binvalid_grant\b/u, String(error)) &&
+  !regExpTest(/temporarily|server_error|slow_down|rate_limit|too_many|overloaded|unsupported_country/iu, String(error));
+
+/** What connect.json knows about the end of `credential`, and whether it has a newer one in its place, saved in another window say. */
+function endedRecord(store: OmegaConnectStore, vendor: ConnectVendor, credential: ConnectCredential, held: () => Promise<boolean>) {
+  // A renewal changes the secret, so that tells two entries apart only where nothing renews them.
+  const isIt = (saved: ConnectCredential): boolean =>
+    credential.refreshToken === undefined
+      ? saved.authMode === credential.authMode && saved.secret.reveal() === credential.secret.reveal()
+      : isThisSignIn(saved, credential);
+  let isReplaced = false;
+  return {
+    ended: credential.ended,
+    markEnded: (ended: EndedMark | undefined) => store.markEnded(vendor, ended, isIt),
+    hasNewer: async () => {
+      const saved = (await store.load()).credentials[vendor];
+      // From a sign-in to a key, or back, the person decides: another one pays then.
+      if (saved !== undefined && saved.authMode === credential.authMode && saved.ended === undefined && !isIt(saved)) isReplaced = true;
+      return isReplaced;
+    },
+    held: async () => !isReplaced && (await held()),
+  };
+}

@@ -200,6 +200,8 @@ export interface StepResult {
 /** Test seams for {@link runPackageManagerUpdate}; production runs brew and npm for real. */
 export interface PackageManagerSeams extends StagedInstallSeams {
   readonly lockWaitMs?: number;
+  /** When a version was published, as the registry writes it (default: registry.npmjs.org); undefined when unknown. */
+  readonly publishedAt?: (packageName: string, version: string) => Promise<string | undefined>;
   /** The latest published version (default: the tap formula, or registry.npmjs.org). */
   readonly fetchLatestVersion?: (target: {
     readonly kind: "npm-registry" | "homebrew";
@@ -305,6 +307,42 @@ async function fetchLatestPublishedVersion(target: {
     return undefined;
   }
   return undefined;
+}
+
+async function fetchPublishedAt(
+  packageName: string,
+  version: string,
+): Promise<string | undefined> {
+  try {
+    const res = await fetch(`https://registry.npmjs.org/${encodeURIComponent(packageName)}`, {
+      headers: { accept: "application/json" },
+      signal: AbortSignal.timeout(5_000),
+    });
+    const time = res.ok ? ((await res.json()) as { time?: unknown } | null)?.time : undefined;
+    if (time === null || typeof time !== "object" || !Object.hasOwn(time, version))
+      return undefined;
+    const at = (time as Record<string, unknown>)[version];
+    return typeof at === "string" ? at : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const HELD_BACK =
+  "npm does this when its settings hold back new versions (min-release-age or before), or when its registry does not have them yet";
+
+/** What a person reads when npm gave an older omega than the installed one: why, and when to try again. */
+async function heldBackNote(
+  packageName: string,
+  latest: string | undefined,
+  seams: PackageManagerSeams,
+): Promise<string> {
+  if (latest === undefined) return `${HELD_BACK}. Run \`omega update\` again later.`;
+  const at = new Date((await (seams.publishedAt ?? fetchPublishedAt)(packageName, latest)) ?? "");
+  const out = Number.isNaN(at.getTime())
+    ? `omega ${latest} is out`
+    : `omega ${latest} came out on ${at.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}`;
+  return `${HELD_BACK}.\n    ${visibleText(out)}. Run \`omega update\` again once it is old enough for them.`;
 }
 
 function latestFor(
@@ -820,7 +858,11 @@ async function runUpdate(
         return result.version;
       }
       const after = result.oldCopyKept ? `\n    ${kept("nothing about it changed")}.` : "";
-      writeOut(io, `  ✗ not updated: ${visibleText(result.reason)}.${after}\n`);
+      const why =
+        result.older === undefined
+          ? ""
+          : `\n    ${await heldBackNote(method.packageName, latest, seams)}`;
+      writeOut(io, `  ✗ not updated: ${visibleText(result.reason)}.${after}${why}\n`);
       return undefined;
     }
     const lowSpace = lowSpaceNow();
@@ -1138,7 +1180,9 @@ async function runBackgroundRefresh(
         );
       const wayOut =
         result.missing === undefined
-          ? ""
+          ? result.older === undefined
+            ? ""
+            : `. ${HELD_BACK}`
           : `. Run \`omega update\` to update without it: ${lossWithout(result.missing)} then`;
       writeSync(fd, notUpdated(`${result.reason}${wayOut}`, result.oldCopyKept));
     } catch {

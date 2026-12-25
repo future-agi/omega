@@ -1,9 +1,9 @@
 # Installation
 <!-- page: type=how-to status=ready backed-by=examples/docs/get-started/setup.test.ts -->
 
-Install Omega `v1.12.0` from [GitHub](https://github.com/future-agi/omega), npm, PyPI, Homebrew, or GHCR, or build from source.
+Install Omega `v1.12.1` from [GitHub](https://github.com/future-agi/omega), npm, PyPI, Homebrew, or GHCR, or build from source.
 
-## Quick install (GA `v1.12.0`)
+## Quick install (GA `v1.12.1`)
 
 <!-- verified-by: scripts/release/install-remote.test.mjs -->
 ```bash
@@ -23,7 +23,7 @@ npm install @future-agi/omega-core @future-agi/omega-sdk @future-agi/omega-memor
 pip install omega-client
 
 # Prebuilt container images (GHCR)
-docker pull ghcr.io/future-agi/omega-server:1.12.0   # ghcr.io/future-agi/omega-*
+docker pull ghcr.io/future-agi/omega-server:1.12.1   # ghcr.io/future-agi/omega-*
 
 # Standalone GitHub Releases installer (SHA-256 verified; needs Node.js >=22.18.0 and exits non-zero without it or on download failure)
 sh -eu -c 'f=$(mktemp); trap "rm -f \"$f\"" EXIT; curl -fsSL https://raw.githubusercontent.com/future-agi/omega/main/scripts/install-remote.sh -o "$f" && sh "$f" --github'
@@ -152,7 +152,7 @@ Continue to the [Quickstart](quickstart.md).
 <!-- verified-by: scripts/pack-cli.test.mjs -->
 ```text title="pnpm pack:cli --out /tmp/packs (your paths differ)"
 
-> @future-agi/omega-workspace@1.12.0 pack:cli /home/me/omega
+> @future-agi/omega-workspace@1.12.1 pack:cli /home/me/omega
 > node scripts/pack-cli.mjs --out /tmp/packs
 
 pack-cli: step 1/4 (.) pnpm install --frozen-lockfile
@@ -160,8 +160,8 @@ pack-cli: step 2/4 (.) pnpm -r --sort build
 pack-cli: step 3/4 (.) node packages/cli/scripts/bundle.mjs
 pack-cli: step 4/4 (packages/cli/dist-bundle) npm pack --silent --pack-destination /tmp/packs
 pack-cli: the steps' output is in /tmp/packs/pack-cli.log
-CLI tarball: /tmp/packs/omega-cli-1.12.0.tgz
-npm install -g /tmp/packs/omega-cli-1.12.0.tgz
+CLI tarball: /tmp/packs/omega-cli-1.12.1.tgz
+npm install -g /tmp/packs/omega-cli-1.12.1.tgz
 ```
 
 ### One-command install
@@ -276,7 +276,7 @@ One `omega chat --backend echo` turn writes only `.omega/chat-memory.json*`, `.o
 
 <details><summary>Source</summary>
 
-Credentials are written with mode `0600` in a `0700` directory (`packages/cli/src/connect/store.ts:132-135`). `OMEGA_HOME` replaces `~/.omega` (`packages/cli/src/connect/store.ts:198-203`). The directory-trust files live under that home (`packages/cli/src/chat/directory-trust.ts:115-126`). The `omega doctor --fix` command backs up the project chat config before writing if it exists; otherwise it creates a project override without a `.bak` copy (`packages/cli/src/doctor/fixes.ts:37-51`).
+Credentials are written with mode `0600` in a `0700` directory (`packages/cli/src/connect/store.ts:140-143`). `OMEGA_HOME` replaces `~/.omega` (`packages/cli/src/connect/store.ts:206-211`). The directory-trust files live under that home (`packages/cli/src/chat/directory-trust.ts:115-126`). The `omega doctor --fix` command backs up the project chat config before writing if it exists; otherwise it creates a project override without a `.bak` copy (`packages/cli/src/doctor/fixes.ts:37-51`).
 
 </details>
 
@@ -333,13 +333,13 @@ Future AGI tracing is configured only by both keys (`packages/core/src/futureagi
 
 ## If something goes wrong
 
-- A build or install error: [Install and build](../help/troubleshooting/install-and-build.md).
-- `omega doctor` reports a failed check: [Diagnostics](../help/troubleshooting/diagnostics.md).
+- A build or install error, an old version: [Install and build](../help/troubleshooting/install-and-build.md).
+- A failed `omega doctor` check: [Diagnostics](../help/troubleshooting/diagnostics.md).
 - A run fails with `Model provider … failed: 401`: [Models and keys](../help/troubleshooting/models-and-keys.md).
 
 ## Related
 
-- [Quickstart](quickstart.md): first agent, no key, then on a real model.
-- [The omega CLI](cli.md): what each command is for.
+- [Quickstart](quickstart.md): first agent, no key, then a real model.
+- [The omega CLI](cli.md): what each command does.
 - [Project structure](project-structure.md): an agent as files, from `omega init`.
 - [Supported environments](../reference/supported-environments.md): Node versions and operating systems.

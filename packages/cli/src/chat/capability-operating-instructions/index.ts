@@ -1,4 +1,5 @@
 import type { ToolDefinition } from "@omega/core";
+import { agentWorkInstructions } from "./agent-work.js";
 import { browserCapabilityInstructions } from "./browser.js";
 import { componentCapabilityInstructions } from "./components.js";
 import { frameworkCapabilityInstructions } from "./framework.js";
@@ -32,6 +33,8 @@ export interface ChatCapabilityInstructionOptions {
    * section naming what can be loaded through `tool_search`, instead of a section per organ.
    */
   readonly deferredToolNames?: Iterable<string>;
+  /** False leaves out the facts about agents ({@link agentWorkInstructions}): a script's requests stay as they were. */
+  readonly agentFacts?: boolean;
 }
 
 /** Every operating-instruction line for exactly `names`, in prompt order. */
@@ -62,6 +65,7 @@ export function chatCapabilityOperatingInstructionLines(
     ...taskTreeCapabilityInstructions(input),
     ...safetyCapabilityInstructions(input),
     ...deferredToolInstructions(deferredToolNames),
+    ...(options.agentFacts === false ? [] : agentWorkInstructions(new Set([...names, ...deferredToolNames]))),
   ];
 }
 
@@ -82,8 +86,11 @@ export function loadedCapabilityInstructionLines(input: {
   readonly loadedNames: AvailableToolNames;
   readonly organismRoute: boolean;
 }): string[] {
-  const base = new Set(chatCapabilityOperatingInstructionLines(input.baseNames, { organismRoute: false }));
   const combined = new Set([...input.baseNames, ...input.loadedNames]);
+  // The facts about agents stand in the base prompt, whether their tools are loaded or not.
+  const base = new Set([
+    ...chatCapabilityOperatingInstructionLines(input.baseNames, { organismRoute: false }), ...agentWorkInstructions(combined),
+  ]);
   return chatCapabilityOperatingInstructionLines(combined, { organismRoute: input.organismRoute })
     .filter((line) => !base.has(line));
 }

@@ -27,6 +27,7 @@ const HINT = "Your unsent line from before is kept: ↑ brings it back.";
 /** The app, started with `typed` from the first screen, and `saved` as the unsent draft of its session. */
 async function open(typed: string | undefined, saved?: string, session = "session", held?: string) {
   let handlers: TuiEventHandlers | undefined;
+  let failed = false;
   const sent: string[] = [];
   const controller: ChatTuiController = {
     start(next) {
@@ -38,6 +39,7 @@ async function open(typed: string | undefined, saved?: string, session = "sessio
     interrupt() {},
     resolveApproval() {},
     currentSessionId: () => session,
+    hasStartupFailure: () => failed,
   };
   const pastes = `${held}${saved}`.includes(PASTE)
     ? [{ placeholder: PASTE, payload: "the whole paste" }]
@@ -75,7 +77,18 @@ async function open(typed: string | undefined, saved?: string, session = "sessio
       await new Promise((resolve) => setTimeout(resolve, 120));
     }
   };
-  return { box, drafts, frame, press, sent, sessionIs: (id: string) => handlers!.onSessionId!(id) };
+  return {
+    box,
+    drafts,
+    frame,
+    press,
+    sent,
+    sessionIs: (id: string) => handlers!.onSessionId!(id),
+    startFails: () => {
+      failed = true;
+      handlers!.onMessage({ id: "card", role: "system", text: "No provider is connected." });
+    },
+  };
 }
 
 describe("the message box when the app replaces the first screen", () => {
@@ -154,5 +167,27 @@ describe("a draft before the chat has its id", () => {
     await vi.waitFor(() => expect(drafts.load(STARTING)).toBeUndefined());
     await press(UP);
     expect(box()).toBe("left by an earlier version");
+  });
+
+  it("of a chat that cannot start is there for the next start", async () => {
+    const { drafts, press, startFails } = await open("typed before", undefined, STARTING);
+    expect(drafts.load(STARTING)).toBeUndefined();
+    startFails();
+    await vi.waitFor(() => expect(drafts.load(STARTING)?.text).toBe("typed before"));
+    await press(" and after");
+    expect(drafts.load(STARTING)?.text).toBe("typed before and after");
+  });
+
+  it.each([
+    ["of a known form", `sk-ant-api03-${"aB3dE6gH9jK2mN5p".repeat(3)}`],
+    ["of no known form", "q7Zx2LmP9vKt4RwB8nYc3HdF6sJg1TqA"],
+  ])("of a chat that cannot start is not kept while it holds a key %s", async (_name, key) => {
+    const { drafts, press, startFails } = await open("the key is", undefined, STARTING);
+    startFails();
+    await vi.waitFor(() => expect(drafts.load(STARTING)?.text).toBe("the key is"));
+    await press(` ${key}`);
+    expect(drafts.load(STARTING)).toBeUndefined();
+    await press("\x15", "I have none"); // Ctrl-U empties the box
+    expect(drafts.load(STARTING)?.text).toBe("I have none");
   });
 });

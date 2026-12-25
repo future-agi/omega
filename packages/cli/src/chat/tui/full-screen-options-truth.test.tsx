@@ -479,7 +479,7 @@ describe("the auth menu offers only sign-in methods that are proven", () => {
     stdin.write("2");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Claude Pro/Max (via local Claude Code)"));
     stdin.write("1");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("TUI-STARTUP-001"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/Starting \S+ couldn't complete\./u));
     expect(lastFrame() ?? "").not.toContain("unexpected boot crash");
   });
 });

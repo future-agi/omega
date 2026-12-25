@@ -11,7 +11,7 @@
       "packages/cli/src/capability-packs-command.ts:844-865": [{ "text": "function capabilityPackReadOptionsFromArgs(args: string[], command: string): Parameters<typeof readCapabilityPackFromDirectory>[0] {", "sha": "99848abdc278" }],
       "packages/cli/src/capability-packs-command.ts:922-928": [{ "text": "function capabilityPackStorePath(args: string[]): string {", "sha": "fecdf84fa737" }],
       "packages/cli/src/chat/plugin-mcp-servers.ts:197-206": [{ "text": "const resolution = resolveOmegaPluginMcpServers(plugins, {", "sha": "eb0390b6bc91" }],
-      "packages/cli/src/connect/store.ts:198-228": [{ "text": "export function connectBaseHomeDir(env: NodeJS.ProcessEnv = process.env): string {", "sha": "7165b89d93f4" }],
+      "packages/cli/src/connect/store.ts:206-236": [{ "text": "export function connectBaseHomeDir(env: NodeJS.ProcessEnv = process.env): string {", "sha": "7165b89d93f4" }],
       "packages/cli/src/plugin-command.ts:311-1148": [{ "text": "export async function pluginCommand(args: readonly string[], io: PluginCommandIo = {}): Promise<number> {", "sha": "ff8db19f404b" }],
       "packages/cli/src/plugin-command.ts:502-639": [{ "text": "async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: string) => void): Promise<number> {", "sha": "8a72842ccdcd" }],
       "packages/cli/src/plugin-command.ts:721-741": [{ "text": "async function askConfirm(io: PluginCommandIo, preview: string, question: string): Promise<boolean> {", "sha": "347c82b82e8a" }],

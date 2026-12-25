@@ -409,7 +409,7 @@ export function approvalCardKind(kind: string | undefined, allowedDecisions?: re
 export function approvalHeadline(kind: ApprovalCardKind): string {
   switch (kind) {
     case "orchestration":
-      return "⚠ Omega wants to split this into a task tree";
+      return "⚠ Omega wants to split this into several tasks";
     case "file_edit":
       return "⚠ Omega wants to change a file";
     case "orchestration-script":
@@ -456,7 +456,7 @@ export function approvalKindGloss(kind: ApprovalCardKind, option: TuiApprovalDec
   // Approving once moves every later message too, so the default "run it just this time" would be untrue here.
   if (kind === "paid-route") return option === "deny" ? "stay on the subscription; this message stops here (Esc)" : "send this message and every later one to the paid route"; if (kind === "tool-call" && option === "session") return "run it, and allow this exact call (same tool, same arguments) until you close Omega or clear the chat";
   if (kind === "orchestration" && option === "session") {
-    return "run it, and stop asking about task-tree orchestration until you close Omega — lane edits and shell commands stay behind the approval gate";
+    return "run it, and stop asking before it splits work into tasks and starts agents for them until you close Omega — the agents' file edits and shell commands stay behind the approval gate";
   }
   if (kind === "file_edit" && option === "session") {
     return "make this change, then stop asking about file edits until you close Omega — the same switch as ⇧⇥ and /mode auto-edit; deletes and shell commands still ask, /mode default asks again";
@@ -495,7 +495,7 @@ export function approvalTip(kind: ApprovalCardKind, offersAlways: boolean, offer
       // M10K-010 — command/delete cards must never suggest `/mode auto-edit` (which only affects
       // file-edit prompts, and is nonsensical on a shell `rm` card inside full-access mode).
       return offersAlways
-        ? "tip: /mode sets approval posture · /permissions rules reviews saved always-rules"
+        ? "tip: /mode sets what Omega may do without asking · /permissions rules reviews saved always-rules"
         : undefined;
   }
 }

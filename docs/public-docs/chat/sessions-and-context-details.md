@@ -1,7 +1,7 @@
 # Project instructions, context files and restarts
 <!-- page: type=reference status=ready applies-to=cli,chat -->
 
-This page holds project instruction loading, context file conventions, several chats in one project, what a deleted chat leaves, what the model sees of messages left out and restart context behavior for [Sessions and context](sessions-and-context.md).
+This page holds project instruction loading, context file conventions, several chats in one project, checked answers, what a deleted chat leaves, what the model sees of messages left out and restart context behavior for [Sessions and context](sessions-and-context.md).
 
 ## Project instructions
 
@@ -77,7 +77,7 @@ The word "project" is a display label, not a separate scope. `scopes.visible` is
 
 <details><summary>Source</summary>
 
-`/add`, `@path` and `/learn` are registry commands ([Slash commands](slash-commands.md)); the `@` prefix is `packages/cli/src/chat/tui/keybindings.ts:75-81`. The memory store path is `packages/cli/src/chat-command.ts:1129-1157`. The `/memory` record states the scope and `"isolation": "fail-closed"` (`omega-chat-memory-transparency/v0`), which `context.test.ts` pins. The `workspace` to `project` label is `MemoryScopeStatus` and `scopeLabel` in `packages/cli/src/chat/memory-transparency-surface.ts:106-112`, `:938-942` and `:1934-1937`; the `scope` object is at `:1083-1090`.
+`/add`, `@path` and `/learn` are registry commands ([Slash commands](slash-commands.md)); the `@` prefix is `packages/cli/src/chat/tui/keybindings.ts:75-81`. The memory store path is `packages/cli/src/chat-command.ts:1140-1168`. The `/memory` record states the scope and `"isolation": "fail-closed"` (`omega-chat-memory-transparency/v0`), which `context.test.ts` pins. The `workspace` to `project` label is `MemoryScopeStatus` and `scopeLabel` in `packages/cli/src/chat/memory-transparency-surface.ts:106-112`, `:938-942` and `:1934-1937`; the `scope` object is at `:1083-1090`.
 
 </details>
 
@@ -118,6 +118,10 @@ The line is `anotherChatNotice` in `packages/cli/src/chat/live-sessions.ts`, and
 The check is `packages/cli/src/chat/tui/operator-channel.ts`, and the refusal is `packages/cli/src/chat/chat-send-refusal.ts`.
 
 </details>
+
+## Checked answers
+
+In the full-screen chat the answer to a question is final when the model gives it. After work that changed something, a second model still [checks it](approvals-and-safety.md#checking-work-before-it-finishes). To have a result computed or checked, say so in the message: "use code", "double-check it", "confirm with a second source". Omega then sends a finished answer that holds a computed number, or that rests on one web source, back to the model for at most two more passes. For these checks without asking each time, put `"answerChecks": true` in `.omega/chat.config.json` or your user config; `false` turns them off, also when a message asks. A check costs more model calls and time. When the command for a computed answer is refused, fails or cannot run, the answer stays, and one line says that it was not computed.
 
 ## What a deleted chat leaves
 
@@ -193,6 +197,6 @@ Other copies of a text are not checked, and while one is live an erase of the ot
 
 <details><summary>Source</summary>
 
-The request bodies are what the chat sent to the endpoint; `context-across-sessions.test.ts` asserts the `## AGENTS.md` block and the fact in the first system message. The `remember` tool and the recalled memory block come from the chat's governed memory (`/memory`), and the restored turns from `--continue` (`packages/cli/src/chat-command.ts:587-597`).
+The request bodies are what the chat sent to the endpoint; `context-across-sessions.test.ts` asserts the `## AGENTS.md` block and the fact in the first system message. The `remember` tool and the recalled memory block come from the chat's governed memory (`/memory`), and the restored turns from `--continue` (`packages/cli/src/chat-command.ts:597-607`).
 
 </details>

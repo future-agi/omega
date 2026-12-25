@@ -587,8 +587,7 @@ describe("a refused account in line mode", () => {
     const inTerminal = flat(shown(message, { isTty: true }).out);
     expect(inTerminal).toContain(`Turn failed. ${cause} `);
     expect(inTerminal).toContain(fix);
-    // A used-up plan and an empty balance have a line of their own in every chat (known-turn-cause.ts), without this one.
-    expect(inTerminal.includes("Details withheld.")).toBe(!/usage limit|out of credit/u.test(cause));
+    expect(inTerminal).not.toContain("Details withheld.");
     expect(inTerminal).not.toContain("/retry");
     // A pipe gets the same lines on stderr; stdout stays as it is for every other failure.
     const piped = shown(message);

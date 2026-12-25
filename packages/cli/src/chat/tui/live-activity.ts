@@ -21,7 +21,8 @@
 import type { QuickShellNoResult } from "./quick-shell-cancel.js";
 import type { TuiToolState } from "./types.js";
 import { reasoningStatusPhrase } from "./reasoning-status.js";
-import { salientToolDetail, toolDisplayName } from "./tool-format.js";
+import { screenToolName } from "./plain-screen.js";
+import { salientToolDetail } from "./tool-format.js";
 
 /** Spinner cadence for the activity line: 10 frames a second, the ceiling for TUI animation. */
 export const ACTIVITY_SPINNER_MS = 100;
@@ -170,7 +171,7 @@ function toolPhrase(tool: ActivityTool): {
   readonly key: string;
   readonly phrase: (count: number) => string;
 } {
-  const display = toolDisplayName(tool.name);
+  const display = screenToolName(tool.name);
   const detail = salientToolDetail(tool.detail ?? "", 48);
   switch (display) {
     case "Read":
@@ -212,13 +213,16 @@ function toolPhrase(tool: ActivityTool): {
     case "Check plan":
       return { key: "plan", phrase: () => "planning tasks" };
     case "Run agents":
-    case "Agent status":
       return { key: "agents", phrase: () => "running helper agents" };
     case "Remember":
     case "Recall":
     case "Forget":
       return { key: "memory", phrase: () => "checking memory" };
+    case "Tool search":
+      return { key: "tool-search", phrase: () => "looking for a tool" };
     default:
+      if (display.endsWith(" status")) return { key: "status", phrase: () => "checking its own state" };
+      if (/ background /u.test(display)) return { key: "background", phrase: () => "handling background work" };
       if (display.startsWith("Browser"))
         return { key: "browser", phrase: () => "using the browser" };
       if (display.startsWith("Team "))

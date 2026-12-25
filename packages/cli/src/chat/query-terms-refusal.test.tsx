@@ -97,7 +97,7 @@ describe("refusal envelope: scrubbed and plain", () => {
 });
 
 describe("refusal envelope: counted as refused, not failed", () => {
-  it("a refused lookup settles as a completed call on a neutral card with cause, next and code", async () => {
+  it("a refused lookup settles as a completed call on a neutral card with cause and next", async () => {
     for (const [name, content] of [
       ["session_search", await execute(createSessionSearchTool({ listRecords: () => NO_RECORDS }), { query: "the" })],
       ["recall", await execute(createChatMemoryTools({ memory: new InMemoryMemoryStore(), workspaceId: "w", agentId: "a" }).find((tool) => tool.name === "recall")!, { query: "a" })]
@@ -109,7 +109,7 @@ describe("refusal envelope: counted as refused, not failed", () => {
       const flat = frame.replace(/[│╭╮╰╯─]/gu, " ").replace(/\s+/gu, " ");
       expect(flat, name).toContain("The query has only common words");
       expect(flat, name).toContain("Next: Name a topic word");
-      expect(flat, name).toContain(MEMORY_QUERY_TOO_BROAD);
+      expect(flat, name).not.toContain(MEMORY_QUERY_TOO_BROAD);
     }
   });
 
