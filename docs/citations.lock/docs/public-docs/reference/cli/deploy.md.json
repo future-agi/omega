@@ -265,7 +265,7 @@
       "packages/cli/src/deploy-run-limits.ts:44": [{ "text": "const COMMON = [\"--control-plane\", \"--token-file\", \"--region\", \"--target\", \"--name\", \"--json\", \"--timeout\"];", "sha": "43240ad82258" }],
       "packages/cli/src/deploy-run-limits.ts:46": [{ "text": "const SET_FLAGS = [\"--per-replica\", \"--queue-depth\", \"--clear\", \"--idempotency-key\", \"--yes\"];", "sha": "159896823230" }],
       "packages/cli/src/deploy-targets.ts:121-126": [{ "text": "export function applyDeployTarget(draft: DeployArgs, explicit: ReadonlySet<string>, cwd: string, callerEnv: NodeJS.ProcessEnv): boolean {", "sha": "3a98e8293922" }],
-      "packages/studio/src/project/foreign-sources.ts:351-387": [{ "text": "function nodeLangGraphSelections(", "sha": "de780fe8f41f" }],
+      "packages/studio/src/project/foreign-sources.ts:351-390": [{ "text": "function nodeLangGraphSelections(", "sha": "7868705b7efa" }],
       "packages/studio/src/project/langgraph-json-node-settings.test.ts:80-93": [{ "text": "it.each([\"20\", 20, \"22\", 22] as const)(\"accepts node_version %j as runtime metadata\", (node_version) => {", "sha": "515bc342a8de" }],
       "packages/studio/src/project/module-errors.ts:22": [{ "text": "message: `Entry \"${entry.id}\" needs the package \"${pkg}\", which is not installed in this project (imported from ${entry.module}).`,", "sha": "9eeeef8c0fb0" }],
       "packages/studio/src/routes/runs.ts:172-205": [{ "text": "const limit = listInteger(params, \"limit\", Infinity, 1, 1000);", "sha": "e14a5a6901d3" }]

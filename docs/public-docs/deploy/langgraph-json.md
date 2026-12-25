@@ -32,9 +32,9 @@ Each selected graph becomes a Studio entry. The config accepts `$schema`, valid 
 - Generated source pointer and JSON-only reader: `packages/studio/src/project/foreign-sources.ts:18-35`.
 - Normal manifest parsing and foreign-source records: `packages/studio-protocol/src/manifest.ts:204-229`.
 - Existing assertions for metadata-only import and output symlinks: `packages/cli/src/deploy-import.test.ts:29-60`; `packages/cli/src/deploy-import.test.ts:77-102`.
-- Imported TypeScript selection: `packages/cli/src/deploy-import.test.ts:150-155`. TypeScript loading and import fallback: `packages/bridge-runtime-node/src/registry.mjs:171-185`; `packages/bridge-runtime-node/src/typescript-resolution.mjs:84-98`.
+- Imported TypeScript selection: `packages/cli/src/deploy-import.test.ts:150-155`. TypeScript loading and import fallback: `packages/bridge-runtime-node/src/registry.mjs:171-185`; `packages/bridge-runtime-node/src/typescript-resolution.mjs:111-125`.
 - Python graph eligibility for deployment: `packages/studio/src/project/foreign-sources.ts:146-190`; `packages/studio/src/project/foreign-sources.ts:197-230`.
-- JavaScript config validation and per-entry refusals: `packages/studio/src/langgraph/config.ts:267-285`; `packages/studio/src/project/foreign-sources.ts:250-257`; `packages/studio/src/project/foreign-sources.ts:373-401`; `packages/studio/src/project/manifest.ts:89-94`.
+- JavaScript config validation and per-entry refusals: `packages/studio/src/langgraph/config.ts:267-285`; `packages/studio/src/project/foreign-sources.ts:250-257`; `packages/studio/src/project/foreign-sources.ts:376-404`; `packages/studio/src/project/manifest.ts:89-94`.
 - Docker refusal: `packages/agent-server/src/deploy/project-check.ts:117-118`; `packages/agent-server/src/deploy/project-check.ts:146`.
 
 </details>
@@ -188,7 +188,7 @@ The Python bridge's configured-graph path accepts only `graphs`, an optional str
 <summary>Source</summary>
 
 - Metadata import and HTTP options: `packages/studio/src/langgraph/config.ts:219-272`.
-- JavaScript launch settings: `packages/studio/src/project/foreign-sources.ts:351-387`.
+- JavaScript launch settings: `packages/studio/src/project/foreign-sources.ts:351-390`.
 - Bundle exclusion and dotenv preflight: `packages/agent-server/src/deploy/bundle.ts:138-163`; `packages/agent-server/src/deploy/bundle.ts:358-359`; `packages/agent-server/src/deploy/bundle.test.ts:140-152`; `packages/agent-server/src/deploy/project-check.ts:165-179`.
 - Shell precedence and bridge environment: `packages/studio/src/boundary/protected-project-loader.ts:478-490`; `packages/studio-adapter-bridge/src/process.ts:1002-1019`.
 - HTTP settings parsing and refusals: `packages/studio/src/langgraph/http-config.ts:52-107`.

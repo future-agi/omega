@@ -34,7 +34,7 @@
       "packages/bridge-runtime-node/src/adapters/langgraph-js.ts:54-66": [{ "text": "const found = [];", "sha": "e90198e92ed8" }],
       "packages/bridge-runtime-node/src/registry.mjs:218-254": [{ "text": "export async function forgetThread({ entry, adapter, agent }, threadId, root) {", "sha": "409219ad3e81" }],
       "packages/bridge-runtime-node/src/runtime.mjs:129-147": [{ "text": "const cancelling = method === 'POST' && /^\\/omega-bridge\\/v1\\/runs\\/([^/]+)\\/cancel$/.exec(route);", "sha": "66142e50a03e" }, { "text": "const cancelling = method === 'POST' && /^\\/omega-bridge\\/v1\\/runs\\/([^/]+)\\/cancel$/.exec(route);", "sha": "66142e50a03e" }],
-      "packages/bridge-runtime-node/src/typescript-resolution.mjs:44-58": [{ "text": "export function compileTypeScript(file, format) {", "sha": "5ca132ede259" }],
+      "packages/bridge-runtime-node/src/typescript-resolution.mjs:69-85": [{ "text": "export function compileTypeScript(file, format) {", "sha": "f898e26144ef" }],
       "packages/bridge-runtime-node/tests/langgraph-js-native.test.mjs:157-164": [{ "text": "test('native object discovery keeps chat replay and text output', options, async t => {", "sha": "a0ec74f5572c" }],
       "packages/bridge-runtime-node/tests/langgraph-js-native.test.mjs:66-110": [{ "text": "test('selected graph returns both nodes’ channel values and wire messages for object input', options, async t => {", "sha": "6181e652b432" }],
       "packages/cli/scripts/bundle.mjs:681-706": [{ "text": "// and `omega deploy --local-docker` from an installed CLI bundle can execute LangGraph JS/TS", "sha": "979b6377451b" }],
@@ -47,8 +47,8 @@
       "packages/studio/src/boundary/protected-project-loader.ts:478-490": [{ "text": "outputSecrets.add([...environment.secretValues(), ...command.env.flatMap((name) => {", "sha": "a97bd1f7021d" }],
       "packages/studio/src/langgraph/config.ts:267-285": [{ "text": "return Object.entries(graphs).map(([id, spec]): ForeignGraphDescriptor => {", "sha": "6fc072050011" }],
       "packages/studio/src/project/foreign-sources.ts:264-277": [{ "text": "return undefined;", "sha": "2e32b771c517" }],
-      "packages/studio/src/project/foreign-sources.ts:351-387": [{ "text": "function nodeLangGraphSelections(", "sha": "de780fe8f41f" }],
-      "packages/studio/src/project/foreign-sources.ts:351-401": [{ "text": "function nodeLangGraphSelections(", "sha": "e88c8f8d3f6e" }, { "text": "function nodeLangGraphSelections(", "sha": "e88c8f8d3f6e" }],
+      "packages/studio/src/project/foreign-sources.ts:351-390": [{ "text": "function nodeLangGraphSelections(", "sha": "7868705b7efa" }],
+      "packages/studio/src/project/foreign-sources.ts:351-404": [{ "text": "function nodeLangGraphSelections(", "sha": "ab6fce1e6fbf" }, { "text": "function nodeLangGraphSelections(", "sha": "ab6fce1e6fbf" }],
       "packages/studio/src/project/langgraph-refusal.ts:25-46": [{ "text": "export function unsupportedSetting(key: string): LangGraphRefusal {", "sha": "8f378f57174b" }],
       "packages/studio/src/project/langgraph-refusal.ts:7-8": [{ "text": "const IMAGE_FIX = \"remove it; Omega builds the image itself\";", "sha": "c00fae85fb78" }]
     }

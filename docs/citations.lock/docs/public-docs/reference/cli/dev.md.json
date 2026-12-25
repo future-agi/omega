@@ -8,7 +8,7 @@
       "packages/agent-server/src/serve/run-events/dev.ts:5-21": [{ "text": "", "sha": "0931733b175f" }],
       "packages/agent-server/src/serve/run-events/sender.ts:18-19": [{ "text": "const FIRST_RETRY_MS = 1_000;", "sha": "04a067cd9322" }],
       "packages/agent-server/src/serve/run-events/sender.ts:230-241": [{ "text": "// An empty direct secret (omega dev) sends no signature; serve can never have one.", "sha": "2f4e318e0528" }],
-      "packages/bridge-runtime-node/src/typescript-resolution.mjs:44-58": [{ "text": "export function compileTypeScript(file, format) {", "sha": "5ca132ede259" }],
+      "packages/bridge-runtime-node/src/typescript-resolution.mjs:69-85": [{ "text": "export function compileTypeScript(file, format) {", "sha": "f898e26144ef" }],
       "packages/cli/src/cli-main.ts:12308": [{ "text": "telemetry.capture(\"cli_invoked\", {", "sha": "f5c9ffba586a" }],
       "packages/cli/src/dev/dev-print.ts:71": [{ "text": "if (tokenFile !== undefined) print(`The key is also in ${tokenFile} (readable only by you; removed on exit only if still this start's export)`);", "sha": "6fe7439b269b" }],
       "packages/cli/src/dev/dev-start.ts:238": [{ "text": "if (args.tokenFile !== undefined) removeTokenExport = writeStudioTokenFile(args.tokenFile, server.token);", "sha": "6f06f71f9676" }],
