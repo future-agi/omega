@@ -142,14 +142,7 @@ function createDormantComputerUseProvider(
           const tools = await loader();
           return { mounted: true, tools };
         }
-        const mod = (await import("@omega/computer-use-provider")) as Record<string, unknown>;
-        if (
-          Object.hasOwn(mod, "createComputerUseTools") &&
-          typeof mod["createComputerUseTools"] === "function"
-        ) {
-          const factory = mod["createComputerUseTools"] as () => readonly ToolDefinition[];
-          return { mounted: true, tools: factory() };
-        }
+        // Caller-supplied computerUseProviderLoader handles runtime mounting; otherwise return bootstrap guidance.
         return {
           mounted: false,
           reason: "Desktop computer-use provider requires OS accessibility permissions.",

@@ -273,7 +273,7 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
   const tools = toolCount !== undefined ? `⚡ ${toolCount}` : undefined;
   const effort = status.keylessFallback !== true ? statusEffortTag(status) : undefined;
   const fast = status.keylessFallback !== true ? statusFastTag(status) : undefined;
-  const apex = status.keylessFallback !== true ? statusApexTag(status) : undefined;
+  const apex = status.keylessFallback !== true ? statusApexTag(status) : undefined; const advisor = status.keylessFallback !== true ? statusAdvisorTag(status) : undefined;
   const cacheUse = (status.cacheReadInputTokens ?? 0) > 0 || (status.cacheWriteInputTokens ?? 0) > 0
     ? `cache ${fmtTokens(status.cacheReadInputTokens ?? 0)}r/${fmtTokens(status.cacheWriteInputTokens ?? 0)}w${status.cacheHitRate === undefined ? "" : ` · ${Math.round(status.cacheHitRate * 100)}% hit`}${status.cacheMissNotice === undefined ? "" : " · ⚠ drop"}`
     : undefined;
@@ -288,7 +288,7 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
   // A signed-in account with a long name can fill the line before the model, so then the danger tag goes first.
   const modeTagFirst = modeTag?.danger === true && tagLimit < (status.keylessFallback === true ? stringWidth(OFFLINE_LABEL) : MIN_MODEL_WIDTH);
   const limit = modeTagFirst ? tagLimit + beforeTag : tagLimit;
-  const room = limit - widthOf(effort, fast, apex, cacheUse, hasContext ? `ctx ${contextPctLabel}` : undefined);
+  const room = limit - widthOf(effort, fast, apex, advisor, cacheUse, hasContext ? `ctx ${contextPctLabel}` : undefined);
   // The compact id, then the name typed for it while that id is current: `fable-5-2 (from fable)`.
   // From 80 columns the provider goes before the id when the id does not say who serves it (`fx/gpt-4o`); narrower, the settled summary needs the room.
   const route = effectiveColumns >= 80 ? modelWithProvider(status.model, status.vendor) : status.model;
@@ -296,7 +296,7 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
   // The workspace identity gives way first: on a narrow terminal it would push the model, the permission mode, the
   // context figure and the settled summary off the clipped line, so it shows only when they still fit after it.
   const workspaceLabel = workspaceStatusLabel(status);
-  const afterModel = beforeTag + widthOf(modeTag?.text, cacheWarning, effort, fast, apex, cacheUse, hasContext ? `ctx ${contextPctLabel} ${contextUsageTail(status.contextUsed!, status.contextMax!)}` : undefined, showSettle ? settle!.text : undefined);
+  const afterModel = beforeTag + widthOf(modeTag?.text, cacheWarning, effort, fast, apex, advisor, cacheUse, hasContext ? `ctx ${contextPctLabel} ${contextUsageTail(status.contextUsed!, status.contextMax!)}` : undefined, showSettle ? settle!.text : undefined);
   const workspace = workspaceLabel !== undefined
     && stringWidth(workspaceLabel) + stringWidth(model) + WORKSPACE_TAIL_RESERVE <= effectiveColumns
     && beforeModel + widthOf(workspaceLabel) + stringWidth(status.keylessFallback === true ? OFFLINE_LABEL : model) + afterModel <= effectiveColumns

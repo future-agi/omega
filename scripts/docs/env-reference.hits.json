@@ -10,7 +10,7 @@
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 147,
-    "readSites": 859,
+    "readSites": 861,
     "namedSites": 919
   },
   "describedButNotFound": [
@@ -3655,6 +3655,8 @@
         "@omega/core"
       ],
       "reads": [
+        "packages/cli/src/chat/omega-runtime.ts:469",
+        "packages/cli/src/chat/omega-runtime.ts:1521",
         "packages/core/src/omega-apex-organs.ts:375"
       ],
       "named": [

@@ -717,7 +717,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_CHAT_OWN_PROVIDER` | `packages/cli/src/connect/own-provider-in-use.ts:9`, `packages/cli/src/connect/own-provider-in-use.ts:10`; named at `packages/cli/src/connect/own-provider-in-use.ts:6` | `@omega/cli` |
 | `OMEGA_CHAT_RESTART` | `packages/cli/src/chat/restart-note.ts:57`, `packages/cli/src/chat/restart-note.ts:62`, `packages/cli/src/chat/restart-note.ts:63` (+1 more) | `@omega/cli` |
 | `OMEGA_CHAT_SECRET_ENV` | `packages/cli/src/chat/sandbox-policy.ts:118`; named at `packages/cli/src/chat/sandbox-policy.ts:111` | `@omega/cli` |
-| `OMEGA_CHAT_SESSION` | `packages/core/src/omega-apex-organs.ts:375`; named at `packages/cli/src/chat-command.ts:4405` | `@omega/cli`, `@omega/core` |
+| `OMEGA_CHAT_SESSION` | `packages/cli/src/chat/omega-runtime.ts:469`, `packages/core/src/omega-apex-organs.ts:375`, `packages/cli/src/chat/omega-runtime.ts:1521` | `@omega/cli`, `@omega/core` |
 | `OMEGA_CHAT_SESSION_MAX_AGE_DAYS` | `packages/cli/src/chat/session-retention.ts:63` | `@omega/cli` |
 | `OMEGA_CHAT_SESSION_MAX_BYTES` | `packages/cli/src/chat/session-retention.ts:65` | `@omega/cli` |
 | `OMEGA_CHAT_SESSION_MAX_COUNT` | `packages/cli/src/chat/session-retention.ts:64` | `@omega/cli` |
