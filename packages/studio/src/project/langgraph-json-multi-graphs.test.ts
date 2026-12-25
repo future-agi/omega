@@ -72,9 +72,9 @@ describe("a langgraph.json with several JavaScript graphs", () => {
   });
 
   it("refuses the whole file for an unsupported setting, regardless of the graphs", () => {
-    const source = discoverStudioProject(project({ graphs: { a: "./a.mjs:graph", b: "./a.mjs:other" }, api_version: "0.2" }, { "a.mjs": MODULE }));
+    const source = discoverStudioProject(project({ graphs: { a: "./a.mjs:graph", b: "./a.mjs:other" }, dockerfile_lines: ["RUN true"] }, { "a.mjs": MODULE }));
     expect(source.bridges ?? []).toEqual([]);
-    expect(source.skippedConfigs).toEqual([expect.objectContaining({ reason: "Unsupported LangGraph execution setting: api_version." })]);
+    expect(source.skippedConfigs).toEqual([expect.objectContaining({ reason: "Unsupported LangGraph execution setting: dockerfile_lines." })]);
   });
 
   it("no longer says a project needs one graph", () => {

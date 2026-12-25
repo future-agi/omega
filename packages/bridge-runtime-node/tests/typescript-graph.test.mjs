@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, realpathSync } from 'node:fs';
 import { mkdir, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
@@ -76,6 +77,39 @@ test('a TypeScript module that does not compile is one fixed load error, not a s
     assert.equal(error.message, 'typescript_invalid');
     return true;
   });
+});
+
+// The npm package holds no esbuild. This copy of the module finds none either, only what the project has installed.
+test('without esbuild the project\'s own typescript compiles it: imports of types without `type` load, a broken file is refused', async t => {
+  const { mkdtemp, readFile, rm } = await import('node:fs/promises');
+  // Outside the repository, whose node_modules holds both.
+  const base = realpathSync(await mkdtemp(join(tmpdir(), 'omega-no-esbuild-')));
+  t.after(() => rm(base, { recursive: true, force: true }));
+  const installed = join(base, 'installed'), root = join(base, 'project');
+  await put(installed, 'typescript-resolution.mjs', await readFile(join(packageRoot, 'src/typescript-resolution.mjs'), 'utf8'));
+  const { compileTypeScript, installTypeScriptResolution } = await import(pathToFileURL(join(installed, 'typescript-resolution.mjs')).href);
+  await put(root, 'package.json', '{"type":"module"}');
+  await put(root, 'src/types.ts', 'export interface Config { value: number }\nexport type State = { value: number };\n');
+  await put(root, 'src/agent.ts', [
+    'import { Config } from "./types.js"; // Config is only a type',
+    'import { State as Kept } from "./types.js";',
+    'enum Mode { A, B }',
+    'class Holder { constructor(public readonly config: Config) {} }',
+    'const start: Kept = { value: 7 };',
+    'export const graph = { mode: Mode.B, value: new Holder(start).config.value };',
+    ''
+  ].join('\n'));
+  await put(root, 'src/plain.cts', 'import fs = require("node:fs");\nexport const kind: string = typeof fs.readFileSync;\n');
+  await put(root, 'src/broken.ts', 'export const graph = ;\n');
+  assert.match(compileTypeScript(join(root, 'src/agent.ts'), 'module'), /from "\.\/types\.js"/, 'Node\'s own compiler keeps the import');
+  await mkdir(join(root, 'node_modules'), { recursive: true });
+  await symlink(realpathSync(join(packageRoot, '../../node_modules/typescript')), join(root, 'node_modules/typescript'), 'dir');
+  await mkdir(join(root, 'other'), { recursive: true });
+  for (const file of ['agent.ts', 'types.ts', 'plain.cts', 'broken.ts']) await put(root, `other/${file}`, await readFile(join(root, 'src', file), 'utf8'));
+  assert.throws(() => compileTypeScript(join(root, 'other/broken.ts'), 'module'), { code: 'ERR_OMEGA_TYPESCRIPT', message: 'typescript_invalid' });
+  installTypeScriptResolution(root);
+  assert.deepEqual((await import(pathToFileURL(join(root, 'other/agent.ts')).href)).graph, { mode: 1, value: 7 });
+  assert.equal((await import(pathToFileURL(join(root, 'other/plain.cts')).href)).default.kind, 'function');
 });
 
 for (const extension of ['ts', 'mts', 'cts']) {

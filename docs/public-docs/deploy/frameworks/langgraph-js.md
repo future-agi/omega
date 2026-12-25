@@ -81,10 +81,10 @@ HTTP 200 can also carry a run failure: `{"__error__":{"error":"RunError","messag
 
 ### Limits
 
-- **Runtime image:** The first local Docker deploy builds the runtime image, tagged `omega-serve-runtime:local` by default, from the `omega` that runs the deploy: the npm package or a built checkout. Both carry the Node bridge, so `omega dev` and `omega serve` run these graphs too. The npm package holds no esbuild; its bridge compiles TypeScript with Node's own compiler. If preflight reports `The installed Node bridge runtime is missing; build or reinstall Omega.`, install the current package (`npm install -g @future-agi/omega@latest`) or, in a checkout, run `pnpm build`.
+- **Runtime image:** The first local Docker deploy builds the runtime image, tagged `omega-serve-runtime:local` by default, from the `omega` that runs the deploy: the npm package or a built checkout. Both carry the Node bridge, so `omega dev` and `omega serve` run these graphs too. The npm package holds no esbuild; its bridge compiles TypeScript with the `typescript` package your project has installed, as every project of `langgraph new` does. Without one it uses Node's own compiler, which does not drop an import of a type: write such imports as `import type`. If preflight reports `The installed Node bridge runtime is missing; build or reinstall Omega.`, install the current package (`npm install -g @future-agi/omega@latest`) or, in a checkout, run `pnpm build`.
 - **Node version:** The root config accepts `node_version` 20 or 22, as a number or string. It does not switch the image from Node 22. For `node_version 24 is not supported; the runtime image runs Node 22.`, set it to 22 or remove it.
 - **Settings and secrets:** Put plain string settings in an inline `env` map. For a setting passed with `--env NAME=value` or a secret passed with `--secret NAME`, declare `"NAME": ""` in the map. The container's value takes precedence for declared names only if [the operator's passthrough policy](../any-language.md#environment-output-and-process-lifetime) permits it. Keep secret values out of the map.
-- **Image settings:** `image_distro`, `dockerfile_lines` and `api_version` each produce `Unsupported LangGraph execution setting: <key>. Fix: remove it; Omega builds the image itself.` Remove the named key.
+- **Image settings:** `image_distro` and `api_version` are accepted and not applied: they shape the image of LangGraph's own platform, and Omega builds its image itself. `dockerfile_lines` and `base_image` produce `Unsupported LangGraph execution setting: <key>.` Remove the named key.
 - **Checkpoints and interrupts:** On threads, the bridge supplies its own checkpointer unless the graph disables checkpointing. Compile without your own checkpointer and remove interrupt settings and calls; the adapter does not support interrupts or resume.
 - **State and history:** For a JavaScript graph, `GET /threads/{id}/state` and `POST /threads/{id}/history` return Omega's run view, not the graph's channel values. Read the wait response for those values.
 - **Run settings:** `context` and `config.configurable` are Python-only. If a JavaScript run request returns HTTP 422 for these settings, omit them.
@@ -152,7 +152,7 @@ token_dir=$(mktemp -d)
 omega serve --token-file "$token_dir/token" --create-token-file
 ```
 
-An unsupported setting such as `image_distro` can produce `0 entries` and `langgraph.json was not loaded: Unsupported LangGraph execution setting: image_distro. Fix: remove it; Omega builds the image itself.` Remove the named setting and restart the server.
+An unsupported setting such as `dockerfile_lines` can produce `0 entries` and `langgraph.json was not loaded: Unsupported LangGraph execution setting: dockerfile_lines. Fix: remove it; Omega builds the image itself.` Remove the named setting and restart the server.
 
 In a second terminal, request `/health` at the URL printed by `omega serve`, substituting its port below. This route does not require a token.
 

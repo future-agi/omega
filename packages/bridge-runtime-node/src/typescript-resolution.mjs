@@ -6,7 +6,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 // LangGraph.js projects are TypeScript ESM: a module imports its sibling `./state.js` while the file on disk is state.ts,
 // and imports types by name without `type` (`import { RunnableConfig } ...`), which Node's own type stripping would fail on
 // at link time. So the project's .ts/.mts/.cts files are compiled in memory with esbuild (types and unused imports dropped,
-// enums and parameter properties lowered; no type checking, nothing written to disk), and a relative specifier Node
+// enums and parameter properties lowered; no type checking, nothing written to disk). An installation without esbuild (the npm
+// package) uses the `typescript` the project itself has, in the same way, and Node's own compiler only where there is none:
+// that one leaves an import of a type standing, so there it has to be written `import type`. And a relative specifier Node
 // cannot resolve gets the TypeScript file that stands behind it. Only the project's own files are looked up or compiled:
 // never through a link, never node_modules, never outside the project, and the lookup runs only after Node's own failed.
 const swaps = [['.js', ['.ts']], ['.mjs', ['.mts']], ['.cjs', ['.cts']]];
@@ -24,6 +26,29 @@ function esbuild() {
     try { compiler = createRequire(import.meta.url)('esbuild'); } catch { compiler = null; }
   }
   return compiler;
+}
+const projectCompilers = new Map();
+/** The `typescript` the file's own project resolves, or null; one that has no transpileModule is not used. */
+function projectTypeScript(file) {
+  const folder = path.dirname(file);
+  if (!projectCompilers.has(folder)) {
+    let found = null;
+    try {
+      const typescript = createRequire(file)('typescript');
+      if (typeof typescript.transpileModule === 'function') found = typescript;
+    } catch { /* not installed */ }
+    projectCompilers.set(folder, found);
+  }
+  return projectCompilers.get(folder);
+}
+function transpile(typescript, file, source, format) {
+  const { ModuleKind, ScriptTarget, DiagnosticCategory } = typescript;
+  const { outputText, diagnostics } = typescript.transpileModule(source, { fileName: file, reportDiagnostics: true, compilerOptions: {
+    module: format === 'commonjs' ? ModuleKind.CommonJS : ModuleKind.ESNext, target: ScriptTarget.ES2022, esModuleInterop: true,
+    inlineSourceMap: true, inlineSources: true
+  } });
+  if (diagnostics?.some(item => item.category === DiagnosticCategory.Error)) throw Object.assign(new Error('typescript_invalid'), { code: 'ERR_OMEGA_TYPESCRIPT' });
+  return outputText;
 }
 // A .mts is ESM. A .cts is loaded as ESM unless it uses CommonJS-only syntax: its SDK imports then reach the same ESM copy as
 // the adapter's (a CommonJS copy would be a second class identity). A .ts follows Node's answer, else its package's "type", else (no type) its syntax.
@@ -53,6 +78,8 @@ export function compileTypeScript(file, format) {
       throw Object.assign(new Error('typescript_invalid'), { code: 'ERR_OMEGA_TYPESCRIPT' });
     }
   }
+  const typescript = projectTypeScript(file);
+  if (typescript !== null) return transpile(typescript, file, source, format);
   if (typeof stripTypeScriptTypes === 'function') {
     try {
       return stripTypeScriptTypes(source, { mode: 'transform', sourceUrl: file });

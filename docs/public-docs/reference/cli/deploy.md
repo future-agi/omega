@@ -358,7 +358,7 @@ Configure bridge.command in omega.studio.json per https://docs.futureagi.com/doc
 
 For a root config it cannot load, preflight prints `langgraph.json was not loaded: <reason> Fix: <hint>` instead of `nothing to deploy` and exits 1. Follow the printed remedy before retrying.
 
-With `--local-docker`, root JavaScript configs accept inline `env` maps and `node_version` 20 or 22, as numbers or strings. The runtime image uses Node 22. Remove `image_distro` if reported; Omega builds the image itself. If preflight refuses a dotenv path, [replace it with an inline map and pass the values separately](../../deploy/frameworks/langgraph-js.md#limits).
+With `--local-docker`, root JavaScript configs accept inline `env` maps and `node_version` 20 or 22, as numbers or strings. The runtime image uses Node 22. `image_distro` and `api_version` are accepted and not applied; Omega builds the image itself. If preflight refuses a dotenv path, [replace it with an inline map and pass the values separately](../../deploy/frameworks/langgraph-js.md#limits).
 
 With `--control-plane`, local preflight leaves `env`, `node_version` and `image_distro` to the control plane. If the control plane refuses the bundle, the CLI prints `The control plane refused the bundle (400, bundle_invalid): ...` with its reason. After deployment, the CLI prints the `Notice:` lines from the revision's build log.
 

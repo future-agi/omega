@@ -19,7 +19,7 @@ Each runnable graph becomes an entry named by its graph ID and runs in a separat
 
 A malformed descriptor, such as a numeric value or an empty export after `:`, rejects the whole config. After descriptor validation, Studio root discovery can report an execution-selection or child-load failure separately from valid entries. Local Docker preflight rejects the project if it finds a refused selector; fix or remove each refused selector before retrying.
 
-The Node bridge compiles TypeScript in memory without type-checking and does not apply `tsconfig.json` aliases such as `paths`. When the selected entry is `.ts`, `.mts` or `.cts`, a relative `./state.js` import can resolve to `state.ts` if `state.js` is missing. For a JavaScript entry, emit `state.js` or select a TypeScript entry instead.
+The Node bridge compiles TypeScript in memory without type-checking, with esbuild or, in the npm package, with your project's own `typescript`, and does not apply `tsconfig.json` aliases such as `paths`. When the selected entry is `.ts`, `.mts` or `.cts`, a relative `./state.js` import can resolve to `state.ts` if `state.js` is missing. For a JavaScript entry, emit `state.js` or select a TypeScript entry instead.
 
 For Python, a root `langgraph.json` can select 1–64 graphs. Use `./<module>.py:<export>` with Python identifiers in the path and a public export. Do not select `./__init__.py`. A graph may also use a dotted module location or an object with `path` and an optional `description`.
 
@@ -153,7 +153,7 @@ The Python graph bridge accepts these `http` keys beside `app` and a top-level `
 
 Metadata import accepts `node_version`, `env`, `image_distro` and `api_version` for JavaScript without applying them. It does not read the dotenv file or copy inline values to the manifest or output.
 
-For selected JavaScript graphs, use `graphs`, `$schema`, supported [`http` settings](#http-settings) other than `http.app`, and optional `dependencies: ["."]` at the root. Omega reads `http.configurable_headers` but applies it only to Python graphs. A root `langgraph.json` also accepts `env` and `node_version`; `20` and `22` do not change the default Node 22 image. Remove `image_distro`, `dockerfile_lines` and `api_version` to run or deploy locally. Omega builds the image itself.
+For selected JavaScript graphs, use `graphs`, `$schema`, supported [`http` settings](#http-settings) other than `http.app`, and optional `dependencies: ["."]` at the root. Omega reads `http.configurable_headers` but applies it only to Python graphs. A root `langgraph.json` also accepts `env` and `node_version`; `20` and `22` do not change the default Node 22 image. It also accepts `image_distro` and `api_version` and does not apply them; Omega builds the image itself. Remove `dockerfile_lines` to run or deploy locally.
 
 For eligible Python and root JavaScript projects, `env` accepts an inline map from names to strings or a dotenv path for direct serving. Omega stages these values for the graph process, not Studio.
 
