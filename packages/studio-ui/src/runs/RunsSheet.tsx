@@ -33,7 +33,7 @@ import { useEntryNames, useRunAssistants } from "../presets/run-assistants.js";
 import { monitorGroupLabel } from "../monitor/monitor-model.js";
 import { formatDuration } from "../state/lifecycle.js";
 import type { BranchPlace } from "../fork/useBranchNames.js";
-import { ChatSessionRow, isStudioChatSessionRun, listRunsWithChatSessions, studioRuns } from "./chat-session-rows.js";
+import { ChatSessionRow, isStudioChatSessionRun, listRunsOnly, listRunsWithChatSessions, studioRuns } from "./chat-session-rows.js";
 import { DELETED_PROJECT, NO_PROJECT, RUNS_LOADING, RunsFilters, RunsFrame, RunsLine, runsHeading, statusWords } from "./runs-frame.js";
 import { RunsFiltersInUse, runsFilterChips, runsListQuery } from "./runs-filters.js";
 import { RunsMoreFilters } from "./runs-more-menu.js";
@@ -281,7 +281,7 @@ function RunsList(props: Pick<DrawerProps, "close"> & ListProps & { readonly fil
     const id = ++reads.current;
     if (!append) query.current = runsListQuery(filter, Date.now());
     setLoading(true); setProblem(undefined);
-    connection.call((api) => listRunsWithChatSessions(api, { ...query.current, limit, offset })).then(
+    connection.call((api) => (connection.info?.sharedLink === true ? listRunsOnly : listRunsWithChatSessions)(api, { ...query.current, limit, offset })).then(
       (page: StudioRunListPage) => {
         if (!active.current || id !== reads.current) return;
         const runs = Object.hasOwn(page, "runs") && Array.isArray(page.runs) ? page.runs : [];

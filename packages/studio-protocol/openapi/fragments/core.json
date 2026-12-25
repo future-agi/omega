@@ -1562,6 +1562,10 @@
             }
           ]
         },
+        "sharedLink": {
+          "const": true,
+          "description": "Present for who opened a shared link to a Studio on somebody's machine: they look at its agents and runs, and change or start nothing."
+        },
         "deployment": {
           "anyOf": [
             {

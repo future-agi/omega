@@ -216,7 +216,7 @@ export async function startStudioDev(args: StudioDevArgs, options: StudioDevStar
     const requestedPort = Object.hasOwn(args, "port") ? args.port : undefined;
     server = await startOnFreePort(requestedPort === undefined ? { kind: "default" } : { kind: "exact", port: requestedPort }, (port) => startStudioServer({
       ...projectDeploy(args, root, deployment), dev: worker, devStore: opened, host: args.host, port, token: key.key, disabledRouteGroups: args.disabledRouteGroups,
-      ...(originPolicy === undefined ? {} : { originPolicy }), allowOrigins: args.allowOrigins, embedOrigins: args.embedOrigins ?? [], contentLane: args.contentLane,
+      ...(originPolicy === undefined ? {} : { originPolicy, visitorDoor: true }), allowOrigins: args.allowOrigins, embedOrigins: args.embedOrigins ?? [], contentLane: args.contentLane,
       ...(args.maxConcurrentRuns === undefined ? {} : { maxConcurrentRuns: args.maxConcurrentRuns }),
       ...(args.queuedRunsOnRestart === undefined ? {} : { queuedRunsOnRestart: args.queuedRunsOnRestart }),
       ...(options.print === undefined ? {} : {
@@ -421,7 +421,7 @@ async function startObservedStudioDev(args: StudioDevArgs, _options: StudioDevSt
     server = await startOnFreePort(requestedPort === undefined ? { kind: "default" } : { kind: "exact", port: requestedPort }, (port) => {
       healthy(); // also checked on every free-port attempt, not only before its await
       return startStudioServer({ ...projectDeploy(args, root, deployment), dev: host, devStore: opened, host: "127.0.0.1", port, token: projectKey.key, beforeListen: healthy,
-        disabledRouteGroups: args.disabledRouteGroups, ...(originPolicy === undefined ? {} : { originPolicy }), allowOrigins: args.allowOrigins, embedOrigins: args.embedOrigins ?? [], contentLane: args.contentLane,
+        disabledRouteGroups: args.disabledRouteGroups, ...(originPolicy === undefined ? {} : { originPolicy, visitorDoor: true }), allowOrigins: args.allowOrigins, embedOrigins: args.embedOrigins ?? [], contentLane: args.contentLane,
         ...(args.maxConcurrentRuns === undefined ? {} : { maxConcurrentRuns: args.maxConcurrentRuns }),
         ...(args.queuedRunsOnRestart === undefined ? {} : { queuedRunsOnRestart: args.queuedRunsOnRestart }), ...(legacyRuns === undefined ? {} : { legacyRuns }),
         // omega serve's cron and keyed store routes, after Studio's gate, as in the unobserved start.

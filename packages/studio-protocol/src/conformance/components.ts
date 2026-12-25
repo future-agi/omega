@@ -101,6 +101,7 @@ export const STUDIO_COMPONENT_SCHEMAS: Readonly<Record<string, Schema>> = {
     docs: object({ openapi: nullableText, html: nullableText }),
     limits: object({ maxBodyBytes: { type: "integer", minimum: 1 }, outputTruncationBytes: { anyOf: [{ type: "integer", minimum: 1 }, { const: false }] } }),
     worker: nullable(ref("StudioWorkerInfo")),
+    sharedLink: { const: true, description: "Present for who opened a shared link to a Studio on somebody's machine: they look at its agents and runs, and change or start nothing." },
     // `omega serve` only: the deployment and revision a deploy stamped (null when it was started by hand).
     deployment: nullable(object({ name: text, revision: { type: "integer", minimum: 1 } })),
     // `omega serve` only: who the front authenticated for this request (null: nobody verified); absent under `omega dev`.
@@ -108,7 +109,7 @@ export const STUDIO_COMPONENT_SCHEMAS: Readonly<Record<string, Schema>> = {
       unnamed: { const: true, description: "A user the project authorization file gave no display name: `name` is the user's id." },
       id: { type: "string", minLength: 1, maxLength: STUDIO_CALLER_NAME_MAX, description: "A user with a display name: the user's principal id, written like `name`. Absent when it reads as an email address." },
       may: { type: "array", items: { enum: [...STUDIO_CALLER_ABILITIES] }, uniqueItems: true, description: "The abilities the authorization decision allows this caller; every other listed ability is refused. Absent when the server did not decide them." } }, ["unnamed", "id", "may"]))
-  }, ["worker", "deployment", "caller"]),
+  }, ["worker", "deployment", "caller", "sharedLink"]),
   StudioEntryLoadError: object({ code: { enum: entryLoadErrorCodes }, message: text, hint: nullableText }),
   StudioEntry: object({
     id: entryId,

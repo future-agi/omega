@@ -331,7 +331,8 @@ async function withDevTunnel(parsed: StudioDevArgs, print: (line: string) => voi
   let tunnel: Awaited<ReturnType<typeof startDevTunnel>> | undefined;
   try {
     if (enabled) {
-      tunnel = await startDevTunnel({ host: handle.server.host, port: handle.server.port, env: process.env, io: { print: emit }, signal: controller.signal });
+      const door = Object.hasOwn(handle.server, "visitorPort") ? handle.server.visitorPort : undefined; if (door === undefined) throw new Error("This Studio server has no door for a dev tunnel.");
+      tunnel = await startDevTunnel({ host: handle.server.host, port: door, env: process.env, io: { print: emit }, signal: controller.signal });
       const admit = Object.hasOwn(handle, "allowRuntimeOrigin") ? handle.allowRuntimeOrigin : undefined;
       if (admit === undefined) throw new Error("This Studio server cannot admit a dev tunnel origin.");
       admit(tunnel.url);

@@ -1,0 +1,149 @@
+// Visitors of `omega dev --tunnel`: one concern. The tunnel program asks over loopback and with this server's own host name, as a
+// request from this machine does, and an Origin or a forwarding header is only the sender's word. So the tunnel gets a door of its
+// own, a second listener (http/server.ts `visitorDoor`), and a request is a visitor's because it came in there. All visitors hold
+// the same Studio key, so what they get is a fixed list: they look at the project's agents and runs, and change or start nothing.
+// The list names what is open. Every other request is refused before any of it is read, a route added later too.
+
+import { AsyncLocalStorage } from "node:async_hooks";
+import {
+  StudioProtocolError,
+  type StudioEntryLoadError,
+  type StudioInfo,
+} from "@omega/studio-protocol";
+
+const visit = new AsyncLocalStorage<true>();
+
+/** Handles a request of the visitors' door: whatever it calls can ask `servingVisitor`. */
+export function asVisitor<T>(handle: () => T): T {
+  return visit.run(true, handle);
+}
+
+export function servingVisitor(): boolean {
+  return visit.getStore() === true;
+}
+
+/** What every other request of a visitor is answered. */
+export const VISITOR_REFUSAL = "This is a shared link. It is for looking only.";
+
+/**
+ * What is open, as method and path template of Studio's own routes: the page, the agents and their maps, runs, threads and
+ * traces. Not here, though they read: a node's code, keys, what a program or a terminal chat said, the keyed store and memory,
+ * and the lists a person works with (presets, prompts, prices, datasets, evaluators, experiments, projects, queues, receipts).
+ */
+export const OPEN_TO_VISITORS: ReadonlySet<string> = new Set([
+  "GET /",
+  "GET /index.html",
+  "GET /assets/{file}",
+  "GET /docs",
+  "GET /studio/v1/openapi.json",
+  "GET /studio/v1/info",
+  "GET /studio/v1/entries",
+  "GET /studio/v1/entries/{entryId}",
+  "GET /studio/v1/entries/{entryId}/graph",
+  "GET /studio/v1/entries/{entryId}/subgraphs",
+  "GET /studio/v1/entries/{entryId}/subgraphs/{namespace}",
+  "GET /studio/v1/entries/{entryId}/handoffs",
+  "GET /studio/v1/entries/{entryId}/schemas",
+  "GET /studio/v1/runs",
+  "GET /studio/v1/runs/stats",
+  "GET /studio/v1/runs/analytics",
+  "GET /studio/v1/runs/{runId}",
+  "GET /studio/v1/runs/{runId}/calls",
+  "GET /studio/v1/runs/{runId}/checkpoints",
+  "GET /studio/v1/runs/{runId}/checkpoints/{checkpointId}",
+  "GET /studio/v1/runs/{runId}/drift",
+  "GET /studio/v1/runs/{runId}/files/{index}",
+  "GET /studio/v1/runs/{runId}/state",
+  "GET /studio/v1/runs/{runId}/stream",
+  "GET /studio/v1/runs/{runId}/totals",
+  "GET /studio/v1/runs/{runId}/trace",
+  "GET /studio/v1/runs/{runId}/trace-tree",
+  "GET /studio/v1/threads",
+  // It counts and changes nothing; the page asks it when a run is opened.
+  "POST /studio/v1/threads/count",
+  "GET /studio/v1/threads/{threadId}",
+  "GET /studio/v1/threads/{threadId}/chat",
+  "GET /studio/v1/threads/{threadId}/checkpoints/{checkpointId}/subgraphs",
+  "GET /studio/v1/threads/{threadId}/history",
+  "GET /studio/v1/threads/{threadId}/runs",
+  "GET /studio/v1/threads/{threadId}/state",
+  "GET /studio/v1/threads/{threadId}/stream",
+  "GET /studio/v1/threads/{threadId}/totals",
+  "GET /studio/v1/interrupts",
+  "GET /studio/v1/interrupts/stream",
+  "GET /studio/v1/interrupts/{interruptId}",
+  "GET /studio/v1/changes/stream",
+  // A run somebody shared, by its own link: it asks for no key.
+  "GET /studio/v1/shared/{token}",
+]);
+
+/** Open beside Studio's own routes: whether usage data is sent, which the page asks at its start. */
+const OPEN_PATHS: ReadonlySet<string> = new Set(["GET /api/telemetry/status"]);
+
+/** Parameters of open routes that ask for more than looking: the saved terminal chats, and a stop when the reader leaves. */
+const CLOSED_PARAMETERS: readonly string[] = ["include", "cancelOnDisconnect"];
+
+/**
+ * Refuses a visitor's request that the list does not name, before the key is looked at or a byte of the body is read; does
+ * nothing for a request at the server's own door. `route` is the route that would answer it.
+ */
+export function assertOpenToVisitors(
+  method: string,
+  url: URL | undefined,
+  route: { readonly method: string; readonly path: string } | undefined,
+): void {
+  if (!servingVisitor()) return;
+  const open =
+    url !== undefined &&
+    (route === undefined
+      ? OPEN_PATHS.has(`${method} ${url.pathname}`)
+      : route.method === method && OPEN_TO_VISITORS.has(`${route.method} ${route.path}`));
+  if (!open || CLOSED_PARAMETERS.some((name) => url.searchParams.has(name)))
+    throw new StudioProtocolError("host_forbidden", VISITOR_REFUSAL, 403);
+}
+
+/** What a visitor's page needs to know that the server can do: that it has runs and shows them, not what changes something. */
+const OPEN_CAPABILITIES: ReadonlySet<string> = new Set([
+  "entries",
+  "graph",
+  "handoffs",
+  "xray",
+  "schemas",
+  "runs",
+  "events",
+  "threads",
+  "stream-resume",
+  "token-auth",
+  "openapi",
+  "docs",
+  "ui",
+  "drift",
+  "chat",
+  "stream-modes",
+  "interrupts",
+  "run-totals",
+  "run-analytics",
+  "thread-totals",
+  "trace",
+  "content-lane-off",
+]);
+
+/** The server's information as a visitor gets it: without places on this machine, the worker, or what a visitor cannot do. */
+export function visitorInfo(info: StudioInfo): StudioInfo {
+  const { found: _found, skipped: _skipped, ...project } = info.project;
+  return {
+    ...info,
+    project,
+    capabilities: info.capabilities.filter((name) => OPEN_CAPABILITIES.has(name)),
+    store: { ...info.store, location: null, deletesRuns: false },
+    worker: null,
+    sharedLink: true,
+  };
+}
+
+/** Why an agent did not load, as the asker may read it: the reason can hold a path or a line of the project's own error. */
+export function shownLoadError(error: StudioEntryLoadError): StudioEntryLoadError {
+  return servingVisitor()
+    ? { code: error.code, message: "This agent did not load.", hint: null }
+    : { ...error };
+}

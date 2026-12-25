@@ -76,7 +76,7 @@ export async function startDevTunnel(options: TunnelOptions): Promise<{ url: str
       bytes += bounded.length; output[stream] = (output[stream] ?? "") + bounded.toString("utf8");
       const url = firstUrl(output[stream]!);
       if (url !== undefined) {
-        try { io.print(`Tunnel  ${url}  (public: anyone with this URL and the Studio key can use this project; Ctrl+C closes it)`); }
+        try { io.print(`Tunnel  ${url}  (Ctrl+C closes it)\n${TUNNEL_NOTICE}`); }
         catch (error) { fail(error instanceof Error ? error : new Error("Could not print the dev tunnel URL.")); return; }
         settled = true; ready = true; clearStartup();
         resolve({ url, stop });
@@ -90,3 +90,6 @@ export async function startDevTunnel(options: TunnelOptions): Promise<{ url: str
     if (signal?.aborted) abort();
   });
 }
+
+/** What the link opens (packages/studio/src/auth/visitors.ts); last here, so the cited line numbers above are unchanged. */
+const TUNNEL_NOTICE = "Whoever has this link and the key can look at your project's agents and runs. They can't change or start anything.";

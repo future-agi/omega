@@ -3799,6 +3799,8 @@ export interface StudioServerHandle {
     readonly trackedRunCount: number;
     // (undocumented)
     readonly url: string;
+    // (undocumented)
+    readonly visitorPort?: number;
     readonly waitingRunCount: number;
 }
 
@@ -3863,6 +3865,8 @@ export interface StudioServerOptions {
     readonly telemetry?: StudioTelemetryOptions;
     readonly token?: string;
     readonly trustedRunBodyBytes?: number;
+    // (undocumented)
+    readonly visitorDoor?: boolean;
 }
 
 // @public

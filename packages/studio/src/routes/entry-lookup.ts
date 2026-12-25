@@ -20,10 +20,13 @@ export function loadedEntryFromRoute(context: StudioRouteContext): { readonly en
 /** The entry with its declaration; a 409 that carries the load error when it has none. */
 export function loadedEntry(entry: StudioProjectEntry): { readonly entry: StudioProjectEntry; readonly body: StudioEntryBody } {
   if (entry.body === undefined) {
-    const reason = entry.loadError?.message ?? "unknown error";
-    throw new StudioProtocolError("entry_unavailable", `Entry ${JSON.stringify(entry.id)} failed to load: ${reason}`, 409, {
-      entryId: entry.id, loadError: { ...(entry.loadError ?? { code: "module_failed", message: "unknown error", hint: null }) }
+    const loadError = shownLoadError(entry.loadError ?? { code: "module_failed", message: "unknown error", hint: null });
+    throw new StudioProtocolError("entry_unavailable", `Entry ${JSON.stringify(entry.id)} failed to load: ${loadError.message}`, 409, {
+      entryId: entry.id, loadError
     });
   }
   return { entry, body: entry.body };
 }
+
+// Imported last (imports are hoisted) so the cited line numbers above are unchanged.
+import { shownLoadError } from "../auth/visitors.js";

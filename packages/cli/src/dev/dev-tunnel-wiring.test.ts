@@ -30,7 +30,7 @@ function fixture() {
   const close = vi.fn(async () => { finish(); });
   const admit = vi.fn((origin: string) => origins.allowRuntime(origin));
   const handle = {
-    server: { host: "127.0.0.1", port: 4217 }, allowRuntimeOrigin: admit,
+    server: { host: "127.0.0.1", port: 4217, visitorPort: 4218 }, allowRuntimeOrigin: admit,
     key: { origin: "kept" }, worker: {}, wait, close
   } as unknown as StudioDevHandle;
   const child = Object.assign(new EventEmitter(), {
@@ -110,7 +110,7 @@ describe("omega dev tunnel wiring", () => {
     expect(() => f.request(publicUrl, true, "wire-test.trycloudflare.com")).toThrow();
     expect(new StudioOriginPolicy().allows(publicUrl)).toBeUndefined();
     expect(spawn).toHaveBeenCalledWith("cloudflared", [
-      "tunnel", "--no-autoupdate", "--url", "http://127.0.0.1:4217", "--http-host-header", "127.0.0.1:4217"
+      "tunnel", "--no-autoupdate", "--url", "http://127.0.0.1:4218", "--http-host-header", "127.0.0.1:4218"
     ], expect.objectContaining({ shell: false }));
     expect(vi.mocked(startStudioDev).mock.calls[0]![0].host).toBe("127.0.0.1");
     const text = output();
@@ -124,6 +124,14 @@ describe("omega dev tunnel wiring", () => {
     await running;
     expect(f.child.kill.mock.calls).toEqual([["SIGTERM"]]);
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("starts no tunnel to a server without a door for visitors", async () => {
+    const f = fixture();
+    Object.assign(f.handle, { server: { host: "127.0.0.1", port: 4217 } });
+    await expect(studioDevCommand(["--tunnel", "--no-open"])).rejects.toThrow("has no door for a dev tunnel");
+    expect(spawn).not.toHaveBeenCalled();
+    expect(f.close).toHaveBeenCalledOnce();
   });
 
   it("normalizes runtime admission without admitting wildcard or framing origins", () => {

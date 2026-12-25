@@ -36,7 +36,7 @@ export function studioEntryView(state: StudioServerState, entry: StudioProjectEn
     label: entry.label,
     source: { module: entry.source.module, export: entry.source.export },
     status: entry.body === undefined ? "error" : "ready",
-    loadError: entry.loadError === undefined ? null : { ...entry.loadError },
+    loadError: entry.loadError === undefined ? null : shownLoadError(entry.loadError),
     runnable: state.executions.has(entry.id),
     default: state.defaultEntryId === entry.id,
     fingerprint: state.fingerprints.get(entry.id) ?? null,
@@ -68,3 +68,6 @@ export const entriesRoutes: readonly StudioRoute[] = [
     handle: (context) => context.reply.json(200, studioEntryView(context.state, entryFromRoute(context)))
   }
 ];
+
+// Imported last (imports are hoisted) so the cited line numbers above are unchanged.
+import { shownLoadError } from "../auth/visitors.js";
