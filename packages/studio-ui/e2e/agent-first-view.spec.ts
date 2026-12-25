@@ -1,11 +1,15 @@
 // The page of an agent requests no JS or CSS beyond its first view (build/budgets.mjs AGENT_DEFINITION, recorded in
-// asset-manifest.json) from a cold load to the moment it has been idle for a while: Chat does not request the map, and a
-// drawer's chunk is requested when the drawer opens. The built omega dev on a copy of the Studio fixture.
+// asset-manifest.json) from a cold load until it has been quiet for a while: Chat does not request the map, and a drawer's
+// chunk is requested when the drawer opens. Then it asks for the rest of its code, so a page that stays open while Omega is
+// replaced still opens each sheet of an answer's ⋯; one whose code it did not get in time says to reload the page. The built
+// omega dev on a copy of the Studio fixture; the replaced Omega is its answer to the old files, 404.
 import { readFile, rm } from "node:fs/promises";
 import path from "node:path";
+import { StudioClient } from "@omega/studio-protocol/client";
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { STUDIO_SELECTORS as S } from "../src/testing/page-objects.js";
+import { routeHash } from "../src/router/routes.js";
+import { STUDIO_SELECTORS as S, turnAction } from "../src/testing/page-objects.js";
 import {
   e2eEngines,
   launchEngine,
@@ -27,6 +31,8 @@ let dev: DevServer;
 let firstView: ReadonlySet<string>;
 /** The hashed file of a chunk, by its module's name, as the page's own retry looks it up. */
 let chunk: (name: string) => string;
+/** An answer of a graph, whose ⋯ offers every sheet. */
+let answer: string;
 
 beforeAll(async () => {
   const app = path.join(REPO, "packages/studio-ui/dist/app");
@@ -44,6 +50,12 @@ beforeAll(async () => {
   };
   ws = await workspace("agent-first-view");
   dev = await startDev(ws.project, ws.env);
+  const client = new StudioClient({ baseUrl: dev.url, token: dev.token });
+  const { id: threadId } = await client.createThread({ entryId: "router" });
+  const { id: runId } = await client.runOnThread(threadId, {
+    input: { question: "Which route is this?" },
+  });
+  answer = routeHash({ kind: "thread", threadId, runId, xray: 0 });
 }, 120_000);
 
 afterAll(async () => {
@@ -61,6 +73,24 @@ function requests(page: Page): Set<string> {
   });
   return names;
 }
+
+/** The sheets of an answer's ⋯: the item, the sheet's name and its chunk. */
+const SHEETS = [
+  ["subagents", "Subagents", "subagentsview"],
+  ["audit", "Run record", "auditdrawer"],
+  ["edit-state", "Edit state", "editstatedrawer"],
+  ["compare-run-checkpoints", "Compare checkpoints across runs", "checkpointcompare"],
+  ["thread-history", "Thread state history", "threadhistorydrawer"],
+  ["memory", "Memory", "memorydrawer"],
+  ["evaluators", "Evaluators", "evaluatorssheet"],
+  ["keyed-store", "Keyed store", "keyedstoresheet"],
+] as const;
+
+/** Omega was replaced by another build: it no longer has the page's files. */
+const replaced = (page: Page) =>
+  page.route(/\/assets\/[^?]*\.js/, (route) =>
+    route.fulfill({ status: 404, contentType: "text/plain", body: "not found" }),
+  );
 
 describe.each(e2eEngines())("an agent's first view in %s", (engine) => {
   let browser: Browser;
@@ -115,4 +145,75 @@ describe.each(e2eEngines())("an agent's first view in %s", (engine) => {
     },
     90_000,
   );
+
+  it("asks for its sheets once it is quiet, and opens each after Omega was replaced", async () => {
+    watched = await watchedContext(browser, { viewport: { width: 1440, height: 900 } });
+    try {
+      const page = await watched.context.newPage();
+      await page.goto(dev.link);
+      await page.locator(S.entriesHome).waitFor();
+      const requested = requests(page);
+      await page.evaluate((hash) => {
+        window.location.hash = hash;
+      }, answer);
+      await page.locator('[data-testid="map-pane"] .react-flow__node').first().waitFor();
+      expect(SHEETS.filter(([, , name]) => requested.has(chunk(name)))).toEqual([]);
+      await expect
+        .poll(() => SHEETS.filter(([, , name]) => !requested.has(chunk(name))), {
+          timeout: 40_000,
+        })
+        .toEqual([]);
+      // The feedback of a run is a part of the run record with a chunk of its own.
+      await expect.poll(() => requested.has(chunk("runfeedback"))).toBe(true);
+      await page.waitForTimeout(1_000);
+
+      await replaced(page);
+      for (const [item, name] of SHEETS) {
+        await turnAction(page, item);
+        const sheet = page.getByRole("dialog", { name, exact: true });
+        await sheet.waitFor();
+        await expect.poll(() => sheet.getAttribute("aria-busy")).not.toBe("true");
+        expect(await sheet.getByText(/did not load/).count(), name).toBe(0);
+        await sheet
+          .getByRole("button", { name: /^Close/ })
+          .first()
+          .click();
+        await sheet.waitFor({ state: "detached" });
+      }
+      expect(watched.errors).toEqual([]);
+    } finally {
+      await watched.context.close();
+    }
+  }, 120_000);
+
+  it("offers to reload the page when Omega was replaced before a sheet's code was there", async () => {
+    watched = await watchedContext(browser, { viewport: { width: 1440, height: 900 } });
+    try {
+      const page = await watched.context.newPage();
+      await page.goto(dev.link);
+      await page.locator(S.entriesHome).waitFor();
+      await page.evaluate((hash) => {
+        window.location.hash = hash;
+      }, answer);
+      await page.locator('[data-testid="map-pane"] .react-flow__node').first().waitFor();
+      await replaced(page);
+      await turnAction(page, "audit");
+      const sheet = page.getByRole("dialog", { name: "Run record", exact: true });
+      const reload = sheet.getByRole("button", { name: "Reload the page", exact: true });
+      await reload.waitFor();
+      expect(
+        await sheet.getByText(/^Omega was updated after you opened this page/).count(),
+      ).toBe(1);
+      expect(await page.getByText("Something went wrong in Omega Studio").count()).toBe(0);
+
+      await page.unrouteAll({ behavior: "wait" });
+      await Promise.all([page.waitForEvent("domcontentloaded"), reload.click()]);
+      await page.locator('[data-testid="map-pane"] .react-flow__node').first().waitFor();
+      await turnAction(page, "audit");
+      await sheet.locator(S.chainStatus).waitFor();
+      expect(await reload.count()).toBe(0);
+    } finally {
+      await watched.context.close();
+    }
+  }, 90_000);
 });

@@ -678,18 +678,21 @@ and records each file as `initial` in `asset-manifest.json`:
 
 What counts as an agent's first view is `AGENT_DEFINITION`, measured the same way over `AGENT_MODULES` and recorded as `agent`:
 
-> An agent's first view is the initial load and every JS byte the page of an agent requests before anything on it is opened: the workspace's chunk, the map's and the subagent chip's, each with its static imports. A view that opens later (a drawer, a sheet, an editor) loads when it is first opened and is not part of it. Chat, a task tree and a society draw no map and request less.
+> An agent's first view is the initial load and every JS byte the page of an agent requests before it is quiet and before anything on it is opened: the workspace's chunk, the map's and the subagent chip's, each with its static imports. A view that opens later (a drawer, a sheet, an editor) loads after that, or when it is first opened, and is not part of it. Chat, a task tree and a society draw no map and request less.
 
 An agent's workspace (`src/app/entry-screen-chunk.tsx`: the chat, the panels and their menus) is its
 own chunk, loaded the first time an agent is opened; while it loads, the page shows "Opening the agent…" in the
 workspace's place, the line the workspace shows while it reads the agent. The "Open a deployment chat" sheet's chunk, which Home's
 modules start loading as they load, is preloaded by index.html and counted as initial.
 `e2e/r3-home-initial.spec.ts` checks that a cold load of Home requests no JS or CSS outside the initial files, and
-`e2e/agent-first-view.spec.ts` that an agent's page requests none outside its first view, that Chat does not request the map, and that
-a drawer's chunk is requested when it opens.
+`e2e/agent-first-view.spec.ts` that an agent's page requests none outside its first view until it is quiet, that Chat does not request
+the map before that, that a drawer's chunk is requested when it opens, and that every sheet of an answer's ⋯ opens after Omega was replaced.
 
 Drawers opened from a ⋯ menu (Memory, the keyed store, Evaluators, Subagents, Audit, Thread state history, Edit
-state) load as their own chunks (`src/app/lazy-chunk.ts`) when they are first opened; their CSS stays in the entry style.
+state) load as their own chunks (`src/app/lazy-chunk.ts`) when they are first opened, or before that once the agent's page has
+been quiet for three seconds (`loadRest`); their CSS stays in the entry style. So a page that stays open while Omega is updated
+opens them all the same, although the new server no longer has the old files. A chunk the server answers with 404 is not asked for
+again: its sheet says that Omega was updated and offers to reload the page.
 
 ## Tests
 

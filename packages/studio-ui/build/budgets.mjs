@@ -12,8 +12,8 @@ export const INITIAL_DEFINITION = "The initial load is every JS and CSS byte the
 
 /** What counts as an agent's first view: the definition the build guard measures and the README quotes. */
 export const AGENT_DEFINITION = "An agent's first view is the initial load and every JS byte the page of an agent requests before " +
-  "anything on it is opened: the workspace's chunk, the map's and the subagent chip's, each with its static imports. A view that " +
-  "opens later (a drawer, a sheet, an editor) loads when it is first opened and is not part of it. Chat, a task tree and a " +
+  "it is quiet and before anything on it is opened: the workspace's chunk, the map's and the subagent chip's, each with its static imports. A view that " +
+  "opens later (a drawer, a sheet, an editor) loads after that, or when it is first opened, and is not part of it. Chat, a task tree and a " +
   "society draw no map and request less.";
 
 /** The modules whose chunks the page of an agent imports as it opens. */

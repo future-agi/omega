@@ -101,6 +101,26 @@ it("stops trying by itself once the sheet is closed", async () => {
   expect(load).toHaveBeenCalledTimes(2);
 });
 
+it("offers a reload, and no further attempt, once the server no longer has the file", async () => {
+  const gone = Object.assign(new Error("fixture chunk failure"), { reason: "The server answered 404.", gone: true });
+  const load = vi.fn<() => Promise<ComponentType<Props>>>().mockRejectedValueOnce(new Error("fixture chunk failure")).mockRejectedValue(gone);
+  const Sheet = lazyChunk(load, { label: "Runs", Shell: RunsShell });
+  await settle();
+  const host = await mount(<Sheet close={() => undefined} />);
+  await settle();
+  expect(load).toHaveBeenCalledTimes(2);
+  expect(host.querySelector('[role="status"]')?.textContent).toBe("Runs did not load.");
+  expect(cause(host)).toBe("Omega was updated after you opened this page, so this part of it is no longer there. Reload the page to open it. A reload clears text you have typed and not sent: copy it first.");
+  expect(retryOf(host)?.textContent).toBe("Reload the page");
+  await wait(10_000);
+  expect(load).toHaveBeenCalledTimes(2);
+  const reload = vi.fn();
+  vi.stubGlobal("location", { reload });
+  await act(async () => { retryOf(host)!.click(); });
+  expect(reload).toHaveBeenCalledOnce();
+  expect(load).toHaveBeenCalledTimes(2);
+});
+
 describe("a retried chunk's request", () => {
   const path = "/assets/runssheet-ABCDEFGH.js";
   it("gives up after a time limit and says it timed out", async () => {
@@ -116,6 +136,11 @@ describe("a retried chunk's request", () => {
   it("names the server's status", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("gone", { status: 503, headers: { "content-type": "text/plain" } })));
     await expect(retryChunk(path, 2)).rejects.toMatchObject({ reason: "The server answered 503." });
+  });
+
+  it("marks a file the server no longer has", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("gone", { status: 404, headers: { "content-type": "text/plain" } })));
+    await expect(retryChunk(path, 4)).rejects.toMatchObject({ reason: "The server answered 404.", gone: true });
   });
 
   it("says the connection failed when no answer came", async () => {
