@@ -43,11 +43,12 @@ export function TaskTreeCanvas({ fold, selectedNodeId, onSelect, empty }: TaskTr
   const byId = useMemo(() => new Map(fold.nodes.map((node) => [node.id, node])), [fold.nodes]);
   const scroller = useRef<HTMLDivElement>(null);
   const scale = useFitScale(scroller, layout.width);
-  // Keep the selected card in view (a deep link, j and k).
+  // Keep the selected card in view (a deep link, j and k), once the tree that holds it is drawn: a link opens before it is.
+  const drawn = selectedNodeId !== undefined && byId.has(selectedNodeId);
   useEffect(() => {
-    if (selectedNodeId === undefined) return;
+    if (!drawn) return;
     scroller.current?.querySelector(`[data-tree-node-id="${CSS.escape(selectedNodeId)}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [selectedNodeId]);
+  }, [selectedNodeId, drawn]);
   return (
     <div className="canvas tree-canvas" data-testid="tree-canvas" data-tree={fold.tree ?? ""} data-events={fold.events} ref={scroller}
       role="region" aria-label="Task tree">
