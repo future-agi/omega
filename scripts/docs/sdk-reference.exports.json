@@ -1,8 +1,8 @@
 {
   "generator": "scripts/docs/generate-sdk-reference.mjs",
   "counts": {
-    "sdkValueExports": 33,
-    "sdkWithSummary": 33,
+    "sdkValueExports": 43,
+    "sdkWithSummary": 43,
     "sdkDeclarationNotFound": 0,
     "sdkEeLabelled": 0,
     "coreEntryPoints": 83,
@@ -386,6 +386,116 @@
       "chain": [
         "packages/sdk/src/tracing/traced.ts"
       ]
+    },
+    {
+      "name": "DualFamilyTribunalOrchestrator",
+      "kind": "class",
+      "from": "@omega/core/framework",
+      "declaredAt": "packages/core/src/dual-family-tribunal.ts:292",
+      "summary": "Runs two or three independent model-family solvers in parallel with consensus fast-path, abstention guard, cross-family refusal fallback, and fresh-context adversarial adjudication.",
+      "chain": [
+        "packages/core/src/framework.ts",
+        "packages/core/src/dual-family-tribunal.ts"
+      ]
+    },
+    {
+      "name": "FileRegionLeaseCoordinator",
+      "kind": "class",
+      "from": "@omega/core/framework",
+      "declaredAt": "packages/core/src/society-region-lease.ts:360",
+      "summary": "Deterministic, atomic coordinator for multi-agent file-region leases.",
+      "chain": [
+        "packages/core/src/framework.ts",
+        "packages/core/src/society-region-lease.ts"
+      ]
+    },
+    {
+      "name": "PolicyPreMutationVerifier",
+      "kind": "class",
+      "from": "@omega/core/framework",
+      "declaredAt": "packages/core/src/policy-prewrite-verifier.ts:478",
+      "summary": "Composable verifier enforcing pre-mutation invariants, escalation guards, confirmation framing, completion gating, and grounded reply audits.",
+      "chain": [
+        "packages/core/src/framework.ts",
+        "packages/core/src/policy-prewrite-verifier.ts"
+      ]
+    },
+    {
+      "name": "RegionLeaseProtocol",
+      "kind": "class",
+      "from": "@omega/core/framework",
+      "declaredAt": "packages/core/src/society-region-lease.ts:684",
+      "summary": "High-level 3-phase File-Region Lease Protocol orchestrator pairing a `FileRegionLeaseCoordinator` with any `RegionLeaseTransport` (in-memory, `SocietyMeshBus`, Redis, or Swarm Board).",
+      "chain": [
+        "packages/core/src/framework.ts",
+        "packages/core/src/society-region-lease.ts"
+      ]
+    },
+    {
+      "name": "createDualFamilyTribunalOrchestrator",
+      "kind": "function",
+      "from": "@omega/core/framework",
+      "declaredAt": "packages/core/src/dual-family-tribunal.ts:490",
+      "summary": "Creates a DualFamilyTribunalOrchestrator instance.",
+      "chain": [
+        "packages/core/src/framework.ts",
+        "packages/core/src/dual-family-tribunal.ts"
+      ]
+    },
+    {
+      "name": "createPolicyPreMutationVerifier",
+      "kind": "function",
+      "from": "@omega/core/framework",
+      "declaredAt": "packages/core/src/policy-prewrite-verifier.ts:713",
+      "summary": "Creates a PolicyPreMutationVerifier instance.",
+      "chain": [
+        "packages/core/src/framework.ts",
+        "packages/core/src/policy-prewrite-verifier.ts"
+      ]
+    },
+    {
+      "name": "detectReasoningEffortDrop",
+      "kind": "function",
+      "from": "@omega/core/framework",
+      "declaredAt": "packages/core/src/dual-family-tribunal.ts:184",
+      "summary": "Detects silent reasoning effort drops where a high/xhigh/max reasoning request returned zero reasoning tokens.",
+      "chain": [
+        "packages/core/src/framework.ts",
+        "packages/core/src/dual-family-tribunal.ts"
+      ]
+    },
+    {
+      "name": "ensurePendingExecutionFraming",
+      "kind": "function",
+      "from": "@omega/core/framework",
+      "declaredAt": "packages/core/src/policy-prewrite-verifier.ts:466",
+      "summary": "Appends pending-execution confirmation framing if not already present.",
+      "chain": [
+        "packages/core/src/framework.ts",
+        "packages/core/src/policy-prewrite-verifier.ts"
+      ]
+    },
+    {
+      "name": "isAbstentionOrRefusalAnswer",
+      "kind": "function",
+      "from": "@omega/core/framework",
+      "declaredAt": "packages/core/src/dual-family-tribunal.ts:158",
+      "summary": "Returns true when a candidate answer is an empty string, abstention, or refusal phrase that must never short-circuit into fast-path consensus.",
+      "chain": [
+        "packages/core/src/framework.ts",
+        "packages/core/src/dual-family-tribunal.ts"
+      ]
+    },
+    {
+      "name": "isProviderRefusalError",
+      "kind": "function",
+      "from": "@omega/core/framework",
+      "declaredAt": "packages/core/src/dual-family-tribunal.ts:139",
+      "summary": "Returns true when an error or message indicates an upstream provider safety or policy refusal.",
+      "chain": [
+        "packages/core/src/framework.ts",
+        "packages/core/src/dual-family-tribunal.ts"
+      ]
     }
   ],
   "core": [
@@ -394,7 +504,7 @@
       "source": "packages/core/src/index.ts",
       "summary": "The package root.",
       "summaryKind": "value names",
-      "valueCount": 6913,
+      "valueCount": 6915,
       "values": [
         "A2AClientError",
         "A2AHttpClient",
@@ -4397,6 +4507,7 @@
         "detectKnowledgeGaps",
         "detectLoginWall",
         "detectMediaMagic",
+        "detectReasoningEffortDrop",
         "detectShellNetworkIsolation",
         "detectStall",
         "detectWindowsSandboxOutputEncoding",
@@ -4914,6 +5025,7 @@
         "intrinsicMutationOptOutWarning",
         "intrinsicReward",
         "isAbortedSpendProvenanceScope",
+        "isAbstentionOrRefusalAnswer",
         "isAdmittedTurnOutcome",
         "isAdoptedForge",
         "isAgentBrowserError",
@@ -9816,16 +9928,20 @@
     {
       "importPath": "@omega/core/framework",
       "source": "packages/core/src/framework.ts",
-      "summary": "No module comment. Values include `FileThreadStore`, `InMemoryThreadStore`, `OmegaApp`, `OmegaSession`, `PostgresThreadStore` and 44 more.",
+      "summary": "No module comment. Values include `DualFamilyTribunalOrchestrator`, `FileRegionLeaseCoordinator`, `FileThreadStore`, `InMemoryThreadStore`, `OmegaApp` and 54 more.",
       "summaryKind": "value names",
-      "valueCount": 49,
+      "valueCount": 59,
       "values": [
+        "DualFamilyTribunalOrchestrator",
+        "FileRegionLeaseCoordinator",
         "FileThreadStore",
         "InMemoryThreadStore",
         "OmegaApp",
         "OmegaSession",
+        "PolicyPreMutationVerifier",
         "PostgresThreadStore",
         "PostgresThreadStoreError",
+        "RegionLeaseProtocol",
         "agent",
         "agentStep",
         "apiTools",
@@ -9833,22 +9949,28 @@
         "assertFrameworkBundleManifest",
         "chatCompletionsModel",
         "checkFrameworkBundleFiles",
+        "createDualFamilyTribunalOrchestrator",
         "createFrameworkBundle",
         "createFrameworkBundleManifest",
         "createFrameworkReleaseCommandPlanStatus",
         "createOmega",
         "createOmegaAppFromBrief",
         "createOmegaAppProofReleaseEvidence",
+        "createPolicyPreMutationVerifier",
         "decisionStep",
         "defineTeam",
         "defineWorkflow",
+        "detectReasoningEffortDrop",
         "echoModel",
+        "ensurePendingExecutionFraming",
         "evalSuite",
         "firstRunEvidencePacket",
         "frameworkBundleToFiles",
         "frameworkReleaseCommandPlanFromManifest",
         "gatewayModel",
         "inputStep",
+        "isAbstentionOrRefusalAnswer",
+        "isProviderRefusalError",
         "isRetryableModelError",
         "jsonArrayOutput",
         "jsonArraySchema",

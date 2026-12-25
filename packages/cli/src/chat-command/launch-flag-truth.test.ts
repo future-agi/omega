@@ -402,7 +402,7 @@ describe("every flag omega chat --help prints starts a chat", () => {
     "--json": ["--json"], "--events": ["--json", "--events"], "--input-format": ["--input-format", "text"], "--output-schema": ["--output-schema", file("any.json")],
     "--atif-path": ["--atif-path", file("trajectory.json")], "--effort": ["--effort", "low"], "--reasoning-effort": ["--reasoning-effort", "low"],
     "--context-window": ["--context-window", "64000"], "--max-output-tokens": ["--max-output-tokens", "4096"], "--text-tool-calling": ["--text-tool-calling"], "--plain": ["--plain"],
-    "--lean": ["--lean"], "--organs": ["--organs", "flagship"], "--tui": ["--tui"], "--no-auto-compact": ["--no-auto-compact"], "--no-tui": ["--no-tui"], "--classic": ["--classic"],
+    "--lean": ["--lean"], "--apex": ["--apex"], "--tool-surface": ["--tool-surface", "apex"], "--organs": ["--organs", "flagship"], "--tui": ["--tui"], "--no-auto-compact": ["--no-auto-compact"], "--no-tui": ["--no-tui"], "--classic": ["--classic"],
     "--fullscreen": ["--fullscreen"], "--no-sleep-inhibitor": ["--no-sleep-inhibitor"], "--society-auto": ["--society-auto"], "--no-society-auto": ["--no-society-auto"],
     "--no-society-roster-seed": ["--no-society-roster-seed"], "--demo": ["--demo"], "--onboarding": ["--onboarding"], "--getstarted": ["--getstarted"], "--no-onboarding": ["--no-onboarding"],
     "--trust-directory": ["--trust-directory", "trusted"], "--local": ["--local"], "--in-process": ["--in-process"],
@@ -416,6 +416,7 @@ describe("every flag omega chat --help prints starts a chat", () => {
     "--server-api-key-env": ["--workspace-server", REMOTE, "--server-api-key-env", "KEY"], "--url": ["--workspace-transport", "remote", "--url", REMOTE],
     "--server": ["--workspace-transport", "remote", "--server", REMOTE], "--server-url": ["--workspace-transport", "remote", "--server-url", REMOTE],
     "--api-key": ["--workspace-transport", "remote", "--url", REMOTE, "--api-key", "k1"],
+    "--tribunal": ["--tribunal", "echo,echo"], "--fallback-model": ["--fallback-model", "echo"],
   };
 
   /** Flags the offline echo cannot serve: it takes no image, writes no JSON and has no price. */

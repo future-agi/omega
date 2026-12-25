@@ -64,7 +64,7 @@
       "from": "packages/core/src/model-list-prices.ts OMEGA_MODEL_LIST_PRICES builtIn ids (OMEGA_KNOWN_MODEL_PRICES)"
     },
     "sdk-values": {
-      "value": "33",
+      "value": "43",
       "noun": "values",
       "from": "packages/sdk/src/surface.ts PUBLIC_SDK_VALUE_EXPORTS"
     },

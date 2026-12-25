@@ -3258,11 +3258,11 @@ function durableRunRecordFromRow(row: unknown): DurableRunRecord {
   if (!isDurableRunRecord(value)) {
     throw new Error("SQLite durable run payload is invalid.");
   }
-  const persisted = withoutDurableRunSignal(value);
-  return durableRunRecordToJson({
+  const persisted = withoutDurableRunSignal(value); // fresh from JSON.parse and owned by this call: no second JSON round trip
+  return {
     ...persisted,
     ...(typeof columns.updated_at === "string" ? { updatedAt: columns.updated_at } : {})
-  });
+  };
 }
 
 function durableTaskJournalRecordFromRow(row: unknown): OmegaDurableTaskJournalRecord {

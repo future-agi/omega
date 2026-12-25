@@ -84,6 +84,8 @@ greeter/tsconfig.json
 | `.omega/first-run.json`, `.omega/first-run-evidence.json`, `.omega/framework/` | The launch checklist and a portable bundle of the project, kept in git |
 | `.env.example`, `AGENTS.md`, `README.md` | The variables a real model and real tools need, and notes for people and coding agents |
 
+**With an installed `omega`** (`npm install -g @future-agi/omega`), `omega init` needs no checkout and writes 25 of these files. `package.json` then depends on the published `@future-agi/omega-core` at the version of your `omega`. The project uses npm, so the next steps name `npm install`, and `pnpm-lock.yaml`, `pnpm-workspace.yaml` and `.npmrc` are left out. The commands on this page work the same.
+
 Then the three commands check, run and evaluate it:
 
 <!-- output-of: omega="node $PWD/packages/cli/dist/index.js" && $omega init "$TMPDIR/greeter" > /dev/null && cd "$TMPDIR/greeter" && $omega validate --spec omega.agent.json && $omega run --spec omega.agent.json --input hello && $omega eval --spec omega.agent.json --suite omega.eval.json | head -n 5 -->
