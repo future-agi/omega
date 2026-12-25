@@ -231,7 +231,7 @@ function finishParse(
   const kept = messages.slice(-SESSION_IMPORT_MAX_MESSAGES).map((message) => ({
     role: message.role,
     content: message.content.length > SESSION_IMPORT_MAX_MESSAGE_CHARS
-      ? `${message.content.slice(0, SESSION_IMPORT_MAX_MESSAGE_CHARS)}\n[truncated on import]`
+      ? `${textStart(message.content, SESSION_IMPORT_MAX_MESSAGE_CHARS)}\n[truncated on import]`
       : message.content
   }));
   const firstUser = messages.find((message) => message.role === "user")?.content ?? "";
@@ -512,3 +512,4 @@ function userKey(options: SessionImportOptions): string | undefined {
   const user = ownField(options, "userId");
   return typeof user === "string" && user.length > 0 ? user : undefined;
 }
+import { textStart } from "../society/text-start.js";

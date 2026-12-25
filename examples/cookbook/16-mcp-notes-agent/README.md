@@ -181,7 +181,7 @@ Trust never removes the gate from a tool that can write. It only lets you stop a
 
 <details><summary>Source</summary>
 
-The allowlist and catalog check: `packages/core/src/mcp-registry.ts:244`, `packages/core/src/mcp-registry.ts:250`. The import: `importMcpTools`, `packages/core/src/mcp.ts:3377`. The trust table: `mcpToolAnnotations`, `packages/core/src/mcp.ts:4282`. Chat's prefix: `packages/cli/src/chat/mcp-bridge.ts:712`.
+The allowlist and catalog check: `packages/core/src/mcp-registry.ts:244`, `packages/core/src/mcp-registry.ts:250`. The import: `importMcpTools`, `packages/core/src/mcp.ts:3709`. The trust table: `mcpToolAnnotations`, `packages/core/src/mcp.ts:4612`. Chat's prefix: `packages/cli/src/chat/mcp-bridge.ts:712`.
 
 </details>
 
@@ -278,7 +278,7 @@ export function registerWithCli({ notesFile, home = tempDir("omega-cookbook-16-h
 
 <details><summary>Source</summary>
 
-The command family: `packages/cli/src/mcp-command.ts:28`. The config file: `scopeFile`, `packages/cli/src/mcp-command.ts:814`, written with mode `0600` at `packages/cli/src/mcp-command.ts:1049`. The masking: `packages/cli/src/mcp-command.ts:887`. The exit code of `test`: `packages/cli/src/mcp-command.ts:637`.
+The command family: `packages/cli/src/mcp-command.ts:28`. The config file: `scopeFile`, `packages/cli/src/mcp-command.ts:852`, written with mode `0600` at `packages/cli/src/mcp-command.ts:1049`. The masking: `packages/cli/src/mcp-command.ts:887`. The exit code of `test`: `packages/cli/src/mcp-command.ts:637`.
 
 </details>
 

@@ -6,13 +6,13 @@
       "packages/core/src/framework.ts:2729-2761": [{ "text": "return this.runtime.memory.put(screen.record);", "sha": "43e859e4b41a" }],
       "packages/core/src/framework.ts:2749-2761": [{ "text": "readonly workspaceId: string | undefined;", "sha": "bba4f49e432e" }],
       "packages/core/src/framework.ts:2834-2852": [{ "text": "}", "sha": "75a3db7d221a" }],
-      "packages/core/src/framework.ts:688-694": [{ "text": "*/", "sha": "fe12ebc2ca50" }],
+      "packages/core/src/framework.ts:694-700": [{ "text": "export interface OmegaSessionOptions extends Omit<OmegaAppRunOptions, \"journal\"> {", "sha": "9e17e231a75d" }],
       "packages/core/src/framework.ts:7678-7680": [{ "text": "return `[${value.map(stableStringify).join(\",\")}]`;", "sha": "9633a90ae816" }],
-      "packages/core/src/framework.ts:8366-8370": [{ "text": "/**", "sha": "a76a7152895c" }],
-      "packages/core/src/runtime.ts:11302-11306": [{ "text": "initial.systemPrompt = systemContent;", "sha": "ee95c3d3fe0b" }],
-      "packages/core/src/runtime.ts:9821-9850": [{ "text": "messages.push(...review.compactedMessages);", "sha": "fb0cb3a1a2db" }],
-      "packages/core/src/runtime.ts:9856-9869": [{ "text": "break;", "sha": "ffe47939bed0" }],
-      "packages/core/src/runtime.ts:9890-9905": [{ "text": "if (observed.hint !== undefined) {", "sha": "ccca2ccc0f66" }],
+      "packages/core/src/framework.ts:8395-8399": [{ "text": "function refuseSessionJournal(options: OmegaSessionOptions): void {", "sha": "56150d5a4447" }],
+      "packages/core/src/runtime.ts:11302-11306": [{ "text": "initial.messages = [", "sha": "d0c5a6832206" }],
+      "packages/core/src/runtime.ts:9821-9850": [{ "text": "// The anchor and summary are not the context-overflow guard's to cut; the turns kept stay the run's own.", "sha": "920e24c9d703" }],
+      "packages/core/src/runtime.ts:9856-9869": [{ "text": "}", "sha": "93013242c919" }],
+      "packages/core/src/runtime.ts:9890-9905": [{ "text": "curiosityNextTurnHint = observed.hint;", "sha": "5328506f10b5" }],
       "packages/core/src/types.ts:1513-1522": [{ "text": "readonly input: string | ContentPart[];", "sha": "76a0559ce9fc" }]
     }
   }

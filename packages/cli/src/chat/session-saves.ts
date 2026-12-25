@@ -7,6 +7,8 @@ import { oneShotFailureContext } from "./one-shot-turn-failure.js";
 import { sessionNotSavedExitLine } from "./save-failure.js";
 import { isUnsavedSessionRecord } from "./session-record-recovery.js";
 import { opensTranscriptTurn } from "./transcript-turns.js";
+import { isOwnProviderInUse } from "../connect/own-provider-in-use.js";
+import { valueAfter } from "./utils.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 
 interface SessionSaveState {
@@ -162,7 +164,8 @@ export function resumeHint(input: {
 }): string {
   const named =
     input.launchArgs.some((arg) => /^--(?:backend|model)(?:=|$)/u.test(arg)) &&
-    input.model === input.launchModel
+    input.model === input.launchModel &&
+    !isOwnProviderInUse(valueAfter(input.launchArgs, "--backend")) // a new start means Omega's own backend by that name
       ? oneShotFailureContext(input.launchArgs, input.model, input.sessionId, input.recordId).resume
       : undefined;
   const flags = named?.slice(`omega chat --session ${input.sessionId}`.length) ?? "";

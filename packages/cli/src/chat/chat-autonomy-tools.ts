@@ -251,7 +251,7 @@ export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions)
             },
           }
         : {}),
-      summary: result.text.slice(0, 500),
+      summary: textStart(result.text, 500),
       tree: {
         ...(result.tree.rootId !== undefined ? { rootId: result.tree.rootId } : {}),
         totalAgents: result.tree.totalAgents,
@@ -523,6 +523,7 @@ export interface CreateChatAutonomyToolsOptions {
    */
   readonly getSocietyMemberCopies?: () => Pick<SocietyChatTurnInput, "memberCopies" | "maxConcurrentSubtasks" | "integratorMode" | "workspaceRoot" | "confirmMemberCopies"> | undefined;
 }
+import { textStart } from "../society/text-start.js";
 
 /** Declared here so the cited lines above keep their numbers. */
 export interface CreateChatAutonomyToolsOptions {

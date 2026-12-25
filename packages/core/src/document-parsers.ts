@@ -358,7 +358,7 @@ function hostedSettings(options: object, parser: DocumentParserName, pollDefault
     maxPolls: intOption(options, "maxPolls", maxPollsDefault, 1, 10_000, parser),
     maxBytes: intOption(options, "maxBytes", 32 * MIB, 1, 32 * MIB, parser),
     maxResponseBytes: intOption(options, "maxResponseBytes", 16 * MIB, 1, 256 * MIB, parser),
-    send: (customFetch ?? globalThis.fetch) as typeof fetch,
+    send: localOnlyFetch((customFetch ?? globalThis.fetch) as typeof fetch, "Hosted document parsing"),
     receiver: customFetch === undefined ? globalThis : options,
     sleep: sleep === undefined ? defaultSleep : (ms, signal) => Reflect.apply(sleep, options, [ms, signal]) as Promise<void>
   };
@@ -381,7 +381,8 @@ async function request(settings: HostedSettings, signal: AbortSignal | undefined
   try {
     const work = Promise.resolve().then(() => Reflect.apply(settings.send, settings.receiver, [url, { ...init, redirect: "error", ...(requestSignal === undefined ? {} : { signal: requestSignal }) }]) as Promise<unknown>);
     response = await untilAborted(work, requestSignal);
-  } catch {
+  } catch (error) {
+    if (error instanceof LocalOnlyError) throw error;
     checkAbort(signal, parser);
     if (requestSignal?.aborted) throw new DocumentParseError("timeout", parser);
     throw new DocumentParseError("fetch_failed", parser);
@@ -743,3 +744,4 @@ export async function parseDocumentFile(path: string, parser: DocumentParser, op
   }
   return Reflect.apply(parse, parser, [{ bytes, mimeType, filename: name, source }, signal === undefined ? {} : { signal }]) as Promise<LoadedDocument[]>;
 }
+import { LocalOnlyError, localOnlyFetch } from "./local-only.js";

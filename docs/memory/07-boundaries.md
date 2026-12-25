@@ -152,7 +152,7 @@ as "a real, reproducible regression on a governance axis".
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:13805-13806`, `packages/memory/src/stores/memory.ts:13862-13880`, `packages/memory/src/stores/memory.ts:10662-10678`, `packages/memory/src/stores/memory.ts:10672`.
+`packages/memory/src/stores/memory.ts:14137-14138`, `packages/memory/src/stores/memory.ts:14194-14212`, `packages/memory/src/stores/memory.ts:10900-10912`.
 
 </details>
 
@@ -403,7 +403,7 @@ and sets a TTL the recall admission path already enforces. See
 
   </details>
 
-- Mem0's published 92.5 / **94.4** (their `README.md:50`; this page said 93.4 until 2026-07-28, contradicting [the comparison](#source-mem0-comparison)) and their managed-versus-OSS caveat.
+- Mem0's published 92.5 / **94.4** (their `README.md:52`; this page said 93.4 until 2026-07-28, contradicting [the comparison](#source-mem0-comparison)) and their managed-versus-OSS caveat.
 - Letta's self-editing loop and sleep-time compute.
 - LangGraph's `MemorySaver` semantics.
 - The LoCoMo audit's key-error and judge-acceptance figures cited in the baseline.

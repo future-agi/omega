@@ -133,8 +133,8 @@ function vendorProvider(
   const model = valueAfter(args, "--model") ?? env.OMEGA_MODEL;
   if (!model) {
     throw new Error(`Missing --model or OMEGA_MODEL for the ${kind} provider.`);
-  } requirePermittedModel(env, model, kind);
-  const apiKeyEnv = valueAfter(args, "--api-key-env");
+  } const address = kind === "openai" ? env.OPENAI_BASE_URL?.trim() || undefined : undefined;
+  const apiKeyEnv = valueAfter(args, "--api-key-env"); requirePermittedModel(env, model, kind, apiKeyEnv !== undefined ? withOwnKey(address) : { address, oneKey: "environment" });
   const apiKey = apiKeyEnv !== undefined ? env[apiKeyEnv] : undefined;
   if (apiKeyEnv !== undefined && !apiKey) {
     throw new Error(`Missing ${environmentVariableNameForMessage(apiKeyEnv)} for the ${kind} provider.`);
@@ -190,4 +190,4 @@ import { environmentVariableNameForMessage } from "./environment-variable-name.j
 import { linkWrappedProviderForDetection } from "@omega/core";
 import { modelRetryEnabled } from "@omega/core";
 import { clientModelTotalTimeoutMs } from "./model-total-timeout.js";
-import { requirePermittedModel } from "./model-policy.js";
+import { requirePermittedModel } from "./model-policy.js"; import { withOwnKey } from "./sign-in-policy.js";

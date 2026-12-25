@@ -338,6 +338,6 @@ Keep personal data you may have to erase out of the event log, and delete or re-
 
 <details><summary>Source</summary>
 
-The restore entry: `packages/memory/src/stores/memory.ts:2975-2980`. The event log keeps the original line: `packages/memory/src/mgmt/export.ts:1-11`. The event log's vector cache: `packages/memory/src/event-log/vector-store.ts:1-45`.
+The restore entry: `packages/memory/src/stores/memory.ts:2985-2990`. The event log keeps the original line: `packages/memory/src/mgmt/export.ts:1-11`. The event log's vector cache: `packages/memory/src/event-log/vector-store.ts:1-45`.
 
 </details>

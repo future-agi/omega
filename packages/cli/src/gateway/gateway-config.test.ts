@@ -11,6 +11,7 @@ import type { MessageSource } from "@omega/gateway";
 
 // The spy that proves a refused start never builds the chat runtime (and keeps the real TUI controller out).
 vi.mock("./chat-turn.js", () => ({
+  ChatNotStartedError: class extends Error {},
   createChatTurnRunner: vi.fn(async () => ({ runTurn: async () => "", model: "mock-model", stop: () => {} }))
 }));
 

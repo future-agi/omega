@@ -797,7 +797,7 @@ function field(value: unknown, key: string): unknown {
 }
 
 function cut(value: string, max: number): string {
-  return value.length > max ? value.slice(0, max) : value;
+  return value.length > max ? textStart(value, max) : value;
 }
 
 /** Copy the named scalar fields; a string is cut at `max` (default 500) characters. */
@@ -894,3 +894,4 @@ function capped(key: string, records: JsonObject[], pages: ReadonlyArray<{ reado
   }
   return result;
 }
+import { textStart } from "../society-text-cut.js";

@@ -19,6 +19,7 @@ import {
   providerUsageStatusFromError,
   withoutQuotedText
 } from "./auth-error-hint.js";
+import { formatTuiTurnError } from "./tui/turn-error-copy.js";
 
 describe("isAuthError", () => {
   it("detects 401 / auth-error / invalid-credential shapes", () => {
@@ -197,6 +198,28 @@ describe("error classification", () => {
     });
     const error = new TypeError("fetch failed", { cause });
     expect(isTlsCertificateVerificationError(error)).toBe(true);
+  });
+});
+
+describe("a provider that is no longer set up", () => {
+  it("names both ways to go on, in the full screen and in line mode", () => {
+    const reason = "unknown custom provider: claude";
+    for (const text of [decorateTurnError(reason), formatTuiTurnError(new Error(reason))]) {
+      expect(text).toContain("the provider this chat was using is no longer set up");
+      expect(text).toMatch(/^Fix: type \/model .*omega providers add/mu);
+    }
+  });
+
+  it("is not said when its file has a mistake: the file, the mistake and the check are named", () => {
+    for (const start of ["Nothing in /home/me/.omega/models.json", '"claude" is in /home/me/.omega/models.json, but nothing in that file']) {
+      const reason = `${start} applies until it is fixed: it is not JSON. Check it with: omega models validate.`;
+      const shown = reason.replace(/\/home\S+/u, "models.json");
+      for (const [text, fix] of [[decorateTurnError(reason), reason], [formatTuiTurnError(new Error(reason)), shown]] as const) {
+        expect(text).toContain("Omega cannot use the file that sets up the provider of this chat");
+        expect(text).toContain(`Fix: ${fix} Or type /model`);
+        expect(text).not.toContain("no longer set up");
+      }
+    }
   });
 });
 

@@ -26,6 +26,7 @@ import * as http from "node:http";
 import * as https from "node:https";
 import { createHash } from "node:crypto";
 import { URL } from "node:url";
+import { assertLocalOnlyUrl } from "./local-only.js";
 import {
   CausalMemoryCreditEngine,
   applyCausalQuarantineToRecord,
@@ -341,6 +342,7 @@ export class TrajectDbMemoryBackend {
     const targetPath = `${basePath}${path}`;
     const transport = this.url.protocol === "https:" ? https : http;
     return new Promise<T>((resolve, reject) => {
+      assertLocalOnlyUrl(this.url, "A remote TrajectDB");
       const headers: Record<string, string | number> = {};
       if (payload !== undefined) {
         headers["Content-Type"] = "application/json";

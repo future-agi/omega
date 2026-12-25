@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/memory/concepts.md": {
-      "packages/core/src/runtime.ts:9790-9847": [{ "text": "// The reseed reads the messages it replaces, so it is built before they go.", "sha": "42c9faa73ec2" }],
-      "packages/core/src/runtime.ts:9851-9866": [{ "text": "finalResponse = response;", "sha": "36f563b1a740" }],
+      "packages/core/src/runtime.ts:9790-9847": [{ "text": "const attemptPrompt = initial.systemPrompt; initial = await planForFreshStart(initial, messages, agent, this.memory, runSignal); messages.splice(0, messages.length, ...freshStartReseedMessages(messages, review.freshStartMessages)); if (initial.systemPrompt !== attemptPrompt && messages[0]?.role === \"system\") messages[0] = { ...messages[0], content: initial.systemPrompt };", "sha": "5b727042c483" }],
+      "packages/core/src/runtime.ts:9851-9866": [{ "text": "await this.trace.record(traceEvent(traceId, runId, \"context.escalated\", {", "sha": "25f1fe5811d1" }],
       "packages/memory/src/embedding.ts:277-279": [{ "text": "", "sha": "7807d5f115f2" }],
       "packages/memory/src/embedding.ts:71": [{ "text": "export interface MemoryEmbedder {", "sha": "4358783acd41" }],
       "packages/memory/src/eval/report.ts:101-145": [{ "text": "/** Construct a report, or throw. The throw is the feature. */", "sha": "03bd2679d240" }],
@@ -41,10 +41,10 @@
       "packages/memory/src/service/service.ts:74": [{ "text": "readonly now?: () => string;", "sha": "6538149ca8f7" }],
       "packages/memory/src/stores/memory.ts:10167-10226": [{ "text": "&& (kind === \"record.update\" || ownField(after, \"orgId\") !== undefined) ? after : undefined;", "sha": "c23fd7f854a8" }],
       "packages/memory/src/stores/memory.ts:10196-10204": [{ "text": "/** Assigns a fresh ID and timestamps, checks declared IDs and persistability, and applies write screening when options are supplied. */", "sha": "b658f8895d02" }],
-      "packages/memory/src/stores/memory.ts:11943-11948": [{ "text": "", "sha": "01a19106cf34" }],
+      "packages/memory/src/stores/memory.ts:11977": [{ "text": "export function memoryAdmissionVerdict(record: MemoryRecord, query: MemoryQuery): MemoryAdmissionVerdict {", "sha": "94d7fdf9b8f1" }],
       "packages/memory/src/stores/memory.ts:11981-11983": [{ "text": "if (memoryRecordTtlExpired(record.metadata, memoryQueryNowMs(query))) {", "sha": "aa17afe91cd0" }],
       "packages/memory/src/stores/memory.ts:12010-12012": [{ "text": "if (query.kinds?.length && (!record.kind || !query.kinds.includes(record.kind))) {", "sha": "f4a180458c5c" }],
-      "packages/memory/src/stores/memory.ts:13857": [{ "text": "}", "sha": "d10b36aa74a5" }],
+      "packages/memory/src/stores/memory.ts:13859-13871": [{ "text": "function tokenize(value: string, stem = false): Set<string> {", "sha": "04949e12d986" }],
       "packages/memory/src/stores/memory.ts:14079-14087": [{ "text": "const score =", "sha": "631e24a607e6" }],
       "packages/memory/src/stores/memory.ts:14214-14221": [{ "text": "function memoryRecordEntities(record: MemoryRecord): string[] {", "sha": "4f98e75eaf16" }],
       "packages/memory/src/stores/memory.ts:2427-2463": [{ "text": "async put(", "sha": "d4617eb8d53c" }],

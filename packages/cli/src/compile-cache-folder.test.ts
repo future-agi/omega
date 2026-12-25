@@ -12,6 +12,7 @@ import {
   truncateSync,
   writeFileSync,
 } from "node:fs";
+import nodeModule from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { LocalSandbox } from "@omega/core";
@@ -20,7 +21,9 @@ import {
   COMPILE_CACHE_MAX_BYTES,
   compileCacheFolder,
   hostConfinesWrites,
+  INSTALL_CACHE,
   makeCompileCache,
+  useInstallCache,
 } from "./compile-cache-folder.js";
 
 let root: string;
@@ -209,5 +212,70 @@ describe.skipIf(process.platform === "win32")("whether the host can confine a co
       confineShell: "auto",
     }).describeConfinement();
     if (hostConfinesWrites()) expect(shell.writeConfinement).toBe("enforced");
+  });
+});
+
+describe("the compile cache in the install folder", () => {
+  const folder = () => path.join(root, INSTALL_CACHE);
+  /** Node's folder, when the start on this platform turned the cache on. */
+  function start(
+    platform = "win32",
+    extra = {},
+    program = root,
+    profile = path.dirname(root),
+  ): string | undefined {
+    const enable = vi.spyOn(nodeModule, "enableCompileCache").mockReturnValue({ status: 1 });
+    nodeModule.syncBuiltinESMExports();
+    try {
+      useInstallCache({ ...env, ...extra }, program, platform, profile);
+      return enable.mock.calls[0]?.[0] as string | undefined;
+    } finally {
+      enable.mockRestore();
+      nodeModule.syncBuiltinESMExports();
+    }
+  }
+
+  it("is used on Windows only, and not when the user has decided about Node's cache", () => {
+    for (const other of ["linux", "darwin"]) expect(start(other)).toBeUndefined();
+    expect(start("win32", { NODE_DISABLE_COMPILE_CACHE: "1" })).toBeUndefined();
+    expect(start("win32", { NODE_COMPILE_CACHE: root })).toBeUndefined();
+    expect(existsSync(folder())).toBe(false);
+    expect(start()).toBe(folder());
+    expect(start()).toBe(folder());
+  });
+
+  it("is emptied above the limit", () => {
+    const file = path.join(folder(), "node", "file");
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, "");
+    truncateSync(file, COMPILE_CACHE_MAX_BYTES);
+    expect(start()).toBe(folder());
+    expect(existsSync(file)).toBe(true);
+    truncateSync(file, COMPILE_CACHE_MAX_BYTES + 1);
+    expect(start()).toBe(folder());
+    expect(readdirSync(folder())).toEqual([]);
+  });
+
+  it("stays off without a word where the folder is a file or a link, or cannot be made", () => {
+    writeFileSync(folder(), "");
+    expect(start()).toBeUndefined();
+    rmSync(folder());
+    symlinkSync(home, folder(), "junction");
+    expect(start()).toBeUndefined();
+    expect(readdirSync(home)).toEqual([]);
+    expect(() => useInstallCache(env, path.join(root, "gone"), "win32")).not.toThrow();
+  });
+
+  it("stays off where Omega is installed outside the user's profile", () => {
+    // There another user may add the folder beside the program first and put files in it.
+    const [profile, outside] = [path.join(root, "user"), path.join(root, "user-two")];
+    const [link, npm] = [path.join(profile, "link"), path.join(profile, "npm")];
+    for (const made of [outside, npm]) mkdirSync(made, { recursive: true });
+    symlinkSync(outside, link, "junction");
+    for (const program of [outside, link, profile])
+      expect(start("win32", {}, program, profile)).toBeUndefined();
+    expect(readdirSync(outside)).toEqual([]);
+    expect(readdirSync(profile).sort()).toEqual(["link", "npm"]);
+    expect(start("win32", {}, npm, profile)).toBe(path.join(npm, INSTALL_CACHE));
   });
 });

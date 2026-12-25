@@ -20,7 +20,8 @@ import type { GitRepositoryTarget } from "./shell-line-git-writes.js";
 import { fieldGlobSegments, matchGlobSegment } from "./shell-line-glob.js";
 import { EMPTY_QUOTES, type ShellWord } from "./shell-line-lexer.js";
 import type { ShellFieldInfo } from "./shell-line-paths.js";
-import { COMMAND_WRAPPERS, GENERIC_LAUNCHERS, isShellProgram, argsReadProgramFromStdin, scanShellInvocation, scanWrapper, shellProgramName, stdinProgramGrammar } from "./shell-line-wrappers.js";
+import { powerShellAsShellLine } from "./shell-line-powershell-text.js";
+import { COMMAND_WRAPPERS, GENERIC_LAUNCHERS, isPowerShell, isShellProgram, argsReadProgramFromStdin, scanShellInvocation, scanWrapper, shellProgramName, stdinProgramGrammar } from "./shell-line-wrappers.js";
 import { isCodeReadingInterpreterName } from "./sandbox-command-risk.js";
 import type { SandboxCommandUnresolved } from "./types.js";
 
@@ -94,7 +95,9 @@ export interface ShellProgramHost {
    */
   readonly gitTargetsProtectedRepository?: ((target: GitRepositoryTarget) => Promise<boolean>) | undefined;
   /** Analyse a command line built from `words` (not static when any is undefined); always reported. */
-  nestedText(words: readonly (string | undefined)[], positional: readonly string[] | undefined, why: string): Promise<void>;
+  nestedText(words: readonly (string | undefined)[], positional: readonly string[] | undefined, why: string, namesAsWritten?: boolean): Promise<void>;
+  /** The line is one for PowerShell, which starts a program by its name as written: no glob. */
+  readonly namesAsWritten?: boolean;
   /**
    * A program the line starts, with its words from the program word on. `wrapped`: reached through a wrapper
    * (`env`, `xargs`, `find -exec`…), so looked up as a program even when its name is a shell builtin.
@@ -264,14 +267,17 @@ async function shell(
     await denyAny(host, fields.slice(at + 1));
     return;
   }
-  if (fed && scan.command === undefined && scan.inlineCommand === undefined) {
+  if (fed && scan.command === undefined && scan.inlineCommand === undefined && scan.fixedScript !== true) {
     host.unresolve("unresolvable_shell_construct", "xargs hands a shell options and commands from its input");
   }
   if (scan.inlineCommand !== undefined) { await host.nestedText([scan.inlineCommand], undefined, "a nested shell runs a command line"); return; }
   if (scan.command !== undefined) {
     const rest = words.slice(scan.command + 1);
     const positional = rest.every((word) => word !== undefined) ? (rest as string[]) : undefined;
-    await host.nestedText([words[scan.command]], positional, "a nested shell runs a command line");
+    const inPowerShell = isPowerShell(shellProgramName(words[at]!));
+    await host.nestedText([words[scan.command]], positional, "a nested shell runs a command line", inPowerShell);
+    const text = inPowerShell ? words[scan.command] : undefined;
+    if (text !== undefined && !host.isDenied()) await host.nestedText([powerShellAsShellLine(text).line], positional, "a nested shell runs a command line", true);
     return;
   }
   if ((scan.stdin && (scan.idle !== true || stdin !== undefined || at !== 0 || host.noInput !== true)) || (scan.script !== undefined && STDIN_SCRIPT.test(words[scan.script] ?? ""))) {
@@ -350,6 +356,7 @@ function startsProgramsOfItsOwn(host: ShellProgramHost, word: string): boolean {
 
 /** `/bin/r?` names `rm` if the glob can match a denylisted name. */
 function globProgram(host: ShellProgramHost, field: ShellFieldInfo): void {
+  if (host.namesAsWritten === true) return;
   const glob = fieldGlobSegments(field.field.pieces);
   const last = glob?.segments[glob.segments.length - 1];
   if (last === undefined) return;

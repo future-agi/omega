@@ -3,23 +3,23 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/memory/erase-a-users-data.md": {
-      "packages/cli/src/memory-command.ts:762-806": [{ "text": "]", "sha": "6d6bea45fea0" }],
-      "packages/core/src/runtime.ts:9856-9869": [{ "text": "break;", "sha": "ffe47939bed0" }],
+      "packages/cli/src/memory-command.ts:764-808": [{ "text": "]", "sha": "6d6bea45fea0" }],
+      "packages/core/src/runtime.ts:9856-9869": [{ "text": "}", "sha": "93013242c919" }],
       "packages/memory/src/memory-deletion.ts:125-177": [{ "text": "allVerified: failures.length === 0,", "sha": "9c33a4e218dd" }],
       "packages/memory/src/memory-deletion.ts:148-195": [{ "text": "readonly redactAuditContent?: boolean;", "sha": "b698d423fde2" }, { "text": "readonly redactAuditContent?: boolean;", "sha": "b698d423fde2" }],
       "packages/memory/src/memory-deletion.ts:184-193": [{ "text": "readonly found: boolean;", "sha": "8fdda20fc427" }],
       "packages/memory/src/memory-deletion.ts:194": [{ "text": "readonly cascadedLinkIds: string[];", "sha": "3d73a4d4d12e" }],
       "packages/memory/src/memory-deletion.ts:200-217": [{ "text": "* True when prior op-log content was not scrubbed or cannot be verified: redaction is unavailable,", "sha": "2fca22f6576a" }],
       "packages/memory/src/memory-deletion.ts:28-45": [{ "text": "", "sha": "90207f8c8d80" }],
-      "packages/memory/src/memory-deletion.ts:281-290": [{ "text": "redactContent: redactAuditContent,", "sha": "26c14d6f53eb" }],
+      "packages/memory/src/memory-deletion.ts:447-456": [{ "text": "/** The receipt's keyed content digest for `content`; `unresolved` when the store's wrapper chain cannot be followed to a store (the receipt then fails closed). */", "sha": "7db998dafdba" }],
       "packages/memory/src/memory-deletion.ts:723-740": [{ "text": "let tag = textHeld(listed), fact = ownFact(listed);", "sha": "5fcaa82cee01" }],
       "packages/memory/src/stores/memory-audit-digests.ts:85-101": [{ "text": "export function memoryErasedDigester(dataKey: Buffer | undefined): MemoryErasedDigester {", "sha": "8beb683799ec" }],
       "packages/memory/src/stores/memory-audit-erasure-copy.ts:1099-1104": [{ "text": "export function erasureCouldOwn(erased: ErasureIdentity, other: ErasureIdentity): boolean {", "sha": "344769a72a42" }],
-      "packages/memory/src/stores/memory.ts:10168-10176": [{ "text": "} else {", "sha": "e8a3e7275104" }],
+      "packages/memory/src/stores/memory.ts:10197-10205": [{ "text": "export function createMemoryRecord(record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">, put?: MemoryStoreWriteGateOptions): MemoryRecord {", "sha": "aa6a1a65fd1e" }],
       "packages/memory/src/stores/memory.ts:2427-2463": [{ "text": "async put(", "sha": "d4617eb8d53c" }],
-      "packages/memory/src/stores/memory.ts:3524-3534": [{ "text": "}, signal === undefined ? {} : { signal }), pickQuery === query ? undefined : query.limit);", "sha": "e8aef464035f" }],
-      "packages/memory/src/stores/memory.ts:3594-3601": [{ "text": "return false;", "sha": "f44acead4c1a" }],
-      "packages/memory/src/stores/memory.ts:3608-3620": [{ "text": "await this.load(); if (!memoryDeleteCallMayDelete(call, this.records.get(id)) || (dreamOfThisWrite() !== undefined && !this.records.has(id))) return false; // an identity-scoped call stops here alike for an absent id and another tenant's, with no lock taken", "sha": "53aff2a63ad4" }],
+      "packages/memory/src/stores/memory.ts:3553-3563": [{ "text": "async list(scope?: MemoryScope, options?: MemoryListOptions): Promise<MemoryRecord[]> {", "sha": "f287fa3c2992" }],
+      "packages/memory/src/stores/memory.ts:3623-3630": [{ "text": "if (redactContent) { this.erased.set(id, new Date().toISOString()); noteErasedRecordPlace(this, existing, true); noteFileErasureCount(this, id); erasedHere = true; } // P1-1: and its place, for the redaction that follows; the erased id is published first; the parked copy and the rollback before-images go after this publish", "sha": "9fec130a4536" }],
+      "packages/memory/src/stores/memory.ts:3637-3650": [{ "text": "async redactMemoryOperations(memoryId: string, options?: { readonly includeLinks?: boolean }): Promise<number> {", "sha": "fd57f23a888e" }],
       "packages/memory/src/stores/memory.ts:4089-4099": [{ "text": "/** Publish and reconcile while holding the outer dispatch -> publication lease. */", "sha": "89a60105ab6b" }]
     }
   }

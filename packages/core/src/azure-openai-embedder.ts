@@ -123,7 +123,7 @@ export function createAzureOpenAIEmbedder(options: AzureOpenAIEmbedderOptions): 
     const response = await sendEmbeddingRequest(fetchImpl, call, url, {
       method: "POST",
       headers: { "content-type": "application/json", ...(await azureOpenAIAuthHeaders(auth)) },
-      body: JSON.stringify({
+      body: wellFormedJson({
         input: texts,
         ...(endpoint.api === "v1" ? { model: deployment } : {}),
         ...(options.dimensions !== undefined ? { dimensions } : {})
@@ -131,10 +131,10 @@ export function createAzureOpenAIEmbedder(options: AzureOpenAIEmbedderOptions): 
       ...(timeoutMs > 0 ? { signal: AbortSignal.timeout(timeoutMs) } : {})
     });
     if (!response.ok) {
-      const body = await response.text().catch(() => "");
+      const body = sentHeadersMasked(response, await response.text().catch(() => ""));
       throw new Error(`azure embed failed: ${response.status} ${body.slice(0, 200)}`);
     }
-    const json = (await response.json()) as EmbeddingsResponse;
+    const json = (await readModelJson(response)) as EmbeddingsResponse;
     const data = Array.isArray(json.data) ? json.data : [];
     if (data.length !== texts.length) {
       throw new Error(`azure embed: expected ${texts.length} embeddings, got ${data.length}`);
@@ -224,3 +224,5 @@ export function createAzureOpenAIEmbedder(options: AzureOpenAIEmbedderOptions): 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { sendEmbeddingRequest, isEmbeddingSendRefusal, type EmbedCallOptions } from "./embedder-pre-send-gate.js";
 import { embeddingField, observeEmbeddingRequest } from "./trace-context/active-embedding-recorder.js";
+import { wellFormedJson } from "./well-formed-json.js";
+import { readModelJson, sentHeadersMasked } from "./sent-key-mask.js";

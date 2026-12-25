@@ -586,7 +586,7 @@ async function exchange(settings: Settings, tool: string, request: Request, oute
   headers.Accept = "application/json";
   const body = request.body === undefined ? undefined : JSON.stringify(request.body);
   if (body !== undefined) headers["Content-Type"] = "application/json";
-  const fetchImpl = sameHostFetch(settings.fetch ?? (globalThis.fetch as unknown as FigmaFetch | undefined), { download: { allowed: staysPublic } });
+  const fetchImpl = sameHostFetch(settings.fetch ?? (globalThis.fetch as unknown as FigmaFetch | undefined), { download: { allowed: staysPublic }, unchecked: "a tool the person connected" });
   if (typeof fetchImpl !== "function") throw fail("no fetch is available.", "http_error");
   try {
     const response = await settle(Promise.resolve().then(() => fetchImpl(url, { method: request.method, headers, ...(body === undefined ? {} : { body }), signal })));
@@ -662,7 +662,7 @@ function pick(value: unknown, keys: readonly string[]): JsonObject {
   const out: Record<string, JsonValue> = {};
   for (const key of keys) {
     const v = field(value, key);
-    if (typeof v === "string") setOwn(out, key, v.length > MAX_TEXT ? v.slice(0, MAX_TEXT) : v);
+    if (typeof v === "string") setOwn(out, key, v.length > MAX_TEXT ? textStart(v, MAX_TEXT) : v);
     else if (typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v))) setOwn(out, key, v);
   }
   return out;
@@ -682,7 +682,7 @@ function projectNode(value: unknown, depth: number, budget: { left: number; trun
   const out: Record<string, JsonValue> = {};
   for (const key of ["id", "name", "type"]) {
     const v = field(value, key);
-    if (typeof v === "string") setOwn(out, key, v.length > MAX_NAME ? v.slice(0, MAX_NAME) : v);
+    if (typeof v === "string") setOwn(out, key, v.length > MAX_NAME ? textStart(v, MAX_NAME) : v);
   }
   const children = field(value, "children");
   if (Array.isArray(children) && children.length > 0) {
@@ -709,7 +709,7 @@ function projectComment(value: unknown): JsonObject {
   const resolved = field(value, "resolved_at");
   if (resolved === null || typeof resolved === "string") setOwn(out, "resolved_at", resolved);
   const handle = field(field(value, "user"), "handle");
-  if (typeof handle === "string") setOwn(out, "user", handle.slice(0, MAX_NAME));
+  if (typeof handle === "string") setOwn(out, "user", textStart(handle, MAX_NAME));
   const node = field(field(value, "client_meta"), "node_id");
   if (typeof node === "string" && node.length <= MAX_NODE_ID) setOwn(out, "node_id", node);
   return out;
@@ -718,7 +718,7 @@ function projectComment(value: unknown): JsonObject {
 function projectVersion(value: unknown): JsonObject {
   const out: Record<string, JsonValue> = { ...pick(value, ["id", "created_at", "label", "description"]) };
   const handle = field(field(value, "user"), "handle");
-  if (typeof handle === "string") setOwn(out, "user", handle.slice(0, MAX_NAME));
+  if (typeof handle === "string") setOwn(out, "user", textStart(handle, MAX_NAME));
   return out;
 }
 
@@ -733,3 +733,4 @@ function imageUrl(value: unknown): string | null {
 }
 import { sameHostFetch, withRedirectReason } from "../same-host-fetch.js";
 import { staysPublic } from "../public-url-guard.js";
+import { textStart } from "../society-text-cut.js";

@@ -49,7 +49,7 @@
       "packages/core/src/tb-task-decomposition.ts:801-830": [{ "text": "function computeWaves(subtasks: readonly OrderedSubtask[]): readonly (readonly string[])[] {", "sha": "4739fc949621" }],
       "packages/core/src/verified-task-tree.ts:284-305": [{ "text": "export function decideAfterCertify(", "sha": "e4d21cfd4c52" }, { "text": "export function decideAfterCertify(", "sha": "e4d21cfd4c52" }],
       "packages/core/src/verified-task-tree.ts:363-366": [{ "text": "const maxDepth = options.maxDepth ?? 3;", "sha": "db7870e45ac5" }],
-      "packages/core/src/verified-tree-society-adapter.ts:110-128": [{ "text": "export function agentNodeSolver(opts: AgentNodeSolverOptions): NodeSolver {", "sha": "7799789cafcd" }]
+      "packages/core/src/verified-tree-society-adapter.ts:110-128": [{ "text": "export function agentNodeSolver(opts: AgentNodeSolverOptions): NodeSolver {", "sha": "f2e1cffc3239" }]
     }
   }
 }

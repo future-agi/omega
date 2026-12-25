@@ -2,6 +2,7 @@ import { memo } from "react";
 import { Box, Text } from "ink";
 import { homedir } from "node:os";
 import type { WithTheme } from "../types.js";
+import { firstTaskLines, isDocumentWorkspace, readWorkspaceCensus } from "../../first-task-guide.js";
 
 export interface BrandingProps extends WithTheme {
   readonly model: string;
@@ -71,6 +72,8 @@ export function prettyPath(p: string, home: string = homedir(), platform: NodeJS
  */
 export const Branding = memo(function Branding({ theme, branch, cwd, columns, tips = true, quickStart: quickStartWanted = true, mark = "Ω ", wordmark = "OMEGA", chatOnly = false, noModel = false }: BrandingProps) {
   const quickStart = quickStartWanted && !chatOnly && !noModel;
+  const census = cwd !== undefined ? readWorkspaceCensus(cwd) : undefined;
+  const documentWorkspace = isDocumentWorkspace(census);
   const where = [
     ...(cwd !== undefined && cwd.length > 0 ? [prettyPath(cwd)] : []),
     ...(branch !== undefined && branch.length > 0 ? [branch] : [])
@@ -94,7 +97,17 @@ export const Branding = memo(function Branding({ theme, branch, cwd, columns, ti
       {/* The "try" quick-start: a small labeled section so the empty state reads as a designed product, not a
           blank prompt — ordered by universality (plain ask → edit → shell run). Compact on <=84-col terminals
           so the Ω OMEGA hero stays completely visible on 80x24 screens. */}
-      {quickStart ? (
+      {quickStart && documentWorkspace ? (
+        <Box marginTop={0} flexDirection="column">
+          <Text color={theme.highlight} bold>{"What do you want done?"}</Text>
+          {firstTaskLines(census).map((line) => (
+            <Box key={line}>
+              <Text color={theme.accent}>{"  ▸ "}</Text>
+              <Text color={theme.muted}>{line}</Text>
+            </Box>
+          ))}
+        </Box>
+      ) : quickStart ? (
         compact ? (
           <Box marginTop={0}>
             <Text wrap="wrap">

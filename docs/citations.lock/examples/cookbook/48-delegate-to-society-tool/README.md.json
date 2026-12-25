@@ -4,8 +4,8 @@
   "docs": {
     "examples/cookbook/48-delegate-to-society-tool/README.md": {
       "packages/core/src/delegate-society-derive.ts:91-135": [{ "text": "* The artifact prefixes the society runtime writes when a member's work THREW: `worker-error:` (the", "sha": "2daeadaf8436" }],
-      "packages/core/src/delegate-society-tool.ts:1041-1250": [{ "text": "const executionSucceeded = rootResult.succeeded &&", "sha": "a3263eaaa78e" }],
-      "packages/core/src/delegate-society-tool.ts:1089-1169": [{ "text": "...(executionSucceeded ? {} : {", "sha": "a0f64d8e15c1" }],
+      "packages/core/src/delegate-society-tool.ts:1041-1250": [{ "text": "const executionSucceeded = rootResult.succeeded &&", "sha": "a03c7df17be6" }],
+      "packages/core/src/delegate-society-tool.ts:1089-1169": [{ "text": "...(executionSucceeded ? {} : {", "sha": "4b7778a8f62f" }],
       "packages/core/src/delegate-society-tool.ts:1340-1386": [{ "text": "return {", "sha": "f8c36722fa43" }],
       "packages/core/src/delegate-society-tool.ts:1419-1485": [{ "text": "/** The proposed-children array, shared by the default and the `fanOutAdmission: true` input schemas. */", "sha": "1f1c27781117" }],
       "packages/core/src/delegate-society-tool.ts:1539-1550": [{ "text": "},", "sha": "5f101a0078e1" }],
@@ -24,7 +24,7 @@
       "packages/core/src/delegate-society-tool.ts:876-878": [{ "text": "...(workerExecutor !== undefined ? { workerExecutor } : {}),", "sha": "5ecd1c696bce" }],
       "packages/core/src/delegate-society-tool.ts:928-941": [{ "text": "// ----- DRIVE the recursive executor. FAIL-SOFT around any throw. -----", "sha": "f4e7fb64d37d" }],
       "packages/core/src/delegate-society-tool.ts:948-965": [{ "text": "const receiptCollection = collectCriterionVerificationReceipts(rootResult);", "sha": "88cd90082ca8" }],
-      "packages/core/src/runtime.ts:9877-9880": [{ "text": "turn,", "sha": "375f62ecbdae" }],
+      "packages/core/src/runtime.ts:9877-9880": [{ "text": "toolSignature: curToolSig,", "sha": "85e315e2fc73" }],
       "packages/core/src/society-answer-qualification.ts:632-634": [{ "text": "return \"_Verification notice — derived by the Omega runtime from this run's own receipts, not \" +", "sha": "3373ad70982a" }],
       "packages/core/src/society-runtime.ts:4359-4377": [{ "text": "const workerAgentFor = (memberId: string): DefineAgentOptions => {", "sha": "6312d2765aee" }],
       "packages/core/src/society-runtime.ts:4684-4710": [{ "text": "} else if (options.checkQuotedCriteria !== false && artifactOutcome.ok && !timedOutSubtaskIds.has(subtaskId)) {", "sha": "1dcd3f94250a" }]

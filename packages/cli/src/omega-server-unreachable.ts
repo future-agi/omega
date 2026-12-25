@@ -73,7 +73,7 @@ function describeEndpoint(serverUrl: string): { readonly host: string; readonly 
  * `fetch` itself lands here.
  */
 export function isOmegaServerTransportError(error: unknown): boolean {
-  if (!(error instanceof Error)) {
+  if (!(error instanceof Error) || error instanceof LocalOnlyError) {
     return false;
   }
   return transportCode(error) !== undefined || /fetch failed|network|socket hang up/iu.test(error.message);
@@ -114,7 +114,7 @@ export async function fetchOmegaServerOrExplain(
 ): Promise<Response> {
   try {
     const signal = omegaServerSignal();
-    return await fetchImpl(`${serverUrl}${pathname}`, signal === undefined ? init : { ...init, signal });
+    return await localOnlyFetch(fetchImpl, "A remote Omega server")(`${serverUrl}${pathname}`, signal === undefined ? init : { ...init, signal });
   } catch (error) {
     if (!isOmegaServerTransportError(error)) {
       throw error;
@@ -156,3 +156,4 @@ export async function withOmegaServerLimit<T>(limitMs: number, run: () => Promis
     clearTimeout(timer);
   }
 }
+import { LocalOnlyError } from "./local-only-rule.js"; import { localOnlyFetch } from "./same-host-fetch.js";

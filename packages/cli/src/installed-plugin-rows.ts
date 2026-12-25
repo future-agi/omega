@@ -1,10 +1,5 @@
 /** The installed plugins as `omega plugins list` and the chat's `/plugins` show them, so the two cannot disagree. */
-import {
-  describeOmegaPluginAvailability,
-  resolveOmegaPluginAvailability,
-  type InstalledOmegaPlugin,
-  type OmegaPluginAvailability,
-} from "@omega/core";
+import type { InstalledOmegaPlugin } from "@omega/core";
 import { sanitizeExternalTerminalText } from "./chat/terminal-text-sanitizer.js";
 import { sandboxAdviser, withoutLimitsNote } from "./plugin-outlook.js";
 import {
@@ -13,6 +8,11 @@ import {
   pluginRegistryPath,
   readPluginRegistry,
 } from "./plugin-store.js";
+import {
+  describePluginAvailability,
+  pluginAvailability,
+  type PluginAvailability,
+} from "./plugin-unread.js";
 
 export interface InstalledPluginRow {
   readonly id: string;
@@ -21,7 +21,7 @@ export interface InstalledPluginRow {
   readonly root: string;
   readonly enabled: boolean;
   /** As the runtime would decide it now: the files are digested again, so a changed plugin reads as drifted. */
-  readonly availability: OmegaPluginAvailability;
+  readonly availability: PluginAvailability;
   readonly servers: readonly string[];
   /** The prompt commands it adds to the chat, as they are typed. */
   readonly commands: readonly string[];
@@ -46,7 +46,7 @@ export function installedPluginRows(
     name: plugin.manifest.name,
     root: plugin.root,
     enabled: plugin.enabled,
-    availability: resolveOmegaPluginAvailability(plugin, {
+    availability: pluginAvailability(plugin, {
       env: env as Record<string, string | undefined>,
       omegaVersion: omegaCliVersion(),
       integrityOf: options.integrityOf ?? pluginIntegrityCheck,
@@ -81,11 +81,8 @@ export async function listedPluginRows(
 }
 
 /** The state as the next start will find it. A plugin that this chat started runs on, so "NOT started" would be false about it. */
-const atNextStart = (availability: OmegaPluginAvailability): string =>
-  describeOmegaPluginAvailability(availability).replace(
-    "— NOT started:",
-    "— will not start next time:",
-  );
+const atNextStart = (availability: PluginAvailability): string =>
+  describePluginAvailability(availability).replace("— NOT started:", "— will not start next time:");
 
 /**
  * The rows of the chat's `/plugins`. The manifest is third-party text, so control characters are removed.

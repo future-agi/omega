@@ -3,9 +3,9 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/memory/truth-and-promotion.md": {
-      "packages/cli/src/memory-command.ts:1027-1040": [{ "text": "const links = await store.listLinks();", "sha": "28c9c6d6e4c4" }],
-      "packages/cli/src/memory-command.ts:1042-1061": [{ "text": "if (requestsHelp(args) || args[0] === \"help\") {", "sha": "cf7cec7b0314" }],
-      "packages/cli/src/memory-command.ts:561-563": [{ "text": "memoryPutProvenance({", "sha": "065cc26adb3f" }],
+      "packages/cli/src/memory-command.ts:1029-1042": [{ "text": "const links = await store.listLinks();", "sha": "28c9c6d6e4c4" }],
+      "packages/cli/src/memory-command.ts:1044-1063": [{ "text": "if (requestsHelp(args) || args[0] === \"help\") {", "sha": "cf7cec7b0314" }],
+      "packages/cli/src/memory-command.ts:563-565": [{ "text": "memoryPutProvenance({", "sha": "065cc26adb3f" }],
       "packages/cli/src/memory-put-provenance.ts:84-91": [{ "text": "* store's write gate ran). Nothing else is asserted, because nothing else is known.", "sha": "30a18cf4b03c" }],
       "packages/core/src/harness-os/promotion/internal.ts:72-74": [{ "text": "export function dispositionToSeverity(disposition: GroundTruthInsufficientDisposition | undefined): PromotionPolicyViolationSeverity {", "sha": "59ab8c84ee50" }],
       "packages/core/src/harness-os/promotion/internal.ts:76-83": [{ "text": "export function resolveProducerId(input: PromotionPolicyInput): string | undefined {", "sha": "ff58da522e09" }],
@@ -14,7 +14,7 @@
       "packages/core/src/harness-os/promotion/rules.ts:27-37": [{ "text": "/**", "sha": "f0cef3eef8ac" }],
       "packages/core/src/harness-os/promotion/rules.ts:287-323": [{ "text": "{", "sha": "236d6400e9c7" }],
       "packages/core/src/harness-os/promotion/rules.ts:57-97": [{ "text": "/**", "sha": "72f6da556cec" }],
-      "packages/core/src/runtime.ts:11746-11762": [{ "text": "}", "sha": "7812eaf837d3" }],
+      "packages/core/src/runtime.ts:11746-11762": [{ "text": "const required = schema.required;", "sha": "4259c0f97946" }],
       "packages/memory/src/contracts.ts:1025-1059": [{ "text": "export function createPromotionDecision(input: PromotionDecisionInput): PromotionDecision {", "sha": "eb341f0f4f2e" }],
       "packages/memory/src/contracts.ts:1061-1099": [{ "text": "function normalizePromotionSubject(subject: PromotionSubjectInput): PromotionSubject {", "sha": "803c1a3b5edb" }],
       "packages/memory/src/contracts.ts:1076-1125": [{ "text": "/** Validate a subject's declared risk tier when present. Throws on any unrecognized value. */", "sha": "6832efdc47f4" }],

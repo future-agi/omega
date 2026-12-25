@@ -215,15 +215,16 @@ describe.skipIf(process.platform === "win32").each(["local", "container"] as con
       await managed.destroy("names");
     });
 
-    it("refuses other control characters in a name, and keeps the sandbox", async () => {
+    it("keeps other control characters in the name of a file, a folder and a link", async () => {
       const managed = managedOf(kind);
       const { workspace } = await managed.allocate({ id: "bell", spec: { files: { a: "a" } } });
       await writeFile(at(workspace!.rootDir, "x\u0007y"), "x");
-      await expect(managed.hibernate("bell")).rejects.toMatchObject({
-        code: "snapshot_corrupt",
-        message: expect.stringContaining("unsafe relative path"),
-      });
-      expect(managed.get("bell")!.state).toBe("active");
+      await mkdir(at(workspace!.rootDir, "empty\u001b\\folder"));
+      await symlink("x\u0007y", at(workspace!.rootDir, "to\u0001it"));
+      await managed.hibernate("bell");
+      const root = (await managed.resume("bell")).workspace!.rootDir;
+      expect(await readFile(at(root, "to\u0001it"), "utf8")).toBe("x");
+      expect(await readdir(at(root, "empty\u001b\\folder"))).toEqual([]);
       await managed.destroy("bell");
     });
 
@@ -350,6 +351,7 @@ describe("a snapshot that somebody changed", () => {
     ["a link with an absolute name", { links: link("/etc/cron.d/x", "y") }],
     ["a link to an absolute path", { links: link("a", "/etc") }],
     ["a link above the workspace", { links: link("a", "../x") }],
+    ["a link that leaves, with a line break in its name", { links: link("a\n\u001b[2Jb", "/etc") }],
     [
       "a link above the workspace through another",
       { links: [...link("a", "."), ...link("b", "a/../x")] },
@@ -395,6 +397,7 @@ describe("a snapshot that somebody changed", () => {
     );
     await expect(restoreSnapshotWorkspace(artifacts, ref)).rejects.toMatchObject({
       code: "snapshot_corrupt",
+      message: expect.not.stringContaining("\n"),
     });
   });
 });

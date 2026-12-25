@@ -386,7 +386,7 @@ export function createCooperativeDelegateSocietyTool(
           : {}),
       });
       // A member of this society that may nest (the binding's `nestingDepth`) starts its own delegation one level down.
-      const result = await delegationLevel.run(level + 1, () => nestedDelegationRun(binding, level, () => withSocietyModelRetry(() => engineTool.execute(input, context), budget.limited), budget.limited));
+      const result = await delegationLevel.run(level + 1, () => nestedDelegationRun(binding, level, () => runTurnTeam(async () => withSocietyModelRetry(() => engineTool.execute(input, context), budget.limited), turnSignal), budget.limited));
       bridge?.finish(result);
       return await fitDelegationAnswer(budget.named(result), context, lanes);
     },
@@ -466,7 +466,7 @@ function delegationTermination(termination: DelegateSocietyOptions["termination"
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { withSocietyModelRetry } from "../society/society-model-retry.js";
+import { withSocietyModelRetry } from "../society/society-model-retry.js"; import { runTurnTeam } from "./turn-pause.js";
 import { resolveSocietyTurnMaxWallClockMs } from "../society/society-turn.js";
 import { fitDelegationAnswer } from "./delegate-society-answer.js";
 import { textStart } from "../society/text-start.js";

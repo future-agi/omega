@@ -26,6 +26,7 @@ import type { ChatWorkflowMode, ChatWorkflowStatus } from "../workflow-route-sta
 import type { ChatWorkflowTurnReceipt } from "../workflow-turn-receipt.js";
 import type { TuiOAuthLoginHooks } from "./oauth-login-relay.js";
 import type { PendingLoginInfo } from "./pending-login.js";
+import type { ChangedFiles } from "./changed-files.js";
 import type { SocietyRetryWait } from "./society-retry-wait.js";
 import type { DiffSummary } from "./markdown-format.js";
 import type { TerminalPicture } from "./terminal-pictures.js";
@@ -230,6 +231,8 @@ export interface TuiStatus {
   readonly backgroundAttention?: import("../lane-attention.js").LaneAttentionSummary;
   /** True while a turn is in flight (drives the spinner). */
   readonly busy: boolean;
+  /** True while `/pause` holds the running turn before its next model call, tool or agent. */
+  readonly paused?: boolean;
   /**
    * Marks THIS status frame as a genuine turn/command completion (the controller's settle path).
    * The App drains ONE queued item per settle frame — never on a bare busy:false edge, which also
@@ -398,6 +401,8 @@ export interface TuiApprovalRequest extends K1DisplayCarrier {
   readonly origin?: string;
   /** The background task that asks (`bg-1`), when it is not the running turn: Ctrl-C at the card stops that task. */
   readonly backgroundTask?: string;
+  /** The running turn asks, not a command the person typed: `/pause` holds what is approved here until `/resume`. */
+  readonly ofRunningTurn?: boolean;
   /** Trusted controller-provided host where this approval will execute. */
   readonly executionTarget?: string;
   readonly risk: string;
@@ -411,7 +416,7 @@ export interface TuiApprovalRequest extends K1DisplayCarrier {
   /** Explicit capabilities for this approval; omitted for the local once/session/always/deny flow. */
   readonly allowedDecisions?: readonly TuiApprovalDecision[];
   /** When false, the "always" option is hidden (no durable store for this gate). */
-  readonly allowPermanent?: boolean;
+  readonly allowPermanent?: boolean; /** The folder is not trusted: no answer is remembered, and the card says so. */ readonly askedForLackOfTrust?: boolean;
   /** Present only when a managed browser login has paused the agent for the operator. */
   readonly takeover?: TuiBrowserLoginTakeover;
   /**
@@ -451,6 +456,8 @@ export interface TuiModelOption {
   readonly keyRefused?: true;
   /** A provider of the project's models.json that is not in use until the person answers `/trust`. */
   readonly waiting?: true;
+  /** The launch or the settings asked for this provider, for `model` of it, or for both. Setup starts what was asked. */
+  readonly asked?: { readonly provider: boolean; readonly model?: string };
 }
 
 export type TuiOnboardingCompletion =
@@ -616,6 +623,8 @@ export interface ChatTuiController {
    * chooser opens, so a running server shows as ready with its installed models (TUI-B06).
    */
   refreshModelOptions?(): void;
+  /** The model options as they are now: another window may have saved or removed a key since the last `onModelOptions`. */
+  modelOptionsNow?(): readonly TuiModelOption[];
   /**
    * Complete first-run onboarding with a real provider and model (the provider's default when `modelId` is absent)
    * and persist setup completion. A session whose start was refused is started on that choice first.
@@ -684,8 +693,8 @@ export interface ChatTuiController {
   trustMcpSurface?(target: string): Promise<{ readonly ok: boolean; readonly note: string }>;
   /** Phase MCP 3b — store a server secret (by env var) to the governed 0600 store; injected at next start. */
   storeMcpSecret?(envVarName: string, value: string): void;
-  /** Add a named `/secret` value to this session's shell environment after storing it. */
-  addChatSecret?(envVarName: string, value: string): void;
+  /** Add a named `/secret` value to this chat's shell after storing it. `waiting`: the shell gets it when it starts. */
+  addChatSecret?(envVarName: string, value: string): "given" | "waiting" | "refused";
   /** Phase IMPORT.2 — copy provider keys from another CLI (hermes/openclaw) into the connect store (no echo). */
   importProviderKeys?(tool: string): Promise<{ readonly imported: readonly string[]; readonly note?: string }>;
   /**
@@ -701,9 +710,15 @@ export interface ChatTuiController {
    * servers (probe-first, trusted:false) + custom instructions (a reversible .omega/instructions.md block).
    */
   importLocalAgents?(rawArgs: string | undefined): Promise<{ readonly text: string }>;
-  /** UI-G4 — `/diff [args]`: compute the working-tree diff + render it into the transcript as a clean diff card. */
-  showDiff?(argv: readonly string[]): void;
-  /** UI-G1 — `/undo`: reverse-apply the last turn's file edits (git apply -R). */
+  /**
+   * UI-G4 — `/diff [args]`: compute the working-tree diff + render it into the transcript as a clean diff card.
+   * `onChanged` gets the files for the list; it is not called when there are none (the transcript has the answer).
+   */
+  showDiff?(
+    argv: readonly string[],
+    onChanged?: (changed: ChangedFiles) => void,
+  ): Promise<void> | void;
+  /** UI-G1 — `/undo`: takes back the file changes of the last turn. */
   undoEdits?(force?: boolean): void;
   /** UI-G1 — `/redo`: re-apply the last undone turn's file edits, or put back the files the last `/rewind` restored. */
   redoEdits?(force?: boolean): void;
@@ -802,6 +817,8 @@ export interface ChatTuiController {
   forgetDocumentNote?(query: string): Promise<string | undefined>;
   previewForgetUserFact?(query: string): Promise<readonly { readonly id: string; readonly content: string; readonly derived: boolean; readonly files?: readonly string[] }[]>;
   forgetUserFact?(query: string, shown?: readonly { readonly id: string; readonly content: string }[]): Promise<readonly { readonly content: string; readonly proofSha256: string; readonly verified: boolean; readonly kept?: true; readonly files?: readonly string[] }[]>;
+  /** What still holds the forgotten text after `/forget <query>`, one line each: a running goal, the plan file of this session. */
+  forgetStillUsed?(query: string, erased: readonly { readonly content: string }[]): readonly string[];
   undoForgetUserFact?(): Promise<readonly { readonly content: string; readonly id: string }[]>;
   /** Durably persist a deliberate user-fact (D4, `/remember <fact>`) and read it back before reporting success;
    *  returns the stored content and optional masking notice; `ok` requires confirmed presence. */
@@ -841,6 +858,10 @@ export interface ChatTuiController {
   setBrowserAutonomy?(mode: "auto" | "approve"): void;
   /** True when initial provider startup failed (TUI-STARTUP-001) and no live session is active. */
   hasStartupFailure?(): boolean;
+  /** What a chat that did not start was asked for; undefined while it starts and once it runs. */
+  askedAtStart?(): StartAsked | undefined;
+  /** Why the chat did not start and what to do, as the chat shows it; undefined while it starts and once it runs. */
+  startupFailureText?(): string | undefined;
   /**
    * After a sign-out removed the credentials of `removedVendors`: stop every request that would still send one of them.
    * `note` says what the chat does now, and names an environment variable that still holds a key of these vendors.
@@ -856,8 +877,8 @@ export interface ChatTuiController {
   keyHomeInUse?(vendor: string): string | undefined;
   /** The key or sign-in of this chat is gone and another one is left: the model in use has to be chosen again to use that one. */
   awaitsModelChoice?(): boolean;
-  /** Retry provider startup in-process after fixing credentials (e.g. via /login or /retry-start). */
-  retryStart?(overrideVendor?: string, overrideModel?: string): Promise<{ ok: boolean; reason?: string }>;
+  /** Retry provider startup in-process after fixing credentials (e.g. via /login or /retry-start). `vendor` and `model`: what runs then. */
+  retryStart?(overrideVendor?: string, overrideModel?: string): Promise<{ ok: boolean; reason?: string; vendor?: string; model?: string }>;
   /**
    * F30 — the display settings this screen owns (the App keeps them in React state + the preferences
    * file). The App calls this at mount and on every change so the backend receipts that report them
@@ -947,4 +968,14 @@ export interface TuiOAuthLoginResult {
   readonly cancelled?: boolean;
   /** The browser never called back, or the device code was not approved, in time. */
   readonly timedOut?: boolean;
+}
+
+/** What a chat that did not start was asked for with a flag or in the settings. */
+export interface StartAsked {
+  /** As it was typed: `openai/gpt-4o`, `claude-sonnet-5-5`, or a provider when no model was named. */
+  readonly name: string;
+  /** False when only a provider was named. */
+  readonly model: boolean;
+  /** The provider answered that it has no such model, so setup does not ask for it again. */
+  readonly unavailable: boolean;
 }

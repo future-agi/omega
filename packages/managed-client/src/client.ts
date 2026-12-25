@@ -11413,7 +11413,7 @@ export class OmegaClient implements OmegaTransport, OmegaSessionController {
       } catch (error) {
         cleanup();
         // A caller-initiated abort is terminal; a timeout / network blip is retryable while budget remains.
-        if (init.signal?.aborted === true || attempt >= maxRetries || error instanceof RedirectRefusedError) {
+        if (init.signal?.aborted === true || attempt >= maxRetries || error instanceof RedirectRefusedError || error instanceof LocalOnlyError) {
           throw error;
         }
         await sleep(backoffMs(attempt));
@@ -11454,12 +11454,13 @@ const OWN_REQUEST_HEADERS = new Set(["authorization", "accept", "content-type", 
 
 /** `injected`, following a redirect only on the same host when it is not the runtime's own or the request has headers of the caller's. */
 function keepCallerHeadersOnHost(injected: typeof fetch): typeof fetch {
-  const onHost = sameHostFetch(injected);
+  const onHost = sameHostFetch(injected, { what: "A remote Omega server" }), plain = localOnlyFetch(injected, "A remote Omega server");
   return ((input: string | URL | Request, init?: RequestInit) => {
     let callers = !showsEveryKey(injected);
     new Headers(init?.headers).forEach((_value, name) => { if (!OWN_REQUEST_HEADERS.has(name)) callers = true; });
-    return callers ? onHost(input, init) : injected(input, init);
+    return callers ? onHost(input, init) : plain(input, init);
   }) as typeof fetch;
 }
 
-import { RedirectRefusedError, sameHostFetch, showsEveryKey } from "./same-host-fetch.js";
+import { LocalOnlyError } from "./local-only-rule.js";
+import { RedirectRefusedError, localOnlyFetch, sameHostFetch, showsEveryKey } from "./same-host-fetch.js";

@@ -129,7 +129,7 @@ The store keeps what `generate` returned as the spec. You get back a `Deliverabl
 
 <details><summary>Source</summary>
 
-The contract (`packages/core/src/harness-os/deliverables/types.ts:187-215`); the registry and its `duplicate_kind` refusal (`packages/core/src/harness-os/deliverables/registry.ts:48-80`); the id derivation (`packages/core/src/harness-os/deliverables/store.ts:470-472`, `packages/core/src/harness-os/deliverables/share.ts:48-51`); re-hashing on read (`packages/core/src/harness-os/deliverables/store.ts:590-648`); the passthrough engine (`packages/core/src/harness-os/deliverables/passthrough.ts:28-46`).
+The contract (`packages/core/src/harness-os/deliverables/types.ts:187-215`); the registry and its `duplicate_kind` refusal (`packages/core/src/harness-os/deliverables/registry.ts:48-80`); the id derivation (`packages/core/src/harness-os/deliverables/store.ts:471-473`, `packages/core/src/harness-os/deliverables/share.ts:48-51`); re-hashing on read (`packages/core/src/harness-os/deliverables/store.ts:591-649`); the passthrough engine (`packages/core/src/harness-os/deliverables/passthrough.ts:28-46`).
 
 </details>
 
@@ -155,7 +155,26 @@ Two ways make a deliverable without a model: the passthrough engine, and a spec 
 
 <details><summary>Source</summary>
 
-The `generate` of each engine: `packages/core/src/harness-os/deliverables/deck/generator.ts:34`, `packages/core/src/harness-os/deliverables/site/generator.ts:101`, `packages/core/src/harness-os/deliverables/sheet/generator.ts:42`, `packages/core/src/harness-os/deliverables/viz/generator.ts:45`, `packages/core/src/harness-os/deliverables/doc/generator.ts:43`, `packages/core/src/harness-os/deliverables/research/generator.ts:43`, `packages/core/src/harness-os/deliverables/design/generator.ts:40-49`, `packages/core/src/harness-os/deliverables/image/generator.ts:49-68`, `packages/core/src/harness-os/deliverables/video/generator.ts:51-57`, `packages/core/src/harness-os/deliverables/audio/generator.ts:42-48`, `packages/core/src/harness-os/deliverables/app/generator.ts:107`. The exports: `packages/core/src/harness-os/deliverables/deck/generator.ts:25`, `packages/core/src/harness-os/deliverables/sheet/export.ts:24`, `packages/core/src/harness-os/deliverables/viz/export.ts:39-57`, `packages/core/src/harness-os/deliverables/doc/export.ts:39-60`, `packages/core/src/harness-os/deliverables/research/export.ts:40-61`, `packages/core/src/harness-os/deliverables/site/generator.ts:114-116`, `packages/core/src/harness-os/deliverables/app/generator.ts:119-121`, `packages/core/src/harness-os/deliverables/design/generator.ts:95-107`, `packages/core/src/harness-os/deliverables/image/generator.ts:90-102`, `packages/core/src/harness-os/deliverables/video/generator.ts:82-89`, `packages/core/src/harness-os/deliverables/audio/generator.ts:77-84`. The HTML fallback for every kind (`packages/core/src/harness-os/deliverables/store.ts:325-349`).
+The `generate` of each engine: `packages/core/src/harness-os/deliverables/deck/generator.ts:35`, `packages/core/src/harness-os/deliverables/site/generator.ts:102`, `packages/core/src/harness-os/deliverables/sheet/generator.ts:42`, `packages/core/src/harness-os/deliverables/viz/generator.ts:45`, `packages/core/src/harness-os/deliverables/doc/generator.ts:43`, `packages/core/src/harness-os/deliverables/research/generator.ts:43`, `packages/core/src/harness-os/deliverables/design/generator.ts:41-50`, `packages/core/src/harness-os/deliverables/image/generator.ts:50-69`, `packages/core/src/harness-os/deliverables/video/generator.ts:52-58`, `packages/core/src/harness-os/deliverables/audio/generator.ts:43-49`, `packages/core/src/harness-os/deliverables/app/generator.ts:108`. The exports: `packages/core/src/harness-os/deliverables/deck/generator.ts:26`, `packages/core/src/harness-os/deliverables/sheet/export.ts:24`, `packages/core/src/harness-os/deliverables/viz/export.ts:39-57`, `packages/core/src/harness-os/deliverables/doc/export.ts:40-61`, `packages/core/src/harness-os/deliverables/research/export.ts:41-62`, `packages/core/src/harness-os/deliverables/site/generator.ts:115-117`, `packages/core/src/harness-os/deliverables/app/generator.ts:120-122`, `packages/core/src/harness-os/deliverables/design/generator.ts:96-108`, `packages/core/src/harness-os/deliverables/image/generator.ts:91-103`, `packages/core/src/harness-os/deliverables/video/generator.ts:83-90`, `packages/core/src/harness-os/deliverables/audio/generator.ts:78-85`. The HTML fallback for every kind (`packages/core/src/harness-os/deliverables/store.ts:326-350`).
+
+</details>
+
+## What a sheet file holds
+
+An exported `.xlsx` file holds the same values as the preview, and Excel, LibreOffice and Google Sheets can calculate with them:
+
+- **Amounts.** The currency and the decimals come from `unit` and `decimals` of the column. `unit` can be the sign, the code or the name of a currency: `€`, `EUR` or `Euro`; up to 40 characters of it are shown. Without `unit`, or with one that begins with `per` or `/`, an amount shows the currency written in its cells, else none. Any other unit, such as `million`, is shown as it is, and one without a letter or a currency sign, such as `-`, is not shown.
+- **Amounts written as text.** `1.234,56`, `1,234.56`, `1 234,56` and `12,34,567.89` are read as numbers, `7 EUR` too in a column of euros, and `8%` is 0.08 in every formula. An amount in another currency than its column stays text, and the preview, a "Notes" tab in the file and the end of the CSV file say that sums leave it out. `1,234` is 1234; beside a decimal comma such as `10,5` a note says that it can also mean 1.234. `1.234` is 1234 beside `10,5` or `1.234.567`; alone it is 1.234, with a note that it can also mean 1234. In a column of euros `2,500 EUR` is 2500, and beside `10,5` it stays text, with a note. `2.500 EUR` stays text, with a note, until another cell of its column shows which mark stands before the decimals. These notes are in the preview and in the "Notes" tab.
+- **Dates.** A `date` column holds real dates, shown as they were written. A date that can mean two days, such as `03/04/2025`, stays text; write `2025-04-03`.
+- **Formulas.** SUM, AVERAGE, MIN, MAX, COUNT, PRODUCT, ROUND, ABS, IF and IFERROR are computed. Other functions of a spreadsheet, such as SUMIF and VLOOKUP, formulas over another tab and joined texts longer than 32,767 characters, or after the first 20 million characters of them in a sheet (`&`, `<`, `>` and quotes count as six), are in the file without a value, and the program that opens the file computes them. The preview shows the formula, and the CSV file has it as text. A cell with a word, such as `-` or `n/a`, counts as 0 in a calculation, and so does the header of a column, also one such as `2025`. The file says `N(B3)` there, so Excel gives the same number; a formula over another tab has no `N()`, and Excel shows an error when the cell there holds a word. A formula that calculates with a text such as `200 (est.)`, or with a word in a `date` column, has no value, and a note names the text. A number written in a text column, such as `5` or `$1,200`, counts (`7 EUR` does not), with a note that a spreadsheet program may leave it out; give the column the type `number`. When a text column has amounts in several currencies, sums leave those amounts out, with a note. SUM and the others count TRUE as 1 and FALSE as 0, with a note that a spreadsheet program may leave them out, as Excel does; enter 1 and 0 to be sure. A column has one note at most, the most important one: with TRUE and `5` in one text column, it names only the `5`.
+- **Text.** A text that begins with `=` and is no formula stays text. To keep `=1+1` as text, write `'=1+1`.
+- **Size.** A tab holds 10,000 rows and 200 columns, and a sheet 50 tabs and 500,000 cells. When a generated sheet is larger, `leftOut` in its spec, the preview and the files say what was left out. `compare` takes specs up to 1 MB.
+
+The file name that `export` returns keeps the letters of every language. An HTTP header does not take them as they are, so send `filename*=UTF-8''` followed by `encodeURIComponent(filename)` in `Content-Disposition`.
+
+<details><summary>Source</summary>
+
+The limits (`packages/core/src/harness-os/deliverables/sheet/normalize.ts:19-23`); the functions that are computed (`packages/core/src/harness-os/deliverables/sheet/formula.ts:442-445`) and the ones left to the spreadsheet program (`packages/core/src/harness-os/deliverables/sheet/formula.ts:451-474`); how amounts (`packages/core/src/harness-os/deliverables/sheet/numbers.ts:82-144`) and dates (`packages/core/src/harness-os/deliverables/sheet/dates.ts:43-64`) are read; the file name (`packages/core/src/harness-os/deliverables/file-name.ts:17-34`).
 
 </details>
 
@@ -213,7 +232,7 @@ The test checks what the model was sent: one request, no tools, and the prompt w
 An engine knows only the prompt and the options, not the conversation. Pass the table, letter or notes of the person in full as `source` in the `options` of `store.create`, for example `options: { source: tableAsText }`:
 
 - **Only what was given.** The engine tells the model to copy names, numbers and dates exactly, to keep every row, and to leave a gap empty.
-- **What is missing is named.** `spec.missing` lists it. `spec.leftOut` lists what one of the [limits](deliverables-options.md#engine-options) cut, such as the rows after the 500th. The file shows both under its title. Put them into the answer of your tool.
+- **What is missing is named.** `spec.missing` lists it. `spec.leftOut` lists what one of the [limits](deliverables-options.md#engine-options) cut, such as the rows of a sheet after the 10,000th. The file shows both under its title. Put them into the answer of your tool.
 - **Examples are marked.** `example: true`, or a prompt that asks for an example, a template or a demo, allows made-up values, and the title and a note say so.
 - **Reports cite given sources.** The `research` engine opens no page. It lists a source only when its link or title is in the prompt or in `source`, takes any other web address (`http://`, `https://` or `www.`) out of the text, and says how many it took out.
 
@@ -326,7 +345,7 @@ Anyone can run the first check: it needs only the receipt. The signature check n
 
 <details><summary>Source</summary>
 
-The attestation, its chain and its signature (`packages/core/src/harness-os/deliverables/share.ts:91-109`, `:285-287`); the receipt (`:155-170`); the offline verifier and its violation codes (`:175-276`). Edit in place, versions and compare (`packages/core/src/harness-os/deliverables/store.ts:264-275`, `:334-433`).
+The attestation, its chain and its signature (`packages/core/src/harness-os/deliverables/share.ts:91-109`, `:285-287`); the receipt (`:155-170`); the offline verifier and its violation codes (`:175-276`). Edit in place, versions and compare (`packages/core/src/harness-os/deliverables/store.ts:265-276`, `:335-434`).
 
 </details>
 
@@ -435,7 +454,7 @@ A spec file changed on disk is refused on `get` with a `DeliverableError` whose 
 
 <details><summary>Source</summary>
 
-Error codes (`packages/core/src/harness-os/deliverables/errors.ts:9-29`); `generation_failed` wrapping (`packages/core/src/harness-os/deliverables/store.ts:279-295`, `:828-838`); the spec stored before `render` runs (`packages/core/src/harness-os/deliverables/store.ts:209-216`); the limits (`packages/core/src/harness-os/deliverables/store.ts:57-62`).
+Error codes (`packages/core/src/harness-os/deliverables/errors.ts:9-29`); `generation_failed` wrapping (`packages/core/src/harness-os/deliverables/store.ts:280-296`, `:829-839`); the spec stored before `render` runs (`packages/core/src/harness-os/deliverables/store.ts:210-217`); the limits (`packages/core/src/harness-os/deliverables/store.ts:58-63`).
 
 </details>
 

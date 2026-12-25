@@ -433,6 +433,49 @@ describe("chat startup names the provider the session sends to", () => {
     }
   }, 60_000);
 
+  it("counts the word typed before a slash as 1.9.0 did, for the provider's own service only", async () => {
+    const chat = world({});
+    const keys = { GEMINI_API_KEY: "google-stub", ANTHROPIC_API_KEY: "anthropic-stub" };
+    const google = ["--model", "gemini/gemini-3.5-flash"];
+    const claude = ["--model", "claude/claude-opus-5-5"];
+    const launched = async (args: readonly string[], extra: object, policy: object) => {
+      const env = { ...chat.env, ...extra };
+      const startup = await resolveChatStartupRuntime([...args], {
+        env,
+        workspace: chat.workspaceRoot,
+      });
+      if (!startup.ok) throw new Error(JSON.stringify(startup).slice(0, 600));
+      writeFileSync(path.join(chat.root, "managed-settings.json"), JSON.stringify(policy));
+      return evaluateChatManagedLaunchPolicy({
+        args,
+        workspaceRoot: chat.workspaceRoot,
+        env,
+        resolvedModel: startup.runtime.model,
+        started: startup.runtime,
+      }).ok;
+    };
+    expect(await launched(google, keys, allow("gemini/*"))).toBe(true);
+    expect(await launched(claude, keys, allow("claude/claude-opus-*"))).toBe(true);
+    // The rule and the typed name use the same word.
+    const bare = ["--backend", "google", "--model", "gemini-3.5-flash"];
+    expect(await launched(bare, keys, allow("gemini/*"))).toBe(false);
+    expect(await launched(["--model", "google/gemini-3.5-flash"], keys, allow("gemini/*"))).toBe(
+      false,
+    );
+    expect(await launched(google, keys, allow("claude/*", "gemini:*"))).toBe(false);
+    expect(
+      await launched(["--model", "gpt/gpt-5.5"], { OPENAI_API_KEY: "k" }, allow("gpt/*")),
+    ).toBe(false);
+    // Not when the answer comes from another address.
+    const proxy = { ...keys, ANTHROPIC_BASE_URL: "https://corp.test" };
+    expect(await launched(claude, proxy, allow("claude/*"))).toBe(false);
+    // A denylist rule wins, by any name.
+    for (const denied of ["gemini/*", "google:*", "gemini-3.5-*"]) {
+      const policy = { models: { allowlist: ["gemini/*"], denylist: [denied] } };
+      expect(await launched(google, keys, policy), denied).toBe(false);
+    }
+  }, 60_000);
+
   it("decides before startup whatever a saved backend cannot change", () => {
     const early = (policy: object, args: readonly string[]) => {
       const { env, workspaceRoot } = world(policy);
@@ -1369,12 +1412,21 @@ describe("each way to a model reads the policy at that moment", () => {
     60_000,
   );
 
-  it("/model in line mode never switches a custom provider, whatever the policy", async () => {
+  it("/model in line mode switches a provider of your own when the policy allows it", async () => {
     const { out, models } = await lineSwitch("corp", "corp-other");
-    expect(out).toMatch(/not-switchable/u);
-    expect(models).toContain("corp-default");
-    expect(models).not.toContain("corp-other");
+    expect(models, out).toEqual(expect.arrayContaining(["corp-default", "corp-other"]));
   }, 60_000);
+
+  it.each(cases)(
+    "/model in line mode refuses %s on a provider of your own",
+    async (_name, policy) => {
+      const { out, models } = await lineSwitch("corp", "corp-other", policy);
+      expect(out).toMatch(blocked);
+      expect(models).toContain("corp-default");
+      expect(models).not.toContain("corp-other");
+    },
+    60_000,
+  );
 
   it.each(cases)(
     "--model at launch refuses %s",

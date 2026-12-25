@@ -6,7 +6,7 @@ import { request as httpRequest } from "node:http";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   FileWorkflowRunStore,
   InMemoryWorkflowRunStore,
@@ -189,6 +189,24 @@ describe("@omega/workflow-graph-provider approvals", () => {
     expect(approval).toMatchObject({ approver: "ana", invocationId: run.id });
     await expect(submitOmegaGraphWorkflowApproval(p.manifest, { invocationId: run.id, approvalId: "ship-gate", approved: true, approver: "ana" }, { headers: {} }))
       .rejects.toThrow(/refused \(HTTP 401\)/);
+  });
+
+  it("sends no decision to a runtime on another machine in local-only mode", async () => {
+    const { provider: p, run } = await startWaiting();
+    const remote = { ...p.manifest, endpoint: "https://runtime.example/" };
+    const decision = { invocationId: run.id, approvalId: "ship-gate", approved: true, approver: "ana" };
+    const send = vi.fn(async (..._args: Parameters<typeof fetch>) => new Response("{}", { status: 401 }));
+    const options = { headers: p.headers, fetch: send as typeof fetch };
+    vi.stubEnv("OMEGA_LOCAL_ONLY", "1");
+    try {
+      await expect(submitOmegaGraphWorkflowApproval(remote, decision, options)).rejects.toThrow(/OMEGA_LOCAL_ONLY/);
+      expect(send).not.toHaveBeenCalled();
+      await expect(submitOmegaGraphWorkflowApproval(p.manifest, decision, { headers: p.headers })).resolves.toMatchObject({ approver: "ana" });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    await expect(submitOmegaGraphWorkflowApproval(remote, decision, options)).rejects.toThrow(/HTTP 401/);
+    expect(send).toHaveBeenCalledTimes(1);
   });
 
   it("keeps a recorded decision on the waiting run's record, so a provider started after a crash applies it", async () => {

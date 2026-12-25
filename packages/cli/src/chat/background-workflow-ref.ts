@@ -45,7 +45,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function str(value: unknown): string | undefined {
-  return typeof value === "string" && value.length > 0 ? value.slice(0, MAX_STRING) : undefined;
+  return typeof value === "string" && value.length > 0 ? textStart(value, MAX_STRING) : undefined;
 }
 
 /** Paths can exceed the generic string cap; keep them whole up to a larger bound. */
@@ -146,3 +146,4 @@ export function parseBackgroundWorkflowRunRef(input: unknown): ChatBackgroundWor
     ...(executionReceipt === undefined ? {} : { executionReceipt }),
   };
 }
+import { textStart } from "../society/text-start.js";

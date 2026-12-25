@@ -470,7 +470,7 @@ async function applyProvider(input: OnboardingWizardInput, vendor: string, reque
   const profileKeyEnv = profile.apiKeyEnv;
   const named = requestedModel ?? input.namedModel?.(match), model = named ?? (isClaudeCode || house !== undefined || added !== undefined ? profile.defaultModel : defaultAtStart(match as ConnectVendor, profile.defaultModel, input.env ?? process.env));
   // Checked before anything is saved or switched.
-  const refusal = checkCurrentModelPolicy(input.env ?? process.env, model, match);
+  const refusal = checkCurrentModelPolicy(input.env ?? process.env, model, match, undefined, undefined, added !== undefined);
   if (!refusal.allowed) {
     writeOut(input.io, json
       ? `${JSON.stringify({

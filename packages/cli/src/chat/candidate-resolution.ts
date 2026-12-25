@@ -5095,7 +5095,7 @@ export function candidateResolutionEvidenceCatalog(
   } => {
     if (JSON.stringify(values).length <= 1_024) return values;
     const preview = (value: string | undefined): string | undefined => (
-      value === undefined ? undefined : value.slice(0, 256)
+      value === undefined ? undefined : textStart(value, 256)
     );
     const firstPreview = preview(values[0]);
     const lastPreview = preview(values.at(-1));
@@ -6286,3 +6286,4 @@ export function candidateResolutionUnresolvedAnswer(candidateText: string): stri
     ? "FINAL ANSWER: unresolved"
     : "The requested answer remains unresolved because the completed evidence did not satisfy the final receipt boundary.";
 }
+import { textStart } from "../society/text-start.js";

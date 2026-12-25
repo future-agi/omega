@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { RedactedSecret } from "../connect/redacted-secret.js";
 import { OmegaConnectStore } from "../connect/store.js";
+import { GATEWAY_TEST_KEY } from "./gateway-key.test-helper.js";
 import { evaluateChatManagedLaunchPolicy } from "./managed-launch-policy.js";
 import { setManagedSettingsSystemPathForTests } from "./managed-settings.js";
 import { resolveChatStartupRuntime } from "./startup-runtime.js";
@@ -81,8 +82,31 @@ it("refuses before a chat opens, unless something saved may answer instead", () 
     return evaluateChatManagedLaunchPolicy({ ...input, preflightOnly: true }).ok;
   };
   expect(before()).toBe(false);
-  expect(before({ AGENTCC_API_KEY: "key" })).toBe(true);
+  expect(before({ AGENTCC_API_KEY: GATEWAY_TEST_KEY })).toBe(true);
   mkdirSync(path.join(home, ".omega"));
   writeFileSync(path.join(home, ".omega", "chat.config.json"), '{"backend":"anthropic"}');
   expect(before()).toBe(true);
+});
+
+it("goes by the saved backend's key when that answers for a typed `ollama/<model>`, as in 1.9.0", async () => {
+  const own = { OPENAI_BASE_URL: "http://127.0.0.1:9/v1", OPENAI_API_KEY: "key" };
+  const save = (config: object) =>
+    writeFileSync(path.join(home, "config.json"), JSON.stringify(config));
+  save({ backend: "openai" });
+  for (const name of ["ollama/qwen3", "lmstudio/qwen3", "gateway/qwen3", "openai/qwen3", "qwen3"]) {
+    const typed = ["--model", name];
+    expect(await refusal({ allowedLoginMethods: ["api-key"] }, typed, own), name).toBeUndefined();
+    expect(await refusal({ forceLoginMethod: "api-key" }, typed, own), name).toBeUndefined();
+    for (const auth of [
+      { allowedLoginMethods: ["oauth-browser"] },
+      { allowedProviders: ["anthropic"] },
+    ])
+      expect(await refusal(auth, typed, own), `${name} ${JSON.stringify(auth)}`).toBeDefined();
+  }
+  // Nothing saved: the local server that is named answers.
+  save({});
+  for (const name of ["ollama/qwen3", "lmstudio/qwen3"])
+    expect(await refusal({ allowedLoginMethods: ["api-key"] }, ["--model", name], own)).toContain(
+      'Login method "custom" is not allowed',
+    );
 });

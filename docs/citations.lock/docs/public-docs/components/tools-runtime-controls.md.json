@@ -6,9 +6,9 @@
       "packages/core/src/runtime.ts:4428-4488": [{ "text": "if (verifyGate.invokesEntryPoint(call) === true && verifyGateTestsRan(call, result)) { verifyGateQualifying += 1; verifyGateNeeded = false; }", "sha": "e2b7803323d3" }],
       "packages/core/src/runtime.ts:4729-4740": [{ "text": "//     consecutive turns it has repeated (the stuck/fixation signal).", "sha": "41e38801714c" }],
       "packages/core/src/runtime.ts:4821-4822": [{ "text": "}", "sha": "18ed9cfac43a" }],
-      "packages/core/src/runtime.ts:6566-6617": [{ "text": "}", "sha": "e7db3b72eca1" }],
-      "packages/core/src/runtime.ts:7409-7412": [{ "text": "// Completion audit (DEFAULT-OFF): the reserved plan tool answers locally and executes nothing; a", "sha": "a9bab393f35e" }],
-      "packages/core/src/runtime.ts:7765-7782": [{ "text": "type JournalResolution = {", "sha": "ecba24d9ffab" }],
+      "packages/core/src/runtime.ts:6566-6617": [{ "text": "if (declinedToolTurn) {", "sha": "82de65f4f94b" }],
+      "packages/core/src/runtime.ts:7409-7412": [{ "text": "// second mutating call in one assistant turn is deferred. Fixed texts, value-free events.", "sha": "6b9ab655d926" }],
+      "packages/core/src/runtime.ts:7765-7782": [{ "text": "readonly store: OmegaDurableTaskJournalStore;", "sha": "08fede8c1bf8" }],
       "packages/core/src/tool-guards.ts:16-27": [{ "text": "export function warnInactiveRepeatPolicy(tool: ToolDefinition): void {", "sha": "b2ba8d8d518d" }]
     }
   }

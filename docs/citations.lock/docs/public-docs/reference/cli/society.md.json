@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/reference/cli/society.md": {
       "packages/cli/src/chat/config.ts:1372-1413": [{ "text": "export function augmentArgsWithConfig(", "sha": "00b0d792cc0a" }],
-      "packages/cli/src/chat/startup-runtime.ts:423-434": [{ "text": "export async function resolveChatStartupRuntime(", "sha": "77bb53630f09" }],
+      "packages/cli/src/chat/startup-runtime.ts:422-433": [{ "text": "export async function resolveChatStartupRuntime(", "sha": "77bb53630f09" }],
       "packages/cli/src/chat/turn-cost.ts:267-304": [{ "text": "/**", "sha": "a6eb45dfa601" }],
       "packages/cli/src/chat/turn-cost.ts:936-946": [{ "text": "// Imports for the session accumulator above, kept at the end so the lines the docs cite keep their numbers.", "sha": "0c43f7f91e04" }],
       "packages/cli/src/cli-subcommand-help.ts:29-41": [{ "text": "/**", "sha": "e0d6df871800" }],
@@ -18,7 +18,7 @@
       "packages/cli/src/society-run-command.ts:333-366": [{ "text": "const startedAt = Date.now();", "sha": "2b8af38fda8f" }],
       "packages/cli/src/society-run-command.ts:333-379": [{ "text": "const startedAt = Date.now();", "sha": "35e75f81b130" }],
       "packages/cli/src/society-run-command.ts:519-536": [{ "text": "const blocked = budget !== undefined ? { getWorkBlockReason: budget.blockReason } : {}; const treeAgents = maxAgents !== undefined || maxDepth !== undefined ? { budget: { ...(maxAgents !== undefined ? { maxAgents } : {}), ...(maxDepth !== undefined ? { maxDepth } : {}) } } : {}; const width = { ...(maxConcurrent !== undefined ? { maxConcurrentSubtasks: maxConcurrent } : {}), ...(perSubtaskMs !== undefined ? { perSubtaskMs } : {}) }; const copying = memberCopies !== undefined ? await societyRunMemberCopiesOptions(memberCopies, provider, maxWallClockMs ?? SOCIETY_RUN_MEMBER_COPIES_DEFAULT_SECONDS * 1_000) : route !== \"elastic\" && io !== undefined && swarmHub === undefined ? await societyRunReadTools(io) : {}; // members read the workspace (a hub's members use the tools of their workers); with --member-copies they work in their own copies, one card at the end", "sha": "06939686c6b6" }],
-      "packages/cli/src/society-run-command.ts:55-158": [{ "text": "export const SOCIETY_RUN_FLAGS = Object.freeze({", "sha": "e8291316e679" }],
+      "packages/cli/src/society-run-command.ts:55-158": [{ "text": "export const SOCIETY_RUN_FLAGS = Object.freeze({", "sha": "782b15442176" }],
       "packages/cli/src/society-run-command.ts:77-94": [{ "text": "/**", "sha": "4e9229876d5a" }],
       "packages/cli/src/society/elastic-turn.ts:379-381": [{ "text": "const timeLimitMs = input.deadlineMs ?? resolveSocietyTurnMaxWallClockMs(); const bound = createElasticExecutionBound(input.signal, timeLimitMs ?? PLANNING_MS);", "sha": "4322530d3c76" }],
       "packages/cli/src/society/execution-verifier.ts:315-400": [{ "text": "/**", "sha": "c917874a649c" }],

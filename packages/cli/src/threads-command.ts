@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { isIP } from "node:net";
 import { ownField, regExpReplace, regExpTest } from "./own-fields.js";
-import { maskKnownSecretSpellings, secretValueSpellingsOf } from "@omega/core";
+import { LocalOnlyError, localOnlyFetch, maskKnownSecretSpellings, secretValueSpellingsOf } from "@omega/core";
 import { credentialOriginUrl } from "./store-environment.js";
 import { serverUrl } from "./runs-remote.js";
 import { cutForDisplay } from "./display-cut.js";
@@ -68,7 +68,7 @@ function jsonLine(value: unknown, spellings: readonly string[]): string {
 async function request(url: URL, token: string): Promise<unknown> {
   try {
     // This signal remains attached while reading the body, not just until headers arrive.
-    const response = await fetch(url, { method: "GET", headers: { authorization: `Bearer ${token}`, accept: "application/json" },
+    const response = await localOnlyFetch(fetch, "A remote Omega server")(url, { method: "GET", headers: { authorization: `Bearer ${token}`, accept: "application/json" },
       redirect: "manual", signal: AbortSignal.timeout(30000) });
     if (response.status !== 200) {
       await response.body?.cancel();
@@ -85,7 +85,7 @@ async function request(url: URL, token: string): Promise<unknown> {
     } finally { reader.releaseLock(); }
     return JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown;
   } catch (error) {
-    if (error instanceof RemoteError) throw error;
+    if (error instanceof RemoteError) throw error; if (error instanceof LocalOnlyError) throw new RemoteError(error.message);
     throw new RemoteError("Thread request failed, timed out, or returned invalid JSON.");
   }
 }

@@ -30,7 +30,7 @@
       "packages/core/src/learning.ts:6032-6043": [{ "text": "if (event.kind === \"tool.finished\") {", "sha": "3fc6f540be02" }],
       "packages/core/src/learning.ts:6750-6760": [{ "text": "function learningArtifactGates(item: LearningItem, risk: LearningArtifactRisk, evidenceRefs: readonly string[]): string[] {", "sha": "2700d64e1916" }],
       "packages/core/src/runtime-tool-result-screen.ts:56-61": [{ "text": "*/", "sha": "b0265f63cdc8" }],
-      "packages/core/src/runtime.ts:8665-8675": [{ "text": "limiter: toolCallLimiter, turn, withheldToolNames, checkNestedAvailability: availability.checkNestedAvailability, middleware: typeof nested !== \"string\" && this.tools.get(nested.name) === nested ? this.callControls.middleware : this.hostMiddleware, middlewareContext: middlewareContext(turn), unedited: uneditedCalls.has(callIndex), approve: (tool, nestedCall) => this.resolveToolApproval(tool, nestedCall, context, runSignal), preActionAuthorizer: this.preActionAuthorizer, runContext: context, signal: runSignal, syscall: this.syscallTable !== undefined && this.syscallPrincipal !== undefined ? { table: this.syscallTable, principal: this.syscallPrincipal, taskId: sessionId, agentId: agent.id } : undefined, trace: (kind, data) => this.trace.record(traceEvent(traceId, runId, kind, data)) }, nested, args, sequence, nestedContext) }) // A call this tool makes to another tool (a composite's step) goes through this loop's checks, as the model's own call of it would (nested-tool-call.ts).", "sha": "dfb119f8e48c" }]
+      "packages/core/src/runtime.ts:8665-8675": [{ "text": "};", "sha": "13cc0f424f2b" }]
     }
   }
 }

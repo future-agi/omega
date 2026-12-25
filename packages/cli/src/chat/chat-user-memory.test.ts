@@ -6,6 +6,7 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -55,6 +56,7 @@ import {
   findUserTrajectories,
   rowSession,
 } from "./trajectory-erasure.js";
+import { deletedTurnIds } from "./deleted-chat-turns.js";
 import { createLiveTuiController } from "./tui/live-controller.js";
 import type { TuiEventHandlers, TuiStatus } from "./tui/types.js";
 
@@ -1166,6 +1168,40 @@ describe("omega chat with several users in one project", () => {
     expect(readFileSync(file, "utf8").trim().split("\n")).toHaveLength(2);
   }, 120_000);
 
+  it("/delete marks turn records that it cannot erase for certain, when the name is of one chat only", async () => {
+    const at = place(),
+      workspace = path.join(at.workspace, ["sk", "dana1234567890abcdef"].join("-")),
+      file = path.join(path.dirname(at.file), "trajectories.jsonl"),
+      name = "chat-11111111-2222-4333-8444-555555555555";
+    mkdirSync(workspace);
+    const { text } = await lineChat({ ...at, workspace }, undefined, name, [
+      PROMPT,
+      "/delete confirm",
+    ]);
+    expect(text).toContain("1 record of past turns may be this session's");
+    const [row, ...marks] = readFileSync(file, "utf8").trim().split("\n");
+    expect(marks.map((line) => Object.keys(JSON.parse(line) as object))).toEqual([["deletedChat"]]);
+    expect([...deletedTurnIds(file)]).toEqual([(JSON.parse(row!) as { id: string }).id]);
+  }, 120_000);
+
+  it("/delete marks the turn records of a chat whose folder has another name now", async () => {
+    const at = place(),
+      [before, after] = ["before", "after"].map((name) => path.join(at.workspace, name)) as [
+        string,
+        string,
+      ],
+      file = path.join(path.dirname(at.file), "trajectories.jsonl"),
+      name = "chat-11111111-2222-4333-8444-555555555555";
+    mkdirSync(before);
+    await lineChat({ ...at, workspace: before }, undefined, name, [PROMPT]);
+    renameSync(before, after);
+    const { text } = await lineChat({ ...at, workspace: after }, undefined, name, [
+      "/delete confirm",
+    ]);
+    expect(text).toContain("1 record of past turns names this session in another folder");
+    expect(deletedTurnIds(file).size).toBe(1);
+  }, 120_000);
+
   // A row stores a home folder as `~`, whosever it is. The folders need not be there: a row only names them.
   it.each([
     ["the project is in the user's own home", "/home/user", "/home/user/work/app", "~/work/app", 1],
@@ -1346,6 +1382,9 @@ describe("omega chat with several users in one project", () => {
     const { text } = await lineChat(at, "dana", "stuck", [PROMPT, "/delete confirm"]);
     expect(text).toContain("Deleted session stuck: 2 messages removed");
     expect(text).toContain("The records of its past turns could not be erased (EISDIR).");
+    expect(text).toContain(
+      `What is left of them is in ${path.join(path.dirname(at.file), "trajectories.jsonl")}: delete`,
+    );
   }, 60_000);
 
   it("/forget in a chat without --user says that a named user's records match, and leaves them", async () => {

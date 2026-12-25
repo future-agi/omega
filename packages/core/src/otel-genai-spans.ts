@@ -626,7 +626,7 @@ function ownAttr(data: JsonObject | undefined, key: string): JsonValue | undefin
 export function genAiTextAttr(value: unknown, limit = 1024): string | undefined {
   if (typeof value !== "string" || value.length > JSON_TEXT_REDACTION_MAX_CHARS || !value.trim() || jsonNestsTooDeep(value)) return undefined;
   const redacted = redactSecretsInText(value);
-  return redacted.length > JSON_TEXT_REDACTION_MAX_CHARS ? undefined : redactSecretsInJsonText(redacted).slice(0, limit);
+  return redacted.length > JSON_TEXT_REDACTION_MAX_CHARS ? undefined : textStart(redactSecretsInJsonText(redacted), limit);
 }
 
 function numberAttr(value: JsonValue | undefined): number | undefined {
@@ -755,3 +755,4 @@ function rootsByWireId(roots: readonly OTelGenAISpan[]): ReadonlyMap<string, str
 }
 
 import { otlpWireId } from "./otlp-wire-id.js";
+import { textStart } from "./society-text-cut.js";

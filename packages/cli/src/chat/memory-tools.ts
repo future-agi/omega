@@ -27,10 +27,10 @@ import {
 import { MAX_EVENT_TIME_FACT_CHARS, proposeEventTimeEnvelope } from "@omega/memory";
 import { holdsField, ownCopy, ownField, setOwn } from "../own-fields.js";
 import { isFixedMember } from "./fixed-member.js";
-import type { ChatMemoryPolicy } from "./config.js"; import { eraseForgottenFiles, type ChatFilesPlace } from "./forget-original-files.js";
+import type { ChatMemoryPolicy } from "./config.js"; import { eraseForgottenFiles, type ChatFilesPlace, type ForgottenFiles } from "./forget-original-files.js";
 import { requiredStringArg } from "./utils.js"; import { memoryFileProblem } from "../memory-file-problem.js"; import { isTooBroadQuery, queryTooBroadRefusal } from "./query-terms.js";
-import type { SocietyBrain } from "../society/brain.js"; import { unfilteredChatMemory } from "./chat-user-memory.js";
-import { ALREADY_GONE, createShownMemories, FORGET_STILL_STORED_NOTE, forgetIdsOf, notDeletedReason, planForgetByIds, planForgetByQuery, stillStoredCopies, type ForgetPlan, type ForgetToolContext } from "./forget-tool.js"; import { rememberToolMaskedFields } from "./memory-masked-notice.js"; import { rememberToolSecretsField } from "./tool-secret-notice.js";
+import type { SocietyBrain } from "../society/brain.js"; import { unfilteredChatMemory } from "./chat-user-memory.js"; import type { WhileErasing } from "./forgotten-text.js";
+import { ALREADY_GONE, createShownMemories, FORGET_STILL_STORED_NOTE, forgetIdsOf, forgetMoreStoredNote, notDeletedReason, planForgetByIds, planForgetByQuery, stillStoredCopies, type ForgetPlan, type ForgetToolContext } from "./forget-tool.js"; import { rememberToolMaskedFields } from "./memory-masked-notice.js"; import { rememberToolSecretsField } from "./tool-secret-notice.js";
 export interface ChatMemoryToolsDeps {
   readonly memory: MemoryStore;
   /**
@@ -42,6 +42,11 @@ export interface ChatMemoryToolsDeps {
   readonly autoEventTime?: boolean;
   /** Host-supplied metadata for remember writes; a supplied omegaTemporal is never replaced. */
   readonly rememberMetadata?: JsonObject;
+  /** Told as soon as `forget` has erased something, so that the chat does not save this turn's own text again. */
+  readonly onErased?: (facts: readonly { readonly content: string }[]) => void;
+  readonly whileErasing?: WhileErasing;
+  /** What still holds a text that `forget` erased, one line each, such as the goal of the chat. */
+  readonly stillUsed?: (erased: readonly { readonly content: string }[]) => readonly string[];
   /** Optional cross-terminal copy (best-effort; fuzzy recall). */
   readonly brain?: SocietyBrain;
   /** MUST match the workspaceId the runtime uses for recall, or remembered facts won't be recalled. */
@@ -445,24 +450,25 @@ export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition
         if (plan.answer !== undefined) return plan.answer;
         let forgotten: { hash: string; verified: boolean; mediaFiles?: JsonObject[] }[] = []; const unverified = new Set<ForgetUnverifiedCause>(); // the value-free causes of the receipts that are not verified
         const failed: { id: string; reason: string }[] = [...plan.refused], erased: MemoryRecord[] = [];
-        for (const record of plan.targets) {
+        const eraseTargets = async (): Promise<ForgottenFiles> => { for (const record of plan.targets) {
           try {
             const receipt = await verifiablyDeleteMemory(unfilteredChatMemory(deps.memory), record.id, { reason: `user 'forget' request: ${query}` });
-            if (receipt.deleted) { erased.push(record); forgotten.push({ hash: receipt.contentSha256 ?? "", verified: receipt.verified }); for (const cause of forgetUnverifiedCausesOf(receipt)) unverified.add(cause); }
+            if (receipt.deleted) { deps.onErased?.([record]); erased.push(record); forgotten.push({ hash: receipt.contentSha256 ?? "", verified: receipt.verified }); for (const cause of forgetUnverifiedCausesOf(receipt)) unverified.add(cause); }
             else failed.push({ id: record.id, reason: await notDeletedReason(unfilteredChatMemory(deps.memory), record.id) });
           } catch (error) {
             failed.push({ id: record.id, reason: error instanceof Error ? error.message : String(error) });
           }
         }
-        const files = await eraseForgottenFiles(erased, deps.memory, deps.files);
+        return await eraseForgottenFiles(erased, deps.memory, deps.files); };
+        const files = await (deps.whileErasing?.(eraseTargets) ?? eraseTargets()), stillUsed = erased.length > 0 ? deps.stillUsed?.(erased) ?? [] : [];
         if ([...files.receipts.values()].flat().some((file) => file.erased !== true)) unverified.add("original file kept"); if (files.copyLines.length > 0) unverified.add("shared brain copy kept"); if (files.backupLines.length > 0) unverified.add("upgrade backup kept");
         forgotten = forgotten.map((item, index) => {
           const { id } = erased[index]!, mediaFiles = files.receipts.get(id);
           return { ...item, verified: item.verified && !files.kept.has(id), ...(mediaFiles !== undefined ? { mediaFiles } : {}) };
         });
-        const stillStored = await stillStoredCopies(context, erased), rest =
-          `${stillStored.length > 0 ? FORGET_STILL_STORED_NOTE : ""}${files.copyLines.length + files.backupLines.length > 0 ? ` Tell them this too: ${[...files.copyLines, ...files.backupLines].map((line) => line.trim()).join("; ")}` : ""}`;
-        const done = { forgotten: forgotten.length, erased: erased.map((record) => record.content), proof: forgotten, ...(stillStored.length > 0 ? { stillStored } : {}) };
+        const { named: stillStored, more: moreStored } = await stillStoredCopies(context, erased), rest =
+          `${stillStored.length > 0 ? `${FORGET_STILL_STORED_NOTE}${forgetMoreStoredNote(moreStored)}` : ""}${files.copyLines.length + files.backupLines.length > 0 ? ` Tell them this too: ${[...files.copyLines, ...files.backupLines].map((line) => line.trim()).join("; ")}` : ""}${stillUsed.length > 0 ? ` Tell the user too: ${stillUsed.join(". ")}.` : ""}`;
+        const done = { forgotten: forgotten.length, erased: erased.map((record) => record.content), proof: forgotten, ...(stillStored.length > 0 ? { stillStored: [...stillStored] } : {}), ...(moreStored > 0 ? { moreStored } : {}), ...(stillUsed.length > 0 ? { stillUsed: [...stillUsed] } : {}) };
         if (failed.length > 0) {
           return {
             ok: false, ...done, failed,

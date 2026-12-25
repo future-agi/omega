@@ -18,7 +18,12 @@ import {
   peekChatSessionRecords,
   type ChatSessionImport,
 } from "./session-store-v2.js";
-import { resolveChatStateDirectory, resolveChatStateLocation } from "./state-directory.js";
+import { noteStateCopy } from "./state-copies.js";
+import {
+  LEGACY_CHAT_STATE_DIR_ENV,
+  resolveChatStateDirectory,
+  resolveChatStateLocation,
+} from "./state-directory.js";
 import type { ChatCommandIo } from "./types.js";
 import { printableLine } from "./terminal-text-sanitizer.js";
 import { savedToolOutputFiles, TOOL_OUTPUT_DIRECTORY } from "./tui/tool-output-artifacts.js";
@@ -32,6 +37,8 @@ import {
   foreignMemoryNotice,
   memoryEncryptionHoldNotice,
   memoryPlace,
+  openKeyFile,
+  openMemoryKeyNotice,
 } from "../project-data-gate.js";
 import { sealedKeyId } from "../own-memory-keys.js";
 
@@ -93,10 +100,12 @@ function memoryOf(source: string): string | undefined {
  */
 function ofOtherProject(file: string, env: NodeJS.ProcessEnv): string | undefined {
   const folders = memoryPlace(path.join(file, "any"), env)?.split(path.sep) ?? [];
-  return (
-    behindLink(file, env) ??
-    (folders.some((name) => plainName(name) === ".omega") ? behindLink(file, env, true) : undefined)
-  );
+  const came = behindLink(file, env);
+  if (came !== undefined || !folders.some((name) => plainName(name) === ".omega")) return came;
+  const own = behindLink(file, env, true);
+  return own === undefined
+    ? undefined
+    : `${own}; when it belongs to this project, put it in the place of the link and move again`;
 }
 
 type MemoryFileHold = typeof import("../project-memory-store.js")["memoryFileHold"];
@@ -117,7 +126,9 @@ function unusedMemory(
     return foreignMemoryNotice(file, "not-used", env, chatMemoryWay(file, env));
   return hold === "folder-not-trusted"
     ? memoryEncryptionHoldNotice(file, hold, "not-used", env)
-    : ofOtherProject(file, env);
+    : openKeyFile(file, env) !== undefined
+      ? openMemoryKeyNotice(file, env)
+      : ofOtherProject(file, env);
 }
 
 /** What one `/state move` did, and what it found about each memory file: one is copied with all that lies beside it, or not at all. */
@@ -204,6 +215,12 @@ function copyStateEntry(source: string, target: string, parentName: string, copy
   copied.push(path.relative(path.dirname(source), source));
 }
 
+/**
+ * What Omega reads in the project's own folder only: the original files of ingested documents, the shared pages and the tasks handed over. No chat would use
+ * a copy, and an erase would not find the words in it.
+ */
+const PROJECT_ONLY = new Set(["media-vault", "shares", "handoff-runs.json"]);
+
 /** The store of the saved chats, as its old single file and as the folder beside it. Its chats are copied one by one. */
 const CHAT_STORE = "chat-sessions.json";
 const CHAT_STORE_NAMES = new Set([CHAT_STORE, path.basename(chatSessionStoreV2Root(CHAT_STORE))]);
@@ -226,7 +243,11 @@ async function copyChats(
         `a link in ${chatSessionStoreV2Root(own)} leads outside this project`,
     );
   const shared =
-    store === own ? filesOf(own).flatMap((file) => ofOtherProject(file, env) ?? [])[0] : undefined;
+    store === own
+      ? filesOf(own)
+          .filter((file) => lstatSync(file, { throwIfNoEntry: false }) !== undefined)
+          .flatMap((file) => ofOtherProject(file, env) ?? [])[0]
+      : undefined;
   if (shared !== undefined) left.push(shared);
   let unreadable = 0;
   const records =
@@ -282,7 +303,8 @@ export async function copyWorkspaceChatState(
   const copied: string[] = [];
   const skipped: string[] = [];
   const left: string[] = [];
-  if (resolveChatStateLocation(workspaceRoot, env, configuredStateDir).source === "workspace") {
+  const place = resolveChatStateLocation(workspaceRoot, env, configuredStateDir);
+  if (place.source === "workspace") {
     return {
       ok: false,
       source,
@@ -307,12 +329,20 @@ export async function copyWorkspaceChatState(
   }
   try {
     mkdirSync(target, { recursive: true, mode: 0o700 });
+    // The chat hands `chat.stateDir` on as OMEGA_CHAT_STATE_DIR (withConfiguredChatStateDirectory): that folder is this project's own.
+    const { [LEGACY_CHAT_STATE_DIR_ENV]: _handedOn, ...others } = env;
+    const own = resolveChatStateDirectory(workspaceRoot, others, configuredStateDir);
+    noteCopy(workspaceRoot, target, own !== target, env);
     const { memoryFileHold } = await import("../project-memory-store.js");
     const copy: StateCopy = { env, memoryFileHold, copied, skipped, left, memories: new Map() };
     for (const name of readdirSync(source)) {
       if (CHAT_STORE_NAMES.has(plainName(name))) {
         if (isOddlyNamed(path.join(source, name)))
           left.push(oddNameNotice(path.join(source, name)));
+        continue;
+      }
+      if (PROJECT_ONLY.has(plainName(name))) {
+        left.push(`Omega uses ${path.join(source, name)} only there, also with a state folder`);
         continue;
       }
       copyStateEntry(path.join(source, name), path.join(target, name), "", copy);
@@ -336,6 +366,23 @@ export async function copyWorkspaceChatState(
       skipped,
       error: error instanceof Error ? error.message : String(error),
     };
+  }
+}
+
+/** An erase in the project finds the copy by this note. Without it the erase would say that all is gone, so then nothing is copied. */
+function noteCopy(
+  workspaceRoot: string,
+  target: string,
+  shared: boolean,
+  env: NodeJS.ProcessEnv,
+): void {
+  try {
+    noteStateCopy(workspaceRoot, target, shared, env);
+  } catch (error) {
+    const why = error instanceof Error ? error.message : String(error);
+    throw new Error(
+      `the Omega home could not take the note that an erase needs to find this copy (${why})`,
+    );
   }
 }
 

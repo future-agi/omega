@@ -41,7 +41,7 @@
       "packages/core/src/runtime-context-manager.ts:144-294": [{ "text": "export interface RuntimeContextManagerOptions {", "sha": "454e44ecea7f" }],
       "packages/core/src/runtime-curiosity.ts:1-24": [{ "text": "/**", "sha": "631ba28a09f8" }],
       "packages/core/src/runtime-foraging.ts:144-152": [{ "text": "const belowFok = this.options.forageBelowFok ?? 0.4;", "sha": "f4adc3da326a" }],
-      "packages/core/src/runtime-foraging.ts:156": [{ "text": "const query = (input.query.trim().length > 0 ? input.query : input.goal).trim().slice(0, 400);", "sha": "b47ff7e42faa" }],
+      "packages/core/src/runtime-foraging.ts:156": [{ "text": "const query = textStart((input.query.trim().length > 0 ? input.query : input.goal).trim(), 400);", "sha": "852154670a00" }],
       "packages/core/src/runtime-foraging.ts:186-194": [{ "text": "let topPageText: string | undefined;", "sha": "d6c2a0ae8732" }],
       "packages/core/src/runtime-foraging.ts:211-229": [{ "text": "private async deriveFok(input: ForageInput): Promise<number> {", "sha": "6c27ff6e3d01" }],
       "packages/core/src/runtime-foraging.ts:246-251": [{ "text": "private async scentRank(goal: string, results: readonly WebSearchResult[]): Promise<ForageFinding[]> {", "sha": "03feef21f517" }],
@@ -58,8 +58,8 @@
       "packages/core/src/runtime.ts:4144": [{ "text": "}", "sha": "d10b36aa74a5" }],
       "packages/core/src/runtime.ts:4208-4272": [{ "text": "isExecutedSpecAdversarialVerify(runAdversarialVerify) &&", "sha": "9d971ac85613" }],
       "packages/core/src/runtime.ts:5138-5146": [{ "text": "});", "sha": "6f8e2668a39d" }],
-      "packages/core/src/runtime.ts:9494": [{ "text": "// exactly the reducible-frontier case this organ is FOR (Oudeyer: explore where progress is", "sha": "226421ef3c8f" }],
-      "packages/core/src/runtime.ts:9539-9547": [{ "text": "// the NEXT turn's model request. All code gated on `this.toolForge !== undefined`.", "sha": "64b40150211b" }],
+      "packages/core/src/runtime.ts:9494": [{ "text": "// being made, not where it's already resolved or hopelessly stuck).", "sha": "d54e66f4cb1b" }],
+      "packages/core/src/runtime.ts:9539-9547": [{ "text": "if (this.toolForge !== undefined) {", "sha": "1e8b92de71db" }],
       "packages/core/src/shared-memory-plane.ts:6": [{ "text": "* SHARED MULTI-LAYER MEMORY PLANE — the concurrency-safe shared memory organ", "sha": "705152e2dc4c" }],
       "packages/core/src/sleep-daemon.ts:1-30": [{ "text": "/**", "sha": "7d503a8d8fd0" }],
       "packages/core/src/society-evolution.ts:4": [{ "text": "* `omega-society-evolution/v0` — the society-evolution organ.", "sha": "fca7f7e0f9d8" }],
@@ -77,8 +77,8 @@
       "packages/core/src/tool-forge-loop.ts:452-469": [{ "text": "for (let round = 1; round <= maxRounds; round++) {", "sha": "16b5cd6f683c" }],
       "packages/core/src/tool-forge-loop.ts:607-619": [{ "text": "// Verdict is 'fail'. Record the attempt (without diagnosis yet).", "sha": "c0be2bf0e0c4" }],
       "packages/core/src/war-pressure.ts:42-47": [{ "text": "export type PressureRegime =", "sha": "ab662afd9665" }],
-      "packages/core/src/web-search-providers.ts:669": [{ "text": "export const DEFAULT_SEARCH_PROVIDER_ID = \"brave\" as const;", "sha": "1fca3d00a120" }],
-      "packages/core/src/web-search-providers.ts:739-792": [{ "text": "const env = options.env;", "sha": "00e8f27ce4e6" }]
+      "packages/core/src/web-search-providers.ts:675": [{ "text": "export const DEFAULT_SEARCH_PROVIDER_ID = \"brave\" as const;", "sha": "1fca3d00a120" }],
+      "packages/core/src/web-search-providers.ts:745-798": [{ "text": "const env = options.env;", "sha": "00e8f27ce4e6" }]
     }
   }
 }

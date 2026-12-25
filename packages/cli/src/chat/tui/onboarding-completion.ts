@@ -1,7 +1,9 @@
 import { modelRecommendationRank } from "../onboarding-model-picker.js";
 import { resolveTypedModelTarget } from "./model-query.js";
+import { askedIsMissing, askedPick } from "./setup-pick.js";
 import type {
   ChatTuiController,
+  StartAsked,
   TuiModelOption,
   TuiOnboardingCompletion,
   TuiStatus,
@@ -57,11 +59,14 @@ export function pickQuickStartModelOption(
 export interface QuickStartPick {
   readonly option: TuiModelOption;
   readonly modelId: string;
+  /** The launch or the settings named this model. */
+  readonly asked?: true;
 }
 
 /**
  * What quick setup would use. The model the session already names (`--model`, the saved project or user model, the
  * running one) wins when a connected provider can serve it; otherwise the recommended provider and its default.
+ * A chat that did not start was `asked` for something: when nothing here can answer for that, no other model is offered.
  *
  * `localReady: false` leaves local servers out, so one that answers late does not change the row under the
  * cursor. The provider the session already runs on is never left out.
@@ -70,13 +75,21 @@ export function resolveQuickStartPick(
   options: readonly TuiModelOption[],
   session: Partial<Pick<TuiStatus, "model" | "vendor" | "providerId">> = {},
   localReady = true,
+  asked?: StartAsked,
 ): QuickStartPick | undefined {
-  const connected = options.filter((option) => option.configured && option.vendor !== "echo");
+  const first = askedPick(options);
+  if (first?.asked?.model !== undefined) {
+    return { option: first, modelId: first.asked.model, asked: true };
+  }
+  const connected =
+    first !== undefined
+      ? [first]
+      : options.filter((option) => option.configured && option.vendor !== "echo");
   const steady = connected.filter((option) => option.via !== "local");
-  const settled = localReady ? connected : steady;
-  const model = session.model?.trim() ?? "";
+  const settled = localReady || first !== undefined ? connected : steady;
+  const model = asked?.unavailable === true ? "" : (session.model?.trim() ?? "");
   if (model.length > 0 && model !== "echo") {
-    const bound = (session.vendor ?? session.providerId)?.toLowerCase();
+    const bound = asked === undefined ? (session.vendor ?? session.providerId)?.toLowerCase() : undefined; // `asked`: it runs on none
     const running = connected.find((option) => option.vendor.toLowerCase() === bound);
     if (running !== undefined) {
       return { option: running, modelId: model };
@@ -87,6 +100,7 @@ export function resolveQuickStartPick(
       return { option, modelId: named.modelId ?? option.defaultModel };
     }
   }
+  if (askedIsMissing(options, asked)) return undefined;
   const recommended = pickQuickStartModelOption(steady) ?? pickQuickStartModelOption(settled);
   return recommended === undefined ? undefined : { option: recommended, modelId: recommended.defaultModel };
 }

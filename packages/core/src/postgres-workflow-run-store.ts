@@ -243,7 +243,7 @@ export class PostgresWorkflowRunStore implements WorkflowRunStore {
     };
     await client.query(
       `INSERT INTO ${this.table} (id, status, created_at, record) VALUES ($1, $2, $3, $4::jsonb) ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status, created_at = EXCLUDED.created_at, record = EXCLUDED.record`,
-      [record.id, record.status, record.createdAt, JSON.stringify(storedRecord)]
+      [record.id, record.status, record.createdAt, wellFormedJson(storedRecord)]
     );
     return record;
   }
@@ -317,7 +317,7 @@ export class PostgresWorkflowRunStore implements WorkflowRunStore {
         await client.query(`DELETE FROM ${this.checkpointsTable} WHERE run_id = $1`, [entry.runId]);
         await client.query(
           `INSERT INTO ${this.table} (id, status, created_at, record) VALUES ($1, $2, $3, $4::jsonb) ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status, created_at = EXCLUDED.created_at, record = EXCLUDED.record`,
-          [headerRecord.id, headerRecord.status, headerRecord.createdAt, JSON.stringify({ ...headerRecord, __omegaDeltaCheckpoints: true })]
+          [headerRecord.id, headerRecord.status, headerRecord.createdAt, wellFormedJson({ ...headerRecord, __omegaDeltaCheckpoints: true })]
         );
       } else if (head.marked !== true) {
         // A whole-record save (a claim, a heartbeat or a resume) rewrote the header without the marker: its checkpoints
@@ -354,7 +354,7 @@ export class PostgresWorkflowRunStore implements WorkflowRunStore {
       };
       await client.query(
         `INSERT INTO ${this.checkpointsTable} (run_id, seq, checkpoint_id, payload) VALUES ($1, $2, $3, $4::jsonb) ON CONFLICT (run_id, seq) DO UPDATE SET checkpoint_id = EXCLUDED.checkpoint_id, payload = EXCLUDED.payload`,
-        [entry.runId, nextSeq, entry.checkpoint.id, JSON.stringify(cpPayload)]
+        [entry.runId, nextSeq, entry.checkpoint.id, wellFormedJson(cpPayload)]
       );
       const hydrated = await this.read(client, entry.runId);
       if (hydrated === undefined) {
@@ -487,7 +487,7 @@ export class PostgresWorkflowRunStore implements WorkflowRunStore {
         if (await this.checkpointRowsMayExist(client)) {
           await client.query(`DELETE FROM ${this.checkpointsTable} WHERE run_id = $1`, [record.id]);
         }
-        await client.query(`UPDATE ${this.table} SET record = $2::jsonb WHERE id = $1`, [record.id, JSON.stringify(pruned)]);
+        await client.query(`UPDATE ${this.table} SET record = $2::jsonb WHERE id = $1`, [record.id, wellFormedJson(pruned)]);
         removed += record.run.checkpoints.length - pruned.run.checkpoints.length;
       }
       return removed;
@@ -540,3 +540,4 @@ function stripDeltaMarker(rawRecord: WorkflowRunRecord): WorkflowRunRecord {
   delete copy.__omegaDeltaCheckpoints;
   return copy as unknown as WorkflowRunRecord;
 }
+import { wellFormedJson } from "./well-formed-json.js";

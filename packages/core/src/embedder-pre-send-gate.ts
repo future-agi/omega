@@ -78,7 +78,8 @@ export function sendEmbeddingRequest(
     throw isEmbeddingSendRefusal(error) ? error : new EmbeddingSendRefusal(error);
   }
   recordEmbeddingServerEndpoint(call, parseGenAiServerEndpoint(input));
-  return withAddressMaskedInErrors(sameHostFetch(fetchImpl))(input, init);
+  return withAddressMaskedInErrors(notingSentHeaders(sameHostFetch(fetchImpl, { what: "A hosted embedding model" })))(input, init);
 }
 import { sameHostFetch } from "./same-host-fetch.js";
 import { withAddressMaskedInErrors } from "./model-address-mask.js";
+import { notingSentHeaders } from "./sent-key-mask.js";

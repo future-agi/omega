@@ -164,7 +164,16 @@ describe("line chat and a schedule that cannot be saved", () => {
     expect(sent).toEqual(["A typed question."]);
     expect(output).toContain("(another Omega window is using it)");
     expect(output).toContain("not cancelled: Omega cannot save");
-    expect(output).toContain("not scheduled: Omega cannot save");
+    expect(output).toMatch(/scheduled sch_.* later\n/u);
+    expect(
+      count(
+        output,
+        "lives only until this window closes, unless it can be saved before then: Omega cannot save",
+      ),
+    ).toBe(1);
+    expect(output).toContain(
+      "1 scheduled task will not run: Omega could not write .omega/scheduled-tasks.json.",
+    );
     expect(saved("one")).toMatchObject({ status: "pending", fireCount: 0 });
   }, 60_000);
 });

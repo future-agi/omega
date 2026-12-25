@@ -147,14 +147,14 @@ export async function captureSnapshot(input: CaptureSnapshotInput): Promise<Arti
     const entryPath = relativePathOf(ref);
     const mode = snapshotMode(ownField(ref.metadata ?? {}, "mode"));
     if (seenPaths.has(entryPath)) {
-      throw new ManagedSandboxError("snapshot_corrupt", `Provider returned duplicate snapshot path '${entryPath}'.`);
+      throw new ManagedSandboxError("snapshot_corrupt", `Provider returned duplicate snapshot path '${shownPath(entryPath)}'.`);
     }
     try {
       await artifacts.get(ref);
     } catch (error) {
       throw new ManagedSandboxError(
         "snapshot_corrupt",
-        `Provider snapshot file '${entryPath}' was not durably readable: ${errorMessage(error)}`,
+        `Provider snapshot file '${shownPath(entryPath)}' was not durably readable: ${errorMessage(error)}`,
         { cause: error }
       );
     }
@@ -247,7 +247,8 @@ export async function commitSnapshotManifest(input: CommitSnapshotManifestInput)
       tenantId, sandboxId, sourceWorkspaceId, fileCount: entries.length,
       ...(leftOut.length > 0 ? {
         leftOutCount: leftOut.length,
-        leftOut: leftOut.slice(0, LEFT_OUT_NAMED).map(({ path: name, target }) => target === undefined ? name : `${name} -> ${target}`)
+        leftOut: leftOut.slice(0, LEFT_OUT_NAMED)
+          .map(({ path: name, target }) => target === undefined ? shownPath(name) : `${shownPath(name)} -> ${shownPath(target)}`)
       } : {})
     } as JsonObject
   });
@@ -344,7 +345,7 @@ export async function restoreSnapshotWorkspace(
     } catch (error) {
       throw new ManagedSandboxError(
         "snapshot_corrupt",
-        `Snapshot file '${entry.path}' failed integrity for ${snapshotRef.id}: ${errorMessage(error)}`,
+        `Snapshot file '${shownPath(entry.path)}' failed integrity for ${snapshotRef.id}: ${errorMessage(error)}`,
         { cause: error }
       );
     }
@@ -393,7 +394,7 @@ function manifestLinks(manifest: SnapshotManifest, snapshotId: string): Record<s
     links[link] = target;
   }
   for (const link of linksThatLeave(links, true)) {
-    throw new ManagedSandboxError("snapshot_corrupt", `Snapshot manifest ${snapshotId} has a link that leaves the workspace: '${link}'.`);
+    throw new ManagedSandboxError("snapshot_corrupt", `Snapshot manifest ${snapshotId} has a link that leaves the workspace: '${shownPath(link)}'.`);
   }
   return links;
 }
@@ -469,22 +470,22 @@ function relativePathOf(ref: ArtifactRef): string {
 
 function requireSafeSnapshotPath(value: string, refId: string): string {
   if (!isSafeSnapshotPath(value)) {
-    throw new ManagedSandboxError("snapshot_corrupt", `Collected artifact ${refId} has an unsafe relative path '${value}'.`);
+    throw new ManagedSandboxError("snapshot_corrupt", `Collected artifact ${refId} has an unsafe relative path '${shownPath(value)}'.`);
   }
   return value;
 }
 
 /**
  * A workspace-relative POSIX path a snapshot may hold: non-empty, at most 4,096 characters, no
- * leading `/`, no empty, `.` or `..` segment, no backslash and no control character but a tab or a line break.
+ * leading `/`, no empty, `.` or `..` segment, no NUL and, on Windows, where it separates folders, no backslash.
  */
 export function isSafeSnapshotPath(value: unknown): value is string {
   if (
     typeof value !== "string" ||
     value.length === 0 ||
     value.length > 4_096 ||
-    value.includes("\\") ||
-    /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value)
+    (process.platform === "win32" && value.includes("\\")) ||
+    value.includes("\0")
   ) {
     return false;
   }
@@ -526,3 +527,4 @@ function errorMessage(error: unknown): string {
 }
 import { ownField, setOwn } from "../../own-fields.js";
 import { declaredManagedSandboxTenantId } from "./declared-tenant.js";
+import { shownPath } from "./shown-path.js";

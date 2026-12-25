@@ -20,7 +20,7 @@ The memory pages under `docs/public-docs/` are checked by the docs gates, like e
 | `include` | A code block equals the lines of the file its marker names | `node scripts/check-public-docs.mjs --only include` |
 | Snippet tests | Every included example runs with no key and no network, and its test asserts what it did | `pnpm docs:snippets` |
 | `output-of` | A shown output is what the command prints today | `pnpm docs:outputs` |
-| `citation` | A `path:line` citation names a file in the repository with at least that many lines | `node scripts/check-public-docs.mjs --only citation` |
+| `citation` | A `path:line` citation names a file in the repository with at least that many lines, and shows the symbol that stands directly before it | `node scripts/check-public-docs.mjs --only citation` |
 | `citation-lock` | The cited lines still hold the text they held when a reviewer last checked the citation | `node scripts/check-public-docs.mjs --only citation-lock` |
 | `link` and the site build | Every relative link resolves, and every `#anchor` exists | `pnpm docs:site` |
 | The memory chapter checker | Each citation in `docs/memory/*.md` names a tracked file, and the symbol the prose names is still at the cited line | `pnpm check:memory-citations` |
@@ -36,7 +36,7 @@ The memory checks stay in CI's `verify` job: `.github/workflows/ci.yml:116-120`,
 
 ## How the citation lock works
 
-The `citation` check proves a cited line exists, which says little: a large file has thousands of lines, and almost any number is in range. The lock closes that gap. For every citation on a page, it records the first cited line's trimmed text and a hash of all the cited lines, one lock file per page under `docs/citations.lock/`. A later run compares the cited lines with the record.
+The `citation` check proves a cited line exists, and that it shows the symbol when the page writes one directly before the citation. For every other citation that says little: a large file has thousands of lines, and almost any number is in range. The lock closes that gap. For every citation on a page, it records the first cited line's trimmed text and a hash of all the cited lines, one lock file per page under `docs/citations.lock/`. A later run compares the cited lines with the record.
 
 This example runs the real gate on a throwaway tree. A page cites line 2 of a file; the example records the lock, then inserts a line above, then changes the cited value:
 
@@ -122,7 +122,7 @@ Re-record only after a person has read every cited range. `--update-lock` record
 
 <details><summary>Source</summary>
 
-The lock's entries and messages: `scripts/check-public-docs.mjs:31-47`, `scripts/check-public-docs.mjs:555-562`, `scripts/check-public-docs.mjs:606-614`. The shards: `scripts/docs/gates/_citation-lock-shards.mjs:1-26`. The known gaps the gate states itself: `scripts/check-public-docs.mjs:88-99`.
+The lock's entries and messages: `scripts/check-public-docs.mjs:36-52`, `scripts/check-public-docs.mjs:659-666`, `scripts/check-public-docs.mjs:710-718`. The shards: `scripts/docs/gates/_citation-lock-shards.mjs:1-26`. The known gaps the gate states itself: `scripts/check-public-docs.mjs:93-106`.
 
 </details>
 
@@ -317,7 +317,7 @@ The checker's own modules sit in `docs/memory/scripts/`, so a chapter that cites
 
 <details><summary>Source</summary>
 
-The suppress marker: `docs/memory/scripts/citation-scan.mjs:251-273`. The gate's own list of gaps: `scripts/check-public-docs.mjs:88-99`.
+The suppress marker: `docs/memory/scripts/citation-scan.mjs:251-273`. The gate's own list of gaps: `scripts/check-public-docs.mjs:93-106`.
 
 </details>
 
@@ -332,7 +332,7 @@ A citation to either rule anchors and locks cleanly under a sentence that gets t
 
 <details><summary>Source</summary>
 
-The `agent` rule: `packages/memory/src/stores/memory.ts:12097-12105`. Whole-day recency: `packages/memory/src/stores/memory.ts:14163-14181`.
+The `agent` rule: `packages/memory/src/stores/memory.ts:12270-12278`. Whole-day recency: `packages/memory/src/stores/memory.ts:14194-14212`.
 
 </details>
 
@@ -348,7 +348,7 @@ Every memory page holds its claims to one standard:
 ## When you add or change a memory page
 
 1. Put code on the page only through `include` of a tested file, and output only through `output-of` ([Code examples](../../contributing/writing-docs.md#code-examples)).
-2. Put each citation in the Source block after the section it supports, and write the symbol next to it: `searchMemoryRecords` in `packages/memory/src/stores/memory.ts`, then the line. A reviewer reads the symbol; the memory checker anchors on it.
+2. Put each citation in the Source block after the section it supports, and write the symbol next to it: `searchMemoryRecords` in `packages/memory/src/stores/memory.ts`, then the line. A reviewer reads the symbol, and both checkers compare the cited lines with it.
 3. Cite the declaration, or the comment that explains it, not a line in the middle of a function body.
 4. Make a citation outside this repository obviously outside: name the project and version in prose, and do not cite it as a bare `README.md` line.
 5. Run `node scripts/check-public-docs.mjs --paths <page>`, read every cited range, then run `--update-lock` for that page.

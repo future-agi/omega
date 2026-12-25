@@ -73,7 +73,7 @@ export class ContentEncoder {
     const redacted = redactSecretsInJsonText(redactSecretsInText(scanned, { values: this.secretValues }));
     const length = redacted.length + (value.length - scanned.length);
     if (length <= this.maxChars) return redacted;
-    const kept = redacted.slice(0, this.maxChars).replace(UNTERMINATED_PRIVATE_KEY, "[redacted private key]");
+    const kept = textStart(redacted, this.maxChars).replace(UNTERMINATED_PRIVATE_KEY, "[redacted private key]");
     return `${kept}…[truncated ${String(length - this.maxChars)} chars]`;
   }
 
@@ -173,3 +173,4 @@ export function environmentSecretValues(env: Readonly<Record<string, string | un
 export function compact(values: Record<string, JsonValue | undefined>): JsonObject {
   return Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined)) as JsonObject;
 }
+import { textStart } from "./society-text-cut.js";

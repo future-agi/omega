@@ -419,7 +419,7 @@ export const MODEL_ENV: Record<ConnectVendor, string> = Object.fromEntries(
 
 /** The vendor a `--backend` flag selects. "echo"/"gateway" are handled by the chat loop's other branches. */
 export function vendorForBackend(backend: string | undefined): ConnectVendor | undefined {
-  if (backend === undefined) {
+  if (backend === undefined || isOwnProviderInUse(backend)) {
     return undefined;
   }
   const needle = backend.trim().toLowerCase();
@@ -482,3 +482,4 @@ export function vendorsByEnvKey(env: Readonly<Record<string, string | undefined>
 // Imported last (hoisted) so the lines above keep their numbers (docs cite them). edge-runs.ts imports nothing, so the
 // startup paths that reach this file (chat/help-text.ts, chat/tui/fast-boot.tsx) still load no @omega/core.
 import { withoutTrailingSlashes } from "../edge-runs.js";
+import { isOwnProviderInUse } from "./own-provider-in-use.js"; // last, so no line above moves

@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { render } from "ink-testing-library";
 import { Branding, prettyPath } from "./Branding.js";
@@ -32,6 +35,25 @@ describe("Branding (UXC-4 + FUT-1 — futuristic session welcome)", () => {
     expect(f).toContain("/help commands");
     const noTip = render(<Branding theme={defaultTuiTheme} model="m" sandbox={false} tips={false} columns={64} />);
     expect(noTip.lastFrame() ?? "").not.toContain("/help commands");
+  });
+
+  it("uses document starters in a no-git document folder", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "omega-branding-documents-"));
+    try {
+      for (const name of ["report.pdf", "budget.xlsx", "notes.md", "brief.docx"]) {
+        writeFileSync(path.join(root, name), "fixture");
+      }
+      const frame = render(
+        <Branding theme={defaultTuiTheme} model="m" sandbox={false} cwd={root} columns={80} />
+      ).lastFrame() ?? "";
+      expect(frame).toContain("What do you want done?");
+      expect(frame).toContain("1 PDF");
+      expect(frame).toContain("1 spreadsheet");
+      expect(frame).not.toContain("explain this repo");
+      expect(frame).not.toContain("@api.ts");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("shows the 'try' quick-start (2-3 typable example prompts) by default, hideable via quickStart=false (R9)", () => {

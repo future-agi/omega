@@ -211,7 +211,7 @@ export function chatSessionTranscriptMessages(transcript: unknown, redact?: (tex
     // As the CLI's isCompactionSummaryMessage: only a string content is a compaction summary.
     const summary = role === "user" && typeof content === "string" && content.trimStart().startsWith(CHAT_COMPACT_SUMMARY_HEADER);
     const truncated = raw.length > CHAT_SESSION_TRANSCRIPT_TEXT_MAX;
-    const text = truncated ? raw.slice(0, CHAT_SESSION_TRANSCRIPT_TEXT_MAX) : raw;
+    const text = truncated ? textStart(raw, CHAT_SESSION_TRANSCRIPT_TEXT_MAX) : raw;
     const toolCalls = role === "assistant" ? transcriptToolCalls(entry) : undefined;
     messages.push({
       role,
@@ -291,3 +291,4 @@ export const chatSessionTranscriptRoute: StudioRoute = {
   operationId: "getChatSessionTranscript",
   handle: getChatSessionTranscript
 };
+import { textStart } from "../whole-text.js";

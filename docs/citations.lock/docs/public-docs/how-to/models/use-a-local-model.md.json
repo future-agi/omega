@@ -19,7 +19,7 @@
       "packages/core/src/models.ts:8173-8187": [{ "text": "const inPlace = keepsReminders || messages.some(isTurnHint); /* a hint can reach a route built without the option */ const serialized: JsonValue[] = [];", "sha": "0c293f2d313d" }],
       "packages/core/src/models.ts:929-940": [{ "text": "/**", "sha": "370ad267906f" }],
       "packages/core/src/models.ts:941-946": [{ "text": "/**", "sha": "6bc3d8c74469" }],
-      "packages/core/src/runtime.ts:5423-5430": [{ "text": "// to its own per-call allowance instead of treating it as a caller override.", "sha": "2f97d69a3614" }],
+      "packages/core/src/runtime.ts:5423-5430": [{ "text": "const pidCap = pidDecision?.maxOutputTokens;", "sha": "1cc31a18067f" }],
       "packages/core/src/spend-budget.ts:1074-1078": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "e15225f29437" }]
     }
   }

@@ -586,7 +586,7 @@ export async function runChatStartupRemediationShell(input: {
         continue;
       }
       blockedTurns += 1;
-      writeOut(io, formatBlockedModelTurn(line, context.json, startupFixLine(input.actionable)));
+      writeOut(io, formatBlockedModelTurn(line, context, startupFixLine(input.actionable)));
     }
   } finally {
     inputCoordinator.close();
@@ -1522,13 +1522,13 @@ function formatStartupRetryCommandError(line: string, json: boolean, detail: str
   ].join("\n");
 }
 
-function formatBlockedModelTurn(line: string, json: boolean, fixLine = "  Fix: run `omega setup` in another terminal, then type /retry-start here."): string {
+function formatBlockedModelTurn(line: string, { json, liveTerminalUx }: ChatStartupFailureContext, fixLine = "  Fix: run `omega setup` in another terminal, then type /retry-start here."): string {
   const fixCommands = ["/now --json", "/login --json", "/setup next --json", "/setup smoke --json", "/retry-start", "/exit"];
   if (json) {
     return `${JSON.stringify({
       startupRemediationBlock: {
         protocol: STARTUP_REMEDIATION_BLOCK_PROTOCOL,
-        reason: "startup-auth-failure",
+        reason: liveTerminalUx.reason === "startup-missing-model" ? liveTerminalUx.reason : "startup-auth-failure",
         pendingInputChars: line.length,
         modelTurnQueued: false,
         next: fixCommands,
@@ -1571,7 +1571,7 @@ function startupCredentialFixCommands(context: ChatStartupFailureContext): reado
 function startupFixLine(actionable: ChatStartupActionableFailure | undefined): string {
   const fixes = actionable?.fixes ?? [];
   const confirm = fixes.find((fix) => fix.text.endsWith(CONFIRM_PROVIDER_FIX)); if (confirm !== undefined) return `  Fix: run \`${confirm.text.split("   ")[0]!}\` in this folder in another terminal, then type /retry-start here.`;
-  if (fixes[0]?.label === "next") return `  Fix: /exit, then ${fixes[0].text}`;
+  if (fixes[0]?.label === "next") return [`  Fix: /exit, then ${fixes[0].text}`, ...fixes.flatMap(({ label, text }) => (label === "listed by" ? [`  Listed by: ${text}`] : label === "key" ? [`  Key: ${text}`] : []))].join("\n");
   return fixes.some((fix) => fix.text === GATEWAY_ENDPOINT_FIX)
     ? `  Fix: /exit, then ${GATEWAY_ENDPOINT_FIX} and start omega chat again.`
     : "  Fix: run `omega setup` in another terminal, then type /retry-start here.";

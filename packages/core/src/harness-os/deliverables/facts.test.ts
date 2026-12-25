@@ -9,6 +9,7 @@ import type { ModelProvider, ModelRequest } from "../../types.js";
 import { generateAppSpec } from "./app/generator.js";
 import { generateDeckSpec } from "./deck/spec.js";
 import type { DeckGenerationInput, DeckSpec } from "./deck/types.js";
+import { normalizeDocSpec } from "./doc/normalize.js";
 import { generateDocSpec } from "./doc/spec.js";
 import { SAVED_BY_1_9_0 } from "./facts.fixture.js";
 import {
@@ -463,21 +464,54 @@ describe("a limit that cuts something says so", () => {
   const rows = (n: number): number[][] => Array.from({ length: n }, (_, i) => [i]);
 
   it("sheet: rows, columns and sheets", async () => {
-    const big = {
-      name: "Big",
-      columns: Array.from({ length: 45 }, (_, i) => ({ header: `c${i}` })),
-      rows: rows(800),
-    };
+    const tab = (name: string, columns: number, count: number) => ({
+      name,
+      columns: Array.from({ length: columns }, (_, i) => ({ header: `c${i}` })),
+      rows: rows(count),
+    });
+    const small = Array.from({ length: 49 }, () => tab("Small", 1, 1));
     const { spec, html } = await make("sheet", {
       title: "Big",
-      sheets: Array.from({ length: 9 }, () => big),
+      sheets: [tab("Wide", 205, 1), tab("Long", 1, 10_300), ...small],
     });
     expect(spec.leftOut).toEqual([
-      "1 of 9 sheets (the limit is 8)",
-      '5 of 45 columns of the sheet "Big" (the limit is 40)',
-      '300 of 800 rows of the sheet "Big" (the limit is 500)',
+      "1 of 51 sheets (the limit is 50): Small",
+      '5 of 205 columns of the sheet "Wide" (the limit is 200)',
+      'the last 300 of 10300 rows of the sheet "Long", which no sum counts (the limit is 10000 rows in a sheet and 500000 cells in all)',
     ]);
-    expect(html).toContain("Left out: 1 of 9 sheets (the limit is 8); ");
+    expect(html).toContain("Left out: 1 of 51 sheets (the limit is 50): Small; ");
+  });
+
+  it("deck, doc: an empty field that the reply filled in is not named", async () => {
+    const slide = { layout: "bullets", title: "T", bullets: ["b"] };
+    const empty = { metrics: [{ value: "", label: " " }], roadmap: [{}, null] };
+    const slides = [{ ...slide, ...empty }];
+    expect((await make("deck", { title: "D", slides })).spec.leftOut).toBeUndefined();
+    const table = {
+      kind: "table",
+      columns: ["n", null],
+      rows: [
+        ["1", {}],
+        [null, []],
+      ],
+    };
+    expect((await make("doc", { title: "D", blocks: [table] })).spec.leftOut).toBeUndefined();
+  });
+
+  it("doc: a cell that is nested very deep is named, and the table is made", async () => {
+    const rows = `[["Tea", ${"[".repeat(20_000)}${"]".repeat(20_000)}], ["Milk", [[]]]]`;
+    const table = { kind: "table", columns: ["Item", "Price"], rows: JSON.parse(rows) };
+    expect(normalizeDocSpec({ title: "D", blocks: [table] })).toMatchObject({
+      blocks: [
+        {
+          rows: [
+            ["Tea", ""],
+            ["Milk", ""],
+          ],
+        },
+      ],
+      leftOut: ["1 of 4 cells of a table (not written as text or a number)"],
+    });
   });
 
   it("doc: a table of 300 rows stays whole, and a larger one names what is cut", async () => {
@@ -527,7 +561,7 @@ describe("a limit that cuts something says so", () => {
           {
             name: "T",
             columns: ["a"],
-            rows: [["first", "past", null], ["y", "=PMT(1)"], ["=PMT(1)"]],
+            rows: [["first", "past", null], ["y", "=1/0"], ["=1/0"]],
           },
         ],
       },
@@ -691,6 +725,73 @@ describe("a limit that cuts something says so", () => {
       ['1 of 1 text columns of the slide "T"'],
       "Orders",
       "b0",
+    ],
+    [
+      "deck",
+      deck({
+        layout: "bullets",
+        sections: columns(1),
+        metrics: list(5, (i) => ({ value: `v${i}.`, label: "l" })),
+        roadmap: [{ marker: "m0.", title: "t" }],
+      }),
+      [
+        '5 of 5 figures on the slide "T" (its layout "bullets" does not show them)',
+        '1 of 1 phases on the slide "T" (its layout "bullets" does not show them)',
+      ],
+      "b0",
+      "v0.",
+    ],
+    [
+      "deck",
+      deck({
+        layout: "bullets",
+        sections: columns(1),
+        roadmap: list(8, (i) => ({ marker: `m${i}.`, title: "t" })),
+      }),
+      ['8 of 8 phases on the slide "T" (its layout "bullets" does not show them)'],
+      "b0",
+      "m0.",
+    ],
+    [
+      "deck",
+      deck({
+        layout: "metrics",
+        metrics: [{ value: "1", label: "Orders" }],
+        roadmap: [{ marker: "m0.", title: "t" }],
+      }),
+      ['1 of 1 phases on the slide "T" (its layout "metrics" does not show them)'],
+      "Orders",
+      "m0.",
+    ],
+    [
+      "deck",
+      deck({
+        layout: "two-column",
+        sections: columns(2),
+        stats: [{ value: 42, label: "Orders." }],
+      }),
+      ['1 of 1 figures on the slide "T" (its layout "two-column" does not show them)'],
+      "b1",
+      "Orders.",
+    ],
+    [
+      "doc",
+      doc({
+        kind: "table",
+        caption: "Orders",
+        columns: ["Item", { header: "Price." }],
+        rows: [
+          ["Tea", { value: "p0." }],
+          [["Milk."], 2, {}, { note: "" }],
+          { Item: "Salt", price: 3 },
+        ],
+      }),
+      [
+        '1 of 2 column headings of the table "Orders" (not written as text or a number)',
+        '2 of 7 cells of the table "Orders" (not written as text or a number)',
+      ],
+      "Tea",
+      "p0.",
     ],
     [
       "site",

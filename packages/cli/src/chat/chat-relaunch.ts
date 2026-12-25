@@ -14,6 +14,8 @@
 import { spawnSync } from "node:child_process";
 import { becomeInstalledCommand } from "@omega/studio";
 import type { ChatRelaunchRequest } from "./chat-relaunch-request.js";
+import { withOwnProviderInUse } from "../connect/own-provider-in-use.js";
+import { withAutoModelCarried } from "./auto-model-carried.js";
 import { CHAT_RESTART_ENV } from "./restart-note.js";
 
 export { pendingChatRelaunch, requestChatRelaunch, takeChatRelaunch, type ChatRelaunchRequest } from "./chat-relaunch-request.js";
@@ -40,16 +42,17 @@ export function runChatRelaunchSync(
   options: { readonly env?: NodeJS.ProcessEnv; readonly spawn?: typeof spawnSync } = {}
 ): number {
   if (request.note !== undefined) process.stderr.write(`  ${request.note}\n`);
+  const nextEnv = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => withAutoModelCarried(withOwnProviderInUse(request.args, env), request.autoModel);
   if (request.restart !== undefined) {
     const { command: installed, note } = request.restart;
-    const env = { ...(options.env ?? process.env), [CHAT_RESTART_ENV]: note };
+    const env = { ...nextEnv(options.env ?? process.env), [CHAT_RESTART_ENV]: note };
     // Returns only where a process cannot be replaced (Windows): the command then ran as a child, as after /cd.
     return becomeInstalledCommand(installed, ["chat", ...request.args], { env, cwd: request.cwd });
   }
   const { command, args } = chatRelaunchArgv(request);
   const spawn = options.spawn ?? spawnSync;
   try {
-    const result = spawn(command, [...args], { cwd: request.cwd, stdio: "inherit", env: request.env ?? options.env ?? process.env });
+    const result = spawn(command, [...args], { cwd: request.cwd, stdio: "inherit", env: nextEnv(request.env ?? options.env ?? process.env) });
     if (result.error !== undefined) {
       process.stderr.write(`omega chat could not start in ${request.cwd}: ${result.error.message}\n`);
       return 1;

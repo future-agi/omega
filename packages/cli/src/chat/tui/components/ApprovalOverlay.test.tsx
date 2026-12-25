@@ -168,6 +168,19 @@ describe("ApprovalOverlay (render + keystrokes)", () => {
     expect(lastFrame() ?? "").toContain("on remote workspace https://workspace.example");
   });
 
+  it("says on a card of the paused turn that nothing starts before /resume, and on no other card", () => {
+    const line = "turn paused · what you approve starts after /resume";
+    const card = (paused: boolean, ofRunningTurn: boolean, origin = "foreground"): string =>
+      plain(render(
+        <ApprovalOverlay theme={defaultTuiTheme} request={{ ...baseRequest, origin, ...(ofRunningTurn ? { ofRunningTurn } : {}) }} turnPaused={paused} onDecide={() => {}} />
+      ).lastFrame() ?? "");
+    expect(card(true, true)).toContain(line);
+    expect(card(false, true)).not.toContain(line);
+    // A command the person typed, such as /run, and a background agent: /pause holds neither.
+    expect(card(true, false)).not.toContain(line);
+    expect(card(true, false, "bg-1 · Researcher")).not.toContain(line);
+  });
+
   it("renders every option in the same label cell shape (UXC-7: no width jump on the active row)", () => {
     const { lastFrame } = render(
       <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={() => {}} />

@@ -542,7 +542,7 @@ export interface ChatMcpClientCallbacks {
 }
 
 /** Bridge-time options beyond the io seam (which surface prints the failure hints). */
-export interface ChatMcpBridgeOptions extends ChatMcpSurfaceOptions {
+export interface ChatMcpBridgeOptions extends ChatMcpSurfaceOptions, McpWaitingOptions {
   readonly hintSurface?: McpFailureHintSurface;
   /**
    * the process supervisor. Every non-disabled server bridged here is one real spawn attempt,
@@ -1053,7 +1053,7 @@ export async function loadChatMcpTools(
       waits[index]!
     ));
   });
-  const settled = await settleBridgesWithin(bridges, options.waitMs);
+  const endWaiting = reportWaitingServers(admittedServers, bridges, (server) => nameClashes.has(server), options.onWaiting); const settled = await settleBridgesWithin(bridges, options.waitMs); endWaiting();
   for (const result of settled) {
     if (result?.status === "rejected") {
       // Preserve the admission refusal: a client that fails to close, or never finishes closing, must not hold it back.
@@ -1808,3 +1808,4 @@ import { toolServerVariable } from "./taken-env-keys.js"; // last, so the docume
 
 // Imported last (hoisted) so the lines above keep their numbers.
 import { mcpServerEntries } from "../mcp-written-servers.js";
+import { reportWaitingServers, type McpWaitingOptions } from "./mcp-waiting-line.js";

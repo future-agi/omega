@@ -4,7 +4,7 @@
 
 import { existsSync, lstatSync, mkdirSync, type BigIntStats } from "node:fs";
 import path from "node:path";
-import { createInterface } from "node:readline/promises";
+import { readTypedAnswer } from "@omega/agent-harness/pasted-input";
 import { omegaDocsUrl } from "./docs-urls.js";
 import { ACTIONS } from "./deploy-routing.js";
 import { DEPLOY_PREVIEW_DISCLOSURE, deployRemoteCommand } from "./deploy-remote.js";
@@ -1222,15 +1222,6 @@ export interface DeployCommandIo {
   readonly confirm?: (question: string) => Promise<boolean>;
 }
 
-async function askAtTerminal(prompt: string): Promise<string> {
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
-  try {
-    return await rl.question(prompt);
-  } finally {
-    rl.close();
-  }
-}
-
 const DEFAULT_IO: DeployCommandIo = {
   print: (line) => {
     process.stdout.write(`${line}\n`);
@@ -1241,7 +1232,7 @@ const DEFAULT_IO: DeployCommandIo = {
   env: process.env,
   dockerMissing: () => dockerBinaryMissing(),
   // Only with a terminal on both ends; otherwise absent, which makes a local teardown without --yes or --keep-data refuse.
-  ...(process.stdin.isTTY === true && process.stdout.isTTY === true ? { ask: askAtTerminal } : {}),
+  ...(process.stdin.isTTY === true && process.stdout.isTTY === true ? { ask: (question: string) => readTypedAnswer(question) } : {}),
 };
 
 async function runDeployCommand(args: readonly string[], io: DeployCommandIo): Promise<number> {

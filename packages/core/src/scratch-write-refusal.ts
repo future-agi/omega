@@ -46,10 +46,11 @@ export function detectScratchWriteRefusal(result: {
       : "A step of this command failed because it could not write there.";
   return {
     status: "scratch-write-refused",
-    line: line.trim().slice(0, 300),
+    line: textStart(line.trim(), 300),
     message:
       `${exited} This shell cannot write /tmp, /var/tmp or the shared temp directory. Put scratch files and logs ` +
       'under "$TMPDIR", this shell\'s own temp directory (for example `cmd > "$TMPDIR/build.log" 2>&1` or ' +
       '`mktemp -d -p "$TMPDIR"`), then re-run the failed step. Do not make scratch folders inside the repository.',
   };
 }
+import { textStart } from "./society-text-cut.js";

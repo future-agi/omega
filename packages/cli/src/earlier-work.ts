@@ -7,10 +7,13 @@
 import {
   closeSync,
   constants,
+  existsSync,
   fstatSync,
+  lstatSync,
   openSync,
-  readSync,
   readdirSync,
+  readlinkSync,
+  readSync,
   realpathSync,
 } from "node:fs";
 import { homedir } from "node:os";
@@ -26,22 +29,109 @@ export function isWithin(outer: string, inner: string): boolean {
 }
 /** Enough for the first lines of a file: a line is a few hundred bytes, a very long one some thousands. */
 const FIRST_BYTES = 256 * 1024;
+const PERSON = /(\/Users\/|\/home\/|[A-Za-z]:\\Users\\)([^\\/\s:"']+)/gu;
 /** A path as those lines have it: they do not name the person. */
-function withoutPerson(folder: string): string {
-  return folder
-    .replace(/(?:\/Users\/|\/home\/)[^/\s:"']+/gu, "~")
-    .replace(/[A-Za-z]:\\Users\\[^\\/\s:"']+/gu, "~");
+const withoutPerson = (folder: string): string => folder.replace(PERSON, "~");
+/** So many characters of a path a line holds at most; one that was cut ends in `…`. */
+const MOST_OF_A_PATH = 320;
+/**
+ * From when on (ms) a line with the path `name` is about the folder at `real`, whose real path that is: the name is followed to the folder it leads to
+ * today, from the time on that its newest link was made. Undefined when that is another folder, or when the name can mean more than one.
+ */
+function namesFrom(name: string, real: string): number | undefined {
+  if (name.length === MOST_OF_A_PATH && name.endsWith("…"))
+    return isOnlyProjectCutAs(name.slice(0, -1), real) ? 0 : undefined;
+  for (const home of personHomes()) {
+    const written = withoutPerson(home);
+    if (written === home || !isWithin(written, name)) continue;
+    const at = `${home}${name.slice(written.length)}`;
+    if (existsSync(at)) return leadsTo(at, real, home);
+  }
+  if (path.isAbsolute(name) && existsSync(name)) return leadsTo(name, real);
+  return name === withoutPerson(real) && isInOnlyOneHome(real) ? 0 : undefined;
 }
-/** `folder` as its lines have it, or undefined when such a line could be about another person's folder. */
-function recordedAs(folder: string, personHome: string): string | undefined {
-  const recorded = withoutPerson(folder);
-  if (recorded === folder) return folder;
-  const home = withoutPerson(personHome);
-  return home !== personHome &&
-    isWithin(personHome, folder) &&
-    recorded === `${home}${folder.slice(personHome.length)}`
-    ? recorded
-    : undefined;
+function personHomes(): readonly string[] {
+  const home = homedir();
+  try {
+    return [...new Set([home, realpathSync.native(home)])];
+  } catch {
+    return [home];
+  }
+}
+function leadsTo(at: string, real: string, home?: string): number | undefined {
+  return realpathSync.native(at) === real ? newestLinkTo(at, home) : undefined;
+}
+/** When the newest link on the way from `start` to `at` was made (ms); 0 without one. */
+function newestLinkTo(at: string, start?: string, left = 40): number {
+  const above = path.dirname(at);
+  if (above === at || at === start) return 0;
+  if (left === 0) return Number.POSITIVE_INFINITY;
+  const info = lstatSync(at);
+  const higher = newestLinkTo(above, start, left);
+  if (!info.isSymbolicLink()) return higher;
+  const target = path.resolve(realpathSync.native(above), readlinkSync(at));
+  // On Windows a copied link keeps its change time.
+  const made =
+    process.platform === "win32" ? Math.max(info.ctimeMs, info.birthtimeMs) : info.ctimeMs;
+  return Math.max(higher, made, newestLinkTo(target, undefined, left - 1));
+}
+/** Whether no other person's home has a folder that a line would name as it names `folder`. */
+function isInOnlyOneHome(folder: string): boolean {
+  const [person, another] = [...folder.matchAll(PERSON)];
+  if (person === undefined || another !== undefined) return false;
+  const [whole, homes = ""] = person;
+  const top = folder.slice(0, person.index);
+  const rest = folder.slice(person.index + whole.length);
+  const places = homes.startsWith("/") ? ["/home/", "/Users/"] : [homes];
+  return places.every((place) =>
+    (readdirIfThere(`${top}${place}`) ?? []).every((name) => {
+      const tail = name.replace(/^[^\s:"']+/u, ""); // a line leaves out a name up to its first space
+      const same = `${top}${place}${name}${rest.slice(tail.length)}`;
+      return !rest.startsWith(tail) || !existsSync(same) || realpathSync.native(same) === folder;
+    }),
+  );
+}
+/** Throws for a folder that is there and cannot be read. */
+function readdirIfThere(directory: string): readonly string[] | undefined {
+  return existsSync(directory) ? readdirSync(directory) : undefined;
+}
+/** So many folders are looked through to find another project under a cut path. */
+const MOST_FOLDERS = 5_000;
+/** Whether `real` is the only project whose path a line would cut to `cut`. */
+function isOnlyProjectCutAs(cut: string, real: string): boolean {
+  const written = withoutPerson(real);
+  if (!written.startsWith(cut)) return false;
+  if (written !== real && !personHomes().some((home) => isWithin(home, real))) return false;
+  const start = real.slice(0, real.length - (written.length - cut.length));
+  const above = start.slice(0, start.lastIndexOf(path.sep) + 1);
+  const folders = readdirSync(above, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && `${above}${entry.name}`.startsWith(start))
+    .map((entry) => `${above}${entry.name}`);
+  for (const folder of folders) {
+    if (folders.length > MOST_FOLDERS) return false;
+    for (const entry of readdirSync(folder, { withFileTypes: true })) {
+      if (entry.name === ".omega" && folder !== real) return false;
+      if (entry.isDirectory()) folders.push(path.join(folder, entry.name));
+    }
+  }
+  return true;
+}
+/** The paths in `text` that are about the folder at `real`, each with the time from which it is ({@link namesFrom}). */
+function namesOf(real: string, text: string): ReadonlyMap<string, number> {
+  const written = new Set(
+    [...text.matchAll(/"workspace":("(?:[^"\\]|\\.)*")/gu)].map(([, name]) => name),
+  );
+  const names = new Map<string, number>();
+  for (const one of written) {
+    try {
+      const name = JSON.parse(one ?? "") as string;
+      const from = namesFrom(name, real);
+      if (from !== undefined) names.set(name, from);
+    } catch {
+      // Damaged, or a folder on the way cannot be read: it cannot be told which one is meant.
+    }
+  }
+  return names;
 }
 function namesIn(directory: string): readonly string[] {
   try {
@@ -74,17 +164,14 @@ function startOf(file: string, most = MOST_BYTES): string {
     closeSync(open);
   }
 }
-/** Whether a line from before `end`, and not from before `start`, names one of `folders`. Lines are only ever added, so the first later one ends the search. */
+/** Whether a line from before `end`, and not from before `start`, has one of the paths `folders`, from the time (ms) on that each counts from. Lines are only ever added, so the first later one ends the search. */
 function namesFolder(
   text: string,
-  folders: ReadonlySet<string>,
+  folders: ReadonlyMap<string, number>,
   end: number,
   start: number,
 ): boolean {
-  // Most files do not name the folder at all, and that is known without reading each line.
-  const asWritten = sameName(text);
-  if (![...folders].some((folder) => asWritten.includes(sameName(JSON.stringify(folder)))))
-    return false;
+  if (folders.size === 0) return false; // so in most files, and no line has to be read
   for (const line of text.split("\n")) {
     let entry: unknown;
     try {
@@ -101,7 +188,7 @@ function namesFolder(
       time >= start &&
       time < end &&
       typeof workspace === "string" &&
-      folders.has(sameName(workspace))
+      time >= (folders.get(workspace) ?? Number.POSITIVE_INFINITY)
     )
       return true;
   }
@@ -148,8 +235,6 @@ export function chattedBefore(now: number, env: NodeJS.ProcessEnv = process.env)
     return false;
   }
 }
-const sameName = (folder: string): string =>
-  process.platform === "win32" ? folder.toLowerCase() : folder;
 /** Whether the Omega home says that this person worked in exactly `folder` before `end` (ms), and since `start`. Not when that home lies in the folder: it may have come with it. */
 export function workedInBefore(
   folder: string,
@@ -161,20 +246,11 @@ export function workedInBefore(
     const real = realpathSync.native(folder);
     const home = realpathSync.native(connectBaseHomeDir(env));
     if (isWithin(real, home)) return false;
-    // The two differ for a drive letter that stands for a network folder: the lines have the letter.
-    const folders = new Set(
-      [
-        recordedAs(real, realpathSync.native(homedir())),
-        recordedAs(realpathSync(folder), realpathSync(homedir())),
-      ].flatMap((name) => (name === undefined ? [] : [sameName(name)])),
-    );
-    if (folders.size === 0) return false;
     return recordFiles(home).some((file) => {
       try {
-        return (
-          !isWithin(real, realpathSync.native(file)) &&
-          namesFolder(startOf(file), folders, end, start)
-        );
+        if (isWithin(real, realpathSync.native(file))) return false;
+        const text = startOf(file);
+        return namesFolder(text, namesOf(real, text), end, start);
       } catch {
         return false;
       }

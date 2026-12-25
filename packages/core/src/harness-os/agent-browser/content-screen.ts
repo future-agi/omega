@@ -133,7 +133,7 @@ function scanContent(text: string): BrowserContentFinding[] {
     for (const match of clean.matchAll(regex)) {
       const value = match[0];
       if (match.index === undefined || value.length === 0) continue;
-      const preview = value.length > CONTENT_PREVIEW_MAX ? `${value.slice(0, CONTENT_PREVIEW_MAX)}…` : value;
+      const preview = value.length > CONTENT_PREVIEW_MAX ? `${textStart(value, CONTENT_PREVIEW_MAX)}…` : value;
       findings.push({ detector: id, class: cls, span: { start: origin[match.index] ?? 0, end: origin[match.index + value.length] ?? text.length }, preview });
     }
   }
@@ -152,3 +152,4 @@ export const DETERMINISTIC_CONTENT_SCREEN: BrowserContentScreen = {
 export function screenBrowserContent(text: string): readonly BrowserContentFinding[] {
   return DETERMINISTIC_CONTENT_SCREEN.screen(text);
 }
+import { textStart } from "../../society-text-cut.js";

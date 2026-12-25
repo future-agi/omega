@@ -7,10 +7,10 @@
       "packages/core/src/runtime.ts:2775-2778": [{ "text": "const tools = agent.tools.filter((name) => !BLOCK_EDITOR_NAMES.has(name) || this.tools.get(name));", "sha": "8655e5c2b2e5" }],
       "packages/core/src/runtime.ts:4963-4977": [{ "text": "(ownField(options, \"strictToolAllowlist\") !== true || agent.tools?.includes(OMEGA_PLAN_ACTION_TOOL_NAME) === true);", "sha": "6ddbc5a00393" }],
       "packages/core/src/runtime.ts:5235-5243": [{ "text": "if (this.pressure !== undefined && pressureNextTurnHint.length > 0) {", "sha": "568b39191b40" }],
-      "packages/core/src/runtime.ts:5438": [{ "text": "tools,", "sha": "91a39d6b9ade" }],
-      "packages/core/src/runtime.ts:5701-5712": [{ "text": "tools.length > 0 &&", "sha": "3a2e3a02e095" }],
-      "packages/core/src/runtime.ts:6899-6919": [{ "text": "...(contractOutcome.abstainReason !== undefined ? { abstainReason: contractOutcome.abstainReason } : {})", "sha": "69a036a0c1dd" }],
-      "packages/core/src/runtime.ts:6987-7035": [{ "text": "}));", "sha": "b4743090899e" }]
+      "packages/core/src/runtime.ts:5438": [{ "text": "modalities: agent.modalities ?? [\"text\"],", "sha": "1d582ac3360a" }],
+      "packages/core/src/runtime.ts:6399-6403": [{ "text": "const hasFinalizationRetryTurn = (!(finalizationOnly && turn < this.maxTurns && (retryingCappedFinalization || (continueOnOutputTruncation && turnOutputTruncation !== undefined))) || turn + 1 < this.maxTurns) &&", "sha": "c1d6069501a7" }],
+      "packages/core/src/runtime.ts:6899-6919": [{ "text": "}));", "sha": "63b5e03a3901" }],
+      "packages/core/src/runtime.ts:6987-7035": [{ "text": "messages.push({ role: \"assistant\", content: response.content, ...providerTurnMetadata(response) });", "sha": "36eda6b03824" }]
     }
   }
 }

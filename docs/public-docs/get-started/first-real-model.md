@@ -360,7 +360,7 @@ Set `oneKey: false` to keep vendor routing, or `true` to use the gateway despite
 
 <details><summary>Source</summary>
 
-Option contract: `packages/core/src/models.ts:10316-10329`. Default, forced and explicit routing: `packages/core/src/one-key-gateway.ts:518-579`. Catalogue admission before chat dispatch: `packages/core/src/one-key-gateway.ts:1006-1030`.
+Option contract: `packages/core/src/models.ts:10308-10321`. Default, forced and explicit routing: `packages/core/src/one-key-gateway.ts:518-579`. Catalogue admission before chat dispatch: `packages/core/src/one-key-gateway.ts:1006-1030`.
 
 </details>
 
@@ -368,7 +368,7 @@ Option contract: `packages/core/src/models.ts:10316-10329`. Default, forced and 
 
 <details><summary>Source</summary>
 
-Option shapes and unit-price meaning: `packages/core/src/models.ts:723-760`, `packages/core/src/models.ts:7024-7025`; direct-route forwarding and gateway rejection: `packages/core/src/models.ts:7260-7265`, `packages/core/src/models.ts:10339-10345`. Omission, wire fields and validation: `packages/core/src/open-router-options.ts:162-380`; hard-budget fallback refusal: `packages/core/src/models.ts:1183-1185`.
+Option shapes and unit-price meaning: `packages/core/src/models.ts:723-760`, `packages/core/src/models.ts:7024-7025`; direct-route forwarding and gateway rejection: `packages/core/src/models.ts:7260-7265`, `packages/core/src/models.ts:10331-10337`. Omission, wire fields and validation: `packages/core/src/open-router-options.ts:162-380`; hard-budget fallback refusal: `packages/core/src/models.ts:1183-1185`.
 
 </details>
 

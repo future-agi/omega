@@ -15,6 +15,40 @@ The sandbox and directory trust constrain what `omega chat` can touch. Read [App
 - **Run it:** `pnpm docs:snippets --only chat/ch1`
 <!-- /glance -->
 
+## Keep chat on this machine
+Set `OMEGA_LOCAL_ONLY=1` when prompts, files, chat text and speech must not leave this machine and its private network. Omega refuses the requests in the first table unsent and names the setting.
+
+| Refused when the address is not local | Which |
+| --- | --- |
+| Every model call | terminal chat, one-shot runs, `/model`, side questions, summaries, titles, societies, background and delegated work, failover, and `omega run`, `web`, `serve` and `acp` |
+| Other hosted model work | embeddings, reranking, moderation, speech, music, image and video calls, the sign-in a hosted model needs, hosted fine-tuning, and computer use through a vendor's own API |
+| Claude Code | the backend and the worker |
+| The web | web search (the query is chat text), web pages, video transcripts and hosted document parsing. To search, run your own SearXNG and set `OMEGA_SEARCH_PROVIDER=searxng` and `SEARXNG_URL` |
+| An Omega server elsewhere | `OMEGA_DAEMON_URL`, `OMEGA_BASE_URL`, `omega chat --workspace-server`, `omega account run`, and other commands you give a server, such as `runs`, `threads`, `prompt`, `trace list`, `team`, `fleet`, `os` and `realtime`, unless named below; also programs that use `@omega/managed-client`, and the controls of a remote swarm |
+| Remote agents and sandboxes | `omega a2a send` and the A2A client, remote runtimes, and hosted sandboxes (`omega sandbox` and handoffs) |
+| The Gateway tool search | `/tools` shows local tools |
+| Stores, traces and alerts | hosted vector indexes and artifact stores, memory stores reached over HTTP, a remote TrajectDB, trace export with `FI_API_KEY` or an OTLP endpoint, alerts and the Telegram notification |
+
+| Not covered: this still sends | Good to know |
+| --- | --- |
+| MCP servers, connectors, API tools and a GitHub App you connected | For an `omega` MCP server, set the variable in its `env` |
+| Shell commands the agent runs, the browser tool, hooks, worktree setup commands, and your own code with the clients of `@omega/sdk` | An `omega` command started by the agent's shell, a hook or a worktree setup keeps the setting |
+| Answers to chat platforms, and webhooks | |
+| `/pr` | It pushes the branch and opens a draft pull request with `git` and `gh` |
+| `omega deploy`, `hub`, `plugins`, `datasets`, `evaluators`, `experiments`, `export` and `trace ship` | They publish or search |
+| Postgres, MySQL, Cassandra, Redis and MongoDB | Databases reached without HTTP |
+| Sign-in, key and health checks, account pages, `omega doctor`, `omega channels`, `omega permissions watch`, model lists, bucket downloads, updates and usage telemetry | They hold no prompt, file or chat text; see [Telemetry](telemetry.md) |
+| Ollama `-cloud` models | Your Ollama sends their prompts on |
+| An Omega server on this machine that was started without the setting | It sends on what you give it |
+
+| Detail | What happens |
+| --- | --- |
+| Local address | Loopback, a private or link-local IP address, or a name ending in `.local` or `.localhost`. A vendor's client set to one, for example with `OPENAI_BASE_URL`, counts as local |
+| Redirects | None is followed. Give the server's final address |
+| Proxies | With `HTTP_PROXY`, `HTTPS_PROXY` or `ALL_PROXY` set, a listed request to a local address is refused too. Exempt the address with `NO_PROXY=127.0.0.1,localhost`. Model-list look-ups hold no text and still use the proxy |
+| Scripts and bots | `-p` and `--json` exit with code 1. `omega gateway` does not go live when its chat cannot start in this mode: it prints the reason and exits with code 1 |
+| Where to set it | Where Omega starts, not in a project `.env` file. `/privacy` shows the state. `0`, `false`, `no`, `off` and an empty value leave it off, and then requests do not change |
+| `OMEGA_OFFLINE=1` | A different setting: it stops the model-list refresh, TrajectDB discovery and the default memory embedder, not chat |
 ## When to use
 
 - Before running chat in an unfamiliar repository, choose [directory trust](sandbox-and-safety-trust.md#directory-trust).
@@ -153,7 +187,7 @@ On Linux the first of these runs the namespace probe and, where it fails, `docke
 
 <details><summary>Source</summary>
 
-The denied programs and protected paths: `packages/cli/src/chat/sandbox-policy.ts:19-76`. The launch line and the project check: `packages/cli/src/chat/sandbox-start-line.ts`; `omega doctor sandbox`: `packages/cli/src/doctor/sandbox-command.ts`. The network-"none" report and the earlier first-run note (`chatNetworkNoneNotice`, which only its test calls): `packages/cli/src/chat/sandbox-policy.ts:250-360` and, for the note without the kernel setting, `packages/cli/src/chat/sandbox-policy.ts:334-346`, with Docker's check, `userns-remap` and rootless included, at `packages/core/src/sandbox-network-host.ts:154-209` and the fix at `packages/core/src/sandbox-network-fix.ts:213-224`, and the launch check at `packages/cli/src/chat-command.ts:1912-1916` and, in the full-screen interface, at `packages/cli/src/chat/tui/live-controller.ts:10489-10494`. Confinement and `rm`: `packages/cli/src/chat/sandbox-policy.ts:393-410`; the platform check, `packages/core/src/sandbox-shell-confinement.ts:451-462`. `/sandbox off` is refused at `packages/cli/src/chat/config-surface.ts:1052-1061`, which `trust.test.ts` pins.
+The denied programs and protected paths: `packages/cli/src/chat/sandbox-policy.ts:19-76`. The launch line and the project check: `packages/cli/src/chat/sandbox-start-line.ts`; `omega doctor sandbox`: `packages/cli/src/doctor/sandbox-command.ts`. The network-"none" report and the earlier first-run note (`chatNetworkNoneNotice`, which only its test calls): `packages/cli/src/chat/sandbox-policy.ts:250-360` and, for the note without the kernel setting, `packages/cli/src/chat/sandbox-policy.ts:334-346`, with Docker's check, `userns-remap` and rootless included, at `packages/core/src/sandbox-network-host.ts:154-209` and the fix at `packages/core/src/sandbox-network-fix.ts:213-224`, and the launch check at `packages/cli/src/chat-command.ts:1944-1948` and, in the full-screen interface, at `packages/cli/src/chat/tui/live-controller.ts:10540-10545`. Confinement and `rm`: `packages/cli/src/chat/sandbox-policy.ts:393-410`; the platform check, `packages/core/src/sandbox-shell-confinement.ts:451-462`. `/sandbox off` is refused at `packages/cli/src/chat/config-surface.ts:1052-1061`, which `trust.test.ts` pins.
 
 The wording of the earlier first-run note, which `chatNetworkNoneNotice` builds and a test calls, and a launch does not print. It names code scripts and, with Docker:
 
@@ -203,7 +237,7 @@ With `FI_API_KEY` and `FI_SECRET_KEY` set, each chat turn's trace also goes to [
 
 <details><summary>Source</summary>
 
-The spend refusal: `packages/cli/src/chat/spend-cap-guard.ts:1-32` and `:74-83`, called at `packages/cli/src/chat-command.ts:588-600`. The network requests and their opt-outs: `packages/cli/src/chat/privacy-surface.ts:17-54`; the Future AGI line in `/privacy` (`packages/cli/src/chat/privacy-surface.ts:150-160`).
+The spend refusal: `packages/cli/src/chat/spend-cap-guard.ts:1-32` and `:74-83`, called at `packages/cli/src/chat-command.ts:591-603`. The network requests and their opt-outs: `packages/cli/src/chat/privacy-surface.ts:17-54`; the Future AGI line in `/privacy` (`packages/cli/src/chat/privacy-surface.ts:150-160`).
 
 </details>
 
@@ -217,7 +251,7 @@ The spend refusal: `packages/cli/src/chat/spend-cap-guard.ts:1-32` and `:74-83`,
 
 <details><summary>Source</summary>
 
-Headless decisions: `packages/cli/src/chat/reduced-run-stop.ts:113-133` and `:267-276`. Policy refusals before a prompt: `packages/cli/src/chat/approval-gate.ts:1175-1183`. Fail-closed stores: `packages/cli/src/chat/approval-rules.ts:20-25` and `packages/cli/src/chat/directory-trust.ts:21-31`. The unattended auto-deny: `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:134-187`.
+Headless decisions: `packages/cli/src/chat/reduced-run-stop.ts:113-133` and `:267-276`. Policy refusals before a prompt: `packages/cli/src/chat/approval-gate.ts:1159-1167`. Fail-closed stores: `packages/cli/src/chat/approval-rules.ts:20-25` and `packages/cli/src/chat/directory-trust.ts:21-31`. The unattended auto-deny: `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:134-187`.
 
 </details>
 
@@ -240,7 +274,7 @@ Headless decisions: `packages/cli/src/chat/reduced-run-stop.ts:113-133` and `:26
 >
 <details><summary>Source</summary>
 
-Linux confinement: `packages/core/src/sandbox-shell-confinement.ts:451-462` and `packages/cli/src/chat/sandbox-policy.ts:393-410`. Lines that match no pattern, `npm test` among them: `packages/cli/src/chat/approval-gate.ts:1040-1045`. The silent line-mode case is stated at `packages/cli/src/chat/directory-trust.ts:415-421`. Read-only members: `packages/cli/src/chat/delegate-society-wiring.ts:1-12`; coder worktrees and merge review: `packages/cli/src/chat/background-worktrees.ts:212-259` and `packages/cli/src/chat/background-merge-review.ts:13-34`.
+Linux confinement: `packages/core/src/sandbox-shell-confinement.ts:451-462` and `packages/cli/src/chat/sandbox-policy.ts:393-410`. Lines that match no pattern, `npm test` among them: `packages/cli/src/chat/approval-gate.ts:1024-1029`. The silent line-mode case is stated at `packages/cli/src/chat/directory-trust.ts:415-421`. Read-only members: `packages/cli/src/chat/delegate-society-wiring.ts:1-12`; coder worktrees and merge review: `packages/cli/src/chat/background-worktrees.ts:212-259` and `packages/cli/src/chat/background-merge-review.ts:13-34`.
 
 </details>
 

@@ -62,7 +62,7 @@ export function inspectDirectResponse(response: ModelResponse, node: ChatTaskPla
   }
   return {
     text, completion: "invalid", reason,
-    ...((response.toolCalls?.length ?? 0) > 0 ? { attemptedTools: response.toolCalls!.slice(0, 16).map((call) => call.name.slice(0, 160)) } : {}),
+    ...((response.toolCalls?.length ?? 0) > 0 ? { attemptedTools: response.toolCalls!.slice(0, 16).map((call) => textStart(call.name, 160)) } : {}),
   };
 }
 
@@ -70,16 +70,17 @@ export function inspectDirectResponse(response: ModelResponse, node: ChatTaskPla
 export function directResponseDiagnostic(response: ModelResponse, reason: string): JsonObject {
   const text = extractDirectResponseText(response);
   return {
-    reason, text: text.slice(0, 8000), textTruncated: text.length > 8000,
+    reason, text: textStart(text, 8000), textTruncated: text.length > 8000,
     ...(response.toolCalls !== undefined ? {
       toolCalls: response.toolCalls.slice(0, 16).map((call) => ({ id: call.id.slice(0, 160), name: call.name.slice(0, 160), argumentsOmitted: true })),
       toolCallCount: response.toolCalls.length,
     } : {}),
     ...(response.handoff !== undefined ? { handoff: { toAgentId: response.handoff.toAgentId.slice(0, 160), reason: response.handoff.reason.slice(0, 1000), payloadOmitted: true } } : {}),
     ...(response.decline !== undefined ? { decline: {
-      kind: response.decline.kind, providerReason: response.decline.providerReason.slice(0, 160),
-      ...(response.decline.category !== undefined ? { category: response.decline.category.slice(0, 160) } : {}),
-      ...(response.decline.explanation !== undefined ? { explanation: response.decline.explanation.slice(0, 1000) } : {}),
+      kind: response.decline.kind, providerReason: textStart(response.decline.providerReason, 160),
+      ...(response.decline.category !== undefined ? { category: textStart(response.decline.category, 160) } : {}),
+      ...(response.decline.explanation !== undefined ? { explanation: textStart(response.decline.explanation, 1000) } : {}),
     } } : {}),
   };
 }
+import { textStart } from "../../society/text-start.js";

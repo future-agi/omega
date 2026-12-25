@@ -120,6 +120,8 @@ describe("the words PowerShell is given", () => {
       "P -NoExit -File a.ps1",
       "cat a | P -File a.ps1",
       "P a.ps1 < a",
+      "cat a | xargs P -File a.ps1",
+      "xargs -n 1 P -nop -f a.ps1 b",
     ])
       expect(await unresolved(line.replaceAll("P", "pwsh")), line).toBe(0);
     for (const line of [
@@ -146,6 +148,12 @@ describe("the words PowerShell is given", () => {
       "cat a | P -NoExit -File a.ps1",
       "cat a | P -noe -f a.ps1",
       "cat a | P | cat",
+      "cat a | xargs P",
+      "cat a | xargs P -c",
+      "cat a | xargs P -File",
+      "cat a | xargs P a.ps1",
+      "cat a | xargs -I{} P -File {}",
+      "cat a | xargs P -NoExit -File a.ps1",
       "timeout 5 P",
       "nohup P",
     ]) {

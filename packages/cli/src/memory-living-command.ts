@@ -16,6 +16,8 @@ import { backupCopiesLeft } from "./memory-backup-copies.js";
 import { folderWorkspaceId } from "./memory-folder-workspace.js";
 import { randomBytes } from "node:crypto";
 import {
+  assertLocalOnlyUrl,
+  localOnlyFetch,
   OmegaMemoryMcpServer,
   OMEGA_MCP_TOOLS,
   applyAgentSpecModification,
@@ -390,11 +392,13 @@ export async function memoryProxyCommand(
   const asJson = hasFlag(args, "--json");
   const checkOnly = hasFlag(args, "--check", "--once");
 
+  assertLocalOnlyUrl(upstreamBaseUrl);
   const proxy = createMemoryRouterProxy({
     store,
     upstreamBaseUrl,
     briefMaxTokens,
-    recallLimit
+    recallLimit,
+    fetchImpl: localOnlyFetch((input, init) => globalThis.fetch(input, init))
   });
 
   const bound = await proxy.listen(port, host);

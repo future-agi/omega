@@ -112,7 +112,7 @@ const DEFAULT_OUTPUT_CHARS = 20_000;
 const DEFAULT_TIMEOUT_MS = 60_000;
 
 function truncate(text: string, max: number): string {
-  return text.length <= max ? text : `${text.slice(0, max)}\n…[truncated ${text.length - max} chars]`;
+  return text.length <= max ? text : `${textStart(text, max)}\n…[truncated ${text.length - max} chars]`;
 }
 
 function reqString(input: JsonObject, key: string): string {
@@ -700,7 +700,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
               const maxLine = outcome.updated.split(/\r\n|\r|\n/u).length;
               const items = rows.slice(0, 20).map(({ line, message, origin }) => {
                 if (!Number.isSafeInteger(line) || line < 1 || line > maxLine || typeof message !== "string" || !["existing", "introduced", "unknown"].includes(origin)) throw new Error("invalid diagnostics");
-                return { line, message: message.slice(0, 500), origin };
+                return { line, message: textStart(message, 500), origin };
               });
               editDiagnostics = { ...binding, status: "available", items, omitted: Math.max(0, rows.length - items.length) };
             } catch {
@@ -919,6 +919,7 @@ import { rememberFileContent } from "./file-last-seen.js";
 function shellCallsRunAlone(): boolean {
   return false;
 }
+import { textStart } from "./society-text-cut.js";
 
 const APEX_DEFAULT_TIMEOUT_MS = 300_000;
 

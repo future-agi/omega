@@ -283,7 +283,7 @@ export async function buildChatRealtimeStatus(input: ChatRealtimeStatusInput): P
     ...(requestedSessionId !== undefined ? { requestedSessionId } : {}),
     ...(serverApiKeyEnv !== undefined ? { serverApiKeyEnv } : {}),
       env: input.env ?? process.env,
-      fetch: input.fetch ?? fetch,
+      fetch: localOnlyFetch(input.fetch ?? fetch, "A remote Omega server"),
       timeoutMs
     });
   const notificationReceipt = await buildChatRealtimeNotificationReceiptStatus({
@@ -294,7 +294,7 @@ export async function buildChatRealtimeStatus(input: ChatRealtimeStatusInput): P
     ...(serverApiKeyEnv !== undefined ? { serverApiKeyEnv } : {}),
       ...(input.attachment?.sessionId !== undefined ? { attachedSessionId: input.attachment.sessionId } : {}),
       env: input.env ?? process.env,
-      fetch: input.fetch ?? fetch,
+      fetch: localOnlyFetch(input.fetch ?? fetch, "A remote Omega server"),
       timeoutMs
     });
   return {
@@ -982,3 +982,4 @@ function normalizeServerUrl(value: string): string {
 function shellArg(value: string): string {
   return /^[A-Za-z0-9_/:.,@%+=-]+$/.test(value) ? value : `'${value.replace(/'/g, "'\\''")}'`;
 }
+import { localOnlyFetch } from "@omega/core";

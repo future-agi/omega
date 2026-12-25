@@ -9,18 +9,18 @@
       "packages/core/src/container-runtime.ts:55-102": [{ "text": "export function resolveDefaultContainerRuntimeExecutable(", "sha": "53f42111cd81" }],
       "packages/core/src/runtime.ts:2376-2380": [{ "text": "private readonly availabilityExemptForgeTools = new Map<string, ToolDefinition>();", "sha": "7a0b16769a9b" }],
       "packages/core/src/sandbox-shell-confinement.ts:362-374": [{ "text": "readonly shell: {", "sha": "a87e6be7ac5f" }],
-      "packages/core/src/sandbox.ts:1138-1152": [{ "text": "const lineGrade = await this.assertCommandApprovalAllowed(command, notify);", "sha": "a5084c2abc79" }],
-      "packages/core/src/sandbox.ts:1947-1975": [{ "text": "private async assertCommandApprovalAllowed(command: SandboxRunCommand, ask: boolean): Promise<{ readonly line: string; readonly approved: boolean; readonly pending?: OmegaWorkerCommandApproval } | undefined> {", "sha": "b9e960382b21" }],
-      "packages/core/src/sandbox.ts:2152-2153": [{ "text": "/** Absolute Docker-compatible CLI path, optionally paired with caller-captured identity and SHA-256 evidence. */", "sha": "7f95450978df" }],
-      "packages/core/src/sandbox.ts:2424-2466": [{ "text": "const dockerCreateArgs = [", "sha": "013ca2f70b24" }],
-      "packages/core/src/sandbox.ts:3148-3163": [{ "text": "constructor(configured: string | DockerExecutableTrust | undefined, deferDefaultRefusal = false, runtime: ContainerRuntimePreference = \"auto\", private readonly root?: string) {", "sha": "4329ea78e81c" }],
-      "packages/core/src/sandbox.ts:3164-3172": [{ "text": "const configuredPath = typeof configured === \"string\" ? configured : configured.path;", "sha": "303fce6daf1d" }],
-      "packages/core/src/sandbox.ts:3246-3249": [{ "text": "if (this.expectedDevice !== undefined &&", "sha": "010b71201004" }],
-      "packages/core/src/sandbox.ts:650-652": [{ "text": "async run(): Promise<SandboxCommandResult> {", "sha": "c7d7dc267339" }],
-      "packages/core/src/sandbox.ts:7129-7137": [{ "text": "* arguments name; and a builtin other than the few free ones, or any builtin name behind a wrapper", "sha": "50a118340623" }],
-      "packages/core/src/sandbox.ts:7169-7171": [{ "text": "const options = argv.slice(1, scan.command ?? argv.length);", "sha": "71e3e9c32857" }],
-      "packages/core/src/worker-command-approval.ts:734": [{ "text": "const maxRisk = ownField(policy, \"autoApproveMaxRisk\") ?? \"moderate\";", "sha": "2781a8bb7a62" }],
-      "packages/core/src/worker-command-approval.ts:737-758": [{ "text": "", "sha": "d5e812e92e6d" }]
+      "packages/core/src/sandbox.ts:1140-1154": [{ "text": "const lineGrade = await this.assertCommandApprovalAllowed(command, notify);", "sha": "a5084c2abc79" }],
+      "packages/core/src/sandbox.ts:1949-1977": [{ "text": "private async assertCommandApprovalAllowed(command: SandboxRunCommand, ask: boolean): Promise<{ readonly line: string; readonly approved: boolean; readonly pending?: OmegaWorkerCommandApproval } | undefined> {", "sha": "b9e960382b21" }],
+      "packages/core/src/sandbox.ts:2154-2155": [{ "text": "/** Absolute Docker-compatible CLI path, optionally paired with caller-captured identity and SHA-256 evidence. */", "sha": "7f95450978df" }],
+      "packages/core/src/sandbox.ts:2426-2468": [{ "text": "const dockerCreateArgs = [", "sha": "013ca2f70b24" }],
+      "packages/core/src/sandbox.ts:3150-3165": [{ "text": "constructor(configured: string | DockerExecutableTrust | undefined, deferDefaultRefusal = false, runtime: ContainerRuntimePreference = \"auto\", private readonly root?: string) {", "sha": "4329ea78e81c" }],
+      "packages/core/src/sandbox.ts:3166-3174": [{ "text": "const configuredPath = typeof configured === \"string\" ? configured : configured.path;", "sha": "303fce6daf1d" }],
+      "packages/core/src/sandbox.ts:3248-3251": [{ "text": "if (this.expectedDevice !== undefined &&", "sha": "010b71201004" }],
+      "packages/core/src/sandbox.ts:652-654": [{ "text": "async run(): Promise<SandboxCommandResult> {", "sha": "c7d7dc267339" }],
+      "packages/core/src/sandbox.ts:7131-7139": [{ "text": "* arguments name; and a builtin other than the few free ones, or any builtin name behind a wrapper", "sha": "50a118340623" }],
+      "packages/core/src/sandbox.ts:7171-7173": [{ "text": "const options = argv.slice(1, scan.command ?? argv.length);", "sha": "71e3e9c32857" }],
+      "packages/core/src/worker-command-approval.ts:855": [{ "text": "const maxRisk = ownField(policy, \"autoApproveMaxRisk\") ?? \"moderate\"; const unlisted = allowRule === undefined && ownDefaultDecisionDenies(policy);", "sha": "2b9a8ee61b71" }],
+      "packages/core/src/worker-command-approval.ts:858-879": [{ "text": "", "sha": "be5d2cf6e059" }]
     }
   }
 }

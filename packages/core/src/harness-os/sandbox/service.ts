@@ -346,14 +346,14 @@ function killGroup(pid: number, signal: NodeJS.Signals): void {
 function truncateTail(text: string): string {
   const trimmed = text.trim();
   const max = 4_000;
-  return trimmed.length > max ? `...[truncated]${trimmed.slice(trimmed.length - max)}` : trimmed;
+  return trimmed.length > max ? `...[truncated]${textEnd(trimmed, max)}` : trimmed;
 }
 
 function clampText(text: string, maxBytes: number | undefined): string {
   if (maxBytes === undefined || maxBytes <= 0 || text.length <= maxBytes) {
     return text;
   }
-  return text.slice(text.length - maxBytes);
+  return textEnd(text, maxBytes);
 }
 
 function positiveOr(value: number | undefined, fallback: number): number {
@@ -374,3 +374,4 @@ function serviceEnvironment(input: StartServiceInput): OwnEnvironmentRequest {
 
 // PPOLL-SANDBOX-c: imports are hoisted; this one sits here so the change leaves every earlier line where it was.
 import { restrictingEnvironmentRequest, type OwnEnvironmentRequest } from "../../sandbox-request.js";
+import { textEnd } from "../../society-text-cut.js";

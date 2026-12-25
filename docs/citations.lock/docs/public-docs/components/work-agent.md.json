@@ -11,7 +11,7 @@
       "packages/core/src/harness-os/model-planner/executor.ts:64-124": [{ "text": "export function createModelPlanExecutor(options: ModelPlanExecutorOptions): AgentExecutor {", "sha": "4ea56e04d911" }],
       "packages/core/src/harness-os/model-planner/planner.ts:27-105": [{ "text": "export function createModelPlanner(options: ModelPlannerOptions): ModelPlanner {", "sha": "dd4ab683382d" }],
       "packages/core/src/harness-os/model-planner/prompt.ts:11-105": [{ "text": "function systemBlock(maxSteps: number): string {", "sha": "7514ef36572d" }],
-      "packages/core/src/harness-os/model-planner/risk.ts:67-117": [{ "text": "export function classifyStepRisk(step: CommandPlanStep): RiskFinding {", "sha": "2a1260ffe98c" }],
+      "packages/core/src/harness-os/model-planner/risk.ts:67-117": [{ "text": "export function classifyStepRisk(step: CommandPlanStep): RiskFinding {", "sha": "cb3fbef09742" }],
       "packages/core/src/harness-os/work-agent/categories.ts:34-187": [{ "text": "export const WORK_CATEGORIES: readonly WorkCategoryConfig[] = ([", "sha": "ddd618a6fc34" }],
       "packages/core/src/harness-os/work-agent/citation-binding.ts:142-245": [{ "text": "export async function bindCitations(", "sha": "28fe399a0157" }],
       "packages/core/src/harness-os/work-agent/harness.ts:54-113": [{ "text": "export function defineWorkAgent(config: WorkAgentConfig): WorkAgentDefinition {", "sha": "55ca8f3792ba" }],

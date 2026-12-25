@@ -271,7 +271,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The three types are declared at `packages/memory/src/ingest/types.ts:94-160`. The binding rule is `requireDocumentBinding` (`packages/memory/src/ingest/pipeline.ts:131-158`), the provenance check is at `packages/memory/src/ingest/pipeline.ts:172-181`, the title is the root of the heading path in `splitIntoBlocks` (`packages/memory/src/ingest/chunk.ts:155-157`), and the stored metadata is `chunkMetadata` (`packages/memory/src/ingest/pipeline.ts:452-491`). The importance bands are explained on `DEFAULT_INGEST_IMPORTANCE` (`packages/memory/src/ingest/types.ts:195-203`).
+The three types are declared at `packages/memory/src/ingest/types.ts:94-160`. The binding rule is `requireDocumentBinding` (`packages/memory/src/ingest/pipeline.ts:142-169`), the provenance check is at `packages/memory/src/ingest/pipeline.ts:172-181`, the title is the root of the heading path in `splitIntoBlocks` (`packages/memory/src/ingest/chunk.ts:155-157`), and the stored metadata is `chunkMetadata` (`packages/memory/src/ingest/pipeline.ts:1132-1171`). The importance bands are explained on `DEFAULT_INGEST_IMPORTANCE` (`packages/memory/src/ingest/types.ts:195-203`).
 
 </details>
 
@@ -305,7 +305,7 @@ The second argument of `ingestMemoryDocument`, and the base of [MemorySourceInge
 
 <details><summary>Source</summary>
 
-The declaration is `packages/memory/src/ingest/pipeline.ts:76-91`; callback inputs, validation and derived screening are at `packages/memory/src/ingest/pipeline.ts:253-297`, and sidecars are built before writes and merged into metadata at `packages/memory/src/ingest/pipeline.ts:446-464` and `packages/memory/src/ingest/pipeline.ts:519-543`.
+The declaration is `packages/memory/src/ingest/pipeline.ts:91-106`; callback inputs, validation and derived screening are at `packages/memory/src/ingest/pipeline.ts:253-297`, and sidecars are built before writes and merged into metadata at `packages/memory/src/ingest/pipeline.ts:446-464` and `packages/memory/src/ingest/pipeline.ts:519-543`.
 
 </details>
 
@@ -315,7 +315,7 @@ The declaration is `packages/memory/src/ingest/pipeline.ts:76-91`; callback inpu
 
 <details><summary>Source</summary>
 
-`packages/memory/src/ingest/pipeline.ts:76-81`, `packages/memory/src/ingest/pipeline.ts:1014-1024`, `packages/memory/src/temporal/event-envelope.ts:9-51`, `packages/memory/src/temporal/event-envelope.ts:98-182`.
+`packages/memory/src/ingest/pipeline.ts:87-90`, `packages/memory/src/ingest/pipeline.ts:1014-1024`, `packages/memory/src/temporal/event-envelope.ts:9-51`, `packages/memory/src/temporal/event-envelope.ts:98-182`.
 
 </details>
 
@@ -689,7 +689,7 @@ Set `filename` whenever the URI does not end in the real extension, as with sign
 
 <details><summary>Source</summary>
 
-The type is declared at `packages/memory/src/ingest/connector-types.ts:115-129`. Decoding and the extension and stem helpers are `sourceText`, `sourceExtensionOf` and `sourceStemOf` (`packages/memory/src/ingest/connector-tabular.ts:211-239`). The connector is the first whose `canHandle` accepts the source, or none (`packages/memory/src/ingest/connector-registry.ts:45-64`); the tabular connector accepts on the extension or the media type (`packages/memory/src/ingest/connector-tabular.ts:146-157`), and the PDF connector refuses a source with no bytes (`packages/memory/src/ingest/connector-pdf.ts:1223-1231`). The blank-URI check is at `packages/memory/src/ingest/connector-registry.ts:119-121`.
+The type is declared at `packages/memory/src/ingest/connector-types.ts:115-129`. Decoding and the extension and stem helpers are `sourceText`, `sourceExtensionOf` and `sourceStemOf` (`packages/memory/src/ingest/connector-tabular.ts:211-239`). The connector is the first whose `canHandle` accepts the source, or none (`packages/memory/src/ingest/connector-registry.ts:47-66`); the tabular connector accepts on the extension or the media type (`packages/memory/src/ingest/connector-tabular.ts:146-157`), and the PDF connector refuses a source with no bytes (`packages/memory/src/ingest/connector-pdf.ts:1223-1231`). The blank-URI check is at `packages/memory/src/ingest/connector-registry.ts:119-121`.
 
 </details>
 
@@ -769,7 +769,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The spec is declared at `packages/memory/src/ingest/connector-types.ts:186-229`, and its fields are copied into the document and provenance by `ingestMemorySource` and `connectorProvenance` (`packages/memory/src/ingest/connector-registry.ts:130-139`, `packages/memory/src/ingest/connector-types.ts:233-254`). The shared checks are `assertIngestableDocument` (`packages/memory/src/ingest/pipeline.ts:165-183`). The sub-documents that are chunked carry no title, so it is not in the breadcrumb (`packages/memory/src/ingest/chunk-segments.ts:83-93`); the title becomes a tag in `mergeTags` (`packages/memory/src/ingest/chunk-segments.ts:122-129`) and `metadata.ingest.title` in `chunkMetadata` (`packages/memory/src/ingest/pipeline.ts:657-659`).
+The spec is declared at `packages/memory/src/ingest/connector-types.ts:186-229`, and its fields are copied into the document and provenance by `ingestMemorySource` and `connectorProvenance` (`packages/memory/src/ingest/connector-registry.ts:132-141`, `packages/memory/src/ingest/connector-types.ts:233-254`). The shared checks are `assertIngestableDocument` (`packages/memory/src/ingest/pipeline.ts:176-194`). The sub-documents that are chunked carry no title, so it is not in the breadcrumb (`packages/memory/src/ingest/chunk-segments.ts:83-93`); the title becomes a tag in `mergeTags` (`packages/memory/src/ingest/chunk-segments.ts:122-129`) and `metadata.ingest.title` in `chunkMetadata` (`packages/memory/src/ingest/pipeline.ts:1132-1135`).
 
 </details>
 
@@ -804,7 +804,7 @@ The third argument of `ingestMemorySource` and `ingestMemoryFeed`: [MemoryIngest
 
 <details><summary>Source</summary>
 
-The option is inherited at `packages/memory/src/ingest/connector-registry.ts:99-106` from `packages/memory/src/ingest/pipeline.ts:76-91`; forwarding is at `packages/memory/src/ingest/connector-registry.ts:130-153`, and the shared reader and failure boundaries are `packages/memory/src/ingest/pipeline.ts:253-297` and `packages/memory/src/ingest/pipeline.ts:446-464`.
+The option is inherited at `packages/memory/src/ingest/connector-registry.ts:101-108` from `packages/memory/src/ingest/pipeline.ts:91-106`; forwarding is at `packages/memory/src/ingest/connector-registry.ts:132-155`, and the shared reader and failure boundaries are `packages/memory/src/ingest/pipeline.ts:253-297` and `packages/memory/src/ingest/pipeline.ts:446-464`.
 
 </details>
 
@@ -816,7 +816,7 @@ The recording anchor is the chunk's own instant, then the document's, then inges
 
 <details><summary>Source</summary>
 
-`packages/memory/src/ingest/connector-registry.ts:99-105`, `packages/memory/src/ingest/connector-registry.ts:130-153`, `packages/memory/src/ingest/pipeline.ts:76-81`, `packages/memory/src/ingest/pipeline.ts:525-529`, `packages/memory/src/temporal/event-envelope.ts:98-213`.
+`packages/memory/src/ingest/connector-registry.ts:101-107`, `packages/memory/src/ingest/connector-registry.ts:132-155`, `packages/memory/src/ingest/pipeline.ts:87-90`, `packages/memory/src/ingest/pipeline.ts:525-529`, `packages/memory/src/temporal/event-envelope.ts:98-213`.
 
 </details>
 
@@ -862,7 +862,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`MemorySourceIngestOptions` and the resolution are at `packages/memory/src/ingest/connector-registry.ts:100-122`.
+`MemorySourceIngestOptions` and the resolution are at `packages/memory/src/ingest/connector-registry.ts:102-124`.
 
 </details>
 
@@ -1302,7 +1302,7 @@ export async function main(): Promise<unknown> {
 
 <details><summary>Source</summary>
 
-The options and defaults are at `packages/memory/src/ingest/connector-crawl.ts:62-115`, the scope type at `packages/memory/src/ingest/crawl-policy.ts:234-262`. `crawlSite` applies them at `packages/memory/src/ingest/connector-crawl.ts:188-322`: seeds at `:166-172`, `robots.txt` at `:189-213`, scope at `:230-239`, the delay at `:241-243` and the cap at `:221` and `:295-299`. `crawlPuller` passes `boilerplate` at `packages/memory/src/ingest/connector-crawl.ts:384`.
+The options and defaults are at `packages/memory/src/ingest/connector-crawl.ts:62-115`, the scope type at `packages/memory/src/ingest/crawl-policy.ts:234-262`. `crawlSite` applies them at `packages/memory/src/ingest/connector-crawl.ts:188-322`: seeds at `packages/memory/src/ingest/connector-crawl.ts:189-194`, `robots.txt` at `packages/memory/src/ingest/connector-crawl.ts:210-236`, scope at `packages/memory/src/ingest/connector-crawl.ts:253-256`, the delay at `packages/memory/src/ingest/connector-crawl.ts:264-266` and the cap at `packages/memory/src/ingest/connector-crawl.ts:244` and `packages/memory/src/ingest/connector-crawl.ts:318-322`. `crawlPuller` passes `boilerplate` at `packages/memory/src/ingest/connector-crawl.ts:384`.
 
 </details>
 
@@ -1445,7 +1445,7 @@ export async function main(site: string) {
 
 <details><summary>Source</summary>
 
-`httpCrawlFetch` and its defaults are at `packages/memory/src/ingest/connector-crawl.ts:481-545`.
+`httpCrawlFetch` and its defaults are at `packages/memory/src/ingest/connector-crawl.ts:521-585`.
 
 </details>
 

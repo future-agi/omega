@@ -18,6 +18,7 @@
  *      and exit with the remote exit code.
  */
 
+import { assertLocalOnlyUrl, localOnlyFetch } from "@omega/core";
 import { cutForDisplay } from "./display-cut.js";
 import { ownField, regExpReplace, regExpTest, splitLiteral } from "./own-fields.js";
 
@@ -590,7 +591,10 @@ async function readMintError(
 }
 
 export async function runSandboxShell(options: SandboxShellOptions): Promise<SandboxShellResult> {
-  const fetchFn = ownField(options, "fetchImpl") ?? globalThis.fetch;
+  const fetchFn = localOnlyFetch(
+    ownField(options, "fetchImpl") ?? globalThis.fetch,
+    "A hosted sandbox",
+  );
   const wsFactory = ownField(options, "webSocketFactory") ?? defaultWebSocketFactory;
   const cleanBase = regExpReplace(options.base.trim(), /\/+$/, "");
   const baseOrigin = new URL(cleanBase).origin;
@@ -624,6 +628,7 @@ export async function runSandboxShell(options: SandboxShellOptions): Promise<San
   const parsedToken = parseChannelTokenResponse(await tokenResponse.json());
   const sessionSecrets = extractSecretValues(options.headers, [parsedToken.token]);
   const wsUrl = buildChannelWebSocketUrl(cleanBase, options.id, parsedToken.url);
+  assertLocalOnlyUrl(wsUrl, "A hosted sandbox");
   const ws = wsFactory(wsUrl, parsedToken.protocols, baseOrigin);
   ws.binaryType = "arraybuffer";
 

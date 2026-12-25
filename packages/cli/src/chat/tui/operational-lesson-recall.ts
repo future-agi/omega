@@ -100,7 +100,7 @@ function cautionLine(hit: MemorySearchResult, query: MemoryQuery, workspaceId: s
   if (Object.hasOwn(metadata, MEMORY_TEMPORAL_METADATA_KEY)) return [];
   // `record` is an own-field view at every depth, so shared admission/classification read no inherited field.
   if (!memoryAdmissionVerdict(record, query).admitted || operationalLessonClassification(record) !== "native") return [];
-  return [`- ${content.replace(/\s+/g, " ").trim().slice(0, LESSON_CHARS)}`];
+  return [`- ${textStart(content.replace(/\s+/g, " ").trim(), LESSON_CHARS)}`];
 }
 
 /**
@@ -170,3 +170,4 @@ export async function clearRestoredToolFailureLessons(
     await memory.delete(id, { identity });
   }
 }
+import { textStart } from "../../society/text-start.js";

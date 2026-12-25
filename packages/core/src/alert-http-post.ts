@@ -54,7 +54,7 @@ export async function postAlertHttpJson(request: AlertHttpPostRequest, timeoutMs
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await fetch(request.url, {
+    const response = await localOnlyFetch(fetch, "Alert delivery")(request.url, {
       method: request.method,
       headers: Object.fromEntries(Object.entries(request.headers).map(([key, value]) => [key, String(value)])),
       body: JSON.stringify(request.body),
@@ -207,3 +207,4 @@ function alertSinkKindNeedsTarget(kind: string | undefined): boolean {
 function alertSinkMetadataValue(metadata: unknown, key: string): unknown {
   return typeof metadata === "object" && metadata !== null && !Array.isArray(metadata) ? (metadata as Record<string, unknown>)[key] : undefined;
 }
+import { localOnlyFetch } from "./local-only.js";

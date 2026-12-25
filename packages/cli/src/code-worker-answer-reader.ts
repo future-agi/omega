@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { createInterface } from "node:readline";
 import { PassThrough, type Writable } from "node:stream";
 import { setImmediate as nextCheckPhase } from "node:timers/promises";
+import { stopForegroundJob, takePastesAsText } from "@omega/agent-harness/pasted-input";
 import type { CodeWorkerApprovalTerminal } from "./code-worker-forged-tool-approval.js";
 import { holdPasteMarks } from "./terminal-paste-marks.js";
 
@@ -23,6 +24,8 @@ interface LineTicket {
   pasteBegan(): void;
   /** The paste ended, or (`lost`) stopped without its end mark. */
   pasteEnded(lost: boolean): void;
+  /** The program was stopped and runs again. */
+  continued(): void;
   finish(ending: AnswerEnding, line?: string): void;
 }
 
@@ -96,7 +99,10 @@ class CodeWorkerAnswerReader {
     this.restoreRaw = !this.closed && this.input.setRawMode !== undefined && this.input.isRaw !== true;
     this.resumed = !this.closed && this.input.readableFlowing !== true;
     if (this.closed) return;
-    if (this.restoreRaw) this.input.setRawMode?.(true);
+    if (this.restoreRaw) {
+      this.input.setRawMode?.(true);
+      process.on("SIGCONT", this.continued);
+    }
     input.on("data", this.receive);
     input.once("end", this.close);
     input.once("close", this.close);
@@ -144,6 +150,13 @@ class CodeWorkerAnswerReader {
       }
     }
   };
+  /** After Ctrl-Z and `fg` the shell has left the terminal in line mode, while Node believes it is still raw: hence both calls. */
+  private readonly continued = (): void => {
+    this.input.setRawMode?.(false);
+    if (this.closed || this.input.destroyed === true) return;
+    this.input.setRawMode?.(true);
+    this.active?.continued();
+  };
   private awaitPasteEnd(): void {
     clearTimeout(this.pasteEnd);
     this.pasteEnd = setTimeout(() => this.finishPaste(true), LOST_PASTE_END_MS);
@@ -166,9 +179,18 @@ class CodeWorkerAnswerReader {
     const ticket = this.active;
     if (ticket === undefined) {
       if (this.input === process.stdin && this.restoreRaw && chunk.includes("\x03")) {
-        // Preserve the terminal's normal Ctrl-C behavior outside a prompt.
+        // Preserve the terminal's normal Ctrl-C behavior outside a prompt. With no listener it ends the process at once.
+        if (process.listenerCount("SIGINT") === 0) this.close();
         process.kill(process.pid, "SIGINT");
       } else this.passBy(chunk);
+      return;
+    }
+    if (!ticket.card) {
+      // The prompt's editor sees each read whole: that is how it knows a paste of several lines from typing.
+      if (ticket.receive(chunk)) {
+        if (/\r$/u.test(String(chunk))) this.splitCrLfDeadline = performance.now() + SPLIT_CRLF_WINDOW_MS;
+        this.passBy(chunk);
+      }
       return;
     }
     // Feed through one possible line ending at a time. Once a ticket retires, discard the rest
@@ -196,6 +218,7 @@ class CodeWorkerAnswerReader {
     this.input.removeListener("end", this.close);
     this.input.removeListener("close", this.close);
     this.input.removeListener("error", this.close);
+    process.removeListener("SIGCONT", this.continued);
     if (this.resumed) this.input.pause();
     if (this.restoreRaw && this.input.destroyed !== true) this.input.setRawMode?.(false);
     if (this.input === process.stdin) process.removeListener("exit", this.close);
@@ -203,13 +226,14 @@ class CodeWorkerAnswerReader {
   };
 
   /**
-   * One line from the terminal. For a `"card"`, an approval question: input that arrives with the card is discarded until
+   * One line from the terminal, after `prompt`, which `render` has shown; a paste of several lines is one line that holds
+   * line breaks. For a `"card"`, an approval question: input that arrives with the card is discarded until
    * the terminal has been quiet, so nothing sent before the card could be read answers it; and an answer counts only
    * when nothing follows it, so a block of several lines is an invalid answer, never an approval. Where the terminal
    * marks a paste, none of it is an answer and the card stays open. Nor is a line that was begun before the card took
    * answers, or one longer than any answer: the card says so and waits for the next line.
    */
-  async read(stdout: WorkerStdout, render: () => void, timeoutMs?: number, signal?: AbortSignal, kind: "line" | "card" = "line"): Promise<Answer> {
+  async read(stdout: WorkerStdout, render: () => void, timeoutMs?: number, signal?: AbortSignal, kind: "line" | "card" = "line", prompt = ""): Promise<Answer> {
     if (this.input.setRawMode !== undefined && !this.closed) {
       // A synchronous tool can hold up the TTY's data events. Leave input unowned through a poll
       // turn before admission, even if the first check phase follows the callback that held it up.
@@ -230,7 +254,7 @@ class CodeWorkerAnswerReader {
         return { line: "", ending: "eof" };
       }
       if (stdout.destroyed || stdout.writableEnded) return { line: "", ending: "output-error" };
-      answer = this.openTicket(stdout, timeoutMs, signal, kind === "card");
+      answer = this.openTicket(stdout, timeoutMs, signal, kind === "card", prompt);
     } finally {
       this.admitting = false;
       if (answer === undefined) release?.();
@@ -242,7 +266,7 @@ class CodeWorkerAnswerReader {
     }
   }
 
-  private openTicket(stdout: WorkerStdout, timeoutMs: number | undefined, signal: AbortSignal | undefined, card: boolean): Promise<Answer> {
+  private openTicket(stdout: WorkerStdout, timeoutMs: number | undefined, signal: AbortSignal | undefined, card: boolean, prompt: string): Promise<Answer> {
     return new Promise((resolve) => {
       let keys: PassThrough | undefined;
       let rl: ReturnType<typeof createInterface> | undefined;
@@ -301,6 +325,17 @@ class CodeWorkerAnswerReader {
           if (!settling) return;
           if (lost) notAnAnswer("The end of the paste has not arrived. Press Enter first: the line it left");
           else notAnAnswer("Pasted text");
+        },
+        continued: () => {
+          if (!card) {
+            rl?.emit("SIGCONT"); // the prompt's editor sees no terminal, so nobody else tells it after a stop from outside
+          } else if (settling && !this.pasting) {
+            // What was typed around the stop is not an answer: the question is asked again.
+            held = undefined;
+            disarm();
+            stdout.write("\n  The question above is still open. Type your answer and press Enter.\n  > ");
+            whenQuiet(arm);
+          }
         },
         receive: (chunk) => {
           if (!card) {
@@ -365,6 +400,11 @@ class CodeWorkerAnswerReader {
         // editor exists, input arriving during asynchronous render writes is discarded.
         keys = new PassThrough();
         rl = createInterface({ input: keys, output: stdout, terminal: true, historySize: 0 });
+        if (!card) rl.setPrompt(prompt);
+        // Not for machine output, which stays free of the request to mark pastes.
+        if (!card && stdout.isTTY === true) takePastesAsText(rl);
+        // Readline's own Ctrl-Z stops this process alone, and after `fg` it would come back to a card's editor that `continued` has closed.
+        else rl.on("SIGTSTP", stopForegroundJob);
         rl.on("line", (line) => {
           if (!card) {
             this.early = false;

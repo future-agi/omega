@@ -8,7 +8,7 @@
       "packages/core/src/bedrock-converse-answer.ts:192-218": [{ "text": "/**", "sha": "03839dd64d7f" }],
       "packages/core/src/model-list-prices.ts:112-284": [{ "text": "/**", "sha": "958727cdd211" }],
       "packages/core/src/models.ts:8843-8910": [{ "text": "/** The `<tool>_call` item types of the built-in tools this request sends. */", "sha": "4c488d3d502f" }],
-      "packages/core/src/runtime.ts:12364-12368": [{ "text": "*/", "sha": "a4950fa04813" }],
+      "packages/core/src/runtime.ts:12364-12368": [{ "text": "function callTotalTokens(usage: { totalTokens?: number; inputTokens?: number; outputTokens?: number; reasoningTokens?: number }): number | undefined {", "sha": "09db44c0a7ef" }],
       "packages/core/src/runtime.ts:4050-4061": [{ "text": "}", "sha": "9ea4cb34016c" }],
       "packages/core/src/spend-budget.ts:1074-1082": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "3d5a43eb38bb" }],
       "packages/core/src/spend-budget.ts:110-128": [{ "text": "/**", "sha": "51ee521d710b" }],

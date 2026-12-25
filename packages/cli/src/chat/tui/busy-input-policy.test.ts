@@ -3,6 +3,7 @@ import {
   busyComposerHint,
   formatSteerEmptyNotice,
   formatSteerQueuedInsteadReceipt,
+  PAUSED_BUSY_LABEL,
   resolveSteerDisposition,
 } from "./busy-input-policy.js";
 import { tuiSteerOf } from "../steer-delivery.js";
@@ -48,6 +49,12 @@ describe("queued-instead receipt", () => {
   it("stays honest without a label", () => {
     expect(formatSteerQueuedInsteadReceipt()).toContain("cannot take a mid-turn steer");
     expect(formatSteerQueuedInsteadReceipt("   ")).toContain("cannot take a mid-turn steer");
+  });
+
+  it("names /resume while a pause holds the queue: nothing runs that could finish", () => {
+    const text = formatSteerQueuedInsteadReceipt(PAUSED_BUSY_LABEL);
+    expect(text).toContain("/resume sends it");
+    expect(text).not.toContain("is running");
   });
 
   it("never claims the steer reached the running work", () => {

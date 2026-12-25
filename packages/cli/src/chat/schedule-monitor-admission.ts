@@ -59,8 +59,8 @@ interface LocalMonitorConfirmation {
 }
 
 /**
- * Monitor confirmations recorded in this process, keyed by the check object admission returned (the scheduler keeps
- * that object). A check read from a scheduled-tasks file is a different object, so a `confirmed` list in the file,
+ * Monitor confirmations recorded in this process, keyed by the check object admission returned (`MonitorsMadeHere` in
+ * scheduler.ts keeps it). A check read from a scheduled-tasks file is a different object, so a `confirmed` list in the file,
  * or a command text that matches one admitted here, carries no confirmation.
  */
 const localMonitorConfirmations = new WeakMap<CommandCheck, LocalMonitorConfirmation>();

@@ -190,7 +190,7 @@ function flattenDdgTopics(raw: unknown, out: WebSearchResult[], limit: number, s
 export function createDuckDuckGoSearchPort(options: { readonly fetchImpl?: SearchFetch; readonly endpoint?: string; readonly htmlEndpoint?: string } = {}): WebSearchPort {
   const endpoint = options.endpoint ?? DDG_ENDPOINT;
   const htmlEndpoint = options.htmlEndpoint ?? DDG_HTML_ENDPOINT;
-  const fetchImpl: SearchFetch = options.fetchImpl ?? defaultFetch();
+  const fetchImpl: SearchFetch = localOnlyFetch(options.fetchImpl ?? defaultFetch(), "Web search");
   // Best-effort HTML top-up: POST the query to the DDG HTML results page and parse real web results.
   // NEVER throws — a scrape can rate-limit or drift. `ok` says whether the page REALLY answered: HTTP 200
   // with a result link or the no-results block (DDG_HTML_ANSWERED). A 202 (DDG's challenge), another 2xx or a
@@ -207,7 +207,10 @@ export function createDuckDuckGoSearchPort(options: { readonly fetchImpl?: Searc
       const page = await res.text();
       parseDuckDuckGoHtml(page, out, count, seen);
       return DDG_HTML_ANSWERED.test(page) ? { ok: true, status: 200 } : { ok: false, status: 200, unrecognized: true };
-    } catch { return { ok: false }; }
+    } catch (error) {
+      if (error instanceof LocalOnlyError) throw error;
+      return { ok: false };
+    }
   }
   return {
     // Kept for the surfaced-backend contract even though the port now also reads the HTML results page.
@@ -238,7 +241,10 @@ export function createDuckDuckGoSearchPort(options: { readonly fetchImpl?: Searc
           flattenDdgTopics(body.Results, out, count, seen);
           flattenDdgTopics(body.RelatedTopics, out, count, seen);
         }
-      } catch { /* fall through to the HTML results endpoint */ }
+      } catch (error) {
+        if (error instanceof LocalOnlyError) throw error;
+        // fall through to the HTML results endpoint
+      }
       // 2. Top up with REAL ranked web results whenever the IA API came up short (the common case for
       //    research-style queries, where the IA API returns nothing). This is what makes keyless search work.
       let html: { ok: boolean; status?: number; unrecognized?: true } = { ok: false };
@@ -282,7 +288,7 @@ export function createGoogleSearchPort(options: {
     throw new Error("createGoogleSearchPort: apiKey and cx are both required (web search is fail-closed).");
   }
   const endpoint = options.endpoint ?? GOOGLE_ENDPOINT;
-  const fetchImpl: SearchFetch = sameHostFetch(options.fetchImpl ?? defaultFetch());
+  const fetchImpl: SearchFetch = sameHostFetch(options.fetchImpl ?? defaultFetch(), { what: "Web search" });
   return {
     id: "google-programmable-search",
     async search(query, opts) {
@@ -325,7 +331,7 @@ export function createTavilySearchPort(options: {
     throw new Error("createTavilySearchPort: apiKey is required (web search is fail-closed).");
   }
   const endpoint = options.endpoint ?? TAVILY_ENDPOINT;
-  const fetchImpl: SearchFetch = sameHostFetch(options.fetchImpl ?? defaultFetch(), { keyInBody: true });
+  const fetchImpl: SearchFetch = sameHostFetch(options.fetchImpl ?? defaultFetch(), { keyInBody: true, what: "Web search" });
   return {
     id: "tavily-search",
     async search(query, opts) {
@@ -369,7 +375,7 @@ export function createSearxngSearchPort(options: {
   if (!baseUrl) {
     throw new Error("createSearxngSearchPort: baseUrl is required (web search is fail-closed).");
   }
-  const fetchImpl: SearchFetch = options.fetchImpl ?? defaultFetch();
+  const fetchImpl: SearchFetch = localOnlyFetch(options.fetchImpl ?? defaultFetch(), "Web search");
   return {
     id: "searxng-search",
     async search(query, opts) {
@@ -426,7 +432,7 @@ export function createPerplexitySearchPort(options: {
   }
   const model = options.model ?? "sonar";
   const endpoint = options.endpoint ?? PERPLEXITY_ENDPOINT;
-  const fetchImpl: SearchFetch = sameHostFetch(options.fetchImpl ?? defaultFetch());
+  const fetchImpl: SearchFetch = sameHostFetch(options.fetchImpl ?? defaultFetch(), { what: "Web search" });
   return {
     id: "perplexity-search",
     async search(query, opts) {
@@ -454,7 +460,7 @@ export function createPerplexitySearchPort(options: {
       // The model's answer text — used as a snippet for bare citation URLs.
       const answer =
         typeof body.choices?.[0]?.message?.content === "string" ? (body.choices[0]!.message!.content as string) : "";
-      const answerSnippet = answer.length > 0 ? answer.slice(0, 280) : "";
+      const answerSnippet = answer.length > 0 ? textStart(answer, 280) : "";
 
       // 1. Prefer a structured results array carrying titles + urls when Perplexity returns a NON-EMPTY
       //    one (an empty structured array must fall through to the citations fallback below).
@@ -880,3 +886,5 @@ async function googleSearchError(res: { readonly status: number; json(): Promise
 import { resultLinks, resultSnippets } from "./duckduckgo-result-page.js";
 import { replaceTags } from "./linear-text.js";
 import { sameHostFetch } from "./same-host-fetch.js";
+import { LocalOnlyError, localOnlyFetch } from "./local-only.js";
+import { textStart } from "./society-text-cut.js";

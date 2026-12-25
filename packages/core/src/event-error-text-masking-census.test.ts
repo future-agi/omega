@@ -9,6 +9,7 @@ const MASK_HELPER_FILE = "known-value-error-text.ts";
 const MASK_HELPER_NAME = "maskedEventErrorText";
 const MASK_HELPERS = new Set(["maskedEventErrorText", "maskedErrorText", "maskedToolResult", "maskedToolErrorText"]);
 const MASK_PRESERVING_METHODS = new Set(["slice", "trim", "trimStart", "trimEnd", "replace", "toString"]);
+const MASK_PRESERVING_FUNCTIONS = new Set(["toolErrorForTrace", "textStart", "textEnd"]);
 const STORE_SINK_METHODS = new Set(["save", "update", "fail", "finish"]);
 const FAIL_CALL_METHODS = new Set(["fail", "failRun", "finishRetryAttempt"]);
 const RECORD_BUILDER_RE = /^[A-Za-z0-9_]+Record$/;
@@ -435,7 +436,7 @@ function isDirectMasked(expr: ts.Expression, selfVarName: string | undefined = u
   if (ts.isCallExpression(u)) {
     if (isMaskHelperCall(u)) return true;
     const callee = unwrapExpr(u.expression);
-    if (ts.isIdentifier(callee) && callee.text === "toolErrorForTrace") {
+    if (ts.isIdentifier(callee) && MASK_PRESERVING_FUNCTIONS.has(callee.text)) {
       const arg0 = u.arguments[0];
       if (arg0 !== undefined && !ts.isSpreadElement(arg0)) return isDirectMasked(arg0, selfVarName, selfInitIsConstant);
     }
@@ -944,6 +945,8 @@ describe("event error text masking census", () => {
     const cases: readonly { readonly name: string; readonly source: string; readonly field: string; readonly masked: boolean }[] = [
       { name: "dotted event unmasked", field: "reason", masked: false, source: `function f(err: Error) { return { kind: "run.failed", data: { reason: err.message } }; }` },
       { name: "dotted event masked", field: "reason", masked: true, source: `function f(err: Error) { return { kind: "run.failed", data: { reason: maskedEventErrorText(err.message) } }; }` },
+      { name: "dotted event cut unmasked", field: "reason", masked: false, source: `function f(err: Error) { return { kind: "run.failed", data: { reason: textStart(err.message, 200) } }; }` },
+      { name: "dotted event cut masked", field: "reason", masked: true, source: `function f(err: Error) { return { kind: "run.failed", data: { reason: textStart(maskedEventErrorText(err.message), 200) } }; }` },
       { name: "this.trace unmasked", field: "error", masked: false, source: `class C { run(err: Error) { this.trace("step.failed", { data: { error: err.message } }); } }` },
       { name: "traceEvent masked via const", field: "error", masked: true, source: `function f(t: string, r: string, err: Error) { const msg = maskedErrorText(err); return traceEvent(t, r, "run.failed", { error: msg }); }` },
       { name: "store.save unmasked", field: "error", masked: false, source: `async function f(store: { save: (x: unknown) => Promise<void> }, err: Error) { await store.save({ error: err.message }); }` },

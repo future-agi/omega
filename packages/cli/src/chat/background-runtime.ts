@@ -28,7 +28,7 @@ import { enforceDeclinedWrites } from "./declined-write-gate.js";
 import { directoryTrustAutoApprovalGate } from "./directory-trust.js";
 import { attestBackgroundLaneSurface } from "./background-surface-attestation.js";
 import { askingAsLane, type LaneApprovalScope, type LaneConfirm } from "./lane-approval-origin.js";
-import { createBackgroundLaneAbortRegistry } from "./background-abort.js"; import { createBackgroundLaneGate } from "./background-lane-gate.js";
+import { createBackgroundLaneAbortRegistry } from "./background-abort.js"; import { createBackgroundLaneGate } from "./background-lane-gate.js"; import { holdPausedTurn } from "./turn-pause.js";
 import {
   scriptLaneRetryHint,
   appendBackgroundMergeReceipt,
@@ -158,11 +158,16 @@ import type { ChatBackgroundTaskStatus } from "./background-tasks.js"; import { 
 import { historyForChatMemoryMode, isChatMemoryMode, resolveChatMemoryMode, type ChatMemoryMode } from "./memory-mode.js";
 import { pendingChatRelaunch } from "./chat-relaunch-request.js";
 
+/** How long an exit waits for a lane whose last answer is in: it fits in the time the full screen has to close. */
+const ANSWERED_LANE_EXIT_MS = 1_000;
+
 export interface ChatBackgroundRuntimeInput {
   readonly app: Pick<OmegaApp, "runtime">;
   readonly provider: ModelProvider;
   readonly getProvider?: () => ModelProvider;
   readonly memory: MemoryStore;
+  /** Runs a lane so that its saves know when it began; see `ForgottenText.task`. */
+  readonly asTask?: <T>(run: () => T) => T;
   readonly tools: readonly ToolDefinition[];
   readonly io: ChatCommandIo;
   /**
@@ -268,8 +273,14 @@ export interface ChatBackgroundRuntime {
    * but deliberately does NOT cancel-and-checkpoint — task records stay "running" so the next
    * session restores them as resumable "stale", the same contract a crashed process leaves.
    * Synchronous and immediate: exit must never wait on a provider that ignores the abort.
+   * A lane whose model already gave its last answer is not aborted: {@link settleAnsweredForExit} saves that answer.
    */
   readonly detachForExit: () => void;
+  /**
+   * After {@link detachForExit}: waits until the lanes whose last answer is in have saved their result, at most `maxMs`.
+   * A lane that is not through by then stays resumable, as the others.
+   */
+  readonly settleAnsweredForExit: (maxMs?: number) => Promise<void>;
   readonly startBackgroundTask: (args: string, commandJson: boolean) => Promise<void>;
   /** Starts the researcher lane with the deep-research contract and writes its brief to research/<slug>.md. */
   readonly startDeepResearchTask?: (question: string, commandJson: boolean) => Promise<void>;
@@ -480,6 +491,9 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
   // Exit detach (society hang-on-exit, 2026-08-05 live audit case 2f): once set, lane settle
   // handlers leave the task record untouched — the durable "running" status is the resume contract.
   let detachedForExit = false;
+  // The lanes whose last model answer was in when the exit began. The answer is paid for, so they settle as usual.
+  const settlingForExit = new Set<string>();
+  const leftForNextSession = (id: string): boolean => detachedForExit && !settlingForExit.has(id);
   // Lane steers: one registry for the session's lanes, one owner id per launch, drained at the lane's
   // own tool-result boundary (never by the main turn's or a society member's boundary).
   const laneSteers = createSteerRegistry();
@@ -492,15 +506,17 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
    * still streaming when the session ended held their model sockets open and pinned the event loop
    * for minutes after the final answer (case 2f idled 5.5+ minutes, then had to be killed). Detach
    * aborts each lane's in-flight transport so exit is prompt, while leaving records "running" —
-   * resumable as "stale" next session, exactly as after a crash. Unlike shutdown() nothing is
-   * awaited: a provider that ignores the abort cannot hold exit open either.
+   * resumable as "stale" next session, exactly as after a crash. Nothing is awaited here: a
+   * provider that ignores the abort cannot hold exit open either.
    */
   const detachForExit = (): void => {
     detachedForExit = true;
     acceptingBackgroundLaunches = false;
     launchGeneration += 1;
     for (const task of backgroundTasks) {
-      if (task.status === "running") {
+      if (task.status === "running" && task.answered === true) {
+        settlingForExit.add(task.id);
+      } else if (task.status === "running") {
         // a steer still waiting for this lane's tool boundary is reported with the command that
         // sends it again, as a lane that settles first reports it, instead of being dropped without a word.
         const owner = laneSteerOwners.get(task.id);
@@ -511,6 +527,20 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
         }
         laneAborts.abort(task.id);
       }
+    }
+  };
+
+  const settleAnsweredForExit = async (maxMs: number = ANSWERED_LANE_EXIT_MS): Promise<void> => {
+    const settling = backgroundTasks.filter((task) => settlingForExit.has(task.id));
+    if (settling.length === 0) return;
+    let timer: NodeJS.Timeout | undefined;
+    const limit = new Promise<void>((resolve) => { timer = setTimeout(resolve, maxMs); });
+    await Promise.race([Promise.allSettled(settling.map((task) => task.promise)), limit]);
+    clearTimeout(timer);
+    for (const task of settling) {
+      settlingForExit.delete(task.id);
+      delete task.answered;
+      laneAborts.abort(task.id); // no-op for a lane that settled
     }
   };
 
@@ -683,7 +713,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       }
     } catch (error) {
       // Non-fatal housekeeping: a failed sweep must never block startup or a settling lane.
-      const reason = (error instanceof Error ? error.message : String(error)).slice(0, 120);
+      const reason = textStart(error instanceof Error ? error.message : String(error), 120);
       writeSweepNote(formatWorktreeSweepFailureNote(reason, input.json, chatStyleFor(input.io, input.isTty).dim));
     } finally {
       sweeping = false;
@@ -692,7 +722,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
   };
 
   const emitTaskSettled = (task: ChatBackgroundTask, status: ChatBackgroundTaskSettlementStatus): void => {
-    if (input.onTaskSettled === undefined) {
+    if (input.onTaskSettled === undefined || detachedForExit) { // what a settlement starts belongs to a session that goes on
       return;
     }
     const onTaskSettled = input.onTaskSettled;
@@ -826,10 +856,11 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
   const checkoutsToRelease = (): ChatBackgroundTask[] =>
     backgroundTasks.filter((task) => task.worktree !== undefined && goesWithChat(task) && !keptCheckouts.has(task.worktree.path));
 
-  // Git starts slowly on Windows, so an exit with a finished lane has more time there.
+  // Git starts slowly on Windows, so an exit with a finished lane has more time there. A lane whose last answer is being saved is one.
   let slowExit = false;
-  const looksAtFinishedLaneOnWindows = (): boolean => process.platform === "win32" && checkoutsToRelease().some((task) => task.status !== "running");
+  const looksAtFinishedLaneOnWindows = (): boolean => process.platform === "win32" && checkoutsToRelease().some((task) => task.status !== "running" || settlingForExit.has(task.id));
   const exitLimitMs = (): number | undefined => slowExit ? 3_000 : undefined;
+  const exitLookMs = (): number => slowExit ? 2_000 : 1_000;
 
   const keptWorkNote = (kept: readonly ChatBackgroundTask[], saved: readonly ChatBackgroundTask[] = []): string => formatKeptWorkAtExit(
     kept.filter((task) => task.worktree !== undefined && existsSync(task.worktree.path)),
@@ -862,14 +893,17 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
   const leaveNow = (): void => { process.exit(130); };
 
   /** One line on stderr at exit: which lanes leave work behind, where it is and how to get back to it. */
-  const reportKeptWork = async (options: { readonly releasing?: boolean } = {}): Promise<void> => {
+  const reportKeptWork = async (options: { readonly releasing?: boolean; readonly withinMs?: number } = {}): Promise<void> => {
     if (options.releasing !== true) slowExit = looksAtFinishedLaneOnWindows();
     const looked = checkoutsToRelease();
     watchLanesLeft();
     // The full-screen chat ends the process some time after an exit: a lane git has not answered for by then stays, and is named.
-    const withinMs = slowExit ? 2_000 : 1_000;
+    const withinMs = options.withinMs ?? exitLookMs();
     await Promise.all(looked.map(async (task) => {
-      if (staysToResume(task)) keptCheckouts.set(task.worktree!.path, "its lane was still at work"); // whatever it holds
+      if (staysToResume(task)) {
+        settlingForExit.delete(task.id); // one that nobody waited for is left for the next chat too
+        keptCheckouts.set(task.worktree!.path, "its lane was still at work"); // whatever it holds
+      }
       else if (options.releasing === true) await mayReleaseLane(task, { withinMs });
       else await mayRemoveCheckout(task.worktree!, { withinMs });
     }));
@@ -924,7 +958,10 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     // Let `stop()` return before invoking git filesystem work. The lifecycle entrypoints await this
     // promise, while the synchronous gate/abort above prevents a late background launch meanwhile.
     shutdownPromise = Promise.resolve().then(async () => {
-      await reportKeptWork({ releasing: true });
+      // Both fit in the time the full screen has: what an answered lane takes to save is left out of the time for git.
+      const started = Date.now();
+      await settleAnsweredForExit();
+      await reportKeptWork({ releasing: true, withinMs: Math.max(250, exitLookMs() - (Date.now() - started)) });
       // A launch may be mid-`git worktree add` (it is async now). Give it the same bounded window the
       // settling lanes get; its own generation check then releases the checkout it just made.
       if (pendingWorktreeLaunches.size > 0) {
@@ -970,7 +1007,8 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     }
   };
 
-  const launchBackgroundTask = (...launch: Parameters<typeof launchBackgroundTaskAsLane>) => runAsBackgroundLane(() => launchBackgroundTaskAsLane(...launch)); const launchBackgroundTaskAsLane = async ( // an artifact-only lane runs on the chat's runtime: its stop is the lane's, not the session's
+  const asTask = <T>(run: () => T): T => input.asTask === undefined ? run() : input.asTask(run);
+  const launchBackgroundTask = (...launch: Parameters<typeof launchBackgroundTaskAsLane>) => asTask(() => runAsBackgroundLane(() => launchBackgroundTaskAsLane(...launch))); const launchBackgroundTaskAsLane = async ( // an artifact-only lane runs on the chat's runtime: its stop is the lane's, not the session's
     record: ChatBackgroundTask,
     descriptor: ChatSubAgentDescriptor,
     resume: boolean,
@@ -1095,6 +1133,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     delete record.completedAt;
     delete record.result;
     delete record.error;
+    delete record.answered;
     // The checkout changes again from here, so an earlier attempt's patch no longer covers it.
     delete record.recoveryPatch;
     delete record.artifact;
@@ -1267,6 +1306,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     record.promise = runTurnWithRetry({
       run: () => laneAutoEditAtLaunch.run(allowsAutoEdit, () => askingAsLane(laneConfirm, () => laneGate.throughFirstModelCall(laneSignal, (leftProvider) => { // each attempt waits its turn before `run` assembles context
         attemptLeftNoTrace = true;
+        delete record.answered;
         if (requireReadOnly) {
           // The roster and workspace trust can change in the gate queue or during retry backoff.
           const checked = checkToolLaneAgent(descriptor.id, true, descriptor.id, approvedRoster, scriptAgentFingerprint);
@@ -1285,6 +1325,8 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
         return laneCalls.run(() => backgroundApp.runtime.run(sub.spec, runInput, { beforeFirstModelDispatch: admitLaneDispatch,
           onModelResponse: (response, context) => {
             leftProvider(); // release the first-model-call gate before forwarding usage
+            if ((response.toolCalls?.length ?? 0) === 0 && response.handoff === undefined) record.answered = true;
+            else delete record.answered;
             if (laneCalls.calls.length === 0) onLaneUsage?.(response.usage, {
               id: record.id,
               model: context.model,
@@ -1340,7 +1382,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       executionRecorder.settle();
       record.executionReceipt = executionRecorder.snapshot();
       captureTranscript(run.messages);
-      if (detachedForExit) {
+      if (leftForNextSession(record.id)) {
         return; // exiting — keep the durable "running" record for stale/resume
       }
       if (record.status === "cancelled") {
@@ -1375,12 +1417,12 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
           record.worktree = completedWorktree;
           // A clean checkout has no merge payload. Release it immediately; the artifact below keeps
           // its branch and empty-diff evidence. Changed worktrees remain available for merge review.
-          // A chat that ends meanwhile has said that this checkout stays for /resume-task.
+          // A chat that ends meanwhile, and does not wait for this lane, has said that this checkout stays for /resume-task.
           if (backgroundWorktreeIsClean(completedWorktree) && await recoveryPatchSecured(record)) {
             const released = await removeBackgroundWorktree({
               workspaceRoot: input.workspaceRoot,
               worktree: completedWorktree,
-              keep: () => detachedForExit,
+              keep: () => leftForNextSession(record.id),
             });
             if (released) {
               delete record.worktree;
@@ -1388,7 +1430,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
           }
         }
       }
-      if (detachedForExit) {
+      if (leftForNextSession(record.id)) {
         return; // exiting — keep the durable "running" record for stale/resume
       }
       if (cancelledMeanwhile()) {
@@ -1434,7 +1476,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       if (lastCommitted !== undefined) {
         captureTranscript(lastCommitted); // a failed lane keeps its last committed turn
       }
-      if (detachedForExit) {
+      if (leftForNextSession(record.id)) {
         return; // exiting — keep the durable "running" record for stale/resume
       }
       if (record.status === "cancelled") {
@@ -1451,7 +1493,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
           dispatchAdmitted
         };
       }
-      record.error = reducedDirectoryRunStop(error)?.message ?? (error instanceof Error ? error.message : String(error)).slice(0, 200); // a stop keeps its whole message: it names the way out
+      record.error = reducedDirectoryRunStop(error)?.message ?? textStart(error instanceof Error ? error.message : String(error), 200); // a stop keeps its whole message: it names the way out
       await saveRecoveryPatch(record);
       await checkpointBackgroundTasks();
       emitTaskSettled(record, "failed");
@@ -1642,7 +1684,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     }).catch(async (error) => {
       setOwn(group, "status", "failed");
       group.completedAt = new Date().toISOString();
-      group.error = error instanceof Error ? error.message.slice(0, 200) : String(error).slice(0, 200);
+      group.error = error instanceof Error ? textStart(error.message, 200) : textStart(String(error), 200);
       await checkpointBackgroundTasks();
     });
     if (!groupCancelled()) writeOut(input.io, formatBackgroundBestOfStarted(group, descriptor, parsed.tries, verifyCommand!, commandJson));
@@ -1685,6 +1727,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
   };
 
   const startBackgroundTaskFromTool = async (spec: BackgroundTaskToolStartSpec): Promise<BackgroundTaskToolStartResult> => {
+    const held = holdPausedTurn(); if (held !== undefined) await held;
     if (!acceptingBackgroundLaunches) {
       return { ok: false, reason: "background_runtime_shutdown" };
     }
@@ -2156,6 +2199,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
   // Lanes continued in this process: their checkout holds an earlier attempt's work (see cancel).
   const continuedLaneIds = new Set<string>();
   const continueBackgroundTask = async (request: ChatBackgroundContinueRequest): Promise<ChatBackgroundContinueResult> => {
+    const held = holdPausedTurn(); if (held !== undefined) await held;
     const id = request.id.trim();
     const task = findBackgroundTask(backgroundTasks, id);
     if (task === undefined) {
@@ -2242,8 +2286,8 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       else record.approvalOrigin = origin;
     });
     const allowsAutoEdit = input.permissionMode?.() === "auto-edit";
-    record.promise = Promise.resolve()
-      .then(() => runAsBackgroundLane(() => laneAutoEditAtLaunch.run(allowsAutoEdit, () => askingAsLane(approvalScope, () => spec.run(ctx)))))
+    record.promise = asTask(() => Promise.resolve()
+      .then(() => runAsBackgroundLane(() => laneAutoEditAtLaunch.run(allowsAutoEdit, () => askingAsLane(approvalScope, () => spec.run(ctx))))))
       .then(async (outcome) => {
         laneAborts.release(record.id);
         if (detachedForExit) return;
@@ -2258,7 +2302,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
           record.result = outcome.result ?? "";
           delete record.error;
         } else {
-          record.error = (outcome.error ?? "workflow lane failed").slice(0, 400);
+          record.error = textStart(outcome.error ?? "workflow lane failed", 400);
           if (outcome.result !== undefined) record.result = outcome.result; else delete record.result;
         }
         await checkpointBackgroundTasks();
@@ -2273,13 +2317,14 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
         }
         record.status = "failed";
         record.completedAt = new Date().toISOString();
-        record.error = reducedDirectoryRunStop(error)?.message ?? (error instanceof Error ? error.message : String(error)).slice(0, 200);
+        record.error = reducedDirectoryRunStop(error)?.message ?? textStart(error instanceof Error ? error.message : String(error), 200);
         await checkpointBackgroundTasks();
         emitTaskSettled(record, "failed");
       });
   };
 
   const startExternalLane = async (spec: ChatBackgroundExternalLaneSpec): Promise<ChatBackgroundExternalLaneStart> => {
+    const held = holdPausedTurn(); if (held !== undefined) await held;
     if (!acceptingBackgroundLaunches) return { ok: false, reason: "background_runtime_shutdown" };
     if (spec.task.trim().length === 0) return { ok: false, reason: "missing_task" };
     const record: ChatBackgroundTask = {
@@ -2299,6 +2344,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
   };
 
   const relaunchExternalLane = async (id: string, spec: ChatBackgroundExternalLaneSpec): Promise<ChatBackgroundExternalLaneStart> => {
+    const held = holdPausedTurn(); if (held !== undefined) await held;
     if (!acceptingBackgroundLaunches) return { ok: false, reason: "background_runtime_shutdown" };
     const record = findBackgroundTask(backgroundTasks, id);
     if (record === undefined) return { ok: false, reason: "not_found" };
@@ -2334,6 +2380,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     nameLanesLeft,
     reportKeptWork,
     detachForExit,
+    settleAnsweredForExit,
     startBackgroundTask,
     startDeepResearchTask,
     startBackgroundTaskFromTool,
@@ -2630,3 +2677,4 @@ function createBackgroundApp(input: CreateBackgroundAppInput): CreatedBackground
   });
   return { app: backgroundApp, surfaceParity: attested.attestation };
 }
+import { textStart } from "../society/text-start.js";

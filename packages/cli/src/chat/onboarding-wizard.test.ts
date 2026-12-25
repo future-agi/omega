@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -8,6 +8,7 @@ import { CONNECTOR_CATALOG, WITHDRAWN_CONNECTORS } from "./connector-recipes.gen
 import { connectorExampleLabels, joinExampleLabels } from "./connector-examples.js";
 import { WIZARD_STEP_COUNT } from "./tui/components/OnboardingWizard.js";
 import { pickChatConfig, projectChatConfigPath, readJsonFileSafely } from "./config.js";
+import { setManagedSettingsSystemPathForTests } from "./managed-settings.js";
 import type { ChatCommandIo } from "./types.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 
@@ -349,6 +350,28 @@ describe("/getstarted wizard", () => {
         expect(unknown.text()).toContain("My-Proxy");
         expect(persist).toHaveBeenCalledTimes(1);
       } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    });
+
+    it("are chosen under a managed rule for their own id, not for the vendor it also names", async () => {
+      const { env, root } = withAdded({ MY_PROXY_KEY: "test-key" });
+      const policy = path.join(root, "managed-settings.json");
+      setManagedSettingsSystemPathForTests(policy);
+      try {
+        const file = env.OMEGA_PROVIDERS_FILE!;
+        writeFileSync(file, readFileSync(file, "utf8").replace("My-Proxy", "claude"));
+        const persist = vi.fn();
+        writeFileSync(policy, JSON.stringify({ models: { allowlist: ["anthropic/*"] } }));
+        const refused = capture();
+        await runOnboarding({ ...base, env, io: refused.io, json: false, persist }, "/getstarted use claude");
+        expect(refused.text()).toContain("not permitted by managed policy");
+        expect(persist).not.toHaveBeenCalled();
+        writeFileSync(policy, JSON.stringify({ models: { allowlist: ["claude/*"] } }));
+        await runOnboarding({ ...base, env, io: capture().io, json: false, persist }, "/getstarted use claude");
+        expect(persist).toHaveBeenCalledWith("/repo", "claude", "house-large");
+      } finally {
+        setManagedSettingsSystemPathForTests(undefined);
         rmSync(root, { recursive: true, force: true });
       }
     });

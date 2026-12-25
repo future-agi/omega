@@ -56,7 +56,7 @@ export class FutureAgiTraceExporter {
    * @param options - Keys, URL, project and content settings. Every field is optional.
    */
   constructor(private readonly options: FutureAgiTraceExporterOptions = {}) {
-    this.fetchImpl = options.fetch ?? fetch;
+    this.fetchImpl = localOnlyFetch(options.fetch ?? fetch, "Trace export");
     const environmentUrl = futureAgiTracesUrl(process.env.FI_TRACES_URL?.trim() || process.env.FI_BASE_URL);
     this.url = options.endpoint ?? environmentUrl;
     // The environment's keys belong to the environment's Future AGI URL. An endpoint the caller chose
@@ -112,3 +112,4 @@ export class FutureAgiTraceExporter {
     this.releaseDetail();
   }
 }
+import { localOnlyFetch } from "./local-only.js";

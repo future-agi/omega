@@ -253,7 +253,8 @@ export async function listChatTaskSources(
             error: {
               sourceId: source.id,
               source: source.name,
-              message: error instanceof Error ? error.message.slice(0, 240) : "task source failed",
+              message:
+                error instanceof Error ? textStart(error.message, 240) : "task source failed",
             },
           };
         }
@@ -295,6 +296,7 @@ function normalizeTask(source: ChatTaskSource, task: ChatTaskSourceItem): ChatTa
     id,
     title,
     sourceId: source.id,
-    ...(task.description !== undefined ? { description: task.description.slice(0, 4_000) } : {}),
+    ...(task.description !== undefined ? { description: textStart(task.description, 4_000) } : {}),
   };
 }
+import { textStart } from "../society/text-start.js";

@@ -404,7 +404,7 @@ export function attributeRun(input: AttributeRunInput): OmegaCausalAttribution {
     const score = scoreMemoryBlock(read, output);
     const id = candidateId("memory_block", read.memoryBlockId);
     const label = read.contentExcerpt
-      ? `memory:${read.memoryBlockId} (${read.contentExcerpt.slice(0, 40)})`
+      ? `memory:${read.memoryBlockId} (${textStart(read.contentExcerpt, 40)})`
       : `memory:${read.memoryBlockId}`;
     rawCandidates.push({
       id,
@@ -782,3 +782,4 @@ export function extractRouteDecisionsFromTrace(events: readonly TraceEvent[]): T
   }
   return decisions;
 }
+import { textStart } from "./society-text-cut.js";

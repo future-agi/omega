@@ -678,7 +678,7 @@ function compactArgsPreview(args?: Readonly<Record<string, unknown>>): Readonly<
     const k = keys[i]!;
     const v = args[k];
     if (typeof v === "string") {
-      out[k] = v.length > MAX_PREVIEW_STRING_CHARS ? `${v.slice(0, MAX_PREVIEW_STRING_CHARS)}…` : v;
+      out[k] = v.length > MAX_PREVIEW_STRING_CHARS ? `${textStart(v, MAX_PREVIEW_STRING_CHARS)}…` : v;
     } else if (typeof v === "number" || typeof v === "boolean" || v === null) {
       out[k] = v;
     } else if (v !== undefined) {
@@ -741,7 +741,7 @@ function defaultStepDriver(ctx: TrajectReplayContext): TrajectStepDriverResult {
   cowState[`__traject_step_${ctx.stepIndex}_action`] = actionName;
   cowState[`__traject_step_${ctx.stepIndex}_args_digest`] = computeTrajectActionDigest(actionName, mergedArgs);
   if (intervention.promptPatch !== undefined) {
-    cowState[`__traject_step_${ctx.stepIndex}_prompt_patch`] = intervention.promptPatch.slice(0, 128);
+    cowState[`__traject_step_${ctx.stepIndex}_prompt_patch`] = textStart(intervention.promptPatch, 128);
   }
   if (intervention.skillPatchId !== undefined) {
     cowState[`__traject_step_${ctx.stepIndex}_skill_patch`] = intervention.skillPatchId;
@@ -1248,7 +1248,7 @@ export class TrajectDB {
         : undefined;
     const outputPreview =
       typeof input.outcome.output === "string" && input.outcome.output.length > MAX_PREVIEW_STRING_CHARS
-        ? `${input.outcome.output.slice(0, MAX_PREVIEW_STRING_CHARS)}…`
+        ? `${textStart(input.outcome.output, MAX_PREVIEW_STRING_CHARS)}…`
         : input.outcome.output;
 
     const timestamp = input.timestamp ?? this.now();
@@ -2290,3 +2290,4 @@ function markTrajectBackgroundBatch<T>(batch: T[]): T[] {
   Object.defineProperty(batch, Symbol.for("omega.trajectdb.backgroundBatch"), { value: true });
   return batch;
 }
+import { textStart } from "./society-text-cut.js";

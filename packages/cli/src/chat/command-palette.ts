@@ -117,6 +117,7 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   ["/simplify", "simplify code with a governed cleanup workflow — /simplify [target]"],
   ["/verify", "build a command-only verification plan - /verify [target]"],
   ["/todos", "to-do list built from this session's checks and tasks (maintainers)"],
+  ["/team-onboarding", "list this folder's skills, workflows and missing connectors"],
   ["/copy", "copy the latest assistant reply — /copy <n> picks an earlier one (TUI: pager entry n); /copy code [n] copies one code block"],
   ["/paste", "paste clipboard contents into the next prompt"],
   ["/voice", "set up voice prompt input — terminal system dictation; web microphone button with OMEGA_SPEECH_BASE_URL"],

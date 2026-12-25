@@ -79,7 +79,7 @@ export function createNomicEmbedder(options: NomicEmbedderOptions): BatchMemoryE
     const response = await sendEmbeddingRequest(fetchImpl, call, url, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify({
+      body: wellFormedJson({
         texts,
         model,
         task_type: kind === "document" ? "search_document" : "search_query",
@@ -88,7 +88,7 @@ export function createNomicEmbedder(options: NomicEmbedderOptions): BatchMemoryE
       ...embeddingTimeout(timeoutMs)
     });
     if (!response.ok) throw await embeddingHttpError(label, response);
-    const embeddings = ((await response.json()) as { embeddings?: unknown }).embeddings;
+    const embeddings = ((await readModelJson(response)) as { embeddings?: unknown }).embeddings;
     return Array.isArray(embeddings) ? (embeddings as number[][]) : [];
   }
 
@@ -105,3 +105,5 @@ export function createNomicEmbedder(options: NomicEmbedderOptions): BatchMemoryE
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { sendEmbeddingRequest, type EmbedCallOptions } from "./embedder-pre-send-gate.js";
+import { wellFormedJson } from "./well-formed-json.js";
+import { readModelJson } from "./sent-key-mask.js";

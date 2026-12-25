@@ -199,11 +199,11 @@ export function createLocalMergeBackEnvironment(options: LocalMergeBackEnvironme
           encoding: "utf8",
           stdio: ["ignore", "pipe", "pipe"]
         });
-        return { ok: true, output: String(output).slice(0, 8_000) };
+        return { ok: true, output: textStart(String(output), 8_000) };
       } catch (err) {
         const e = err as { stdout?: unknown; stderr?: unknown; message?: string };
         const out = `${e.stdout ? String(e.stdout) : ""}${e.stderr ? String(e.stderr) : ""}` || e.message || "verify failed";
-        return { ok: false, output: out.slice(0, 8_000) };
+        return { ok: false, output: textStart(out, 8_000) };
       }
     },
     promote(workspace: string, files: readonly ForgedCodeFile[]): string[] {
@@ -222,3 +222,4 @@ export function createLocalMergeBackEnvironment(options: LocalMergeBackEnvironme
     }
   };
 }
+import { textStart } from "./society-text-cut.js";

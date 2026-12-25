@@ -57,7 +57,7 @@
       "packages/core/src/models.ts:5267-5272": [{ "text": "...this.extraHeaders()", "sha": "2c19e88a459e" }],
       "packages/core/src/runtime-context-manager.ts:1457": [{ "text": "const fenced = repaired.map(fenceProgressSummary);", "sha": "f49d09aca568" }],
       "packages/core/src/runtime-context-manager.ts:1489-1493": [{ "text": "function fenceProgressSummary(message: Message): Message {", "sha": "ee5a2555582c" }],
-      "packages/core/src/runtime.ts:9452-9460": [{ "text": "turn", "sha": "e7ab9def2708" }]
+      "packages/core/src/runtime.ts:9452-9460": [{ "text": ");", "sha": "25fdd30b0747" }]
     }
   }
 }

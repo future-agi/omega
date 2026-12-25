@@ -49,8 +49,9 @@ export function createSyscallSandboxBroker(table: SyscallTable, principal: Omega
     seq += 1;
     await authorizeSyscallOrThrow(table, {
       principal,
-      op: { toolName: `${effect.kind}:${effect.detail}`.slice(0, 256), callId: `${effect.kind}-${seq}` },
+      op: { toolName: textStart(`${effect.kind}:${effect.detail}`, 256), callId: `${effect.kind}-${seq}` },
       requirements: [REQUIREMENT[effect.kind]]
     });
   };
 }
+import { textStart } from "../../society-text-cut.js";

@@ -35,6 +35,15 @@ describe("privacy surface", () => {
     rmSync(home, { recursive: true, force: true });
   });
 
+  it("says whether local-only mode is on, in words and in JSON", () => {
+    const show = (value: string | undefined, line: string): string =>
+      runPrivacyCommand({ io: { stdout: { write: () => true } }, json: line.includes("json"), workspaceRoot, env: { ...env, ...(value === undefined ? {} : { OMEGA_LOCAL_ONLY: value }) }, now }, line);
+    for (const [value, on] of [["1", true], ["0", false], [undefined, false]] as const) {
+      expect(show(value, "/privacy")).toContain(`Local-only mode: ${on ? "ON" : "off"} (OMEGA_LOCAL_ONLY)`);
+      expect(JSON.parse(show(value, "/privacy --json")).privacy.localOnly).toEqual({ env: "OMEGA_LOCAL_ONLY", on });
+    }
+  });
+
   it("states the local-first posture plainly with diagnostics OFF by default", () => {
     const out = capture();
     const command = createPrivacySlashCommand<unknown>({ io: { stdout: out.stdout }, json: false, workspaceRoot, env, now });

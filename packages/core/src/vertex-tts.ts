@@ -41,7 +41,7 @@ function languageCodeOf(voice: string): string {
 
 /** Build the house audio provider. Construction only — no network until `generateAudio` is called. */
 export function createVertexTtsProvider(options: VertexTtsProviderOptions): AudioPort {
-  const fetchImpl = sameHostFetch(options.fetch ?? fetch);
+  const fetchImpl = notingSentHeaders(sameHostFetch(options.fetch ?? fetch, { what: "Hosted speech" }));
   const apiVersion = options.apiVersion ?? "v1";
   const token = guardVertexTokenSource(options.tokenSource ?? createServiceAccountTokenSource(options.serviceAccount, options.fetch !== undefined ? { fetch: options.fetch } : {}), options.tokenSource !== undefined ? "tokenSource" : "serviceAccount", "createVertexTtsProvider");
   const defaultVoice = options.voice ?? DEFAULT_VOICE;
@@ -53,6 +53,7 @@ export function createVertexTtsProvider(options: VertexTtsProviderOptions): Audi
   return {
     id: `vertex-tts:${defaultVoice}`,
     async generateAudio(prompt: string, opts?: { voice?: string; kind?: "speech" | "music" }): Promise<GeneratedMedia> {
+      assertLocalOnlyUrl(musicUrl, "Hosted speech"); // before the token exchange
       const accessToken = await token();
       const headers = { authorization: `Bearer ${accessToken}`, "content-type": "application/json" };
 
@@ -61,12 +62,12 @@ export function createVertexTtsProvider(options: VertexTtsProviderOptions): Audi
         const res = await fetchImpl(musicUrl, {
           method: "POST",
           headers,
-          body: JSON.stringify({ instances: [{ prompt }], parameters: { sample_count: 1 } })
+          body: wellFormedJson({ instances: [{ prompt }], parameters: { sample_count: 1 } })
         });
         if (!res.ok) {
-          throw new Error(`vertex lyria predict failed: ${res.status} ${maskSentBearerTokens(await res.text())}`);
+          throw new Error(`vertex lyria predict failed: ${res.status} ${sentHeadersMasked(res, await res.text())}`);
         }
-        const json = (await res.json()) as { predictions?: readonly { audioContent?: string; mimeType?: string }[] };
+        const json = (await readModelJson(res)) as { predictions?: readonly { audioContent?: string; mimeType?: string }[] };
         const prediction = json.predictions?.[0];
         if (prediction?.audioContent === undefined) {
           throw new Error("vertex lyria returned no audio (safety filter or empty prediction)");
@@ -81,16 +82,16 @@ export function createVertexTtsProvider(options: VertexTtsProviderOptions): Audi
       const res = await fetchImpl("https://texttospeech.googleapis.com/v1/text:synthesize", {
         method: "POST",
         headers: { ...headers, "x-goog-user-project": options.project },
-        body: JSON.stringify({
+        body: wellFormedJson({
           input: { text: prompt },
           voice: { languageCode: languageCodeOf(voice), name: voice },
           audioConfig: { audioEncoding: encoding }
         })
       });
       if (!res.ok) {
-        throw new Error(`cloud text-to-speech synthesize failed: ${res.status} ${maskSentBearerTokens(await res.text())}`);
+        throw new Error(`cloud text-to-speech synthesize failed: ${res.status} ${sentHeadersMasked(res, await res.text())}`);
       }
-      const json = (await res.json()) as { audioContent?: string };
+      const json = (await readModelJson(res)) as { audioContent?: string };
       if (json.audioContent === undefined) {
         throw new Error("cloud text-to-speech returned no audioContent");
       }
@@ -98,6 +99,9 @@ export function createVertexTtsProvider(options: VertexTtsProviderOptions): Audi
     }
   };
 }
-import { guardVertexTokenSource, maskSentBearerTokens } from "./vertex-token-guard.js";
+import { guardVertexTokenSource } from "./vertex-token-guard.js";
 import { vertexPath } from "./path-segment.js";
 import { sameHostFetch } from "./same-host-fetch.js";
+import { assertLocalOnlyUrl } from "./local-only.js";
+import { wellFormedJson } from "./well-formed-json.js";
+import { notingSentHeaders, readModelJson, sentHeadersMasked } from "./sent-key-mask.js";

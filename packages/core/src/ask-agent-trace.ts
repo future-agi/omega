@@ -29,7 +29,7 @@ const asksText = (n: number): string => `${n} ${n === 1 ? "ask" : "asks"}`;
 const UNRESOLVED = "an agent it could not resolve";
 const MAX_REF_CHARS = 200;
 const isUnresolved = (id: JsonValue | undefined, name: JsonValue | undefined): boolean => id === "unknown" && name === "unknown agent";
-const unresolvedText = (ref: string | undefined): string => (ref === undefined ? UNRESOLVED : `${UNRESOLVED} ("${ref.replace(/\s+/g, " ").slice(0, MAX_REF_CHARS)}")`);
+const unresolvedText = (ref: string | undefined): string => (ref === undefined ? UNRESOLVED : `${UNRESOLVED} ("${textStart(ref.replace(/\s+/g, " "), MAX_REF_CHARS)}")`);
 
 function splitReason(reason: string | undefined): { main: string[]; detail: string | undefined } {
   const lines = (reason ?? "").split("\n").filter((line) => line !== "");
@@ -321,3 +321,4 @@ export function askTraceLines(events: readonly TraceEvent[], options: { runId: s
   else if (runFinished !== undefined) lines.push(`  Outcome: the run finished at ${at(timeOf(runFinished) - base)}.`);
   return lines;
 }
+import { textStart } from "./society-text-cut.js";

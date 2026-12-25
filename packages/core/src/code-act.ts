@@ -148,7 +148,7 @@ function boundedInt(value: unknown, fallback: number, bounds: { readonly min: nu
 }
 
 function clip(text: string, max: number): string {
-  return text.length > max ? `${text.slice(0, max)} [truncated]` : text;
+  return text.length > max ? `${textStart(text, max)} [truncated]` : text;
 }
 
 /** One line of the instructions for `tool`: how to call it, what it does, its input schema. */
@@ -386,3 +386,4 @@ export function codeActAgent(options: CodeActAgentOptions): DefineAgentOptions {
     tools: [tool as unknown as ToolDefinition]
   };
 }
+import { textStart } from "./society-text-cut.js";

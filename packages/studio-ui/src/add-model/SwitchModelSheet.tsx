@@ -7,6 +7,7 @@ import { getModels, type StudioConfiguredModel } from "@omega/studio-protocol/cl
 import { SheetClose } from "../app/chunk-frame.js";
 import { useModalFocus } from "../app/useModalFocus.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
+import { KeyField } from "../connection/KeyField.js";
 import { giveSessionKey, MODEL_KEYS_CAPABILITY, readKeySources, type KeySource } from "./model-access.js";
 import { useModelChoice } from "../presets/useModelChoice.js";
 import { isEchoModel, REAL_MODEL_OPTIONS } from "../story/echo-model.js";
@@ -183,20 +184,18 @@ export function SwitchModelSheet({ entryId, threadId, close, onSwitched }: Switc
                   ))}
                 </select>
               </label>
-              <label className="switch-model-field">
-                <span className="quiet">{selectedOption.envVar}</span>
-                <input
-                  type="password"
+              <div className="switch-model-field">
+                <label className="quiet" htmlFor="switch-model-key">{selectedOption.envVar}</label>
+                <KeyField
+                  id="switch-model-key"
                   className="add-model-key"
-                  autoComplete="off"
-                  spellCheck={false}
                   value={apiKey}
                   disabled={busy}
                   placeholder={`Paste your ${selectedOption.label} API key`}
                   data-testid="switch-model-key-input"
                   onChange={(event) => { setApiKey(event.target.value); setProblem(undefined); }}
                 />
-              </label>
+              </div>
               <p className="muted">omega dev keeps this key in memory for this session only; it is never saved to disk.</p>
               {status !== undefined && <p className="muted" role="status">{status}</p>}
               {problem !== undefined && <p className="form-problem" role="alert" data-testid="switch-model-problem">{problem}</p>}

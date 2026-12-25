@@ -166,7 +166,7 @@ function readTransport(options: object, loader: WebSiteLoaderName, maxBytes: num
   if (injected !== undefined && typeof injected !== "function") throw new WebSiteLoaderError("invalid_option", loader);
   return {
     loader,
-    fetch: (injected ?? globalThis.fetch) as WebPageFetch,
+    fetch: localOnlyFetch((injected ?? globalThis.fetch) as WebPageFetch, "Reading web pages"),
     isDefaultTransport: injected === undefined,
     timeoutMs: limit(options, "timeoutMs", DEFAULT_TIMEOUT_MS, 1, 2_147_483_647, loader),
     maxBytes,
@@ -236,7 +236,7 @@ async function fetchBytes(transport: Transport, url: string, accept: string): Pr
     if (error instanceof PublicUrlRefusedError) {
       throw new WebSiteLoaderError(error.reason === "dns" ? "fetch_failed" : "unsupported_url", loader);
     }
-    if (error instanceof WebSiteLoaderError) throw error;
+    if (error instanceof WebSiteLoaderError || error instanceof LocalOnlyError) throw error;
     throw new WebSiteLoaderError("fetch_failed", loader);
   } finally {
     clearTimeout(timer);
@@ -651,7 +651,7 @@ export function createFirecrawlClient(options: FirecrawlClientOptions): Firecraw
 
   const request = async (method: "GET" | "POST", url: string, body: Record<string, unknown> | undefined, outer: AbortSignal | undefined): Promise<unknown> => {
     if (isAborted(outer)) throw aborted(FIRECRAWL);
-    const transport = (injected ?? globalThis.fetch) as FirecrawlFetch;
+    const transport = localOnlyFetch((injected ?? globalThis.fetch) as FirecrawlFetch, "Reading web pages");
     const timeout = AbortSignal.timeout(timeoutMs);
     const signal = outer === undefined ? timeout : AbortSignal.any([outer, timeout]);
     const stopped = (): WebSiteLoaderError => (isAborted(outer) ? aborted(FIRECRAWL) : new WebSiteLoaderError("timeout", FIRECRAWL));
@@ -678,7 +678,7 @@ export function createFirecrawlClient(options: FirecrawlClientOptions): Firecraw
       ok = response.ok;
       raw = await settle(Promise.resolve().then(() => response.text()));
     } catch (error) {
-      if (error instanceof WebSiteLoaderError) throw error;
+      if (error instanceof WebSiteLoaderError || error instanceof LocalOnlyError) throw error;
       if (signal.aborted) throw stopped();
       throw new WebSiteLoaderError("fetch_failed", FIRECRAWL);
     }
@@ -850,3 +850,4 @@ export async function loadFirecrawl(url: string, options: FirecrawlLoaderOptions
   }
   return documents(pages.slice(0, maxPages));
 }
+import { LocalOnlyError, localOnlyFetch } from "./local-only.js";

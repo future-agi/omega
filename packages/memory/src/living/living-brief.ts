@@ -157,7 +157,7 @@ function estimateTokens(text: string): number {
 function cleanSingleLine(text: string, maxChars = 220): string {
   const safe = redactLivingText(text).text.replace(/\s+/gu, " ").trim();
   if (safe.length <= maxChars) return safe;
-  return `${safe.slice(0, maxChars - 3).trimEnd()}...`;
+  return `${textStart(safe, maxChars - 3).trimEnd()}...`;
 }
 
 function dedupeNormalized(items: readonly string[], limit: number): string[] {
@@ -434,7 +434,7 @@ export async function renderLivingMemoryBrief(
 
   let markdown = `${blocks.join("\n\n")}\n`;
   if (markdown.length > maxChars) {
-    markdown = `${markdown.slice(0, Math.max(0, maxChars - 1))}\n`;
+    markdown = `${textStart(markdown, Math.max(0, maxChars - 1))}\n`;
     truncated = true;
   }
 
@@ -621,3 +621,4 @@ export async function runLivingReconciliation(
     brief
   };
 }
+import { textStart } from "../internal/whole-text.js";

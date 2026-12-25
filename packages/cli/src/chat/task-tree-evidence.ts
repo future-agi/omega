@@ -627,7 +627,7 @@ export function connectorToolEvidence(input: TaskTreeEvidenceInput): {
   if (line === undefined) {
     return { present: false, summary: "" };
   }
-  return { present: true, summary: line.replace(/^-\s*/u, "").slice(0, 300) };
+  return { present: true, summary: textStart(line.replace(/^-\s*/u, ""), 300) };
 }
 
 export function preflightAuditNeedsCapabilityMapping(input: TaskTreeEvidenceInput): boolean {
@@ -656,7 +656,7 @@ function environmentSnapshotEvidence(input: TaskTreeEvidenceInput, pattern: RegE
   if (line === undefined) {
     return { present: false, summary: "" };
   }
-  return { present: true, summary: line.replace(/^-\s*/u, "").slice(0, 300) };
+  return { present: true, summary: textStart(line.replace(/^-\s*/u, ""), 300) };
 }
 
 function latestWorkflowOrganismEvidence(input: TaskTreeEvidenceInput): LatestWorkflowOrganismEvidence {
@@ -669,7 +669,7 @@ function latestWorkflowOrganismEvidence(input: TaskTreeEvidenceInput): LatestWor
   if (line === undefined) {
     return { present: false, summary: "", routeGap: false };
   }
-  const summary = line.replace(/^-\s*/u, "").slice(0, 300);
+  const summary = textStart(line.replace(/^-\s*/u, ""), 300);
   return {
     present: true,
     summary,
@@ -707,3 +707,4 @@ function evidenceAdditions(
     reasons,
   };
 }
+import { textStart } from "../society/text-start.js";

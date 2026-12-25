@@ -19,19 +19,9 @@
 .reconnect-form input {
   flex: 1; min-width: 0; height: 32px; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface);
 }
-.reconnect-field { position: relative; flex: 1; min-width: 0; display: flex; }
-.reconnect-form .reconnect-field input { padding-right: 60px; }
-.reconnect-show {
-  position: absolute; top: 0; right: 0; bottom: 0; min-width: 56px; padding: 0 10px; border: 0; background: none; color: var(--primary); font: inherit; cursor: pointer;
-}
-.reconnect-show[aria-pressed="true"] { font-weight: 600; }
-.reconnect-show:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; border-radius: var(--radius); }
-/* Phones: 44 px targets, and 16 px text so focusing the field does not zoom the page. */
-@media (max-width: 599px) {
-  .reconnect-form input { height: 44px; font-size: 16px; }
-  .reconnect-form .button { min-height: 44px; font-size: 16px; }
-  .reconnect-show { font-size: 16px; }
-}
+.reconnect-form .key-field { flex: 1; }
+/* Phones: 44 px targets (the field's own are key-field.css's). */
+@media (max-width: 599px) { .reconnect-form .button { min-height: 44px; font-size: 16px; } }
 .reconnect-form input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
 .reconnect-form input[aria-invalid="true"] { border-color: var(--error); }
 /* A key that did not work (KeyProblem, RefusedNote.tsx): one look on the sign-in card, in the caller popover and in a toast, at the text size around it. */

@@ -158,6 +158,7 @@ it("a chat refused because its provider waits lists it as waiting, and starts in
       configured: false,
       via: "none",
       waiting: true,
+      asked: { provider: true },
     });
     confirmProjectProviders({
       workspaceRoot,
@@ -165,7 +166,11 @@ it("a chat refused because its provider waits lists it as waiting, and starts in
       save: false,
       env,
     });
-    expect(await controller.retryStart?.()).toEqual({ ok: true });
+    expect(await controller.retryStart?.()).toEqual({
+      ok: true,
+      vendor: "team",
+      model: "m1",
+    });
     expect(controller.hasStartupFailure?.()).toBe(false);
     expect(options.find((option) => option.vendor === "team")).toMatchObject({ configured: true });
   } finally {

@@ -170,7 +170,7 @@ Three things read the kind:
 
 <details><summary>Source</summary>
 
-The kinds: `packages/memory/src/types.ts:281`. Ingestion's default: `packages/memory/src/ingest/pipeline.ts:1025`. The `kinds` filter excludes a record with no kind (`packages/memory/src/types.ts:101-105`, `packages/memory/src/stores/memory.ts:11981-11983`); `kindBoosts` is applied by the hybrid scorer (`packages/memory/src/stores/memory.ts:14043-14056`). The consolidation plan's windows (a day, a week, importance 0.75): `packages/memory/src/stores/memory.ts:5862-5873`; its actions by kind: `packages/memory/src/stores/memory.ts:5917-5941`, `packages/memory/src/stores/memory.ts:5943-5967`, `packages/memory/src/stores/memory.ts:5969-5986`, `packages/memory/src/stores/memory.ts:9917-9940`. The test beside the example checks the `kinds` filter and each of these proposals, and that planning does not modify the store.
+The kinds: `packages/memory/src/types.ts:281`. Ingestion's default: `packages/memory/src/ingest/pipeline.ts:1026`. The `kinds` filter excludes a record with no kind (`packages/memory/src/types.ts:101-105`, `packages/memory/src/stores/memory.ts:12010-12012`); `kindBoosts` is applied by the hybrid scorer (`packages/memory/src/stores/memory.ts:14072-14085`). The consolidation plan's windows (a day, a week, importance 0.75): `packages/memory/src/stores/memory.ts:5891-5902`; its actions by kind: `packages/memory/src/stores/memory.ts:5917-5941`, `packages/memory/src/stores/memory.ts:5943-5967`, `packages/memory/src/stores/memory.ts:5969-5986`, `packages/memory/src/stores/memory.ts:9946-9969`. The test beside the example checks the `kinds` filter and each of these proposals, and that planning does not modify the store.
 
 </details>
 
@@ -188,7 +188,7 @@ The record store above serves agents. A governed process has a second one, the m
 
 <details><summary>Source</summary>
 
-The record store's operation log: its kinds and fields (`packages/memory/src/stores/memory.ts:1283-1327`), `listOperations` (`packages/memory/src/stores/memory.ts:2077`), and the entry each change appends (`packages/memory/src/stores/memory.ts:2984-3013`). The event log's kinds and truth tiers: `packages/memory/src/event-log/types.ts:17-35`; its hash chain: `packages/memory/src/event-log/hash-chain.ts:96-98`, `packages/memory/src/event-log/event-log.ts:376`; its write gate and defaults: `packages/memory/src/guards/gate.ts:13-17`, `packages/memory/src/guards/gate.ts:245-250`.
+The record store's operation log: its kinds and fields (`packages/memory/src/stores/memory.ts:1283-1327`), `listOperations` (`packages/memory/src/stores/memory.ts:2077`), and the entry each change appends (`packages/memory/src/stores/memory.ts:2994-3023`). The event log's kinds and truth tiers: `packages/memory/src/event-log/types.ts:17-35`; its hash chain: `packages/memory/src/event-log/hash-chain.ts:96-98`, `packages/memory/src/event-log/event-log.ts:376`; its write gate and defaults: `packages/memory/src/guards/gate.ts:13-17`, `packages/memory/src/guards/gate.ts:245-250`.
 
 </details>
 
@@ -204,7 +204,7 @@ The record store's operation log: its kinds and fields (`packages/memory/src/sto
 
 <details><summary>Source</summary>
 
-The automatic writes set `scope: "session"` (`packages/core/src/runtime.ts:11981-11992`). `put` screens the record with the store's write gate, which is on by default, before storing it (`packages/memory/src/stores/memory-store-write-gate.ts:36-47`, `packages/memory/src/stores/memory.ts:10166-10175`), and `list` and `delete` check a tenant only with an `identity`, and a `"multi-tenant"` store refuses them without one (`packages/memory/src/stores/memory.ts:337-346`). The test beside the example checks that `seat` recalls a record that says `seats`. The CLI installs its default embedder at start-up, behind `OMEGA_SEMANTIC_RECALL=1` (`packages/cli/src/cli-main.ts:813`, `packages/cli/src/model-resolver.ts:170-187`), and picks the provider in `packages/cli/src/memory-embedder-selection.ts:141-182`.
+The automatic writes set `scope: "session"` (`packages/core/src/runtime.ts:11981-11992`). `put` screens the record with the store's write gate, which is on by default, before storing it (`packages/memory/src/stores/memory-store-write-gate.ts:36-47`, `packages/memory/src/stores/memory.ts:10166-10175`), and `list` and `delete` check a tenant only with an `identity`, and a `"multi-tenant"` store refuses them without one (`packages/memory/src/stores/memory.ts:337-346`). The test beside the example checks that `seat` recalls a record that says `seats`. The CLI installs its default embedder at start-up, behind `OMEGA_SEMANTIC_RECALL=1` (`packages/cli/src/cli-main.ts:810`, `packages/cli/src/model-resolver.ts:170-187`), and picks the provider in `packages/cli/src/memory-embedder-selection.ts:141-182`.
 
 </details>
 

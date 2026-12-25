@@ -1,9 +1,11 @@
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
-import type { ChatEditDelta, ChatCommandIo } from "./types.js";
+import type { ChatEditDelta, ChatEditSide, ChatCommandIo } from "./types.js";
 import {
   computeLineDiff,
-  renderReadOnlyEditDiffCard
+  renderReadOnlyEditDiffCard,
+  type ChatLineDiff
 } from "./edit-diff.js";
+import { sidesOf } from "./edit-history-recorder.js";
 import { offeredChatCommands } from "./command-retirement.js";
 import { CHAT_MANUAL_HANDOFF_COMMANDS } from "./handoff-command-paths.js";
 import { chatStyle, sectionRule } from "./theme.js";
@@ -67,14 +69,18 @@ export function formatRecentEditDiffs(
   const recent = normalizedRequestedPath === undefined
     ? changedFiles
     : changedFiles.filter((delta) => normalizeDiffPath(delta.path) === normalizedRequestedPath);
-  if (normalizedRequestedPath !== undefined && recent.length === 0) {
+  if (normalizedRequestedPath !== undefined && recent.length === 0 && !deltas.some((delta) => delta.cannotUndo !== undefined && normalizeDiffPath(delta.path) === normalizedRequestedPath)) {
     return formatMissingDiffPath(deltas, requestedPath ?? normalizedRequestedPath, json, color);
   }
+  const notShown = deltas
+    .filter((delta) => normalizedRequestedPath === undefined || normalizeDiffPath(delta.path) === normalizedRequestedPath)
+    .flatMap((delta) => delta.cannotUndo === undefined ? [] : sidesOf(delta).map(({ path }) => ({ path, reason: delta.cannotUndo })));
   const rows = recent.map((delta) => {
-    const diff = computeLineDiff(delta.before ?? "", delta.after);
+    const diff = lineDiffOf(delta);
     return {
       path: delta.path,
       isNew: delta.before === null,
+      ...(delta.after === null ? { deleted: true } : {}),
       removed: diff.removed,
       added: diff.added
     };
@@ -87,6 +93,7 @@ export function formatRecentEditDiffs(
       max: Math.max(5, rows.length), // never fewer than `count`: 1.x scripts read it as the most rows there can be
       ...(requestedPath !== undefined ? { path: requestedPath } : {}),
       diff: rows,
+      ...(notShown.length > 0 ? { notShown } : {}),
       review: buildDiffReviewGuidance(rows.length),
       ...(workflow !== undefined ? { workflow } : {}),
       modelTurn: false,
@@ -101,22 +108,24 @@ export function formatRecentEditDiffs(
     })}\n`;
   }
   const s = chatStyle(color);
+  const notShownLines = notShown.map(({ path, reason }) => `  ${s.muted(`Not shown: ${path} (${reason})`)}`);
   if (recent.length === 0) {
     return [
       "",
       `  ${sectionRule("recent agent edits · 0", 60, s)}`,
-      `  ${s.muted("No agent edits in this session yet.")}`,
+      ...(notShown.length === 0 ? [`  ${s.muted("No agent edits in this session yet.")}`] : notShownLines),
       ...(workflow !== undefined ? [`  ${s.muted(`Workflow: ${formatWorkflowCockpitSummary(workflow)}`)}`] : []),
       `  ${s.muted("Next: /workflow context-diff --json -> /code <task> -> /diff --json")}`,
       ""
     ].join("\n");
   }
   const rendered = recent
-    .map((delta) => renderReadOnlyEditDiffCard(delta.path, computeLineDiff(delta.before ?? "", delta.after), delta.before === null, color))
+    .map((delta) => renderReadOnlyEditDiffCard(delta.path, lineDiffOf(delta), delta.before === null, color, delta.after === null))
     .join("");
   return [
     "",
     `  ${sectionRule(`recent agent edits · ${recent.length}`, 60, s)}${rendered}`,
+    ...notShownLines,
     `  ${s.muted(requestedPath === undefined ? "Focus a file with: /diff <path>" : `Focused file: ${requestedPath}`)}`,
     "",
     `  ${s.muted("review loop:")}`,
@@ -165,14 +174,20 @@ function parseDiffArgs(
 
 // One row per file, first-seen order: the first edit's before against the latest edit's after,
 // so a file edited several times shows every change, not only the last one.
-function collapseDeltasByPath(deltas: readonly ChatEditDelta[]): ChatEditDelta[] {
-  const byPath = new Map<string, ChatEditDelta>();
-  for (const delta of deltas) {
+function lineDiffOf({ before, after }: ChatEditSide): ChatLineDiff {
+  const diff = computeLineDiff(before ?? "", after ?? "");
+  return after === null ? { ...diff, added: [] } : diff; // no file has no line, not one empty line
+}
+
+// A file that was made and removed again has no row.
+function collapseDeltasByPath(deltas: readonly ChatEditDelta[]): ChatEditSide[] {
+  const byPath = new Map<string, ChatEditSide>();
+  for (const delta of deltas.filter((edit) => edit.cannotUndo === undefined).flatMap(sidesOf)) {
     const key = normalizeDiffPath(delta.path);
     const first = byPath.get(key);
     byPath.set(key, first === undefined ? delta : { ...first, after: delta.after });
   }
-  return [...byPath.values()];
+  return [...byPath.values()].filter((side) => side.before !== null || side.after !== null);
 }
 
 function normalizeDiffPath(value: string): string {
@@ -185,7 +200,7 @@ function formatMissingDiffPath(
   json: boolean,
   color: boolean
 ): string {
-  const paths = [...new Set(deltas.map((delta) => delta.path))];
+  const paths = [...new Set(deltas.flatMap(sidesOf).map((side) => side.path))];
   if (json) {
     return `${JSON.stringify({
       commandError: {

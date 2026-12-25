@@ -29,7 +29,7 @@ export const CHAT_EMPTY_STATE_RECEIPTS: Readonly<Record<ChatEmptyStateControl, C
   // and the chain covers both: /diff shows whether anything changed, /redo puts back an edit that was
   // already undone, and asking for a change is the route when there is genuinely nothing there.
   undo: {
-    why: "nothing to undo",
+    why: "nothing to undo: no change of Omega's file tools is left. What a shell command changed, /rewind --files or git can bring back",
     next: ["/diff", "/redo", "Ask: make a file change", "/undo"]
   },
   // Mirror image: the redo stack is filled ONLY by a successful /undo and is emptied by a successful

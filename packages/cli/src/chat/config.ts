@@ -546,7 +546,7 @@ export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatCo
   const instructions = pickInstructionCaps(chat.instructions);
   if (instructions !== undefined) out.instructions = instructions;
   Object.assign(out, plainConfigChoice(chat));
-  if (isPlainConfigName(chat.fetchProvider)) out.fetchProvider = chat.fetchProvider;
+  if (isPlainConfigId(chat.fetchProvider)) out.fetchProvider = chat.fetchProvider;
   if (typeof chat.maxRetries === "number" && Number.isFinite(chat.maxRetries) && chat.maxRetries >= 0) {
     out.maxRetries = Math.floor(chat.maxRetries);
   }
@@ -1892,7 +1892,7 @@ function pickChatTerminalPreferencesConfig(raw: unknown): ChatTerminalPreference
     locale?: ChatLocale;
   } = {};
   if (typeof input.title === "string" && input.title.trim().length > 0) {
-    out.title = input.title.trim().slice(0, 120);
+    out.title = textStart(input.title.trim(), 120);
   }
   if (input.theme === "auto" || input.theme === "plain" || input.theme === "color") {
     out.theme = input.theme;
@@ -2161,7 +2161,7 @@ export function persistUserChatTrajectDbConfig(
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import { addedProviderModelArgs } from "./added-provider-model.js";
 import { projectRunSettingsToWithhold, withholdProjectRunSettings } from "./project-run-settings.js";
-import { MODEL_ID_MAX_CHARS, configNameDiagnostics, overlongConfigModel, isEchoBackend, isPlainConfigName, plainConfigChoice, recordUserModelChoice, userModelForBackend } from "./config-model-choice.js";
+import { MODEL_ID_MAX_CHARS, configNameDiagnostics, overlongConfigModel, isEchoBackend, isPlainConfigId, plainConfigChoice, recordUserModelChoice, userModelForBackend } from "./config-model-choice.js";
 
 /**
  * `config` with the `maxRetries` the project file itself saves, when it saves one. Setup proposes and writes that file,
@@ -2256,8 +2256,9 @@ export function warningsForChatOutput(
   for (const { code, message } of diagnostics) if (code === "server-left-out") script.write(`omega chat: ${message}\n`);
   return diagnostics.filter(({ code }) => code !== "server-left-out");
 }
+import { textStart } from "../society/text-start.js";
 
-import { makerCanAnswer, providerName, savedPayer, startsAnotherWay, type TypedOverSignIn } from "./saved-payer.js";
+import { makerCanAnswer, providerName, savedPayer, startsAnotherWay } from "./saved-payer.js";
 
 /** The other maker that `<maker>/<id>` names for a chat saved for a provider with models of its own only. */
 function otherMakerNamed(model: string | undefined, backend: string | undefined): string | undefined {
@@ -2292,12 +2293,4 @@ export function startsAnotherWayRefusal(args: readonly string[], env: NodeJS.Pro
   if (payer === "address" || payer === "gateway") return undefined;
   const here = payer === "sign-in" && saved.startsWith("openai") ? "your ChatGPT sign-in" : providerName(saved);
   return `${here[0]!.toUpperCase()}${here.slice(1)} has no ${model}, so nothing was sent. ${providerName(maker)} starts with \`--backend ${maker} --model ${model!.slice(model!.indexOf("/") + 1)}\`.`;
-}
-
-/** The other maker's model that `--model` names for a chat saved for a ChatGPT sign-in ({@link typedOverSignInLine}). */
-export function typedOverSignIn(args: readonly string[], config: ChatConfig, env: NodeJS.ProcessEnv): TypedOverSignIn | undefined {
-  const model = valueAfter(args, "--model"), maker = valueAfter(args, "--backend") === undefined ? otherMakerNamed(model, config.backend) : undefined;
-  if (maker === undefined) return undefined;
-  const saved = chatProviderBackendId(config.backend!);
-  return saved.startsWith("openai") && savedPayer(saved, env) === "sign-in" ? { maker, model: model!.trim() } : undefined;
 }

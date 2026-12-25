@@ -82,7 +82,7 @@ export function modelIdTypedForBackend(
 }
 
 /** The id as the provider's lists spell it: the registry, the bundled list, or the refreshed one. */
-function listedModelId(
+export function listedModelId(
   providerId: string,
   id: string,
   registry?: KnownModelIds,

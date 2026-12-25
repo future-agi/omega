@@ -9,7 +9,6 @@ import * as directoryTrust from "./directory-trust.js";
 import {
   augmentArgsWithConfig,
   startsAnotherWayRefusal,
-  typedOverSignIn,
   pickChatConfig,
   loadChatConfigWithDiagnostics,
   mergeChatConfigs,
@@ -23,6 +22,7 @@ import {
 } from "./config.js";
 
 import { vendorApiKeyEnvNames } from "../connect/vendor-metadata.js";
+import { typedOverSignIn } from "./line-model-target.js";
 import type { ConnectVendor } from "../connect/store.js";
 import { collectProjectInstructions } from "./project-instructions.js";
 import { createProfile } from "./profiles.js";
@@ -737,7 +737,7 @@ describe("augmentArgsWithConfig — a saved model belongs to its saved backend",
       writeFileSync(path.join(home, "connect.json"), JSON.stringify({ version: 1, credentials: { [vendor]: { vendor, authMode, secret: "fixture-secret", source: "login" } } }), { mode: 0o600 });
     const start = (backend: string, env: NodeJS.ProcessEnv, model = M) => augmentArgsWithConfig(["--model", model], { backend }, { OMEGA_HOME: home, ...env });
     const goes = (backend: string, env: NodeJS.ProcessEnv, model = M) => start(backend, env, model)[3] !== backend;
-    const typed = (backend: string, env: NodeJS.ProcessEnv, model = M) => typedOverSignIn(["--model", model], { backend }, { OMEGA_HOME: home, ...env });
+    const typed = (backend: string, env: NodeJS.ProcessEnv, model = M) => typedOverSignIn(["--model", model], backend, { env: { OMEGA_HOME: home, ...env } });
 
     it.each(["openai", "anthropic", "google", "xai", "deepseek", "mistral"])("the gateway's one key keeps %s, a key of its own does not", (backend) => {
       const model = backend === "mistral" ? "openai/gpt-4o" : M, env = { ...ONE_KEY, ...KEY, ...(backend === "mistral" ? { OPENAI_API_KEY: "fixture" } : {}) };
@@ -755,7 +755,7 @@ describe("augmentArgsWithConfig — a saved model belongs to its saved backend",
       expect(start(backend, KEY)).toEqual(["--model", M, "--backend", "mistral"]); // named, so that a gateway login does not take it
       expect(goes(backend, {})).toBe(false);
       for (const env of [KEY, {}]) expect(typed(backend, env)).toEqual({ maker: "mistral", model: M });
-      for (const model of ["openai/gpt-5.5", "gpt-5.5", "mistral-large-latest"]) {
+      for (const model of ["openai/gpt-5.5", "gpt-5.5", "nobody-lists-this"]) {
         expect(goes(backend, { ...KEY, OPENAI_API_KEY: "fixture" }, model)).toBe(false);
         expect(typed(backend, { ...KEY, OPENAI_API_KEY: "fixture" }, model)).toBeUndefined();
       }
@@ -795,7 +795,7 @@ describe("augmentArgsWithConfig — a saved model belongs to its saved backend",
     it("names nothing where no sign-in is left", () => {
       expect(typed("openai", { ...KEY, OPENAI_API_KEY: "fixture" })).toBeUndefined();
       expect(typed("openrouter", KEY)).toBeUndefined();
-      expect(typedOverSignIn(["--backend", "mistral", "--model", M], { backend: "openai-chatgpt" }, KEY)).toBeUndefined();
+      expect(typedOverSignIn(["--backend", "mistral", "--model", M], "openai-chatgpt", { env: KEY })).toBeUndefined();
     });
   });
 

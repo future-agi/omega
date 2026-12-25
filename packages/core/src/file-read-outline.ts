@@ -48,7 +48,7 @@ export function readFileWindow(
     if (
       markdown ? MARKDOWN_HEADING.test(line) : OUTLINE_LINE.test(line) && !OUTLINE_SKIP.test(line)
     ) {
-      entries.push(`${index + 1}: ${line.slice(0, OUTLINE_LINE_CHARS)}`);
+      entries.push(`${index + 1}: ${textStart(line, OUTLINE_LINE_CHARS)}`);
     }
   });
   if (entries.length * 2 > lines.length || entries.length * 400 < lines.length) return window;
@@ -79,3 +79,4 @@ export function readFileWindow(
       "for example offset=<line> limit=200.",
   };
 }
+import { textStart } from "./society-text-cut.js";

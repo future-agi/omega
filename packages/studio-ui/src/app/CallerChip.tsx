@@ -10,15 +10,32 @@
 // is drawn empty on every served page, so the words that fill it later are announced. It is a toast (caller-toast.css): fixed, out of
 // the header's row, so the logo, the chip and the ☰ stay where they are; its close button or Escape takes it away.
 
-import { lazy, Suspense, useEffect, useRef, useState, type ReactElement } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type ReactElement } from "react";
 import { useOptionalConnection } from "../connection/ConnectionProvider.js";
 import { chipTitleWords, chipWords, shortenedByServer } from "../connection/caller-words.js";
 import { initials } from "../connection/caller-initials.js";
 import { Icon } from "../icons/icons.js";
+import { ChunkRetry, chunkLine } from "./chunk-frame.js";
+import { importChunk, lazyChunk, type ChunkShellState } from "./lazy-chunk.js";
 import "./caller-toast.css";
 
-const KeySwitchedNote = lazy(async () => ({ default: (await import("../connection/KeySwitchedNote.js")).KeySwitchedNote }));
-const CallerPopover = lazy(async () => ({ default: (await import("../connection/CallerPopover.js")).CallerPopover }));
+/** The popover's box while its code loads, and when it did not load: it says so there and tries again, and Escape still closes it. */
+function PopoverShell({ failed, retry }: ChunkShellState): ReactElement {
+  const box = useRef<HTMLDivElement>(null);
+  // Try again leaves the page as it is pressed, so the box keeps the focus until the popover takes it.
+  const again = retry && (() => { box.current?.focus(); retry(); });
+  return <div className="caller-popover" ref={box} tabIndex={-1}>
+    <p role="status">{chunkLine("This panel", "Loading…", failed, retry)}</p>
+    <ChunkRetry retry={again} />
+  </div>;
+}
+const CallerPopover = lazyChunk<ComponentProps<typeof import("../connection/CallerPopover.js").CallerPopover>>(
+  (retry) => importChunk(retry, "callerpopover", () => import("../connection/CallerPopover.js")).then((found) => found.CallerPopover),
+  { label: "Your details", whenShown: true, Shell: PopoverShell });
+// It draws nothing itself, so it has nothing to show while its code is on the way or lost.
+const KeySwitchedNote = lazyChunk<ComponentProps<typeof import("../connection/KeySwitchedNote.js").KeySwitchedNote>>(
+  (retry) => importChunk(retry, "keyswitchednote", () => import("../connection/KeySwitchedNote.js")).then((found) => found.KeySwitchedNote),
+  { label: "Signed in", whenShown: true, Shell: () => null });
 
 export function CallerChip(): ReactElement | null {
   const value = useOptionalConnection();
@@ -63,7 +80,7 @@ export function CallerChip(): ReactElement | null {
         {said !== "" && <button type="button" className="icon-button caller-toast-close" aria-label="Dismiss" title="Dismiss" onClick={() => say("")}>
           <Icon name="cross" /></button>}
       </span>
-      {switched && <Suspense fallback={null}><KeySwitchedNote caller={caller} open={open} say={say} /></Suspense>}
+      {switched && <KeySwitchedNote caller={caller} open={open} say={say} />}
       <button ref={chip} type="button" className={caller === null ? "caller-chip" : "caller-chip caller-chip-named"} data-testid="caller-chip"
         aria-expanded={open} aria-haspopup="dialog" title={caller === null ? "What this caller may do" : chipTitleWords(caller)}
         aria-label={caller === null ? undefined : chipTitleWords(caller)} onClick={() => { toLink.current = false; setOpen(!open); }}>
@@ -71,11 +88,9 @@ export function CallerChip(): ReactElement | null {
           : <span className="caller-initials" aria-hidden="true" data-testid="caller-initials" data-initials={mark} />}<span className="caller-chip-words">{words}</span>
       </button>
       {open && (
-        <Suspense fallback={<div className="caller-popover" role="status">Loading…</div>}>
-          {/* The popover runs Sign out once its own history entry is off (CallerPopover's leave), so the reloaded page's Back is the user's. */}
-          <CallerPopover caller={caller} signOut={() => { value.connection.signOut(); window.location.reload(); }} capabilities={value.gate.kind === "ready" ? value.gate.info.capabilities : []}
-            close={close} toLink={toLink} />
-        </Suspense>
+        // The popover runs Sign out once its own history entry is off (CallerPopover's leave), so the reloaded page's Back is the user's.
+        <CallerPopover caller={caller} signOut={() => { value.connection.signOut(); window.location.reload(); }} capabilities={value.gate.kind === "ready" ? value.gate.info.capabilities : []}
+          close={close} toLink={toLink} />
       )}
     </span>
   );

@@ -52,7 +52,7 @@ const ACTION_SET = new Set<string>(TUI_KEYMAP_ACTIONS.map((a) => a.action));
  */
 const RESERVED_CHORDS: Readonly<Record<string, string>> = {
   "ctrl+c": "interrupt/exit",
-  "ctrl+t": "transcript pager",
+  "ctrl+t": "transcript pager", "ctrl+o": "switches the details view",
   "ctrl+s": "steer the running turn",
   "ctrl+a": "composer line editing",
   "ctrl+e": "composer line editing",
@@ -70,8 +70,8 @@ export function isTuiKeymapAction(value: string): value is TuiKeymapAction {
   return ACTION_SET.has(value);
 }
 
-/** Parses `ctrl+p`, `shift+enter`, or `enter` (order-insensitive, case-insensitive). */
-export function parseBindingSpec(spec: string): { readonly ok: true; readonly binding: KeyBindingSpec } | { readonly ok: false; readonly reason: string } {
+/** Reads `ctrl+p`, `shift+enter`, or `enter` (order-insensitive, case-insensitive), also a reserved chord. */
+function readBinding(spec: string): { readonly ok: true; readonly binding: KeyBindingSpec } | { readonly ok: false; readonly reason: string } {
   const parts = spec.trim().toLowerCase().split("+").map((p) => p.trim()).filter((p) => p.length > 0);
   const mods = new Set(parts.slice(0, -1));
   const rawInput = parts[parts.length - 1] ?? "";
@@ -94,14 +94,18 @@ export function parseBindingSpec(spec: string): { readonly ok: true; readonly bi
   if (!namedKey && !binding.ctrl && !binding.meta) {
     return { ok: false, reason: "a modifier is required (plain keys would break typing)" };
   }
-  if (RESERVED.has(formatBinding(binding))) {
-    return { ok: false, reason: `${formatBinding(binding)} is reserved (${describeReserved(formatBinding(binding))})` };
-  }
   return { ok: true, binding };
 }
 
-function describeReserved(chord: string): string {
-  return RESERVED_CHORDS[chord] ?? "composer line editing";
+/** The chord the chat looks for before any keymap lookup: with Ctrl held that is Ctrl and the character, whatever else is held. */
+function fixedChord(binding: KeyBindingSpec): string {
+  return binding.ctrl ? `ctrl+${binding.input}` : formatBinding(binding);
+}
+/** As {@link readBinding}, but refuses a reserved chord. */
+export function parseBindingSpec(spec: string): { readonly ok: true; readonly binding: KeyBindingSpec } | { readonly ok: false; readonly reason: string } {
+  const read = readBinding(spec);
+  if (!read.ok || !RESERVED.has(fixedChord(read.binding))) return read;
+  return { ok: false, reason: `${formatBinding(read.binding)} is reserved (${RESERVED_CHORDS[fixedChord(read.binding)]})` };
 }
 
 export function formatBinding(binding: KeyBindingSpec): string {
@@ -201,7 +205,7 @@ export function fileTuiKeymapStore(filePath = tuiKeymapFilePath()): TuiKeymapSto
         for (const [k, v] of Object.entries(parsed)) {
           if (isTuiKeymapAction(k) && typeof v === "string") out[k] = v;
         }
-        return out;
+        return keysThatWork(out);
       } catch {
         return {};
       }
@@ -239,14 +243,14 @@ export function applyKeymapCommand(
     return { ok: true, overrides: rest, keymap: resolved.keymap, note: `${action} reset to default` };
   }
   if (action === undefined || key === undefined) {
-    return { ok: false, reason: "usage: /keymap set <action> <key> (e.g. /keymap set palette ctrl+o)" };
+    return { ok: false, reason: "usage: /keymap set <action> <key> (e.g. /keymap set palette ctrl+n)" };
   }
   if (!isTuiKeymapAction(action)) {
     return { ok: false, reason: `unknown action "${action}" — actions: ${TUI_KEYMAP_ACTIONS.map((a) => a.action).join(" · ")}` };
   }
-  const parsed = parseBindingSpec(key);
-  if (!parsed.ok) {
-    return { ok: false, reason: parsed.reason };
+  const parsed = parseBindingSpec(key), use = usedBy(overrides, action, key);
+  if (!parsed.ok || use !== undefined) {
+    return { ok: false, reason: use ?? (parsed.ok ? "" : parsed.reason) };
   }
   const next = { ...overrides, [action]: formatBinding(parsed.binding) };
   const resolved = resolveTuiKeymap(next);
@@ -285,3 +289,69 @@ export function metaChordActs(
 
 // Imported last (hoisted) so the lines above keep their numbers.
 import { readJsonFileSync } from "../../json-file.js";
+
+/** Chords that do something else as well, or that most terminals send as another key: `/keymap set` refuses them, except for `action`. A file that has one keeps it. */
+const USED_CHORDS: ReadonlyMap<string, { readonly does: string; readonly action?: TuiKeymapAction }> = new Map(Object.entries({
+  "ctrl+d": { does: "leaves the chat" },
+  "ctrl+l": { does: "opens a collapsed paste" },
+  "ctrl+j": { does: "inserts a newline", action: "newline" },
+  "ctrl+h": { does: "most terminals send it as Backspace" },
+  "ctrl+i": { does: "most terminals send it as Tab" },
+  "ctrl+m": { does: "most terminals send it as Enter" },
+  "meta+r": { does: "signs in to an MCP server again" },
+  "meta+,": { does: "lowers the reasoning effort", action: "effort-down" },
+  "meta+.": { does: "raises the reasoning effort", action: "effort-up" }
+} as const));
+/** Chords nothing else uses, the ones every terminal sends first and tmux's own Ctrl+B last: more than there are actions, so two are always free. */
+export const OFFERED_CHORDS: readonly string[] = [
+  ...["n", "f", "q"].map((char) => `ctrl+${char}`),
+  ...["g", "h", "j", "k", "n", "o", "p"].map((char) => `meta+${char}`),
+  "ctrl+b"
+];
+
+/** The chord of each action, with the saved ones in `overrides`. */
+function chordsInUse(overrides: Readonly<Record<string, string>>): ReadonlyMap<string, TuiKeymapAction> {
+  return new Map(TUI_KEYMAP_ACTIONS.map(({ action, defaultKey }) => {
+    const parsed = parseBindingSpec(overrides[action] ?? defaultKey);
+    return [parsed.ok ? formatBinding(parsed.binding) : "", action];
+  }));
+}
+function freeChords(overrides: Readonly<Record<string, string>>): readonly string[] {
+  const inUse = chordsInUse(overrides);
+  return OFFERED_CHORDS.filter((chord) => !inUse.has(chord));
+}
+
+/** What `key` does already, so that `/keymap set <action> <key>` refuses it, with two chords that are free; undefined when it can have it. */
+function usedBy(overrides: Readonly<Record<string, string>>, action: TuiKeymapAction, key: string): string | undefined {
+  const read = readBinding(key);
+  if (!read.ok) return undefined; // the parser says what is wrong with it
+  const name = formatBinding(read.binding), fixed = fixedChord(read.binding), used = USED_CHORDS.get(fixed);
+  const reserved = RESERVED.has(fixed) ? RESERVED_CHORDS[fixed] : used?.action === action ? undefined : used?.does;
+  const holder = chordsInUse(overrides).get(name);
+  const label = TUI_KEYMAP_ACTIONS.find((entry) => entry.action === holder)?.label;
+  const use = reserved !== undefined ? `is reserved (${reserved})`
+    : holder !== undefined && holder !== action ? `is taken by ${holder}: ${label}` : hardToSend(read.binding);
+  return use === undefined ? undefined : `${name} ${use}. Free: ${freeChords(overrides).slice(0, 2).join(", ")}`;
+}
+
+/** Why most terminals do not send `binding` as it is. A saved one stays: a terminal with the kitty keyboard protocol sends it. */
+function hardToSend({ ctrl, meta, shift, input }: KeyBindingSpec): string | undefined {
+  if (input === "enter") return undefined;
+  if (shift === true || (ctrl && meta)) return "is not what most terminals send: take ctrl or meta alone with a character";
+  return ctrl && /[0-9]/u.test(input) ? "is not what most terminals send: they leave out ctrl with a number" : undefined;
+}
+
+/**
+ * The saved chords without the ones that never reach their action, which an earlier release may have saved: such an action has its default
+ * again, or a free chord when another action has that, and every other saved chord stays.
+ */
+function keysThatWork(saved: Readonly<Record<string, string>>): Readonly<Record<string, string>> {
+  const works = Object.fromEntries(Object.entries(saved).filter(([, spec]) => parseBindingSpec(spec).ok));
+  for (const { action, defaultKey } of TUI_KEYMAP_ACTIONS) {
+    if (saved[action] === undefined || works[action] !== undefined) continue;
+    const isHeld = Object.values(works).some((spec) => { const parsed = parseBindingSpec(spec); return parsed.ok && formatBinding(parsed.binding) === defaultKey; });
+    const free = freeChords(works)[0];
+    if (isHeld && free !== undefined) works[action] = free;
+  }
+  return works;
+}

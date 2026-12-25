@@ -165,7 +165,9 @@ async function permissionsWatch(args: string[]): Promise<number> {
   const textDecoder = new TextDecoder();
   let prompted = 0;
   let notificationWarningShown = false;
-  const readline = interactive ? createInterface({ input: process.stdin, output: process.stdout }) : undefined;
+  // Piped answers share one reader. At a terminal each question opens its own, so Ctrl-C between two of them ends the command.
+  const piped = interactive && process.stdin.isTTY !== true ? createInterface({ input: process.stdin, output: process.stdout }) : undefined;
+  const ask = (question: string): Promise<string> => piped !== undefined ? piped.question(question) : readTypedAnswer(question);
   try {
     while (true) {
       const chunk = await reader.read();
@@ -190,7 +192,7 @@ async function permissionsWatch(args: string[]): Promise<number> {
           }
         }
         if (interactive && permissionEvent.kind === "permission.prompt") {
-          await decideWatchedPermissionPrompt(serverUrl, auth, permissionEvent, readline!);
+          await decideWatchedPermissionPrompt(serverUrl, auth, permissionEvent, ask);
         }
         if (once) {
           return 0;
@@ -201,7 +203,7 @@ async function permissionsWatch(args: string[]): Promise<number> {
       }
     }
   } finally {
-    readline?.close();
+    piped?.close();
     await reader.cancel().catch(() => undefined);
   }
 
@@ -458,14 +460,14 @@ async function decideWatchedPermissionPrompt(
   serverUrl: string,
   auth: ServerAuth,
   event: PersonalProcessPermissionEvent,
-  readline: ReturnType<typeof createInterface>
+  ask: (question: string) => Promise<string>
 ): Promise<void> {
   const permissionId = permissionRequestIdFromEvent(event);
   if (!permissionId) {
     process.stdout.write("No permission request id found; skipping decision.\n");
     return;
   }
-  const answer = (await readline.question(`Approve ${consentText(permissionId, CONSENT_NAME_MAX)}? [y/N/s] `)).trim().toLowerCase();
+  const answer = (await ask(`Approve ${consentText(permissionId, CONSENT_NAME_MAX)}? [y/N/s] `)).trim().toLowerCase();
   if (answer !== "y" && answer !== "yes" && answer !== "n" && answer !== "no") {
     process.stdout.write(`Skipped ${printableName(permissionId)}.\n`);
     return;
@@ -597,6 +599,7 @@ function matchPatternsFlag(args: string[]): { readonly given: boolean; readonly 
 import { environmentVariableNameForMessage } from "./environment-variable-name.js";
 import type { PermissionMatchPatterns } from "@omega/core";
 import { pathSegment } from "./path-segment.js";
+import { readTypedAnswer } from "@omega/agent-harness/pasted-input";
 
 /**
  * The `omega permissions` entry the CLI dispatches to: {@link permissionsCommand}, plus `trust-directory status`, the

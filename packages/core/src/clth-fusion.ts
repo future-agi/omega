@@ -289,7 +289,7 @@ export function buildClthFusionSkepticPrompt(input: {
   const trimmedSummary = input.phase1Summary.trim();
   const boundedSummary =
     trimmedSummary.length > CLTH_FUSION_DEFAULTS.maxSummaryChars
-      ? `${trimmedSummary.slice(0, CLTH_FUSION_DEFAULTS.maxSummaryChars)}\n...[truncated]`
+      ? `${textStart(trimmedSummary, CLTH_FUSION_DEFAULTS.maxSummaryChars)}\n...[truncated]`
       : trimmedSummary;
   const phase1Block =
     input.phase1Error !== undefined && input.phase1Error.trim().length > 0
@@ -431,3 +431,4 @@ function isSameModelService(a: string, b: string): boolean {
   });
   return origins[0] !== undefined && origins[0] === origins[1];
 }
+import { textStart } from "./society-text-cut.js";

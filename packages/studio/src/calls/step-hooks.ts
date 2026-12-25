@@ -149,7 +149,7 @@ export function studioCallStepHooks(options: StudioCallHookOptions): StudioCallS
     const answer = ask?.status === "done" && kept !== content && isJsonObject(content) && Object.hasOwn(content, "answer") ? content.answer : undefined;
     return {
       ok: result.ok, error: result.ok ? null : result.error ?? "The tool failed.", ...durationMs,
-      result: typeof answer === "string" && isJsonObject(kept) ? { ...kept, answer: answer.slice(0, 200) } : kept,
+      result: typeof answer === "string" && isJsonObject(kept) ? { ...kept, answer: textStart(answer, 200) } : kept,
       ...(ask === undefined ? {} : { ask }), ...(askId === undefined ? {} : { askId }), ...(collected === undefined ? {} : { collects: collected })
     };
   };
@@ -223,7 +223,7 @@ export function studioCallStepHooks(options: StudioCallHookOptions): StudioCallS
             if (settled.has(callId)) continue;
             settled.add(callId);
             const answer = turn.messages.find((message) => message.role === "tool" && message.toolCallId === callId);
-            const why = answer === undefined ? "The call did not run." : respondedWithInstruction(answer.content) ? RESPONDED_WHY : text(answer.content).slice(0, 2_000);
+            const why = answer === undefined ? "The call did not run." : respondedWithInstruction(answer.content) ? RESPONDED_WHY : textStart(text(answer.content), 2_000);
             await tool("studio.tool.finished", ctx, { callId, toolName, source: "model", tag: tagOf(toolName), ok: false, ran: false, error: why });
           }
         }
@@ -271,7 +271,7 @@ function keepEmitFailure(error: unknown, emitError: unknown): void {
 /** A value as the event keeps it: itself, or, past the size Studio keeps, a note of how big it was. */
 function keptJson(value: JsonValue): JsonValue {
   const json = JSON.stringify(value) ?? "null";
-  return json.length <= MAX_CALL_TEXT ? value : { studioTruncated: true, preview: json.slice(0, 2_000), characters: json.length };
+  return json.length <= MAX_CALL_TEXT ? value : { studioTruncated: true, preview: textStart(json, 2_000), characters: json.length };
 }
 
 /** An ask_agent call's wait and the ask limit: the tool's own askLimits, the call's own numeric timeoutMs winning. */
@@ -350,3 +350,4 @@ function respondedWithInstruction(content: unknown): boolean {
   return value !== null && typeof value === "object" && !Array.isArray(value) && Object.hasOwn(value, "approval")
     && (value as { readonly approval?: unknown }).approval === "responded";
 }
+import { textStart } from "../whole-text.js";

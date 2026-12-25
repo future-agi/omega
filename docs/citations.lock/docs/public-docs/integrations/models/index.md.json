@@ -7,9 +7,9 @@
       "packages/cli/src/chat/turn-cost.ts:155-242": [{ "text": "/** A `vendor:` prefix, as on `vertex:gemini-3.5-flash` or `anthropic:claude-sonnet-5`. */", "sha": "f17d36f2f647" }],
       "packages/cli/src/chat/turn-cost.ts:254-322": [{ "text": "/** One settled turn's price: its USD figure, or the reason it has none. */", "sha": "6cf5086baa9a" }, { "text": "/** One settled turn's price: its USD figure, or the reason it has none. */", "sha": "6cf5086baa9a" }],
       "packages/cli/src/connect/configured-endpoint.ts:59-110": [{ "text": "export function azureApiKeyProvider(", "sha": "c4ce6f7f9e4c" }],
-      "packages/cli/src/os-serve-provider.ts:195-208": [{ "text": "const rates = catalogRatesForVendor(vendor);", "sha": "77c5431e2504" }],
+      "packages/cli/src/os-serve-provider.ts:196-209": [{ "text": "const rates = catalogRatesForVendor(vendor);", "sha": "77c5431e2504" }],
       "packages/cli/src/providers/resolve-selection.ts:337-352": [{ "text": "function serviceAccountEndpointMessage(route: ResolvedRoute): string {", "sha": "24d692e94b74" }],
-      "packages/cli/src/providers/resolve-selection.ts:659-667": [{ "text": "function withConfiguredAddress(route: ResolvedRoute, env: NodeJS.ProcessEnv, meta: Readonly<Record<string, string>> | undefined): ResolvedRoute {", "sha": "689aa5d58130" }],
+      "packages/cli/src/providers/resolve-selection.ts:663-671": [{ "text": "function withConfiguredAddress(route: ResolvedRoute, env: NodeJS.ProcessEnv, meta: Readonly<Record<string, string>> | undefined): ResolvedRoute {", "sha": "689aa5d58130" }],
       "packages/core/src/azure-openai-provider.ts:205-230": [{ "text": "export function createAzureOpenAIProviderFromModelSpec(", "sha": "312e6d46d727" }, { "text": "export function createAzureOpenAIProviderFromModelSpec(", "sha": "312e6d46d727" }],
       "packages/core/src/bedrock-converse.ts:145-157": [{ "text": "/** The cache points a request carries: the agent's off switch, then the request's own list, then the provider default. */", "sha": "4959fd159d75" }],
       "packages/core/src/model-list-prices.fixture.ts:1-21": [{ "text": "/**", "sha": "19ea4bb561b2" }],
@@ -22,9 +22,9 @@
       "packages/core/src/model-registry/builtin-providers.ts:36-572": [{ "text": "const COMPATIBLE_VENDORS: readonly CompatibleVendor[] = [", "sha": "412012245813" }],
       "packages/core/src/model-registry/transport-flags.ts:82-89": [{ "text": "export function openAiApiSupportsOriginalImageDetail(model: string): boolean {", "sha": "443717134365" }],
       "packages/core/src/model-registry/transport-flags.ts:9-10": [{ "text": "* Every flag is derived with the `!== \"yes\"` test, never `=== \"no\"`: an UNKNOWN capability must", "sha": "694c6b80c468" }],
-      "packages/core/src/models.ts:10165-10220": [{ "text": "headers: Readonly<Record<string, string>>,", "sha": "8eed9a318e5f" }],
+      "packages/core/src/models.ts:10166-10212": [{ "text": "headers: Readonly<Record<string, string>>,", "sha": "14cec513a8cb" }],
       "packages/core/src/models.ts:1068-1070": [{ "text": "function chatCompletionsPostUrl(baseUrl: string): string {", "sha": "947544c02fe6" }],
-      "packages/core/src/models.ts:10737-10760": [{ "text": "function openRouterAnthropicCacheDefaultRoute(options: ChatCompletionsCompatibleOptions, direct: boolean): boolean {", "sha": "944f588d5487" }],
+      "packages/core/src/models.ts:10730-10753": [{ "text": "function openRouterAnthropicCacheDefaultRoute(options: ChatCompletionsCompatibleOptions, direct: boolean): boolean {", "sha": "944f588d5487" }],
       "packages/core/src/models.ts:1122-1123": [{ "text": "* provider.", "sha": "16c0c5af0a72" }],
       "packages/core/src/models.ts:1161": [{ "text": "}", "sha": "d10b36aa74a5" }],
       "packages/core/src/models.ts:2388": [{ "text": ".join(\"\\n\\n\");", "sha": "f76fa0d7d631" }],
@@ -45,7 +45,7 @@
       "packages/core/src/spend-budget.ts:110-139": [{ "text": "/**", "sha": "5e2fc4975f18" }],
       "packages/core/src/spend-budget.ts:827-832": [{ "text": "const resolvedPrice = priceForRequest(this.priceFor(provider), provider, request);", "sha": "a5c951b65c2f" }],
       "packages/core/src/vertex-gemini-stream.ts:209-210": [{ "text": "/** Text, images, files (PDF) and audio: Gemini reads each natively, as `inlineData` or `fileData`. */", "sha": "b4f3e796253a" }],
-      "packages/core/src/vertex-gemini-stream.ts:880-888": [{ "text": "", "sha": "cd9459869114" }]
+      "packages/core/src/vertex-gemini-stream.ts:894-902": [{ "text": "/**", "sha": "fb6abb1ab82e" }]
     }
   }
 }

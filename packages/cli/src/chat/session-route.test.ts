@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { sessionRouteChangeNote, trackSessionRoute } from "./session-route.js";
 import { resumeHint } from "./session-saves.js";
+import { setOwnProviderInUse } from "../connect/own-provider-in-use.js";
 import {
   cleanSessionSaveFixtures,
   openWindow,
@@ -121,6 +122,18 @@ describe("the resume command on exit", () => {
     expect(resumeHint({ ...input, launchArgs: ["--backend", "px", "--model", "m1"] })).toBe(
       "resume: omega chat --continue --backend px --model m1 (or --session s1 --backend px --model m1)",
     );
+  });
+
+  it("does not name a provider of the person's own that a new start reads as Omega's", () => {
+    setOwnProviderInUse("claude");
+    try {
+      const launchArgs = ["--backend", "claude", "--model", "m1"];
+      expect(resumeHint({ ...input, launchArgs })).toBe(
+        "resume: omega chat --continue (or --session s1)",
+      );
+    } finally {
+      setOwnProviderInUse(undefined);
+    }
   });
 
   it("stays short when the launch named none, or /model changed it (saved for the project)", () => {

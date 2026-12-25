@@ -18,10 +18,10 @@
       "packages/core/src/harness-os/syscall/table.ts:129-130": [{ "text": "// Record EVERY decision (allow AND deny) to the shared hash-chained ledger before acting on it.", "sha": "aff762181091" }],
       "packages/core/src/harness-os/syscall/table.ts:224-241": [{ "text": "function mergePolicyWithCapabilities(base: OmegaAccessPolicy, capabilities: CapabilitySet): OmegaAccessPolicy {", "sha": "d7016c118f6b" }],
       "packages/core/src/harness-os/syscall/table.ts:81-173": [{ "text": "/** Construct the syscall table. Thin factory so wiring reads as composition, not construction. */", "sha": "71de502f2002" }],
-      "packages/core/src/runtime.ts:7889-7946": [{ "text": "`Durable execution of non-read-only tool '${call.name}' is blocked because its required ` +", "sha": "a39aaffb5d50" }],
-      "packages/core/src/runtime.ts:7934-7985": [{ "text": "idempotencyKey,", "sha": "cb34395c54e5" }],
-      "packages/core/src/runtime.ts:7955": [{ "text": "...(heldMetadataField(existing, \"toolExecuted\") === false ? { toolExecuted: false } : {}),", "sha": "044cb40d0e1b" }],
-      "packages/core/src/runtime.ts:7955-7965": [{ "text": "...(heldMetadataField(existing, \"toolExecuted\") === false ? { toolExecuted: false } : {}),", "sha": "67daba64f60e" }],
+      "packages/core/src/runtime.ts:7889-7946": [{ "text": "\"tool-result media is not persisted and cannot be replayed safely.\",", "sha": "35170ef6ded2" }],
+      "packages/core/src/runtime.ts:7934-7985": [{ "text": "journalStepId: existing.stepId,", "sha": "5b274c9125ac" }],
+      "packages/core/src/runtime.ts:7955": [{ "text": "...journaledMiddlewareEdits(existing.metadata), ...(replayedApprovalEdit(existing.metadata)?.trace ?? {})", "sha": "7066b65c24d1" }],
+      "packages/core/src/runtime.ts:7955-7965": [{ "text": "...journaledMiddlewareEdits(existing.metadata), ...(replayedApprovalEdit(existing.metadata)?.trace ?? {})", "sha": "053bc045d2c2" }],
       "packages/core/src/types.ts:1891-1910": [{ "text": "export type ToolPermissionSurface =", "sha": "0545faa3cf60" }]
     }
   }

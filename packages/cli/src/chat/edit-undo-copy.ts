@@ -1,5 +1,5 @@
 /** edit-undo-copy.ts: where /undo and /redo may write, what they say about a file that changed, and the copy `--force` keeps of it. */
-import { mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { regExpTest } from "../own-fields.js";
 import { realExistingPrefix, writeTargetInsideWorkspace } from "./approval-write-scope.js";
@@ -7,6 +7,7 @@ import { realExistingPrefix, writeTargetInsideWorkspace } from "./approval-write
 const COPIES_DIR = ".omega/undo-copies";
 
 export const CHANGED_SINCE = "the file is not as Omega left it";
+export const CHANGED_BETWEEN = "something else changed it between two of Omega's changes";
 export const forceHint = (command: "undo" | "redo"): string =>
   `/${command} --force tries it anyway, and first keeps a copy of the file as it is now in ${COPIES_DIR}`;
 export const keptCopyNote = (copies: readonly string[]): string =>
@@ -31,7 +32,7 @@ export function landsInWorkspace(root: string, file: string): boolean {
 /** Copies the file as it is now, and says where to. Throws, with a reason for the user, when it cannot. */
 export function keepCopy(workspaceRoot: string, file: string): string {
   try {
-    if (!statSync(file).isFile()) throw new Error("it is not a regular file");
+    if (!lstatSync(file).isFile()) throw new Error("it is not a regular file");
     const directory = path.join(realpathSync(workspaceRoot), ...COPIES_DIR.split("/"));
     mkdirSync(directory, { recursive: true, mode: 0o700 });
     if (realpathSync(directory) !== directory) throw new Error(`${COPIES_DIR} is a link`);

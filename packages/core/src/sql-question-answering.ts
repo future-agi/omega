@@ -217,7 +217,7 @@ function asResult(value: unknown): Result {
 const quote = (identifier: string) => `"${identifier.replaceAll("\"", "\"\"")}"`;
 
 function sampleCell(cell: JsonValue): JsonValue {
-  return typeof cell === "string" && cell.length > SAMPLE_CELL_CHARS ? `${cell.slice(0, SAMPLE_CELL_CHARS)}…` : cell;
+  return typeof cell === "string" && cell.length > SAMPLE_CELL_CHARS ? `${textStart(cell, SAMPLE_CELL_CHARS)}…` : cell;
 }
 
 /**
@@ -476,3 +476,4 @@ export function createSqlQuestionAnswerer(options: SqlQuestionAnswererOptions): 
     }
   };
 }
+import { textStart } from "./society-text-cut.js";

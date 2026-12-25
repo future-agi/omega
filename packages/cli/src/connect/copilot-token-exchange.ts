@@ -1,3 +1,4 @@
+import { modelRuleRefusal } from "../model-policy.js";
 import { normalizeEnterpriseHost } from "./providers.js";
 
 /** The GitHub OAuth token a Copilot login stored, with the refresh rules of the shared OAuth token manager. */
@@ -40,6 +41,27 @@ export function copilotTokenUrl(enterpriseHost: string | undefined, env: NodeJS.
   return `${githubApiOrigin}/copilot_internal/v2/token`;
 }
 
+/** Copilot's name for a Claude model that was named as Anthropic does: `claude-opus-5.5` for `claude-opus-5-5`. */
+function copilotClaudeId(model: string): string | undefined {
+  const parts = /^(claude-(?:[a-z]+-)?\d+)-(\d{1,2}(?:-[a-z].*)?)$/u.exec(model);
+  return parts === null ? undefined : `${parts[1]}.${parts[2]}`;
+}
+
+/** The model of a chat request's JSON body, and the same body for another model. */
+function chatBody(body: unknown): { readonly model: string; readonly withModel: (model: string) => string } | undefined {
+  if (typeof body !== "string" || !body.includes('"claude-')) return undefined;
+  try {
+    const request = JSON.parse(body) as { readonly model?: unknown };
+    return typeof request.model === "string" ? { model: request.model, withModel: (model) => JSON.stringify({ ...request, model }) } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function refusesModel(response: Response): Promise<boolean> {
+  return response.status === 400 && /model_not_supported|requested model is not supported/iu.test(await response.clone().text().catch(() => ""));
+}
+
 /**
  * The fetch a GitHub Copilot OAuth login sends chat requests through. The Copilot chat API does not take the
  * GitHub OAuth token the login stored: it takes a short-lived Copilot API token that GitHub issues for it at
@@ -47,6 +69,7 @@ export function copilotTokenUrl(enterpriseHost: string | undefined, env: NodeJS.
  * caches the Copilot token until a minute before it expires, sends each request with it, and on a 401 from the
  * chat API exchanges again once and resends. Concurrent requests share one exchange. When the exchange names an
  * `endpoints.api` origin (Copilot Business and Enterprise accounts), requests under `compatBaseUrl` go there.
+ * A Claude model the API does not know as it was named is asked once more under Copilot's name for it.
  */
 export function createCopilotOAuthFetch(options: CopilotOAuthFetchOptions): typeof fetch {
   const { tokenManager, baseFetch, compatBaseUrl } = options;
@@ -55,6 +78,7 @@ export function createCopilotOAuthFetch(options: CopilotOAuthFetchOptions): type
   let copilotExpiresAtMs = 0;
   let copilotEndpointBase: string | undefined;
   let copilotInFlight: Promise<boolean> | undefined;
+  const takenAs = new Map<string, string>();
 
   const exchangeCopilotToken = async (signal?: AbortSignal): Promise<boolean> => {
     const fetchOnce = async (githubToken: string): Promise<Response> => await baseFetch(tokenUrl, {
@@ -124,16 +148,24 @@ export function createCopilotOAuthFetch(options: CopilotOAuthFetchOptions): type
 
   return (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const signal = init?.signal ?? undefined;
-    const sendWithCopilotToken = async (token: string): Promise<Response> => {
+    const asked = chatBody(init?.body);
+    const sendWithCopilotToken = async (token: string, model = asked && takenAs.get(asked.model)): Promise<Response> => {
       const headers = new Headers(init?.headers);
       headers.set("authorization", `Bearer ${token}`);
       headers.set("copilot-integration-id", "vscode-chat");
       for (const [name, value] of Object.entries(COPILOT_EDITOR_HEADERS)) headers.set(name, value);
-      return await baseFetch(rewriteTarget(input), { ...(init ?? {}), headers });
+      return await baseFetch(rewriteTarget(input), { ...(init ?? {}), headers, ...(asked !== undefined && model !== undefined ? { body: asked.withModel(model) } : {}) });
     };
     let response = await sendWithCopilotToken(await ensureCopilotToken(false, signal));
     if (response.status === 401) {
       response = await sendWithCopilotToken(await ensureCopilotToken(true, signal));
+    }
+    const other = asked !== undefined && !takenAs.has(asked.model) ? copilotClaudeId(asked.model) : undefined;
+    if (asked !== undefined && other !== undefined && await refusesModel(response) && modelRuleRefusal(options.env, other, "github-copilot", asked.model) === undefined) {
+      const again = await sendWithCopilotToken(await ensureCopilotToken(false, signal), other);
+      if (await refusesModel(again)) return response;
+      if (again.ok) takenAs.set(asked.model, other);
+      return again;
     }
     return response;
   }) as typeof fetch;

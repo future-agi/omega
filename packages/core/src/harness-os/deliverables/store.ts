@@ -49,6 +49,7 @@ import {
   type VideoPort,
   type AudioPort
 } from "./types.js";
+import { fileSlug } from "./file-name.js";
 
 /** The `sha256-<64 hex>` id shape shared by every content-addressed deliverable. */
 const DELIVERABLE_ID_PATTERN = /^sha256-[0-9a-f]{64}$/;
@@ -344,7 +345,7 @@ export function createDeliverableStore(options: DeliverableStoreOptions): Delive
       return {
         bytes: new TextEncoder().encode(html),
         mime: "text/html; charset=utf-8",
-        filename: `${slugify(title) || kind}.html`
+        filename: `${fileSlug(title, kind)}.html`
       };
     },
 
@@ -412,13 +413,13 @@ export function createDeliverableStore(options: DeliverableStoreOptions): Delive
       const base = {
         id: baseEntry.id,
         kind: baseEntry.kind,
-        title: baseEntry.title.slice(0, 200),
+        title: textStart(baseEntry.title, 200),
         rootId: baseChain.rootId
       };
       const target = {
         id: targetEntry.id,
         kind: targetEntry.kind,
-        title: targetEntry.title.slice(0, 200),
+        title: textStart(targetEntry.title, 200),
         rootId: targetChain.rootId
       };
       if (request.baseId === request.targetId) {
@@ -893,14 +894,6 @@ function normalizeTitle(title: string, kind: DeliverableKind): string {
   if (trimmed.length === 0) {
     return `Untitled ${kind}`;
   }
-  return trimmed.slice(0, 200);
+  return textStart(trimmed, 200);
 }
-
-/** A filesystem-safe slug for an export filename. */
-function slugify(title: string): string {
-  return title
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 60);
-}
+import { textStart } from "../../society-text-cut.js";

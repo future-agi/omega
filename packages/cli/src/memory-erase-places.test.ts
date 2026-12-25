@@ -168,8 +168,9 @@ describe("omega memory erase --transcripts with a state folder", () => {
     // With the variable it is known where the chats are, whatever the file says.
     variable();
     await chat("s4", "known", { store: inState });
+    // So the turns that stayed for it go too.
     const known = await erase("--workspace-id", "shop");
-    expect([known.code, turns()]).toEqual([0, ["older"]]);
+    expect([known.code, turns()]).toEqual([0, []]);
   });
 
   it("the later check of the receipts looks there too", async () => {

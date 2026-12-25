@@ -27,7 +27,14 @@ export interface ChatTurnRunner {
   readonly runTurn: RunTurn;
   /** Resolved model id (for the "live on Telegram as <model>" line). */
   readonly model: string;
+  /** Why the chat did not start, with what to do. The bot may still go live: a key can come while it runs. */
+  readonly notStarted?: string;
   stop(): void;
+}
+
+/** The chat cannot start and never will in this process, so there is no runner. The message is the reason and the way out. */
+export class ChatNotStartedError extends Error {
+  override readonly name = "ChatNotStartedError";
 }
 
 export async function createChatTurnRunner(opts: {
@@ -75,6 +82,12 @@ export async function createChatTurnRunner(opts: {
   };
 
   await controller.start(handlers);
+  const notStarted = controller.startupFailureText?.();
+  // The setting is fixed for this process, so waiting does not help. Anything else may be put right while the bot runs.
+  if (notStarted !== undefined && localOnlyEnabled(opts.io.env)) {
+    controller.stop();
+    throw new ChatNotStartedError(notStarted);
+  }
 
   const runTurn: RunTurn = async ({ text }) => {
     acc = "";
@@ -89,5 +102,8 @@ export async function createChatTurnRunner(opts: {
     return chat;
   };
 
-  return { runTurn, model, stop: () => controller.stop() };
+  return { runTurn, model, ...(notStarted === undefined ? {} : { notStarted }), stop: () => controller.stop() };
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { localOnlyEnabled } from "../local-only-rule.js";

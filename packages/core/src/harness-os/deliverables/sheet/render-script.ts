@@ -53,15 +53,15 @@ export function sheetClientScript(): string {
     "    var panel=document.querySelector('.sheet-panel.active')||document.querySelector('.sheet-panel');",
     "    if(!panel)return;var table=panel.querySelector('table');var lines=[];",
     "    var heads=[].slice.call(table.querySelectorAll('thead th')).filter(function(h){return !h.classList.contains('rowhdr');}).map(function(h){return h.getAttribute('data-h')||h.textContent.trim();});",
-    "    lines.push(heads.map(csvCell).join(','));",
+    "    lines.push(heads.map(function(h){return csvCell(h);}).join(','));",
     "    [].slice.call(table.querySelectorAll('tbody tr')).forEach(function(tr){",
-    "      var cells=[].slice.call(tr.children).filter(function(c){return !c.classList.contains('rownum');}).map(function(c){var e=c.getAttribute('data-export');return e!==null?e:(c.textContent||'').trim();});",
-    "      lines.push(cells.map(csvCell).join(','));",
+    "      var cells=[].slice.call(tr.children).filter(function(c){return !c.classList.contains('rownum');}).map(function(c){var e=c.getAttribute('data-export');return csvCell(e!==null?e:(c.textContent||'').trim(),c.getAttribute('data-num')==='1');});",
+    "      lines.push(cells.join(','));",
     "    });",
-    "    var name=(panel.getAttribute('data-name')||'sheet').replace(/[^a-z0-9]+/gi,'-').toLowerCase();",
-    "    download(name+'.csv',lines.join('\\r\\n'),'text/csv');",
+    "    download((panel.getAttribute('data-file')||'sheet')+'.csv',lines.join('\\r\\n'),'text/csv');",
     "  });",
-    "  function csvCell(s){s=String(s==null?'':s);return /[\",\\n\\r]/.test(s)?'\"'+s.replace(/\"/g,'\"\"')+'\"':s;}",
+    // The rule of sheetToCsv: a text that a spreadsheet would run as a formula gets a leading apostrophe.
+    "  function csvCell(s,num){s=String(s==null?'':s);if(!num&&/^[\\t\\r]|^\\s*[=+\\-@＝＋－＠]/.test(s))s=\"'\"+s;return /[\",\\n\\r]/.test(s)?'\"'+s.replace(/\"/g,'\"\"')+'\"':s;}",
     "  function download(fname,text,mime){var blob=new Blob([text],{type:mime+';charset=utf-8'});var url=URL.createObjectURL(blob);var a=document.createElement('a');a.href=url;a.download=fname;document.body.appendChild(a);a.click();document.body.removeChild(a);setTimeout(function(){URL.revokeObjectURL(url);},1500);}",
     "})();"
   ].join("\n");

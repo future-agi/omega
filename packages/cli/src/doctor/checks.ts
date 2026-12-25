@@ -9,6 +9,7 @@
  * where a single real command repairs it, a `fixCommand`; auto-repairs are DATA-only descriptors —
  * the side effect lives in fixes.ts so the checks stay unit-testable with no I/O.
  */
+import { resolveWebFetchProvider, webFetchProviderById } from "@omega/core";
 import { CONNECT_VENDORS, VENDOR_PROFILES, vendorForBackend } from "../connect/backend.js";
 import { LIFECYCLE_HOOK_EVENTS, lifecycleHookErrorSummary, parseLifecycleHooksConfig } from "../chat/lifecycle-hooks.js";
 
@@ -54,6 +55,7 @@ export interface DoctorCheckResult {
 export const DOCTOR_CHECK_IDS = [
   "node",
   "windows-prerequisites",
+  "web-fetch",
   "update-cache",
   "credentials",
   "chat-backend",
@@ -116,6 +118,28 @@ export function checkWindowsPrerequisites(
   }
   const why = `${shell.error}, so chat cannot run command lines${git ? "" : "; Git is not on PATH either"}`;
   return { ...base, status: "warn", measured: why, fixHint: shell.fixHint };
+}
+
+/** Report the web_fetch provider selected without contacting the provider or reading its key value. */
+export function checkWebFetchProvider(
+  env: Record<string, string | undefined>,
+  preferred?: string
+): DoctorCheckResult {
+  const resolved = resolveWebFetchProvider({
+    env,
+    ...(preferred === undefined ? {} : { preferred })
+  });
+  const label = webFetchProviderById(resolved.providerId)?.label ?? resolved.providerId;
+  return {
+    id: "web-fetch",
+    group: "core",
+    label: "web fetch provider",
+    status: resolved.fallback === true ? "warn" : "ok",
+    measured: resolved.fallback === true
+      ? resolved.note.replace(/^web_fetch: using /u, "active: ")
+      : `active: ${label}`,
+    expected: "web_fetch uses Native HTTP by default or Firecrawl when selected; Firecrawl falls back to Native HTTP on errors"
+  };
 }
 
 /** A JSON file read result, injected by the command so the check stays pure. */
@@ -218,7 +242,10 @@ export function checkCredentials(
 
 export interface DoctorChatConfig {
   readonly backend?: string;
-  readonly model?: string;
+  readonly model?: string; readonly refused?: { readonly why: string; readonly fixCommand: string }; /** `omega chat` does not start on this backend. */ readonly added?: boolean; // a provider the person added
+  /** Omega's own backend that the id of the provider the person added is also a name of: `omega chat` starts on that one. */
+  readonly alsoNameOf?: string;
+  readonly fetchProvider?: string;
 }
 
 /**
@@ -231,7 +258,7 @@ export function checkChatBackend(config: DoctorChatConfig | undefined, connected
   if (config === undefined) {
     return { ...base, status: "ok", measured: "no user or project chat config — connect defaults apply" };
   }
-  const isEcho = config.backend === "echo" || config.model === "echo";
+  if (config.refused !== undefined) return { ...base, status: "warn", measured: `omega chat does not start on backend=${config.backend} · model=${config.model ?? "(default)"}: ${config.refused.why}`, fixCommand: config.refused.fixCommand }; const isEcho = config.backend === "echo" || config.model === "echo";
   if (!isEcho) {
     return { ...base, status: "ok", measured: `backend=${config.backend ?? "(default)"} · model=${config.model ?? "(default)"}` };
   }
@@ -262,9 +289,17 @@ export function checkBackendVendor(config: DoctorChatConfig | undefined): Doctor
   if (backend === "echo" || backend === "gateway" || backend === "vertex") {
     return { ...base, status: "ok", measured: `${backend} (built-in)` };
   }
-  const vendor = vendorForBackend(backend);
+  if (config?.alsoNameOf !== undefined) {
+    return {
+      ...base,
+      status: "warn",
+      measured: `"${backend}" is also a name of Omega's own backend ${config.alsoNameOf}, and omega chat starts on that one, not on the provider you added`,
+      fixCommand: "omega providers add --openai-compatible <url> --id <another-name>"
+    };
+  }
+  const vendor = vendorForBackend(backend); if (vendor === undefined && config?.added === true) return { ...base, status: "ok", measured: `${backend} (a provider you added)` };
   if (vendor === undefined) {
-    return { ...base, status: "warn", measured: `backend "${backend}" isn't a vendor Connect knows`, fixCommand: "omega login" };
+    return { ...base, status: "warn", measured: `backend "${backend}" isn't a vendor Connect knows`, fixCommand: config?.refused?.fixCommand ?? "omega login" };
   }
   return { ...base, status: "ok", measured: `${backend} → ${vendor}` };
 }
@@ -408,6 +443,7 @@ export interface DoctorContext {
   readonly mcp: DoctorMcpInput;
   readonly commandOnPath: (command: string) => boolean; /** The shell chat runs command lines with. */ readonly shell: DoctorShell;
   readonly now: number;
+  readonly env?: Record<string, string | undefined>;
   /** Browser-tools readiness; undefined reports the row as not checked. */
   readonly browser?: DoctorBrowserProbe;
 }
@@ -419,6 +455,7 @@ export function runDoctorChecks(ctx: DoctorContext): readonly DoctorCheckResult[
   return [
     checkNodeVersion(ctx.nodeVersion),
     checkWindowsPrerequisites(ctx.platform, ctx.commandOnPath, ctx.shell),
+    checkWebFetchProvider(ctx.env ?? {}, ctx.chatConfig?.fetchProvider),
     checkUpdateCache(ctx.updateCacheFile, ctx.now),
     checkCredentials(
       ctx.configuredVendors,

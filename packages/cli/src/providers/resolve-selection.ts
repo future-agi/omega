@@ -539,7 +539,11 @@ export function withRouteIdentity(
   // narrower: unknown is a hard-gate failure, never permission to send media to an unproven model.
   const routeProves = (modality: Modality): boolean => {
     switch (modality) {
-      case "image": return route.capabilities.visionInput.value === "yes";
+      case "image":
+        return (
+          route.capabilities.visionInput.value === "yes" ||
+          (route.capabilities.visionInput.value === "unknown" && everyModelSeesImages(route.ref))
+        );
       case "audio": return route.capabilities.audioInput.value === "yes";
       case "video": return route.capabilities.videoInput.value === "yes";
       case "file": return route.capabilities.fileInput.value === "yes";
@@ -696,4 +700,21 @@ type SignInMaterial = Extract<ProviderSecretMaterial, { readonly kind: "oauth" }
 /** The present token of a sign-in, and a `fetch` that sends it and renews it (connect/backend.ts `accountSignIn`). */
 export interface AccountSignIn extends CopilotGitHubTokenSource {
   readonly fetch: typeof fetch;
+}
+
+/**
+ * Models whose makers document image input for the whole family, so no model list is needed to know it: every Claude since
+ * Claude 3, every Gemini, and OpenAI's GPT-4o, GPT-4.1 and GPT-5 chat models (not their audio, search or text-only siblings).
+ */
+function everyModelSeesImages(ref: { readonly providerId: string; readonly modelId: string }): boolean {
+  switch (ref.providerId) {
+    case "anthropic":
+      return /^claude-(?!1|2|instant)/iu.test(ref.modelId);
+    case "google":
+      return /^(?:models\/)?gemini-\d/iu.test(ref.modelId);
+    case "openai":
+      return /^gpt-(?:4o|4\.1|5(?:\.\d+)?)(?:-(?:mini|nano|pro))?(?:-\d{4}-\d{2}-\d{2})?$/iu.test(ref.modelId);
+    default:
+      return false;
+  }
 }

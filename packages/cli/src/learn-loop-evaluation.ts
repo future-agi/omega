@@ -56,7 +56,7 @@ export function learnLoopGraderScorer(graderModel: string): string {
 /** Builds the provider for a `<provider>:<model>` spec. Default: {@link createProviderFromModel} reading keys from `env`. */
 export type LearnLoopProviderFactory = (spec: string, env: Record<string, string | undefined>) => ModelProvider;
 
-export const defaultLearnLoopProviderFactory: LearnLoopProviderFactory = (spec, env) => { requirePermittedModel(env, spec); return createProviderFromModel(spec, { env }); };
+export const defaultLearnLoopProviderFactory: LearnLoopProviderFactory = (spec, env) => { requirePermittedModel(env, spec, undefined, { oneKey: "environment" }); return createProviderFromModel(spec, { env }); };
 
 /** Recorded answers: `{ "<model id>": { "<rowId>": "<answer>" } }`. */
 export type LearnLoopRecordedOutputs = Record<string, Record<string, string>>;

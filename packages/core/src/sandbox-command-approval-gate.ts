@@ -79,7 +79,7 @@ const REQUEST_TEXT_MAX_CHARS = 4_000;
 
 function shown(text: string): string {
   const redacted = redactSecretsInText(text);
-  return redacted.length > REQUEST_TEXT_MAX_CHARS ? `${redacted.slice(0, REQUEST_TEXT_MAX_CHARS)}…` : redacted;
+  return redacted.length > REQUEST_TEXT_MAX_CHARS ? `${textStart(redacted, REQUEST_TEXT_MAX_CHARS)}…` : redacted;
 }
 
 interface OpenGate { readonly ask: SandboxCommandApprovalGate; open: boolean }
@@ -145,3 +145,4 @@ function commandApprovalTool(risk: ToolRiskLevel): ToolDefinition {
     execute: () => { throw new Error("omega_sandbox_command is an approval request, not a tool."); }
   };
 }
+import { textStart } from "./society-text-cut.js";

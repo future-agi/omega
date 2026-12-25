@@ -1,6 +1,8 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { createInterface } from "node:readline";
 import { Writable } from "node:stream";
+import { echoAtOnce, takePastesAsText } from "@omega/agent-harness/pasted-input";
 import {
   createOmegaCodeWorkerReplSession,
   omegaCodeWorkerReplSessionToJson,
@@ -87,9 +89,11 @@ export async function codeWorkerRepl<Io extends CodeWorkerReplCommandIo>(
   // The interactive composer and the approval cards share one stream consumer. Protocol stdout
   // cannot display a card or echo input, so use the non-terminal refusal and a silent composer.
   const approvalTerminal = machineOutput ? null : composer;
-  const lines = composer === null
-    ? codeWorkerReplStreamLines(io.stdin, renderBanner)
-    : codeWorkerReplTerminalLines(composer, renderBanner, quiet);
+  const lines = composer !== null
+    ? codeWorkerReplTerminalLines(composer, renderBanner, quiet)
+    : stdin.isTTY === true && stdout?.isTTY === true && !machineOutput
+      ? codeWorkerReplTypedLines({ stdin, stdout }, renderBanner, quiet)
+      : codeWorkerReplStreamLines(io.stdin, renderBanner);
   for await (const line of lines) {
     const exit = await withCodeWorkerReplTerminal(approvalTerminal, () => codeWorkerReplProcessLine(line, {
       args: baseArgs, io, deps, turns, jsonl, quiet, promptInReader: composer !== null
@@ -135,6 +139,23 @@ async function* codeWorkerReplStreamLines(
   if (buffer.trim().length > 0) yield buffer;
 }
 
+/** Lines typed at a terminal that no approval card shares, also those typed during a turn. A paste is one message. */
+async function* codeWorkerReplTypedLines(
+  terminal: CodeWorkerApprovalTerminal,
+  renderBanner: () => void,
+  quiet: boolean
+): AsyncGenerator<string> {
+  renderBanner();
+  const rl = createInterface({ input: terminal.stdin, output: echoAtOnce(terminal.stdout), terminal: true, historySize: 0, prompt: quiet ? "" : "omega> " });
+  rl.on("SIGINT", () => process.kill(process.pid, "SIGINT"));
+  takePastesAsText(rl);
+  try {
+    yield* rl;
+  } finally {
+    rl.close();
+  }
+}
+
 async function* codeWorkerReplTerminalLines(
   terminal: CodeWorkerApprovalTerminal,
   renderBanner: () => void,
@@ -146,8 +167,9 @@ async function* codeWorkerReplTerminalLines(
     if (terminal.stdin === process.stdin) process.stdin.ref();
     let render = renderBanner;
     for (;;) {
-      const answer = await reader.read(terminal.stdout, render);
+      const answer = await reader.read(terminal.stdout, render, undefined, undefined, "line", quiet ? "" : "omega> ");
       if (answer.ending !== "answer") {
+        reader.close(); // the signal ends the process before anything else could restore the terminal
         if (answer.ending === "interrupt" && terminal.stdin === process.stdin) process.kill(process.pid, "SIGINT");
         return;
       }

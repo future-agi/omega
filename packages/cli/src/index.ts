@@ -21,7 +21,7 @@ import "./quiet-sqlite-warning.js";
 import "./startup-progress.js";
 import { endsAsHangup, installBrokenPipeHandlers, isReaderGone } from "./broken-pipe.js";
 import { closedTerminalEndsProcess } from "./closed-terminal.js";
-import { paintStartupProgress } from "./startup-progress.js";
+import { paintStartupProgress, stopStartupProgress } from "./startup-progress.js";
 import { markSession } from "./session-marker.js";
 import { readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
@@ -214,7 +214,7 @@ function isMainModule(): boolean {
 }
 
 if (!SKIP_CLI_MAIN && isMainModule()) {
-  cli.runMainUntilExit().catch((caught: unknown) => { const error = cli.explainOmegaHomePermission(caught);
+  cli.runMainUntilExit().catch((caught: unknown) => { stopStartupProgress(); /* or the message lands on the end of that line */ const error = cli.explainOmegaHomePermission(caught);
     cli.writeStderrUnmasked(`${error instanceof Error ? error.message : String(error)}\n${cli.boundaryRefusalDetailLines(error)}`);
     process.exitCode = 1;
   });

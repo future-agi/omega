@@ -138,7 +138,7 @@ An append refuses, with `invalid_input`, any message that is not a plain object 
 
 <details><summary>Source</summary>
 
-The append loop is `packages/core/src/firestore-stores.ts:181-201`, `load` is `packages/core/src/firestore-stores.ts:202-224`, and `clear` is `packages/core/src/firestore-stores.ts:225-235`. `saveIf` is `packages/core/src/firestore-stores.ts:316-333`.
+The append loop is `packages/core/src/firestore-stores.ts:181-201`, `load` is `packages/core/src/firestore-stores.ts:202-224`, and `clear` is `packages/core/src/firestore-stores.ts:225-235`. `saveIf` is `packages/core/src/firestore-stores.ts:359-376`.
 
 </details>
 

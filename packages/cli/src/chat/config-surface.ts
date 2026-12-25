@@ -727,18 +727,18 @@ function applyConfigAssignment(
       return { ok: true, applied: { thinking: parsed, fastMode: state.fastMode, effort: state.effort } };
     }
     case "personality":
-      state.personality = lower === "default" ? "default" : value.slice(0, 120);
+      state.personality = lower === "default" ? "default" : textStart(value, 120);
       return { ok: true, applied: { personality: state.personality } };
     case "style":
     case "output-style":
       // The output style is its own setting (it used to overwrite the personality).
-      state.outputStyle = lower === "default" ? "default" : value.slice(0, 120);
+      state.outputStyle = lower === "default" ? "default" : textStart(value, 120);
       return { ok: true, applied: { outputStyle: state.outputStyle } };
     case "title":
-      state.title = /^(clear|reset|none|untitled)$/iu.test(value) ? undefined : value.slice(0, 120);
+      state.title = /^(clear|reset|none|untitled)$/iu.test(value) ? undefined : textStart(value, 120);
       return { ok: true, applied: { title: state.title ?? "untitled" } };
     case "goal":
-      state.goal = /^(clear|reset|none|off|cancel)$/iu.test(value) ? undefined : value.slice(0, 500);
+      state.goal = /^(clear|reset|none|off|cancel)$/iu.test(value) ? undefined : textStart(value, 500);
       return { ok: true, applied: { goal: state.goal ?? "none" } };
     case "locale": {
       const locale = normalizeChatLocale(value);
@@ -1400,3 +1400,4 @@ function policyLayerLines(confinement: SandboxConfinementReport): string[] {
     "    denied programs  : text guard only — a started program can run them"
   ];
 }
+import { textStart } from "../society/text-start.js";

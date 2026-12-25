@@ -119,7 +119,7 @@ A bi-temporal envelope has two windows:
 
 <details><summary>Source</summary>
 
-`createBitemporalEnvelope` is at `packages/memory/src/temporal/envelope.ts:86`, and `FileMemoryStore.applyTemporalEnvelope` at `packages/memory/src/stores/memory.ts:2361`.
+`createBitemporalEnvelope` is at `packages/memory/src/temporal/envelope.ts:86`, and `FileMemoryStore.applyTemporalEnvelope` at `packages/memory/src/stores/memory.ts:3355`.
 
 </details>
 
@@ -201,7 +201,7 @@ export async function lessonsFor(store) {
 
 <details><summary>Source</summary>
 
-`failureMemoryFromToolResult` is at `packages/core/src/embodied-failure-memory.ts:266-288`, with the importance at `packages/core/src/embodied-failure-memory.ts:62`. `recordOperationalLesson` is at `packages/memory/src/memory-operational-lessons.ts:162`, the importance band at `packages/memory/src/memory-operational-lessons.ts:50-53`, and the TTL at `packages/memory/src/memory-operational-lessons.ts:56`. Recall withholds an expired record at `packages/memory/src/stores/memory.ts:11952-11954`. The instructions block is built at `examples/cookbook/32-time-travel-and-expiring-lessons/index.mjs:97`.
+`failureMemoryFromToolResult` is at `packages/core/src/embodied-failure-memory.ts:266-288`, with the importance at `packages/core/src/embodied-failure-memory.ts:62`. `recordOperationalLesson` is at `packages/memory/src/memory-operational-lessons.ts:162`, the importance band at `packages/memory/src/memory-operational-lessons.ts:50-53`, and the TTL at `packages/memory/src/memory-operational-lessons.ts:56`. Recall withholds an expired record at `packages/memory/src/stores/memory.ts:11981-11983`. The instructions block is built at `examples/cookbook/32-time-travel-and-expiring-lessons/index.mjs:97`.
 
 </details>
 

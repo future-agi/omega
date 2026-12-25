@@ -985,7 +985,7 @@ function modelSmokeProviderFromArgs(
     }
     if (!model) {
       throw new Error("Missing --model or OMEGA_MODEL for chat-completions-compatible provider smoke.");
-    } requirePermittedModel(env, model, "gateway");
+    } requirePermittedModel(env, model, "gateway", { address: baseUrl });
     return {
       provider: new ChatCompletionsCompatibleProvider({
         id: providerId,
@@ -1012,7 +1012,7 @@ function modelSmokeProviderFromArgs(
     }
     if (!model) {
       throw new Error("Missing --model or OMEGA_MODEL for responses-compatible provider smoke.");
-    } requirePermittedModel(env, model, "gateway");
+    } requirePermittedModel(env, model, "gateway", { address: baseUrl });
     return {
       provider: new StructuredResponsesProvider({
         id: providerId,

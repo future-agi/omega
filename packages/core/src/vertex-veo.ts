@@ -57,7 +57,7 @@ interface VeoOperation {
 
 /** Build the Vertex Veo provider. Construction only — no network until `generateVideo` is called. */
 export function createVertexVeoProvider(options: VertexVeoProviderOptions): VideoPort {
-  const fetchImpl = sameHostFetch(options.fetch ?? fetch);
+  const fetchImpl = notingSentHeaders(sameHostFetch(options.fetch ?? fetch, { what: "Hosted video generation" }));
   const apiVersion = options.apiVersion ?? "v1";
   const token = guardVertexTokenSource(
     options.tokenSource ?? createServiceAccountTokenSource(options.serviceAccount, options.fetch !== undefined ? { fetch: options.fetch } : {}),
@@ -73,6 +73,7 @@ export function createVertexVeoProvider(options: VertexVeoProviderOptions): Vide
   return {
     id: `vertex-veo:${options.model}`,
     async generateVideo(prompt: string, opts?: { durationSeconds?: number; aspectRatio?: string }): Promise<GeneratedMedia> {
+      assertLocalOnlyUrl(base, "Hosted video generation"); // before the token exchange
       const accessToken = await token();
       const headers = { authorization: `Bearer ${accessToken}`, "content-type": "application/json" };
 
@@ -83,12 +84,12 @@ export function createVertexVeoProvider(options: VertexVeoProviderOptions): Vide
       const startRes = await fetchImpl(`${base}:predictLongRunning`, {
         method: "POST",
         headers,
-        body: JSON.stringify({ instances: [{ prompt }], parameters })
+        body: wellFormedJson({ instances: [{ prompt }], parameters })
       });
       if (!startRes.ok) {
-        throw new Error(`vertex veo predictLongRunning failed: ${startRes.status} ${maskSentBearerTokens(await startRes.text())}`);
+        throw new Error(`vertex veo predictLongRunning failed: ${startRes.status} ${sentHeadersMasked(startRes, await startRes.text())}`);
       }
-      const started = (await startRes.json()) as { name?: string };
+      const started = (await readModelJson(startRes)) as { name?: string };
       const operationName = started.name;
       if (operationName === undefined) {
         throw new Error("vertex veo: predictLongRunning returned no operation name");
@@ -105,11 +106,11 @@ export function createVertexVeoProvider(options: VertexVeoProviderOptions): Vide
           body: JSON.stringify({ operationName })
         });
         if (!pollRes.ok) {
-          throw new Error(`vertex veo fetchPredictOperation failed: ${pollRes.status} ${maskSentBearerTokens(await pollRes.text())}`);
+          throw new Error(`vertex veo fetchPredictOperation failed: ${pollRes.status} ${sentHeadersMasked(pollRes, await pollRes.text())}`);
         }
-        const op = (await pollRes.json()) as VeoOperation;
+        const op = (await readModelJson(pollRes)) as VeoOperation;
         if (op.error?.message !== undefined) {
-          throw new Error(`vertex veo operation failed: ${maskSentBearerTokens(op.error.message)}`);
+          throw new Error(`vertex veo operation failed: ${sentHeadersMasked(pollRes, op.error.message)}`);
         }
         if (op.done === true) {
           const video = op.response?.videos?.[0];
@@ -117,7 +118,7 @@ export function createVertexVeoProvider(options: VertexVeoProviderOptions): Vide
             return { bytes: new Uint8Array(Buffer.from(video.bytesBase64Encoded, "base64")), mime: video.mimeType ?? "video/mp4" };
           }
           if ((op.response?.raiMediaFilteredCount ?? 0) > 0) {
-            throw new Error(`vertex veo returned no video (safety filter: ${(op.response?.raiMediaFilteredReasons ?? []).join(", ") || "filtered"})`);
+            throw new Error(`vertex veo returned no video (safety filter: ${sentHeadersMasked(pollRes, (op.response?.raiMediaFilteredReasons ?? []).join(", ")) || "filtered"})`);
           }
           throw new Error("vertex veo operation done but returned no inline video bytes (storageUri path not used)");
         }
@@ -128,6 +129,9 @@ export function createVertexVeoProvider(options: VertexVeoProviderOptions): Vide
     }
   };
 }
-import { guardVertexTokenSource, maskSentBearerTokens } from "./vertex-token-guard.js";
+import { guardVertexTokenSource } from "./vertex-token-guard.js";
 import { vertexPath } from "./path-segment.js";
 import { sameHostFetch } from "./same-host-fetch.js";
+import { assertLocalOnlyUrl } from "./local-only.js";
+import { wellFormedJson } from "./well-formed-json.js";
+import { notingSentHeaders, readModelJson, sentHeadersMasked } from "./sent-key-mask.js";

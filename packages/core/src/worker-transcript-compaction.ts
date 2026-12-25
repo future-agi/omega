@@ -301,7 +301,7 @@ function truncateToBytes(value: string, maxBytes: number): { text: string; trunc
   if (byteLength(value) <= maxBytes) return { text: value, truncated: false };
   let end = Math.min(value.length, maxBytes);
   while (end > 0 && byteLength(value.slice(0, end)) > maxBytes) end -= 1;
-  return { text: value.slice(0, end), truncated: true };
+  return { text: textStart(value, end), truncated: true };
 }
 
 function round4(value: number): number {
@@ -341,3 +341,4 @@ function stableStringify(value: JsonValue): string {
 function isJsonObject(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
+import { textStart } from "./society-text-cut.js";

@@ -1005,7 +1005,7 @@ export function createDelegateSocietyTool(
         }));
 
         const summary =
-          `Delegated "${task.slice(0, 80)}" to a society of ${candidates.length} members. ` +
+          `Delegated "${textStart(task, 80)}" to a society of ${candidates.length} members. ` +
           `Ran ${metrics.totalNodes} node(s) (max depth ${metrics.maxDepthReached}), ` +
           `expanded ${expandedEvents} sub-societ${expandedEvents === 1 ? "y" : "ies"}, ` +
           `rolled up ${subSocietyCount} sub-result(s). ` +
@@ -1129,7 +1129,7 @@ export function createDelegateSocietyTool(
               if (failedMembers.length > 0) {
                 const otherFailures = failedMembers.filter((member) => !refusedMembers.includes(member));
                 const lanes = otherFailures
-                  .map((member) => `${String(member["subtaskId"])} (${String(member["error"]).slice(0, 200)})`)
+                  .map((member) => `${String(member["subtaskId"])} (${textStart(String(member["error"]), 200)})`)
                   .join("; ");
                 const refusalNote = refusedMembers.length === 0 ? "" : writeRefusalNote(refusedIds, mayResend);
                 return fanOutGap +
@@ -2086,7 +2086,7 @@ function boundedStringArray(
 function describeRejectedValue(value: unknown): string {
   if (value === undefined) return "nothing";
   if (typeof value !== "string") return value === null ? "null" : typeof value;
-  const shown = value.length > DELEGATE_SOCIETY_MAX_ROLE_CHARS ? `${value.slice(0, DELEGATE_SOCIETY_MAX_ROLE_CHARS)}…` : value;
+  const shown = value.length > DELEGATE_SOCIETY_MAX_ROLE_CHARS ? `${textStart(value, DELEGATE_SOCIETY_MAX_ROLE_CHARS)}…` : value;
   return JSON.stringify(shown);
 }
 
@@ -2379,3 +2379,4 @@ export interface DelegateSocietyOptions {
   /** Each society's own result as it settles (`RunSocietyTreeOptions.onNodeDiagnostic`), with the state of every lane. */
   readonly onNodeDiagnostic?: RunSocietyTreeOptions["onNodeDiagnostic"];
 }
+import { textStart } from "./society-text-cut.js";

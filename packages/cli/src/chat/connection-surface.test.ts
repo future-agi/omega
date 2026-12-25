@@ -1,5 +1,9 @@
+import { mkdtempSync, readdirSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { ChatSlashRegistry } from "../chat-slash-registry.js";
+import { addConnector } from "./connectors.js";
 import {
   buildChatConnectionGuideReceipt,
   createConnectionSlashCommand
@@ -635,6 +639,33 @@ describe("connection surface", () => {
     expect(text).not.toContain("checks run=");
     // short: at most 9 content lines
     expect(text.split("\n").filter((line) => line.trim().length > 0).length).toBeLessThanOrEqual(9);
+  });
+
+  it("says for a connector what is saved and where it can be saved, in place of the overview", async () => {
+    const env = { OMEGA_HOME: mkdtempSync(path.join(os.tmpdir(), "omega-connect-line-")) };
+    const answer = async (line: string): Promise<string> => {
+      const out = capture();
+      const registry = new ChatSlashRegistry<undefined>();
+      registry.register(createConnectionSlashCommand({ io: { stdout: out.stdout, env }, json: false }));
+      await registry.dispatch(line, undefined);
+      return out.text();
+    };
+    const missing = await answer("/connect GitHub");
+    expect(missing).toContain("GitHub (github): not saved yet");
+    expect(missing).toContain("Type /connect github in the full-screen chat");
+    expect(missing).toContain("Nothing was changed");
+    expect(missing).not.toContain("Messaging apps");
+    expect(readdirSync(env.OMEGA_HOME)).not.toContain("config.json");
+
+    addConnector("github", "user", { env });
+    const saved = await answer("/connect github");
+    expect(saved).toContain("GitHub (github): saved, needs GITHUB_PERSONAL_ACCESS_TOKEN");
+    expect(saved).toContain("/mcp list");
+    expect(saved).not.toContain("cannot save");
+
+    // The guide itself, its aliases and what a program reads stay as they are.
+    for (const line of ["/connect", "/connect apps", "/connect no-such-app", "/connections github"]) expect(await answer(line), line).toContain("  Connections");
+    expect(JSON.parse(await answer("/connect github --json"))).toMatchObject({ connect: { target: { normalized: "github" } } });
   });
 
   it("overview lists one plain row per connection area", async () => {

@@ -164,7 +164,7 @@ export async function runOpenAIComputerUse(options: OpenAIComputerUseOptions): P
   const maxTurns = options.maxTurns ?? 15;
   for (let turn = 1; turn <= maxTurns; turn += 1) {
     if (controlChanged()) return { text, calls, turns: turn - 1, finished: false, stopReason: "desktop control changed during the run" };
-    const reply = await postJson(options.fetch ?? globalThis.fetch, "OpenAI", options.url ?? "https://api.openai.com/v1/responses", {
+    const reply = await postJson(localOnlyFetch(options.fetch ?? globalThis.fetch), "OpenAI", options.url ?? "https://api.openai.com/v1/responses", {
       authorization: `Bearer ${options.apiKey}`
     }, { model: options.model, tools, input, ...(previous !== undefined ? { previous_response_id: previous } : {}), ...extra }, options.signal);
     // A Stop or a take-over while the request was in flight ends the run before any of its reply runs.
@@ -247,3 +247,4 @@ function outputText(output: readonly Record<string, unknown>[]): string {
     .join("")
     .trim();
 }
+import { localOnlyFetch } from "@omega/core";

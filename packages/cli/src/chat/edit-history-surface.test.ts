@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -19,7 +19,7 @@ function capture(): { readonly stdout: { write(value: string): boolean }; readon
   };
 }
 
-/** A workspace whose files are as Omega left them. The sandboxes below write nothing to it. */
+/** A workspace whose files are as Omega left them. */
 const root = mkdtempSync(path.join(tmpdir(), "omega-edit-history-"));
 for (const [name, text] of [["src/example.ts", "after"], ["owned-fixture.txt", "after"]] as const) {
   mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
@@ -30,8 +30,6 @@ afterAll(() => rmSync(root, { recursive: true, force: true }));
 describe("edit history surface", () => {
   it("threads workflow cockpit evidence through undo and redo receipts", async () => {
     const out = capture();
-    const writes: Array<{ readonly path: string; readonly content: string }> = [];
-    const deletes: string[] = [];
     const undoStack: ChatEditDelta[] = [
       { path: "src/example.ts", before: "before", after: "after" }
     ];
@@ -40,10 +38,6 @@ describe("edit history surface", () => {
       workspaceRoot: root,
       io: { stdout: out.stdout },
       json: false,
-      sandbox: {
-        writeFile: async (path, content) => { writes.push({ path, content }); },
-        deleteFile: async (path) => { deletes.push(path); }
-      },
       undoStack,
       redoStack,
       getLastWorkflowReceipt: editWorkflowReceipt
@@ -85,11 +79,7 @@ describe("edit history surface", () => {
         last: { available: true }
       }
     });
-    expect(writes).toEqual([
-      { path: "src/example.ts", content: "before" },
-      { path: "src/example.ts", content: "after" }
-    ]);
-    expect(deletes).toEqual([]);
+    expect(readFileSync(path.join(root, "src/example.ts"), "utf8")).toBe("after");
   });
 
   it("emits a protocol receipt (not a bare {undo:nothing}) when there is nothing to undo", async () => {
@@ -98,10 +88,6 @@ describe("edit history surface", () => {
       workspaceRoot: root,
       io: { stdout: out.stdout },
       json: true,
-      sandbox: {
-        writeFile: async () => undefined,
-        deleteFile: async () => undefined
-      },
       undoStack: [],
       redoStack: []
       // no getLastWorkflowReceipt → workflow-undefined branch
@@ -129,10 +115,6 @@ describe("edit history surface", () => {
       workspaceRoot: root,
       io: { stdout: out.stdout },
       json: false,
-      sandbox: {
-        writeFile: async () => undefined,
-        deleteFile: async () => undefined
-      },
       undoStack: [],
       redoStack: [],
       getLastWorkflowReceipt: editWorkflowReceipt
@@ -155,20 +137,15 @@ describe("line-mode empty edit-history guidance", () => {
     const otherEntry: ChatEditDelta = { path: "untouched.txt", before: "before", after: "after" };
     const undoStack = command === "redo" ? [otherEntry] : [];
     const redoStack = command === "undo" ? [otherEntry] : [];
-    const mutations: string[] = [];
     const commands = createEditHistorySlashCommands({
       workspaceRoot: root,
       io: { stdout: out.stdout }, json: false, undoStack, redoStack,
-      sandbox: {
-        writeFile: async () => { mutations.push("write"); },
-        deleteFile: async () => { mutations.push("delete"); }
-      },
       ...(workflow ? { getLastWorkflowReceipt: editWorkflowReceipt } : {})
     });
 
     await commands.find((entry) => entry.name === `/${command}`)!.run(`/${command}`, undefined as never);
 
-    const why = command === "undo" ? "Nothing to undo (no edits applied this session)." : "Nothing to redo.";
+    const why = command === "undo" ? "Nothing to undo: no change of Omega's file tools is left. What a shell command changed, /rewind --files or git can bring back." : "Nothing to redo.";
     expect(out.text()).toContain(`\n  ${why}\n`);
     expect(out.text()).toContain(command === "undo"
       ? "  next: /diff -> /redo -> Ask: make a file change -> /undo\n"
@@ -180,7 +157,6 @@ describe("line-mode empty edit-history guidance", () => {
     } else {
       expect(out.text()).not.toContain("Workflow:");
     }
-    expect(mutations).toEqual([]);
     expect(undoStack).toEqual(command === "redo" ? [otherEntry] : []);
     expect(redoStack).toEqual(command === "undo" ? [otherEntry] : []);
   });
@@ -192,7 +168,6 @@ describe("line-mode empty edit-history guidance", () => {
     const commands = createEditHistorySlashCommands({
       workspaceRoot: root,
       io: { stdout: out.stdout }, json: false, undoStack: [], redoStack: [],
-      sandbox: { writeFile: async () => { throw new Error("Unexpected write"); }, deleteFile: async () => { throw new Error("Unexpected delete"); } },
       ...(workflow ? { getLastWorkflowReceipt: editWorkflowReceipt } : {})
     });
 
@@ -217,26 +192,25 @@ describe("line-mode empty edit-history guidance", () => {
     const entry: ChatEditDelta = { path: "owned-fixture.txt", before, after: "after" };
     const undoStack = command === "undo" ? [entry] : [];
     const redoStack = command === "redo" ? [entry] : [];
-    const mutations: unknown[] = [];
+    const file = path.join(root, entry.path);
+    // A folder in its place cannot be written over.
+    rmSync(file, { recursive: true, force: true });
+    if (fail) mkdirSync(file);
+    else writeFileSync(file, command === "undo" ? "after" : "before");
     const commands = createEditHistorySlashCommands({
       workspaceRoot: root,
-      io: { stdout: out.stdout }, json: false, undoStack, redoStack,
-      sandbox: {
-        writeFile: async (path, content) => { mutations.push({ path, content }); if (fail) throw new Error("fixture refusal"); },
-        deleteFile: async (path) => { mutations.push({ path, deleted: true }); if (fail) throw new Error("fixture refusal"); }
-      }
+      io: { stdout: out.stdout }, json: false, undoStack, redoStack
     });
 
     await commands.find((item) => item.name === `/${command}`)!.run(`/${command}`, undefined as never);
 
-    expect(mutations).toEqual([command === "undo" && before === null
-      ? { path: entry.path, deleted: true }
-      : { path: entry.path, content: command === "undo" ? before : "after" }]);
+    if (fail) expect(existsSync(file)).toBe(true);
+    else expect(existsSync(file) ? readFileSync(file, "utf8") : null).toBe(command === "undo" ? before : "after");
     expect(undoStack).toEqual((command === "undo") === fail ? [entry] : []);
     expect(redoStack).toEqual((command === "redo") === fail ? [entry] : []);
     expect(out.text()).not.toContain("Nothing to");
     expect(out.text()).not.toContain("next:");
-    if (fail) expect(out.text()).toContain(`could not ${command} owned-fixture.txt: fixture refusal`);
+    if (fail) expect(out.text()).toContain(`could not ${command} owned-fixture.txt: the file is not as Omega left it, so nothing was changed`);
     else expect(out.text()).toContain(command === "undo" ? "undid edit" : "redid edit");
   });
 });

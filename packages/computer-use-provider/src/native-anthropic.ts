@@ -247,7 +247,7 @@ export async function runAnthropicComputerUse(options: AnthropicComputerUseOptio
   const maxTurns = options.maxTurns ?? 15;
   for (let turn = 1; turn <= maxTurns; turn += 1) {
     if (controlChanged()) return { text, calls, turns: turn - 1, finished: false, stopReason: "desktop control changed during the run" };
-    const reply = await postJson(options.fetch ?? globalThis.fetch, "Anthropic", options.url ?? "https://api.anthropic.com/v1/messages", {
+    const reply = await postJson(localOnlyFetch(options.fetch ?? globalThis.fetch), "Anthropic", options.url ?? "https://api.anthropic.com/v1/messages", {
       "x-api-key": options.apiKey,
       "anthropic-version": "2023-06-01",
       ...headers
@@ -384,3 +384,4 @@ function toolResult(id: string, echo: Record<string, string>, outcome: NativeCal
   if (!content.length) content.push({ type: "text", text: "OK" });
   return { type: "tool_result", tool_use_id: id, ...echo, content };
 }
+import { localOnlyFetch } from "@omega/core";

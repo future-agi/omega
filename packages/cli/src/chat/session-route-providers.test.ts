@@ -140,10 +140,23 @@ describe("choosing a provider for the next launch in line mode", () => {
     },
   );
   it("a refused /model leaves the saved route alone too", async () => {
-    await line(["/model m-two", "hey", "/exit"], on("fxa"));
+    vi.stubEnv("FXB_KEY", undefined);
+    const out = await line(["/model fxb/m-two", "hey", "/exit"], on("fxa"));
+    expect(out).not.toContain("status    : switched");
     expect(new Set(requested())).toEqual(new Set(["fxa/m-one"]));
     expect(savedRoute()).toEqual({ provider: "fxa", model: "m-one" });
   });
+  it.each([
+    ["m-two", "fxa", "m-two"],
+    ["fxb/m-two", "fxb", "m-two"],
+  ])(
+    "/model %s moves the requests and the saved route together",
+    async (typed, provider, model) => {
+      await line([`/model ${typed}`, "hey", "/exit"], on("fxa"));
+      expect(new Set(requested())).toEqual(new Set([`${provider}/${model}`]));
+      expect(savedRoute()).toEqual({ provider, model });
+    },
+  );
 });
 describe("the way back in the notice", () => {
   it("line mode gives a command that sends the history to the saved provider only", async () => {

@@ -73,22 +73,22 @@ export function renderSubmission(sub: Submission): string {
     const d = sub.confirmedDisclosure;
     lines.push("Disclosure, confirmed in review:", `  ${d.summary}`, `  Network: ${d.network}`, `  Files: ${d.files}`, `  Shell: ${d.shell}`, `  Keeps running: ${d.background}`, `  Credentials: ${d.credentials}`);
   }
-  lines.push("", `Status page: ${sub.url}`, "");
+  lines.push("", ...(sub.url ? [`Status page: ${sub.url}`, ""] : []));
   return lines.join("\n");
 }
 
 /** Find a submission by its full id, or by the short id `status` prints (a unique prefix of your own). */
 export async function findSubmission(client: RegistryClient, id: string): Promise<Submission | string> {
-  if (UUID.test(id)) return client.json<Submission>(`/submissions/${id}`, { auth: true });
+  if (UUID.test(id)) return client.json<Submission>(`/submissions/${id}`, isSubmission, { auth: true });
   if (!/^[0-9a-f-]{4,36}$/.test(id)) return `"${id}" is not a submission id; omega hub status lists yours`;
-  const mine = (await client.json<Submission[]>("/submissions", { auth: true })).filter((sub) => sub.id.startsWith(id));
-  if (mine.length === 1) return client.json<Submission>(`/submissions/${(mine[0] as Submission).id}`, { auth: true });
+  const mine = (await client.json<Submission[]>("/submissions", isSubmissionList, { auth: true })).filter((sub) => sub.id.startsWith(id));
+  if (mine.length === 1) return client.json<Submission>(`/submissions/${(mine[0] as Submission).id}`, isSubmission, { auth: true });
   return mine.length === 0 ? `no submission of yours starts with ${id}` : `${mine.length} of your submissions start with ${id}; give more of the id`;
 }
 
 export async function statusCommand(client: RegistryClient, id: string | undefined, json: boolean, out: (text: string) => void): Promise<number> {
   if (id === undefined) {
-    const subs = await client.json<Submission[]>("/submissions", { auth: true });
+    const subs = await client.json<Submission[]>("/submissions", isSubmissionList, { auth: true });
     out(json ? `${JSON.stringify({ schema: "omega-hub-submissions/v1", registry: client.registry, submissions: subs })}\n` : renderSubmissions(subs));
     return 0;
   }
@@ -105,7 +105,7 @@ export async function statusCommand(client: RegistryClient, id: string | undefin
 export async function waitForSubmission(client: RegistryClient, id: string, options: { pollMs: number; limitMs: number; sleep: (ms: number) => Promise<void>; out: (text: string) => void }): Promise<Submission> {
   let last = "";
   for (let waited = 0; ; waited += options.pollMs) {
-    const sub = await client.json<Submission>(`/submissions/${id}`, { auth: true });
+    const sub = await client.json<Submission>(`/submissions/${id}`, isSubmission, { auth: true });
     if (sub.status !== last) options.out(`  ${sub.status}: ${sub.statusText}\n`);
     last = sub.status;
     if (SETTLED.has(sub.status) || waited >= options.limitMs) return sub;
@@ -115,3 +115,6 @@ export async function waitForSubmission(client: RegistryClient, id: string, opti
 
 // Display cuts are masked as cut. Imported last (hoisted) so the lines above keep their numbers.
 import { cutForDisplay, cutShaped, DATE_SHAPE } from "../../display-cut.js";
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { isSubmission, isSubmissionList } from "./answers.js";

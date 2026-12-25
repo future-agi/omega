@@ -126,7 +126,8 @@ describe("AuthOverlay (render + keystrokes)", () => {
     expect(frame).toContain("Snowflake Cortex");
     expect(frame).toContain("available for anthropic:");
     expect(frame).toContain("connects: via local Claude Code");
-    expect(frame).toContain("works: chat · tools · Claude models");
+    expect(frame).toContain("works: chat · tools: no · images: no");
+    expect(frame).toContain("models: catalog");
     expect(frame).toContain("limits: requires `claude` on PATH · no Omega token");
     await new Promise((r) => setTimeout(r, 25));
     stdin.write("1");
@@ -139,10 +140,11 @@ describe("AuthOverlay (render + keystrokes)", () => {
     );
     const openAiRow = OAUTH_PROVIDER_METHODS.findIndex((entry) => entry.method === "oauth-openai");
     for (let step = 0; step < openAiRow; step += 1) stdin.write("\u001b[B");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("works: ChatGPT (OpenAI) chat · tools · models"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("models: Codex catalog"));
     const frame = lastFrame() ?? "";
     expect(frame).toContain("connects: direct OAuth");
     expect(frame).not.toContain("best-effort");
+    expect(frame).toContain("works: chat · tools: yes · images: some models");
     expect(frame).toContain("limits: ChatGPT plan limits and availability apply");
   });
 
@@ -314,6 +316,13 @@ describe("SubscriptionTermsCard (X03: the terms are asked inside the TUI)", () =
     expect(frame).toContain(`⚠ ${NOTICE}`);
     expect(frame).toContain("your acknowledgment is saved in ~/.omega/connect.json (or $OMEGA_HOME); later logins for this vendor do not ask again");
     expect(frame).toContain("y acknowledge and continue · n or esc go back");
+  });
+
+  it("names the home of a saved profile, where the acknowledgment is saved then", () => {
+    const { lastFrame } = render(<SubscriptionTermsCard theme={defaultTuiTheme} vendor="google" notice={NOTICE} keyHome="/h/profiles/work" onAccept={() => {}} onDecline={() => {}} />);
+    const frame = (lastFrame() ?? "").replace(/[│╭╮╰╯─]/g, " ").replace(/\s+/g, " ");
+    expect(frame).toContain("your acknowledgment is saved in /h/profiles/work/connect.json; later logins for this vendor do not ask again");
+    expect(frame).not.toContain("~/.omega");
   });
 
   it("answers once: y calls onAccept, a later n is ignored", async () => {

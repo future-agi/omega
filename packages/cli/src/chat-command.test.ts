@@ -1447,6 +1447,7 @@ describe("chatCommand (X9 MCP/tool extension seam)", () => {
     await toolsStartedPromise;
     expect(out.text()).toContain("starting omega chat");
     expect(out.text()).toContain("loading chat tools");
+    expect(out.text()).toMatch(/loading chat tools \S+ \| waiting for MCP server slow/u);
     expect(out.text()).not.toContain("▌ omega");
 
     releaseTools();
@@ -1467,6 +1468,7 @@ describe("chatCommand (X9 MCP/tool extension seam)", () => {
     });
     expect(jsonOut.text()).not.toContain("starting omega chat");
     expect(jsonOut.text()).not.toContain("loading chat tools");
+    expect(jsonOut.text()).not.toContain("waiting for MCP server");
 
     const pipeOut = capture();
     await chatCommand(["--plain", "--session", "startup-pipe"], {
@@ -1482,6 +1484,7 @@ describe("chatCommand (X9 MCP/tool extension seam)", () => {
     });
     expect(pipeOut.text()).not.toContain("starting omega chat");
     expect(pipeOut.text()).not.toContain("loading chat tools");
+    expect(pipeOut.text()).not.toContain("waiting for MCP server");
   });
 
   it("IGNORES a project-scope MCP server with the S0 safety-floor warning — never auto-spawned", async () => {
@@ -1581,6 +1584,41 @@ describe("chatCommand (X8 config file)", () => {
       stdin: scriptedLines(["/setup next --json", "/exit"])
     });
     expect(json.text()).not.toContain('"command":"/login --json"');
+  });
+
+  it("a provider of the person's own without a model is labelled startup-missing-model, with the fields of a refused backend", async () => {
+    writeFileSync(path.join(home, "models.json"), JSON.stringify({ version: 1, providers: { own: { baseUrl: "http://127.0.0.1:9/v1", auth: { env: "OWN_KEY" } } } }));
+    const start = async (backend: string, ...flags: string[]) => {
+      const out = capture();
+      const code = await chatCommand(["--backend", backend, ...flags], {
+        stdout: out.stdout,
+        isTty: false,
+        env: { OMEGA_HOME: home, OWN_KEY: "fake-key" } as NodeJS.ProcessEnv,
+        workspace,
+        memory: new InMemoryMemoryStore(),
+        sessionStore: new InMemoryDurableRunStore(),
+        stdin: scriptedLines(["hello"])
+      });
+      return { code, text: out.text() };
+    };
+    const json = await start("own", "--json");
+    expect(json.code).toBe(1);
+    const [record, blocked] = json.text.trim().split("\n").map((line) => JSON.parse(line));
+    expect(record).toMatchObject({
+      ok: false,
+      cause: "startup-missing-model",
+      error: expect.stringContaining("no models yet (omega models add <id> --provider own"),
+      setupRequired: { cause: "startup-missing-model", actions: { provider: { status: "next" }, auth: { status: "done" } } },
+      startupLiveTerminalUx: { reason: "startup-missing-model" }
+    });
+    expect(blocked.startupRemediationBlock.reason).toBe("startup-missing-model");
+    const plain = await start("own");
+    expect(plain.code).toBe(1);
+    expect(plain.text).toContain("Details: startup-missing-model");
+    expect(plain.text).not.toContain("startup-auth-failure");
+    const noKey = JSON.parse((await start("openai", "--json")).text.split("\n")[0]!);
+    expect(noKey).not.toHaveProperty("ok");
+    expect(noKey.setupRequired.cause).toBe("startup-auth-failure");
   });
 
   it("project config sets the default backend and opens remediation when credentials are missing", async () => {
@@ -5542,7 +5580,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
       protocol: "omega-chat-model/v0",
       status: "current",
       // QA #15: provider shows the backend id when the runtime provider id duplicates the model string.
-      current: { model: "fixture-capture", provider: "echo", providerId: "fixture-capture", backend: "echo", switchable: false, contextWindow: 180_000, contextWindowSource: "default" }
+      current: { model: "fixture-capture", provider: "echo", providerId: "fixture-capture", backend: "echo", switchable: false, contextWindow: 128_000, contextWindowSource: "default" }
     }));
     expect(records[1]?.model.status).toBe("current");
     expect(records[2]?.model).toEqual(expect.objectContaining({
@@ -5594,9 +5632,9 @@ describe("chatCommand (X7 /init + command palette)", () => {
       requested: { model: "claude-test-model" },
       result: { model: "claude-test-model", provider: "anthropic", providerId: "claude-test-model" }
     }));
-    expect(modelRecords[0]?.model.current).toEqual({ model: "claude-test-model", provider: "anthropic", providerId: "claude-test-model", backend: "anthropic", switchable: true, contextWindow: 180_000, contextWindowSource: "default" });
+    expect(modelRecords[0]?.model.current).toEqual({ model: "claude-test-model", provider: "anthropic", providerId: "claude-test-model", backend: "anthropic", switchable: true, contextWindow: 200_000, contextWindowSource: "family" });
     expect(modelRecords[0]?.model.safety).toEqual(expect.objectContaining({ switchesProvider: true, modelTurn: false, networkCall: false, printsSecrets: false }));
-    expect(modelRecords[1]?.model.current).toEqual({ model: "claude-test-model", provider: "anthropic", providerId: "claude-test-model", backend: "anthropic", switchable: true, contextWindow: 180_000, contextWindowSource: "default" });
+    expect(modelRecords[1]?.model.current).toEqual({ model: "claude-test-model", provider: "anthropic", providerId: "claude-test-model", backend: "anthropic", switchable: true, contextWindow: 200_000, contextWindowSource: "family" });
     const healthLine = out.text().split("\n").find((line) => line.startsWith("{\"health\":"));
     expect(healthLine, "a /health JSON line was emitted").toBeDefined();
     const healthParsed = JSON.parse(healthLine!) as { health: { model: { model: string; provider: string } } };
@@ -13740,6 +13778,55 @@ describe("chatCommand (X16 /undo — revert the agent's last file edit)", () => 
     });
     expect(out.text()).toContain("Nothing to undo");
     expect(provider.lastUserInput).toBe(""); // /undo is not a model turn
+  });
+
+  it.each([
+    ["in the default mode", []],
+    ["with full access", ["--dangerously-allow-all-tools"]]
+  ])("/undo takes back every change of the file tools, one at a time, %s", async (_mode, flags) => {
+    const before: Record<string, string> = { "a.txt": "one\ntwo\n", "gone.log": "\u0000log\n", "from.txt": "from\n" };
+    for (const [name, content] of Object.entries(before)) writeFileSync(path.join(workspace, name), content, "utf8");
+    writeFileSync(path.join(workspace, ".gitignore"), "*.log\n", "utf8");
+    // All of them come in one answer of the model, two for one file.
+    const provider = new ScriptedToolProvider(
+      [
+        toolCall("edit_file", { path: "a.txt", oldString: "one", newString: "1" }, "c1"),
+        toolCall("edit_file", { path: "a.txt", oldString: "two", newString: "2" }, "c2"),
+        toolCall("file_delete", { path: "gone.log" }, "c3"),
+        toolCall("file_move", { from: "from.txt", to: "to.txt" }, "c4")
+      ],
+      "done"
+    );
+    const seen: Array<Record<string, string>> = [];
+    const files = (): Record<string, string> =>
+      Object.fromEntries(["a.txt", "gone.log", "from.txt", "to.txt"]
+        .filter((name) => existsSync(path.join(workspace, name)))
+        .map((name) => [name, readFileSync(path.join(workspace, name), "utf8")]));
+    const lines = ["edit it", ...Array<string>(5).fill("/undo"), ...Array<string>(4).fill("/redo"), "/exit"];
+    async function* typed(): AsyncGenerator<string> {
+      for (const line of lines) {
+        seen.push(files());
+        yield line;
+      }
+    }
+    const out = capture();
+    await chatCommand(["--model", "fixture-tools", "--session", "undo-all-tools", ...flags], {
+      stdout: out.stdout,
+      isTty: false,
+      provider,
+      workspace,
+      memory: new InMemoryMemoryStore(),
+      sessionStore: new InMemoryDurableRunStore(),
+      stdin: typed(),
+      confirm: async () => true
+    });
+    const done = { "a.txt": "1\n2\n", "to.txt": "from\n" };
+    expect(seen[1]).toEqual(done);
+    expect(seen.slice(2, 7).at(-1)).toEqual(before);
+    expect(seen[5]).toEqual(before); // four changes, four /undo
+    expect(seen[10]).toEqual(done);
+    expect(new Set(seen.map((one) => JSON.stringify(one))).size).toBe(5);
+    expect(out.text()).toContain("Nothing to undo: no change of Omega's file tools is left.");
   });
 
   it("/undo then /redo round-trips an edit (restore, then re-apply)", async () => {

@@ -120,7 +120,7 @@ export function createSapOrchestrationDeploymentLookup(options: {
   let found: Promise<string> | undefined;
   const list = async (): Promise<Response> => {
     const signal = nativeRequestSignal(undefined, options.timeoutMs);
-    return sameHostFetch(options.fetch)(`${options.apiUrl}/v2/lm/deployments?scenarioId=orchestration&status=RUNNING`, {
+    return withAddressMaskedInErrors(notingSentHeaders(sameHostFetch(options.fetch)))(`${options.apiUrl}/v2/lm/deployments?scenarioId=orchestration&status=RUNNING`, {
       method: "GET",
       headers: { authorization: `Bearer ${await options.bearer()}`, "ai-resource-group": options.resourceGroup, accept: "application/json" },
       ...(signal !== undefined ? { signal } : {})
@@ -134,7 +134,7 @@ export function createSapOrchestrationDeploymentLookup(options: {
       response = await list();
     }
     if (!response.ok) {
-      const body = await response.text().catch(() => "");
+      const body = sentHeadersMasked(response, await response.text().catch(() => ""));
       throw Object.assign(
         new Error(`Model provider ${options.providerId} failed to list SAP AI Core deployments: ${response.status} ${body}`),
         { status: response.status }
@@ -162,3 +162,5 @@ export function createSapOrchestrationDeploymentLookup(options: {
 // The token endpoint's error body is screened for the client secret and secret shapes, then cut. Imported last (hoisted) so the lines above keep their numbers.
 import { screenedTokenErrorBody, tokenResponseJson } from "./token-endpoint-error-body.js";
 import { sameHostFetch } from "./same-host-fetch.js";
+import { notingSentHeaders, sentHeadersMasked } from "./sent-key-mask.js";
+import { withAddressMaskedInErrors } from "./model-address-mask.js";

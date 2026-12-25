@@ -14,19 +14,27 @@ import {
 
 describe("writtenOutAdvice", () => {
   it.each([
-    "DIR=$PWD/build; make -C $DIR",
-    "declare DIR=$PWD/build; make -C $DIR",
-    "declare DIR=./build; make -C $DIR",
-    "f() { local DIR=$PWD; pytest $DIR; }; f",
-    ": ${DIR:=$PWD}; make -C $DIR",
-    "bash -c declare DIR=$PWD/build; make -C $DIR",
+    "F=omega-x.tgz; $TAR ${F%.tgz}",
+    "declare F=omega-x.tgz; $TAR ${F%.tgz}",
+    "f() { local F=omega-x.tgz; $TAR ${F%.tgz}; }; f",
+    ": ${F:=omega-x.tgz}; $TAR ${F%.tgz}",
+    "bash -c declare F=omega-x.tgz; $TAR ${F%.tgz}",
   ])("tells how to write a line that is held for the variable it sets: %s", (command) => {
     const approval = createOmegaWorkerCommandApproval({ command });
     expect(approval.decision).toBe("requires_approval");
     expect(approval.reasons.join("; ")).toContain("write the value out where it is used");
   });
 
-  it.each(["make -C $PWD/build", "make -C ./build", "bash -c make -C ./build"])("names a form that runs: %s", (command) => {
+  it.each([
+    "make -C $PWD/build",
+    "make -C ./build",
+    "bash -c make -C ./build",
+    "$TAR omega-x",
+    "DIR=$PWD/build; make -C $DIR",
+    "declare DIR=./build; make -C $DIR",
+    "f() { local DIR=$PWD; pytest $DIR; }; f",
+    ": ${DIR:=$PWD}; make -C $DIR",
+  ])("names a form that runs, and does not hold a folder in a variable: %s", (command) => {
     expect(createOmegaWorkerCommandApproval({ command }).decision).toBe("allowed");
   });
 
@@ -223,6 +231,145 @@ describe("classifyOmegaCommandRisk", () => {
     expect(createOmegaWorkerCommandApproval({ command: "omega 'deploy' --local-docker --name x --yes" }).decision)
       .toBe("requires_approval");
     expect(createOmegaWorkerCommandApproval({ command: "omega deploy --local-docker --name storefront --yes" }).decision).toBe("requires_approval");
+  });
+
+  describe("a line that sets a variable and uses it", () => {
+    const quoted = (text: string): string => `'${text.replace(/'/g, "'\\''")}'`;
+    const carriers = (line: string): string[] => [line, `bash -c ${quoted(line)}`, `ssh host ${quoted(line)}`, `f() { ${line}; }; f`];
+
+    it.each([
+      "files=$(git diff --name-only); git diff --stat $files",
+      "x=`git rev-parse HEAD`; git show --stat $x",
+      "npm test; s=$?; echo done; exit $s",
+      "n=$(ls | wc -l); [ $n -gt 0 ]",
+      "node a.js & pid=$!; sleep 1; kill $pid",
+      "i=0; while [ $i -lt 3 ]; do echo $i; i=$((i+1)); done",
+      "code=$((a+b)); exit $code",
+      "f=a.txt; git log --oneline -3 -- $f",
+      "cmd=ls; $cmd *.txt",
+      "NODE=$(which node); $NODE -v",
+      "CC=${CC:-gcc}; $CC *.c -o a",
+      "BIN=./node_modules/.bin; $BIN/tsc *.ts",
+      "f=$1; $CC $f",
+      "for f in *.txt; do $CMP $f; done",
+      'for f in *.ts; do $CC "${f%.ts}.js"; done',
+      "for c in $(git log --format=%h -5); do git show --stat $c; done",
+      "for f in a b; do $CC $f; done",
+      "ls | while read -r f; do $CC $f; done",
+      "while IFS=, read -r name url; do $GET $name $url; done < list.csv",
+      "IFS=$'\\n'; for f in $(git diff --name-only); do npx prettier --check $f; done",
+      'local b=$(git rev-parse HEAD); git show $b',
+      'local n="$1"; make "$n"',
+      'files=""; for f in *.c; do files="$files $f"; done; $CC $files',
+      'args=(--run); args+=("$f"); npx vitest "${args[@]}"',
+      "re='^foo$'; $RG $re $f",
+      "OLDIFS=$IFS; IFS=,; for x in $LIST; do $CMD $x; done; IFS=$OLDIFS",
+      ": ${OUT:=$ROOT/out}; $CMD $OUT",
+      "printf -v d '%(%F)T' -1; $CMD $d",
+      "cd /work/omega; for f in *.ts; do $CC ${f%.ts}.js; done",
+      `for f in ${Array.from({ length: 70 }, (_, index) => `f${index}.c`).join(" ")}; do $CC $f; done`,
+      "for a in 1 2 3 4 5 6 7 8 9; do for b in 1 2 3 4 5 6 7 8 9; do $CMD $a $b; done; done",
+      "for t in a b c d e f g h i j k l; do ./bin/$t $f; done",
+      "for f in deploy/a.sh deploy/b.sh; do $CHECK ${f##*/}; done",
+      "o=$HOME/bin/omega; $o --version; $o run $f",
+      "o=$(which omega); $o --version; $EDITOR $1",
+      "d=$HOME/work/omega; make -C $d $t; $EDITOR $d/a.md; $CMD $d",
+      'node -e \'console.log(`${n} file${n === 1 ? "" : "s"}`)\'',
+      `node -e 'console.log({"files":[{"id":"a","text":"How many?"}]})'`,
+    ])("runs without a question when nothing in it spells a deploy: %j", (line) => {
+      for (const command of carriers(line)) {
+        expect(classifyOmegaCommandRisk(command).factors, command).not.toContain("deployment_change");
+        for (const policy of [undefined, {}, { allow: ["*"] }]) {
+          expect(createOmegaWorkerCommandApproval({ command, ...(policy === undefined ? {} : { policy }) }).decision, command).toBe("allowed");
+        }
+      }
+    });
+
+    it.each([
+      "o=omega; $o d?ploy --yes",
+      "o=omega; $o $x",
+      "s=$(cat a); omega $s",
+      "s=$(printf 'd%sploy' e); o=omega; $o $s",
+      "o=$(cat a); $o deploy --yes",
+      "a='omega d'; b=eploy; $a$b",
+      "a='omega '; a+=deploy; $a",
+      'a=omega; a="$a deploy"; $a',
+      "a='omega '; a=${a}deploy; $a",
+      "a=(omega deploy); ${a[@]}",
+      "a[1]=omega; ${a[1]} deploy",
+      "local a='omega deploy'; $a",
+      "local -n r=c; c='omega deploy'; $r",
+      "read c <<< 'omega deploy'; $c",
+      "IFS=:; c=omega:deploy; $c",
+      "for o in ls omega; do for s in deploy list; do $o $s; done; done",
+      "for o in a b c d e f g h i omega; do $o d?ploy; done",
+      "c=omega/; d=deploy/; ${c%/} ${d%/}",
+      'x="${y:-omega} deploy"; $x',
+      "c=xomega; d='deploy x'; ${c#x} ${d% x}",
+    ])("asks when a value the line spells may make it one: %j", (line) => {
+      for (const command of carriers(line)) {
+        expect(classifyOmegaCommandRisk(command).factors, command).toContain("deployment_change");
+        expect(createOmegaWorkerCommandApproval({ command }).decision, command).toBe("requires_approval");
+        expect(createOmegaWorkerCommandApproval({ command, policy: { allow: ["*"] } }).decision, command).toBe("requires_approval");
+      }
+    });
+  });
+
+  describe("a PowerShell script", () => {
+    const quoted = (text: string): string => `'${text.replace(/'/g, "'\\''")}'`;
+    const powershell = (script: string): string => `powershell -NoProfile -Command ${quoted(script)}`;
+    const carriers = (script: string): string[] => [powershell(script), `pwsh -c ${quoted(script)}`, `bash -c ${quoted(powershell(script))}`];
+
+    it.each([
+      "$a = @(1,2); $a.Count",
+      "$a=@(1,2)",
+      "$a = @(); $a += 1; $a",
+      "$files = @(Get-ChildItem); $files.Count",
+      'if (Test-Path a) { $b = @("a.txt","b.txt") }',
+      '$a = @(1,2); Write-Host "n: $($a.Count)`n"',
+      "$x = [xml](Get-Content a.xml); $x.root",
+      "$t = [string]; $t.Name",
+      "$a = !(Test-Path a); $a",
+      '$stage = "deploy"; $stage',
+      "$area = $w * $h; $a *= 2",
+      "1..3 | ForEach-Object { $_ * 2 }",
+      "function f { param([string] $a, [int] $b = 1) $a }; f x",
+      '& $exe @("a","b")',
+      "Get-ChildItem $dir *",
+    ])("runs its arrays, types and sums without a question: %j", (script) => {
+      for (const command of [script, ...carriers(script)]) {
+        expect(classifyOmegaCommandRisk(command).factors).not.toContain("deployment_change");
+        for (const policy of [undefined, {}, { allow: ["*"] }]) {
+          expect(createOmegaWorkerCommandApproval({ command, ...(policy === undefined ? {} : { policy }) }).decision).toBe("allowed");
+        }
+      }
+    });
+
+    it.each([
+      "$a = @(1,2); omega deploy --yes",
+      "$a = @(1,2); omega d?ploy --yes",
+      "$a = @(1,2); omega * --yes",
+      '$a = @(1,2); $o = "omega"; & $o deploy --yes',
+      '$a = @(1,2); $o = "omega"; & $o d?ploy --yes',
+      '$a = @(1,2); $o = "omega"; & $o @("deploy","--yes")',
+      "$a = @(1,2); git push --force",
+    ])("still asks for a deploy or a forced push behind them: %j", (script) => {
+      for (const command of [script, ...carriers(script)]) {
+        expect(createOmegaWorkerCommandApproval({ command }).decision).toBe("requires_approval");
+        expect(createOmegaWorkerCommandApproval({ command, policy: { allow: ["*"] } }).decision).toBe("requires_approval");
+      }
+    });
+  });
+
+  it.each([
+    "npm pkg set scripts.x='omega d?ploy --yes'",
+    "tar -cf a.tar --checkpoint-action=exec='omega d?ploy --yes' a",
+    "vim -c '!omega d?ploy --yes' a.txt",
+    "git -c alias.x='!omega d?ploy --yes' x",
+    "npm pkg set scripts.x='omega --env-file=.env d?ploy --yes'",
+    "tar -cf a.tar --checkpoint-action=exec='omega --env-file=.env d?ploy --yes' a",
+  ])("needs approval for a deploy in a script that starts after a sign: %j", (command) => {
+    expect(classifyOmegaCommandRisk(command).factors).toContain("deployment_change");
   });
 
   it.each([

@@ -70,7 +70,9 @@ session chat-<id> ended (1 turn).
 session saved — resume: omega chat --continue (or --session chat-<id>)
 ```
 
-The banner names the working directory and the model. Your message, the reply and a status line follow: turn count, model, session id, context size, spend and background tasks. The last line reopens the saved session. In a terminal, and on a script's stderr, that line also names the backend. Typed into a terminal, the command opens the full-screen interface.
+The banner names the working directory and the model. Your message, the reply and a status line follow: turn count, model, session id, context size, spend and background tasks. The last line reopens the saved session, and in a terminal or on a script's stderr names the backend. Typed into a terminal, the command opens the full-screen interface.
+
+A folder of mostly documents gets starter tasks for its files.
 
 ## Answer display and check calls
 
@@ -78,17 +80,17 @@ In local interactive `omega chat` (TTY, no `--json`, default `flagship` organs),
 
 The skeptic asks a model to review completion claims about executed work; it does not guarantee correctness. The skeptic adds one model call for each answer it actually checks. Repairs and continuations can add checks; skipped answers add no skeptic call. See [Checking work before it finishes](approvals-and-safety.md#checking-work-before-it-finishes) for eligibility and exceptions.
 
-For live reply text without waiting for the skeptic, use `--lean` (or `--organs lean`). It builds no organs, so there are no skeptic calls or skeptic-triggered repairs. Streaming still needs a streaming provider and no other output check. Separate full-screen completion checks can still run and can add model calls. If both flags are supplied, `--organs` takes precedence over `--lean`.
+For live reply text without waiting for the skeptic, use `--lean` (or `--organs lean`). It builds no organs, so there are no skeptic calls or skeptic-triggered repairs. Streaming still needs a streaming provider and no other output check. Separate full-screen completion checks can still run and can add model calls. `--organs` wins over `--lean`.
 
 ## Options
 
-The launch flags, from `omega chat --help`. A flag the chat does not know stops it before a session starts. So does a flag only `omega code-worker chat` reads, such as `--tool-timeout-ms`, `--context-window-max` or `--no-command-approval`: the message says to run it with `omega code-worker chat --task "<task>"`, and names the chat's own flag where it has one (`--max-retries <n>` for `--model-retries`, `--lean` for `--minimal`).
+The launch flags, from `omega chat --help`. A flag the chat does not know stops it before a session starts. So does a flag only `omega code-worker chat` reads, such as `--max-stdout-chars`, `--context-window-max` or `--no-command-approval`: the message says to run it with `omega code-worker chat --task "<task>"`, and names the chat's own flag where it has one (`--max-retries <n>` for `--model-retries`, `--lean` for `--minimal`).
 
 <!-- fields -->
 | Name | Type | Default | Description |
 | --- | --- | --- | --- |
 | `--backend <name>` | backend id | the saved backend; else Vertex AI when its credential is set; else `echo` | Which model backend answers. [Set up and log in](setup-and-login.md) lists them all |
-| `--model <name>` | model id, `provider/model` or `provider:model` | the backend's default | The model on that backend. `provider/model` and `provider:model` also name the backend |
+| `--model <name>` | model id, `provider/model` or `provider:model` | the backend's default | The model on that backend. Without `--backend`, `provider/model` and `provider:model` also name the backend, in place of a saved one. A saved provider that may serve such an id itself keeps it: see [Pick a backend](setup-and-login.md#pick-a-backend) |
 | `--continue[=title]` | flag, or `=<title>` | off | Reopen the most recently active session that has a saved turn, or the one whose title matches. A word after a bare `--continue` reopens the session whose title it matches, whole or in part. Typed at a terminal, a word that matches no title is a prompt for the most recently active session; without a terminal, with `--json` or with `CI` set it exits 1. With a prompt after it (`--continue "<title>" "<prompt>"`) the word is always a title |
 | `--session <id>` | session id | a new session | Reopen one saved session by id |
 | `--workspace <dir>` | path | the current directory | The sandbox root for the file, shell and search tools. Chat state goes to `<dir>/.omega/` |
@@ -111,7 +113,9 @@ The launch flags, from `omega chat --help`. A flag the chat does not know stops 
 | `--workspace-transport local\|daemon\|remote\|workspace` | choice | none | With `daemon`, `remote` or `workspace`, the full-screen interface attaches to a workspace server: `--workspace-server`, else `--url`, `--server` or `--server-url`, else a server variable, else `http://127.0.0.1:8787`. `--url`, `--server`, `--server-url` (its address) and `--api-key` (its key) are read only with one of those transports; without one they are refused. Alias `--tui-workspace-transport`; any other value is refused |
 | `--workspace-mode agent\|society` | choice | none | The mode of the remote conversation. Any other value is refused |
 | `--browser-approve` | flag | off | Ask before every browser action, reads included, as `/browser approve` does in the full-screen interface. Without a terminal to ask at (output piped or captured), each browser action is declined. Full-access mode (`--dangerously-allow-all-tools`) still approves browser actions without asking |
-| `--max-retries <n>` | whole number | 3, or 6 through the gateway | How often one model request is sent again after a transient error (a 5xx, a dropped connection, a rate limit, a timeout), at most. `0` never sends it again. Line mode says why a request is sent again and after how long; a script reads that on standard error |
+| `--max-retries <n>` | whole number | 3, or 6 through the gateway | How often one model request is sent again after a transient error (a 5xx, a dropped connection, a rate limit, a timeout), at most. `0` never sends it again. Line mode says why a request is sent again and after how long; a script reads that on standard error. Without this flag, line mode, `-p` and `--json` ask up to 15 times again, over about half a minute, when an answer ends with nothing in it, as when a proxy answers in place of the model |
+| `--tool-timeout-ms <n>`, `--tool-max-timeout-ms <n>` | milliseconds | no limit | The longest a tool call may run when the tool has no limit of its own, and the longest any tool call may run. A call that reaches its limit is stopped, and the model is told so |
+| `--mcp-timeout-ms <n>`, `--mcp-max-timeout-ms <n>` | milliseconds | 120000 for a server started on this machine, 30000 for one with an address | The same for one request to an MCP server: the limit for a server that sets none, and the longest any server may set. A server with an address takes a whole number, 300000 at most |
 | `--max-turns <n>` | whole number | no cap | The most model and tool rounds in one turn. When the cap ends a turn, the full-screen interface says so and its `--events` `run.finished` record has `"stop_reason": "turn_limit"` |
 | `--max-output-tokens <n>` | whole number | none set by you | The most tokens one model reply may have, in a run with one message on the command line, where a number below 2048 is sent as 2048. `OMEGA_MAX_OUTPUT_TOKENS` sets it too. A chat that keeps reading messages sends your limit only through the gateway, and in the full-screen interface only the variable's. A ChatGPT sign-in takes no limit. When the chat raises your number or does not use it, one line on stderr says so, or a message in the full-screen interface. A number above the maximum Omega uses for the model can be sent lower without a line |
 | `--project <id>` | string | the workspace directory's name | The project id that scopes governed memory. Alias `--workspace-id` |
@@ -134,6 +138,8 @@ If you name a model, `echo` does not answer for it: a `--model` with no backend 
 `--json`, `--no-tui` and `--tui` pick the surface.
 
 The full-screen interface opens only when stdin is a terminal and none of `--json`, `--no-tui` or `--classic` is set, so scripts and CI get line mode without asking for it. In line mode at a terminal, Ctrl-C stops a running answer and returns to the prompt; at an idle prompt it ends the chat with exit status 0. A pasted block is one prompt: it keeps its line breaks and waits for Enter. If the terminal does not mark pasted text, lines that arrive together with their last Enter are sent at once, except that a `!` line among them waits for its own Enter. Lines that wait behind a command that asks for a secret, such as `/login`, are dropped, and line mode says so. `/stop` or Ctrl-C also drops pasted text that is still waiting. Approval and folder trust questions refuse a pasted block; type the answer.
+
+In the full-screen interface, `/pause` holds the running turn and `/resume` (or `/continue`) lets it go on. The model call or tool that runs at that moment finishes. After it the turn starts no model call, tool, team or background agent, and so costs nothing, until you resume. This also holds a turn that is still reading attachments or choosing a team. Agents that already work in the background go on and are still charged: the line above the composer counts them, and `/ps` shows them. A turn whose team of agents is at work is not paused; let it finish, or end it with `/stop`. `/stop` also ends a paused turn. When the turn ends while it is paused, the pause goes on as long as something would follow: the next step of a `/goal run` loop, your queued messages and the automatic summary of a long conversation all wait for `/resume`. A command that you type yourself is not held: `/run` runs its command after your approval, and `/btw` and `/bg` send model calls. A pause has no time limit, but it lasts only as long as the chat: see [a killed process](sessions-and-context.md#how-it-behaves-under-failure).
 
 The `--demo` session needs no model and no key.
 
@@ -179,7 +185,7 @@ The forge embeds the descriptions of its tools with a model only when `OMEGA_SEM
 
 <details><summary>Source</summary>
 
-The flag descriptions are the chat's help text (`omega chat --help`). The launch allowlist is `packages/cli/src/chat-command/tui-routing.ts:49-92`, and the surface choice is `shouldRouteToChatTui`, `packages/cli/src/chat-command/tui-routing.ts:11-35`. Unknown flags and the `--spend-*` family are refused before startup at `packages/cli/src/chat-command.ts:588-636`. A saved backend is injected by `augmentArgsWithConfig`, `packages/cli/src/chat/config.ts:1297-1350`. An explicit `--backend` that disagrees with a `provider/model` wins at `packages/cli/src/chat/backend-resolution.ts:562-584`. The full-access posture is set at `packages/cli/src/chat-command.ts:865-964`. `--lean` and `--organs` are in the launch allowlist and read by `resolveChatOrganPosture`, `packages/cli/src/chat/omega-runtime.ts:343-355`. The session records directory is `chatSessionStoreV2Root`, `packages/cli/src/chat/session-store-v2.ts:154-158`. `--rsi` calls `applyGovernedChatRsiTurn` with no evaluation input (`packages/cli/src/chat-command.ts:3433-3439`), which returns the proposal unapplied, `packages/cli/src/chat/rsi-session.ts:187-197`. The wizard flags are read by `shouldOnboard`, `packages/cli/src/chat/tui/entry.tsx:555-567`, and `--workspace-server` by the full-screen workspace controller, `packages/cli/src/chat/tui/workspace-controller.ts:128-130`. `--no-forge-tools` wins at `packages/cli/src/chat/omega-runtime.ts:466-468`, and `--preaction-deny` builds a default-deny authorizer at `:469-481`.
+The flag descriptions are the chat's help text (`omega chat --help`). The launch allowlist is `packages/cli/src/chat-command/tui-routing.ts:49-92`, and the surface choice is `shouldRouteToChatTui`, `packages/cli/src/chat-command/tui-routing.ts:11-35`. Unknown flags and the `--spend-*` family are refused before startup at `packages/cli/src/chat-command.ts:591-639`. A saved backend is injected by `augmentArgsWithConfig`, `packages/cli/src/chat/config.ts:1372-1446`. An explicit `--backend` that disagrees with a `provider/model` wins at `packages/cli/src/chat/backend-resolution.ts:579-601`. The full-access posture is set at `packages/cli/src/chat-command.ts:885-983`. `--lean` and `--organs` are in the launch allowlist and read by `resolveChatOrganPosture`, `packages/cli/src/chat/omega-runtime.ts:343-355`. The session records directory is `chatSessionStoreV2Root`, `packages/cli/src/chat/session-store-v2.ts:154-158`. `--rsi` calls `applyGovernedChatRsiTurn` with no evaluation input (`packages/cli/src/chat-command.ts:3476-3482`), which returns the proposal unapplied, `packages/cli/src/chat/rsi-session.ts:187-197`. The wizard flags are read by `shouldOnboard`, `packages/cli/src/chat/tui/entry.tsx:566-578`, and `--workspace-server` by the full-screen workspace controller, `packages/cli/src/chat/tui/workspace-controller.ts:128-130`. `--no-forge-tools` wins at `packages/cli/src/chat/omega-runtime.ts:466-468`, and `--preaction-deny` builds a default-deny authorizer at `:469-481`.
 
 </details>
 
@@ -296,7 +302,7 @@ A live planner writes its own tree instead of the two-node fallback, so the plan
 
 <details><summary>Source</summary>
 
-Routes and aliases: `packages/cli/src/chat/workflow-route-override.ts:3-60`, descriptions `:61-74`. Explicit asks: `packages/cli/src/chat/organism-workflow-choice/explicit-request.ts:3-24`. Subagents: `packages/cli/src/chat/subagents.ts:32-50`. Plan nodes, roles and lanes: `packages/cli/src/chat/task-tree-tool.ts:30-60`, the 8-node default `:91`. `run_task_tree` "does not re-plan, merge, or claim verification": `packages/cli/src/chat/task-tree-run/tool.ts:21-27`. The reviewer node: `packages/cli/src/chat/task-tree-review.ts:30-62`. The plan checklist, live tree, crew strip and ⌃A overlay: `packages/cli/src/chat/tui/components/TodoPanel.tsx:2-7`, `packages/cli/src/chat/tui/components/SocietyTreePanel.tsx:1-5`, `packages/cli/src/chat/tui/components/CrewStrip.tsx:2-9`, `packages/cli/src/chat/tui/keybindings.ts:56-57`. Coder lanes run on a branch in their own worktree, `packages/cli/src/chat/background-worktrees.ts:233-259`, and wait for merge review, `packages/cli/src/chat/background-merge-review.ts:13-34`. Merge command availability: `packages/cli/src/chat/background-tasks.ts:1578-1582`. The approval card for task-tree orchestration: `packages/cli/src/chat/approval-gate.ts:862-868`.
+Routes and aliases: `packages/cli/src/chat/workflow-route-override.ts:3-60`, descriptions `:61-74`. Explicit asks: `packages/cli/src/chat/organism-workflow-choice/explicit-request.ts:3-24`. Subagents: `packages/cli/src/chat/subagents.ts:32-50`. Plan nodes, roles and lanes: `packages/cli/src/chat/task-tree-tool.ts:30-60`, the 8-node default `:91`. `run_task_tree` "does not re-plan, merge, or claim verification": `packages/cli/src/chat/task-tree-run/tool.ts:21-27`. The reviewer node: `packages/cli/src/chat/task-tree-review.ts:30-62`. The plan checklist, live tree, crew strip and ⌃A overlay: `packages/cli/src/chat/tui/components/TodoPanel.tsx:2-7`, `packages/cli/src/chat/tui/components/SocietyTreePanel.tsx:1-5`, `packages/cli/src/chat/tui/components/CrewStrip.tsx:2-9`, `packages/cli/src/chat/tui/keybindings.ts:57-58`. Coder lanes run on a branch in their own worktree, `packages/cli/src/chat/background-worktrees.ts:233-259`, and wait for merge review, `packages/cli/src/chat/background-merge-review.ts:13-34`. Merge command availability: `packages/cli/src/chat/background-tasks.ts:1580-1584`. The approval card for task-tree orchestration: `packages/cli/src/chat/approval-gate.ts:846-852`.
 
 </details>
 
@@ -388,7 +394,7 @@ A turn record carries `turn`, `input`, `content`, `toolCalls`, `toolResults`, `s
 
 <details><summary>Source</summary>
 
-Line mode reads one line at a time and stops at the end of input: `packages/cli/src/chat-command.ts:2405-2445`. The turn receipt protocol is `omega-chat-workflow-turn-receipt/v0` (`packages/cli/src/chat/workflow-turn-receipt.ts`).
+Line mode reads one line at a time and stops at the end of input: `packages/cli/src/chat-command.ts:2446-2486`. The turn receipt protocol is `omega-chat-workflow-turn-receipt/v0` (`packages/cli/src/chat/workflow-turn-receipt.ts`).
 
 </details>
 
@@ -434,7 +440,7 @@ Sources, checked 2026-09-27: [pi.dev](https://pi.dev); [the coding agent README]
 
 <details><summary>Source</summary>
 
-Unknown and spend flags: `packages/cli/src/chat-command.ts:588-636`, the refusal text `packages/cli/src/chat/spend-cap-guard.ts:1-32`. The implicit Vertex AI route and its notice: `packages/cli/src/chat/backend-resolution.ts:355-398` and `:144-158`. Headless approvals: `packages/cli/src/chat/approval-gate.ts:79-136` and `:481-499`.
+Unknown and spend flags: `packages/cli/src/chat-command.ts:591-639`, the refusal text `packages/cli/src/chat/spend-cap-guard.ts:1-32`. The implicit Vertex AI route and its notice: `packages/cli/src/chat/backend-resolution.ts:372-416` and `:145-159`. Headless approvals: `packages/cli/src/chat/approval-gate.ts:78-135` and `:480-498`.
 
 </details>
 
@@ -459,7 +465,7 @@ Unknown and spend flags: `packages/cli/src/chat-command.ts:588-636`, the refusal
 >
 <details><summary>Source</summary>
 
-The elastic team's check: `packages/cli/src/society/elastic-turn.ts:9-13`. Background lanes and the verifier: `packages/cli/src/chat/background-runtime.ts:1253-1297`. The confinement platform check: `packages/core/src/sandbox-shell-confinement.ts:451-462`.
+The elastic team's check: `packages/cli/src/society/elastic-turn.ts:9-13`. Background lanes and the verifier: `packages/cli/src/chat/background-runtime.ts:1292-1339`. The confinement platform check: `packages/core/src/sandbox-shell-confinement.ts:451-462`.
 
 </details>
 

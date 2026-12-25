@@ -15,9 +15,9 @@
       "packages/core/src/pre-action-authorization.ts:80-104": [{ "text": "export function createDefaultDenyPreActionAuthorizer(", "sha": "28fdeeaa4bad" }],
       "packages/core/src/pre-action-authorization.ts:83-88": [{ "text": "const trusted = new Set(ownField(options, \"trustedTools\") ?? []); // the caller's own list only: absent, no tool is trusted (PPOLL-RUNTIME-OPTS-b)", "sha": "cb1e319478a1" }],
       "packages/core/src/pre-action-authorization.ts:83-93": [{ "text": "const trusted = new Set(ownField(options, \"trustedTools\") ?? []); // the caller's own list only: absent, no tool is trusted (PPOLL-RUNTIME-OPTS-b)", "sha": "d8e456177357" }],
-      "packages/core/src/runtime.ts:7754-7797": [{ "text": "// Non-terminal journal entries remain fail-closed because their external effect is indeterminate.", "sha": "a1cd87418052" }],
-      "packages/core/src/runtime.ts:7889-7946": [{ "text": "`Durable execution of non-read-only tool '${call.name}' is blocked because its required ` +", "sha": "a39aaffb5d50" }],
-      "packages/core/src/runtime.ts:7893-7902": [{ "text": "}", "sha": "da4db060ee54" }]
+      "packages/core/src/runtime.ts:7754-7797": [{ "text": "// The journal keys a step by the model's own call. When beforeTool edited the arguments,", "sha": "2ff92c77ed2f" }],
+      "packages/core/src/runtime.ts:7889-7946": [{ "text": "\"tool-result media is not persisted and cannot be replayed safely.\",", "sha": "35170ef6ded2" }],
+      "packages/core/src/runtime.ts:7893-7902": [{ "text": "}", "sha": "2946db185565" }]
     }
   }
 }

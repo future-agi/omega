@@ -5,9 +5,9 @@
     "docs/public-docs/help/get-help.md": {
       ".github/ISSUE_TEMPLATE/bug_report.yml:1-60": [{ "text": "name: Bug report", "sha": "cedfe1def87d" }],
       ".github/ISSUE_TEMPLATE/config.yml:1-14": [{ "text": "blank_issues_enabled: false", "sha": "3aaef344a7f8" }],
-      "packages/cli/src/doctor/checks.ts:76-364": [{ "text": "export function checkNodeVersion(version: string, min = NODE_FLOOR): DoctorCheckResult {", "sha": "f030d5e1c6e3" }],
-      "packages/cli/src/doctor/doctor-command.ts:166-174": [{ "text": "return { results: withSharedKeyNote(withInitFindings(results, workspaceRoot, env), env), chatConfigPath };", "sha": "ca313cab3ab9" }],
-      "packages/cli/src/doctor/doctor-command.ts:203-271": [{ "text": "if (unknown === undefined) return undefined;", "sha": "4e9c047dc1dd" }],
+      "packages/cli/src/doctor/checks.ts:78-399": [{ "text": "export function checkNodeVersion(version: string, min = NODE_FLOOR): DoctorCheckResult {", "sha": "866a6a6992f3" }],
+      "packages/cli/src/doctor/doctor-command.ts:167-175": [{ "text": "return { results: withSharedKeyNote(withInitFindings(results, workspaceRoot, env), env), chatConfigPath };", "sha": "ca313cab3ab9" }],
+      "packages/cli/src/doctor/doctor-command.ts:204-272": [{ "text": "if (unknown === undefined) return undefined;", "sha": "4e9c047dc1dd" }],
       "packages/cli/src/doctor/fixes.ts:31-51": [{ "text": "export function applyChatBackendFix(configPath: string, vendor: string, user: ChatConfig = {}): FixOutcome {", "sha": "2624c25bc552" }]
     }
   }

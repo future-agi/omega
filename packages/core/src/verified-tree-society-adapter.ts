@@ -89,7 +89,7 @@ export function finalText(output: RunOutput): string {
 export function collaborationDigest(siblings: readonly TaskNode[]): string {
   const verified = siblings.filter((s) => s.status === "verified" && s.output !== undefined);
   if (verified.length === 0) return "";
-  const lines = verified.map((s) => `- ${s.goal}: ${JSON.stringify(s.output).slice(0, 400)}`);
+  const lines = verified.map((s) => `- ${s.goal}: ${textStart(JSON.stringify(s.output), 400)}`);
   return `\n\nALREADY-VERIFIED sibling results you may BUILD ON (do not redo them; use them):\n${lines.join("\n")}`;
 }
 
@@ -122,7 +122,7 @@ export function agentNodeSolver(opts: AgentNodeSolverOptions): NodeSolver {
     };
     const output = await runAgent(agentLike, inputOf(node, ctx), runOptions);
     return {
-      output: deliverableFrom(output, node, ctx), claim: finalText(output).slice(0, 500),
+      output: deliverableFrom(output, node, ctx), claim: textStart(finalText(output), 500),
       ...(output.usage !== undefined ? { usage: output.usage } : {}),
     };
   };
@@ -171,7 +171,7 @@ export function subSocietyNodeSolver(opts: SubSocietyNodeSolverOptions): NodeSol
     const signal = combinedSignal(opts.runtimeOptions?.signal, ctx.signal);
     const runtimeOptions = signal !== undefined ? { ...opts.runtimeOptions, signal } : opts.runtimeOptions ?? {};
     const result = await run(goalOf(node, ctx), opts.candidatesFor(node, ctx), opts.policy ?? {}, runtimeOptions);
-    return { output: deliverableFrom(result, node, ctx), claim: (result.mergedArtifact ?? "").slice(0, 500) };
+    return { output: deliverableFrom(result, node, ctx), claim: textStart(result.mergedArtifact ?? "", 500) };
   };
 }
 
@@ -297,3 +297,4 @@ export function createVerifiedSocietySolver(opts: VerifiedSocietySolverOptions):
 // Imported last (imports are hoisted) so the cited line numbers above are unchanged.
 import { spendBudgetLedgerForProvider } from "./spend-budget.js";
 import { generateViaStream } from "./streaming.js";
+import { textStart } from "./society-text-cut.js";

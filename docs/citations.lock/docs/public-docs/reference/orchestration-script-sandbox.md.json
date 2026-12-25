@@ -29,7 +29,7 @@
       "packages/cli/src/chat/orchestration-script-network.ts:35-76": [{ "text": "export const ORCHESTRATION_NETWORK_REFUSAL_SOURCE = `(function (subject, script) {", "sha": "09cb2a7bf1d0" }],
       "packages/cli/src/chat/orchestration-script-outcome.ts:24": [{ "text": "const HOST_REFUSAL_REASONS: ReadonlySet<string> = new Set([\"sandbox_unavailable\"]);", "sha": "dd0ce6a7e037" }],
       "packages/cli/src/chat/orchestration-script-outcome.ts:42-48": [{ "text": "export function orchestrationScriptOutcomeWord(content: JsonObject): string | undefined {", "sha": "967d95b64fe2" }],
-      "packages/cli/src/chat/orchestration-script-outcome.ts:42-69": [{ "text": "export function orchestrationScriptOutcomeWord(content: JsonObject): string | undefined {", "sha": "ed55723c8401" }],
+      "packages/cli/src/chat/orchestration-script-outcome.ts:42-69": [{ "text": "export function orchestrationScriptOutcomeWord(content: JsonObject): string | undefined {", "sha": "73578592168f" }],
       "packages/cli/src/chat/orchestration-script-outcome.ts:98-118": [{ "text": "/** The words a sandbox backend goes by on the card. */", "sha": "043729002ade" }],
       "packages/cli/src/chat/orchestration-script-run.ts:964-969": [{ "text": "} else if (end instanceof OrchestrationHostError) {", "sha": "b0620d9914a9" }],
       "packages/cli/src/chat/orchestration-script-run.ts:964-970": [{ "text": "} else if (end instanceof OrchestrationHostError) {", "sha": "d04fc11ee0e5" }],

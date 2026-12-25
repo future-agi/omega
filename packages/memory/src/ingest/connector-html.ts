@@ -253,7 +253,7 @@ export function htmlConnector(): MemorySourceConnector {
       for (const section of sections) {
         const text = section.lines.join("\n");
         if (text.trim().length < MIN_SECTION_CHARS) {
-          dropped.push({ reason: `section under ${MIN_SECTION_CHARS} chars`, sample: text.slice(0, 120) });
+          dropped.push({ reason: `section under ${MIN_SECTION_CHARS} chars`, sample: textStart(text, 120) });
           continue;
         }
         ordinal += 1;
@@ -291,3 +291,4 @@ export function htmlConnector(): MemorySourceConnector {
     }
   };
 }
+import { textStart } from "../internal/whole-text.js";

@@ -15,10 +15,12 @@ import { repairSheetFormulas } from "./repair.js";
 import type { CellValue, SheetColumn, SheetColumnType, SheetSpec, SheetSpecMetadata, SheetTab } from "./types.js";
 import { SHEET_SPEC_VERSION } from "./types.js";
 
-/** Clamp bounds — enough to be a real workbook, capped so a grid stays renderable + addressable. */
-export const MAX_SHEETS = 8;
-export const MAX_COLUMNS = 40;
-export const MAX_ROWS = 500;
+/** Clamp bounds — enough to be a real workbook, capped so a grid stays renderable. What they cut is named in `leftOut`. */
+export const MAX_SHEETS = 50;
+export const MAX_COLUMNS = 200;
+export const MAX_ROWS = 10_000;
+/** In all tabs together. A page this large has 60 MB, or 90 MB with formulas, and takes two to seven seconds to make, or twelve on a busy machine. */
+export const MAX_CELLS = 500_000;
 
 const COLUMN_TYPES: ReadonlySet<SheetColumnType> = new Set([
   "text",
@@ -44,18 +46,23 @@ export function normalizeSheetSpec(input: unknown, context: NormalizeSheetContex
   const obj = isRecord(input) ? input : {};
   const rawSheets = Array.isArray(obj.sheets) ? obj.sheets : [];
   const cut: string[] = [];
-  const structured = capped(rawSheets, MAX_SHEETS, "sheets", cut)
-    .map((sheet, index) => normalizeSheet(sheet, index, cut))
-    .filter((sheet): sheet is SheetTab => sheet !== undefined);
   const named = normalizeFacts(obj, context.input);
-  const sheets = structured.filter((sheet) => {
-    const kept = sheet.rows.length > 0 || (named.missing !== undefined && named.example !== true);
-    if (!kept) cut.push(`the sheet "${sheet.name}" (it came without rows)`);
-    return kept;
-  });
+  const keepEmpty = named.missing !== undefined && named.example !== true;
+  const sheets: SheetTab[] = [];
+  let cellsLeft = MAX_CELLS;
+  for (const [index, raw] of capped(rawSheets, MAX_SHEETS, "sheets", cut).entries()) {
+    const sheet = normalizeSheet(raw, index, { cellsLeft, keepEmpty, cut });
+    if (sheet === undefined) continue;
+    sheets.push(sheet);
+    cellsLeft -= sheet.rows.length * sheet.columns.length;
+  }
+  if (rawSheets.length > MAX_SHEETS) {
+    const names = rawSheets.slice(MAX_SHEETS).map((sheet, index) => sheetName(isRecord(sheet) ? sheet : {}, MAX_SHEETS + index));
+    cut[0] += `: ${names.join(", ")}`;
+  }
   const facts = normalizeFacts(obj, context.input, cut);
 
-  const title = cleanString(obj.title) ?? cleanString(context.input?.prompt)?.slice(0, 80) ?? "Untitled sheet";
+  const title = cleanString(obj.title) ?? (textStart(cleanString(context.input?.prompt) ?? "", 80) || "Untitled sheet");
   const subtitle = cleanString(obj.subtitle);
   const metadata = normalizeMetadata(obj.metadata, context);
 
@@ -69,23 +76,37 @@ export function normalizeSheetSpec(input: unknown, context: NormalizeSheetContex
   };
 }
 
-/** Normalize one tab; returns undefined when it has no columns (so it gets dropped). */
-function normalizeSheet(input: unknown, index: number, cut: string[]): SheetTab | undefined {
+/** Normalize one tab; returns undefined when it has no columns, or came without rows and is not kept empty. */
+function normalizeSheet(
+  input: unknown,
+  index: number,
+  { cellsLeft, keepEmpty, cut }: { readonly cellsLeft: number; readonly keepEmpty: boolean; readonly cut: string[] }
+): SheetTab | undefined {
   const obj = isRecord(input) ? input : {};
-  const name = cleanString(obj.name) ?? `Sheet ${index + 1}`;
+  const name = sheetName(obj, index);
   const rawColumns = Array.isArray(obj.columns) ? obj.columns : [];
   const columns = capped(rawColumns, MAX_COLUMNS, `columns of the sheet "${name}"`, cut).map(normalizeColumn);
   if (columns.length === 0) return undefined;
   const rawRows = Array.isArray(obj.rows) ? obj.rows : [];
-  const rows = capped(rawRows, MAX_ROWS, `rows of the sheet "${name}"`, cut).map((row) => normalizeRow(row, columns.length));
-  const beyond = rawRows.flatMap((row) => rowCells(row).slice(rawColumns.length)).filter((cell) => cell !== null && cell !== undefined && cell !== "").length;
+  if (rawRows.length === 0 && !keepEmpty) {
+    cut.push(`the sheet "${name}" (it came without rows)`);
+    return undefined;
+  }
+  const kept = Math.min(rawRows.length, MAX_ROWS, Math.floor(cellsLeft / columns.length));
+  if (rawRows.length > kept) {
+    cut.push(
+      `the last ${rawRows.length - kept} of ${rawRows.length} rows of the sheet "${name}", which no sum counts (the limit is ${MAX_ROWS} rows in a sheet and ${MAX_CELLS} cells in all)`
+    );
+  }
+  const rows = rawRows.slice(0, kept).map((row) => normalizeRow(row, columns.length));
+  const beyond = rawRows.slice(0, kept).flatMap((row) => rowCells(row).slice(rawColumns.length)).filter((cell) => cell !== null && cell !== undefined && cell !== "").length;
   if (beyond > 0) {
     cut.push(`${beyond} cell${beyond === 1 ? "" : "s"} beyond the last column of the sheet "${name}"`);
   }
   const note = cleanString(obj.note);
   const formulas = normalizeFormulas(obj.formulas);
-  // Validate + repair every formula against THIS grid so no error token (`#ERR!`/`#NAME?`/…) can reach the
-  // renderer: absolute/European refs are rescued to live formulas, uncomputable ones drop to plain values.
+  // Validate + repair every formula against THIS grid so no error token (`#VALUE!`/`#DIV/0!`/…) can reach the
+  // renderer: absolute/European refs are rescued to live formulas, broken ones become empty cells.
   const tab = repairSheetFormulas({
     name,
     columns,
@@ -99,6 +120,10 @@ function normalizeSheet(input: unknown, index: number, cut: string[]): SheetTab 
     cut.push(`${dropped} formula${dropped === 1 ? "" : "s"} of the sheet "${name}" that cannot be calculated`);
   }
   return tab;
+}
+
+function sheetName(obj: Record<string, unknown>, index: number): string {
+  return cleanString(obj.name) ?? `Sheet ${index + 1}`;
 }
 
 function normalizeColumn(input: unknown): SheetColumn {
@@ -176,3 +201,4 @@ function cleanString(value: unknown): string | undefined {
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
+import { textStart } from "../../../society-text-cut.js";

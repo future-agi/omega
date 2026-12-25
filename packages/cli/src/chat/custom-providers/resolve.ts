@@ -13,6 +13,7 @@ import { toolServerVariable } from "../taken-env-keys.js";
 import type { CustomProviderDef } from "./types.js";
 import { providerAccountHeld, withProviderCredential } from "../../connect/provider-credential.js";
 import { OmegaProviderStore } from "../../providers/provider-store.js";
+import { noteConnectedAddedProvider } from "../managed-settings.js";
 
 export type CustomProviderBackendResolution =
   | {
@@ -125,7 +126,7 @@ export async function resolveCustomProviderBackend(
           ...(options.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: options.firstByteTimeoutMs } : {}),
           ...(options.streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs: options.streamIdleTimeoutMs } : {}), ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
         });
-  noteConnectedAddress(definition.id, definition.baseUrl); noteAddedProviderModel(definition.id, model);
+  noteConnectedAddress(definition.id, definition.baseUrl); noteAddedProviderModel(definition.id, model); noteConnectedAddedProvider(definition.id);
   const { credentialRef } = definition;
   return {
     ok: true,

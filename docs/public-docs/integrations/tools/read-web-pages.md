@@ -7,6 +7,10 @@ This page holds `web_fetch`, `web_fetch_many` and custom tool pointers for [Tool
 
 `web_fetch` reads one web page or text-based PDF and returns its text. `web_fetch_many` reads a list of 1 to 32 known URLs in one call, 8 at a time, and returns one result per URL. Build them with `createWebFetchTool` and `createWebFetchManyTool` from `@omega/core`, around a page reader such as `createHttpWebFetchPort()`, which refuses addresses that are not public and checks every redirect. Each tool also saves the complete response as a file in the run's sandbox, so neither is marked read-only. The page reader keeps an idle connection open for up to 5 seconds and reuses it only for its own next request to the same checked address and port, and for HTTPS the same TLS name. If the site closed that idle connection before answering, the reader sends the request once more on a new connection. Apart from trying the next checked address when a connection fails, this is the only resend.
 
+### Choose the fetch provider
+
+The native HTTP reader is the default. Set `OMEGA_FETCH_PROVIDER=firecrawl` and provide `FIRECRAWL_API_KEY` (or `OMEGA_FIRECRAWL_API_KEY`) to use Firecrawl for richer extraction; in chat config, the independent `fetchProvider` key can select the same provider. This setting controls page fetching only and does not change `OMEGA_SEARCH_PROVIDER`. Firecrawl errors fall back to the native reader. `omega doctor` and the startup `tools:` card name the provider that is active.
+
 ### Stable response contract
 
 Every `web_fetch` result and every item in a `web_fetch_many` result has `protocol: "omega-web-fetch/v1"`. A successful result has `ok`, `backend`, `requestUrl`, `url`, `title`, `text` and `truncated`; `contentType`, `pageCount`, `droppedPageCount` and `artifact` are present when applicable. HTML scripts, styles and other non-text elements are omitted. PDF text includes `[Page N]` markers.
@@ -19,7 +23,7 @@ The compatibility limits are part of this contract: `maxChars` is clamped to 200
 
 <details><summary>Source</summary>
 
-`createWebFetchTool` (`packages/core/src/web-research.ts:1606-1655`); `createWebFetchManyTool`, its limit and its concurrency (`packages/core/src/web-research.ts:1657-1752`, `packages/core/src/web-research.ts:70-72`); the page reader's address check (`packages/core/src/web-research.ts:599-605`).
+`createWebFetchTool` (`packages/core/src/web-research.ts:1607-1656`); `createWebFetchManyTool`, its limit and its concurrency (`packages/core/src/web-research.ts:1658-1753`, `packages/core/src/web-research.ts:70-72`); the page reader's address check (`packages/core/src/web-research.ts:599-605`).
 
 </details>
 

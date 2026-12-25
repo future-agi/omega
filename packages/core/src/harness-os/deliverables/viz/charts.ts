@@ -10,6 +10,7 @@
  * Coordinate space is a fixed 760-wide viewBox scaled by the container, so charts are responsive without JS.
  */
 
+import { hasAmountAboveZero, isDrawnStacked } from "./below-zero.js";
 import { escapeXml, formatValue, niceTicks } from "./format.js";
 import { seriesVar, VIZ_MAX_SERIES } from "./palette.js";
 import type { VizAxis, VizChart, VizSeries } from "./types.js";
@@ -155,7 +156,7 @@ function svgWrap(chart: VizChart, body: string, legendRows: number): string {
 function renderBar(chart: VizChart): string {
   const series = cappedSeries(chart.series);
   const cats = categories(series);
-  const stacked = chart.stacked === true && series.length > 1;
+  const stacked = isDrawnStacked(chart);
   let dataMax = 0;
   let dataMin = 0;
   for (const c of cats) {
@@ -226,7 +227,7 @@ function barRect(x: number, y: number, w: number, h: number, roundTop: boolean, 
 function renderLineArea(chart: VizChart, area: boolean): string {
   const series = cappedSeries(chart.series);
   const cats = categories(series);
-  const stacked = chart.stacked === true && area && series.length > 1;
+  const stacked = isDrawnStacked(chart);
   let dataMax = 1;
   let dataMin = 0;
   const stackAcc = new Map<string, number>();
@@ -324,7 +325,9 @@ function renderScatter(chart: VizChart): string {
 }
 
 function renderPie(chart: VizChart): string {
-  const slices = (chart.series[0]?.points ?? []).filter((p) => Number.isFinite(p.y) && p.y > 0).slice(0, VIZ_MAX_SERIES);
+  // Slices that are all below zero have a total below zero as well, so their shares are the same as those of their sizes.
+  const above = hasAmountAboveZero(chart);
+  const slices = (chart.series[0]?.points ?? []).filter((p) => Number.isFinite(p.y) && (above ? p.y > 0 : p.y < 0)).slice(0, VIZ_MAX_SERIES);
   const total = slices.reduce((a, p) => a + p.y, 0) || 1;
   // Donut on the left, a legend column on the right — so slice labels never clip against the card edge.
   const cx = PLOT_LEFT + 116;
@@ -377,6 +380,8 @@ function renderPie(chart: VizChart): string {
 
 /** SVG path for one donut arc between angles a0..a1 (radians), outer radius rO, inner rI. */
 function donutArc(cx: number, cy: number, rO: number, rI: number, a0: number, a1: number): string {
+  // An arc that ends where it began is not drawn, so the slice of a pie that has only one stops just before.
+  a1 = Math.min(a1, a0 + Math.PI * 2 - 0.01);
   const large = a1 - a0 > Math.PI ? 1 : 0;
   const x0 = cx + rO * Math.cos(a0);
   const y0 = cy + rO * Math.sin(a0);
@@ -393,5 +398,6 @@ function donutArc(cx: number, cy: number, rO: number, rI: number, a0: number, a1
 }
 
 function truncate(value: string, max: number): string {
-  return value.length > max ? `${value.slice(0, max - 1)}…` : value;
+  return value.length > max ? `${textStart(value, max - 1)}…` : value;
 }
+import { textStart } from "../../../society-text-cut.js";

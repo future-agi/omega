@@ -408,19 +408,19 @@ function parseVerificationResult(raw: string): ReconstructiveVerificationResult 
       const quoteRaw = ownData(item, "quote");
       const statusRaw = ownData(item, "status");
       const supByRaw = ownData(item, "supersededBy");
-      const date = typeof dateRaw === "string" && dateRaw.trim().length > 0 ? dateRaw.trim().slice(0, 24) : "undated";
+      const date = typeof dateRaw === "string" && dateRaw.trim().length > 0 ? textStart(dateRaw.trim(), 24) : "undated";
       const validDate = typeof validDateRaw === "string" && /^\d{4}-\d{2}-\d{2}$/u.test(validDateRaw.trim()) ? validDateRaw.trim() : undefined;
-      const speaker = typeof speakerRaw === "string" && speakerRaw.trim().length > 0 ? speakerRaw.trim().slice(0, 40) : "Speaker";
-      const quote = typeof quoteRaw === "string" && quoteRaw.trim().length > 0 ? quoteRaw.trim().replace(/\s+/gu, " ").slice(0, 140) : undefined;
+      const speaker = typeof speakerRaw === "string" && speakerRaw.trim().length > 0 ? textStart(speakerRaw.trim(), 40) : "Speaker";
+      const quote = typeof quoteRaw === "string" && quoteRaw.trim().length > 0 ? textStart(quoteRaw.trim().replace(/\s+/gu, " "), 140) : undefined;
       const status: BarMemFactValidityStatus | undefined = typeof statusRaw === "string" && VALID_FACT_STATUS.has(statusRaw)
         ? (statusRaw as BarMemFactValidityStatus)
         : undefined;
-      const supersededBy = typeof supByRaw === "string" && supByRaw.trim().length > 0 ? supByRaw.trim().slice(0, 48) : undefined;
+      const supersededBy = typeof supByRaw === "string" && supByRaw.trim().length > 0 ? textStart(supByRaw.trim(), 48) : undefined;
       evidenceItems.push({
         date,
         ...(validDate !== undefined ? { validDate } : {}),
         speaker,
-        fact: fact.trim().replace(/\s+/gu, " ").slice(0, 220),
+        fact: textStart(fact.trim().replace(/\s+/gu, " "), 220),
         ...(quote !== undefined ? { quote } : {}),
         ...(status !== undefined ? { status } : {}),
         ...(supersededBy !== undefined ? { supersededBy } : {})
@@ -441,7 +441,7 @@ function parseVerificationResult(raw: string): ReconstructiveVerificationResult 
       const txRaw = ownData(ev, "txDate");
       const txDate = typeof txRaw === "string" && /^\d{4}-\d{2}-\d{2}$/u.test(txRaw.trim()) ? txRaw.trim() : undefined;
       datedEvents.push({
-        label: label.trim().replace(/\s+/gu, " ").slice(0, 160),
+        label: textStart(label.trim().replace(/\s+/gu, " "), 160),
         validDate: validDate.trim(),
         ...(txDate !== undefined ? { txDate } : {})
       });
@@ -465,12 +465,12 @@ function parseVerificationResult(raw: string): ReconstructiveVerificationResult 
       const superseded = ownData(u, "superseded");
       const contradiction = ownData(u, "contradiction");
       updateChain.push({
-        ...(typeof entity === "string" && entity.trim().length > 0 ? { entity: entity.trim().slice(0, 80) } : {}),
-        attribute: attribute.trim().slice(0, 80),
+        ...(typeof entity === "string" && entity.trim().length > 0 ? { entity: textStart(entity.trim(), 80) } : {}),
+        attribute: textStart(attribute.trim(), 80),
         ...(typeof eDate === "string" && eDate.trim().length > 0 ? { earlierDate: eDate.trim().slice(0, 24) } : {}),
-        earlierValue: typeof earlierValue === "string" ? earlierValue.trim().slice(0, 140) : "(unspecified)",
+        earlierValue: typeof earlierValue === "string" ? textStart(earlierValue.trim(), 140) : "(unspecified)",
         ...(typeof lDate === "string" && lDate.trim().length > 0 ? { latestDate: lDate.trim().slice(0, 24) } : {}),
-        latestValue: latestValue.trim().slice(0, 140),
+        latestValue: textStart(latestValue.trim(), 140),
         ...(typeof superseded === "boolean" ? { superseded } : {}),
         ...(typeof contradiction === "boolean" ? { contradiction } : {})
       });
@@ -480,7 +480,7 @@ function parseVerificationResult(raw: string): ReconstructiveVerificationResult 
 
   const notesRaw = ownData(parsed, "notes");
   const notes = typeof notesRaw === "string" && notesRaw.trim().length > 0
-    ? notesRaw.trim().replace(/\s+/gu, " ").slice(0, 320)
+    ? textStart(notesRaw.trim().replace(/\s+/gu, " "), 320)
     : undefined;
 
   return {
@@ -764,7 +764,7 @@ function buildUnzoomedSessionHints(input: {
     const sid = rec !== undefined ? rawTurnSessionId(rec) : hit.observation.sessionId;
     if (seenSessions.has(sid)) continue;
     seenSessions.add(sid);
-    const snippet = hit.observation.text.replace(/\s+/gu, " ").trim().slice(0, 170);
+    const snippet = textStart(hit.observation.text.replace(/\s+/gu, " ").trim(), 170);
     lines.push(`- [ref=${hit.observation.ref} | ${hit.observation.date}] ${snippet}`);
     if (lines.length >= maxHints) break;
   }
@@ -782,7 +782,7 @@ function buildUnzoomedSessionHints(input: {
       seenSessions.add(sid);
       const { speaker } = turnSpeaker(hit.record);
       const txDate = recordTxDate(hit.record);
-      const snippet = hit.record.content.replace(/\s+/gu, " ").trim().slice(0, 170);
+      const snippet = textStart(hit.record.content.replace(/\s+/gu, " ").trim(), 170);
       lines.push(`- [raw | ${txDate} | ${speaker}] ${snippet}`);
       if (lines.length >= maxHints) break;
     }
@@ -820,14 +820,14 @@ function renderZoomClustersBlock(
 
     for (const t of c.turns) {
       const body = t.annotatedContent.length > perTurnCharCap
-        ? `${t.annotatedContent.slice(0, perTurnCharCap - 3).trim()}...`
+        ? `${textStart(t.annotatedContent, perTurnCharCap - 3).trim()}...`
         : t.annotatedContent;
       const mark = t.isPrimary ? "*" : " ";
       const line = `${mark} [${t.speaker}]: ${body.replace(/\n+/gu, " ")}`;
       if (zoomUsed + cCost + 1 + line.length > remainingChars) {
         const avail = remainingChars - zoomUsed - cCost - 1;
         if (t.isPrimary && avail >= 140) {
-          const clipped = `${line.slice(0, avail - 3).trim()}...`;
+          const clipped = `${textStart(line, avail - 3).trim()}...`;
           cLines.push(clipped);
           cIds.push(t.record.id);
           cCost += 1 + clipped.length;
@@ -1410,3 +1410,4 @@ export async function runBarMemReconstructiveRetrieval(input: {
     diagnostics
   };
 }
+import { textStart } from "../internal/whole-text.js";

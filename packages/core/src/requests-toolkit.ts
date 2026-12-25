@@ -308,6 +308,7 @@ export function createRequestsToolkit(options: RequestsToolkitOptions): ToolDefi
     const signals = [timer.signal, ...(callerSignal !== undefined ? [callerSignal] : []), ...(toolkitSignal !== undefined ? [toolkitSignal] : [])];
     const signal = AbortSignal.any(signals);
     try {
+      assertLocalOnlyUrl(url, "Web requests"); // before the look-up: a refused host name is not sent to a name server
       const addresses = await abortable(checkedAddresses(url), signal);
       if (addresses === "non_public") throw new RequestsToolError("non_public_address", method, origin);
       if (addresses === "unavailable") throw new RequestsToolError("http_unavailable", method, origin);
@@ -317,7 +318,7 @@ export function createRequestsToolkit(options: RequestsToolkitOptions): ToolDefi
       if (body !== undefined) headers.set("content-type", "application/json");
       const init: RequestInit = { method, headers, redirect: "manual", signal, ...(body !== undefined ? { body } : {}) };
       const response = await abortable(
-        fetchOption !== undefined ? (fetchOption as RequestsToolkitFetch)(url.href, init) : nativeFetch(url, init, addresses),
+        fetchOption !== undefined ? localOnlyFetch(fetchOption as RequestsToolkitFetch, "Web requests")(url.href, init) : nativeFetch(url, init, addresses),
         signal,
       );
       const status = response.status;
@@ -332,7 +333,7 @@ export function createRequestsToolkit(options: RequestsToolkitOptions): ToolDefi
       out.truncated = read.truncated;
       return out;
     } catch (error) {
-      if (error instanceof RequestsToolError) throw error;
+      if (error instanceof RequestsToolError || error instanceof LocalOnlyError) throw error;
       if (timer.signal.aborted) throw new RequestsToolError("timeout", method, origin);
       if (signal.aborted) throw new RequestsToolError("aborted", method, origin);
       throw new RequestsToolError("http_unavailable", method, origin);
@@ -444,6 +445,7 @@ async function nativeFetch(url: URL, init: RequestInit, addresses: readonly Fetc
 
 function requestOnce(url: URL, init: RequestInit, target: FetchUrlAddress): Promise<Response> {
   return new Promise<Response>((resolvePromise, reject) => {
+    assertLocalOnlyUrl(url, "Web requests");
     const send = url.protocol === "https:" ? httpsRequest : httpRequest;
     const headers: Record<string, string> = {};
     new Headers(init.headers).forEach((value, key) => { headers[key] = value; });
@@ -473,3 +475,4 @@ function requestOnce(url: URL, init: RequestInit, target: FetchUrlAddress): Prom
     req.end();
   });
 }
+import { LocalOnlyError, assertLocalOnlyUrl, localOnlyFetch } from "./local-only.js";

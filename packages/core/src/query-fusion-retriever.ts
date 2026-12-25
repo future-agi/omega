@@ -294,7 +294,7 @@ function stripMarker(line: string): string {
 }
 
 function parseVariants(text: string, original: string, want: number): string[] {
-  const lines = stripBackticks(text.slice(0, MAX_MODEL_OUTPUT_CHARS).trim()).split("\n");
+  const lines = stripBackticks(textStart(text, MAX_MODEL_OUTPUT_CHARS).trim()).split("\n");
   const seen = new Set<string>([original.trim().toLowerCase()]);
   const variants: string[] = [];
   for (const raw of lines) {
@@ -560,3 +560,4 @@ function substitute(template: string, count: number, query: string): string {
   }
   return out;
 }
+import { textStart } from "./society-text-cut.js";

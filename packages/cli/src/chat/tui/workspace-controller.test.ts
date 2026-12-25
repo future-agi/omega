@@ -32,6 +32,13 @@ describe("resolveWorkspaceTuiControllerSelection", () => {
     expect(resolveWorkspaceTuiControllerSelection(["--tui"], {})).toBeUndefined();
   });
 
+  it("refuses a remote workspace before selecting it in local-only mode", () => {
+    expect(() => resolveWorkspaceTuiControllerSelection(
+      ["--workspace-server", "http://203.0.113.7:18765"],
+      { OMEGA_LOCAL_ONLY: "1" },
+    )).toThrow(/OMEGA_LOCAL_ONLY/);
+  });
+
   it("accepts explicit server/auth/agent args for opt-in remote workspace TUI mode", () => {
     const selection = resolveWorkspaceTuiControllerSelection(
       [

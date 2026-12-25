@@ -110,7 +110,7 @@ export function collectDoctorChecks(env: NodeJS.ProcessEnv, workspaceRoot: strin
   // What the chat reads, with its warnings. Not the startup loader, which can migrate/write project files.
   const { user, project, config: mergedChatConfig, diagnostics: configWarnings } = readChatConfigScopes(workspaceRoot, env);
   const chatConfig: DoctorChatConfig | undefined = userConfigFile.parsed !== undefined || chatConfigFile.parsed !== undefined
-    ? mergedChatConfig
+    ? withBackendUse(mergedChatConfig, env)
     : undefined;
   // Backend/model are scalar overrides in mergeChatConfigs. Attribute the merged value (a user model it left out has no
   // source), not the last file read or a truthy fallback: even an explicit empty string belongs to its file.
@@ -126,6 +126,7 @@ export function collectDoctorChecks(env: NodeJS.ProcessEnv, workspaceRoot: strin
   const results = applyDoctorMcpRemoteState(runDoctorChecks({
     nodeVersion: process.version,
     platform: process.platform,
+    env,
     configuredVendors,
     envFallbackVendors,
     ...(chatConfig !== undefined ? { chatConfig } : {}),
@@ -629,6 +630,31 @@ function checkManagedSettings(env: NodeJS.ProcessEnv): DoctorCheckResult | undef
 // Imported last (hoisted) so the lines above keep their numbers.
 import { readJsonFileSync } from "../json-file.js";
 import { applyDoctorMcpRemoteState, applyDoctorOnlineMcpChecks } from "./mcp-sign-in.js";
+import { isChatBackendName } from "../backend-name-refusal.js";
+import { customProviderOptions } from "../chat/custom-providers/custom-options.js";
+import { chatProviderAliasOf, chatProviderCatalogEntryForBackend } from "../chat/provider-catalog-data.js";
+import { TRUST_DIRECTORY_COMMAND } from "../chat/unattended-trust-gate.js";
+import { overlayBackendUnavailable } from "../connect/model-registry-providers.js";
+
+/** Why `omega chat` starts nothing on a saved backend, and the command that repairs it; `undefined` when it starts. */
+function refusedChatBackend(backend: string, env: NodeJS.ProcessEnv): DoctorChatConfig["refused"] {
+  const why = chatProviderCatalogEntryForBackend(backend) === undefined ? overlayBackendUnavailable(backend, env) : undefined;
+  if (why !== undefined && backend.toLowerCase() !== "bedrock")
+    return { why, fixCommand: /\/trust\b/u.test(why) ? TRUST_DIRECTORY_COMMAND : "omega providers list" };
+  return isChatBackendName(backend, env) ? undefined : { why: "no backend or added provider has that name", fixCommand: "omega setup" };
+}
+
+/** The saved pair, and whether `omega chat` starts on it, so the doctor never calls a backend ok that the chat refuses. */
+function withBackendUse(config: DoctorChatConfig, env: NodeJS.ProcessEnv): DoctorChatConfig {
+  const backend = config.backend?.trim();
+  if (backend === undefined || backend === "") return config;
+  const own = customProviderOptions(env).find(({ vendor }) => vendor.toLowerCase() === backend.toLowerCase());
+  const alsoNameOf = own !== undefined ? chatProviderAliasOf(backend) : undefined;
+  if (alsoNameOf !== undefined) return { ...config, alsoNameOf };
+  const noKey = own?.configured === false ? { why: "its key is not set", fixCommand: "omega providers list" } : undefined;
+  const refused = refusedChatBackend(backend, env) ?? noKey;
+  return { ...config, added: own?.configured === true, ...(refused !== undefined ? { refused } : {}) };
+}
 
 /**
  * Whether Windows finds `command`: the name with each PATHEXT extension, and as it is when it already has one, in the

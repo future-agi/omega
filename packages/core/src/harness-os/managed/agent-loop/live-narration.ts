@@ -27,7 +27,7 @@ export class LiveNarrationRegistry {
       return;
     }
     const next = (this.byTask.get(taskId) ?? "") + delta;
-    this.byTask.set(taskId, next.length > this.capChars ? next.slice(next.length - this.capChars) : next);
+    this.byTask.set(taskId, next.length > this.capChars ? textEnd(next, this.capChars || Infinity) : next);
   }
 
   /** The current in-flight assistant message for a task, or `undefined` when none is streaming. */
@@ -40,3 +40,4 @@ export class LiveNarrationRegistry {
     this.byTask.delete(taskId);
   }
 }
+import { textEnd } from "../../../society-text-cut.js";

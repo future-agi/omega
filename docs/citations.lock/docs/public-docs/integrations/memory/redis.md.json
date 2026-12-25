@@ -4,8 +4,8 @@
   "docs": {
     "docs/public-docs/integrations/memory/redis.md": {
       "packages/core/src/contexts.ts:242-254": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/core/src/runtime.ts:10203-10267": [{ "text": "}", "sha": "62a1d0f7c0ab" }],
-      "packages/core/src/runtime.ts:11236": [{ "text": "systemPrompt: \"\", messages: [], contextPack, capturePack, ...(refreshBlocks ? { refreshBlocks } : {}),", "sha": "3a086d1b7509" }],
+      "packages/core/src/runtime.ts:10203-10267": [{ "text": "// An automatic write the screen refuses is skipped (traced), never failing a completed run.", "sha": "381664d31805" }],
+      "packages/core/src/runtime.ts:11236": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, pack === undefined || (recallPlacementIs(agent, \"turn\") && pack === contextPack) ? \"\" : renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "5fdc9d0f669a" }],
       "packages/memory/src/backends/memory-redis-client.ts:264-340": [{ "text": "const connect = (): Promise<Socket> => {", "sha": "6552818059f6" }],
       "packages/memory/src/backends/memory-redis-client.ts:28-31": [{ "text": "* What this deliberately is NOT: RESP3, pub/sub, cluster redirects, reconnection. A dropped", "sha": "86de5d96de60" }],
       "packages/memory/src/backends/memory-redis-client.ts:34-41": [{ "text": "/** What a Redis reply parses to. Error replies REJECT the command's promise; they never appear here. */", "sha": "e56aa674fcb8" }],
@@ -24,12 +24,13 @@
       "packages/memory/src/backends/memory-redis.ts:49-57": [{ "text": "* ## Key shape (all under one injectable prefix, default `omega_memory`)", "sha": "929653a75663" }],
       "packages/memory/src/backends/memory-redis.ts:70-85": [{ "text": "export interface RedisStoreOptions extends MemoryStoreEmbeddingOptions {", "sha": "b1146b3c5f53" }],
       "packages/memory/src/backends/memory-valkey.docker.test.ts:19-24": [{ "text": "* There is NO Valkey driver. This suite runs `RedisMemoryStore` and the hand-rolled RESP2 client,", "sha": "98c048bbea95" }],
+      "packages/memory/src/stores/memory.ts:10197-10205": [{ "text": "export function createMemoryRecord(record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">, put?: MemoryStoreWriteGateOptions): MemoryRecord {", "sha": "aa6a1a65fd1e" }],
       "packages/memory/src/stores/memory.ts:330-339": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "a6e67c0245f8" }],
       "packages/memory/src/stores/memory.ts:364-370": [{ "text": "/**", "sha": "c79f193032d8" }],
       "packages/memory/src/stores/memory.ts:5349-5355": [{ "text": "export function renderContextPack(pack: ContextPack): string {", "sha": "aa818f61e24c" }],
-      "packages/memory/src/stores/memory.ts:9551-9559": [{ "text": "intervalMs: input.dueState.intervalMs,", "sha": "306eb1999436" }],
-      "packages/memory/src/types.ts:873-877": [{ "text": "* `signals.factSourceFusion.factIds` (present whenever the arm folds a fact, in every mode); a fact with no such", "sha": "b0b4d9ec465d" }],
-      "packages/memory/src/types.ts:916-920": [{ "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }, { "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }]
+      "packages/memory/src/types.ts:1057-1060": [{ "text": "* Admit only records of these kinds (a record with no kind is then excluded). When omitted or", "sha": "7f7af2e3ae1c" }],
+      "packages/memory/src/types.ts:1098-1101": [{ "text": "* Admit only records carrying at least one of these tags (any-of). When omitted or empty, tags do", "sha": "8c4250818fbb" }],
+      "packages/memory/src/types.ts:916-920": [{ "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }]
     }
   }
 }
