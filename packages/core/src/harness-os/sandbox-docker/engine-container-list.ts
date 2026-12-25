@@ -19,9 +19,15 @@ const FULL_ID = /^[a-f0-9]{64}$/u;
 /** The socket behind `DOCKER_HOST` in the environment that the CLI would get, or undefined when that is anything else. */
 function engineSocket(binaryPath: string, cliEnv: NodeJS.ProcessEnv): string | undefined {
   // By its name and by what the name leads to: another program can go by a host of its own.
-  if (path.basename(binaryPath) !== "docker" || containerRuntimeFromExecutable(binaryPath) !== "docker") return undefined;
+  if (
+    path.basename(binaryPath) !== "docker" ||
+    containerRuntimeFromExecutable(binaryPath) !== "docker"
+  )
+    return undefined;
   const host = cliEnv["DOCKER_HOST"];
-  return host !== undefined && /^unix:\/\/\/[^\s?#%]+$/u.test(host) ? host.slice("unix://".length) : undefined;
+  return host !== undefined && /^unix:\/\/\/[^\s?#%]+$/u.test(host)
+    ? host.slice("unix://".length)
+    : undefined;
 }
 
 /**
@@ -32,7 +38,7 @@ export function listContainersByLabels(
   binaryPath: string,
   cliEnv: NodeJS.ProcessEnv,
   labels: readonly string[],
-  timeoutMs: number
+  timeoutMs: number,
 ): Promise<readonly string[] | undefined> {
   const socketPath = engineSocket(binaryPath, cliEnv);
   if (socketPath === undefined || labels.length === 0) return Promise.resolve(undefined);
@@ -42,16 +48,25 @@ export function listContainersByLabels(
     let size = 0;
     const timer = setTimeout(() => end(undefined), timeoutMs);
     // No agent: a connection of its own for each question, so that none is answered on a stale one.
-    const request = http.request({ socketPath, path: question, method: "GET", headers: { host: "docker" }, agent: false }, (response) => {
-      response.on("data", (chunk: Buffer) => {
-        size += chunk.length;
-        if (size > MAX_ANSWER_BYTES) end(undefined);
-        else chunks.push(chunk);
-      });
-      response.on("error", () => end(undefined));
-      response.on("aborted", () => end(undefined));
-      response.on("end", () => end(response.statusCode === 200 && response.complete ? idsOf(Buffer.concat(chunks).toString("utf8")) : undefined));
-    });
+    const request = http.request(
+      { socketPath, path: question, method: "GET", headers: { host: "docker" }, agent: false },
+      (response) => {
+        response.on("data", (chunk: Buffer) => {
+          size += chunk.length;
+          if (size > MAX_ANSWER_BYTES) end(undefined);
+          else chunks.push(chunk);
+        });
+        response.on("error", () => end(undefined));
+        response.on("aborted", () => end(undefined));
+        response.on("end", () =>
+          end(
+            response.statusCode === 200 && response.complete
+              ? idsOf(Buffer.concat(chunks).toString("utf8"))
+              : undefined,
+          ),
+        );
+      },
+    );
     const end = (ids: readonly string[] | undefined): void => {
       clearTimeout(timer);
       resolve(ids);
@@ -71,6 +86,10 @@ function idsOf(answer: string): readonly string[] | undefined {
     return undefined;
   }
   if (!Array.isArray(rows)) return undefined;
-  const ids = rows.map((row: unknown) => (typeof row === "object" && row !== null ? (row as { readonly Id?: unknown }).Id : undefined));
-  return ids.every((id): id is string => typeof id === "string" && FULL_ID.test(id)) ? ids : undefined;
+  const ids = rows.map((row: unknown) =>
+    typeof row === "object" && row !== null ? (row as { readonly Id?: unknown }).Id : undefined,
+  );
+  return ids.every((id): id is string => typeof id === "string" && FULL_ID.test(id))
+    ? ids
+    : undefined;
 }
