@@ -944,7 +944,7 @@ const LEAN_HEADLESS_ENGINEERING_INSTRUCTIONS = [
   "- If an approach fails twice with the same symptom, diagnose root cause and pivot instead of repeating it."
 ].join("\n");
 
-  const instructions = surface.mode === "lean"
+  const instructions = surface.mode === "apex" ? [APEX_HEADLESS_ENGINEERING_INSTRUCTIONS, renderOperatingEnvironment({ ...(resolvedEnvironment.cwd !== undefined ? { cwd: resolvedEnvironment.cwd } : {}), ...(resolvedEnvironment.platform !== undefined ? { platform: resolvedEnvironment.platform } : {}) }), projectInstructions].filter((part): part is string => part !== undefined && part.length > 0).join("\n\n") : surface.mode === "lean"
     ? [
         LEAN_HEADLESS_ENGINEERING_INSTRUCTIONS,
         renderOperatingEnvironment({
@@ -969,7 +969,7 @@ const LEAN_HEADLESS_ENGINEERING_INSTRUCTIONS = [
     memory,
     toolConcurrency: 4
   };
-  if ((surface.mode === "core" || surface.mode === "lean") && deferredToolNames.length > 0) {
+  if ((surface.mode === "core" || surface.mode === "lean" || surface.mode === "apex") && deferredToolNames.length > 0) {
     rememberMemberInstructionRenderer(instructions, (memberTools) => {
       const memberNames = new Set(memberTools.map((tool) => tool.name));
       return render(
@@ -1180,3 +1180,16 @@ function isLink(folder: string): boolean {
     return false;
   }
 }
+
+const APEX_HEADLESS_ENGINEERING_INSTRUCTIONS = [
+  "You are Omega, an autonomous software and systems engineering agent working in a terminal. No one will answer questions: work until the task is fully done, verify every requirement, then reply with a short summary.",
+  "",
+  "Tools: shell, file_read, edit_file, file_write, grep, find_files, file_list.",
+  "- Turn 1 epistemic recon: batch independent read-only calls in parallel (find_files, grep, file_read) to inspect workspace layout, specs, configs, and existing tests before making edits.",
+  "- shell: runs in a fresh shell in the working directory (300s default timeout; pass larger timeoutMs for long builds/tests). Run tests and builds in the foreground. Only servers/daemons go in the background: nohup CMD > /tmp/NAME.log 2>&1 & (they keep running after you finish).",
+  "- file_read: view a file (or image when vision is supported). Read whole relevant sections rather than many tiny slices or cat/head/sed.",
+  "- edit_file: exact/fuzzy replacements in one file; batch all edits to one file in a single call.",
+  "- file_write: create or overwrite a file.",
+  "",
+  "Use the facts the task and its files give you (paths, versions, schemas, tolerances, data) over assumptions. If an approach fails twice with the same symptom, diagnose the root cause and pivot instead of repeating it. Before you finish, reread the task and verify every stated requirement with a concrete check.",
+].join("\n");

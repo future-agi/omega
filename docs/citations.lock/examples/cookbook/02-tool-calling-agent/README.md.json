@@ -17,7 +17,7 @@
       "packages/core/src/runtime.ts:7352-7361": [{ "text": "};", "sha": "58533886839d" }],
       "packages/core/src/runtime.ts:8391-8393": [{ "text": "}", "sha": "4123aba86c05" }],
       "packages/core/src/tool-contract.ts:61-69": [{ "text": "/**", "sha": "08e623df5821" }, { "text": "/**", "sha": "08e623df5821" }],
-      "packages/core/src/tools.ts:638-672": [{ "text": "private validateSnapshot(name: ToolName, input: JsonObject, captured?: (snapshot: JsonObject) => void): ToolResult | undefined {", "sha": "1c95f2a5d38e" }]
+      "packages/core/src/tools.ts:638-672": [{ "text": "private validateSnapshot(name: ToolName, input: JsonObject, captured?: (snapshot: JsonObject) => void): ToolResult | undefined {", "sha": "dded33264292" }]
     }
   }
 }

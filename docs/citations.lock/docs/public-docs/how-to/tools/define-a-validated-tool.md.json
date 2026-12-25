@@ -17,7 +17,7 @@
       "packages/core/src/tool-contract.ts:104-438": [{ "text": "function validateNode(value: unknown, schema: JsonObject, path: string, errors: SchemaValidationError[], context: ValidationContext): void {", "sha": "e0fe890c1272" }],
       "packages/core/src/tool-contract.ts:61-68": [{ "text": "/**", "sha": "454599cc0579" }],
       "packages/core/src/tools.ts:520-524": [{ "text": "/**", "sha": "f6bbc831eabd" }],
-      "packages/core/src/tools.ts:652-660": [{ "text": "if (!validation.valid) {", "sha": "a7bdb694c3e0" }]
+      "packages/core/src/tools.ts:652-660": [{ "text": "if (!validation.valid) {", "sha": "35d4b06795d3" }]
     }
   }
 }

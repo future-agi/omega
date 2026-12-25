@@ -171,7 +171,7 @@ export async function codeWorkerProviderFromArgs(
     const anthropicAuthMode = valueAfter(args, "--auth-mode") ?? env.OMEGA_CODE_WORKER_AUTH_MODE ?? "apiKey";
     const rawAnthropicBaseUrl = valueAfter(args, "--base-url") ?? env.OMEGA_CODE_WORKER_BASE_URL ?? env.ANTHROPIC_BASE_URL;
     const anthropicBaseUrl = rawAnthropicBaseUrl?.trim()
-      ? rawAnthropicBaseUrl.trim().replace(/\/+$/u, "").replace(/\/v1(?:\/messages)?$/iu, "")
+      ? withoutTrailingSlashes(rawAnthropicBaseUrl.trim()).replace(/\/v1(?:\/messages)?$/iu, "")
       : undefined;
     // No Claude subscription token is ever sent: Anthropic does not permit third-party tools to
     // route requests through consumer Claude plan credentials. A Claude subscription runs through
@@ -536,3 +536,4 @@ function awaitWithAbortSignal<T>(promise: Promise<T>, signal: AbortSignal | unde
 import { clientModelTotalTimeoutMs } from "./model-total-timeout.js";
 import { requirePermittedModel } from "./model-policy.js";
 import { keyStoreFor } from "./chat/key-stores.js"; // appended so no line above moves
+import { withoutTrailingSlashes } from "./edge-runs.js";

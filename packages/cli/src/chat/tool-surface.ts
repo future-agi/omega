@@ -16,8 +16,9 @@ import type { SearchableTool, ToolDefinition, ToolSearchToolOptions } from "@ome
  * `safety_status`. `OMEGA_CHAT_TOOL_SURFACE=full` restores that previous surface.
  */
 export const CHAT_TOOL_SURFACE_ENV = "OMEGA_CHAT_TOOL_SURFACE" as const;
+export const CHAT_TOOL_SURFACE_ALIAS_ENV = "OMEGA_TOOL_SURFACE" as const;
 
-export type ChatToolSurfaceMode = "core" | "lean" | "full";
+export type ChatToolSurfaceMode = "core" | "lean" | "apex" | "full";
 
 export interface ChatToolSurface {
   readonly mode: ChatToolSurfaceMode;
@@ -174,11 +175,28 @@ export const CHAT_LEAN_TOOL_NAMES: readonly string[] = Object.freeze([
   "recall",
 ]);
 
+/**
+ * Full-toolbelt headless coding surface (`mode: "apex"`): preserves Omega's entire native workspace
+ * toolbelt (`shell`, `file_read`, `edit_file`, `file_write`, `grep`, `find_files`, `file_list`,
+ * plus conditional `view_image` when the provider supports vision) while deferring non-coding tools.
+ */
+export const CHAT_APEX_TOOL_NAMES: readonly string[] = Object.freeze([
+  "shell",
+  "file_read",
+  "edit_file",
+  "file_write",
+  "grep",
+  "find_files",
+  "file_list",
+  "view_image",
+]);
+
 export function resolveChatToolSurfaceMode(
   env: Readonly<Record<string, string | undefined>>,
 ): ChatToolSurfaceMode {
-  const raw = env[CHAT_TOOL_SURFACE_ENV]?.trim().toLowerCase();
+  const raw = (env[CHAT_TOOL_SURFACE_ENV] ?? env[CHAT_TOOL_SURFACE_ALIAS_ENV])?.trim().toLowerCase();
   if (raw === "full") return "full";
+  if (raw === "apex") return "apex";
   if (raw === "lean") return "lean";
   return "core";
 }
@@ -205,22 +223,27 @@ export function resolveChatToolSurface(input: ResolveChatToolSurfaceInput): Chat
   if (input.exactInventoryReason !== undefined) {
     return { mode: "full", deferred: new Set(), reason: input.exactInventoryReason };
   }
-  const explicit = input.env[CHAT_TOOL_SURFACE_ENV]?.trim().toLowerCase();
+  const explicit = (input.env[CHAT_TOOL_SURFACE_ENV] ?? input.env[CHAT_TOOL_SURFACE_ALIAS_ENV])?.trim().toLowerCase();
   if (explicit === "full") {
     return { mode: "full", deferred: new Set(), reason: `${CHAT_TOOL_SURFACE_ENV}=full` };
   }
   const names = new Set(input.tools.map((tool) => tool.name));
-  const useLean = explicit === "lean" || (input.oneShot === true && explicit !== "core");
-  const baseTools = useLean ? CHAT_LEAN_TOOL_NAMES : CHAT_CORE_TOOL_NAMES;
+  const useApex = explicit === "apex";
+  const useLean = !useApex && (explicit === "lean" || (input.oneShot === true && explicit !== "core"));
+  const baseTools = useApex ? CHAT_APEX_TOOL_NAMES : useLean ? CHAT_LEAN_TOOL_NAMES : CHAT_CORE_TOOL_NAMES;
   const visible = new Set<string>([...baseTools, ...(input.alwaysVisibleToolNames ?? [])]);
   if (names.has("web_fetch")) visible.delete("fetch_url");
   if (names.has("shell")) visible.delete("terminal_exec");
   const deferred = new Set([...names].filter((name) => !visible.has(name)));
   return {
-    mode: useLean ? "lean" : "core",
+    mode: useApex ? "apex" : useLean ? "lean" : "core",
     deferred,
     mcpToolNames: new Set<string>(),
-    reason: useLean ? "minimal-entropy headless engineering surface" : "default core coding surface"
+    reason: useApex
+      ? "full-toolbelt apex headless coding surface"
+      : useLean
+        ? "minimal-entropy headless engineering surface"
+        : "default core coding surface"
   };
 }
 

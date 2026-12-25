@@ -89,6 +89,36 @@ export function chatCompletionsReasoningCaptureOf(toolCalls: readonly ToolCall[]
   return undefined;
 }
 
+/** Serialize captured reasoning for message-level metadata (preserving reasoning on non-tool-call turns too). */
+export function chatCompletionsReasoningMetadataPayload(
+  capture: ChatCompletionsReasoningCapture | undefined,
+  origin?: string
+): JsonObject | undefined {
+  if (capture === undefined) return undefined;
+  return {
+    [CHAT_COMPLETIONS_REPLAY_METADATA_KEY]: {
+      ...(capture.details !== undefined ? { reasoningDetails: [...capture.details] } : {}),
+      ...(capture.reasoning !== undefined ? { reasoning: capture.reasoning } : {}),
+      ...(capture.reasoningContent !== undefined ? { reasoningContent: capture.reasoningContent } : {}),
+      ...(origin !== undefined ? { reasoningOrigin: origin } : {})
+    }
+  };
+}
+
+/** Read captured reasoning from assistant message metadata when no tool calls carried it. */
+export function chatCompletionsReasoningCaptureFromMetadata(
+  metadata: JsonObject | undefined
+): ChatCompletionsReasoningCapture | undefined {
+  const meta = isJsonObject(metadata) ? metadata[CHAT_COMPLETIONS_REPLAY_METADATA_KEY] : undefined;
+  if (!isJsonObject(meta)) return undefined;
+  const found = pickChatCompletionsReasoning({
+    ...(Array.isArray(meta.reasoningDetails) ? { details: meta.reasoningDetails } : {}),
+    ...(typeof meta.reasoning === "string" ? { reasoning: meta.reasoning } : {}),
+    ...(typeof meta.reasoningContent === "string" ? { reasoningContent: meta.reasoningContent } : {})
+  });
+  return found !== undefined && typeof meta.reasoningOrigin === "string" ? { ...found, origin: meta.reasoningOrigin } : found;
+}
+
 function reasoningDetailChars(detail: JsonValue): number {
   if (typeof detail === "string") return detail.length;
   if (isJsonObject(detail)) {
@@ -170,7 +200,7 @@ export function normalizedRequestOrigin(baseUrl: string, model: string): string 
     const path = url.pathname.replace(/\/{2,}/g, "/").replace(/\/+$/, "");
     origin = `${url.protocol}//${url.host}${path}`;
   } catch {
-    origin = baseUrl.trim().replace(/^([a-z][a-z0-9+.-]*:\/\/)[^/?#@]*@/i, "$1").replace(/[?#].*$/, "").replace(/\/{2,}/g, (run, at: number) => (at > 0 && baseUrl.slice(Math.max(0, at - 1), at) === ":" ? run : "/")).replace(/\/+$/, "");
+    origin = withoutTrailingSlashes(withoutQueryOrFragment(baseUrl.trim().replace(/^([a-z][a-z0-9+.-]*:\/\/)[^/?#@]*@/i, "$1")).replace(/\/{2,}/g, (run, at: number) => (at > 0 && baseUrl.slice(Math.max(0, at - 1), at) === ":" ? run : "/")));
   }
   return `${origin}|${model}`;
 }
@@ -195,3 +225,64 @@ function isDeepSeekApi(baseUrl: string): boolean {
     return false;
   }
 }
+
+export function mergeServedReasoningMetadata(
+  base: JsonObject | undefined,
+  replaysReasoning: boolean,
+  toolCallsLength: number,
+  raw: {
+    readonly details?: JsonValue[];
+    readonly reasoning?: string;
+    readonly reasoningContent?: string;
+  },
+  origin: string
+): JsonObject | undefined {
+  if (!replaysReasoning || toolCallsLength > 0) return base;
+  const capture = pickChatCompletionsReasoning(raw);
+  const payload = chatCompletionsReasoningMetadataPayload(capture, origin);
+  if (payload === undefined) return base;
+  return base !== undefined ? { ...base, ...payload } : payload;
+}
+
+export function withAssistantReasoningFields<T extends JsonObject>(
+  payload: T,
+  message: { readonly role: string; readonly metadata?: JsonObject },
+  replayReasoningContent: boolean,
+  replayReasoningDetails: boolean,
+  reasoningOrigin: string | undefined
+): T {
+  if (message.role !== "assistant" || (!replayReasoningContent && !replayReasoningDetails)) {
+    return payload;
+  }
+  const captured = chatCompletionsReasoningCaptureFromMetadata(message.metadata);
+  const echoed =
+    captured !== undefined && (captured.origin === undefined || captured.origin === reasoningOrigin)
+      ? captured
+      : undefined;
+  if (echoed === undefined) return payload;
+  return {
+    ...payload,
+    ...(echoed.reasoningContent !== undefined ? { reasoning_content: echoed.reasoningContent } : {}),
+    ...(echoed.reasoning !== undefined ? { reasoning: echoed.reasoning } : {}),
+    ...(echoed.details !== undefined ? { reasoning_details: echoed.details as JsonValue[] } : {})
+  };
+}
+
+// Declared last so the lines above keep their numbers.
+
+/**
+ * `text` cut at its first `?` or `#` after its last line break, as `text.replace(/[?#].*$/, "")` gives it (`.` does not
+ * match \n, \r, U+2028 or U+2029, so `$` is reached only from a `?` or `#` after the last of them), in time linear in its
+ * length: that pattern backtracks on a long run of `?` or `#` that a line break follows.
+ */
+function withoutQueryOrFragment(text: string): string {
+  let cut = text.length;
+  for (let at = text.length - 1; at >= 0; at -= 1) {
+    const code = text.charCodeAt(at);
+    if (code === 10 || code === 13 || code === 0x2028 || code === 0x2029) break;
+    if (code === 63 || code === 35) cut = at;
+  }
+  return text.slice(0, cut);
+}
+
+import { withoutTrailingSlashes } from "./path-segment.js";

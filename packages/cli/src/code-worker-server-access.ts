@@ -41,7 +41,7 @@ export function codeWorkerServerAuthFromArgs(
 }
 
 export function normalizeCodeWorkerServerUrl(value: string): string {
-  return value.replace(/\/+$/, "");
+  return withoutTrailingSlashes(value);
 }
 
 export async function ensureRemoteAgentMailboxSession(
@@ -88,3 +88,6 @@ function toJsonObject(value: unknown): JsonObject {
 function isJsonObject(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
+
+// Imported last (hoisted) so the lines above keep their numbers (docs cite them).
+import { withoutTrailingSlashes } from "./edge-runs.js";

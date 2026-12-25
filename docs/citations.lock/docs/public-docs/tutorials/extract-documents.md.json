@@ -26,7 +26,7 @@
       "packages/core/src/runtime.ts:5301-5317": [{ "text": "if (toolGuidanceContent.length > 0 && toolGuidanceSignal !== undefined) {", "sha": "6f3871a922c0" }],
       "packages/core/src/standard-schema.ts:79-102": [{ "text": "/**", "sha": "25486cc89b80" }],
       "packages/core/src/structured-output-native.ts:17-35": [{ "text": "export function modelResponseFormatForAgent(agent: AgentSpec): ModelResponseFormat | undefined {", "sha": "b57cbeb1dbb0" }],
-      "packages/core/src/structured-output-native.ts:189-203": [{ "text": "export function responsesTextField(", "sha": "f8e2ab500013" }],
+      "packages/core/src/structured-output-native.ts:189-203": [{ "text": "export function responsesTextField(", "sha": "5a5fb77ac3b1" }],
       "packages/core/src/structured-output-native.ts:244-254": [{ "text": "const OPENAI_RULES: ShapeRules = {", "sha": "b2e2b9318570" }],
       "packages/core/src/structured-output-native.ts:94-111": [{ "text": "/**", "sha": "831951d0a97c" }],
       "packages/core/src/structured-output-repair.ts:19-75": [{ "text": "/**", "sha": "c88de76b3fe3" }],

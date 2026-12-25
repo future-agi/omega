@@ -2299,6 +2299,8 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ["connect/model-registry-overlay.ts", "return url.slice(0, end);", "not-display", 1, ["BC-416"]],
 // connect/ollama-context.ts:291: takes the slashes off the end of the server's address; nothing else is dropped.
 ["connect/ollama-context.ts", "return url.slice(0, end);", "not-display", 1, ["BC-516"]],
+// edge-runs.ts:11: takes the slashes off the end of a URL; nothing else is dropped.
+["edge-runs.ts", "return text.slice(0, end);", "not-display", 1, ["BC-520"]],
 // connect/overlay-yaml-edit.ts:79: reads a line of the registry file without its comment; the line itself is written back whole.
 ["connect/overlay-yaml-edit.ts", "const text = (comment < 0 ? full : full.slice(0, comment)).trimEnd();", "not-display", 1, ["BC-417"]],
 // connect/overlay-yaml-edit.ts:128: splits a line of the registry file at the colon to read its key; never printed cut.

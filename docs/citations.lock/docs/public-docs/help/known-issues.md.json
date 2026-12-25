@@ -197,7 +197,7 @@
       "packages/core/src/sqlite.ts:664-665": [{ "text": "this.transaction(() => {", "sha": "6167b28d14d5" }],
       "packages/core/src/store-encryption.ts:122-208": [{ "text": "export function encodeStoreText(plaintext: string, context: StoreCodecContext): string {", "sha": "b80c30d0bcd3" }],
       "packages/core/src/structured-output-native-fallback.ts:13-58": [{ "text": "/**", "sha": "8a658360f563" }],
-      "packages/core/src/structured-output-native.ts:188-227": [{ "text": "/** The Responses API `text` field: the configured `verbosity` and, when on, `format`; `{}` when neither applies. */", "sha": "6836597fab65" }],
+      "packages/core/src/structured-output-native.ts:188-227": [{ "text": "/** The Responses API `text` field: the configured `verbosity` and, when on, `format`; `{}` when neither applies. */", "sha": "e5b9b576a513" }],
       "packages/core/src/structured-output-native.ts:31-35": [{ "text": "/** The `responseFormat` spread for a `ModelRequest` literal: `{ responseFormat }`, or `{}` without an output schema. */", "sha": "7de99d9a73db" }],
       "packages/core/src/structured-output-native.ts:37-63": [{ "text": "/**", "sha": "988eff5c2aa6" }],
       "packages/core/src/structured-output-native.ts:372-384": [{ "text": "/**", "sha": "d452eef304f4" }],

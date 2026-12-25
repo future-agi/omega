@@ -68,13 +68,13 @@ export function isResponsesPreferredModel(model: string): boolean {
  * a clean endpoint URL (handles trailing slashes or callers that already appended an endpoint path).
  */
 export function normalizeOpenAIBaseUrl(baseUrl: string): string {
-  let normalized = baseUrl.trim().replace(/\/+$/u, "");
+  let normalized = withoutTrailingSlashes(baseUrl.trim());
   if (normalized.endsWith("/chat/completions")) {
     normalized = normalized.slice(0, -"/chat/completions".length);
   } else if (normalized.endsWith("/responses")) {
     normalized = normalized.slice(0, -"/responses".length);
   }
-  return normalized.replace(/\/+$/u, "");
+  return withoutTrailingSlashes(normalized);
 }
 
 /** Derive `<baseUrl>/responses` cleanly from any OpenAI-compatible base URL. */
@@ -88,9 +88,9 @@ export function deriveResponsesEndpointUrl(baseUrl: string): string {
  */
 export function deriveStickyPromptCacheKey(sessionOrTrajectoryId: string): string {
   const trimmed = sessionOrTrajectoryId.trim();
-  const sanitized = trimmed
-    .replace(/[^A-Za-z0-9._:-]+/gu, "-")
-    .replace(/^-+|-+$/gu, "");
+  const sanitized = withoutEdgeRuns(
+    trimmed.replace(/[^A-Za-z0-9._:-]+/gu, "-"),
+    "-");
   const core = sanitized.length > 0 ? sanitized : "default";
   if (core.startsWith(DEFAULT_STICKY_CACHE_KEY_PREFIX)) {
     return core.slice(0, MAX_PROMPT_CACHE_KEY_CHARS);
@@ -383,3 +383,6 @@ export function createOpenAIAdaptiveProvider(
 ): OpenAIResponsesAdaptiveProvider {
   return new OpenAIResponsesAdaptiveProvider(options);
 }
+
+// Imported last (hoisted) so the lines above keep their numbers: census rows cite them.
+import { withoutEdgeRuns, withoutTrailingSlashes } from "./path-segment.js";

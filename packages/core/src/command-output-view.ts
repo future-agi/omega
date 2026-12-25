@@ -45,9 +45,13 @@ export interface CommandOutputView {
  * number exactly as `file_read` numbers lines. Returns undefined when the output should be shown whole.
  */
 export function viewCommandOutput(text: string, budget: number): CommandOutputView | undefined {
+  return viewCommandOutputWithHeadShare(text, budget, COMMAND_OUTPUT_HEAD_SHARE);
+}
+
+export function viewCommandOutputWithHeadShare(text: string, budget: number, headShare: number): CommandOutputView | undefined {
   const limit = Math.max(0, Math.floor(budget));
   if (text.length <= limit + COMMAND_OUTPUT_MARKER_ALLOWANCE_CHARS) return undefined;
-  const headBudget = Math.floor(limit * COMMAND_OUTPUT_HEAD_SHARE);
+  const headBudget = Math.floor(limit * headShare);
   const tailBudget = limit - headBudget;
   // The head ends after the last newline inside its share, if that newline is in the share's second half.
   const lastHeadNewline = headBudget > 0 ? text.lastIndexOf("\n", headBudget - 1) : -1;

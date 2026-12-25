@@ -1361,10 +1361,10 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
       ...(usage !== undefined ? { usage } : {}),
       ...(decline !== undefined ? { decline } : {}),
       ...(gatewayEvidence !== undefined ? { gatewayEvidence } : {}),
-      ...this.servedMetadata(raw.id, raw.model, raw.provider, {
+      ...this.servedMetadata(raw.id, raw.model, raw.provider, mergeServedReasoningMetadata({
         ...(filtered.protocolResidue ? { protocolNotice: CHAT_COMPLETIONS_PROTOCOL_NOTICE } : {}),
         ...(thinkingOnly ? THINKING_ONLY_METADATA : {})
-      }),
+      }, this.replaysReasoning(), toolCalls.length, { ...(Array.isArray(message?.reasoning_details) ? { details: message.reasoning_details as JsonValue[] } : {}), ...(typeof message?.reasoning === "string" ? { reasoning: message.reasoning } : {}), ...(isObject(message) && typeof ownField(message, "reasoning_content") === "string" ? { reasoningContent: ownField(message, "reasoning_content") as string } : {}) }, this.reasoningOrigin())),
       raw
     };
     } catch (error) {
@@ -1513,10 +1513,10 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
         ...(usage !== undefined ? { usage } : {}),
         ...(decline !== undefined ? { decline } : {}),
         ...(gatewayEvidence !== undefined ? { gatewayEvidence } : {}),
-        ...this.servedMetadata(state.completionId, state.servedModel, state.servedProvider, {
+        ...this.servedMetadata(state.completionId, state.servedModel, state.servedProvider, mergeServedReasoningMetadata({
           ...(state.protocolResidue ? { protocolNotice: CHAT_COMPLETIONS_PROTOCOL_NOTICE } : {}),
           ...(thinkingOnly ? THINKING_ONLY_METADATA : {})
-        }),
+        }, this.replaysReasoning(), toolCalls.length, { ...(state.sawReasoningDetails ? { details: state.reasoningDetails } : {}), reasoning: state.reasoningText, reasoningContent: state.reasoning }, this.reasoningOrigin())),
         raw: state.rawSummary()
       },
       metadata: {
@@ -7289,7 +7289,7 @@ function buildProviderFromModel(modelSpec: string, options: CreateProviderFromMo
     const apiKey = options.apiKey ?? (env.ANTHROPIC_API_KEY?.trim() || env.ANTHROPIC_AUTH_TOKEN?.trim() || "");
     const rawAnthropicBase = env.ANTHROPIC_BASE_URL?.trim();
     const customAnthropicBaseUrl = rawAnthropicBase
-      ? rawAnthropicBase.replace(/\/+$/u, "").replace(/\/v1(?:\/messages)?$/iu, "")
+      ? withoutTrailingSlashes(rawAnthropicBase).replace(/\/v1(?:\/messages)?$/iu, "")
       : undefined;
     return registerKeyHint(builtFromModelString(new AnthropicMessagesProvider({
       id: modelSpec,
@@ -8325,7 +8325,7 @@ function messageToChatCompletionsMessage(
       })
     };
   }
-  return {
+  return withAssistantReasoningFields({
     role,
     content: messageToChatCompletionsContent(
       message,
@@ -8333,7 +8333,7 @@ function messageToChatCompletionsMessage(
       nativeVideo,
       imageDetailPolicy
     )
-  };
+  }, message, replayReasoningContent, replayReasoningDetails, reasoningOrigin);
 }
 
 /**
@@ -10378,7 +10378,7 @@ import type { AnthropicFilesTransport } from "./anthropic-files.js";
 // The tool history as text, in its own module so tool-choice-none-recovery.ts needs nothing from this file.
 // Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.
 import { foldToolHistoryIntoText } from "./tool-history-text.js";
-import { chatCompletionsReasoningCaptureOf, normalizedRequestOrigin, pickChatCompletionsReasoning, withChatCompletionsReasoning, withDeepSeekReasoningField } from "./chat-completions-reasoning.js";
+import { chatCompletionsReasoningCaptureOf, mergeServedReasoningMetadata, normalizedRequestOrigin, pickChatCompletionsReasoning, withAssistantReasoningFields, withChatCompletionsReasoning, withDeepSeekReasoningField } from "./chat-completions-reasoning.js";
 export { foldToolHistoryIntoText } from "./tool-history-text.js";
 
 // A tool call's arguments, in their own module so bedrock-converse-answer.ts (which this file reaches through

@@ -22,7 +22,7 @@
       "packages/core/src/runtime.ts:8792-8841": [{ "text": "...(runCall === call ? {} : { toolSuspensionArguments: runCall.arguments })", "sha": "48f19b7962cf" }],
       "packages/core/src/runtime.ts:9015": [{ "text": "throwIfRuntimeAborted(runSignal);", "sha": "deeda171f8ae" }],
       "packages/core/src/tool-approval-rejection.ts:10-15": [{ "text": "export const APPROVAL_REJECTION_CONTINUATION_INSTRUCTION =", "sha": "8e84454673c7" }],
-      "packages/core/src/tools.ts:630-672": [{ "text": "/**", "sha": "725e918e0c09" }],
+      "packages/core/src/tools.ts:630-672": [{ "text": "/**", "sha": "7f2028dcacd0" }],
       "packages/core/src/tools.ts:681-689": [{ "text": "async execute(", "sha": "3b28d06b9acf" }],
       "packages/core/src/tools.ts:926-992": [{ "text": "} catch (error) {", "sha": "551880c69f75" }],
       "packages/core/src/workflow.ts:2743-2894": [{ "text": "if (node.kind === \"tool\") {", "sha": "1d7895243977" }]

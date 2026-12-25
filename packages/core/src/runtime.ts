@@ -4555,7 +4555,7 @@ export class OmegaRuntime {
       // whether the coming turn is one, so it ends on the nudge.
       let thinkingOnlyReasks = 0;
       let thinkingOnlyReaskPending = false;
-      let thinkingOnlyReaskWasTruncated = false;
+      let thinkingOnlyReaskWasTruncated = false; let malformedToolCallBounces = 0, prematureStopBounces = 0; const apexActive = isApexHeadlessMode(); const apexPruner = apexActive || /^(1|true|on)$/iu.test((process.env["OMEGA_APEX_PRUNER"] ?? "").trim()) ? new StepwiseToolResultPruner() : undefined; const apexStagnationTracker = apexActive || /^(1|true|on)$/iu.test((process.env["OMEGA_APEX_STAGNATION_PIVOT"] ?? "").trim()) ? new BasalGangliaStagnationTracker() : undefined; const prematureStopGuardEnabled = apexActive || /^(1|true|on)$/iu.test((process.env["OMEGA_PREMATURE_STOP_GUARD"] ?? "").trim());
       let outputTruncationRecoveries = 0;
       let outputTruncationRecoveryPending = false;
       let consecutiveOutputTruncations = 0;
@@ -5255,7 +5255,7 @@ export class OmegaRuntime {
         }
         // ── /Tool-skill: recall ─────────────────────────────────────────────
 
-        if (!finalizationOnly && cutBefore === undefined) { const nudge = deadlineRun?.takeNudge(); if (nudge !== undefined) turnMessages = [...turnMessages, { role: "system" as const, content: nudge }]; } if (finalizationOnly) {
+        if (!finalizationOnly) { if (apexPruner !== undefined) { const pruned = apexPruner.prune(turnMessages); turnMessages = pruned.messages; if (pruned.stepped && cutBefore === undefined) turnMessages = [...turnMessages, { role: "system" as const, content: buildEpisodicInvariantLedger({ goal: conversationAnchorGoal(messages) ?? semanticGoal, modifiedFiles: epistemicLedger !== undefined ? epistemicLedger.snapshot().modifiedFiles : [] }) }]; } if (apexStagnationTracker !== undefined && cutBefore === undefined) { const pivotDirective = apexStagnationTracker.observe(messages, turn); if (pivotDirective !== undefined) { await inputTrace.record(traceEvent(traceId, runId, "runtime.tool_guidance", { turn, reason: "apex_stagnation_pivot" })); turnMessages = [...turnMessages, { role: "user" as const, content: pivotDirective }]; } } const nudge = cutBefore === undefined ? deadlineRun?.takeNudge() : undefined; if (nudge !== undefined) turnMessages = [...turnMessages, { role: "system" as const, content: nudge }]; } if (finalizationOnly) {
           turnMessages = [...turnMessages, {
             role: "system" as const,
             content: structuredTool ? "Call final_answer alone with the answer from the existing evidence. Do not call ordinary tools." : cutBefore !== undefined ? CUT_ANSWER_LAST_NUDGE : OMEGA_FINALIZATION_INSTRUCTION
@@ -6794,7 +6794,7 @@ export class OmegaRuntime {
             auditCounters.auditPendingAtEnd += 1;
             await auditEvent(turn, pendingTool, "pending_at_end");
           }
-          if (verifyGate !== undefined && !fromTool && response.decline === undefined && responseHandoff(response, capturedResponseHandoffs) === undefined) {
+          if (!fromTool && malformedToolCallBounces < 2 && response.decline === undefined && responseHandoff(response, capturedResponseHandoffs) === undefined && typeof response.content === "string" && /<tool_call>|<function=|<\/tool_call>|<invoke\s+name=/iu.test(response.content)) { malformedToolCallBounces += 1; await retractProvisionalStream("malformed_tool_call", "repair"); await this.trace.record(traceEvent(traceId, runId, "model.verify_before_finish.continued", { turn, count: malformedToolCallBounces, reason: "malformed_tool_call" })); appendAssistantMessage({ role: "assistant", content: response.content, ...providerTurnMetadata(response) }); messages.push({ role: "user", content: "Your previous message emitted a tool call as raw text instead of a structured tool call. Emit a valid structured tool call now." }); await onTurnCommitted?.({ index: turn, messages: [...messages], receiptCarry: receiptCarry.snapshot() }, context); return false; } if (prematureStopGuardEnabled && !fromTool && !finalizationOnly && prematureStopBounces < 3 && response.decline === undefined && responseHandoff(response, capturedResponseHandoffs) === undefined && typeof response.content === "string" && isPrematureStopResponse(response.content, hadToolBearingTurn || messages.some((m) => m.role === "tool"))) { prematureStopBounces += 1; await retractProvisionalStream("premature_stop", "continue"); await this.trace.record(traceEvent(traceId, runId, "model.verify_before_finish.continued", { turn, count: prematureStopBounces, reason: "premature_stop" })); appendAssistantMessage({ role: "assistant", content: response.content, ...providerTurnMetadata(response) }); messages.push({ role: "user", content: "Do not stop with an empty reply or an unexecuted plan. Execute the next concrete tool call now and continue until every requirement is completed and verified." }); await onTurnCommitted?.({ index: turn, messages: [...messages], receiptCarry: receiptCarry.snapshot() }, context); return false; } if (verifyGate !== undefined && !fromTool && response.decline === undefined && responseHandoff(response, capturedResponseHandoffs) === undefined) {
             verifyGateEvaluations += 1;
             if (verifyGateFallbackNow()) verifyGateFallbackUsed = true;
             if (verifyGateMaySendBack) {
@@ -14667,3 +14667,5 @@ function removeMessages(messages: Message[], removed: readonly Message[]): void 
     if (index >= 0) messages.splice(index, 1);
   }
 }
+
+import { BasalGangliaStagnationTracker, buildEpisodicInvariantLedger, isApexHeadlessMode, isPrematureStopResponse, StepwiseToolResultPruner } from "./omega-apex-organs.js";
