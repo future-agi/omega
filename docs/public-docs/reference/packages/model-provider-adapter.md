@@ -5,11 +5,11 @@
 
 Provider-neutral model adapter helpers and executable conformance kit for Omega.
 
-Publication receipt: `@future-agi/omega-model-provider-adapter@1.12.0` at `https://registry.npmjs.org/` (2026-12-25T08:20:05.816Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
+Publication receipt: `@future-agi/omega-model-provider-adapter@1.12.1` at `https://registry.npmjs.org/` (2026-12-25T10:34:52.552Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
 
 ```sh
 npm config set @future-agi:registry https://registry.npmjs.org/
-npm install @future-agi/omega-model-provider-adapter@1.12.0
+npm install @future-agi/omega-model-provider-adapter@1.12.1
 ```
 
 ## Entry points
