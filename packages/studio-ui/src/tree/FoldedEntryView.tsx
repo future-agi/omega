@@ -139,7 +139,7 @@ export function FoldedEntryView<Item, Fold>({ route, entryId, navigate, onThread
     cancel: () => { if (model !== undefined && isRunExecuting(model.status)) run.cancel(); },
     step: (move) => { if (count > 0) scrub({ previous: position - 1, next: position + 1, first: 1, last: count }[move]); },
     node: (move) => { const id = stepNodeId(order, route.nodeId, move); if (id !== undefined) selectNode(id); },
-    openNode: () => undefined,
+    openNode: selectNode,
     fit: () => undefined,
     escape: () => {
       if (help) setHelp(false);

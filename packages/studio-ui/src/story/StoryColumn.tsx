@@ -25,7 +25,7 @@ import { composerRefusal } from "../input/composer-refusal.js";
 import { readerLine } from "../chat/viewer-words.js";
 import { occurrenceStep, recordOccurrence } from "../node-panel/node-record.js";
 import type { GraphRoute } from "../router/routes.js";
-import { routeHash } from "../router/routes.js";
+import { routeHash, STEP_TABS } from "../router/routes.js";
 import { stepCheckpoints, type RunModel } from "../run/run-model.js";
 import { awaitsBridgeAnswer, isRunExecuting } from "../run/status.js";
 import { bridgedPause, pausedWhere } from "../interrupts/paused-nodes.js";
@@ -327,8 +327,9 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
 
   // Keys of the story: d (reading level), / (composer), w (Why? on the last answer). Never while typing.
   const scroller = useRef<HTMLDivElement>(null);
-  const lastRef = useRef({ last, lastRecord, onWhy: props.onWhy });
-  lastRef.current = { last, lastRecord, onWhy: props.onWhy };
+  const stateShown = route.nodeId === undefined && route.tab !== undefined && STEP_TABS.has(route.tab);
+  const lastRef = useRef({ last, lastRecord, onWhy: props.onWhy, stateShown });
+  lastRef.current = { last, lastRecord, onWhy: props.onWhy, stateShown };
   const graphRef = useRef(graph);
   graphRef.current = graph;
   useEffect(() => {
@@ -336,6 +337,8 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
       const target = event.target as HTMLElement | null;
       if (target !== null && target.closest("input, textarea, select, [contenteditable=true], [role=dialog]") !== null) return;
+      // With State and Diff open, d is theirs (state/PanelTabs.tsx).
+      if (event.key === "d" && lastRef.current.stateShown) return;
       if (event.key === "d") { event.preventDefault(); setLevel(nextLevel(level)); }
       else if (event.key === "/") { event.preventDefault(); scroller.current?.parentElement?.querySelector<HTMLElement>(".composer textarea, .composer input")?.focus(); }
       else if (event.key === "w") {

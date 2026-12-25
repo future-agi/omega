@@ -133,19 +133,17 @@ describe("an empty project", () => {
     const html = renderToStaticMarkup(<EmptyProject project="support-desk" />);
     expect(text(html)).toContain("No agents found in support-desk.");
     expect(JSON.parse(MANIFEST_SNIPPET).entries[0]).toEqual({ id: "support", kind: "workflow", module: "./src/support.ts", export: "workflow" });
-    expect(text(html)).toContain("Studio opens Omega projects, and a LangGraph project whose root langgraph.json names Python ./file.py:graph graphs or JavaScript or TypeScript graphs. OpenAI Agents and CrewAI bridges are not bundled with automatic Studio discovery yet.");
+    expect(text(html)).toContain("Studio opens Omega projects, and a LangGraph project whose root langgraph.json names Python ./file.py:graph graphs or JavaScript or TypeScript graphs. It also finds Python agents made with OpenAI Agents, CrewAI and other frameworks in the project's files, once their packages are installed.");
     expect(text(html)).not.toContain("LangGraph, OpenAI Agents and CrewAI projects don't open here yet.");
     expect(html).not.toMatch(/Start from a sample/);
     expect(html).not.toContain('data-testid="found-framework"');
   });
 
-  it("card and NOT_YET list agree on 'not bundled' scoping for CrewAI and OpenAI Agents, TypeScript LangGraph, and --debug-port", () => {
+  it("lists nothing as missing that Studio does: it finds OpenAI Agents and CrewAI projects, and its Memory and Keyed store edit", () => {
     const html = renderToStaticMarkup(<EmptyProject project="crew-sample" />);
     const shown = text(html);
-    expect(shown).toContain("OpenAI Agents and CrewAI bridges are not bundled with automatic Studio discovery yet.");
-    const crewEntry = NOT_YET.find(([what]) => what === "OpenAI Agents SDK and CrewAI projects");
-    expect(crewEntry).toBeDefined();
-    expect(crewEntry![1]).toContain("not bundled");
+    expect(shown).not.toContain("not bundled");
+    expect(NOT_YET.map(([what]) => what).join("\n")).not.toMatch(/OpenAI Agents|CrewAI|memory store/i);
     expect(shown).not.toContain("or TypeScript sources");
     expect(shown).toContain("--debug-port (debugpy)");
   });
