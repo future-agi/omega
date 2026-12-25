@@ -183,12 +183,15 @@ function ambientOn(pool: PostgresPool): Ambient | undefined {
 /** Whether an ambient transaction of this pool is open in the current async context (its statements commit or roll back with it). */
 export function inAmbientTransaction(pool: PostgresPool): boolean { return ambientOn(pool) !== undefined; }
 
+/** A text column takes any character but NUL, which is stored as U+FFFD. JSON text spells a NUL out, so it stays as it is. */
+const storable = (value: unknown): unknown => (typeof value === "string" && value.includes("\0") ? value.replaceAll("\0", "\ufffd") : value);
+
 /** One statement on the pool (on the open ambient transaction of this pool, when there is one). */
 export async function query(pool: PostgresPool, operation: string, text: string, values: readonly unknown[] = []): Promise<PostgresRows> {
   const joined = ambientOn(pool);
   if (joined !== undefined) return joined.sql(text, values);
   try {
-    return await pool.query(text, values);
+    return await pool.query(text, values.map(storable));
   } catch (error) {
     storeError(operation, error);
   }
@@ -256,7 +259,7 @@ async function outerTransaction<T>(pool: PostgresPool, operation: string, body: 
   const { client, release } = await checkOut(pool, operation);
   const sql: Transact = async (text, values = []) => {
     try {
-      return await client.query(text, values);
+      return await client.query(text, values.map(storable));
     } catch (error) {
       storeError(operation, error);
     }

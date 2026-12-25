@@ -317,35 +317,35 @@ const USER_HELP_SECTIONS: readonly {
   {
     title: "Start",
     commands: [
-      { name: "/new", hint: "start a fresh chat" },
-      { name: "/resume", hint: "pick up a past conversation" },
       { name: "/model", hint: "choose which AI model or backend to use (also /backend)" },
       { name: "/login", hint: "how to connect a provider (prints the omega login commands)" },
+      { name: "/new", hint: "start a fresh chat" },
+      { name: "/resume", hint: "pick up a past conversation" },
       { name: "/tour", hint: "follow a guided path from first task to team work and lessons learned" }
     ]
   },
   {
     title: "Work with files & code",
     commands: [
-      { name: "/add <path>", hint: "share a file or folder with the chat" },
+      { name: "/undo", hint: "undo the file changes from the last reply" },
       { name: "/diff", hint: "see what files were changed" },
-      { name: "/undo", hint: "undo the file changes from the last reply" }
+      { name: "/add <path>", hint: "share a file or folder with the chat" }
     ]
   },
   {
     title: "Agents & apps",
     commands: [
       { name: "/agents", hint: "see agents working for you in the background" },
-      { name: "/connect", hint: "connect apps and tools" },
-      { name: "/memory", hint: "project memory — /recall <q> searches · /remember <fact>" }
+      { name: "/memory", hint: "project memory — /recall <q> searches · /remember <fact>" },
+      { name: "/connect", hint: "connect apps and tools" }
     ]
   },
   {
     title: "Control",
     commands: [
-      { name: "/stop", hint: "stop the current response" },
       { name: "/settings", hint: "show effective settings" },
-      { name: "/exit", hint: "leave (your chat is saved)" }
+      { name: "/exit", hint: "leave (your chat is saved)" },
+      { name: "/stop", hint: "stop the current response" }
     ]
   }
 ];

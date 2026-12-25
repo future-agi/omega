@@ -28,7 +28,7 @@ import { enforceDeclinedWrites } from "./declined-write-gate.js";
 import { directoryTrustAutoApprovalGate } from "./directory-trust.js";
 import { attestBackgroundLaneSurface } from "./background-surface-attestation.js";
 import { askingAsLane, type LaneApprovalScope, type LaneConfirm } from "./lane-approval-origin.js";
-import { createBackgroundLaneAbortRegistry } from "./background-abort.js"; import { createBackgroundLaneGate } from "./background-lane-gate.js";
+import { createBackgroundLaneAbortRegistry } from "./background-abort.js"; import { createLaneTurns } from "./lane-waits.js";
 import {
   scriptLaneRetryHint,
   appendBackgroundMergeReceipt,
@@ -226,6 +226,8 @@ export type ChatBackgroundFollowResult =
 export interface ChatBackgroundRuntime {
   readonly tasks: readonly ChatBackgroundTask[];
   readonly getBackgroundTasks: () => readonly ChatBackgroundTask[];
+  /** What the sweep of old checkouts removed or kept, in text rows for `/tasks`; empty where they were printed at once. */
+  readonly housekeepingNotes: () => readonly string[];
   readonly waitForRunningBackgroundTasks: (maxMs: number) => Promise<void>;
   /** Bounded wait for one selected live lane; unrelated running lanes are never part of the wait. */
   readonly waitForBackgroundTask: (id: string, maxMs: number) => Promise<void>;
@@ -446,7 +448,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
   // W1-10 — cancel that cancels: one AbortController per launched lane, threaded into the lane's
   // `runtime.run` signal so /cancel-task aborts the in-flight model fetch instead of letting the
   // run spend until it settles and then discarding the result.
-  const laneAborts = createBackgroundLaneAbortRegistry(); const laneGate = createBackgroundLaneGate(); // ruling 313: this session's lanes reach the provider one at a time (background-lane-gate.ts)
+  const laneAborts = createBackgroundLaneAbortRegistry(); const inLaneTurn = createLaneTurns(); // ruling 313: this session's lanes reach a provider one at a time (lane-waits.ts, background-lane-gate.ts)
   const laneOutputListeners = new Map<string, Set<(text: string) => void>>();
   const emitLaneOutput = (id: string, text: string): void => {
     const listeners = laneOutputListeners.get(id);
@@ -550,9 +552,13 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
   // `OMEGA_WORKTREE_SWEEP_MAX_AGE_H`). Runs at startup and after each lane settles; always non-fatal.
   // Under --json, stdout carries only turn records: a script reads one JSON record per turn. The sweep's
   // housekeeping record goes to stderr there, so it is never read as the first turn's answer.
+  // A person did not ask about it: `/tasks` tells them (`housekeepingNotes`).
+  const housekeepingNotes: string[] = [];
   const writeSweepNote = (text: string): void => {
     if (input.json) {
       process.stderr.write(text);
+    } else if (input.isTty && input.io.oneShot !== true) {
+      housekeepingNotes.push(text);
     } else {
       writeStyledOut(input.io, text);
     }
@@ -1214,7 +1220,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       : laneOriginConfirm(record.id, sub.spec.name, laneSignal, onApproval);
     let dispatchAdmitted = false;
     record.promise = runTurnWithRetry({
-      run: () => laneAutoEditAtLaunch.run(allowsAutoEdit, () => askingAsLane(laneConfirm, () => laneGate.throughFirstModelCall(laneSignal, (leftProvider) => { // each attempt waits its turn before `run` assembles context
+      run: () => laneAutoEditAtLaunch.run(allowsAutoEdit, () => askingAsLane(laneConfirm, () => inLaneTurn(record, provider, laneSignal, async (leftProvider) => { // each attempt waits its turn before `run` assembles context
         attemptLeftNoTrace = true;
         delete record.answered;
         if (requireReadOnly) {
@@ -2207,6 +2213,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
   return {
     tasks: backgroundTasks,
     getBackgroundTasks: () => backgroundTasks,
+    housekeepingNotes: () => housekeepingNotes,
     continueBackgroundTask,
     startExternalLane,
     relaunchExternalLane,

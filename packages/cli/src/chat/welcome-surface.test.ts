@@ -5,6 +5,7 @@ import { InMemoryDurableRunStore, InMemoryMemoryStore } from "@omega/core";
 import { describe, expect, it } from "vitest";
 import { chatCommand } from "../chat-command.js";
 import { chatWelcome } from "./welcome-surface.js";
+import { lineColours } from "./line-colours.js";
 
 describe("chat welcome surface (restrained premium launcher)", () => {
   it.each([
@@ -109,11 +110,20 @@ describe("chat welcome surface (restrained premium launcher)", () => {
     expect(explicit).not.toContain("no model yet — /getstarted");
   });
 
+  it("shows a person what one can ask for at the very first start, and only the folder at every later one", () => {
+    const welcome = (person?: "first-start" | "returning"): string =>
+      chatWelcome("omega-chat", "fixture", "/work/project", "project", "session-9", { ...(person !== undefined ? { person } : {}) });
+    expect(welcome("returning")).toBe("\n  ▌ omega    fixture · /work/project\n");
+    expect(welcome("first-start")).toContain("What do you want");
+    expect(welcome("first-start")).not.toContain("session-9");
+    expect(welcome()).toContain("session session-9 · resume later with /resume");
+  });
+
   it("emits no ANSI when color is off and wraps content when color is on", () => {
     const plain = chatWelcome("omega-chat", "fixture", "/work/project", "project", "s", { color: false });
     const colored = chatWelcome("omega-chat", "fixture", "/work/project", "project", "s", { color: true });
     expect(plain).not.toContain("\x1b[");
-    expect(colored).toContain("\x1b[38;2;212;160;106m"); // copper accent present when color is on
+    expect(colored).toContain(lineColours().line.accent); // copper accent present when color is on
   });
 
   it("can surface latest workflow cockpit evidence without expanding into the old command dump", () => {

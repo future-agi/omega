@@ -91,8 +91,9 @@ export function shortWorkspacePath(workspacePath: string, home = process.env.HOM
   return shortened.length <= 28 ? shortened : `…${shortened.slice(-27)}`;
 }
 
-/** Columns kept free after the workspace identity and the model: separators, context, full-access tag, settled summary. */
-const WORKSPACE_TAIL_RESERVE = 36;
+/** Columns kept free after the workspace identity and the model: the settled summary, and with `details` the context figures. */
+const WORKSPACE_TAIL_RESERVE = 27;
+const WORKSPACE_TAIL_RESERVE_DETAILS = 36;
 
 /** The compact workspace/worktree identity shown before the model in the always-on HUD. */
 export function workspaceStatusLabel(status: Pick<TuiStatus, "workspacePath" | "branch" | "backgroundWorktrees">): string | undefined {
@@ -119,6 +120,12 @@ export function permissionModeChipLabel(mode: string): string {
   if (mode === "full-access") return "⚠ full access"; // plain words; stays red + bold below — must not be missable
   return mode; // auto-edit · read-only · plan — already plain words
 }
+
+/** From this share of the model's window on, the row says how full the chat is; before, nobody has to act on it. */
+const CONTEXT_SHOWN_FROM_PCT = 70;
+
+/** Below this balance the row names the credit that is left, also without `/verbose`. */
+const LOW_BALANCE_USD = 1;
 
 /** Context-fill color by pressure, using only the three theme context tones. */
 function ctxColor(pct: number, theme: WithTheme["theme"]): string {
@@ -150,15 +157,16 @@ function Sep({ color, backgroundColor }: { color: string; backgroundColor?: stri
 
 /**
  * The bottom status row for the chat TUI — ONE dim line, essential-only (CALM DEFAULT, 2026-07-05):
- * workspace identity · model · (⚠ full access when on) · context%. Everything else — effort, agents,
- * sandbox, token totals, cost, route internals, provider ids — lives behind `/status` and `/overview`,
- * which carry the full truth. The ONE posture kept always-on
+ * workspace identity · model · (⚠ full access when on). A number comes when it matters: how full the chat is
+ * from {@link CONTEXT_SHOWN_FROM_PCT} percent on, the credit when little is left. `details` (`/verbose`) shows the
+ * context, cache and credit figures always. Everything else — agents, sandbox, token totals, cost, route internals,
+ * provider ids — lives behind `/status`, `/cost` and `/context`. The ONE posture kept always-on
  * is the full-access danger tag: it silently auto-approves irreversible actions, so it must scream.
  *
  * `society`/`societyCounts`/`costBudgetUsd`/`frames` remain in the prop type so App.tsx's call site is
  * untouched; only `frames`/`motion` drive rendering now (the rest are intentionally not consumed).
  */
-export const StatusBar = memo(function StatusBar({ theme, status, columns, frames, motion = DEFAULT_MOTION_LEVEL, keys, settle }: WithTheme & { status: TuiStatus; columns: number; keys?: string; frames?: readonly string[]; society?: boolean; societyCounts?: { readonly agents: number; readonly tools: number }; costBudgetUsd?: number; motion?: MotionLevel; settle?: StatusBarSettle }) {
+export const StatusBar = memo(function StatusBar({ theme, status, columns, frames, motion = DEFAULT_MOTION_LEVEL, keys, settle, details = false }: WithTheme & { status: TuiStatus; columns: number; keys?: string; details?: boolean; frames?: readonly string[]; society?: boolean; societyCounts?: { readonly agents: number; readonly tools: number }; costBudgetUsd?: number; motion?: MotionLevel; settle?: StatusBarSettle }) {
   const { stdout } = useStdout();
   const effectiveColumns = stdout?.isTTY && (stdout.columns ?? 0) > 0 ? Math.min(columns, stdout.columns) : columns;
   const statusWidth = stdout?.isTTY === true && stdout.columns === effectiveColumns ? ("100%" as const) : Math.max(1, Math.floor(effectiveColumns || 1));
@@ -169,7 +177,7 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
   const { backgroundColor: lightBg, footerTextColor } = resolveStatusBarSurface(theme);
   const bgProps = lightBg !== undefined ? { backgroundColor: lightBg } : {};
   const cacheClockMs = useCacheExpiryClock(status);
-  const cacheWarning = cacheExpiryWarning(status, cacheClockMs);
+  const cacheWarning = details ? cacheExpiryWarning(status, cacheClockMs) : undefined;
 
   if (status.statusline === false) {
     if (status.mode !== "full-access" && status.temporaryPermissionMode === undefined) return null;
@@ -198,11 +206,11 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
   const model = formatChatModelLabel(modelLabel(status.model), requestedModelName(status.model, status.requestedModel));
   // The workspace identity gives way first: on a narrow terminal it would push the model, the context
   // figure and the settled summary off the clipped line, so it shows only when they still fit after it.
-  const workspaceLabel = workspaceStatusLabel(status);
-  const workspace = workspaceLabel !== undefined
-    && workspaceLabel.length + model.length + WORKSPACE_TAIL_RESERVE <= effectiveColumns
-    ? workspaceLabel
-    : undefined;
+  // Before it goes, only the folder's name is left of it.
+  const tail = model.length + (details ? WORKSPACE_TAIL_RESERVE_DETAILS : WORKSPACE_TAIL_RESERVE);
+  const folder = status.workspacePath?.replace(/[\\/]+$/u, "").split(/[\\/]/u).at(-1);
+  const workspace = [workspaceStatusLabel(status), folder ? `⌂ ${folder}` : undefined]
+    .find((label) => label !== undefined && label.length + tail <= effectiveColumns);
 
   const hasContext =
     status.keylessFallback !== true &&
@@ -275,14 +283,14 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
       ) : null}
 
       {/* Live Gateway credit balance & real-time session spend (e.g. `$24.82 cr · -$0.014`). */}
-      {status.gateway?.authenticated === true && formatCreditBalanceChip(status.gateway.balanceUsd, status.gateway.sessionSpendUsd) !== undefined ? (
+      {status.gateway?.authenticated === true && (details || (status.gateway.balanceUsd ?? LOW_BALANCE_USD) < LOW_BALANCE_USD) && formatCreditBalanceChip(status.gateway.balanceUsd, status.gateway.sessionSpendUsd) !== undefined ? (
         <>
           <Sep color={footerTextColor} backgroundColor={lightBg} />
           <Text
             color={
               (status.gateway.balanceUsd ?? 0) <= 0
                 ? theme.danger
-                : (status.gateway.balanceUsd ?? 0) < 1
+                : (status.gateway.balanceUsd ?? 0) < LOW_BALANCE_USD
                   ? theme.warn
                   : theme.success
             }
@@ -293,8 +301,8 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
         </>
       ) : null}
 
-      {/* Memory/Dreaming posture badge when populated. */}
-      {status.dreaming !== undefined ? (
+      {/* Memory/Dreaming posture badge when populated, with `/verbose`. */}
+      {details && status.dreaming !== undefined ? (
         <>
           <Sep color={footerTextColor} backgroundColor={lightBg} />
           <Text color={status.dreaming.status === "running" ? theme.accentBright : footerTextColor} {...bgProps}>
@@ -307,8 +315,8 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
         </>
       ) : null}
 
-      {/* Available tool count badge when populated. */}
-      {formatToolCountChip(status.toolCount) !== undefined ? (
+      {/* Available tool count badge when populated, with `/verbose`. */}
+      {details && formatToolCountChip(status.toolCount) !== undefined ? (
         <>
           <Sep color={footerTextColor} backgroundColor={lightBg} />
           <Text color={footerTextColor} {...bgProps}>{`⚡ ${formatToolCountChip(status.toolCount)}`}</Text>
@@ -344,10 +352,9 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
         </>
       ) : null}
 
-      {/* Context — a LABELLED percentage, pressure-colored (green/amber/rose). No bar. WOW-4: the bare
-          number read as "5%" of nothing on a first run; every comparable CLI names this figure
-          ("context: 0%" / "ctx --"). Three extra cells buy a first-time reader the meaning. */}
-      {(status.cacheReadInputTokens ?? 0) > 0 || (status.cacheWriteInputTokens ?? 0) > 0 ? (
+      {/* Context — how full the chat is and what to do about it, once it matters. `/verbose` keeps the LABELLED
+          percentage and the figures at any fill (`ctx 21% (42k / 200k)`), and the cache figures. */}
+      {details && ((status.cacheReadInputTokens ?? 0) > 0 || (status.cacheWriteInputTokens ?? 0) > 0) ? (
         <>
           <Sep color={footerTextColor} backgroundColor={lightBg} />
           <Text color={footerTextColor} {...bgProps}>
@@ -356,7 +363,14 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
         </>
       ) : null}
 
-      {hasContext ? (
+      {hasContext && !details && pct >= CONTEXT_SHOWN_FROM_PCT ? (
+        <>
+          <Sep color={footerTextColor} backgroundColor={lightBg} />
+          <Text color={ctxColor(pct, theme)} {...bgProps}>{`${contextPctLabel} full`}</Text>
+          <Text color={footerTextColor} {...bgProps}>{" · /compact"}</Text>
+        </>
+      ) : null}
+      {hasContext && details ? (
         <>
           <Sep color={footerTextColor} backgroundColor={lightBg} />
           <Text color={footerTextColor} {...bgProps}>{"ctx "}</Text>
@@ -369,7 +383,7 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
       {showSettle ? (
         <>
           <Sep color={footerTextColor} backgroundColor={lightBg} />
-          <Text color={settle!.outcome === "done" ? theme.success : settle!.outcome === "failed" ? theme.danger : footerTextColor} {...bgProps}>{settle!.text}</Text>
+          <Text color={settle!.outcome === "done" ? theme.success : settle!.outcome === "failed" ? theme.danger : footerTextColor} {...bgProps}>{details ? (settle!.details ?? settle!.text) : settle!.text}</Text>
         </>
       ) : null}
       </Text>
@@ -384,12 +398,14 @@ export function contextUsageTail(used: number, max: number): string {
 
 /**
  * How the last busy period ended, shown at the left of the idle status line until the next one
- * starts: `✓ done in 12s · 3 tools · ~1.2k tokens`, `✗ failed after 4s — rate limited`,
+ * starts: `✓ done in 12s · 3 tools`, `✗ failed after 4s — rate limited`,
  * `■ interrupted after 9s` (use-live-activity.ts). It replaces only the plain closing labels; any
  * other idle label (a login hint, `no backend`) is the more useful thing to show and stays.
  */
 export interface StatusBarSettle {
   readonly text: string;
+  /** The same with the number of tokens, drawn with `details`. */
+  readonly details?: string;
   readonly outcome: "done" | "failed" | "interrupted";
 }
 

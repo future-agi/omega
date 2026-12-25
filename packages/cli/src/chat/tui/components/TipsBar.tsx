@@ -57,7 +57,7 @@ export const TipsBar = memo(function TipsBar({
   const tip = selectFooterTip(turnCount, idleTick);
   return (
     <Box {...(columns !== undefined ? { width: Math.max(1, Math.floor(columns)) } : {})}>
-      <Text color={theme.dim} dimColor wrap="truncate-end">
+      <Text color={theme.dim} wrap="truncate-end">
         {`tip · ${tip.text}`}
       </Text>
     </Box>

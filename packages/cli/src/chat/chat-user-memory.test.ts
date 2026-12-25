@@ -929,7 +929,7 @@ describe("omega chat with several users in one project", () => {
       tags: ["user-fact"],
       importance: 0.9,
     });
-    // More than a recall takes, so that the chat first asks the model to choose: that request must be clean too.
+    // More than a recall takes. A chat where the model may choose sends it all of them: that request must be clean too.
     for (let index = 0; index < 30; index += 1) {
       for (const ownerId of [undefined, "dana"]) {
         await store.put({
@@ -944,12 +944,16 @@ describe("omega chat with several users in one project", () => {
       }
     }
     for (const user of [undefined, "lee"]) {
-      const line = (await lineChat(at, user, `old-${user ?? "none"}`, [QUESTION])).model;
-      expect(
-        line.requests.filter((request) => request.includes("You are selecting memories")).length,
-        "choosing requests",
-      ).toBeGreaterThan(0);
-      expect(line.leaks()).toBe(0);
+      for (const profile of ["", "conversational-model100"]) {
+        vi.stubEnv("OMEGA_CHAT_MEMORY_PROFILE", profile);
+        const session = `old-${user ?? "none"}-${profile}`;
+        const line = (await lineChat(at, user, session, [QUESTION])).model;
+        expect(
+          line.requests.some((request) => request.includes("You are selecting memories")),
+          "a request that chooses",
+        ).toBe(profile !== "");
+        expect(line.leaks()).toBe(0);
+      }
       expect((await tuiChat(at, user, `old-tui-${user ?? "none"}`, QUESTION)).model.leaks()).toBe(
         0,
       );

@@ -212,11 +212,10 @@ describe("no live frame reaches the terminal height (X01: ROB-04, FR-09, LOOP-01
       await vi.waitFor(() => expect(viewport(harness.terminal), "the slash menu is open").toMatch(/↓ \d+ more/), { timeout: 5_000 });
       await pause(150);
       const menu = viewport(harness.terminal);
-      // The whole menu is on screen: its top border, the group tabs right under it (a bare "/" opens on
-      // Essentials), the first row, its footer, the composer.
-      expect(menu, "the menu's top was cut").toMatch(/╭─+╮\n│ \[Essentials \d+\][^\n]*\n│ ▸ \/help/u);
-      // Its footer: with the group keys named, 60 columns fit only the short form (`Esc`, not `Esc close`).
-      expect(menu, "the menu's footer was cut").toMatch(/│ +↑↓ .*· Esc( close)? · \/help all +│/u);
+      // The whole menu is on screen: its top border, the tabs right under it (a bare "/" opens on All), the first
+      // row, the line that counts the rest, the composer.
+      expect(menu, "the menu's top was cut").toMatch(/╭─+╮\n│ \[All \d+\] {2}Chat [^\n]*\n│ ▸ \/model/u);
+      expect(menu, "the menu's end was cut").toMatch(/│ +↓ \d+ more +│\n╰─+╯/u);
       expect(menu).toMatch(/│ › \//u);
       expect(lastRow(menu), "the status bar was cut").toContain(STATUS.model);
       await expectIntact(harness, "slash menu");

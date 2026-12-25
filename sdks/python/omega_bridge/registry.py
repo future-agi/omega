@@ -24,6 +24,8 @@ from tempfile import mkdtemp
 from types import ModuleType
 from typing import NamedTuple
 
+from omega_bridge.project_environment import own_environment
+
 
 class Found(NamedTuple):
     agent: object
@@ -928,7 +930,7 @@ def selected_catalog(root, config, adapters):
 def discover(root, adapters):
     config = root / "langgraph.json"
     if config.exists() or config.is_symlink():
-        return selected_catalog(root, config, adapters)
+        return with_own_environment(selected_catalog(root, config, adapters))
     catalog = {}
     seen = set()
     roots = {root for adapter in adapters for root in adapter.IMPORT_ROOTS}
@@ -952,7 +954,15 @@ def discover(root, adapters):
                 if getattr(adapter, "ADAPTER_ID", None) == "langgraph":
                     adapter.own_checkpointer_notice(item.entry["id"], item.agent)
                 catalog[item.entry["id"]] = (item.entry, adapter, item.agent)
-    return dict(sorted(catalog.items()))
+    return with_own_environment(dict(sorted(catalog.items())))
+
+
+def with_own_environment(catalog):
+    """Says of every entry which keys and addresses the project set itself: the host hands on none that belongs to another place."""
+    own = own_environment()
+    for entry, _, _ in catalog.values():
+        entry.update({"ownEnv": own} if own else {})
+    return catalog
 
 
 def state_parts(body):

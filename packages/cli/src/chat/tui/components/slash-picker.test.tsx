@@ -11,8 +11,8 @@ import {
   slashMenuAction,
   slashMenuArgHint,
   slashMenuCategoryTabs,
-  slashMenuHiddenCount,
   slashMenuStripFits,
+  slashMenuTabRows,
   type SlashMenuEntry,
 } from "./SlashMenu.js";
 import { defaultTuiTheme, plainTuiTheme } from "../theme.js";
@@ -23,7 +23,7 @@ import "../../external-platform-surface.js";
 import { resolveSlashMenuEnter } from "../slash-menu-enter.js";
 import { SLASH_NAMES_THAT_RAN_ANOTHER } from "../slash-newer-commands.js";
 import { slashRecency } from "../slash-fuzzy.js";
-import { slashDiscoveryVisibility } from "../slash-discovery.js";
+import { slashMenuOffers, slashMenuPlace } from "../slash-menu-words.js";
 import { computeSlashMenus } from "../slash-menu-state.js";
 import type { SlashArgSources } from "../slash-args.js";
 
@@ -105,7 +105,7 @@ describe("filterSlashEntries — fuzzy, highlighted, recent-aware", () => {
     expect(filterSlashEntries("/mo", CATALOG, { recency })[0]?.name).toBe("/motion");
   });
 
-  it("bare / lists the recently used commands first, then the core tier, and still counts what it holds back", () => {
+  it("bare / lists the recently used commands first, then every other command once", () => {
     const plainView = filterSlashEntries("/", CATALOG);
     expect(plainView.some((entry) => entry.recent === true)).toBe(false);
     const recency = slashRecency(["/code-review", "/status", "/code-review", "/review"]);
@@ -114,10 +114,9 @@ describe("filterSlashEntries — fuzzy, highlighted, recent-aware", () => {
     expect(recent).toEqual(["/code-review", "/review", "/status"]);
     expect(recent.length).toBeLessThanOrEqual(SLASH_MENU_RECENT_MAX);
     expect(view.slice(0, 3).map((entry) => entry.name)).toEqual(recent);
-    // Nothing is listed twice, and the held-back count covers exactly what is not on the list.
+    expect(view[3]?.name).toBe("/model");
     expect(new Set(view.map((entry) => entry.name)).size).toBe(view.length);
-    const canonical = CATALOG.filter((entry) => entry.isAlias !== true).length;
-    expect(view.length + slashMenuHiddenCount(view)).toBe(canonical);
+    expect(view).toHaveLength(CATALOG.filter((entry) => entry.isAlias !== true).length);
   });
 });
 
@@ -657,30 +656,46 @@ async function bareSlashMenus() {
     slashCategory: undefined,
     slashArgDismissed: false,
   });
-  const tabs = slashMenuCategoryTabs(menus.rawMenuMatches, undefined, menus.activeSlashCategory);
+  const tabs = slashMenuCategoryTabs(menus.rawMenuMatches, menus.activeSlashCategory);
   return { catalog, menus, tabs };
 }
 
-describe("Composer slash picker — group tabs on a bare / (live catalog)", () => {
-  it("a bare / opens on Essentials, and the group tabs after it hold every command the menu offers", async () => {
+describe("Composer slash picker — the tabs of a bare / (live catalog)", () => {
+  it("a bare / opens on All with every command the menu offers; four tabs follow, and the rare ones are in All alone", async () => {
     const { catalog, menus, tabs } = await bareSlashMenus();
-    expect(tabs.length).toBeGreaterThan(1);
-    expect(tabs[0]).toMatchObject({ label: "Essentials", active: true });
-    // Essentials is the curated list itself, which still counts the commands it holds back.
-    expect(menus.menuMatches.length).toBeGreaterThan(0);
-    expect(menus.menuMatches.every((entry) => entry.coreTier === true)).toBe(true);
-    expect(slashMenuHiddenCount(menus.menuMatches)).toBeGreaterThan(0);
-    const browsed = menus.rawMenuMatches.filter((entry) => entry.coreTier !== true);
-    const offered = catalog.filter(
-      (entry) => entry.isAlias !== true && slashDiscoveryVisibility(entry) !== "advanced",
-    );
-    expect(new Set(browsed.map((entry) => entry.name))).toEqual(
-      new Set(offered.map((entry) => entry.name)),
-    );
-    expect(browsed.every((entry) => entry.matchKind === "browse")).toBe(true);
+    expect(tabs.map((tab) => tab.label)).toEqual(["All", "Chat", "Code", "Agents", "Settings"]);
+    expect(tabs[0]?.active).toBe(true);
+    const offered = catalog.filter((entry) => entry.isAlias !== true && slashMenuOffers(entry));
+    expect(menus.menuMatches.map((entry) => entry.name).sort()).toEqual(offered.map((entry) => entry.name).sort());
+    expect(tabs[0]?.count).toBe(offered.length);
+    for (const tab of tabs) expect(tab.count, tab.label).toBe(slashMenuTabRows(menus.rawMenuMatches, tab.id).length);
+    const rare = offered.filter((entry) => slashMenuPlace(entry) === "rare").map((entry) => entry.name);
+    expect(tabs.slice(1).reduce((sum, tab) => sum + tab.count, 0)).toBe(offered.length - rare.length);
+    expect(menus.menuMatches.slice(-rare.length).map((entry) => entry.name).sort()).toEqual([...rare].sort());
+    expect(menus.menuMatches.every((entry) => entry.matchKind === "browse")).toBe(true);
+    // Commands that do nothing in this version, or only with a start flag, are found when typed and not counted here.
+    for (const name of ["/focus", "/offload", "/scripts", "/debug", "/forge"]) {
+      expect(offered.some((entry) => entry.name === name), name).toBe(false);
+      expect(filterSlashEntries(name, catalog)[0]?.name).toBe(name);
+    }
   }, 30_000);
 
-  it("→ and ← switch the tabs, and a tab switch alone runs nothing: Enter fills every group's first row", async () => {
+  it("/help is on the screen without scrolling at 60x20, also behind three recent commands", async () => {
+    const catalog = await allSlashCommandEntries();
+    const entries = filterSlashEntries("/", catalog, { recency: slashRecency(["/theme", "/tasks", "/review"]) });
+    expect(entries.slice(0, 3).every((entry) => entry.recent === true)).toBe(true);
+    const lines = plain(
+      render(
+        <SlashMenu theme={defaultTuiTheme} entries={entries} selected={0} columns={60} maxRows={14} lockedRows={SLASH_PANEL_ROWS} />,
+      ).lastFrame(),
+    ).split("\n");
+    expect(lines).toHaveLength(14);
+    expect(lines[1]).toMatch(/^│ \[All \d+\] {2}Chat {2}Code {2}Agents {2}Settings +│$/u);
+    expect(lines.filter((line) => /^│ {3}\/help +see what you can do here +│$/u.test(line)), lines.join("\n")).toHaveLength(1);
+    for (const line of lines) expect([...line].length, line).toBe(60);
+  }, 30_000);
+
+  it("→ and ← switch the tabs, and a tab switch alone runs nothing: Enter fills every tab's first row", async () => {
     const { catalog, tabs } = await bareSlashMenus();
     const onSubmit = vi.fn();
     const { stdin, lastFrame } = render(<Harness commandEntries={catalog} onSubmit={onSubmit} />);
@@ -689,14 +704,14 @@ describe("Composer slash picker — group tabs on a bare / (live catalog)", () =
     stdin.write("/");
     await vi.waitFor(() => expect(plain(lastFrame())).toContain(label(0)));
     expect(plain(lastFrame())).toContain("←/→ tabs");
-    // Round the strip once with →, back to Essentials.
+    // Round the strip once with →, back to All.
     for (const index of [...tabs.keys()].slice(1).concat(0)) {
       stdin.write(RIGHT);
       await vi.waitFor(() => expect(plain(lastFrame())).toContain(label(index)));
       expect(plain(lastFrame())).toMatch(/⏎ (fill|add arguments to) \//u);
       expect(plain(lastFrame())).not.toContain("⏎ run");
     }
-    // ← from Essentials wraps to the last group; Enter there fills its first row and sends nothing.
+    // ← from All wraps to the last tab; Enter there fills its first row and sends nothing.
     stdin.write(LEFT);
     await vi.waitFor(() => expect(plain(lastFrame())).toContain(label(tabs.length - 1)));
     stdin.write("\r");
@@ -710,9 +725,9 @@ describe("Composer slash picker — group tabs on a bare / (live catalog)", () =
     const { stdin, lastFrame } = render(<Harness commandEntries={catalog} />);
     await settle();
     stdin.write("/");
-    await vi.waitFor(() => expect(plain(lastFrame())).toContain("[Essentials"));
+    await vi.waitFor(() => expect(plain(lastFrame())).toContain("[All"));
     stdin.write(RIGHT);
-    await vi.waitFor(() => expect(plain(lastFrame())).not.toContain("[Essentials"));
+    await vi.waitFor(() => expect(plain(lastFrame())).not.toContain("[All"));
     stdin.write("mo");
     await vi.waitFor(() => expect(plain(lastFrame())).toContain("▸ /mo"));
     // No key would change a strip here, so none is drawn, and the hint line offers no tabs.
@@ -750,19 +765,19 @@ describe("SlashMenu group tabs on a short terminal (live catalog)", () => {
       commandEntries: catalog,
       knownCommandTokens: new Set<string>(),
       menuDismissed: false,
-      slashCategory: "basics",
+      slashCategory: "settings",
       slashArgDismissed: false,
     });
     const third = menus.menuMatches[2]!.name;
-    // 80x12 leaves the card six rows; ↓ twice on the Basics tab puts the highlight between two more-lines.
-    for (const budget of [6, 7]) {
+    // 80x11 leaves the card five rows; ↓ twice on the Settings tab puts the highlight between two more-lines.
+    for (const budget of [5, 6]) {
       const frame = plain(
         render(
           <SlashMenu
             theme={defaultTuiTheme}
             entries={menus.menuMatches}
             tabEntries={menus.rawMenuMatches}
-            activeCategory="basics"
+            activeCategory="settings"
             selected={2}
             columns={80}
             maxRows={budget}
@@ -784,11 +799,9 @@ describe("SlashMenu group tabs on a short terminal (live catalog)", () => {
         lines.some((line) => /^│ +↓ \d+ more +│$/u.test(line)),
         frame,
       ).toBe(true);
-      expect(frame.includes("[Basics "), frame).toBe(budget === 7);
+      expect(frame.includes("[Settings "), frame).toBe(budget === 6);
     }
-    // A context line (a value card's header) takes the strip's row first.
-    expect(slashMenuStripFits(6, SLASH_PANEL_ROWS, false)).toBe(false);
-    expect(slashMenuStripFits(7, SLASH_PANEL_ROWS, false)).toBe(true);
-    expect(slashMenuStripFits(7, SLASH_PANEL_ROWS, true)).toBe(false);
+    expect(slashMenuStripFits(5, SLASH_PANEL_ROWS)).toBe(false);
+    expect(slashMenuStripFits(6, SLASH_PANEL_ROWS)).toBe(true);
   }, 30_000);
 });

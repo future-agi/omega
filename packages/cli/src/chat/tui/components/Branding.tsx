@@ -11,8 +11,6 @@ export interface BrandingProps extends WithTheme {
   readonly cwd?: string;
   /** Terminal width. Accepted for layout compatibility; the hero panel currently self-sizes. */
   readonly columns?: number;
-  /** Show the one-line discoverability tip under the banner (O4). Default true. */
-  readonly tips?: boolean;
   /** Show the "try" quick-start examples that beat the blank-page problem (RAPID-R9). Default true. */
   readonly quickStart?: boolean;
   /** Banner glyph before the wordmark — a `/skin` can rebrand it (T2). Defaults to the canonical `Ω `. */
@@ -23,13 +21,8 @@ export interface BrandingProps extends WithTheme {
   readonly chatOnly?: boolean;
 }
 
-/** The product's one-line identity, shown once at the top of the session (UXC-4). Plain mechanisms, no mythology. */
-export const BRANDING_TAGLINE = "plans · runs tools · remembers";
 /** Honest identity for a backend that can chat but cannot run tools or edit workspace files. */
 export const BRANDING_TAGLINE_CHAT_ONLY = "chat only · this backend can't run tools or edit files";
-
-/** A compact, honest tip line surfacing the highest-value affordances for new operators (O4). */
-export const BRANDING_TIP = "/help commands · @ file · ! shell · /model · ⌃J/⌥⏎ newline";
 
 /**
  * Quick-start examples (RAPID-R9) — a designed empty-state affordance the best agent CLIs use to beat the
@@ -59,12 +52,11 @@ export function prettyPath(p: string, home: string = homedir(), platform: NodeJS
 }
 
 /**
- * The session welcome (UXC-4 + FUT-1): a bordered hero panel — the `Ω OMEGA` mark + identity tagline, the
- * working directory + branch, quick-start examples, and a discoverability tip. Rendered ONCE at the top of
- * the transcript scrollback (it scrolls away as the chat grows), so it can be a real first-impression without
- * crowding the live region. Model/sandbox stay in the always-on bottom HUD.
+ * The welcome of a person's very first start (UXC-4 + FUT-1): a bordered panel — the `Ω OMEGA` mark, the working
+ * directory + branch, and quick-start examples. Rendered ONCE at the top of the transcript scrollback. Later starts have
+ * none: the row under the input names the folder, the branch and the model, and the keys stand there too.
  */
-export const Branding = memo(function Branding({ theme, branch, cwd, columns, tips = true, quickStart: quickStartWanted = true, mark = "Ω ", wordmark = "OMEGA", chatOnly = false }: BrandingProps) {
+export const Branding = memo(function Branding({ theme, branch, cwd, columns, quickStart: quickStartWanted = true, mark = "Ω ", wordmark = "OMEGA", chatOnly = false }: BrandingProps) {
   const quickStart = quickStartWanted && !chatOnly;
   const where = [
     ...(cwd !== undefined && cwd.length > 0 ? [prettyPath(cwd)] : []),
@@ -77,7 +69,7 @@ export const Branding = memo(function Branding({ theme, branch, cwd, columns, ti
       <Box>
         <Text color={theme.highlight} bold>{mark}</Text>
         <Text color={theme.brand} bold>{wordmark}</Text>
-        <Text color={theme.muted}>{`   ${chatOnly ? BRANDING_TAGLINE_CHAT_ONLY : BRANDING_TAGLINE}`}</Text>
+        {chatOnly ? <Text color={theme.muted}>{`   ${BRANDING_TAGLINE_CHAT_ONLY}`}</Text> : null}
       </Box>
       {where.length > 0 ? (
         <Box>
@@ -113,11 +105,6 @@ export const Branding = memo(function Branding({ theme, branch, cwd, columns, ti
             ))}
           </Box>
         )
-      ) : null}
-      {tips ? (
-        <Box marginTop={quickStart && !compact ? 1 : 0}>
-          <Text color={theme.dim} dimColor>{BRANDING_TIP}</Text>
-        </Box>
       ) : null}
     </Box>
   );

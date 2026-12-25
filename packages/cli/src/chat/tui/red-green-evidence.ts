@@ -11,12 +11,10 @@
  *
  * A SPEED HEURISTIC, NOT A GUARANTEE. It reads command lines; it does not sandbox them, and three
  * review rounds each found another way to fake red→green from command lines alone. So what it buys
- * is bounded: the interactive guard (turn-progress-guard.ts) skips its completion gate, verification
- * gate and fresh-context critic, and the chat skeptic (omega-runtime.ts) runs once with no repair
- * round. The skeptic still judges every effectful red→green turn — a question-phrased one included
+ * is bounded: the chat skeptic (omega-runtime.ts) runs once with no repair round. The skeptic still judges every effectful red→green turn — a question-phrased one included
  * — with this tracker's commands and the workspace diff (workspace-diff.ts) in front of it, so a
- * false green costs the critic loop only. Where it did NOT judge (no skeptic armed: the posture is
- * then `full`; or it abstained or its call failed) the critic runs as without the evidence.
+ * false green costs that repair round only. Where it did NOT judge a change, the critic of turn-progress-guard.ts
+ * stands in, with this evidence or without.
  *
  * Conservative all the same:
  *  - both the red and the green must be CONCLUSIVE runs (red-green-invocation.ts): nothing but
@@ -50,8 +48,9 @@ import {
   type RedGreenToolResult,
   type TestInvocation,
 } from "./red-green-invocation.js";
-import { redGreenVoidFor, unrecognisedShellCommand, workspaceMutation, type RedGreenVoid, type WorkspaceMutation } from "./red-green-mutation.js";
+import { redGreenVoidFor, unrecognisedShellCommand, workspaceMutation, type RedGreenVoid, WORKSPACE_MUTATION_TOOLS, type WorkspaceMutation } from "./red-green-mutation.js";
 import { pathLikeTokens } from "./red-green-shell-writes.js";
+import { commandText, shellCommandOnlyLooks } from "./red-green-shell.js";
 
 export { commandEvidence, isTestExecution, type RedGreenToolResult } from "./red-green-invocation.js";
 export { shellCommandMutates, WORKSPACE_MUTATION_TOOLS, type RedGreenVoid } from "./red-green-mutation.js";
@@ -168,6 +167,29 @@ function testScriptPaths(invocation: TestInvocation, workspaceRoot: string | und
     paths.push(...lines.flatMap(pathLikeTokens).map((token) => resolveWorkspacePath(segment.context, token, workspaceRoot)));
   }
   return paths;
+}
+
+const RUNS_SOMETHING = /agent|bash|delegate|exec|forge|mcp|python|run|script|society|task|terminal|workflow/iu;
+
+/**
+ * After a test run that failed: can this result hold a newer one ("npm test && git diff --check", "make check", a team)? Then
+ * nobody can say here that the last run failed. An edit and a command that only looks something up cannot.
+ */
+export function mayHoldATestRun(result: RedGreenToolResult): boolean {
+  if (SHELL_TOOL.test(result.name.toLowerCase())) return !shellCommandOnlyLooks(commandText({ name: result.name, ok: true, content: result.content }));
+  return result.readOnly !== true && !WORKSPACE_MUTATION_TOOLS.has(result.name.toLowerCase()) && RUNS_SOMETHING.test(result.name);
+}
+
+/** The command of the last test run among a turn's results, when that run failed. Undefined when it passed, or none ran. */
+export function lastFailedTest(results: readonly RedGreenToolResult[]): string | undefined {
+  const tracker = createRedGreenEvidenceTracker();
+  let failed: string | undefined;
+  for (const result of results) {
+    const observation = tracker.record(result);
+    if (observation === "failed") failed = commandText({ name: result.name, ok: true, content: result.content });
+    else if (observation === "passed" || mayHoldATestRun(result)) failed = undefined;
+  }
+  return failed;
 }
 
 export function createRedGreenEvidenceTracker(options: RedGreenEvidenceTrackerOptions = {}): RedGreenEvidenceTracker {

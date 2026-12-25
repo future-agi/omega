@@ -3,12 +3,12 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "examples/cookbook/72-local-web-gui/README.md": {
-      "packages/cli/src/chat/omega-runtime.ts:674-684": [{ "text": "return review;", "sha": "0e6f457046b7" }],
-      "packages/cli/src/chat/omega-runtime.ts:700-713": [{ "text": "};", "sha": "4cbb0535aa54" }],
+      "packages/cli/src/chat/omega-runtime.ts:676-686": [{ "text": "if (", "sha": "fc2b6034eac4" }],
+      "packages/cli/src/chat/omega-runtime.ts:709-722": [{ "text": "};", "sha": "4cbb0535aa54" }],
       "packages/cli/src/connect/backend.ts:377": [{ "text": "function codexTransportError(", "sha": "210083af440d" }],
       "packages/cli/src/web-agent-spec.ts:31-35": [{ "text": "export function webAgentFromSpec(base: OmegaAgent, spec: AgentSpec, model: string, toolkitNames: readonly string[]): OmegaAgent {", "sha": "8bc992dd2eea" }],
       "packages/cli/src/web-approval-gate.ts:106-130": [{ "text": "const command = commandLineFromArgs(request.arguments), notOmegas = builtIn === \"\"; // a tool that is not Omega's own: never more permissive", "sha": "4442f925a141" }],
-      "packages/cli/src/web-command.ts:139-151": [{ "text": "function webAgent(model: string): OmegaAgent {", "sha": "ee292d90590a" }],
+      "packages/cli/src/web-command.ts:139-151": [{ "text": "function webAgent(model: string): OmegaAgent {", "sha": "bd3611d32639" }],
       "packages/cli/src/web-command.ts:172-207": [{ "text": "async function resolveWebProvider(", "sha": "25c70daffce7" }],
       "packages/cli/src/web-command.ts:182-196": [{ "text": "if (backend !== undefined && backend !== \"echo\" && backend !== \"gateway\") {", "sha": "cc565bcb7d3c" }],
       "packages/cli/src/web-command.ts:1854-1860": [{ "text": "const portIndex = args.indexOf(\"--port\");", "sha": "076cc053a2b3" }],

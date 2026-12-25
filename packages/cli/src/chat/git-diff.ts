@@ -3,6 +3,7 @@ import path from "node:path";
 import { classifyGitRunFailure, type ReviewDiffFailureCause } from "./git-diff-failure.js";
 import { eachWithGit, execGit } from "./git-exec.js";
 import { CHANGED_NAMES_OPTIONS, type chatDiffPathspecs } from "./diff-exclusions.js";
+import { lineColours } from "./line-colours.js";
 
 /**
  * Git-diff presets for `/review` (and `/code-review`). A premium code-review surface lets the operator
@@ -302,10 +303,7 @@ export function colorizeUnifiedDiff(diff: string, color: boolean): string {
   if (!color) {
     return diff;
   }
-  const green = "\x1b[32m";
-  const red = "\x1b[31m";
-  const dim = "\x1b[90m";
-  const cyan = "\x1b[36m";
+  const { added: green, removed: red, header: dim, hunk: cyan } = lineColours().diff;
   const reset = "\x1b[0m";
   return diff
     .split("\n")

@@ -186,7 +186,7 @@ import type { ChatCommandIo, ChatEditDelta, ChatOutputStream } from "./types.js"
 import { contentToText, valueAfter, writeOut } from "./utils.js";
 import { hasInteractiveApprovalInput, quickShellEscalation, requestChatConfirmation } from "./approval-gate.js";
 import { createDirectoryTrustLineCommand } from "./directory-trust-line-command.js";
-import { hardBudgetSpentUsd, type ChatHardBudgetController } from "./hard-budget.js"; import { CHAT_VERIFY_TREE_ENV } from "./verify-tree.js"; import { createCdSlashCommand, type CdSlashCommandInput } from "./cd-surface.js";
+import { hardBudgetSpentUsd, type ChatHardBudgetController } from "./hard-budget.js"; import { CHAT_VERIFY_TREE_ENV } from "./verify-tree.js"; import { createCdSlashCommand, type CdSlashCommandInput } from "./cd-surface.js"; import { createRestartSlashCommand } from "./restart-surface.js";
 import { createShareSlashCommand } from "./share-surface.js";
 import { confirmAddressed, withControlPrompt } from "./terminal-io.js";
 import { chatEffortRouteFor, isEchoEffortRoute, type ChatEffortRoute } from "./model-effort-profile.js";
@@ -247,7 +247,7 @@ export interface ChatSlashCompositionInput {
   readonly app: OmegaApp;
   readonly tools: readonly ToolDefinition[];
   readonly mcpToolNames: ReadonlySet<string>;
-  readonly mcpNotes: readonly string[];
+  readonly mcpNotes: readonly string[]; /** Which built-in tools this computer and its keys allow (`ChatToolRuntime.platformNotes`). */ readonly platformNotes?: readonly string[];
   readonly mcpDiagnostics?: readonly ChatMcpBridgeDiagnostic[];
   /** f0000 — the configured MCP servers as they are NOW (a `/mcp add` mid-session); absent ⇒ `config`'s. */
   readonly getMcpServers?: () => readonly ChatMcpServerConfig[];
@@ -293,6 +293,8 @@ export interface ChatSlashCompositionInput {
   readonly moveActiveTurnQueueItem?: (id: number, position: number) => ChatActiveTurnQueueMutationReceipt;
   readonly clearActiveTurnQueue?: () => ChatActiveTurnQueueMutationReceipt;
   readonly restoreActiveTurnQueue?: (value: unknown) => number;
+  /** The commands the chat started in the background that still run, and how `/restart` ends them. */
+  readonly backgroundCommands?: { readonly running: () => readonly string[]; readonly end: () => Promise<void> };
   /** The waiting messages move to the session `/cd` makes in the other folder. */
   readonly handOverActiveTurnQueue?: CdSlashCommandInput["handOverWaiting"];
   readonly learningEnabled: boolean; /** SW-TOOLS-11: the learned skills and runbooks this session loaded, as line-mode `/skills` lists them. */ readonly learnedSkillRows?: () => readonly string[];
@@ -685,7 +687,7 @@ export function createChatSlashComposition(
   // `/cd <dir>` (trust check, carry the session, relaunch there) and `/share` (redacted local page + link).
   /** As the chat started: only what is another now was changed by the person. */
   const atStart = { mode: input.operatorState.permissionMode, verify: input.verifyTree?.getMode(), companyProfile: launchArgValue(input.args, "--permission-profile") === undefined ? input.operatorState.permissionProfile : undefined };
-  const cdSlashCommand = createCdSlashCommand<ChatSlashContext>({
+  const cdInput: Omit<CdSlashCommandInput, "persistCurrent"> = {
     io,
     promptIo: input.promptIo,
     json: input.json,
@@ -708,11 +710,13 @@ export function createChatSlashComposition(
     getSessionId: liveSessionId,
     getHistory: () => input.history,
     getAgentSpec: () => input.getAgent().spec,
-    persistCurrent: () => persistTranscript(input.sessionStore, input.sessionRecord.id, input.history),
     ...(input.handOverActiveTurnQueue !== undefined ? { handOverWaiting: input.handOverActiveTurnQueue } : {}),
     ...(io.env !== undefined ? { env: io.env } : {}),
     ...(input.getSignal !== undefined ? { getSignal: input.getSignal } : {})
-  });
+  };
+  const persistCurrent = () => persistTranscript(input.sessionStore, input.sessionRecord.id, input.history);
+  const cdSlashCommand = createCdSlashCommand<ChatSlashContext>({ ...cdInput, persistCurrent });
+  const restartSlashCommand = createRestartSlashCommand<ChatSlashContext>({ ...cdInput, persistCurrent, autoModel: () => input.autoModel?.get() === true, running: () => ({ agents: input.backgroundTasks.filter(({ status }) => status === "running").map(({ id }) => id), commands: input.backgroundCommands?.running() ?? [] }), endCommands: async () => input.backgroundCommands?.end() }); // `/restart`: the same chat again, on the installed version
   const shareSlashCommand = createShareSlashCommand<ChatSlashContext>({
     io,
     json: input.json,
@@ -784,7 +788,7 @@ export function createChatSlashComposition(
     return target;
   };
   const clearSlashCommand = createClearSlashCommand<ChatSlashContext>({
-    io: io,
+    io: io, person: () => readsPlainly(input),
     json: input.json,
     isTty: input.isTty,
     resetChat: resetChatContext,
@@ -1030,7 +1034,7 @@ export function createChatSlashComposition(
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   });
   const newChatSlashCommand = createNewChatSlashCommand<ChatSlashContext>({
-    io: io,
+    io: io, person: () => readsPlainly(input),
     json: input.json,
     resetChat: resetChatContext,
     getHistory: () => input.history,
@@ -1390,7 +1394,7 @@ export function createChatSlashComposition(
   });
   const compositionUserId = Object.hasOwn(input, "userId") ? input.userId : undefined;
   const teamSlashCommands = createTeamSlashCommands<ChatSlashContext>({
-    io: io,
+    io: io, person: () => readsPlainly(input),
     json: input.json,
     workspaceRoot: input.workspaceRoot,
     subagents: chatSubagents,
@@ -1425,7 +1429,7 @@ export function createChatSlashComposition(
     io: io, workspaceRoot: input.workspaceRoot,
     json: input.json, subagents: chatSubagents,
     getBackgroundTasks: () => input.backgroundTasks,
-    waitForRunningBackgroundTasks: input.backgroundRuntime.waitForRunningBackgroundTasks,
+    waitForRunningBackgroundTasks: input.backgroundRuntime.waitForRunningBackgroundTasks, housekeepingNotes: input.backgroundRuntime.housekeepingNotes,
     startBackgroundTask: input.backgroundRuntime.startBackgroundTask,
     resumeBackgroundTask: input.backgroundRuntime.resumeBackgroundTask,
     cancelBackgroundTask: input.backgroundRuntime.cancelBackgroundTask,
@@ -2232,6 +2236,9 @@ export function createChatSlashComposition(
           turns: countTurns(input.history), // a `/compact` summary row stands for the turns it folded, a steering row is not a turn
           cost: input.sessionCost,
           operator: operatorSnapshot(input.operatorState),
+          ...(input.inputLayer === "ink" || speaksToPerson(input.io) ? { personRows: personStatusRows({
+            workspaceRoot: input.workspaceRoot, env: io.env ?? process.env, mode: input.operatorState.permissionMode, platformNotes: input.platformNotes,
+            ...(typeof input.mentionSandbox.describeConfinement === "function" ? { confinement: input.mentionSandbox.describeConfinement() } : {}) }) } : {}),
           ...(vtStats !== undefined ? {
             verifyTree: {
               mode: vtStats.mode,
@@ -2393,7 +2400,7 @@ export function createChatSlashComposition(
       sideQuestionSlashCommand,
       createPermissionModeSlashCommand<ChatSlashContext>(io, input.json, input.operatorState),
       createDirectoryTrustLineCommand<ChatSlashContext>({ io, promptIo: input.promptIo, workspaceRoot: input.workspaceRoot, isTty: input.isTty, json: input.json, ...(input.applyDirectoryTrust !== undefined ? { applyDirectoryTrust: input.applyDirectoryTrust } : {}) }),
-      cdSlashCommand,
+      cdSlashCommand, restartSlashCommand,
       shareSlashCommand,
       {
         name: "/features",
@@ -2956,11 +2963,16 @@ import { modelNamedFor } from "./named-setup-model.js";
 import { canLeaveRoute, lineModelTarget, rebindLineProvider, type LineModelTarget } from "./line-model-target.js";
 import { launchArgValue } from "./managed-launch-policy.js";
 import { leftSignInLine } from "./saved-payer.js";
-import { isInteractiveChatIo } from "./terminal-io.js";
+import { isInteractiveChatIo, speaksToPerson } from "./terminal-io.js"; import { personStatusRows } from "./start-safety-line.js";
 
 /** A line about the account that pays now: in the chat for a person, on stderr for a script. */
 function sayWhoPays(io: ChatCommandIo, line: string | undefined): void {
   if (line === undefined) return;
   if (isInteractiveChatIo(io)) writeOut(io, `  ${line}\n`);
   else (io.stderr ?? process.stderr).write(`omega: ${line}\n`);
+}
+
+/** Whether a person reads the answers of this chat's commands and has not asked for the details (`/verbose`). */
+function readsPlainly(input: Pick<ChatSlashCompositionInput, "io" | "inputLayer" | "operatorState">): boolean {
+  return !input.operatorState.verboseMode && (input.inputLayer === "ink" || speaksToPerson(input.io));
 }

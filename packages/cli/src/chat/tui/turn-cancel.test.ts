@@ -19,8 +19,9 @@
  *       DISCARDED by the controller — the user saw their own message sitting in the conversation
  *       having never run, and it was gone from the composer too.
  */
+import { execFileSync, spawn } from "node:child_process";
 import { describe, expect, it, vi } from "vitest";
-import { mkdtemp, readFile, rm, writeFile, access } from "node:fs/promises";
+import { mkdtemp, rm, writeFile, access } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { InMemoryMemoryStore, type ModelProvider, type ModelStreamEvent, type ToolCall } from "@omega/core";
@@ -107,54 +108,69 @@ const exists = async (p: string): Promise<boolean> => {
   try { await access(p); return true; } catch { return false; }
 };
 
+/**
+ * Follows a program through a pipe that it holds open: the system closes the pipe when the program ends. Its process number would not
+ * do. Where the sandbox gives a command process numbers of its own, the number that the command writes down is that of another program
+ * out here, or of none. When `stop` closes the reading end, a program that still runs ends by itself.
+ */
+function follow(pipe: string): { readonly started: Promise<void>; readonly ended: Promise<void>; stop(): void } {
+  execFileSync("mkfifo", [pipe]);
+  const reader = spawn("cat", [pipe], { stdio: ["ignore", "pipe", "ignore"] });
+  return {
+    started: new Promise((resolve) => { reader.stdout.once("data", () => resolve()); }),
+    ended: new Promise((resolve) => { reader.once("close", () => resolve()); }),
+    stop: () => { reader.kill("SIGKILL"); },
+  };
+}
+const HOLDS_THE_PIPE = [
+  'const fs = require("node:fs"), pipe = fs.openSync(process.argv[1], "w");',
+  'const beat = () => { try { fs.writeSync(pipe, "."); } catch { process.exit(); } };',
+  'beat(); setInterval(beat, 500);'
+].join(" ");
+
 describe.skipIf(process.platform === "win32")("Esc ends everything the turn's shell command started", () => {
   it("also a child that left the command's process group, and counts it", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "omega-cancel-detached-"));
     const c = collector();
     const script = path.join(dir, "parent.cjs");
-    const pidFile = path.join(dir, "child.pid");
+    const pipe = path.join(dir, "child.pipe");
+    const child = follow(pipe);
     await writeFile(
       script,
       [
         'const { spawn } = require("node:child_process");',
-        'const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 60_000)"], { detached: true, stdio: "ignore" });',
-        'require("node:fs").writeFileSync(process.argv[2], String(child.pid));',
+        `spawn(process.execPath, ["-e", ${JSON.stringify(HOLDS_THE_PIPE)}, process.argv[2]], { detached: true, stdio: "ignore" });`,
         'setInterval(() => {}, 60_000);'
       ].join("\n"),
       "utf8"
     );
     const controller = createLiveTuiController({
-      io: { provider: new ShellCommandProvider(`${process.execPath} ${script} ${pidFile}`), memory: new InMemoryMemoryStore(), workspace: dir },
+      io: { provider: new ShellCommandProvider(`${process.execPath} ${script} ${pipe}`), memory: new InMemoryMemoryStore(), workspace: dir },
       args: ["--model", "fixture", "--dangerously-allow-all-tools"],
       workspaceRoot: dir
     });
     c.handlers.onApproval = (request) => { controller.resolveApproval(request.id, "once"); };
-    let child = 0;
     try {
       await controller.start(c.handlers);
       controller.setWorkflowMode?.("direct");
       controller.submit("run the command");
-      await vi.waitFor(async () => {
-        child = Number(await readFile(pidFile, "utf8"));
-        expect(child).toBeGreaterThan(0);
-      }, { timeout: 30000 });
+      await child.started;
 
       controller.interrupt();
 
-      await vi.waitFor(() => {
-        expect(() => process.kill(child, 0), "the child outlived the turn").toThrow();
-      }, { timeout: 5000 });
+      // Esc itself ends it, before the chat is shut down below. A busy machine only makes this wait longer.
+      let ended = false;
+      void child.ended.then(() => { ended = true; });
+      await vi.waitFor(() => { expect(ended, "the child outlived the turn").toBe(true); }, { timeout: 30000 });
       await vi.waitFor(() => {
         expect(c.messages.map((m) => m.text).join("\n")).toMatch(/⊘ interrupted — killed [23] processes/u);
-      }, { timeout: 5000 });
+      }, { timeout: 30000 });
     } finally {
-      if (child > 0) {
-        try { process.kill(child, "SIGKILL"); } catch { /* already ended */ }
-      }
+      child.stop();
       await controller.shutdown?.();
       await rm(dir, { recursive: true, force: true }).catch(() => undefined);
     }
-  }, 70000);
+  }, 120000);
 });
 
 describe("T5 — Esc cancels a running `!` shell command", () => {

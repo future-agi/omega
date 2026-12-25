@@ -1,6 +1,6 @@
 // The project watcher on a real directory: a burst of edits arrives as one batch after the quiet period;
 // dependencies, the store, VCS data and editor scratch files never do. No model is involved.
-import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -21,6 +21,36 @@ describe("project watcher", () => {
       expect(isIgnoredProjectPath(watched), watched).toBe(false);
     }
   });
+
+  it("hands over a change in a linked package of the workspace too, named from the project, and stops with it", async () => {
+    const root = realpathSync(mkdtempSync(path.join(tmpdir(), "omega-studio-watch-linked-")));
+    cleanups.push(() => rmSync(root, { recursive: true, force: true }));
+    const [project, shared] = [path.join(root, "agent"), path.join(root, "shared")];
+    for (const dir of [project, path.join(shared, "src"), path.join(shared, "dist"), path.join(root, "node_modules")]) mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(root, "package.json"), JSON.stringify({ workspaces: ["agent", "shared"] }));
+    writeFileSync(path.join(project, "package.json"), JSON.stringify({ name: "agent", dependencies: { shared: "*" } }));
+    writeFileSync(path.join(shared, "package.json"), JSON.stringify({ name: "shared" }));
+    symlinkSync(shared, path.join(root, "node_modules", "shared"), "junction");
+    const way = path.join(root, "node_modules", ".links", "way");
+    mkdirSync(path.dirname(way));
+    symlinkSync(project, way, "junction");
+    const [store, notes] = [path.join(shared, "runs.sqlite"), path.join(shared, "notes.txt")];
+    await wait(100);
+    const batches: string[][] = [];
+    const watcher = watchStudioProject({ root: way, ignoredFiles: [store], ignore: (file) => file === "../shared/notes.txt", debounceMs: 150, onChange: (files) => { batches.push([...files]); } });
+    cleanups.push(() => watcher.close());
+    await wait(100);
+    for (const file of [store, `${store}-wal`, notes, path.join(shared, "dist", "built.js")]) writeFileSync(file, "x");
+    writeFileSync(path.join(shared, "src", "index.ts"), "export const a = 1;\n");
+    writeFileSync(path.join(project, "own.ts"), "export const b = 1;\n");
+    await expect.poll(() => batches.flat(), { timeout: 3_000 }).toEqual(expect.arrayContaining(["../shared/src/index.ts", "own.ts"]));
+    expect(batches.flat().filter((file) => /dist|runs|notes/.test(file))).toEqual([]);
+    watcher.close();
+    const seen = batches.length;
+    writeFileSync(path.join(shared, "src", "index.ts"), "export const a = 2;\n");
+    await wait(500);
+    expect(batches).toHaveLength(seen);
+  }, 10_000);
 
   it("hands a burst of edits over once, after the quiet period, and nothing for ignored paths", async () => {
     const root = realpathSync(mkdtempSync(path.join(tmpdir(), "omega-studio-watch-")));

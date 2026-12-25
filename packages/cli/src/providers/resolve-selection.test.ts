@@ -149,6 +149,29 @@ describe("selection → registry → credential → wire", () => {
     expect(seesImages("anthropic", "claude-opus-5-5", "no")).toBe(false);
   });
 
+  it("sends a PDF to the same families without a model list, and to no other unproven model", () => {
+    const readsPdfs = (providerId: string, modelId: string, fileInput?: "no"): boolean => {
+      const resolved = builtinModelRegistry().resolveRoute({ ref: { providerId, modelId } });
+      if (!resolved.ok) throw new Error(resolved.message);
+      const { route } = resolved;
+      const capabilities = fileInput === undefined ? route.capabilities : { ...route.capabilities, fileInput: { ...route.capabilities.fileInput, value: fileInput } };
+      const provider: ModelProvider = { id: "broad", supports: ["text", "image", "file"], generate: async () => ({ content: "ok" }) };
+      return withRouteIdentity(provider, { ...route, capabilities }).supports.includes("file");
+    };
+    for (const [providerId, modelId] of [
+      ["anthropic", "claude-opus-5-6"],
+      ["anthropic", "claude-haiku-4-5"],
+      ["openai", "gpt-4o"]
+    ] as const) expect(readsPdfs(providerId, modelId), modelId).toBe(true);
+    for (const [providerId, modelId] of [
+      ["anthropic", "claude-3-haiku-20240307"],
+      ["openai", "gpt-3.5-turbo"],
+      ["moonshot", "kimi-for-coding"],
+      ["deepseek", "deepseek-v4-pro"]
+    ] as const) expect(readsPdfs(providerId, modelId), modelId).toBe(false);
+    expect(readsPdfs("anthropic", "claude-opus-5-6", "no")).toBe(false);
+  });
+
   it.each(["no", "unknown"] as const)("fails closed when route vision support is %s", async (visionInput) => {
     const resolved = builtinModelRegistry().resolveRoute({
       ref: { providerId: "openai", endpointId: "codex", modelId: "gpt-5.6-terra" }

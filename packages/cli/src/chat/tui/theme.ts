@@ -176,8 +176,8 @@ export const lightTuiTheme: TuiTheme = {
 
 /**
  * Monochrome palette for NO_COLOR, accessibility and clean copy-paste: no colour code at all
- * (no-color.org). Body text, the brand and the user's prefix keep the terminal's default foreground;
- * secondary text, hints and borders are `dim` (SGR 2); accents, warnings and errors are `bold` (SGR 1),
+ * (no-color.org). Every word keeps the terminal's default foreground, secondary text and hints too: they carry
+ * information, and faint is half as readable. Only frames are `dim` (SGR 2); accents, warnings and errors are `bold` (SGR 1),
  * next to the glyphs (`✗`, `⚠`, `▌`) the components already draw. No `panel`: no fill either.
  */
 export const plainTuiTheme: TuiTheme = {
@@ -186,8 +186,8 @@ export const plainTuiTheme: TuiTheme = {
   accentBright: "bold",
   highlight: "bold",
   text: TERMINAL_DEFAULT_FOREGROUND,
-  muted: "dim",
-  dim: "dim",
+  muted: TERMINAL_DEFAULT_FOREGROUND,
+  dim: TERMINAL_DEFAULT_FOREGROUND,
   success: TERMINAL_DEFAULT_FOREGROUND,
   warn: "bold",
   danger: "bold",
@@ -202,8 +202,8 @@ export const plainTuiTheme: TuiTheme = {
 /**
  * The palette `auto` uses when the terminal's background is UNKNOWN (no OSC 11 answer, no
  * `COLORFGBG`, no remembered measurement, no `OMEGA_TUI_BACKGROUND`). Body text is the terminal's
- * own foreground; every hex is a mid-tone with a WCAG contrast of at least 3.9:1 on both pure white
- * and pure black (muted #767676 4.5:1 on each), so nothing vanishes on either ground; and there is no
+ * own foreground; every hex is a mid-tone, which the correction moves into the narrow band that has 4.5:1 on both pure
+ * white and pure black, so nothing vanishes on either ground (one grey fits there: hints and secondary text share it); no
  * `panel`, because a fill drawn for one ground is a slab on the other.
  */
 export const neutralTuiTheme: TuiTheme = {
@@ -269,45 +269,46 @@ export type TuiThemeName =
 export const DEFAULT_TUI_THEME_NAME = "auto";
 
 /**
- * W2-11 — the detected terminal background feeding the `auto` theme and every palette's panel fill.
- * Set once at launch by entry.tsx from terminal-background.ts detection (env override → OSC-11 luma
- * → COLORFGBG → persisted per-`TERM_PROGRAM` profile); `undefined` = nothing detected: `auto` opens on
- * {@link neutralTuiTheme}; an explicitly chosen theme is drawn in full. Module-level so BOTH resolution sites
- * (preferences mount seeding and the live `/theme` handler) read the same truth without threading a
- * parameter through the shared App seam.
+ * W2-11 — what is known of the terminal the palettes are drawn on, for the `auto` theme and for the correction
+ * every palette goes through ({@link readablePalette}). Set once at launch by entry.tsx and fast-boot.tsx from
+ * terminal-background.ts detection (env override → OSC-11 answer → COLORFGBG → persisted per-`TERM_PROGRAM`
+ * profile); no background = nothing detected: `auto` opens on {@link neutralTuiTheme}; an explicitly chosen theme
+ * is drawn for the ground it was made for. Module-level so BOTH resolution sites (preferences mount seeding and
+ * the live `/theme` handler) read the same truth without threading a parameter through the shared App seam.
  */
-let autoThemeBackground: "light" | "dark" | undefined;
+let terminalGround: TerminalGround = {};
+let terminalDepth: ColourDepth = "truecolor";
 
-/** Register the launch-time background detection result (entry.tsx; tests reset with undefined). */
-export function setAutoThemeBackground(background: "light" | "dark" | undefined): void {
-  autoThemeBackground = background;
+/** Register the launch-time background detection result (tests reset with undefined), and its colour when measured. */
+export function setAutoThemeBackground(background: "light" | "dark" | undefined, colour?: string): void {
+  terminalGround = { background, ...(background !== undefined && colour !== undefined ? { colour } : {}) };
+}
+
+/** Register how this terminal is drawn on: a hex means nothing to one without 24-bit colour. */
+export function setTuiColourDepth(depth: ColourDepth): void {
+  terminalDepth = depth;
 }
 
 /** The currently-registered detected background (receipts + tests). */
 export function detectedAutoThemeBackground(): "light" | "dark" | undefined {
-  return autoThemeBackground;
+  return terminalGround.background;
 }
 
-/** One stable panel-less copy per palette, so a re-resolve returns the same object (React state, `toBe`). */
-const panelless = new Map<TuiTheme, TuiTheme>();
+/** One stable corrected copy per palette and terminal, so a re-resolve returns the same object (React state, `toBe`). */
+const corrected = new WeakMap<TuiTheme, Map<string, TuiTheme>>();
 
 /**
- * An explicitly chosen palette as drawn, its panel fill included, unless the registered background is
- * KNOWN to be other than `ground`, the one it was drawn for. Text is the terminal's default foreground,
- * light on a dark terminal and dark on a light one, so a fill would hide it on the other ground. An
- * unknown background (nothing detected: no answer, COLORFGBG, measurement or override) keeps it whole.
+ * `palette` as this terminal draws it: every word and frame readable on the palette's panel and on the terminal's
+ * background, the fills left out on a background KNOWN to be the other half. The same object when the table already
+ * reads here. {@link resolveTuiTheme} and `applySkin` pass every palette through it.
  */
-function onGround(palette: TuiTheme, ground: "light" | "dark"): TuiTheme {
-  if (palette.panel === undefined || autoThemeBackground === undefined || autoThemeBackground === ground) {
-    return palette;
-  }
-  let bare = panelless.get(palette);
-  if (bare === undefined) {
-    const { panel: _fill, ...rest } = palette;
-    bare = rest;
-    panelless.set(palette, bare);
-  }
-  return bare;
+export function readableOnThisTerminal(palette: TuiTheme): TuiTheme {
+  const terminal = `${terminalDepth} ${terminalGround.background ?? "unknown"} ${terminalGround.colour ?? ""}`;
+  const copies = corrected.get(palette) ?? new Map<string, TuiTheme>();
+  if (copies.size === 0) corrected.set(palette, copies);
+  const drawn = copies.get(terminal) ?? readablePalette(palette, terminalGround, terminalDepth);
+  copies.set(terminal, drawn);
+  return drawn;
 }
 
 /**
@@ -315,36 +316,35 @@ function onGround(palette: TuiTheme, ground: "light" | "dark"): TuiTheme {
  * light → the light palette, dark → the default palette, unknown → {@link neutralTuiTheme}. Any other
  * name is an explicit choice and wins whether or not the terminal answers: `color`/`dark` → the default
  * palette, `forge` → forge-light only on a known light ground, then `light`/`plain`/`nebula`/`matrix`/
- * `ice`. Bar forge, its hues never change; its fill is dropped only on a known other ground ({@link TuiTheme.panel}).
+ * `ice`. Its hues never change; their lightness moves where they would not read ({@link readableOnThisTerminal}).
  */
 export function resolveTuiTheme(name: string): TuiTheme {
-  const custom = resolveCustomTheme(name);
-  if (custom !== undefined) return custom;
-  const designer = resolveDesignerTheme(name);
-  if (designer !== undefined) {
-    return designer;
-  }
+  return readableOnThisTerminal(paletteTable(name));
+}
+
+/** The table behind a name, before any correction for the terminal (`omega theme --json` reports its colours). */
+export function paletteTable(name: string): TuiTheme {
+  const chosen = resolveCustomTheme(name) ?? resolveDesignerTheme(name);
+  if (chosen !== undefined) return chosen;
   switch (name.toLowerCase()) {
     case "auto":
-      return autoThemeBackground === "light"
+      return terminalGround.background === "light"
         ? lightTuiTheme
-        : autoThemeBackground === "dark" ? defaultTuiTheme : neutralTuiTheme;
+        : terminalGround.background === "dark" ? defaultTuiTheme : neutralTuiTheme;
     case "light":
-      return onGround(lightTuiTheme, "light");
-    case "forge":
-      // The former default. Follows the same light/dark detection `auto` uses, so `/theme forge` on
-      // a light terminal is legible rather than white-on-parchment.
-      return autoThemeBackground === "light" ? forgeLightTuiTheme : onGround(forgeTuiTheme, "dark");
+      return lightTuiTheme;
+    case "forge": // follows the same light/dark detection `auto` uses
+      return terminalGround.background === "light" ? forgeLightTuiTheme : forgeTuiTheme;
     case "plain":
       return plainTuiTheme;
     case "nebula":
-      return onGround(nebulaTuiTheme, "dark");
+      return nebulaTuiTheme;
     case "matrix":
-      return onGround(matrixTuiTheme, "dark");
+      return matrixTuiTheme;
     case "ice":
-      return onGround(iceTuiTheme, "dark");
+      return iceTuiTheme;
     default:
-      return onGround(defaultTuiTheme, "dark");
+      return defaultTuiTheme;
   }
 }
 
@@ -400,3 +400,6 @@ export const SPINNER_STYLE_NAMES = Object.keys(SPINNER_STYLES);
 export function resolveSpinnerFrames(name: string): readonly string[] {
   return SPINNER_STYLES[name.toLowerCase()] ?? TUI_SPINNER_FRAMES;
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readablePalette, type ColourDepth, type TerminalGround } from "./readable-palette.js";

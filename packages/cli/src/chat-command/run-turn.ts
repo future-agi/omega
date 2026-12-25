@@ -10,7 +10,7 @@ import {
 } from "@omega/core";
 import type { ChatActiveTurnActivity } from "../chat/active-turn-activity.js";
 import { isTransientChatError, isTransientChatErrorForRetryWindow, retryDelayMs } from "../chat/retry-policy.js";
-import { TurnRetryWindowExpiredError } from "../chat/tui/turn-retry.js";
+import { providerPause, TurnRetryWindowExpiredError } from "../chat/tui/turn-retry.js";
 import {
   handleStreamRender,
   renderToolResultCard,
@@ -86,6 +86,8 @@ export interface ChatCommandTurnRuntimeInput {
   /** Injectable clock for deterministic retry-window fixtures. */
   now?(): number;
   readonly sleep: (ms: number) => Promise<void>;
+  /** Told when a tool begins or has ended, with all of the turn so far. */
+  onWork?(calls: readonly ChatToolCallRecord[], results: readonly ToolResult[]): void;
 }
 
 export interface ChatCommandTurnRuntimeResult {
@@ -258,6 +260,7 @@ export async function runChatCommandTurnRuntime(
               toolCalls.push(record);
             }
           }
+          if (newStreamToolCalls.length > 0) input.onWork?.(toolCalls, toolResults);
           if (input.json) {
             // Every kind of model event, raw provider chunks and partial tool-call arguments too: scripts of 1.x read them.
             // `--events` is the lean way.
@@ -294,6 +297,7 @@ export async function runChatCommandTurnRuntime(
             return;
           }
           toolResults.push(result);
+          input.onWork?.(toolCalls, toolResults);
           if (input.controller.signal.aborted) {
             return;
           }
@@ -407,6 +411,20 @@ function trackResends(input: ChatCommandTurnRuntimeInput, attempt: number, print
   let ofRequest = 0;
   let inTurn = 0;
   let waiting = false;
+  /**
+   * A limit or an overload of the provider passes by itself: one line says how long the chat waits, and counts down where
+   * the activity line is on. A script's stdout keeps the lines it always had, one for each of the usual tries.
+   */
+  const pauseForProvider = (pause: string, retry: number, delayMs: number, detail: string): void => {
+    const until = Date.now() + delayMs;
+    const line = (ms: number): string => `${pause}; trying again in ${waitInWords(Math.max(1, ms))}`;
+    const person = !input.json && input.io.oneShot !== true && isInteractiveChatIo(input.io);
+    if (!person) {
+      if (!input.json && retry <= input.maxRetries) writeOut(input.io, `\n  ↻ transient error (${detail}); retrying ${retry}/${input.maxRetries}…\n  `);
+      writeBesideAnswer(input.io, `omega chat: ${line(delayMs)}.\n`);
+    } else if (input.activity.shown !== true) writeOut(input.io, `\n  ↻ ${line(delayMs)}. Ctrl-C stops.\n  `);
+    input.activity.set({ phase: "retrying", attempt: attempt + retry, detail, wait: () => `${line(until - Date.now())}.` });
+  };
   const stop = input.resends?.listen({
     printed,
     waiting(retry, error, delayMs) {
@@ -414,6 +432,8 @@ function trackResends(input: ChatCommandTurnRuntimeInput, attempt: number, print
       ofRequest = retry;
       input.activity.stop();
       const detail = retryDetail(input.io, error);
+      const pause = providerPause(error);
+      if (pause !== undefined) return pauseForProvider(pause, retry, delayMs, detail);
       // The wait is told when the provider named one. A script's stdout keeps its line, and stderr has the time.
       const asked = namedWaitMs(error);
       const wait = asked > 0 ? waitInWords(delayMs) : undefined;

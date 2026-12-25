@@ -17,6 +17,7 @@
 import type {
   CognitionClassification
 } from "./chat-cognition-classify.js";
+import { lineColours } from "./chat/line-colours.js";
 
 // Re-export the type so S5 can import from this module alone if needed.
 export type { CognitionClassification };
@@ -29,10 +30,10 @@ export type { CognitionClassification };
 const SGR = {
   reset: "\x1b[0m",
   bold: "\x1b[1m",
-  dim: "\x1b[2m",
+  get dim() { return lineColours().line.muted; },
   cyan: "\x1b[36m",
   yellow: "\x1b[33m",
-  gray: "\x1b[90m"
+  get gray() { return lineColours().line.dim; }
 } as const;
 
 function paint(on: boolean, code: string, text: string): string {

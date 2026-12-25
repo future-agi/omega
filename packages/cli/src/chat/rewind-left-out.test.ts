@@ -29,17 +29,21 @@ const disk = vi.hoisted(() => ({ hasNoBirthDates: false, dates: new Map<string, 
 
 vi.mock("node:fs", async (importOriginal) => {
   const real = await importOriginal<typeof import("node:fs")>();
-  const lstatSync = (...args: Parameters<typeof real.lstatSync>) => {
-    const stat = real.lstatSync(...args);
-    const date = disk.dates.get(String(args[0]));
-    if (date !== undefined && typeof stat?.size === "bigint")
-      Object.assign(stat, { birthtimeMs: date / 1_000_000n, birthtimeNs: date });
-    if (disk.hasNoBirthDates && typeof stat?.size === "bigint")
-      Object.assign(stat, { birthtimeMs: 0n, birthtimeNs: 0n });
-    return stat;
-  };
-  return { ...real, lstatSync };
+  return { ...real, lstatSync: (...args: Parameters<typeof real.lstatSync>) => asDated(real.lstatSync(...args), args[0]) };
 });
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const real = await importOriginal<typeof import("node:fs/promises")>();
+  return { ...real, lstat: async (...args: Parameters<typeof real.lstat>) => asDated(await real.lstat(...args), args[0]) };
+});
+/** The date on which a file was made, as this disk tells it. */
+function asDated<T extends { readonly size: number | bigint } | undefined>(stat: T, file: unknown): T {
+  const date = disk.dates.get(String(file));
+  if (date !== undefined && typeof stat?.size === "bigint")
+    Object.assign(stat, { birthtimeMs: date / 1_000_000n, birthtimeNs: date });
+  if (disk.hasNoBirthDates && typeof stat?.size === "bigint")
+    Object.assign(stat, { birthtimeMs: 0n, birthtimeNs: 0n });
+  return stat;
+}
 
 const MIB = 1024 * 1024;
 const tempDirs: string[] = [];
@@ -57,7 +61,7 @@ function setUp(prepare: (at: (file: string) => string) => void) {
   const at = (file: string): string => path.join(dir, file);
   writeFileSync(at("a.txt"), "one\n");
   prepare(at);
-  const store = createRewindCheckpointStore({ workspaceRoot: dir });
+  const store = createRewindCheckpointStore({ workspaceRoot: dir, waitBeforeCommandMs: 60_000 });
   const middleware = createRewindCheckpointMiddleware({ store, tools: [] });
   const context = { agent: { id: "chat" } } as never;
   const call = async (name: string, args: Record<string, unknown>, run: () => void) => {
@@ -133,7 +137,7 @@ describe("rewind in a folder that a checkpoint does not hold as a whole", () => 
     for (const end of ["--dry-run", "--include-unscoped --dry-run", "--include-unscoped --yes"]) {
       await command.run(`/rewind 1 --files ${end}`, undefined as never);
       expect(out.splice(0).join("")).toContain(
-        "Left as it is now (1; not in the checkpoint, which outside git takes up to 5,000 files, 8 MB each and 64 MB together): large.bin",
+        "Left as it is now (1; not in the checkpoint, which outside git and in a home folder kept in git takes up to 5,000 files, 8 MB each and 64 MB together, and fewer in a very large folder): large.bin",
       );
     }
     expect(w.files()).toEqual({ "a.txt": "one\n", "large.bin": 9 * MIB });

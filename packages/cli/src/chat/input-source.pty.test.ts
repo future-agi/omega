@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -18,7 +18,13 @@ const CLI = path.resolve(here, "../../dist/index.js");
 const DRIVER = path.resolve(here, "../../scripts/tui-e2e/line_mode_pty.py");
 
 function setup(options: { readonly trusted?: boolean } = {}): { ws: string; home: string; root: string } {
-  const root = mkdtempSync(path.join(tmpdir(), "omega-line-pty-"));
+  // No digit in the name: a long word with one makes the output mask read the saved keys, and until it has read them it
+  // holds the word that is being typed. The chat must read them by itself before it opens the input line.
+  let root = mkdtempSync(path.join(tmpdir(), "omega-line-pty-"));
+  while (/\d/u.test(path.basename(root))) {
+    rmSync(root, { recursive: true, force: true });
+    root = mkdtempSync(path.join(tmpdir(), "omega-line-pty-"));
+  }
   const ws = path.join(root, "ws");
   const home = path.join(root, "home");
   mkdirSync(path.join(ws, ".omega"), { recursive: true });
@@ -58,7 +64,7 @@ const paste = (text: string): string => `\u001b[200~${text.replaceAll("\n", "\r"
 describe("interactive line source (real PTY)", () => {
   it("completes a slash command on Tab, lists candidates on a second Tab, and recalls history with Up", async () => {
     const run = await drive([
-      ["wait", "complete", 60], ["sleep", 1.5],
+      ["wait", "Omega asks before it", 60], ["sleep", 1.5],
       ["send", "/statusl\t"], ["wait", "/statusline", 5],       // only completion can produce 'ine'
       ["send", "\u0015"],
       // second Tab lists every candidate; /stats (an alias of /usage) is one only the list can print (TUI-B09: /stickers, which
@@ -80,7 +86,7 @@ describe("interactive line source (real PTY)", () => {
     writeFileSync(editor, "#!/bin/sh\nprintf 'edited in the editor' > \"$1\"\n");
     chmodSync(editor, 0o755);
     const run = await runDriver({ ws, home }, [
-      ["wait", "complete", 60], ["sleep", 1.5],
+      ["wait", "Omega asks before it", 60], ["sleep", 1.5],
       ["send", "draft text"], ["send", "\u0018\u0005"],
       ["sleep", 1.5], ["send", "\r"], ["wait", "Echo: edited in the editor", 20],
       ["send", "/exit\r"], ["wait", "ended", 20]
@@ -91,7 +97,7 @@ describe("interactive line source (real PTY)", () => {
 
   it("a missing editor leaves the typed line intact", async () => {
     const run = await drive([
-      ["wait", "complete", 60], ["sleep", 1.5],
+      ["wait", "Omega asks before it", 60], ["sleep", 1.5],
       ["send", "keep me"], ["send", "\u0018\u0005"], ["sleep", 1], ["send", "\r"],
       ["wait", "Echo: keep me", 20], ["send", "/exit\r"], ["wait", "ended", 20]
     ], { EDITOR: "/nonexistent/editor-xyz", VISUAL: "" });
@@ -102,28 +108,28 @@ describe("interactive line source (real PTY)", () => {
   it("an undecided folder asks for trust before the first prompt and, left undecided, runs the line source reduced", async () => {
     const run = await drive([
       ["wait", "Trust this folder?", 60], ["sleep", 0.5],
-      ["send", "\r"], ["wait", "complete", 60], ["sleep", 1.5],
+      ["send", "\r"], ["wait", "Omega asks before it", 60], ["sleep", 1.5],
       ["send", "hello\r"], ["wait", "Echo: hello", 20],
       ["send", "/exit\r"], ["wait", "ended", 20]
     ], {}, { trusted: false });
     expect(run.failedWait).toBeNull();
     expect(run.ok).toBe(true);
-    expect(run.transcript).toContain("this folder stays undecided, so this session runs reduced (answer not saved)");
+    expect(run.transcript).not.toContain("this folder stays undecided");
     expect(run.transcript).toContain("Project chat config setup.completedAt, setup.smokePreference not used: this directory is not trusted");
-    expect(run.transcript).toContain("this directory is running REDUCED (directory trust)");
+    expect(run.transcript).toContain("Omega asks before it changes anything here.");
     expect(run.transcript.indexOf("Trust this folder?")).toBeLessThan(run.transcript.indexOf("Echo: hello"));
     expect(existsSync(directoryTrustStorePath({ OMEGA_HOME: path.join(run.home, ".omega") }))).toBe(false);
   }, 150_000);
 
   it("a closed terminal ends the chat by its hang-up signal, not as a crash", async () => {
-    const run = await drive([["wait", "complete", 60], ["sleep", 1.5], ["hangup", 20]]);
+    const run = await drive([["wait", "Omega asks before it", 60], ["sleep", 1.5], ["hangup", 20]]);
     expect(run.failedWait).toBeNull();
     expect(run.exitStatus).toBe(-1); // SIGHUP: a shell reports 129
   }, 150_000);
 
   it("sends one bracketed paste as one prompt and turns paste mode off when a signal ends the chat", async () => {
     const run = await drive([
-      ["wait", "complete", 60], ["sleep", 1.5],
+      ["wait", "Omega asks before it", 60], ["sleep", 1.5],
       ["send", paste("first pasted line\nsecond\tpasted line\n\n/help\nlast pasted line\n")], ["sleep", 1],
       ["send", "\r"], ["wait", "Echo: first pasted line", 20], ["sleep", 3]
     ]);
@@ -135,7 +141,7 @@ describe("interactive line source (real PTY)", () => {
 
   it("sends a block without paste markers as one prompt, and still runs commands written in one go", async () => {
     const run = await drive([
-      ["wait", "complete", 60], ["sleep", 1.5],
+      ["wait", "Omega asks before it", 60], ["sleep", 1.5],
       ["send", "first raw line\rsecond raw line\r"], ["wait", "Echo: first raw line", 20], ["sleep", 2],
       ["send", "goodbye\r/exit\r"], ["wait", "ended (2 turns)", 20]
     ]);
@@ -149,7 +155,7 @@ describe("interactive line source (real PTY)", () => {
       ["wait", "Trust this folder?", 60], ["sleep", 0.5],
       ["send", paste("trust\nhello\n")], ["wait", "Pasted lines are not used as an answer", 10],
       ["send", "trust\rhello\r"], ["wait", "Pasted lines are not used as an answer", 10],
-      ["send", "\r"], ["wait", "this folder stays undecided", 20]
+      ["send", "\r"], ["wait", "Omega asks before it changes anything here.", 60]
     ], {}, { trusted: false });
     expect(run.failedWait).toBeNull();
     expect(existsSync(directoryTrustStorePath({ OMEGA_HOME: path.join(run.home, ".omega") }))).toBe(false);
@@ -171,7 +177,7 @@ describe("interactive line source (real PTY)", () => {
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     const { ws, home } = setup();
     const steps = [
-      ["wait", "complete", 60], ["sleep", 1.5],
+      ["wait", "Omega asks before it", 60], ["sleep", 1.5],
       ["send", "first turn\r"], ["wait", "generating", 20], ["sleep", 1],
       ["send", paste("waiting paste\nsecond line\n")], ["send", "\r"], ["sleep", 0.5],
       ["send", stop], ["wait", "interrupted — stopped mid-turn", 20], ["sleep", 2],

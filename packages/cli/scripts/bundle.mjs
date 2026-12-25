@@ -685,7 +685,7 @@ async function main() {
   const nodeRuntimeOut = path.join(outDir, 'node_runtime');
   await mkdir(path.join(nodeRuntimeOut, 'adapters'), { recursive: true });
   const nodeBridgeShipped = [];
-  for (const name of ['runtime.mjs', 'registry.mjs', 'typescript-resolution.mjs']) {
+  for (const name of ['runtime.mjs', 'registry.mjs', 'project-environment.mjs', 'typescript-resolution.mjs']) {
     const src = path.join(nodeRuntimeSrc, name);
     const dst = path.join(nodeRuntimeOut, name);
     const raw = await readFile(src, 'utf8');

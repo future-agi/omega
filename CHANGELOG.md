@@ -16,6 +16,10 @@ What changed in Omega, newest first. Releases from `v1.0.0` onward are grouped b
 
 ## Highlights
 
+### v1.12.2 (2026-12-25)
+
+- **Omega 1.12.2.** 13 changes, with no breaking changes to stable exports. See the [Omega 1.12.2 release notes](docs/public-docs/releases/1.12.2.md).
+
 ### v1.12.1 (2026-12-25)
 
 - **Omega 1.12.1.** 3 changes, with no breaking changes to stable exports. See the [Omega 1.12.1 release notes](docs/public-docs/releases/1.12.1.md).
@@ -156,6 +160,32 @@ omega provider catalog --json
 ### Docs
 
 - Future AGI tracing sends no prompts, answers or tool input and output unless `OMEGA_FI_CAPTURE_CONTENT=true`. Up to `v1.0.1` content was sent by default; the default is off from `v1.1.0` (`1.2.0` was the first npm release with it off). Upgrade: set `OMEGA_FI_CAPTURE_CONTENT=true` to keep sending content to Future AGI Observe. [Upgrading](docs/public-docs/help/upgrading.md#future-agi-traces-carry-no-content-unless-you-turn-it-on)
+
+## v1.12.2 (2026-12-25)
+
+A patch release on the `1.x` line with no breaking changes to stable exports. See the [Omega 1.12.2 release notes](docs/public-docs/releases/1.12.2.md).
+
+### Changed
+
+- at a terminal and in the chat gateway, no word in a message starts agents any more; the model decides. A question such as "can you run 2,000 agents?" is answered in words, where it started a task tree and a background researcher, or asked to. An order such as "use the society to compare these five libraries" works by the model's own call. To be sure of agents at a terminal, use `/task-tree run <task>` or `/route organism|society|elastic`. Piped input, `--json`, `-p` and `OMEGA_CHAT_ORGANISM_AUTO=1` work as before. (@future-agi/omega)
+
+### Fixed
+
+- in the full-screen chat and the chat gateway, an answer to an ordinary question ("how many?", "what is the difference between ...?") is final. It is no longer sent back to the model for a proof, no command is run only to print a number the answer already has, and an answer is never withheld or replaced by "unresolved". An answer is still checked when the message asks for a computed or checked result ("use code", "double-check it") or the chat config has `"answerChecks": true`; when the command for it is refused, fails or cannot run, the answer stays and one line says that it was not computed. Benchmark runs set `OMEGA_CHAT_ANSWER_CHECKS=on` and keep the checks as they were. (@future-agi/omega)
+- when your provider ends your sign-in, refuses your key, or says that your plan is used up or that your account has no access, the full-screen chat says so in one sentence and asks how to go on: sign in again, go on with another provider that is already connected, named with its model and who pays for it, or not now. Your message is kept. Sign in again or go on with another provider, and it is sent once; choose not now, and it goes back to the input line and nothing is sent. The next chat says it before you type anything, and `/model` marks the provider. A busy provider and everything a script gets are as before. (@future-agi/omega)
+- the line chat (`omega chat --no-tui`) asks the same when your provider has ended your sign-in, refuses your key, or your plan is used up. You answer with a number that you type once the question is there; what you had typed before stays a message. Sign in again or go on with another provider, and it is sent; choose not now, and it goes back to the input line and nothing is sent. "Sign in again" runs `omega login` and then goes on with the same conversation. (@future-agi/omega)
+- Omega no longer asks before it keeps a page it has read on the web as a file of its own in `.omega-artifacts/web-fetch/`. That card came back for every page, also after "always", because its text held the size and a hash of the page. Whether a page may be read is asked as before, and so is every file that the model writes, there too. In plan mode, or where a rule of your company or of your permission profile denies `file_write` or asks about it, the page is not kept. git does not see the folder. (@future-agi/omega)
+- `omega login` no longer explains how to keep both accounts when the provider has ended the one that is saved, for example with "OAuth access token has been revoked". The chat notes that in `connect.json`, and a new sign-in, a renewal or an answer takes the note away. (@future-agi/omega)
+- in the full-screen chat, an answer that came only from commands that look something up (`ls`, `cat`, `wc`, `grep`, `git status` and the like) is no longer sent to a second model for a check. After a command that writes, builds or tests, the check runs as before. (@future-agi/omega)
+- the full-screen chat no longer shows notes meant for the model or for support. A call of one of Omega's own tools (status, planning, background work, tool search) is one line that says what it does, how it ended and how long it took, a failed message shows the cause and the next step without a diagnosis row and code, and a line about an earlier plan is no longer drawn under a later message that failed or was stopped. `/verbose` still shows all of it, and what scripts read (`-p`, `--json`, exit codes) is unchanged. (@future-agi/omega)
+- the line chat (`omega chat --no-tui`) at a terminal no longer prints the receipts of Omega's own tools, the "slow path" row, "Details withheld." and the status row after a failed message. `/verbose on` prints them, and piped output, `-p` and `--json` are unchanged. (@future-agi/omega)
+- a lost connection, a time-out or a sign-in server in trouble no longer counts as the end of your sign-in. The chat says that it could not renew the sign-in just now, and saves nothing about it. When you signed in again in another window, a chat that still had the old sign-in goes on with the new one and sends your message with it. (@future-agi/omega)
+- asked how many agents it can run, the chat's model now has the true limits in front of it: background agents and the members of a team have no fixed limit; what is limited is how many members work at the same moment, a team's time and your budgets, with the setting that raises each. The three tools that start agents say first that a question about agents is answered in words. (@future-agi/omega)
+- when the chat cannot start, for example without a key, the text in its message box is there again at the next start, also after the window was closed. A text that looks as if it held a key is not kept for it. (@future-agi/omega)
+- `omega update` and the automatic update never replace Omega with an older version. When npm's own settings hold
+  back new versions (`min-release-age` or `before`), npm can offer an older Omega than the installed one. Omega then keeps
+  the installed version, says why, and when to try again. `omega update rollback --yes` still goes back to the version
+  before an update. (@future-agi/omega)
 
 ## v1.12.1 (2026-12-25)
 

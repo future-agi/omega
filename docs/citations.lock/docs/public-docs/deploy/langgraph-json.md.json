@@ -28,7 +28,7 @@
       "packages/agent-server/src/serve/thread-ttl-checkpointer.test.ts:26-152": [{ "text": "it(\"LGCKPT-S1 a lone Python langgraph.json maps checkpointer.ttl onto the serve thread sweep\", async () => {", "sha": "0c6b2189a3a8" }],
       "packages/agent-server/src/serve/thread-ttl.ts:16-120": [{ "text": "export function readThreadTtlConfig(projectPath: string): ThreadTtlConfig {", "sha": "4f949ba86445" }],
       "packages/bridge-runtime-node/src/adapters/langgraph-js.ts:54-65": [{ "text": "const found = [];", "sha": "0675793f1d7b" }],
-      "packages/bridge-runtime-node/src/registry.mjs:171-185": [{ "text": "export async function selectLangGraph(projectRoot, id, target, exported) {", "sha": "3d8183f0a323" }],
+      "packages/bridge-runtime-node/src/registry.mjs:175-189": [{ "text": "export async function selectLangGraph(projectRoot, id, target, exported) {", "sha": "3d8183f0a323" }],
       "packages/bridge-runtime-node/src/typescript-resolution.mjs:84-98": [{ "text": "resolve(specifier, context, nextResolve) {", "sha": "ac52439c7629" }],
       "packages/cli/src/deploy-import-template.test.ts:11-29": [{ "text": "it(\"imports the pinned LangGraph template unchanged as metadata\", async () => {", "sha": "0277b4d068ef" }],
       "packages/cli/src/deploy-import.test.ts:150-155": [{ "text": "it(\"accepts deployment of an imported TypeScript graph, which runs without a build\", async () => {", "sha": "e2fae31049e9" }],
@@ -38,11 +38,11 @@
       "packages/cli/src/deploy-import.test.ts:77-102": [{ "text": "it(\"refuses a second import without overwriting its manifest\", async () => {", "sha": "7b85991476ca" }],
       "packages/cli/src/deploy-import.ts:7-36": [{ "text": "export function deployImportHelp(): string {", "sha": "21c7c251b6a3" }],
       "packages/studio-adapter-bridge/src/events.ts:220-232": [{ "text": "let configurable: JsonObject | undefined;", "sha": "c877c690bbc0" }],
-      "packages/studio-adapter-bridge/src/process.ts:1002-1019": [{ "text": "* are set, then each declared name with the SERVER's value when the operator allows it (no limit, or the name is on the allowlist) and", "sha": "90b36a6caf75" }],
+      "packages/studio-adapter-bridge/src/process.ts:1004-1021": [{ "text": "* are set, then each declared name with the SERVER's value when the operator allows it (no limit, or the name is on the allowlist) and", "sha": "90b36a6caf75" }],
       "packages/studio-protocol/src/manifest.ts:204-229": [{ "text": "return {", "sha": "291979325464" }],
       "packages/studio-protocol/src/manifest.ts:216-229": [{ "text": "/** Checks a foreign source's relative-path syntax, without resolving the path on disk. */", "sha": "b54b54eb66e4" }],
       "packages/studio-ui/src/gen-ui/GenUiFrame.tsx:1-167": [{ "text": "// One generative UI message, drawn in a sandboxed frame. The entry's component bundle is fetched with Studio's", "sha": "342c0b40d476" }],
-      "packages/studio/src/boundary/protected-project-loader.ts:478-490": [{ "text": "outputSecrets.add([...environment.secretValues(), ...command.env.flatMap((name) => {", "sha": "a97bd1f7021d" }],
+      "packages/studio/src/boundary/protected-project-loader.ts:582-594": [{ "text": "outputSecrets.add([...environment.secretValues(), ...command.env.flatMap((name) => {", "sha": "ecbbe4a52e12" }],
       "packages/studio/src/index.ts:53": [{ "text": "export { importedLangGraphAuth, readForeignSources, type ForeignSources, type ForeignGraphDescriptor, type LangGraphAuthSelection } from \"./project/foreign-sources.js\";", "sha": "c03d32c75c4c" }],
       "packages/studio/src/langgraph/config.ts:10-22": [{ "text": "const UNSUPPORTED_REASONS: Readonly<Record<string, string>> = {", "sha": "04f9f2c05584" }],
       "packages/studio/src/langgraph/config.ts:138-141": [{ "text": "case \"ui\":", "sha": "7ffbee021190" }],
@@ -81,11 +81,11 @@
       "sdks/python/omega_bridge/langgraph_auth.py:193-246": [{ "text": "class User:", "sha": "d30ac8ee1e90" }],
       "sdks/python/omega_bridge/langgraph_auth.py:248-427": [{ "text": "def target(request):", "sha": "a6026cf2c9aa" }],
       "sdks/python/omega_bridge/langgraph_auth.py:39-66": [{ "text": "PROTOCOL = \"omega-auth/1\"", "sha": "5a0a7972c520" }],
-      "sdks/python/omega_bridge/registry.py:680-686": [{ "text": "# langgraph-api's http settings that omega serve enforces (cors, configurable_headers, disable_*) or refuses by name", "sha": "cf72e08f656e" }],
-      "sdks/python/omega_bridge/registry.py:689-707": [{ "text": "def validate_checkpointer_ttl(checkpointer):", "sha": "3c62c4390461" }],
-      "sdks/python/omega_bridge/registry.py:710-712": [{ "text": "_CONFIG_KEYS = {\"graphs\", \"$schema\", \"env\", \"store\", \"dependencies\", \"python_version\", \"api_version\", \"image_distro\",", "sha": "d42a77d4a5de" }],
-      "sdks/python/omega_bridge/registry.py:808-810": [{ "text": "# omega serve runs auth.path (omega_bridge/langgraph_auth.py); graphs run the same with or without it.", "sha": "ae6f41551901" }],
-      "sdks/python/omega_bridge/registry.py:850-858": [{ "text": "# http.app is served by the agent server's own ASGI process; this child validates it and never imports it.", "sha": "8c9454be9560" }, { "text": "# http.app is served by the agent server's own ASGI process; this child validates it and never imports it.", "sha": "8c9454be9560" }]
+      "sdks/python/omega_bridge/registry.py:682-688": [{ "text": "# langgraph-api's http settings that omega serve enforces (cors, configurable_headers, disable_*) or refuses by name", "sha": "cf72e08f656e" }],
+      "sdks/python/omega_bridge/registry.py:691-709": [{ "text": "def validate_checkpointer_ttl(checkpointer):", "sha": "3c62c4390461" }],
+      "sdks/python/omega_bridge/registry.py:712-714": [{ "text": "_CONFIG_KEYS = {\"graphs\", \"$schema\", \"env\", \"store\", \"dependencies\", \"python_version\", \"api_version\", \"image_distro\",", "sha": "d42a77d4a5de" }],
+      "sdks/python/omega_bridge/registry.py:810-812": [{ "text": "# omega serve runs auth.path (omega_bridge/langgraph_auth.py); graphs run the same with or without it.", "sha": "ae6f41551901" }],
+      "sdks/python/omega_bridge/registry.py:852-860": [{ "text": "# http.app is served by the agent server's own ASGI process; this child validates it and never imports it.", "sha": "8c9454be9560" }, { "text": "# http.app is served by the agent server's own ASGI process; this child validates it and never imports it.", "sha": "8c9454be9560" }]
     }
   }
 }

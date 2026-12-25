@@ -24,7 +24,6 @@
       "packages/agent-server/src/serve/run-events/sender.ts:260-301": [{ "text": "const now = new Date().toISOString();", "sha": "0b393653c191" }],
       "packages/agent-server/src/serve/run-events/sender.ts:361-368": [{ "text": "/** Retry-After in seconds or as a date, at most 15 minutes; undefined when absent or unreadable. */", "sha": "6b05ee33af0d" }],
       "packages/studio-protocol/src/run-notice.ts:120-198": [{ "text": "export function isStudioRunNoticeStatus(status: string): status is StudioRunNoticeStatus {", "sha": "293961b72738" }],
-      "packages/studio-protocol/src/run-notice.ts:129-159": [{ "text": "export function buildStudioRunNotice(facts: StudioRunNoticeFacts): StudioRunNotice {", "sha": "21ac14ba1542" }],
       "packages/studio-protocol/src/run-notice.ts:129-165": [{ "text": "export function buildStudioRunNotice(facts: StudioRunNoticeFacts): StudioRunNotice {", "sha": "dc4be304dc02" }],
       "packages/studio-protocol/src/run-notice.ts:191-198": [{ "text": "function noticeError(status: StudioRunNoticeStatus, interruptCode: StudioRunInterruptCode | undefined): StudioRunNoticeError | null {", "sha": "6f9a8df8ea35" }],
       "packages/studio-protocol/src/thread.ts:433-439": [{ "text": "/**", "sha": "079f7277fda0" }],

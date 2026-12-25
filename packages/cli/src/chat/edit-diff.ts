@@ -2,6 +2,7 @@ import { buildK1Display, isK1DisplayFor, k1OriginalRedactions, renderK1Section,
   type K1DisplayEnvelope, type K1SemanticIdentity } from "./decision-surface-envelope.js";
 import { redactApprovalTextWithCount } from "./sensitive-text-redaction.js";
 import { APPROVAL_HIDDEN_TEXT_WARNING, countAddedRedactionSpans, formatApprovalMaskedNotice, hasHiddenApprovalText, sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
+import { lineColours } from "./line-colours.js";
 
 export interface ChatLineDiff {
   readonly removed: readonly string[];
@@ -81,9 +82,9 @@ function renderDiffCard(input: {
   readonly origin?: string;
 }): string {
   const max = EDIT_DIFF_PREVIEW_LINES;
-  const head = input.color ? "\x1b[90m" : "";
-  const red = input.color ? "\x1b[31m" : "";
-  const green = input.color ? "\x1b[32m" : "";
+  const head = input.color ? lineColours().diff.header : "";
+  const red = input.color ? lineColours().diff.removed : "";
+  const green = input.color ? lineColours().diff.added : "";
   const reset = input.color ? "\x1b[0m" : "";
   const lines: string[] = [];
   let maskedSpans = 0;
@@ -160,7 +161,7 @@ export function renderK1EditDiffCard(identity: K1SemanticIdentity, display: K1Di
     .filter((line) => line.parts.some((part) => part.kind === "field" && fileFields.has(part.fieldId)));
   const removed = rows.filter((line) => line.tone === "del").length;
   const added = rows.filter((line) => line.tone === "add").length;
-  const head = color ? "\x1b[90m" : "";
+  const head = color ? lineColours().diff.header : "";
   const reset = color ? "\x1b[0m" : "";
   const safePath = path.text.split("\n").join("\n  │ ");
   const lines = [`${head}  ┌ edit · ${safePath}${isNew ? " (new file)" : ""} · -${removed} +${added}${reset}`];

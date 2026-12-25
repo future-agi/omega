@@ -21,7 +21,7 @@ import {
   themeCliCommand
 } from "./themes.js";
 import { savePersistedThemeToConfig } from "./theme-config-write.js";
-import { resolveTuiTheme, TUI_THEME_NAMES } from "./theme.js";
+import { readableOnThisTerminal, resolveTuiTheme, TUI_THEME_NAMES } from "./theme.js";
 import { fileTuiPreferencesStore } from "./preferences.js";
 import { GatewayStatusHeader } from "./components/GatewayStatusHeader.js";
 import { StatusBar } from "./components/StatusBar.js";
@@ -107,7 +107,8 @@ describe("Wave-11 7 Handcrafted TrueColor Designer TUI Themes (`/theme` & `omega
     const hexRe = /^#[0-9a-f]{6}$/i;
     for (const t of DESIGNER_THEME_LIST) {
       expect(TUI_THEME_NAMES).toContain(t.id);
-      expect(resolveTuiTheme(t.id)).toBe(t);
+      expect(resolveTuiTheme(t.id)).toBe(readableOnThisTerminal(t));
+      expect(resolveTuiTheme(t.id).panel).toBe(t.panel);
       expect(resolveDesignerTheme(t.id.toUpperCase())).toBe(t);
       expect(t.swatches).toHaveLength(5);
       for (const sw of t.swatches) {
@@ -173,7 +174,8 @@ describe("Wave-11 7 Handcrafted TrueColor Designer TUI Themes (`/theme` & `omega
     expect(loaded.label).toBe("Brand palette");
     expect(loaded.source).toBe("~/.omega/themes");
     expect(loaded.adjustments).toContain("brand #ffffff→#000000");
-    expect(resolveTuiTheme("brand")).toBe(loaded);
+    expect(resolveTuiTheme("brand")).toBe(readableOnThisTerminal(loaded));
+    expect([loaded.ctxGood, resolveTuiTheme("brand").ctxGood]).toEqual(["#888888", "#717171"]); // 3.5 to 1 as loaded, readable as drawn
     expect(customThemeLoadDiagnostics()).toEqual([]);
     // As Windows PowerShell 5.1 and Notepad save a file.
     const plain = readFileSync(path.join(themesDir, "brand.json"), "utf8");
@@ -299,7 +301,7 @@ describe("Wave-11 7 Handcrafted TrueColor Designer TUI Themes (`/theme` & `omega
       expect(headerFrame).toContain("2,235 tools");
 
       const barFrame = stripAnsi(
-        render(createElement(StatusBar, { theme: t, status, columns: 114 })).lastFrame() ?? ""
+        render(createElement(StatusBar, { theme: t, status, columns: 114, details: true })).lastFrame() ?? ""
       );
       expect(barFrame).toContain("ctx 19%");
     }

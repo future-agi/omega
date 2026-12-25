@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { chatCommand } from "../chat-command.js";
 import {
   countTranscriptTurns,
+  failedTurnsFields,
   formatTranscriptTurnCount,
   resumedTranscriptMessages,
   resumedTurnCount,
@@ -104,6 +105,43 @@ describe("a resumed session with failed turns", () => {
     },
     60_000,
   );
+
+  it.each([
+    [
+      'Model provider claude-opus-5-6 failed: 401 {"type":"error","error":{"type":"authentication_error","message":"OAuth access token has been revoked."},"request_id":"req_1"}',
+      "OAuth access token has been revoked",
+    ],
+    [
+      `Model provider gpt-6 failed: 400 {"error":{"message":"${"no ".repeat(90)}"}}`,
+      /^(?:no ){40,}/u,
+    ],
+    [
+      "Model provider gpt-6 failed: 503 Service Unavailable",
+      "Model provider gpt-6 failed: 503 Service Unavailable",
+    ],
+    ['Model provider gpt-6 failed: 500 {"code":7}', 'Model provider gpt-6 failed: 500 {"code":7}'],
+    ['The tool answered {"message":"Required"}', 'The tool answered {"message":"Required"}'],
+  ])("says %j in the provider's words, and keeps the record for a script", (error, words) => {
+    const history: Message[] = [
+      { role: "user", content: "a" },
+      failedTurnMessage({
+        protocol: "omega-chat-failed-turn/v1",
+        version: 1,
+        partialText: "",
+        error,
+        toolCalls: [],
+        toolResults: [],
+        outputs: [],
+      }),
+    ];
+    const count = countTranscriptTurns(history);
+    const said = formatTranscriptTurnCount(count, "restored").split("the last turn failed: ")[1];
+    expect(said).toEqual(typeof words === "string" ? words : expect.stringMatching(words));
+    expect(failedTurnsFields(count)).toEqual({ failedTurns: 1, lastFailure: error.slice(0, 200) });
+    const [, painted] = resumedTranscriptMessages(history);
+    expect(painted?.text.startsWith(`Turn failed: ${said}`)).toBe(true);
+    expect(history[1]?.content).toContain(error);
+  });
 
   it("counts the same in the full-screen chat, and a turn that failed and then answered is not failed", () => {
     const failure = failedTurnMessage({

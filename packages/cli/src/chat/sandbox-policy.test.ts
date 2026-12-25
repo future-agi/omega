@@ -9,6 +9,7 @@ import { LocalSandbox, SANDBOX_DEFAULT_HOME_SECRET_PATHS } from "@omega/core";
 import {
   CHAT_HOME_SECRET_DIRS,
   chatSandboxPolicy,
+  chatSkillFolders,
   ignoredChatKernelReadablePaths,
   isIsolatedLinuxContainer,
   resolveChatSecretEnvNames,
@@ -214,10 +215,11 @@ describe("the home credential stores and the operator-only reopen knob", () => {
     await writeFile(path.join(root, ".omega-config.json"), JSON.stringify({ kernelReadableProtectedPaths: [path.join(os.homedir(), ".ssh")] }), "utf8");
     const previous = process.env.OMEGA_SHELL_KERNEL_READABLE;
     delete process.env.OMEGA_SHELL_KERNEL_READABLE;
+    const skills = chatSkillFolders(root).filter((folder) => existsSync(folder)); // of the person who runs this test
     try {
-      expect(chatSandboxPolicy(root).kernelReadableProtectedPaths).toEqual([]);
+      expect(chatSandboxPolicy(root).kernelReadableProtectedPaths).toEqual(skills);
       process.env.OMEGA_SHELL_KERNEL_READABLE = ".ssh";
-      expect(chatSandboxPolicy(root).kernelReadableProtectedPaths).toEqual([".ssh"]);
+      expect(chatSandboxPolicy(root).kernelReadableProtectedPaths).toEqual([".ssh", ...skills]);
     } finally {
       if (previous === undefined) delete process.env.OMEGA_SHELL_KERNEL_READABLE;
       else process.env.OMEGA_SHELL_KERNEL_READABLE = previous;
@@ -421,5 +423,13 @@ describe("ReadRootSandbox containerFullAccess read-only scratch access", () => {
       rmSync(escapedLink, { force: true });
       rmSync(base, { recursive: true, force: true });
     }
+  });
+});
+
+describe("the look at the protected paths before a command", () => {
+  it("has a limit in every sandbox of the chat, also with full access in a container", () => {
+    const limit = { [Symbol.for("omega.sandbox.protected-look-ms")]: 200 };
+    expect(chatSandboxPolicy("/work").antiLeak).toMatchObject(limit);
+    expect(chatSandboxPolicy("/work", { containerFullAccess: true }).antiLeak).toMatchObject(limit);
   });
 });

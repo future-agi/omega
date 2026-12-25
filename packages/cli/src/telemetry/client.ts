@@ -24,7 +24,9 @@ import {
 import { crashHookContext } from "./crash-hook.js";
 import { buildScrubbedCrashReport, type CrashScrubOptions } from "./crash-scrub.js";
 import {
+  fetchUntil,
   postTelemetryBatch,
+  sendQueueWhileRunning,
   spawnDetachedFlush,
   type SpawnDetachedFlushOptions,
 } from "./detached-flush.js";
@@ -40,6 +42,8 @@ import { sanitizeTelemetryProperties, type TelemetryEventName } from "./schema.j
 export const DEFAULT_EXIT_FLUSH_TIMEOUT_MS = 500;
 const AUTO_FLUSH_BATCH_SIZE = 20;
 const AUTO_FLUSH_INTERVAL_MS = 30_000;
+/** After failed sends in a row an open chat skips 0, 1, 3, 7 and then always this many runs of the timer (8 minutes). */
+const MOST_TIMER_RUNS_SKIPPED = 15;
 const MAX_BREADCRUMBS = 10;
 
 export interface TelemetryClientOptions extends ResolveTelemetryOptions {
@@ -133,6 +137,10 @@ export function createTelemetryClient(options: TelemetryClientOptions = {}): Tel
   const breadcrumbs: string[] = [];
   let flushTimer: ReturnType<typeof setInterval> | undefined;
   let flushing = false;
+  /** The send of an open chat, and how to end it: an exit does not wait for it. */
+  let background: { readonly stop: AbortController; readonly done: Promise<void> } | undefined;
+  let failedSends = 0;
+  let timerRunsToSkip = 0;
   let cachedConfig: ResolvedTelemetryConfig | undefined;
   let cachedEpoch = -1;
   let cachedInstallId: string | undefined;
@@ -183,7 +191,9 @@ export function createTelemetryClient(options: TelemetryClientOptions = {}): Tel
   const ensureTimer = (): void => {
     if (flushTimer !== undefined) return;
     flushTimer = setInterval(() => {
-      void flush({ timeoutMs: DEFAULT_EXIT_FLUSH_TIMEOUT_MS });
+      const isDue = timerRunsToSkip === 0;
+      if (!isDue) timerRunsToSkip -= 1;
+      sendInBackground(isDue);
     }, AUTO_FLUSH_INTERVAL_MS);
     if (typeof flushTimer.unref === "function") {
       flushTimer.unref();
@@ -226,9 +236,8 @@ export function createTelemetryClient(options: TelemetryClientOptions = {}): Tel
     const item = enqueueItem(event, properties);
     if (item === undefined) return;
     ensureTimer();
-    if (buffer.length >= AUTO_FLUSH_BATCH_SIZE) {
-      void flush({ timeoutMs: DEFAULT_EXIT_FLUSH_TIMEOUT_MS });
-    }
+    // After a failed send only the timer tries again.
+    if (buffer.length >= AUTO_FLUSH_BATCH_SIZE) sendInBackground(failedSends === 0);
   };
 
   const captureCrash = (
@@ -257,6 +266,49 @@ export function createTelemetryClient(options: TelemetryClientOptions = {}): Tel
     // (e.g. after uncaughtExceptionMonitor) never drops the scrubbed crash report.
     appendToTelemetryQueue([item], env, now());
     ensureTimer();
+  };
+
+  /**
+   * Moves the events from memory to the disk queue, where they survive a program that is killed. What cannot be written
+   * stays in memory. False when telemetry is off, and then nothing is kept.
+   */
+  const keepOnDisk = (): boolean => {
+    cachedConfig = undefined; // telemetry may have been turned off since the events were kept
+    const cfg = currentConfig();
+    if (!cfg.enabled || !cfg.apiKey) {
+      buffer = [];
+      return false;
+    }
+    if (buffer.length === 0) return true;
+    appendToTelemetryQueue(buffer, env, now());
+    const kept = new Set(loadTelemetryQueue(env, now()).map(({ uuid }) => uuid));
+    buffer = buffer.filter(({ uuid }) => !kept.has(uuid));
+    return true;
+  };
+
+  /**
+   * While the program goes on, events go to the disk queue first, and then that queue is sent, when a send is due. Nobody
+   * waits for it, so it has the flusher's time and not that of an exit: a slow line answers within it. Each event keeps
+   * its uuid, so one that arrived although its answer was lost counts once.
+   */
+  const sendInBackground = (isDue: boolean): void => {
+    if (!keepOnDisk() || typeof fetchImpl !== "function") return;
+    // Omega's home cannot be written to: from memory then.
+    if (buffer.length > 0) void flush({ timeoutMs: DEFAULT_EXIT_FLUSH_TIMEOUT_MS });
+    if (!isDue || background !== undefined) return;
+    const stop = new AbortController();
+    const send = fetchUntil(stop.signal, fetchImpl);
+    const done = sendQueueWhileRunning({ env, fetchImpl: send, ...resolveOpts, nowMs: now })
+      .catch(() => false)
+      .then((isSent) => {
+        background = undefined;
+        if (stop.signal.aborted) return;
+        stop.abort(); // the body of the reply is not read: left open, it would hold the exit
+        failedSends = isSent ? 0 : failedSends + 1;
+        const pause = 2 ** (failedSends - 1) - 1;
+        timerRunsToSkip = isSent ? 0 : Math.min(pause, MOST_TIMER_RUNS_SKIPPED);
+      });
+    background = { stop, done };
   };
 
   const flush = async (flushOpts?: { readonly timeoutMs?: number }): Promise<boolean> => {
@@ -293,24 +345,21 @@ export function createTelemetryClient(options: TelemetryClientOptions = {}): Tel
   };
 
   const flushDetached = async (): Promise<boolean> => {
-    cachedConfig = undefined;
-    const cfg = currentConfig();
-    if (!cfg.enabled || !cfg.apiKey) {
-      buffer = [];
-      return false;
+    const isOn = keepOnDisk(); // before any wait: after an uncaught error the process ends right after this call
+    if (background !== undefined) {
+      background.stop.abort(); // its events stay in the disk queue, and the flusher sends them
+      await background.done;
     }
+    if (!isOn) return false;
     // As a container's main process (pid 1, or the child of an init such as tini) or a service under systemd,
     // this exit takes the whole process tree down, the detached flusher with it: send here, bounded, instead,
     // with the offline queue (crash reports, earlier failed sends) included.
     const ids = options.processIds ?? { pid: process.pid, ppid: process.ppid };
     if (ids.pid === 1 || ids.ppid === 1) {
-      appendToTelemetryQueue(buffer, env, now());
       buffer = loadTelemetryQueue(env, now());
       await flush({ timeoutMs: DEFAULT_EXIT_FLUSH_TIMEOUT_MS });
       return false;
     }
-    appendToTelemetryQueue(buffer, env, now());
-    buffer = [];
     return await (options.spawnDetachedFlush ?? spawnDetachedFlush)({ env, nowMs: now() });
   };
 

@@ -8,7 +8,7 @@ const FIX = "No valid project identity. Keep the bearer token and send a valid u
 
 describe("the project-auth no-identity 401", () => {
   it("names the project credential header and what to check, for a request with or without a credential", () => {
-    expect(serveRefusal401(true, true)).toEqual({ code: "unauthorized", message: FIX, challenge: expect.any(String) });
+    expect(serveRefusal401(true, true)).toEqual({ code: "unauthorized", message: FIX, challenge: expect.any(String), details: { expects: "project_identity" } });
     expect(serveRefusal401(false, true).message).toBe(FIX);
   });
 

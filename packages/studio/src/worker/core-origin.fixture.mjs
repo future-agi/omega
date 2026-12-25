@@ -111,8 +111,9 @@ export function hardenOmegaEntryPoint() {}
     dependencyCache.set(specifier, module);
     return module;
   }
-  const admission = new SyntheticModule(["admittedProjectCoreRoot"], function () {
+  const admission = new SyntheticModule(["admittedProjectCoreRoot", "admittedWorkspaceRoot"], function () {
     this.setExport("admittedProjectCoreRoot", (url) => url === entryUrl ? project : undefined);
+    this.setExport("admittedWorkspaceRoot", () => undefined);
   });
   const scope = new SourceTextModule(await readFile(scopeUrl, "utf8"), {
     identifier: scopeUrl.href,

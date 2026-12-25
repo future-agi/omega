@@ -20,11 +20,16 @@ import {
   withRefusedRetry,
 } from "@omega/core";
 import { askedWaitMs } from "./asked-wait.js";
+import { tellAgentOfResume, tellAgentOfWait } from "./lane-waits.js";
+import { hearInnerWaits, sayProviderPause } from "./inner-waits.js";
 import { readWithin } from "./model-call-account.js";
 import {
   DEFAULT_CHAT_MAX_RETRIES,
   exceptUsedUpPlan,
   isTransientChatError,
+  RATE_LIMIT_BACKOFF,
+  isRateLimitPause,
+  rateLimitBackoff,
   retryDelayMs,
 } from "./retry-policy.js";
 import { contentToText } from "./utils.js";
@@ -52,6 +57,10 @@ interface LineCall {
   readonly stalled: Set<ModelProvider>;
   /** The providers whose answers went silent after a part of them had come, with no other failure in between. */
   readonly stoppedAnswering: Set<ModelProvider>;
+  /** The provider that was asked last. */
+  asked: ModelProvider | undefined;
+  /** Whether the call has waited for a rate limit. The retry wrapper alone then decides about a refusal that brought nothing. */
+  paused: boolean;
   /** Requests that went silent after some text and are not in `sends`. The waits count them. */
   uncounted: number;
   /**
@@ -123,6 +132,7 @@ export function sendOnceAfterText(leaf: ModelProvider): void {
       tally.tries += 1;
       call.sends = (call.sent.get(leaf) ?? 0) + 1;
       call.sent.set(leaf, call.sends);
+      call.asked = leaf;
       call.cut = undefined;
     }
     let text = false;
@@ -178,7 +188,10 @@ export function sendOnceAfterText(leaf: ModelProvider): void {
       // The retry wrapper has used its tries up: what is left is sent by resendCutAnswers.
       const late = call !== undefined && tally.empties > 0 && call.sends > call.most;
       const partial = begun || (silent ? !arrived : arrived || call?.wasCut === true);
-      const canAsk = call !== undefined && (call.script || !text || !call.printed());
+      const canAsk =
+        call !== undefined &&
+        !(call.paused && empty && !stalled) &&
+        (call.script || !text || !call.printed());
       if (canAsk && partial && !whole && !spent && isTransientChatError(error)) {
         call.cut = { error, silent, empty: late && empty, late };
         if (!silent) call.wasCut = true;
@@ -279,6 +292,8 @@ function resendCutAnswers(
     silent: new Set(),
     stalled: new Set(),
     stoppedAnswering: new Set(),
+    asked: undefined,
+    paused: false,
     uncounted: 0,
     cut: undefined,
     tallies: new Map(),
@@ -400,7 +415,8 @@ export function chatModelRetryOptions(
  *
  * The waits are the whole 0.5, 1 and 2 s, never a random part: that can be over in a moment, and a script would lose its
  * answer to an outage of a second. (`random` is for a 502, 503, 504 or an early end, which wait a random part whatever
- * `jitter` says.)
+ * `jitter` says.) Only the waits for a rate limit are random here too: scripts that were refused together must not come
+ * back together. They are none of the tries that are counted, see {@link RATE_LIMIT_BACKOFF}.
  *
  * A provider that brings its own retry (the gateway) keeps its count until the user gives one.
  *
@@ -416,17 +432,19 @@ export function withLineModelRetry(
   maxRetries: number | undefined,
   {
     script = false,
-    longer = true,
+    rateLimits = false,
     printed,
     ...options
   }: Pick<ModelRetryOptions, "sleep" | "onRetry" | "onRetryResume"> & {
     readonly script?: boolean;
-    /** False when the user switched the retry off (`OMEGA_MODEL_RETRY=off`): an empty answer then counts like any other. */
-    readonly longer?: boolean;
+    /** Whether a rate limit is waited out, see {@link RATE_LIMIT_BACKOFF}: the retry is on and the user gave no number. */
+    readonly rateLimits?: boolean;
     readonly printed?: TurnResends["printed"];
   },
 ): ModelProvider {
-  if (maxRetries === undefined && isRetryingModelProvider(provider)) return provider;
+  // It keeps its count and its silence on stdout; a pause for a rate limit is told on stderr, in every line chat.
+  if (maxRetries === undefined && isRetryingModelProvider(provider))
+    return hearInnerWaits(provider, { onRetry: tellingAgent(sayProviderPause()), onRetryResume: tellAgentOfResume });
   // `bedrock:` as in isBuiltInBedrockProvider (bedrock-backend.ts), which would load the whole route here.
   const resendsCut =
     provider.route?.providerId !== "gateway" && !provider.id.startsWith("bedrock:");
@@ -438,6 +456,7 @@ export function withLineModelRetry(
         ...(resendsCut ? countedInCall(options) : options),
         jitter: "none",
         random: () => 1 - Number.EPSILON,
+        ...rateLimitBackoff(rateLimits ? { ...RATE_LIMIT_BACKOFF, random: Math.random } : { totalMs: 0 }),
         ...(maxRetries === undefined ? { maxRetries: most } : namedModelRetries(most)),
       },
       "fixed",
@@ -449,13 +468,30 @@ export function withLineModelRetry(
         {
           most,
           given: maxRetries !== undefined,
-          longer: longer && maxRetries === undefined,
+          longer: maxRetries === undefined,
           script,
         },
         printed,
         options,
       )
     : retrying;
+}
+
+/** `onRetry`, and the background agent whose call it is hears of the wait too. */
+const tellingAgent =
+  (onRetry: NonNullable<ModelRetryOptions["onRetry"]>): typeof onRetry =>
+  (info) => {
+    tellAgentOfWait(info.error, info.delayMs);
+    onRetry(info);
+  };
+
+/** A request that a rate limit refused is none of the tries of its call. */
+function takeBack(call: LineCall | undefined): void {
+  const tally = call?.asked === undefined ? undefined : call.tallies.get(call.asked);
+  if (call?.asked === undefined || tally === undefined) return;
+  call.paused = true;
+  call.sent.set(call.asked, (call.sends -= 1));
+  tally.tries -= 1;
 }
 
 /** The wrapper counts from 1 again after a cut answer. What it reports and how long it waits follow the whole call. */
@@ -468,7 +504,10 @@ function countedInCall(
       const wait = Math.max(ms, retryDelayMs(sends(1) + (lineCall.getStore()?.uncounted ?? 0)));
       return options.sleep?.(wait) ?? pause(wait, lineCall.getStore()?.signal);
     },
-    onRetry: (info) => options.onRetry?.({ ...info, attempt: sends(info.attempt) }),
+    onRetry: (info) => {
+      if (isRateLimitPause(info)) takeBack(lineCall.getStore());
+      options.onRetry?.({ ...info, attempt: sends(info.attempt) });
+    },
     onRetryResume: (info) => options.onRetryResume?.({ ...info, attempt: sends(info.attempt) }),
   };
 }
@@ -492,9 +531,11 @@ export function createTurnResends(ofTurn: (request: ModelRequest) => boolean): T
   let current: TurnResendListener | undefined;
   return {
     onRetry: ({ attempt, error, request, delayMs }) => {
+      tellAgentOfWait(error, delayMs);
       if (ofTurn(request)) current?.waiting(attempt, error, delayMs);
     },
     onRetryResume: ({ attempt, request }) => {
+      tellAgentOfResume();
       if (ofTurn(request)) current?.resumed(attempt);
     },
     // A helper agent's answer is never printed as it comes.

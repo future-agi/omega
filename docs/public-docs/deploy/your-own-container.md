@@ -35,7 +35,7 @@ Install system dependencies into the image before recording its digest. Combinin
 - `packages/agent-server/src/deploy/container-dockerfile.ts:7-48`: Build-list refusals, reserved paths, runtime copying and non-root checks.
 - `packages/agent-server/src/deploy/local-images.ts:111-116`: Project builds select the container composition.
 - `packages/agent-server/src/deploy/dockerfile.ts:170-193`: Project bundle and service command.
-- `packages/studio-adapter-bridge/src/process.ts:847-860`: Explicit process launch without a shell.
+- `packages/studio-adapter-bridge/src/process.ts:849-862`: Explicit process launch without a shell.
 - `packages/studio-adapter-bridge/fixtures/container-go/main.go:51-61`: The root-only fixture's exit behavior.
 
 </details>
@@ -79,7 +79,7 @@ The project sits at `/srv/omega/app` in the composed image; an executable instal
 <details><summary>Source</summary>
 
 - `packages/studio-protocol/src/manifest.ts:189`; `packages/studio-protocol/src/manifest.ts:430-483`: Required entries, image syntax and bridge fields.
-- `packages/studio-adapter-bridge/src/process.ts:124-127`; `packages/studio-adapter-bridge/src/process.ts:226-284`; `packages/studio-adapter-bridge/src/process.ts:847-860`: Argument limits, environment construction, project-relative working directory and launch.
+- `packages/studio-adapter-bridge/src/process.ts:124-127`; `packages/studio-adapter-bridge/src/process.ts:226-284`; `packages/studio-adapter-bridge/src/process.ts:849-862`: Argument limits, environment construction, project-relative working directory and launch.
 - `packages/agent-server/src/deploy/dockerfile.ts:13-87`; `packages/agent-server/src/deploy/image-build.ts:247-258`: Image paths and bridge runtime contract.
 - `packages/studio-adapter-bridge/fixtures/container-go/smoke.mjs:43-45`: Fixture executable path.
 

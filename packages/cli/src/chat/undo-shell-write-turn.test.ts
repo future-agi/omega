@@ -518,12 +518,27 @@ async function oneTurn(provider: ModelProvider, task: string, session: string, e
 }
 
 describe('item 3: a coding turn\'s interim "Fixed" is labelled as progress', () => {
-  it("settles the interim answer as its own block, labels it, and the audit's answer follows as the result", async () => {
+  it("a repair that the second model accepted has one answer: no second pass, no label", async () => {
+    const provider = new FixThenAuditProvider();
+    const log = await oneTurn(
+      provider,
+      "Fix the bug in parser.js: parse should split on commas.",
+      "one-answer",
+    );
+    expect(provider.auditCalls).toBe(0);
+    expect(log.some((entry) => entry.text === AUTOMATIC_CONTINUATION_PROGRESS_LABEL)).toBe(false);
+    expect(log.filter((entry) => entry.role === "assistant").map((entry) => entry.text)).toEqual([
+      "Fixed parser.js. All tests now pass.",
+    ]);
+  }, 90_000);
+
+  it("where a second pass runs, the interim answer is its own block, labelled, and the pass's answer follows as the result", async () => {
     const provider = new FixThenAuditProvider();
     const log = await oneTurn(
       provider,
       "Fix the bug in parser.js: parse should split on commas.",
       "progress-label",
+      { OMEGA_CHAT_COMPLETION_AUDIT: "always" },
     );
     expect(provider.auditCalls).toBe(1);
     const labelAt = log.findIndex(

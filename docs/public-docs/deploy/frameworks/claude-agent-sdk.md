@@ -29,8 +29,11 @@ public names refer to the same object, the lexicographically first name wins;
 distinct objects remain distinct entries. Entry IDs are `module.export` and are not
 truncated. Invalid IDs fail discovery rather than selecting an arbitrary agent.
 The descriptor declares the direct SDK credential **name**
-`ANTHROPIC_API_KEY`, not its value. Gateway/provision environment forwarding
-belongs to the launcher; this adapter does not define a new environment allowlist.
+`ANTHROPIC_API_KEY`, not its value, and `ANTHROPIC_BASE_URL` as optional. The
+launcher forwards both when they are set, with the headers and the proxy that are
+set for the key: see
+[What goes along with a provider's key](../gateway-routing.md#what-goes-along-with-a-providers-key).
+This adapter does not define a new environment allowlist.
 
 ## Execution and native continuation
 
@@ -113,7 +116,7 @@ resource lifecycles with documented SDK IO methods patched.
 <summary>Source</summary>
 
 - Cooperative task cancellation and responses: `sdks/python/omega_bridge/bootstrap.py:169-174`, `sdks/python/omega_bridge/bootstrap.py:928-968`.
-- Thread forget and scoped cleanup: `sdks/python/omega_bridge/bootstrap.py:483-486`, `sdks/python/omega_bridge/bootstrap.py:1517-1538`, `sdks/python/omega_bridge/registry.py:1391-1414`.
+- Thread forget and scoped cleanup: `sdks/python/omega_bridge/bootstrap.py:483-486`, `sdks/python/omega_bridge/bootstrap.py:1517-1538`, `sdks/python/omega_bridge/registry.py:1401-1424`.
 
 </details>
 
@@ -159,7 +162,7 @@ exported options object. Two separate project changes are disclosed:
 <details>
 <summary>Source</summary>
 
-Declaration fields and authoritative selection: `packages/bridge-runtime-node/src/registry.mjs:87-146`. Supported option values and explicit export selection: `packages/bridge-runtime-node/src/adapters/claude-agent-sdk.ts:22-80`.
+Declaration fields and authoritative selection: `packages/bridge-runtime-node/src/registry.mjs:88-147`. Supported option values and explicit export selection: `packages/bridge-runtime-node/src/adapters/claude-agent-sdk.ts:25-83`.
 
 </details>
 
@@ -219,8 +222,9 @@ a missing SDK/native package or mismatched version fails rather than substitutin
 a query implementation. Describe does not import or run the optional SDK.
 
 The deployment launcher must provision configured `ANTHROPIC_API_KEY` and,
-optionally, `ANTHROPIC_BASE_URL`. The adapter captures exactly these two names
-before project imports and builds a fresh subprocess environment, not an
+optionally, `ANTHROPIC_BASE_URL`. The adapter captures these two names, and
+`ANTHROPIC_CUSTOM_HEADERS`, `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY` when they
+are set, before project imports and builds a fresh subprocess environment, not an
 ambient environment spread. `PATH` is fixed to `/usr/local/bin:/usr/bin:/bin`;
 `HOME`, `CLAUDE_CONFIG_DIR` and `XDG_CONFIG_HOME` use scoped `home/` and `config/`
 directories as in Python. It sets explicit disables for nonessential traffic,

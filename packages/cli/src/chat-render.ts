@@ -16,22 +16,22 @@
  * the common languages. This is intentionally a small, legible subset — not a CommonMark engine.
  */
 import { linkCheck, placeFinder, replaceEach } from "./forward-match.js";
+import { lineColours } from "./chat/line-colours.js";
 
 /** ANSI SGR codes used by the default theme. The `plain` theme maps all of these to "". */
 const SGR = {
   reset: "\x1b[0m",
   bold: "\x1b[1m",
-  dim: "\x1b[2m",
+  get dim() { return lineColours().line.muted; }, // quotes and the cost line are read: a grey, not the faint attribute
   italic: "\x1b[3m",
   underline: "\x1b[4m",
   // foreground colors
-  cyan: "\x1b[36m",
-  brightCyan: "\x1b[96m",
-  green: "\x1b[32m",
-  yellow: "\x1b[33m",
-  magenta: "\x1b[35m",
-  blue: "\x1b[34m",
-  gray: "\x1b[90m",
+  get cyan() { return lineColours().answer.cyan; },
+  get brightCyan() { return lineColours().answer.brightCyan; },
+  get green() { return lineColours().answer.green; },
+  get yellow() { return lineColours().answer.yellow; },
+  get magenta() { return lineColours().answer.magenta; },
+  get gray() { return lineColours().line.dim; }, // "bright black" is the background itself in several schemes
   white: "\x1b[37m"
 } as const;
 
@@ -139,17 +139,12 @@ function highlightCodeLine(line: string, lang: string, color: boolean): string {
     trailingComment = paint(true, SGR.gray, rest.slice(cm.index));
     rest = rest.slice(0, cm.index);
   }
-  // Strings: "..." or '...' (non-greedy), dimmed-green.
-  rest = rest.replace(/("[^"]*"|'[^']*')/g, (m) => paint(true, SGR.green, m));
-  // Numbers.
-  rest = rest.replace(/\b(\d+(?:\.\d+)?)\b/g, (m) => paint(true, SGR.yellow, m));
-  // Keywords (only when the language is known). Avoid re-painting inside already-escaped spans by
-  // operating on word boundaries; this is a lightweight highlighter, not a tokenizer.
+  // Strings "..." or '...', numbers, and keywords when the language is known, in one pass: a second one would find the
+  // numbers of the escape codes the first wrote. This is a lightweight highlighter, not a tokenizer.
   const kws = KEYWORDS[lang];
-  if (kws) {
-    const re = new RegExp(`\\b(${kws.join("|")})\\b`, "g");
-    rest = rest.replace(re, (m) => paint(true, SGR.magenta, m));
-  }
+  const re = new RegExp(`("[^"]*"|'[^']*')|\\b(\\d+(?:\\.\\d+)?)\\b${kws ? `|\\b(?:${kws.join("|")})\\b` : ""}`, "g");
+  rest = rest.replace(re, (m: string, quoted?: string, digits?: string) =>
+    paint(true, quoted !== undefined ? SGR.green : digits !== undefined ? SGR.yellow : SGR.magenta, m));
   return rest + trailingComment;
 }
 

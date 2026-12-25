@@ -241,7 +241,7 @@ export async function runDoctorCommand(
     // Re-measure so the printed rows / report describe the post-fix state, not the one just repaired.
     results = collectMachineDoctorChecks(env, workspaceRoot, io, await doctorBrowserProbe(env)).results;
   }
-  if (online) {
+  results = withProviderAddressRow(results, env, workspaceRoot); if (online) {
     results = await applyDoctorOnlineMcpChecks(await applyDoctorOnlineCredentialChecks(results, env, io.fetch), rawMcpServers(readJsonFile(userChatConfigPath(env)).parsed), env, io.mcpClientFactory);
   }
 
@@ -547,6 +547,7 @@ function withFoundLoginLine(rows: readonly string[], env: NodeJS.ProcessEnv): re
 import { foundLoginDoctorLine } from "../found-logins.js";
 import type { DoctorBrowserProbe } from "./checks.js";
 import { collectGatewayAccessDoctorCheck } from "./access-control.js";
+import { withProviderAddressRow } from "./provider-address.js";
 
 // Imported last (hoisted) so the lines above keep their numbers.
 import { readJsonFileSync } from "../json-file.js";

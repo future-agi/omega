@@ -35,7 +35,7 @@
     "typescript:omega-robotics-ros2-provider": 16,
     "typescript:omega-sandbox-hosted-provider": 52,
     "typescript:omega-sdk": 25,
-    "typescript:omega-studio": 46,
+    "typescript:omega-studio": 45,
     "typescript:omega-studio-adapter-bridge": 74,
     "typescript:omega-studio-adapter-omega-agents": 5,
     "typescript:omega-studio-protocol": 225,

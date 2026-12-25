@@ -106,7 +106,7 @@ describe("chat learning workflow", () => {
       "dates",
       "ticket"
     ]);
-    const card = renderLearnedCard({
+    const learned = {
       convention: "always write dates as ISO-8601 YYYY-MM-DD",
       scope: "workspace",
       projectId: "project-alpha",
@@ -114,7 +114,9 @@ describe("chat learning workflow", () => {
       gateFingerprint: "abcdef1234567890",
       recordId: "mem-1",
       via: "command"
-    });
+    } as const;
+    expect(renderLearnedCard(learned, true)).toBe("\n  \u2713 saved to project memory: always write dates as ISO-8601 YYYY-MM-DD\n");
+    const card = renderLearnedCard(learned);
     expect(card).toContain("saved to project memory (project: project-alpha)");
     expect(card).toContain("convention: always write dates as ISO-8601 YYYY-MM-DD");
     expect(card).toContain("abcdef123456");

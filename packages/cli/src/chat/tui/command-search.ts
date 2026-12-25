@@ -10,7 +10,7 @@ import { slashDiscoverySearchText } from "./slash-discovery.js";
  *   3. a word of the name starts with it (`perm` → /fewer-permission-prompts, `task` → /cancel-task);
  *   4. an alias starts with it;
  *   5. the query's letters appear in order in the name (`mdl` → /model);
- *   6. the summary contains it;
+ *   6. the sentence the menu shows for it, or its summary, contains it;
  *   7. the command's other metadata contains it (usage, category, keywords, examples).
  * Within a tier the shorter name comes first, then A-Z.
  */
@@ -52,7 +52,7 @@ function commandSearchTier(q: string, command: TuiSlashCommandInfo): number | un
   if (isSubsequence(q, name)) {
     return SEARCH_TIER.fuzzy;
   }
-  if (command.summary.toLowerCase().includes(q)) {
+  if (`${command.menuText ?? ""}\n${command.summary}`.toLowerCase().includes(q)) {
     return SEARCH_TIER.summary;
   }
   return slashDiscoverySearchText(command).includes(q) ? SEARCH_TIER.other : undefined;

@@ -57,7 +57,7 @@ export class StudioRequestGate {
     if (isSharedRunRequest(req.method, pathname)) return "continue";
     if (!this.options.token.accepts(typeof req.headers.authorization === "string" ? req.headers.authorization : undefined)) {
       res.setHeader("www-authenticate", STUDIO_AUTH_CHALLENGE);
-      throw new StudioProtocolError("unauthorized", studioKeyRefusal(host), 401);
+      throw new StudioProtocolError("unauthorized", studioKeyRefusal(host), 401, { expects: "studio_key" });
     }
     this.accepted.add(req);
     // Studio's own page is not news; another origin using this server is worth a line in the terminal.

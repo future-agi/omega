@@ -32,6 +32,8 @@ export interface BootstrapCapability { readonly [capabilityBrand]: true }
 export interface AdmittedRoots {
   readonly projectRoot: CanonicalPath;
   readonly installedRuntimeRoot: CanonicalPath;
+  /** The root of the workspace that names the project as one of its packages. */
+  readonly workspaceRoot?: CanonicalPath;
 }
 export interface Limits {
   readonly policyBytes: number;
@@ -40,7 +42,7 @@ export interface Limits {
 }
 
 export type AdmittedLocation =
-  | { readonly kind: "file"; readonly canonicalFinalPath: CanonicalPath; readonly canonicalFileUrl: FileUrl; readonly rootKind: "project" | "installed-runtime" }
+  | { readonly kind: "file"; readonly canonicalFinalPath: CanonicalPath; readonly canonicalFileUrl: FileUrl; readonly rootKind: "project" | "installed-runtime" | "workspace" }
   | { readonly kind: "builtin"; readonly canonicalNodeSpecifier: `node:${string}` };
 
 export interface LoadEdge {
@@ -186,6 +188,8 @@ export interface BootstrapPacket {
   readonly permittedStartupTokens: readonly string[];
   readonly hookFreeze: true;
   readonly inspect: boolean;
+  /** Left out unless the project is a package of a workspace: the root whose list names it. Of that root only what policy.ts workspaceFolders gives is admitted. */
+  readonly workspaceRoot?: CanonicalPath;
 }
 /** TRANSPORT-PIN-r1 calls the argv JSON the PolicyPacket; it supersedes the D2 {policy, canonicalBytes, sha256} shape. */
 export type PolicyPacket = BootstrapPacket;

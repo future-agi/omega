@@ -145,7 +145,7 @@ function webAgent(model: string): OmegaAgent {
     name: "Omega Web Chat",
     instructions: "You are Omega, a helpful general-purpose assistant. Answer clearly and concisely.",
     model,
-    memory: "session",
+    memory: { enabled: true, scopes: ["session", "agent"], topK: 6, writeUserMessages: true, writeAssistantMessages: true, tags: ["conversation"] }, // "session", and marked as a chat: only then does an ordinary question stay free of the notes
     learning: { mode: "automatic", minConfidence: 0.8, promoteAfter: 1, scopes: ["agent"] }
   });
 }
@@ -454,7 +454,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
     providers: [provider],
     ...(speechProvider !== undefined ? { speechProvider } : {}),
     tools,
-    memory,
+    memory: options.agentSpec === undefined ? withRankedRecall(memory) : memory, // an agent of the person's own keeps its recall
     sandboxFactory: webSandboxFactory(workspaceRoot, webShellConfinement(options), options.trackCommand),
     // GATE-CMP-019 — the FOURTH assembly with an approval gate over the operator's own workspace (it once read no
     // trust posture, and in a REDUCED directory a `shell` line and a `file_delete` ran unattended). Keyed to this
@@ -2132,4 +2132,4 @@ function permittedWebModel(env: NodeJS.ProcessEnv, resolved: { provider: ModelPr
   return resolved;
 }
 import { requirePermittedModel } from "./model-policy.js";
-import { modelRetryOption } from "./chat/retry-policy.js";
+import { withRankedRecall } from "./chat/ranked-recall.js"; import { modelRetryOption } from "./chat/retry-policy.js";

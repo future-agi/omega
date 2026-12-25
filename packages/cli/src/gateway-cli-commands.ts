@@ -749,11 +749,11 @@ export async function gatewayCreditsCommand(args: readonly string[], io: Gateway
     } else {
       const orgLabel = stored?.org.name ?? credits.orgId;
       const lines = [
-        `Future AGI Gateway Credits — ${orgLabel} (${credits.plan} plan)`,
+        `Future AGI Gateway Credits — ${orgLabel}${credits.plan !== "" ? ` (${credits.plan} plan)` : ""}`,
         `  Balance       : ${formatUsd(credits.balanceUsd)} ${credits.currency}`,
-        `  Monthly spend : ${formatUsd(credits.monthlySpendUsd)}`,
+        ...(credits.monthlySpendUsd !== undefined ? [`  Monthly spend : ${formatUsd(credits.monthlySpendUsd)}`] : []),
         ...(credits.monthlyLimitUsd !== undefined
-          ? [`  Monthly limit : ${formatUsd(credits.monthlyLimitUsd)} (${formatUsd(Math.max(0, credits.monthlyLimitUsd - credits.monthlySpendUsd))} remaining · ${credits.monthlyLimitSource ?? "Gateway cap"})`]
+          ? [`  Monthly limit : ${formatUsd(credits.monthlyLimitUsd)} (${credits.monthlySpendUsd !== undefined ? `${formatUsd(Math.max(0, credits.monthlyLimitUsd - credits.monthlySpendUsd))} remaining · ` : ""}${credits.monthlyLimitSource ?? "Gateway cap"})`]
           : []),
         `  Top up        : ${credits.topUpUrl}`
       ];
@@ -762,7 +762,7 @@ export async function gatewayCreditsCommand(args: readonly string[], io: Gateway
         for (const tx of credits.transactions.slice(0, 8)) {
           const sign = tx.amountUsd >= 0 ? "+" : "-";
           const detail = tx.model ?? tx.note ?? tx.type;
-          lines.push(`    ${tx.createdAt.slice(0, 19).replace("T", " ")}  ${sign}${formatUsd(Math.abs(tx.amountUsd))}  ${detail}  (bal ${formatUsd(tx.balanceAfterUsd)})`);
+          lines.push(`    ${tx.createdAt.slice(0, 19).replace("T", " ")}  ${sign}${formatUsd(Math.abs(tx.amountUsd))}  ${detail}${tx.balanceAfterUsd !== undefined ? `  (bal ${formatUsd(tx.balanceAfterUsd)})` : ""}`);
         }
       }
       lines.push("");

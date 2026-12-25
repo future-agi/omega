@@ -12,6 +12,14 @@ omega dev [--project <dir|omega.studio.json> | --workflow <module>] [--port <n>]
 
 `omega dev` serves a project's Studio and its `/studio/v1` API on a loopback address and keeps runs in a SQLite store under `.omega/studio/`. The project key is in `.omega/studio.key`; `--new-key` replaces it. The sections below cover the token file and run webhooks; every flag is in the [CLI reference](../cli.md#omega-dev).
 
+## A project in a monorepo
+
+`omega dev` and `omega serve` start in a package of an npm, pnpm, yarn or bun workspace. When `workspaces` in the root's `package.json`, or `packages` in its `pnpm-workspace.yaml`, names the package, its code also loads from the root's `node_modules`, and from the repository's packages that are linked there or in the package's `node_modules`. `omega dev` reloads when the sources of a package change that yours names in its `package.json`, or that such a package names. When such a package is loaded from its build output, such as `dist`, start `omega dev` again after its build. No other file of the root is loaded. Yarn needs `nodeLinker: node-modules`.
+
+A package that the list does not name starts from the repository's root folder: put the `omega.studio.json` there, and name the module by its path from that folder, such as `./packages/agent/src/hello.ts`.
+
+pnpm's global virtual store (`enableGlobalVirtualStore`) keeps packages outside the repository, and nothing is loaded from there. Set `nodeLinker: hoisted` in `pnpm-workspace.yaml`, delete the `node_modules` folders and run `pnpm install` again.
+
 ## The link with the key
 
 At a terminal, `omega dev` prints the Studio link with the key in its fragment, `http://127.0.0.1:<port>/#t=<key>`, when the browser did not open it. Output that is not a terminal (a script, CI, a log file) prints the plain address, `http://127.0.0.1:<port>/`, with no key. It prints the `Open in Future AGI` link with the literal text `<key>` in place of the key.

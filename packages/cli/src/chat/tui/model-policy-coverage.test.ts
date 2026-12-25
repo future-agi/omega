@@ -100,7 +100,7 @@ function world(policy: object | string, extraEnv: Record<string, string> = {}, s
     const { model, stream } = JSON.parse(init.body) as { model: string; stream?: boolean };
     sent.push(`${url.host}|${model}`);
     if (url.host === down.host)
-      return Response.json({ error: { message: "overloaded" } }, { status: 503 });
+      return Response.json({ error: { message: "unavailable" } }, { status: 503 });
     const message = { role: "assistant", content: "STUB" };
     return stream === true
       ? new Response(

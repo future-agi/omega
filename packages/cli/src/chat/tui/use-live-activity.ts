@@ -19,6 +19,7 @@ import {
   type TrayEntry,
   type TrayState,
 } from "./background-tray.js";
+import type { ToolWait } from "../tool-wait.js";
 
 /** While background rows run, the process list is re-read at most this often (it shells out to `ps`). */
 export const TRAY_PROCESS_REFRESH_MS = 10_000;
@@ -30,11 +31,16 @@ export interface LiveActivityView {
   readonly streaming: string;
   readonly thinking?: TuiThinking | undefined;
   readonly waitingFor?: string | undefined;
+  readonly toolWait?: ToolWait | undefined;
+  /** `/verbose`: also shows a one-off notice about the machine, such as that it may go to sleep. */
+  readonly verbose?: boolean | undefined;
 }
 
 /** The settled summary the status bar shows until the next busy period starts. */
 export interface LiveActivitySettle {
   readonly text: string;
+  /** The same with the number of tokens, for `/verbose`. */
+  readonly details: string;
   readonly outcome: TurnSettle["outcome"];
 }
 
@@ -135,7 +141,11 @@ export function useLiveActivity(input: {
         // The status line shows it only while idle, and a period with nothing to report (start-up, a
         // compaction, a blink-fast command) keeps the last turn's summary instead of blanking it.
         if (ended !== undefined)
-          setSettle({ text: formatTurnSettle(ended), outcome: ended.outcome });
+          setSettle({
+            text: formatTurnSettle(ended, false),
+            details: formatTurnSettle(ended),
+            outcome: ended.outcome,
+          });
       },
       delta: (text) => live.tracker.delta(text, Date.now()),
       thinking: (thinking) => live.tracker.thinking(thinking.text, Date.now()),
@@ -164,10 +174,11 @@ export function useLiveActivity(input: {
           outputChars: snap.outputChars,
           ...(snap.failover !== undefined ? { failover: snap.failover } : {}),
           ...(snap.reasoningLabel !== undefined ? { reasoningLabel: snap.reasoningLabel } : {}),
-          ...(snap.statusNotice !== undefined ? { statusNotice: snap.statusNotice } : {}),
+          ...(snap.statusNotice !== undefined && view.verbose === true ? { statusNotice: snap.statusNotice } : {}),
           quietAfterMs: thresholds.quietAfterMs,
           stallAfterMs: thresholds.stallAfterMs,
           ...(view.waitingFor !== undefined ? { waitingFor: view.waitingFor } : {}),
+          ...(view.toolWait !== undefined ? { toolWait: view.toolWait } : {}),
         };
       },
       tick(now) {

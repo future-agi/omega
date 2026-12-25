@@ -21,6 +21,7 @@ import {
   publishedRequestMetadata, type StudioRunEventView, type StudioRunInterruptCode, type StudioRunStatus
 } from "@omega/studio-protocol";
 import { buildRunNoticeBody, planRunNotice, type StudioNoticeRunFacts } from "./run-notice-body.js";
+import { sqliteNoticeUsage } from "./run-notice-usage.js";
 import { changes, sqliteTransaction, type SqliteConnection, type SqliteValue } from "../store/sqlite.js";
 import { claimNotice, settleNoticeObligations } from "../store/revision-drain.js";
 import { adoptRevisionQueue, settleRevisionWork } from "../store/revision-work.js";
@@ -695,6 +696,7 @@ export class StudioRunNotices {
     if (this.db.prepare("SELECT 1 AS queued FROM studio_run_notices WHERE run_id = ? AND attempt = ? AND kind = ?").get(runId, attempt, kind) !== undefined) return undefined;
     const { noticeId, body } = buildRunNoticeBody({
       options, interruptCode: this.interruptCode, runId, facts, plan, at, endedAt, ...(revision === undefined ? {} : { revision }),
+      usage: sqliteNoticeUsage(this.db, runId, plan.started),
       output: () => {
         const saved = (facts.status === "succeeded" || facts.status === "failed") && this.hasCoreRuns()
           ? this.db.prepare("SELECT payload_json FROM omega_workflow_runs WHERE id = ? AND status = ?").get(runId, facts.status) : undefined;

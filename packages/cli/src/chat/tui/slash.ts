@@ -20,6 +20,7 @@ import { SPINNER_STYLE_NAMES, TUI_THEME_NAMES } from "./theme.js";
 import { SKIN_NAMES } from "./skin.js";
 import { MOTION_LEVELS } from "./motion.js";
 import { sessionMutatingBackendSlash } from "./busy-input-policy.js";
+import { slashMenuSentence } from "./slash-menu-words.js";
 import { BUILTIN_SLASH_PREFIX, builtinSlashLine, isOwnSlashCommand, type OwnSlashCommand, SLASH_NAMES_FOR_A_SECRET } from "./slash-newer-commands.js";
 import type { ExtensionCommandSpec } from "../../chat-slash-registry.js";
 
@@ -105,6 +106,8 @@ export type TuiSwitchCommandMode = "toggle" | "on" | "off" | "status";
 export interface TuiSlashCommandInfo {
   readonly name: string;
   readonly summary: string;
+  /** The one plain sentence `/` and Ctrl-P show for a built-in (slash-menu-words.ts); `/help` keeps `summary`. */
+  readonly menuText?: string;
   /** Commands discovered from the trusted workspace extension point are explicitly marked in menus and help. */
   readonly source?: "builtin" | "project" | "own";
   /** The name this built-in has when no command of the person's own has it: `/pr` for the row `/omega:pr`. */
@@ -1419,7 +1422,7 @@ export function withOwnSlashCommands(
     const rest = { ...entry, ...(aliases !== undefined ? { aliases } : {}) };
     if (!owned.has(entry.name)) return rest;
     const name = `${BUILTIN_SLASH_PREFIX}${entry.name.slice(1)}`;
-    return { ...rest, name, builtinName: entry.name, summary: `Omega · ${entry.summary}`, usage: (entry.usage ?? entry.name).replaceAll(entry.name, name) };
+    return { ...rest, name, builtinName: entry.name, summary: `Omega · ${entry.summary}`, ...(entry.menuText !== undefined ? { menuText: `Omega · ${entry.menuText}` } : {}), usage: (entry.usage ?? entry.name).replaceAll(entry.name, name) };
   });
   return [...builtins, ...own.map(({ name, summary, kind }): TuiSlashCommandInfo => {
     const turnEffect = kind === "skill" ? "model-turn" : "model-workflow";
@@ -1436,11 +1439,6 @@ export function withOwnSlashCommands(
       safetyLabel: CHAT_COMMAND_TURN_EFFECT_SAFETY_LABELS[turnEffect],
     };
   })];
-}
-
-/** Prefix project-owned rows wherever a command list is rendered, without changing the stored description. */
-export function tuiSlashCommandSummary(entry: Pick<TuiSlashCommandInfo, "summary" | "source">): string {
-  return entry.source === "project" ? `project · ${entry.summary}` : entry.summary;
 }
 
 /** All slash commands as {name, summary} — native + the full backend palette. Lazy + cached. */
@@ -1525,7 +1523,12 @@ export async function allSlashCommandEntries(): Promise<readonly TuiSlashCommand
   } catch {
     // native-only fallback
   }
-  cachedCommandEntries = [...entries.values()].sort((a, b) => a.name.localeCompare(b.name));
+  cachedCommandEntries = [...entries.values()]
+    .map((entry): TuiSlashCommandInfo => {
+      const menuText = entry.isAlias === true ? undefined : slashMenuSentence(entry.name);
+      return menuText === undefined ? entry : { ...entry, menuText };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
   return cachedCommandEntries;
 }
 
@@ -1718,34 +1721,34 @@ const TUI_HELP_SECTIONS: readonly { readonly title: string; readonly commands: r
   {
     title: "Start",
     commands: [
-      { name: "/new", hint: "start a fresh chat" },
-      { name: "/resume", hint: "pick up a past conversation" },
       { name: "/model", hint: "choose which AI model to use" },
       { name: "/login", hint: "connect an AI provider (sign in or paste a key)" },
+      { name: "/new", hint: "start a fresh chat" },
+      { name: "/resume", hint: "pick up a past conversation" },
     ],
   },
   {
     title: "Work with files & code",
     commands: [
-      { name: "/add <path>", hint: "share a file or folder with the chat" },
-      { name: "/diff", hint: "see what files were changed" },
       { name: "/undo", hint: "undo the file changes from the last reply" },
+      { name: "/diff", hint: "see what files were changed" },
+      { name: "/add <path>", hint: "share a file or folder with the chat" },
     ],
   },
   {
     title: "Agents & apps",
     commands: [
       { name: "/agents", hint: "see agents working for you in the background" },
-      { name: "/connect", hint: "connect apps and tools" },
       { name: "/memory", hint: "project memory — /recall <q> searches · /remember <fact>" },
+      { name: "/connect", hint: "connect apps and tools" },
     ],
   },
   {
     title: "Control",
     commands: [
-      { name: "/stop", hint: "stop the current response" },
       { name: "/settings", hint: "show effective settings" },
       { name: "/exit", hint: "leave (your chat is saved)" },
+      { name: "/stop", hint: "stop the current response" },
     ],
   },
 ];

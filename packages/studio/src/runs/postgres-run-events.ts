@@ -90,11 +90,13 @@ export class PostgresStudioRunEventStore implements StudioRunEventStore {
     const prefix = `model_${agentRunId}_`;
     const { rows } = await query(this.pool, "look up the workflow run of an agent run", `SELECT DISTINCT e.run_id FROM studio_run_events AS e
       JOIN studio_runs AS r ON r.id = e.run_id
-      WHERE ((e.kind = 'studio.model.called' AND left(e.event_json::json#>>'{metadata,modelCall,callId}', length($2)) = $2) OR
-        (e.kind IN ('workflow.step.finished', 'workflow.step.failed', 'workflow.step.waiting') AND e.event_json::json#>>'{step,runtimeRunId}' = $1) OR
-        (e.kind = 'studio.subgraph' AND (coalesce(e.event_json::json#>>'{metadata,event,runtimeRunId}',
-          e.event_json::json#>>'{metadata,event,step,runtimeRunId}') = $1 OR
-          left(e.event_json::json#>>'{metadata,event,metadata,modelCall,callId}', length($2)) = $2)))
+      WHERE strpos(e.event_json, $1) > 0 AND CASE
+        -- JSON functions refuse a text with a NUL or half of an emoji. A field and its value in quotes can stand in it only as such.
+        WHEN e.event_json ~ '\\\\u(0000|d[89a-f])' THEN strpos(e.event_json, '"callId":"' || $2) > 0 OR (e.kind <> 'studio.model.called' AND strpos(e.event_json, '"runtimeRunId":"' || $1 || '"') > 0)
+        WHEN e.kind = 'studio.model.called' THEN left(e.event_json::json#>>'{metadata,modelCall,callId}', length($2)) = $2
+        WHEN e.kind IN ('workflow.step.finished', 'workflow.step.failed', 'workflow.step.waiting') THEN e.event_json::json#>>'{step,runtimeRunId}' = $1
+        WHEN e.kind = 'studio.subgraph' THEN coalesce(e.event_json::json#>>'{metadata,event,runtimeRunId}', e.event_json::json#>>'{metadata,event,step,runtimeRunId}') = $1 OR
+          left(e.event_json::json#>>'{metadata,event,metadata,modelCall,callId}', length($2)) = $2 END
       LIMIT 2`, [agentRunId, prefix]);
     return rows.length === 1 ? String(rows[0]!.run_id) : undefined;
   }

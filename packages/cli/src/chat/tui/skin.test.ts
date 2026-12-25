@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { resolveSkin, applySkin, TUI_SKINS, SKIN_NAMES, DEFAULT_SKIN_NAME, DEFAULT_SKIN_MARK, DEFAULT_SKIN_WORDMARK } from "./skin.js";
-import { defaultTuiTheme, lightTuiTheme, plainTuiTheme, TERMINAL_DEFAULT_FOREGROUND } from "./theme.js";
+import { defaultTuiTheme, lightTuiTheme, plainTuiTheme, readableOnThisTerminal, TERMINAL_DEFAULT_FOREGROUND } from "./theme.js";
 
 describe("resolveSkin", () => {
   it("resolves each shipped skin (case-insensitive)", () => {
@@ -28,22 +28,23 @@ describe("resolveSkin", () => {
 });
 
 describe("applySkin", () => {
-  it("default (empty overrides) returns a value-equal copy of the base theme", () => {
+  it("default (empty overrides) returns the base theme as this terminal draws it", () => {
     const skin = resolveSkin(DEFAULT_SKIN_NAME)!;
     expect(skin.mark).toBe(DEFAULT_SKIN_MARK);
     expect(skin.wordmark).toBe(DEFAULT_SKIN_WORDMARK);
-    expect(applySkin(defaultTuiTheme, skin)).toEqual(defaultTuiTheme);
+    expect(applySkin(readableOnThisTerminal(defaultTuiTheme), skin)).toEqual(readableOnThisTerminal(defaultTuiTheme));
   });
   it("overrides ONLY the declared branding accents, keeping every other token from the base theme", () => {
     const neon = resolveSkin("neon")!;
     const out = applySkin(defaultTuiTheme, neon);
     // overridden branding accents come from the skin
     expect(out.brand).toBe(neon.overrides.brand);
-    expect(out.highlight).toBe(neon.overrides.highlight);
+    expect(neon.overrides.highlight).toBe("#ff2fb9");
+    expect(out.highlight).toBe("#ff41bf"); // the skin's pink, light enough for a #282c34 window
     expect(out.userPrefix).toBe(neon.overrides.userPrefix);
     // untouched tokens stay from the base theme
     expect(out.text).toBe(defaultTuiTheme.text);
-    expect(out.danger).toBe(defaultTuiTheme.danger);
+    expect(out.danger).toBe(readableOnThisTerminal(defaultTuiTheme).danger);
     expect(out.panel).toBe(defaultTuiTheme.panel);
   });
   it("composes on top of ANY base theme (skin restyles accents, theme sets the rest)", () => {

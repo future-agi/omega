@@ -63,6 +63,16 @@ export function chatRelaunchArgv(
 }
 
 /**
+ * On Windows a read of the console that has begun goes on while this process waits for the new chat, and takes the first
+ * line typed there. Closing the stream ends that read; the new chat gets the console itself. A pipe stays open: closing it
+ * would take it from the new chat too.
+ */
+function giveInputUp(stdin: { pause(): unknown; destroy(): unknown } = process.stdin): void {
+  stdin.pause();
+  stdin.destroy();
+}
+
+/**
  * Run the requested chat in the foreground with this terminal and return its exit code. Synchronous on
  * purpose: by now this process has torn its own surface down, and nothing else may read the terminal.
  */
@@ -74,6 +84,7 @@ export function runChatRelaunchSync(
   const spawn = options.spawn ?? spawnSync;
   try {
     if (request.note !== undefined) process.stderr.write(`  ${request.note}\n`);
+    if (process.platform === "win32" && process.stdin.isTTY) giveInputUp();
     const result = spawn(command, [...args], { cwd: request.cwd, stdio: "inherit", env: withCarriedSettings(withKeptBackend(request.env ?? options.env ?? process.env, request.keptBackend), request.carried) });
     if (result.error !== undefined) {
       process.stderr.write(`omega chat could not start in ${request.cwd}: ${result.error.message}\n`);

@@ -8,6 +8,7 @@
  * the transcript), it is not a turn itself, and the turns after it are numbered from where it ends.
  */
 import type { JsonObject, Message, RunInput } from "@omega/core";
+import { providerFailureWords } from "./auth-error-hint.js";
 import { COMPACT_SUMMARY_HEADER } from "./auto-compaction.js";
 import { isChatPlanContextMessage } from "./plan-file.js";
 import { ownField } from "../own-fields.js";
@@ -164,6 +165,8 @@ export interface TranscriptTurnCount {
   readonly failed?: number;
   /** Why the last turn failed; present when it did. */
   readonly lastFailure?: string;
+  /** The same in the provider's own words; present when `lastFailure` is its raw answer. */
+  readonly lastFailureWords?: string;
 }
 
 /** Counts the turns whose last assistant row is a failure card, and keeps why the last turn failed. */
@@ -177,12 +180,14 @@ function failedTurnCounter() {
   return {
     openTurn: close,
     assistantRow: (failure: ChatFailedTurnRecord | undefined): void => { current = failure; },
-    result: (): Pick<TranscriptTurnCount, "failed" | "lastFailure"> => {
+    result: (): Pick<TranscriptTurnCount, "failed" | "lastFailure" | "lastFailureWords"> => {
       const last = current;
+      const words = last === undefined ? undefined : providerFailureWords(last.error)?.replace(/[.\s]+$/u, "");
       close();
       return {
         ...(failed > 0 ? { failed } : {}),
-        ...(last !== undefined ? { lastFailure: sanitizeExternalTerminalText(last.error).trim().split("\n", 1)[0]!.slice(0, 200) } : {})
+        ...(last !== undefined ? { lastFailure: sanitizeExternalTerminalText(last.error).trim().split("\n", 1)[0]!.slice(0, 200) } : {}),
+        ...(words ? { lastFailureWords: words } : {})
       };
     }
   };
@@ -243,7 +248,8 @@ export function answeredTurns(count: TranscriptTurnCount): number {
 /** What follows the answered turns: the failed ones, the summaries, and why the last turn failed. */
 export function failedTurnsSuffix(count: TranscriptTurnCount): string {
   const failed = count.failed === undefined ? "" : `, ${count.failed} failed`;
-  const last = count.lastFailure === undefined ? "" : `; the last turn failed${count.lastFailure === "" ? "" : `: ${count.lastFailure}`}`;
+  const why = count.lastFailureWords ?? count.lastFailure;
+  const last = why === undefined ? "" : `; the last turn failed${why === "" ? "" : `: ${why}`}`;
   return `${failed}${summarizedTurnsSuffix(count)}${last}`;
 }
 

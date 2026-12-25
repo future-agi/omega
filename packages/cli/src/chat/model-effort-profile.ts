@@ -781,7 +781,18 @@ export function chatEffortStartNotice(
   return `${profile.fast.label} is on by default on this route (${profile.fast.tradeoff}); /fast off uses the standard tier.`;
 }
 
-/** True for a Claude model on Anthropic's own API that refuses an effort level (Claude 4.5 and earlier take a thinking budget). */
-export function claudeTakesNoEffort(route: ChatEffortRoute): boolean {
-  return firstPartyRoute(route, "anthropic") && claudeVersion(routeLabel(route)) !== undefined && chatModelEffortProfile(route).levels.length === 0;
+/** The GPT-3.5, GPT-4, Llama 3 and Llama 4 models by any provider's name for them: none of them reasons. Reasoning models made from a Llama do. */
+const FAMILIES_WITHOUT_EFFORT =
+  /^(?:chatgpt-4o|gpt-(?:3\.5|4(?:\.\d|o)?)|(?:meta-)?llama-?[34](?:[.-]\d)?)(?:$|[-:@](?!.*(?:nemotron|hermes|reason|think)))/;
+
+/**
+ * True for a model that is known to refuse an effort level: a Claude model on Anthropic's own API that takes a thinking
+ * budget instead (4.5 and earlier), and the families above. A name that is not known here is not one of them.
+ */
+export function takesNoEffort(route: ChatEffortRoute): boolean {
+  if (chatModelEffortProfile(route).levels.length > 0) return false;
+  return (
+    (firstPartyRoute(route, "anthropic") && claudeVersion(routeLabel(route)) !== undefined) ||
+    FAMILIES_WITHOUT_EFFORT.test(bareModel(route.model))
+  );
 }

@@ -10,6 +10,7 @@ import {
   parseReviewScope,
   type GitRunner
 } from "./git-diff.js";
+import { lineColours } from "./line-colours.js";
 
 describe("parseReviewScope", () => {
   it("defaults to freeform when no flag is present", () => {
@@ -159,9 +160,11 @@ describe("colorizeUnifiedDiff", () => {
   });
   it("wraps +/- and headers in ANSI when color is on", () => {
     const out = colorizeUnifiedDiff("@@ -1 +1 @@\n+a\n-b\n+++ b/x", true);
-    expect(out).toContain("\x1b[32m+a\x1b[0m");
-    expect(out).toContain("\x1b[31m-b\x1b[0m");
-    expect(out).toContain("\x1b[36m@@ -1 +1 @@\x1b[0m");
-    expect(out).toContain("\x1b[90m+++ b/x\x1b[0m");
+    const { added, removed, hunk, header } = lineColours().diff;
+    expect(out).toContain(`${added}+a\x1b[0m`);
+    expect(out).toContain(`${removed}-b\x1b[0m`);
+    expect(out).toContain(`${hunk}@@ -1 +1 @@\x1b[0m`);
+    expect(out).toContain(`${header}+++ b/x\x1b[0m`);
+    expect(new Set([added, removed, hunk, header]).size).toBe(4);
   });
 });

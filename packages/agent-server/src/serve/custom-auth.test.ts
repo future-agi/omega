@@ -345,7 +345,7 @@ describe("request-local attribute snapshots", () => {
     });
     const response = await fetch(server.url + "/studio/v1/runs", { headers: bearer });
     expect(response.status).toBe(401);
-    expect(await response.json()).toEqual({ error: { code: "unauthorized", message: "No valid project identity. Keep the bearer token and send a valid user credential in x-omega-project-authorization; if you sent one, check that the project's authenticate hook accepts it." } });
+    expect(await response.json()).toEqual({ error: { code: "unauthorized", message: "No valid project identity. Keep the bearer token and send a valid user credential in x-omega-project-authorization; if you sent one, check that the project's authenticate hook accepts it.", details: { expects: "project_identity" } } });
     expect(policyCalls).toBe(0);
     expect(server.upstreamCalls).toEqual([]);
   });

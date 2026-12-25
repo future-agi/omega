@@ -84,6 +84,24 @@ describe("code worker alpha parity model retry", () => {
     }));
   });
 
+  it.each<[string, string[], NodeJS.ProcessEnv]>([
+    ["--no-model-retry", ["--no-model-retry"], {}],
+    ["OMEGA_MODEL_RETRY=off", ["--model-retries", "3"], { OMEGA_MODEL_RETRY: "off" }]
+  ])("sends each request once with %s", async (_switch, flags, env) => {
+    const provider = new FetchFailedThenCompleteProvider();
+    await expect(runCodeWorkerChatRuntime({
+      args: ["--alpha-parity", ...flags],
+      env: { ...process.env, ...env },
+      task: "Return a completion message.",
+      sandboxRoot: "/workspace",
+      provider,
+      agent: alphaAgent,
+      sandboxFactory: () => new RetrySandbox(),
+      sandboxKind: "local"
+    })).rejects.toThrow("fetch failed");
+    expect(provider.rootRequests).toBe(1);
+  });
+
   it("recovers from an explicit provider overload in the same alpha-parity controller run", async () => {
     const provider = new OverloadedThenCompleteProvider();
     const sandbox = new RetrySandbox();

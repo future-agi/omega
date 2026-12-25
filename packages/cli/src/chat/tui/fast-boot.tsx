@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createElement, useEffect, useRef, useState } from "react";
@@ -20,10 +20,10 @@ import {
   DEFAULT_TUI_THEME_NAME,
   detectColorCapability,
   resolveSpinnerFrames,
-  resolveTuiTheme,
+  resolveTuiTheme, setAutoThemeBackground, setTuiColourDepth,
   type TuiTheme,
 } from "./theme.js";
-import { configureInstalledThemes, resolveDesignerTheme } from "./themes.js";
+import { configureInstalledThemes } from "./themes.js"; import { drawnColourDepth } from "./drawn-colour-depth.js"; import { backgroundWithoutAsking } from "./terminal-background.js";
 import { cliVersion } from "../../cli-version.js";
 import { installCrashHook } from "../../telemetry/crash-hook.js";
 import type { PreparedChatTuiLaunch } from "./entry.js";
@@ -67,6 +67,8 @@ interface FastBootSeed {
   readonly model: string;
   readonly backend?: string;
   readonly tipsEnabled: boolean;
+  /** Nobody has sent a message from this home yet: the App shows its welcome card then, so this picture does too. */
+  readonly firstStart: boolean;
   readonly motionLevel: MotionLevel;
   readonly spinnerFrames: readonly string[];
   readonly workspaceRoot: string;
@@ -88,6 +90,15 @@ function ownFlagValue(args: readonly string[], flag: string): string | undefined
     }
   }
   return undefined;
+}
+
+/** Whether the person's message history is still empty (`input-history-store.ts` writes it with the first message). */
+function noMessageSentYet(file: string): boolean {
+  try {
+    return statSync(file).size === 0;
+  } catch {
+    return true;
+  }
 }
 
 function readJsonSafe(file: string): Record<string, unknown> | undefined {
@@ -163,10 +174,10 @@ function readFastBootSeed(args: readonly string[], env: NodeJS.ProcessEnv): Fast
       : typeof globalCfg?.["theme"] === "string"
         ? globalCfg["theme"]
         : undefined;
-  const theme = noColor
-    ? resolveTuiTheme("plain")
-    : (resolveDesignerTheme(savedThemeName) ??
-      resolveTuiTheme(savedThemeName ?? DEFAULT_TUI_THEME_NAME));
+  // The first picture is drawn for the same terminal as the chat that takes its place (entry.tsx), so no colour jumps.
+  if (!demo) setAutoThemeBackground(backgroundWithoutAsking(env, prefs?.["backgrounds"]));
+  setTuiColourDepth(drawnColourDepth());
+  const theme = resolveTuiTheme(noColor ? "plain" : (savedThemeName ?? DEFAULT_TUI_THEME_NAME));
 
   const motionRaw = prefs?.["motion"];
   const motionLevel: MotionLevel =
@@ -186,7 +197,7 @@ function readFastBootSeed(args: readonly string[], env: NodeJS.ProcessEnv): Fast
       ? prefs["tips"]
       : typeof cfgFeatures?.["tips"] === "boolean"
         ? cfgFeatures["tips"]
-        : true;
+        : false;
 
   const saved = plainConfigChoice(globalCfg ?? {}); // empty for the demo, which reads no settings
   let backend = demo
@@ -234,6 +245,7 @@ function readFastBootSeed(args: readonly string[], env: NodeJS.ProcessEnv): Fast
     model,
     ...(backend !== undefined ? { backend } : {}),
     tipsEnabled,
+    firstStart: noMessageSentYet(path.join(omegaDir, "chat-input-history.jsonl")),
     motionLevel,
     spinnerFrames,
     workspaceRoot,
@@ -538,17 +550,17 @@ function BootableChatRoot({
 
   return (
     <Box flexDirection="column" {...(seed.fullscreen ? { height: Math.max(8, rows) } : {})}>
-      <Box marginBottom={1} flexDirection="column">
-        <Branding
-          theme={seed.theme}
-          model={seed.model}
-          sandbox
-          cwd={seed.workspaceRoot}
-          columns={cols}
-          tips
-          quickStart
-        />
-      </Box>
+      {seed.firstStart ? (
+        <Box marginBottom={1} flexDirection="column">
+          <Branding
+            theme={seed.theme}
+            model={seed.model}
+            sandbox
+            cwd={seed.workspaceRoot}
+            columns={cols}
+          />
+        </Box>
+      ) : null}
       <Box flexDirection="column" flexShrink={0}>
         {hydrationFailure !== undefined ? (
           <Box flexDirection="column" paddingLeft={1}>

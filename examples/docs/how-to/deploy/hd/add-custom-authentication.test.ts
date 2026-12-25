@@ -16,7 +16,8 @@ test("custom authentication establishes identity before operation authorization"
     assert.deepEqual(response.body, {
       error: {
         code: "unauthorized",
-        message: "No valid project identity. Keep the bearer token and send a valid user credential in x-omega-project-authorization; if you sent one, check that the project's authenticate hook accepts it."
+        message: "No valid project identity. Keep the bearer token and send a valid user credential in x-omega-project-authorization; if you sent one, check that the project's authenticate hook accepts it.",
+        details: { expects: "project_identity" }
       }
     });
   }

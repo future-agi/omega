@@ -27,6 +27,7 @@ import {
 } from "./workflow-task-tree-execution-capabilities.js";
 import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 import { forgeToolCardSummary } from "./forge-surface.js"; import { loadSkillTrustRefusal } from "./load-skill-trust-refusal.js"; import { toolAllowlistRefusal } from "./tool-allowlist-refusal.js";
+import { withoutHeldSecrets } from "./tui/error-safety.js";
 import { isOwnTool, screenCause, screenToolDetail, screenToolName, screenToolOutcome } from "./tui/plain-screen.js";
 import { salientToolDetail } from "./tui/tool-format.js";
 import { summarizeToolResult } from "./tui/tool-result-summary.js";
@@ -62,6 +63,29 @@ export function handleStreamRender(
   if (stallStatus !== undefined) writeOut(io, `\n  ${sanitizeExternalTerminalText(stallStatus)}\n  `);
 }
 
+/**
+ * What core's screen leaves, because it stands there without a name: the value of an authorization header, the password of
+ * an address without a user, and the value behind an option such as `--password`. Only a value with a digit, and no variable,
+ * path or number, so that code and help texts stay as they are.
+ */
+const UNNAMED_SECRETS: readonly (readonly [RegExp, string])[] = [
+  [/(\bauthorization["']?[^\S\r\n]*[:=][^\S\r\n]*["']?(?:Bearer|Basic|Token)[^\S\r\n]+)(?=[\w.~+/-]*\d)[\w.~+/-]{8,}=*/giu, "$1[redacted]"],
+  [/(?<=:\/\/):(?![$<{%])[^\s/@"']+(?=@)/gu, ":[redacted]"],
+  [
+    /(?<![\w-])(--?(?:[a-z]+[-_])*(?:passwords?|passwd|passphrase|api[-_]?key|token)[^\S\r\n]+["']?)(?![-$<{.~/]|[\d.]+(?:["'\s]|$)|[\w.-]+=[^=\s"'])(?=[^\s"']*\d)[^\s"']{6,}/giu,
+    "$1[redacted]"
+  ]
+];
+
+/** A variable or a placeholder where an address has its password (`://$USER:$PASS@`): no secret, but core's screen takes it for one. */
+const VARIABLE_PASSWORD = /(:(?=[$<])(?<=:\/\/[^\s/@:"']*:)(?:\$\{?\w+\}?|<[\w-]+>)@)/u;
+
+/** `text` for a row at the terminal, with the secrets in it masked as `--json` masks them. Before any cut: half a key is one too. */
+function withoutKeys(text: string): string {
+  const screened = withoutHeldSecrets(text).split(VARIABLE_PASSWORD).map((part, at) => at % 2 === 1 ? part : String(screenToolResultSecrets(part).value)).join("");
+  return UNNAMED_SECRETS.reduce((out, [pattern, mark]) => out.replace(pattern, mark), screened);
+}
+
 const TOOL_CARD_MAX_WIDTH = 100;
 const TOOL_CARD_OUTPUT_LINES = 4;
 const TOOL_CARD_ERROR_LINES = 4;
@@ -74,7 +98,7 @@ export interface ToolResultRenderOptions {
 
 function renderToolCallCard(call: ToolCall, person: boolean): string {
   if (person && isOwnTool(call.name)) {
-    return renderBulletLine([screenToolName(call.name), screenToolDetail(call.name, salientToolDetail(call.arguments))].filter((part) => part !== undefined).join(" · "));
+    return renderBulletLine([screenToolName(call.name), screenToolDetail(call.name, detailWithoutKeys(call.arguments))].filter((part) => part !== undefined).join(" · "));
   }
   const target = toolCallTarget(call);
   if (call.name === "file_read" || call.name === "file_list") {
@@ -115,6 +139,12 @@ function renderToolCallCard(call: ToolCall, person: boolean): string {
   return renderBulletLine(`${call.name}${target ? ` ${target}` : ""}`);
 }
 
+/** `salientToolDetail`, masked before it cuts the text. */
+function detailWithoutKeys(args: JsonObject): string {
+  const whole = salientToolDetail(args, Number.MAX_SAFE_INTEGER), safe = withoutKeys(whole);
+  return salientToolDetail(safe === whole ? args : safe);
+}
+
 export function renderToolResultCard(result: ToolResult, options: ToolResultRenderOptions = {}): string {
   if (!result.ok) {
     const scriptRefusal = orchestrationScriptGateRefusal(result.name, result.content);
@@ -132,7 +162,8 @@ export function renderToolResultCard(result: ToolResult, options: ToolResultRend
       : renderFailedToolResult(result.name, result.error ?? "denied by sandbox", options);
   }
   if (options.person === true && isOwnTool(result.name)) {
-    const outcome = screenToolOutcome(result.name, summarizeToolResult(result.name, result.content));
+    const summary = summarizeToolResult(result.name, screenToolResultSecrets(result.content).value);
+    const outcome = screenToolOutcome(result.name, summary === undefined ? undefined : withoutKeys(summary));
     return outcome === undefined ? "" : ` → ${outcome}\n`;
   }
   if (options.person === true && (isElasticMemberToolResultName(result.name) || isSocietyMemberToolResultName(result.name))) {
@@ -202,7 +233,7 @@ export function renderToolResultCard(result: ToolResult, options: ToolResultRend
   if (isDelegateName(result.name)) {
     const summary = stringField(content, "summary") ?? (content.ok === false ? stringField(content, "message") : undefined);
     const merged = stringField(content, "mergedArtifact");
-    const detail = summary ?? (merged !== undefined ? truncateText(oneLine(merged), 180) : "society completed");
+    const detail = summary ?? (merged !== undefined ? truncateText(oneLine(withoutKeys(merged)), 180) : "society completed");
     return renderBoxedResult(detail);
   }
   if (result.name === "continue_task_tree") {
@@ -275,12 +306,12 @@ export function renderToolResultCard(result: ToolResult, options: ToolResultRend
   if (isElasticMemberToolResultName(result.name)) {
     const tool = stringField(content, "tool") ?? result.name.slice("elastic:".length);
     const subtask = stringField(content, "subtask");
-    return renderBoxedResult(`elastic ${tool}${subtask !== undefined ? ` · ${truncateText(oneLine(subtask), 120)}` : ""}`);
+    return renderBoxedResult(`elastic ${tool}${subtask !== undefined ? ` · ${truncateText(oneLine(withoutKeys(subtask)), 120)}` : ""}`);
   }
   if (isSocietyMemberToolResultName(result.name)) {
     const tool = stringField(content, "tool") ?? result.name.slice("society:".length);
     const objective = stringField(content, "objective") ?? stringField(content, "subtaskId");
-    return renderBoxedResult(`society ${tool}${objective !== undefined ? ` · ${truncateText(oneLine(objective), 120)}` : ""}`);
+    return renderBoxedResult(`society ${tool}${objective !== undefined ? ` · ${truncateText(oneLine(withoutKeys(objective)), 120)}` : ""}`);
   }
   return `${renderBoundedLine("\n  ↳ ", `${result.name} ok`)}\n`;
 }
@@ -299,7 +330,7 @@ export function toolResultForStdout(io: ChatCommandIo, result: ToolResult, json:
   for (const line of script) {
     if (told.has(line)) continue;
     told.add(line);
-    (io.stderr ?? process.stderr).write(`${line}\n`);
+    (io.stderr ?? process.stderr).write(`${withoutKeys(line)}\n`);
   }
   return { ...result, error: refusal };
 }
@@ -514,12 +545,12 @@ function toolResultSummary(result: ToolResult, screenedError?: string): string {
   if (isElasticMemberToolResultName(result.name)) {
     const tool = stringField(content, "tool") ?? result.name.slice("elastic:".length);
     const subtask = stringField(content, "subtask");
-    return `elastic ${tool}${subtask !== undefined ? ` · ${truncateText(oneLine(subtask), 120)}` : ""}`;
+    return `elastic ${tool}${subtask !== undefined ? ` · ${truncateText(oneLine(withoutKeys(subtask)), 120)}` : ""}`;
   }
   if (isSocietyMemberToolResultName(result.name)) {
     const tool = stringField(content, "tool") ?? result.name.slice("society:".length);
     const objective = stringField(content, "objective") ?? stringField(content, "subtaskId");
-    return `society ${tool}${objective !== undefined ? ` · ${truncateText(oneLine(objective), 120)}` : ""}`;
+    return `society ${tool}${objective !== undefined ? ` · ${truncateText(oneLine(withoutKeys(objective)), 120)}` : ""}`;
   }
   const statusSummary = statusToolSummary(result.name, content);
   if (statusSummary !== undefined) {
@@ -534,7 +565,7 @@ function toolResultSummary(result: ToolResult, screenedError?: string): string {
       // A structured refusal (a binary file) is NOT a zero-line read. Summarizing it as one made
       // the tool card claim a success the tool never reported.
       if (content.ok === false) {
-        return `refused · ${truncateText(oneLine(stringField(content, "error") ?? "unreadable"), 120)}`;
+        return `refused · ${truncateText(oneLine(withoutKeys(stringField(content, "error") ?? "unreadable")), 120)}`;
       }
       const lines = `read ${linesWord(readLineCount(content, stringField(content, "content") ?? ""))}`;
       const total = numberField(content, "totalLines");
@@ -544,7 +575,7 @@ function toolResultSummary(result: ToolResult, screenedError?: string): string {
     }
     case "file_move":
       return content.ok === false
-        ? `refused · ${truncateText(oneLine(stringField(content, "error") ?? "not moved"), 120)}`
+        ? `refused · ${truncateText(oneLine(withoutKeys(stringField(content, "error") ?? "not moved")), 120)}`
         : `${content.copied === true ? "copied" : "moved"} ${stringField(content, "from") ?? "?"} → ${stringField(content, "to") ?? "?"}`;
     case "file_list":
       return `${Array.isArray(content.entries) ? content.entries.length : 0} entries`;
@@ -813,7 +844,7 @@ function excerptCardLines(text: string, maxLines: number): string[] {
     return [];
   }
   // QA #13: tool stdout/stderr is external text — strip escape/control sequences before it is boxed.
-  const lines = sanitizeExternalTerminalText(text)
+  const lines = withoutKeys(sanitizeExternalTerminalText(text))
     .replace(/\r\n/g, "\n")
     .split("\n")
     .map((line) => line.trimEnd())
@@ -831,7 +862,7 @@ function renderBoundedLine(prefix: string, value: string, suffix = ""): string {
   const budget = Math.max(1, TOOL_CARD_MAX_WIDTH - visiblePrefixLength(prefix) - suffix.length);
   // Card bodies can carry tool/model-originated text (error messages, summaries); sanitize the VALUE
   // only — the prefix/suffix are Omega's own card chrome (QA #13).
-  return `${prefix}${truncateToWidth(oneLine(sanitizeExternalTerminalText(value)), budget)}${suffix}`;
+  return `${prefix}${truncateToWidth(oneLine(withoutKeys(sanitizeExternalTerminalText(value))), budget)}${suffix}`;
 }
 
 /**
@@ -842,7 +873,7 @@ function wrapCardText(prefix: string, value: string): string[] {
   const width = Math.max(1, TOOL_CARD_MAX_WIDTH - visiblePrefixLength(prefix));
   const rows: string[] = [];
   let row = "";
-  for (const word of oneLine(sanitizeExternalTerminalText(value)).split(" ").filter((part) => part.length > 0)) {
+  for (const word of oneLine(withoutKeys(sanitizeExternalTerminalText(value))).split(" ").filter((part) => part.length > 0)) {
     let rest = word;
     while (rest.length > 0) {
       const candidate = row.length === 0 ? rest : `${row} ${rest}`;

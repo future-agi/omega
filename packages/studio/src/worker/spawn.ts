@@ -20,7 +20,7 @@ import {
 } from "./launch-policy.js";
 import { studioHostEnvNameClass } from "@omega/studio-protocol";
 import { workerEnvWriteProblem } from "./worker-env.js";
-import { resolveInstalledRuntime, studioProjectRoot } from "./installed-runtime.js";
+import { resolveInstalledRuntime, studioProjectRoot, withinRoot } from "./installed-runtime.js"; import { studioWorkspaceRoot } from "../project/workspace-root.js";
 import {
   consumeLaunchPermit, permitLaunch, prepareLaunchSnapshot, studioBootstrapArgument, studioBootstrapPacket, studioTypeScriptPlan, studioWorkerStdio
 } from "./native-launch.js";
@@ -281,7 +281,7 @@ export async function spawnStudioWorker(options: CancellableStudioWorkerSpawnOpt
     );
   }
   const packet = studioBootstrapPacket({
-    generation: host.generation, projectRoot, installedRuntimeDir: installed.installedRuntimeRoot,
+    generation: host.generation, projectRoot, installedRuntimeDir: installed.installedRuntimeRoot, workspaceRoot: withinRoot(installed.installedRuntimeRoot, projectRoot) ? undefined : studioWorkspaceRoot(projectRoot), // a project inside Omega's own checkout needs no more than that
     permittedStartupTokens: [...explicit, ...fromNodeOptions].map(canonicalStartupToken), inspect: options.inspectPort !== undefined
   });
   const snapshot = prepareLaunchSnapshot({
@@ -353,7 +353,7 @@ export async function spawnStudioWorker(options: CancellableStudioWorkerSpawnOpt
       child.once("exit", onExit);
     });
     try {
-      const request = { target: options.target, typescript: typescript.loader, startup } satisfies StudioWorkerLoadStartup & {
+      const request = { target: options.target, typescript: typescript.loader, startup, ...(options.startupMode === "serve" ? { served: true as const } : {}) } satisfies StudioWorkerLoadStartup & {
         readonly target: StudioWorkerTarget; readonly typescript: StudioTypeScriptChoice["loader"];
       };
       const load = observation === undefined ? Promise.race([ipc.call("load", request), exitedWhileLoading, aborted]) :

@@ -65,6 +65,7 @@ interface CompactJson {
     readonly totalTurns?: number;
   };
   readonly folded?: { readonly messages: number; readonly fromTurn?: number; readonly toTurn?: number };
+  readonly summaryUsage?: { readonly inputTokens?: number };
 }
 
 const compactJsonLines = (out: string): string[] => out.split("\n").filter((line) => line.startsWith("{\"compact\""));
@@ -170,11 +171,13 @@ describe("/compact --keep-recent <n> keeps the last n turns", () => {
     const lines = compactJsonLines(out).map((line) => line.split(workspace).join("<ws>").replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, "<time>"));
     expect(lines.length, out).toBe(2);
     const sha = (value: string): string => createHash("sha256").update(value).digest("hex");
-    // Recorded at BASE e427f767 (tree e5a58ca6), time and workspace masked.
+    // Recorded at BASE e427f767 (tree e5a58ca6), time and workspace masked. `landed` moved with ranked-recall.ts: /compact no
+    // longer asks the model which notes to use before it asks for the summary, so `summaryUsage` counts one request.
     expect({ dryRun: sha(lines[0]!), landed: sha(lines[1]!) }, lines.join("\n")).toEqual({
       dryRun: "438d7ff51432f15daa0f055ce17dcd93216252738234a2cb2a764e3e69f092a5",
-      landed: "a539aa279cb91175a036d52167f6fb12f5749b22026edc96088eb5fa0939c86f"
+      landed: "de32827cb49bb9e717d9d1f327729ad89cda99d74d04c15a1eae66779aea7ea0"
     });
     expect(compactJson(lines[0]!).request).toEqual({ dryRun: true, keepRecent: 4 });
+    expect(compactJson(lines[1]!).summaryUsage?.inputTokens).toBe(900); // what TurnsProvider reports for one request
   }, 60_000);
 });

@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { readTuiExitEpilogue } from "./exit-epilogue.js";
 import { ChatApp, IDLE_CTRL_C_EXIT_WINDOW_MS } from "./App.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
@@ -48,7 +48,6 @@ import {
   directoryTrustAllowsRelaxations,
   resolveDirectoryTrust,
   shouldRunDirectoryTrustCeremony,
-  DIRECTORY_TRUST_LATER_NOTE,
   DIRECTORY_TRUST_TRUSTED_NOTE,
   DIRECTORY_TRUST_REDUCED_NOTE,
 } from "../directory-trust.js";
@@ -1777,6 +1776,26 @@ describe("ChatApp — queue by default, explicit steer now, Esc flushes", () => 
   });
 });
 
+describe("ChatApp — a start of somebody who has used Omega before", () => {
+  it("has no welcome card and no tip, and the first message takes the first place of the transcript", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-returning-"));
+    onTestFinished(() => rmSync(home, { recursive: true, force: true }));
+    writeFileSync(path.join(home, "chat-input-history.jsonl"), `${JSON.stringify({ at: "2026-01-01T00:00:00.000Z", text: "hello" })}\n`);
+    let handlers: TuiEventHandlers | undefined;
+    const base = createMockTuiController({ schedule: () => {} });
+    const controller = { ...base, start(h: TuiEventHandlers) { handlers = h; base.start(h); } };
+    const { lastFrame } = render(
+      <ChatApp controller={controller} initialStatus={STATUS} columns={100} workspaceRoot={home} env={{ OMEGA_HOME: home, HOME: home }} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    expect(lastFrame() ?? "").not.toMatch(/Ω OMEGA|explain this repo|tip ·|tip: /u);
+    handlers!.onMessage({ id: "start-safety-1", role: "system", text: "Omega asks before it changes anything here." });
+    handlers!.onMessage({ id: "sys-2", role: "system", text: "second row" });
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("second row"));
+    expect((lastFrame() ?? "").match(/Omega asks before it changes anything here\./gu)).toHaveLength(1);
+  });
+});
+
 describe("ChatApp mounts with an injected backend bridge", () => {
   it("renders with the dispatchBackend prop supplied", () => {
     const controller = createMockTuiController({ schedule: () => {} });
@@ -2369,7 +2388,7 @@ describe("ChatApp — /import (Phase IMPORT: read-only preview)", () => {
 });
 
 describe("ChatApp — full-screen app mode (R3)", () => {
-  it("renders a fixed-height app: hero header, the transcript, and a pinned composer + status", async () => {
+  it("renders a fixed-height app: the transcript, and a pinned composer + status, without the welcome card", async () => {
     const ctl = {
       start(h: import("./types.js").TuiEventHandlers) {
         h.onStatus(STATUS);
@@ -2383,7 +2402,7 @@ describe("ChatApp — full-screen app mode (R3)", () => {
     await tick();
     rerender(el); // direct (non-Static) transcript needs the effect-flush before the frame settles
     const frame = (lastFrame() ?? "").replace(/\x1b\[[0-9;]*m/g, "");
-    expect(frame).toContain("Ω OMEGA");                 // fixed hero header
+    expect(frame).not.toContain("Ω OMEGA");             // the welcome card went with the first message
     expect(frame).toContain("build the retry wrapper");  // the transcript in the bounded region
     expect(frame).toContain("type a task");              // pinned composer
     expect(frame).toContain("opus-4-8");                // pinned calm status bar (essential-only model label)
@@ -2794,9 +2813,12 @@ describe("ChatApp — first-touch /undo hint reads writer cards on BOTH sides of
       interrupt() {},
       resolveApproval() {},
     };
-    const { frames } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
+    const { frames, stdin, lastFrame } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
     await tick();
     const h = (): TuiEventHandlers => handlers!;
+    // The hint is one of the rows that only the detailed view shows.
+    await submitSlashLine(stdin, lastFrame, "/verbose on");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("output mode: verbose"));
     const shellDiff = [
       "diff --git a/calc.js b/calc.js", "--- a/calc.js", "+++ b/calc.js", "@@ -1 +1 @@", "-return a - b;", "+return a + b;",
       "diff --git a/calc.test.js b/calc.test.js", "--- a/calc.test.js", "+++ b/calc.test.js", "@@ -1 +1,2 @@", " test(add);", "+test(sub);",
@@ -3085,7 +3107,7 @@ describe("ChatApp — W3-05 directory trust ceremony (seam)", () => {
       expect(lastFrame() ?? "").toMatch(/trust check/i); // nothing decided yet
       stdin.write("\r");
       // Waiting on the FRAME closing waits for the render flush (the store write is synchronous).
-      await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/Directory trusted/)); // receipt note shown
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task")); // the start's safety line says the rest
       expect(lastFrame() ?? "").not.toMatch(/trust check/i); // ceremony closed
       // The decision is persisted with a verifying receipt → full posture on the next resolve.
       const res = resolveDirectoryTrust({ workspaceRoot: ws, env });
@@ -3142,8 +3164,8 @@ describe("ChatApp — W3-05 directory trust ceremony (seam)", () => {
       await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
       expect(DIRECTORY_TRUST_REDUCED_NOTE).toMatch(/Running untrusted/); // copy contract (a REMEMBERED reduced)
       stdin.write("\x1b"); // Esc → decide later (never a blank accept, never a saved decision)
-      await vi.waitFor(() => expect((lastFrame() ?? "").replace(/\s+/gu, " ")).toContain(DIRECTORY_TRUST_LATER_NOTE));
-      expect(lastFrame() ?? "").not.toMatch(/trust check/i); // ceremony closed
+      await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/trust check/i)); // ceremony closed
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
       const res = resolveDirectoryTrust({ workspaceRoot: ws, env });
       expect(res).toMatchObject({ decision: "reduced", posture: "reduced", inHand: true });
       expect(existsSync(path.join(env.OMEGA_HOME!, "directory-trust", "decisions.json"))).toBe(false);

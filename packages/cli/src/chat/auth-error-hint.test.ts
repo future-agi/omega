@@ -87,7 +87,7 @@ describe("a rate limit is not an empty account, and an empty account is not a ra
   ])("%s: a limit that passes after a short wait", (_vendor, reply) => {
     expect(isQuotaError(reply)).toBe(false);
     expect(isRateLimitError(reply)).toBe(true);
-    expect(decorateTurnError(`Model provider m failed: ${reply}`)).toContain("wait a minute and resend");
+    expect(decorateTurnError(`Model provider m failed: ${reply}`)).toContain("wait a minute, then /retry");
   });
   it.each([
     ["xAI, new team", '403 {"code":"permission-denied","error":"Your newly created team doesn\'t have any credits or licenses yet. You can purchase those on https://console.x.ai/team/t1."}'],
@@ -293,7 +293,7 @@ describe("decorateTurnError", () => {
   it("gives rate-limit/overload failures a wait-or-switch fix", () => {
     const out = decorateTurnError("429 Too Many Requests");
     expect(out).toContain("Message failed: the AI provider is rate-limiting or overloaded right now.");
-    expect(out).toContain("Fix: wait a minute and resend, or switch models with /model.");
+    expect(out).toContain("Fix: wait a minute, then /retry, or switch models with /model.");
   });
 
   it("gives network failures a check-connection fix", () => {

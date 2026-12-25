@@ -37,7 +37,7 @@ export interface StoredGatewayAuth {
   readonly org: GatewayAuthOrgProfile;
   readonly defaultModel?: string;
   readonly cachedBalanceUsd?: number;
-  readonly cachedMonthlySpendUsd?: number;
+  readonly cachedMonthlySpendUsd?: number | undefined;
   readonly monthlyQuota?: GatewayMonthlyQuota;
   readonly topUpUrl?: string;
   readonly savedAt: string;
@@ -267,7 +267,7 @@ export function loadGatewayAuth(env: NodeJS.ProcessEnv = process.env): StoredGat
 
 /** Update cached balance / default model on disk without disturbing `0600` permissions or token. */
 export function updateStoredGatewayBalance(
-  updates: { readonly balanceUsd?: number; readonly monthlySpendUsd?: number; readonly monthlyQuota?: GatewayMonthlyQuota; readonly defaultModel?: string },
+  updates: { readonly balanceUsd?: number; readonly monthlySpendUsd?: number | undefined; readonly monthlyQuota?: GatewayMonthlyQuota; readonly defaultModel?: string },
   env: NodeJS.ProcessEnv = process.env
 ): void {
   const existing = loadGatewayAuth(env);

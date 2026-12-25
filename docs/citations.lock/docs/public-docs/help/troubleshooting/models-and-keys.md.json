@@ -7,7 +7,7 @@
       "packages/cli/src/backend-provider.ts:52-58": [{ "text": "if ((/^unknown custom provider:/i.test(resolved.message) || builtInVendorStandsIn(backend, resolved.message, env)) && chatProviderVendor(backend) === undefined) {", "sha": "57e453d608ae" }],
       "packages/cli/src/chat/backend-resolution.ts:120-122": [{ "text": "/** The refusal for the gateway backend (`--backend gateway`, or OMEGA_CHAT_LIVE with no backend) when no endpoint is set. */", "sha": "a2f32cf68a01" }],
       "packages/cli/src/chat/backend-resolution.ts:173-181": [{ "text": "*/", "sha": "4c5c354a0e29" }],
-      "packages/cli/src/chat/backend-resolution.ts:403-432": [{ "text": "}", "sha": "42cd7dfbbc68" }],
+      "packages/cli/src/chat/backend-resolution.ts:403-432": [{ "text": "}", "sha": "fcd8a7540277" }],
       "packages/cli/src/chat/backend-resolution.ts:435-450": [{ "text": "// and nothing else.", "sha": "9b1d83021369" }],
       "packages/cli/src/chat/custom-providers/path.ts:4-10": [{ "text": "export function customProvidersPath(env: NodeJS.ProcessEnv = process.env): string {", "sha": "dcfbc01cf48e" }],
       "packages/cli/src/chat/vertex-backend.ts:136-138": [{ "text": "export function vertexCredentialPresent(env: NodeJS.ProcessEnv): boolean {", "sha": "b9a7bdb44273" }],

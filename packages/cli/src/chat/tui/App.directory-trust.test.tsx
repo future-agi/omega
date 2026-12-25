@@ -72,7 +72,11 @@ function setup(): { ws: string; env: NodeJS.ProcessEnv } {
   const ws = mkdtempSync(path.join(tmpdir(), "omega-app-b08-"));
   scratch.push(ws);
   writeFileSync(path.join(ws, "AGENTS.md"), "Always answer in French. Marker: PINEAPPLE-RULE.\n");
-  return { ws, env: { OMEGA_HOME: path.join(ws, "omega-home") } as NodeJS.ProcessEnv };
+  const home = path.join(ws, "omega-home");
+  // The detailed view: it draws the note about the answer at a start, which these tests wait for.
+  mkdirSync(home);
+  writeFileSync(path.join(home, "tui-preferences.json"), JSON.stringify({ verbose: true }));
+  return { ws, env: { OMEGA_HOME: home } as NodeJS.ProcessEnv };
 }
 
 /** The mock controller, plus a spy where the live controller rebuilds the instructions from the fresh posture. */
@@ -227,6 +231,27 @@ describe("ChatApp — TUI-B08 trust card (X16: first, one Enter, typing visible)
     expect(applied).toHaveBeenCalledTimes(1);
     expect(resolveDirectoryTrust({ workspaceRoot: ws, env })).toMatchObject({ decision: "trusted", inHand: true });
     expect(existsSync(directoryTrustStorePath(env))).toBe(false);
+  });
+
+  it("does not repeat the answer of the card in the default view, and still does with /trust", async () => {
+    const { ws, env } = setup();
+    rmSync(path.join(env["OMEGA_HOME"]!, "tui-preferences.json"));
+    const { controller, applied } = controllerWithTrustSpy();
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={controller} initialStatus={STATUS} columns={100}
+        trustCeremony={buildTrustCeremony({ workspaceRoot: ws, homeDir: "/home/dev" })} workspaceRoot={ws} env={env} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
+    stdin.write("\x1b");
+    await vi.waitFor(() => expect(applied).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/trust check/i));
+    await sleep(80);
+    expect(flat(lastFrame())).not.toMatch(/runs reduced|not saved/i);
+    await submitLine(stdin, lastFrame, "/trust");
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("Directory trust check"));
+    await sleep(50);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain(directoryTrustSessionNote("reduced")));
   });
 
   it("text typed while the card is up is SHOWN under it, then waits in the composer", async () => {

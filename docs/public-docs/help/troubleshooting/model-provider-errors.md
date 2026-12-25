@@ -149,7 +149,7 @@ Without a `contextManager` the runtime neither bounds nor compacts the transcrip
 Model provider openai:gpt-6-luna failed: 429 {"error":{"message":"Rate limit reached for gpt-6-luna.","type":"requests","code":"rate_limit_exceeded"}}
 ```
 
-**Why.** You sent more requests or tokens per minute than your account allows. A `vendor:model` provider already sends a rate-limited request again, up to 3 times, waiting 0.5 s doubling to 8 s or as long as the vendor's `Retry-After` asks (up to 60 s). This error means those retries ran out, or the vendor asked for a longer wait.
+**Why.** You sent more requests or tokens per minute than your account allows. A `vendor:model` provider already sends a rate-limited request again, up to 3 times, waiting 0.5 s doubling to 8 s or as long as the vendor's `Retry-After` asks (up to 60 s). This error means those retries ran out, or the vendor asked for a longer wait. `omega chat` waits up to 90 seconds.
 
 **Fix.** Give the default retry more room:
 

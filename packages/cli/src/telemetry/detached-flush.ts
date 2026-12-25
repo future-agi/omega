@@ -245,3 +245,35 @@ export async function telemetryFlushChildMain(): Promise<void> {
     // Telemetry never reports its own failures.
   }
 }
+
+/** `fetchImpl` until `stop` is aborted: from then on a send fails at once, also one that is under way. */
+export function fetchUntil(stop: AbortSignal, fetchImpl: typeof fetch): typeof fetch {
+  return async (input, init) => {
+    const signal = init?.signal ? AbortSignal.any([init.signal, stop]) : stop;
+    signal.throwIfAborted();
+    let end = (): void => undefined;
+    const ended = new Promise<never>((_, reject) => {
+      end = () => reject(signal.reason);
+      signal.addEventListener("abort", end, { once: true });
+    });
+    try {
+      return await Promise.race([fetchImpl(input, { ...init, signal }), ended]);
+    } finally {
+      signal.removeEventListener("abort", end);
+    }
+  };
+}
+
+/**
+ * Sends the disk queue from a process that goes on running, as the flusher does and under its lock, so only one process
+ * sends it. False when events are left there because the send failed.
+ */
+export async function sendQueueWhileRunning(options: TelemetryFlushChildOptions): Promise<boolean> {
+  const { env } = options;
+  if (env[TELEMETRY_FLUSH_TOKEN_ENV] !== undefined) return true;
+  if (!existsSync(telemetryQueuePath(env))) return true;
+  const token = acquireFlushLock(env, options.nowMs?.() ?? Date.now());
+  if (token === undefined) return true; // another process is sending it
+  await runTelemetryFlushChild({ ...options, env: { ...env, [TELEMETRY_FLUSH_TOKEN_ENV]: token } });
+  return !existsSync(telemetryQueuePath(env));
+}

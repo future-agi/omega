@@ -14,6 +14,7 @@ import {
   formatChatEffortCard,
   openAiAuthModeFromProvider,
   resolveChatEffort,
+  takesNoEffort,
   type ChatEffortSettings,
 } from "./model-effort-profile.js";
 import { resolveChatNativeReasoningEffort } from "./reasoning-effort-provider.js";
@@ -135,6 +136,49 @@ describe("chatModelEffortProfile: the levels each model takes", () => {
       "medium",
       "high",
     ]);
+  });
+});
+
+describe("takesNoEffort: the models that a level of --effort is left out for", () => {
+  it.each([
+    "gpt-4o",
+    "openai/gpt-4o-mini",
+    "gpt-4o-2024-11-20",
+    "chatgpt-4o-latest",
+    "gpt-4.1-nano",
+    "gpt-4",
+    "gpt-4-turbo",
+    "gpt-3.5-turbo",
+    "llama-3.3-70b-versatile",
+    "meta-llama/llama-3.3-70b-instruct:free",
+    "meta-llama/llama-4-scout-17b-16e-instruct",
+    "Meta-Llama-3.1-8B-Instruct",
+    "llama3.2:3b",
+  ])("knows %s", (model) => {
+    expect(takesNoEffort({ model })).toBe(true);
+  });
+
+  it.each([
+    "grok-4",
+    "some-new-model",
+    "gpt-40",
+    "gpt-5.5",
+    "gpt-6-luna",
+    "openai/gpt-oss-120b",
+    "o3",
+    "mistral-small-latest",
+    "nvidia/llama-3.3-nemotron-super-49b-v1.5",
+    "deepseek-r1-distill-llama-70b",
+    "echo",
+  ])("leaves the level to %s", (model) => {
+    expect(takesNoEffort({ model })).toBe(false);
+  });
+
+  it("knows a Claude model with a thinking budget on Anthropic's own API only", () => {
+    const old = { model: "claude-haiku-4-5", vendor: "anthropic" };
+    expect(takesNoEffort(old)).toBe(true);
+    expect(takesNoEffort({ ...old, customBaseUrl: true })).toBe(false);
+    expect(takesNoEffort({ ...old, model: "claude-opus-5-6" })).toBe(false);
   });
 });
 

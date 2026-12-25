@@ -31,10 +31,11 @@ import {
   SlashMenu,
   SlashCommandHint,
   SlashNoMatchesHint,
+  SLASH_MENU_MAX,
   SLASH_PANEL_ROWS,
   activeSlashCommandHint,
   slashMenuAction,
-  slashMenuEntryTabId,
+  slashMenuKeyLine,
   slashMenuNextCategory,
   slashMenuRowBudget,
   type SlashMenuEntry
@@ -1626,9 +1627,7 @@ export const Composer = memo(function Composer({
       return;
     }
     const {
-      rawMenuMatches,
       slashCategories,
-      defaultSlashCategory,
       menuMatches,
       slashNoMatchToken,
       slashNoMatchSuggestions,
@@ -1743,10 +1742,7 @@ export const Composer = memo(function Composer({
       // as they do everywhere else in the composer.
       if ((key.leftArrow || key.rightArrow) && slashCategories.length > 1 && value.trim() === "/") {
         // Live category too: two ←/→ inside one commit window must step two tabs, not one.
-        const chosen = liveSlashCategory();
-        const liveCategory = chosen !== undefined && slashCategories.includes(chosen) ? chosen : defaultSlashCategory;
-        const currentCategory = liveCategory ?? (menuMatches[menuIndex] !== undefined ? slashMenuEntryTabId(menuMatches[menuIndex], rawMenuMatches) : undefined);
-        const nextCategory = slashMenuNextCategory(rawMenuMatches, currentCategory, key.rightArrow ? 1 : -1);
+        const nextCategory = slashMenuNextCategory(slashCategories, liveSlashCategory(), key.rightArrow ? 1 : -1);
         if (nextCategory !== undefined) {
           setSlashCategory(nextCategory);
           setMenuSel(0);
@@ -2374,8 +2370,6 @@ export const Composer = memo(function Composer({
           ...(argumentChoices?.(slashArg.command) !== undefined ? { openSet: true } : {})
         })
       : "⏎ run";
-  // The card's footer names Enter with the same verb as the hint line, so the two never disagree.
-  const enterVerb = enterHint.startsWith("⏎ run") ? "run" : enterHint.startsWith("⏎ add arguments") ? "add args" : "fill";
 
   return (
     <Box flexDirection="column">
@@ -2388,7 +2382,6 @@ export const Composer = memo(function Composer({
           tabEntries={rawMenuMatches}
           lockedRows={slashPanelRows}
           groupKeys={bareSlash}
-          enterVerb={enterVerb}
           {...(activeSlashCategory !== undefined ? { activeCategory: activeSlashCategory } : {})}
           {...(effectiveColumns !== undefined ? { columns: effectiveColumns } : {})}
         />
@@ -2479,7 +2472,7 @@ export const Composer = memo(function Composer({
               // The ⏎ part names what Enter will do on the highlighted row (`⏎ run /model`,
               // `⏎ add arguments to /background`, `⏎ run typed`) — the same rule the key applies.
               ? slashOpen
-                ? `↑/↓ select${bareSlash && slashCategories.length > 1 ? " · ←/→ tabs" : ""} · ⇥ complete · ${enterHint} · esc dismiss`
+                ? slashMenuKeyLine(enterHint, { tabs: slashCategories.length > 1, digits: menuMatches.length > 1 && menuMatches.length <= SLASH_MENU_MAX }, effectiveColumns)
                 : slashArgOpen
                   ? `↑/↓ choose · ⇥ fill in · ${enterHint}${slashArgAll > slashArgMatches.length ? ` · ${slashArgMatches.length} of ${slashArgAll}` : ""} · esc dismiss`
                   : "↑/↓ select · ⇥/⏎ insert path · esc dismiss"

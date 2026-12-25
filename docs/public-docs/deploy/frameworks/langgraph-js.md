@@ -100,7 +100,7 @@ langgraph.json env names the dotenv file <path>, which a local Docker bundle doe
 - Checkout tag and Node launcher: `packages/agent-server/src/deploy/dockerfile.ts:13-14`; `packages/agent-server/src/deploy/dockerfile.ts:114-149`. Standalone esbuild substitution and shipped files: `packages/cli/scripts/bundle.mjs:280-298`; `packages/cli/scripts/bundle.mjs:765-793`.
 - Settings, refusal messages and bridge lookup: `packages/studio/src/project/foreign-sources.ts:264-277`; `packages/studio/src/project/foreign-sources.ts:351-387`; `packages/studio/src/project/langgraph-refusal.ts:7-8`; `packages/studio/src/project/langgraph-refusal.ts:25-46`.
 - Dotenv preflight and bundle exclusion: `packages/agent-server/src/deploy/project-check.ts:78-89`; `packages/agent-server/src/deploy/project-check.ts:165-179`; `packages/agent-server/src/deploy/bundle.ts:138-163`.
-- Shell values and passthrough policy: `packages/studio/src/boundary/protected-project-loader.ts:478-490`; `packages/studio-adapter-bridge/src/process.ts:1002-1019`.
+- Shell values and passthrough policy: `packages/studio/src/boundary/protected-project-loader.ts:582-594`; `packages/studio-adapter-bridge/src/process.ts:1004-1021`.
 - Checkpointer and interrupt restrictions: `packages/bridge-runtime-node/src/adapters/langgraph-js.ts:15-24`; `packages/bridge-runtime-node/src/adapters/langgraph-js.ts:157-169`; `packages/bridge-runtime-node/src/adapters/langgraph-js.ts:185-195`.
 - Wire state and history: `packages/agent-server/src/serve/mounts/langgraph/mount.ts:1218-1221`; `packages/agent-server/src/serve/mounts/langgraph/mount.ts:1233-1269`. Run settings: `packages/agent-server/src/serve/mounts/langgraph/mount.ts:922-932`.
 
@@ -193,7 +193,7 @@ The calculator check ran a real Node child and the native SDK, with the model's 
 <details><summary>Source</summary>
 
 - Stream and final frame: `packages/bridge-runtime-node/src/adapters/langgraph-js.ts:183-221`.
-- Cancel and forget responses: `packages/bridge-runtime-node/src/runtime.mjs:129-147`. Checkpoint directory cleanup: `packages/bridge-runtime-node/src/registry.mjs:218-254`.
+- Cancel and forget responses: `packages/bridge-runtime-node/src/runtime.mjs:129-147`. Checkpoint directory cleanup: `packages/bridge-runtime-node/src/registry.mjs:222-258`.
 - Selected graph checks: `packages/bridge-runtime-node/tests/langgraph-js-native.test.mjs:66-110`.
 
 </details>

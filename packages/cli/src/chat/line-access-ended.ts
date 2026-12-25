@@ -3,6 +3,7 @@ import { detectAllProviderOptions } from "./custom-providers/options.js";
 import {
   type AccessChoice,
   accessChoices,
+  choiceWords,
   type EndedAccess,
   SEND_AGAIN,
   withEndedAccess,
@@ -51,17 +52,13 @@ async function* oneByOne(lines: readonly string[]): AsyncIterable<string> {
 
 export function lineAccessText({ sentence }: EndedAccess, question: LineAccessQuestion): string {
   const count = question.waiting.length + (question.refused === undefined ? 0 : 1);
-  const [kept, sentToo] =
-    count === 0
-      ? ["", ""]
-      : count === 1
-        ? [" Your message is kept.", ", and your message is sent"]
-        : [` Your ${count} messages are kept.`, ", and your messages are sent"];
+  const kept =
+    count === 0 ? "" : count === 1 ? " Your message is kept." : ` Your ${count} messages are kept.`;
   return [
     "",
     `  ${sentence}${kept}`,
-    ...question.choices.map(({ label }, index) => `  ${index + 1}  ${label}`),
-    `  Type a number to go on${sentToo}.`,
+    ...question.choices.map((choice, index) => `  ${index + 1}  ${choiceWords(choice, count)}`),
+    "  Type a number.",
     "",
     "",
   ].join("\n");
@@ -69,7 +66,7 @@ export function lineAccessText({ sentence }: EndedAccess, question: LineAccessQu
 
 /** What the chat says of a message that the person began before the question. */
 export const BEGUN_BEFORE =
-  "  You began that line before the question, so it is kept as a message. Type a number to go on, and it is sent.\n\n";
+  '  You began that line before the question, so it is kept as a message. Type a number: it is sent when you go on, and "Not now" gives it back.\n\n';
 
 /** What the chat says when the provider that a number chose did not connect: the question stays. */
 export const NOT_CONNECTED =
@@ -131,12 +128,17 @@ export async function signInAgain(
   readonly kept: KeptMessages;
 }> {
   const { loginCommand } = await import("../auth-command.js");
+  // Ctrl+C while the browser is open ends the sign-in, not the chat: the question comes back. A second one ends Omega.
+  const stopped = new AbortController();
+  const stop = (): void => stopped.abort();
+  process.once("SIGINT", stop);
   const exitCode = await loginCommand([vendor, account ? "--oauth" : "--api-key"], {
     stdout: process.stdout,
     stderr: process.stderr,
     isTty: true,
+    signal: stopped.signal,
     ...(io.env !== undefined ? { env: io.env } : {}),
-  });
+  }).finally(() => process.off("SIGINT", stop));
   const { firstMessage: _, ...rest } = io;
   const isSentNow = exitCode === 0 && kept.refused !== undefined;
   return {

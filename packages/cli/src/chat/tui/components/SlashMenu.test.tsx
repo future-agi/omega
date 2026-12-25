@@ -9,27 +9,27 @@ import {
   slashMenuAction,
   slashMenuCategoryIds,
   slashMenuDetailRows,
-  slashMenuEntryTabId,
-  slashMenuHiddenCount,
   slashMenuNextCategory,
   slashMenuNoMatchSuggestions,
-  slashMenuVisibleTabs,
+  slashMenuKeyLine,
+  slashMenuTabLine,
+  slashMenuTabRows,
   slashMenuWindow,
   slashMenuRowBudget,
   slashMenuRowPlan,
   truncatePathMiddle,
   SLASH_MENU_MAX,
   SLASH_MENU_RESERVED_ROWS,
-  type SlashMenuCategoryTab,
   type SlashMenuEntry
 } from "./SlashMenu.js";
-import { SLASH_CORE_TIER } from "../slash-discovery.js";
 import { Composer } from "./Composer.js";
 import { defaultTuiTheme } from "../theme.js";
 import { allSlashCommandEntries } from "../slash.js";
 import { slashCommandOpensArgumentComposer } from "../slash-command-preview.js";
 // Loaded here, because the command list loads it on first use and a test's time limit should not cover that.
 import "../../command-palette.js";
+
+const plainFrame = (frame: string | undefined): string => (frame ?? "").replace(/\x1b\[[0-9;]*m/g, "");
 
 const settleInkInput = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
@@ -60,7 +60,7 @@ describe("filterSlashEntries", () => {
   it("returns all entries for a bare '/'", () => {
     expect(filterSlashEntries("/", entries)).toHaveLength(entries.length);
   });
-  it("turns the full catalog's bare '/' view into the curated core tier with a hidden-count", () => {
+  it("lists every command on a bare '/': the everyday ones first, then the rest by name, the rare ones last", () => {
     const catalog: readonly SlashMenuEntry[] = [
       { name: "/zebra", summary: "extension command", category: "extension" },
       { name: "/help", summary: "show commands", category: "core" },
@@ -75,17 +75,31 @@ describe("filterSlashEntries", () => {
       { name: "/models", summary: "alias for /model", isAlias: true, category: "core" },
     ];
     const shown = filterSlashEntries("/", catalog);
-    // Core tier only, in curated rank order, with the curated plain-language one-liners.
-    expect(shown.map((entry) => entry.name)).toEqual(["/help", "/model", "/login", "/memory", "/stop", "/exit"]);
-    expect(shown[0]?.summary).toBe(SLASH_CORE_TIER[0]?.summary);
-    expect(shown.every((entry) => entry.coreTier === true)).toBe(true);
-    // Alias stubs are not counted or listed; the rest of the catalog is one muted row away.
-    expect(slashMenuHiddenCount(shown)).toBe(4); // /zebra /permissions /home /heapdump
+    // /zebra is a person's own command. /heapdump is not listed before it is typed, and an alias stub never is.
+    expect(shown.map((entry) => entry.name)).toEqual(["/model", "/login", "/help", "/memory", "/exit", "/permissions", "/stop", "/zebra", "/home"]);
+    expect(shown.every((entry) => entry.matchKind === "browse")).toBe(true);
   });
   it("prefix-matches the typed token", () => {
     expect(filterSlashEntries("/mo", entries).map((e) => e.name)).toEqual(["/model", "/models"]);
     expect(filterSlashEntries("/mem", entries).map((e) => e.name)).toEqual(["/memory"]);
     expect(filterSlashEntries("/zzz", entries)).toEqual([]);
+  });
+  it("looks a typed word up in the sentences too, behind the commands it names", () => {
+    const catalog: readonly SlashMenuEntry[] = [
+      { name: "/status", summary: "session glance", menuText: "model, turns and cost of this chat" },
+      { name: "/cost", summary: "session token + USD total", menuText: "what this chat has cost so far" },
+      { name: "/costume", summary: "dress up without debts" },
+      { name: "/accost", summary: "talk to somebody" },
+      { name: "/debug", summary: "runtime snapshot", menuText: "what debugging costs" },
+    ];
+    const names = (typed: string): readonly string[] => filterSlashEntries(typed, catalog).map((entry) => entry.name);
+    // The exact name stays on top, then the sentences, then the advanced ones. Letters inside a word do not count.
+    expect(names("/cost")).toEqual(["/cost", "/status", "/debug"]);
+    expect(names("/cos")).toEqual(["/cost", "/costume", "/status", "/debug"]);
+    expect(names("/co")).toEqual(["/cost", "/costume"]);
+    // A name goes before a sentence, also the name of an advanced command.
+    expect(names("/deb")).toEqual(["/debug", "/costume"]);
+    expect(filterSlashEntries("/cost", catalog).map((entry) => entry.matchKind)).toEqual(["exact", "semantic", "semantic"]);
   });
   it("never lists alias stubs; typing the alias surfaces the canonical command", () => {
     const withAlias: readonly SlashMenuEntry[] = [
@@ -95,14 +109,14 @@ describe("filterSlashEntries", () => {
     expect(filterSlashEntries("/rou", withAlias).map((e) => e.name)).toEqual(["/workflow"]);
     expect(filterSlashEntries("/w", withAlias).map((e) => e.name)).toEqual(["/workflow"]);
   });
-  it("hides advanced commands behind typing: shown only when nothing else matches or the exact name is typed", () => {
+  it("a typed word finds advanced commands too, behind the others; the exact name brings one to the top", () => {
     const tiered: readonly SlashMenuEntry[] = [
       { name: "/release", summary: "ship checklist (maintainers)", category: "core" },
       { name: "/resume", summary: "pick up a past conversation", category: "session" },
       { name: "/heapdump", summary: "heap snapshot", category: "operator" },
     ];
-    expect(filterSlashEntries("/re", tiered).map((e) => e.name)).toEqual(["/resume"]);
-    expect(filterSlashEntries("/release", tiered).map((e) => e.name)).toContain("/release");
+    expect(filterSlashEntries("/re", tiered).map((e) => e.name)).toEqual(["/resume", "/release"]);
+    expect(filterSlashEntries("/release", tiered).map((e) => e.name)).toEqual(["/release"]);
     expect(filterSlashEntries("/heapd", tiered).map((e) => e.name)).toEqual(["/heapdump"]);
   });
   it("narrows as the query lengthens: a name match never falls back to the full catalog", () => {
@@ -213,53 +227,43 @@ describe("slashMenuAction (pure)", () => {
   });
 });
 
-describe("SlashMenu group tabs (pure)", () => {
-  it("maps entries to the single 7-group taxonomy and orders tabs by it", () => {
-    // /model,/clear → Basics (both on the curated list, TUI-B09); /mcp → Apps & tools; /memory → Session (memory
-    // lives with session state); /models → Settings.
-    expect(slashMenuCategoryIds(entries)).toEqual(["basics", "apps", "session", "settings"]);
-    expect(slashMenuEntryTabId(entries[0]!, entries)).toBe("basics");
-    expect(slashMenuEntryTabId(entries[3]!, entries)).toBe("apps");
+describe("SlashMenu tabs (pure)", () => {
+  it("All comes first, then the tabs that hold a command, always in one order", () => {
+    // /memory and /clear → Chat; /mcp and /model → Settings; /models is on no list here, so it is in All alone.
+    expect(slashMenuCategoryIds(entries)).toEqual(["all", "chat", "settings"]);
+    expect(slashMenuTabRows(entries, "all")).toBe(entries);
+    expect(slashMenuTabRows(entries, "chat").map((entry) => entry.name)).toEqual(["/memory", "/clear"]);
+    // Commands that all stand under one tab need none, and neither do those that are in All alone.
+    expect(slashMenuCategoryIds(slashMenuTabRows(entries, "chat"))).toEqual([]);
+    expect(slashMenuCategoryIds(entries.filter((entry) => entry.name === "/models"))).toEqual([]);
   });
 
-  it("maps a full command-center menu to outcome groups, never internal category labels", () => {
-    const commandCenterEntries: readonly SlashMenuEntry[] = [
-      { name: "/home", summary: "command center", category: "core", categoryLabel: "Core" },
-      { name: "/workflow", summary: "choose route", category: "workflow", categoryLabel: "Workflow and Code" },
-      { name: "/society", summary: "agent teams", category: "team", categoryLabel: "Agents and Background" },
-      { name: "/tasks", summary: "background work", category: "team", categoryLabel: "Agents and Background" },
-      { name: "/memory", summary: "governed memory", category: "memory", categoryLabel: "Memory and Attribution" },
-      { name: "/connect", summary: "connection handoff", category: "setup", categoryLabel: "Setup and Safety" },
-      { name: "/realtime", summary: "session continuity", category: "capabilities", categoryLabel: "Capabilities and MCP" },
-    ];
-    // TUI-B09: /home left Basics (a curated twelve) for Session.
-    expect(slashMenuCategoryIds(commandCenterEntries)).toEqual(["agents", "apps", "session"]);
-    expect(slashMenuEntryTabId(commandCenterEntries[1]!, commandCenterEntries)).toBe("agents");
-    // Core-tier rows collapse to one tab so the curated bare-"/" view renders whole.
-    expect(slashMenuEntryTabId({ name: "/model", summary: "", coreTier: true }, commandCenterEntries)).toBe("core");
+  it("shows every tab where they fit, and only the open one with a mark for the rest where they do not", () => {
+    const words = ["All", "Chat", "Code", "Agents", "Settings"];
+    const line = (open: number, columns: number): string => {
+      const { before, open: shown, after } = slashMenuTabLine(words.map((label, index) => ({ id: label, label, count: index === 0 ? 175 : 35, active: index === open })), columns);
+      return `${before}${shown}${after}`;
+    };
+    for (let open = 0; open < words.length; open += 1) {
+      for (const columns of [46, 60, 80, 200]) {
+        expect(line(open, columns)).toBe(words.map((word, index) => (index === open ? `[${word} ${index === 0 ? 175 : 35}]` : word)).join("  "));
+        expect(line(open, columns).length).toBeLessThanOrEqual(columns - 4);
+      }
+    }
+    expect(line(0, 42)).toBe("[All 175] · more ›");
+    expect(line(3, 40)).toBe("‹ [Agents 35] · more ›");
+    expect(line(4, 40)).toBe("‹ [Settings 35]");
   });
 
-  it("caps the rendered tab strip to the terminal width with overflow markers (80 and 100 cols)", () => {
-    const tabs: readonly SlashMenuCategoryTab[] = [
-      { id: "basics", label: "Basics", count: 14, active: false },
-      { id: "files", label: "Files", count: 12, active: false },
-      { id: "coding", label: "Coding", count: 19, active: true },
-      { id: "agents", label: "Agents", count: 17, active: false },
-      { id: "apps", label: "Apps & tools", count: 21, active: false },
-      { id: "session", label: "Session", count: 28, active: false },
-      { id: "settings", label: "Settings", count: 33, active: false },
-      { id: "more", label: "More", count: 31, active: false },
-    ];
-    const at80 = slashMenuVisibleTabs(tabs, 80);
-    expect(at80.tabs.some((tab) => tab.active)).toBe(true);
-    expect(at80.tabs.length).toBeLessThan(tabs.length);
-    expect(at80.leftHidden + at80.tabs.length + at80.rightHidden).toBe(tabs.length);
-    const at100 = slashMenuVisibleTabs(tabs, 100);
-    expect(at100.tabs.length).toBeGreaterThanOrEqual(at80.tabs.length);
-    expect(at100.tabs.some((tab) => tab.active)).toBe(true);
-    // Rendered width never exceeds the terminal budget.
-    const rendered = at80.tabs.map((tab) => `${tab.active ? `[${tab.label} ${tab.count}]` : `${tab.label} ${tab.count}`}`).join("  ");
-    expect(rendered.length).toBeLessThanOrEqual(80);
+  it("the key line drops a key in a narrow window, never the end of the command that Enter acts on", () => {
+    const browse = { tabs: true, digits: false };
+    expect(slashMenuKeyLine("⏎ fill /model", browse)).toBe("↑/↓ select · ←/→ tabs · ⇥ complete · ⏎ fill /model · esc dismiss");
+    expect(slashMenuKeyLine("⏎ fill /model", browse, 60)).toBe("↑/↓ · ←/→ tabs · ⇥ complete · ⏎ fill /model · esc dismiss");
+    expect(slashMenuKeyLine("⏎ fill /model", browse, 50)).toBe("↑/↓ · ←/→ tabs · ⏎ fill /model · esc dismiss");
+    expect(slashMenuKeyLine("⏎ add arguments to /background", browse, 50)).toBe("⏎ add arguments to /background · esc dismiss");
+    const typed = { tabs: false, digits: true };
+    expect(slashMenuKeyLine("⏎ run /model", typed, 80)).toBe("↑/↓ select · 1-9 pick · ⇥ complete · ⏎ run /model · esc dismiss");
+    expect(slashMenuKeyLine("⏎ run /model", typed, 60)).toBe("↑/↓ select · ⇥ complete · ⏎ run /model · esc dismiss");
   });
 
   it("suggests likely commands for typo-heavy no-match tokens", () => {
@@ -278,10 +282,12 @@ describe("SlashMenu group tabs (pure)", () => {
     ]);
   });
 
-  it("cycles group tabs in both directions", () => {
-    expect(slashMenuNextCategory(entries, "basics", 1)).toBe("apps");
-    expect(slashMenuNextCategory(entries, "basics", -1)).toBe("settings");
-    expect(slashMenuNextCategory(entries, "settings", 1)).toBe("basics");
+  it("steps through the tabs in both directions, round the strip", () => {
+    const ids = slashMenuCategoryIds(entries);
+    expect(slashMenuNextCategory(ids, undefined, 1)).toBe("chat");
+    expect(slashMenuNextCategory(ids, "all", -1)).toBe("settings");
+    expect(slashMenuNextCategory(ids, "settings", 1)).toBe("all");
+    expect(slashMenuNextCategory(ids, "settings", -1)).toBe("chat");
   });
 });
 
@@ -318,9 +324,7 @@ describe("SlashMenu (render)", () => {
     expect(frame).toContain("switch the model");
     expect(frame).toContain("/models");
     expect(frame).toContain("▸"); // highlight marker
-    expect(frame).toContain("[Basics 1]");
-    expect(frame).toContain("Session 1");
-    expect(frame).toContain("Settings 1");
+    expect(frame).toContain("[All 3]  Chat  Settings");
     const flattened = frame.replace(/[│╭╮╰╯─]/g, " ").replace(/\s+/g, " ");
     // The detail card is compact: usage + example + next + one plain-words meta line.
     expect(flattened).toContain("learn /model");
@@ -337,7 +341,8 @@ describe("SlashMenu (render)", () => {
     expect(flattened).not.toContain("goal ");
     expect(flattened).not.toContain("press ");
     expect(flattened).not.toContain("No model turn");
-    expect(frame).toContain("←→ groups");
+    // The keys are named once, in the composer's hint line under the draft.
+    expect(frame).not.toMatch(/Enter|Esc|←→/u);
     // vertical: each command on its own line
     const lines = frame.split("\n");
     expect(lines.some((l) => l.includes("/model") && !l.includes("/models"))).toBe(true);
@@ -347,31 +352,29 @@ describe("SlashMenu (render)", () => {
     const frame = render(<SlashMenu theme={defaultTuiTheme} entries={entries.slice(0, 1)} selected={0} columns={70} />).lastFrame() ?? "";
     const lines = frame.split("\n");
     const cardStart = lines.findIndex((line) => line.includes("learn /model"));
-    const footer = lines.findIndex((line) => line.includes("↑↓ choose"));
+    const border = lines.findIndex((line) => line.startsWith("╰"));
     expect(cardStart).toBeGreaterThan(-1);
-    expect(footer - cardStart).toBeLessThanOrEqual(6);
+    expect(border - cardStart).toBeLessThanOrEqual(6);
   });
 
-  it("can render a filtered group while keeping all tab counts visible", () => {
-    const apps = entries.filter((entry) => entry.name === "/mcp");
+  it("shows one tab's rows, with the count on that tab only", () => {
+    const rows = slashMenuTabRows(entries, "chat");
     const frame = render(
       <SlashMenu
         theme={defaultTuiTheme}
-        entries={apps}
+        entries={rows}
         tabEntries={entries}
-        activeCategory="apps"
+        activeCategory="chat"
         selected={0}
         columns={80}
       />
     ).lastFrame() ?? "";
-    expect(frame).toContain("Basics 2");
-    expect(frame).toContain("[Apps & tools 1]");
-    expect(frame).toContain("/mcp");
-    expect(frame).toContain("←→ groups");
+    expect(frame).toContain("All  [Chat 2]  Settings");
+    expect(frame).toContain("/memory");
     expect(frame).not.toContain("/model");
   });
 
-  it("renders plain outcome-group labels, never internal category labels", () => {
+  it("renders plain tab labels, never internal category labels", () => {
     const frame = render(
       <SlashMenu
         theme={defaultTuiTheme}
@@ -383,42 +386,29 @@ describe("SlashMenu (render)", () => {
         columns={80}
       />
     ).lastFrame() ?? "";
-    expect(frame).toContain("Apps & tools 1");
-    expect(frame).toContain("Session 1");
+    expect(frame).toContain("[All 2]  Chat  Settings");
     expect(frame).not.toContain("Capabilities and MCP");
     expect(frame).not.toContain("Memory and Attribution");
   });
 
-  it("renders the curated core-tier view: no tab strip, no guides, one muted more-row", () => {
+  it("browsing shows a name and one plain sentence a row, with no argument hints, no card and no key line", () => {
     const catalog: readonly SlashMenuEntry[] = [
       { name: "/help", summary: "show commands", category: "core" },
-      { name: "/model", summary: "switch the model", category: "core" },
+      { name: "/model", summary: "switch the model — /model add · edit", menuText: "choose the AI model", usage: "/model [model]", category: "core" },
       { name: "/login", summary: "log in", category: "setup" },
       { name: "/exit", summary: "quit", category: "session" },
       { name: "/heapdump", summary: "heap snapshot", category: "operator" },
-      { name: "/components", summary: "component wiring", category: "operator" },
+      { name: "/sandbox-add-read-dir", summary: "read one more folder", category: "operator" },
     ];
-    const core = filterSlashEntries("/", catalog);
-    const frame = render(<SlashMenu theme={defaultTuiTheme} entries={core} selected={0} columns={80} />).lastFrame() ?? "";
-    const flattened = frame.replace(/[│╭╮╰╯─]/g, " ").replace(/\s+/g, " ");
-    expect(frame).toContain("/help");
-    expect(frame).toContain("/model");
-    expect(flattened).toContain("… 2 more — keep typing to search, or /help all");
-    // The heavy chrome is gone: no tab strip, no journey/flow guides, no learn card on the core view.
-    expect(frame).not.toContain("outcomes");
-    expect(frame).not.toContain("pick an outcome");
-    expect(frame).not.toContain("plain ");
-    expect(frame).not.toContain("learn /help");
-    expect(frame).not.toContain("/heapdump");
-    // The footer may only name `1-9 jump` when the ordinals are really on screen AND the key really
-    // fires. `slashMenuAction` disables the digit once the list scrolls, and the rows drop their
-    // ordinal at the same threshold — so the two must agree, whichever side of it this fixture is on.
-    // (The shipped bare-"/" view is on the scrolling side: 14 entries, 8 rows, and pressing "3"
-    // there typed "/3" while an earlier draft of this footer still advertised the jump.)
-    const hasOrdinals = /\/help\s+1\b/.test(frame);
-    expect(frame).toContain("↑↓ choose");
-    expect(frame).toContain("Enter run · Esc close · /help all");
-    expect(frame.includes("1-9 jump")).toBe(hasOrdinals);
+    const list = filterSlashEntries("/", catalog);
+    for (const columns of [60, 110]) {
+      const lines = plainFrame(render(<SlashMenu theme={defaultTuiTheme} entries={list} selected={0} columns={columns} />).lastFrame()).split("\n");
+      expect(lines).toHaveLength(2 + 1 + 5);
+      expect(lines[1]).toMatch(/^│ \[All 5\] {2}Chat {2}Settings +│$/u);
+      expect(lines[2]).toMatch(/^│ ▸ \/model +1? +choose the AI model +│$/u);
+      // The longest name is shown whole, because it is what a person types.
+      expect(lines.at(-2)).toMatch(/^│ {3}\/sandbox-add-read-dir +\d +read one more folder +│$/u);
+    }
   });
 
   // The `@`-file list is the same widget, but `mention-menu.ts` deliberately has no digit branch
@@ -521,7 +511,7 @@ describe("SlashMenu (render)", () => {
         theme={defaultTuiTheme}
         token="/watsap"
         suggestions={[
-          { name: "/connect", summary: "connect apps and tools" },
+          { name: "/connect", summary: "connect apps and tools — see what is linked", menuText: "connect apps and tools" },
           { name: "/platforms", summary: "platform parity" },
         ]}
         columns={80}
@@ -529,8 +519,7 @@ describe("SlashMenu (render)", () => {
     ).lastFrame() ?? "";
     const flattened = frame.replace(/[│╭╮╰╯─]/g, " ").replace(/\s+/g, " ");
     expect(flattened).toContain("No command /watsap — did you mean:");
-    expect(flattened).toContain("/connect connect apps and tools");
-    expect(flattened).toContain("/platforms platform parity");
+    expect(flattened).toContain("/connect connect apps and tools /platforms platform parity");
     // GATE-TUI-001..004 — the hint said `Enter accept` while Enter silently replaced the typed
     // token. Enter now runs what was typed; ⇥ applies a suggestion.
     expect(flattened).toContain("⏎ run typed · ⇥ use suggestion · Esc dismiss · /help to browse");
@@ -564,29 +553,16 @@ describe("SlashMenu (render)", () => {
     // A long summary truncates with an ellipsis onto ONE row — it never wraps under the name column.
     expect(lines.filter((line) => line.includes("/getstarted"))).toHaveLength(1);
     expect(stripAnsi(frame)).toContain("…");
-    // The footer swaps to its compact variant instead of wrapping.
-    expect(frame).toContain("↑↓ · Enter run · Esc close");
   });
 
-  it("QA #16 — at 60 cols rows stay one line each and the footer never wraps", () => {
+  it("QA #16 — at 60 cols rows and tabs stay one line each", () => {
     const frame = render(<SlashMenu theme={defaultTuiTheme} entries={narrowEntries} selected={0} columns={60} />).lastFrame() ?? "";
     const lines = stripAnsi(frame).split("\n");
     for (const line of lines) {
       expect(line.length, `line overflows 60 cols: ${JSON.stringify(line)}`).toBeLessThanOrEqual(60);
     }
     expect(lines.filter((line) => line.includes("/getstarted"))).toHaveLength(1);
-    // With a tab strip present, 60 cols fits the terse footer — every affordance still on ONE line.
-    expect(frame).toContain("↑↓ · Enter · ←→ groups · Esc · /help all");
-  });
-
-  it("QA #16 — the curated bare-'/' more-row shortens at narrow widths", () => {
-    const core: SlashMenuEntry[] = [
-      { name: "/help", summary: "see what Omega can do", coreTier: true, category: "core", categoryLabel: "Core" }
-    ];
-    (core as SlashMenuEntry[] & { hiddenCount?: number }).hiddenCount = 12;
-    const frame = render(<SlashMenu theme={defaultTuiTheme} entries={core} selected={0} columns={40} />).lastFrame() ?? "";
-    expect(frame).toContain("… 12 more — /help all");
-    expect(frame).not.toContain("keep typing to search");
+    expect(lines.filter((line) => line.includes("All 3"))).toHaveLength(1);
   });
 });
 
@@ -604,6 +580,7 @@ describe("Composer slash dropdown (integration)", () => {
     // The menu-mode hint row names what Enter will do on the highlighted row. ←/→ browse the group tabs
     // only on a bare "/", so a typed query's row does not offer them (they move the cursor).
     expect(frame).toContain("↑/↓ select · ⇥ complete · ⏎ run /model · esc dismiss");
+    expect(frame.match(/⏎|Enter/gu)).toHaveLength(1);
   });
 
   it("Enter runs the highlighted command (Tab is the key that completes)", async () => {
@@ -721,27 +698,22 @@ describe("Composer slash dropdown (integration)", () => {
     );
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("▸ /model"));
     await settleInkInput();
-    stdin.write("\x1B[C"); // right arrow: Core -> Capabilities
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("▸ /mcp"));
+    stdin.write("\x1B[C"); // right arrow: All -> Chat
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("▸ /memory"));
     await settleInkInput();
     stdin.write("\r");
-    await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledWith("/mcp"));
+    await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledWith("/memory"));
   });
 
-  it("opens bare slash on the first group tab instead of dumping every command at once", () => {
+  it("opens a bare slash on All, with every command", () => {
     const frame = render(
       <Composer theme={defaultTuiTheme} value="/" onChange={() => {}} onSubmit={() => {}} commandEntries={entries} columns={80} />
     ).lastFrame() ?? "";
-    // TUI-B09: Basics is the curated list, so /model and /clear open it and /models waits under Settings.
-    expect(frame).toContain("[Basics 2]");
-    expect(frame).toContain("/model");
-    expect(frame).toContain("/clear");
-    expect(frame).not.toContain("list models");
-    expect(frame).not.toContain("/memory");
-    expect(frame).not.toContain("/mcp");
+    expect(frame).toContain("[All 5]");
+    for (const entry of entries) expect(frame).toContain(entry.name);
   });
 
-  it("bare slash over the real catalog shows the ranked core tier whole, with a muted more-row", () => {
+  it("a bare slash over the real catalog lists and counts only what a person can use now, the everyday ones first", () => {
     const catalog: readonly SlashMenuEntry[] = [
       { name: "/help", summary: "show commands", category: "core" },
       { name: "/model", summary: "switch the model", category: "core" },
@@ -752,13 +724,11 @@ describe("Composer slash dropdown (integration)", () => {
     const frame = render(
       <Composer theme={defaultTuiTheme} value="/" onChange={() => {}} onSubmit={() => {}} commandEntries={catalog} columns={80} />
     ).lastFrame() ?? "";
-    const flattened = frame.replace(/[│╭╮╰╯─]/g, " ").replace(/\s+/g, " ");
-    expect(frame).toContain("/help");
-    expect(frame).toContain("/model");
-    expect(frame).toContain("/login");
-    expect(frame).toContain("/exit");
+    expect([...frame.matchAll(/^│ (?:▸ | {2})(\/[\w-]+)/gmu)].map((match) => match[1])).toEqual(["/model", "/login", "/help", "/exit"]);
+    expect(frame).toContain("[All 4]");
     expect(frame).not.toContain("/heapdump");
-    expect(flattened).toContain("… 1 more — keep typing to search, or /help all");
+    // One line names the keys, under the draft; the list has none of its own.
+    expect(frame.match(/⏎|Enter/gu)).toHaveLength(1);
   });
 
   it("right arrow switches group tabs in the command-center slash menu", async () => {
@@ -773,15 +743,14 @@ describe("Composer slash dropdown (integration)", () => {
     const { lastFrame, stdin } = render(
       <Composer theme={defaultTuiTheme} value="/" onChange={onChange} onSubmit={onSubmit} commandEntries={commandCenterEntries} columns={80} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("▸ /home"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("[All 4]"));
     await settleInkInput();
     stdin.write("\x1B[C");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("▸ /workflow"));
-    const frame = lastFrame() ?? "";
-    expect(frame).toContain("[Agents 3]");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("[Agents 2]"));
+    expect(lastFrame() ?? "").toContain("▸ /tasks");
     await settleInkInput();
     stdin.write("\r");
-    await vi.waitFor(() => expect(onChange).toHaveBeenCalledWith("/workflow "));
+    await vi.waitFor(() => expect(onChange).toHaveBeenCalledWith("/tasks "));
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
@@ -968,8 +937,6 @@ describe("SlashMenu — long-name truncation (S8)", () => {
   });
 });
 
-const plainFrame = (frame: string | undefined): string => (frame ?? "").replace(/\x1b\[[0-9;]*m/g, "");
-
 describe("SlashMenu fits the terminal height (X01: ROB-04)", () => {
   it("budgets the rows the composer, its hint, the status bar and Ink's last row leave", () => {
     expect(SLASH_MENU_RESERVED_ROWS).toBe(6);
@@ -979,29 +946,47 @@ describe("SlashMenu fits the terminal height (X01: ROB-04)", () => {
     expect(slashMenuRowBudget(4)).toBe(1);
   });
 
-  it("plans entries first, then the '… N more' line, then the detail card, then the rest of the entries", () => {
+  it("plans entries first, then the detail card, then the rest of the entries", () => {
     // Unbounded: everything, as before.
-    expect(slashMenuRowPlan({ total: 14, selected: 0, budget: Number.POSITIVE_INFINITY, fixedRows: 3, hiddenLine: true, previewRows: 0 }))
-      .toEqual({ rows: SLASH_MENU_MAX, hiddenLine: true, previewRows: 0 });
-    // 100x18, bare "/": 12 rows = border 2 + footer 1 + hidden 1 + 7 rows + "↓ 7 more".
-    expect(slashMenuRowPlan({ total: 14, selected: 0, budget: 12, fixedRows: 3, hiddenLine: true, previewRows: 0 }))
-      .toEqual({ rows: 7, hiddenLine: true, previewRows: 0 });
+    expect(slashMenuRowPlan({ total: 14, selected: 0, budget: Number.POSITIVE_INFINITY, fixedRows: 3, previewRows: 0 }))
+      .toEqual({ rows: SLASH_MENU_MAX, previewRows: 0 });
+    // 100x18, bare "/": 12 rows = border 2 + tabs 1 + 8 rows + "↓ 6 more".
+    expect(slashMenuRowPlan({ total: 14, selected: 0, budget: 12, fixedRows: 3, previewRows: 0 }))
+      .toEqual({ rows: 8, previewRows: 0 });
     // A typed filter of 8 or fewer (the digits pick from it) stays whole while it fits: the card gives way first.
-    expect(slashMenuRowPlan({ total: 6, selected: 0, budget: 9, fixedRows: 3, hiddenLine: false, previewRows: 5 }))
-      .toEqual({ rows: 6, hiddenLine: false, previewRows: 0 });
-    expect(slashMenuRowPlan({ total: 6, selected: 0, budget: 11, fixedRows: 3, hiddenLine: false, previewRows: 5 }))
-      .toEqual({ rows: 6, hiddenLine: false, previewRows: 2 });
+    expect(slashMenuRowPlan({ total: 6, selected: 0, budget: 9, fixedRows: 3, previewRows: 5 }))
+      .toEqual({ rows: 6, previewRows: 0 });
+    expect(slashMenuRowPlan({ total: 6, selected: 0, budget: 11, fixedRows: 3, previewRows: 5 }))
+      .toEqual({ rows: 6, previewRows: 2 });
     // A longer list: the card is trimmed before the list shrinks below three.
-    expect(slashMenuRowPlan({ total: 12, selected: 0, budget: 9, fixedRows: 3, hiddenLine: false, previewRows: 5 }))
-      .toEqual({ rows: 3, hiddenLine: false, previewRows: 2 });
+    expect(slashMenuRowPlan({ total: 12, selected: 0, budget: 9, fixedRows: 3, previewRows: 5 }))
+      .toEqual({ rows: 3, previewRows: 2 });
     // A short list the room cannot hold whole is windowed like a long one.
-    expect(slashMenuRowPlan({ total: 6, selected: 0, budget: 8, fixedRows: 3, hiddenLine: false, previewRows: 5 }))
-      .toEqual({ rows: 4, hiddenLine: false, previewRows: 0 });
+    expect(slashMenuRowPlan({ total: 6, selected: 0, budget: 8, fixedRows: 3, previewRows: 5 }))
+      .toEqual({ rows: 4, previewRows: 0 });
     // No room for a card's header plus a row: it is dropped, not shown as a lone header.
-    expect(slashMenuRowPlan({ total: 6, selected: 0, budget: 7, fixedRows: 3, hiddenLine: false, previewRows: 5 }))
-      .toEqual({ rows: 3, hiddenLine: false, previewRows: 0 });
+    expect(slashMenuRowPlan({ total: 6, selected: 0, budget: 7, fixedRows: 3, previewRows: 5 }))
+      .toEqual({ rows: 3, previewRows: 0 });
     // A tiny terminal still shows one entry.
-    expect(slashMenuRowPlan({ total: 14, selected: 5, budget: 2, fixedRows: 3, hiddenLine: true, previewRows: 5 }).rows).toBe(1);
+    expect(slashMenuRowPlan({ total: 14, selected: 5, budget: 2, fixedRows: 3, previewRows: 5 }).rows).toBe(1);
+  });
+
+  it.each([
+    [30, "command"], [100, "command"], [30, "file"], [30, "value"]
+  ] as const)("a menu with hardly any rows keeps the selected row readable (%i columns, %s)", (columns, surface) => {
+    const entries: readonly SlashMenuEntry[] = ["model", "models", "mode", "more"].map((name) => ({ name: `/${name}`, summary: surface === "file" ? "" : "choose which command to run" }));
+    const context = surface === "value" ? { contextEntry: { name: "/pick", summary: "pick one" } } : {};
+    for (const rows of [3, 4, 5, 6]) {
+      for (const [selected, name] of [[0, "/model"], [2, "/mode"], [3, "/more"]] as const) {
+        const frame = plainFrame(render(<SlashMenu theme={defaultTuiTheme} entries={entries} selected={selected} surface={surface} columns={columns} maxRows={rows} lockedRows={rows} {...context} />).lastFrame());
+        const lines = frame.split("\n");
+        expect(lines.length, frame).toBe(rows);
+        expect(lines.filter((line) => line.startsWith(`│ ▸ ${name} `)).length, frame).toBe(1);
+        expect(frame).not.toMatch(/more\d/u);
+        // The keys come back as soon as there is a row for them; the command menu leaves them to the composer's hint line.
+        expect(/Enter|⏎/u.test(frame), frame).toBe(surface !== "command" && rows >= 4);
+      }
+    }
   });
 
   it("a capped menu scrolls inside itself with '↓ N more' and never paints more rows than its budget", () => {
@@ -1024,19 +1009,18 @@ describe("SlashMenu fits the terminal height (X01: ROB-04)", () => {
     // Each row: the name, its argument hint, then the ordinal the digit picks.
     for (let i = 1; i <= 7; i += 1) expect(frame).toMatch(new RegExp(`/me${i}\\s+<arg>\\s+${i}\\s`));
     expect(frame).not.toMatch(/↓ \d+ more/);
-    expect(frame).toContain("1-9 jump");
   });
 
   it("trims the detail card before it drops it, keeping its header and usage", () => {
     const full = plainFrame(render(<SlashMenu theme={defaultTuiTheme} entries={entries} selected={0} columns={100} />).lastFrame());
     expect(full).toContain("learn /model");
-    // Border 2, the tab strip, the five entries and the footer: two rows left for the card.
-    const trimmed = plainFrame(render(<SlashMenu theme={defaultTuiTheme} entries={entries} selected={0} columns={100} maxRows={entries.length + 6} />).lastFrame());
-    expect(trimmed.split("\n").length, trimmed).toBeLessThanOrEqual(entries.length + 6);
+    // Border 2, the tabs and the five entries: two rows left for the card.
+    const trimmed = plainFrame(render(<SlashMenu theme={defaultTuiTheme} entries={entries} selected={0} columns={100} maxRows={entries.length + 5} />).lastFrame());
+    expect(trimmed.split("\n").length, trimmed).toBeLessThanOrEqual(entries.length + 5);
     expect(trimmed).toContain("learn /model");
     expect(trimmed).toContain("usage");
     // One row left: the card is dropped, and every entry is still on screen.
-    const dropped = plainFrame(render(<SlashMenu theme={defaultTuiTheme} entries={entries} selected={0} columns={100} maxRows={entries.length + 5} />).lastFrame());
+    const dropped = plainFrame(render(<SlashMenu theme={defaultTuiTheme} entries={entries} selected={0} columns={100} maxRows={entries.length + 4} />).lastFrame());
     expect(dropped).not.toContain("learn /model");
     expect(dropped).toContain("▸ /model");
     expect(dropped).toContain("/clear");

@@ -47,7 +47,7 @@ import {
   registeredTerminalBackground, resolveTerminalBackground, shouldQueryTerminalBackground,
   terminalProfileKey,
 } from "./terminal-background.js";
-import { DEFAULT_TUI_THEME_NAME, resolveTuiTheme, setAutoThemeBackground } from "./theme.js";
+import { DEFAULT_TUI_THEME_NAME, resolveTuiTheme, setAutoThemeBackground, setTuiColourDepth } from "./theme.js"; import { drawnColourDepth } from "./drawn-colour-depth.js";
 import { configureInstalledThemes } from "./themes.js";
 import { consumeKeyboardEnhanceRestore, KEYBOARD_ENHANCE_DISABLE } from "./terminal-input.js";
 import { loadTuiLaunchPrerequisites } from "./startup-prerequisites.js";
@@ -859,7 +859,7 @@ export async function prepareChatTuiLaunch(
       ...(preferences.backgrounds !== undefined ? { profiles: preferences.backgrounds } : {}),
       ...(wantsOsc11 ? { io: nodeTerminalBackgroundIo(process.stdin, process.stdout) } : {}),
     });
-    setAutoThemeBackground(registeredTerminalBackground(resolved));
+    setAutoThemeBackground(registeredTerminalBackground(resolved), resolved.colour);
     if (resolved.source === "osc11") {
       // Only a REAL measurement is worth caching. Fail-soft: a failed save costs the next launch's
       // instant seed, never this session.
@@ -868,7 +868,7 @@ export async function prepareChatTuiLaunch(
   }
   // X02 — a launch with no saved theme opens on `auto` (DEFAULT_TUI_THEME_NAME), resolved for the
   // background registered above; the App seeds it as the fallback palette.
-  const launchTheme = resolveTuiTheme(DEFAULT_TUI_THEME_NAME);
+  setTuiColourDepth(drawnColourDepth()); const launchTheme = resolveTuiTheme(DEFAULT_TUI_THEME_NAME);
 
   // R3 — full-screen app mode (opt-in `--fullscreen`): take over the terminal via the alternate-screen buffer so the
   // chat is a contained, immersive app (restored cleanly on exit). The App renders a fixed-height layout (header /

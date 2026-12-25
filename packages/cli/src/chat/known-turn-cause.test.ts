@@ -59,6 +59,34 @@ describe("the cause of a failed message", () => {
     );
   });
 
+  it("names a model that takes no such files, and leaves what a script reads as it was", () => {
+    const refused = (kinds: string) =>
+      `Model provider groq does not support required modalities: ${kinds}.`;
+    for (const [kinds, what, next] of [
+      ["image", "no pictures", "without --image"],
+      ["image (Ollama lists no vision capability for x)", "no pictures", "without --image"],
+      ["file", "no PDF or other files", "Omega reads the text of a PDF"],
+      ["image, file", "no PDF or other files", "Omega reads the text of a PDF"],
+    ] as const) {
+      expect(cause(refused(kinds))?.what, kinds).toBe(
+        `This model takes ${what}, so the message was not sent.`,
+      );
+      expect(cause(refused(kinds))?.again, kinds).toContain(next);
+    }
+    expect(cause(refused("event"))).toBeUndefined();
+    const once = failed(refused("image"), { oneShot: true });
+    expect(once.err).toContain("with a model that takes pictures, or without --image");
+    expect(once.out).toBe(
+      failed(refused("event"), { oneShot: true }).out.replace(
+        "modalities: event",
+        "modalities: image",
+      ),
+    );
+    const record = (kinds: string) =>
+      JSON.parse(failed(refused(kinds), { oneShot: true, json: true }).out).recovery;
+    expect(record("image").fix).toBe(record("event").fix);
+  });
+
   it("names a certificate that is not trusted here", () => {
     expect(cause("fetch failed", "mine", true)?.inChat).toContain("NODE_EXTRA_CA_CERTS");
   });

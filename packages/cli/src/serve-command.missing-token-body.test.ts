@@ -60,7 +60,7 @@ describe("omega serve's missing-token refusal", () => {
           const body = await refused.text();
           bodies.push(body);
           if (expected === WRONG_TOKEN) wrongTokenBodies.push(body);
-          expect(JSON.parse(body)).toEqual({ error: { code: expected.code, message: expected.message } });
+          expect(JSON.parse(body)).toEqual({ error: { code: expected.code, message: expected.message, details: { expects: "serve_token" } } });
         }
       }
       // Every refused credential gets the same bytes: the body never says which token was sent or why it failed.

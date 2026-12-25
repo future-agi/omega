@@ -7,6 +7,7 @@ import {
   createK1Identity, isK1DisplayFor, k1GrantReady, renderK1Section,
   type K1DisplayEnvelope, type K1SemanticIdentity
 } from "./decision-surface-envelope.js";
+import { lineColours } from "./line-colours.js";
 
 type WritePreview = (identity: K1SemanticIdentity, path: string, current: string | undefined, proposed: string) => K1DisplayEnvelope;
 type EditPreview = (identity: K1SemanticIdentity, path: string, current: string | undefined, args: JsonObject) => K1DisplayEnvelope;
@@ -138,7 +139,7 @@ describe("G3 original-source projection", () => {
     const raw = cards.computeLineDiff("old\n", "new\n");
     const rendered = card(result.identity, result.display, false, true);
     expect(rendered.display).toBe(result.display);
-    expect(rendered.text).toContain("\u001b[90m");
+    expect(rendered.text).toContain(lineColours().diff.header);
     expect(rendered.text).toContain("fixture.txt");
     expect(rendered.text).toContain("new");
     expect(rendered.text).toContain("apply this edit? [y]es");

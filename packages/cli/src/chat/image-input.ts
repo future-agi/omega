@@ -1,4 +1,4 @@
-import { constants as fsConstants } from "node:fs";
+import { constants as fsConstants, statSync } from "node:fs";
 import { lstat, open } from "node:fs/promises";
 import { basename } from "node:path";
 import {
@@ -16,9 +16,7 @@ import {
  * Omega chat image input (roadmap Phase Q).
  *
  * Pure helpers that detect image references in a user's typed message and turn them into the
- * multimodal `ContentPart[]` the runtime sends to a vision model. The composer drops the output of
- * {@link buildMultimodalInput} straight into `RunInput.input` (which is `string | ContentPart[]`),
- * so there is NO mapping step: `parts` IS the run input.
+ * multimodal `ContentPart[]` the runtime sends to a vision model (mentioned-files.ts reads the files of one message).
  *
  * Content-part shape: this module produces core's exported `ContentPart` union — specifically a
  * `TextPart` (`{ type:"text", text }`) plus, per image, a `BinaryPart` (`{ type:"image", ... }`).
@@ -49,13 +47,6 @@ export interface AttachmentRef {
 /** Backwards-compatible name for image-only callers. */
 export type ImageRef = AttachmentRef;
 
-/** A loaded local attachment: its base name (no directory), MIME type and bytes. */
-export interface LocalImageFile {
-  readonly name: string;
-  readonly mimeType: string;
-  readonly bytes: Buffer;
-}
-
 /** Optional controls for bounded local-image loading. */
 export interface ImageLoadOptions {
   readonly signal?: AbortSignal;
@@ -79,13 +70,12 @@ export function imageAttachmentHistoryText(cleanedText: string, count: number): 
   return prose.length > 0 ? `${prose}\n\n${marker}` : marker;
 }
 
-/** Keep non-replayable attachment bytes and source references out of durable history. */
-export function attachmentHistoryText(cleanedText: string, count: number): string {
-  const marker =
-    `[${count} attachment${count === 1 ? "" : "s"} supplied for this turn; ` +
-    "attachment data and source references omitted from retained history]";
-  const prose = cleanedText.trim();
-  return prose.length > 0 ? `${prose}\n\n${marker}` : marker;
+/** Keep non-replayable attachment bytes and source references out of durable history. `notSent`: how many more were named, and the model did not get. */
+export function attachmentHistoryText(cleanedText: string, count: number, notSent = 0): string {
+  const files = (number: number): string => `${number} attachment${number === 1 ? "" : "s"}`;
+  const supplied = `[${files(count)} supplied for this turn; attachment data and source references omitted from retained history]`;
+  const missed = `[${files(notSent)} of this message ${notSent === 1 ? "was" : "were"} not sent to the model]`;
+  return [cleanedText.trim(), count > 0 ? supplied : "", notSent > 0 ? missed : ""].filter((part) => part !== "").join("\n\n");
 }
 
 /**
@@ -139,6 +129,14 @@ function extensionOf(pathOrUrl: string): string {
 /** Return the attachment descriptor for a path or URL, if its extension is supported. */
 function attachmentDescriptor(pathOrUrl: string): { readonly modality: BinaryPart["type"]; readonly mimeType: string } | undefined {
   return ATTACHMENT_BY_EXT[extensionOf(pathOrUrl)];
+}
+
+/** The endings of the files that can be attached. */
+export const ATTACHMENT_ENDINGS: readonly string[] = Object.keys(ATTACHMENT_BY_EXT);
+
+/** What a file is by its name: a picture, a PDF ("file"), a sound or a film. Undefined for every other file. */
+export function attachmentKind(filePath: string): BinaryPart["type"] | undefined {
+  return attachmentDescriptor(filePath)?.modality;
 }
 
 function looksLikeImagePath(pathOrUrl: string): boolean {
@@ -252,7 +250,7 @@ function isUnambiguousBareLocalPath(value: string): boolean {
 
 function detectRefs(
   text: string,
-  include: (descriptor: { readonly modality: BinaryPart["type"]; readonly mimeType: string }) => boolean,
+  include: (ref: AttachmentRef) => boolean,
 ): { refs: AttachmentRef[]; cleanedText: string } {
   const refs: AttachmentRef[] = [];
   const consumed: Array<{ start: number; end: number }> = [];
@@ -260,8 +258,10 @@ function detectRefs(
   /** Attach a ref of a supported, asked-for type; false when it is neither, so the text stays in the prompt. */
   const add = (kind: AttachmentRef["kind"], value: string, start: number, end: number): boolean => {
     const descriptor = attachmentDescriptor(value);
-    if (descriptor === undefined || !include(descriptor)) return false;
-    refs.push({ kind, value, ...(descriptor.modality !== "image" ? { modality: descriptor.modality } : {}) });
+    if (descriptor === undefined) return false;
+    const ref = { kind, value, ...(descriptor.modality !== "image" ? { modality: descriptor.modality } : {}) };
+    if (!include(ref)) return false;
+    refs.push(ref);
     consumed.push({ start, end });
     return true;
   };
@@ -349,14 +349,29 @@ function detectRefs(
   return { refs, cleanedText };
 }
 
-/** Detect every supported image, audio, video, PDF, or document attachment. */
-export function detectAttachmentRefs(text: string): { refs: AttachmentRef[]; cleanedText: string } {
-  return detectRefs(text, () => true);
+/** Detect every supported image, audio, video, PDF, or document attachment; with `wanted` only these, and the others stay in the text. */
+export function detectAttachmentRefs(
+  text: string,
+  wanted: (ref: AttachmentRef) => boolean = () => true,
+): { refs: AttachmentRef[]; cleanedText: string } {
+  return detectRefs(text, wanted);
+}
+
+/**
+ * Whether an attachment can be read: a web address, or a file that is there. The name of a file that is not there, as in
+ * `save the chart as @out.png`, is ordinary text.
+ */
+export function attachmentIsThere({ kind, value }: AttachmentRef): boolean {
+  try {
+    return kind === "url" || statSync(value, { throwIfNoEntry: false }) !== undefined;
+  } catch {
+    return true; // It is there and may not be looked at: reading it says why.
+  }
 }
 
 /** Detect image attachments only, retained for image-specific callers. */
 export function detectImageRefs(text: string): { refs: ImageRef[]; cleanedText: string } {
-  return detectRefs(text, (descriptor) => descriptor.modality === "image");
+  return detectRefs(text, (ref) => ref.modality === undefined);
 }
 
 export function detectLocalAttachmentRefs(text: string): readonly AttachmentRef[] {
@@ -506,31 +521,34 @@ async function loadPreparedLocalImagePart(
 ): Promise<ImagePart> {
   const bytes = await readPreparedLocalImage(prepared, options);
   throwIfImageInputAborted(options.signal);
-  if (prepared.modality !== "image") {
-    return {
-      type: prepared.modality,
-      mimeType: prepared.mimeType,
-      data: bytes.toString("base64"),
-      ...(prepared.modality === "file" ? { filename: basename(prepared.filePath) } : {})
-    };
+  return attachmentPartOf(bytes, prepared.filePath);
+}
+
+/** The part that carries the file `filePath` to the model. Throws when `bytes` are too many, or not the picture its name says. */
+export function attachmentPartOf(bytes: Uint8Array, filePath: string): BinaryPart {
+  const { modality, mimeType: named } = descriptorForLocalAttachment(filePath);
+  validateLocalImageSize(filePath, bytes.byteLength, modality);
+  const data = Buffer.from(bytes).toString("base64");
+  if (modality !== "image") {
+    return { type: modality, mimeType: named, data, ...(modality === "file" ? { filename: basename(filePath) } : {}) };
   }
   const mimeType = supportedImageMime(bytes);
   if (mimeType === undefined) {
     if (hasGifSignature(bytes)) {
       throw new Error(
-        `animated or malformed GIF image is not supported: "${prepared.filePath}". ` +
+        `animated or malformed GIF image is not supported: "${filePath}". ` +
         "Export a single frame as PNG, JPEG, or WebP."
       );
     }
-    throw new Error(`file bytes are not a supported PNG, JPEG, GIF, or WebP image: "${prepared.filePath}"`);
+    throw new Error(`file bytes are not a supported PNG, JPEG, GIF, or WebP image: "${filePath}"`);
   }
-  if (mimeType !== prepared.mimeType) {
+  if (mimeType !== named) {
     throw new Error(
-      `image extension/signature mismatch for "${prepared.filePath}": ` +
-      `extension declares ${prepared.mimeType}, bytes are ${mimeType}`
+      `image extension/signature mismatch for "${filePath}": ` +
+      `extension declares ${named}, bytes are ${mimeType}`
     );
   }
-  return { type: "image", mimeType, data: bytes.toString("base64"), imageDetail: "original" };
+  return { type: "image", mimeType, data, imageDetail: "original" };
 }
 
 /**
@@ -568,113 +586,4 @@ export async function loadImagePart(ref: ImageRef, options: ImageLoadOptions = {
     throw new Error(`attachment is ${part.type}, not an image: "${ref.value}"`);
   }
   return part;
-}
-
-/**
- * Assemble the multimodal turn input: a text part (the cleaned text) plus one binary part per
- * successfully-loaded ref. Per-ref load failures are collected into `errors` instead of throwing, so
- * one bad path doesn't kill the turn. If NO refs load, `parts` is just the text part. The text part is
- * omitted only when the cleaned text is empty (e.g. a message that was nothing but an attachment).
- */
-export async function buildMultimodalInput(
-  text: string,
-  refs: AttachmentRef[],
-  options: ImageLoadOptions = {}
-): Promise<{
-  parts: ChatContentPart[];
-  loaded: number;
-  errors: Array<{ ref: string; message: string }>;
-  /** Each loaded local file: its base name, MIME type and bytes, in attach order (for the browser upload store). */
-  localFiles: LocalImageFile[];
-}> {
-  throwIfImageInputAborted(options.signal);
-  const { cleanedText } = detectAttachmentRefs(text);
-  const parts: ChatContentPart[] = [];
-  const label = refs.every((ref) => (ref.modality ?? "image") === "image") ? "image" : "attachment";
-  const errors: Array<{ ref: string; message: string }> = [];
-  const localFiles: LocalImageFile[] = [];
-
-  if (cleanedText.trim().length > 0) {
-    parts.push({ type: "text", text: cleanedText });
-  }
-
-  if (refs.length > CHAT_IMAGE_INPUT_MAX_COUNT) {
-    errors.push({
-      ref: "<image-input>",
-      message:
-        `${label} input count exceeds the ${CHAT_IMAGE_INPUT_MAX_COUNT}-${label} limit ` +
-        `(${refs.length} requested); attach fewer ${label}s`
-    });
-    if (parts.length === 0) parts.push({ type: "text", text: cleanedText });
-    return { parts, loaded: 0, errors, localFiles };
-  }
-
-  // Open+stat every local ref before reading any payload. The same descriptors are retained for the
-  // later reads, so a path swap cannot invalidate the aggregate calculation. Duplicate refs count
-  // independently because they create independent provider payloads and serialization cost.
-  const preparedByIndex = new Map<number, PreparedLocalImage>();
-  let aggregateRawBytes = 0;
-  let loaded = 0;
-  try {
-    for (const [index, ref] of refs.entries()) {
-      throwIfImageInputAborted(options.signal);
-      if (ref.kind !== "file") continue;
-      try {
-        const prepared = await prepareLocalImage(ref.value, options);
-        preparedByIndex.set(index, prepared);
-        aggregateRawBytes += prepared.size;
-      } catch (err) {
-        throwIfImageInputAborted(options.signal);
-        errors.push({ ref: ref.value, message: err instanceof Error ? err.message : String(err) });
-      }
-    }
-
-    if (aggregateRawBytes > CHAT_IMAGE_INPUT_MAX_RAW_BYTES) {
-      errors.push({
-        ref: "<image-input>",
-        message:
-          `${label} input exceeds the ${CHAT_IMAGE_INPUT_MAX_RAW_BYTES}-byte aggregate raw attachment cap ` +
-          `(${aggregateRawBytes} bytes requested); attach fewer or smaller ${label}s`
-      });
-      if (parts.length === 0) parts.push({ type: "text", text: cleanedText });
-      return { parts, loaded: 0, errors, localFiles };
-    }
-
-    for (const [index, ref] of refs.entries()) {
-      throwIfImageInputAborted(options.signal);
-      if (ref.kind === "url") {
-        try {
-          parts.push(await loadAttachmentPart(ref, options));
-          loaded += 1;
-        } catch (err) {
-          throwIfImageInputAborted(options.signal);
-          errors.push({ ref: ref.value, message: err instanceof Error ? err.message : String(err) });
-        }
-        continue;
-      }
-      const prepared = preparedByIndex.get(index);
-      if (prepared === undefined) continue;
-      try {
-        const part = await loadPreparedLocalImagePart(prepared, options);
-        parts.push(part);
-        loaded += 1;
-        localFiles.push({ name: basename(ref.value), mimeType: part.mimeType!, bytes: Buffer.from(part.data!, "base64") });
-      } catch (err) {
-        throwIfImageInputAborted(options.signal);
-        errors.push({ ref: ref.value, message: err instanceof Error ? err.message : String(err) });
-      }
-    }
-  } finally {
-    for (const prepared of preparedByIndex.values()) {
-      await prepared.file.close().catch(() => undefined);
-    }
-  }
-
-  // Defensive: if cleanedText was empty AND nothing loaded, still return a (empty-string) text part so
-  // the run never receives an empty content array.
-  if (parts.length === 0) {
-    parts.push({ type: "text", text: cleanedText });
-  }
-
-  return { parts, loaded, errors, localFiles };
 }

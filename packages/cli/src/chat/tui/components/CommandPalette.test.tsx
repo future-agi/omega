@@ -3,7 +3,7 @@ import { render } from "ink-testing-library";
 import { CommandPalette } from "./CommandPalette.js";
 import { defaultTuiTheme } from "../theme.js";
 import { allSlashCommandEntries, type TuiSlashCommandInfo } from "../slash.js";
-import { SLASH_MENU_BASICS_COMMANDS } from "../slash-discovery.js";
+import { SLASH_MENU_FIRST, slashMenuOffers } from "../slash-menu-words.js";
 
 const CMDS: TuiSlashCommandInfo[] = [
   {
@@ -39,11 +39,10 @@ describe("CommandPalette", () => {
     const frame = render(<CommandPalette theme={defaultTuiTheme} commands={CMDS} onSelect={() => {}} onCancel={() => {}} />).lastFrame() ?? "";
     const flattened = frame.replace(/[│╭╮╰╯─]/g, " ").replace(/\s+/g, " ");
     expect(frame).toContain("search commands");
-    // Groups from the single taxonomy: /review → Coding, /forge → Apps & tools (TUI-B09 mapped it; it was More).
-    expect(frame).toContain("[Coding 1]");
-    expect(frame).toContain("Apps & tools 1");
+    // It opens on All, like a bare "/": every command, and its tab beside the others.
+    expect(frame).toContain("[All 2]  Code");
     expect(frame).toContain("/review");
-    expect(frame).not.toContain("/forge");
+    expect(frame).toContain("/forge");
     // The compact detail card: usage + example + next + plain-words meta.
     expect(flattened).toContain("about /review");
     // The card does NOT re-print the summary the highlighted row already shows: one sentence, once.
@@ -65,8 +64,13 @@ describe("CommandPalette", () => {
       <CommandPalette theme={defaultTuiTheme} commands={CMDS} onSelect={onSelect} onCancel={() => {}} />
     );
     stdin.write("\x1B[C");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("/forge"));
-    expect(lastFrame() ?? "").toContain("[Apps & tools 1]");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("[Code 1]"));
+    expect(lastFrame() ?? "").not.toContain("/forge");
+    stdin.write("\x1B[C");
+    // The rare command is in no other tab: round the strip it is found in All, at the end.
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("[All 2]"));
+    stdin.write("\x1B[B");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/▸ \/forge/u));
     stdin.write("\r");
     await vi.waitFor(() => expect(onSelect).toHaveBeenCalledWith(CMDS[1]));
   });
@@ -76,11 +80,7 @@ describe("CommandPalette", () => {
       <CommandPalette theme={defaultTuiTheme} commands={COMMAND_CENTER_CMDS} onSelect={() => {}} onCancel={() => {}} />
     ).lastFrame() ?? "";
     const flattened = frame.replace(/[│╭╮╰╯─]/g, " ").replace(/\s+/g, " ");
-    // TUI-B09: Basics is a curated list of twelve, so /home is grouped under Session now.
-    expect(frame).toContain("[Agents 3]");
-    expect(frame).toContain("Session 1");
-    expect(frame).toContain("Settings 1");
-    expect(frame).not.toContain("Basics");
+    expect(frame).toContain("[All 5]  Agents  Settings");
     // The journey/flow guide chrome no longer renders in the palette.
     expect(flattened).not.toContain("plain type the task normally");
     expect(flattened).not.toContain("path /home ->");
@@ -94,8 +94,7 @@ describe("CommandPalette", () => {
   //      /activity    show loading states, active-turn queue
   // Every content row must occupy exactly one line, whatever the width.
   it("never wraps a row: one line per command, gutter intact, at narrow widths", () => {
-    // All three in one group (TUI-B09 put /actions under Session and /ask under Coding, so the names carry a
-    // suffix the group table does not know and the rows share the extension group).
+    // All three in one group: the names carry a suffix that no list knows, so they share the tab of a person's own commands.
     const wordy: TuiSlashCommandInfo[] = [
       { name: "/actions-x", summary: "show after-turn copy, review, verify, and handoff shortcuts", category: "extension", categoryLabel: "Extensions" },
       { name: "/activity-x", summary: "show loading states, active-turn queue behavior, and interrupt commands", category: "extension", categoryLabel: "Extensions" },
@@ -171,34 +170,39 @@ describe("CommandPalette", () => {
     });
   });
 
-  it("opens on a Basics group of the twelve curated commands", async () => {
+  it("opens on All, in the order of the menu of /, with one plain sentence a row", async () => {
     const commands = await allSlashCommandEntries();
     const frame = render(
       <CommandPalette theme={defaultTuiTheme} commands={commands} onSelect={() => {}} onCancel={() => {}} columns={100} rows={40} />
     ).lastFrame() ?? "";
-    expect(frame).toContain("[Basics 12]");
-    for (const absent of ["/actions", "/activity", "/blockers", "/claude-api", "/disable"]) {
-      expect(frame).not.toContain(absent);
-    }
+    const offered = commands.filter((command) => command.isAlias !== true && slashMenuOffers(command));
+    expect(frame).toContain(`[All ${offered.length}]  Chat  Code  Agents  Settings`);
+    const rows = [...frame.matchAll(/^│ (?:▸ | {2})(\/[\w-]+) +(.*?) *│$/gmu)];
+    expect(rows.map((row) => row[1])).toEqual(SLASH_MENU_FIRST.slice(0, 10));
+    expect(rows[0]?.[2]).toBe("choose the AI model");
   });
 
-  // TUI-B09 verify, HIGH 2: the palette kept only the first ten results, so the tab read "[Basics 12]" while ↓
-  // stopped at /resume and /status and /stop could not be reached. Every row of a group is reachable with ↓.
-  it("reaches every command of the open group with ↓, more than ten included: all twelve Basics, then Enter runs the last", async () => {
+  // TUI-B09 verify, HIGH 2: the palette kept only the first ten results, so ↓ stopped before the end of a group.
+  it("reaches every command of the open tab with ↓, more than ten included, then Enter runs the last", async () => {
     const commands = await allSlashCommandEntries();
     const onSelect = vi.fn();
     const { lastFrame, stdin } = render(
       <CommandPalette theme={defaultTuiTheme} commands={commands} onSelect={onSelect} onCancel={() => {}} columns={100} rows={40} />
     );
     const selectedName = () => /^│ ▸ (\/[\w-]+)/mu.exec(lastFrame() ?? "")?.[1];
-    expect(lastFrame() ?? "").toContain("[Basics 12]");
+    for (const label of ["Chat", "Code", "Agents"]) {
+      stdin.write("\x1B[C");
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain(`[${label} `));
+    }
+    const count = Number(/\[Agents (\d+)\]/u.exec(lastFrame() ?? "")?.[1]);
+    expect(count).toBeGreaterThan(10);
     const seen = [selectedName()];
-    for (let press = 1; press < SLASH_MENU_BASICS_COMMANDS.length; press += 1) {
+    for (let press = 1; press < count; press += 1) {
       stdin.write("\x1B[B");
       await vi.waitFor(() => expect(selectedName()).not.toBe(seen.at(-1)));
       seen.push(selectedName());
     }
-    expect([...seen].sort()).toEqual([...SLASH_MENU_BASICS_COMMANDS].sort());
+    expect(new Set(seen).size).toBe(count);
     // At most ten rows are on screen at once; the window moved down to the last row.
     const rowsOnScreen = (lastFrame() ?? "").split("\n").filter((line) => /^│ (▸ |  )\//u.test(line));
     expect(rowsOnScreen.length).toBeLessThanOrEqual(10);

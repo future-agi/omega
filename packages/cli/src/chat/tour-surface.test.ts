@@ -3,6 +3,7 @@ import { createTourSlashCommands, runTour } from "./tour-surface.js";
 import type { ChatCommandIo } from "./types.js";
 import { buildWorkflowCockpitSummary } from "./workflow-cockpit-summary.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
+import { lineColours } from "./line-colours.js";
 
 function capture(): { io: ChatCommandIo; text: () => string } {
   const buffer: string[] = [];
@@ -67,7 +68,7 @@ describe("/tour guided tour", () => {
   it("colors the card when color is on", () => {
     const out = capture();
     runTour({ ...out.io, env: { FORCE_COLOR: "1" } }, "/tour 1", false);
-    expect(out.text()).toContain("\x1b[38;2;212;160;106m"); // copper accent on the title/rule
+    expect(out.text()).toContain(lineColours().line.accent); // copper accent on the title/rule
   });
 
   it("threads latest workflow cockpit evidence through JSON and human tour cards", () => {

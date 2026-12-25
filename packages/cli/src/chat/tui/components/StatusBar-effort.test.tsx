@@ -40,7 +40,7 @@ function status(overrides: Partial<TuiStatus> = {}): TuiStatus {
 describe("StatusBar effort and fast tags", () => {
   it("at 80 columns: model · effort · » fast · ctx on one line", () => {
     const frame = plain(
-      render(<StatusBar theme={defaultTuiTheme} status={status()} columns={80} />).lastFrame() ??
+      render(<StatusBar theme={defaultTuiTheme} status={status()} columns={80} details />).lastFrame() ??
         "",
     );
     expect(frame.split("\n")).toHaveLength(1);
@@ -58,6 +58,7 @@ describe("StatusBar effort and fast tags", () => {
             fast: { label: "fast mode", on: false, tradeoff: "" },
           })}
           columns={80}
+          details
         />,
       ).lastFrame() ?? "",
     );

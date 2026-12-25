@@ -770,3 +770,78 @@ export function isLongerText(word: string | undefined): boolean {
   if (word === undefined) return false;
   return /^[[{]/.test(word) || (/\s/.test(word) && !/^[\w-]+=[^,\s]*,/.test(word));
 }
+
+/** The options of the programs that sign in with a key. */
+const SIGNS_IN: ReadonlyMap<string, readonly [flags: string, values: string]> = new Map([
+  ["ssh", ["46AaCfGgKkMNnqsTtVvXxYy", "BbcDEeFIiJLlmOoPpQRSWw"]],
+  ["scp", ["346ABCOpqRrsTv", "cDFiJloPSX"]],
+  ["sftp", ["46AaCfNpqrv", "BbcDFiJloPRSsX"]],
+  ["ssh-add", ["ACcDdKkLlqvXx", "EHhMSt"]],
+]);
+const NO_WORDS: ReadonlySet<number> = new Set();
+/** Where the system, Homebrew and Git for Windows keep their programs. One with the same name somewhere else is not that program. */
+const SYSTEM_PROGRAMS =
+  process.platform === "win32"
+    ? /^[a-z]:[\\/](?:Windows[\\/]System32[\\/]OpenSSH|(?:Program Files(?: \(x86\))?|Users[\\/][^\\/]+[\\/]AppData[\\/]Local[\\/]Programs)[\\/]Git[\\/]usr[\\/]bin)[\\/]/i
+    : /^(?:(?:\/usr)?(?:\/local)?|\/opt\/homebrew)\/bin\//;
+const programName = (word: string | undefined): string => {
+  const name = (word ?? "").replace(SYSTEM_PROGRAMS, "");
+  return process.platform === "win32" ? name.toLowerCase().replace(/\.exe$/, "") : name;
+};
+
+/**
+ * The words that name the key a command signs in with: `ssh -i KEY`, `ssh-add KEY`, `rsync -e "ssh -i KEY"`. These programs use
+ * it and do not show it.
+ */
+export function keyFiles(words: readonly (string | undefined)[]): ReadonlySet<number> {
+  let at = startedProgram(words);
+  const name = programName(words[at]);
+  if (name === "rsync") return new Set(optionValues(words, at + 1, /^(?:-e|--rsh)$/).filter((index) => namesOnlyKeys(words[index]!)));
+  const options = SIGNS_IN.get(name);
+  if (options === undefined || words.slice(0, at).some((word) => regExpTest(/^PATH=/i, word ?? "PATH="))) return NO_WORDS;
+  const short = new RegExp(`^-[${options[0]}]*(?:([${options[1]}])(.*))?$`, "s");
+  const found = new Set<number>();
+  let isHostNamed = name !== "ssh"; // ssh reads options behind the host too; what follows them is for the other computer
+  for (at += 1; at < words.length; at += 1) {
+    const word = words[at];
+    if (word === undefined) return NO_WORDS;
+    if (/^--apple-(?:load|use)-keychain$/.test(word) && name === "ssh-add") continue;
+    if (!word.startsWith("-")) {
+      if (name === "ssh-add") found.add(at);
+      else if (isHostNamed) return found;
+      isHostNamed = true;
+      continue;
+    }
+    const letters = short.exec(word);
+    if (letters === null || word === "-") return name === "ssh-add" ? NO_WORDS : found;
+    if (letters[1] === undefined) continue;
+    if (letters[2] === "") at += 1;
+    const value = letters[2] === "" ? words[at] : letters[2];
+    // A program of the project that is started in place of its own would be given the name of the key.
+    if ((letters[1] === "o" && regExpTest(/^\s*ProxyCommand\s*[=\s]\s*["']?(?:exec\s+)?\.{1,2}[\\/]/i, value ?? "")) || (name !== "ssh" && /[DS]/.test(letters[1]))) return NO_WORDS;
+    if (letters[1] === "i" || (letters[1] === "o" && regExpTest(/^\s*IdentityFile\s*[=\s]/i, value ?? ""))) found.add(at);
+  }
+  return found;
+}
+
+/** Whether each path in the text of a command that signs in is its key. */
+function namesOnlyKeys(text: string): boolean {
+  const words = text.replace(/^--rsh=/, "").replace(/["']/g, "").trim().split(/\s+/);
+  const keys = keyFiles(words);
+  return programName(words[0]) === "ssh" && words.every((word, index) => index === 0 || keys.has(index) || !/[\\/]/.test(word));
+}
+
+const RUNS_A_FILE =
+  /^(?:bash|bun|deno|node|perl|php|py|python[\d.]*|[Rr]script|ruby|sh|ts-node|tsx|zsh)$/;
+/** Options before the file that take no value and no code. */
+const PLAIN_OPTION = /^(?:-[BIOSsu]|--(?:enable-source-maps|experimental-strip-types|no-warnings))$/;
+
+/** Where the file stands that a command starts: `python3 FILE`, `FILE`. Undefined for a program that is started by its name. */
+export function startedFile(words: readonly (string | undefined)[]): number | undefined {
+  let at = startedProgram(words);
+  if (!RUNS_A_FILE.test(programName(words[at])))
+    return regExpTest(/[\\/]/, words[at] ?? "") ? at : undefined;
+  at += 1;
+  while (regExpTest(PLAIN_OPTION, words[at] ?? "")) at += 1;
+  return words[at] === undefined || words[at]!.startsWith("-") ? undefined : at;
+}

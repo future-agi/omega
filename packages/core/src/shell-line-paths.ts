@@ -28,11 +28,11 @@
  *   line was never checked, so with protected paths set it counts as naming one: the line is refused.
  */
 import { access, constants, lstat, stat } from "node:fs/promises";
-import path from "node:path"; import { askDisk } from "./disk-paths.js";
+import { tmpdir } from "node:os"; import path from "node:path"; import { askDisk } from "./disk-paths.js"; import { readWindowsPrograms } from "./windows-programs.js"; import { isThisComputer, nativeSpelling, NOTHING_ELSE, pathsOfAddress, temporaryFolders, windowsSpellings, withSlashes, type WindowsSpellings } from "./windows-paths.js";
 import { ownCopy } from "./own-fields.js";
 import type { ShellField } from "./shell-line-expand.js";
 import type { PatternUse, ShellMention } from "./shell-line-mentions.js";
-import { expandGlobOnDisk, fieldGlobSegments, literalSegments, matchGlobSegment, normalizeGlobSegments, patternCouldReference, procLinkPaths, procLinkPatterns, type GlobBudget, type GlobSegment } from "./shell-line-glob.js";
+import { expandGlobOnDisk, fieldGlobSegments, literalSegments, matchGlobSegment, normalizeGlobSegments, patternCouldReference, procLinkPaths, patternStarts, procLinkPatterns, startsAtDrive, type GlobBudget, type GlobSegment, type PatternStart } from "./shell-line-glob.js";
 import { LONGEST_PATH, type PathLookup, type PathReads } from "./path-lookups.js";
 import type { SandboxCommandUnresolved } from "./types.js";
 
@@ -58,8 +58,14 @@ export interface ShellPathPolicy {
   /** The workspace: git reads `REV:FILE` from the top of a repository, a folder between the command's and this one. */
   readonly root?: string;
   readonly protectedPathOf?: (absolutePath: string) => Promise<string | undefined>;
+  /** The command runs on another computer, whose paths are read as they are written. */
+  readonly elsewhere?: boolean;
+  /** The values the command starts with: on Windows they name the folder for temporary files. */
+  readonly env?: Readonly<Record<string, string | undefined>>;
   /** See `ShellLineGuardPolicy.mayRead`. */
   readonly mayRead?: (absolutePath: string) => Promise<boolean>;
+  /** Whether a program may be started from a path that {@link mayRead}. Omitted: that is asked about. */
+  readonly mayStart?: (absolutePath: string) => Promise<boolean>;
   readonly protectedTargets?: readonly { readonly path: string; readonly matched: string }[];
   readonly protectedNames?: readonly string[];
   readonly protectedPaths?: readonly string[];
@@ -94,6 +100,7 @@ const LONGEST_NOT_THERE = 2_000;
 const UNCHECKED = "unknown, because the line names more paths or directories than can be checked (split it into shorter commands)";
 
 /** What is reported for a path that may be read and not changed, in a command that may do either. */
+const OWN_SHARE = "a path through a share of this computer: its folder is not known, so it may be a protected file";
 const MAY_CHANGE = "the command names this protected path, which may be read, and it is not known to leave it unchanged";
 
 export class ShellPathTracker {
@@ -126,6 +133,14 @@ export class ShellPathTracker {
   /** Real paths, each read once for the line. */
   readonly realPath: PathLookup<string>;
   private readonly policy: ShellPathPolicy;
+  /** On Windows, for a command that runs there itself: a path has more names there (`windows-paths.ts`). */
+  readonly onWindows: boolean;
+  /** The folder a full pattern without a drive is read from. */
+  private readonly top: string;
+  /** The folders for temporary files, where Git Bash has its `/tmp`: as given, and as they really are. */
+  private temp: readonly string[] = [];
+  /** What {@link windowsNames} found: a line often names the same few paths, and each is read from every folder the shell may be in. */
+  private readonly windowsRead = new Map<string, WindowsSpellings>();
 
   /** `starts`: how many spellings of one folder the line starts in. Each limit counts for one, so that two reach none sooner. */
   constructor(given: ShellPathPolicy, private readonly report: Report, reads: PathReads, private readonly starts = 1) {
@@ -138,6 +153,8 @@ export class ShellPathTracker {
       ...(directoryOnHost !== undefined ? { directoryOnHost: reads.once(directoryOnHost) } : {}),
       ...(nameTowardsWorkspace !== undefined ? { nameTowardsWorkspace: reads.once(nameTowardsWorkspace) } : {})
     });
+    this.onWindows = process.platform === "win32" && directoryOnHost === undefined && given.elsewhere !== true;
+    this.top = this.onWindows ? path.resolve("/") : "/";
     this.budget = ownCopy<GlobBudget>({ starts, listed: { cost: 0 }, named: 0, realPath: this.realPath, ...(policy.signal !== undefined ? { signal: policy.signal } : {}), ...(policy.directoryOnHost !== undefined ? { directoryOnHost: policy.directoryOnHost } : {}), ...(policy.nameTowardsWorkspace !== undefined ? { nameTowardsWorkspace: policy.nameTowardsWorkspace } : {}) });
   }
 
@@ -172,6 +189,11 @@ export class ShellPathTracker {
   }
 
   async start(directory: string, other: string = directory): Promise<void> {
+    if (this.onWindows) {
+      const folders = temporaryFolders(this.policy.env ?? {}, tmpdir());
+      const real = await Promise.all(folders.map((folder) => this.realPath(folder)));
+      this.temp = [...new Set([...folders, ...real.filter((folder) => folder !== undefined)])];
+    }
     if (other !== directory) this.cwds.add(other);
     await this.addCwd(directory);
   }
@@ -232,14 +254,15 @@ export class ShellPathTracker {
    * when it is itself one of the policy's `protectedPaths`. `patterns`: whether the program expands it ({@link patternUse}).
    * `reads`: the command only reads what the word names ({@link readWords}). `inText`: a
    * word out of a message or a here-document, which counts only for a name protected in every folder. The file of a build secret is judged so too: a build can copy
-   * it from its folder anyway. `inside`: which of the paths beside a quote inside it count.
+   * it from its folder anyway. `inside`: which of the paths beside a quote inside it count. `starts`: the file the command starts
+   * ({@link startedFile}). `signsIn`: the key it signs in with ({@link keyFiles}): outside the workspace that is no reading of it.
    */
-  async check(field: ShellFieldInfo, options: { readonly opened?: boolean; readonly excluded?: boolean; readonly git?: boolean; readonly mention?: ShellMention | undefined; readonly patterns?: PatternUse; readonly inText?: boolean; readonly reopens?: boolean; readonly reads?: boolean; readonly changes?: boolean; readonly readableOnly?: boolean; readonly inside?: QuotedPaths } = {}): Promise<void> {
+  async check(field: ShellFieldInfo, options: { readonly opened?: boolean; readonly excluded?: boolean; readonly git?: boolean; readonly mention?: ShellMention | undefined; readonly patterns?: PatternUse; readonly inText?: boolean; readonly reopens?: boolean; readonly reads?: boolean; readonly changes?: boolean; readonly readableOnly?: boolean; readonly inside?: QuotedPaths; readonly starts?: boolean; readonly signsIn?: boolean } = {}): Promise<void> {
     const protectedPathOf = this.policy.protectedPathOf;
     if (protectedPathOf === undefined || this.hit !== undefined) return;
     if (field.unknown) { this.report("unresolvable_path_shape", "a word whose value is known only when the line runs"); return; }
     if (field.literal !== undefined) {
-      const seen = `${options.mention}:${options.git === true}:${options.opened === true}:${options.excluded === true}:${options.patterns}:${options.inText === true}:${options.reads === true}:${options.changes === true}:${options.readableOnly === true}:${options.inside}:${field.literal}`;
+      const seen = `${options.mention}:${options.git === true}:${options.opened === true}:${options.excluded === true}:${options.patterns}:${options.inText === true}:${options.reads === true}:${options.changes === true}:${options.readableOnly === true}:${options.starts === true}:${options.signsIn === true}:${options.inside}:${field.literal}`;
       if (this.commandCwds.length === 0 && this.checked.has(seen)) return;
       const equals = field.literal.indexOf("=");
       const glued = /^-[^-]/.test(field.literal) ? field.literal.slice(2) : "";
@@ -258,6 +281,8 @@ export class ShellPathTracker {
           const matched = await protectedPathOf(absolute);
           if (matched === undefined || (options.reads === true && (await this.policy.mayRead?.(absolute)) === true)) continue;
           if (options.readableOnly === true && (await this.policy.mayRead?.(absolute)) !== true) continue;
+          if (options.starts === true && (await this.policy.mayStart?.(absolute)) === true) continue;
+          if (options.signsIn === true && this.policy.root !== undefined && isOutside(this.policy.root, absolute)) continue;
           if (named.includes(candidate) && !path.basename(candidate).startsWith(".") && (await this.realPath(absolute)) === undefined) continue; // a pattern finds only what is there
           if ((options.inText === true || candidate === secret) && (this.policy.protectedPaths?.includes(matched) ?? true)) continue;
           if (options.mention !== undefined && !(candidates.includes(candidate) && (this.policy.protectedPaths?.includes(matched) ?? true))) {
@@ -275,7 +300,9 @@ export class ShellPathTracker {
             continue;
           }
           const readable = (await this.policy.mayRead?.(absolute)) === true ? { readable: true } : {};
-          if (options.changes !== true && readable.readable === true) {
+          // What `cp` writes in a folder that may be read is a change of it, as what `tee` writes there.
+          const writes = options.changes === true || (options.mention === "writes" && (await this.policy.mayStart?.(absolute)) === true);
+          if (!writes && readable.readable === true) {
             this.report("unresolvable_path_shape", MAY_CHANGE, matched);
             continue;
           }
@@ -289,13 +316,18 @@ export class ShellPathTracker {
     }
     const glob = fieldGlobSegments(field.field.pieces);
     if (glob === undefined) return;
-    if (!glob.absolute && this.cwdUnknown) this.report("unresolvable_path_shape", "a relative path after a cd the guard cannot follow");
+    const full = glob.absolute || (this.onWindows && startsAtDrive(glob.segments));
+    if (!full && this.cwdUnknown) this.report("unresolvable_path_shape", "a relative path after a cd the guard cannot follow");
     const reading = { ...options, widened: glob.widened === true };
     const cwds = [...this.cwds, ...this.commandCwds];
-    for (const base of glob.absolute ? ["/"] : cwds) {
+    for (const base of full ? [this.top] : cwds) {
       if (await this.checkGlob(base, glob.segments, protectedPathOf, reading)) return;
-      const absolute = glob.absolute ? glob.segments : [...literalSegments(base), ...glob.segments];
-      for (const spelling of this.linked(procLinkPatterns(absolute, cwds))) if (await this.checkGlob("/", spelling, protectedPathOf, reading)) return;
+      const absolute = full ? glob.segments : [...literalSegments(base), ...glob.segments];
+      for (const spelling of [absolute, ...this.linked(procLinkPatterns(absolute, cwds))]) {
+        if (spelling !== absolute && (await this.checkGlob(this.top, spelling, protectedPathOf, reading))) return;
+        const known = !full && spelling === absolute && startsAtDrive(spelling) ? 1 : 0; // read from `base` above
+        for (const { folder, segments } of this.startsOf(spelling, full && spelling === absolute && glob.slashes === 2).slice(known)) if (await this.checkGlob(folder, segments, protectedPathOf, reading)) return;
+      }
       if (this.hit !== undefined) return;
     }
   }
@@ -326,11 +358,48 @@ export class ShellPathTracker {
     return this.hit !== undefined;
   }
 
-  /** What a path or glob also names through `/proc` links, each at a step of the budget; past it the guard gives up. */
-  private linked<T>(spellings: T[] | "overflow"): T[] {
+  /** What a path or glob also names through `/proc` links or as a path on a drive, each at a step of the budget; past it the guard gives up. */
+  private linked<T>(spellings: T[] | "overflow", through = "/proc links"): T[] {
     if (spellings !== "overflow") return spellings.length === 0 || this.spend(spellings.length) ? spellings : [];
-    this.giveUp("a path through more /proc links than the guard follows");
+    this.giveUp(`a path through more ${through} than the guard follows`);
     return [];
+  }
+
+  /** The folders on a drive a full pattern is read from on Windows. */
+  private startsOf(segments: readonly GlobSegment[], isShare: boolean): PatternStart[] {
+    if (!this.onWindows) return [];
+    const starts = this.linked(patternStarts(segments, isShare, this.temp), "drives");
+    const server = isShare && starts.length === 0 && segments.length > 1 ? segments[0]!.map((token) => (token.kind === "char" ? token.ch : "")).join("") : "";
+    if (server !== "" && isThisComputer(server)) this.report("unresolvable_path_shape", OWN_SHARE);
+    return starts;
+  }
+
+  /** A folder the shell goes to, and what it names through a link of `/proc` in Git Bash: no disk is asked about that one on Windows. */
+  private throughProc(spelling: string): string[] {
+    return this.onWindows && /^[\/]+proc[\/]/i.test(spelling) ? [spelling, ...this.linked(procLinkPaths(spelling, [...this.cwds]))] : [spelling];
+  }
+
+  /** What the programs of the line may open on Windows, each with words of its own reading (`windows-programs.ts`). */
+  async readWindowsPrograms(programs: readonly (readonly (string | undefined)[])[], isDirect: boolean): Promise<void> {
+    const { protectedPathOf, protectedTargets = [], protectedNames = [], env = {} } = this.policy;
+    if (!this.onWindows || protectedPathOf === undefined || this.hit !== undefined || programs.length === 0) return;
+    const { matched, questions } = await readWindowsPrograms(programs, isDirect, this.cwds, { env, temp: this.temp, targets: protectedTargets, names: protectedNames.filter((name) => !/[\\/]/.test(name)), protectedPathOf, realPath: this.realPath });
+    if (matched !== undefined) {
+      if ((await this.policy.mayRead?.(path.resolve(this.policy.root ?? "", matched))) === true) this.report("unresolvable_path_shape", MAY_CHANGE, matched);
+      else this.hit = { matched };
+    }
+    for (const question of questions) this.report("unresolvable_path_shape", question.detail, question.matched);
+  }
+
+  /** What a full path also names on Windows. */
+  private windowsNames(spelling: string): WindowsSpellings {
+    const known = this.onWindows ? this.windowsRead.get(spelling) : NOTHING_ELSE;
+    if (known !== undefined) return known;
+    const found = windowsSpellings(spelling, this.temp);
+    if (found === "overflow") this.linked(found, "drives");
+    const read = found === "overflow" ? NOTHING_ELSE : found;
+    this.windowsRead.set(spelling, read);
+    return read;
   }
 
   /** The values `for x in WORD` gives `x`: the literal, or what bash's glob expands to. */
@@ -339,11 +408,20 @@ export class ShellPathTracker {
     const glob = field.unknown ? undefined : fieldGlobSegments(field.field.pieces);
     if (glob === undefined || field.field.pieces.some((piece) => piece.kind === "digits")) return undefined;
     const found = new Set<string>();
-    for (const base of glob.absolute ? ["/"] : [...this.cwds]) {
-      const matches = await this.expand(base, glob.segments);
-      if (matches === "overflow") return undefined;
-      if (matches.length === 0) found.add(field.field.pieces.map((piece) => (piece.kind === "lit" ? piece.text : "")).join(""));
-      for (const match of matches) found.add(glob.absolute ? match : match.slice(base.length + (base.endsWith(path.sep) ? 0 : 1)));
+    const full = glob.absolute || (this.onWindows && startsAtDrive(glob.segments));
+    for (const base of full ? [this.top] : [...this.cwds]) {
+      const starts = [{ folder: base, written: glob.absolute ? "/" : "", segments: glob.segments }, ...(full ? this.startsOf(glob.segments, glob.slashes === 2) : [])];
+      let isThere = false;
+      for (const { folder, written, segments } of starts) {
+        const matches = await this.expand(folder, segments);
+        if (matches === "overflow") return undefined;
+        isThere ||= matches.length > 0;
+        for (const match of matches) {
+          const below = match.slice(folder.length + (folder.endsWith(path.sep) ? 0 : 1));
+          found.add(this.onWindows ? written + withSlashes(below) : full ? match : below);
+        }
+      }
+      if (!isThere) found.add(field.field.pieces.map((piece) => (piece.kind === "lit" ? piece.text : "")).join(""));
     }
     return [...found];
   }
@@ -394,6 +472,7 @@ export class ShellPathTracker {
           next.add(directory);
           for (const real of await this.realDirectories(directory)) next.add(real);
         }
+        for (const directory of this.windowsNames(fromDirectory(base, value.literal)).outside) next.add(directory);
       }
       bases = [...next];
     }
@@ -427,7 +506,12 @@ export class ShellPathTracker {
     const text = target === undefined ? home : target.literal;
     if (text === undefined || cdPathSet) this.cwdUnknown = true;
     if (text === undefined) return;
-    for (const base of [...this.cwds]) for (const directory of await this.physical(fromDirectory(base, text))) await this.addCwd(directory, base);
+    for (const base of [...this.cwds]) {
+      for (const spelling of this.throughProc(fromDirectory(base, text))) {
+        for (const directory of await this.physical(spelling)) await this.addCwd(directory, base);
+        for (const directory of this.windowsNames(spelling).outside) await this.addCwd(directory);
+      }
+    }
     const options = fields.slice(1, i).map((field) => field.literal ?? "");
     if (!first || !plain || name !== "cd" || fields.length !== i + 1 || !options.every((option) => PLAIN_CD_OPTIONS.has(option))) return;
     if (this.policy.directoryOnHost !== undefined) return; // whether a container's cd succeeds is not read from the host
@@ -441,11 +525,12 @@ export class ShellPathTracker {
 
   /**
    * The paths quoted code in a word names. The sandbox's own scan reads the same ones from the line's first directory, so here
-   * they count once the line may be in another one, when they are absolute, and in a container, whose words have no other scan.
+   * they count once the line may be in another one, when they are absolute or that scan takes them apart, and in a container,
+   * whose words have no other scan.
    */
   private quotedPlaces(text: string, inside: QuotedPaths | undefined): string[] {
     const elsewhere = this.policy.directoryOnHost !== undefined || this.cwds.size > this.startsIn || this.commandCwds.length > 0;
-    const counts = (piece: string): boolean => (inside === undefined ? elsewhere : inside === "all" || /[\\/.]/.test(piece));
+    const counts = (piece: string): boolean => (inside === undefined ? elsewhere || breaksInWords(piece) : inside === "all" || /[\\/.]/.test(piece));
     return codePathPieces(text).filter((piece) => counts(piece) || path.isAbsolute(piece));
   }
 
@@ -466,6 +551,7 @@ export class ShellPathTracker {
     const cwds = [...this.cwds, ...this.commandCwds, ...(above ? this.foldersAbove() : [])];
     for (const base of path.isAbsolute(candidate) ? ["/"] : cwds) {
       const spelling = fromDirectory(base, candidate);
+      if (this.windowsNames(spelling).ownShare) this.report("unresolvable_path_shape", OWN_SHARE);
       for (const each of [spelling, ...this.linked(procLinkPaths(spelling, cwds))]) for (const absolute of await this.physical(each)) out.add(absolute);
     }
     return [...out];
@@ -476,6 +562,13 @@ export class ShellPathTracker {
    * leaves the REAL parent of a symlink) and as the sandbox's process does ({@link ShellPathPolicy.directoryOnHost}).
    */
   private async physical(spelling: string): Promise<string[]> {
+    const out = new Set(await this.placesOf(spelling));
+    for (const each of this.windowsNames(spelling).places) for (const place of await this.placesOf(each)) out.add(place);
+    return [...out];
+  }
+
+  /** The same for a path as it is written. */
+  private async placesOf(spelling: string): Promise<string[]> {
     const out = new Set([path.resolve(spelling)]);
     const parents = spelling.split(SEPARATOR).filter((segment) => segment === "..").length; // each reads a real path
     if (parents === 0 || !this.spend(parents)) return [...out];
@@ -611,8 +704,8 @@ function namedPlaces(word: string): string[] {
   const add = (place: string | undefined): void => { if (place !== undefined && couldBePath(place)) out.push(place); };
   const at = word.indexOf("@");
   if (at >= 0) { add(word.slice(at + 1)); add(word.slice(word.lastIndexOf("@") + 1)); }
-  add(/(?:^|[=@])fileb?:(?:\/\/)?(.+)/su.exec(word)?.[1]);
-  const mapped = word.indexOf(":/");
+  for (const each of pathsOfAddress(word)) add(each);
+  const mapped = word.indexOf(":/", process.platform === "win32" && /^[A-Za-z]:[\\/]/.test(word) ? 2 : 0); // not the `:` of a drive
   if (mapped > 0) add(word.slice(0, mapped));
   return out;
 }
@@ -633,11 +726,15 @@ export function quotedPathPieces(word: string, git: boolean): string[] {
     .filter((place) => place !== "" && place !== "." && place !== ".." && place !== ".git");
 }
 
-/** {@link quotedPathPieces} of a whole text, for the words that hold a quote, a backtick or a comma. */
+/** Whether a path has a character at which a text breaks into words, such as the blank in `my folder/a.txt`. */
+const breaksInWords = (piece: string): boolean => /[\\/]/.test(piece) && piece.search(WORD_BREAK) >= 0;
+
+/** {@link quotedPathPieces} of a whole text, for the words that hold a quote, a backtick or a comma, and for what stands between two of those. */
 function codePathPieces(text: string): string[] {
   if (!/["'`,]/.test(text)) return [];
   const git = readsGitObjects(text.split(/[\s"'`,()[\]{}]+/));
-  return text.split(WORD_BREAK).filter((word) => /["'`,]/.test(word)).flatMap((word) => quotedPathPieces(word, git)).filter((piece) => !/^-|[*?$]/.test(piece));
+  const between = quotedPathPieces(text, git).filter((piece) => breaksInWords(piece) && couldBePath(piece) && !piece.includes("\n"));
+  return [...text.split(WORD_BREAK).filter((word) => /["'`,]/.test(word)).flatMap((word) => quotedPathPieces(word, git)), ...between].filter((piece) => !/^-|[*?$]/.test(piece));
 }
 
 /**
@@ -703,14 +800,19 @@ async function enters(directory: string): Promise<boolean> {
 
 const SEPARATOR = path.sep === "/" ? "/" : /[\\/]/;
 
+function isOutside(folder: string, place: string): boolean {
+  const below = path.relative(folder, place);
+  return path.isAbsolute(below) || below.split(path.sep)[0] === "..";
+}
+
 /** The absolute, unnormalised spelling of `candidate` seen from `base`: its `..` are kept for {@link kernelPath}. */
 function fromDirectory(base: string, candidate: string): string {
-  return path.isAbsolute(candidate) ? candidate : `${base}/${candidate}`;
+  return path.isAbsolute(candidate) ? candidate : base === "/" ? `/${candidate}` : `${base}/${candidate}`; // two slashes would name a share on Windows
 }
 
 /** Resolve `candidate` from `base` the way the kernel does ({@link kernelPath}). */
 export function physical(base: string, candidate: string, realPath: PathLookup<string>): Promise<string> {
-  return kernelPath(fromDirectory(base, candidate), realPath);
+  return kernelPath(nativeSpelling(fromDirectory(base, candidate)), realPath);
 }
 
 /** Resolve an absolute spelling the way the kernel does: `..` leaves the REAL parent of a symlink. */

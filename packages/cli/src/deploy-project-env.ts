@@ -248,3 +248,9 @@ function langGraphEnvSetting(root: string): string | Readonly<Record<string, unk
 
 // Imported last (hoisted) so the lines above keep their numbers.
 import { readJsonFileSync } from "./json-file.js";
+
+/** The settings that a plain deploy keeps because they were set with `omega deploy env set`: names only, none when the record cannot say. */
+export function settingsSetByHand(root: string, name: string): readonly string[] {
+  try { return currentEnvironmentNames(readLocalRecord(root, name))?.envSet ?? []; } catch { return []; }
+}
+import { readLocalRecord } from "@omega/agent-server";

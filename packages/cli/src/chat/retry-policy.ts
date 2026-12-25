@@ -1,3 +1,4 @@
+import type { ModelRequest } from "@omega/core";
 import {
   DEFAULT_MODEL_TRANSPORT_RETRY_POLICY,
   isModelTransportFinal,
@@ -17,12 +18,16 @@ export const CHAT_RETRY_DELAY_CAP_MS = DEFAULT_MODEL_TRANSPORT_RETRY_POLICY.maxD
 /** Keep an opt-in retry window bounded even when a caller passes an unexpectedly large value. */
 export const MAX_CHAT_RETRY_WINDOW_MS = 24 * 60 * 60 * 1000;
 
-export function resolveMaxRetries(args: readonly string[]): number {
-  return resolveExplicitMaxRetries(args) ?? DEFAULT_CHAT_MAX_RETRIES;
+export function resolveMaxRetries(args: readonly string[], env: NodeJS.ProcessEnv): number {
+  return resolveExplicitMaxRetries(args, env) ?? DEFAULT_CHAT_MAX_RETRIES;
 }
 
-/** Undefined means the user did not select a retry count, so core defaults must apply. */
-export function resolveExplicitMaxRetries(args: readonly string[]): number | undefined {
+/**
+ * Undefined means the user did not select a retry count, so core defaults must apply. `OMEGA_MODEL_RETRY=off` selects 0,
+ * whatever number a flag gives: each request is sent once.
+ */
+export function resolveExplicitMaxRetries(args: readonly string[], env: NodeJS.ProcessEnv): number | undefined {
+  if (!modelRetryEnabled(env.OMEGA_MODEL_RETRY, true)) return 0;
   const raw = valueAfter(args, "--max-retries");
   if (raw === undefined) return undefined;
   const n = Number(raw);
@@ -30,8 +35,9 @@ export function resolveExplicitMaxRetries(args: readonly string[]): number | und
 }
 
 /** Resolve the opt-in post-budget retry window, expressed in seconds on the CLI. */
-export function resolveRetryWindowMs(args: readonly string[]): number {
-  return resolveExplicitRetryWindowMs(args) ?? 0;
+export function resolveRetryWindowMs(args: readonly string[], env: NodeJS.ProcessEnv): number {
+  const given = resolveExplicitRetryWindowMs(args) ?? 0;
+  return modelRetryEnabled(env.OMEGA_MODEL_RETRY, true) ? given : 0;
 }
 
 /** Undefined means the user did not select a retry window. Zero explicitly disables it. */
@@ -52,11 +58,12 @@ export interface ModelRetryOption {
 
 /**
  * `maxRetries` as the `retry` option of a core model provider. Undefined leaves the provider's own default;
- * 0, or `OMEGA_MODEL_RETRY=off`, turns its retry off. An account whose plan is used up is asked once.
+ * 0, or `OMEGA_MODEL_RETRY=off`, turns its retry off. An account whose plan is used up is asked once. `waits`: told of
+ * each wait, where another layer hides them (inner-waits.ts).
  */
-export function modelRetryOption(maxRetries: number | undefined, env: NodeJS.ProcessEnv): ModelRetryOption {
+export function modelRetryOption(maxRetries: number | undefined, env: NodeJS.ProcessEnv, waits: Pick<ModelRetryOptions, "onRetry" | "onRetryResume"> = {}): ModelRetryOption {
   if (maxRetries === 0 || !modelRetryEnabled(env.OMEGA_MODEL_RETRY, true)) return maxRetries === undefined ? {} : { retry: false };
-  return { retry: exceptUsedUpPlan(maxRetries === undefined ? {} : namedModelRetries(maxRetries)) };
+  return { retry: exceptUsedUpPlan({ ...waits, ...(maxRetries === undefined ? rateLimitBackoff(RATE_LIMIT_BACKOFF) : namedModelRetries(maxRetries)) }) };
 }
 
 export function retryDelayMs(attempt: number): number {
@@ -178,3 +185,35 @@ export function exceptUsedUpPlan(options: ModelRetryOptions): ModelRetryOptions 
 import { modelErrorHttpStatus, type ModelRetryOptions } from "@omega/core";
 import { isSpentAccount } from "../providers/quota-failover.js";
 import { isUsageLimitError } from "./usage-limit-error.js"; // not from auth-error-hint.ts, which would load the full screen into every command
+
+/**
+ * How long a model call waits for a rate limit to pass: longer than the minute that most of them count. Not when the user
+ * named the number of tries: that number then holds. And not for a plan that is used up or an account without credit,
+ * which gets nothing back in that time, nor for a call {@link BESIDE_THE_WORK}.
+ */
+export const RATE_LIMIT_WAIT_MS = 90_000;
+/**
+ * The agents of the chat's own calls beside the work: a look at the answer or at the state of the turn, and a summary of
+ * the chat. The work is done or goes on without them, and no line tells of their waits, so they keep to the usual tries.
+ */
+const BESIDE_THE_WORK: ReadonlySet<string> = new Set(["chat-model-skeptic-verifier", "chat-metacognition-monitor", "chat-forage-relevance", "chat-compaction"]);
+export const RATE_LIMIT_BACKOFF = {
+  totalMs: ({ error, request }: { readonly error: unknown; readonly request: ModelRequest }): number =>
+    BESIDE_THE_WORK.has(request.agent.id) || isPlanUsedUp(error) || errorCauseChain(error).some(isSpentAccount) ? 0 : RATE_LIMIT_WAIT_MS
+};
+
+/** How long a call waits for a rate limit in all, or how long for this refusal. */
+export interface RateLimitBackoff {
+  readonly totalMs: number | ((refusal: { readonly error: unknown; readonly request: ModelRequest }) => number);
+  readonly random?: () => number;
+}
+
+/** The retry options that let a call wait as `backoff` says. The key is core's (model-retry.ts), which has no public option for it. */
+export function rateLimitBackoff(backoff: RateLimitBackoff): object {
+  return { [Symbol.for("omega.model-retry.rate-limit-backoff")]: backoff };
+}
+
+/** Whether `onRetry` was called before such a wait, which is none of the tries that are counted. */
+export function isRateLimitPause(info: object): boolean {
+  return (info as Record<symbol, unknown>)[Symbol.for("omega.model-retry.rate-limit-pause")] === true;
+}

@@ -392,7 +392,7 @@ function formatNotRestored(diff: RewindDiffSummary, forPerson: boolean, isOver: 
   return [`  Not restored by default (${held.length}; these may be your own edits, --include-unscoped reverts them too): ${shortList(held)}`];
 }
 
-const NOT_HELD = "not in the checkpoint, which outside git takes up to 5,000 files, 8 MB each and 64 MB together";
+const NOT_HELD = "not in the checkpoint, which outside git and in a home folder kept in git takes up to 5,000 files, 8 MB each and 64 MB together, and fewer in a very large folder";
 
 /** What the turns leave behind and a restore never takes away: moved files, and files no checkpoint holds. Every path is named. */
 function formatMovesNotUndone(files: Pick<RewindRestoreResult, "applied" | "diff"> | undefined, includeUnscoped: boolean): string[] {

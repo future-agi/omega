@@ -77,7 +77,7 @@ BOOTSTRAP_SHA256 = {"RED": BOOT_RED, "HEAD": BOOT_HEAD}
 # HEAD when registry.py changes; run-proof.sh must carry the same two bindings.
 REGISTRY_SHA256 = {
     "RED": "4d77cf5e76db0c15df5eb99730625665acd0f3db4af5ac8a5cf064d9e3efdbcf",
-    "HEAD": "32c22ab3c58594329ff8aec734d54da77e3a763d758ad2fe80d6ceb6b6a2e3e7",
+    "HEAD": "9e3963e7e8af649e196633fbe94d4b413047417eeb45738eea01dc0b079fd422",
 }
 SOURCES = {
     "LICENSE": "28868731966f4aa37f02879839aabc797137e27ddde4e274ef9cf965f9a71774",

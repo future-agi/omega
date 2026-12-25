@@ -88,10 +88,11 @@ describe("lines about a turn that are not its answer", () => {
     });
   }
 
-  it("a chat at a terminal: stay on screen", () => {
+  it("a chat at a terminal: only what needs the person stays on screen", () => {
     const { text, io } = streams(true);
     render(io, true, true);
-    for (const note of NOTES) expect(text.stdout).toContain(note);
+    for (const note of NOTES.slice(1)) expect(text.stdout).toContain(note);
+    expect(text.stdout).not.toContain("Files written and checked");
     expect(text.stderr).toBe("");
   });
 

@@ -1974,6 +1974,8 @@ export interface ChatSessionStatus {
   readonly verifyTree?: { readonly mode: VerifyTreeMode; readonly lastVerdict?: string; readonly totalRuns?: number; readonly totalRollbacks?: number };
   readonly trajectDb?: Pick<TrajectDbBridgeStatus, "mode" | "connected" | "url" | "recallEnabled" | "totalTrajectories">;
   readonly livingMemory?: LivingMemoryTelemetry;
+  /** For a person at a terminal: what this folder and this computer mean for what Omega asks about. Never in the JSON form. */
+  readonly personRows?: readonly string[];
   /** Live shell/file-tool enforcement, so /status names unavailable shell confinement. */
   readonly sandbox?: SandboxConfinementReport;
   readonly monthlyQuota?: GatewayMonthlyQuota;
@@ -2134,6 +2136,7 @@ export function formatSessionStatus(
     ...(status.sandbox !== undefined
       ? [`  sandbox: ${status.sandbox.shell.writeConfinement === "enforced" ? `shell writes confined by ${status.sandbox.shell.mechanism}` : "shell confinement unavailable — shell reads and writes can leave the workspace"}; shell reads not confined${status.sandbox.shell.unixSockets === "open" ? "; the host's Unix sockets are open to commands" : ""}`]
       : []),
+    ...(status.personRows ?? []).map((row) => `  ${row}`),
     ...(status.monthlyQuota !== undefined
       ? [`  monthly headroom: $${status.monthlyQuota.remainingUsd.toFixed(2)} of $${status.monthlyQuota.ceilingUsd.toFixed(2)} remaining · ${status.monthlyQuota.source}${status.monthlyQuota.warning ? " · warning" : ""}`]
       : []),

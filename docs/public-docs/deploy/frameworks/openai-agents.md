@@ -22,8 +22,22 @@ distinct native agents remain distinct entries. IDs are not truncated to fit.
 The SDK must already be installed in the execution environment. The adapter does
 not install packages at import or run time. For a default OpenAI-backed agent,
 `requiredEnv` reports `OPENAI_API_KEY` as a variable **name**, not its value.
+With the key the agent also gets the `OPENAI_BASE_URL`, organization, project,
+headers and proxy that are set for it: see
+[What goes along with a provider's key](../gateway-routing.md#what-goes-along-with-a-providers-key).
 Model objects configured by the project retain their own provider requirements.
 Do not put provider credentials into the quickstart or its fixture files.
+
+## Traces
+
+The OpenAI Agents SDK records traces of each run and sends them to OpenAI
+(`api.openai.com`) with your key, a few seconds after the run. It does so whatever
+`OPENAI_BASE_URL` says. Omega does not switch this off for you. When your base URL
+names another host, Omega says it in one line when the agent starts. To stop the
+traces, set `OPENAI_AGENTS_DISABLE_TRACING=1` where you start `omega`, or call
+`set_tracing_disabled(True)` in the project; to send them somewhere else, use the
+SDK's `set_trace_processors`. For a deployment, pass
+`--env OPENAI_AGENTS_DISABLE_TRACING=1`.
 
 ## Native thread state
 

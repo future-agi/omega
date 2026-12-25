@@ -138,7 +138,7 @@ describe("line mode at a terminal with nothing saved (real PTY)", () => {
         ["wait", QUESTION, 60],
         ["sleep", 0.6],
         ["send", "\\r"],
-        ["wait", "complete", 60],
+        ["wait", "Omega asks before it", 60],
         ["sleep", 1.5],
         ["send", "hello\\r"],
         ["wait", "a real answer", 30],
@@ -154,7 +154,7 @@ describe("line mode at a terminal with nothing saved (real PTY)", () => {
     const second = await drive(
       at,
       [
-        ["wait", "complete", 60],
+        ["wait", "Omega asks before it", 60],
         ["sleep", 1.5],
         ["send", "hello\\r"],
         ["wait", "a real answer", 30],
@@ -248,7 +248,7 @@ describe("line mode at a terminal with nothing saved (real PTY)", () => {
   it("with no key at all the first message leads into setup and is answered afterwards, never echoed", async () => {
     const at = newHome();
     const run = await drive(at, [
-      ["wait", "complete", 60],
+      ["wait", "Omega asks before it", 60],
       ["sleep", 1.5],
       ["send", "what is in this folder\\r"],
       ["wait", "Configure which?", 60],
@@ -269,7 +269,7 @@ describe("line mode at a terminal with nothing saved (real PTY)", () => {
     const run = await drive(
       newHome(),
       [
-        ["wait", "complete", 60],
+        ["wait", "Omega asks before it", 60],
         ["sleep", 1.5],
         ["send", "hello\\r"],
         ["wait", "Offline demo:", 30],
@@ -322,7 +322,7 @@ describe("--model auto after a no to a key in the environment (real PTY)", () =>
       const run = await drive(
         at,
         [
-          ["wait", args.length > 0 ? "complete" : "type a task", 60],
+          ["wait", args.length > 0 ? "Omega asks before it" : "type a task", 60],
           ["sleep", 3],
           // Without a saved key the full screen opens on setup: closed, as a person does who wants to chat.
           ...(args.length === 0 && where !== "saved" ? [["send", "\\x1b"], ["sleep", 3]] : []),
@@ -347,7 +347,7 @@ describe("--model auto after a no to a key in the environment (real PTY)", () =>
     const run = await drive(
       line,
       [
-        ["wait", "complete", 60],
+        ["wait", "Omega asks before it", 60],
         ["sleep", 1.5],
         ...say("what is in this folder"),
         ["wait", "Configure which?", 60],

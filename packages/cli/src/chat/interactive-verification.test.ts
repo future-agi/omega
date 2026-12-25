@@ -18,7 +18,9 @@ import {
   chatRunClaimsEffects,
   chatSkepticJudgedRun,
   foregroundTurnReview,
+  failedTestLine,
   formatVerificationCaveat,
+  turnCheckCaveat,
   type ChatTurnReview,
   resolveChatVerifyRetries,
 } from "./interactive-verification.js";
@@ -509,5 +511,45 @@ describe("interactive chat adversarial verification", () => {
     expect(caveat).toMatch(/^⚠ An independent check could not confirm this: /u);
     expect(caveat).not.toContain("\n");
     expect(caveat).not.toContain("sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123");
+  });
+});
+
+describe("the one line about a turn's check", () => {
+  const receipt = (fields: object) => ({ metadata: { adversarialVerification: fields } }) as never;
+  const noAnswer = receipt({ status: "abstained", capability: "verifier_judgement", retries: 1 });
+  const FAILED = "⚠ Not verified: the independent check could not run (its model call failed)";
+
+  it("is the second model's objection, whatever else was tried", () => {
+    const refuted = receipt({ status: "refuted", claim: "the test was weakened" });
+    for (const look of [undefined, ...[true, false].flatMap((hasLooked) => [true, false].map((hadNoAnswer) => ({ hasLooked, hadNoAnswer })))]) {
+      expect(turnCheckCaveat(refuted, look)).toBe("⚠ the test was weakened");
+      expect(turnCheckCaveat(receipt({ status: "verified" }), look)).toBeUndefined();
+    }
+  });
+
+  it("tells once that the second model gave no answer, and what was done instead", () => {
+    expect(turnCheckCaveat(noAnswer, undefined)).toBe(FAILED);
+    expect(turnCheckCaveat(noAnswer, { hasLooked: false, hadNoAnswer: true })).toBe(FAILED);
+    expect(turnCheckCaveat(noAnswer, { hasLooked: true, hadNoAnswer: true })).toBe(
+      "⚠ Not verified by the second model: it gave no answer. Omega made a second pass over the change instead.",
+    );
+  });
+
+  it("says when a check was owed and nobody made it", () => {
+    for (const output of [undefined, receipt({ status: "abstained", capability: "verifiable_contract" })]) {
+      expect(turnCheckCaveat(output, { hasLooked: false, hadNoAnswer: false })).toBe("⚠ Not verified: nobody looked at this change a second time.");
+    }
+  });
+
+  it("says nothing after a critic that stood in, and nothing where no check was owed", () => {
+    expect(turnCheckCaveat(receipt({ status: "abstained", capability: "verifiable_contract" }), { hasLooked: true, hadNoAnswer: false })).toBeUndefined();
+    for (const output of [undefined, receipt({ status: "verified" }), receipt({ status: "abstained", capability: "effectful_work" })]) {
+      expect(turnCheckCaveat(output, undefined)).toBeUndefined();
+    }
+  });
+
+  it("names a failed test in one short line", () => {
+    expect(failedTestLine("npm test")).toBe("⚠ The last test run failed: npm test");
+    expect(failedTestLine(`npm test ${"x".repeat(999)}`).length).toBeLessThan(300);
   });
 });

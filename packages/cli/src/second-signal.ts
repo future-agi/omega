@@ -12,8 +12,8 @@ const SHORT_TURN_MS = 5;
 /** How long a command's result waits for that. A signal that comes to light later is still handled. */
 const RESULT_WAIT_MS = 250;
 /** The field of a run command whose function the local sandbox tells what it started. */
-const SPAWN_OBSERVER: unique symbol = Symbol.for("omega.sandbox.spawn-observer");
-type ObservedCommand = SandboxRunCommand & {
+export const SPAWN_OBSERVER: unique symbol = Symbol.for("omega.sandbox.spawn-observer");
+export type ObservedCommand = SandboxRunCommand & {
   readonly [SPAWN_OBSERVER]?: (spawn: { readonly pid?: number; readonly exited?: true }) => void;
 };
 

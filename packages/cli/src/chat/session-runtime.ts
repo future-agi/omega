@@ -115,6 +115,8 @@ export interface RenderChatSessionStartOptions {
   readonly setupConfigured?: boolean;
   /** True only for the implicit keyless echo fallback; the welcome model chip then says "no model yet". */
   readonly keylessFallback?: boolean;
+  /** Set for a person at a terminal: whether anybody has had an answer from this home before (`ChatWelcomeOptions.person`). */
+  readonly person?: "first-start" | "returning";
 }
 
 export async function createChatSessionRuntime(options: ChatSessionRuntimeOptions): Promise<ChatSessionRuntime> {
@@ -374,7 +376,8 @@ export function renderChatSessionStart(options: RenderChatSessionStartOptions): 
         color: resolveChatColor(options.io),
         ...(options.keylessFallback === true ? { keylessFallback: true } : {}),
         ...(options.requestedModel !== undefined ? { requestedModel: options.requestedModel } : {}),
-        ...(options.io.oneShot === true ? { oneShot: true } : {}), ...(isInteractiveChatIo(options.io) ? {} : { script: true })
+        ...(options.io.oneShot === true ? { oneShot: true } : {}), ...(isInteractiveChatIo(options.io) ? {} : { script: true }),
+        ...(options.person !== undefined ? { person: options.person } : {})
       })
     );
     for (const note of options.mcpNotes) {

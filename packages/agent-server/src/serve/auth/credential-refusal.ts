@@ -3,7 +3,7 @@
 // answer for every kind: the response is a function of "presented", never of why the credential failed, and it echoes
 // neither the value nor its digest. No credential is the `unauthorized` answer. With a project-auth hook every 401 is the
 // no-identity `unauthorized` answer, presented or not. The caller runs this only after the principal is undefined.
-// Carve-out: `code` and `message` reach the body only through the Studio error envelope ({error:{code,message}}: Studio
+// Carve-out: `code`, `message` and `details` reach the body only through the Studio error envelope ({error:{…}}: Studio
 // routes, the A2A JSON-RPC route and the agent card). The LangGraph mount answers its fixed {"detail":"Unauthorized"} and
 // the A2A HTTP+JSON binding its fixed UNAUTHENTICATED envelope (front-server.ts sendAdmissionError) for both answers, so
 // there `challenge` alone carries the invalid_token / unauthorized split. A configured dispatch credential that fails its own
@@ -24,7 +24,7 @@ export const INVALID_TOKEN_CHALLENGE = 'Bearer error="invalid_token"';
  */
 export const PROJECT_IDENTITY_FIX = "No valid project identity. Keep the bearer token and send a valid user credential in x-omega-project-authorization; if you sent one, check that the project's authenticate hook accepts it.";
 
-export interface ServeRefusal401 { readonly code: "invalid_token" | "unauthorized"; readonly message: string; readonly challenge: string }
+export interface ServeRefusal401 { readonly code: "invalid_token" | "unauthorized"; readonly message: string; readonly challenge: string; /** Which credential this server takes: its own bearer token, or one that the project's own sign-in accepts. It depends on `hook` alone and never says why one failed. */ readonly details: { readonly expects: "serve_token" | "project_identity" } }
 
 /** Whether the request carries any credential: a non-blank Authorization, or on the LangGraph mount a non-blank (or repeated) x-api-key. */
 export function credentialPresented(headers: IncomingHttpHeaders, langgraph: boolean): boolean {
@@ -37,7 +37,7 @@ export function credentialPresented(headers: IncomingHttpHeaders, langgraph: boo
 
 /** The 401 answer: `presented` is credentialPresented, `hook` is whether the server has a project-auth hook. */
 export function serveRefusal401(presented: boolean, hook: boolean): ServeRefusal401 {
-  if (hook) return { code: "unauthorized", message: PROJECT_IDENTITY_FIX, challenge: STUDIO_AUTH_CHALLENGE };
-  if (presented) return { code: "invalid_token", message: `This request's bearer token is not accepted by this agent server. ${SERVE_TOKEN_FIX}`, challenge: INVALID_TOKEN_CHALLENGE };
-  return { code: "unauthorized", message: "This request carries no valid bearer token for this agent server.", challenge: STUDIO_AUTH_CHALLENGE };
+  if (hook) return { code: "unauthorized", message: PROJECT_IDENTITY_FIX, challenge: STUDIO_AUTH_CHALLENGE, details: { expects: "project_identity" } };
+  if (presented) return { code: "invalid_token", message: `This request's bearer token is not accepted by this agent server. ${SERVE_TOKEN_FIX}`, challenge: INVALID_TOKEN_CHALLENGE, details: { expects: "serve_token" } };
+  return { code: "unauthorized", message: "This request carries no valid bearer token for this agent server.", challenge: STUDIO_AUTH_CHALLENGE, details: { expects: "serve_token" } };
 }

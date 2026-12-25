@@ -1,6 +1,6 @@
 import { Box, Text, useInput } from "ink";
 import { useRef, useState } from "react";
-import type { AccessChoice } from "../../ended-access.js";
+import { type AccessChoice, choiceWords } from "../../ended-access.js";
 import {
   CONSENT_DISARM_NOTICE,
   CONSENT_TYPING_REFUSAL,
@@ -88,17 +88,15 @@ export function AccessEndedCard({
   return (
     <Box flexDirection="column" paddingX={1}>
       <Text color={theme.text} bold>
-        {waits
-          ? "How do you want to go on? Your message is sent then."
-          : "How do you want to go on?"}
+        How do you want to go on?
       </Text>
-      {choices.map(({ label }, index) => (
+      {choices.map((choice, index) => (
         <Text
-          key={label}
+          key={choice.label}
           color={index === at ? theme.accentBright : theme.text}
           bold={index === at}
         >
-          {`${index === at ? "❯" : " "} ${index + 1}  ${label}`}
+          {`${index === at ? "❯" : " "} ${index + 1}  ${choiceWords(choice, waits ? 1 : 0)}`}
         </Text>
       ))}
       <Text color={theme.dim}>{notice ?? "↑/↓ or a number, then ⏎ · esc not now"}</Text>

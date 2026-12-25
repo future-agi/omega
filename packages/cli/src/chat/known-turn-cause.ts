@@ -40,6 +40,24 @@ export function knownTurnCause(input: {
         "Run this command again without --effort (and without OMEGA_REASONING_EFFORT), or with another --model.",
     };
   }
+  // Only `--image` and `--attach` lead here: a file named with @ stays out where the model does not take it.
+  const kinds = /does not support required modalities: ([a-z_, ]+)/u.exec(message)?.[1] ?? "";
+  if (/\bfile\b/u.test(kinds)) {
+    return {
+      what: "This model takes no PDF or other files, so the message was not sent.",
+      inChat:
+        "Ask again and name the file: Omega reads the text of a PDF or an Office file itself. Or choose a model that takes PDF files with /model, such as Claude.",
+      again:
+        "Run this command again without --attach and name the file in the question: Omega reads the text of a PDF or an Office file itself. Or use a model that takes PDF files, such as Claude.",
+    };
+  }
+  if (/\bimage\b/u.test(kinds)) {
+    return {
+      what: "This model takes no pictures, so the message was not sent.",
+      inChat: "Choose one that does with /model, or ask without the picture.",
+      again: "Run this command again with a model that takes pictures, or without --image.",
+    };
+  }
   const tools = toolsRefusal(message);
   if (tools === "server") {
     const start = `S${TOOL_CALLS_ON_FIX.slice(1)}`;

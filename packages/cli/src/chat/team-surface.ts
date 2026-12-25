@@ -80,6 +80,8 @@ const EMPTY_ALLOCATION: SocietyAllocation = { assignments: [] };
 
 export interface TeamSlashCommandInput {
   readonly io: ChatCommandIo;
+  /** A person reads the answer and did not ask for details: one plain line, no ids and receipts. */
+  readonly person?: () => boolean;
   readonly json: boolean;
   readonly workspaceRoot: string;
   readonly mainAgentId: string;
@@ -148,6 +150,10 @@ export function createTeamSlashCommands<Ctx>(
         writeOut(input.io, formatTeamStatusArgumentError(line, "/agents", parsed.args, parsed.json));
         return;
       }
+      if (!parsed.json && input.person?.() === true) {
+        writeOut(input.io, plainAgentsStatus(input.getBackgroundTasks(), roster));
+        return;
+      }
       writeOut(input.io, formatAgentsStatus({
         json: parsed.json,
         mainAgentId: input.mainAgentId,
@@ -206,6 +212,24 @@ export function createTeamSlashCommands<Ctx>(
     }
   };
   return { roster: [agents, society], delegate };
+}
+
+/** `/agents` for a person: who works now, how to start one, and the agents this project adds. `/verbose` has the full roster. */
+function plainAgentsStatus(
+  tasks: readonly ChatStatusBackgroundTask[],
+  roster: readonly ChatSubAgentDescriptor[],
+): string {
+  const running = tasks.filter((task) => task.status === "running").length;
+  const own = roster.filter((agent) => !CHAT_SUBAGENTS.some((builtIn) => builtIn.id === agent.id));
+  return [
+    "",
+    running === 0
+      ? "  No helpers are running."
+      : `  ${running} helper${running === 1 ? " is" : "s are"} running: /tasks`,
+    "  To start one, ask for it in your own words, or: /background <task>",
+    ...own.map((agent) => `  ${agent.name}: /delegate ${agent.id} <task>`),
+    "",
+  ].join("\n");
 }
 
 async function runDelegateCommand(input: TeamSlashCommandInput, line: string): Promise<void> {

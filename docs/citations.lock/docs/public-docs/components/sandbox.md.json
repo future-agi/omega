@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/components/sandbox.md": {
-      "packages/cli/src/chat/sandbox-policy.ts:201-248": [{ "text": "export function chatSandboxPolicy(root: string, options: ChatSandboxPolicyOptions = {}): LocalSandboxPolicy {", "sha": "db242ec9c683" }],
+      "packages/cli/src/chat/sandbox-policy.ts:201-248": [{ "text": "export function chatSandboxPolicy(root: string, options: ChatSandboxPolicyOptions = {}): LocalSandboxPolicy {", "sha": "341f150a7e07" }],
       "packages/core/src/baseline-bash-tools.ts:216": [{ "text": "* `options` whose prototype is neither `Object.prototype` nor `null` throws a `TypeError` rather than lose its fields. */", "sha": "2b82562bc374" }],
       "packages/core/src/framework.ts:7668": [{ "text": "hash = BigInt.asUintN(64, hash * 0x100000001b3n);", "sha": "9bb9b6dcf1e2" }],
       "packages/core/src/harness-os/sandbox-docker/provider.ts:295-358": [{ "text": "/**", "sha": "67db49dfa206" }],
@@ -60,7 +60,7 @@
       "packages/core/src/shell-line-git-writes.ts:118-192": [{ "text": "/**", "sha": "dd2bc5cb2022" }],
       "packages/core/src/shell-line-git-writes.ts:82-116": [{ "text": "/**", "sha": "68bde07b34d4" }],
       "packages/core/src/shell-line-git.ts:61-72": [{ "text": "if (!word.startsWith(\"-\")) {", "sha": "4fad6721ff31" }],
-      "packages/core/src/shell-line-guard.ts:1-35": [{ "text": "/**", "sha": "df45b5cfeb0b" }],
+      "packages/core/src/shell-line-guard.ts:1-35": [{ "text": "/**", "sha": "e0bc2d7d2ed9" }],
       "packages/core/src/types.ts:1356-1363": [{ "text": "export interface SandboxPolicy {", "sha": "df2a9c8860dc" }],
       "packages/core/src/types.ts:2150-2154": [{ "text": "/**", "sha": "703851a2416c" }],
       "packages/core/src/types.ts:2458-2537": [{ "text": "export interface Sandbox {", "sha": "0554e7f29ba8" }],

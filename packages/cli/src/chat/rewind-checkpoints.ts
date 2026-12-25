@@ -17,13 +17,13 @@ import {
   utimesSync,
   writeFileSync
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os"; import { lstat, readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import type { OmegaApp, RuntimeMiddleware, ToolCall, ToolDefinition, ToolResult } from "@omega/core";
 import { ownField, regExpReplace, regExpTest, splitLiteral } from "../own-fields.js";
 import { countsAsReadOnlyTool } from "./approval-tool-source.js";
 import { execGit, GitExecError } from "./git-exec.js";
-import { NO_GIT_FETCH, NO_GIT_PROGRAMS } from "./git-programs.js";
+import { NO_GIT_FETCH, NO_GIT_PROGRAMS } from "./git-programs.js"; import { whileToolWaits } from "./tool-wait.js";
 
 /** Protocol version stamped onto structured rewind checkpoint & diff receipts. */
 export const REWIND_CHECKPOINT_PROTOCOL = "omega-chat-rewind-checkpoint/v1";
@@ -45,6 +45,9 @@ const STORE_AGAIN_AFTER_MS = 24 * 60 * 60 * 1000;
 const MAX_MANIFEST_FILES = 5_000;
 const MAX_MANIFEST_FILE_BYTES = 8 * 1024 * 1024;
 const MAX_MANIFEST_TOTAL_BYTES = 64 * 1024 * 1024;
+/** A home folder can hold a million files that have nothing to do with the chat. A project on a slow disk needs its time. */
+const WAIT_BEFORE_COMMAND_IN_HOME_MS = 600;
+const WAIT_BEFORE_COMMAND_MS = 5_000;
 /** The clock of a file system can be some milliseconds behind: a file made just now is then not taken for an older one. */
 const FILE_CLOCK_LAG_MS = 20;
 const MAX_UNIFIED_DIFF_CHARS = 32_000;
@@ -205,13 +208,16 @@ export interface RewindCheckpointStoreOptions {
   readonly workspaceRoot: string;
   readonly maxCheckpoints?: number;
   readonly timeoutMs?: number;
+  /** How long a command waits for its checkpoint outside git. */
+  readonly waitBeforeCommandMs?: number;
   readonly now?: () => Date;
 }
 
 export interface RewindCheckpointStore {
   readonly workspaceRoot: string;
   beginTurn(turnNumber?: number): void;
-  ensureCheckpointForActiveTurn(options?: { readonly label?: string }): Promise<RewindCheckpointRecord | undefined>;
+  /** `named`: the files that the call names. The checkpoint holds them even where the time was too short to find them. */
+  ensureCheckpointForActiveTurn(options?: { readonly label?: string; readonly named?: readonly string[] }): Promise<RewindCheckpointRecord | undefined>;
   captureCheckpoint(options?: CaptureCheckpointOptions): Promise<RewindCheckpointRecord>;
   trackManagedPath(candidatePath: string): void;
   /**
@@ -300,7 +306,7 @@ interface InternalGitSnapshot {
 /** The files outside git that a checkpoint leaves out, so a restore can tell them from files made since. */
 interface LeftOut {
   /** The paths of files that are too large, or over the total. */
-  readonly tooLarge: ReadonlySet<string>;
+  readonly tooLarge: Set<string>;
   /** Their file numbers. */
   readonly largeFiles: ReadonlySet<bigint>;
   /** Files and folders that could not be looked at; "" stands for all, when there are more files than a checkpoint takes. */
@@ -308,7 +314,7 @@ interface LeftOut {
   /** Every path that was looked at, also where no file was. */
   readonly lookedAt: ReadonlySet<string>;
   /** Which files the checkpoint holds, and when it began: an older file that is none of these was left out, wherever it is now. */
-  readonly heldFiles: ReadonlySet<string>;
+  readonly heldFiles: Set<string>;
   readonly startedAt: number;
 }
 
@@ -318,7 +324,7 @@ interface InternalManifestSnapshot {
   readonly turnIndex: number;
   readonly createdAt: string;
   readonly label?: string;
-  readonly entries: ReadonlyMap<string, ManifestFileEntry>;
+  readonly entries: Map<string, ManifestFileEntry>;
   readonly baselineUntracked: ReadonlySet<string>;
   readonly explicitScopeOnly: boolean;
   readonly leftOut: LeftOut;
@@ -414,8 +420,11 @@ function textsThatStay(present: readonly PresentText[], going: ReadonlySet<strin
 interface TurnSlot {
   readonly turnIndex: number;
   snapshot?: InternalSnapshot;
-  /** The capture in progress. Calls that run together share it, so none replaces the files as they were before the turn. */
-  capturing?: Promise<InternalSnapshot> | undefined;
+  /**
+   * The capture in progress, or the one that failed. Calls that run together share it, and none after them tries again: the
+   * files are no longer as they were before the turn.
+   */
+  capturing?: Promise<InternalSnapshot>;
 }
 
 interface GitRepoContext {
@@ -583,6 +592,24 @@ function tryConfineWorkspacePath(
   }
 }
 
+/** Gives the place of a file in the workspace. Each folder is looked at once: whether it lies in the workspace, with no link on the way. */
+function fileFinder(canonicalRoot: string): (candidate: string) => { readonly relPath: string; readonly absPath: string } | undefined {
+  const folders = new Map<string, string | undefined>([["", canonicalRoot]]);
+  return (candidate) => {
+    let relPath;
+    try {
+      relPath = normalizeRelativeWorkspacePath(candidate);
+    } catch {
+      return undefined;
+    }
+    const end = relPath.lastIndexOf("/");
+    const parent = relPath.slice(0, Math.max(end, 0));
+    if (!folders.has(parent)) folders.set(parent, tryConfineWorkspacePath(canonicalRoot, parent, true)?.absolutePath);
+    const folder = folders.get(parent);
+    return folder === undefined ? undefined : { relPath, absPath: path.join(folder, relPath.slice(end + 1)) };
+  };
+}
+
 function execGitBuffer(args: readonly string[], options: { readonly cwd: string; readonly timeoutMs: number }): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const detached = process.platform !== "win32";
@@ -722,44 +749,54 @@ function fileModeForStat(mode: number): "100644" | "100755" {
   return (mode & 0o111) !== 0 ? "100755" : "100644";
 }
 
-function walkWorkspaceRegularFiles(canonicalRoot: string): { readonly files: readonly string[]; readonly notSeen: readonly string[] } {
+/** How long a checkpoint may take. `within` gives `undefined` for a look that is not finished by then: a cloud folder can hold one up for minutes. */
+interface TimeLimit {
+  passed(): boolean;
+  within<T>(look: Promise<T>): Promise<T | undefined>;
+}
+
+const NO_LIMIT: TimeLimit = { passed: () => false, within: (look) => look };
+
+function timeLimit(ms: number): TimeLimit {
+  const until = Date.now() + ms;
+  const late = new Promise<undefined>((resolve) => { setTimeout(() => resolve(undefined), ms).unref(); });
+  return { passed: () => Date.now() >= until, within: (look) => Promise.race([late, look]) };
+}
+
+/** Files that are looked at or read together. Few, as those that do not answer hold up all other file work of the chat. */
+const FILES_TOGETHER = 8;
+
+async function walkWorkspaceRegularFiles(canonicalRoot: string, limit = NO_LIMIT): Promise<{ readonly files: readonly string[]; readonly notSeen: readonly string[] }> {
   const collected: string[] = [];
   const notSeen: string[] = [];
-  const visit = (dirAbs: string, relPrefix: string): void => {
-    if (collected.length >= MAX_MANIFEST_FILES) return;
+  let full = false;
+  const visit = async (dirAbs: string, relPrefix: string): Promise<void> => {
     let entries;
     try {
-      entries = readdirSync(dirAbs, { withFileTypes: true });
+      entries = await limit.within(readdir(dirAbs, { withFileTypes: true }));
     } catch {
       notSeen.push(relPrefix);
       return;
     }
-    entries.sort((left, right) => left.name.localeCompare(right.name));
-    for (const entry of entries) {
-      if (collected.length >= MAX_MANIFEST_FILES) return;
-      if (IGNORED_WORKSPACE_DIRS.has(entry.name)) continue;
-      const rel = relPrefix.length === 0 ? entry.name : `${relPrefix}/${entry.name}`;
-      const abs = path.join(dirAbs, entry.name);
-      let stat;
-      try {
-        stat = lstatSync(abs);
-      } catch {
-        notSeen.push(rel);
-        continue;
-      }
-      if (stat.isSymbolicLink()) {
+    entries?.sort((left, right) => left.name.localeCompare(right.name));
+    for (let at = 0; entries !== undefined && at < entries.length && !full; at += FILES_TOGETHER) {
+      const part = entries.slice(at, at + FILES_TOGETHER).filter((entry) => !IGNORED_WORKSPACE_DIRS.has(entry.name));
+      const stats = await limit.within(Promise.all(part.map((entry) => lstat(path.join(dirAbs, entry.name)).catch(() => undefined))));
+      for (const [index, entry] of part.entries()) {
+        full ||= stats === undefined || collected.length >= MAX_MANIFEST_FILES;
+        if (full) return;
+        const rel = relPrefix.length === 0 ? entry.name : `${relPrefix}/${entry.name}`;
+        const stat = stats?.[index];
         // Never traverse symlinks during non-git workspace walk.
-        continue;
-      }
-      if (stat.isDirectory()) {
-        visit(abs, rel);
-      } else if (stat.isFile()) {
-        collected.push(rel);
+        if (stat === undefined) notSeen.push(rel);
+        else if (stat.isDirectory()) await visit(path.join(dirAbs, entry.name), rel);
+        else if (stat.isFile()) collected.push(rel);
       }
     }
+    full ||= entries === undefined;
   };
-  visit(canonicalRoot, "");
-  return { files: collected, notSeen: collected.length >= MAX_MANIFEST_FILES ? [""] : notSeen };
+  await visit(canonicalRoot, "");
+  return { files: collected, notSeen: full || collected.length >= MAX_MANIFEST_FILES ? [""] : notSeen };
 }
 
 function isBinaryBuffer(buffer: Buffer): boolean {
@@ -1083,7 +1120,8 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
     turnIndex: number,
     captureOptions?: CaptureCheckpointOptions,
     // Held in this snapshot only. A person's file named here does not become one that later turns manage.
-    alsoHeld: readonly string[] = []
+    alsoHeld: readonly string[] = [],
+    beforeCommand = false
   ): Promise<InternalSnapshot> => {
     const canonicalRoot = canonicalWorkspaceRoot(workspaceRoot);
     const id = `cp-${randomUUID()}`;
@@ -1101,7 +1139,9 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
       }
     }
 
-    const gitRepo = await detectGitRepo(canonicalRoot, timeoutMs);
+    // A home folder kept in git (dotfiles) is one with very many files that git does not track, and git would list them all.
+    const isHome = canonicalRoot === canonicalWorkspaceRoot(homedir());
+    const gitRepo = isHome ? undefined : await detectGitRepo(canonicalRoot, timeoutMs);
     if (gitRepo !== undefined) {
       sureDevice ??= deviceWithChangeTimes(gitRepo.gitDir);
       const trackedFiles = await listGitFiles(canonicalRoot, [], timeoutMs);
@@ -1139,23 +1179,13 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
       const files: Array<{ readonly relPath: string; readonly absPath: string; readonly repoRelPath: string; readonly mode: "100644" | "100755"; readonly look?: string }> = [];
       const device = await sureDevice;
       const startedAt = Date.now();
-      // Each folder is looked at once: whether it lies in the workspace, with no link on the way.
-      const folders = new Map<string, string | undefined>([["", canonicalRoot]]);
+      const find = fileFinder(canonicalRoot);
       for (const candidate of sortedCandidates) {
-        let relPath;
-        try {
-          relPath = normalizeRelativeWorkspacePath(candidate);
-        } catch {
+        const found = find(candidate);
+        if (found === undefined) {
           continue;
         }
-        const end = relPath.lastIndexOf("/");
-        const parent = relPath.slice(0, Math.max(end, 0));
-        if (!folders.has(parent)) folders.set(parent, tryConfineWorkspacePath(canonicalRoot, parent, true)?.absolutePath);
-        const folder = folders.get(parent);
-        if (folder === undefined) {
-          continue;
-        }
-        const absPath = path.join(folder, relPath.slice(end + 1));
+        const { relPath, absPath } = found;
         let stat;
         try {
           stat = lstatSync(absPath, { bigint: true });
@@ -1255,7 +1285,10 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
     // Non-git fallback: capture bounded in-memory file manifest of workspace-confined files.
     const explicitScopeOnly = explicitManaged !== undefined && explicitManaged.length > 0;
     const startedAt = Date.now();
-    const { files: allWalkedFiles, notSeen } = walkWorkspaceRegularFiles(canonicalRoot);
+    // Half of the time to find the files, and half to read those that were found.
+    const waitMs = options.waitBeforeCommandMs ?? (isHome ? WAIT_BEFORE_COMMAND_IN_HOME_MS : WAIT_BEFORE_COMMAND_MS);
+    const halfLimit = (): TimeLimit => beforeCommand ? timeLimit(waitMs / 2) : NO_LIMIT;
+    const { files: allWalkedFiles, notSeen } = await walkWorkspaceRegularFiles(canonicalRoot, halfLimit());
     const scopePaths = explicitScopeOnly
       ? [...new Set([...validatedExplicitManaged, ...sessionManagedPaths])].sort()
       : [...new Set([...allWalkedFiles, ...sessionManagedPaths, ...alsoHeld])].sort();
@@ -1274,30 +1307,36 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
     const heldFiles = new Set<string>();
     const held = new Set(alsoHeld);
     let totalBytes = 0;
-    for (const relPath of scopePaths) {
-      const confined = tryConfineWorkspacePath(canonicalRoot, relPath, true);
-      if (confined === undefined) continue;
-      let stat;
-      try {
-        stat = lstatSync(confined.absolutePath, { bigint: true });
-      } catch {
-        continue;
-      }
-      if (stat.isSymbolicLink() || !stat.isFile()) continue;
-      const size = Number(stat.size);
-      // What a restore is about to change is held at any size, as /redo has it only from here.
-      if (!held.has(relPath) && (size > MAX_MANIFEST_FILE_BYTES || totalBytes + size > MAX_MANIFEST_TOTAL_BYTES)) {
-        tooLarge.add(confined.relativePath);
-        largeFiles.add(stat.ino);
-        continue;
-      }
-      const content = readFileSync(confined.absolutePath);
-      totalBytes += content.length;
-      for (const key of sameFileKeys(confined.relativePath, stat)) heldFiles.add(key);
-      entries.set(confined.relativePath, {
-        content,
-        mode: fileModeForStat(Number(stat.mode))
-      });
+    let allRead = true;
+    const limit = halfLimit();
+    const find = fileFinder(canonicalRoot);
+    const notRead = (relPath: string): void => {
+      tooLarge.add(relPath);
+      allRead = false;
+    };
+    // The files that the agent wrote in this session are read however long it takes.
+    const inTime = <T>(relPath: string, look: Promise<T>): Promise<T | undefined> => sessionManagedPaths.has(relPath) ? look : limit.within(look);
+    for (let at = 0; at < scopePaths.length; at += FILES_TOGETHER) {
+      await Promise.all(scopePaths.slice(at, at + FILES_TOGETHER).map(async (relPath) => {
+        if (limit.passed() && !sessionManagedPaths.has(relPath)) return notRead(relPath);
+        const found = find(relPath);
+        if (found === undefined) return;
+        const stat = await inTime(relPath, lstat(found.absPath, { bigint: true }).catch(() => null));
+        if (stat === undefined) return notRead(found.relPath);
+        if (stat?.isFile() !== true) return;
+        const size = Number(stat.size);
+        // What a restore is about to change is held at any size, as /redo has it only from here.
+        if (!held.has(relPath) && (size > MAX_MANIFEST_FILE_BYTES || totalBytes + size > MAX_MANIFEST_TOTAL_BYTES)) {
+          tooLarge.add(found.relPath);
+          largeFiles.add(stat.ino);
+          return;
+        }
+        totalBytes += size;
+        const content = await inTime(relPath, readFile(found.absPath));
+        if (content === undefined) return notRead(found.relPath);
+        for (const key of sameFileKeys(found.relPath, stat)) heldFiles.add(key);
+        entries.set(found.relPath, { content, mode: fileModeForStat(Number(stat.mode)) });
+      }));
     }
 
     return {
@@ -1309,8 +1348,29 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
       entries,
       baselineUntracked,
       explicitScopeOnly,
-      leftOut: { tooLarge, largeFiles, notSeen, lookedAt: scopeSet, heldFiles, startedAt }
+      leftOut: { tooLarge, largeFiles, notSeen: allRead ? notSeen : [""], lookedAt: scopeSet, heldFiles, startedAt }
     };
+  };
+
+  /**
+   * Puts the files that a call names into a checkpoint that did not get to them, however long it takes. One that changed since the
+   * checkpoint began is no longer the file from before the turn: it stays out.
+   */
+  const holdNamedFiles = async (snapshot: InternalSnapshot, named: readonly string[]): Promise<void> => {
+    if (snapshot.kind !== "manifest") return;
+    const canonicalRoot = canonicalWorkspaceRoot(workspaceRoot);
+    const { entries, leftOut: { tooLarge, heldFiles, startedAt } } = snapshot;
+    await Promise.all(named.map(async (candidate) => {
+      const rel = normalizeManagedCandidateToRelative(canonicalRoot, candidate);
+      const found = rel === undefined || entries.has(rel) ? undefined : fileFinder(canonicalRoot)(rel);
+      const stat = found === undefined ? undefined : await lstat(found.absPath, { bigint: true }).catch(() => undefined);
+      if (found === undefined || stat?.isFile() !== true || Number(stat.size) > MAX_MANIFEST_FILE_BYTES || Number(stat.ctimeMs) >= startedAt) return;
+      const content = await readFile(found.absPath).catch(() => undefined);
+      if (content === undefined) return;
+      for (const key of sameFileKeys(found.relPath, stat)) heldFiles.add(key);
+      entries.set(found.relPath, { content, mode: fileModeForStat(Number(stat.mode)) });
+      tooLarge.delete(found.relPath);
+    }));
   };
 
   const resolveCurrentWorkspacePaths = async (
@@ -1340,7 +1400,7 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
         }
       }
     } else {
-      const { files: walked } = walkWorkspaceRegularFiles(canonicalRoot);
+      const { files: walked } = await walkWorkspaceRegularFiles(canonicalRoot);
       for (const rel of walked) {
         if (snapshot.baselineUntracked.has(rel) && !snapshot.entries.has(rel)) {
           preserved.add(rel);
@@ -1814,22 +1874,17 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
       turnSlots.push({ turnIndex });
       pruneOldSlots();
     },
-    async ensureCheckpointForActiveTurn(ensureOptions?: { readonly label?: string }): Promise<RewindCheckpointRecord | undefined> {
+    async ensureCheckpointForActiveTurn(ensureOptions?: { readonly label?: string; readonly named?: readonly string[] }): Promise<RewindCheckpointRecord | undefined> {
       if (turnSlots.length === 0) {
         this.beginTurn();
       }
       const active = turnSlots[turnSlots.length - 1]!;
-      if (active.snapshot !== undefined) {
-        return toPublicRecord(active.snapshot);
+      if (active.snapshot === undefined) {
+        const label = ensureOptions?.label;
+        active.capturing ??= captureSnapshotInternal(active.turnIndex, label !== undefined ? { label } : undefined, [], true);
+        active.snapshot = await active.capturing;
       }
-      const label = ensureOptions?.label;
-      active.capturing ??= captureSnapshotInternal(
-        active.turnIndex,
-        label !== undefined ? { label } : undefined
-      ).finally(() => {
-        active.capturing = undefined;
-      });
-      active.snapshot = await active.capturing;
+      await holdNamedFiles(active.snapshot, ensureOptions?.named ?? []);
       return toPublicRecord(active.snapshot);
     },
     async captureCheckpoint(captureOptions?: CaptureCheckpointOptions): Promise<RewindCheckpointRecord> {
@@ -1980,6 +2035,21 @@ export interface RewindCheckpointMiddlewareOptions {
 
 const PATH_ARGUMENT_KEYS = ["path", "filePath", "file_path", "targetPath"] as const;
 
+function pathArguments(call: ToolCall): string[] {
+  const args: unknown = ownField(call, "arguments");
+  if (args === null || typeof args !== "object" || Array.isArray(args)) return [];
+  return PATH_ARGUMENT_KEYS.map((key) => ownField(args as Record<string, unknown>, key)).filter((value): value is string => typeof value === "string" && value.length > 0);
+}
+
+/** A line with one program that only prints, and nothing that could write a file or start another program. It needs no checkpoint. */
+const ONLY_PRINTS = /^\s*(?:cat|date|echo|head|id|ls|printf|pwd|tail|true|uname|wc|whoami)(?:[ \t][^<>|&;$`()\r\n]*)?$/u;
+
+function onlyPrints(call: ToolCall): boolean {
+  const args: unknown = ownField(call, "arguments");
+  const command: unknown = call.name === "shell" && args !== null && typeof args === "object" ? ownField(args as { readonly command?: unknown }, "command") : undefined;
+  return typeof command === "string" && regExpTest(ONLY_PRINTS, command);
+}
+
 /** Notes a `file_move` call with the store: the returned function tells it that the call moved or copied something. */
 function prepareMove(store: RewindCheckpointStore, call: ToolCall): ((result: ToolResult) => void) | undefined {
   const args: unknown = call.arguments;
@@ -2024,24 +2094,15 @@ export function createRewindCheckpointMiddleware(options: RewindCheckpointMiddle
         return undefined;
       }
       const tool = toolsByName.get(call.name);
-      if (tool !== undefined && countsAsReadOnlyTool(tool)) {
+      if ((tool !== undefined && countsAsReadOnlyTool(tool)) || onlyPrints(call)) {
         return undefined;
       }
       try {
-        await options.store.ensureCheckpointForActiveTurn({ label: call.name });
-        const args = ownField(call, "arguments");
-        let trackedAny = false;
-        if (args !== null && typeof args === "object" && !Array.isArray(args)) {
-          for (const key of PATH_ARGUMENT_KEYS) {
-            const candidate = ownField(args as Record<string, unknown>, key);
-            if (typeof candidate === "string" && candidate.length > 0) {
-              options.store.trackManagedPath(candidate);
-              trackedAny = true;
-            }
-          }
-        }
+        const named = pathArguments(call);
+        await whileToolWaits("not started yet: saving the files here for /rewind", () => options.store.ensureCheckpointForActiveTurn({ label: call.name, named }));
+        for (const candidate of named) options.store.trackManagedPath(candidate);
         // A mutating call with no path argument (shell, terminal_exec, most MCP tools) may write anywhere.
-        if (!trackedAny) options.store.noteUntrackedMutation?.();
+        if (named.length === 0) options.store.noteUntrackedMutation?.();
       } catch {
         // Best-effort checkpoint capture never crashes tool execution.
       }

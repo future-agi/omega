@@ -3,10 +3,10 @@
 // byte-identical copies of the "twin" blocks below (caller-guard-bootstrap.test.ts asserts the equality).
 // Admission is BY LOCATION, not content: a file is admitted iff its canonical final path lies inside the
 // parent-admitted project root (after activation) or the installed Omega runtime directory, or it is a
-// node: builtin. No per-file inventory, no enrollment. File loads get exactly the verified bytes.
+// node: builtin. For a package of a workspace that is also the root's node_modules and the packages linked from there. No per-file inventory, no enrollment. File loads get exactly the verified bytes.
 
 import { createHash } from "node:crypto";
-import { closeSync, constants as fsConstants, fstatSync, openSync, readFileSync, readSync, realpathSync, statSync, type Stats } from "node:fs";
+import { closeSync, constants as fsConstants, fstatSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync, type Dirent, type Stats } from "node:fs";
 import { isBuiltin } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -93,7 +93,7 @@ function validatePacket(value: unknown): BootstrapPacket {
     fail("POLICY_INVALID", "The bootstrap packet is not a plain JSON object.");
   }
   const record: Record<string, unknown> = value as Record<string, unknown>;
-  const keys: readonly string[] = Object.keys(record);
+  const keys: readonly string[] = Object.keys(record).filter((key: string): boolean => key !== "workspaceRoot");
   if (keys.length !== PACKET_KEYS.length || !PACKET_KEYS.every((key: string): boolean => Object.prototype.hasOwnProperty.call(record, key))) {
     fail("POLICY_INVALID", "The bootstrap packet has missing or unknown fields.");
   }
@@ -104,6 +104,7 @@ function validatePacket(value: unknown): BootstrapPacket {
   const tokens: unknown = record["permittedStartupTokens"];
   const hookFreeze: unknown = record["hookFreeze"];
   const inspect: unknown = record["inspect"];
+  const workspaceRoot: unknown = record["workspaceRoot"];
   if (schema !== "omega-studio-bootstrap/v1") fail("POLICY_INVALID", "Unsupported bootstrap packet schema.");
   if (typeof generation !== "number" || !Number.isSafeInteger(generation) || generation < 1) {
     fail("POLICY_INVALID", "The bootstrap generation must be an integer of at least 1.");
@@ -121,9 +122,16 @@ function validatePacket(value: unknown): BootstrapPacket {
   }
   if (hookFreeze !== true) fail("POLICY_INVALID", "The hook freeze is required (ledger L08).");
   if (typeof inspect !== "boolean") fail("POLICY_INVALID", "inspect must be a boolean.");
+  // Only for a project that is a package of a workspace: a folder above it, and never the runtime's own.
+  const project: string = (roots as readonly string[]).find((root: string): boolean => root !== runtimeDir) ?? runtimeDir;
+  if (Object.prototype.hasOwnProperty.call(record, "workspaceRoot") && (!canonicalAbsolute(workspaceRoot) || project === runtimeDir ||
+      workspaceRoot === project || !insideRoot(workspaceRoot, project))) {
+    fail("POLICY_INVALID", "workspaceRoot must be a canonical absolute path above the project root.");
+  }
   const packet: BootstrapPacket = {
     schema: "omega-studio-bootstrap/v1", generation, admittedRoots: Object.freeze([...(roots as readonly string[])]),
-    installedRuntimeDir: runtimeDir, permittedStartupTokens: Object.freeze([...(tokens as readonly string[])]), hookFreeze: true, inspect
+    installedRuntimeDir: runtimeDir, permittedStartupTokens: Object.freeze([...(tokens as readonly string[])]), hookFreeze: true, inspect,
+    ...(canonicalAbsolute(workspaceRoot) ? { workspaceRoot } : {})
   };
   return Object.freeze(packet);
 }
@@ -131,7 +139,8 @@ function validatePacket(value: unknown): BootstrapPacket {
 function canonicalPacketText(packet: BootstrapPacket): string {
   return JSON.stringify({
     schema: packet.schema, generation: packet.generation, admittedRoots: packet.admittedRoots, installedRuntimeDir: packet.installedRuntimeDir,
-    permittedStartupTokens: packet.permittedStartupTokens, hookFreeze: packet.hookFreeze, inspect: packet.inspect
+    permittedStartupTokens: packet.permittedStartupTokens, hookFreeze: packet.hookFreeze, inspect: packet.inspect,
+    ...(packet.workspaceRoot === undefined ? {} : { workspaceRoot: packet.workspaceRoot })
   });
 }
 // twin:end bootstrap-packet
@@ -163,7 +172,51 @@ function outsideRootsDetails(finalPath: string, runtimeRoot: string, projectRoot
     { refusedFile: finalPath, projectRoot, installedRuntimeDir: runtimeRoot };
 }
 
-function locateIn(url: string, runtimeRoot: string, projectRoot: string | undefined): AdmittedLocation {
+/** The links in a `node_modules` folder, one for each package: `name` or `@scope/name`. */
+function packageLinks(modules: string, scoped: boolean = false): readonly string[] {
+  let entries: readonly Dirent[];
+  try {
+    entries = readdirSync(modules, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  return entries.flatMap((entry: Dirent): readonly string[] => {
+    const file: string = path.join(modules, entry.name);
+    if (entry.isSymbolicLink()) return [file];
+    return !scoped && entry.name.startsWith("@") && entry.isDirectory() ? packageLinks(file, true) : [];
+  });
+}
+
+/**
+ * What a package of a workspace may load beside its own folder: the `node_modules` of the workspace's root, and those of
+ * the root's own packages that are linked from there, from the project, or from such a package. Each is its own real path
+ * inside the root. A link that leaves the root adds nothing, and nothing else of the root is admitted. Read once, before
+ * any project code runs: a link made later adds nothing either.
+ */
+function workspaceFolders(workspaceRoot: string, projectRoot: string): readonly string[] {
+  const realPath = (file: string): string | undefined => {
+    try {
+      return realpathSync.native(file);
+    } catch {
+      return undefined;
+    }
+  };
+  const modules: string = path.join(workspaceRoot, "node_modules");
+  const packages: string[] = [];
+  const owners: string[] = [workspaceRoot, projectRoot];
+  for (const owner of owners) {
+    for (const link of packageLinks(path.join(owner, "node_modules"))) {
+      const target: string | undefined = realPath(link);
+      if (target === undefined || owners.includes(target) || !insideRoot(workspaceRoot, target) || insideRoot(modules, target)) continue;
+      if (realPath(path.join(target, "package.json")) === undefined) continue;
+      owners.push(target);
+      packages.push(target);
+    }
+  }
+  return Object.freeze(realPath(modules) === modules ? [modules, ...packages] : packages);
+}
+
+function locateIn(url: string, runtimeRoot: string, projectRoot: string | undefined, workspace: readonly string[] = []): AdmittedLocation {
   if (url.startsWith("node:")) {
     if (!isBuiltin(url)) fail("POLICY_DENIED", "Only Node.js builtins are admitted under the node: scheme.");
     const builtin: AdmittedLocation = { kind: "builtin", canonicalNodeSpecifier: url as `node:${string}` };
@@ -184,8 +237,9 @@ function locateIn(url: string, runtimeRoot: string, projectRoot: string | undefi
   } catch {
     fail("POLICY_DENIED", "The module file has no canonical location.");
   }
-  const rootKind: "project" | "installed-runtime" | undefined = projectRoot !== undefined && insideRoot(projectRoot, finalPath) ? "project" :
-    insideRoot(runtimeRoot, finalPath) ? "installed-runtime" : undefined;
+  const rootKind: "project" | "installed-runtime" | "workspace" | undefined = projectRoot !== undefined && insideRoot(projectRoot, finalPath) ? "project" :
+    insideRoot(runtimeRoot, finalPath) ? "installed-runtime" :
+    projectRoot !== undefined && workspace.some((folder: string): boolean => insideRoot(folder, finalPath)) ? "workspace" : undefined;
   if (rootKind === undefined) {
     fail("POLICY_DENIED", "The module file is outside the admitted project root and the installed Omega runtime directory.",
       outsideRootsDetails(finalPath, runtimeRoot, projectRoot));
@@ -334,7 +388,13 @@ export function insideAdmittedRoot(root: CanonicalPath, candidate: CanonicalPath
 
 /** The broker's location decision for one resolved URL in a phase (project root only after activation). */
 export function admitLocation(url: string, roots: AdmittedRoots, phase: Phase): AdmittedLocation {
-  return locateIn(url, roots.installedRuntimeRoot, phase === "project" ? roots.projectRoot : undefined);
+  return locateIn(url, roots.installedRuntimeRoot, phase === "project" ? roots.projectRoot : undefined,
+    roots.workspaceRoot === undefined ? [] : workspaceFolders(roots.workspaceRoot, roots.projectRoot));
+}
+
+/** The packages of the workspace that the project at `projectRoot` may load, without the root's node_modules. */
+export function linkedWorkspacePackages(workspaceRoot: CanonicalPath, projectRoot: CanonicalPath): readonly CanonicalPath[] {
+  return workspaceFolders(workspaceRoot, projectRoot).filter((folder: string): boolean => folder !== path.join(workspaceRoot, "node_modules"));
 }
 
 export function resolveSourceFormat(finalPath: CanonicalPath, contextFormat: unknown): LoadFormat {

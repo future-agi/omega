@@ -4,6 +4,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSy
 import { stripTypeScriptTypes } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { ownEnvironment } from './project-environment.mjs';
 import { installTypeScriptResolution } from './typescript-resolution.mjs';
 
 const requireContract = condition => { if (!condition) throw new TypeError('Invalid adapter contract'); };
@@ -165,6 +166,9 @@ export async function discover(projectRoot, adapters) {
       }
     }
   }
+  // Which keys and addresses the project set itself: the host hands on none that belongs to another place.
+  const own = ownEnvironment();
+  if (Object.keys(own).length > 0) for (const item of catalog.values()) item.entry.ownEnv = own;
   return new Map([...catalog].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
 }
 export class LangGraphSelectionError extends Error {}

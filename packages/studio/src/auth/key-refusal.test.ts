@@ -33,8 +33,9 @@ describe("the Studio key refusal", () => {
     for (const headers of [{}, { authorization: `Bearer ${"x".repeat(43)}` }, { authorization: "Bearer <key>" }]) {
       const refused = await raw(server.port, "/studio/v1/info", headers);
       expect(refused.status).toBe(401);
-      const error = (JSON.parse(refused.body) as { error: { code: string; message: string } }).error;
+      const error = (JSON.parse(refused.body) as { error: { code: string; message: string; details: unknown } }).error;
       expect(error.code).toBe("unauthorized");
+      expect(error.details).toEqual({ expects: "studio_key" });
       expect(error.message).toBe(
         "This request carries no valid Studio key. The link needs this project's Studio key: it is in .omega/studio.key in the project, " +
         "readable only by you, or in OMEGA_STUDIO_TOKEN when omega dev was started with it. " +

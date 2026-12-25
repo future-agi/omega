@@ -19,7 +19,9 @@ vi.mock("./input-source.js", async (original) => {
   };
   return { ...real, lineSource };
 });
-const login = vi.hoisted(() => vi.fn<(args: readonly string[]) => Promise<number>>());
+const login = vi.hoisted(() =>
+  vi.fn<(args: readonly string[], io: { readonly signal?: AbortSignal }) => Promise<number>>(),
+);
 vi.mock("../auth-command.js", async (original) => ({
   ...(await original<typeof import("../auth-command.js")>()),
   loginCommand: login,
@@ -141,9 +143,17 @@ describe("a line chat whose sign-in the provider ended", () => {
   it("asks with the same words, and a typed number sends the message to that provider, once", async () => {
     await chat(["message one", "2", "/exit"]);
     expect(shown).toContain(`${SENTENCE} Your message is kept.`);
-    expect(shown).toContain("  1  Sign in to Claude again\n  2  Go on with OpenAI (");
-    expect(shown).toContain("paid with your ChatGPT plan\n  3  Not now\n");
+    expect(shown).toContain(
+      "  1  Sign in to Claude again, and send your message\n  2  Go on with OpenAI (",
+    );
+    expect(shown).toContain(
+      "paid with your ChatGPT plan, and send your message\n  3  Not now (your message goes back to the input)\n",
+    );
     expect([...new Set(asked("chatgpt.com"))]).toEqual(["chatgpt.com 1"]);
+    expect(shown).toMatch(
+      /\n {2}Now with OpenAI \(gpt-\S+\)\. The next chat in this project starts with it too\.\n/u,
+    );
+    expect(shown).not.toContain("no credential mutation"); // the receipt of /model
   }, 60_000);
 
   it("signs in again, and goes on with the same conversation", async () => {
@@ -162,6 +172,7 @@ describe("a line chat whose sign-in the provider ended", () => {
     await store().markEnded("anthropic", { why: "revoked" });
     await chat(["3", "/exit"]);
     expect(shown).toContain(SENTENCE);
+    expect(shown).toContain("  3  Not now\n"); // no message waits
     expect(sent).toEqual([]);
   }, 60_000);
 
@@ -176,6 +187,7 @@ describe("a line chat whose sign-in the provider ended", () => {
     typedAhead = ["2", "message two"];
     await chat(["message one", "3", "/exit"]);
     expect(shown).toContain(`${SENTENCE} Your 3 messages are kept.`);
+    expect(shown).toContain("plan, and send your messages\n  3  Not now (your messages go back");
     expect(messages).toEqual(["api.anthropic.com: message one"]); // 3 is "Not now"
 
     messages = [];
@@ -223,6 +235,21 @@ describe("a line chat whose sign-in the provider ended", () => {
     await chat(["message one", "1", "2", "/exit"]);
     expect(shown.split(`${SENTENCE} Your message is kept.`)).toHaveLength(3);
     expect([...new Set(asked("chatgpt.com"))]).toEqual(["chatgpt.com 1"]);
+  }, 60_000);
+
+  it("Ctrl+C ends the sign-in and not the chat: the question comes back with the message", async () => {
+    const before = process.listenerCount("SIGINT");
+    login.mockImplementation(
+      (_args, { signal }) =>
+        new Promise((resolve) => {
+          signal?.addEventListener("abort", () => resolve(1));
+          process.emit("SIGINT");
+        }),
+    );
+    await chat(["message one", "1", "2", "/exit"]);
+    expect(shown.split(`${SENTENCE} Your message is kept.`)).toHaveLength(3);
+    expect([...new Set(asked("chatgpt.com"))]).toEqual(["chatgpt.com 1"]);
+    expect(process.listenerCount("SIGINT")).toBe(before);
   }, 60_000);
 
   it("stays when the chosen provider does not connect, and sends nothing", async () => {

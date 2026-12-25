@@ -121,7 +121,7 @@ function filterOf(filter: VectorStoreFilter | undefined): {
     if (!(v === null || typeof v === "string" || typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v)))) return { impossible: true };
     fields[k] = v;
   }
-  return { json: JSON.stringify(fields) };
+  return { json: jsonbText(fields) };
 }
 
 /**
@@ -230,7 +230,7 @@ export class PgVectorStore implements VectorStore {
       const content = own(doc, "pageContent");
       if (typeof content !== "string") throw new TypeError("Expected document text");
       const key = ids ? ids[i]! : own(doc, "id");
-      return { key: key === undefined ? createId("doc") : id(key), content, json: JSON.stringify(ownJsonCopy(metadata(own(doc, "metadata")))) };
+      return { key: key === undefined ? createId("doc") : id(key), content, json: jsonbText(ownJsonCopy(metadata(own(doc, "metadata")))) };
     });
     if (!snapshots.length) return [];
     const vectors = await this.vectors(snapshots.map(d => d.content), "document");
@@ -238,7 +238,7 @@ export class PgVectorStore implements VectorStore {
     const values: unknown[] = [this.collection];
     const tuples = Array.from(unique.values(), i => {
       const d = snapshots[i]!, n = values.length;
-      values.push(d.key, d.content, d.json, literal(vectors[i]!));
+      values.push(d.key, columnText(d.content), d.json, literal(vectors[i]!));
       return `($1, $${n+1}, $${n+2}, $${n+3}::jsonb, $${n+4}::vector)`;
     });
     await this.ready();
@@ -367,3 +367,4 @@ export class PgVectorStore implements VectorStore {
     } catch { throw new PgVectorStoreError("search", "corrupt_row"); }
   }
 }
+import { columnText, jsonbText } from "./jsonb-text.js";

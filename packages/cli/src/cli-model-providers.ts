@@ -161,7 +161,7 @@ function vendorProvider(
   }
   const provider = createProviderFromModel(`${CORE_PREFIX[kind] ?? kind}:${model}`, {
     env: { ...env },
-    ...(apiKey !== undefined ? { apiKey } : {}), retry: modelRetryEnabled(env.OMEGA_MODEL_RETRY, true) ? { resendStreamCutBeforeOutput: true, resendGatewayErrorStatus: true, connectionBackoff: {} } : false, totalTimeoutMs: clientModelTotalTimeoutMs(undefined, env)
+    ...(apiKey !== undefined ? { apiKey } : {}), retry: modelRetryEnabled(env.OMEGA_MODEL_RETRY, true) ? { resendStreamCutBeforeOutput: true, resendGatewayErrorStatus: true, connectionBackoff: {}, ...rateLimitBackoff(RATE_LIMIT_BACKOFF), onRetry: sayProviderPause() } : false, totalTimeoutMs: clientModelTotalTimeoutMs(undefined, env)
   });
   return withProviderId(provider, valueAfter(args, "--provider-id"));
 }
@@ -191,3 +191,5 @@ import { linkWrappedProviderForDetection } from "@omega/core";
 import { modelRetryEnabled } from "@omega/core";
 import { clientModelTotalTimeoutMs } from "./model-total-timeout.js";
 import { requirePermittedModel } from "./model-policy.js"; import { withOwnKey } from "./sign-in-policy.js";
+import { RATE_LIMIT_BACKOFF, rateLimitBackoff } from "./chat/retry-policy.js";
+import { sayProviderPause } from "./chat/inner-waits.js";

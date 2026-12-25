@@ -154,7 +154,7 @@ function specHereHint(command: string): string {
 export function coreRouteProvider(
   backend: string | undefined,
   model: string | undefined,
-  env: NodeJS.ProcessEnv, { maxRetries, isAdditionalReplaySafe, ...call }: Pick<CreateProviderFromModelOptions, "fetch" | "firstByteTimeoutMs" | "streamIdleTimeoutMs"> & Pick<ModelRetryOptions, "isAdditionalReplaySafe"> & { readonly maxRetries?: number | undefined } = {}
+  env: NodeJS.ProcessEnv, { maxRetries, isAdditionalReplaySafe, onRetry, ...call }: Pick<CreateProviderFromModelOptions, "fetch" | "firstByteTimeoutMs" | "streamIdleTimeoutMs"> & Pick<ModelRetryOptions, "isAdditionalReplaySafe" | "onRetry"> & { readonly maxRetries?: number | undefined } = {}
 ): { readonly provider: ModelProvider } | { readonly reason: string } {
   if (backend === undefined || backend.length === 0) return { reason: "--backend needs a vendor name" };
   if (model === undefined || model.length === 0) {
@@ -168,7 +168,7 @@ export function coreRouteProvider(
   }
   try {
     // `omega run` sends a call the vendor refuses (429, 502, 503, 504, 529) again, as `runAgent` does.
-    return { provider: createProviderFromModel(`${backend}:${coreRouteModelId(backend, model)}`, { ...call, env, retry: modelRetryEnabled(env.OMEGA_MODEL_RETRY, true) ? maxRetries === 0 ? namedModelRetries(0) : { resendStreamCutBeforeOutput: true, resendGatewayErrorStatus: true, ...(isAdditionalReplaySafe !== undefined ? { isAdditionalReplaySafe } : {}), ...(maxRetries === undefined ? { connectionBackoff: {} } : { ...namedModelRetries(maxRetries), connectionBackoff: { maxResends: maxRetries } }) } : false, totalTimeoutMs: clientModelTotalTimeoutMs(undefined, env) }) };
+    return { provider: createProviderFromModel(`${backend}:${coreRouteModelId(backend, model)}`, { ...call, env, retry: modelRetryEnabled(env.OMEGA_MODEL_RETRY, true) ? maxRetries === 0 ? namedModelRetries(0) : { resendStreamCutBeforeOutput: true, resendGatewayErrorStatus: true, ...(isAdditionalReplaySafe !== undefined ? { isAdditionalReplaySafe } : {}), ...(onRetry !== undefined ? { onRetry } : {}), ...(maxRetries === undefined ? { connectionBackoff: {}, ...rateLimitBackoff(RATE_LIMIT_BACKOFF) } : { ...namedModelRetries(maxRetries), connectionBackoff: { maxResends: maxRetries } }) } : false, totalTimeoutMs: clientModelTotalTimeoutMs(undefined, env) }) };
   } catch (error) {
     return { reason: maskCaughtErrorText(error, (error as Error).message) };
   }
@@ -204,3 +204,4 @@ export function coreRouteModelId(backend: string, model: string): string {
   return named && model.length > lead.length ? model.slice(lead.length) : model;
 }
 import { parseJsonText, readTextFile } from "./json-file.js";
+import { RATE_LIMIT_BACKOFF, rateLimitBackoff } from "./chat/retry-policy.js";

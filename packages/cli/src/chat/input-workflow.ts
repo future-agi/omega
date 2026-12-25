@@ -16,6 +16,7 @@ import type { QuickShellNoResult } from "./tui/quick-shell-cancel.js";
 import { shellTerminationLabel } from "./tui/tool-result-summary.js";
 import { createChatActivityIndicator } from "./activity-indicator.js";
 import { writeOut } from "./utils.js";
+import { ATTACHMENT_ENDINGS, attachmentKind } from "./image-input.js"; import { MENTIONED_FILE_READ_BYTES, mentionedFile, type MentionedFile } from "./mentioned-files.js";
 import {
   buildK1Display, createK1Identity, k1OriginalRedactions,
   type K1ByteDomain, type K1FieldInput, type K1Part, type K1Requirement, type K1Section
@@ -24,6 +25,9 @@ import { UNFINISHED_LINE_FACTOR, unfinishedLine, unfinishedLineRefusal, yesToUnf
 
 const FILE_MENTION_MAX_LINES = 400;
 const DIR_MENTION_MAX_ENTRIES = 60;
+const MENTION = /(?:^|\s)@(?<path>[^\s@]+)/g;
+/** The same, and a file to attach whose name has spaces, in quotes as the full screen writes it: `@"two words.png"`. */
+const MENTION_OR_ATTACHMENT = new RegExp(`(?:^|\\s)@(?:"(?<quoted>(?:\\\\.|[^"\\\\])*(?:${ATTACHMENT_ENDINGS.join("|").replaceAll(".", "\\.")}))"|(?<path>[^\\s@]+))`, "gi");
 const COMMAND_ERROR_PROTOCOL = "omega-chat-command-error/v0";
 const QUICK_SHELL_VALID = ["! <command>", "! --json <command>"] as const;
 const QUICK_SHELL_EXAMPLES = ["!git status --short", "! --json npm test"] as const;
@@ -31,6 +35,8 @@ const QUICK_SHELL_EXAMPLES = ["!git status --short", "! --json npm test"] as con
 export interface ResolveFileMentionsResult {
   readonly input: string;
   readonly notices: readonly string[];
+  /** The mentioned pictures, PDFs, sounds and films, in the order of the text, for a caller that asked for them. Left out when there are none. */
+  readonly files?: readonly MentionedFile[];
 }
 
 export interface EditorSelectionMention {
@@ -72,17 +78,21 @@ export interface QuickShellInput {
 export async function resolveFileMentions(
   prompt: string,
   sandbox: LocalSandbox,
-  options: { readonly editorSelection?: EditorSelectionMention } = {}
+  options: {
+    readonly editorSelection?: EditorSelectionMention;
+    /** The caller sends {@link ResolveFileMentionsResult.files} along. Without it they are read like any other file. */
+    readonly files?: true;
+  } = {}
 ): Promise<ResolveFileMentionsResult> {
-  const mentions = [...prompt.matchAll(/(?:^|\s)@([^\s@]+)/g)]
-    .map((m) => m[1])
-    .map((p) => (p === undefined ? p : p.replace(/[?!,;:.)\]]+$/, "")))
+  const mentions = [...prompt.matchAll(options.files === true ? MENTION_OR_ATTACHMENT : MENTION)]
+    .map((m) => m.groups?.["quoted"]?.replace(/\\(["\\])/g, "$1") ?? m.groups?.["path"]?.replace(/[?!,;:.)\]]+$/, ""))
     .filter((p): p is string => p !== undefined && p.length > 0);
   if (mentions.length === 0) {
     return { input: prompt, notices: [] };
   }
   const notices: string[] = [];
   const blocks: string[] = [];
+  const files: MentionedFile[] = [];
   const seen = new Set<string>();
   const includeDir = (rel: string, entries: readonly string[]): void => {
     const shown = entries.slice(0, DIR_MENTION_MAX_ENTRIES);
@@ -132,6 +142,14 @@ export async function resolveFileMentions(
       continue;
     }
     const { path: relPath, range } = parseLineRange(rel);
+    if (options.files === true && attachmentKind(relPath) !== undefined) {
+      try {
+        files.push(mentionedFile(relPath, await sandbox.readFileBytes(relPath, MENTIONED_FILE_READ_BYTES), files));
+      } catch (error) {
+        notices.push(`  \u21b3 could not include ${relPath}: ${errorDetail(error)}`);
+      }
+      continue;
+    }
     try {
       const raw = await sandbox.readFile(relPath);
       const lines = raw.split("\n");
@@ -165,10 +183,11 @@ export async function resolveFileMentions(
       notices.push(`  \u21b3 could not include ${rel}: ${errorDetail(error)}`);
     }
   }
+  const attached = files.length === 0 ? {} : { files };
   if (blocks.length === 0) {
-    return { input: prompt, notices };
+    return { input: prompt, notices, ...attached };
   }
-  return { input: `${prompt}\n\nReferenced files:\n${blocks.join("\n\n")}`, notices };
+  return { input: `${prompt}\n\nReferenced files:\n${blocks.join("\n\n")}`, notices, ...attached };
 }
 
 /**

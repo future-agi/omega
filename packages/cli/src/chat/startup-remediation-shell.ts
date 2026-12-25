@@ -254,7 +254,7 @@ export async function runChatStartupRemediationShell(input: {
       config: context.config,
       provider: REMEDIATION_PROVIDER,
       getModel: () => context.model,
-      maxRetries: resolveMaxRetries(context.cfgArgs),
+      maxRetries: resolveMaxRetries(context.cfgArgs, io.env ?? process.env),
       isPlain: () => !context.rich,
       learningEnabled: resolveLearningEnabled(context.cfgArgs),
       preactionDeny: context.config.preactionDeny === true,
@@ -287,7 +287,7 @@ export async function runChatStartupRemediationShell(input: {
       usingReadline: context.usingReadline,
       rich: context.rich,
       activityIndicatorEnabled: false,
-      maxRetries: resolveMaxRetries(context.cfgArgs),
+      maxRetries: resolveMaxRetries(context.cfgArgs, io.env ?? process.env),
       getModel: () => context.model,
       getTurn: () => 0
     }))

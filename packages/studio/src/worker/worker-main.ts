@@ -6,13 +6,13 @@
 // the confirm-only process marker. Only then does it load the worker-runtime continuation (the former entry
 // body) through that broker and hand it the capability. Any refusal here is typed and exits with code 3.
 // Admission is BY LOCATION (ledger L01): a file loads iff its canonical final path lies in the parent-admitted
-// project root (after activation) or the installed Omega runtime directory, or it is a node: builtin; it loads
-// with exactly the verified bytes. The claim holds only while the installed Omega runtime is not modified during
+// project root (after activation) or the installed Omega runtime directory, or it is a node: builtin; for a package
+// of a workspace also in the root's node_modules or a package linked from there. It loads with exactly the verified bytes. The claim holds only while the installed Omega runtime is not modified during
 // the session; bootstrap race/closure stays UNKNOWN (FS-02, INFOFLOW-r1-002).
 // The "twin" blocks are byte-identical copies of boundary/policy.ts (caller-guard-bootstrap.test.ts asserts it).
 
 import { createHash } from "node:crypto";
-import { closeSync, constants as fsConstants, fstatSync, openSync, readFileSync, readSync, realpathSync, statSync, type Stats } from "node:fs";
+import { closeSync, constants as fsConstants, fstatSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync, type Dirent, type Stats } from "node:fs";
 import nodeModule, { isBuiltin } from "node:module";
 import * as nodeModuleNamespace from "node:module";
 import path from "node:path";
@@ -155,7 +155,7 @@ function validatePacket(value: unknown): BootstrapPacket {
     fail("POLICY_INVALID", "The bootstrap packet is not a plain JSON object.");
   }
   const record: Record<string, unknown> = value as Record<string, unknown>;
-  const keys: readonly string[] = Object.keys(record);
+  const keys: readonly string[] = Object.keys(record).filter((key: string): boolean => key !== "workspaceRoot");
   if (keys.length !== PACKET_KEYS.length || !PACKET_KEYS.every((key: string): boolean => Object.prototype.hasOwnProperty.call(record, key))) {
     fail("POLICY_INVALID", "The bootstrap packet has missing or unknown fields.");
   }
@@ -166,6 +166,7 @@ function validatePacket(value: unknown): BootstrapPacket {
   const tokens: unknown = record["permittedStartupTokens"];
   const hookFreeze: unknown = record["hookFreeze"];
   const inspect: unknown = record["inspect"];
+  const workspaceRoot: unknown = record["workspaceRoot"];
   if (schema !== "omega-studio-bootstrap/v1") fail("POLICY_INVALID", "Unsupported bootstrap packet schema.");
   if (typeof generation !== "number" || !Number.isSafeInteger(generation) || generation < 1) {
     fail("POLICY_INVALID", "The bootstrap generation must be an integer of at least 1.");
@@ -183,9 +184,16 @@ function validatePacket(value: unknown): BootstrapPacket {
   }
   if (hookFreeze !== true) fail("POLICY_INVALID", "The hook freeze is required (ledger L08).");
   if (typeof inspect !== "boolean") fail("POLICY_INVALID", "inspect must be a boolean.");
+  // Only for a project that is a package of a workspace: a folder above it, and never the runtime's own.
+  const project: string = (roots as readonly string[]).find((root: string): boolean => root !== runtimeDir) ?? runtimeDir;
+  if (Object.prototype.hasOwnProperty.call(record, "workspaceRoot") && (!canonicalAbsolute(workspaceRoot) || project === runtimeDir ||
+      workspaceRoot === project || !insideRoot(workspaceRoot, project))) {
+    fail("POLICY_INVALID", "workspaceRoot must be a canonical absolute path above the project root.");
+  }
   const packet: BootstrapPacket = {
     schema: "omega-studio-bootstrap/v1", generation, admittedRoots: Object.freeze([...(roots as readonly string[])]),
-    installedRuntimeDir: runtimeDir, permittedStartupTokens: Object.freeze([...(tokens as readonly string[])]), hookFreeze: true, inspect
+    installedRuntimeDir: runtimeDir, permittedStartupTokens: Object.freeze([...(tokens as readonly string[])]), hookFreeze: true, inspect,
+    ...(canonicalAbsolute(workspaceRoot) ? { workspaceRoot } : {})
   };
   return Object.freeze(packet);
 }
@@ -193,7 +201,8 @@ function validatePacket(value: unknown): BootstrapPacket {
 function canonicalPacketText(packet: BootstrapPacket): string {
   return JSON.stringify({
     schema: packet.schema, generation: packet.generation, admittedRoots: packet.admittedRoots, installedRuntimeDir: packet.installedRuntimeDir,
-    permittedStartupTokens: packet.permittedStartupTokens, hookFreeze: packet.hookFreeze, inspect: packet.inspect
+    permittedStartupTokens: packet.permittedStartupTokens, hookFreeze: packet.hookFreeze, inspect: packet.inspect,
+    ...(packet.workspaceRoot === undefined ? {} : { workspaceRoot: packet.workspaceRoot })
   });
 }
 // twin:end bootstrap-packet
@@ -225,7 +234,51 @@ function outsideRootsDetails(finalPath: string, runtimeRoot: string, projectRoot
     { refusedFile: finalPath, projectRoot, installedRuntimeDir: runtimeRoot };
 }
 
-function locateIn(url: string, runtimeRoot: string, projectRoot: string | undefined): AdmittedLocation {
+/** The links in a `node_modules` folder, one for each package: `name` or `@scope/name`. */
+function packageLinks(modules: string, scoped: boolean = false): readonly string[] {
+  let entries: readonly Dirent[];
+  try {
+    entries = readdirSync(modules, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  return entries.flatMap((entry: Dirent): readonly string[] => {
+    const file: string = path.join(modules, entry.name);
+    if (entry.isSymbolicLink()) return [file];
+    return !scoped && entry.name.startsWith("@") && entry.isDirectory() ? packageLinks(file, true) : [];
+  });
+}
+
+/**
+ * What a package of a workspace may load beside its own folder: the `node_modules` of the workspace's root, and those of
+ * the root's own packages that are linked from there, from the project, or from such a package. Each is its own real path
+ * inside the root. A link that leaves the root adds nothing, and nothing else of the root is admitted. Read once, before
+ * any project code runs: a link made later adds nothing either.
+ */
+function workspaceFolders(workspaceRoot: string, projectRoot: string): readonly string[] {
+  const realPath = (file: string): string | undefined => {
+    try {
+      return realpathSync.native(file);
+    } catch {
+      return undefined;
+    }
+  };
+  const modules: string = path.join(workspaceRoot, "node_modules");
+  const packages: string[] = [];
+  const owners: string[] = [workspaceRoot, projectRoot];
+  for (const owner of owners) {
+    for (const link of packageLinks(path.join(owner, "node_modules"))) {
+      const target: string | undefined = realPath(link);
+      if (target === undefined || owners.includes(target) || !insideRoot(workspaceRoot, target) || insideRoot(modules, target)) continue;
+      if (realPath(path.join(target, "package.json")) === undefined) continue;
+      owners.push(target);
+      packages.push(target);
+    }
+  }
+  return Object.freeze(realPath(modules) === modules ? [modules, ...packages] : packages);
+}
+
+function locateIn(url: string, runtimeRoot: string, projectRoot: string | undefined, workspace: readonly string[] = []): AdmittedLocation {
   if (url.startsWith("node:")) {
     if (!isBuiltin(url)) fail("POLICY_DENIED", "Only Node.js builtins are admitted under the node: scheme.");
     const builtin: AdmittedLocation = { kind: "builtin", canonicalNodeSpecifier: url as `node:${string}` };
@@ -246,8 +299,9 @@ function locateIn(url: string, runtimeRoot: string, projectRoot: string | undefi
   } catch {
     fail("POLICY_DENIED", "The module file has no canonical location.");
   }
-  const rootKind: "project" | "installed-runtime" | undefined = projectRoot !== undefined && insideRoot(projectRoot, finalPath) ? "project" :
-    insideRoot(runtimeRoot, finalPath) ? "installed-runtime" : undefined;
+  const rootKind: "project" | "installed-runtime" | "workspace" | undefined = projectRoot !== undefined && insideRoot(projectRoot, finalPath) ? "project" :
+    insideRoot(runtimeRoot, finalPath) ? "installed-runtime" :
+    projectRoot !== undefined && workspace.some((folder: string): boolean => insideRoot(folder, finalPath)) ? "workspace" : undefined;
   if (rootKind === undefined) {
     fail("POLICY_DENIED", "The module file is outside the admitted project root and the installed Omega runtime directory.",
       outsideRootsDetails(finalPath, runtimeRoot, projectRoot));
@@ -394,6 +448,7 @@ function bootstrap(): BootstrapHandoff {
   // 2. Parent-computed roots exist and are canonical; this bootstrap itself lies in the installed runtime (RN03-2).
   const runtimeRoot: CanonicalPath = canonicalDirectory(packet.installedRuntimeDir);
   const projectRoot: CanonicalPath = canonicalDirectory(packet.admittedRoots.find((root: string): boolean => root !== packet.installedRuntimeDir) ?? runtimeRoot);
+  const workspace: readonly string[] = packet.workspaceRoot === undefined ? [] : workspaceFolders(canonicalDirectory(packet.workspaceRoot), projectRoot);
   if (!insideRoot(runtimeRoot, realpathSync.native(fileURLToPath(import.meta.url)))) {
     fail("INSTALLED_RUNTIME_LOCATION_REFUSED", "The worker bootstrap is not inside the installed Omega runtime directory.");
   }
@@ -439,7 +494,7 @@ function bootstrap(): BootstrapHandoff {
     const changed: string | undefined = surfaceChange();
     if (changed !== undefined) markYield(changed);
     if (yieldedSurface !== undefined) fail("BOUNDARY_YIELDED", "This run is marked BOUNDARY_YIELDED; Studio loads no further module.");
-    return locateIn(url, runtimeRoot, phaseNow === "project" ? projectRoot : undefined);
+    return locateIn(url, runtimeRoot, phaseNow === "project" ? projectRoot : undefined, workspace);
   };
   hookApi.registerHooks({
     resolve(specifier: string, context: ResolveContext, nextResolve: NextResolve): ResolveResult {

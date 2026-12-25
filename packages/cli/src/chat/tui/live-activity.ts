@@ -23,6 +23,7 @@ import type { TuiToolState } from "./types.js";
 import { reasoningStatusPhrase } from "./reasoning-status.js";
 import { screenToolName } from "./plain-screen.js";
 import { salientToolDetail } from "./tool-format.js";
+import type { ToolWait } from "../tool-wait.js";
 
 /** Spinner cadence for the activity line: 10 frames a second, the ceiling for TUI animation. */
 export const ACTIVITY_SPINNER_MS = 100;
@@ -32,6 +33,8 @@ export const QUIET_NOTICE_MS = 15_000;
 export const STALL_NOTICE_MS = 30_000;
 /** A tool running this long gets a "still running" note (tools are allowed to be quiet). */
 export const SLOW_TOOL_NOTICE_MS = 60_000;
+/** A tool whose own work has not started, or has ended without a result yet, says what it waits for after this long. */
+export const TOOL_WAIT_NOTICE_MS = 3_000;
 /** How long a provider failover stays named on the line after it happened. */
 export const FAILOVER_NOTICE_MS = 15_000;
 /** How long a one-off status notice (see {@link isStatusNotice}) rides along on the line. */
@@ -84,6 +87,8 @@ export interface LiveActivityInput {
   /** Override the quiet / stall thresholds (tests, and `OMEGA_TUI_STALL_NOTICE_MS`). */
   readonly quietAfterMs?: number;
   readonly stallAfterMs?: number;
+  /** What a running tool waits for while its own work does not run (`tool-wait.ts`). */
+  readonly toolWait?: ToolWait;
   /** What a silent local server does meanwhile ("the server is loading the model"): work to wait for, not a stall. */
   readonly waitingFor?: string;
 }
@@ -275,6 +280,9 @@ export function parseRetryLabel(label: string): RetryWait | undefined {
   };
 }
 
+/** A wait for the provider's own limit (turn-retry.ts): `↻ The provider asks for a pause; trying again in 11.4s`. */
+const PAUSE_LABEL = /^↻ The (provider [^;]+); trying again in (\d+(?:\.\d+)?)s$/u;
+
 /** Core's stream-idle guard label (model-stream-stall.ts): a stalled stream sent once more. */
 const STREAM_STALL_LABEL = /^Model stream stalled; retrying/u;
 
@@ -384,6 +392,18 @@ export function describeLiveActivity(input: LiveActivityInput): LiveActivityView
       hint: "esc to cancel",
     };
   }
+  const pause = PAUSE_LABEL.exec(label);
+  if (pause !== null) {
+    const remaining = Number(pause[2]) * 1000 - Math.max(0, now - input.labelSince);
+    return {
+      ...base,
+      tone: "retry",
+      // The time comes first: a narrow screen drops the rest.
+      phase: `trying again ${remaining > 0 ? `in ${Math.max(1, Math.ceil(remaining / 1000))} s` : "now"}`,
+      summary: `the ${pause[1]}`,
+      hint: "esc to stop",
+    };
+  }
   if (STREAM_STALL_LABEL.test(label)) {
     return {
       ...base,
@@ -406,13 +426,14 @@ export function describeLiveActivity(input: LiveActivityInput): LiveActivityView
   const toolPhraseNow = runningToolsPhrase(input.tools);
   if (toolPhraseNow !== undefined) {
     const runFor = input.oldestToolSince !== undefined ? now - input.oldestToolSince : 0;
-    const slow = runFor >= SLOW_TOOL_NOTICE_MS;
+    const wait = runFor >= TOOL_WAIT_NOTICE_MS && input.toolWait !== undefined && now - input.toolWait.since >= 1_000 ? input.toolWait.what : undefined;
+    const slow = runFor >= SLOW_TOOL_NOTICE_MS || wait !== undefined;
     return {
       ...base,
       tone: slow ? "slow" : "working",
       phase: toolPhraseNow,
       ...(failoverSummary !== undefined ? { summary: failoverSummary } : {}),
-      ...(slow ? { notice: `still running after ${formatActivityElapsed(runFor)}` } : {}),
+      ...(slow ? { notice: wait ?? `still running after ${formatActivityElapsed(runFor)}` } : {}),
       hint: INTERRUPT_HINT,
     };
   }
@@ -544,8 +565,9 @@ export interface TurnSettle {
 /**
  * The status-bar line a settled busy period leaves behind until the next one starts:
  * `✓ done in 12s · 3 tools · ~1.2k tokens` · `✗ failed after 4s — rate limited` · `■ interrupted after 9s`.
+ * Without `counts` it says no number of tokens.
  */
-export function formatTurnSettle(settle: TurnSettle): string {
+export function formatTurnSettle(settle: TurnSettle, counts = true): string {
   const took = formatActivityElapsed(settle.elapsedMs);
   if (settle.outcome === "interrupted") return `■ interrupted after ${took}`;
   if (settle.noResult !== undefined)
@@ -554,7 +576,7 @@ export function formatTurnSettle(settle: TurnSettle): string {
     return `✗ failed after ${took}${settle.reason !== undefined ? ` — ${settle.reason}` : ""}`;
   const parts = [`✓ done in ${took}`];
   if (settle.tools > 0) parts.push(plural(settle.tools, "tool"));
-  const tokens = formatTokenEstimate(settle.outputChars);
+  const tokens = counts ? formatTokenEstimate(settle.outputChars) : undefined;
   if (tokens !== undefined) parts.push(tokens);
   return parts.join(" · ");
 }

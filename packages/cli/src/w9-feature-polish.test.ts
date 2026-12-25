@@ -20,10 +20,10 @@ import {
   orderSlashDiscoveryEntries,
   slashDiscoveryFlow,
   slashDiscoveryGuidance,
-  slashDiscoveryMenuGroup,
   slashDiscoverySearchText,
   slashDiscoveryVisibility
 } from "./chat/tui/slash-discovery.js";
+import { slashMenuPlace } from "./chat/tui/slash-menu-words.js";
 import { searchCommands } from "./chat/tui/command-search.js";
 
 describe("w9 feature polish: doctor feature health, TUI discovery, universal -h, and typo suggestions", () => {
@@ -125,7 +125,7 @@ describe("w9 feature polish: doctor feature health, TUI discovery, universal -h,
 
   it("surfaces /hooks in standard visibility and improves TUI slash intent discovery for flagship features", () => {
     expect(slashDiscoveryVisibility({ name: "/hooks", summary: "lifecycle hooks" })).toBe("standard");
-    expect(slashDiscoveryMenuGroup({ name: "/hooks", summary: "lifecycle hooks" })).toBe("settings");
+    expect(slashMenuPlace({ name: "/hooks" })).toBe("settings");
     expect(slashDiscoveryFlow({ name: "/hooks", summary: "lifecycle hooks" })?.id).toBe("safety");
     expect(slashDiscoveryGuidance({ name: "/rewind", summary: "rewind checkpoints" })?.examples).toContain("/rewind 1 --dry-run");
     expect(slashDiscoverySearchText({ name: "/memory", summary: "project memory" })).toContain("bitemporal");

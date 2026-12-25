@@ -4,6 +4,7 @@
  * `/verbose`, the pager and the stored receipts keep all three. Only drawing goes through this file: what is stored, sent to
  * the model or printed for a script does not change.
  */
+import { PROTECTED_PATH_REFUSAL, refusesOwnFolder } from "../own-folder-refusal.js";
 import { toolDisplayName } from "./tool-format.js";
 import { VERBOSE_RECEIPT_HINT } from "./turn-summary.js";
 import type { TuiMessage, TuiToolCard } from "./types.js";
@@ -84,6 +85,8 @@ export interface ScreenToolLine {
   readonly outcome?: string | undefined;
 }
 
+const OWN_FOLDER = "it names Omega's own folder, so it did not run";
+
 const NOT_COMPLETED_RE =
   /^Tool \S+ couldn't complete\. \[TUI-[A-Z]+-\d{3}\] ([^\n]+)\nCheck the connection and configuration, then retry\.$/u;
 
@@ -98,6 +101,8 @@ export function screenToolLine(tool: TuiToolCard): ScreenToolLine | undefined {
   if (cause !== undefined) {
     return { detail, outcome: screenCause(cause) };
   }
+  if (tool.state === "failed" && output.split("\n", 1)[0]!.includes("names Omega's own folder"))
+    return { detail, outcome: OWN_FOLDER };
   const refused = tool.state === "failed" && /^Tool \S+ /u.test(output);
   if (
     refused ||
@@ -118,6 +123,7 @@ const CAUSES: readonly (readonly [string, string])[] = [
 
 /** Why a call failed, for the person. */
 export function screenCause(cause: string): string {
+  if (refusesOwnFolder(cause)) return OWN_FOLDER;
   return CAUSES.find(([start]) => cause.startsWith(start))?.[1] ?? withoutModelNotes(cause);
 }
 
@@ -126,15 +132,30 @@ function saidAbove(line: string): boolean {
   return line.startsWith("Declined") && CAUSES.some(([start]) => line.startsWith(start));
 }
 
-/** A refusal also tells the model what it may not try instead, whether anybody was asked, and the name of the rule. */
+/** A refusal also tells the model what it may not try instead, whether anybody was asked, and, at its end, the name of the rule. */
 function withoutModelNotes(text: string): string {
-  const cause = text.replace(
-    / — the sandbox policy refused this before any approval prompt.*$/u,
-    "",
-  );
+  const cause = text
+    .replace(/ — the sandbox policy refused this before any approval prompt.*$/u, "")
+    .replace(PROTECTED_PATH_REFUSAL, "Protected path: ");
   return cause.startsWith("Declined: ")
-    ? cause.replace(/ The write to .*$/u, "").replace(/ \([a-z]+(?:_[a-z]+)+\)/gu, "")
+    ? cause.replace(/ The write to .*$/u, "").replace(/ \([a-z]+(?:_[a-z]+)+\)(?=\.?$)/u, "")
     : cause;
+}
+
+/**
+ * A line of the start that the one safety line (`start-safety-line.ts`) stands for; `/status` has the rest. What this computer
+ * cannot do for the project's own agents is said in full.
+ */
+function isStartDetail({ id, text }: Pick<TuiMessage, "id" | "text">): boolean {
+  return (
+    /^(?:reduced-trust|trust-withheld|full-access|start-detail)-/u.test(id) ||
+    (id === "sys-network-none" && !text.includes("this project's"))
+  );
+}
+
+/** Whether the default view leaves a message out. `/verbose` and the pager show it. */
+export function drawsNothing(message: Pick<TuiMessage, "id" | "text" | "role">): boolean {
+  return message.role === "system" && message.text !== "" && screenNotice(message, false) === "";
 }
 
 /** A masked-secret notice that only names a field of Omega's own receipt: no secret of the person was in it. */
@@ -162,13 +183,36 @@ export function screenFailure(text: string): string {
     .join("\n");
 }
 
-/** A notice as this view draws it. What a `/command` or the person's own `!command` printed stays as it is. */
+/** The rows of the check of written files that say something is wrong; the others repeat what the answer says. */
+export function fileCheckProblems(notice: string): readonly string[] {
+  return notice.split("\n").filter((line) => line.startsWith("File check failed"));
+}
+
+/**
+ * A receipt nobody asked for, about the answer above it, Omega's own memory, or how full the chat is, which the row under the
+ * input says: `/verbose` and the pager show it.
+ */
+function isUnaskedReceipt({ id, text }: Pick<TuiMessage, "id" | "text">): boolean {
+  return (
+    /^evidence-\d+$/u.test(id) ||
+    id.startsWith("dream-ready-") ||
+    id.startsWith("autocompact-plan-") ||
+    /^▲ context \d+% full — /u.test(text) ||
+    (id.startsWith("completion-file-check-") && fileCheckProblems(text).length === 0)
+  );
+}
+
+/**
+ * A notice as this view draws it, empty when it draws nothing. What a `/command` or the person's own `!command` printed
+ * stays as it is.
+ */
 export function screenNotice(message: Pick<TuiMessage, "id" | "text">, verbose: boolean): string {
   const { id, text } = message;
   if (verbose)
     return id.startsWith("worked-")
       ? text.replace(VERBOSE_RECEIPT_HINT, "/verbose hides the details")
       : text;
+  if (isUnaskedReceipt(message) || isStartDetail(message)) return "";
   if (id.startsWith("stream-withdrawn-")) return text.replace(/ \([a-z0-9_]+\)\.$/u, ".");
   return /\[TUI-[A-Z]+-\d{3}\]/u.test(text) && !/^(?:sh|cmd)-(?!err-)/u.test(id)
     ? screenFailure(text)

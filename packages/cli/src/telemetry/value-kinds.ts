@@ -125,7 +125,7 @@ export const KNOWN_CHAT_COMMANDS: ReadonlySet<string> = new Set(
   powerup pr pr-comments pr_comments presence privacy privacy-settings proactive processes profile profiles progress project-instructions
   prompts provider providers ps q queue queued quickstart quit radio raw rc read-only readiness readonly realtime recall
   recap recipe redo regenerate release release-notes release-status reliability reload-plugins reload-skills remaining
-  remember remote remote-control remote-env remotes rename report-bug rerun reset resources response restart-chat resume
+  remember remote remote-control remote-env remotes rename report-bug rerun reset resources response restart restart-chat resume
   resume-task retry retry-start review review-comments rewind rollback route routes routines routing rules run
   run-skill-generator run-summary safety sandbox sandbox-add-read-dir save schedule schedules scripts scroll-speed search secret
   security-review send-held sessions settings setup setup-bedrock setup-vertex share shell-setup ship shortcuts side signin

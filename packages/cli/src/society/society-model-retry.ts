@@ -4,7 +4,8 @@
  * part. The chat therefore sends the calls made inside `withSocietyModelRetry` (a society
  * turn: its planning, its members and its synthesis) through a retrying copy of its provider without the chat's own
  * retry around it, so the two counts never add up, and every other call as before. The policy is the CLI's own (`wrapCliModelRetry`): 429s and refused calls, as many times as the chat's
- * `--max-retries` or saved `maxRetries` says (six without either, never with 0), honoring Retry-After;
+ * `--max-retries` or saved `maxRetries` says (never with 0). Without either it is six, and a rate limit is waited out for
+ * longer, as in a chat. Retry-After is honored;
  * `OMEGA_MODEL_RETRY=off` turns it off. A cancel ends a wait at once.
  *
  * The full-screen chat's provider already sends a refused call again, so there `retrySocietyCalls` gives the calls made
@@ -21,6 +22,7 @@ import {
 
 import { wrapCliModelRetry } from "../backend-provider.js";
 import { exceptUsedUpPlan } from "../chat/retry-policy.js";
+import { sayProviderPause } from "../chat/inner-waits.js";
 
 /** How many times a society's refused call is sent again when the user set no count: nothing above it asks again. */
 export const SOCIETY_MODEL_RETRIES = 6;
@@ -39,12 +41,12 @@ export function withSocietyModelRetry<T>(work: () => T): T {
 export function societyCallProvider(
   provider: ModelProvider,
   env: NodeJS.ProcessEnv,
-  maxRetries: number = SOCIETY_MODEL_RETRIES,
+  maxRetries?: number,
 ): () => ModelProvider | undefined {
   let retrying: ModelProvider | undefined;
   return () =>
     insideSociety.getStore() === true
-      ? (retrying ??= wrapCliModelRetry(provider, env, maxRetries))
+      ? (retrying ??= wrapCliModelRetry(provider, env, maxRetries, sayProviderPause()))
       : undefined;
 }
 

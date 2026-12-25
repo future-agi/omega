@@ -238,14 +238,16 @@ describe("--json output keeps its bytes (pin)", () => {
   // ones recorded at f5865e08. Recorded at e5a6cbd9 (fold tip 7c2d6226) with the time and workspace path masked.
   // SCRIPT asks for `--keep-recent 1` (turns), so the two /compact hashes moved; KEEP_RECENT_2_PIN holds the ones
   // recorded above, and the cell below checks each receipt is those bytes with `"keepRecent":2` in place of `"keepRecent":1`.
+  // Both `landed` hashes moved once more with ranked-recall.ts: /compact asked the model two times which notes to use before
+  // it asked for the summary, and `summaryUsage` counted all three requests. Nothing else in the line changed.
   const PIN = {
     dryRun: "8f70acc7801594d18b226393fd4e289d5f721fa55f6d7e75d28f56e508d0e44a",
-    landed: "36f8fbce144201f82bdea76a16ed0ff3c8128691ceb7df8841b05d276c435774",
+    landed: "7befdd3268b4a98d12015fb4e3b95d3fa83d22eb431a0d85d801a4cfcab8217f",
     contextHistory: "1c223ccdc1c2053e13e11452038d3dee6c006ee44c3e29044716d0941ba1834a"
   };
   const KEEP_RECENT_2_PIN = {
     dryRun: "1de247bdc08560ef619bf954c8b29f45b5b34255d9b3c0008798dd7d4ecc63a3",
-    landed: "7c25b51321fc6af9d708982388f9840c72e67abec572422932132a73b8a66254"
+    landed: "989417b7edce87373d12252badad955b48a5df12adb7bb7ad19816913515e110"
   };
 
   it("/compact --dry-run --json, /compact --json and /context --json print the same bytes", async () => {
@@ -254,6 +256,9 @@ describe("--json output keeps its bytes (pin)", () => {
     expect(pinned(lines), lines.join("\n")).toEqual(PIN);
     const asKeepRecent2 = (line: string): string => sha(line.replace("\"keepRecent\":1", "\"keepRecent\":2"));
     expect({ dryRun: asKeepRecent2(lines[0]!), landed: asKeepRecent2(lines[1]!) }, lines.join("\n")).toEqual(KEEP_RECENT_2_PIN);
+    // One request: the summary. FoldProvider reports 5,694 input tokens for each.
+    const { summaryUsage } = (JSON.parse(lines[1]!) as { compact: { summaryUsage: { inputTokens: number } } }).compact;
+    expect(summaryUsage.inputTokens).toBe(5694);
   }, 60_000);
 
   it("the --json lines carry none of the plain-word phrases the human screens print", async () => {

@@ -20,7 +20,7 @@ Implementation references at commit `67c4aea59f202a81865335045e7fdec73ef44620`, 
 - **Local development:** `packages/cli/src/init-command.ts:236-265`; `packages/cli/src/cli-main.ts:930-991`; `packages/cli/src/dev/dev-command.ts:320-328`.
 - **Local Docker and serving:** `packages/agent-server/src/deploy/local-docker.ts:1-7`; `packages/agent-server/src/deploy/local-docker.ts:1398`; `packages/agent-server/src/deploy/dockerfile.ts:170-193`; `packages/agent-server/src/serve/agent-server.ts:420-431`.
 - **Image build and export:** `packages/cli/src/deploy-build.ts:124-148`; `packages/cli/src/deploy-dockerfile.ts:19-71`.
-- **Source-bundle upload and status polling:** `packages/cli/src/deploy-control-plane.ts:90-164`; `packages/agent-server/src/deploy/control-plane.ts:352-406`.
+- **Source-bundle upload and status polling:** `packages/cli/src/deploy-control-plane.ts:95-169`; `packages/agent-server/src/deploy/control-plane.ts:352-406`.
 
 </details>
 
@@ -80,7 +80,7 @@ The bounded recorded Go execution is at `d573cf30f0c949c1f0b0c40011b4a84b6e628f3
 
 The webhook, JavaScript runtime SDK, authentication and custom-route references below were reviewed at commit `9593e18091bf97a0082d857dbf7bbb3595d4e6d7`; the A2A references (`packages/agent-server/src/serve/mounts/a2a.ts`) were reviewed at commit `d1b840d11f8ff80ec1748a97febda5ff074d831f`; the other implementation references retain their earlier review at `67c4aea59f202a81865335045e7fdec73ef44620`. These are not runtime-test results.
 
-- **Bridge process:** `packages/studio-protocol/src/manifest.ts:430-461`; `packages/studio-adapter-bridge/src/process.ts:226-238`; `packages/studio-adapter-bridge/src/process.ts:847-860`; `packages/studio-adapter-bridge/src/kind.ts:131-171`.
+- **Bridge process:** `packages/studio-protocol/src/manifest.ts:430-461`; `packages/studio-adapter-bridge/src/process.ts:226-238`; `packages/studio-adapter-bridge/src/process.ts:849-862`; `packages/studio-adapter-bridge/src/kind.ts:131-171`.
 - **Explicit Python callable:** `packages/studio-adapter-bridge/src/runtimes.ts:9-15`; `sdks/python/omega_bridge/bootstrap.py:124-136`; `sdks/python/omega_bridge/bootstrap.py:409-413`.
 - **Threads and runs:** `packages/studio/src/routes/threads.ts:746-757`; `packages/studio/src/routes/runs.ts:470-492`; `packages/studio-protocol/src/client/client.ts:99-106`; `packages/studio-protocol/src/client/client.ts:220-273`. The serving setup is cited in the first Source block.
 - **State, history and continuation:** `packages/studio/src/routes/state.ts:24-83`; `packages/studio/src/routes/state.ts:133-146`; the state of a subgraph by namespace: `packages/studio/src/routes/state.ts:76-131`; `packages/studio/src/routes/history.ts:26-171`; `packages/studio/src/routes/history.ts:217-227`; `packages/studio/src/routes/run-actions.ts:123-158`.
@@ -118,7 +118,7 @@ These additional topics distinguish bounded available capabilities from active w
 
 The historical `foreign-sources.ts` references were at `82cc3618627587ca24f202b7b98fb971656cc07b`. The other implementation references retain their review at `67c4aea59f202a81865335045e7fdec73ef44620`, except the Studio deployment status implementation, reviewed at `9593e18091bf97a0082d857dbf7bbb3595d4e6d7`; those historical checks are separate from current source capability.
 
-- **Import command and selected JavaScript graphs:** `packages/cli/src/deploy-import.ts:18-36`; `packages/studio/src/project/manifest.ts:147-157`; `packages/studio/src/project/foreign-sources.ts:119-125`; `packages/studio/src/project/foreign-sources.ts:277-286`; `packages/studio/src/project/foreign-sources.ts:346-388`; `packages/bridge-runtime-node/src/runtime.mjs:23-29`; `packages/bridge-runtime-node/src/registry.mjs:171-203`.
+- **Import command and selected JavaScript graphs:** `packages/cli/src/deploy-import.ts:18-36`; `packages/studio/src/project/manifest.ts:147-157`; `packages/studio/src/project/foreign-sources.ts:119-125`; `packages/studio/src/project/foreign-sources.ts:277-286`; `packages/studio/src/project/foreign-sources.ts:346-388`; `packages/bridge-runtime-node/src/runtime.mjs:23-29`; `packages/bridge-runtime-node/src/registry.mjs:175-207`.
 - **JavaScript state and response:** `packages/bridge-runtime-node/src/adapters/langgraph-js.ts:140-221`; `packages/agent-server/src/serve/langgraph-wire-js-values.test.ts:47-68`.
 - **Selected Python graphs:** `packages/studio/src/project/foreign-sources.ts:146-249`.
 - **Python runtime client:** `sdks/python/omega_client/src/omega_client/__init__.py:3381-3382`; `sdks/python/omega_client/src/omega_client/__init__.py:2356-2364`; the PyPI install and the source install are documented in `docs/public-docs/deploy/connect-from-python.md:4-10`.

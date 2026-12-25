@@ -46,7 +46,7 @@ export interface TuiPreferences {
   readonly motion?: string;
   /** Compact grouped tool progress blocks in the TUI (default true). */
   readonly progressGrouping?: boolean;
-  /** Rotating footer tips strip in interactive chat (default true). */
+  /** Tips in interactive chat: the rotating row under the input and one at the start (default false). */
   readonly tips?: boolean;
   /**
    * Keep the terminal's own (hardware) cursor visible at the composer's insertion point, so IME
@@ -278,7 +278,7 @@ export function seedTuiAppearance(
     ...(sane.focus === true ? { focus: true } : {}),
     motionLevel: sane.motion !== undefined ? resolveMotionLevel(sane.motion) : DEFAULT_MOTION_LEVEL,
     progressGrouping: sane.progressGrouping !== false,
-    tips: sane.tips !== false,
+    tips: sane.tips === true,
     hardwareCursor: sane.hardwareCursor !== false,
   };
 }

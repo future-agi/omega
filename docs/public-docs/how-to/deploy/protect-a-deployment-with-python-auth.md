@@ -23,7 +23,7 @@ Write who may call a served agent, and what each caller may do, in Python with `
 
 <details><summary>Source</summary>
 
-The interpreter rule: `packages/agent-server/src/serve/auth/python-auth.ts:96-110`. The worker command and its environment: `packages/agent-server/src/serve/auth/python-auth.ts:165-175`. The names left out of that environment: `packages/agent-server/src/serve/auth/python-auth.ts:55-66`.
+The interpreter rule: `packages/agent-server/src/serve/auth/python-auth.ts:100-114`. The worker command and its environment: `packages/agent-server/src/serve/auth/python-auth.ts:169-181`. The names left out of that environment: `packages/agent-server/src/serve/auth/python-auth.ts:55-66`.
 
 </details>
 
@@ -70,7 +70,7 @@ Verify what the caller presents; do not trust a name a header claims.
 
 <details><summary>Source</summary>
 
-The identity shape the worker accepts: `sdks/python/omega_client/src/omega_client/auth_serve.py:30-39`. The server's call and its checks: `packages/agent-server/src/serve/auth/python-auth.ts:320-327`, `packages/agent-server/src/serve/front-server.ts:1507-1518`. The 401 answer: `packages/agent-server/src/serve/front-server.ts:519-522`.
+The identity shape the worker accepts: `sdks/python/omega_client/src/omega_client/auth_serve.py:30-39`. The server's call and its checks: `packages/agent-server/src/serve/auth/python-auth.ts:326-333`, `packages/agent-server/src/serve/front-server.ts:1507-1518`. The 401 answer: `packages/agent-server/src/serve/front-server.ts:519-522`.
 
 </details>
 
@@ -125,7 +125,7 @@ Before opening its port, the server runs `python -m omega_client.auth_serve` in 
 
 <details><summary>Source</summary>
 
-The `.py` path rule: `packages/studio-protocol/src/manifest.ts:141`, `packages/agent-server/src/serve/auth/project-auth.ts:67-74`. The deployment token: `packages/agent-server/src/serve/front-server.ts:252-253`. Startup and the handshake: `packages/agent-server/src/serve/auth/python-auth.ts:13-17`, `packages/agent-server/src/serve/auth/python-auth.ts:295-309`. The worker's load and output streams: `sdks/python/omega_client/src/omega_client/auth_serve.py:63-73`, `sdks/python/omega_client/src/omega_client/auth_serve.py:97-125`.
+The `.py` path rule: `packages/studio-protocol/src/manifest.ts:141`, `packages/agent-server/src/serve/auth/project-auth.ts:67-74`. The deployment token: `packages/agent-server/src/serve/front-server.ts:252-253`. Startup and the handshake: `packages/agent-server/src/serve/auth/python-auth.ts:13-17`, `packages/agent-server/src/serve/auth/python-auth.ts:301-315`. The worker's load and output streams: `sdks/python/omega_client/src/omega_client/auth_serve.py:63-73`, `sdks/python/omega_client/src/omega_client/auth_serve.py:97-125`.
 
 </details>
 <!-- /steps -->
@@ -160,7 +160,7 @@ node scripts/docs/run-snippets.mjs --only python-auth
 
 <details><summary>Source</summary>
 
-Deadlines, the single slot and the fixed message: `packages/agent-server/src/serve/auth/python-auth.ts:13-17`, `packages/agent-server/src/serve/auth/python-auth.ts:258-267`, `packages/agent-server/src/serve/auth/python-auth.ts:311-319`, `packages/agent-server/src/serve/auth/python-auth.ts:328-341`. The 500 answer: `packages/agent-server/src/serve/front-server.ts:256-263`. Trust and no store policy: `packages/agent-server/src/serve/auth/project-auth.ts:41-45`, `packages/agent-server/src/serve/auth/project-auth.ts:86`.
+Deadlines, the single slot and the fixed message: `packages/agent-server/src/serve/auth/python-auth.ts:13-17`, `packages/agent-server/src/serve/auth/python-auth.ts:264-273`, `packages/agent-server/src/serve/auth/python-auth.ts:317-325`, `packages/agent-server/src/serve/auth/python-auth.ts:334-347`. The 500 answer: `packages/agent-server/src/serve/front-server.ts:256-263`. Trust and no store policy: `packages/agent-server/src/serve/auth/project-auth.ts:41-45`, `packages/agent-server/src/serve/auth/project-auth.ts:86`.
 
 </details>
 

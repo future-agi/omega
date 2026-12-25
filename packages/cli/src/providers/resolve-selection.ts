@@ -569,7 +569,7 @@ export function withRouteIdentity(
       case "image": return routeReadsPictures(route);
       case "audio": return route.capabilities.audioInput.value === "yes";
       case "video": return route.capabilities.videoInput.value === "yes";
-      case "file": return route.capabilities.fileInput.value === "yes";
+      case "file": return routeReadsPdfs(route);
       // Text and event are not represented by media-input hard gates; retain only the transport's
       // own declaration for them.
       // A search result is text with a source, so it needs no media-input gate either.
@@ -730,6 +730,16 @@ export interface AccountSignIn extends CopilotGitHubTokenSource {
 export function routeReadsPictures({ ref, capabilities }: Pick<ResolvedRoute, "ref" | "capabilities">): boolean {
   const { value } = capabilities.visionInput;
   return value === "yes" || (value === "unknown" && everyModelSeesImages(ref));
+}
+
+/**
+ * The same for a PDF, the only file that a chat attaches. Anthropic and OpenAI read one with every model that sees
+ * images; of Claude that is said of the present models, not of Claude 3 (platform.claude.com, PDF support, read 2026-12-25).
+ */
+function routeReadsPdfs({ ref, capabilities }: Pick<ResolvedRoute, "ref" | "capabilities">): boolean {
+  const { value } = capabilities.fileInput;
+  if (value !== "unknown") return value === "yes";
+  return ["anthropic", "openai"].includes(ref.providerId) && !/^claude-3/iu.test(ref.modelId) && everyModelSeesImages(ref);
 }
 
 /**

@@ -263,7 +263,7 @@ export const Markdown = memo(function Markdown({ theme, text, columns }: Markdow
           width={blockWidth}
         >
           {lang ? (
-            <Text color={theme.dim} dimColor>
+            <Text color={theme.dim}>
               {lang}
             </Text>
           ) : null}

@@ -33,6 +33,11 @@ export interface ChatWelcomeOptions {
    * One turn given as an argument (ChatCommandIo.oneShot): only the brand line, since nothing can be typed after it.
    */
   readonly oneShot?: boolean;
+  /**
+   * A person at a terminal reads it. The very first start shows what one can ask for; every later one only the brand line
+   * with the folder. Unset: the full text.
+   */
+  readonly person?: "first-start" | "returning";
   /** Stdout is not a terminal: every folder gets the text 1.9.0 printed, because a script may read it. */
   readonly script?: boolean;
 }
@@ -77,6 +82,9 @@ export function chatWelcome(
   if (options.oneShot === true) {
     return ["", brand, ""].join("\n");
   }
+  if (options.person === "returning") {
+    return ["", `${brand}${s.muted(` · ${shortPath}`)}`, ""].join("\n");
+  }
 
   // At most 4 next actions (first-screen budget ≤10 content lines, one lead action). /tour stays
   // discoverable via the first-run hint line below rather than costing a permanent row.
@@ -105,7 +113,7 @@ export function chatWelcome(
     "",
     ...actions,
     "",
-    `  ${s.dim(`session ${sessionId} · resume later with /resume`)}`,
+    ...(options.person === undefined ? [`  ${s.dim(`session ${sessionId} · resume later with /resume`)}`] : []),
     `  ${s.muted("⏎ send   ⇧⏎ newline   ⌃C stop   ⇥ complete")}`,
     ""
   ];

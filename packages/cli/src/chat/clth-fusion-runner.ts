@@ -237,7 +237,9 @@ export async function executeClthFusionPhase2(
                     jitter: "full",
                     resendStreamCutBeforeOutput: true,
                     resendGatewayErrorStatus: true,
-                    connectionBackoff: { maxResends: 4 }
+                    connectionBackoff: { maxResends: 4 },
+                    ...rateLimitBackoff(RATE_LIMIT_BACKOFF),
+                    ...tellChatOfWaits
                   }))
                 )
               : raw;
@@ -362,7 +364,8 @@ function missingFusionKeyHint(config: ClthFusionConfig, error: unknown): string 
 
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import { modelErrorHttpStatus } from "@omega/core";
-import { exceptUsedUpPlan } from "./retry-policy.js";
+import { exceptUsedUpPlan, RATE_LIMIT_BACKOFF, rateLimitBackoff } from "./retry-policy.js";
+import { tellChatOfWaits } from "./inner-waits.js";
 import { vendorAtAddress } from "../connect/vendor-metadata.js";
 import { modelRuleRefusal } from "../model-policy.js";
 import { commandSignInRefusal } from "../sign-in-policy.js";

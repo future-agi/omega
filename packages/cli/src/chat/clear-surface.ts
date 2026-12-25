@@ -1,6 +1,6 @@
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import {
-  formatChatResetOutcomeLines,
+  formatChatResetOutcomeLines, plainChatResetLine,
   chatResetOutcomeJson,
   type NewChatResetTarget
 } from "./new-chat-reset-copy.js";
@@ -18,6 +18,8 @@ const CLEAR_PROTOCOL = "omega-chat-clear/v0";
 
 export interface ClearSlashCommandInput {
   readonly io: ChatCommandIo;
+  /** A person reads the answer and did not ask for details: one plain line, no ids and receipts. */
+  readonly person?: () => boolean;
   readonly json: boolean;
   readonly isTty: boolean;
   /** Returns where the reset landed (OMEGA-QA-044) so the receipt can describe the real outcome. */
@@ -45,7 +47,9 @@ export function createClearSlashCommand<Ctx>(input: ClearSlashCommandInput): Cha
         : undefined;
       if (parsed.mode === "chat") {
         const reset = (await input.resetChat()) ?? undefined;
-        writeOut(input.io, formatClearChatReceipt(parsed.json, workflow, reset));
+        writeOut(input.io, !parsed.json && input.person?.() === true
+          ? `\n${plainChatResetLine("Chat cleared", reset)}\n`
+          : formatClearChatReceipt(parsed.json, workflow, reset));
         return;
       }
       if (parsed.json) {

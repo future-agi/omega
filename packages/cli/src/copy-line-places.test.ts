@@ -214,6 +214,7 @@ const OTHER_VALUES: Readonly<Record<string, string>> = {
   "prices-command.ts": "4 own",
   "prompt-remote.ts": "3 typed",
   "prototype-command.ts": "139 own",
+  "provider-settings.ts": "1 own",
   "providers/keys-before-accounts.ts": "3 own",
   "providers/provider-store.ts": "1 own",
   "providers/providers-command.ts": "16 own typed",

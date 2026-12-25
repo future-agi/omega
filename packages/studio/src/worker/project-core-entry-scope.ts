@@ -8,7 +8,7 @@ import { discoverStudioProject, workflowModuleSource } from "../project/manifest
 import type { StudioWorkerTarget } from "./messages.js";
 import { refuseHostCodeUnderLayoutH } from "./layout-h.js";
 
-const admission = new AsyncLocalStorage<{ readonly root: string; readonly entries: ReadonlySet<string> }>();
+const admission = new AsyncLocalStorage<{ readonly root: string; readonly workspace: string | undefined; readonly entries: ReadonlySet<string> }>();
 
 export class ProjectCoreAdmissionError extends Error {
   override readonly name = "ProjectCoreAdmissionError";
@@ -21,8 +21,14 @@ export function admittedProjectCoreRoot(url: string): string | undefined {
   return scope?.entries.has(url) === true ? scope.root : undefined;
 }
 
+/** The root of the workspace that names the project of the entry `url` as one of its packages, if there is one. */
+export function admittedWorkspaceRoot(url: string): string | undefined {
+  const scope = admission.getStore();
+  return scope?.entries.has(url) === true ? scope.workspace : undefined;
+}
+
 export async function withProjectCoreEntries<T>(
-  target: StudioWorkerTarget, load: (entries: readonly string[]) => Promise<T>
+  target: StudioWorkerTarget, load: (entries: readonly string[]) => Promise<T>, workspace?: string
 ): Promise<T> {
   const source = target.kind === "project" ? discoverStudioProject(target.path) : workflowModuleSource(target.modulePath, target.cwd);
   // Layout H: the first discovery of a load, which announceSecrets reaches before the project-core import, refuses host-run project code.
@@ -49,5 +55,5 @@ export async function withProjectCoreEntries<T>(
   } catch {
     throw new ProjectCoreAdmissionError();
   }
-  return admission.run({ root, entries }, () => load([...entries]));
+  return admission.run({ root, workspace, entries }, () => load([...entries]));
 }

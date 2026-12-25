@@ -1,7 +1,7 @@
 /**
  * TUI-B09 (plan item X19; audit findings PWR-06 and FR-10; lead ruling 147: a command that does nothing is not
- * offered). What `/`, Ctrl-P, Tab completion and `/help all` offer: no dead-end or compatibility-only command,
- * no maintainer command unless OMEGA_MAINTAINER=1, and a Basics group of twelve.
+ * offered). What `/`, Ctrl-P, Tab completion and `/help all` offer: no dead-end or compatibility-only command, and
+ * no maintainer command unless OMEGA_MAINTAINER=1.
  *
  * Only APIs that already existed before this batch are used here, so every case below fails at the base for
  * its own reason (the audit's repro), not because an import is missing.
@@ -9,8 +9,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { commandPaletteRecords, renderCommandPalette } from "./command-palette.js";
 import { allSlashCommandEntries, allSlashCommandNames } from "./tui/slash.js";
-import { slashMenuEntryTabId } from "./tui/components/SlashMenu.js";
-import { slashDiscoveryMenuGroup } from "./tui/slash-discovery.js";
+import { slashMenuPlace } from "./tui/slash-menu-words.js";
 
 /** The commands the audit ran (cmdrun batches cfg, dead and p02-helpall) plus the FR-10 rows; each changed nothing. */
 const AUDIT_DEAD_ENDS = [
@@ -46,9 +45,6 @@ const MAINTAINER_COMMANDS = [
   "/platforms"
 ] as const;
 
-/** The curated Basics group: twelve commands, one "start here" (/onboard, also /getstarted). */
-const BASICS = ["/clear", "/exit", "/help", "/init", "/login", "/mode", "/model", "/new", "/onboard", "/resume", "/status", "/stop"];
-
 afterEach(() => {
   vi.unstubAllEnvs();
 });
@@ -72,19 +68,10 @@ describe("the TUI command list (/, Ctrl-P and Tab completion) offers only comman
     expect(offered, `maintainer commands offered: ${offered.join(", ")}`).toEqual([]);
   });
 
-  it("never groups a command the curated list does not name as Basics, whatever its category", () => {
-    // A core or setup command added later lands in More until someone chooses its group; Basics stays the twelve.
-    for (const category of ["core", "setup", "native"]) {
-      expect(slashDiscoveryMenuGroup({ name: "/brand-new", summary: "a command added later", category }), category).toBe("more");
+  it("puts a built-in that has no tab of its own yet at the end of All, whatever its category", () => {
+    for (const category of ["core", "setup", "native", undefined]) {
+      expect(slashMenuPlace({ name: "/brand-new", ...(category !== undefined ? { category } : {}) }), category).toBe("rare");
     }
-    expect(slashDiscoveryMenuGroup({ name: "/models", summary: "list models", category: "core" })).not.toBe("basics");
-    expect(slashDiscoveryMenuGroup({ name: "/model", summary: "choose the model", category: "core" })).toBe("basics");
-  });
-
-  it("groups exactly the twelve curated commands as Basics", async () => {
-    const entries = (await allSlashCommandEntries()).filter((entry) => entry.isAlias !== true);
-    const basics = entries.filter((entry) => slashMenuEntryTabId(entry, entries) === "basics").map((entry) => entry.name).sort();
-    expect(basics).toEqual(BASICS);
   });
 });
 

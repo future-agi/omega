@@ -114,7 +114,7 @@ const MemoSettledProgressGroup = memo(function MemoSettledProgressGroup({
       <Text color={theme.success}>{"✓ "}</Text>
       <Text color={theme.accent}>{grp.title}</Text>
       <Text color={theme.muted}>{` ${grp.summary}`}</Text>
-      {elapsed !== undefined ? <Text color={theme.dim} dimColor>{` · ${elapsed}`}</Text> : null}
+      {elapsed !== undefined ? <Text color={theme.dim}>{` · ${elapsed}`}</Text> : null}
       {executionTarget !== undefined ? <Text color={theme.dim}>{` · on remote workspace ${executionTarget}`}</Text> : null}
     </Text>
   );
@@ -131,7 +131,7 @@ const MemoSettledToolRow = memo(function MemoSettledToolRow({
       <Text color={theme.success}>{"✓ "}</Text>
       <Text color={theme.accent}>{screenToolName(tool.name)}</Text>
       {detail !== undefined ? <Text color={theme.muted}>{` ${detail}`}</Text> : null}
-      {outcome !== undefined ? <Text color={theme.dim} dimColor>{` · ${outcome}`}</Text> : null}
+      {outcome !== undefined ? <Text color={theme.dim}>{` · ${outcome}`}</Text> : null}
       {tool.executionTarget !== undefined ? <Text color={theme.dim}>{` · on remote workspace ${tool.executionTarget}`}</Text> : null}
     </Text>
   );

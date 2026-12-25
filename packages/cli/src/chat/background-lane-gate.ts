@@ -1,7 +1,7 @@
 /**
- * The per-session serial gate of background lanes.
+ * The serial gate of a session's background lanes at one provider; lane-waits.ts makes one for each.
  *
- * Background lanes of one chat session reach the model provider one at a time. A lane attempt takes
+ * Background lanes of one chat session reach a model provider one at a time. A lane attempt takes
  * the gate before `runtime.run` starts, so its input checks, context and repair-policy resolution,
  * memory recall and first model call all run inside it, and it hands the gate on when that first
  * call has left the provider (`onModelResponse`) or the attempt settles, whichever comes first.
@@ -34,7 +34,7 @@ function abortReason(signal: AbortSignal): unknown {
   return signal.reason ?? new DOMException("The background lane was aborted while it waited for its session's turn.", "AbortError");
 }
 
-/** One gate per chat session: `createChatBackgroundRuntime` makes one for its lanes. */
+/** One gate per chat session and provider: `createLaneTurns` makes them. */
 export function createBackgroundLaneGate(): BackgroundLaneGate {
   let held = false;
   const queue: Waiter[] = [];

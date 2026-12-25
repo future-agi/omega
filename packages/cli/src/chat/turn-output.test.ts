@@ -290,6 +290,8 @@ describe("successful turn output", () => {
     onTestFinished(() => { vi.unstubAllEnvs(); });
     const human = capture();
     renderPostTurnActions({ stdout: human.stdout }, { json: false, isTty: true });
+    expect(human.text()).toBe(""); // nobody asked: /verbose only
+    renderPostTurnActions({ stdout: human.stdout }, { json: false, isTty: true, verbose: true });
     expect(human.text()).toBe("  Next: /copy | /last | /now | /diff | /test [command] | /release checklist | /handoff | /actions\n");
 
     const nonInteractive = capture();
@@ -299,6 +301,55 @@ describe("successful turn output", () => {
     const json = capture();
     renderPostTurnActions({ stdout: json.stdout }, { json: true, isTty: true });
     expect(json.text()).toBe("");
+  });
+});
+
+describe("a last test run that failed", () => {
+  const LINE = "⚠ The last test run failed: npm test";
+  const shown = (line: string, exitCode: number, mode: { json?: boolean; person?: boolean; oneShot?: boolean }, command = "npm test") => {
+    const [out, err] = [capture(), capture()];
+    const person = mode.person === true;
+    renderSuccessfulTurnOutput({
+      io: { stdout: out.stdout, stderr: err.stdout, color: false, isTty: person, stdinIsTty: person, ...(mode.oneShot === true ? { oneShot: true } : {}) },
+      json: mode.json === true, isTty: person, turnRich: false, turnLiveStream: false, streamed: "", turn: 1, line, events: [],
+      run: run({
+        toolResults: [toolResult({
+          id: "t", name: "shell", ok: exitCode === 0,
+          content: { exitCode, stdout: "", stderr: "", evidence: { commandLine: ["bash", "-lc", command] } },
+        })],
+      }),
+      content: "Fixed.", toolCalls: [], attempt: 1, sessionCost: { priced: false, usd: 0 },
+    });
+    return { out: out.text(), err: err.text() };
+  };
+
+  it("is said under the answer to a person, beside the answer to a script, and in a field of --json", () => {
+    expect(shown("fix the bug in calc.js", 1, { person: true }).out).toContain(LINE);
+    for (const mode of [{}, { oneShot: true }]) {
+      const { out, err } = shown("fix the bug in calc.js", 1, mode);
+      expect(out).not.toContain("last test run");
+      expect(err).toContain(LINE);
+    }
+    const json = shown("fix the bug in calc.js", 1, { json: true });
+    expect(JSON.parse(json.out)).toMatchObject({ content: "Fixed.", lastTestRunFailed: "npm test" });
+    expect(json.err).toBe("");
+  });
+
+  it("never carries a key of the command, in the line or in --json", () => {
+    const key = ["sk", "ant", "api03", "not-a-real-key-0123456789abcdef"].join("-");
+    const command = `ANTHROPIC_API_KEY=${key} node --test add.test.js`;
+    for (const mode of [{}, { oneShot: true }, { person: true }, { json: true }]) {
+      const { out, err } = shown("fix the bug in add.js", 1, mode, command);
+      expect(out + err).toContain("node --test add.test.js");
+      expect(out + err).not.toContain(key);
+    }
+  });
+
+  it("is not said after a run that passed, or to a person who only asked", () => {
+    for (const [line, exitCode] of [["fix the bug in calc.js", 0], ["run the tests", 1]] as const) {
+      expect(shown(line, exitCode, { person: true }).out).not.toContain("last test run");
+      expect(JSON.parse(shown(line, exitCode, { json: true }).out)).not.toHaveProperty("lastTestRunFailed");
+    }
   });
 });
 

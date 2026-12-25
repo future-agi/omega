@@ -12006,12 +12006,12 @@ function runStudioCommand(agent: { readonly metadata?: unknown }): string {
 }
 
 // The `--provider chat-completions` retry wrapper, the one the vendor providers get (cli-model-providers.ts).
-import { createRetryingModelProvider as createRetryingChatProvider, modelRetryEnabled as chatModelRetryEnabled, withRefusedRetry as withChatRefusedRetry, type ModelProvider as ChatModelProvider } from "@omega/core";
+import { createRetryingModelProvider as createRetryingChatProvider, modelRetryEnabled as chatModelRetryEnabled, withRefusedRetry as withChatRefusedRetry, type ModelProvider as ChatModelProvider } from "@omega/core"; import { RATE_LIMIT_BACKOFF, rateLimitBackoff } from "./chat/retry-policy.js"; import { sayProviderPause } from "./chat/inner-waits.js";
 
 /** Wraps the chat-completions provider in the retry policy of Omega's own clients, unless OMEGA_MODEL_RETRY is off. */
 function withChatCompletionsRetry(provider: ChatModelProvider, env: Readonly<Record<string, string | undefined>>): ChatModelProvider {
   return chatModelRetryEnabled(env.OMEGA_MODEL_RETRY, true)
-    ? createRetryingChatProvider(provider, withChatRefusedRetry({ resendStreamCutBeforeOutput: true, resendGatewayErrorStatus: true, connectionBackoff: {} }))
+    ? createRetryingChatProvider(provider, withChatRefusedRetry({ resendStreamCutBeforeOutput: true, resendGatewayErrorStatus: true, connectionBackoff: {}, ...rateLimitBackoff(RATE_LIMIT_BACKOFF), onRetry: sayProviderPause() }))
     : provider;
 }
 

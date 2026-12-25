@@ -308,18 +308,27 @@ function providerDisplayText(text: string, maxChars: number): string {
   return safeTuiDetailText(maskEchoedValue(safeTuiDetailText(text, Number.POSITIVE_INFINITY)), maxChars);
 }
 
-/** Extract only a provider's reason field; never render a request or the raw error envelope. */
-export function providerReasonExcerpt(message: string): string {
+/** The provider's own sentence in the JSON body that `message` carries, or undefined when there is none. */
+function providerSentence(message: string): string | undefined {
   const start = message.indexOf("{");
   const end = message.lastIndexOf("}");
-  if (start >= 0 && end > start) {
-    try {
-      const reason = providerReasonFromPayload(JSON.parse(message.slice(start, end + 1)));
-      if (reason !== undefined) return providerDisplayText(reason, 160);
-    } catch {
-      // Fall through to the first-line fallback for non-JSON provider errors.
-    }
+  if (start < 0 || end <= start) return undefined;
+  try {
+    const reason = providerReasonFromPayload(JSON.parse(message.slice(start, end + 1)));
+    return reason === undefined ? undefined : providerDisplayText(reason, 160);
+  } catch {
+    return undefined;
   }
+}
+
+/** Why a provider refused a turn, in its own words, when `error` is its raw answer. Undefined for any other error. */
+export const providerFailureWords = (error: string): string | undefined =>
+  /^Model provider (?:\S+ )?failed: /u.test(error) ? providerSentence(error) : undefined;
+
+/** Extract only a provider's reason field; never render a request or the raw error envelope. */
+export function providerReasonExcerpt(message: string): string {
+  const sentence = providerSentence(message);
+  if (sentence !== undefined) return sentence;
 
   const firstLine = message.split(/\r?\n/u).find((line) => line.trim().length > 0) ?? "";
   const reason = firstLine
@@ -723,7 +732,7 @@ export function decorateTurnError(message: string, metadata?: ProviderUsageStatu
   if (isRateLimitError(message)) {
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.rate,
-      "Fix: wait a minute and resend, or switch models with /model."
+      "Fix: wait a minute, then /retry, or switch models with /model."
     ], reply, status);
   }
   if (isReasoningRepetitionError(message)) {

@@ -16,6 +16,21 @@ function capture(): { readonly stdout: { write(value: string): boolean }; readon
 }
 
 describe("clear surface", () => {
+  it("is one line for a person, and the JSON form stays", async () => {
+    const run = async (line: string): Promise<string> => {
+      const out = capture();
+      const command = createClearSlashCommand({
+        io: { stdout: out.stdout }, person: () => true, json: false, isTty: true,
+        resetChat: async () => ({ kind: "fresh", sessionId: "chat-2", recordId: "r2", preserved: { sessionId: "chat-1", turns: 2 } }),
+        getLastWorkflowReceipt: resetWorkflowReceipt
+      });
+      await command.run(line, undefined as never);
+      return out.text();
+    };
+    expect(await run("/clear")).toBe("\n  Chat cleared. The earlier one is kept: /resume\n");
+    expect(await run("/clear --json")).toContain("omega-chat-clear");
+  });
+
   it("threads workflow cockpit evidence through chat reset receipts", async () => {
     const out = capture();
     let resets = 0;

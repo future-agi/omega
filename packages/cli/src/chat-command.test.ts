@@ -832,7 +832,8 @@ describe("chatCommand (X1b rich rendering)", () => {
     expect(text).toContain("• step two");
     expect(text).toContain("┌─ ts"); // code block frame
     expect(text).toContain("const x = 1"); // code preserved faithfully
-    expect(text).toContain("Next: /copy | /last | /now | /diff | /test [command] | /release checklist | /handoff | /actions");
+    // The answer comes last: no list of commands and no token figures after it (/verbose prints them).
+    expect(text).not.toMatch(/Next: \/copy|tok in/u);
     // The raw markdown markers were rendered away (not echoed as a literal "- step **one**").
     expect(text).not.toContain("- step **one**");
     expect(text).not.toContain("```ts");
@@ -5714,7 +5715,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
     expect(nextView).toEqual([automatic && !refuse ? { archived: 0, summaries: 1 } : { archived: 1, summaries: 0 }]);
     const boundaries = boundaryTrace.mock.calls.map(([event]) => event).filter(event => event.kind === "context.compacted");
     expect(calls).toHaveLength(1);
-    expect(fold.summaryUsage).toMatchObject(automatic ? { inputTokens: 33, outputTokens: 2 } : { inputTokens: 97, outputTokens: 6 });
+    expect(fold.summaryUsage).toMatchObject({ inputTokens: 33, outputTokens: 2 }); // the summary alone: no request chooses among memories before it
     if (refuse) {
       expect(fold.reason).toMatch(/reduce/);
       if (policy === "short-manual") expect(fold.reason).toBe("the summary would not reduce the estimated transcript tokens");
@@ -5798,11 +5799,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
     expect(provider.lastUserInput).toContain("Additional operator instructions: preserve parser --json bridge details");
     expect(provider.userInputs).toHaveLength(6);
     expect(provider.userInputs.slice(0, 5)).toEqual(["a", "b", "c", "d", "e"]);
-    expect(provider.selectorRequests).toHaveLength(2);
-    expect(provider.selectorRequests[0]?.messages).toEqual(expect.arrayContaining([
-      expect.objectContaining({ role: "user", content: expect.stringContaining("You are selecting memories that will be used to answer a question.") })
-    ]));
-    expect(provider.selectorRequests[1]?.messages).toEqual(provider.selectorRequests[0]?.messages);
+    expect(provider.selectorRequests).toEqual([]); // memories come by rank, no request chooses among them
   });
 
   it("/compact --dry-run previews the plan without summarizing or rewriting history", async () => {
@@ -14493,9 +14490,9 @@ describe("chatCommand (Phase 1A interactive loop)", () => {
     expect(transcript).toContain("first time here?");
     expect(transcript).not.toContain("First-run command center:");
     expect(transcript).not.toContain("First-run guide:");
-    // Automatic setup guidance stays compact; explicit /setup keeps the full review surface.
-    expect(transcript).toContain("Setup is incomplete.");
-    expect(transcript).toContain("Use /setup to review setup.");
+    // A model answers, so nothing is left to set up: one line about safety, and /setup only when somebody asks.
+    expect(transcript).toContain("Omega asks before it");
+    expect(transcript).not.toContain("Setup is incomplete.");
     expect(transcript).not.toContain("receipt       omega-chat-setup-required-guidance/v0");
     expect(transcript).not.toContain("cause         project-config");
     expect(transcript).toContain("session fresh-setup-guidance ended (0 turns).");

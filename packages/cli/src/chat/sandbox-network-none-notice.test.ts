@@ -188,8 +188,7 @@ describe("chat's first-run notice, before the first command", () => {
     expect(transcript).not.toContain('note: network "none"');
     expect(transcript).not.toContain("note: code scripts");
     expect(transcript).not.toContain("Sandbox:");
-    expect(transcript).toContain("Setup is incomplete.");
-    expect(transcript).toContain("Use /setup to review setup.");
+    expect(transcript).toContain("Omega asks before it");
   });
 
   it("docker present, nothing in the workspace asks for network none: no note", async () => {
@@ -211,8 +210,7 @@ describe("chat's first-run notice, before the first command", () => {
   it("enforceable: no notice", async () => {
     const transcript = await firstRunTranscript(HOLDS);
     expect(transcript).not.toContain("note: code scripts");
-    expect(transcript).toContain("Setup is incomplete.");
-    expect(transcript).toContain("Use /setup to review setup.");
+    expect(transcript).toContain("Omega asks before it");
   });
 
   it("the notice is the receipt's, word for word, except the host-wide sysctl option", () => {

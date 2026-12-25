@@ -98,6 +98,8 @@ export interface AuthCommandIo {
   readonly sleep?: (ms: number) => Promise<void>;
   readonly pollIntervalMs?: number;
   readonly onDevicePrompt?: (info: DevicePromptInfo) => void | Promise<void>;
+  /** Ends a sign-in that waits for the browser or a device: nothing is stored, and the command returns 1. */
+  readonly signal?: AbortSignal;
   /** Test seam for the read-only gcloud ADC fallback. */
   readonly execGcloud?: (args: readonly string[]) => Promise<string>;
   /** Project/workspace root for setup flows that need chat config parity. */
@@ -2362,7 +2364,7 @@ async function oauthLogin(
     }
   }
 
-  const signal = options.signal;
+  const signal = options.signal ?? io.signal;
   const reportFailure = (failure: OAuthLoginFailure): void => {
     try {
       options.onFailure?.(failure);

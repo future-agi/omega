@@ -72,7 +72,7 @@ describe("prompt-cache expiry warning", () => {
 });
 
 describe("StatusBar (Ink HUD) — CALM DEFAULT essential-only line", () => {
-  it("idle renders `<model> · <pct>%` and NOTHING of the retired segments", () => {
+  it("idle renders the model and NOTHING of the retired segments", () => {
     const { lastFrame } = render(
       <StatusBar
         theme={defaultTuiTheme}
@@ -81,10 +81,10 @@ describe("StatusBar (Ink HUD) — CALM DEFAULT essential-only line", () => {
       />
     );
     const frame = plain(lastFrame() ?? "");
-    // Essential-only: model (claude- stripped) and the context percentage.
+    // Essential-only: model (claude- stripped). How full the chat is comes when it matters.
     expect(frame).toContain("opus-4-8");
     expect(frame).not.toContain("claude-opus-4-8");
-    expect(frame).toContain("42%");
+    expect(frame).not.toContain("42%");
     // Retired: no bar chars, no token total, no sandbox/asks-first chips, no idle "ready".
     expect(frame).not.toContain("█");
     expect(frame).not.toContain("░");
@@ -98,6 +98,7 @@ describe("StatusBar (Ink HUD) — CALM DEFAULT essential-only line", () => {
     const { lastFrame } = render(
       <StatusBar
         theme={defaultTuiTheme}
+        details
         status={baseStatus({ contextUsed: 42000, contextMax: 100000 })}
         columns={120}
       />
@@ -108,7 +109,7 @@ describe("StatusBar (Ink HUD) — CALM DEFAULT essential-only line", () => {
     expect(frame).not.toContain("░");
   });
 
-  it("busy shows NO spinner/label in the status line (the WorkingIndicator owns the animated 'thinking') — just model + %", () => {
+  it("busy shows NO spinner/label in the status line (the WorkingIndicator owns the animated 'thinking') — just the model", () => {
     const { lastFrame, unmount } = render(
       <StatusBar
         theme={defaultTuiTheme}
@@ -121,7 +122,6 @@ describe("StatusBar (Ink HUD) — CALM DEFAULT essential-only line", () => {
     expect(frame).not.toContain(TUI_SPINNER_FRAMES[0]);
     expect(frame).not.toContain("thinking");
     expect(frame).toContain("opus-4-8");
-    expect(frame).toContain("42%");
     // Exercises clear-on-unmount and stops the live interval from holding the test open.
     unmount();
   });
@@ -243,6 +243,45 @@ describe("StatusBar (Ink HUD) — CALM DEFAULT essential-only line", () => {
   });
 });
 
+describe("StatusBar — a number comes when it matters", () => {
+  const row = (overrides: Partial<TuiStatus>, details = false): string =>
+    plain(render(
+      <StatusBar theme={defaultTuiTheme} status={baseStatus(overrides)} columns={160} {...(details ? { details: true } : {})} />
+    ).lastFrame() ?? "");
+
+  it("says how full the chat is, and what to do, from 70 percent on", () => {
+    expect(row({ contextUsed: 69_000, contextMax: 100_000 })).not.toMatch(/69|full|\/compact/u);
+    expect(row({ contextUsed: 70_000, contextMax: 100_000 })).toContain("70% full · /compact");
+    expect(row({ contextUsed: 82_000, contextMax: 100_000 })).toContain("82% full · /compact");
+    expect(row({ contextUsed: 82_000, contextMax: 100_000 })).not.toContain("ctx");
+    expect(row({ contextUsed: 82_000, contextMax: 100_000 }, true)).toContain("ctx 82% (82k / 100k)");
+  });
+
+  it("names the credit that is left only when little is left", () => {
+    const gateway = (balanceUsd: number) => ({ gateway: { authenticated: true, userName: "Ada", balanceUsd, sessionSpendUsd: 0.25 } });
+    expect(row(gateway(12.5))).not.toContain("$");
+    expect(row(gateway(12.5), true)).toContain("$12.50");
+    expect(row(gateway(0.4))).toContain("$0.40");
+    expect(row(gateway(0))).toContain("$0.00");
+  });
+
+  it("leaves the cache and what the next message re-sends to /verbose", () => {
+    const status = {
+      cacheReadInputTokens: 236_000, cacheHitRate: 0.73, cacheMissNotice: "x", contextUsed: 12_000, contextMax: 922_000,
+      cacheWriteTtl: "5m", cacheWriteTracking: true, lastRequestAtMs: 1,
+    } as Partial<TuiStatus>;
+    expect(row(status)).not.toMatch(/cache|hit|drop|re-send|ctx|12k/u);
+    expect(row(status, true)).toMatch(/re-send ~12k uncached tokens.*cache 236kr\/0w · 73% hit · ⚠ drop/u);
+  });
+
+  it("keeps what the person switched on", () => {
+    const frame = row({ mode: "full-access", effort: "high", effortLevels: ["low", "medium", "high"], fast: { label: "fast mode", on: true, tradeoff: "" } });
+    expect(frame).toContain("⚠ full access");
+    expect(frame).toContain("high");
+    expect(frame).toContain("» fast");
+  });
+});
+
 describe("StatusBar — workspace identity", () => {
   it("keeps the short path and branch visible after launch", () => {
     const home = process.env.HOME ?? "/Users/alice";
@@ -268,10 +307,12 @@ describe("StatusBar — workspace identity", () => {
     expect(frame).toContain("+1 lane elsewhere");
   });
 
-  it("drops the workspace identity on a narrow terminal so the model and settled summary stay on the line", () => {
+  it("shortens the workspace identity to the folder's name, then drops it, so the model and settled summary stay on the line", () => {
     const status = baseStatus({ workspacePath: "/tmp/omega-run/machine-0b1sb7/work", branch: "main" });
     const settle = { text: "✓ done in 2s", outcome: "done" } as const;
-    const narrow = plain(render(<StatusBar theme={defaultTuiTheme} status={status} columns={60} settle={settle} />).lastFrame() ?? "");
+    const name = plain(render(<StatusBar theme={defaultTuiTheme} status={status} columns={60} settle={settle} />).lastFrame() ?? "");
+    expect(name).toContain("⌂ work · opus-4-8 · ✓ done in 2s");
+    const narrow = plain(render(<StatusBar theme={defaultTuiTheme} status={status} columns={40} settle={settle} />).lastFrame() ?? "");
     expect(narrow).not.toContain("⌂");
     expect(narrow).toContain("opus-4-8");
     expect(narrow).toContain("✓ done in 2s");
@@ -320,11 +361,12 @@ describe("StatusBar — single clipped line (never wraps mid-word)", () => {
   }
 });
 
-describe("context figure labelling (WOW-4)", () => {
+describe("context figure labelling with /verbose (WOW-4)", () => {
   it("marks the HUD percentage as estimated until provider usage confirms it", () => {
     const estimated = render(
       <StatusBar
         theme={defaultTuiTheme}
+        details
         columns={80}
         status={baseStatus({
           contextUsed: 42000,
@@ -338,6 +380,7 @@ describe("context figure labelling (WOW-4)", () => {
     const confirmed = render(
       <StatusBar
         theme={defaultTuiTheme}
+        details
         columns={80}
         status={baseStatus({
           contextUsed: 42000,
@@ -354,6 +397,7 @@ describe("context figure labelling (WOW-4)", () => {
     const { lastFrame } = render(
       <StatusBar
         theme={defaultTuiTheme}
+        details
         columns={80}
         status={baseStatus({ contextUsed: 42000, contextMax: 100000 })}
       />
@@ -368,6 +412,7 @@ describe("context figure labelling (WOW-4)", () => {
     const { lastFrame } = render(
       <StatusBar
         theme={defaultTuiTheme}
+        details
         columns={100}
         status={baseStatus({ model: "echo", keylessFallback: true, contextUsed: 2048, contextMax: 12800 })}
       />
@@ -451,10 +496,11 @@ describe("StatusBar — how the last busy period ended", () => {
   it("shows the settled summary at the left of the idle line, in place of a plain closing label", () => {
     for (const statusLabel of ["ready", "interrupted", "failed"]) {
       const { lastFrame } = render(
-        <StatusBar theme={defaultTuiTheme} status={baseStatus({ statusLabel })} columns={120} settle={{ text: "✓ done in 12s · 3 tools · ~1.2k tokens", outcome: "done" }} />
+        <StatusBar theme={defaultTuiTheme} status={baseStatus({ statusLabel })} columns={120} settle={{ text: "✓ done in 12s · 3 tools", details: "✓ done in 12s · 3 tools · ~1.2k tokens", outcome: "done" }} />
       );
       const frame = plain(lastFrame() ?? "");
-      expect(frame).toContain("✓ done in 12s · 3 tools · ~1.2k tokens");
+      expect(frame).toContain("✓ done in 12s · 3 tools");
+      expect(frame).not.toContain("tokens");
       expect(frame).not.toContain(statusLabel === "ready" ? "ready" : `${statusLabel} ·`);
     }
   });
@@ -462,7 +508,7 @@ describe("StatusBar — how the last busy period ended", () => {
   it("comes last, so a narrow line cuts it before the model, the full-access tag or the context figure", () => {
     const status = baseStatus({
       mode: "full-access",
-      contextUsed: 12_000,
+      contextUsed: 72_000,
       contextMax: 100_000,
       gateway: { authenticated: true, userName: "Ada", orgName: "Acme", balanceUsd: 12.5, sessionSpendUsd: 0.25 },
     });
@@ -474,8 +520,8 @@ describe("StatusBar — how the last busy period ended", () => {
       expect(frame.split("\n")).toHaveLength(1);
       if (columns === 80) {
         expect(frame).toContain("full access");
-        expect(frame).toContain("ctx 12%");
-        expect(frame.indexOf("ctx 12%")).toBeLessThan(frame.indexOf("✗ failed") === -1 ? Number.POSITIVE_INFINITY : frame.indexOf("✗ failed"));
+        expect(frame).toContain("72% full");
+        expect(frame.indexOf("72% full")).toBeLessThan(frame.indexOf("✗ failed") === -1 ? Number.POSITIVE_INFINITY : frame.indexOf("✗ failed"));
       }
       expect(frame).toContain("opus-4-8");
     }
@@ -530,12 +576,12 @@ describe("StatusBar — light-theme background canvas on dark terminals", () => 
       const mainRaw = render(
         <StatusBar
           theme={lightTheme}
-          status={baseStatus({ model: "gpt-4o-mini", contextUsed: 12_000, contextMax: 100_000 })}
+          status={baseStatus({ model: "gpt-4o-mini", contextUsed: 72_000, contextMax: 100_000 })}
           columns={100}
         />
       ).lastFrame() ?? "";
       expect(plain(mainRaw)).toContain("gpt-4o-mini");
-      expect(plain(mainRaw)).toContain("ctx 12%");
+      expect(plain(mainRaw)).toContain("72% full");
       // Explicit 24-bit light surface background SGR is painted behind footer segments.
       expect(mainRaw).toContain(expectedBgSgr[themeId]);
 
@@ -552,10 +598,11 @@ describe("StatusBar — light-theme background canvas on dark terminals", () => 
     }
   });
 
-  it("shows cache effectiveness when the provider reports cache usage", () => {
+  it("shows cache effectiveness with /verbose when the provider reports cache usage", () => {
     const frame = plain(render(
       <StatusBar
         theme={defaultTuiTheme}
+        details
         status={baseStatus({ cacheReadInputTokens: 1_500, cacheWriteInputTokens: 500, cacheHitRate: 0.75 })}
         columns={120}
       />

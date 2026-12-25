@@ -41,7 +41,7 @@ function commandErrors(output: string): Array<Record<string, unknown>> {
     .filter((value): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value));
 }
 
-function createHarness(globalJson = false, workspaceRoot = "/fixture/workspace", lastWorkflowReceipt?: ChatWorkflowTurnReceipt): {
+function createHarness(globalJson = false, workspaceRoot = "/fixture/workspace", lastWorkflowReceipt?: ChatWorkflowTurnReceipt, person = false): {
   readonly out: ReturnType<typeof capture>;
   readonly calls: { readonly delegated: string[]; persisted: number };
   readonly run: (line: string) => Promise<void>;
@@ -50,7 +50,7 @@ function createHarness(globalJson = false, workspaceRoot = "/fixture/workspace",
   const calls = { delegated: [] as string[], persisted: 0 };
   const baseAgent = { id: "omega-chat", name: "Omega Chat", model: "fixture-capture", instructions: "", tools: [] } as AgentSpec;
   const commands = createTeamSlashCommands({
-    io: { stdout: out.stdout },
+    io: { stdout: out.stdout }, person: () => person,
     json: globalJson,
     workspaceRoot,
     mainAgentId: "omega-chat",
@@ -152,6 +152,19 @@ function workflowReceipt(nextAction = "Inspect /society --json before claiming s
 }
 
 describe("team slash surface", () => {
+  it("/agents says to a person who works now and how to start one; the full roster stays for the rest", async () => {
+    const plain = createHarness(false, "/fixture/workspace", undefined, true);
+    await plain.run("/agents");
+    expect(plain.out.text()).toBe(
+      "\n  No helpers are running.\n  To start one, ask for it in your own words, or: /background <task>\n",
+    );
+    await plain.run("/agents --json");
+    expect(jsonLines(plain.out.text()).some((line) => line.agents !== undefined)).toBe(true);
+    const full = createHarness();
+    await full.run("/agents");
+    expect(full.out.text()).toContain("researcher read-only");
+  });
+
   it("renders /society with elastic-first routing guidance", async () => {
     const h = createHarness();
 

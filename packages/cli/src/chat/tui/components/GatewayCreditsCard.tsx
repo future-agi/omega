@@ -72,7 +72,7 @@ export function GatewayCreditsCard({
         <Text wrap="truncate-end">
           <Text color={theme.muted}>{"Workspace     : "}</Text>
           <Text color={theme.text} bold>{orgName}</Text>
-          <Text color={theme.accent}>{` (${credits.plan} plan)`}</Text>
+          {credits.plan !== "" ? <Text color={theme.accent}>{` (${credits.plan} plan)`}</Text> : null}
           <Text color={theme.dim}>{`  ·  ${accountLabel}`}</Text>
         </Text>
         <Text wrap="truncate-end">
@@ -85,15 +85,17 @@ export function GatewayCreditsCard({
             </>
           ) : null}
         </Text>
-        <Text wrap="truncate-end">
-          <Text color={theme.muted}>{"Monthly spend : "}</Text>
-          <Text color={theme.text}>{fmtMoney(credits.monthlySpendUsd)}</Text>
-        </Text>
+        {credits.monthlySpendUsd !== undefined ? (
+          <Text wrap="truncate-end">
+            <Text color={theme.muted}>{"Monthly spend : "}</Text>
+            <Text color={theme.text}>{fmtMoney(credits.monthlySpendUsd)}</Text>
+          </Text>
+        ) : null}
         {credits.monthlyLimitUsd !== undefined ? (
           <Text wrap="truncate-end">
             <Text color={theme.muted}>{"Monthly limit : "}</Text>
-            <Text color={credits.monthlyLimitUsd - credits.monthlySpendUsd <= credits.monthlyLimitUsd * 0.1 ? theme.warn : theme.text}>
-              {`${fmtMoney(credits.monthlyLimitUsd)} · ${fmtMoney(Math.max(0, credits.monthlyLimitUsd - credits.monthlySpendUsd))} remaining`}
+            <Text color={credits.monthlySpendUsd !== undefined && credits.monthlyLimitUsd - credits.monthlySpendUsd <= credits.monthlyLimitUsd * 0.1 ? theme.warn : theme.text}>
+              {`${fmtMoney(credits.monthlyLimitUsd)}${credits.monthlySpendUsd !== undefined ? ` · ${fmtMoney(Math.max(0, credits.monthlyLimitUsd - credits.monthlySpendUsd))} remaining` : ""}`}
             </Text>
             {credits.monthlyLimitSource !== undefined ? <Text color={theme.dim}>{` (${credits.monthlyLimitSource})`}</Text> : null}
           </Text>
@@ -119,7 +121,7 @@ export function GatewayCreditsCard({
                 <Text color={theme.dim}>{`  ${ts}  `}</Text>
                 <Text color={isCredit ? theme.success : theme.warn} bold>{`${sign}${fmtMoney(tx.amountUsd)}`}</Text>
                 <Text color={theme.text}>{`  ${detail}`}</Text>
-                <Text color={theme.muted}>{`  (bal ${fmtMoney(tx.balanceAfterUsd)})`}</Text>
+                {tx.balanceAfterUsd !== undefined ? <Text color={theme.muted}>{`  (bal ${fmtMoney(tx.balanceAfterUsd)})`}</Text> : null}
               </Text>
             );
           })}

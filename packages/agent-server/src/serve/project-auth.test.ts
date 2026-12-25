@@ -118,7 +118,7 @@ describe("native project auth startup", () => {
         headers: { authorization: `Bearer ${TOKEN}`, "x-fixture-mode": mode }
       });
       expect(response.status).toBe(401);
-      expect(await response.json()).toEqual({ error: { code: "unauthorized", message: "No valid project identity. Keep the bearer token and send a valid user credential in x-omega-project-authorization; if you sent one, check that the project's authenticate hook accepts it." } });
+      expect(await response.json()).toEqual({ error: { code: "unauthorized", message: "No valid project identity. Keep the bearer token and send a valid user credential in x-omega-project-authorization; if you sent one, check that the project's authenticate hook accepts it.", details: { expects: "project_identity" } } });
     }
   }, 60_000);
 
