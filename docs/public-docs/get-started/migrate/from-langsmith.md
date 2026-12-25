@@ -13,12 +13,15 @@ Use this guide to find the Omega equivalent of each LangSmith Deployments concep
 
 LangSmith: `langgraph new`; `langgraph dev`.
 
-Omega: **Available** — `omega init` creates project files; `omega dev` starts the local development server with Studio.
+Omega: **Available** — `omega init` creates project files; `omega dev` starts the local development server with Studio, and `omega serve` answers LangGraph clients.
 
 | LangSmith | Omega |
 | --- | --- |
 | `langgraph new` | `omega init` |
-| `langgraph dev` | `omega dev` |
+| `langgraph dev`, to work in Studio with reload on save | `omega dev` |
+| `langgraph dev`, as the server that a LangGraph client calls | `omega serve` |
+
+`omega dev` does not answer LangGraph clients: `client.threads.create()` of `@langchain/langgraph-sdk` or `langgraph_sdk` gets HTTP 404 `not_found` from it. Run `omega serve --token-file .omega/serve/token --create-token-file` in the same project and point the client at its base URL ([Stream an Omega agent with the LangGraph SDK](../../deploy/frameworks/langgraph.md#stream-an-omega-agent-with-the-langgraph-sdk)).
 
 See [Deployment overview](../../deploy/overview.md#choose-your-path).
 
