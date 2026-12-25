@@ -37,7 +37,8 @@ function refundDesk(): { project: string; file: string } {
 function readerEnv(home: string): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env))
-    if (value !== undefined && !/^OMEGA_|_API_KEY$|^NODE_OPTIONS$/.test(key)) env[key] = value;
+    if (value !== undefined && !/^OMEGA_(?!STORE_KEY$)|_API_KEY$|^NODE_OPTIONS$/.test(key))
+      env[key] = value;
   return Object.assign(env, {
     HOME: home,
     OMEGA_NO_UPDATE_CHECK: "1",
