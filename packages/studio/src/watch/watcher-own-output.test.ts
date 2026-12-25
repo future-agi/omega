@@ -46,6 +46,8 @@ async function batches(
   const child = spawn(
     process.execPath,
     [
+      "--import",
+      "tsx",
       "--input-type=module",
       "-e",
       WATCHING,
@@ -59,9 +61,15 @@ async function batches(
     },
   );
   closeSync(descriptor);
-  setTimeout(() => during(root), 1200);
+  const said = () => readFileSync(path.join(root, output), "utf8");
+  const begun = setInterval(() => {
+    if (!said().includes("a later line")) return;
+    clearInterval(begun);
+    setTimeout(() => during(root), 500);
+  }, 50);
   await new Promise((resolve) => child.once("exit", resolve));
-  expect(readFileSync(path.join(root, output), "utf8")).toContain("a later line");
+  clearInterval(begun);
+  expect(said()).toContain("a later line");
   return existsSync(seen) ? readFileSync(seen, "utf8").trim().split("\n") : [];
 }
 
