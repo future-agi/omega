@@ -4,14 +4,18 @@
 // read-only: it has no run detail, checkpoints, totals or review queue here, so it opens nothing and has no actions menu;
 // it shows the command that reopens the session in a terminal.
 import type { ReactElement } from "react";
-import { isStudioChatSessionRun, STUDIO_RUN_LIST_INCLUDE_CHAT, type StudioChatSessionRunListItem, type StudioClient, type StudioRunListItem, type StudioRunListPage } from "@omega/studio-protocol/client";
+import { isStudioChatSessionRun, STUDIO_RUN_LIST_INCLUDE_CHAT, type StudioChatSessionRunListItem, type StudioClient, type StudioRunListItem, type StudioRunListPage, type StudioRunListQuery } from "@omega/studio-protocol/client";
 import { relativeTime } from "../annotation-queues/run-words.js";
 
 export { isStudioChatSessionRun };
 
-/** The Runs page's list read: the filters and paging of listRuns, with the saved omega chat sessions asked for too. */
-export function listRunsWithChatSessions(api: StudioClient, query: { readonly status?: string; readonly project?: string; readonly limit: number; readonly offset: number }): Promise<StudioRunListPage> {
-  return api.listRuns({ ...query, include: STUDIO_RUN_LIST_INCLUDE_CHAT });
+/**
+ * The Runs page's list read: the filters and paging of listRuns, with the saved omega chat sessions asked for too. They have no
+ * agent and no model, and the server does not hold them to a time, so with one of those filters on they are not asked for.
+ */
+export function listRunsWithChatSessions(api: StudioClient, query: StudioRunListQuery): Promise<StudioRunListPage> {
+  const { since, until, entry, model } = query;
+  return api.listRuns([since, until, entry, model].some((part) => part !== undefined) ? query : { ...query, include: STUDIO_RUN_LIST_INCLUDE_CHAT });
 }
 
 /** The runs Studio holds, without the chat sessions: the ones each per-run read (titles, totals, branches) is for. */

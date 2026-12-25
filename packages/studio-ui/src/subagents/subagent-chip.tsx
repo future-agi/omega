@@ -16,6 +16,7 @@
 // count the ⋯ menus name on their Subagents item ("Subagents · 1 running", SubagentsRunningReader).
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactElement } from "react";
+import { keysReach } from "../app/modal-stack.js";
 import type { StudioChatMessage, StudioInterrupt, StudioSubagent } from "@omega/studio-protocol/client";
 import type { OpenDrawer, RunDrawerControl } from "../app/run-drawer.js";
 const SUBAGENTS_DRAWER = "subagents";
@@ -341,7 +342,7 @@ export function ChatSubagents({ drawers, shown, messages, ask, statuses, open: o
   const [saying, setSaying] = useState(false);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (!isSubagentsShortcut(event)) return;
+      if (!isSubagentsShortcut(event) || !keysReach(document.querySelector(WAITING_CARD))) return;
       // The conversation's panel already open: Alt+S puts focus on its waiting card, as the chip does (after Chat's own
       // handler has kept what had focus, to give back on close).
       if (!nothing.current) {
