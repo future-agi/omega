@@ -12,7 +12,7 @@ import {
 } from "../../connect/backend.js";
 import { OmegaConnectStore, type ConnectVendor } from "../../connect/store.js";
 import { VENDOR_PROFILES } from "../../connect/vendor-metadata.js";
-import { resolveDefaultConnectBackend } from "../previous-default-model.js";
+import { resolveAutoModelBackend, resolveDefaultConnectBackend, type AutoModelChoice } from "../previous-default-model.js"; import { defaultAtStart } from "../start-default-model.js";
 import { chatAgent, chatToolsForProvider, type ChatOperatingEnvironment } from "../agent-runtime.js";
 import {
   resolveCustomProviderBackend,
@@ -76,6 +76,8 @@ export interface ResolveTuiConnectProviderRebindOptions {
   readonly cwd?: string;
   /** Set when nobody named `model`, the provider's default: where to say that the provider refused it for this account. */
   readonly onUnnamedNotice?: (line: string) => void;
+  /** Set when `/model auto` chose `model`. */
+  readonly autoChoice?: AutoModelChoice | undefined;
 }
 
 export interface ApplyTuiProviderRebindOptions {
@@ -147,17 +149,20 @@ export async function resolveTuiConnectProviderRebind(
     ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
   };
   const { defaultModel, modelEnv } = VENDOR_PROFILES[options.vendor];
-  const unnamed = options.onUnnamedNotice !== undefined && options.model === defaultModel &&
-    (options.env ?? process.env)[modelEnv] === undefined;
+  const unnamed = options.onUnnamedNotice !== undefined && (options.env ?? process.env)[modelEnv] === undefined &&
+    [defaultModel, defaultAtStart(options.vendor, defaultModel, options.env ?? process.env)].includes(options.model);
   const resolved = unnamed
     ? await resolveDefaultConnectBackend(request, options.onUnnamedNotice!)
-    : await (options.resolveBackend ?? resolveConnectBackend)({ ...request, model: options.model });
+    : options.autoChoice !== undefined && options.resolveBackend === undefined
+      ? await resolveAutoModelBackend({ ...request, model: options.model }, options.autoChoice)
+      : await (options.resolveBackend ?? resolveConnectBackend)({ ...request, model: options.model });
   if (!resolved.ok) {
     const env = options.env ?? process.env;
     const oneKeyEnv = withOneKeyGatewayUrl(env);
     if (options.resolveBackend === undefined && resolveOneKeyGateway(oneKeyEnv).configured) {
+      const model = options.autoChoice?.before ?? options.model; // the gateway is asked for the same model as before
       try {
-        const provider = createProviderFromModel(`${options.vendor}:${options.model}`, {
+        const provider = createProviderFromModel(`${options.vendor}:${model}`, {
           env: oneKeyEnv,
           ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
         });
@@ -165,7 +170,7 @@ export async function resolveTuiConnectProviderRebind(
           ok: true,
           rebind: {
             vendor: options.vendor,
-            model: options.model,
+            model,
             providerId: provider.id,
             provider,
             source: "connect",

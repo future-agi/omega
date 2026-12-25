@@ -136,6 +136,9 @@ describe("classifyOmegaCommandRisk", () => {
       'files=""; for f in *.c; do files="$files $f"; done; $CC $files',
       'args=(--run); args+=("$f"); npx vitest "${args[@]}"',
       "re='^foo$'; $RG $re $f",
+      "OLDIFS=$IFS; IFS=,; for x in $LIST; do $CMD $x; done; IFS=$OLDIFS",
+      ": ${OUT:=$ROOT/out}; $CMD $OUT",
+      "printf -v d '%(%F)T' -1; $CMD $d",
       "cd /work/omega; for f in *.ts; do $CC ${f%.ts}.js; done",
       `for f in ${Array.from({ length: 70 }, (_, index) => `f${index}.c`).join(" ")}; do $CC $f; done`,
       "for a in 1 2 3 4 5 6 7 8 9; do for b in 1 2 3 4 5 6 7 8 9; do $CMD $a $b; done; done",
@@ -161,6 +164,7 @@ describe("classifyOmegaCommandRisk", () => {
       "a='omega d'; b=eploy; $a$b",
       "a='omega '; a+=deploy; $a",
       'a=omega; a="$a deploy"; $a',
+      "a='omega '; a=${a}deploy; $a",
       "a=(omega deploy); ${a[@]}",
       "a[1]=omega; ${a[1]} deploy",
       "local a='omega deploy'; $a",
@@ -232,6 +236,8 @@ describe("classifyOmegaCommandRisk", () => {
     "tar -cf a.tar --checkpoint-action=exec='omega d?ploy --yes' a",
     "vim -c '!omega d?ploy --yes' a.txt",
     "git -c alias.x='!omega d?ploy --yes' x",
+    "npm pkg set scripts.x='omega --env-file=.env d?ploy --yes'",
+    "tar -cf a.tar --checkpoint-action=exec='omega --env-file=.env d?ploy --yes' a",
   ])("needs approval for a deploy in a script that starts after a sign: %j", (command) => {
     expect(classifyOmegaCommandRisk(command).factors).toContain("deployment_change");
   });

@@ -439,7 +439,7 @@ In the run above, the slugify engineer first asks to run `npm install slugify`. 
 
 <details><summary>Source</summary>
 
-With `fullAccess: false` the toolkit keeps each tool's own approval policy (`packages/core/src/agent-toolkit.ts:215-227`). `file_write` asks `on-risk` (`packages/core/src/personal-tools.ts:1109-1114`) and takes `risk: "high"` from the file tools' entry (`packages/core/src/personal-tools.ts:165-173`, `packages/core/src/personal-tools.ts:1449-1462`). `shell` is `risk: "high"` and `on-risk` (`packages/core/src/baseline-bash-tools.ts:244-257`). `file_list` and `file_read` do not ask (`packages/core/src/personal-tools.ts:490-494`, `packages/core/src/personal-tools.ts:601-605`). An `on-risk` call needs approval when its risk is at or above the threshold, `high` by default (`packages/core/src/runtime.ts:1850-1857`, `packages/core/src/runtime.ts:11787-11790`).
+With `fullAccess: false` the toolkit keeps each tool's own approval policy (`packages/core/src/agent-toolkit.ts:215-227`). `file_write` asks `on-risk` (`packages/core/src/personal-tools.ts:1109-1114`) and takes `risk: "high"` from the file tools' entry (`packages/core/src/personal-tools.ts:165-173`, `packages/core/src/personal-tools.ts:1449-1462`). `shell` is `risk: "high"` and `on-risk` (`packages/core/src/baseline-bash-tools.ts:244-257`). `file_list` and `file_read` do not ask (`packages/core/src/personal-tools.ts:490-494`, `packages/core/src/personal-tools.ts:601-605`). An `on-risk` call needs approval when its risk is at or above the threshold, `high` by default (`packages/core/src/runtime.ts:1850-1857`, `packages/core/src/runtime.ts:11788-11791`).
 
 </details>
 
@@ -602,7 +602,7 @@ Subtasks verified before the deadline stay in `verified.json`, and the next run 
 
 <details><summary>Source</summary>
 
-The ledger reserves before dispatch: it lowers the output reservation to what the remaining cap can pay for, and refuses a call when not one output token fits (`packages/core/src/spend-budget.ts:884-921`). The call is sent with the reservation's `maxOutputTokens` (`packages/core/src/spend-budget.ts:1265`). Failed or aborted calls incur their reserved charge only if dispatched (`packages/core/src/spend-budget.ts:937-949`). A provider binds to one ledger (`packages/core/src/spend-budget.ts:1062-1073`).
+The ledger reserves before dispatch: it lowers the output reservation to what the remaining cap can pay for, and refuses a call when not one output token fits (`packages/core/src/spend-budget.ts:911-970`). The call is sent with the reservation's `maxOutputTokens` (`packages/core/src/spend-budget.ts:1377`). Failed or aborted calls incur their reserved charge only if dispatched (`packages/core/src/spend-budget.ts:986-998`). A provider binds to one ledger (`packages/core/src/spend-budget.ts:1174-1185`).
 
 </details>
 

@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { builtinModelRegistry } from "@omega/core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { resolveOmegaAcpProvider } from "./acp-server.js";
 import { waitForHealth, HealthWaitError } from "./deploy/health-wait.js";
 import { localDockerList } from "./deploy/local-docker-list.js";
@@ -63,8 +63,161 @@ describe("agent-server deploy and ACP regressions", () => {
     expect(backendOnly(backend, { [`${vendor.toUpperCase()}_API_KEY`]: "test-key" }).id).toBe(`${backend}:${model}`);
   });
 
-  it.each(["openai", "helicone"])("keeps the small OpenAI default for OMEGA_BACKEND=%s", (backend) => {
-    expect(backendOnly(backend, { [`${backend.toUpperCase()}_API_KEY`]: "test-key" }).id).toBe(`${backend}:gpt-4o-mini`);
+  // As each names it in its own public list, read 2026-12-23. Helicone does not list the newer one.
+  it.each([
+    ["openai", "OPENAI_API_KEY", "gpt-6-luna"],
+    ["helicone", "HELICONE_API_KEY", "gpt-4o-mini"],
+  ])("gives OMEGA_BACKEND=%s OpenAI's small model as that vendor lists it", (backend, keyName, model) => {
+    expect(backendOnly(backend, { [keyName]: "test-key" }).id).toBe(`${backend}:${model}`);
+  });
+
+  describe("OpenAI's small default", () => {
+    const home = path.join(tmpdir(), "omega-acp-no-logins");
+    const REFUSED = { error: { code: "model_not_found", type: "invalid_request_error", message: "The model does not exist or you do not have access to it." } };
+    /** One turn with a tool, on a server that refuses `refused`; gives the requests that it got. */
+    const turn = async (env: Record<string, string>, options: { refused?: string; status?: number; code?: string; now?: string; model?: string; stream?: boolean; listed?: string[] } = {}) => {
+      vi.useFakeTimers({ toFake: ["Date"], now: new Date(options.now ?? "2026-12-23T12:00:00Z") });
+      const sent: { url: string; body: Record<string, unknown> }[] = [];
+      const log = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+      try {
+        const provider = resolveOmegaAcpProvider({
+          env: { OMEGA_HOME: home, ...env },
+          ...(options.model !== undefined ? { model: options.model } : {}),
+          fetch: (async (url: unknown, init?: RequestInit) => {
+            if (init?.body === undefined) return Response.json({ object: "list", data: (options.listed ?? ["openai/gpt-6-luna", "openai/gpt-4o-mini"]).map((id) => ({ id })) }); // the gateway's models
+            const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+            sent.push({ url: String(url), body });
+            if (body.model === options.refused) return Response.json({ error: { ...REFUSED.error, code: options.code ?? REFUSED.error.code } }, { status: options.status ?? 404 });
+            const output = [{ type: "message", role: "assistant", content: [{ type: "output_text", text: "ok" }] }];
+            if (body.stream === true && String(url).endsWith("/chat/completions"))
+              return new Response(
+                `data: ${JSON.stringify({ id: "r", choices: [{ index: 0, delta: { content: "ok" }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`,
+                { headers: { "content-type": "text/event-stream" } },
+              );
+            if (body.stream === true)
+              return new Response(
+                `data: ${JSON.stringify({ type: "response.output_text.delta", delta: "ok" })}\n\ndata: ${JSON.stringify({ type: "response.completed", response: { id: "r", status: "completed", output } })}\n\n`,
+                { headers: { "content-type": "text/event-stream" } },
+              );
+            const choices = [{ index: 0, finish_reason: "stop", message: { role: "assistant", content: "ok" } }];
+            return Response.json({ id: "r", status: "completed", output, choices });
+          }) as typeof fetch,
+        });
+        const tools = [{ name: "read", description: "Reads", inputSchema: { type: "object", properties: {} } }];
+        const request = { messages: [{ role: "user", content: "hi" }], tools, modalities: ["text"] } as never;
+        const streamed = async () => {
+          let text = "";
+          for await (const event of provider.stream!(request)) if (event.kind === "model.stream.delta") text += event.content ?? "";
+          return text;
+        };
+        const answer = await (options.stream === true ? streamed() : provider.generate(request).then(({ content }) => content))
+          .catch((error: Error) => error.message);
+        return { answer, sent, log: log.mock.calls.map(([line]) => String(line)) };
+      } finally {
+        log.mockRestore();
+        vi.useRealTimers();
+      }
+    };
+    const KEY = { OPENAI_API_KEY: "test-key" };
+    const GATEWAY_KEY = ["sk", "agentcc", "acp", "fixture", "12345678"].join("-");
+
+    it("runs on the Responses API with OpenAI's own key", async () => {
+      const { answer, sent } = await turn(KEY);
+      expect(answer).toBe("ok");
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toMatchObject({ url: "https://api.openai.com/v1/responses", body: { model: "gpt-6-luna" } });
+    });
+
+    it.each([
+      [404, false],
+      [404, true],
+      [403, false], // the project may not use the model
+      [403, true],
+    ])("goes on with the model before it when OpenAI answers %i model_not_found (stream: %s)", async (status, stream) => {
+      const { answer, sent, log } = await turn(KEY, { refused: "gpt-6-luna", status, stream });
+      expect(answer).toBe("ok");
+      expect(sent.map(({ body }) => body.model)).toEqual(["gpt-6-luna", "gpt-4o-mini"]);
+      expect(log).toEqual([
+        "openai:gpt-6-luna is not available to this OpenAI account; using openai:gpt-4o-mini, the default before it. To choose another: OMEGA_MODEL\n",
+      ]);
+    });
+
+    it.each([
+      ["a model that was named", { model: "openai:gpt-6-luna" }],
+      ["the day OpenAI ends the model before it", { now: "2027-01-14T00:00:00Z" }],
+    ])("does not on %s", async (_name, options) => {
+      const { answer, sent } = await turn(KEY, { refused: "gpt-6-luna", ...options });
+      expect(answer).toContain("model_not_found");
+      expect(sent).toHaveLength(1);
+    });
+
+    it("shows a 403 for another reason", async () => {
+      const { answer, sent } = await turn(KEY, { refused: "gpt-6-luna", status: 403, code: "unsupported_country_region_territory" });
+      expect(answer).toContain("403");
+      expect(sent).toHaveLength(1);
+    });
+
+    it.each([
+      ["OPENAI", "https://api.openai.com/v1"],
+      ["OPENAI", "https://eu.api.openai.com/v1/"],
+      ["OMEGA_MODEL", "https://api.openai.com/v1"],
+      ["OMEGA_MODEL", "https://gateway.futureagi.com/v1/"],
+    ])("goes to the new model at %s_BASE_URL=%s on the day OpenAI ends the one before it", async (name, address) => {
+      const env = { [`${name}_BASE_URL`]: address, [`${name}_API_KEY`]: "test-key" };
+      const before = await turn(env, { now: "2027-01-13T23:59:00Z" });
+      expect(before.sent[0]!.body).toMatchObject({ model: "gpt-4o-mini" });
+      // OpenAI takes tools for gpt-6-luna on Chat Completions only with reasoning off.
+      const after = await turn(env, { now: "2027-01-14T00:00:00Z" });
+      expect(after.sent[0]!.body).toMatchObject({ model: "gpt-6-luna", reasoning_effort: "none" });
+    });
+
+    it.each(["OPENAI", "OMEGA_MODEL"])("stays on the model before it at an own %s_BASE_URL, also after OpenAI has ended that", async (name) => {
+      const env = { [`${name}_BASE_URL`]: "http://127.0.0.1:4000/v1", [`${name}_API_KEY`]: "test-key" };
+      const before = await turn(env);
+      expect(before.sent[0]!.body).toMatchObject({ model: "gpt-4o-mini" });
+      expect(before.sent[0]!.body).not.toHaveProperty("reasoning_effort");
+      const after = await turn(env, { now: "2027-01-14T00:00:00Z" });
+      expect(after.sent[0]!.body).toMatchObject({ model: "gpt-4o-mini" });
+      expect(after.sent[0]!.body).not.toHaveProperty("reasoning_effort");
+      const named = await turn(env, { model: "gpt-6-luna" });
+      expect(named.sent[0]!.body).not.toHaveProperty("reasoning_effort");
+    });
+
+    it("asks the Future AGI gateway without reasoning, because it speaks Chat Completions", async () => {
+      const { sent } = await turn({ OMEGA_API_KEY: GATEWAY_KEY, AGENTCC_API_KEY: GATEWAY_KEY });
+      expect(sent[0]!.url).toContain("/chat/completions");
+      expect(sent[0]!.body).toMatchObject({ model: "openai/gpt-6-luna", reasoning_effort: "none" });
+    });
+
+    it.each([
+      [404, "model_not_found", false],
+      [404, "model_not_found", true],
+      [403, "model_not_permitted", false],
+    ])("goes on with the model before it on the same gateway after %i %s (stream: %s)", async (status, code, stream) => {
+      const { answer, sent, log } = await turn({ OMEGA_API_KEY: GATEWAY_KEY, AGENTCC_API_KEY: GATEWAY_KEY }, {
+        refused: "openai/gpt-6-luna", status, code, stream,
+      });
+      expect(answer).toBe("ok");
+      expect(sent.map(({ body }) => body.model)).toEqual(["openai/gpt-6-luna", "openai/gpt-4o-mini"]);
+      expect(log).toEqual([
+        "openai:gpt-6-luna is not available to this Future AGI gateway account; using openai:gpt-4o-mini, the default before it. To choose another: OMEGA_MODEL\n",
+      ]);
+    });
+
+    it("goes on with it too when the gateway does not list the new one for the key", async () => {
+      const key = `${GATEWAY_KEY}-2`; // the list is kept per key
+      const { answer, sent } = await turn({ OMEGA_API_KEY: key, AGENTCC_API_KEY: key }, { listed: ["openai/gpt-4o-mini"] });
+      expect(answer).toBe("ok");
+      expect(sent.map(({ body }) => body.model)).toEqual(["openai/gpt-4o-mini"]);
+    });
+
+    it("shows any other refusal of the gateway", async () => {
+      const { answer, sent } = await turn({ OMEGA_API_KEY: GATEWAY_KEY, AGENTCC_API_KEY: GATEWAY_KEY }, {
+        refused: "openai/gpt-6-luna", status: 403, code: "permission_denied",
+      });
+      expect(answer).toContain("permission_denied");
+      expect(sent).toHaveLength(1);
+    });
   });
 
   it("asks for a model when the vendor has no default, and names the variable that was set", () => {

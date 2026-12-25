@@ -36,6 +36,8 @@ import {
   createBaselineBashTools,
   createCorePersonalTools,
   LocalSandbox,
+  isOneKeyFailoverForbidden,
+  ModelProviderHttpError,
   createProviderFromModel,
   knownSecretValuesNow,
   redactSecretsInText,
@@ -1168,6 +1170,86 @@ function normalizeBaseUrl(raw: string): string {
   return raw.trim().replace(/\/+$/u, "");
 }
 
+/** OpenAI's model for an editor session that names none. packages/cli/src/chat/openai-small-model.ts has the same two. */
+const OPENAI_SMALL_MODEL = "gpt-6-luna";
+
+/** The one before it, or undefined from the day OpenAI ends it: developers.openai.com/api/docs/deprecations. */
+function previousSmallOpenAiModel(now: Date = new Date()): string | undefined {
+  return now.toISOString().slice(0, 10) < "2027-01-14" ? "gpt-4o-mini" : undefined;
+}
+
+/** OpenAI takes tools for this model on Chat Completions only with reasoning off: developers.openai.com/api/docs/models/gpt-6-luna. */
+function toolsWithoutReasoning(model: string): { readonly reasoningEffort?: string } {
+  return model.endsWith(OPENAI_SMALL_MODEL) ? { reasoningEffort: "none" } : {};
+}
+
+/** Whether the Future AGI gateway says that it has no such model for this key. It has not asked any model then. */
+function isGatewayModelRefusal(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const { code, gatewayCode } = error as Error & { readonly code?: unknown; readonly gatewayCode?: unknown };
+  return code === "ONE_KEY_MODEL_NOT_IN_CATALOGUE" || (code === "ONE_KEY_GATEWAY_REFUSED" && (gatewayCode === "model_not_found" || gatewayCode === "model_not_permitted"));
+}
+
+/** Throws `error` unless OpenAI says with it that the account cannot use the model. */
+function throwUnlessOpenAiRefusal(error: unknown): void {
+  // developers.openai.com/api/docs/guides/error-codes; 403 for a project that may not use the model: community.openai.com/t/989589
+  if (!(error instanceof ModelProviderHttpError) || (error.status !== 404 && error.status !== 403)) throw error;
+  // The reply is in the cause when the message is the one about a refused key.
+  if (!`${error.message}\n${String(error.cause ?? "")}`.includes("model_not_found")) throw error;
+  if (isOneKeyFailoverForbidden(error)) throw error;
+}
+
+/** `provider`, until `account` cannot use its model: then `previous`, and the editor's log says so once. */
+function withPreviousModel(provider: ModelProvider, previous: ModelProvider, account: string): ModelProvider {
+  let refused = false;
+  const goOn = (error: unknown): void => {
+    // The model before it is asked with the same key at the same gateway, so this is no failover to another route.
+    if (!isGatewayModelRefusal(error)) throwUnlessOpenAiRefusal(error);
+    if (!refused) process.stderr.write(`${provider.id} is not available to ${account}; using ${previous.id}, the default before it. To choose another: OMEGA_MODEL\n`);
+    refused = true;
+  };
+  const stream = provider.stream?.bind(provider);
+  return {
+    ...provider, id: provider.id, // a getter, which a spread leaves out unless the retry is around the provider
+    generate: async (request) => {
+      if (!refused) {
+        try {
+          return await provider.generate(request);
+        } catch (error) {
+          goOn(error);
+        }
+      }
+      return await previous.generate(request);
+    },
+    ...(stream !== undefined && previous.stream !== undefined
+      ? {
+          stream: async function* (request) {
+            let begun = false;
+            try {
+              if (!refused) {
+                for await (const event of stream(request)) {
+                  begun = true;
+                  yield event;
+                }
+                return;
+              }
+            } catch (error) {
+              if (begun) throw error; // an answer that has begun is not asked for again
+              goOn(error);
+            }
+            yield* previous.stream!(request);
+          },
+        }
+      : {}),
+  };
+}
+
+/** Whether `address` is OpenAI's or the Future AGI gateway's own; the CLI has this rule in `connect/own-address.ts`. */
+function isVendorAddress(address: string): boolean {
+  const host = URL.canParse(address) ? new URL(address).hostname : "";
+  return /^(?:[a-z]+\.)?api\.openai\.com$|(?:^|\.)futureagi\.com$/iu.test(host);
+}
+
 /**
  * Resolve a real {@link ModelProvider} from explicit options, environment variables
  * (`OMEGA_MODEL_BASE_URL` + `OMEGA_MODEL_API_KEY`, `OPENAI_BASE_URL` + `OPENAI_API_KEY`,
@@ -1192,25 +1274,30 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
   const explicitBackend = explicitBackendRaw === "google" ? "gemini" : explicitBackendRaw;
   const explicitModel = pickNonEmpty(options.model, env["OMEGA_ACP_MODEL"], env["OMEGA_MODEL"]);
 
+  // A server of the person's own has its own models: what OpenAI ends says nothing about them, so the default there stays.
+  const baseUrlDefault = (baseUrl: string): string =>
+    previousSmallOpenAiModel(isVendorAddress(baseUrl) ? new Date() : new Date(0)) ?? OPENAI_SMALL_MODEL;
   const buildCustomBaseProvider = (apiKey: string, baseUrl: string): ModelProvider => {
-    const modelName = explicitModel?.includes(":") ? explicitModel.split(":").slice(1).join(":") : (explicitModel ?? "gpt-4o-mini");
+    const modelName = explicitModel?.includes(":") ? explicitModel.split(":").slice(1).join(":") : (explicitModel ?? baseUrlDefault(baseUrl));
     return new ChatCompletionsCompatibleProvider({
       id: `omega-acp:${modelName}`,
       baseUrl: normalizeBaseUrl(baseUrl),
       apiKey,
       model: modelName,
+      ...(explicitModel === undefined ? toolsWithoutReasoning(modelName) : {}),
       ...(options.fetch ? { fetch: options.fetch } : {}),
     });
   };
   const buildOpenAiBaseProvider = (apiKey: string, baseUrl: string): ModelProvider => {
     const modelName = explicitModel?.startsWith("openai:")
       ? explicitModel.slice("openai:".length)
-      : (explicitModel ?? "gpt-4o-mini");
+      : (explicitModel ?? baseUrlDefault(baseUrl));
     return new ChatCompletionsCompatibleProvider({
       id: `openai:${modelName}`,
       baseUrl: normalizeBaseUrl(baseUrl),
       apiKey,
       model: modelName,
+      ...(explicitModel === undefined ? toolsWithoutReasoning(modelName) : {}),
       ...(options.fetch ? { fetch: options.fetch } : {}),
     });
   };
@@ -1249,21 +1336,23 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
       case "vertex":
         return registry.endpoint("google", "vertex")!.defaultModel!;
       case "openai":
-      // Azure deployments are often named after OpenAI's model, and these gateways list it by OpenAI's own name.
-      case "azure":
-      case "azure-cognitive-services":
+      // These gateways list it by OpenAI's own name.
       case "abacus":
       case "concentrate":
       case "cortecs":
       case "edenai":
-      case "helicone":
       case "llmgateway":
+        return OPENAI_SMALL_MODEL;
+      // Azure deployments are often named after OpenAI's model. Helicone does not offer the newer one (2026-12-23).
+      case "azure":
+      case "azure-cognitive-services":
+      case "helicone":
         return "gpt-4o-mini";
     }
     const ownDefault = registry.endpoint(vendor, "api")?.defaultModel;
     if (ownDefault !== undefined) return ownDefault;
     // A name no route knows keeps createProviderFromModel's error, which lists the known ones.
-    if (!isHandRoutedModelVendor(vendor) && findModelsDevProvider(vendor) === undefined) return "gpt-4o-mini";
+    if (!isHandRoutedModelVendor(vendor) && findModelsDevProvider(vendor) === undefined) return OPENAI_SMALL_MODEL;
     const variable = pickNonEmpty(env["OMEGA_ACP_BACKEND"]) !== undefined ? "OMEGA_ACP_BACKEND" : "OMEGA_BACKEND";
     throw new Error(
       `${variable}=${backend} needs a model, because Omega has no default model for it. Set OMEGA_MODEL to a model id from ${backend}, as in OMEGA_MODEL=${backend}:<model id>.`
@@ -1308,7 +1397,7 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
     // Environment variables always take precedence over stored connect.json keys.
     const anthropicEnvKey = pickNonEmpty(env["ANTHROPIC_API_KEY"]);
     if (anthropicEnvKey) providerCandidates.push({ spec: "anthropic:claude-sonnet-4-6", apiKey: anthropicEnvKey });
-    if (openAiEnvKey) providerCandidates.push({ spec: "openai:gpt-4o-mini", apiKey: openAiEnvKey });
+    if (openAiEnvKey) providerCandidates.push({ spec: `openai:${OPENAI_SMALL_MODEL}`, apiKey: openAiEnvKey });
     const geminiEnvKey = pickNonEmpty(env["GEMINI_API_KEY"], env["GOOGLE_API_KEY"]);
     if (geminiEnvKey) providerCandidates.push({ spec: "gemini:gemini-3.5-flash-lite", apiKey: geminiEnvKey });
     const openRouterEnvKey = pickNonEmpty(env["OPENROUTER_API_KEY"]);
@@ -1316,7 +1405,7 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
     const groqEnvKey = pickNonEmpty(env["GROQ_API_KEY"]);
     if (groqEnvKey) providerCandidates.push({ spec: "groq:openai/gpt-oss-120b", apiKey: groqEnvKey });
     const oneEnvKey = pickNonEmpty(env["OMEGA_API_KEY"], env["OMEGA_GATEWAY_API_KEY"]);
-    if (oneEnvKey) providerCandidates.push({ spec: "openai:gpt-4o-mini" });
+    if (oneEnvKey) providerCandidates.push({ spec: `openai:${OPENAI_SMALL_MODEL}` });
     if (providerCandidates.length === 0) {
       const anthropicAuthToken = pickNonEmpty(env["ANTHROPIC_AUTH_TOKEN"]);
       if (anthropicAuthToken) providerCandidates.push({ spec: "anthropic:claude-sonnet-4-6", apiKey: anthropicAuthToken });
@@ -1333,7 +1422,7 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
       }
       const storedAnthropicKey = storedKey("anthropic");
       if (storedAnthropicKey) providerCandidates.push({ spec: "anthropic:claude-sonnet-4-6", apiKey: storedAnthropicKey });
-      if (storedOpenAiKey) providerCandidates.push({ spec: "openai:gpt-4o-mini", apiKey: storedOpenAiKey });
+      if (storedOpenAiKey) providerCandidates.push({ spec: `openai:${OPENAI_SMALL_MODEL}`, apiKey: storedOpenAiKey });
       const storedGeminiKey = pickNonEmpty(storedKey("gemini"), storedKey("google"));
       if (storedGeminiKey) providerCandidates.push({ spec: "gemini:gemini-3.5-flash-lite", apiKey: storedGeminiKey });
       const storedOpenRouterKey = storedKey("openrouter");
@@ -1341,18 +1430,29 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
       const storedGroqKey = storedKey("groq");
       if (storedGroqKey) providerCandidates.push({ spec: "groq:openai/gpt-oss-120b", apiKey: storedGroqKey });
       const storedOneKey = storedKey("omega");
-      if (storedOneKey) providerCandidates.push({ spec: "openai:gpt-4o-mini" });
+      if (storedOneKey) providerCandidates.push({ spec: `openai:${OPENAI_SMALL_MODEL}` });
     }
   }
 
   const mergedEnv: Record<string, string | undefined> = { ...env };
   const candidate = providerCandidates[0];
   if (candidate) {
-    return createProviderFromModel(candidate.spec, {
-      env: mergedEnv,
-      ...(candidate.apiKey !== undefined ? { apiKey: candidate.apiKey } : {}),
-      ...(options.fetch ? { fetch: options.fetch } : {}),
-    });
+    const usesOwnKey = (candidate.apiKey ?? openAiEnvKey) !== undefined;
+    const build = (spec: string): ModelProvider => {
+      // OpenAI's own route is the Responses API, where a model reasons and calls tools at once.
+      const direct = spec.startsWith("openai:") && usesOwnKey;
+      return createProviderFromModel(spec, {
+        env: mergedEnv,
+        ...(candidate.apiKey !== undefined ? { apiKey: candidate.apiKey } : {}),
+        ...(explicitModel === undefined && !direct ? toolsWithoutReasoning(spec) : {}),
+        ...(options.fetch ? { fetch: options.fetch } : {}),
+      });
+    };
+    const provider = build(candidate.spec);
+    const small = previousSmallOpenAiModel();
+    if (explicitModel !== undefined || candidate.spec !== `openai:${OPENAI_SMALL_MODEL}` || small === undefined) return provider;
+    const previous = build(`openai:${small}`);
+    return withPreviousModel(provider, previous, usesOwnKey ? "this OpenAI account" : "this Future AGI gateway account");
   }
 
   throw new Error(
@@ -1817,7 +1917,7 @@ export class AcpServer {
 
   private writeMessage(payload: Record<string, unknown>): void {
     if (this.closed || this.output.destroyed || this.output.writableEnded) return;
-    const json = JSON.stringify(payload);
+    const json = JSON.stringify(payload).replace(/[\u2028\u2029]/gu, (character) => (character === "\u2028" ? "\\u2028" : "\\u2029")); // node:readline in an editor may end a line at them
     const wire =
       this.framing === "content-length"
         ? `Content-Length: ${Buffer.byteLength(json, "utf8")}\r\n\r\n${json}`

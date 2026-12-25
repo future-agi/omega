@@ -305,6 +305,33 @@ export const VENDOR_PRICE_PAGES: readonly VendorPricePageSnapshot[] = [
   },
   {
     vendor: "OpenRouter",
+    url: "https://openrouter.ai/anthropic/claude-opus-5.6",
+    accessedAt: "2026-12-24T19:13:40Z",
+    sha256: "8a0fc0524db71d094d27cd4a8e2367fd5a51aeec4452325c2ea955b4ecccd0ad",
+    header: "How much does Claude Opus 5.6 cost?",
+    priceCells: {
+      inputPerMillionUsd: { line: 0, pattern: "\\$([0-9.]+)/M input tokens" },
+      outputPerMillionUsd: { line: 0, pattern: "\\$([0-9.]+)/M output tokens" },
+      cacheReadPerMillionUsd: { line: 0, pattern: "Cache Read at \\$([0-9.]+)/M tokens" },
+      cacheWritePerMillionUsd: { line: 0, pattern: "Cache Write at \\$([0-9.]+)/M tokens" }
+    },
+    rows: [
+      {
+        row: "How much does Claude Opus 5.6 cost? (input, output, Cache Read, Cache Write)",
+        quote: ["Claude Opus 5.6 costs $4.00/M input tokens and $20.00/M output tokens, with separate rates for Cache Read at $0.20/M tokens, Cache Write at $5.00/M tokens, and Cache Write (1h) at $8.00/M tokens."],
+        perToken: {
+          url: "https://openrouter.ai/api/v1/models",
+          sha256: "c45ddd123012e1122c1f16d6763abd7864acd9feffc2a4dc073fb0eea9c18ef7",
+          id: "anthropic/claude-opus-5.6",
+          pricing: { prompt: "0.000004", completion: "0.00002", input_cache_read: "0.0000002", input_cache_write: "0.000005" }
+        },
+        ids: ["openrouter:anthropic/claude-opus-5.6", "openrouter:anthropic/claude-opus-5-6"],
+        inputPerMillionUsd: 4, outputPerMillionUsd: 20, cacheReadPerMillionUsd: 0.2, cacheWritePerMillionUsd: 5
+      }
+    ]
+  },
+  {
+    vendor: "OpenRouter",
     url: "https://openrouter.ai/openai/gpt-6.3-astra",
     accessedAt: "2026-12-15T13:13:48Z",
     sha256: "d320255c375e5ee326aba8088806f2a5eaeb7b7d3ade6993c6f0cff6f89e0c09",
@@ -504,6 +531,16 @@ export const VENDOR_PRICE_PAGES: readonly VendorPricePageSnapshot[] = [
           quote: "| Claude API ID | `claude-fable-5-2` | `claude-opus-5-6` | `claude-sonnet-5-6` | `claude-haiku-5-5` |"
         },
         inputPerMillionUsd: 4, outputPerMillionUsd: 20, cacheWritePerMillionUsd: 5, cacheReadPerMillionUsd: 0.2
+      },
+      {
+        row: `${ANTHROPIC_ROW}: Claude Sonnet 5.6`,
+        quote: ["Claude Sonnet 5.6 | $2 / MTok | $2.50 / MTok | $4 / MTok | $0.10 / MTok<sup>2</sup> | $10 / MTok"],
+        ids: anthropicIds("claude-sonnet-5-6"),
+        idSource: {
+          url: "https://platform.claude.com/docs/en/models/overview.md",
+          quote: "| Claude API ID | `claude-fable-5-2` | `claude-opus-5-6` | `claude-sonnet-5-6` | `claude-haiku-5-5` |"
+        },
+        inputPerMillionUsd: 2, outputPerMillionUsd: 10, cacheWritePerMillionUsd: 2.5, cacheReadPerMillionUsd: 0.1
       }
     ]
   },
@@ -698,13 +735,13 @@ export const VENDOR_PRICE_PAGES: readonly VendorPricePageSnapshot[] = [
     vendor: "Google AI for Developers",
     url: "https://aistudio.google.com/docs/pricing.md",
     requestedUrl: "https://ai.google.dev/gemini-api/docs/pricing.md.txt",
-    accessedAt: "2026-12-18T14:11:26Z",
+    accessedAt: "2026-12-24T19:13:11Z",
     // A later reading of the Gemini API price page, for Gemini 3.5 Flash-Lite. The Markdown address above now redirects
     // (via https://aistudio.google.com/docs/pricing.md.txt) to this one. Its tables are HTML, one cell per line; a row
     // quotes its cells joined with ` | `. This reading has no section for Gemini 2.5 Flash, 2.5 Pro, 3 Pro or 4, and
     // words the rows the entry above quotes differently (it adds their audio rates), so that entry stays as read on
     // 2026-10-24. Gemini 3.5 Flash-Lite charges audio input at its text rate.
-    sha256: "20dbf3e997e12910b4d4d0fa51d8c12715ec8c2401e0e78d7e22b0a01d0fec37",
+    sha256: "7891643b0be922474a262954e1d09eea1a5877abe03d2c0a234c77f482255de3",
     header: "Gemini 3.5 Flash-Lite | Standard | Feature | Free Tier | Paid Tier, per 1M tokens in USD",
     columns: ["Feature", "Free Tier", "Paid Tier, per 1M tokens in USD"],
     // One line per price; the paid cell's first amount is the rate.
@@ -725,6 +762,35 @@ export const VENDOR_PRICE_PAGES: readonly VendorPricePageSnapshot[] = [
         inputPerMillionUsd: 0.3,
         outputPerMillionUsd: 2.5,
         cacheReadPerMillionUsd: 0.03
+      }
+    ]
+  },
+  {
+    vendor: "Google AI for Developers",
+    url: "https://aistudio.google.com/docs/pricing.md",
+    requestedUrl: "https://ai.google.dev/gemini-api/docs/pricing.md.txt",
+    accessedAt: "2026-12-24T19:13:11Z",
+    // The same reading, for Gemini 3.8 Flash: its cells print two rates, by date.
+    sha256: "7891643b0be922474a262954e1d09eea1a5877abe03d2c0a234c77f482255de3",
+    header: "Gemini 3.8 Flash | Standard | Feature | Free Tier | Paid Tier, per 1M tokens in USD",
+    columns: ["Feature", "Free Tier", "Paid Tier, per 1M tokens in USD"],
+    priceCells: {
+      inputPerMillionUsd: { line: 0, column: "Paid Tier, per 1M tokens in USD", pattern: "\\$([0-9.]+) starting January 1, 2027" },
+      outputPerMillionUsd: { line: 1, column: "Paid Tier, per 1M tokens in USD", pattern: "\\$([0-9.]+) starting January 1, 2027" },
+      cacheReadPerMillionUsd: { line: 2, column: "Paid Tier, per 1M tokens in USD", pattern: "\\$([0-9.]+) starting January 1, 2027" }
+    },
+    rows: [
+      {
+        row: "Gemini 3.8 Flash, Standard, Paid Tier, starting January 1, 2027 (input; output; context caching)",
+        quote: [
+          "Input price | Free of charge | $0.75 through December 31, 2026. $1.50 starting January 1, 2027.",
+          "Output price (including thinking tokens) | Free of charge | $3.75 through December 31, 2026. $7.50 starting January 1, 2027.",
+          "Context caching price | Free of charge | $0.075 through December 31, 2026. $0.15 starting January 1, 2027. $0.50 / 1,000,000 tokens per hour (storage price) through December 31, 2026. $1.00 / 1,000,000 tokens per hour (storage price) starting January 1, 2027."
+        ],
+        ids: ["google:gemini-3.8-flash", "gemini:gemini-3.8-flash"],
+        inputPerMillionUsd: 1.5,
+        outputPerMillionUsd: 7.5,
+        cacheReadPerMillionUsd: 0.15
       }
     ]
   },

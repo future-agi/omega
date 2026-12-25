@@ -26,7 +26,7 @@ answer: The desk lamp is the cheapest lamp in stock: it costs 42.00 and ships wi
 
 ```bash
 export OPENAI_API_KEY=...
-omega hub run shop-browser-assistant --live openai:gpt-4o-mini
+omega hub run shop-browser-assistant --live openai:gpt-6-luna
 ```
 
 Your model drives the browser with the same four tools and the same leash. A live run makes at most eight model calls, billed to your account.

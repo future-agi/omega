@@ -444,7 +444,7 @@ export function withTextToolCalling(provider: ModelProvider, options?: TextToolC
     ...(provider.honorsMaxOutputTokens !== undefined ? { honorsMaxOutputTokens: provider.honorsMaxOutputTokens } : {}),
     ...(provider.billing !== undefined ? { billing: provider.billing } : {}),
     ...(hardBudget === undefined ? {} : {
-      hardBudget: { estimateInputTokens: (request: ModelRequest) => hardBudget.estimateInputTokens(passesThrough(request) ? request : rewriteRequest(request, settings).request) }
+      hardBudget: { ...hardBudget, estimateInputTokens: (request: ModelRequest) => hardBudget.estimateInputTokens(passesThrough(request) ? request : rewriteRequest(request, settings).request) }
     }),
     ...(provider[OMEGA_MODEL_PROVIDER_SPEND_BINDING] !== undefined ? { [OMEGA_MODEL_PROVIDER_SPEND_BINDING]: provider[OMEGA_MODEL_PROVIDER_SPEND_BINDING] } : {}),
     [OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]: map => withTextToolCalling(map(provider), options),

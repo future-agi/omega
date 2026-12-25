@@ -186,6 +186,26 @@ describe("names only the session knows", () => {
     await type("/mod", "⏎ run /mode"); // no longer a command: half a name again
   }, 90_000);
 
+  it("typed before the session has started, a skill and a workflow run as typed too", async () => {
+    write(".omega/workflows/connecto.workflow.json", FIXTURE_WORKFLOW);
+    const { sent, stdin, type } = await openChat({ starts: false });
+    for (const line of ["/mod", "/stat", "/connecto"]) {
+      await type(line, "⏎ run typed");
+      stdin.write("\r");
+      await vi.waitFor(() => expect(sent.at(-1)).toBe(line));
+    }
+    await type("/connec", "⏎ run /connect "); // half a name still runs the highlighted one
+  }, 90_000);
+
+  it("in a folder trusted at the start card, a workflow typed before the session has started runs as typed", async () => {
+    rmSync(home, { recursive: true, force: true });
+    mkdirSync(home);
+    const { sent, stdin, type } = await openChat({ asksForTrust: true, starts: false });
+    await type("/stat", "⏎ run typed");
+    stdin.write("\r");
+    await vi.waitFor(() => expect(sent).toEqual(["/stat"]));
+  }, 90_000);
+
   it("an own /pr runs at the first Enter, and the menu shows the built-in beside it as /omega:pr", async () => {
     const signed = admitAndSignSkill(
       {

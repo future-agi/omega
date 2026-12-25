@@ -2785,7 +2785,7 @@ class TerminalToolProvider implements ModelProvider {
         break;
       }
     }
-    return JSON.stringify(request.messages.slice(Math.max(0, lastUserIndex))).includes("t1");
+    return JSON.stringify(request.messages.slice(Math.max(0, lastUserIndex))).includes("\"t1\"");
   }
   async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
     if (isHarnessSkeptic(request)) {
@@ -3836,7 +3836,7 @@ class BackgroundTaskToolProvider implements ModelProvider {
     if (request.agent.id.startsWith("chat-sub-")) {
       return { content: "background artifact complete" };
     }
-    if (JSON.stringify(request).includes("bgtool-1")) {
+    if (request.messages.some((message) => message.role === "tool" && message.toolCallId === "bgtool-1")) {
       return { content: "background task started" };
     }
     return { content: "", toolCalls: [this.call()] };
@@ -10166,6 +10166,34 @@ describe("live TUI controller (real runtime turn)", () => {
     expect(failures()).toBe(1);
   }, 30000);
 
+  it("names the alternate that refused its model, not the restored original", async () => {
+    const provider = new BrownoutThenRecoveredAfterAlternateProvider({ alternateAttempted: false });
+    const c = collector();
+    let alternateModel: unknown;
+    const controller = createLiveTuiController({
+      io: {
+        provider,
+        memory: new InMemoryMemoryStore(),
+        workspace: workspaceRoot,
+        fetch: (async (_url: unknown, init?: RequestInit) => {
+          if (init?.body === undefined) return new Response("{}", { status: 404 });
+          alternateModel = JSON.parse(String(init.body)).model;
+          return Response.json({ error: { message: `No endpoints found for ${String(alternateModel)}.`, code: 404 } }, { status: 404 });
+        }) as typeof fetch,
+        env: { ...fileOmegaHome(), OMEGA_HOME: path.join(workspaceRoot, "failover-refused-model-home"), OPENROUTER_API_KEY: "fixture-key" },
+      },
+      args: ["--model", "fixture", "--max-retries", "1"],
+      workspaceRoot,
+    });
+    await controller.start(c.handlers);
+    controller.setWorkflowMode?.("direct");
+    controller.submit("answer me");
+    await vi.waitFor(() => expect(settledTurnCount(c.status)).toBe(1), { timeout: 15_000 });
+    const card = c.messages.find((message) => message.text.includes("Message failed"))?.text;
+    expect(card).toContain(`OpenRouter has no model "${String(alternateModel)}"`);
+    expect(card).not.toContain("fixture");
+  }, 30000);
+
   it("rolls back an applied automatic failover before a direct-submit successor takes ownership", async () => {
     const state = { alternateAttempted: false };
     const provider = new BrownoutThenRecoveredAfterAlternateProvider(state);
@@ -14215,7 +14243,8 @@ describe("live TUI controller — agent-callable schedule tool (Phase V.4, gover
 
 describe("live TUI controller — agent-callable background task tool (task distribution)", () => {
   let ws: string;
-  beforeEach(async () => { ws = await mkdtemp(path.join(tmpdir(), "omega-bgtool-")); trustTestWorkspace(ws); });
+  // The folder name holds the call id on purpose: every request names the folder, and that must not read as a tool result.
+  beforeEach(async () => { ws = await mkdtemp(path.join(tmpdir(), "omega-bgtool-1")); trustTestWorkspace(ws); });
   afterEach(async () => { await removeTestWorkspace(ws); });
 
   it("the agent's start_background_task call is approval-gated, then starts a background lane", async () => {
@@ -14344,9 +14373,12 @@ describe("live TUI controller — agent-callable background task tool (task dist
     } finally {
       provider.releaseBackgroundTask();
     }
-    await tick(500);
+    // The line comes with the decision not to fire, about 400 ms after the release and later on a busy machine.
+    await vi.waitFor(() => {
+      expect(c.messages.some((message) => message.role === "system" && message.text.includes("Coordination cycle paused"))).toBe(true);
+    }, { timeout: 8_000 });
+    await tick(100);
     expect(fired).toEqual(["start a background researcher on the docs"]);
-    expect(c.messages.some((message) => message.role === "system" && message.text.includes("Coordination cycle paused"))).toBe(true);
   }, 45000);
 
   it("fires scheduled task-tree continuation through drive_task_tree instead of replanning", async () => {
@@ -14819,7 +14851,7 @@ describe("live TUI controller — background shutdown lifecycle", () => {
     await removeTestWorkspace(ws);
   });
 
-  it("stop starts cancellation immediately and shutdown awaits the exact worktree cleanup/checkpoint", async () => {
+  it("stop ends the model call of a coder lane at once, and shutdown leaves the lane and its checkout for /resume-task", async () => {
     const provider = new HangingCoderBackgroundTaskProvider();
     const sessionStore = new InMemoryDurableRunStore();
     const c = collector();
@@ -14840,12 +14872,13 @@ describe("live TUI controller — background shutdown lifecycle", () => {
     expect(controller.shutdown).toBeTypeOf("function");
     await controller.shutdown?.();
 
-    expect(testBackgroundWorktreeRecords(ws).map(testBackgroundWorktreeKey).sort())
-      .toEqual(baseline.map(testBackgroundWorktreeKey).sort());
+    const before = new Set(baseline.map(testBackgroundWorktreeKey));
+    const left = testBackgroundWorktreeRecords(ws).filter((record) => !before.has(testBackgroundWorktreeKey(record)));
+    expect(left).toHaveLength(1);
     const session = (await sessionStore.list()).find((record) => record.metadata?.chatSessionId === "live-shutdown");
-    const tasks = session?.metadata?.backgroundTasks as readonly { status?: string; worktree?: unknown }[] | undefined;
-    expect(tasks?.[0]).toMatchObject({ status: "cancelled" });
-    expect(tasks?.[0]?.worktree).toBeUndefined();
+    const tasks = session?.metadata?.backgroundTasks as readonly { status?: string; worktree?: { branch?: string } }[] | undefined;
+    // The record stays "running": the next session shows it as stale and /resume-task goes on in the same checkout.
+    expect(tasks?.[0]).toMatchObject({ status: "running", worktree: { branch: left[0]!.branch } });
   }, 30000);
 
   it.skipIf(process.platform === "win32").each([false, true])(
@@ -17615,7 +17648,7 @@ class NarrateToolNarrateProvider implements ModelProvider {
       yield { kind: "model.stream.completed", response: HARNESS_SKEPTIC_RESPONSE };
       return;
     }
-    if (JSON.stringify(request).includes("t1")) {
+    if (JSON.stringify(request).includes("\"t1\"")) {
       yield { kind: "model.stream.delta", content: "Build passed." };
       yield { kind: "model.stream.completed", response: { content: "Build passed." } };
     } else {
@@ -17627,7 +17660,7 @@ class NarrateToolNarrateProvider implements ModelProvider {
   }
   async generate(request: ModelRequest): Promise<{ content: string; toolCalls?: ToolCall[] }> {
     if (isHarnessSkeptic(request)) { return HARNESS_SKEPTIC_RESPONSE; }
-    if (JSON.stringify(request).includes("t1")) { return { content: "Build passed." }; }
+    if (JSON.stringify(request).includes("\"t1\"")) { return { content: "Build passed." }; }
     return { content: "Let me run the build.", toolCalls: [this.call()] };
   }
 }
@@ -17770,7 +17803,7 @@ class OpenFenceToolProvider implements ModelProvider {
       yield { kind: "model.stream.completed", response: HARNESS_SKEPTIC_RESPONSE };
       return;
     }
-    if (JSON.stringify(request).includes("t1")) {
+    if (JSON.stringify(request).includes("\"t1\"")) {
       const final = "Here is the code:\n```js\nconst x = 1;\n```\nDone.";
       yield { kind: "model.stream.delta", content: final };
       yield { kind: "model.stream.completed", response: { content: final } };
@@ -17783,7 +17816,7 @@ class OpenFenceToolProvider implements ModelProvider {
   }
   async generate(request: ModelRequest): Promise<{ content: string; toolCalls?: ToolCall[] }> {
     if (isHarnessSkeptic(request)) { return HARNESS_SKEPTIC_RESPONSE; }
-    if (JSON.stringify(request).includes("t1")) {
+    if (JSON.stringify(request).includes("\"t1\"")) {
       return { content: "Here is the code:\n```js\nconst x = 1;\n```\nDone." };
     }
     return { content: "Here is the code:\n```js\nconst x = 1;", toolCalls: [this.call()] };

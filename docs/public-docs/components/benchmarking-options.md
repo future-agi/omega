@@ -704,7 +704,7 @@ A profile says which benchmark-agent modules run, and with what limits. Start fr
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/profiles.ts:246-247`, `packages/agent-harness/src/agent/profiles.ts:412-415`, `packages/agent-harness/src/agent/create-harness-agent.ts:628-644`, `packages/agent-harness/src/agent/create-harness-agent.ts:644`, `packages/agent-harness/src/agent/create-harness-agent.ts:706-709`, `packages/agent-harness/src/agent/create-harness-agent.ts:953-970`, `packages/core/src/runtime.ts:678-697`, `packages/core/src/runtime.ts:2653-2657`, `packages/core/src/runtime.ts:4372-4467`, `packages/core/src/runtime.ts:5522-5538`, `packages/core/src/runtime.ts:6510-6562`.
+`packages/agent-harness/src/agent/profiles.ts:246-247`, `packages/agent-harness/src/agent/profiles.ts:412-415`, `packages/agent-harness/src/agent/create-harness-agent.ts:628-644`, `packages/agent-harness/src/agent/create-harness-agent.ts:644`, `packages/agent-harness/src/agent/create-harness-agent.ts:706-709`, `packages/agent-harness/src/agent/create-harness-agent.ts:953-970`, `packages/core/src/runtime.ts:678-697`, `packages/core/src/runtime.ts:2653-2657`, `packages/core/src/runtime.ts:4372-4467`, `packages/core/src/runtime.ts:5523-5539`, `packages/core/src/runtime.ts:6511-6563`.
 
 </details>
 
@@ -712,7 +712,7 @@ A profile says which benchmark-agent modules run, and with what limits. Start fr
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/profiles.ts:253-254`, `packages/agent-harness/src/agent/create-harness-agent.ts:645`, `packages/agent-harness/src/agent/create-harness-agent.ts:726-728`, `packages/agent-harness/src/agent/create-harness-agent.ts:711`, `packages/agent-harness/src/agent/create-harness-agent.ts:728-729`, `packages/agent-harness/src/agent/runtime-composition.ts:209-215`, `packages/core/src/runtime.ts:4722-4727`, `packages/core/src/runtime.ts:9679-9681`.
+`packages/agent-harness/src/agent/profiles.ts:253-254`, `packages/agent-harness/src/agent/create-harness-agent.ts:645`, `packages/agent-harness/src/agent/create-harness-agent.ts:726-728`, `packages/agent-harness/src/agent/create-harness-agent.ts:711`, `packages/agent-harness/src/agent/create-harness-agent.ts:728-729`, `packages/agent-harness/src/agent/runtime-composition.ts:209-215`, `packages/core/src/runtime.ts:4722-4727`, `packages/core/src/runtime.ts:9680-9682`.
 
 </details>
 
@@ -1092,7 +1092,7 @@ budget, 20 tokens: budget_exhausted; out.txt written; tool failures 0; $0.00006
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/profiles.ts:184-198`, `packages/agent-harness/src/agent/governance.ts:59-116`, `packages/agent-harness/src/agent/create-harness-agent.ts:248-266`, `packages/agent-harness/src/agent/create-harness-agent.ts:349-361`, `packages/agent-harness/src/agent/toolkit.ts:22-31`. The provider requirements and the price: `packages/core/src/spend-budget.ts:783-794`, `packages/core/src/spend-budget.ts:1017-1019`; the signal: `packages/core/src/spend-budget.ts:1250-1252`; the cost each attempt reports: `packages/agent-harness/src/agent/create-harness-agent.ts:1000-1023`.
+`packages/agent-harness/src/agent/profiles.ts:184-198`, `packages/agent-harness/src/agent/governance.ts:59-116`, `packages/agent-harness/src/agent/create-harness-agent.ts:248-266`, `packages/agent-harness/src/agent/create-harness-agent.ts:349-361`, `packages/agent-harness/src/agent/toolkit.ts:22-31`. The provider requirements and the price: `packages/core/src/spend-budget.ts:789-800`, `packages/core/src/spend-budget.ts:1068-1070`; the signal: `packages/core/src/spend-budget.ts:1362-1364`; the cost each attempt reports: `packages/agent-harness/src/agent/create-harness-agent.ts:1000-1023`.
 
 </details>
 

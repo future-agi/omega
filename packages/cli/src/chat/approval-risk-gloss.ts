@@ -70,7 +70,7 @@ export function describeApprovalFactor(factor: string): string | undefined {
       // what it does at run time: the script on the card is what runs.
       return "a model-written script, run in a sandbox with the network off; it names no helper agents";
     case "destructive_tool":
-      return "this tool can change or destroy state, so every call is asked";
+      return "this tool can change or destroy state, so it asks first";
     case "mutating_tool":
       return "the tool can change workspace or external state";
     case "open_world_tool":

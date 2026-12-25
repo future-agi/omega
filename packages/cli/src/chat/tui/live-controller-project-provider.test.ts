@@ -158,6 +158,7 @@ it("a chat refused because its provider waits lists it as waiting, and starts in
       configured: false,
       via: "none",
       waiting: true,
+      asked: { provider: true },
     });
     confirmProjectProviders({
       workspaceRoot,

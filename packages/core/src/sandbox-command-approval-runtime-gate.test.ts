@@ -174,15 +174,17 @@ describe("LocalSandbox commandApproval without a commandApprover asks the runtim
   it("an approval that arrives after the tool call ended does not run the command", async () => {
     let answer!: () => void;
     const answered = new Promise<void>((resolve) => { answer = resolve; });
+    let question!: () => void;
+    const questioned = new Promise<void>((resolve) => { question = resolve; });
     let later: Promise<unknown> | undefined;
     const sandbox = local();
     const tool = shellTool("", async () => {
       later = sandbox.run(sh("touch late.txt"));
       later.catch(() => undefined);
-      await new Promise((resolve) => setTimeout(resolve, 20)); // the gate has been asked by now
+      await questioned; // the call ends only once the gate has been asked
       return {};
     });
-    const { result, asked } = await runThroughRuntime(tool, sandbox, async () => { await answered; return { approved: true }; });
+    const { result, asked } = await runThroughRuntime(tool, sandbox, async () => { question(); await answered; return { approved: true }; });
     expect(result.ok).toBe(true);
     expect(asked).toHaveLength(1);
     answer();

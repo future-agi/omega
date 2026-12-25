@@ -72,7 +72,7 @@ Every entry is a folder, `hub/<id>/`, whose manifest names what plays the model 
   "models": {
     "keyless": "scripted",
     "live": [
-      { "model": "openai:gpt-4o-mini", "keys": ["OPENAI_API_KEY"] },
+      { "model": "openai:gpt-6-luna", "keys": ["OPENAI_API_KEY"] },
       { "model": "anthropic:claude-sonnet-4-6", "keys": ["ANTHROPIC_API_KEY"] },
       { "model": "vertex:gemini-3.5-flash", "keys": ["OMEGA_VERTEX_CREDS"] }
     ],
@@ -116,7 +116,7 @@ omega hub run cafe-chat-page
 <!-- verified-by: examples/docs/how-to/tools/hub/hub.live.test.ts -->
 ```bash
 export OPENAI_API_KEY=...
-omega hub run cafe-chat-page --live openai:gpt-4o-mini
+omega hub run cafe-chat-page --live openai:gpt-6-luna
 ```
 
 ### Remix it, or publish your own

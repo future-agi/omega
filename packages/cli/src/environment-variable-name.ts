@@ -381,7 +381,7 @@ export function maskWholeThenCut(text: string, max: number, prefixMin: number, r
     const masker = cutTextMasker(text, remembered);
     const whole = masker.mask(text);
     let cut = Math.max(0, Math.min(max, text.length));
-    if (cut > 0 && cut < text.length && isHighSurrogate(text.charCodeAt(cut - 1))) cut -= 1;
+    if (cut > 0 && cut < text.length && isHighSurrogate(text.charCodeAt(cut - 1))) cut -= 1; const first = text.slice(0, cut); if (whole.startsWith(first)) return withoutStartOf(first, masker.spellings(), prefixMin); // nothing masked before the cut
     // environment-variable-name.ts:386: not shown; only its masked length is used, to place the cut in `whole` (:390).
     let end = Math.min(whole.length, masker.mask(text.slice(0, cut)).length);
     if (end > 0 && end < whole.length && isHighSurrogate(whole.charCodeAt(end - 1))) end -= 1;

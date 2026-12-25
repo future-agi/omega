@@ -156,7 +156,7 @@ describe("a one-shot `omega chat <prompt>` names no slash command (injected TTY 
         provider: new ScriptedProvider({ error })
       });
       expect(result.code, result.text).toBe(1);
-      expect(result.text).toContain("✗ The message failed: 404 model 'qwen2.5:3b' not found");
+      expect(result.text).toContain(isTty ? '✗ The message failed: Ollama (local) has no model "qwen2.5:3b"' : "✗ The message failed: 404 model 'qwen2.5:3b' not found");
       expect(result.text).toContain("`ollama pull qwen2.5:3b`");
       expect(commandsIn(result), result.text).toEqual([]);
     }, 60_000);

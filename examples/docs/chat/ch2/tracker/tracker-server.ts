@@ -5,7 +5,7 @@
 // The annotations below are the server's own claims about each tool. Omega believes them only for a
 // server you add with --trusted.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { createInterface } from "node:readline";
+import type { Readable } from "node:stream";
 
 interface Issue {
   id: string;
@@ -101,9 +101,19 @@ interface Message {
 
 const send = (message: object) => process.stdout.write(`${JSON.stringify(message)}\n`);
 
+// Only "\n" ends a message. node:readline would also cut one at U+2028 and U+2029, which JSON allows in a string.
+function onMessage(input: Readable, answer: (line: string) => void): void {
+  let rest = "";
+  input.setEncoding("utf8").on("data", (chunk: string) => {
+    const lines = (rest + chunk).split("\n");
+    rest = lines.pop()!;
+    for (const line of lines) answer(line);
+  }).on("end", () => answer(rest));
+}
+
 /** Answer JSON-RPC requests on stdin until stdin closes. */
 export function serve(): void {
-  createInterface({ input: process.stdin }).on("line", (line) => {
+  onMessage(process.stdin, (line) => {
     let message: Message;
     try {
       message = JSON.parse(line) as Message;

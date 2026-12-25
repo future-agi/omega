@@ -408,6 +408,7 @@ export async function authCommand(args: readonly string[], io: AuthCommandIo): P
     if (sub === "logout") {
       const code = await authLogout(io, store, env, rest);
       if (code === 0 && (hasFlag(rest, "--all") || resolveVendorArgument(rest, undefined, env).kind !== "unknown")) noteHome(hasFlag(rest, "--all") ? [...new Set([store.dir, connectHomeDir(env)])] : [store.dir]);
+      if (code === 0) await noteKeyFilesLeft(rest, io.store === undefined && hasFlag(rest, "--all") ? [...new Set([store.dir, connectHomeDir(env)])] : [store.dir], env, io.stderr ?? process.stderr);
       return code;
     }
     if (sub === "login") {
@@ -2012,7 +2013,7 @@ async function storeApiKey(
   } else if (verification.status === "unsupported" && verification.note === undefined && vendor !== "ollama" && vendor !== "lmstudio") {
     writeOut(io, `Note: ${vendor} API key saved unverified (${verification.reason}). Run \`omega doctor --online\` to test.\n`);
   } else {
-    writeOut(io, resolved.ok ? `Backend ready: ${vendor} (${resolved.model}).\n` : `Note: ${resolved.reason}\n`);
+    writeOut(io, resolved.ok ? `Backend ready: ${vendor} (${defaultAtStart(vendor, resolved.model, env)}).\n` : `Note: ${resolved.reason}\n`);
     if (verification.status === "verified") {
       writeOut(io, `API key verified with ${vendor}.\n`);
     } else if (verification.status === "unsupported" && verification.note !== undefined) writeOut(io, `${verification.note}\n`);
@@ -2362,7 +2363,7 @@ async function oauthLogin(
         writeErr(
           io,
           `Headless code-paste OAuth for ${vendor} needs an interactive terminal to paste the authorization code. ` +
-            `Run \`omega login ${vendor} --oauth\` in a terminal, use --browser on a machine with a browser, or use \`omega login ${vendor} --api-key\`.\n`
+            `Run \`omega login ${vendor} --oauth\` in a terminal, use --browser on a machine with a browser, or use \`omega login ${vendor} --api-key\`.\n${otherSignInLine(vendor)}`
         );
         return 1;
       }
@@ -2488,7 +2489,7 @@ async function oauthLogin(
       status === 403
         ? " — subscription login appears unavailable for this client/region; use `--api-key` instead."
         : "";
-    writeErr(io, `OAuth login failed: ${maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))}${maskCaughtErrorText(error, hint)}\n`);
+    writeErr(io, `OAuth login failed: ${maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))}${maskCaughtErrorText(error, hint)}\n${otherSignInLine(vendor)}`);
     return 1;
   }
 }
@@ -2874,6 +2875,18 @@ async function signOutStore(rest: readonly string[], env: NodeJS.ProcessEnv, per
   return keyStoreFor(named.kind === "vendor" ? named.vendor : "anthropic", env);
 }
 
+/** After a sign-out: names the key files that Omega goes on reading, after the variable that comes first. Omega did not write them, so it does not delete them. */
+async function noteKeyFilesLeft(rest: readonly string[], homes: readonly string[], env: NodeJS.ProcessEnv, stderr: { write(text: string): unknown }): Promise<void> {
+  const named = resolveVendorArgument(rest, undefined, env);
+  const vendors = hasFlag(rest, "--all") ? CONNECT_VENDORS : named.kind === "vendor" ? [named.vendor] : named.kind === "none" ? ["anthropic" as const] : [];
+  for (const vendor of vendors) {
+    const files = (await Promise.all(homes.map((home) => providerKeyFiles(home, vendor, VENDOR_PROFILES[vendor]?.aliases ?? [])))).flat();
+    const variable = files.length === 0 ? undefined : vendorEnvApiKey(vendor, env)?.envVar;
+    if (variable !== undefined) stderr.write(`omega: ${variable} is set in the environment, so Omega goes on using its key for ${vendor}. Unset it to stop that.\n`);
+    for (const file of files) stderr.write(`omega: ${keyFileLeftNote(vendor, file, false, variable)}\n`);
+  }
+}
+
 /** The terms were accepted before the profile had its own sign-ins: the same person is not asked again, and `store` notes it. */
 async function acceptedInMainHome(store: OmegaConnectStore, vendor: ConnectVendor, env: NodeJS.ProcessEnv): Promise<boolean> {
   const homes = savedProfileHomes(env);
@@ -2895,5 +2908,15 @@ function backupsHome(store: OmegaConnectStore, env: NodeJS.ProcessEnv): string {
   return store.dir === savedProfileHomes(env)?.own ? store.dir : connectHomeDir(env);
 }
 import { keyStoreFor, keyStores, noteSavedProfileHome, savedKeyStore, savedProfileHomes } from "./chat/key-stores.js";
-import { holdsKeyFor } from "./chat/key-homes.js";
+import { holdsKeyFor, keyFileLeftNote } from "./chat/key-homes.js";
 import { takeBackEnvKeys } from "./chat/unnamed-model.js";
+import { defaultAtStart } from "./chat/start-default-model.js";
+import { providerKeyFiles } from "./connect/key-file.js";
+import { VENDOR_PROFILES } from "./connect/vendor-metadata.js";
+import { otherChatGptSignIn } from "./connect/chatgpt-token-sharing.js";
+
+/** One more line under a failed sign-in, when the vendor has another way. */
+function otherSignInLine(vendor: ConnectVendor): string {
+  const other = otherChatGptSignIn(vendor);
+  return other.length > 0 ? `${other}\n` : "";
+}

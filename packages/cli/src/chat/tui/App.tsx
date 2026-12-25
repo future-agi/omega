@@ -4,7 +4,7 @@ import { getProviderCredential } from "../../auth/keyring.js";
 import { resolveVendorArgument, unknownVendorMessage } from "../../connect/vendor-argument.js";
 import { parseAutoModelArgument } from "../auto-model-selector.js";
 import { offlineSlashRefusal } from "./backend-bridge.js";
-import { registerTuiExitEpilogue } from "./exit-epilogue.js";
+import { registerTuiExitEpilogue, waitingCommandsNotRun, type TuiExitSave } from "./exit-epilogue.js";
 import { Box, Text, useApp, useInput, useStdin, useStdout, type DOMElement, type Key } from "ink";
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { detectReusableLoginEntries, reusableLoginOffer, type ReusableLoginEntry, type ReusableLoginVendor } from "../reusable-login.js";
@@ -152,7 +152,7 @@ import {
 } from "./keymap.js";
 import type { TuiSlashCommandInfo } from "./slash.js";
 import type { TuiManagedControlAction } from "./types.js";
-import { allSlashCommandEntries, unlistedSlashTokens, withOwnSlashCommands } from "./slash.js"; import { ownSlashCommands, setOwnSlashCommands } from "./slash-newer-commands.js"; import { readOwnSlashCommands } from "../own-slash-commands.js";
+import { allSlashCommandEntries, registeredSlashTokens, unlistedSlashTokens, withOwnSlashCommands } from "./slash.js"; import { ownSlashCommands, setOwnSlashCommands } from "./slash-newer-commands.js"; import { readOwnSlashCommands } from "../own-slash-commands.js";
 import { applyTuiEvent, initialTuiState, type TuiAppState, type TuiEvent } from "./state.js";
 import { formatExitStats, filesTouchedInDiffs, writerCardDiffs } from "./turn-summary.js";
 import { formatBackgroundExitNotice } from "../background-tasks.js";
@@ -1842,8 +1842,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
 
   // The session puts what it has loaded in this place when it has started, which can be after the trust question.
   // Until then a line typed early goes to the right command.
-  useState(() => setOwnSlashCommands(remoteIdentity === undefined && workspaceRoot !== undefined ? readOwnSlashCommands(workspaceRoot, env ?? process.env) : undefined));
-  const toldRefused = useRef(new Set<string>());
+  const loadOwnSlashCommands = (): void => setOwnSlashCommands(remoteIdentity === undefined && workspaceRoot !== undefined ? readOwnSlashCommands(workspaceRoot, env ?? process.env) : undefined); useState(loadOwnSlashCommands);
+  const toldRefused = useRef(new Set<string>()); const answersCommand = useCallback((token: string): boolean => controller.answersSlash?.(token) === true || ownSlashCommands().runs(token), [controller]); // before the session starts, what is on the disk
 
   // Load native/backend commands plus trusted project commands. Project metadata is re-read so edits and
   // trust decisions are reflected in both the composer picker and Ctrl-P without restarting the chat.
@@ -1887,9 +1887,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }).catch(() => {
       if (live) { dispatch({ type: "system", text: safeTuiError("TUI-PALETTE-001", "Loading the command palette") }); }
     });
-    // A remote session sends these names to the server, as it does every name it drops from the lists above.
-    void unlistedSlashTokens().then((tokens) => {
-      if (live) { setUnlistedCommandTokens(remoteIdentity === undefined ? tokens : tokens.filter((token) => !shouldDispatchSlashToRemoteController(token))); }
+    // A remote session sends every name it drops from the lists above to the server; `/connect` is no half of `/connectors`.
+    void (remoteIdentity === undefined ? unlistedSlashTokens() : registeredSlashTokens()).then((tokens) => {
+      if (live) { setUnlistedCommandTokens(tokens); }
     }).catch(() => {
       if (!live) return;
       setUnlistedCommandTokens((tokens) => tokens ?? []);
@@ -2206,7 +2206,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     } else {
       void launchTrustGate.answered.then(() => {
         if (!unmounted) {
-          startController();
+          loadOwnSlashCommands(); startController(); // a folder that is trusted now has its workflows
           dispatchInitialSubmits();
         }
       });
@@ -2245,12 +2245,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   }, [controller]);
 
   // Read the epilogue before unmount; entry prints it after restoring the main screen.
-  const exitEpilogue = (): readonly string[] => {
-    const parts: string[] = [];
+  const exitEpilogue = (save: TuiExitSave = "saved"): readonly string[] => {
+    const parts: string[] = [...waitingCommandsNotRun(turnQueue)];
     const runningBackgroundTasks = (controller.listProcesses?.() ?? [])
       .filter((process) => process.kind === "background-task" && process.status === "running")
       .map((process) => ({ id: process.id, target: "background", task: process.label, status: "running" as const }));
-    const backgroundExitNotice = formatBackgroundExitNotice(runningBackgroundTasks, false, false); // its lanes are cancelled at the end
+    const backgroundExitNotice = formatBackgroundExitNotice(runningBackgroundTasks, false);
     if (backgroundExitNotice.length > 0) {
       parts.push(backgroundExitNotice);
     }
@@ -2287,7 +2287,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           });
           if (exitStats !== undefined) { parts.push(`${exitStats}\n`); }
         }
-        if (durable && hasSavedTurn) {
+        if (durable && save === "failed") {
+          parts.push("session not saved — writing it did not finish, so your last message may be missing when you resume\n");
+        } else if (durable && hasSavedTurn && save === "saved") {
           parts.push(`session saved — resume: omega chat --continue (or --session ${liveSession.sessionId})\n`);
         } else if (!durable && hasSavedTurn) {
           parts.push("session not saved — the session store was unavailable this run, so there is nothing to resume\n");
@@ -2298,7 +2300,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   };
   const exitEpilogueRef = useRef(exitEpilogue);
   exitEpilogueRef.current = exitEpilogue;
-  useEffect(() => registerTuiExitEpilogue(controller, () => exitEpilogueRef.current().join("")), [controller]);
+  useEffect(() => registerTuiExitEpilogue(controller, (save) => exitEpilogueRef.current(save).join("")), [controller]);
 
   // Standalone renderers (without entry's terminal owner) retain the ordinary Ink exit path.
   useEffect(() => {
@@ -2888,7 +2890,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
    * for every provider the API-key field did not list. Everything else switches as before.
    */
   const pickModelOrAskForKey = (vendor: string, modelId?: string, requestedName?: string): void => { const waiting = state.modelOptions.find((o) => o.vendor === vendor)?.waiting === true ? overlayBackendUnavailable(vendor, env) : undefined; if (waiting !== undefined) { dispatch({ type: "system", text: `${waiting}.` }); return; }
-    if (controller.signInRefusal === undefined && controller.loginApiKey !== undefined && modelPickNeedsApiKey(state.modelOptions.find((o) => o.vendor === vendor))) {
+    if (controller.signInRefusal === undefined && controller.loginApiKey !== undefined && modelPickNeedsApiKey((controller.modelOptionsNow?.() ?? state.modelOptions).find((o) => o.vendor === vendor))) {
       setApiKeyPick({ vendor, ...(modelId !== undefined ? { modelId } : {}), ...(requestedName !== undefined ? { requestedName } : {}) });
       setApiKeyOverlayOpen(true);
       return;
@@ -5808,7 +5810,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         // X03 — asked here, over the wizard and every menu, before anything says a browser is opening.
         <SubscriptionTermsCard
           theme={theme}
-          vendor={termsCard.request.vendor}
+          vendor={termsCard.request.vendor} {...(chatKeyHomes.own !== chatKeyHomes.base ? { keyHome: chatKeyHomes.own } : {})}
           notice={termsCard.request.notice}
           onAccept={() => { setTermsCard(undefined); termsCard.answer(true); }}
           onDecline={() => { setTermsCard(undefined); termsCard.answer(false); }}
@@ -5899,15 +5901,15 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                 : "no AI model connected yet — /login connects one (about a minute)." });
             }
           }}
-          onQuickStart={() => {
+          asked={controller.askedAtStart?.()} onQuickStart={(shown) => {
             // Express path: adopt the best already-configured model and drop straight into chat.
             // (The wizard only offers this when a configured model exists; this guard is a fallback.)
-            const pick = pickQuickStartModelOption(setupOptions);
+            const pick = shown ?? pickQuickStartModelOption(setupOptions)?.vendor;
             if (pick === undefined) {
               dispatch({ type: "system", text: "no AI model is connected yet — press L to log in (about a minute)." });
               return;
             }
-            void completeOnboardingModel(pick.vendor).then((ok) => {
+            void completeOnboardingModel(pick).then((ok) => {
               if (ok) {
                 setOnboardingNotice(undefined);
                 dispatch({ type: "onboarding", show: false });
@@ -6732,13 +6734,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             // inside the key handler. The receipt claims only what landed; the value is never echoed.
             try {
               controller.storeMcpSecret?.(name, value);
-              if (forChatShell) controller.addChatSecret?.(name, value);
             } catch (error) {
               dispatch({ type: "system", text: safeTuiError("TUI-MCP-SECRET-001", `Storing the secret for ${name}`, error) });
               return;
             }
+            const shell = forChatShell ? controller.addChatSecret?.(name, value) : undefined;
             dispatch({ type: "system", text: forChatShell
-              ? `✓ stored ${name} for this chat's shell. Only this named secret is passed; the rest of your environment stays scrubbed.`
+              ? chatSecretReceipt(name, shell ?? "given")
               : `✓ stored a secret for ${name}. It loads into the MCP server on the next start.` });
           }}
         />
@@ -6835,8 +6837,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             history,
             // A menu without the unlisted names reads `/next`, a command of its own, as half of `/next-step`, and Enter
             // ran `/now`. Until they are here there is no menu, and Enter runs what is typed.
-            ...(unlistedCommandTokens === undefined ? {} : { commands: commandNames, commandEntries, unlistedCommandTokens }),
-            ...(controller.answersSlash !== undefined ? { answersCommand: controller.answersSlash } : {}),
+            ...(unlistedCommandTokens === undefined ? {} : { commands: commandNames, commandEntries, unlistedCommandTokens, ...(remoteIdentity === undefined ? {} : { sentToServer: shouldDispatchSlashToRemoteController }) }),
+            answersCommand,
             argumentChoices: modelArgSource(state.modelOptions, { vendor: state.status.vendor, model: state.status.model }),
             ...(messageDraft !== undefined ? { messageDraft } : {}),
             ...(controller.listPathEntries !== undefined ? { listPathEntries: controller.listPathEntries } : {}),
@@ -7006,4 +7008,14 @@ function schedulesForPanel(controller: ChatTuiController): readonly ScheduledTas
   } catch {
     return [];
   }
+}
+
+/** What became of a `/secret` value that is stored: whether the chat's shell has it. The value is never shown. */
+function chatSecretReceipt(name: string, shell: "given" | "waiting" | "refused"): string {
+  if (shell === "waiting") {
+    return `✓ stored ${name}. This chat's shell has not started yet and gets ${name} when it does: connect a model with /login. The rest of your environment stays scrubbed.`;
+  }
+  return shell === "refused"
+    ? `✓ stored ${name}, but the shell of this chat takes no secrets.`
+    : `✓ stored ${name} for this chat's shell. Only this named secret is passed; the rest of your environment stays scrubbed.`;
 }

@@ -77,7 +77,7 @@ The word "project" is a display label, not a separate scope. `scopes.visible` is
 
 <details><summary>Source</summary>
 
-`/add`, `@path` and `/learn` are registry commands ([Slash commands](slash-commands.md)); the `@` prefix is `packages/cli/src/chat/tui/keybindings.ts:75-81`. The memory store path is `packages/cli/src/chat-command.ts:1096-1124`. The `/memory` record states the scope and `"isolation": "fail-closed"` (`omega-chat-memory-transparency/v0`), which `context.test.ts` pins. The `workspace` to `project` label is `MemoryScopeStatus` and `scopeLabel` in `packages/cli/src/chat/memory-transparency-surface.ts:105-111`, `:938-942` and `:1927-1930`; the `scope` object is at `:1083-1090`.
+`/add`, `@path` and `/learn` are registry commands ([Slash commands](slash-commands.md)); the `@` prefix is `packages/cli/src/chat/tui/keybindings.ts:75-81`. The memory store path is `packages/cli/src/chat-command.ts:1102-1130`. The `/memory` record states the scope and `"isolation": "fail-closed"` (`omega-chat-memory-transparency/v0`), which `context.test.ts` pins. The `workspace` to `project` label is `MemoryScopeStatus` and `scopeLabel` in `packages/cli/src/chat/memory-transparency-surface.ts:105-111`, `:938-942` and `:1927-1930`; the `scope` object is at `:1083-1090`.
 
 </details>
 
@@ -107,7 +107,7 @@ The line is `anotherChatNotice` in `packages/cli/src/chat/live-sessions.ts`, and
 
 ## Send a prompt to an open chat
 
-`omega chat send --session <id> "<prompt>"` hands a prompt to a full-screen chat that is open on this machine. The chat takes it only from a program that can write in its Omega home, which the sandbox keeps the chat's own commands from. On Windows, `omega chat send` does not reach an open chat yet. Start the chat with `--session-messaging` and use `omega sessions message <session-id> --text <message>` instead.
+`omega chat send --session <id> "<prompt>"` hands a prompt to a full-screen chat that is open on this machine. `omega sessions message <session-id> --text <message>` sends a message to a chat started with `--session-messaging`. The chat takes either only from a program that can write in its Omega home, which the sandbox keeps the chat's own commands from. On Windows, `omega chat send` does not reach an open chat yet. Start the chat with `--session-messaging` and use `omega sessions message <session-id> --text <message>` instead.
 
 - **Refused, with the reason,** where the chat cannot tell its own commands from you: on a Linux host without user namespaces in a chat started in the folder that holds the Omega home, such as `~`, and on a host that gives the shell no isolation, where `omega doctor sandbox` says what is missing.
 - **A command can send prompts to the chat** with `OMEGA_SHELL_CONFINEMENT=off`, or in a chat started with full access in a Linux container. A command of another chat can too, if that chat lets it write in this Omega home.
@@ -173,6 +173,6 @@ Other copies of a text are not checked, and while one is live an erase of the ot
 
 <details><summary>Source</summary>
 
-The request bodies are what the chat sent to the endpoint; `context-across-sessions.test.ts` asserts the `## AGENTS.md` block and the fact in the first system message. The `remember` tool and the recalled memory block come from the chat's governed memory (`/memory`), and the restored turns from `--continue` (`packages/cli/src/chat-command.ts:579-589`).
+The request bodies are what the chat sent to the endpoint; `context-across-sessions.test.ts` asserts the `## AGENTS.md` block and the fact in the first system message. The `remember` tool and the recalled memory block come from the chat's governed memory (`/memory`), and the restored turns from `--continue` (`packages/cli/src/chat-command.ts:584-594`).
 
 </details>

@@ -32,7 +32,7 @@ Where an attached check does not reach:
 
 <details><summary>Source</summary>
 
-Agent guardrail checks are attached separately from the spec (`packages/core/src/framework.ts:3324-3337`). Stage selection and the built-in default stages: `packages/core/src/guardrails.ts:189-200`, `packages/core/src/guardrails.ts:235-251`. Tool stages: `packages/core/src/guardrails.ts:648-701` (the checks), `packages/core/src/runtime.ts:8304-8326` (call), `packages/core/src/runtime.ts:9031-9036` (result), `packages/core/src/runtime.ts:7896-7902` (journal replay); the stage union is `packages/core/src/types.ts:2749`. Input checks: `packages/core/src/runtime.ts:3120-3130`. Middleware precedes output checks (`packages/core/src/runtime.ts:6174-6188`, `packages/core/src/runtime.ts:10029-10033`). Hold selection and release: `packages/core/src/runtime.ts:5805-5808`, `packages/core/src/runtime.ts:10183-10184`. Segmented voice consumes arriving text and can fall back to returned text (`packages/core/src/voice-turn-sentences.ts:133-152`). A workflow fails a step whose agent run was blocked (`packages/core/src/workflow.ts:2721-2726`). Generated-agent defaults include the builtin `no-secrets` guardrail (`packages/core/src/builder.ts:360`, `packages/core/src/builder.ts:2459`).
+Agent guardrail checks are attached separately from the spec (`packages/core/src/framework.ts:3324-3337`). Stage selection and the built-in default stages: `packages/core/src/guardrails.ts:189-200`, `packages/core/src/guardrails.ts:235-251`. Tool stages: `packages/core/src/guardrails.ts:648-701` (the checks), `packages/core/src/runtime.ts:8305-8327` (call), `packages/core/src/runtime.ts:9032-9037` (result), `packages/core/src/runtime.ts:7897-7903` (journal replay); the stage union is `packages/core/src/types.ts:2749`. Input checks: `packages/core/src/runtime.ts:3120-3130`. Middleware precedes output checks (`packages/core/src/runtime.ts:6175-6189`, `packages/core/src/runtime.ts:10030-10034`). Hold selection and release: `packages/core/src/runtime.ts:5806-5809`, `packages/core/src/runtime.ts:10184-10185`. Segmented voice consumes arriving text and can fall back to returned text (`packages/core/src/voice-turn-sentences.ts:133-152`). A workflow fails a step whose agent run was blocked (`packages/core/src/workflow.ts:2721-2726`). Generated-agent defaults include the builtin `no-secrets` guardrail (`packages/core/src/builder.ts:360`, `packages/core/src/builder.ts:2459`).
 
 </details>
 
@@ -125,7 +125,7 @@ Masking is by shape and by name, so it has a limit. It catches known key shapes 
 
 The assigned-value detector and its entropy rules are in `packages/memory/src/guards/secret-scan.ts`.
 
-With `redactToolResultSecrets: false`, a successful result goes into the tool message after the tool's projection (`packages/core/src/runtime.ts:9026-9029`, `packages/core/src/runtime.ts:7893-7895`, `packages/core/src/runtime.ts:10874-10876`).
+With `redactToolResultSecrets: false`, a successful result goes into the tool message after the tool's projection (`packages/core/src/runtime.ts:9027-9030`, `packages/core/src/runtime.ts:7894-7896`, `packages/core/src/runtime.ts:10875-10877`).
 
 </details>
 
@@ -137,7 +137,7 @@ With `redactToolResultSecrets: false`, a successful result goes into the tool me
 
 <details><summary>Source</summary>
 
-Project-scope servers are dropped at load (`packages/cli/src/chat/config.ts:1011-1042`). The bridge: `runMcpMode`, `missingTools`, `bridgeRunMcpServers` and `bridgeWorkerMcpServers` (`packages/cli/src/run-mcp.ts:15-197`), called from `packages/cli/src/cli-main.ts:1575` and `packages/cli/src/cli-main.ts:5970`.
+Project-scope servers are dropped at load (`packages/cli/src/chat/config.ts:1023-1054`). The bridge: `runMcpMode`, `missingTools`, `bridgeRunMcpServers` and `bridgeWorkerMcpServers` (`packages/cli/src/run-mcp.ts:15-197`), called from `packages/cli/src/cli-main.ts:1575` and `packages/cli/src/cli-main.ts:5970`.
 
 </details>
 
@@ -157,7 +157,7 @@ All three vendor-native loops, `runAnthropicComputerUse`, `runGeminiComputerUse`
 
 <details><summary>Source</summary>
 
-The 15-call default and the unfinished return (`packages/computer-use-provider/src/native-anthropic.ts:237`, `packages/computer-use-provider/src/native-anthropic.ts:317`, `packages/computer-use-provider/src/native-gemini.ts:171`, `packages/computer-use-provider/src/native-gemini.ts:212`, `packages/computer-use-provider/src/native-openai.ts:164`, `packages/computer-use-provider/src/native-openai.ts:216`). Each request carries a windowed copy of the history, built by `windowAnthropicMessages` and `windowGeminiContents` (`packages/computer-use-provider/src/native-anthropic.ts:254`, `packages/computer-use-provider/src/native-gemini.ts:176`).
+The 15-call default and the unfinished return (`packages/computer-use-provider/src/native-anthropic.ts:241`, `packages/computer-use-provider/src/native-anthropic.ts:321`, `packages/computer-use-provider/src/native-gemini.ts:171`, `packages/computer-use-provider/src/native-gemini.ts:212`, `packages/computer-use-provider/src/native-openai.ts:164`, `packages/computer-use-provider/src/native-openai.ts:216`). Each request carries a windowed copy of the history, built by `windowAnthropicMessages` and `windowGeminiContents` (`packages/computer-use-provider/src/native-anthropic.ts:258`, `packages/computer-use-provider/src/native-gemini.ts:176`).
 
 </details>
 
@@ -171,7 +171,7 @@ An `approveTool` handler can answer a gated call without running the tool: it re
 
 <details><summary>Source</summary>
 
-`response` and `result` answer the call and the tool does not run (`packages/core/src/runtime.ts:8208-8238`). The 16 KiB, `arguments` and `outputSchema` checks are in `packages/core/src/approval-arguments.ts:90-96` and `packages/core/src/approval-arguments.ts:277-286`. A remote MCP call drops them (`packages/core/src/runtime.ts:11026-11034`).
+`response` and `result` answer the call and the tool does not run (`packages/core/src/runtime.ts:8209-8239`). The 16 KiB, `arguments` and `outputSchema` checks are in `packages/core/src/approval-arguments.ts:90-96` and `packages/core/src/approval-arguments.ts:277-286`. A remote MCP call drops them (`packages/core/src/runtime.ts:11027-11035`).
 
 </details>
 
@@ -214,7 +214,7 @@ Set up Docker first on Linux for the orchestration script child. Bubblewrap need
 
 <details><summary>Source</summary>
 
-`packages/core/src/sandbox.ts:18-27` states what `LocalSandbox` confines. The home directory's credential stores: `SANDBOX_DEFAULT_HOME_SECRET_PATHS` in `packages/core/src/sandbox-shell-confinement.ts`. Kernel shell-write confinement checks Linux Landlock and macOS Seatbelt (`packages/core/src/sandbox-shell-confinement.ts:447-498`), and its writable roots hold the scratch directories the sandbox passes (`packages/core/src/sandbox-shell-confinement.ts:511-515`, `packages/core/src/sandbox.ts:776-780`). The Linux mount namespace's plan (`packages/core/src/sandbox-linux-mount-confinement.ts:321-515`) and setup script (`packages/core/src/sandbox-linux-mount-confinement.ts:1374-1508`).
+`packages/core/src/sandbox.ts:18-27` states what `LocalSandbox` confines. The home directory's credential stores: `SANDBOX_DEFAULT_HOME_SECRET_PATHS` in `packages/core/src/sandbox-shell-confinement.ts`. Kernel shell-write confinement checks Linux Landlock and macOS Seatbelt (`packages/core/src/sandbox-shell-confinement.ts:447-498`), and its writable roots hold the scratch directories the sandbox passes (`packages/core/src/sandbox-shell-confinement.ts:511-515`, `packages/core/src/sandbox.ts:776-780`). The Linux mount namespace's plan (`packages/core/src/sandbox-linux-mount-confinement.ts:329-533`) and setup script (`packages/core/src/sandbox-linux-mount-confinement.ts:1401-1535`).
 
 </details>
 
@@ -239,7 +239,7 @@ See [Sandbox options](../components/sandbox-options.md#image-and-network).
 
 <details><summary>Source</summary>
 
-The local plan per host (`packages/core/src/sandbox-network-confinement.ts:210-283`), the fix (`packages/core/src/sandbox-network-fix.ts:48-225`) and the refusal in `run` (`packages/core/src/sandbox.ts:1119-1122`). The host check `omega init` and chat use: `packages/core/src/sandbox-network-host.ts:229-285` and `packages/cli/src/init-sandbox-host.ts:43-94`; Docker's `userns-remap` and rootless check: `packages/core/src/sandbox-network-host.ts:154-209`. The templates' choice: `packages/core/src/builder.ts:557-566` and `packages/core/src/connectors.ts:1229-1233`; the first-run posture: `packages/core/src/builder.ts:2571-2617`. The Docker sandbox passes `--network` (`packages/core/src/sandbox.ts:2432-2433`), with `none` for `"none"` and `bridge` otherwise, and its constructor refuses `"egress"`. The managed-provider mapping is the managed sandbox provider's `src/register.ts`.
+The local plan per host (`packages/core/src/sandbox-network-confinement.ts:210-283`), the fix (`packages/core/src/sandbox-network-fix.ts:48-225`) and the refusal in `run` (`packages/core/src/sandbox.ts:1119-1122`). The host check `omega init` and chat use: `packages/core/src/sandbox-network-host.ts:229-285` and `packages/cli/src/init-sandbox-host.ts:43-94`; Docker's `userns-remap` and rootless check: `packages/core/src/sandbox-network-host.ts:154-209`. The templates' choice: `packages/core/src/builder.ts:557-566` and `packages/core/src/connectors.ts:1229-1233`; the first-run posture: `packages/core/src/builder.ts:2571-2617`. The Docker sandbox passes `--network` (`packages/core/src/sandbox.ts:2433-2434`), with `none` for `"none"` and `bridge` otherwise, and its constructor refuses `"egress"`. The managed-provider mapping is the managed sandbox provider's `src/register.ts`.
 
 </details>
 
@@ -249,7 +249,7 @@ The local plan per host (`packages/core/src/sandbox-network-confinement.ts:210-2
 
 <details><summary>Source</summary>
 
-`packages/core/src/sandbox.ts:1911-1946`.
+`packages/core/src/sandbox.ts:1912-1947`.
 
 </details>
 
@@ -260,7 +260,7 @@ With `antiLeak` `forbiddenPaths` that include `.git`, as the chat sandbox policy
 
 <details><summary>Source</summary>
 
-The refusal before the command: `packages/core/src/shell-line-git-writes.ts:5-9`. Protected paths are fingerprinted before the command and compared after it (`packages/core/src/sandbox.ts:2097-2103`). The read-only bind, with its device/inode and mountinfo checks, is the setup script (`packages/core/src/sandbox-linux-mount-confinement.ts:1374-1433`).
+The refusal before the command: `packages/core/src/shell-line-git-writes.ts:5-9`. Protected paths are fingerprinted before the command and compared after it (`packages/core/src/sandbox.ts:2098-2104`). The read-only bind, with its device/inode and mountinfo checks, is the setup script (`packages/core/src/sandbox-linux-mount-confinement.ts:1401-1460`).
 
 </details>
 
@@ -300,7 +300,7 @@ A `global` record is visible to every identity that names no different owner, wo
 
 <details><summary>Source</summary>
 
-The contract takes the identity on both calls (`packages/memory/src/stores/memory.ts:329-338`), and every store in `@omega/memory` and `@omega/core` applies it through `packages/memory/src/stores/memory-tenant-gate.ts:44-410`; the in-memory store does so at `packages/memory/src/stores/memory.ts:2698-2744`. The runtime and chat pass the identity on their own calls (`packages/core/src/contexts.ts:4120-4148`, `packages/core/src/runtime.ts:12216`, `packages/cli/src/chat/memory-transparency-surface.ts:815`, `packages/cli/src/chat/project-init-surface.ts:677`, `packages/cli/src/chat/turn-checkpoint.ts:364`, `packages/cli/src/chat/turn-checkpoint.ts:390`); retracting an owner-less `session` write is the one delete that goes by id alone (`packages/core/src/runtime.ts:12217-12221`). The kit's identity arms are `packages/memory/src/memory-store-conformance-identity.ts:37-57`. A driver checks before it deletes, for example `packages/memory/src/backends/memory-pgvector.ts:437-448`. A supersedes link counts only between records of one scope and tenant (`packages/memory/src/memory-supersession.ts:18-47`), and the view's `put` checks it against the identity's own records (`packages/memory/src/memory-tenant-scoped-store.ts:247-260`). The in-memory and file stores' `put` return the record they hold (`packages/memory/src/stores/memory.ts:2424-2460` and `packages/memory/src/stores/memory.ts:3200-3220`), and the view returns copies (`packages/memory/src/memory-tenant-scoped-store.ts:261-280`). The block filter applies `ownerId` and `workspaceId` only when the filter names them (`packages/memory/src/stores/memory.ts:12528-12551`).
+The contract takes the identity on both calls (`packages/memory/src/stores/memory.ts:329-338`), and every store in `@omega/memory` and `@omega/core` applies it through `packages/memory/src/stores/memory-tenant-gate.ts:44-410`; the in-memory store does so at `packages/memory/src/stores/memory.ts:2698-2744`. The runtime and chat pass the identity on their own calls (`packages/core/src/contexts.ts:4120-4148`, `packages/core/src/runtime.ts:12217`, `packages/cli/src/chat/memory-transparency-surface.ts:815`, `packages/cli/src/chat/project-init-surface.ts:677`, `packages/cli/src/chat/turn-checkpoint.ts:364`, `packages/cli/src/chat/turn-checkpoint.ts:390`); retracting an owner-less `session` write is the one delete that goes by id alone (`packages/core/src/runtime.ts:12218-12222`). The kit's identity arms are `packages/memory/src/memory-store-conformance-identity.ts:37-57`. A driver checks before it deletes, for example `packages/memory/src/backends/memory-pgvector.ts:437-448`. A supersedes link counts only between records of one scope and tenant (`packages/memory/src/memory-supersession.ts:18-47`), and the view's `put` checks it against the identity's own records (`packages/memory/src/memory-tenant-scoped-store.ts:247-260`). The in-memory and file stores' `put` return the record they hold (`packages/memory/src/stores/memory.ts:2424-2460` and `packages/memory/src/stores/memory.ts:3200-3220`), and the view returns copies (`packages/memory/src/memory-tenant-scoped-store.ts:261-280`). The block filter applies `ownerId` and `workspaceId` only when the filter names them (`packages/memory/src/stores/memory.ts:12528-12551`).
 
 </details>
 
@@ -380,7 +380,7 @@ Node has no `renameat2(RENAME_NOREPLACE)`, so the read-log scrub of an erase ren
 
 ### A process with many stores open may not notice a replaced directory
 
-When the directory of a record store, an event log or another memory file (consolidation receipts and rollback results, temporal decisions, a FAISS sidecar, a media vault, an embedded graph database) is replaced while a process has it open, the process refuses to read or write the new one (`MEM_STORE_FILE_REFUSED`). For that check it holds open at most 64 record store directories, 64 event log directories and 64 directories of the other files together. A store or log past that limit, or one whose directory the process may not list, may not notice that its directory was removed when the replacement was given the same inode number: it can then read and write the new directory's files.
+When the directory of a record store, an event log or another memory file (consolidation receipts and rollback results, temporal decisions, a FAISS sidecar, a media vault, an evaluation cache, an embedded graph database) is replaced while a process has it open, the process refuses to read or write the new one (`MEM_STORE_FILE_REFUSED`). For that check it holds open at most 64 record store directories, 64 event log directories and 64 directories of the other files together, the tenant folders of media vaults among them. A store or log past that limit, or one whose directory the process may not list, may not notice that its directory was removed when the replacement was given the same inode number: it can then read and write the new directory's files. On a FUSE mount such as sshfs, directory numbers may not last, so one of the other files past that limit uses the directory that is there.
 
 Past the limit, a store or log still notices on ext4, XFS and Btrfs under Linux with `/proc/self/fd`, if one of these was true by the time the process stopped holding its directory open: the directory had changed since it was created (creating or replacing a file in it changes it), or the process had read a creation time that differs from a directory's last change. Stop the process before you replace a store's directory, or open the store or log again right after.
 
@@ -510,7 +510,7 @@ A run reads the clock once and runs every memory search it makes on that instant
 
 <details><summary>Source</summary>
 
-The run's clock is read at `packages/core/src/runtime.ts:3964-3965` and applied to searches by `packages/core/src/agent-memory-recall.ts:464-479`. A search without an explicit query time uses the run clock when set and the wall clock otherwise (`packages/memory/src/stores/memory-run-clock.ts:10-17`, `packages/memory/src/stores/memory-store-guards.ts:87-95`). Recency uses that reference as well (`packages/memory/src/stores/memory.ts:10904-10909`, `packages/memory/src/stores/memory.ts:14206-14207`).
+The run's clock is read at `packages/core/src/runtime.ts:3964-3965` and applied to searches by `packages/core/src/agent-memory-recall.ts:468-483`. A search without an explicit query time uses the run clock when set and the wall clock otherwise (`packages/memory/src/stores/memory-run-clock.ts:10-17`, `packages/memory/src/stores/memory-store-guards.ts:87-95`). Recency uses that reference as well (`packages/memory/src/stores/memory.ts:10904-10909`, `packages/memory/src/stores/memory.ts:14206-14207`).
 
 </details>
 
@@ -542,7 +542,7 @@ Nothing rewrites stored records. To make such a record follow its owner, write i
 
 <details><summary>Source</summary>
 
-The automatic writes of a run with a `userId` name the run's session only at `session` scope and keep it in `metadata.sessionId` otherwise (`packages/core/src/runtime.ts:9759-9773`, `packages/core/src/runtime.ts:9794-9809`). A record and a query that both name a session and differ are withheld by `session_mismatch` (`packages/memory/src/stores/memory.ts:12229-12242`).
+The automatic writes of a run with a `userId` name the run's session only at `session` scope and keep it in `metadata.sessionId` otherwise (`packages/core/src/runtime.ts:9760-9774`, `packages/core/src/runtime.ts:9795-9810`). A record and a query that both name a session and differ are withheld by `session_mismatch` (`packages/memory/src/stores/memory.ts:12229-12242`).
 
 </details>
 
@@ -744,7 +744,7 @@ The manifest check refuses the values you pass as `--redaction-secret`, and a li
 
 <details><summary>Source</summary>
 
-The manifest scan refuses secret-named, secret-shaped and random-looking literals unless `--allow-literal` names them (`packages/cli/src/adapter-manifest-secret-scan.ts:69`, `packages/cli/src/delegated-work-code-worker-admit-command.ts:124`).
+The manifest scan refuses secret-named, secret-shaped and random-looking literals unless `--allow-literal` names them (`packages/cli/src/adapter-manifest-secret-scan.ts:69`, `packages/cli/src/delegated-work-code-worker-admit-command.ts:125`).
 
 </details>
 
@@ -1260,7 +1260,7 @@ In a folder without git, a checkpoint of `omega chat` holds no file over 8 MB. `
 
 <details><summary>Source</summary>
 
-The largest file a checkpoint holds and the largest sum: `packages/cli/src/chat/rewind-checkpoints.ts:32-33`.
+The largest file a checkpoint holds and the largest sum: `packages/cli/src/chat/rewind-checkpoints.ts:46-47`.
 
 </details>
 

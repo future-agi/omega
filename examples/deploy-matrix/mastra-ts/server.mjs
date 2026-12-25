@@ -27,7 +27,7 @@ async function runMastraAgent(messages) {
     );
   }
   const baseUrl = (process.env.OPENAI_BASE_URL ?? "https://api.openai.com/v1").replace(/\/+$/u, "");
-  const model = (process.env.OPENAI_MODEL ?? "gpt-4o-mini").trim() || "gpt-4o-mini";
+  const model = (process.env.OPENAI_MODEL ?? "gpt-6-luna").trim() || "gpt-6-luna";
 
   const openai = createOpenAI({
     apiKey,

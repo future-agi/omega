@@ -31,7 +31,7 @@ West   ████████████████████████ 
 
 ```bash
 export OPENAI_API_KEY=...
-omega hub run data-analyst --live openai:gpt-4o-mini
+omega hub run data-analyst --live openai:gpt-6-luna
 ```
 
 The live model makes the decisions the scripted one replays. A live run makes at most 8 model calls, billed to your account. Anthropic and Vertex AI work the same way with `ANTHROPIC_API_KEY` or `OMEGA_VERTEX_CREDS`.

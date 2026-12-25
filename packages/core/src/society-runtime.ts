@@ -3621,7 +3621,7 @@ export async function runSociety(
   // by matching the subtask's role to the formation plan's role assignments.
   //
   // Priority: (1) role match in formedPlan.assignments, (2) round-robin fallback.
-  const ownerMap = new Map<string, string>();
+  const ownerMap = new Map<string, string>(); const stoppedParts = new Map<string, string>(); // parts whose member the person stopped (memberTaskControl), with that member
 
   /**
    * Resolve a subtask to a real society member agent id.
@@ -5509,7 +5509,7 @@ export async function runSociety(
       for (const reassignment of proposal.roleOptimization.reassignments) {
         const affectedSubtaskIds: string[] = [];
         for (const subtask of subtasks) {
-          if (taskTypeForSubtask(subtask) !== reassignment.taskType || ownerMap.get(subtask.id) === (plannedOwnerOf(subtask) ?? null) ||
+          if (taskTypeForSubtask(subtask) !== reassignment.taskType || [...stoppedParts.values()].includes(ownerMap.get(subtask.id) ?? "") || ownerMap.get(subtask.id) === (plannedOwnerOf(subtask) ?? null) ||
             (maxConcurrentSubtasks > 1 && subtask.id === integratingSubtaskId)) {
             continue;
           }
@@ -6347,7 +6347,7 @@ export async function runSociety(
           return;
         }
 
-        const assignee = ownerMap.get(subtaskId) ?? society.members[0]?.endpoint.id ?? "unknown";
+        const assignee = memberForPart(subtaskId, ownerMap, society.members.map((member) => member.endpoint.id), new Set(stoppedParts.values()));
         prog.assignee = assignee;
 
         // DURABLE RESUME (opt-in): a subtask the queue file shows completed by an earlier run of this society,
@@ -6473,7 +6473,7 @@ export async function runSociety(
           markExecutionSettled,
         });
         if (memberTaskInput !== undefined) {
-          options.memberTaskControl?.register(memberTaskInput, (reason) => memberAbortController.abort(reason));
+          options.memberTaskControl?.register(memberTaskInput, (reason) => { stoppedParts.set(subtaskId, assignee); memberAbortController.abort(reason); });
         }
         if (memberTaskInput !== undefined && (workerProvider !== undefined || options.workerExecutor !== undefined)) {
           const lane: SocietyMemberSteerLane = {
@@ -6737,7 +6737,7 @@ export async function runSociety(
           // Worker did not process (simulated crash) — re-delegate to another member
           const originalAssignee = prog.assignee;
           const altMember = society.members.find((m) => m.endpoint.id !== originalAssignee);
-          if (altMember !== undefined && prog.attempts < 2) {
+          if (altMember !== undefined && prog.attempts < 2 && !stoppedParts.has(subtaskId)) {
             const newAssignee = altMember.endpoint.id;
             ownerMap.set(subtaskId, newAssignee);
             prog.assignee = newAssignee;
@@ -8805,3 +8805,5 @@ import {
   type SocietyRunLimiter,
   type SocietyRunTurnRequest,
 } from "./society-run-limiter.js";
+// Imported last (imports are hoisted) so the lines above do not move.
+import { memberForPart } from "./society-tree-stopped-parts.js";

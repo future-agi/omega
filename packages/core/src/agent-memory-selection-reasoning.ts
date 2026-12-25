@@ -1,3 +1,4 @@
+import { anthropicThinksByDefault } from "./anthropic-model-refusals.js";
 import type { ModelProvider, ModelRequest } from "./types.js";
 import { regExpTest } from "./own-fields.js";
 
@@ -133,6 +134,12 @@ export function memorySelectionRequestThinks(request: ModelRequest): boolean {
   return effort !== undefined && !(typeof effort === "string" && NO_THINKING_EFFORTS.has(effort.toLowerCase()));
 }
 
+/** A Claude model that thinks without being asked. A provider without a registry route names its model in `requestModel`. */
+function thinksUnasked(provider: ModelProvider, modelId: unknown): boolean {
+  const model = modelId ?? data(provider, "requestModel");
+  return typeof model === "string" && anthropicThinksByDefault(model.toLowerCase());
+}
+
 export function memorySelectionReasoning(provider: ModelProvider) {
   const route = data(provider, "route");
   const modelId = data(route, "modelId");
@@ -150,7 +157,8 @@ export function memorySelectionReasoning(provider: ModelProvider) {
   // A Chat Completions floor such as an OpenRouter `none` is only a request the upstream may ignore: the model may
   // think anyway, and 256 tokens would cut it. That route keeps the generic ceiling, like a reasoning route.
   const unpinnedFloor = supported && effort !== undefined && effort !== "";
-  return { modelId: typeof modelId === "string" ? modelId : undefined, supported, effort, fastCap: allowlisted || (!reasons && !unpinnedFloor), allowlisted };
+  return { modelId: typeof modelId === "string" ? modelId : undefined, supported, effort, fastCap: allowlisted || (!reasons && !unpinnedFloor), allowlisted,
+    thinksUnasked: thinksUnasked(provider, modelId) };
 }
 
 export function memorySelectionMinimumReasoning(provider: ModelProvider): string | undefined {

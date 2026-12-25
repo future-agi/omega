@@ -406,6 +406,21 @@ describe("long texts", () => {
     expect(ms(unit.repeat(Math.ceil(40_000 / unit.length)))).toBeLessThan(2_000);
   });
 
+  it("reads 200,000 characters with a name in each sentence", () => {
+    expect(ms("we met Anna and Peter in Berlin. ".repeat(6_000))).toBeLessThan(2_000);
+  });
+
+  it.each(["“", "‘a"])("reads 40,000 characters with %s that nothing closes in one pass", (unit) => {
+    expect(ms(unit.repeat(40_000 / unit.length))).toBeLessThan(2_000);
+  });
+
+  it("still finds a quotation before and after marks that nothing closes", () => {
+    const text = "she read “war and peace” und „faust“ und \"emil\"";
+    expect(gate.hasJointAnswerSubjectSupport(text, ["war and peace", "emil"])).toBe(true);
+    expect(gate.hasJointAnswerSubjectSupport(text, ["war peace", "emil"])).toBe(false);
+    expect(gate.hasJointAnswerSubjectSupport(text, ["war and peace"])).toBe(false);
+  });
+
   it("still finds each possessive, also one that follows another without a break", () => {
     const both = "what is a's你's plan";
     expect(gate.hasJointAnswerSubjectSupport(both, ["a", "你"])).toBe(true);

@@ -79,7 +79,8 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("chat/key-stores.ts")]: { writes: [] },
   // Reads providers.json to list the added providers; providers/provider-store.ts writes it.
   [cli("connect/providers.ts")]: { writes: [], other: ["providers.json"] },
-  [cli("chat/config.ts")]: { writes: ["config.json"], other: ["chat.config.json"] },
+  // Reads connect.json for how the ChatGPT sign-in was made; connect/store.ts writes it.
+  [cli("chat/config.ts")]: { writes: ["config.json"], other: ["chat.config.json", "connect.json"] },
   [cli("mcp-command.ts")]: { writes: ["config.json"], other: ["chat.config.json"] },
   // Reads connect.json (connectStorePath in connect/store.ts) to mask saved keys, and writes nothing.
   [cli("connect/stored-secret-values.ts")]: { writes: [] },
@@ -96,7 +97,17 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("update/package-manager-update.ts")]: { writes: ["auto-update.log"], other: ["package.json"] },
   // Reads the size of npm's cache disk (~/.npm); it writes beside the installed package, not in the home.
   [cli("update/staged-install.ts")]: { writes: [], other: ["package.json"] },
+  // The compiled form of the program, and an empty file beside it while a program runs that could write it.
+  [cli("compile-cache-folder.ts")]: {
+    writes: ["compile-cache", ".omega-compile-cache"],
+    derived: ["compile-cache.<process id>"]
+  },
   [cli("gateway-auth-store.ts")]: { writes: ["auth.json"] },
+  // omega doctor reads the files of the home and of the project to check them, and names the home in what it says.
+  [cli("doctor/doctor-command.ts")]: {
+    writes: [],
+    other: ["providers.json", "omega.agent.json", "memory.json", "hooks.json", "installations.json", "first-run.json"]
+  },
   // omega doctor reads who may reach the gateway from these files and writes nothing.
   [cli("doctor/access-control.ts")]: { writes: [], other: ["gateway.json", "gateway-pairing.json", "gateway-identity.json"] },
   [cli("chat/project-instructions.ts")]: { writes: [], other: ["config.json"] },
@@ -111,6 +122,7 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("chat/mcp-token-store.ts")]: { writes: ["mcp-tokens.json", "mcp-oauth-receipts.json"] },
   [cli("chat/mcp-secrets.ts")]: { writes: ["mcp-secrets.json"] },
   [cli("chat/mcp-earlier-servers.ts")]: { writes: ["mcp-servers.json"] },
+  [cli("chat/tui/map-servers-notice.ts")]: { writes: ["mcp-map-servers.json"] },
   [cli("chat/mcp-surface.ts")]: { writes: ["mcp-surface.json", "mcp-surface.key"] },
   [cli("plugin-secrets.ts")]: { writes: ["plugin-secrets.json"] },
   [cli("plugin-earlier-approval.ts")]: { writes: ["plugin-approvals.json"] },

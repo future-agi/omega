@@ -8,10 +8,10 @@ import {
   type Message,
   type RuntimeMiddleware
 } from "@omega/core";
-import { environmentSecretValues } from "../connect/known-secret-values.js";
+import { startCache } from "../compile-cache-folder.js"; import { environmentSecretValues } from "../connect/known-secret-values.js";
 import { ownField, regExpExec, regExpReplace, regExpTest, splitLiteral } from "../own-fields.js";
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
-import { loadManagedSettings } from "./managed-settings.js";
+import { loadManagedSettings } from "./managed-settings.js"; import { stringifyJsonLine } from "./terminal-text-sanitizer.js";
 
 /** Protocol version for structured lifecycle hook audit records. */
 export const LIFECYCLE_HOOKS_PROTOCOL = "omega-lifecycle-hooks/v1";
@@ -1214,7 +1214,7 @@ function executeHookProcess(
       argv = ["-c", hook.command as string];
     }
 
-    let child;
+    let child; let ended: ((couldWrite: boolean) => void) | undefined;
     try {
       child = spawn(file, argv, {
         cwd: options.cwd,
@@ -1222,7 +1222,7 @@ function executeHookProcess(
         stdio: ["pipe", "pipe", "pipe"],
         detached,
         shell: false
-      });
+      }); ended = startCache()?.started(); // a hook runs without a sandbox
     } catch (error) {
       resolve({
         event: hook.event,
@@ -1255,7 +1255,7 @@ function executeHookProcess(
 
     const finish = (result: LifecycleHookExecutionOutcome): void => {
       if (settled) return;
-      settled = true;
+      settled = true; ended?.(true);
       clearTimeout(timer);
       resolve(result);
     };
@@ -1541,7 +1541,7 @@ export async function runWorkspaceLifecycleHooks(
       timestamp: now().toISOString()
     };
 
-    const outcome = await executeHookProcess(hook, JSON.stringify(payload), {
+    const outcome = await executeHookProcess(hook, stringifyJsonLine(payload), {
       cwd: canonicalWorkspaceRoot(input.hookCwd ?? canonicalRoot),
       env: scrubbedEnv
     });

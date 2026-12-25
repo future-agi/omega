@@ -1,5 +1,6 @@
 import path from "node:path";
 import { augmentArgsWithConfig, loadChatConfig } from "../chat/config.js";
+import { startModel } from "../chat/start-default-model.js";
 import type { ChatCommandIo } from "../chat/types.js";
 import {
   agreedEnvKey,
@@ -15,9 +16,8 @@ import {
   type EnvKey,
 } from "../chat/unnamed-model.js";
 import { hasFlag, valueAfter } from "../chat/utils.js";
-import { defaultModelForVendor } from "../connect/backend.js";
 import type { ConnectVendor } from "../connect/store.js";
-import { CONNECT_VENDORS, VENDOR_PROFILES, vendorEnvApiKey } from "../connect/vendor-metadata.js";
+import { VENDOR_PROFILES, vendorEnvApiKey, vendorsByEnvKey } from "../connect/vendor-metadata.js";
 import { stopStartupProgress } from "../startup-progress.js";
 
 /**
@@ -61,7 +61,7 @@ export async function envKeyToAsk(
   )
     return undefined;
   const { refusedEnvKeys } = readChatModelMemory(env);
-  const key = CONNECT_VENDORS.flatMap((vendor): EnvKey[] => {
+  const key = vendorsByEnvKey(env).flatMap((vendor): EnvKey[] => {
     const envVar =
       VENDOR_PROFILES[vendor].keyless === true ? undefined : vendorEnvApiKey(vendor, env)?.envVar;
     return envVar === undefined || refusedEnvKeys.includes(envVar) ? [] : [{ vendor, envVar }];
@@ -77,7 +77,7 @@ export async function envKeyToAsk(
 /** `Found OPENAI_API_KEY. Use OpenAI (gpt-4o)? Enter yes, Esc no`, and the host when a base URL sends the key elsewhere. */
 export function envKeyQuestion(key: EnvKey, env: NodeJS.ProcessEnv): string {
   const host = customHost(key.vendor, env);
-  return `Found ${key.envVar}. Use ${chatVendorName(key.vendor)}${host === undefined ? "" : ` at ${host}`} (${envKeyModel(key.vendor, env)})? Enter yes, Esc no `;
+  return `Found ${key.envVar}. Use ${chatVendorName(key.vendor)}${host === undefined ? "" : ` at ${host}`} (${startModel(key.vendor, "apiKey", env)})? Enter yes, Esc no `;
 }
 
 function customHost(vendor: ConnectVendor, env: NodeJS.ProcessEnv): string | undefined {
@@ -88,10 +88,6 @@ function customHost(vendor: ConnectVendor, env: NodeJS.ProcessEnv): string | und
         ? env["ANTHROPIC_BASE_URL"]
         : undefined;
   return url !== undefined && URL.canParse(url.trim()) ? new URL(url.trim()).host : undefined;
-}
-
-function envKeyModel(vendor: ConnectVendor, env: NodeJS.ProcessEnv): string {
-  return env[VENDOR_PROFILES[vendor].modelEnv]?.trim() || defaultModelForVendor(vendor, "apiKey");
 }
 
 /** The terminal the question is read from; `process.stdin` and `process.stdout` in the CLI. */
@@ -229,6 +225,13 @@ function savedLaunchArgs(args: readonly string[], io: ChatCommandIo): readonly s
   }
 }
 
+/** `--model auto` names no provider: whether one is there now is decided without it. */
+function withoutAutoModel(args: readonly string[]): readonly string[] {
+  if (valueAfter(args, "--model")?.trim().toLowerCase() !== "auto") return args;
+  const at = args.indexOf("--model");
+  return args.filter((arg, index) => !arg.startsWith("--model=") && (at < 0 || (index !== at && index !== at + 1)));
+}
+
 /** `omega setup` for line mode, without a key the person said no to. `--add`: it asks even when another one is ready. */
 async function runTerminalSetup(args: readonly string[], io: ChatCommandIo): Promise<number> {
   const { setupCommand } = await import("../setup-command.js");
@@ -253,7 +256,7 @@ export async function setupForHeldMessage(
   );
   await runTerminalSetup(args, io);
   const env = io.env ?? process.env;
-  const saved = savedLaunchArgs(args, io);
+  const saved = withoutAutoModel(savedLaunchArgs(args, io));
   if (chatRouteNamed(saved, env) || (await personChatChoice(saved, env)) !== undefined) return true;
   process.stdout.write(
     `\n  No model was connected, so this message was not sent:\n  ${message}\n  Connect one with \`omega setup\`, or try the offline demo with \`omega chat --backend echo\`.\n`,

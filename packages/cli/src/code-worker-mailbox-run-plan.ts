@@ -1,4 +1,5 @@
 import type { AgentMailboxDelivery } from "@omega/core";
+import { forwardedText } from "./cli-arg-forwarding.js";
 
 export interface MailboxDeliveryContextInput {
   readonly deliveries: readonly AgentMailboxDelivery[];
@@ -11,7 +12,6 @@ export type CodeWorkerMailboxRunPlanningTransport =
   | { readonly kind: "server"; readonly serverUrl: string };
 
 export interface CodeWorkerMailboxRunChatArgsInput {
-  readonly task: string;
   readonly transport: CodeWorkerMailboxRunPlanningTransport;
   readonly sessionId: string;
   readonly sourceDeliveryId: string;
@@ -71,6 +71,7 @@ export function assertCodeWorkerMailboxRunBatchSafeArgs(
   }
 }
 
+/** The options of the chat that runs one claimed message. The message's text is handed to the chat beside them. */
 export function codeWorkerMailboxRunChatArgs(
   args: readonly string[],
   input: CodeWorkerMailboxRunChatArgsInput
@@ -78,12 +79,9 @@ export function codeWorkerMailboxRunChatArgs(
   const forwarded = stripCodeWorkerMailboxRunArgs(args);
   const chatArgs = [
     ...forwarded,
-    "--task",
-    input.task,
     "--mailbox-session-id",
     input.sessionId,
-    "--mailbox-parent-delivery-id",
-    input.sourceDeliveryId,
+    ...forwardedText("--mailbox-parent-delivery-id", input.sourceDeliveryId),
     "--evidence-ref",
     `omega://agent-mailbox-deliveries/${input.sourceDeliveryId}`,
     "--created-at",
@@ -99,15 +97,11 @@ export function codeWorkerMailboxRunChatArgs(
   } else {
     chatArgs.push("--mailbox-store", input.transport.mailboxStorePath);
   }
-  if (input.workerId !== undefined) {
-    chatArgs.push("--worker", input.workerId);
-  }
-  if (input.workItemId !== undefined) {
-    chatArgs.push("--work-item-id", input.workItemId);
-  }
-  for (const evidenceRef of input.evidenceRefs ?? []) {
-    chatArgs.push("--evidence-ref", evidenceRef);
-  }
+  chatArgs.push(
+    ...forwardedText("--worker", input.workerId),
+    ...forwardedText("--work-item-id", input.workItemId),
+    ...(input.evidenceRefs ?? []).flatMap((evidenceRef) => forwardedText("--evidence-ref", evidenceRef))
+  );
   return chatArgs;
 }
 

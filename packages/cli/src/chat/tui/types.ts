@@ -419,7 +419,7 @@ export interface TuiModelOption {
   readonly configured: boolean;
   readonly via?: "env" | "connect" | "local" | "none";
   /** OpenAI OAuth selects the Codex backend and its narrower model catalog. */
-  readonly authMode?: "oauth" | "apiKey";
+  readonly authMode?: "oauth" | "apiKey"; readonly sharedKey?: true; // found only under a name other services use too (GOOGLE_API_KEY): never chosen for the person
   /**
    * How this provider authenticates, when that is NOT "paste an API key". `service-account` is the house
    * Vertex model: a Google service-account JSON key FILE, so a row that reads "needs VERTEX key" is
@@ -433,6 +433,8 @@ export interface TuiModelOption {
   readonly serverStatus?: string;
   /** A provider of the project's models.json that is not in use until the person answers `/trust`. */
   readonly waiting?: true;
+  /** The launch or the settings asked for this provider, for `model` of it, or for both. Setup starts what was asked. */
+  readonly asked?: { readonly provider: boolean; readonly model?: string };
 }
 
 export type TuiOnboardingCompletion =
@@ -571,6 +573,8 @@ export interface ChatTuiController {
    * chooser opens, so a running server shows as ready with its installed models (TUI-B06).
    */
   refreshModelOptions?(): void;
+  /** The model options as they are now: another window may have saved or removed a key since the last `onModelOptions`. */
+  modelOptionsNow?(): readonly TuiModelOption[];
   /** Complete first-run onboarding with a real provider/model and persist setup completion. */
   completeOnboarding?(vendor: string): TuiOnboardingCompletion | Promise<TuiOnboardingCompletion>;
   /**
@@ -634,8 +638,8 @@ export interface ChatTuiController {
   trustMcpSurface?(target: string): Promise<{ readonly ok: boolean; readonly note: string }>;
   /** Phase MCP 3b — store a server secret (by env var) to the governed 0600 store; injected at next start. */
   storeMcpSecret?(envVarName: string, value: string): void;
-  /** Add a named `/secret` value to this session's shell environment after storing it. */
-  addChatSecret?(envVarName: string, value: string): void;
+  /** Add a named `/secret` value to this chat's shell after storing it. `waiting`: the shell gets it when it starts. */
+  addChatSecret?(envVarName: string, value: string): "given" | "waiting" | "refused";
   /** Phase IMPORT.2 — copy provider keys from another CLI (hermes/openclaw) into the connect store (no echo). */
   importProviderKeys?(tool: string): Promise<{ readonly imported: readonly string[]; readonly note?: string }>;
   /**
@@ -772,7 +776,7 @@ export interface ChatTuiController {
   /** Update browser autonomy without changing file or shell permission policy. */
   setBrowserAutonomy?(mode: "auto" | "approve"): void;
   /** True when initial provider startup failed (TUI-STARTUP-001) and no live session is active. */
-  hasStartupFailure?(): boolean;
+  hasStartupFailure?(): boolean; askedAtStart?(): StartAsked | undefined;
   /**
    * After a sign-out removed the credentials of `removedVendors`: stop every request that would still send one of them.
    * `note` says what the chat does now, and names an environment variable that still holds a key of these vendors.
@@ -802,6 +806,15 @@ export interface ChatTuiController {
    * Older/demo/managed controllers may omit it when they have no local async resources to drain.
    */
   shutdown?(): Promise<TuiShutdownResult>;
+  /**
+   * After `stop()`: whether the conversation is in the session store. `now` is what is known at once, `done` settles
+   * when the last write did. Undefined when the conversation has no turn, so there is nothing to resume.
+   */
+  savedOnExit?(): { readonly now: boolean; readonly done: Promise<boolean> } | undefined;
+  /** How long an exit waits for a started `shutdown()`; undefined for the usual limit. */
+  exitLimitMs?(): number | undefined;
+  /** At the end of that wait: names on stderr the lanes that `shutdown()` has not dealt with. */
+  nameLanesLeft?(): void;
   stop(): void;
   /** The session's title (`/title`, `/rename`, a resumed session's saved title); the terminal title shows it. */
   sessionTitle?(): string | undefined;
@@ -875,4 +888,14 @@ export interface TuiOAuthLoginResult {
   readonly cancelled?: boolean;
   /** The browser never called back, or the device code was not approved, in time. */
   readonly timedOut?: boolean;
+}
+
+/** What a chat that did not start was asked for with a flag or in the settings. */
+export interface StartAsked {
+  /** As it was typed: `openai/gpt-4o`, `claude-sonnet-5-5`, or a provider when no model was named. */
+  readonly name: string;
+  /** False when only a provider was named. */
+  readonly model: boolean;
+  /** The provider answered that it has no such model, so setup does not ask for it again. */
+  readonly unavailable: boolean;
 }

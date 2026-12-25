@@ -5,7 +5,7 @@ import type { ModelRequest } from "@omega/core";
 import { markTestFetch } from "@omega/core/testing";
 import { vertexCredentialPresent } from "./vertex-backend.js";
 import { resolveBackendProvider } from "../backend-provider.js";
-import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as modelsDev from "../connect/models-dev.js";
 import {
   KEYLESS_FALLBACK_NOTICE,
@@ -16,6 +16,7 @@ import {
   isUnknownModelResolutionMessage,
   resolveChatBackend,
 } from "./backend-resolution.js";
+import { setManagedSettingsSystemPathForTests } from "./managed-settings.js";
 import type { ChatCommandIo } from "./types.js";
 import { VENDOR_PROFILES } from "../connect/backend.js";
 import { OmegaConnectStore } from "../connect/store.js";
@@ -406,6 +407,81 @@ describe("--model validation against the provider catalog", () => {
       "--backend", "groq", "--model", "anything-goes-xyz"
     ]);
     expect(resolved.ok).toBe(true);
+  });
+});
+
+describe("a server with model names of its own and a cached list of the vendor's models", () => {
+  const OWN = "http://127.0.0.1:9/v1";
+  const KEYS = { OPENAI_API_KEY: "sk-test-not-real", ANTHROPIC_API_KEY: "sk-ant-test-not-real" };
+  let home: string;
+  beforeEach(() => {
+    home = mkdtempSync(path.join(tmpdir(), "omega-own-server-home-"));
+    const listed = (id: string, model: string) => ({ id, models: { [model]: { id: model } } });
+    writeFileSync(
+      path.join(home, "models-dev.json"),
+      JSON.stringify({
+        fetchedAt: Date.now(),
+        api: {
+          openai: listed("openai", "gpt-4o"),
+          anthropic: listed("anthropic", "claude-sonnet-5"),
+          lmstudio: listed("lmstudio", "openai/gpt-oss-20b"),
+        },
+      }),
+    );
+  });
+  afterEach(() => {
+    rmSync(home, { recursive: true, force: true });
+  });
+  /** No request may leave: the resolution reads the cached list and nothing else. */
+  const start = (args: string[], env: Record<string, string>) =>
+    resolveChatBackend(
+      {
+        env: { OMEGA_HOME: home, ...KEYS, ...env } as NodeJS.ProcessEnv,
+        fetch: markTestFetch(async () => {
+          throw new Error("no request was expected");
+        }),
+      },
+      args,
+    );
+
+  it.each([
+    ["openai", { OPENAI_BASE_URL: OWN }],
+    ["anthropic", { ANTHROPIC_BASE_URL: "http://127.0.0.1:9" }],
+    ["lmstudio", {}],
+    ["openai", { OPENAI_BASE_URL: "https://gateway.futureagi.com/v1" }],
+  ])("%s takes a model name that the list does not have", async (backend, env) => {
+    const resolved = await start(["--backend", backend, "--model", "my-own-model"], env);
+    expect(resolved).toMatchObject({ ok: true, model: "my-own-model" });
+  });
+  it.each([
+    ["no address is set", {}],
+    ["the address is empty", { OPENAI_BASE_URL: "  " }],
+    ["the address is the vendor's own", { OPENAI_BASE_URL: "https://api.openai.com/v1" }],
+    ["the address is the vendor's own in a region", { OPENAI_BASE_URL: "https://eu.api.openai.com/v1" }],
+    ["only another vendor has one", { ANTHROPIC_BASE_URL: "http://127.0.0.1:9" }],
+  ])("a wrong name is still refused when %s", async (_when, env) => {
+    const resolved = await start(["--backend", "openai", "--model", "gpt-4o-typo"], env);
+    expect(resolved).toMatchObject({
+      ok: false,
+      message: expect.stringContaining('Unknown model "gpt-4o-typo" for provider "openai"'),
+    });
+  });
+  it("a name that only starts like the vendor's host is an address of one's own", async () => {
+    const env = { OPENAI_BASE_URL: "http://api.openai.com.example.invalid/v1" };
+    expect(await start(["--backend", "openai", "--model", "my-own-model"], env)).toMatchObject({
+      ok: true,
+    });
+  });
+  it("a ChatGPT sign-in does not go to that address, so its list still decides", async () => {
+    await new OmegaConnectStore({ dir: home, env: {} as NodeJS.ProcessEnv }).setCredential({
+      vendor: "openai",
+      authMode: "oauth",
+      secret: new RedactedSecret("made-up-token", "openai-oauth"),
+      source: "login",
+    });
+    const env = { OPENAI_BASE_URL: OWN, OPENAI_API_KEY: "", CODEX_HOME: home };
+    const resolved = await start(["--backend", "openai", "--model", "my-own-model"], env);
+    expect(resolved).toMatchObject({ ok: false });
   });
 });
 
@@ -874,6 +950,30 @@ describe("F-004: the implicit Vertex house default is disclosed, never silent", 
       expect(stderr.text()).toContain('"override-project"');
       expect(stderr.text()).not.toContain("key-project");
     } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("leaves Vertex AI out where the managed settings list other providers, and says so", async () => {
+    const { dir, file } = saFile("listed-project");
+    const stderr = captureStderr();
+    const rules = path.join(dir, "rules.json");
+    setManagedSettingsSystemPathForTests(rules);
+    try {
+      const start = async (allowedProviders: readonly string[], args: readonly string[] = [], key: NodeJS.ProcessEnv = {}) => {
+        writeFileSync(rules, JSON.stringify({ auth: { allowedProviders } }));
+        return resolveChatBackend({ env: { OMEGA_HOME: dir, OMEGA_VERTEX_SA: file, ...key } }, args);
+      };
+      const auto = ["--model", "auto"];
+      expect(await start(["anthropic"])).toMatchObject({ ok: true, keylessFallback: true });
+      expect(stderr.text().trim()).toBe("omega: OMEGA_VERTEX_SA is set, but the managed settings of your organization do not allow Vertex AI, so this chat does not use it.");
+      expect(await start(["anthropic"], auto)).toMatchObject({ ok: false, message: expect.stringContaining("allow only these providers: anthropic") });
+      const key = { ANTHROPIC_API_KEY: "test-anthropic" };
+      expect(await start(["anthropic"], auto, key)).toMatchObject({ ok: true, resolvedCredentialVendor: "anthropic" });
+      expect(await start(["vertex"], auto, key)).toMatchObject({ ok: true, impliedBackend: "vertex" });
+      expect(await start(["vertex"])).toMatchObject({ ok: true, impliedBackend: "vertex" });
+    } finally {
+      setManagedSettingsSystemPathForTests(undefined);
       rmSync(dir, { recursive: true, force: true });
     }
   });

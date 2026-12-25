@@ -74,13 +74,13 @@ export const COMMAND_WRAPPERS: Readonly<Record<string, WrapperSpec>> = {
 
 /**
  * The shell a program word names: its basename after either kind of slash, lower-cased, without a
- * Windows `.exe`, `.cmd` or `.bat` (`C:\\Git\\bin\\bash.exe` is `bash`, `/bin/zsh` is `zsh`), for
+ * Windows `.exe`, `.com`, `.cmd` or `.bat`, also with dots after it (`C:\\Git\\bin\\bash.exe` is `bash`, `/bin/zsh` is `zsh`), for
  * {@link SHELL_PROGRAMS}. Shell resolution names shells with this same function, so every shell the
  * shell tool can be configured to spawn is one the guard reads as a shell.
  */
 export function shellProgramName(program: string): string {
   const base = program.slice(Math.max(program.lastIndexOf("/"), program.lastIndexOf("\\")) + 1);
-  return base.toLowerCase().replace(/\.(?:exe|cmd|bat)$/u, "");
+  return base.toLowerCase().replace(/\.(?:exe|com|cmd|bat)\.*$/u, "");
 }
 
 /**
@@ -222,8 +222,10 @@ export interface ShellInvocationScan {
   /** The shell reads its commands from stdin (no operand, or `-s`). */
   readonly stdin: boolean;
   readonly uncertain: boolean;
-  /** With `stdin`: nothing in the words hands the shell a command, so without input it runs none (PowerShell). */
+  /** With `stdin`: the words hand the shell no text, so without input it runs none, or only its `script` (PowerShell). */
   readonly idle?: boolean;
+  /** The words after `script` are its arguments whatever they hold: PowerShell's `-File`. */
+  readonly fixedScript?: boolean;
 }
 
 /** Scan a shell's options (`bash -lc`, `sh -e -c`, `bash -o pipefail -c`, `bash --rcfile f script`). `words[start - 1]` names it. */
@@ -403,6 +405,8 @@ const POWERSHELL_SCRIPT_ARGUMENT = /^[\p{L}\p{N}_.~:/\\=+, -]*$/u;
  */
 function scanPowerShellInvocation(words: readonly (string | undefined)[], start: number): ShellInvocationScan {
   const text = (at: number): ShellInvocationScan => (at < words.length ? { command: at, stdin: false, uncertain: false } : { stdin: false, uncertain: true });
+  let stays = false; // with `-NoExit` it goes on with its input after the script
+  const script = (at: number): ShellInvocationScan => ({ script: at, stdin: stays, uncertain: false, ...(stays ? { idle: true } : {}) });
   for (let i = start; i < words.length; i += 1) {
     const word = words[i];
     if (word === undefined) return { stdin: false, uncertain: true };
@@ -410,16 +414,17 @@ function scanPowerShellInvocation(words: readonly (string | undefined)[], start:
     const mark = POWERSHELL_OPTION_WORD.exec(word);
     if (mark === null) {
       const isScript = regExpTest(POWERSHELL_SCRIPT, word) && words.slice(i + 1).every((next) => next !== undefined && regExpTest(POWERSHELL_SCRIPT_ARGUMENT, next));
-      return isScript ? { script: i, stdin: false, uncertain: false } : text(i);
+      return isScript ? script(i) : text(i);
     }
     const key = word.slice(mark[0].length).toLowerCase();
     if ("version".startsWith(key)) {
       if (regExpTest(/^\d+(?:\.\d+)*$/u, words[i + 1] ?? "")) i += 1; // Windows PowerShell starts that version of itself
       continue;
     }
-    const does = POWERSHELL_OPTIONS.find(([name, shortest]) => name.startsWith(key) && key.startsWith(shortest))?.[2];
+    const [option, , does] = POWERSHELL_OPTIONS.find(([name, shortest]) => name.startsWith(key) && key.startsWith(shortest)) ?? [];
+    if (option === "noexit") stays = true;
     if (does === "informs") return { stdin: false, uncertain: false };
-    if (does === "script") return words[i + 1] === "-" ? { stdin: true, uncertain: false } : { ...(i + 1 < words.length ? { script: i + 1 } : {}), stdin: false, uncertain: false };
+    if (does === "script") return words[i + 1] === "-" ? { stdin: true, uncertain: false } : i + 1 < words.length ? { ...script(i + 1), ...(regExpTest(POWERSHELL_SCRIPT, words[i + 1] ?? "") ? { fixedScript: true } : {}) } : { stdin: false, uncertain: false };
     if (does === undefined) return text(i);
     if (does === "text") return text(i + 1);
     if (does === "value") {

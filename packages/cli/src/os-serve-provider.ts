@@ -167,7 +167,7 @@ export async function resolveOsServeProvider(
     };
   }
 
-  const requestedModel = model ?? (backend === "codex" ? "gpt-5.5" : undefined);
+  const requestedModel = model;
   const store = profileConnectStore(env, profileName);
   const resolved = await resolveDefaultConnectBackend({
     vendor,

@@ -24,7 +24,6 @@
  * `initialize` came first.
  */
 
-import { createInterface } from "node:readline";
 import { ToolError } from "./catalog.mjs";
 import { getPrompt, listPrompts } from "./prompts.mjs";
 import { checkArguments, describeTool, findTool, loadTools } from "./registry.mjs";
@@ -135,17 +134,27 @@ export function createHandler({ ctx, version = "0.0.0", log = (text) => process.
   return { handleOne, handleLine };
 }
 
+/** Calls `onLine` for each line. Only "\n" ends one: node:readline would also cut a message at U+2028 and U+2029, which JSON allows in a string. */
+async function eachLine(input, onLine) {
+  let rest = "";
+  for await (const chunk of input.setEncoding("utf8")) {
+    const lines = (rest + chunk).split("\n");
+    rest = lines.pop();
+    for (const line of lines) onLine(line);
+  }
+  if (rest !== "") onLine(rest);
+}
+
 /** Serve MCP on stdin/stdout until stdin closes. Resolves once every request has been answered. */
 export function serveStdio({ ctx, version, input = process.stdin, output = process.stdout, log }) {
   const handler = createHandler({ ctx, version, log });
   const pending = new Set();
-  const lines = createInterface({ input, crlfDelay: Infinity });
-  lines.on("line", (line) => {
+  const reading = eachLine(input, (line) => {
     const work = handler.handleLine(line).then((text) => {
       if (text !== null) output.write(`${text}\n`);
     });
     pending.add(work);
     work.finally(() => pending.delete(work));
   });
-  return new Promise((resolve) => lines.on("close", () => Promise.allSettled([...pending]).then(() => resolve())));
+  return reading.then(async () => void (await Promise.allSettled([...pending])));
 }

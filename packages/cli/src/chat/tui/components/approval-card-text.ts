@@ -397,12 +397,12 @@ export function approvalDiffHiddenLine(window: ApprovalDiffWindow, viewKey: bool
 }
 
 /** Card kinds the overlay renders differently; anything else is a command line. */
-export type ApprovalCardKind = "orchestration" | "file_edit" | "orchestration-script" | "orchestration-script-refusal" | "paid-route" | "command";
+export type ApprovalCardKind = "orchestration" | "file_edit" | "orchestration-script" | "orchestration-script-refusal" | "paid-route" | "tool-call" | "command";
 
 export function approvalCardKind(kind: string | undefined, allowedDecisions?: readonly string[]): ApprovalCardKind {
   // A script card that offers deny only is a refusal: the gate found the script cannot run, so no approve key exists.
   if (kind === "orchestration-script" && allowedDecisions?.length === 1 && allowedDecisions[0] === "deny") return "orchestration-script-refusal";
-  return kind === "orchestration" || kind === "file_edit" || kind === "orchestration-script" || kind === "paid-route" ? kind : "command";
+  return kind === "orchestration" || kind === "file_edit" || kind === "orchestration-script" || kind === "paid-route" || kind === "tool-call" ? kind : "command";
 }
 
 /** The headline — what Omega wants, in words, before the factor gloss. */
@@ -454,7 +454,7 @@ export function approvalDetailLabel(kind: ApprovalCardKind): string {
 export function approvalKindGloss(kind: ApprovalCardKind, option: TuiApprovalDecision): string | undefined {
   if (kind === "orchestration-script-refusal") return option === "deny" ? "closes this card · nothing runs (⏎ or Esc)" : undefined;
   // Approving once moves every later message too, so the default "run it just this time" would be untrue here.
-  if (kind === "paid-route") return option === "deny" ? "stay on the subscription; this message stops here (Esc)" : "send this message and every later one to the paid route";
+  if (kind === "paid-route") return option === "deny" ? "stay on the subscription; this message stops here (Esc)" : "send this message and every later one to the paid route"; if (kind === "tool-call" && option === "session") return "run it, and allow this exact call (same tool, same arguments) until you close Omega or clear the chat";
   if (kind === "orchestration" && option === "session") {
     return "run it, and stop asking about task-tree orchestration until you close Omega — lane edits and shell commands stay behind the approval gate";
   }

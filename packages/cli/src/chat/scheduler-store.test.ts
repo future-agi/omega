@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach, afterEach } from "vitest";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { FileScheduledTaskStore, resolveScheduledTaskStorePath, workspaceScheduledTaskStore } from "./scheduler-store.js";
@@ -64,6 +64,80 @@ describe("a scheduled-task file that cannot be read", () => {
       rmSync(file, { recursive: true });
       expect(workspaceScheduledTaskStore(root, env).load()).toEqual([sample]);
     } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("a scheduled-task file with one id twice", () => {
+  const [first, second, third] = ["first", "second", "third"].map((prompt) => ({ ...sample, prompt, id: prompt === "third" ? "sch_3" : "sch_twice" })) as [ScheduledTask, ScheduledTask, ScheduledTask];
+  function twice() {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-sched-twice-"));
+    const env = { OMEGA_HOME: path.join(dir, "home") } as NodeJS.ProcessEnv;
+    const root = path.join(dir, "project");
+    const file = resolveScheduledTaskStorePath(root);
+    recordDirectoryTrustDecision({ workspaceRoot: root, decision: "trusted", sessionId: "s", env });
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, JSON.stringify([first, second]));
+    return { dir, file, store: () => workspaceScheduledTaskStore(root, env) };
+  }
+
+  it("keeps both when another task is saved", () => {
+    const { dir, file, store } = twice();
+    try {
+      store().save([...store().load(), third]);
+      expect(new FileScheduledTaskStore(file).load()).toEqual([first, second, third]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("keeps both, in their place, while the file cannot be written", () => {
+    const { dir, file, store } = twice();
+    const cancelled = { ...second, status: "cancelled" as const };
+    try {
+      chmodSync(path.dirname(file), 0o555);
+      store().save([...store().load(), third]);
+      expect(store().load()).toEqual([first, second, third]);
+      store().save([first, cancelled, third]);
+      expect(store().load()).toEqual([first, cancelled, third]);
+      chmodSync(path.dirname(file), 0o755);
+      store();
+      expect(new FileScheduledTaskStore(file).load()).toEqual([first, cancelled, third]);
+    } finally {
+      chmodSync(path.dirname(file), 0o755);
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("a scheduled-task file that cannot be written", () => {
+  // The folder is read-only, so the file in it can be read and not replaced. Root and Windows ignore the mode.
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("keeps new schedules and changes for this process, says so once, and writes them when it can", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-sched-unwritable-"));
+    const env = { OMEGA_HOME: path.join(dir, "home") } as NodeJS.ProcessEnv;
+    const root = path.join(dir, "project");
+    const file = resolveScheduledTaskStorePath(root);
+    const inFile = { ...sample, id: "sch_in_file" };
+    const said: string[] = [];
+    const store = () => workspaceScheduledTaskStore(root, env, (text) => said.push(text));
+    try {
+      mkdirSync(path.dirname(file), { recursive: true });
+      writeFileSync(file, JSON.stringify([inFile]));
+      store().save([sample]); // before the folder is trusted
+      chmodSync(path.dirname(file), 0o555);
+      recordDirectoryTrustDecision({ workspaceRoot: root, decision: "trusted", sessionId: "s", env });
+      expect(store().load()).toEqual([inFile, sample]);
+      expect(said).toEqual([`Schedules can not be saved in ${file} (EACCES). New ones and changes hold for this chat only.`]);
+      store().save([{ ...inFile, status: "cancelled" }, sample]);
+      expect(store().load()).toEqual([{ ...inFile, status: "cancelled" }, sample]);
+      expect(said).toHaveLength(1);
+      expect(JSON.parse(readFileSync(file, "utf8"))).toEqual([inFile]);
+      chmodSync(path.dirname(file), 0o755);
+      store();
+      expect(new FileScheduledTaskStore(file).load()).toEqual([{ ...inFile, status: "cancelled" }, sample]);
+    } finally {
+      chmodSync(path.dirname(file), 0o755);
       rmSync(dir, { recursive: true, force: true });
     }
   });

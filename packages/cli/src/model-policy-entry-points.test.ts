@@ -75,14 +75,17 @@ const PLACES: Readonly<Record<string, Place>> = {
   "chat/tui/live-controller.ts > createLiveTuiController": [7, "checked"],
   "chat/tui/provider-rebind.ts > resolveTuiProviderRebind": [6, "passes"],
   "chat/tui/provider-rebind.ts > resolveTuiClaudeCodeProviderRebind": [1, "passes"],
-  "chat/tui/provider-rebind.ts > resolveTuiConnectProviderRebind": [3, "passes"],
+  "chat/tui/provider-rebind.ts > resolveTuiConnectProviderRebind": [4, "passes"],
   "chat/tui/provider-rebind.ts > resolveTuiVertexProviderRebind": [1, "passes"],
   "chat/slash-command-composition.ts > createChatSlashComposition": [
     1,
     "exempt: /model asks the policy (chat/model-surface.ts) before it calls this switch",
   ],
   // What those resolvers are made of.
-  "chat/backend-resolution.ts > resolveChatBackend": [12, "passes"],
+  "chat/backend-resolution.ts > resolveChatBackend": [13, "passes"],
+  "chat/backend-resolution.ts > typedSignIn": [1, "passes"],
+  "chat/typed-sign-in.ts > resolveTypedSignIn": [1, "passes"], // `openai/<model>` with a ChatGPT sign-in
+  "chat/previous-default-model.ts > resolveAutoModelBackend": [3, "passes"], // the pick of /model auto, the model before it, and the default
   "chat/bedrock-backend.ts > builtInBedrock": [1, "passes"],
   "chat/bedrock-model-switch.ts > resolveBedrockModel": [1, "checked"],
   "chat/backend-resolution.ts > resolveCanonicalModelSelection": [2, "passes"],
@@ -90,7 +93,8 @@ const PLACES: Readonly<Record<string, Place>> = {
   "chat/claude-code-backend.ts > resolveClaudeCodeChatBackend": [1, "passes"],
   "chat/custom-providers/resolve.ts > resolveCustomProviderBackend": [3, "passes"],
   "chat/gateway-billed-cost.ts > createGatewayChatProvider": [3, "passes"],
-  "chat/previous-default-model.ts > resolveDefaultConnectBackend": [2, "passes"],
+  "chat/previous-default-model.ts > resolveDefaultConnectBackend": [3, "passes"],
+  "chat/previous-default-model.ts > withNextChatGptModels": [1, "passes"], // it asks about each of its own models too
   "chat/vertex-backend.ts > resolveVertexChatBackend": [2, "passes"],
   "connect/backend.ts > buildProvider": [8, "passes"],
   "connect/backend.ts > resolveConnectBackend": [3, "passes"],

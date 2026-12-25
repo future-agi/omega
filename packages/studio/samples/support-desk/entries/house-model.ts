@@ -20,11 +20,11 @@ export const HOUSE_MODEL = "vertex:gemini-3.5-flash";
 
 /** Standard vendor models automatically selected when no Vertex credentials are configured. */
 export const SAMPLE_VENDOR_MODELS = [
-  { provider: "anthropic", model: "anthropic:claude-sonnet-4-5", envKeys: ["ANTHROPIC_API_KEY"] },
-  { provider: "openai", model: "openai:gpt-4o-mini", envKeys: ["OPENAI_API_KEY"] },
+  { provider: "anthropic", model: "anthropic:claude-sonnet-5-6", envKeys: ["ANTHROPIC_API_KEY"] },
+  { provider: "openai", model: "openai:gpt-6-luna", envKeys: ["OPENAI_API_KEY"] },
   { provider: "google", model: "google:gemini-3.5-flash-lite", envKeys: ["GEMINI_API_KEY", "GOOGLE_API_KEY"] },
-  { provider: "openrouter", model: "openrouter:openai/gpt-4o-mini", envKeys: ["OPENROUTER_API_KEY"] },
-  { provider: "futureagi", model: "openai:gpt-4o-mini", envKeys: ["AGENTCC_API_KEY", "FUTUREAGI_API_KEY", "OMEGA_API_KEY"] }
+  { provider: "openrouter", model: "openrouter:openai/gpt-6-luna", envKeys: ["OPENROUTER_API_KEY"] },
+  { provider: "futureagi", model: "openai:gpt-6-luna", envKeys: ["AGENTCC_API_KEY", "FUTUREAGI_API_KEY", "OMEGA_API_KEY"] }
 ] as const;
 
 /** Provider ids accepted by `houseModel()` in addition to Vertex (read by Studio's model-need check). */
@@ -37,6 +37,7 @@ interface ResolvedHouseTarget {
   readonly spec: string;
   readonly credential: string;
   readonly env: Readonly<Record<string, string | undefined>>;
+  readonly reasoningEffort?: string;
 }
 
 function nonEmpty(value: string | undefined): string | undefined {
@@ -107,7 +108,9 @@ export function resolveHouseModelTarget(
       return {
         spec: candidate.model,
         credential: ["vendor", candidate.provider, candidate.model, keyName, digestValue(value), gatewayUrl].join("\u0000"),
-        env: effectiveEnv
+        env: effectiveEnv,
+        // The gateway speaks Chat Completions, where OpenAI takes this model's tools only with reasoning off.
+        ...(candidate.provider === "futureagi" ? { reasoningEffort: "none" } : {})
       };
     }
   }
@@ -122,11 +125,11 @@ export function resolveHouseModelTarget(
 export function houseModel(options: {
   readonly model?: string;
   readonly env?: () => Readonly<Record<string, string | undefined>>;
-  readonly build?: (model: string, env: Readonly<Record<string, string | undefined>>) => ModelProvider;
+  readonly build?: (model: string, env: Readonly<Record<string, string | undefined>>, reasoningEffort?: string) => ModelProvider;
 } = {}): ModelProvider & { readonly studioFallbackProviders: readonly string[] } {
   const model = options.model ?? HOUSE_MODEL;
   const readEnv = options.env ?? (() => process.env);
-  const build = options.build ?? ((spec, env) => createProviderFromModel(spec, { env: { ...env } }));
+  const build = options.build ?? ((spec, env, reasoningEffort) => createProviderFromModel(spec, { env: { ...env }, ...(reasoningEffort === undefined ? {} : { reasoningEffort }) }));
   let built: { readonly provider: ModelProvider; readonly credential: string } | undefined;
   const real = (): ModelProvider => {
     const env = readEnv();
@@ -134,7 +137,7 @@ export function houseModel(options: {
     if (target === undefined) throw new Error(missingCredentials(model));
     if (built !== undefined && built.credential === target.credential) return built.provider;
     built = undefined;
-    const provider = build(target.spec, target.env);
+    const provider = build(target.spec, target.env, target.reasoningEffort);
     built = { provider, credential: target.credential };
     return provider;
   };

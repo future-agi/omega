@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { nowIso } from "./id.js";
 import type { JsonObject, JsonValue } from "./types.js";
-import { formatOmegaShellArgv, omegaShellCommandWordDetails, type OmegaShellCommandWordDetails } from "./worker-command-segments.js";
+import { formatOmegaShellArgv, omegaShellCommandWordDetails, readShellSegments, type OmegaShellCommandWordDetails } from "./worker-command-segments.js";
 
 export { formatOmegaShellArgv, omegaShellCommandSegments, splitOmegaShellCommandSegments } from "./worker-command-segments.js";
 export type { OmegaShellCommandSegments } from "./worker-command-segments.js";
@@ -264,9 +264,15 @@ function withoutExtglobs(command: string): string {
  * A line with an extglob group is read twice: as the lexer sees it, and with each group as `*`.
  */
 function isDeploymentChange(command: string, depth = 0, found?: LineFindings): boolean {
-  const globbed = withoutExtglobs(command);
-  return readsAsDeployment(command, depth, found)
-    || (globbed !== command && readsAsDeployment(globbed, depth, found, DEPLOY_GROUP.test(command)));
+  const { deploys, programSearch } = readOnce(`deployment ${depth} ${found !== undefined}`, command, () => {
+    const own: LineFindings | undefined = found === undefined ? undefined : { programSearch: false };
+    const globbed = withoutExtglobs(command);
+    const deploys = readsAsDeployment(command, depth, own)
+      || (globbed !== command && readsAsDeployment(globbed, depth, own, DEPLOY_GROUP.test(command)));
+    return { deploys, programSearch: own?.programSearch === true };
+  });
+  if (found !== undefined && programSearch) found.programSearch = true;
+  return deploys;
 }
 
 function readsAsDeployment(command: string, depth: number, found?: LineFindings, deployGroup = false): boolean {
@@ -279,7 +285,7 @@ function readsAsDeployment(command: string, depth: number, found?: LineFindings,
   // PowerShell script) names no program of that script. So is a value the line assigns (`c='omega d?ploy'; $c`).
   const script = (text: string): boolean => {
     if (depth >= 3 || text === command || !/[\s{$'"\\]/.test(text)) return false;
-    const parted = text.replace(/[=!]/g, ";");
+    const parted = text.replace(/(\s--?[\w-]+)=|[=!]/g, (_, option?: string) => option === undefined ? ";" : `${option} `); // `--env-file=.env` belongs to its program
     const own = text.replace(/^(?:[^\s=!]*[=!])+(?=[A-Za-z_]\w*=)/, ""); // the script alone, when it sets variables: `scripts.x='o=omega; $o …'`
     return [...new Set([text, parted, own])].some((read) => isDeploymentChange(read, depth + 1, found));
   };
@@ -315,10 +321,14 @@ function readsAsDeployment(command: string, depth: number, found?: LineFindings,
     }
     if (INPUT_SETTERS.has(literals[0] ?? "")) for (const word of literals.slice(1)) if (word !== undefined && NAME.test(word)) fed.add(word);
   }
-  // A new IFS splits every unquoted expansion where the line says (`IFS=:; c=omega:deploy; $c`), unless it is empty or whitespace.
-  const hidden = HIDDEN_ASSIGNMENT.test(command.replace(PLAIN_DEFAULT, "")) || fed.has("IFS") || (assigned.get("IFS") ?? []).some((value) => /\S/.test(value))
+  // A new IFS splits every unquoted expansion where the line says (`IFS=:; c=omega:deploy; $c`), unless it is empty or
+  // whitespace. In a line that spells no part of a deployment (`IFS=,; for x in $LIST; do $T $x; done`) nothing is hidden,
+  // but a default for PATH decides what starts.
+  const spellsAny = once(() => SPELLS_A_PART.test(command));
+  const hidden = /\$\{PATH:?=/.test(command) || spellsAny() && (HIDDEN_ASSIGNMENT.test(command.replace(PLAIN_DEFAULT, "")) || fed.has("IFS")
+    || (assigned.get("IFS") ?? []).some((value) => /\S/.test(value))
     || commands.some(({ texts, literals }) => HIDDEN_SETTERS.has(literals[0] ?? "")
-      && texts.some((text, index) => index > 0 && !NAME.test(text) && !ASSIGNMENT.test(text) && !PLAIN_DECLARATION_FLAGS.test(text)));
+      && texts.some((text, index) => index > 0 && !NAME.test(text) && !ASSIGNMENT.test(text) && !PLAIN_DECLARATION_FLAGS.test(text))));
   // A whole word `$NAME` (or `"$NAME"`) of a variable the line sets once, to plain text, reads as that text, unless
   // unquoted text that splits or vanishes: `E=vi; F=a.md; $E $F` is `vi a.md`. A loop's variable has a value per word.
   const resolve = (text: string, splits: boolean): string | undefined => {
@@ -359,7 +369,7 @@ function readsAsDeployment(command: string, depth: number, found?: LineFindings,
   };
   const readValues = (expansion: string): readonly string[] | undefined => {
     if (expansion === ADDED_TO) return ["*"];
-    if (expansion === MADE || (expansion === "$(…)" && SPELLED_OUTPUT.test(command))) return undefined;
+    if ((expansion === MADE && spellsAny()) || (expansion === "$(…)" && SPELLED_OUTPUT.test(command))) return undefined;
     if (!expansion.startsWith("${")) return [FROM_ENVIRONMENT];
     const name = expansion.slice(2, -1);
     if (!NAME.test(name)) {
@@ -373,13 +383,15 @@ function readsAsDeployment(command: string, depth: number, found?: LineFindings,
       for (const read of set) if (!spellsPart.has(read)) spellsPart.set(read, once(() => valuesOf(`\${${read}}`)?.some((value) => SPELLS_A_PART.test(value)) !== false));
       return SPELLS_A_PART.test(name) || (name.includes("[") && spellsList()) || set.some((read) => spellsPart.get(read)!()) ? undefined : ["*"];
     }
-    if (name === "IFS" || (fed.has(name) && spellsInput())) return undefined;
+    if ((name === "IFS" && spellsAny()) || (fed.has(name) && spellsInput())) return undefined;
     const values = new Set(fed.has(name) || !assigned.has(name) ? [FROM_ENVIRONMENT] : []);
     for (const value of assigned.get(name) ?? []) {
+      held.set(expansion, values.size < 8 ? [...values, "*"] : ["*"]); // `a="$a deploy"` goes on from what `a` held
       const texts = filled([value]);
       if (texts === undefined) return undefined;
       for (const [text] of texts) for (const word of value.includes("$") ? [text!, ...wordsOf(text!)] : [text!]) values.add(word);
     }
+    few.delete(expansion); // it was made from a part of them
     return [...values];
   };
   const wordsOf = (text: string): string[] => text.split(/\s+/).filter((word) => word !== "");
@@ -586,7 +598,7 @@ export function stripQuotedDataHeredocBodies(command: string): string {
  * the line as written (with quoted data-only heredoc bodies stripped so file contents don't masquerade
  * as shell commands); `createOmegaWorkerCommandApproval` also classifies each simple command of it.
  */
-export function classifyOmegaCommandRisk(rawCommand: string): OmegaCommandRiskAssessment {
+export function classifyOmegaCommandRisk(rawCommand: string): OmegaCommandRiskAssessment { const plain = withPlainProgramNames(rawCommand); return plain === rawCommand ? classifyAsWritten(rawCommand) : higherRisk(classifyAsWritten(rawCommand), classifyAsWritten(plain), RISK_ORDER); } function classifyAsWritten(rawCommand: string): OmegaCommandRiskAssessment { return readOnce(`risk ${ratesStartedNames()}`, rawCommand, () => riskAsWritten(rawCommand)); } function riskAsWritten(rawCommand: string): OmegaCommandRiskAssessment {
   const command = stripQuotedDataHeredocBodies(rawCommand);
   const factors: string[] = [];
   let level: OmegaCommandRiskLevel = "low";
@@ -597,7 +609,7 @@ export function classifyOmegaCommandRisk(rawCommand: string): OmegaCommandRiskAs
     level = "high"; // a line not read to its end, or one that decides where programs are found, is asked about, never rated low
   }
   for (const rule of BUILTIN_RISK_RULES) {
-    if (rule.pattern.test(command) || removeShapeMatches(rule.factor, command)) {
+    if (regExpTest(rule.pattern, command) || removeShapeMatches(rule.factor, command)) {
       factors.push(rule.factor);
       if (RISK_ORDER[rule.level] > RISK_ORDER[level]) level = rule.level;
     }
@@ -702,7 +714,7 @@ export interface CreateOmegaWorkerCommandApprovalInput {
 /**
  * Grade a proposed worker command into an auditable approval decision. Precedence:
  * 1) deny rule -> denied; 2) requireApprovalFor rule -> requires_approval;
- * 3) risk above autoApproveMaxRisk -> requires_approval; denied when 4) denies it and no risk rule above that is spelled in the line;
+ * 3) risk above autoApproveMaxRisk -> requires_approval; denied when 4) denies it and no risk rule above that is spelled in the line; what 4) denies as written stays denied when 2) or 3) hold only for the plain names;
  * 4) allow list or explicit default set -> allowed if matched else defaultDecision; 5) otherwise allowed.
  */
 export function createOmegaWorkerCommandApproval(
@@ -720,7 +732,7 @@ export function createOmegaWorkerCommandApproval(
   const denyRule = graded.denyRule;
   const approvalRule = graded.approvalRule;
   const allowRule = graded.allowRule;
-  const maxRisk = ownField(policy, "autoApproveMaxRisk") ?? "moderate";
+  const maxRisk = ownField(policy, "autoApproveMaxRisk") ?? "moderate"; const unlisted = allowRule === undefined && !judgesByRulesAlone() && ownDefaultDecisionDenies(policy);
   const configuredDefaultDecision = ownDefaultDecision(policy);
   const defaultDecision = configuredDefaultDecision ?? "denied"; // the policy's own; inherited, none or only a Proxy's get trap's: denied, never approved
 
@@ -728,20 +740,20 @@ export function createOmegaWorkerCommandApproval(
     decision = "denied";
     matchedRule = { kind: "deny", rule: denyRule };
     reasons.push(`matched deny rule "${denyRule}"`);
-  } else if (approvalRule !== undefined) {
+  } else if (approvalRule !== undefined && (!unlisted || asksAsWritten(command, policy, maxRisk))) {
     decision = "requires_approval";
     matchedRule = { kind: "require_approval", rule: approvalRule };
     reasons.push(`matched require-approval rule "${approvalRule}"`);
-  } else if (tooLarge || RISK_ORDER[risk.level] > RISK_ORDER[maxRisk]) {
+  } else if ((tooLarge || graded.asks || RISK_ORDER[risk.level] > RISK_ORDER[maxRisk]) && (!unlisted || asksAsWritten(command, policy, maxRisk))) {
     const unread = staysDenied(command, policy, graded, maxRisk); decision = unread || (tooLarge && graded.denies) ? "denied" : "requires_approval"; // a deny rule may match a command never read
-    reasons.push(tooLarge ?? `risk ${risk.level} exceeds auto-approve max ${maxRisk}`, ...(unread ? [noAllowRuleReason(policy, "denied", command, graded.notCovered)] : []));
+    reasons.push(tooLarge ? TOO_LARGE_TO_GRADE_REASON : graded.asks ? NOT_READ_REASON : `risk ${risk.level} exceeds auto-approve max ${maxRisk}`, ...(unread ? [noAllowRuleReason(policy, "denied", command, graded.notCovered)] : []));
   } else if (ownField(policy, "allow") !== undefined || configuredDefaultDecision !== undefined) {
     if (allowRule !== undefined) {
       decision = "allowed";
       matchedRule = { kind: "allow", rule: allowRule };
       reasons.push(`matched allow rule "${allowRule}"`);
     } else {
-      decision = defaultDecision;
+      decision = defaultDecision; if (graded.notRead) reasons.push(NOT_READ_REASON);
       reasons.push(noAllowRuleReason(policy, defaultDecision, command, graded.notCovered) + rulesToAddReason(defaultDecision, graded.rulesToAdd)); // says so when the default is not the policy's own (lead ruling 411 A2)
     }
   } else {
@@ -914,11 +926,11 @@ function allowRuleCoveringLine(rules: readonly string[] | undefined, command: st
 }
 
 /** The highest risk over the line and its simple commands, with every factor found. */
-function classifyCandidates(candidates: readonly string[]): OmegaCommandRiskAssessment {
+function classifyCandidates(candidates: readonly string[], classify = classifyOmegaCommandRisk): OmegaCommandRiskAssessment {
   const factors: string[] = [];
   let level: OmegaCommandRiskLevel = "low";
   for (const candidate of candidates) {
-    const assessed = classifyOmegaCommandRisk(candidate);
+    const assessed = classify(candidate);
     for (const factor of assessed.factors) if (!factors.includes(factor)) factors.push(factor);
     if (RISK_ORDER[assessed.level] > RISK_ORDER[level]) level = assessed.level;
   }
@@ -1026,7 +1038,9 @@ function noAllowRuleReason(policy: OmegaWorkerCommandApprovalPolicy, decision: O
 }
 
 // Command-approval hardening, kept at the end of the file so the lines above, which the docs cite, do not move.
-import { ShellReadBudget, ShellReadingTooLarge, TOO_LARGE_TO_GRADE, readShellLineAtAnyDepth, spendShellReading, splitForRules, withinOwnShellReadBudget, withinShellReadBudget, withLineEnds } from "./worker-command-segments.js"; import { ratesProgramOfLine } from "./confined-line.js";
+import { higherRisk } from "./higher-risk.js";
+import { withPlainProgramNames } from "./program-names.js";
+import { ShellReadBudget, ShellReadingTooLarge, TOO_LARGE_TO_GRADE, readOnce, readShellLineAtAnyDepth, spendShellReading, withinOwnShellReadBudget, withinShellReadBudget } from "./worker-command-segments.js"; import { judgesByRulesAlone, ratesProgramOfLine } from "./confined-line.js";
 
 /** What one judgement read of a line: every part of it was read within one {@link ShellReadBudget}. */
 interface LineRules {
@@ -1040,14 +1054,22 @@ interface LineRules {
   readonly notCovered: { readonly rule: string; readonly opens: RedirectTarget } | undefined;
   /** The rules that would cover the line, where only the ending of a program's name (`npm.cmd`) keeps the allow rules from it. */
   readonly rulesToAdd: readonly string[];
-  /** Why the line was not graded, as when it asked for more reading than its budget: it is asked about. */
-  readonly tooLarge: string | undefined;
+  /** The line asked for more reading than its budget: it was not graded, and it is asked about. */
+  readonly tooLarge: boolean;
+  /** The line may hold more than was read of it. */
+  readonly notRead: boolean;
+  /** So it is asked about: the policy has a deny or require-approval rule that may name what was not read. */
+  readonly asks: boolean;
   /** The policy holds a deny rule: a line too large to grade is refused rather than asked about. */
   readonly denies: boolean;
 }
 
 /** The reason given for a line too large, or too deeply chained, to grade within its budget. */
 const TOO_LARGE_TO_GRADE_REASON = "the command is too large or too deeply chained to grade against the rules";
+
+/** The reason given for a line that may hold more than was read of it ({@link LineRules.notRead}). */
+const NOT_READ_REASON = "the command is nested too deeply, or has a part whose end is not certain, so it was not checked against the rules to its end: "
+  + "split it into shorter commands, or save it as a script file and run that file";
 
 /**
  * Grade the line's rules and risk, spending every reading from ONE budget ({@link ShellReadBudget}): the line's simple
@@ -1057,32 +1079,59 @@ const TOO_LARGE_TO_GRADE_REASON = "the command is too large or too deeply chaine
  * read may match one), and any other policy asks about it.
  */
 function gradeLineRules(command: string, policy: OmegaWorkerCommandApprovalPolicy): LineRules {
-  const deny = ownField(policy, "deny");
+  const written = gradeAsWritten(command, policy);
+  const plain = withPlainProgramNames(command);
+  if (plain === command) return written;
+  // Its allow rule never counts: only the line as written can be allowed. Nor does an end that is not certain in it: a small
+  // `eof` does not end the here-document of `<<EOF`.
+  const named = gradeAsWritten(plain, policy, true, false);
+  return {
+    ...written,
+    risk: higherRisk(written.risk, named.risk, RISK_ORDER),
+    denyRule: written.denyRule ?? named.denyRule,
+    approvalRule: written.approvalRule ?? named.approvalRule,
+    tooLarge: written.tooLarge || named.tooLarge
+  };
+}
+
+/** The risk of a line that is not rated ({@link judgesByRulesAlone}). */
+const NOT_RATED: OmegaCommandRiskAssessment = { level: "low", factors: [] };
+
+/** {@link gradeLineRules} for one spelling of the line. With `names` false its programs count only under the names they are written with. With `ends` false an end that is not certain is no reason to ask. */
+function gradeAsWritten(command: string, policy: OmegaWorkerCommandApprovalPolicy, names = true, ends = true): LineRules {
+  const deny = ownField(policy, "deny"), rates = !judgesByRulesAlone();
   const denies = deny?.some((rule) => rule.trim() !== "") === true;
   try {
-    return withinShellReadBudget(new ShellReadBudget(command.length), () => strictestReading(command, policy, () => {
-      const { segments, early } = splitForRules(command);
-      const candidates = [...new Set([command, ...segments.all])], ruled = [...candidates, ...early]; // `early`: only deny and approval rules read it
+    return withinShellReadBudget(new ShellReadBudget(command.length), () => {
+      const segments = readShellSegments(command);
+      const candidates = [...new Set([command, ...segments.all])];
       // Each pass below is linear in the text it reads; the candidates can hold far more text than the line.
-      spendShellReading(ruled.reduce((sum, candidate) => sum + candidate.length, 0));
-      const allow = ownField(policy, "allow"), opens = allow === undefined || ratesProgramOfLine() ? "none" : redirectTarget(command);
+      spendShellReading(candidates.reduce((sum, candidate) => sum + candidate.length, 0));
+      const allow = rates ? ownField(policy, "allow") : undefined, opens = allow === undefined || ratesProgramOfLine() ? "none" : redirectTarget(command);
       const allowRule = allowRuleCoveringLine(allow, command, segments.leaves, opens);
       const rule = allowRule === undefined && opens !== "none" ? allowRuleCoveringLine(allow, command, segments.leaves, "none") : undefined;
+      const { tooDeep, notCertain } = readShellLineAtAnyDepth(command);
+      const notRead = tooDeep || notCertain === true;
+      const named = [...candidates, ...segments.ruled, ...(notRead ? startsOfCommands(command) : [])];
+      const asks = ends && notRead && (denies || ownField(policy, "requireApprovalFor")?.some((rule) => rule.trim() !== "") === true);
+      const risk = rates ? classifyCandidates(candidates, names ? classifyOmegaCommandRisk : classifyAsWritten) : NOT_RATED;
       return {
         candidates,
-        risk: classifyCandidates(candidates),
-        denyRule: firstRuleMatchingAny(deny, ruled),
-        approvalRule: firstRuleMatchingAny(ownField(policy, "requireApprovalFor"), ruled),
+        risk: asks && !risk.factors.includes("nested_too_deep") ? ratedNotRead(risk) : risk,
+        notRead,
+        asks,
+        denyRule: firstRuleMatchingAny(deny, named),
+        approvalRule: firstRuleMatchingAny(ownField(policy, "requireApprovalFor"), named),
         allowRule,
         notCovered: rule === undefined ? undefined : { rule, opens },
         rulesToAdd: allow === undefined || allowRule !== undefined || opens !== "none" ? [] : rulesForNamesWithEnding(allow, command, segments.leaves),
-        tooLarge: undefined,
+        tooLarge: false,
         denies
       };
-    }));
+    });
   } catch (error) {
     if (!(error instanceof ShellReadingTooLarge || error instanceof RangeError)) throw error; // RangeError: nested too deep
-    return { candidates: [command], risk: { level: "high", factors: [TOO_LARGE_TO_GRADE] }, denyRule: firstMatchingRule(deny, command), approvalRule: undefined, allowRule: undefined, notCovered: undefined, rulesToAdd: [], tooLarge: TOO_LARGE_TO_GRADE_REASON, denies };
+    return { candidates: [command], risk: { level: "high", factors: [TOO_LARGE_TO_GRADE] }, denyRule: firstMatchingRule(deny, command), approvalRule: undefined, allowRule: undefined, notCovered: undefined, rulesToAdd: [], notRead: false, asks: false, tooLarge: true, denies };
   }
 }
 
@@ -1091,51 +1140,6 @@ const EVERY_LINE_RULE = /^(?:\*+|re:(?:\.\*|\^\.\*\$))$/u;
 
 /** The longest rule a refusal writes out: past it, the refusal names the whole line instead of a text nobody can paste. */
 const SHOWN_RULE_MAX_CHARS = 2_000;
-
-/**
- * What `read` finds in the line, or, where a part of it ends elsewhere in Bash or in a plain `sh`, what it finds in the
- * reading that has the strictest answer. A line that ends inside a part, however it is read, counts as not read when it
- * holds a here-document or the readings are not the same: a shell may go on behind that part, so a rule may name a
- * command nobody saw.
- */
-function strictestReading(command: string, policy: OmegaWorkerCommandApprovalPolicy, read: () => LineRules): LineRules {
-  const { found, open, differs, documents } = withLineEnds("simple", read);
-  if (!differs) return found;
-  let strictest = found;
-  let unread = open;
-  let oneWay = !documents;
-  for (const ends of ["bash", "plain"] as const) {
-    if (strictnessOf(strictest, command, policy) === 2) return strictest;
-    const other = withLineEnds(ends, () => readShellLineAtAnyDepth(command));
-    if (ends === "bash") unread &&= other.open;
-    if (!other.differs) continue;
-    oneWay = false;
-    const rules = withLineEnds(ends, read).found;
-    if (strictnessOf(rules, command, policy) > strictnessOf(strictest, command, policy)) strictest = rules;
-  }
-  const allow = ownField(policy, "allow");
-  const listed = allow !== undefined && ownDefaultDecision(policy) !== "allowed" && !mayBeAllowed(allow, command.trim());
-  const names = listed || found.denies || ownField(policy, "requireApprovalFor")?.some((rule) => rule.trim() !== "") === true;
-  if (!unread || oneWay || !names) return strictest;
-  const notRead: LineRules = { ...strictest, allowRule: listed ? undefined : strictest.allowRule, risk: { level: "high", factors: ["nested_too_deep"] }, tooLarge: ENDS_OPEN_REASON };
-  return strictnessOf(notRead, command, policy) > strictnessOf(strictest, command, policy) ? notRead : strictest;
-}
-
-const ENDS_OPEN_REASON =
-  "the line ends inside a quote or a part such as `${…}`, so what follows it was not read: close it, or save the line as a script file and run that";
-
-/** The answer {@link createOmegaWorkerCommandApproval} gives for `rules`: 0 allowed, 1 asked, 2 denied. */
-function strictnessOf(rules: LineRules, command: string, policy: OmegaWorkerCommandApprovalPolicy): 0 | 1 | 2 {
-  if (rules.denyRule !== undefined) return 2;
-  if (rules.approvalRule !== undefined) return 1;
-  const maxRisk = ownField(policy, "autoApproveMaxRisk") ?? "moderate";
-  if (rules.tooLarge || RISK_ORDER[rules.risk.level] > RISK_ORDER[maxRisk]) {
-    return staysDenied(command, policy, rules, maxRisk) || (rules.tooLarge && rules.denies) ? 2 : 1;
-  }
-  if (rules.allowRule !== undefined) return 0;
-  const decision = ownDefaultDecision(policy) ?? (ownField(policy, "allow") === undefined ? "allowed" : "denied");
-  return decision === "allowed" ? 0 : decision === "denied" ? 2 : 1;
-}
 
 /** What the redirects of a line open that no word of it shows: a socket (also beside a file), a file it writes, or neither. */
 type RedirectTarget = "none" | "file" | "socket";
@@ -1284,6 +1288,17 @@ function withoutTrailing(text: string, characters: string): string {
  */
 function withNestingTooDeep(candidates: readonly string[], risk: OmegaCommandRiskAssessment): OmegaCommandRiskAssessment {
   if (!candidates.some((candidate) => readShellLineAtAnyDepth(candidate).tooDeep)) return risk;
+  return ratedNotRead(risk);
+}
+
+/** What stands at each place of a line where a shell may start a command: a rule may name one there that the reading did not find. */
+function startsOfCommands(line: string): readonly string[] {
+  spendShellReading(line.length);
+  const pieces = line.split(/[\n;&|(){}`"']/).map((piece) => piece.trim().replace(/^(?:(?:!|do|then|else|elif|if|while|until|time)\s+)+/, ""));
+  return [...new Set(pieces)].filter((piece) => piece !== "");
+}
+
+function ratedNotRead(risk: OmegaCommandRiskAssessment): OmegaCommandRiskAssessment {
   return { level: RISK_ORDER[risk.level] > RISK_ORDER.high ? risk.level : "high", factors: [...risk.factors, "nested_too_deep"] };
 }
 
@@ -1357,6 +1372,13 @@ function movesProgramSearch({ texts, literals }: OmegaShellCommandWordDetails, c
 function ownDefaultDecisionDenies(policy: OmegaWorkerCommandApprovalPolicy): boolean {
   const own = ownDefaultDecision(policy);
   return (own ?? "denied") === "denied" && (own !== undefined || ownField(policy, "allow") !== undefined);
+}
+
+/** Whether the policy asks about the line as it is written. Where it denies that line, an ask that only the plain names bring would be softer, so it stays denied. */
+function asksAsWritten(command: string, policy: OmegaWorkerCommandApprovalPolicy, maxRisk: OmegaCommandRiskLevel): boolean {
+  if (process.platform !== "win32" && process.platform !== "darwin") return true; // a program has one name there
+  const { tooLarge, approvalRule, candidates } = gradeAsWritten(command, policy, false);
+  return tooLarge || approvalRule !== undefined || spellsRiskAbove(candidates, maxRisk);
 }
 
 /**

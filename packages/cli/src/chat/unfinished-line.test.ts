@@ -246,6 +246,23 @@ describe("a line Omega could not check to its end, in the chat", () => {
   });
 });
 
+describe("a line that is nested deeper than the check reads, in the chat", () => {
+  const deep = `: ${"$(echo ".repeat(17)}1${")".repeat(17)}; touch made`;
+
+  it.each(["default", "full-access"] as const)(
+    "is asked about in %s mode, and refused where nobody can answer",
+    async (mode) => {
+      const alone = await turn({ answer: undefined, mode }, [deep]);
+      expect(alone.results[0]).toContain("nested too deeply to check");
+      expect(alone.results[0]).toContain("Save it as a script file");
+      expect(ran()).toBe(false);
+      const { cards } = await turn({ answer: true, mode }, [deep]);
+      expect(cards).toHaveLength(1);
+      expect(cards[0]).toMatchObject(CARD);
+      expect(ran()).toBe(true);
+    },
+  );
+});
 describe("a line Omega could not check to its end, elsewhere", () => {
   it("is refused, unasked, in a sandbox that is not the chat's own", async () => {
     for (const mode of ["default", "full-access"] as const) {

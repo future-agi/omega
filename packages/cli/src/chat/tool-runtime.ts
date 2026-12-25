@@ -57,7 +57,7 @@ import { mergePluginMcpServers, pluginMcpSkipNotes } from "./plugin-mcp-servers.
 import { maskForDisplay } from "../environment-variable-name.js";
 import { listMissedSandboxApprovals, untoldWithoutSandboxLines } from "../plugin-earlier-approval.js"; import { sandboxAdvice } from "../plugin-outlook.js"; import { readPluginRegistry } from "../plugin-store.js";
 import { withProjectProfile } from "./project-profile.js";
-import { createReadRootSandbox } from "./read-root-sandbox.js";
+import { guardCompileCache, guardCompileCacheFolders } from "./compile-cache-guard.js"; import { sandboxCanWrite } from "./omega-folder.js"; import { createReadRootSandbox } from "./read-root-sandbox.js";
 import { chatSandboxPolicy, resolveChatSecretEnvNames } from "./sandbox-policy.js";
 import { browserVisibilityNote, interactiveBrowserVisible } from "./browser-visibility.js";
 import type { ChatCommandIo, ChatConfirmRequest } from "./types.js";
@@ -135,7 +135,7 @@ export interface CreateChatToolRuntimeOptions {
   readonly workspaceRoot: string;
   /** Session-only plugin roots from --plugin-dir; never merged into the persistent registry. */
   readonly pluginDirectories?: readonly string[];
-  readonly io: Pick<ChatCommandIo, "env" | "fetch" | "mcpClientFactory" | "stdout" | "stderr" | "isTty" | "confirm" | "profile">;
+  readonly io: Pick<ChatCommandIo, "env" | "fetch" | "mcpClientFactory" | "stdout" | "stderr" | "isTty" | "confirm" | "profile" | "oneShot">;
   readonly json: boolean;
   readonly isTty: boolean;
   /** Opt in to rejecting non-essential cookies when web_fetch falls back to the browser. */
@@ -1433,6 +1433,10 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     if (linesOnTerminal && starting) startLines.push(note);
     else (options.io.stderr ?? process.stderr).write(`${note}\n`);
   };
+  const sayMissingMapServer = (note: string): void => {
+    const line = note.trim().split("\n", 1)[0]!.replace(/^[⚠·] /u, "").replace(/ · (?:install it, then )?restart chat to .*$/u, "");
+    (options.io.stderr ?? process.stderr).write(`omega chat: ${maskForDisplay(withProjectProfile(line, options.io.profile))}\n`);
+  };
   const mcp: ChatMcpBridgeResult = await loadMcpTools(
     pluginServers?.servers ?? [],
     options.io,
@@ -1442,6 +1446,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
       onLateTools: onLateMcpTools,
       // On a terminal the note about the server already says what is held back at the start.
       onSurfaceLine: (line, state) => { if (!(linesOnTerminal && starting && state === "held back")) say(line); },
+      ...(linesOnTerminal && options.io.oneShot !== true ? {} : { onMapServerMissing: sayMissingMapServer }),
       ...(options.elicitation !== undefined ? { elicitation: options.elicitation } : {}),
       ...(options.askPluginUnconfined !== undefined ? { askPluginUnconfined: options.askPluginUnconfined } : {}),
       ...(options.config.mcpDeferLoading !== undefined ? { deferLoading: options.config.mcpDeferLoading } : {})
@@ -1591,8 +1596,9 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     // The default native reader needs no note; a chosen provider, or a fallback from one, does.
     if (resolvedFetch.requested === true || resolvedFetch.fallback === true) platformNotes.push(resolvedFetch.note);
     // gate web_fetch workspace artifact writes through chat's write-approval policy so
-    // remote response bodies never land in `.omega-artifacts/web-fetch/` without explicit consent.
+    // remote response bodies never land in `.omega-artifacts/web-fetch/` without explicit consent. Full access is that consent.
     const approveArtifactWrite = async (info: { readonly path: string; readonly bytes: number; readonly contentType?: string; readonly url: string }): Promise<boolean> => {
+      if (options.pageSavePreapproved?.(info.path) === true) return true;
       const confirmFn = options.browserConfirm?.() ?? options.io.confirm;
       if (confirmFn === undefined) return false;
       try {
@@ -1695,7 +1701,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     ...(benchmarkIsolation === undefined ? (options.getExtraReadDirs?.() ?? []) : [])
   ];
   const getExtraWritableDirs = (): readonly string[] => benchmarkIsolation === undefined
-    ? (options.getExtraWritableDirs?.() ?? [])
+    ? guardCompileCacheFolders(options.getExtraWritableDirs?.() ?? [])
     : [];
   const createSandbox = (): LocalSandbox => benchmarkIsolation === undefined
     ? createReadRootSandbox({ primaryRoot: options.workspaceRoot, getExtraReadDirs, getExtraWritableDirs, policyOptions: { env: runtimeEnv, secretEnv: chatSecretEnvNames, ...(options.sandboxPolicyOptions ?? {}) }, chatSecretEnv, ...(options.fullAccess === true && directoryTrustAllowsRelaxations({ workspaceRoot: options.workspaceRoot, env: runtimeEnv }) && isIsolatedLinuxContainer() ? { containerFullAccess: true } : {}) })
@@ -1722,7 +1728,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
   const instrumentSandbox = <T extends LocalSandbox>(sandbox: T): T => {
     const baseRun = sandbox.run.bind(sandbox);
     sandbox.run = (async (commandInput) => {
-      try {
+      const ended = commandStarts(); try {
         const result = await baseRun(commandInput);
         lastShellReadinessFailure = undefined;
         return result;
@@ -1732,11 +1738,14 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
           lastShellReadinessFailure = refusal;
         }
         throw error;
+      } finally {
+        ended();
       }
     }) as T["run"];
     return sandbox;
   };
   const mentionSandbox = instrumentSandbox(createSandbox());
+  const commandStarts = guardCompileCache((omegaHome) => sandboxCanWrite(mentionSandbox, [omegaHome]));
   const sandboxFactory: SandboxFactory = () => benchmarkIsolation === undefined ? mentionSandbox : instrumentSandbox(createSandbox());
   const executedVerifierSandboxFactory: ChatExecutedVerifierSandboxFactory | undefined = benchmarkIsolation === undefined
     ? undefined
@@ -1848,6 +1857,8 @@ import { isIsolatedLinuxContainer } from "./sandbox-policy.js";
 export interface CreateChatToolRuntimeOptions {
   /** True only when the operator explicitly requested full-access (`--dangerously-allow-all-tools`). */
   readonly fullAccess?: boolean;
+  /** Whether the session's current mode already approves saving a fetched page at this workspace path; read at each save, so `/mode` applies at once. Absent or false: the save asks. */
+  readonly pageSavePreapproved?: (path: string) => boolean;
   /** Optional sandbox policy overrides (network policy, egress allowlist, shell confinement). */
   readonly sandboxPolicyOptions?: import("./sandbox-policy.js").ChatSandboxPolicyOptions;
 }

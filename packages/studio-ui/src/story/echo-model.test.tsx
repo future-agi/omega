@@ -104,8 +104,8 @@ describe("offline echo model UX", () => {
     const useOpenAi = host.querySelector<HTMLButtonElement>('[data-testid="switch-model-use-openai"]');
     expect(useOpenAi).not.toBeNull();
     await act(async () => { useOpenAi!.click(); });
-    expect(updateThread).toHaveBeenCalledWith("thread_1", { model: "openai:gpt-4o-mini" });
-    expect(onSwitched).toHaveBeenCalledWith("openai:gpt-4o-mini");
+    expect(updateThread).toHaveBeenCalledWith("thread_1", { model: "openai:gpt-6-luna" });
+    expect(onSwitched).toHaveBeenCalledWith("openai:gpt-6-luna");
     expect(close).toHaveBeenCalledTimes(1);
   });
 
@@ -147,7 +147,7 @@ describe("offline echo model UX", () => {
       form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     });
     expect(posted.some((call) => call.method === "POST" && call.path === "/studio/v1/model-keys")).toBe(true);
-    expect(onSwitched).toHaveBeenCalledWith("anthropic:claude-sonnet-4-5");
+    expect(onSwitched).toHaveBeenCalledWith("anthropic:claude-sonnet-5-6");
     expect(close).toHaveBeenCalledTimes(1);
   });
 });

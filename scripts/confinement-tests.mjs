@@ -150,7 +150,12 @@ export const EXPECTED_SKIPS = {
     {
       file: "packages/core/src/sandbox-linux-hidden-folders.test.ts",
       title: "root, in a project below another user's closed folder (real namespaces)",
-      reason: "runs only as root (process.getuid() === 0); the job runs the tests as the runner's own user",
+      reason: "needs root; the CI runner is an ordinary user",
+    },
+    {
+      file: "packages/core/src/sandbox-linux-hidden-folders.test.ts",
+      title: "another person's link in a folder like /tmp",
+      reason: "needs root; the CI runner is an ordinary user",
     },
     {
       file: "packages/core/src/sandbox-linux-mount-sockgrp.test.ts",

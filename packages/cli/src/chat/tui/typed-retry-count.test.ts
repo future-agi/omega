@@ -1,4 +1,4 @@
-/** One number over two vendors, when one of them (the gateway) has a retry of its own that this count cannot see into. */
+/** One number over two vendors, when one of them (the gateway) has a retry of its own. */
 import {
   chatCompletionsModel,
   createRetryingModelProvider,
@@ -7,6 +7,7 @@ import {
   namedModelRetries,
 } from "@omega/core";
 import { expect, it } from "vitest";
+import { reportSends } from "../model-sends.js";
 import { createTypedRetryCount, type TypedRetryCount } from "./typed-retry-count.js";
 
 const request = { messages: [{ role: "user", content: "hi" }] } as unknown as ModelRequest;
@@ -84,6 +85,43 @@ it("leaves a second vendor with a retry of its own only the rest", async () => {
   await pass(count, second);
   expect(asked.second).toBe(2);
   expect(count.left()).toBe(0);
+});
+
+it("counts what a vendor with a retry of its own reports, and leaves the rest", async () => {
+  // Its own retry gives up after one resend, although three more requests are allowed.
+  const count = createTypedRetryCount({
+    most: () => 4,
+    isForeground: () => true,
+    keepsLast: () => false,
+  });
+  let asked = 0;
+  const leaf = chatCompletionsModel({
+    baseUrl: "http://127.0.0.1:9/v1",
+    model: "m",
+    retry: false,
+    fetch: reportSends(async () => {
+      asked += 1;
+      return new Response("{}", { status: 503 });
+    }),
+  });
+  const own = retrying(leaf, 1);
+  const { id, supports } = own;
+  const fresh: ModelProvider = {
+    id,
+    supports,
+    generate: (call) => own.generate(call),
+    stream: (call) => own.stream!(call),
+  };
+  count.count(fresh, true);
+  count.beginCall();
+  await pass(count, fresh);
+  expect(asked).toBe(2);
+  expect(count.left()).toBe(3);
+  count.goOn();
+  count.beginPass();
+  await expect(fresh.generate(request)).rejects.toThrow();
+  expect(asked).toBe(3);
+  expect(count.left()).toBe(2);
 });
 
 it("gives a request back when a vendor refuses the key, once for each vendor and call", async () => {

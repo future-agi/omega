@@ -15,6 +15,20 @@ export function leaveExitToShutdown(): void {
   shutdownExits = true;
 }
 
+let endThroughShutdown: (() => void) | undefined;
+
+/**
+ * The full-screen chat saves the running turn while it shuts down. A write to a terminal that was just closed can fail
+ * before the hang-up signal is handled: it starts that shutdown too, rather than ending the process at once. Returns
+ * what takes this back.
+ */
+export function onReaderGoneShutDown(shutDown: () => void): () => void {
+  endThroughShutdown = shutDown;
+  return () => {
+    if (endThroughShutdown === shutDown) endThroughShutdown = undefined;
+  };
+}
+
 /**
  * Avoid turning a closed terminal or pipe into an uncaught exception. Other stream errors are
  * deliberately re-thrown so they keep their normal crash and telemetry path.
@@ -28,6 +42,7 @@ export function installBrokenPipeHandlers(
       throw error;
     }
     if (shutdownExits) return;
+    if (endThroughShutdown !== undefined) return endThroughShutdown();
     exit(typeof process.exitCode === "number" ? process.exitCode : 0);
   };
 

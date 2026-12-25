@@ -780,7 +780,7 @@ export function maybeShowUpdateNotice(
   env: NodeJS.ProcessEnv,
   /** Test seams; production spawns the real detached child and detects the running install. */
   seams: {
-    readonly spawn?: (command: string, args: readonly string[], options: { readonly cwd: string; readonly env: NodeJS.ProcessEnv }) => { unref(): void };
+    readonly spawn?: (command: string, args: readonly string[], options: { readonly cwd: string; readonly env: NodeJS.ProcessEnv }) => { unref(): void; on?(event: "error", listener: () => void): unknown };
     readonly detectMethod?: () => InstallMethod;
     /** A person at a terminal (default: stdin and stdout are TTYs). Homebrew and npm installs refresh only then. */
     readonly interactive?: boolean;
@@ -815,6 +815,8 @@ export function maybeShowUpdateNotice(
           // This same program again (module-scope.ts), never a script found anywhere else.
           const again = currentProcessCommand(childCommand);
           const child = spawnChild(again.command, again.args, { cwd, env });
+          // The folder or this Node can be gone. Node tells that a moment later, as an event.
+          child.on?.("error", () => undefined);
           child.unref();
         } catch {
           /* background refresh is best-effort */

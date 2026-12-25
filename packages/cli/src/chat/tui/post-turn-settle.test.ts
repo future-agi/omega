@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createPostTurnFoldTracker, createSerialLane, runPostTurnSteps } from "./post-turn-settle.js";
+import { createPostTurnFoldTracker, createSaveRecord, createSerialLane, runPostTurnSteps } from "./post-turn-settle.js";
 
 describe("runPostTurnSteps — contained, ordered post-turn bookkeeping", () => {
   it("runs every step in order; a throwing or rejecting step is reported and never skips the next", async () => {
@@ -23,6 +23,16 @@ describe("runPostTurnSteps — contained, ordered post-turn bookkeeping", () => 
 });
 
 describe("createSerialLane — writes land in submit order and never poison the lane", () => {
+  it("is busy while a task runs or waits, also after one failed", async () => {
+    const lane = createSerialLane();
+    expect(lane.busy()).toBe(false);
+    void lane.run(() => Promise.reject(new Error("first fails")));
+    const second = lane.run(() => Promise.resolve("second"));
+    expect(lane.busy()).toBe(true);
+    await second;
+    expect(lane.busy()).toBe(false);
+  });
+
   it("runs tasks one at a time in call order, containing a rejection", async () => {
     const lane = createSerialLane();
     const order: string[] = [];
@@ -82,5 +92,29 @@ describe("createPostTurnFoldTracker — one fold at a time, releasable by Esc", 
     expect(fold.end(first)).toBeUndefined();
     expect(fold.inFlight()).toBe(true);
     expect(fold.end(second)).toEqual({ disowned: false });
+  });
+});
+
+describe("createSaveRecord — what became of the write that was waited for", () => {
+  it("still says saved when the next write starts the moment the first one ends", async () => {
+    const lane = createSerialLane();
+    const record = createSaveRecord();
+    let end = (): void => {};
+    void lane.run(() => record.watch(async () => ({ saved: true })));
+    const first = lane.idle().then(() => record.saved());
+    void lane.run(() => record.watch(() => new Promise<{ saved: boolean }>((resolve) => { end = () => resolve({ saved: false }); })));
+    expect(await first).toBe(true);
+    expect(lane.busy()).toBe(true);
+    end();
+    await lane.idle();
+    expect(record.saved()).toBe(false);
+  });
+
+  it("says not saved after a write that threw, until one lands", async () => {
+    const record = createSaveRecord();
+    await expect(record.watch(() => Promise.reject(new Error("disk full")))).rejects.toThrow("disk full");
+    expect(record.saved()).toBe(false);
+    await record.watch(async () => ({ saved: true }));
+    expect(record.saved()).toBe(true);
   });
 });

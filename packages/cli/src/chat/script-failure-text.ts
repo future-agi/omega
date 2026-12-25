@@ -13,6 +13,7 @@ import { CONTEXT_WINDOW_FULL_FIX, isContextWindowFullError } from "./context-win
 import { CUT_ANSWER_HEADLINE, CUT_ANSWER_KEPT } from "./cut-answer.js";
 import { buildOneShotTurnFailure, type OneShotTurnFailureInput } from "./one-shot-turn-failure.js";
 import { chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
+import { type RefusedModelAdvice, withRefusedModel } from "./refused-model-advice.js";
 import { writeBesideAnswer } from "./terminal-io.js";
 import { safeTuiDetailText } from "./tui/error-safety.js";
 import type { ChatCommandIo } from "./types.js";
@@ -160,9 +161,10 @@ export function writeOneShotFailureForScript(
   io: ChatCommandIo,
   input: OneShotTurnFailureInput,
   notRunning?: string,
+  refusedModel?: RefusedModelAdvice,
 ): void {
   const before = failureIn190(input);
-  const now = buildOneShotTurnFailure(input);
+  const now = withRefusedModel(buildOneShotTurnFailure(input), refusedModel);
   writeOut(io, before.text);
   if (now.cause.kind === "connection-dropped") {
     writeBesideAnswer(io, `\n  ${now.summary}\n  Cause: ${now.cause.detail}\n  Next: ${now.fix}\n`);
@@ -177,6 +179,7 @@ export function writeOneShotFailureForScript(
 export function writeTurnFailureBesideOutput(
   io: ChatCommandIo,
   input: { readonly message: string; readonly answerCut?: boolean },
+  refusedModel?: RefusedModelAdvice,
 ): void {
   if (input.answerCut === true)
     writeBesideAnswer(io, `  ${CUT_ANSWER_HEADLINE} ${CUT_ANSWER_KEPT}\n`);
@@ -185,6 +188,8 @@ export function writeTurnFailureBesideOutput(
       io,
       `  This chat is longer than the model can read at once.\n  ${CONTEXT_WINDOW_FULL_FIX}\n`,
     );
+  else if (refusedModel !== undefined)
+    writeBesideAnswer(io, `  ${refusedModel.what}\n  ${refusedModel.inChat}\n`);
   else if (isAuthError(input.message))
     writeBesideAnswer(io, `  ${TURN_CREDENTIAL_REFUSED}\n  ${TURN_SIGN_IN_AGAIN}\n`);
 }

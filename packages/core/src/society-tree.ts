@@ -1846,13 +1846,13 @@ async function executeNodeTree(
   const controlState = options.control === undefined ? undefined : controlStateFor(options.control);
   let memberLifecycleFailure: { readonly error: unknown } | undefined;
   /** This node's member task ids by subtask, learned at each task's boundary (only with a control handle). */
-  const controlTaskIds = new Map<string, string>();
+  const controlTaskIds = new Map<string, string>(), stoppedSubtasks = new Set<string>(); // the second: whose run the person's stop ended
   const memberTaskControl = controlState === undefined ? undefined : {
     register: (input: SocietyMemberTaskLifecycleInput, abort: (reason?: unknown) => void): void => {
       controlState.tasks.set(input.taskId, input);
-      controlState.aborters.set(input.taskId, abort);
+      const stop = (why: unknown): void => { stoppedSubtasks.add(input.subtaskId); abort(why); }; controlState.aborters.set(input.taskId, stop);
       const reason = controlState.stopReasons.get(laneOf(input));
-      if (reason !== undefined) abort(controlAbortError(reason));
+      if (reason !== undefined) stop(controlAbortError(reason));
     },
     unregister: (input: SocietyMemberTaskLifecycleInput): void => {
       controlState.aborters.delete(input.taskId);
@@ -1939,7 +1939,7 @@ async function executeNodeTree(
           successCriteria: child.charter.successCriteria,
           runStatus: result.runResult.status,
           succeeded: result.succeeded,
-          terminationReason: result.terminationReason,
+          terminationReason: reasonForParent(result),
           artifact: result.mergedArtifact,
         };
       }),
@@ -2071,14 +2071,15 @@ async function executeNodeTree(
     failedChildren = coverFailedChildren(failedChildren, verifiedCoverIds(verification), { coveredBy: "verifyNode" });
   }
 
-  let grownChildSucceeded = false;
+  let grownChildSucceeded = false, helperOnlyStopped = false; // What the person stopped is not a struggle: no helper is grown for it (society-tree-stopped-parts.ts).
+  const own = splitUndoneParts(runResult, stoppedSubtasks), stoppedParts = stoppedPartsIn(subResults, own.stopped);
   // A node grows a helper only with budget left: steps above 0 and its token budget (if any) not spent.
   if (treeWorkBlockReason(options) === undefined && tokenBudget?.blockReason() === undefined && !escalated
     && updatedNode.charter.budget.steps > 0 && (runResult.status !== "completed" || !verifiedOk)
-    && updatedNode.charter.budget.depthRemaining > 0) {
+    && updatedNode.charter.budget.depthRemaining > 0 && !(stoppedParts.length > 0 && own.open === 0 && openForHelp(failedChildren, subResults).length === 0)) {
     const meshDelivered = options.runtimeOptions?.meshBus?.stats().delivered ?? 0;
     const maxStallRounds = options.runtimeOptions?.termination?.maxStallRounds ?? 3;
-    const redelegated = runResult.redelegatedSubtaskIds.length;
+    const helpFrom = withoutStoppedParts(runResult, own.stopped), redelegated = helpFrom.redelegatedSubtaskIds.length;
     // A non-completed OR unverified node IS struggling — surface it as a failure class so the
     // requisite-variety trigger fires. decideGrowth still bounds the response: fission at the span
     // ceiling, depth cap on recursion, Coasean gate on peers.
@@ -2091,8 +2092,8 @@ async function executeNodeTree(
     // frontier's dependency clusters + chain, roles that failed after redelegation, and members
     // that repeatedly solved a role. decideGrowth still bounds the response.
     const derivedGrowth = deriveGrowthSignals({
-      trace: runResult.trace,
-      redelegatedSubtaskIds: runResult.redelegatedSubtaskIds,
+      trace: helpFrom.trace,
+      redelegatedSubtaskIds: helpFrom.redelegatedSubtaskIds,
     });
     const growthSignals: GrowthSignals = {
       // a 'failed' node is fully stalled; an unverified-but-completed node made progress but is wrong.
@@ -2118,7 +2119,7 @@ async function executeNodeTree(
     if (growth.kind !== "none") {
       const struggleNote = verifiedOk ? `${growth.kind}: ${growth.reason}` : `verification failed: ${(verifyReason ?? "incomplete/incorrect").slice(0, 160)}`;
       // Under childPolicy "all" the helper is chartered for the failed children by name, so its success covers them.
-      const namedChildren = childPolicy === "all" ? uncoveredChildren(failedChildren) : [];
+      const namedChildren = childPolicy === "all" ? openForHelp(failedChildren, subResults) : [];
       // A grown specialist (EMG-07): a role for the unmet work, bid from the full pool (outsiders first), and a
       // sub-goal that is the unmet part, not the whole goal.
       const specialistModel = runtimeOptions.workerProvider ?? (runtimeOptions.decompositionProvider?.id === "mock-decomposition-provider"
@@ -2131,7 +2132,7 @@ async function executeNodeTree(
       const specialist = growth.kind === "add-specialist" && helperCanGrow
         ? await onTreeStep(options, signal, () => planGrownSpecialist({
           goal: updatedNode.charter.goal,
-          runResult,
+          runResult: helpFrom,
           ...(verifyReason !== undefined && !verifiedOk ? { verifyReason } : {}),
           capability: growth.capability,
           candidates,
@@ -2147,7 +2148,7 @@ async function executeNodeTree(
       const helperTokens = specialist === null ? 0 : helperTokenBudget(updatedNode.charter.budget.tokens, tokenBudget);
       const helpCharter: Charter = {
         goal: (specialist?.subGoal ?? `Resolve the unmet goal (the team struggled — ${struggleNote}): ${updatedNode.charter.goal}`)
-          + (namedChildren.length > 0 ? ` ${failedChildrenCharterNote(namedChildren)}` : ""),
+          + (namedChildren.length > 0 ? ` ${failedChildrenCharterNote(namedChildren)}` : "") + (stoppedParts.length > 0 ? ` ${stoppedPartsCharterNote(stoppedParts)}` : ""),
         successCriteria: updatedNode.charter.successCriteria,
         budget: {
           steps: Math.max(1, Math.ceil(updatedNode.charter.budget.steps / 2)),
@@ -2186,7 +2187,7 @@ async function executeNodeTree(
         });
         const { node: finishedHelp, result: helpResult } = await runNodeTree(helpChild, helpCandidates, policy, options, currentDepth + 1);
         subResults.set(helpChild.id, helpResult);
-        grownChildSucceeded = helpResult.succeeded;
+        grownChildSucceeded = helpResult.succeeded; helperOnlyStopped = stoppedWork.get(helpResult)?.only === true;
         if (growth.kind === "add-specialist" && options.specialistAdmission !== undefined) {
           let admission: SpecialistAdmissionResult;
           try {
@@ -2271,7 +2272,11 @@ async function executeNodeTree(
     && ((runResult.status === "completed" && verifiedOk) || grownChildSucceeded);
   // Under childPolicy "all" an uncovered failed delegated child makes the node partial (F-TREE-03).
   const openChildren = childPolicy === "all" ? uncoveredChildren(failedChildren) : [];
-  const succeeded = ownSucceeded && openChildren.length === 0;
+  const allStopped = stoppedPartsIn(subResults, own.stopped), succeeded = ownSucceeded && openChildren.length === 0 && own.stopped.length === 0;
+  // All that is missing is what the person stopped: nothing here or above it is to be repaired.
+  const onlyStopped = !succeeded && allStopped.length > 0 && treeDeadlineReason(options) === undefined && !escalated && verifiedOk && finalJoinVerifiedOk
+    && (own.open === 0 || grownChildSucceeded || helperOnlyStopped) && !hasOtherShortfall(runResult) && openForHelp(openChildren, subResults).length === 0;
+  const stoppedReason = allStopped.length > 0 ? stoppedPartsReason(controlState?.actor ?? "user", allStopped) : undefined;
 
   const terminalBlockReason = treeDeadlineReason(options) ?? (succeeded ? undefined : treeWorkBlockReason(options));
   const terminationReason = terminalBlockReason !== undefined
@@ -2282,9 +2287,11 @@ async function executeNodeTree(
       ? `terminated: ${runResult.terminatedBy}`
       : succeeded
         ? "succeeded"
-        : ownSucceeded
-          ? partialTerminationReason(openChildren, activeSubs.length)
-          : "failed";
+        : onlyStopped && stoppedReason !== undefined
+          ? stoppedReason
+          : ownSucceeded && openChildren.length > 0
+            ? partialTerminationReason(openChildren, activeSubs.length)
+            : "failed";
 
   const nodeResult: NodeResult = {
     mergedArtifact: combinedArtifact,
@@ -2295,6 +2302,7 @@ async function executeNodeTree(
     failedChildren,
     usage: tokenBudget.usage(),
   };
+  if (allStopped.length > 0) stoppedWork.set(nodeResult, { parts: allStopped, only: onlyStopped });
 
   const finalStatus: SocietyNodeStatus = escalated
     ? "escalated"
@@ -2868,3 +2876,31 @@ export function societyTreeControlHasTask(control: SocietyTreeControl, taskId: s
   const state = societyTreeControlStates.get(control);
   return state?.active === true && state.tasks.has(taskId);
 }
+
+/** What the person stopped in and below a node, by its result: read by the parent, which must not start that work again. */
+const stoppedWork = new WeakMap<NodeResult, SocietyStoppedWork>();
+
+/** The node's own stopped parts, after those its children report. */
+function stoppedPartsIn(children: ReadonlyMap<string, NodeResult>, own: readonly SocietyStoppedPart[]): SocietyStoppedPart[] {
+  return [...[...children.values()].flatMap((child) => stoppedWork.get(child)?.parts ?? []), ...own];
+}
+
+/** A child's `terminationReason` as its parent's members read it: with the stopped parts, also when other work failed too. */
+function reasonForParent(result: NodeResult): string {
+  const stopped = stoppedWork.get(result);
+  if (stopped === undefined || stopped.only) return result.terminationReason;
+  return `${result.terminationReason}; ${stoppedPartsReason("user", stopped.parts)}`;
+}
+
+/** The uncovered failed children that a helper may take on: not those whose only shortfall is what the person stopped. */
+function openForHelp(failed: readonly SocietyTreeFailedChild[], results: ReadonlyMap<string, NodeResult>): SocietyTreeFailedChild[] {
+  return uncoveredChildren(failed).filter((child) => {
+    const result = results.get(child.nodeId);
+    return result === undefined || stoppedWork.get(result)?.only !== true;
+  });
+}
+// Imported last (imports are hoisted) so the lines above do not move.
+import {
+  hasOtherShortfall, splitUndoneParts, stoppedPartsCharterNote, stoppedPartsReason, withoutStoppedParts,
+  type SocietyStoppedPart, type SocietyStoppedWork,
+} from "./society-tree-stopped-parts.js";

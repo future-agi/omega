@@ -2089,14 +2089,14 @@ async function contractSpec(args: string[]): Promise<number> {
       // The model is the one a keyed run resolves: --model, then the vendor's OMEGA_<VENDOR>_MODEL, then its default. A native
       // vendor @omega/core routes (cohere, bedrock, ...) takes --model and names its key variables in NATIVE_PROTOCOL_VENDOR_INFO.
       const { chatProviderVendor } = await import("./chat/provider-catalog.js");
-      const { API_KEY_ENV, VENDOR_PROFILES, defaultModelForVendor } = await import("./connect/backend.js");
+      const { API_KEY_ENV } = await import("./connect/backend.js");
       const { canonicalizeModelAlias } = await import("./connect/model-aliases.js");
       const backend = valueAfter(args, "--backend");
       const vendor = chatProviderVendor(backend);
       const native = vendor === undefined ? NATIVE_PROTOCOL_VENDOR_INFO.find((entry) => entry.vendor === backend?.toLowerCase()) : undefined;
-      const envModel = vendor === undefined ? undefined : process.env[VENDOR_PROFILES[vendor].modelEnv]?.trim() || undefined;
+      const { startModel } = await import("./chat/start-default-model.js");
       const keyless = vendor !== undefined
-        ? keylessBackendProvider(vendor, canonicalizeModelAlias(vendor, valueAfter(args, "--model") ?? envModel ?? defaultModelForVendor(vendor)), resolved.message, API_KEY_ENV[vendor], undefined)
+        ? keylessBackendProvider(vendor, canonicalizeModelAlias(vendor, valueAfter(args, "--model") ?? startModel(vendor, undefined, process.env)), resolved.message, API_KEY_ENV[vendor], undefined)
         : native !== undefined && native.requiredEnv.length === 1
           ? keylessBackendProvider(native.vendor, valueAfter(args, "--model"), resolved.message, native.requiredEnv[0], undefined)
           : undefined;
@@ -10372,7 +10372,7 @@ ${RUNS_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
   omega optimize --generate --plan omega.optimize.json [--selected-out selected.agent.json] [--repeats N] [--rounds N] [--candidates-per-round N] [--max-calls N] [--budget-usd N] [--seed N] [--json]
   omega bench inspect <taskDir> [--json]
   omega bench plan <taskDir> [--json]
-  omega bench official-plan --runner harbor --runner-launcher uvx --agent-import-path omega_agent:OmegaAgent --model openai/gpt-4o-mini --dataset terminal-bench@2.0 --n-attempts 5 [--n-concurrent 8] [--out manifest.json]  (checkout-only; see integrations/harbor/README.md)
+  omega bench official-plan --runner harbor --runner-launcher uvx --agent-import-path omega_agent:OmegaAgent --model openai/gpt-6-luna --dataset terminal-bench@2.0 --n-attempts 5 [--n-concurrent 8] [--out manifest.json]  (checkout-only; see integrations/harbor/README.md)
   omega bench official-campaign plan --stage 1|10|100|1000|10000 --campaign-id ID --manifest manifest.json --parity-proof parity.json --concurrency N --out plan.json [--previous-receipt receipt.json]
   omega bench official-campaign run --plan plan.json --parity-proof parity.json [--previous-receipt receipt.json] [--execute --state state.json --receipt-out receipt.json --resume-dead-owner --omega-codex-oauth]
   omega bench official-campaign unlock --state state.json --force
@@ -10416,9 +10416,9 @@ ${RUNS_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
   omega bench score-loop-cycle score-loop.json [--chain-receipt-out receipt.json] [--next-score-loop-out next-score-loop.json] [--out cycle.json] [--execute] [--runner-env-file .env] [--omega-cli packages/cli/dist/index.js] [--require-reentry] [--json]
   omega bench score-loop-cycle-run score-loop.json [--chain-receipt-out receipt.json] [--next-score-loop-out next-score-loop.json] [--cycle-plan-out cycle.json] [--out receipt.json] [--execute] [--runner-env-file .env] [--omega-cli packages/cli/dist/index.js] [--require-reentry] [--json]
   omega bench score-loop-dispatch score-loop.json [--worker agent:tbench-repair-a] [--max-items 4] [--model futureagi/omega-terminal] [--api-key-env OMEGA_MODEL_API_KEY] [--sandbox-root .] [--out dispatch-plan.json] [--worker-pool-eval-out worker-pool.eval.json] [--team-optimization-memory latest --memory-store .omega/memory.json] [--runner-env-file .env] [--omega-cli packages/cli/dist/index.js] [--json]
-  omega bench schedule-plan --schedule-id nightly-public-subset --preset public-subset --agent-import-path omega_agent:OmegaAgent --model openai/gpt-4o-mini [--last-run-at iso] [--record] [--write-plan] [--write-manifest] [--json]  (checkout-only)
-  omega bench schedule-preflight --schedule-id nightly-public-subset --preset public-subset --agent-import-path omega_agent:OmegaAgent --model openai/gpt-4o-mini [--runner-env-file .env] [--harness-provenance-verified --dataset-revision-verified] [--allow-not-due] [--allow-existing-output-dir] [--allowed-run-kind public-subset] [--json]  (checkout-only)
-  omega bench schedule-run --schedule-id nightly-public-subset --preset public-subset --agent-import-path omega_agent:OmegaAgent --model openai/gpt-4o-mini [--execute --runner-env-file .env --import --gate --dashboard --score-loop] [--omega-cli packages/cli/dist/index.js] [--receipt-out receipt.json] [--failure-feedback-out feedback.json] [--attempt-feedback-out attempt-feedback.json] [--score-loop-out score-loop.json] [--score-loop-dispatch-out dispatch.json] [--json]  (checkout-only)
+  omega bench schedule-plan --schedule-id nightly-public-subset --preset public-subset --agent-import-path omega_agent:OmegaAgent --model openai/gpt-6-luna [--last-run-at iso] [--record] [--write-plan] [--write-manifest] [--json]  (checkout-only)
+  omega bench schedule-preflight --schedule-id nightly-public-subset --preset public-subset --agent-import-path omega_agent:OmegaAgent --model openai/gpt-6-luna [--runner-env-file .env] [--harness-provenance-verified --dataset-revision-verified] [--allow-not-due] [--allow-existing-output-dir] [--allowed-run-kind public-subset] [--json]  (checkout-only)
+  omega bench schedule-run --schedule-id nightly-public-subset --preset public-subset --agent-import-path omega_agent:OmegaAgent --model openai/gpt-6-luna [--execute --runner-env-file .env --import --gate --dashboard --score-loop] [--omega-cli packages/cli/dist/index.js] [--receipt-out receipt.json] [--failure-feedback-out feedback.json] [--attempt-feedback-out attempt-feedback.json] [--score-loop-out score-loop.json] [--score-loop-dispatch-out dispatch.json] [--json]  (checkout-only)
   omega bench schedule-runs [--schedule-run-store .omega/bench-scheduled-runs.json] [--schedule-id nightly-public-subset] [--next-actions] [--json]
   omega bench docker-plan <taskDir> [--image node:22.18.0] [--sandbox docker flags] [--json]
   omega bench validate <taskDir> [--sandbox local|docker] [--json]

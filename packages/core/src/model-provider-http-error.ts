@@ -150,7 +150,7 @@ export async function modelProviderHttpError(providerId: string, response: Respo
   const errorType = response.headers.get("x-amzn-errortype")?.split(":")[0] || undefined;
   const rateLimit = modelProviderRateLimitFromHeaders(response.headers, Date.now(), retryAfterMs);
   return withAnswerBodyCut(bodyCut, new ModelProviderHttpError(
-    `Model provider ${providerId} failed: ${response.status} ${detail}${body}`,
+    `Model provider ${providerId} failed: ${response.status} ${detail}${errorMessageBody(response, body)}`,
     response.status,
     retryAfterMs,
     errorType,
@@ -294,6 +294,7 @@ import { registerWithheldGatewayHttpError } from "./one-key-gateway-evidence.js"
 import { ownField } from "./own-fields.js";
 import { maskSentBearerTokens } from "./vertex-token-guard.js";
 import { markModelHttpAnswerBodyCut } from "./model-gateway-error-resend.js";
+import { errorMessageBody } from "./provider-error-body.js";
 
 // After the imports it reads: compiled to CommonJS, an import runs where it stands (scripts/check-late-imports.mjs).
 registerWithheldGatewayHttpError(withheldGatewayHttpError);

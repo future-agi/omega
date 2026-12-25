@@ -17,7 +17,7 @@ export interface VendorProfile {
    */
   readonly authKind?: "adc" | "subscription";
   /** Additional API-key env var aliases checked after `apiKeyEnv` (e.g. `ANTHROPIC_AUTH_TOKEN`). */
-  readonly apiKeyEnvAliases?: readonly string[];
+  readonly apiKeyEnvAliases?: readonly string[]; /** The alias other programs set too: see {@link vendorsByEnvKey}. */ readonly sharedKeyEnv?: string;
   readonly modelEnv: string;
   readonly kind: "anthropic" | "openai-responses" | "openai-compatible" | "vertex";
   /** Base URL for `openai-compatible` vendors (the chat-completions endpoint). */
@@ -58,7 +58,7 @@ export const VENDOR_PROFILES: Record<ConnectVendor, VendorProfile> = {
   google: {
     label: "Google (Gemini)",
     defaultModel: "gemini-3.5-flash-lite",
-    apiKeyEnv: "GEMINI_API_KEY",
+    apiKeyEnv: "GEMINI_API_KEY", apiKeyEnvAliases: ["GOOGLE_API_KEY"], sharedKeyEnv: "GOOGLE_API_KEY",
     modelEnv: "OMEGA_GOOGLE_MODEL",
     kind: "openai-compatible",
     baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
@@ -74,7 +74,7 @@ export const VENDOR_PROFILES: Record<ConnectVendor, VendorProfile> = {
   },
   openrouter: {
     label: "OpenRouter",
-    defaultModel: "openai/gpt-4o-mini",
+    defaultModel: "openai/gpt-6-luna",
     apiKeyEnv: "OPENROUTER_API_KEY",
     modelEnv: "OMEGA_OPENROUTER_MODEL",
     kind: "openai-compatible",
@@ -324,7 +324,7 @@ export const VENDOR_PROFILES: Record<ConnectVendor, VendorProfile> = {
   },
   doubleword: {
     label: "Doubleword",
-    defaultModel: "openai/gpt-oss-20b",
+    defaultModel: "deepseek-ai/DeepSeek-V4-Flash-0731",
     apiKeyEnv: "DOUBLEWORD_API_KEY",
     modelEnv: "OMEGA_DOUBLEWORD_MODEL",
     kind: "openai-compatible",
@@ -442,12 +442,12 @@ export function vendorApiKeyEnvNames(vendor: ConnectVendor): readonly string[] {
 export function vendorEnvApiKey(
   vendor: ConnectVendor,
   env: Readonly<Record<string, string | undefined>>
-): { readonly envVar: string; readonly value: string } | undefined {
+): { readonly envVar: string; readonly value: string; readonly shared?: true } | undefined {
   for (const name of vendorApiKeyEnvNames(vendor)) {
     const raw = Object.hasOwn(env, name) ? env[name] : undefined;
     const trimmed = typeof raw === "string" ? raw.trim() : "";
     if (trimmed.length > 0) {
-      return { envVar: name, value: trimmed };
+      return { envVar: name, value: trimmed, ...(name === VENDOR_PROFILES[vendor].sharedKeyEnv ? { shared: true as const } : {}) };
     }
   }
   return undefined;
@@ -467,4 +467,14 @@ export function anthropicBaseUrlFromEnv(
   const trimmed = typeof raw === "string" ? raw.trim() : "";
   if (trimmed.length === 0) return undefined;
   return normalizeAnthropicBaseUrl(trimmed);
+}
+
+/**
+ * The vendors in the order a chat that names none looks for a key in the environment. `GOOGLE_API_KEY` may belong to Maps
+ * or another Google service, so a vendor found only through such a shared name comes last: it never takes the place of
+ * another provider. For the same reason every key or sign-in saved for the vendor itself (`saved`) is used before it.
+ */
+export function vendorsByEnvKey(env: Readonly<Record<string, string | undefined>>, saved?: { has(vendor: ConnectVendor): boolean }): readonly ConnectVendor[] {
+  const last = CONNECT_VENDORS.filter((vendor) => saved?.has(vendor) !== true && vendorEnvApiKey(vendor, env)?.shared === true);
+  return last.length === 0 ? CONNECT_VENDORS : [...CONNECT_VENDORS.filter((vendor) => !last.includes(vendor)), ...last];
 }

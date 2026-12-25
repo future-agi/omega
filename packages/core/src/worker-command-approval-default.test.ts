@@ -6,7 +6,7 @@ import { existsSync } from "node:fs";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { LocalSandbox } from "./sandbox.js";
 import {
   createOmegaWorkerCommandApproval,
@@ -84,9 +84,7 @@ describe("a policy that denies by default", () => {
     }
     expect(decide("rm --recursive old", { allow: ["rm *"] })).toBe("requires_approval");
     expect(decide("rm -r old", { allow: ["npm test"] })).toBe("requires_approval");
-    expect(decide("rm --recursive old; sudo ls", { allow: ["npm test"] })).toBe(
-      "requires_approval",
-    );
+    expect(decide("rm --recursive old; sudo ls", { allow: ["npm test"] })).toBe("requires_approval");
   });
 
   it("says that no allow rule matched", () => {
@@ -120,7 +118,8 @@ describe("a policy that denies by default", () => {
 });
 
 it.each([9, 400])("a policy with only a deny rule asks about a line nested %i levels", (depth) => {
-  expect(decide(nested(depth), { deny: ["touch"] })).toBe("requires_approval");
+  expect(decide(nested(depth), { deny: ["rm"] })).toBe("requires_approval");
+  expect(decide(nested(depth), { deny: ["touch"] })).toBe("denied");
   expect(decide(nested(depth), {})).toBe("requires_approval");
   expect(decide(nested(depth), { defaultDecision: "requires_approval" })).toBe("requires_approval");
 });
@@ -151,5 +150,32 @@ describe.skipIf(process.platform === "win32")("a sandbox with that policy", () =
     } finally {
       await rm(root, { recursive: true, force: true });
     }
+  });
+});
+
+describe("the same policy where a program has more than one name", () => {
+  const platform = process.platform;
+  afterEach(() => {
+    Object.defineProperty(process, "platform", { value: platform });
+  });
+
+  it.each([
+    ["win32", "git.exe push --force", "git push"],
+    ["darwin", "MAKE all", "make all"],
+  ] as const)("denies an unlisted line on %s by its names as written", (name, command, rule) => {
+    Object.defineProperty(process, "platform", { value: name });
+    const asks = { allow: ["npm test"], requireApprovalFor: [rule] };
+    for (const depth of [0, 8, 9, 40, 400]) {
+      const line = `npm test; ${nested(depth, command)}`;
+      expect(decide(line, { allow: ["npm test"] }), `${depth} levels`).toBe("denied");
+      expect(decide(line, { defaultDecision: "denied" }), `${depth} levels`).toBe("denied");
+      expect(decide(line, asks), `${depth} levels`).toBe("denied");
+    }
+    expect(decide(`omega deploy; ${command}`, { allow: ["npm test"] })).toBe("denied");
+    expect(decide(nested(9, command), { deny: ["rm"] })).toBe("requires_approval");
+    expect(decide(nested(3, "git push --force"), { allow: ["npm test"] })).toBe(
+      "requires_approval",
+    );
+    expect(decide(nested(3, rule), asks)).toBe("requires_approval");
   });
 });

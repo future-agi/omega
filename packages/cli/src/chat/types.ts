@@ -46,7 +46,7 @@ export interface ChatCommandIo {
   readonly oneShot?: boolean; /** A lane's own gate cannot ask, but a person is at the chat's terminal: not a headless run. */ readonly operatorOutOfReach?: boolean;
   /** A message typed before a model was connected: the restarted line-mode chat sends it first (chat-command.ts). */
   readonly firstMessage?: string;
-  /** `--resume <words>` was typed: the words name a saved chat, also at a terminal, and are never a prompt. */
+  /** `--resume <title>` was typed: the word names a saved chat, also at a terminal, and is never the prompt. */
   readonly resumeNamed?: boolean;
   readonly isTty?: boolean;
   /**
@@ -90,6 +90,8 @@ export interface ChatCommandIo {
   readonly sandboxShellMountNamespace?: () => SandboxMountNamespaceReport | undefined;
   /** Active reusable permission profile for this chat session, when selected. */
   readonly getPermissionProfile?: () => import("./permission-profiles.js").PermissionProfile | undefined;
+  /** The tool calls allowed with "session", shared with `/clear` and `/approve`. Absent: the gate keeps its own. */
+  readonly sessionToolApprovals?: import("./session-tool-approvals.js").SessionToolApprovals;
   /** Optional observer invoked on each tool approval decision for per-turn metrics. */
   readonly onToolApprovalDecision?: (event: { readonly toolName: string; readonly asked: boolean; readonly approved: boolean; readonly riskLevel?: string; readonly reason?: string }) => void;
   /** Optional observer invoked when an interactive approval prompt is shown (e.g. for line-mode notifications). */

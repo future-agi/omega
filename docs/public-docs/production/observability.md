@@ -85,7 +85,7 @@ answer: Order A-1042 has shipped.
 events kept locally: 33
 spans exported: 6, failed posts: 0
 collector: 1 POST to /v1/traces
-resource: service.name=order-desk, service.version=1.9.3
+resource: service.name=order-desk, service.version=1.10.0
 spans:
   invoke_agent order-desk
   agent.contract.evaluated
@@ -548,7 +548,7 @@ A trace event is `{ id, traceId, runId, kind, timestamp, data }`; [Events and ho
 
 <details><summary>Source</summary>
 
-`TraceEvent` and `TraceEventKind` (`packages/core/src/types.ts:2539`, `packages/core/src/types.ts:2724-2731`); the `model.requested` data (`packages/core/src/runtime.ts:5417-5441`); the `tool.started` and `tool.finished` data (`packages/core/src/runtime.ts:8145-8166`, `packages/core/src/runtime.ts:8592-8601`); the hand-off message and its content (`packages/core/src/workflow.ts:3272-3296`).
+`TraceEvent` and `TraceEventKind` (`packages/core/src/types.ts:2539`, `packages/core/src/types.ts:2724-2731`); the `model.requested` data (`packages/core/src/runtime.ts:5417-5441`); the `tool.started` and `tool.finished` data (`packages/core/src/runtime.ts:8146-8167`, `packages/core/src/runtime.ts:8593-8602`); the hand-off message and its content (`packages/core/src/workflow.ts:3272-3296`).
 
 </details>
 
@@ -755,7 +755,7 @@ pnpm --filter @omega/core test src/otel-genai-public-run-ttft-tokens.test.ts
 
 <details><summary>Source</summary>
 
-Request timing and refit (`packages/core/src/runtime.ts:5515-5516`, `packages/core/src/runtime.ts:5526-5530`, `packages/core/src/runtime.ts:5946`), output detection (`packages/core/src/runtime.ts:10555-10676`, `packages/core/src/runtime.ts:10697-10699`) and measurement before callbacks (`packages/core/src/runtime.ts:10700-10718`). The terminal-kind gate (`packages/core/src/otel-genai-spans.ts:427-431`), per-call attributes (`packages/core/src/otel-genai-spans.ts:423-463`), count validation (`packages/core/src/otel-genai-spans.ts:636-647`), provider normalization (`packages/core/src/models.ts:8863-8892`, `packages/core/src/bedrock-converse-answer.ts:192-218`, `packages/core/src/vertex-gemini-stream.ts:795-827`), usage passed through to the exporter (`packages/core/src/runtime-model-response-telemetry.ts:119-147`), OTLP number encoding (`packages/core/src/otel-export.ts:191-194`, `packages/core/src/runtime-model-response-telemetry.ts:56-57`) and the default allowlist (`packages/core/src/otel-attribute-allowlist.ts:34-66`). The keyless fixture asserts both the streamed values and their absence in the controls (`packages/core/src/otel-genai-public-run-ttft-tokens.test.ts:104-145`). Root span lookup attributes and wire trace IDs (`packages/core/src/otel-genai-spans.ts:184-185`, `packages/core/src/otel-egress.ts:962-967`).
+Request timing and refit (`packages/core/src/runtime.ts:5516-5517`, `packages/core/src/runtime.ts:5527-5531`, `packages/core/src/runtime.ts:5947`), output detection (`packages/core/src/runtime.ts:10556-10677`, `packages/core/src/runtime.ts:10698-10700`) and measurement before callbacks (`packages/core/src/runtime.ts:10701-10719`). The terminal-kind gate (`packages/core/src/otel-genai-spans.ts:427-431`), per-call attributes (`packages/core/src/otel-genai-spans.ts:423-463`), count validation (`packages/core/src/otel-genai-spans.ts:636-647`), provider normalization (`packages/core/src/models.ts:8876-8905`, `packages/core/src/bedrock-converse-answer.ts:192-218`, `packages/core/src/vertex-gemini-stream.ts:795-827`), usage passed through to the exporter (`packages/core/src/runtime-model-response-telemetry.ts:119-147`), OTLP number encoding (`packages/core/src/otel-export.ts:191-194`, `packages/core/src/runtime-model-response-telemetry.ts:56-57`) and the default allowlist (`packages/core/src/otel-attribute-allowlist.ts:34-66`). The keyless fixture asserts both the streamed values and their absence in the controls (`packages/core/src/otel-genai-public-run-ttft-tokens.test.ts:104-145`). Root span lookup attributes and wire trace IDs (`packages/core/src/otel-genai-spans.ts:184-185`, `packages/core/src/otel-egress.ts:962-967`).
 
 </details>
 
@@ -985,7 +985,7 @@ export async function main() {
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/production/observability/options/otel-export-options/preview.ts -->
 ```text
 latest: order-desk 2.3.0, gen_ai_latest_experimental
-compat: omega 1.9.3, omega_compat
+compat: omega 1.10.0, omega_compat
 spans: invoke_agent order-desk, memory.recalled
 memory.recalled carries the query: no
 with "all": Where is A-1042?

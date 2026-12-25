@@ -109,7 +109,7 @@ export async function exchangeGoogleAdcRefreshToken(options: {
   readonly fetch?: typeof fetch;
   readonly now?: () => number;
 }): Promise<GoogleAdcTokenResult> {
-  const response = await (options.fetch ?? fetch)(GOOGLE_TOKEN_URL, {
+  const response = await tokenRequestFetch(options.fetch ?? fetch)(GOOGLE_TOKEN_URL, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
     body: new URLSearchParams({
@@ -283,3 +283,4 @@ export function createGoogleAdcTokenSource(
     return await inFlight;
   };
 }
+import { tokenRequestFetch } from "./token-request-fetch.js";

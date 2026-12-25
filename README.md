@@ -103,7 +103,7 @@ npm install @future-agi/omega-core @future-agi/omega-sdk @future-agi/omega-memor
 pip install omega-client
 
 # Prebuilt multi-arch container images (GHCR)
-docker pull ghcr.io/future-agi/omega-server:1.9.3   # ghcr.io/future-agi/omega-*
+docker pull ghcr.io/future-agi/omega-server:1.10.0   # ghcr.io/future-agi/omega-*
 
 # Or GitHub Releases installer (SHA-256 verified against SHA256SUMS.txt, self-updating → ~/.local/bin/omega; requires Node.js >=22.18.0 and exits non-zero if missing)
 # Don't have Node 22.18+? Use Homebrew above (it installs Node for you) or install Node 22 first: nvm install 22  (https://nodejs.org)
@@ -674,9 +674,9 @@ Also routes `vertex:<model>` ([Vertex AI](docs/public-docs/integrations/models/v
 <details>
 <summary>Source</summary>
 
-The prefix routes, endpoints, key variables and the missing-key refusal (`packages/core/src/models.ts:6993-7003`, `packages/core/src/models.ts:7203-7293`); an `azure:` call without a key sends no credential header (`packages/core/src/azure-openai-endpoint.ts:136-142`); `runAgent` builds the provider from the model string when you pass no providers (`packages/core/src/framework.ts:2992-3020`).
+The prefix routes, endpoints, key variables and the missing-key refusal (`packages/core/src/models.ts:7017-7027`, `packages/core/src/models.ts:7242-7332`); an `azure:` call without a key sends no credential header (`packages/core/src/azure-openai-endpoint.ts:138-144`); `runAgent` builds the provider from the model string when you pass no providers (`packages/core/src/framework.ts:2992-3020`).
 
-Tool approval follows the explicit policy, risk threshold and destructive annotation (`packages/core/src/runtime.ts:11698-11731`); the default threshold is high (`packages/core/src/runtime.ts:2448`). The keyless cases run in `examples/docs/readme/approval-policy.test.ts`.
+Tool approval follows the explicit policy, risk threshold and destructive annotation (`packages/core/src/runtime.ts:11766-11799`); the default threshold is high (`packages/core/src/runtime.ts:2460`). The keyless cases run in `examples/docs/readme/approval-policy.test.ts`.
 
 </details>
 

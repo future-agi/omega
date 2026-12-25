@@ -101,4 +101,8 @@ test("model-ids: the id patterns", () => {
     "text-embedding-004"
   ]);
   assert.deepEqual(modelIdsIn("/opt/cache/claude-501 and my-gpt-4o-wrapper and google: a label"), []);
+  // Patterns name a family, not a model id; the id beside them still counts.
+  assert.deepEqual(modelIdsIn("`openrouter:anthropic/*` and `openrouter:google/gemini*` but not openrouter:qwen/qwen3-coder"), [
+    "openrouter:qwen/qwen3-coder"
+  ]);
 });

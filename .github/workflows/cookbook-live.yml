@@ -26,7 +26,7 @@ jobs:
       matrix:
         include:
           - vendor: openai-via-openrouter
-            model: openrouter:openai/gpt-4o-mini
+            model: openrouter:openai/gpt-6-luna
           - vendor: qwen-via-openrouter
             model: openrouter:qwen/qwen3-coder
           - vendor: deepseek-via-openrouter

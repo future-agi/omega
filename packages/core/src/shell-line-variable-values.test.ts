@@ -46,6 +46,9 @@ const PERHAPS: ReadonlyArray<readonly [string, string]> = [
   ["the rest of a line with a sum", ": $((n)); x=a\n:"],
   ["a loop after a sum", `: $((n)); ${loop("a")}\n:`],
   ["a name that is read-only", "readonly x\nx=a\n:"],
+  ["a name the shell keeps read-only", "UID=5; x=a\n:"],
+  ["an index that is empty", "a[]=1; x=a\n:"],
+  ["an index that is a sum", "a[n / m]=1; x=a\n:"],
 ];
 
 describe("a variable in a part of a command line that may not run", () => {
@@ -115,6 +118,7 @@ describe("a variable that certainly has its value", () => {
     ["after a loop whose errors are thrown away", `${loop("a")} 2>/dev/null; ${READS}`],
     ["set with a file but no command", `x=a <in.txt; ${READS}`],
     ["after a sum of plain numbers", `: $((1 + 2)); x=a\n${READS}`],
+    ["after an index that is a number", `a[3]=1; x=a\n${READS}`],
     ["on the line that has the sum", `n=$((n + 1)); x=a; ${READS}`],
   ])("is not asked about: %s", async (_name, line) => {
     expect(await check(line)).toBe("clean");
@@ -147,7 +151,13 @@ describe("a variable the shell fills in itself, and a builtin it may not have", 
   it("may hold something else", async () => {
     expect(await check('GROUPS=a; cat "held.txt$GROUPS"')).toBe("asked");
     expect(await check(`declare x=a; ${READS}`, {}, "dash")).toBe("refused");
-    expect(await check('declare x=a; cat "in.txt$x"', {}, "dash")).toBe("clean");
+    for (const sets of ["declare x=a", "time -p x=a", "builtin export x=a", "a[1]=1 x=a"]) {
+      expect(await check(`${sets}; ${READS}`, { x: "" }, "dash")).toBe("refused");
+      // To a plain sh `a[1]=1` is the name of a program, so `x` is as unknown as in a line that does not set it.
+      expect(await check(`${sets}; cat "in.txt$x"`, {}, "dash")).toBe(
+        sets.startsWith("a[") ? "asked" : "clean",
+      );
+    }
     expect(await check(`declare x=a; ${READS}`)).toBe("clean");
   });
 
@@ -165,4 +175,166 @@ describe("a variable the shell fills in itself, and a builtin it may not have", 
       expect(matchGlobSegment(segment!, name, true, false)).toBe(true);
     expect(matchGlobSegment(segment!, ".other", true, false)).toBe(false);
   });
+});
+
+it("reads many loops that may not run in one pass over their values", async () => {
+  const seen = { copied: 0 };
+  const original = Array.prototype.includes;
+  Array.prototype.includes = function (this: unknown[], ...args: [unknown, number?]) {
+    seen.copied += this.length;
+    return original.apply(this, args);
+  };
+  try {
+    const line = Array.from({ length: 300 }, (_, i) => `false && ${loop(`a${i}`)}`).join("; ");
+    expect(await check(line)).toBe("clean");
+  } finally {
+    Array.prototype.includes = original;
+  }
+  expect(seen.copied).toBeLessThan(300 * 300);
+});
+
+describe("an action of `trap`", () => {
+  it.each([
+    'trap "" TERM',
+    "trap '' INT TERM",
+    '(trap "" TERM; sleep 1) & sleep 2',
+    "if true; then trap '' 2; fi",
+  ])("%s runs nothing later, so nothing is asked", async (line) => {
+    expect(await check(line)).toBe("clean");
+    expect(await check(line, {}, "sh")).toBe("clean");
+  });
+
+  it.each([
+    "trap 'echo a' TERM",
+    'trap "$ACTION" TERM',
+    'trap ""$ACTION TERM',
+    'trap "" TERM; trap "$ACTION" INT',
+    "trap '' $SIGNALS",
+    "trap $NOTHING '' TERM",
+    `trap {"",'x;prog;#'} EXIT`,
+    "trap $'\\0;prog' EXIT",
+    "trap $'' EXIT",
+    `BASH_REMATCH=; [[ prog =~ .* ]]; trap "$BASH_REMATCH" EXIT`,
+  ])("%s may run something later, so it is asked about", async (line) => {
+    expect(await check(line)).not.toBe("clean");
+    expect(await check(line, {}, "sh")).not.toBe("clean");
+  });
+
+  it("is refused when it runs a denied program", async () => {
+    expect(await check("trap '' TERM; trap prog INT")).toBe("refused");
+    expect(await check("trap ''prog INT")).toBe("refused");
+    expect(await check("trap() { prog; }; trap '' TERM")).toBe("refused");
+  });
+});
+
+describe("what a shell other than Bash reads differently", () => {
+  const verdict = async (shell: string, line: string) => {
+    const found = await guardShellCommand([shell, "-c", line], {
+      root: "/work",
+      cwd: "/work",
+      env: {},
+      denylist: ["prog"],
+      deniedProgram: (program) => path.basename(program) === "prog",
+      protectedPathOf: async () => undefined,
+    });
+    if (found.denied !== undefined) return "refused";
+    return found.unresolved.some(({ detail }) => detail.includes("other than Bash")) ? "asked" : "clean";
+  };
+
+  it.each([
+    String.raw`echo $'\'' ; echo '; echo #'`,
+    String.raw`echo $'a\'b' done`,
+    String.raw`echo "$(echo $'\'')"`,
+  ])("%s ends earlier in another shell, which runs no more for it", async (line) => {
+    for (const shell of ["sh", "/bin/dash", "ash", "bash", "/bin/bash"])
+      expect([shell, await verdict(shell, line)]).toEqual([shell, "clean"]);
+  });
+
+  it.each([
+    "grep $'\\t' in.txt",
+    String.raw`echo $'a\\' b`,
+    String.raw`printf %s $'one\ntwo'`,
+    String.raw`echo "it\'s $'\'"`,
+    String.raw`echo 'a'\''b'`,
+  ])("%s is read the same everywhere, so nothing is asked", async (line) => {
+    for (const shell of ["sh", "dash", "bash"])
+      expect([shell, await verdict(shell, line)]).toEqual([shell, "clean"]);
+  });
+
+  it.each([
+    String.raw`echo $'\'' ; echo '; prog #'`,
+    "cat <<$'E'\n$E\nprog\nE",
+    'cat <<-$"E"\n$E\nprog\nE',
+    "echo \"$(cat <<$'E'\n$E\nprog\nE\n)\"",
+  ])("%j ends its text at another place there and runs prog", async (line) => {
+    for (const shell of ["sh", "/bin/dash"])
+      expect([shell, await verdict(shell, line)]).toEqual([shell, "refused"]);
+    expect(await verdict("bash", line)).toBe("clean");
+  });
+
+  it.each(["cat <<'E'\n$E\nprog\nE", 'cat <<"E"\n\'\nE', "cat <<E\n$'\nE"])(
+    "%j is one text everywhere",
+    async (line) => {
+      for (const shell of ["sh", "dash", "bash"])
+        expect([shell, await verdict(shell, line)]).toEqual([shell, "clean"]);
+    },
+  );
+
+  it.each([
+    "time -f %e prog a",
+    "time -p -o out.txt prog a",
+    "x=1; time -v prog a",
+    "o=-f; time $o %e prog a",
+    "echo $(time -f %e prog a)",
+    "echo a | time -v prog a",
+  ])("%s may start the program `time`, which runs prog", async (line) => {
+    for (const shell of ["sh", "/bin/dash", "bash"])
+      expect([shell, await verdict(shell, line)]).toEqual([shell, "refused"]);
+  });
+
+  it.each([
+    "time -f %e make",
+    "time -p make",
+    "time -- make -j4",
+    "time make; -f prog",
+    "time\n-f x prog",
+  ])("%j runs without a question", async (line) => {
+    for (const shell of ["sh", "dash", "bash"])
+      expect([shell, await verdict(shell, line)]).toEqual([shell, "clean"]);
+  });
+});
+
+describe("words before a command that every shell reads alike", () => {
+  const verdict = async (line: string) => {
+    const denied = async (shell: string) =>
+      (
+        await guardShellCommand([shell, "-c", line], {
+          root: "/work",
+          cwd: "/work",
+          env: {},
+          denylist: ["prog"],
+          deniedProgram: (program) => path.basename(program) === "prog",
+          protectedPathOf: async () => undefined,
+        })
+      ).denied !== undefined;
+    return Promise.all(["bash", "sh"].map(denied));
+  };
+
+  it.each([
+    "time -- prog a",
+    "time -p -- prog a",
+    "cat <<E$x\nE$x\nprog a\nE",
+    "cat <<-${x}E\n\t${x}E\nprog a\nE",
+    "cat <<E$(a b)\nE$(a b)\nprog a\nE",
+    "cat <<${x}E\n$(prog a)\n${x}E",
+  ])("%j runs prog", async (line) => {
+    expect(await verdict(line)).toEqual([true, true]);
+  });
+
+  it.each(["cat <<E$x\nprog a\nE$x", "cat <<E$x\nprog a\nE\nE$x"])(
+    "%j only holds its name",
+    async (line) => {
+      expect(await verdict(line)).toEqual([false, false]);
+    },
+  );
 });

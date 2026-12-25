@@ -13,6 +13,7 @@ import {
   resolveChatStartupRuntime,
   runningChatEnvironment
 } from "./startup-runtime.js";
+import { noAllowedProviderMessage } from "./allowed-providers.js";
 import { rememberChatVendor, storedChatChoice } from "./unnamed-model.js";
 import { formatModelWithoutBackendMessage } from "./backend-resolution.js";
 import { resolveChatProfileEnvironment } from "./config.js";
@@ -656,6 +657,38 @@ describe("chat startup runtime", () => {
     });
   });
 
+  it("starts with a saved model of the person's own server that the cached list does not have", async () => {
+    const workspace = makeWorkspace(),
+      home = makeWorkspace();
+    writeFileSync(
+      path.join(home, "models-dev.json"),
+      JSON.stringify({
+        fetchedAt: 1,
+        api: { openai: { id: "openai", models: { "gpt-4o": { id: "gpt-4o" } } } },
+      }),
+    );
+    writeFileSync(
+      path.join(home, "config.json"),
+      JSON.stringify({ chat: { backend: "openai", model: "my-own-model" } }),
+      { mode: 0o600 },
+    );
+    const start = (address: string) =>
+      resolveChatStartupRuntime([], {
+        workspace,
+        env: { OMEGA_HOME: home, OPENAI_API_KEY: "sk-test-not-real", OPENAI_BASE_URL: address },
+        stdin: emptyInput(),
+        isTty: false,
+      });
+    expect(await start("http://127.0.0.1:9/v1")).toMatchObject({
+      ok: true,
+      runtime: { chatVendor: "openai", model: "my-own-model" },
+    });
+    expect(await start("")).toMatchObject({
+      ok: false,
+      message: expect.stringContaining('Unknown model "my-own-model"'),
+    });
+  });
+
   it("an unknown --model is a catalog miss at the top of the failure, not a silent /login wall", async () => {
     const workspace = makeWorkspace();
     const home = makeWorkspace();
@@ -851,6 +884,19 @@ describe("a startup failure card is short, names the problem once, and gives one
     expect(text).toContain("--model <vendor>:gpt-4o-mini");
     expect(text).toContain("--backend <vendor> --model gpt-4o-mini");
     expect(text).not.toMatch(/echo could not start|<vendor>\/<model>|then run/u);
+  });
+
+  it("a list of allowed providers that leaves none is named with the way out, and echo is not", () => {
+    const card = (list: readonly string[]) =>
+      lines(buildChatStartupActionableFailure({ backend: "echo", model: "auto", detail: noAllowedProviderMessage(list) })).join("\n");
+    expect(card(["mistral", "groq"])).toContain("allow only these providers: mistral, groq, and it found no key or sign-in for them");
+    expect(card(["mistral", "groq"])).toMatch(/next +add one of them, for example with `omega login mistral`, or ask the person/u);
+    expect(card(["future-agi"])).toMatch(/next +name a model that Future AGI serves, for example with `--model openai\/gpt-6-luna`, or ask/u);
+    expect(card(["vertex"])).toMatch(/next +ask the person/u);
+    expect(card(["gemini"])).toMatch(/next +ask the person/u); // it does not permit `google`
+    expect(card(["GRO*"])).toContain("`omega login groq`");
+    expect(card([])).toContain("allow no provider");
+    for (const list of [["mistral"], []]) expect(card(list)).not.toMatch(/echo|then run/u);
   });
 
   it("a one-letter backend typo leads with the corrected command", () => {

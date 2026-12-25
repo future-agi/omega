@@ -1,6 +1,6 @@
 import type { JsonObject, JsonValue, Message, ModelRequest } from "./types.js";
 import { ownField, regExpTest } from "./own-fields.js";
-import { modelProviderHttpError } from "./model-provider-http-error.js";
+import { modelProviderHttpError } from "./model-provider-http-error.js"; import { maskErrorBody } from "./provider-error-body.js";
 import { isPromptCacheHintOrigin } from "./provider-secret-mask.js";
 
 /**
@@ -134,7 +134,7 @@ export function promptCacheDiagnosticMask(request: ModelRequest): (text: string)
 
 /** Keep the original typed status, refusal classification and captured dispatch metadata. */
 export async function promptCacheHttpError(providerId: string, response: Response, mask: (text: string) => string) {
-  const error = await modelProviderHttpError(providerId, response);
+  const error = await modelProviderHttpError(providerId, maskErrorBody(response, mask));
   error.message = mask(error.message);
   if (error.stack !== undefined) error.stack = mask(error.stack);
   if (error.errorType !== undefined) Object.defineProperty(error, "errorType", { value: mask(error.errorType) });

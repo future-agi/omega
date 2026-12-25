@@ -126,6 +126,16 @@ describe("omega dev", () => {
     expect(studioDevHelp()).not.toContain("bookmarked Studio tab");
   });
 
+  it("a folder given bare or with --dir is told about --project; another unknown option is not", () => {
+    const says = (...args: string[]): string => {
+      try { parseStudioDevArgs(args, process.cwd(), {}); return "accepted"; } catch (error) { return (error as Error).message; }
+    };
+    for (const args of [["my-agent"], ["--dir", "my-agent"], ["--dir=my-agent"]]) {
+      expect(says(...args), args.join(" ")).toMatch(/^Unknown omega dev option .*\. To name the project folder: omega dev --project <folder>\. omega dev \[/u);
+    }
+    expect(says("--bogus")).toMatch(/^Unknown omega dev option "--bogus"\. omega dev \[/u);
+  });
+
   it("distinguishes an interrupted run from a stuck workflow approval in help", () => {
     const help = studioDevHelp().replace(/\s+/g, " ");
     expect(help).toContain("Use Continue to resume an interrupted run from its last checkpoint.");

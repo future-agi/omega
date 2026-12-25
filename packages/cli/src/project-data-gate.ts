@@ -17,6 +17,7 @@ import {
 import path from "node:path";
 import { isatty } from "node:tty";
 import { directoryTrustAllowsRelaxations } from "./chat/directory-trust.js";
+import { NO_GIT_FETCH, NO_GIT_PROGRAMS } from "./chat/git-programs.js";
 import { connectBaseHomeDir, connectHomeDir } from "./connect/store.js";
 import {
   noteFirstStart,
@@ -107,17 +108,16 @@ function trackedByGit(
     const listed = execFileSync(
       "git",
       [
+        ...NO_GIT_PROGRAMS,
         "--no-optional-locks",
         "--literal-pathspecs",
-        "-c",
-        "core.fsmonitor=false",
         "ls-files",
         "--",
         ...files.map((file) => path.basename(file)),
       ],
       {
         cwd: directory,
-        env: gitEnv,
+        env: { ...gitEnv, ...NO_GIT_FETCH },
         stdio: ["ignore", "pipe", "ignore"],
         timeout: GIT_CHECK_TIMEOUT_MS,
       },
@@ -379,7 +379,7 @@ function cannotOpen(at: string): string | undefined {
     accessSync(at, constants.R_OK);
     return undefined;
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code ?? "unknown error";
+    const code = belowAFile(at, (error as NodeJS.ErrnoException).code) ?? "unknown error";
     return code === "ENOENT" ? undefined : (CANNOT_OPEN[code] ?? code);
   }
 }
@@ -402,3 +402,19 @@ export function closedMemoryNotice(
     ? undefined
     : `[omega] The memory in ${printableLine(path.dirname(file))} cannot be opened: ${printableLine(why)}. It is not used: nothing is read from it or saved in it.`;
 }
+/** `code`, or ENOTDIR when a file is above `at`: for such a path Windows says ENOENT, as if nothing were there. */
+function belowAFile(at: string, code: string | undefined): string | undefined {
+  if (process.platform !== "win32" || code !== "ENOENT") return code;
+  try {
+    let above = path.dirname(at);
+    let found = statSync(above, { throwIfNoEntry: false });
+    while (found === undefined && above !== path.dirname(above)) {
+      above = path.dirname(above);
+      found = statSync(above, { throwIfNoEntry: false });
+    }
+    return found?.isFile() === true ? "ENOTDIR" : code;
+  } catch {
+    return code;
+  }
+}
+import { statSync } from "node:fs";

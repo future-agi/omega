@@ -65,7 +65,7 @@
     },
     "GOOGLE_API_KEY": {
       "group": "Model endpoints",
-      "description": "Gemini API key. The CLI model resolver checks it before `GEMINI_API_KEY`. The Gemini embedder reads it only when `GEMINI_API_KEY` is unset: `createGeminiEmbedder`, and the CLI's memory recall under `OMEGA_SEMANTIC_RECALL=1`, which sends memory text to the Gemini API when `OMEGA_EMBEDDER=gemini` names it or when no provider earlier in the order is configured (see `OMEGA_EMBEDDER`)."
+      "description": "Gemini API key. The CLI model resolver checks it before `GEMINI_API_KEY`. `omega chat --backend google` uses it only when `GEMINI_API_KEY` is unset and no Google key or sign-in is saved. The Gemini embedder reads it only when `GEMINI_API_KEY` is unset: `createGeminiEmbedder`, and the CLI's memory recall under `OMEGA_SEMANTIC_RECALL=1`, which sends memory text to the Gemini API when `OMEGA_EMBEDDER=gemini` names it or when no provider earlier in the order is configured (see `OMEGA_EMBEDDER`)."
     },
     "OMEGA_AGENT_LOOP_MODEL": {
       "group": "Model endpoints",
@@ -113,7 +113,7 @@
     },
     "OMEGA_OPENROUTER_MODEL": {
       "group": "Model endpoints",
-      "description": "Model for `omega chat --backend openrouter` when `--model` is not passed (default `openai/gpt-4o-mini`)."
+      "description": "Model for `omega chat --backend openrouter` when `--model` is not passed (default `openai/gpt-6-luna`)."
     },
     "XAI_API_KEY": {
       "group": "Model endpoints",
@@ -613,7 +613,7 @@
     },
     "OMEGA_ANTHROPIC_ADAPTIVE_MAX_TOKENS": {
       "group": "Model endpoints",
-      "description": "Floor for `max_tokens` when core's Anthropic provider uses adaptive thinking, so thinking cannot use up the whole answer budget. The default is 32000, also used for a non-numeric or `0` value (`packages/core/src/models.ts:5443`)."
+      "description": "Floor for `max_tokens` when core's Anthropic provider uses adaptive thinking, or calls a model that thinks by default (Claude 5 and later) without a `maxTokens` of yours, so thinking cannot use up the whole answer budget. The default is 32000, also used for a non-numeric or `0` value (`packages/core/src/models.ts:5443`)."
     },
     "OMEGA_VERTEX_PROJECT": {
       "group": "Vertex credentials",
@@ -989,7 +989,7 @@
     },
     "OMEGA_CODE_WORKER_MODEL": {
       "group": "Code worker",
-      "description": "Model when `--model` is not passed. The default is `gpt-4o-mini` (after `OPENAI_MODEL`), or `claude-sonnet-4-6` with `--provider anthropic`."
+      "description": "Model when `--model` is not passed. The default is `gpt-6-luna` (after `OPENAI_MODEL`; `gpt-4o-mini` with a base URL of your own), or `claude-sonnet-4-6` with `--provider anthropic`."
     },
     "OMEGA_CODE_WORKER_AUTH_MODE": {
       "group": "Code worker",
@@ -1925,7 +1925,7 @@
     },
     "OMEGA_DOUBLEWORD_MODEL": {
       "group": "Model endpoints",
-      "description": "Model ID for `omega chat --backend doubleword` when `--model` is omitted; the default is `openai/gpt-oss-20b` (`packages/cli/src/connect/vendor-metadata.ts:327-329`, `packages/cli/src/connect/backend.ts:838-839`)."
+      "description": "Model ID for `omega chat --backend doubleword` when `--model` is omitted; the default is `deepseek-ai/DeepSeek-V4-Flash-0731` (`packages/cli/src/connect/vendor-metadata.ts:327-329`, `packages/cli/src/connect/backend.ts:838-839`)."
     },
     "OMEGA_EXPORT_MODEL": {
       "group": "Scaffolded projects",

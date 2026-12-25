@@ -13,7 +13,20 @@ vi.mock("node:fs", async (importOriginal) => {
       stats.ino = typeof stats.ino === "bigint" ? named.ino : Number(named.ino);
     return stats;
   }) as typeof actual.lstatSync;
-  return { ...actual, lstatSync, default: { ...actual, lstatSync } };
+  // Without `/proc/self/fd` the store is written by path, as on macOS and Windows; only there is the number looked at.
+  const statSync = ((...args: Parameters<typeof actual.statSync>) => {
+    if (String(args[0]).startsWith("/proc/self/fd"))
+      throw Object.assign(new Error("ENOENT: no such file or directory"), { code: "ENOENT" });
+    return actual.statSync(...args);
+  }) as typeof actual.statSync;
+  // By path on Linux the file is held open, and its number comes from the descriptor.
+  const fstatSync = ((...args: Parameters<typeof actual.fstatSync>) => {
+    const stats = actual.fstatSync(...args);
+    if (stats.isFile()) stats.ino = typeof stats.ino === "bigint" ? named.ino : Number(named.ino);
+    return stats;
+  }) as typeof actual.fstatSync;
+  const mocked = { ...actual, lstatSync, statSync, fstatSync };
+  return { ...mocked, default: mocked };
 });
 
 describe("whether a replace of a store file landed", () => {

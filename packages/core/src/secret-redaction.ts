@@ -1,6 +1,6 @@
 import { isAuthUserFieldName } from "./sensitive-field-names.js";
 import { createHash } from "node:crypto";
-import { redactFindings, scanSecretsAndPii, type GuardFinding } from "@omega/memory/guards";
+import { redactFindings, SECRET_AND_PII_DETECTORS, type GuardFinding } from "@omega/memory/guards";
 import type { JsonObject, JsonValue } from "./types.js";
 
 /**
@@ -426,7 +426,7 @@ export function redactSecretsInText(text: string, options: SecretTextRedactionOp
   // Unprefixed credentials next to a secret-like name (`"client_secret": "..."`, `aws_secret_access_key = ...`),
   // and on a command line, after the name or flag and a space (`aws_secret_access_key <value>`, `--password <value>`).
   const named = [
-    ...scanSecretsAndPii(out).filter((finding) => finding.detector === "secret.assigned-value"),
+    ...assignedValueFindings(out),
     ...commandLineSecretFindings(out)
   ];
   if (named.length > 0) {
@@ -464,7 +464,7 @@ function commandLineSecretFindings(text: string): GuardFinding[] {
     const [whole, name, , quote, value] = match;
     if (match.index === undefined || name === undefined || value === undefined) continue;
     const asAssignment = `${regExpReplace(name, /^-+/, "")}=${value}`;
-    if (!scanSecretsAndPii(asAssignment).some((finding) => finding.detector === "secret.assigned-value")) continue;
+    if (assignedValueFindings(asAssignment).length === 0) continue;
     const start = match.index + whole.length + (quote ?? "").length;
     findings.push({ detector: "secret.assigned-value", class: "secret", span: { start, end: start + value.length }, redactedPreview: `…(${value.length} chars)` });
   }
@@ -504,4 +504,13 @@ let keyMaterialTest: ((value: string) => boolean) | undefined;
 function isKeyMaterialName(normalized: string): boolean {
   keyMaterialTest ??= regExpTester(/(?:private|signing|encryption|decryption|access|session|master|hmac)keys?(?:pem|der|hex|b64|base64|bytes|jwk|value|data|material)?$/);
   return keyMaterialTest(normalized);
+}
+
+/**
+ * What `scanSecretsAndPii` finds with its assigned-value detector, without running the others (cards, emails, phone numbers,
+ * key prefixes): each detector reads the text on its own, and nothing here uses what the others find. Added at the end so the
+ * cited lines above keep their numbers.
+ */
+function assignedValueFindings(text: string): GuardFinding[] {
+  return SECRET_AND_PII_DETECTORS.filter((detector) => detector.id === "secret.assigned-value").flatMap((detector) => [...detector.scan(text)]);
 }

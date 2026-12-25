@@ -14,7 +14,7 @@ import { ownField } from "./own-fields.js";
 const VALUE_OPTIONS = new Set(["--dir", "--name", "--id", "--model", "--category", "--brief", "--sandbox", "--sandbox-provider", "--template"]);
 /** Dropped from a re-run: the directory (given separately, or the current folder) and the sandbox choice; --force is added back. */
 const RERUN_DROPPED_VALUES = new Set(["--dir", "--sandbox", "--sandbox-provider"]);
-const RERUN_DROPPED_SWITCHES = new Set(["--force", "--json"]);
+const RERUN_DROPPED_SWITCHES = new Set(["--force", "--yes", "-y", "--json"]);
 
 /**
  * One shell word: bare when it is only safe characters and does not start with "-" or "=" (a bare -word reads as an
@@ -401,6 +401,7 @@ const INIT_HELP_OPTIONS: readonly (readonly [string, string])[] = [
   ["--sandbox-provider e2b|daytona", "with --sandbox remote: the sandbox provider (default: e2b)"],
   ["--template langgraph-python", "a Python LangGraph starter instead (takes only --dir, --force and --json)"],
   ["--force", "replace files that already exist"],
+  ["--yes, -y", "accepted for scripts that pass it; omega init asks nothing"],
   ["--json", "print the result as JSON instead of this summary"]
 ];
 

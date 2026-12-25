@@ -1,9 +1,9 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { recordDirectoryTrustDecision } from "./directory-trust.js";
-import { runLineModeSchedule } from "./schedule-surface.js";
+import { runLineModeSchedule, saySchedulesNotSaved } from "./schedule-surface.js";
 import { InMemoryDurableRunStore, InMemoryMemoryStore } from "@omega/core";
 import { chatCommand } from "../chat-command.js";
 
@@ -64,17 +64,37 @@ describe("runLineModeSchedule (on-disk)", () => {
   });
 });
 
+describe("/schedule in line mode on a scheduled-task file that cannot be written", () => {
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("keeps the schedules for this chat and says so once on stderr", () => {
+    const dir = mkdtempSync(join(tmpdir(), "omega-sched-unwritable-"));
+    const env = trustedEnv(dir);
+    let err = "";
+    const sayNotSaved = saySchedulesNotSaved({ stdout: { write: () => true }, stderr: { write: (text: string) => { err += text; return true; } } });
+    const run = (line: string) => runLineModeSchedule(dir, line, false, NOW, env, undefined, sayNotSaved);
+    mkdirSync(join(dir, ".omega"), { mode: 0o555 });
+    try {
+      expect(run("/schedule every 2h say x")).toContain("scheduled sch_");
+      run("/schedule every 3h say y");
+      expect(run("/schedule list")).toMatch(/say x\n.*say y\n$/u);
+      expect(err).toBe(`Schedules can not be saved in ${join(dir, ".omega", "scheduled-tasks.json")} (EACCES). New ones and changes hold for this chat only.\n`);
+    } finally {
+      chmodSync(join(dir, ".omega"), 0o755);
+    }
+  });
+});
+
 describe("/schedule in line mode on a scheduled-task file that cannot be read", () => {
   /** Runs a real line chat on a project with a folder in the place of the file. */
-  async function chat(args: readonly string[], typed: { readonly lines: readonly string[]; readonly terminal: boolean }) {
-    const dir = mkdtempSync(join(tmpdir(), "omega-sched-line-"));
+  async function chat(args: readonly string[], typed: { readonly lines: readonly string[]; readonly terminal: boolean; readonly folder?: string }) {
+    const dir = mkdtempSync(join(tmpdir(), `omega-sched-line-${typed.folder ?? ""}`));
     const env = { ...trustedEnv(dir), OMEGA_TELEMETRY: "0" };
     mkdirSync(join(dir, ".omega", "scheduled-tasks.json"), { recursive: true });
     let out = "";
+    let err = "";
     const stream = { write: (text: string) => { out += text; return true; } };
     const status = await chatCommand([...args, "--backend", "echo"], {
       stdout: stream,
-      stderr: stream,
+      stderr: { write: (text: string) => { err += text; return stream.write(text); } },
       isTty: typed.terminal,
       stdinIsTty: typed.terminal,
       workspace: dir,
@@ -83,13 +103,14 @@ describe("/schedule in line mode on a scheduled-task file that cannot be read", 
       env,
       stdin: (async function* () { yield* typed.lines; })(),
     });
-    return { status, out };
+    return { status, out, err };
   }
   const reason = /^the scheduled tasks can not be read: E.*scheduled-tasks\.json/mu;
 
   it.each(["/schedule every 2h say x", "/schedule list", "/schedule cancel all"])("a script that runs %s gets the reason and exit status 1", async (line) => {
-    const { status, out } = await chat([line], { lines: [], terminal: false });
+    const { status, out, err } = await chat([line], { lines: [], terminal: false });
     expect(out).toMatch(reason);
+    expect(err).toMatch(/^omega chat: \/schedule: the scheduled tasks can not be read: E/mu);
     expect(status).toBe(1);
   }, 60_000);
 
@@ -102,9 +123,16 @@ describe("/schedule in line mode on a scheduled-task file that cannot be read", 
   }, 60_000);
 
   it("at a terminal the chat goes on and ends with exit status 0", async () => {
-    const { status, out } = await chat(["--no-tui"], { lines: ["/schedule list", "hello after", "/exit"], terminal: true });
+    const { status, out, err } = await chat(["--no-tui"], { lines: ["/schedule list", "hello after", "/exit"], terminal: true });
     expect(out).toMatch(reason);
+    expect(err).not.toContain("omega chat: /schedule");
     expect(out).toContain("hello after");
     expect(status).toBe(0);
+  }, 60_000);
+
+  it.skipIf(process.platform === "win32")("prints the path without its control characters", async () => {
+    const { out } = await chat(["--no-tui"], { lines: ["/schedule list", "/exit"], terminal: true, folder: "a\u001b]0;title\u0007b" });
+    expect(out).toMatch(reason);
+    expect(out).not.toContain("\u001b]0;title");
   }, 60_000);
 });

@@ -1,4 +1,6 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import path from "node:path";
+import { createGitGuard, NO_HOOKS } from "./git-programs.js";
 import { routeWslProcess } from "@omega/core";
 
 /**
@@ -22,9 +24,25 @@ export interface GitExecOptions {
   /** Stdout beyond this many bytes is an error, as with `execFileSync`'s `maxBuffer`. */
   readonly maxBufferBytes?: number;
   /** Extra environment for this git call only, such as `GIT_INDEX_FILE` for a scratch index. */
-  readonly env?: Readonly<Record<string, string>>;
+  readonly env?: Readonly<Record<string, string | undefined>>;
+  /** How stdout is decoded. `latin1` keeps every byte. Default `utf8`. */
+  readonly encoding?: "utf8" | "latin1";
+  /** Text for the command's standard input. */
+  readonly input?: string;
+  /** Runs the project's own hooks, for a call the person asked for. */
+  readonly projectHooks?: boolean;
+  /**
+   * Holds what was read of the project's settings, so that each call does not read them again. One for a few calls
+   * right after each other, while no program of the project or the model runs that could change them. The calls use
+   * the same index, or a copy of it.
+   */
+  readonly readings?: Map<string, Promise<unknown>>;
+  /** Counts `timeoutMs` from git's last output, not from the start: for a call that prints a line for each file. */
+  readonly idleTimeout?: boolean;
   /** Exit codes that still return stdout, such as `git diff --no-index` returning 1 for differences. */
   readonly allowedExitCodes?: readonly number[];
+  /** Ends git at once, and its group with it. */
+  readonly signal?: AbortSignal;
 }
 
 export class GitExecError extends Error {
@@ -42,17 +60,27 @@ export class GitExecError extends Error {
 const DEFAULT_MAX_BUFFER_BYTES = 16 * 1024 * 1024;
 const STDERR_CAP_BYTES = 16 * 1024;
 
-export function execGit(args: readonly string[], options: GitExecOptions): Promise<string> {
+const guard = createGitGuard((args, options) => spawnGit(args, options));
+
+/** Runs git as described above. It starts no program that only the project names: see `git-programs.ts`. */
+export async function execGit(args: readonly string[], options: GitExecOptions): Promise<string> {
+  const safe = await guard(args, options);
+  return spawnGit(safe.args, { ...options, env: safe.env }, args);
+}
+
+/** `named` is the call as the caller wrote it, for messages. */
+function spawnGit(args: readonly string[], options: GitExecOptions, named = args): Promise<string> {
   return new Promise((resolve, reject) => {
     const detached = process.platform !== "win32";
     const maxBufferBytes = options.maxBufferBytes ?? DEFAULT_MAX_BUFFER_BYTES;
     // Windows cannot give a Linux process a `\\wsl$` cwd. Route Git through the matching
     // distribution and translate path arguments at the process boundary instead.
     const env = { ...process.env, ...options.env, GIT_TERMINAL_PROMPT: "0" };
-    const routed = routeWslProcess("git", args, options.cwd, env);
+    // To the git inside WSL a Windows path is a folder of the project.
+    const routed = routeWslProcess("git", args.map((arg) => (arg === NO_HOOKS ? "core.hooksPath=/dev/null" : arg)), options.cwd, env);
     const child = spawn(routed?.command ?? "git", routed === undefined ? [...args] : [...routed.args], {
       cwd: routed?.cwd ?? options.cwd,
-      stdio: ["ignore", "pipe", "pipe"],
+      stdio: [options.input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
       detached,
       // Never stop to ask for credentials: nobody can answer a prompt from here.
       env: routed?.env ?? env
@@ -61,12 +89,18 @@ export function execGit(args: readonly string[], options: GitExecOptions): Promi
     let stdoutBytes = 0;
     let stderr = "";
     let settled = false;
-    const label = `git ${args.join(" ")}`;
+    const label = `git ${named.join(" ")}`;
 
     const killGroup = (): void => {
       try {
-        if (detached && child.pid !== undefined) process.kill(-child.pid, "SIGKILL");
-        else child.kill("SIGKILL");
+        if (detached && child.pid !== undefined) {
+          process.kill(-child.pid, "SIGKILL");
+          return;
+        }
+        // On Windows the `git` on PATH only starts the real git, which goes on without it.
+        const taskkill = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe");
+        if (child.pid !== undefined) spawnSync(taskkill, ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true, timeout: 2_000 });
+        child.kill("SIGKILL");
       } catch {
         // Already gone.
       }
@@ -75,21 +109,32 @@ export function execGit(args: readonly string[], options: GitExecOptions): Promi
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      options.signal?.removeEventListener("abort", stop);
       if (error !== undefined) {
         reject(error);
         return;
       }
-      resolve(Buffer.concat(stdout).toString("utf8"));
+      resolve(Buffer.concat(stdout).toString(options.encoding ?? "utf8"));
     };
     const timer = setTimeout(() => {
       killGroup();
-      child.stdout.destroy();
-      child.stderr.destroy();
+      child.stdout?.destroy();
+      child.stderr?.destroy();
       settle(new GitExecError(`timed out after ${Math.max(1, Math.round(options.timeoutMs / 1000))}s — ${label}`, true, undefined, stderr));
     }, options.timeoutMs);
 
-    child.stdout.on("data", (chunk: Buffer) => {
+    const stop = (): void => {
+      killGroup();
+      settle(new GitExecError(`stopped — ${label}`, false, undefined, stderr));
+    };
+    options.signal?.addEventListener("abort", stop);
+    if (options.signal?.aborted === true) stop();
+
+    // Git may end before it has read all of it.
+    child.stdin?.on("error", () => undefined).end(options.input);
+    child.stdout?.on("data", (chunk: Buffer) => {
       stdoutBytes += chunk.length;
+      if (options.idleTimeout === true) timer.refresh();
       if (stdoutBytes > maxBufferBytes) {
         killGroup();
         settle(new GitExecError(`output exceeded ${maxBufferBytes} bytes — ${label}`, false, undefined, stderr));
@@ -97,7 +142,7 @@ export function execGit(args: readonly string[], options: GitExecOptions): Promi
       }
       stdout.push(chunk);
     });
-    child.stderr.on("data", (chunk: Buffer) => {
+    child.stderr?.on("data", (chunk: Buffer) => {
       if (stderr.length < STDERR_CAP_BYTES) stderr += chunk.toString("utf8");
     });
     child.on("error", (error) => settle(error));

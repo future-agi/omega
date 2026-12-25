@@ -30,6 +30,8 @@ export interface StudioDevHumanInput {
   readonly runnable: ReadonlySet<string>;
   /** Line 3's first half (dev-models.ts `modelsLine`). */
   readonly models: string;
+  /** The models of the project that their provider ends, a line for each (dev-ending-models.ts). */
+  readonly ending?: readonly string[];
   readonly storePath: string;
   readonly root: string;
   /** Whether `o` and `q` work (stdin is a terminal). */
@@ -95,6 +97,7 @@ export function studioDevHumanLines(input: StudioDevHumanInput): string[] {
     ...(input.keyFile === undefined ? [] : [keyFileLine(input.keyFile)]),
     ...projectLines(input.project, input.runnable),
     `${input.models} · conversations are kept in ${store} on this machine`,
+    ...(input.ending ?? []),
     `Guide: ${STUDIO_GUIDE_URL} (press ? inside Studio for shortcuts and help)`,
     ...(input.keys ? ["Press o to open Studio, q to stop"] : [])
   ];

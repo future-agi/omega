@@ -147,7 +147,7 @@ export async function main(maxTurns = 8) {
 
 <details><summary>Source</summary>
 
-The error: `packages/core/src/runtime.ts:914-943`. A final-response turn is sent with `toolChoice: "none"` (`packages/core/src/runtime.ts:5303-5304`), an empty turn gets one retry with thinking off (`packages/core/src/runtime.ts:6380-6390`), and a second empty turn throws (`packages/core/src/runtime.ts:6424`).
+The error: `packages/core/src/runtime.ts:914-943`. A final-response turn is sent with `toolChoice: "none"` (`packages/core/src/runtime.ts:5303-5304`), an empty turn gets one retry with thinking off (`packages/core/src/runtime.ts:6381-6391`), and a second empty turn throws (`packages/core/src/runtime.ts:6425`).
 
 </details>
 
@@ -170,7 +170,7 @@ model calls: 4
 
 <details><summary>Source</summary>
 
-`maxTurns` defaults to 8 (`packages/core/src/runtime.ts:1699-1707`, `packages/core/src/runtime.ts:2389`). The skipped call and the second one: `packages/core/src/runtime.ts:6164-6182`.
+`maxTurns` defaults to 8 (`packages/core/src/runtime.ts:1699-1707`, `packages/core/src/runtime.ts:2389`). The skipped call and the second one: `packages/core/src/runtime.ts:6165-6183`.
 
 </details>
 
@@ -261,7 +261,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-Built-in prices: `packages/core/src/spend-budget.ts:107-127`. The refusal and its `dimension`: `packages/core/src/spend-budget.ts:1017-1025`.
+Built-in prices: `packages/core/src/spend-budget.ts:108-128`. The refusal and its `dimension`: `packages/core/src/spend-budget.ts:1068-1076`.
 
 </details>
 

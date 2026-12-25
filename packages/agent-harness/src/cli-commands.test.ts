@@ -51,7 +51,7 @@ describe("agent-harness models", () => {
     const ready = rows.filter((l) => l.endsWith("✓ ready"));
     expect(ready).toHaveLength(1);
     expect(ready[0]).toMatch(/^echo\s+echo\s+\(none\)\s+✓ ready$/);
-    expect(rows.find((l) => l.startsWith("openai"))).toMatch(/openai:gpt-4o-mini\s+OPENAI_API_KEY\s+✗ not ready$/);
+    expect(rows.find((l) => l.startsWith("openai"))).toMatch(/openai:gpt-6-luna\s+OPENAI_API_KEY\s+✗ not ready$/);
     expect(r.stdout).toContain('Use: agent-harness run "..." --model');
   }, 90_000);
 });

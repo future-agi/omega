@@ -400,6 +400,41 @@ describe("OnboardingWizard (render + keystrokes)", () => {
     await vi.waitFor(() => expect(onQuickStart).toHaveBeenCalled());
   });
 
+  it("starts the provider and model that were asked for, not the first in rank", async () => {
+    const onQuickStart = vi.fn();
+    const both: readonly TuiModelOption[] = [
+      { vendor: "anthropic", label: "Anthropic", defaultModel: "claude-opus-4-8", configured: true, via: "env" },
+      { vendor: "openai", label: "OpenAI", defaultModel: "gpt-5.5", configured: true, via: "env", asked: { provider: true, model: "gpt-4o" } }
+    ];
+    const { stdin, lastFrame } = render(<OnboardingWizard theme={defaultTuiTheme} options={both} {...noop} columns={110} onQuickStart={onQuickStart} />);
+    expect(stripAnsi(lastFrame() ?? "")).toContain("1. quick setup  — use OpenAI with gpt-4o and jump straight into chat");
+    stdin.write("\r");
+    await vi.waitFor(() => expect(onQuickStart).toHaveBeenCalledWith("openai"));
+  });
+
+  it("says what is missing and opens the sign-in when no provider here has the model asked for", async () => {
+    const onQuickStart = vi.fn();
+    const onLogin = vi.fn();
+    const without: readonly TuiModelOption[] = [
+      { vendor: "anthropic", label: "Anthropic", defaultModel: "claude-opus-4-8", configured: true, via: "env" },
+      { vendor: "openai", label: "OpenAI", defaultModel: "gpt-5.5", configured: false, via: "none", asked: { provider: true, model: "gpt-4o" } }
+    ];
+    for (const columns of [60, 80, 110]) {
+      const { stdin, lastFrame, unmount } = render(
+        <OnboardingWizard theme={defaultTuiTheme} options={without} {...noop} columns={columns} asked={{ name: "openai/gpt-4o", model: true, unavailable: false }} onQuickStart={onQuickStart} onLogin={onLogin} />
+      );
+      const text = stripAnsi(lastFrame() ?? "").replace(/[│\s]+/gu, " ");
+      expect(text).toContain("openai/gpt-4o needs OpenAI, and there is no key or sign-in for it here.");
+      expect(text).toContain("1. connect a model");
+      expect(text).toContain("2. use another model");
+      onLogin.mockClear();
+      stdin.write("\r");
+      await vi.waitFor(() => expect(onLogin).toHaveBeenCalled());
+      unmount();
+    }
+    expect(onQuickStart).not.toHaveBeenCalled();
+  });
+
   it("a bracketed-pasted digit is text and cannot choose an onboarding path", async () => {
     const onLogin = vi.fn();
     const onStrayInput = vi.fn();

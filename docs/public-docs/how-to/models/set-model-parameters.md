@@ -93,7 +93,7 @@ export async function main(provider = openai()) {
 
 <details><summary>Source</summary>
 
-`agent()` copies its `temperature` option into the spec (`packages/core/src/framework.ts`); the runtime sends a run's `modelSettings.temperature`, else the spec's `temperature`, on each request, and nothing when neither is set (`packages/core/src/runtime.ts:5443-5445`). `createProviderFromModel` takes a key, an environment, a `fetch`, the two deadlines, `nativeStructuredOutput` and `retry`, and no temperature, output limit or reasoning effort (`packages/core/src/models.ts:6986-7087`). The Responses provider sends `temperature`, `reasoning` and `max_output_tokens` (`packages/core/src/models.ts:3281-3288`).
+`agent()` copies its `temperature` option into the spec (`packages/core/src/framework.ts`); the runtime sends a run's `modelSettings.temperature`, else the spec's `temperature`, on each request, and nothing when neither is set (`packages/core/src/runtime.ts:5443-5445`). `createProviderFromModel` takes a key, an environment, a `fetch`, the two deadlines, `nativeStructuredOutput` and `retry`, and no temperature, output limit or reasoning effort (`packages/core/src/models.ts:6999-7100`). The Responses provider sends `temperature`, `reasoning` and `max_output_tokens` (`packages/core/src/models.ts:3281-3288`).
 
 </details>
 
@@ -134,8 +134,8 @@ export function anthropic(thinkingEffort?: "low" | "medium" | "high") {
 ```
 
 <!-- annotations -->
-1. Sent as `max_tokens`, which Anthropic requires on every request: 4,096 when you set none.
-2. Turns on thinking. The temperature is then not sent, and `max_tokens` is raised to at least 32,000 so the answer has room.
+1. Sent as `max_tokens`, which Anthropic requires: 4,096 when unset, or 32,000 for a model that thinks by default (Claude 5 and later).
+2. Turns on thinking: no temperature is sent, and `max_tokens` is raised to at least 32,000 so the answer has room.
 <!-- tab: Gemini and other Chat Completions routes -->
 <!-- include: examples/docs/how-to/models/hm1/set-model-parameters/parameters.ts#L51-L60 -->
 ```ts
@@ -214,7 +214,7 @@ A spend budget sets a limit on every call, on every route. When the provider has
 
 <details><summary>Source</summary>
 
-Anthropic's request: `max_tokens` defaults to 4,096, adaptive thinking raises it to 32,000 or `OMEGA_ANTHROPIC_ADAPTIVE_MAX_TOKENS`, and no temperature is sent while thinking is on (`packages/core/src/models.ts:5434-5448`, `packages/core/src/models.ts:5540-5541`). The Chat Completions request sends `reasoning_effort`, and `max_tokens` from the request's own limit, else the provider's `defaultMaxOutputTokens` (`packages/core/src/models.ts:959-964`, `packages/core/src/models.ts:1706-1719`). The runtime sets that limit under a spend budget or from a run's `modelSettings.maxOutputTokens` or `pidBudgetController` (`packages/core/src/runtime.ts:5419-5426`, `packages/core/src/runtime.ts:5456-5464`), and when more than one is set, the smallest limit is sent (`packages/core/src/runtime.ts:5420-5425`). Vertex AI's provider defaults `reasoningEffort` to `"high"`, and turns `""` into the zero thinking budget (`packages/core/src/vertex-auth.ts:182-194`, `packages/core/src/vertex-auth.ts:264-272`). The idle limit: its default (`packages/core/src/models.ts:295-303`), how each call applies it (`packages/core/src/model-call-deadline.ts:78-329`), and the `timeoutMs` option of the three providers (`packages/core/src/models.ts:794-801`, `packages/core/src/models.ts:1741-1748`, `packages/core/src/models.ts:3365-3374`).
+Anthropic's request: `max_tokens` defaults to 4,096. Adaptive thinking raises it to 32,000 or `OMEGA_ANTHROPIC_ADAPTIVE_MAX_TOKENS`, and so does a model that thinks by default (Claude 5 and later) when you set no `maxTokens`, and no temperature is sent while thinking is on (`packages/core/src/models.ts:5149-5165`, `packages/core/src/models.ts:5553-5554`). The Chat Completions request sends `reasoning_effort`, and `max_tokens` from the request's own limit, else the provider's `defaultMaxOutputTokens` (`packages/core/src/models.ts:959-964`, `packages/core/src/models.ts:1706-1719`). The runtime sets that limit under a spend budget or from a run's `modelSettings.maxOutputTokens` or `pidBudgetController` (`packages/core/src/runtime.ts:5419-5426`, `packages/core/src/runtime.ts:5456-5464`), and when more than one is set, the smallest limit is sent (`packages/core/src/runtime.ts:5420-5425`). Vertex AI's provider defaults `reasoningEffort` to `"high"`, and turns `""` into the zero thinking budget (`packages/core/src/vertex-auth.ts:182-194`, `packages/core/src/vertex-auth.ts:264-272`). The idle limit: its default (`packages/core/src/models.ts:295-303`), how each call applies it (`packages/core/src/model-call-deadline.ts:78-329`), and the `timeoutMs` option of the three providers (`packages/core/src/models.ts:794-801`, `packages/core/src/models.ts:1741-1748`, `packages/core/src/models.ts:3365-3374`).
 
 </details>
 
@@ -228,7 +228,7 @@ Anthropic's request: `max_tokens` defaults to 4,096, adaptive thinking raises it
 
 <details><summary>Source</summary>
 
-The spec schema allows no properties beyond its list, and `temperature` is not in it (`schemas/agent-spec.schema.json:7`); the runtime reads a run's `modelSettings.temperature`, else the spec's `temperature` (`packages/core/src/runtime.ts:5443-5445`). Chat Completions sends `max_tokens` from the request's limit or `defaultMaxOutputTokens` (`packages/core/src/models.ts:1714-1719`), and the runtime sets that limit from a spend budget, `modelSettings.maxOutputTokens` or `pidBudgetController` (`packages/core/src/runtime.ts:5419-5426`, `packages/core/src/runtime.ts:5462-5464`). The fields each request body can carry: Chat Completions (`packages/core/src/models.ts:1654-1722`), Responses (`packages/core/src/models.ts:3243-3300`), Anthropic (`packages/core/src/models.ts:5438-5464`). `extraBody` is documented at `packages/core/src/models.ts:863-871`.
+The spec schema allows no properties beyond its list, and `temperature` is not in it (`schemas/agent-spec.schema.json:7`); the runtime reads a run's `modelSettings.temperature`, else the spec's `temperature` (`packages/core/src/runtime.ts:5443-5445`). Chat Completions sends `max_tokens` from the request's limit or `defaultMaxOutputTokens` (`packages/core/src/models.ts:1714-1719`), and the runtime sets that limit from a spend budget, `modelSettings.maxOutputTokens` or `pidBudgetController` (`packages/core/src/runtime.ts:5419-5426`, `packages/core/src/runtime.ts:5463-5465`). The fields each request body can carry: Chat Completions (`packages/core/src/models.ts:1654-1722`), Responses (`packages/core/src/models.ts:3243-3300`), Anthropic (`packages/core/src/models.ts:5153-5477`). `extraBody` is documented at `packages/core/src/models.ts:863-871`.
 
 </details>
 
@@ -241,7 +241,7 @@ The spec schema allows no properties beyond its list, and `temperature` is not i
 
 <details><summary>Source</summary>
 
-`supportsTemperature` (`packages/core/src/models.ts:1800-1811`, `packages/core/src/models.ts:3279-3283`). The thinking-budget refusal (`packages/core/src/models.ts:5452-5461`). An HTTP failure's message ends with the vendor's response body (`packages/core/src/model-provider-http-error.ts:148-153`).
+`supportsTemperature` (`packages/core/src/models.ts:1800-1811`, `packages/core/src/models.ts:3279-3283`). The thinking-budget refusal (`packages/core/src/models.ts:5452-5461`). An HTTP failure's message ends with the vendor's response body (`packages/core/src/model-provider-http-error.ts:148-153`), shortened when it is over 16,384 characters (`packages/core/src/provider-error-body.ts:20-97`).
 
 </details>
 

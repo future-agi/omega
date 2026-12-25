@@ -93,6 +93,7 @@ describe("separateFlagValues", () => {
     for (const limit of ["--max-turns", "--max-retries", "--token-budget", "--cost-budget-usd", "--context-window", "--max-output-tokens", "--learning"]) {
       expect(passedOverLines([`${limit}=1`], "/here")[0], limit).toContain(" is NOT in force: ");
     }
+    expect(passedOverLines(["--learning=on"], "/here")[0]).toContain(" Write --learning on|off.");
     expect(passedOverLines(["--workspace=/other"], "/here")[0]).toContain("This chat works in /here. Write --workspace <dir>.");
     expect(passedOverLines(["--backend=x", "--model=m", "--continue=t", "--user=u"], "/here")).toEqual([]);
   });
@@ -449,14 +450,16 @@ describe("chatArgsWithResume", () => {
     expect(elsewhere(["--resume=release notes", "do it", "--json"])).toEqual({ args: ["--continue", "release notes", "do it", "--json"], named: true });
   });
 
-  it("where the full screen opens, all the words are one title", () => {
+  it("where the full screen opens, a word alone is the title, and more words are the prompt for that chat", () => {
     const others: (readonly string[])[] = [];
     const opens = (args: readonly string[]) => { others.push(args); return true; };
     expect(chatArgsWithResume(["--resume"], opens).args).toEqual(["--continue"]);
     expect(others).toEqual([]);
-    expect(chatArgsWithResume(["--model", "m", "--resume", "release", "notes", "--plain"], opens)).toEqual({ args: ["--model", "m", "--continue=release notes", "--plain"], named: true });
+    expect(chatArgsWithResume(["--model", "m", "--resume", "release notes", "--plain"], opens)).toEqual({ args: ["--model", "m", "--continue=release notes", "--plain"], named: true });
     expect(chatArgsWithResume(["--resume=notes"], opens).args).toEqual(["--continue=notes"]);
     expect(others).toEqual([["--model", "m", "--plain"], []]);
+    expect(chatArgsWithResume(["--resume", "release notes", "do", "it", "--plain"], opens)).toEqual({ args: ["--continue", "release notes", "do", "it", "--plain"], named: true });
+    expect(chatArgsWithResume(["--resume=release notes", "do it"], opens)).toEqual({ args: ["--continue", "release notes", "do it"], named: true });
   });
 
   it("leaves argv alone without the flag, after --, or when another flag already picks the session", () => {

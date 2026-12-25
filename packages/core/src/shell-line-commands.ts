@@ -39,6 +39,8 @@ export type ShellEvent =
       readonly array: boolean;
       /** In a list that ends with `&` (`a=1 && b &`): it runs in a subshell, though `certain` says how it stands in the list. */
       readonly background?: true;
+      /** It follows the word `time`, which may be a word of the shell or the program that starts these words. */
+      readonly timed?: true;
     }
   /** `cond`: the operands of a `[[ … ]]` test (whose `-eq`, `-v`… operators evaluate their operands as arithmetic). */
   | { readonly kind: "data"; readonly words: readonly ShellWord[]; readonly cond?: true }
@@ -70,17 +72,69 @@ const LIST_CONTINUES = new Set(["&&", "||", "|", "|&"]);
 type CommandEvent = { -readonly [K in keyof Extract<ShellEvent, { kind: "command" }>]: Extract<ShellEvent, { kind: "command" }>[K] };
 type Mode = "command" | "for-name" | "for-in" | "for-list" | "case-subject" | "case-in" | "case-pattern" | "cond" | "function-name";
 
-/** Parse lexed tokens into ordered command / data / pattern / arithmetic events. Pure; never throws. */
-export function parseShellEvents(tokens: readonly ShellToken[]): ShellEvent[] {
-  return parse(tokens, false) as ShellEvent[];
+/** Parse lexed tokens into ordered command / data / pattern / arithmetic events. Pure; never throws. `open` is called when the words of a `[[`, `case` or `for` have no end, or a `[[ … ]]` is no test, and with the words `behind` each operator of one that is. */
+export function parseShellEvents(tokens: readonly ShellToken[], plainSh = false, open?: (behind?: readonly (readonly ShellWord[])[]) => void): ShellEvent[] {
+  return parse(tokens, false, plainSh, open) as ShellEvent[];
 }
 
-/** The same events with the {@link ShellStep}s between them. */
-export function parseShellSteps(tokens: readonly ShellToken[]): ShellStep[] {
-  return parse(tokens, true);
+/** The same events with the {@link ShellStep}s between them. `plainSh`: as an `sh` that is not Bash runs `tokens`, split for it. */
+export function parseShellSteps(tokens: readonly ShellToken[], plainSh = false): ShellStep[] {
+  return parse(tokens, true, plainSh);
 }
 
-function parse(tokens: readonly ShellToken[], steps: boolean): ShellStep[] {
+/**
+ * Whether a plain `sh` finds no program for these words, which are part of a Bash test or sum: `[[ -f a`, `-f b ]]`, `n++`.
+ * It says so and goes on, so they only stand there. (Where `[[` is a program, as in busybox, it is `test`.)
+ */
+function isNoProgram(words: readonly ShellWord[]): boolean {
+  const first = words[0]?.parts[0];
+  if (first?.kind !== "text" || first.quoted) return false;
+  const name = plainText(words[0]!);
+  return name === "[[" || name === "]]" || name?.startsWith("-") === true || ASSIGNMENT.test(first.text) // `x+=1`, `x[0]=1`
+    || (words.length === 1 && name !== undefined && /^[A-Za-z_]\w*(?:\+\+|--)$/.test(name) && !/^[cg]\+\+$/.test(name));
+}
+
+/** What Bash takes for a test between two words. A `<` and a `>` are redirects to the lexer. */
+const TESTS_TWO = /^(?:==?|!=|=~|-(?:eq|ne|lt|le|gt|ge|nt|ot|ef|pcre-match|regex-match))$/;
+
+/**
+ * What stands in the `[[ … ]]` between `from` and `to`. `isTest`: Bash takes it for a test: a word, `-f word` or `word == word`
+ * between each two `&&` and `||`, with a line end only beside one of these. `behind`: the words behind each operator outside of
+ * brackets, which a plain `sh` may run.
+ */
+function readTest(tokens: readonly ShellToken[], from: number, to: number): { readonly isTest: boolean; readonly behind: readonly (readonly ShellWord[])[] } {
+  const operator = (token: ShellToken | undefined): string => (token?.kind === "op" ? token.op : "");
+  const terms: { readonly words: ShellWord[]; plain: boolean }[] = [{ words: [], plain: true }];
+  let brackets = 0;
+  let isTest = true;
+  for (let at = from; at < to; at += 1) {
+    const token = tokens[at]!;
+    const term = terms.at(-1)!;
+    if (token.kind === "word") { term.words.push(token); continue; }
+    const op = operator(token);
+    if (op === "(") brackets += 1;
+    if (op === ")") brackets -= 1;
+    const pattern = op === "|" && term.words.some((word) => plainText(word) === "=~");
+    if (op === "" || op === "(" || op === ")" || brackets > 0 || pattern) { term.plain = false; continue; }
+    if (op === "\n") {
+      const before = at === from ? "&&" : operator(tokens[at - 1]);
+      if (before === "\n") continue; // several line ends count as one
+      let next = at + 1;
+      while (next < to && operator(tokens[next]) === "\n") next += 1;
+      const goesOn = before === "&&" || before === "||" || before === "(" || (term.plain && term.words.length > 0 && term.words.every((word) => plainText(word) === "!"));
+      if (!goesOn && next < to && !["&&", "||", ")"].includes(operator(tokens[next]))) isTest = false;
+    } else if (op !== "&&" && op !== "||") isTest = false;
+    terms.push({ words: [], plain: true });
+  }
+  const isTerm = (words: readonly ShellWord[]): boolean => {
+    const first = words.findIndex((word) => plainText(word) !== "!");
+    const [one, two, three, ...more] = first < 0 ? [] : words.slice(first).map((word) => plainText(word) ?? "");
+    if (two === undefined) return true;
+    return three === undefined ? /^-[A-Za-z]$/.test(one!) : more.length === 0 && TESTS_TWO.test(two);
+  };
+  return { isTest: isTest && terms.every(({ words, plain }) => !plain || isTerm(words)), behind: terms.slice(1).map(({ words }) => words).filter((words) => words.length > 0) };
+}
+function parse(tokens: readonly ShellToken[], steps: boolean, plainSh = false, open?: (behind?: readonly (readonly ShellWord[])[]) => void): ShellStep[] {
   const events: ShellStep[] = [];
   let assignments: ShellWord[] = [];
   let words: ShellWord[] = [];
@@ -90,6 +144,7 @@ function parse(tokens: readonly ShellToken[], steps: boolean): ShellStep[] {
   let data: ShellWord[] = [];
   // `time [-p] [--] pipeline`: the words bash's `time` keyword takes before the pipeline, in order.
   let timeOptions: readonly string[] = [];
+  let timed = false;
   let loopName = "";
   let loopSelects = false;
   // Structure, for `certain`/`inLoop`: open compound commands, and what the current command follows.
@@ -127,6 +182,11 @@ function parse(tokens: readonly ShellToken[], steps: boolean): ShellStep[] {
 
   const finish = (): CommandEvent | undefined => {
     let ended: CommandEvent | undefined;
+    if (plainSh && isNoProgram(words)) {
+      events.push({ kind: "pattern", words: words.slice(0, 1) }); // stands for a program, so it is no path
+      if (words.length > 1) events.push({ kind: "data", words: words.slice(1), cond: true });
+      words = [];
+    }
     if (assignments.length > 0 || words.length > 0 || redirects.length > 0) {
       ended = {
         kind: "command", assignments, words, redirects,
@@ -134,7 +194,8 @@ function parse(tokens: readonly ShellToken[], steps: boolean): ShellStep[] {
         reached: blocks.length === 0 && !afterAndOr && !coprocNext,
         joined,
         inLoop: loops > 0,
-        array: false
+        array: false,
+        ...(timed ? { timed: true as const } : {})
       };
       events.push(ended);
       list.push(ended);
@@ -144,6 +205,7 @@ function parse(tokens: readonly ShellToken[], steps: boolean): ShellStep[] {
     assignments = [];
     words = [];
     redirects = [];
+    timed = false;
     return ended;
   };
   const flushData = (kind: "data" | "pattern", cond = false): void => {
@@ -157,13 +219,25 @@ function parse(tokens: readonly ShellToken[], steps: boolean): ShellStep[] {
   };
 
   let previous: ShellToken | undefined;
-  for (const token of tokens) {
+  let linesBefore = 0; // the events of the input lines that are whole
+  let test = 0; // where the words of a `[[ … ]]` start
+  let noTest = false; // a `[[ … ]]` of the line is none to Bash, though a plain `sh` may run what it holds
+  for (const [index, token] of tokens.entries()) {
     const before = previous;
     previous = token;
     if (steps && failing === undefined && mayEndTheLine(token)) failing = events.length;
     if (mode === "cond") {
       // Inside `[[ … ]]` operators and `<`/`>` are comparisons, not control flow or redirects.
-      if (token.kind === "word" && plainText(token) === "]]") { flushData("data", true); mode = "command"; continue; }
+      if (token.kind === "word" && plainText(token) === "]]") {
+        if (open !== undefined) {
+          const { isTest, behind } = readTest(tokens, test, index);
+          noTest ||= !isTest;
+          if (isTest && behind.length > 0) open(behind);
+        }
+        flushData("data", true);
+        mode = "command";
+        continue;
+      }
       if (token.kind === "word") data.push(token);
       else if (token.kind === "redirect" && token.target !== undefined) data.push(token.target);
       else if (token.kind === "arith-command") events.push({ kind: "arith", body: token.body, nested: token.nested });
@@ -184,6 +258,11 @@ function parse(tokens: readonly ShellToken[], steps: boolean): ShellStep[] {
     // A newline after `&&` `||` `|` continues the same list: `false &&⏎x=1` runs `x=1` only if false succeeds.
     if (token.kind === "op" && token.op === "\n" && before?.kind === "op" && LIST_CONTINUES.has(before.op)) { previous = before; continue; }
     if (token.kind === "op") {
+      // `=~ ^(a|b)`: a plain `sh` cannot parse a `(` there, and has run no more than the lines before it. (`*(a|b)` is a pattern to some.)
+      if (plainSh && mode === "command" && token.op === "(" && words.length > 0 && !/[@+?*!]$/.test(plainText(words.at(-1)!) ?? "*")) {
+        const next = tokens[index + 1];
+        if (next?.kind !== "op" || next.op !== ")") return events.slice(0, linesBefore);
+      }
       if (mode === "for-list") flushLoop();
       else if (mode === "for-in") openFor();
       else if (mode === "case-subject" || mode === "case-in") flushData("data");
@@ -206,6 +285,7 @@ function parse(tokens: readonly ShellToken[], steps: boolean): ShellStep[] {
           events.push({ kind: "join" });
         }
         failing = undefined;
+        linesBefore = events.length;
       }
       if (mode === "case-in") {
         // `case x` followed by a newline before `in`: keep waiting for `in`.
@@ -253,10 +333,12 @@ function parse(tokens: readonly ShellToken[], steps: boolean): ShellStep[] {
     const timeOption = text === undefined ? -1 : timeOptions.indexOf(text);
     timeOptions = timeOption < 0 ? [] : timeOptions.slice(timeOption + 1);
     if (timeOption >= 0) continue;
-    if (isAssignmentWord(token)) { assignments.push(token); continue; }
+    if (steps && MAY_FAIL.test(partText(token))) failing ??= events.length;
+    if (isAssignmentWord(token, plainSh)) { assignments.push(token); continue; }
     if (text !== undefined && assignments.length === 0 && redirects.length === 0) {
       if (RESETTING_RESERVED.has(text)) {
-        if (text === "time") timeOptions = ["-p", "--"];
+        timed = text === "time";
+        if (timed) timeOptions = ["-p", "--"];
         if (text === "while" || text === "until") openLoop();
         else if (text === "if" || text === "{") openBlock("other");
         else if (text === "fi" || text === "done" || text === "}") closeBlock();
@@ -265,12 +347,13 @@ function parse(tokens: readonly ShellToken[], steps: boolean): ShellStep[] {
       }
       if (text === "for" || text === "select") { openLoop(); loopSelects = text === "select"; mode = "for-name"; continue; }
       if (text === "case") { openBlock("other"); mode = "case-subject"; continue; }
-      if (text === "function") { mode = "function-name"; continue; }
-      if (text === "[[") { mode = "cond"; continue; }
+      if (text === "function" && !plainSh) { mode = "function-name"; continue; }
+      if (text === "[[" && !plainSh) { mode = "cond"; test = index + 1; continue; }
       if (text === "esac" && caseDepth > 0) { caseDepth -= 1; closeBlock(); continue; }
     }
     words.push(token);
   }
+  if (data.length > 0 || noTest) open?.();
   if (mode === "for-list") flushLoop();
   if (mode === "case-subject" || mode === "case-in" || mode === "cond") flushData("data", mode === "cond");
   if (mode === "case-pattern") flushData("pattern");
@@ -303,8 +386,11 @@ function mayEndTheLine(token: ShellToken): boolean {
   return parts.some((part) => (part.kind === "arith" && !SURE_ARITHMETIC.test(part.body))
     || (part.kind === "complex-param" && (!SURE_PARAMETER.test(part.text) || /\$[([{]|`/.test(part.text))));
 }
-/** `NAME=value`, `NAME+=value`, `NAME[i]=value` — the name part is unquoted text, the value may be anything. */
-function isAssignmentWord(word: ShellWord): boolean {
+/** The start of an assignment bash may refuse, which ends the input line: to a name it keeps read-only, or to an index that is not a plain number. */
+const MAY_FAIL = /^(?:(?:BASHOPTS|BASH_VERSINFO|EUID|PPID|SHELLOPTS|UID)\+?=|\w+\[(?!\d+\]))/;
+const partText = (word: ShellWord): string => (word.parts[0]?.kind === "text" ? word.parts[0].text : "");
+/** `NAME=value`, `NAME+=value`, `NAME[i]=value` — the name part is unquoted text, the value may be anything. A plain `sh` knows the first only. */
+function isAssignmentWord(word: ShellWord, plainSh: boolean): boolean {
   const first = word.parts[0];
-  return first?.kind === "text" && !first.quoted && ASSIGNMENT.test(first.text);
+  return first?.kind === "text" && !first.quoted && (plainSh ? /^[A-Za-z_]\w*=/ : ASSIGNMENT).test(first.text);
 }

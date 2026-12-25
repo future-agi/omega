@@ -174,13 +174,14 @@ function readFastBootSeed(args: readonly string[], env: NodeJS.ProcessEnv): Fast
         ? cfgFeatures["tips"]
         : true;
 
+  const saved = plainConfigChoice(globalCfg ?? {}); // empty for the demo, which reads no settings
   let backend = demo
     ? undefined
     : (ownFlagValue(args, "--backend") ??
-      (typeof globalCfg?.["backend"] === "string" ? globalCfg["backend"] : undefined));
+      saved.backend);
   let model =
     ownFlagValue(args, "--model") ??
-    (!demo && typeof globalCfg?.["model"] === "string" ? globalCfg["model"] : undefined) ??
+    saved.model ??
     "echo";
 
   if (!demo && backend === undefined && model === "echo" && connectCfg !== undefined) {
@@ -310,6 +311,7 @@ function readConfiguredBackend(raw: Record<string, unknown> | undefined): string
  */
 function hasFastBootKnownBackend(args: readonly string[], env: NodeJS.ProcessEnv): boolean {
   if (args.includes("--demo")) return true;
+  if (withPlainNames(args, env).changed.length > 0) return false; // `chatCommand` says which name it changed
   let explicitBackend: string | undefined;
   for (let i = 0; i < args.length; i += 1) {
     const tok = args[i]!;
@@ -363,6 +365,7 @@ function BootableChatRoot({
   onAppLoaded,
   onReadyBind,
   onAbortEarly,
+  queuedRef,
 }: {
   readonly args: readonly string[];
   readonly seed: FastBootSeed;
@@ -372,6 +375,8 @@ function BootableChatRoot({
   readonly onAppLoaded: (writeAboveScreen: (text: string) => void) => void;
   readonly onReadyBind: (prepared: PreparedChatTuiLaunch) => void;
   readonly onAbortEarly: () => void;
+  /** What was sent on this screen and waits for the app; the exit line of an early end counts it. */
+  readonly queuedRef: { current: readonly QueuedBootSubmit[] };
 }) {
   const [prepared, setPrepared] = useState<PreparedChatTuiLaunch | undefined>(undefined);
   const [hydrationFailure, setHydrationFailure] = useState<string | undefined>(undefined);
@@ -379,7 +384,6 @@ function BootableChatRoot({
   const [queued, setQueued] = useState<readonly QueuedBootSubmit[]>([]);
   const [ctrlCHint, setCtrlCHint] = useState(false);
   const lastCtrlCRef = useRef(0);
-  const queuedRef = useRef<readonly QueuedBootSubmit[]>([]);
   const composerDraft = useComposerDraft({ subscribeToPaint: false });
   const { stdout, write: writeAboveScreen } = useStdout();
   const cols = stdout?.columns ?? 80;
@@ -399,6 +403,7 @@ function BootableChatRoot({
             {},
             {
               alreadyInAltScreen: altScreen,
+              leftAltScreen: () => cancelledRef.current,
               skipOsc11Probe: true,
             },
           );
@@ -680,15 +685,17 @@ export async function tryRunFastChatTui(
   let abortedEarly = false;
   let noticeStarted = hooks?.startUpdateNotice !== undefined;
 
+  const queuedRef: { current: readonly QueuedBootSubmit[] } = { current: [] };
+  // Everything is written here, at once: after a signal, Ink's own handler ends the process before the code below runs.
   const abortEarly = (): void => {
+    if (abortedEarly) return;
     abortedEarly = true;
     unmountInstance?.();
-    if (altScreen) {
-      try {
-        out.write("\x1b[?1049l");
-      } catch {
-        /* ignore */
-      }
+    try {
+      if (altScreen) out.write("\x1b[?1049l");
+      out.write(waitingInputNotSent(queuedRef.current.map((item) => item.text)).join(""));
+    } catch {
+      /* ignore */
     }
   };
 
@@ -723,6 +730,7 @@ export async function tryRunFastChatTui(
         prep.openTerminalTitle();
       },
       onAbortEarly: abortEarly,
+      queuedRef,
     }),
     { exitOnCtrlC: false },
   );
@@ -748,12 +756,6 @@ export async function tryRunFastChatTui(
     if (preparedRef !== undefined) {
       preparedRef.disposeRejectionHandler();
       preparedRef.lifecycle.exitProcess(exitCode);
-    } else if (abortedEarly && altScreen) {
-      try {
-        out.write("\x1b[?1049l");
-      } catch {
-        /* ignore */
-      }
     }
   }
   process.exitCode = exitCode;
@@ -762,3 +764,6 @@ export async function tryRunFastChatTui(
 
 // Imported last (hoisted) so the lines above keep their numbers.
 import { readJsonFileSync } from "../../json-file.js";
+import { waitingInputNotSent } from "./exit-epilogue.js";
+import { withPlainNames } from "../../chat-command/plain-names.js";
+import { plainConfigChoice } from "../config-model-choice.js";

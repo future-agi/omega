@@ -31,7 +31,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { mkdir, writeFile, readFile, readdir, realpath, rm, chmod, stat, cp } from 'node:fs/promises';
-import { assertLauncherEnvFileHandling, renderOmegaLauncher } from './launcher-env-file.mjs';
+import { assertLauncherEnvFileHandling, compileCacheCode, renderOmegaLauncher } from './launcher-env-file.mjs';
 import { checkLoadSites } from '../../../scripts/release/load-sites.mjs';
 import { thirdPartyNotices, requireThirdPartyNotices } from '../../../scripts/release/third-party-notices.mjs';
 import { HELD_NAME_WARNING } from '../../../scripts/release/held-text-lint.mjs';
@@ -726,6 +726,7 @@ async function main() {
     minNodeMajor: MIN_NODE_MAJOR,
     minNodeMinor: MIN_NODE_MINOR,
     minNodeVersion: MIN_NODE_VERSION,
+    compileCache: { code: await compileCacheCode(esbuild), version: releaseVersion },
   });
   const launcherPath = path.join(outDir, launcherName);
   await writeFile(launcherPath, launcher);

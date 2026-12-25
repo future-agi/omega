@@ -41,7 +41,7 @@ describe("initRerunArgs", () => {
     expect(
       initRerunArgs([
         "demo", "--dir", "/x", "--dir=/y", "--sandbox", "auto", "--sandbox=docker", "--sandbox-provider", "e2b",
-        "--sandbox-provider=daytona", "--force", "--json", "--model", "echo"
+        "--sandbox-provider=daytona", "--force", "--yes", "-y", "--json", "--model", "echo"
       ])
     ).toBe(" --model echo");
     expect(initRerunArgs(["--sandbox", "remote", "--sandbox-provider", "daytona"])).toBe("");

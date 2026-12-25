@@ -177,6 +177,7 @@ describe("the two readers of the list", () => {
     expect(knownModelPrice("google:gemini-2.5-flash")?.inputPerMillionUsd).toBe(0.3);
     expect(knownModelPrice("google:gemini-3-flash")?.inputPerMillionUsd).toBe(0.5);
     expect(knownModelPrice("google:gemini-3.5-flash-lite")).toEqual({ inputPerMillionUsd: 0.3, outputPerMillionUsd: 2.5, cacheReadPerMillionUsd: 0.03 });
+    expect(knownModelPrice("google:gemini-3.8-flash")).toEqual({ inputPerMillionUsd: 1.5, outputPerMillionUsd: 7.5, cacheReadPerMillionUsd: 0.15 });
     expect(knownModelPrice("anthropic:claude-opus-5-5")).toEqual({ inputPerMillionUsd: 4, outputPerMillionUsd: 20, cacheWritePerMillionUsd: 5, cacheReadPerMillionUsd: 0.2 });
     expect(knownModelPrice("anthropic:claude-sonnet-5-5")).toEqual({ inputPerMillionUsd: 2, outputPerMillionUsd: 10, cacheWritePerMillionUsd: 2.5, cacheReadPerMillionUsd: 0.1 });
     expect(knownModelPrice("openai:gpt-6.2-astra")).toEqual({ inputPerMillionUsd: 8, outputPerMillionUsd: 40, cacheReadPerMillionUsd: 0.4, cacheWritePerMillionUsd: 10 });
@@ -211,9 +212,9 @@ describe("the two readers of the list", () => {
 // Declared last so the lines above keep their numbers (docs cite them).
 /** The Anthropic page's snapshot row for the model an `openrouter:anthropic/*` entry names, or undefined. */
 function anthropicRowFor(listed: OmegaModelListPrice): VendorPriceRowSnapshot | undefined {
-  const anthropic = VENDOR_PRICE_PAGES.find((page) => page.vendor === "Anthropic")!;
+  const rows = VENDOR_PRICE_PAGES.filter((page) => page.vendor === "Anthropic").flatMap((page) => page.rows);
   const names = listed.ids.map((id) => id.slice("openrouter:anthropic/".length).replaceAll(".", "-"));
-  return anthropic.rows.find((row) => names.some((name) => row.ids.includes(`anthropic:${name}`) || row.ids.includes(`anthropic:${name}-0`)));
+  return rows.find((row) => names.some((name) => row.ids.includes(`anthropic:${name}`) || row.ids.includes(`anthropic:${name}-0`)));
 }
 
 /**
@@ -233,7 +234,7 @@ describe("OpenRouter Anthropic cache writes", () => {
   it("every openrouter:anthropic/* entry carries the 5-minute write rate Anthropic's page prints for the same model", () => {
     const anthropicPage = VENDOR_PRICE_PAGES.find((page) => page.vendor === "Anthropic")!;
     const entries = OMEGA_MODEL_LIST_PRICES.filter((listed) => listed.ids.every((id) => id.startsWith("openrouter:anthropic/")));
-    expect(entries).toHaveLength(8);
+    expect(entries).toHaveLength(9);
     for (const listed of entries) {
       const anthropic = anthropicRowFor(listed);
       expect(anthropic, listed.ids[0]).toBeDefined();

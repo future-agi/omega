@@ -41,7 +41,7 @@ import {
   type SandboxRunCommand,
   type SandboxShellConfinement
 } from "@omega/core";
-import { CHAT_DENIED_COMMANDS, CHAT_HOME_SECRET_DIRS } from "../chat/sandbox-policy.js";
+import { guardCompileCacheFrom } from "../chat/compile-cache-guard.js"; import { CHAT_DENIED_COMMANDS, CHAT_HOME_SECRET_DIRS } from "../chat/sandbox-policy.js";
 
 /**
  * The home credential paths the kernel denies to member code on macOS. The first four are chat's own list
@@ -163,7 +163,7 @@ export function societyShareToolsSandbox(options: SocietyShareToolsSandboxOption
   const root = realpathSync(given ?? defaultRoot());
   const home = options.home ?? os.homedir();
   const warn = options.warn ?? defaultWarn;
-  const inner = new LocalSandbox({ mode: "local", root, inheritEnv: false });
+  const inner = guardCompileCacheFrom(new LocalSandbox({ mode: "local", root, inheritEnv: false }));
   let kernel: { readonly plan: SandboxShellConfinement; readonly protectedHomePaths: readonly string[]; readonly profile?: string } | undefined;
   let pending: Promise<SocietyShareToolsConfinement> | undefined;
 

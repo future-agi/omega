@@ -45,7 +45,7 @@ describe("/import agents login lines (Q-e)", () => {
     expect(hint).not.toContain(GEMINI_KEY_FIXTURE);
   });
 
-  it("with only GOOGLE_API_KEY set, the line says the chat reads GEMINI_API_KEY instead", () => {
+  it("with only GOOGLE_API_KEY set, the line says the chat uses it while GEMINI_API_KEY is not set", () => {
     const hint = foundLoginHint("gemini-cli", { GOOGLE_API_KEY: GEMINI_KEY_FIXTURE });
     expect(hint).toMatch(/GOOGLE_API_KEY is set/);
     expect(hint).toContain("GEMINI_API_KEY");

@@ -14,6 +14,7 @@ import {
   VENDOR_PROFILES,
   vendorApiKeyEnvNames,
   vendorEnvApiKey,
+  vendorsByEnvKey,
   vendorForBackend,
 } from "../connect/vendor-metadata.js";
 import { readProviderKeyFile } from "../connect/key-file.js";
@@ -35,6 +36,7 @@ import {
   chatProviderCatalogEntryForBackend,
 } from "./provider-catalog-data.js";
 import { takeEnvKey } from "./taken-env-keys.js";
+import { vertexAllowed } from "./allowed-providers.js";
 import type { ChatCommandIo } from "./types.js";
 import { valueAfter } from "./utils.js";
 
@@ -71,9 +73,9 @@ export function chatRouteNamed(args: readonly string[], env: NodeJS.ProcessEnv):
   // `--demo` is the offline show, also without a full screen.
   if (args.includes("--demo") || gluedFlagValue(args, "--model") === "echo") return true;
   if (loadGatewayAuth(env) !== undefined || env["OMEGA_CHAT_LIVE"]?.trim()) return true;
-  // Only a readable Vertex key routes the chat; one that can not be read does not hide a saved provider.
+  // Only a readable Vertex key that the company allows routes the chat; another one does not hide a saved provider.
   const vertexKey = resolveVertexCredentialsPath(env);
-  return vertexKey !== undefined && resolveVertexServiceAccount(vertexKey).ok;
+  return vertexKey !== undefined && resolveVertexServiceAccount(vertexKey).ok && vertexAllowed(env);
 }
 
 /** The vendors with a saved sign-in or key, in setup order. A store that can not be read counts as empty. */
@@ -124,7 +126,7 @@ export interface EnvKey {
 /** The first set key variable the person said yes to (`env-key-question.ts`). */
 export function agreedEnvKey(env: NodeJS.ProcessEnv): EnvKey | undefined {
   const agreed = readChatModelMemory(env).envKeys;
-  for (const vendor of agreed.length > 0 ? CONNECT_VENDORS : []) {
+  for (const vendor of agreed.length > 0 ? vendorsByEnvKey(env) : []) {
     const envVar =
       VENDOR_PROFILES[vendor].keyless === true ? undefined : vendorEnvApiKey(vendor, env)?.envVar;
     if (envVar !== undefined && agreed.includes(envVar)) return { vendor, envVar };
@@ -290,6 +292,7 @@ export async function storedChatChoice(
   const envKey = vendorEnvApiKey(vendor, env);
   const envWins =
     envKey !== undefined &&
+    envKey.shared !== true &&
     (authMode !== "oauth" ||
       (vendor.startsWith("openai") && Boolean(env["OPENAI_BASE_URL"]?.trim())));
   return {
@@ -475,4 +478,53 @@ export async function dropRefusedEnvKeys(
       continue;
     for (const name of vendorApiKeyEnvNames(vendor)) takeEnvKey(env, name);
   }
+}
+
+/** The providers that would run on a key variable the person said no to. */
+function refusedVendors(env: NodeJS.ProcessEnv): readonly ConnectVendor[] {
+  const refused = readChatModelMemory(env).refusedEnvKeys;
+  if (refused.length === 0) return [];
+  return CONNECT_VENDORS.filter((vendor) => {
+    const profile = VENDOR_PROFILES[vendor];
+    // A subscription's profile names its vendor's variable too, but never signs in with it.
+    const envVar = vendorEnvApiKey(vendor, env)?.envVar ?? profile.apiKeyEnv;
+    return profile.keyless !== true && refused.includes(envVar) && Boolean(env[envVar]?.trim());
+  });
+}
+
+/** What a person's own choices change where Omega chooses the provider itself. */
+export interface PersonAutoChoice {
+  /** Every provider they saved a key or sign-in for, also with `omega providers add`. */
+  readonly saved: ReadonlyMap<string, ConnectAuthMode>;
+  /** The providers that are left out: only a key variable they said no to would pay there. Also their own custom ones. */
+  readonly refused: ReadonlySet<string>;
+}
+
+/**
+ * For `--model auto`, `/model auto` and the provider that takes over when one fails. `named` is the provider that `--backend`
+ * names for this chat: it stays, also on a refused variable. Both are empty for a script and for a person who said no to no
+ * variable: they choose as they always did.
+ */
+export async function personAutoChoice(
+  env: NodeJS.ProcessEnv,
+  named?: string,
+  person = startedByPerson(env),
+): Promise<PersonAutoChoice> {
+  const { refusedEnvKeys } = readChatModelMemory(env);
+  if (!person || refusedEnvKeys.length === 0) return { saved: new Map(), refused: new Set() };
+  await dropRefusedEnvKeys(env, person);
+  const saved = await storedChatVendors(env);
+  const refused = new Set<string>(
+    refusedVendors(env).filter(
+      (vendor) => !saved.has(vendor) && vendor !== vendorForBackend(named),
+    ),
+  );
+  const { loadCustomProviders } = await import("./custom-providers.js");
+  for (const { id, apiKeyEnv, headers = {} } of loadCustomProviders(env)) {
+    // A gateway can take its key in a header of its own: `"headers": {"x-api-key": {"env": …}}`.
+    const variables = Object.values(headers).map((value) => (typeof value === "string" ? "" : value.env));
+    if ([apiKeyEnv, ...variables].some((name) => refusedEnvKeys.includes(name)) && id.toLowerCase() !== named?.toLowerCase())
+      refused.add(id);
+  }
+  return { saved, refused };
 }

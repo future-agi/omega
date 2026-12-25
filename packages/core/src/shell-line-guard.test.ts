@@ -120,6 +120,10 @@ describe("shell-line guard — a denylisted program anywhere in the line is refu
     expect(inspection.refusal, text).toContain(`Sandbox command is denied by policy: ${program}`);
   });
 
+  it.each([`trap "" TERM; ls`, "grep 'end$' notes.txt", `grep "it's $" notes.txt`])("sh -c %s: is read the same by every sh", async (text) => {
+    expect((await sandbox.inspectCommand({ command: "sh", args: ["-c", text] })).unresolved).toEqual([]);
+  });
+
   it("names find -delete as the rm it is", async () => {
     expect((await line("find . -delete")).refusal).toBe("Sandbox command is denied by policy: rm (find -delete)");
   });

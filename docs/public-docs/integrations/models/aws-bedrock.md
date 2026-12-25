@@ -44,7 +44,7 @@ Run agents on Amazon Bedrock models (Claude, Llama, Mistral, Amazon Nova) with `
 
 <details><summary>Source</summary>
 
-The prefix: `packages/core/src/models.ts:7218`. The provider and what it declares: `packages/core/src/bedrock-provider.ts:151-160`. The URL and the signature: `packages/core/src/bedrock-provider.ts:310-329`. The request body: `packages/core/src/bedrock-converse.ts:171-243`. Images and documents: `packages/core/src/bedrock-converse.ts:301-343`. Usage and declines: `packages/core/src/bedrock-converse-answer.ts:10`, `packages/core/src/bedrock-converse-answer.ts:149-151`, `packages/core/src/bedrock-converse-answer.ts:192-219`. The matrix is asserted by `packages/core/src/bedrock-converse.test.ts` and `packages/core/src/bedrock-provider.test.ts`. Audio and video are refused by the run's modality check, `packages/core/src/runtime.ts:10536-10539`, before the provider is called; `packages/core/src/bedrock-provider.test.ts:287-300` asserts it.
+The prefix: `packages/core/src/models.ts:7231`. The provider and what it declares: `packages/core/src/bedrock-provider.ts:151-160`. The URL and the signature: `packages/core/src/bedrock-provider.ts:311-330`. The request body: `packages/core/src/bedrock-converse.ts:171-243`. Images and documents: `packages/core/src/bedrock-converse.ts:301-343`. Usage and declines: `packages/core/src/bedrock-converse-answer.ts:10`, `packages/core/src/bedrock-converse-answer.ts:149-151`, `packages/core/src/bedrock-converse-answer.ts:192-219`. The matrix is asserted by `packages/core/src/bedrock-converse.test.ts` and `packages/core/src/bedrock-provider.test.ts`. Audio and video are refused by the run's modality check, `packages/core/src/runtime.ts:10537-10540`, before the provider is called; `packages/core/src/bedrock-provider.test.ts:287-300` asserts it.
 
 </details>
 
@@ -80,7 +80,7 @@ Put the Bedrock model id after the prefix. Omega keeps no list of Bedrock models
 
 | Family | Example | What differs |
 | --- | --- | --- |
-| Anthropic Claude | `bedrock:us.anthropic.claude-sonnet-4-5-20250929-v1:0` | Thinking is turned on with `additionalModelRequestFields`; while it is on, the temperature is left out. Thinking blocks are sent back on the next turn of a tool loop |
+| Anthropic Claude | `bedrock:us.anthropic.claude-sonnet-4-5-20250929-v1:0` | Thinking is turned on with `additionalModelRequestFields`; while it is on, the temperature is left out. Thinking blocks are sent back on the next turn of a tool loop. Claude Opus 4.7 and 4.8 and every Claude 5 model take no `temperature`, `top_p`, `top_k` or thinking budget: Omega leaves these out, sends adaptive thinking instead of a budget, and lists them in `appliedDefaults.notSent` of the `model.requested` event. Opus and Sonnet 5.5 and 5.6, and every Fable and Mythos 5, always think, so `thinking: { type: "disabled" }` is left out for them too. Opus and Sonnet 5.5 and 5.6, and Fable and Mythos 5.1 and 5.2, take no forced tool: Omega offers it instead, and `metadata.toolChoiceNotMet` names your choice when the reply does not call it. An application inference profile ARN names no model, so there the settings are sent as they are. |
 | Meta Llama | `bedrock:us.meta.llama3-3-70b-instruct-v1:0` | ConverseStream takes no tools for these models, so a streamed turn that offers tools is answered by Converse and arrives in one piece |
 | Mistral | `bedrock:mistral.mistral-large-2407-v1:0` | Tool turns arrive in one piece, as for Llama. Mistral 7B Instruct and Mixtral 8x7B take no system prompt: it leads the first user turn instead |
 | Amazon Nova | `bedrock:us.amazon.nova-pro-v1:0` | Nova writes its reasoning as leading `<thinking>` blocks in the answer text; they are left out, streamed or not. A reply that is only thinking is asked for again, three calls in all, each re-ask ending on a one-line request to answer or call a tool; then the call fails with an error that says so |
@@ -90,7 +90,7 @@ Any other id, such as an application inference profile ARN, streams its tool tur
 
 <details><summary>Source</summary>
 
-Where credentials come from: `packages/core/src/bedrock-provider.ts:390-403`, `packages/core/src/aws-credentials.ts:54-85`. The region: `packages/core/src/aws-credentials.ts:88-93`, `packages/core/src/bedrock-provider.ts:359-376`. The model families: `packages/core/src/bedrock-converse.ts:42-58`. Nova's thinking blocks and the re-ask: `packages/core/src/bedrock-converse-answer.ts:21-65`, `packages/core/src/bedrock-provider.ts:215-227`. Tool turns in one piece: `packages/core/src/bedrock-provider.ts:245-249`, `packages/core/src/bedrock-provider.ts:285-292`. Thinking and the temperature: `packages/core/src/bedrock-converse.ts:191-194`.
+Where credentials come from: `packages/core/src/bedrock-provider.ts:397-410`, `packages/core/src/aws-credentials.ts:54-85`. The region: `packages/core/src/aws-credentials.ts:88-93`, `packages/core/src/bedrock-provider.ts:366-383`. The model families: `packages/core/src/bedrock-converse.ts:42-58`. Nova's thinking blocks and the re-ask: `packages/core/src/bedrock-converse-answer.ts:21-65`, `packages/core/src/bedrock-provider.ts:216-228`. Tool turns in one piece: `packages/core/src/bedrock-provider.ts:246-250`, `packages/core/src/bedrock-provider.ts:286-293`. Thinking and the temperature: `packages/core/src/bedrock-converse.ts:191-194`.
 
 </details>
 
@@ -270,7 +270,7 @@ A hard spend budget reserves every input token at the dearest rate its price set
 
 <details><summary>Source</summary>
 
-The options: `packages/core/src/bedrock-provider.ts:38-133`. What `createProviderFromModel` passes on: `packages/core/src/models.ts:7218`, `packages/core/src/bedrock-provider.ts:415-432`. A profile skips the variables: `packages/core/src/aws-credentials.ts:56-63`, `packages/core/src/bedrock-provider.ts:395`. Keys, credentials and `env` are kept out of `JSON.stringify` and `util.inspect`: `packages/core/src/bedrock-provider.ts:480-489`.
+The options: `packages/core/src/bedrock-provider.ts:38-133`. What `createProviderFromModel` passes on: `packages/core/src/models.ts:7231`, `packages/core/src/bedrock-provider.ts:422-439`. A profile skips the variables: `packages/core/src/aws-credentials.ts:56-63`, `packages/core/src/bedrock-provider.ts:402`. Keys, credentials and `env` are kept out of `JSON.stringify` and `util.inspect`: `packages/core/src/bedrock-provider.ts:487-496`.
 
 </details>
 
@@ -365,7 +365,7 @@ Because `error.status` is set, `isTransientModelError(error)` counts throttling 
 
 <details><summary>Source</summary>
 
-The region and credential errors: `packages/core/src/bedrock-provider.ts:363-367`, `packages/core/src/bedrock-provider.ts:400-402`, `packages/core/src/aws-credentials.ts:72-84`. HTTP errors: `packages/core/src/bedrock-provider.ts:332-340`. Stream exceptions and their statuses: `packages/core/src/bedrock-provider.ts:344-356`, `packages/core/src/bedrock-provider.ts:434-445`. Images: `packages/core/src/bedrock-converse.ts:316-343`. The idle limit and the wall clock: `packages/core/src/bedrock-provider.ts:32-33`, `packages/core/src/bedrock-provider.ts:229`, `packages/core/src/model-call-deadline.ts:78-329`. A retry needs a failure named as safe to repeat: `packages/core/src/model-retry.ts:376-382`. Each row, and the retry, is asserted by `packages/core/src/bedrock-provider.test.ts` or `packages/core/src/bedrock-converse.test.ts`.
+The region and credential errors: `packages/core/src/bedrock-provider.ts:370-374`, `packages/core/src/bedrock-provider.ts:407-409`, `packages/core/src/aws-credentials.ts:72-84`. HTTP errors: `packages/core/src/bedrock-provider.ts:333-341`. Stream exceptions and their statuses: `packages/core/src/bedrock-provider.ts:345-357`, `packages/core/src/bedrock-provider.ts:441-452`. Images: `packages/core/src/bedrock-converse.ts:316-343`. The idle limit and the wall clock: `packages/core/src/bedrock-provider.ts:32-33`, `packages/core/src/bedrock-provider.ts:230`, `packages/core/src/model-call-deadline.ts:78-329`. A retry needs a failure named as safe to repeat: `packages/core/src/model-retry.ts:376-382`. Each row, and the retry, is asserted by `packages/core/src/bedrock-provider.test.ts` or `packages/core/src/bedrock-converse.test.ts`.
 
 </details>
 
@@ -376,7 +376,7 @@ The region and credential errors: `packages/core/src/bedrock-provider.ts:363-367
 > - CI does not call Bedrock. Its stand-in answers in Bedrock's wire format and checks each signature, so a change in Bedrock's API is not caught.
 > - Omega reads static keys only: from the variables, from a profile, or a Bedrock API key. For assumed roles, IAM Identity Center, `credential_process`, web identity or instance credentials, pass `credentials`.
 > - Keys from the variables or a profile are read once per provider, and again after a 401 or 403.
-> - `toolChoice: "required"` is sent as Converse's `any`, which not every model accepts. A named `{ type: "tool", name }` choice is sent as `toolChoice: { tool: { name } }` under the tool's wire name; AWS lists it for Anthropic Claude and Amazon Nova models. A Claude model with budget-token `thinking` in `additionalModelRequestFields` refuses both `"required"` and a named choice locally, as Anthropic rejects a forced tool there; adaptive thinking sends both, and other families are not checked. `parallelToolCalls` is refused when tools are present: Converse has no such field. Converse has no "none": when the conversation already holds tool calls, the tools stay in the request and the runtime's final-answer guard stops new calls.
+> - `toolChoice: "required"` is sent as Converse's `any`, which not every model accepts. A named `{ type: "tool", name }` choice is sent as `toolChoice: { tool: { name } }` under the tool's wire name; AWS lists it for Anthropic Claude and Amazon Nova models. An older Claude model with budget-token `thinking` in `additionalModelRequestFields` refuses both `"required"` and a named choice locally, as Anthropic rejects a forced tool there; adaptive thinking sends both, and other families are not checked. `parallelToolCalls` is refused when tools are present: Converse has no such field. Converse has no "none": when the conversation already holds tool calls, the tools stay in the request and the runtime's final-answer guard stops new calls.
 > - A request's `reasoningEffort` is not sent. Turn Claude's thinking on with `additionalModelRequestFields`; its text arrives as `model.stream.reasoning` events.
 > - A guardrail skips tool arguments, results and schemas.
 > - Prompt-cache points are on by default for the models that take them (see [Prompt caching](#prompt-caching)). Service tiers are not sent. Only the [embedder](#embeddings) uses the InvokeModel API.
@@ -384,7 +384,7 @@ The region and credential errors: `packages/core/src/bedrock-provider.ts:363-367
 
 <details><summary>Source</summary>
 
-What the provider reads from the environment: `packages/core/src/aws-credentials.ts:54-93`. Read once, and again after a 401 or 403: `packages/core/src/bedrock-provider.ts:379-388`, `packages/core/src/bedrock-provider.ts:333`. Tool choice: `packages/core/src/bedrock-converse.ts:214-219`, `packages/core/src/bedrock-converse.ts:195`. The request body has no other fields: `packages/core/src/bedrock-converse.ts:228-242`.
+What the provider reads from the environment: `packages/core/src/aws-credentials.ts:54-93`. Read once, and again after a 401 or 403: `packages/core/src/bedrock-provider.ts:386-395`, `packages/core/src/bedrock-provider.ts:334`. Tool choice: `packages/core/src/bedrock-converse.ts:214-219`, `packages/core/src/bedrock-converse.ts:195`. The request body has no other fields: `packages/core/src/bedrock-converse.ts:228-242`.
 
 </details>
 
