@@ -5,13 +5,13 @@
 import type { ChunkShellState } from "../app/lazy-chunk.js";
 import type { ReactElement, ReactNode, RefObject } from "react";
 import { SheetFrame, chunkLine } from "../app/chunk-frame.js";
-import { RUN_STATUSES } from "../router/routes.js";
+import { RUN_STATUSES, type RunsFilter } from "../router/routes.js";
 
 export const RUNS_LOADING = "Loading runs…";
 /** Special project filters that are not tracing project IDs. */
 export const NO_PROJECT = "none", DELETED_PROJECT = "deleted";
 const NOT_FOUND = "Project not found";
-export const statusWords = (status: string): string => status === "" ? "" : status === "cancelled" ? "Stopped" : status.charAt(0).toUpperCase() + status.slice(1);
+export const statusWords = (status: string): string => status === "" ? "" : status === "cancelled" ? "Stopped" : status.charAt(0).toUpperCase() + status.slice(1).replace(",", " or ");
 
 export function runsHeading(project: string, projectName?: string, missing?: boolean): { readonly title: string; readonly description: string } {
   if (project === NO_PROJECT) return { title: "Runs with no project", description: "Runs with no tracing project, newest first. Runs of a deleted project are under Deleted project instead." };
@@ -29,26 +29,31 @@ export function RunsFrame(props: {
   return <SheetFrame titleId="runs-title" testId="runs-sheet" className="runs-sheet" contentClassName="runs-content" closeTestId="runs-close" {...props} />;
 }
 
-export type RunsFilter = { readonly status: string; readonly project: string };
+/** The box that More filters opens (RunsMoreFilters.tsx). */
+export const MORE_FILTERS_ID = "runs-more-fields";
 
 /** The shell renders the same filters as the sheet, disabled while its code loads. */
-export function RunsFilters({ status, project, projects = [], projectName, missing, choose }: RunsFilter & {
+export function RunsFilters({ status, project, projects = [], projectName, missing, choose, more = false, onMore, moreRef }: Pick<RunsFilter, "status" | "project"> & {
   readonly projects?: readonly { readonly id: string; readonly name: string }[];
   readonly projectName?: string | undefined;
   readonly missing?: boolean;
-  readonly choose?: (filter: RunsFilter) => void;
+  readonly choose?: (change: Partial<RunsFilter>) => void;
+  /** Whether the other filters are open under these, and what opens and closes them. */
+  readonly more?: boolean;
+  readonly onMore?: () => void;
+  readonly moreRef?: RefObject<HTMLButtonElement>;
 }): ReactElement {
   const chip = project === NO_PROJECT ? "No project" : project === DELETED_PROJECT ? "Deleted project" : projectName ?? "…";
   return <div className="runs-filters">
     <label className="runs-filter">Status
       <select className="runs-filter-control" data-testid="runs-status" value={status} disabled={choose === undefined}
-        onChange={(event) => choose?.({ status: event.target.value, project })}>
+        onChange={(event) => choose?.({ status: event.target.value })}>
         <option value="">All</option>
         {RUN_STATUSES.map((value) => <option key={value} value={value}>{statusWords(value)}</option>)}
       </select></label>
     <label className="runs-filter">Project
       <select className="runs-filter-control" data-testid="runs-project" value={project} disabled={choose === undefined}
-        onChange={(event) => choose?.({ status, project: event.target.value })}>
+        onChange={(event) => choose?.({ project: event.target.value })}>
         <option value="">All projects</option>
         {projects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
         {missing === true && <option value={project}>{NOT_FOUND}</option>}
@@ -57,7 +62,9 @@ export function RunsFilters({ status, project, projects = [], projectName, missi
       </select></label>
     {project !== "" && <p className="runs-chip" data-testid="runs-project-chip">{missing === true ? NOT_FOUND : `Project: ${chip}`}
       <button type="button" className="runs-chip-clear" data-testid="runs-project-chip-clear" aria-label="Remove the project filter"
-        title="Show every run" disabled={choose === undefined} onClick={() => choose?.({ status, project: "" })}>×</button></p>}
+        title="Show every run" disabled={choose === undefined} onClick={() => choose?.({ project: "" })}>×</button></p>}
+    <button ref={moreRef} type="button" className="link-button runs-more-toggle" data-testid="runs-more-filters" aria-expanded={more} aria-controls={MORE_FILTERS_ID}
+      disabled={onMore === undefined} onClick={onMore}>{more ? "Fewer filters" : "More filters"}</button>
   </div>;
 }
 

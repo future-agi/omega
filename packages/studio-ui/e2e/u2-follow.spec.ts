@@ -17,8 +17,8 @@
 //                    question in view (at 720 the card is taller than what the end leaves: the story shows its top),
 //                    and once the turn ends the story is at its end
 //   scrolled away    a reader scrolled up when a decision arrives stays where they were and keeps their focus; the pill
-//                    counts what arrived; its click brings the card's question into view and gives the card focus, so
-//                    `a` approves what is seen
+//                    says it waits for them; its click brings the card's question into view and gives the card focus, so
+//                    `a` approves what is seen. The same for an approval asked inside a step that runs already
 //   never on its own a followed story has the browser's scroll anchoring off: in one frame a block above the view folds
 //                    by 107 px while one at the end grows by 59 px (how a turn ends: its steps fold above the line
 //                    anchoring holds, its answer grows below), and the story is still at its end and follows on. With
@@ -29,6 +29,7 @@
 //                    s1-u2-fix6-evidence). A reader's scroll is theirs even when a row arrives before its event.
 //                    Scrolled away, anchoring is on, so the reader's text stays still as what is above it folds
 
+import { readFileSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -39,6 +40,18 @@ import { pageSeen } from "./u2-support.js";
 
 const NOTE = { note: "Customer asked for a refund.", file: "ticket-42.txt" };
 
+/** Adds `support-slow`: support-tools whose model takes 2 s before it asks for the tool, so its step runs while the reader scrolls. */
+function addSlowEntry(project: string): void {
+  const manifest = path.join(project, "omega.studio.json"), doc = JSON.parse(readFileSync(manifest, "utf8")) as { entries: { id: string }[] };
+  const source = readFileSync(path.join(project, "entries/support-tools.ts"), "utf8");
+  const slow = source.replace('id: "support-tools",', 'id: "support-slow",')
+    .replace("    for await (const event of scripted.stream!(request)) {", '    if (!request.messages.some((message) => message.role === "tool")) await sleep(2_000);\n$&');
+  expect(slow.length, "both places were found").toBe(source.length - 1 + '    if (!request.messages.some((message) => message.role === "tool")) await sleep(2_000);\n'.length);
+  writeFileSync(path.join(project, "entries/support-slow.ts"), slow);
+  doc.entries.push({ ...doc.entries.find((entry) => entry.id === "support-tools")!, id: "support-slow", ...{ module: "./entries/support-slow.ts", label: "Support slow" } });
+  writeFileSync(manifest, JSON.stringify(doc, null, 2));
+}
+
 describe.each(e2eEngines())("U2 the story follows, and only the reader stops it, in %s (built omega dev; function models, deterministic)", (engine: EngineName) => {
   let ws: Awaited<ReturnType<typeof workspace>>;
   let dev: DevServer;
@@ -46,6 +59,7 @@ describe.each(e2eEngines())("U2 the story follows, and only the reader stops it,
 
   beforeAll(async () => {
     ws = await workspace(`u2-follow-${engine}`);
+    addSlowEntry(ws.project);
     dev = await startDev(ws.project, { ...ws.env, OMEGA_STUDIO_FIXTURE_OUT: path.join(ws.dir, "outbox") });
     browser = await launchEngine(engine, ws.env);
   }, 120_000);
@@ -156,7 +170,7 @@ describe.each(e2eEngines())("U2 the story follows, and only the reader stops it,
     }
   }, 180_000);
 
-  it("scrolled away when a decision arrives: the reader keeps their place and focus, the pill counts it, and its click shows the card's question with focus on it", async () => {
+  it("scrolled away when a decision arrives: the reader keeps their place and focus, the pill says it waits, and its click shows the card's question with focus on it", async () => {
     const { watched, page } = await openPage("#/e/review-gate", { width: 1280, height: 560 });
     for (const turn of [1, 2]) {
       if (await page.locator('[data-testid="composer-edit"]').count() > 0) await page.locator('[data-testid="composer-edit"]').click();
@@ -169,29 +183,67 @@ describe.each(e2eEngines())("U2 the story follows, and only the reader stops it,
     expect(threadId, "the conversation's address").toBeDefined();
     // Turn 3 starts from the API and pauses before the review, so the decision comes only when the test lets it.
     const run = await send(`/studio/v1/threads/${encodeURIComponent(threadId!)}/runs`, { input: { question: "Third look" }, breakpoints: { before: ["review"] } });
-    await page.waitForSelector('[data-testid="turn"][data-turn="3"][data-status="paused"]', { timeout: 30_000 });
+    // The step it is paused before is drawn by then: the reader has seen it, and it still counts once it runs.
+    await page.waitForSelector('[data-testid="turn"][data-turn="3"][data-status="paused"] [data-testid="step-row"][data-status="paused"]', { timeout: 30_000 });
     // The reader scrolls up to turn 1 and is reading there.
     // (A reader's scroll comes with their wheel: the story stops following only for a scroll the reader made.)
     await page.evaluate(() => { const box = document.querySelector<HTMLElement>(".story-scroll")!; box.dispatchEvent(new WheelEvent("wheel", { deltaY: -120, bubbles: true })); box.scrollTop = 0; });
     await expect.poll(() => place(page).then((now) => now.top), { timeout: 5_000 }).toBe(0);
     const before = await page.evaluate(() => document.activeElement?.getAttribute("data-testid") ?? document.activeElement?.tagName.toLowerCase());
+    const pill = page.locator('[data-testid="new-steps"]');
+    expect(await pill.count(), "nothing is new to a reader who saw the pause").toBe(0);
     const pause = await pending(run.id, "breakpoint");
     expect(pause, "the pause before review").toBeDefined();
     await send(`/studio/v1/interrupts/${encodeURIComponent(pause!.id)}/resolve`, { decision: "continue" });
     await page.locator('[data-testid="turn"][data-turn="3"] [data-testid="decision"]').waitFor({ timeout: 30_000 });
-    const pill = page.locator('[data-testid="new-steps"]');
     await expect.poll(() => pill.count(), { timeout: 10_000 }).toBe(1);
     // The reader is where they were, and the card did not take their focus (keys act only on a card that is seen).
     const away = await place(page);
     expect(away.top).toBe(0);
     expect(away.focus).toBe(before);
-    expect(await pill.innerText()).toMatch(/^↓ \d+ new steps?$/);
+    expect(await pill.innerText()).toBe("↓ Waiting for you");
     await pill.click();
     await pill.waitFor({ state: "detached", timeout: 5_000 });
     await expect.poll(() => place(page), { timeout: 5_000 }).toMatchObject({ headInView: true, focus: "decision" });
     await page.keyboard.press("a");
     await page.waitForSelector('[data-testid="turn"][data-turn="3"][data-status="succeeded"]', { timeout: 30_000 });
     await expect.poll(() => place(page), { timeout: 5_000, message: "the story's end once turn 3 ended" }).toSatisfy((now: { fromEnd: number }) => now.fromEnd < 48);
+    await finish(watched);
+  }, 180_000);
+
+  it("an approval asked inside a step that runs already: the pill says it waits, its click goes to the card with focus on it, and it says so again to a reader who scrolls up from the card", async () => {
+    const threadId = (await send("/studio/v1/threads", { entryId: "support-slow" })).id as string;
+    const turn = async () => (await send(`/studio/v1/threads/${encodeURIComponent(threadId)}/runs`, { input: NOTE })).id as string;
+    let runId = "";
+    for (const count of [1, 2]) {
+      runId = await turn();
+      await expect.poll(() => pending(runId, "tool"), { timeout: 30_000, message: `turn ${count} asks` }).toBeDefined();
+      await send(`/studio/v1/interrupts/${encodeURIComponent((await pending(runId, "tool"))!.id)}/resolve`, { decision: "approve" });
+      await expect.poll(async () => (await send(`/studio/v1/runs/${encodeURIComponent(runId)}`)).status, { timeout: 30_000 }).toBe("succeeded");
+    }
+    const { watched, page } = await openPage(`#/t/${encodeURIComponent(threadId)}?run=${encodeURIComponent(runId)}`, { width: 1280, height: 560 });
+    await page.waitForSelector('[data-testid="turn"][data-turn="2"][data-status="succeeded"]', { timeout: 30_000 });
+    await turn();
+    await page.waitForSelector('[data-testid="turn"][data-turn="3"] [data-testid="step-row"][data-step-node="assist"][data-status="running"]', { timeout: 30_000 });
+    const scrollUp = () => page.evaluate(() => { const box = document.querySelector<HTMLElement>(".story-scroll")!; box.dispatchEvent(new WheelEvent("wheel", { deltaY: -120, bubbles: true })); box.scrollTop = 0; });
+    await scrollUp();
+    const pill = page.locator('[data-testid="new-steps"]');
+    await page.locator('[data-testid="turn"][data-turn="3"] [data-testid="decision"]').waitFor({ timeout: 30_000 });
+    await expect.poll(() => pill.allInnerTexts(), { timeout: 10_000 }).toEqual(["↓ Waiting for you"]);
+    expect((await place(page)).top, "the reader is where they were").toBe(0);
+    for (const again of [false, true]) {
+      if (again) {
+        await scrollUp();
+        await expect.poll(() => pill.allInnerTexts(), { timeout: 10_000 }).toEqual(["↓ Waiting for you"]);
+      }
+      await pill.click();
+      await pill.waitFor({ state: "detached", timeout: 5_000 });
+      await expect.poll(() => place(page), { timeout: 5_000 }).toMatchObject({ headInView: true, focus: "decision" });
+    }
+    // A tool that can destroy is approved by its button only.
+    await page.locator('[data-testid="turn"][data-turn="3"] [data-testid="decision-approve"]').click();
+    await page.waitForSelector('[data-testid="turn"][data-turn="3"][data-status="succeeded"]', { timeout: 30_000 });
+    expect(await pill.count()).toBe(0);
     await finish(watched);
   }, 180_000);
 
