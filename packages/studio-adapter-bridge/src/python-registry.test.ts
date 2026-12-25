@@ -46,11 +46,11 @@ function project(source = "from synthetic_framework import NativeAgent\nzulu = N
   put(root, "agent.py", source);
   return root;
 }
-async function start(root: string, target?: string) {
+async function start(root: string, target?: string, extra: { readonly environment?: Readonly<Record<string, string>>; readonly output?: (text: string) => void } = {}) {
   const started = await startBridge({
-    source: { id: "bridge", module: "synthetic-test", argv: [process.execPath, path.join(root, ".installed/runtimes.js"), ...(target ? [target] : [])], cwd: root, env: [] },
+    source: { id: "bridge", module: "synthetic-test", argv: [process.execPath, path.join(root, ".installed/runtimes.js"), ...(target ? [target] : [])], cwd: root, env: Object.keys(extra.environment ?? {}) },
     root, dataRoot: path.join(root, ".omega/bridge"), timeoutMs: 5_000,
-    environment: { PATH: process.env.PATH ?? "/usr/bin" }, output: () => undefined
+    environment: { PATH: process.env.PATH ?? "/usr/bin", ...extra.environment }, output: extra.output ?? (() => undefined)
   });
   expect(started.ok, "installed runtime reaches authenticated describe").toBe(true);
   if (!started.ok) throw new Error("synthetic bridge did not start");

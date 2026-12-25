@@ -15,7 +15,7 @@ interface DisplayFields {
   readonly optionalEnv?: readonly string[];
   readonly interrupts?: boolean;
   readonly streams?: readonly ("message" | "update" | "custom")[];
-  readonly runtime?: { readonly language: string; readonly version: string | null };
+  readonly runtime?: { readonly language: string; readonly version: string | null; readonly path?: string };
 }
 const NOW = Date.parse("2026-10-16T12:00:00.000Z");
 const fields: DisplayFields = {
