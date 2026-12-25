@@ -90,7 +90,7 @@ export function heldOutGate<T>(options: HeldOutGateOptions<T>): Proof<T> {
         provenance: { authoredBy: "held-out" },
       };
     }
-    const evidence = score.evidence.slice(0, maxChars);
+    const evidence = textStart(score.evidence, maxChars);
     // A scored mismatch is a legitimate "not proven" with no ProofFailureKind (the failure IS the wrong answer,
     // detailed in evidence); load/scorer faults above carry the structured kind.
     return {
@@ -170,3 +170,4 @@ function normalizeFsPath(p: string): string {
   // Collapse "//", strip trailing slash, resolve a single level of "/./" — enough for a containment check without fs.
   return p.replace(/\/{2,}/g, "/").replace(/\/\.\//g, "/").replace(/\/+$/g, "");
 }
+import { textStart } from "./society-text-cut.js";

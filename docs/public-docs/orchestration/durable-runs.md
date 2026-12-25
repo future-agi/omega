@@ -557,7 +557,7 @@ A threshold shorter than the gap between record updates can take over live runs,
 
 <details><summary>Source</summary>
 
-`packages/core/src/runs.ts:1325-1379`, `packages/core/src/runs.ts:2130-2137`. The redispatch resumes the agent after its latest saved tool turn: `packages/core/src/runs.ts:932-1149`.
+`packages/core/src/runs.ts:1325-1379`, `packages/core/src/runs.ts:2148-2155`. The redispatch resumes the agent after its latest saved tool turn: `packages/core/src/runs.ts:932-1149`.
 
 </details>
 
@@ -698,7 +698,7 @@ A `memory_write` step comes with its own compensator, `createOmegaDurableTaskMem
 
 <details><summary>Source</summary>
 
-The epoch runner: `packages/core/src/durable-task.ts:852-1068`. Replay: `packages/core/src/durable-task.ts:1077-1131`. The key: `packages/core/src/durable-task.ts:2293-2304`. Planning: `packages/core/src/durable-task.ts:1360-1552`. Applying: `packages/core/src/durable-task.ts:1561-1604`, `packages/core/src/runs.ts:1635-1697`, `packages/core/src/runs.ts:2215-2217`, `packages/core/src/durable-task.ts:2334-2342`. Compensation: `packages/core/src/durable-task.ts:2215-2291`. The journal's transitions: `packages/core/src/durable-task-journal-store.ts:670-782`.
+The epoch runner: `packages/core/src/durable-task.ts:852-1068`. Replay: `packages/core/src/durable-task.ts:1077-1131`. The key: `packages/core/src/durable-task.ts:2293-2304`. Planning: `packages/core/src/durable-task.ts:1360-1552`. Applying: `packages/core/src/durable-task.ts:1561-1604`, `packages/core/src/runs.ts:1635-1697`, `packages/core/src/runs.ts:2233-2235`, `packages/core/src/durable-task.ts:2334-2342`. Compensation: `packages/core/src/durable-task.ts:2215-2291`. The journal's transitions: `packages/core/src/durable-task-journal-store.ts:670-782`.
 
 </details>
 

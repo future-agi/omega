@@ -170,8 +170,7 @@ describe("managed sandbox: workspace I/O", () => {
     const hostile: Array<[string, unknown]> = [
       ["traversal", { path: "../escape.txt", bytes: new Uint8Array([1]) }],
       ["absolute", { path: "/etc/passwd", bytes: new Uint8Array([1]) }],
-      ["backslash", { path: "a\\b", bytes: new Uint8Array([1]) }],
-      ["control", { path: "a\u0007b", bytes: new Uint8Array([1]) }],
+      ["zero byte", { path: "a\u0000b", bytes: new Uint8Array([1]) }],
       ["dot", { path: "a/./b", bytes: new Uint8Array([1]) }],
       ["string bytes", { path: "a.txt", bytes: "not bytes" }],
       ["not an object", "a.txt"],

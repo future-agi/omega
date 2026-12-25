@@ -153,29 +153,6 @@
       "until": "2026-12-31"
     }
   ],
-  "header-phone.spec.ts": [
-    {
-      "tests": [
-        "the header behind omega serve at 1440 px Home keeps Deploy and Schedules as top-level header controls, with Stop or resume beside a refused Deploy and each reason inside the header"
-      ],
-      "reason": "The test expects nine header controls. The header has two more, Help and Monitor.",
-      "until": "2026-12-31"
-    },
-    {
-      "tests": [
-        "the header behind omega serve on a phone (390 px), Home shows the project's whole name in its crumb, the name in its title, on one header row"
-      ],
-      "reason": "The test expects the project's whole name in the header at 390 px. The name needs 84 px and gets 49 px, so it is cut.",
-      "until": "2026-12-31"
-    },
-    {
-      "tests": [
-        "the header behind omega serve on a phone (390 px), the Runs sheet's Close keeps its word inside its border"
-      ],
-      "reason": "The test expects the Close button of the Runs sheet to keep the width of its word at 390 px. The button shrinks.",
-      "until": "2026-12-31"
-    }
-  ],
   "history-state-width.e2e.test.tsx": [
     {
       "tests": [
@@ -247,15 +224,6 @@
       "until": "2026-12-31"
     }
   ],
-  "monitor-fixes.spec.ts": [
-    {
-      "tests": [
-        "Monitor fixes at 390 × 844 ('light') reaches Monitor from Home, holds and releases buckets in keyboard order, and keeps the custom filters"
-      ],
-      "reason": "The test expects the first ask box to take the focus on Home at 390 px. The page does not do that on a phone, so that the on-screen keyboard stays closed.",
-      "until": "2026-12-31"
-    }
-  ],
   "monitor.spec.ts": [
     {
       "tests": [
@@ -263,15 +231,6 @@
         "Monitor sheet in chromium (built omega dev; run analytics answered by the spec from the fixture) at 390 px Monitor in the header opens the sheet: reading, then the fixture's charts, rows, notices and exact cost; Escape closes"
       ],
       "reason": "The test allows the sheet's header to sit at most 0.5 px from the top. It sits 1 px below it.",
-      "until": "2026-12-31"
-    }
-  ],
-  "phone-layout.spec.ts": [
-    {
-      "tests": [
-        "phone layout the model picker shows the whole name of the model it names at 390"
-      ],
-      "reason": "The test expects room for the model's whole name at 390 px. The name needs 284 px and the picker has 282 px.",
       "until": "2026-12-31"
     }
   ],
@@ -363,24 +322,6 @@
       "until": "2026-12-31"
     }
   ],
-  "s2-graph-b.spec.ts": [
-    {
-      "tests": [
-        "S2-GRAPH-B in chromium (built omega dev) F. Draft and review's declared map at 1440 x 900: every step's name and every condition in the pane on first open"
-      ],
-      "reason": "The test expects every step's name inside the map when it first opens at 1440 x 900. The name of the last step sits 46 px below the edge.",
-      "until": "2026-12-31"
-    }
-  ],
-  "step-why-composer.spec.ts": [
-    {
-      "tests": [
-        "Step panel: the Why section is clear of the composer (Chromium, built omega dev, echo model) at 390: the step panel's Why scrolls into view clear of the composer, and the composer stays reachable"
-      ],
-      "reason": "The test expects no overlap of the Why section and the message box at 390 px. They overlap by 0.2 px.",
-      "until": "2026-12-31"
-    }
-  ],
   "studio.e2e.test.ts": [
     {
       "tests": [
@@ -464,15 +405,6 @@
         "W7 tool approvals in chromium (built omega dev; function model, deterministic) function model (deterministic): a reject needs a reason on the page; with one nothing is written and the run goes on"
       ],
       "reason": "The test ends with a check that no approval waits anywhere. The failed tests before it leave four open, so the header counts them.",
-      "until": "2026-12-31"
-    }
-  ],
-  "u1-reconnect.spec.ts": [
-    {
-      "tests": [
-        "U1 reconnect page in chromium (built omega dev) omega dev stopped mid-session: a banner says the page reconnects, Home has no action and nothing faded, a workspace is not shown; restarted with a new key, the card; the pasted link and the link opened in the address bar both bring the page back"
-      ],
-      "reason": "The test expects no link or button on Home while the server is stopped. The link to the Studio guide stays.",
       "until": "2026-12-31"
     }
   ],

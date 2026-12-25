@@ -12,12 +12,12 @@
       "packages/core/src/runtime.ts:8256-8313": [{ "text": "...(reviewerId === undefined ? {} : { reviewerId }), ...(metadata === undefined ? {} : { metadata }) };", "sha": "6d1392d37146" }],
       "packages/core/src/types.ts:1754-1823": [{ "text": "/** What a tool's `execute` receives besides its input: the run's context plus the sandbox, memory and learning hooks. */", "sha": "84c4a04c7558" }],
       "packages/memory/src/stores/memory-consolidation-types.ts:960-964": [{ "text": "*/", "sha": "e60f77e3f294" }],
-      "packages/memory/src/stores/memory.ts:10233-10246": [{ "text": "*   later good(after) put: THREW: Do not know how to serialize a BigInt", "sha": "d3b732e5bd68" }],
+      "packages/memory/src/stores/memory.ts:10197-10205": [{ "text": "export function createMemoryRecord(record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">, put?: MemoryStoreWriteGateOptions): MemoryRecord {", "sha": "aa6a1a65fd1e" }],
+      "packages/memory/src/stores/memory.ts:10238-10254": [{ "text": "export function assertPersistableMemoryRecord(record: MemoryRecord): MemoryRecord {", "sha": "fc80cb06cf89" }],
       "packages/memory/src/stores/memory.ts:10261-10262": [{ "text": "* the exact operation the store performs — `JSON.stringify` then `JSON.parse` — and then asks", "sha": "6c3429ae6781" }],
-      "packages/memory/src/stores/memory.ts:3986-3995": [{ "text": "// recovered an unreadable document, because only the second means bytes were lost.", "sha": "cb4793df0f6b" }],
-      "packages/memory/src/stores/memory.ts:8578-8586": [{ "text": "case \"add_record\": {", "sha": "fff574812216" }],
-      "packages/memory/src/stores/memory.ts:8619-8635": [{ "text": "break;", "sha": "3ceced5dcd87" }],
-      "packages/memory/src/stores/memory.ts:8801-8814": [{ "text": "? \"Receipt is approved for apply.\"", "sha": "624eb9094393" }]
+      "packages/memory/src/stores/memory.ts:10420-10433": [{ "text": "function memoryRecordTenantBindingDefect(record: Partial<MemoryRecord>): string | undefined {", "sha": "3ec818fbf024" }],
+      "packages/memory/src/stores/memory.ts:12270-12278": [{ "text": "case \"agent\":", "sha": "3c59063ffb4b" }],
+      "packages/memory/src/stores/memory.ts:3986-3995": [{ "text": "// recovered an unreadable document, because only the second means bytes were lost.", "sha": "cb4793df0f6b" }]
     }
   }
 }

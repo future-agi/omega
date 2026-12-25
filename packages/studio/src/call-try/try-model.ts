@@ -189,5 +189,6 @@ function textOf(content: unknown): string {
 /** The error's text with the one key taken out (before it is cut, so no part of the key is left), cut to MESSAGE_LIMIT. */
 function messageOf(error: unknown, hide: StudioRedactor): string {
   const text = hide(error instanceof Error ? error.message : String(error));
-  return text.length > MESSAGE_LIMIT ? `${text.slice(0, MESSAGE_LIMIT)}…` : text;
+  return text.length > MESSAGE_LIMIT ? `${textStart(text, MESSAGE_LIMIT)}…` : text;
 }
+import { textStart } from "../whole-text.js";

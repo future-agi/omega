@@ -95,7 +95,7 @@ export interface DatabricksVectorSearchFetchClientOptions {
 /** The default transport: plain `fetch`, no SDK. */
 export function createDatabricksVectorSearchFetchClient(options: DatabricksVectorSearchFetchClientOptions): DatabricksVectorSearchTransport {
   const base = options.workspaceUrl.replace(/\/$/, "");
-  const doFetch = sameHostFetch(ownField(options, "fetch") ?? fetch);
+  const doFetch = sameHostFetch(ownField(options, "fetch") ?? fetch, { what: "A remote memory store" });
   return {
     async request(method: string, path: string, body?: unknown): Promise<unknown> {
       const response = await doFetch(`${base}${path}`, {

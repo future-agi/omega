@@ -455,7 +455,7 @@ function pastPassingFixtures(slice: HeldOutSlice, agentId: string): OmegaReplayF
     .map((t) => ({
       fixtureId: t.id,
       capability: t.capability ?? "general",
-      label: t.question.slice(0, 200),
+      label: textStart(t.question, 200),
       kind: "holdout-row" as const,
       sourceLoopId: agentId
     }));
@@ -630,3 +630,4 @@ function reject(
     }
   };
 }
+import { textStart } from "./society-text-cut.js";

@@ -61,7 +61,7 @@ export function prepareTaskTreeRetry(request: TaskTreeAdvanceRequest, tasks: rea
     request: { ...base, nodeId: node.id, route, continuation: { ...request.continuation,
       dispatch: { ...dispatch, nodes: [node], planningContext: { ...dispatch.planningContext,
         environmentSnapshot: [dispatch.planningContext?.environmentSnapshot ?? "",
-          `Explicit retry of failed execution ${failed.id}. Prior failure: ${(failed.error ?? "node_execution_failed").slice(0, 500)}.`,
+          `Explicit retry of failed execution ${failed.id}. Prior failure: ${textStart(failed.error ?? "node_execution_failed", 500)}.`,
           "The prior attempt remains failed; produce a new result. Its partial output is not completed dependency evidence.",
         ].join("\n") } } } },
     tasks: tasks.filter((task) => !attempts.includes(task)),
@@ -69,3 +69,4 @@ export function prepareTaskTreeRetry(request: TaskTreeAdvanceRequest, tasks: rea
     release: () => { for (const attempt of attempts) retrying.delete(attempt); },
   };
 }
+import { textStart } from "../society/text-start.js";

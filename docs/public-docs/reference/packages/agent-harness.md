@@ -19,6 +19,7 @@ npm install @future-agi/omega-agent-harness@1.9.0
 | `@omega/agent-harness` | @omega/agent-harness — configurable agent profiles and benchmark runners; the legacy createHarnessAgent default fullProfile has society off and fresh per-task in-memory stores, with file-backed stores selected by memory.persistDir. | `packages/agent-harness/src/index.ts` | `packages/agent-harness/dist/index.js` | 212 |
 | `@omega/agent-harness/agent` | The agent barrel — the shared "one composed agent" surface (the TUI/managed adoption seam imports this). | `packages/agent-harness/src/agent/index.ts` | `packages/agent-harness/dist/agent/index.js` | 163 |
 | `@omega/agent-harness/agents` | No module comment. | `packages/agent-harness/src/agents/index.ts` | `packages/agent-harness/dist/agents/index.js` | 30 |
+| `@omega/agent-harness/pasted-input` | No module comment. | `packages/agent-harness/src/pasted-input.ts` | `packages/agent-harness/dist/pasted-input.js` | 10 |
 
 ## Commands
 
@@ -448,6 +449,21 @@ Installing the package puts these commands on the `PATH`:
 | `purgeOmegaAgentSession` | function | Remove one named session, refusing an active process claim and unsafe filesystem aliases. | `packages/agent-harness/src/agents/purge.ts` |
 | `readOmegaAgentSession` | function | Read a named session's committed state, pending approval and unknown effects, for display. | `packages/agent-harness/src/agents/session-read.ts` |
 | `runOmegaAgentsCli` | function | Shared CLI entry point; neither CLI owns another execution loop. | `packages/agent-harness/src/agents/cli.ts` |
+
+## `@omega/agent-harness/pasted-input` value exports
+
+| Export | Kind | Summary | Declared in |
+| --- | --- | --- | --- |
+| `QUIET_INPUT_MS` | const | How long the terminal must stay quiet before a question is shown, and the longest wait for that. | `packages/agent-harness/src/pasted-input.ts` |
+| `attachPasteInput` | function | Take over pastes on `rl` until it closes, and ask the terminal to mark them. | `packages/agent-harness/src/pasted-input.ts` |
+| `echoAtOnce` | function | `output` for a prompt that shows each key as it is typed. | `packages/agent-harness/src/pasted-input.ts` |
+| `goOnAfterStop` | function | Ctrl-Z at the readline prompt `rl`, which reads the terminal `input`, stops the whole job, and the prompt goes on afterwards, also after a stop from outside. | `packages/agent-harness/src/foreground-stop.ts` |
+| `insertPaste` | function | Put pasted text into the line being edited, as if typed, without submitting it. | `packages/agent-harness/src/pasted-input.ts` |
+| `readTypedAnswer` | function | Ask one question at the terminal, outside the chat, and return the line typed after it was shown. | `packages/agent-harness/src/pasted-input.ts` |
+| `stopForegroundJob` | function | Stops the program for a Ctrl-Z that arrived as a key. | `packages/agent-harness/src/foreground-stop.ts` |
+| `submitEditedLine` | function | Enter for a line that may hold line breaks. | `packages/agent-harness/src/pasted-input.ts` |
+| `takePastesAsText` | function | Pastes at a prompt that takes a message: a block of several lines is one line that holds line breaks. | `packages/agent-harness/src/pasted-input.ts` |
+| `typedNothingToStop` | function | Drop what was typed before a question is on the screen: it cannot be an answer to it. | `packages/agent-harness/src/pasted-input.ts` |
 
 ## Documented in
 

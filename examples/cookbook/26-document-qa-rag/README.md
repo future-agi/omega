@@ -258,7 +258,7 @@ if (isMain(import.meta.url)) {
 
 <details><summary>Source</summary>
 
-`buildContextPack`: `packages/memory/src/stores/memory.ts:3983-4000`. The store's `lexical` option: `packages/memory/src/stores/memory.ts:387-398`, off by default: `packages/memory/src/memory-lexical-default.ts:136`.
+`buildContextPack`: `packages/memory/src/stores/memory.ts:5148-5165`. The store's `lexical` option: `packages/memory/src/stores/memory.ts:387-398`, off by default: `packages/memory/src/memory-lexical-default.ts:136`.
 
 </details>
 

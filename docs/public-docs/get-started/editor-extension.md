@@ -41,7 +41,7 @@ The extension starts a workspace loopback bridge and writes `.omega/ide-bridge.j
 
 To use an editor bridge on another machine, set `OMEGA_IDE_HOST` to that host in the shell you run Omega from, and keep it set for every later command. `--host` alone is refused, and so is a remote host that only the workspace's bridge file names.
 
-Editors with native Agent Client Protocol (ACP) support (Zed, Neovim, JetBrains, Emacs) can spawn Omega's bundled ACP stdio server directly from the `@future-agi/omega` CLI package without the extension by running `omega acp`.
+Editors with native Agent Client Protocol (ACP) support (Zed, Neovim, JetBrains, Emacs) can spawn Omega's bundled ACP stdio server directly from the `@future-agi/omega` CLI package without the extension by running `omega acp`. To run it on a provider you added with `omega providers add`, set `OMEGA_ACP_MODEL=my-proxy/my-model` in the environment the editor starts it with.
 
 ### Connect a JetBrains IDE
 

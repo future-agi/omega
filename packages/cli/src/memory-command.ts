@@ -202,6 +202,8 @@ export async function memoryCommand(args: string[], io: MemoryCommandIo = { stdo
   if (!["key", "keys", "mcp", "proxy"].includes(command)) io = { ...io, stdout: { ...terminalSafeStdout(io.stdout, commandArgs.includes("--json")), isTTY: io.stdout.isTTY } }; // a memory's text may come from someone else's project
   if (command !== "key" && command !== "keys" && !commandArgs.includes("--help") && !commandArgs.includes("-h")) {
     const targetStore = storePathFromArgs(commandArgs);
+    // An erase of its own names the stores it leaves.
+    if (command !== "erase") refuseMemoryBehindProjectLink(command, commandArgs, targetStore);
     if (needsPlaintextMemoryMigration(targetStore, process.env)) {
       await ensureMemoryStoreMigrated(targetStore, {
         env: process.env, heldUse: () => "read-only",
@@ -838,7 +840,7 @@ async function memoryDelete(args: string[], io: MemoryCommandIo): Promise<number
       store: storePathFromArgs(args),
       receipt: receiptJson,
       ...(receiptOut !== undefined ? { receiptOut, ...(written?.kept !== undefined ? { receiptKept: true } : {}) } : {})
-    }, [...lines, ...(written !== undefined && written.kept === undefined ? [`receipt written to ${receiptOut}`, ...(written.note !== undefined ? [written.note] : [])] : [])]);
+    }, [...lines, ...fileUseLines(receipt, view !== undefined), ...(written !== undefined && written.kept === undefined ? [`receipt written to ${receiptOut}`, ...(written.note !== undefined ? [written.note] : [])] : [])]);
     return kept ? 3 : memoryDeleteEraseExitCode(receipt);
   }
   const text = await textForBackups(rawStore, id), deleted = await store.delete(id), backups = tellBackupCopies(deleted, id, text, io);
@@ -3922,7 +3924,7 @@ function tellBackupCopies(deleted: boolean, id: string, before: MemoryRecord | u
 
 import { backupCopiesBody, backupCopiesLeft, hasMemoryBackups } from "./memory-backup-copies.js";
 import { ownField } from "./own-fields.js";
-import { eraseOriginalFilesOfRecord, memoryEraseRecordKind, writeDeletionReceipt } from "./memory-erase-command.js";
+import { eraseOriginalFilesOfRecord, fileUseLines, memoryEraseRecordKind, writeDeletionReceipt } from "./memory-erase-command.js";
 
 /**
  * The suffix a human-readable `omega memory search` row ends with, so a stored chat turn does not read as a stored fact:
@@ -3956,7 +3958,7 @@ function ownDataFields(value: object): Readonly<Record<string, unknown>> {
 }
 
 // (Console memory step 10): `omega memory list` marks a corrected fact with the record that replaces it. Appended so no line above moves.
-import { memorySupersessionMarks, type MemorySupersessionMark } from "@omega/memory/machinery"; import { openMemoryFile } from "./project-memory-store.js";
+import { memorySupersessionMarks, type MemorySupersessionMark } from "@omega/memory/machinery"; import { openMemoryFile, refuseMemoryBehindProjectLink } from "./project-memory-store.js";
 /** ` (replaced by <id>)` after a record a later record of its tenant corrects (memorySupersessionMarks); empty otherwise. */
 function replacedByText(mark: MemorySupersessionMark | undefined): string {
   return mark?.supersededBy === undefined ? "" : ` (replaced by ${maskEchoedValue(mark.supersededBy)})`;

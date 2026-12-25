@@ -44,7 +44,6 @@ export const CHAT_RETIRED_COMMANDS: Readonly<Record<string, string>> = {
   "/color": "/theme sets the colours",
   "/keybindings": "/keymap default|vim picks the input keymap",
   "/powerup": "/quickstart shows the first-run tips",
-  "/team-onboarding": "/handoff packages this session for a teammate",
   "/unarchive": "/sessions lists saved sessions; /resume <n> opens one",
   "/desktop": "there is no desktop app; /export saves this chat as markdown",
   "/teleport": "there are no hosted sessions to pull in; /resume opens a saved session",

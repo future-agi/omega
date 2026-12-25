@@ -169,7 +169,7 @@ function judgeCanonicalAdmissionProbe(
   const shown = [...outputs][0] ?? "undefined";
   return (
     `${ADMISSION_PROBE_PREFIX} output does not depend on input: ${values.length} distinct probe inputs all returned ` +
-    `${shown.length > 120 ? `${shown.slice(0, 117)}...` : shown}, and its tests do not pin two distinct input/output pairs (a hard-coded answer)`
+    `${shown.length > 120 ? `${textStart(shown, 117)}...` : shown}, and its tests do not pin two distinct input/output pairs (a hard-coded answer)`
   );
 }
 
@@ -379,3 +379,4 @@ function declaredValue(node: JsonValue | undefined): JsonValue | undefined {
 function isPlainObject(value: unknown): value is JsonObject {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
+import { textStart } from "./society-text-cut.js";

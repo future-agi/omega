@@ -375,7 +375,7 @@ function retainedMemberOutputs(evidence: ElasticExecutionEvidence): MemberResult
       subtask: `round ${round}, ${result.unit.id}: ${result.unit.subtask}` } }));
 }
 
-export async function runElasticSocietyChatTurn(input: ElasticChatTurnInput): Promise<SocietyChatTurnResult> { return withSocietyModelRetry(() => runRetriedElasticSocietyChatTurn(input), input.spend?.limited); } async function runRetriedElasticSocietyChatTurn(input: ElasticChatTurnInput): Promise<SocietyChatTurnResult> {
+export async function runElasticSocietyChatTurn(input: ElasticChatTurnInput): Promise<SocietyChatTurnResult> { return runTurnTeam(() => withSocietyModelRetry(() => runRetriedElasticSocietyChatTurn(input), input.spend?.limited), input.signal); } async function runRetriedElasticSocietyChatTurn(input: ElasticChatTurnInput): Promise<SocietyChatTurnResult> {
   const timeLimitMs = input.deadlineMs ?? resolveSocietyTurnMaxWallClockMs(); const bound = createElasticExecutionBound(input.signal, timeLimitMs ?? PLANNING_MS);
   // One ledger for every call of the turn: decomposer, members (provider or memberRunner), joiner, session budget.
   const provider = createSocietyUsageLedger(input.spend !== undefined ? { session: input.spend } : {}).provider(input.provider);
@@ -862,7 +862,7 @@ interface ElasticExecutionEvidence {
   };
 }
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { withSocietyModelRetry } from "./society-model-retry.js";
+import { withSocietyModelRetry } from "./society-model-retry.js"; import { runTurnTeam } from "../chat/turn-pause.js";
 import { societyUnfinishedNote, type SocietyUnfinishedPart } from "./unfinished-parts.js";
 
 /** `expectedMembers`, merged into the `ElasticChatTurnInput` declared above (declared here so the cited lines keep their numbers). */

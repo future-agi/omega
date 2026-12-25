@@ -672,7 +672,7 @@ export class ContainerServiceManager {
 function truncateTail(text: string): string {
   const trimmed = text.trim();
   const max = 4_000;
-  return trimmed.length > max ? `...[truncated]${trimmed.slice(trimmed.length - max)}` : trimmed;
+  return trimmed.length > max ? `...[truncated]${textEnd(trimmed, max)}` : trimmed;
 }
 
 function detachedContainerId(stdout: string): string | undefined {
@@ -721,3 +721,4 @@ import { restrictingEnvironmentRequest, type OwnEnvironmentRequest } from "../..
 
 import { buildFolderEnvArgs } from "./build-folder.js";
 import { imageBuildFolderEnv } from "./container-exec.js";
+import { textEnd } from "../../society-text-cut.js";

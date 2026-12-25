@@ -1,7 +1,10 @@
+import { builtinModelRegistry } from "@omega/core";
 import { CONNECT_OAUTH_PROVIDERS, configuredOAuthProviderIds, configuredOAuthProviderLabel, oauthProviderVendors } from "../../connect/providers.js";
+import { overlayModelsForVendor } from "../../connect/model-registry-overlay.js";
 import type { ConnectVendor } from "../../connect/store.js";
 import { VENDOR_PROFILES } from "../../connect/vendor-metadata.js";
 import type { ReusableLoginVendor } from "../reusable-login.js";
+import { modelsForVendor } from "./model-catalog.js";
 
 /** OAuth / subscription provider selection actions emitted by the `/login` overlay. */
 export type OAuthProviderMethod =
@@ -170,8 +173,12 @@ export function providerSignInMethods(vendor: ConnectVendor): readonly ProviderS
 export interface OAuthProviderCoverage {
   /** How Omega reaches the provider after sign-in. */
   readonly connection: string;
-  /** The user-facing surfaces supported by the route. */
-  readonly works: string;
+  /** Whether the model can call Omega's tools. Every route chats. */
+  readonly tools: "yes" | "no";
+  /** Whether a picture reaches the model: the route refuses one unless it knows the model reads pictures. */
+  readonly images: "yes" | "some models" | "no";
+  /** Where the model picker takes its rows from. */
+  readonly modelList: string;
   /** The provider or local setup constraint users should know before choosing it. */
   readonly limits: string;
 }
@@ -195,11 +202,31 @@ const CLAUDE_CODE_SUBSCRIPTION_MENU_ENTRY: OAuthProviderMenuEntry = {
   hint: "Claude subscription · runs your unmodified local `claude` CLI (no token stored) · switches to claude-code",
   coverage: {
     connection: "via local Claude Code",
-    works: "chat · tools · Claude models",
+    tools: "no",
+    images: "no",
+    modelList: "catalog",
     limits: "requires `claude` on PATH · no Omega token"
   },
   termsNotice: ""
 };
+
+/** Vertex takes pictures on every model. Elsewhere the model catalog decides, so a vendor without one sends none. */
+function imageCapability(vendor: ConnectVendor): OAuthProviderCoverage["images"] {
+  if (vendor === "vertex") return "yes";
+  const provider = builtinModelRegistry().provider(vendor === "openai-chatgpt" ? "openai" : vendor);
+  return provider?.catalogProviderId !== undefined ? "some models" : "no";
+}
+
+function modelListCapability(vendor: ConnectVendor): string {
+  if (vendor === "openai" || vendor === "openai-chatgpt") return "Codex catalog";
+  const defaultModel = VENDOR_PROFILES[vendor]?.defaultModel ?? "default";
+  // A model the person added in models.json is not the vendor's catalog.
+  const added = new Set(overlayModelsForVendor(vendor).map((model) => model.id));
+  const rows = modelsForVendor(vendor, defaultModel, "oauth");
+  return rows.filter((row) => !row.startsWith("+ type a custom") && !added.has(row)).length > 1
+    ? "catalog"
+    : "default + custom id";
+}
 
 const AZURE_CLI_SUBSCRIPTION_MENU_ENTRY: OAuthProviderMenuEntry = {
   vendor: "azure",
@@ -209,7 +236,9 @@ const AZURE_CLI_SUBSCRIPTION_MENU_ENTRY: OAuthProviderMenuEntry = {
   hint: "official Azure CLI token · run `az login` first · resource from AZURE_OPENAI_ENDPOINT or AZURE_OPENAI_RESOURCE",
   coverage: {
     connection: "via local Azure CLI",
-    works: "chat · tools · Azure deployments",
+    tools: "yes",
+    images: "no",
+    modelList: "your deployments",
     limits: "requires `az login` · your Azure resource"
   },
   termsNotice: "Azure CLI signs in with your Microsoft Entra ID session and sends a bearer token to your Azure OpenAI or AI Services resource. Usage follows your Azure subscription, resource configuration, and Microsoft terms."
@@ -246,7 +275,9 @@ export function oauthProviderMenuEntries(env: NodeJS.ProcessEnv = process.env): 
             : cfg?.vendor === "vertex"
               ? "gcloud ADC import"
               : "direct OAuth",
-          works: `${vendor === "openrouter" ? "routed" : label} chat · tools · models`,
+          tools: "yes" as const,
+          images: imageCapability(vendor),
+          modelList: modelListCapability(vendor),
           limits: vendor === "openai"
             ? "ChatGPT plan limits and availability apply"
             : vendor === "github-copilot"

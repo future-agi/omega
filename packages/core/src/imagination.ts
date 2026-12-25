@@ -561,7 +561,7 @@ function resolveAssumptions(item: ImaginationKnowledgeItem): string[] {
 
 function truncate(text: string, maxLen: number): string {
   if (text.length <= maxLen) return text;
-  return text.slice(0, maxLen - 1) + "…";
+  return textStart(text, maxLen - 1) + "…";
 }
 
 function clamp01(value: number): number {
@@ -608,3 +608,4 @@ function cleanObject<T = JsonObject>(value: unknown): T {
 function isJsonObject(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
+import { textStart } from "./society-text-cut.js";

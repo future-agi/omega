@@ -1,7 +1,7 @@
 import { currentGitBranch } from "./git-branch.js";
 import { firstTaskLines, isDocumentWorkspace, readWorkspaceCensus } from "./first-task-guide.js";
 import { formatChatModelLabel } from "./session-model-label.js";
-import { chatStyle } from "./theme.js";
+import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; import { chatStyle } from "./theme.js";
 import {
   formatWorkflowCockpitSummary,
   type ChatWorkflowCockpitSummary,
@@ -64,7 +64,7 @@ export function chatWelcome(
   const s = chatStyle(options.color === true);
   const setupConfigured = options.setupConfigured === true;
   const branch = currentGitBranch(workspace);
-  const shortPath = shortWorkspace(workspace);
+  const shortPath = sanitizeExternalTerminalText(shortWorkspace(workspace));
 
   // Brand line: ▌ omega    model · branch
   const modelChip = options.keylessFallback === true

@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/deploy/memory-operations-recovery.md": {
       "packages/cli/src/chat/agent-runtime.ts:1009": [{ "text": "memberInstructionRenderers.set(leanInstructions, renderMember);", "sha": "8ce9d8522747" }],
-      "packages/cli/src/memory-command.ts:1236-1248": [{ "text": "throw new Error(", "sha": "c647a68ab042" }],
+      "packages/cli/src/memory-command.ts:1238-1250": [{ "text": "throw new Error(", "sha": "c647a68ab042" }],
       "packages/cli/src/memory-command.ts:149-151": [{ "text": "/**", "sha": "c35fd13a1e40" }],
       "packages/core/src/sqlite.ts:2554-2556": [{ "text": "if (databasePath !== \":memory:\") {", "sha": "fbceb059b83a" }],
       "packages/memory/src/event-log/event-log.ts:251-277": [{ "text": "this.doFsync = options.fsync ?? true;", "sha": "8267a22ef6e5" }],

@@ -774,6 +774,11 @@ export interface ResolveConnectBackendOptions {
   readonly requireChatGptAccountBinding?: boolean;
   /** Project a supported non-secret stored principal for trusted identity composition. */
   readonly includeCredentialPrincipal?: boolean; /** `model` is an ID, as in `openai/gpt-5`, and no short name. */ readonly exactModel?: boolean;
+  /**
+   * Given, a saved sign-in that the managed settings forbid makes room for an allowed key in the environment, and this says
+   * so. Without it the sign-in stays the credential, and the rules refuse it where it would be used.
+   */
+  readonly onKeyInsteadOfSignIn?: (line: string) => void;
 }
 
 /**
@@ -848,7 +853,9 @@ export async function resolveConnectBackend(
     store,
     ...(options.env !== undefined ? { env: options.env } : {})
   });
-  const storedUsable = stored;
+  const keyInstead = stored?.authMode === "oauth" && options.onKeyInsteadOfSignIn !== undefined ? keyInsteadOfSignIn(vendor, env) : undefined;
+  if (keyInstead !== undefined) options.onKeyInsteadOfSignIn!(keyInsteadOfSignInLine(vendor, keyInstead, env));
+  const storedUsable = keyInstead !== undefined ? undefined : stored;
 
   // Codex ChatGPT-account (openai + oauth) rejects the standard api-key default — pick the Codex
   // default instead when the caller didn't ask for a specific model. Every other path keeps the
@@ -1967,3 +1974,4 @@ export async function accountSignIn(
 }
 import type { ProviderAccount, ProviderSecretMaterial } from "../providers/account.js";
 import type { AccountSignIn } from "../providers/resolve-selection.js";
+import { keyInsteadOfSignIn, keyInsteadOfSignInLine } from "../sign-in-policy.js";

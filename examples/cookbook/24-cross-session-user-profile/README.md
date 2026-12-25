@@ -86,7 +86,7 @@ The record has no `agentId`, so every agent that recalls `user` scope can read i
 
 <details><summary>Source</summary>
 
-`createMemoryRecord` and the check it shares with `put`: `packages/memory/src/stores/memory.ts:8578-8586`, `packages/memory/src/stores/memory.ts:8619-8635`, `packages/memory/src/stores/memory-consolidation-types.ts:960-964`. A user-scoped record must carry `ownerId`: `packages/memory/src/stores/memory.ts:8801-8814`. The user-scope rule: `packages/memory/src/stores/memory.ts:10261-10262`. A record's `agentId` must match the query's: `packages/memory/src/stores/memory.ts:10233-10246`. The run's `userId` becomes the query's `ownerId`: `packages/core/src/contexts.ts:242-254`.
+`createMemoryRecord` and the check it shares with `put`: `packages/memory/src/stores/memory.ts:10197-10205`, `packages/memory/src/stores/memory.ts:10238-10254`, `packages/memory/src/stores/memory-consolidation-types.ts:960-964`. A user-scoped record must carry `ownerId`: `packages/memory/src/stores/memory.ts:10420-10433`. The user-scope rule: `packages/memory/src/stores/memory.ts:10261-10262`. A record's `agentId` must match the query's: `packages/memory/src/stores/memory.ts:12270-12278`. The run's `userId` becomes the query's `ownerId`: `packages/core/src/contexts.ts:242-254`.
 
 </details>
 

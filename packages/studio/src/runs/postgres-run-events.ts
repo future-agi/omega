@@ -39,7 +39,7 @@ export async function appendRunEvent(sql: Transact, runId: string, ownerAttempt:
   }
   const row = (await sql(`INSERT INTO studio_run_events (run_id, seq, kind, event_json)
     SELECT $1, COALESCE(MAX(seq), 0) + 1, $2, $3 FROM studio_run_events WHERE run_id = $1
-    RETURNING seq`, [runId, eventKind(event), JSON.stringify(event)])).rows[0];
+    RETURNING seq`, [runId, eventKind(event), wellFormedJson(event)])).rows[0];
   const seq = Number(row?.seq);
   if (!Number.isSafeInteger(seq) || seq < 1) throw new Error(`Studio could not append an event for run ${runId}`);
   return seq;
@@ -48,7 +48,7 @@ export async function appendRunEvent(sql: Transact, runId: string, ownerAttempt:
 /** The full copies of events stored without their checkpoint, written inside the caller's transaction. */
 export async function completeUnsavedRunEvents(sql: Transact, runId: string, events: readonly StudioLoggedEvent[]): Promise<void> {
   for (const item of events) {
-    await sql("UPDATE studio_run_events SET event_json = $1 WHERE run_id = $2 AND seq = $3", [JSON.stringify(item.event), runId, item.seq]);
+    await sql("UPDATE studio_run_events SET event_json = $1 WHERE run_id = $2 AND seq = $3", [wellFormedJson(item.event), runId, item.seq]);
   }
 }
 
@@ -59,7 +59,7 @@ export async function catchUpRunEvents(sql: Transact, runId: string, recorded: r
   if (recorded.length <= existing) return existing;
   for (const [index, event] of recorded.slice(existing).entries()) {
     await sql("INSERT INTO studio_run_events (run_id, seq, kind, event_json) VALUES ($1, $2, $3, $4)",
-      [runId, existing + index + 1, eventKind(event), JSON.stringify(event)]);
+      [runId, existing + index + 1, eventKind(event), wellFormedJson(event)]);
   }
   return recorded.length;
 }
@@ -108,3 +108,4 @@ export class PostgresStudioRunEventStore implements StudioRunEventStore {
     return transaction(this.pool, "catch up run events", (sql) => catchUpRunEvents(sql, runId, recorded));
   }
 }
+import { wellFormedJson } from "../whole-text.js";

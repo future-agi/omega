@@ -11,6 +11,7 @@ import {
   type ModelRequest,
   type ModelStreamEvent,
 } from "@omega/core";
+import { resetModelRegistryCache } from "../../connect/model-registry-overlay.js";
 import { recordDirectoryTrustDecision } from "../directory-trust.js";
 import { createLiveTuiController, type LiveControllerOptions } from "./live-controller.js";
 import { tuiMcpToggleOf } from "./mcp-toggle.js";
@@ -467,6 +468,57 @@ describe("a chat startup that fails keeps what the user typed", () => {
     60_000,
   );
 
+  it("starts on another provider the person added, and says no for an id that is Omega's own", async () => {
+    const own = (port: number) => ({
+      baseUrl: `http://127.0.0.1:${port}/v1`,
+      auth: { none: true },
+      defaultModel: "large",
+    });
+    await writeFile(
+      path.join(home, "models.json"),
+      JSON.stringify({ version: 1, providers: { mybox: own(9), local: own(9), claude: own(9) } }),
+    );
+    vi.stubEnv("OMEGA_HOME", home);
+    resetModelRegistryCache();
+    try {
+      const chat = await launch([], {
+        args: ["--backend", "vertex"],
+        io: {
+          memory: new InMemoryMemoryStore(),
+          workspace: root,
+          env: {
+            PATH: process.env.PATH,
+            HOME: home,
+            OMEGA_HOME: home,
+            ANTHROPIC_API_KEY: "placeholder",
+          },
+        },
+      });
+      await vi.waitFor(() => expect(chat.live.hasStartupFailure?.()).toBe(true), {
+        timeout: 20_000,
+      });
+      for (const [id, backend] of [
+        ["local", "echo"],
+        ["claude", "anthropic"],
+      ] as const) {
+        const refused = await chat.live.retryStart!(id, "m1");
+        expect(refused).toMatchObject({
+          ok: false,
+          reason: expect.stringContaining(`Omega's own backend ${backend}`),
+        });
+        expect(chat.live.hasStartupFailure?.()).toBe(true);
+      }
+      expect(await chat.live.retryStart!("mybox")).toEqual({
+        ok: true,
+        vendor: "mybox",
+        model: "large",
+      });
+    } finally {
+      vi.unstubAllEnvs();
+      resetModelRegistryCache();
+    }
+  }, 60_000);
+
   it("prints the whole text when the surface has no composer to return it to", async () => {
     sessionStep.run = () => Promise.reject(new Error("the session store broke"));
     const chat = await launch([], {}, false);
@@ -503,6 +555,58 @@ describe("a chat whose --model names another maker over a saved sign-in", () => 
     await chat.started;
     expect(chat.text()).toContain(
       "answers, not your ChatGPT sign-in. To stay on the sign-in, start without --model",
+    );
+  }, 60_000);
+});
+
+describe("a chat whose --model left the saved provider", () => {
+  it("says which provider answers and whose key pays", async () => {
+    const chat = await launch([], {
+      args: ["--model", "gpt-4o", "--backend", "openai", "--no-society-auto"],
+      leftProvider: "groq",
+      io: {
+        memory: new InMemoryMemoryStore(),
+        env: {
+          PATH: process.env.PATH,
+          HOME: "/nonexistent",
+          OMEGA_HOME: await mkdtemp(path.join(tmpdir(), "omega-left-provider-")),
+          OMEGA_TELEMETRY: "0",
+          OPENAI_API_KEY: "fixture",
+        },
+      },
+    });
+    await chat.started;
+    expect(chat.text()).toContain(
+      "OpenAI answers and is paid with the key in OPENAI_API_KEY, not your saved provider Groq.",
+    );
+  }, 60_000);
+});
+
+describe("the provider a chat's status names", () => {
+  it("is the one that `--model <provider>/<id>` asked for, not the offline echo", async () => {
+    const named = async (model: string, extra: NodeJS.ProcessEnv) => {
+      const home = await mkdtemp(path.join(tmpdir(), "omega-status-vendor-"));
+      const chat = await launch([], {
+        args: ["--model", model, "--no-society-auto"],
+        io: {
+          memory: new InMemoryMemoryStore(),
+          workspace: home,
+          env: {
+            PATH: process.env.PATH,
+            HOME: home,
+            OMEGA_HOME: home,
+            OMEGA_TELEMETRY: "0",
+            ...extra,
+          },
+        },
+      });
+      await chat.started;
+      await rm(home, { recursive: true, force: true });
+      return chat.status.filter((next) => next.vendor !== undefined).at(-1)?.vendor;
+    };
+    expect(await named("groq/openai/gpt-oss-120b", { GROQ_API_KEY: "fixture" })).toBe("groq");
+    expect(await named("openrouter/openai/gpt-4o", { OPENROUTER_API_KEY: "fixture" })).toBe(
+      "openrouter",
     );
   }, 60_000);
 });

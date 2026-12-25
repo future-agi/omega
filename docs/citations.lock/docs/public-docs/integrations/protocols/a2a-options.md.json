@@ -51,7 +51,7 @@
       "packages/core/src/a2a-client.ts:5301-5326": [{ "text": "/**", "sha": "d3fb542c36e5" }],
       "packages/core/src/a2a-client.ts:687-690": [{ "text": "export interface RecordInteractionTraceOptions {", "sha": "07094698206a" }],
       "packages/core/src/a2a-client.ts:888-911": [{ "text": "function a2aCardValidators(cached: A2ACachedAgentCard | undefined, url: string): Record<string, string> {", "sha": "9a042634fb13" }],
-      "packages/core/src/a2a-client.ts:993-1094": [{ "text": "constructor(private readonly options: A2AHttpClientOptions = {}) {", "sha": "93953f9ba408" }],
+      "packages/core/src/a2a-client.ts:993-1094": [{ "text": "constructor(private readonly options: A2AHttpClientOptions = {}) {", "sha": "add7a11279f1" }],
       "packages/core/src/a2a-signature-keys.ts:64-154": [{ "text": "export function bindA2AAgentCardSigningKey(input: SigningKeyInput, keySetSecret?: Uint8Array): A2AAgentCardSigningKeyBinding {", "sha": "27edce5db584" }],
       "packages/core/src/release-alerts.ts:1047-1122": [{ "text": "export async function dispatchA2AAgentCardTrustProviderRotationAlertDeliveryPlan(", "sha": "a5d1bebbeb13" }],
       "packages/core/src/release-alerts.ts:1169-1267": [{ "text": "async function sendA2ATrustRotationAlertDelivery(", "sha": "40d54934fd93" }],

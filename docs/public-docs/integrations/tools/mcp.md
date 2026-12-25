@@ -27,7 +27,7 @@ Give an agent the tools of a Model Context Protocol (MCP) server, local or remot
 
 <details><summary>Source</summary>
 
-`McpStdioClient` runs the server as a child process and speaks JSON-RPC over its standard streams (`packages/core/src/mcp.ts:1412-1420`, `packages/core/src/mcp.ts:1733-1793`), with an environment built from a fixed list plus `env` (`packages/core/src/mcp.ts:1059-1113`). `McpHttpClient` posts each request and reads a JSON body or an event stream, keeping the session id (`packages/core/src/mcp.ts:2408-2419`, `packages/core/src/mcp.ts:3262-3320`). `importMcpTools` reads only the tool list (`packages/core/src/mcp.ts:3669-3674`).
+`McpStdioClient` runs the server as a child process and speaks JSON-RPC over its standard streams (`packages/core/src/mcp.ts:1412-1420`, `packages/core/src/mcp.ts:1733-1793`), with an environment built from a fixed list plus `env` (`packages/core/src/mcp.ts:1059-1113`). `McpHttpClient` posts each request and reads a JSON body or an event stream, keeping the session id (`packages/core/src/mcp.ts:2459-2471`, `packages/core/src/mcp.ts:3262-3320`). `importMcpTools` reads only the tool list (`packages/core/src/mcp.ts:3709-3714`).
 
 </details>
 
@@ -320,7 +320,7 @@ args-prompt -> {"type":"text","text":"What's weather in Lisbon?"}
 
 <details><summary>Source</summary>
 
-The methods are `packages/core/src/mcp.ts:1522-1626` for stdio and `packages/core/src/mcp.ts:2679-2799` for HTTP; each list follows `nextCursor`. A list that repeats a cursor, or runs past 1000 pages, fails with an error naming the method instead of looping. `importMcpTools` reads only `listTools` (`packages/core/src/mcp.ts:3669-3674`).
+The methods are `packages/core/src/mcp.ts:1522-1626` for stdio and `packages/core/src/mcp.ts:2679-2799` for HTTP; each list follows `nextCursor`. A list that repeats a cursor, or runs past 1000 pages, fails with an error naming the method instead of looping. `importMcpTools` reads only `listTools` (`packages/core/src/mcp.ts:3709-3714`).
 
 </details>
 

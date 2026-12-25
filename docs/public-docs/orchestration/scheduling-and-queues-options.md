@@ -160,7 +160,7 @@ Each run's metadata carries the key (`durableTaskScheduleRunKey`), the attempt n
 
 <details><summary>Source</summary>
 
-`packages/core/src/durable-task.ts:412-441`, `packages/core/src/durable-task.ts:479-512`, `packages/core/src/durable-task.ts:1141-1182`, `packages/core/src/durable-task.ts:1257-1352`. The scheduler: `packages/core/src/runs.ts:467-501`, `packages/core/src/runs.ts:1705-1775`, `packages/core/src/runs.ts:2186-2213`, `packages/core/src/runs.ts:2232-2234`.
+`packages/core/src/durable-task.ts:412-441`, `packages/core/src/durable-task.ts:479-512`, `packages/core/src/durable-task.ts:1141-1182`, `packages/core/src/durable-task.ts:1257-1352`. The scheduler: `packages/core/src/runs.ts:467-501`, `packages/core/src/runs.ts:1705-1775`, `packages/core/src/runs.ts:2204-2231`, `packages/core/src/runs.ts:2250-2252`.
 
 </details>
 

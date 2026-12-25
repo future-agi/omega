@@ -16,6 +16,13 @@ import { after, describe, test } from "node:test";
 import { documentedDefault, fillRegions, findRegions, runGenerator, unionMembers } from "./generate-options-tables.mjs";
 import { gate, runOptionsCoverage } from "./gates/options-coverage.mjs";
 
+test("the sandbox page explains allowedReads and readRefusalHint in its table", () => {
+  const page = readFileSync(new URL("../../docs/public-docs/components/sandbox-options.md", import.meta.url), "utf8");
+  const description = (name) => page.split("\n").find((line) => line.startsWith(`| \`${name}\` |`))?.split(" | ").at(-1);
+  assert.match(description("allowedReads"), /`\.\/\.env` is the root's own file\..*A link is judged by where it leads\./);
+  assert.match(description("readRefusalHint"), /ask `inspectCommand` with that path\./);
+});
+
 describe("retry jitter documentation", () => {
   test("lists jitter and random in the tracked ModelRetryOptions manifest", () => {
     const list = JSON.parse(readFileSync(new URL("./options-types.json", import.meta.url), "utf8"));

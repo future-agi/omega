@@ -27,11 +27,13 @@ import {
   recordBelongsToProject as recordBelongsToSharedProject,
   rememberVerifiedUserFact,
   userScopedQuery,
+  type ForgetReport,
   type MemoryProjectScope
 } from "./memory-operator.js";
 import type { ChatMemoryPolicy } from "./config.js"; import { eraseForgottenFiles, type ChatFilesPlace } from "./forget-original-files.js";
 import { ownField } from "../own-fields.js";
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
+import { forgetStillUsedLines } from "./forget-still-used.js"; import type { WhileErasing } from "./forgotten-text.js";
 import type {
   ChatAuditView,
   ChatCommandIo,
@@ -82,6 +84,8 @@ const RECORD_SOURCE_METADATA_KEYS = [
 
 export interface MemoryTransparencySlashCommandInput {
   readonly memory: MemoryStore;
+  /** The same memory for what the person saves by a command: `/remember`, `/forget undo`, `/import` and `/ingest`. What was forgotten does not hold these back. */
+  readonly memoryOfPerson?: MemoryStore;
   readonly projectId: string;
   readonly sessionId: string;
   readonly agentId: string;
@@ -94,6 +98,17 @@ export interface MemoryTransparencySlashCommandInput {
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
   /** Optional live Living Memory telemetry (recall, episodes, dreams, TrajectDB count). */
   readonly getLivingMemoryTelemetry?: () => LivingMemoryTelemetry | undefined; /** For a script, see {@link answerWithoutMemory}. */ readonly sayMemoryUnusable?: (error: unknown, line: string) => boolean;
+  /** Told when `/forget` has erased something: a turn that runs at that moment is not saved in memory. */
+  readonly onErased?: (facts: readonly { readonly content: string }[], query?: string) => void;
+  readonly whileErasing?: WhileErasing;
+  /** Told what the person says again: `/remember`, and `/forget undo` before it puts memories back. */
+  readonly onStated?: (facts: readonly { readonly content: string }[]) => void;
+  /** With it, `/forget` names the plan file of this session when that still holds the forgotten text. */
+  readonly workspaceRoot?: string;
+  /** The goal of a running `/goal run`, which `/forget` names when it still holds the forgotten text. */
+  readonly getRunningGoal?: () => string | undefined;
+  /** The goal set with `/goal <text>`, named in the same way. */
+  readonly getActiveGoal?: () => string | undefined;
 }
 
 export interface ChatMemoryTransparencyStatusInput {
@@ -485,7 +500,8 @@ async function handleRemember(fact: string, input: string, ctx: TransparencyCont
     await handleMemoryInspect(input, ctx);
     return;
   }
-  const result = await rememberVerifiedUserFact(ctx.memory, fact, transparencyScope(ctx), "slash-remember"); if (result.failure === "rejected" && ctx.sayMemoryUnusable !== undefined) throw result.error;
+  const result = await rememberVerifiedUserFact(ctx.memoryOfPerson ?? ctx.memory, fact, transparencyScope(ctx), "slash-remember"); if (result.failure === "rejected" && ctx.sayMemoryUnusable !== undefined) throw result.error;
+  if (result.ok) ctx.onStated?.([{ content: fact }]);
   writeOut(ctx.io, formatRememberReceipt({
     input,
     ctx,
@@ -534,7 +550,8 @@ async function handleForget(
         : "\n  Nothing to undo from /forget.\n");
       return;
     }
-    const { restored, failed } = await restoreForgottenRecords(ctx.memory, forgetState.lastSnapshots, scope);
+    ctx.onStated?.(forgetState.lastSnapshots);
+    const { restored, failed } = await restoreForgottenRecords(ctx.memoryOfPerson ?? ctx.memory, forgetState.lastSnapshots, scope);
     if (restored.length > 0 && failed.length === 0) {
       forgetState.lastSnapshots = [];
     }
@@ -605,7 +622,12 @@ async function handleForget(
       return;
     }
   }
-  const { erased, failed, snapshots, fileLines, kept } = await forgetUserFactsReport(ctx.memory, effectiveQuery, scope, shown);
+  const erase = async (): Promise<ForgetReport> => {
+    const report = await forgetUserFactsReport(ctx.memory, effectiveQuery, scope, shown);
+    if (report.erased.length > 0) ctx.onErased?.(report.erased, effectiveQuery);
+    return report;
+  };
+  const { erased, failed, snapshots, fileLines, kept } = await (ctx.whileErasing?.(erase) ?? erase());
   if (snapshots !== undefined && snapshots.length > 0) {
     forgetState.lastSnapshots = [...snapshots];
   }
@@ -860,12 +882,15 @@ async function handleRollback(id: string, input: string, ctx: TransparencyContex
     writeOut(ctx.io, renderRollbackDryRun(record, actor, ctx));
     return;
   }
-  let removed = false;
-  try {
-    removed = await ctx.memory.delete(id, { actor, identity: record }); // as the record's own owner: it removes that record and no other
-  } catch (error) { if (memoryFileProblem(error) !== undefined) throw error;
-    removed = false;
-  }
+  const erase = async (): Promise<boolean> => {
+    let gone = false;
+    try {
+      gone = await ctx.memory.delete(id, { actor, identity: record }); // as the record's own owner: it removes that record and no other
+    } catch (error) { if (memoryFileProblem(error) !== undefined) throw error; }
+    if (gone) ctx.onErased?.([record]);
+    return gone;
+  };
+  const removed = await (ctx.whileErasing?.(erase) ?? erase());
   if (ctx.json) {
     writeOut(
       ctx.io,
@@ -1665,6 +1690,15 @@ function formatForgetReceipt(input: {
   const namedUsers = input.ofNamedUsers > 0 ? [`  ${namedUserRecordsLine(input.ofNamedUsers)}`] : [];
   const workflow = memoryWorkflowCockpit(input.ctx);
   const keptLines = input.kept === undefined ? [] : [`  ${keptFactsLine(input.kept.length)}`];
+  const stillUsed = forgetStillUsedLines({
+    query: input.query,
+    erased: input.erased,
+    runningGoal: input.ctx.getRunningGoal?.(),
+    activeGoal: input.ctx.getActiveGoal?.(),
+    sessionId: input.ctx.sessionId,
+    workspaceRoot: input.ctx.workspaceRoot
+  });
+  const stillUsedLines = stillUsed.map((line) => `  ${line}`);
   const failedLines = input.failed.map((item) => `    ! NOT forgotten, still stored: ${truncateText(item.content, 120)} (${truncateText(item.reason, 120)})`);
   if (input.ctx.json) {
     return formatMemoryTransparencyReceipt("forget", input.input, input.ctx, {
@@ -1676,19 +1710,21 @@ function formatForgetReceipt(input: {
       ...(input.kept !== undefined ? { kept: input.kept } : {}),
       ...((input.documents?.length ?? 0) > 0 ? { documents: input.documents!.map(({ id, content }) => ({ id, content })) } : {}),
       ...(input.ofNamedUsers > 0 ? { matchesOfNamedUsers: input.ofNamedUsers } : {}),
+      ...(stillUsed.length > 0 ? { stillUsed } : {}),
       ...(workflow !== undefined ? { workflow } : {}),
       next: ["/memory --json", "/remember <fact>", "/recall"]
     }, input.erased.length > 0);
   }
   if (input.erased.length === 0 && input.failed.length > 0) {
-    return ["", `  forget FAILED for ${input.failed.length} fact(s):`, ...failedLines, ...keptLines, ...namedUsers, ""].join("\n");
+    return ["", `  forget FAILED for ${input.failed.length} fact(s):`, ...failedLines, ...keptLines, ...stillUsedLines, ...namedUsers, ""].join("\n");
   }
-  if (input.erased.length === 0 && keptLines.length > 0) return ["", "  Nothing was forgotten.", ...keptLines, ...namedUsers, ""].join("\n");
-  if ((input.documents?.length ?? 0) > 0) return ["", ...documentMemoriesLines(truncateText(input.query, 80), input.documents!, input.ctx.files).map((line) => `  ${line}`), ...namedUsers, ""].join("\n");
+  if (input.erased.length === 0 && keptLines.length > 0) return ["", "  Nothing was forgotten.", ...keptLines, ...stillUsedLines, ...namedUsers, ""].join("\n");
+  if ((input.documents?.length ?? 0) > 0) return ["", ...documentMemoriesLines(truncateText(input.query, 80), input.documents!, input.ctx.files).map((line) => `  ${line}`), ...stillUsedLines, ...namedUsers, ""].join("\n");
   if (input.erased.length === 0) {
     return [
       "",
       `  Nothing matching “${truncateText(input.query, 80)}” in remembered user-facts.`,
+      ...stillUsedLines,
       ...namedUsers,
       "  Try: /memory",
       ""
@@ -1705,6 +1741,7 @@ function formatForgetReceipt(input: {
     ...(input.fileLines ?? []).map((line) => `  ${line}`),
     ...(failedLines.length > 0 ? [`  ${input.failed.length} fact(s) could NOT be forgotten:`, ...failedLines] : []),
     ...keptLines,
+    ...stillUsedLines,
     ...namedUsers,
     "  Use /memory to see what remains.",
     ""

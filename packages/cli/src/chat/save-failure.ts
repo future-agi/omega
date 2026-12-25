@@ -32,7 +32,7 @@ const SESSION_STORE_FIX =
  * message of an error the runtime already flattened into a trace event (`EACCES: permission denied, mkdir '/work/.omega'`).
  */
 export function saveFailureReason(error: unknown): string {
-  const held = linkedFolderReason(error) ?? heldMemoryFileReason(error);
+  const held = linkedStoreReason(error) ?? heldLeaseReason(error) ?? heldMemoryFileReason(error);
   if (held !== undefined) return held;
   let code: unknown;
   let failedPath: unknown;
@@ -53,13 +53,30 @@ export function saveFailureReason(error: unknown): string {
 }
 
 const LINKED = " is a symbolic link that may have come with this project";
-/** The chat store refuses a folder that is a link (`LinkedChatSessionStoreError`). Its message names the folder inside `.omega`. */
-function linkedFolderReason(error: unknown): string | undefined {
+/** The chat store refuses a folder or an older chat file that is a link (`LinkedChatSessionStoreError`). Its message names it inside `.omega`. */
+function linkedStoreReason(error: unknown): string | undefined {
   const text = error instanceof Error ? error.message : typeof error === "string" ? error : "";
-  const folder = /\bchat (?:session store )?folder (.+?) is a symbolic link/u.exec(text)?.[1];
-  if (folder === undefined) return undefined;
-  return `the chat folder ${replaceControlCharsWithSpaces(sanitizeExternalTerminalText(folder))}${LINKED}`;
+  const [, kind, name] =
+    /\bchat (?:session store )?(folder|file) (.+?) is a symbolic link/u.exec(text) ?? [];
+  if (name === undefined) return undefined;
+  return `the chat ${kind} ${replaceControlCharsWithSpaces(sanitizeExternalTerminalText(name))}${LINKED}`;
 }
+
+/** Another program holds the memory and does not give it back: the store's own words, out of the refusal's `details` or of the trace event. */
+function heldLeaseWords(from: unknown): string | undefined {
+  if (from === null || typeof from !== "object") return undefined;
+  const said = ownField(from as { heldLease?: unknown }, "heldLease");
+  const held =
+    typeof said === "string"
+      ? /^The ((?:file|folder) '[^\n]+' has been held since [^\n]+)$/u.exec(said)?.[1]
+      : undefined;
+  if (held === undefined) return undefined;
+  return `the ${replaceControlCharsWithSpaces(sanitizeExternalTerminalText(held)).replace(/\.$/u, "")}`;
+}
+const heldLeaseReason = (error: unknown): string | undefined =>
+  error !== null && typeof error === "object"
+    ? heldLeaseWords(ownField(error as { details?: unknown }, "details"))
+    : undefined;
 
 /** A lock file has a new name each time and says nothing to a person; its folder is what cannot be written. */
 function folderOfLock(file: string): string {
@@ -149,6 +166,10 @@ export function memoryWriteFailureReason(events: readonly { readonly data: unkno
       ? String(ownField(event.data as { error?: unknown }, "error") ?? "")
       : "",
   );
+  const held = events
+    .map((event) => heldLeaseWords(event.data))
+    .find((words) => words !== undefined);
+  if (held !== undefined) return held;
   // The kind of the error first: a system error and the text about a held file name a path, and a folder may be called `blockchain`.
   const reasons = errors.map((error) => saveFailureReason(error));
   const known = reasons.find((reason) => reason !== "write failed");

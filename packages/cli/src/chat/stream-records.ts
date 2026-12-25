@@ -281,7 +281,7 @@ function boundStrings(value: JsonValue): JsonValue {
   if (typeof value === "string") {
     return value.length <= RECORDED_ARGUMENT_MAX_CHARS
       ? value
-      : `${value.slice(0, RECORDED_ARGUMENT_MAX_CHARS)}… [${value.length - RECORDED_ARGUMENT_MAX_CHARS} more characters]`;
+      : `${textStart(value, RECORDED_ARGUMENT_MAX_CHARS)}… [${value.length - RECORDED_ARGUMENT_MAX_CHARS} more characters]`;
   }
   if (Array.isArray(value)) return value.map(boundStrings);
   if (value !== null && typeof value === "object") {
@@ -335,7 +335,7 @@ const RECORDED_TOOL_ERROR_MAX_CHARS = 512;
 function screenAndBoundToolError(text: string): string {
   const screened = screenedToolText(text);
   return screened.length > RECORDED_TOOL_ERROR_MAX_CHARS
-    ? `${screened.slice(0, RECORDED_TOOL_ERROR_MAX_CHARS)}...`
+    ? `${textStart(screened, RECORDED_TOOL_ERROR_MAX_CHARS)}...`
     : screened;
 }
 
@@ -903,3 +903,4 @@ function delegationNotDone(content: JsonObject): string | undefined {
   const error = content.ok === false ? stringField(content, "error") : undefined;
   return error === undefined ? undefined : `not done · ${truncateText(oneLine(outputText(error)), 180)}`;
 }
+import { textStart } from "../society/text-start.js";

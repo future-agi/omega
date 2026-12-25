@@ -141,4 +141,9 @@ describe("WorkingIndicator as the live activity line", () => {
       vi.useRealTimers();
     }
   });
+
+  it("stands still while the turn is paused", () => {
+    const { lastFrame } = render(<WorkingIndicator theme={plainTuiTheme} activity={() => base({ paused: { backgroundAgents: 1 } })} />);
+    expect(lastFrame() ?? "").toContain(`${STILL_ACTIVITY_GLYPH} paused — 1 background agent goes on  0s · /resume to continue`);
+  });
 });

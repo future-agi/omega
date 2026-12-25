@@ -786,7 +786,7 @@ function projectMember(value: unknown): JsonObject {
     const fields: Record<string, JsonValue> = {};
     for (const name of Object.keys(merge).slice(0, MAX_MERGE_FIELDS)) {
       const v = (merge as Record<string, unknown>)[name];
-      if (typeof v === "string" || typeof v === "number") fields[name] = typeof v === "string" ? v.slice(0, MAX_MERGE_VALUE_CHARS) : v;
+      if (typeof v === "string" || typeof v === "number") fields[name] = typeof v === "string" ? textStart(v, MAX_MERGE_VALUE_CHARS) : v;
     }
     if (Object.keys(fields).length > 0) out.mergeFields = fields;
   }
@@ -828,3 +828,4 @@ function projectReport(value: unknown): JsonObject {
   put(out, "abuseReports", field(value, "abuse_reports"));
   return out;
 }
+import { textStart } from "../society-text-cut.js";

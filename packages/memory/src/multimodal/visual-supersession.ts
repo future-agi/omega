@@ -310,7 +310,7 @@ function extractHeuristicAssertionsFromRecord(
           sessionOrdinal: chronology.sessionOrdinal,
           turnOrdinal: chronology.turnOrdinal,
           ...(artifactRef !== undefined ? { artifactRef } : {}),
-          evidence: sentence.slice(0, 220),
+          evidence: textStart(sentence, 220),
           confidence: 0.82
         });
       }
@@ -333,7 +333,7 @@ function extractHeuristicAssertionsFromRecord(
         sessionOrdinal: chronology.sessionOrdinal,
         turnOrdinal: chronology.turnOrdinal,
         ...(artifactRef !== undefined ? { artifactRef } : {}),
-        evidence: sentence.slice(0, 220),
+        evidence: textStart(sentence, 220),
         confidence: 0.88
       });
     }
@@ -355,7 +355,7 @@ function extractHeuristicAssertionsFromRecord(
           sessionOrdinal: chronology.sessionOrdinal,
           turnOrdinal: chronology.turnOrdinal,
           ...(artifactRef !== undefined ? { artifactRef } : {}),
-          evidence: sentence.slice(0, 220),
+          evidence: textStart(sentence, 220),
           confidence: 0.75
         });
       }
@@ -377,7 +377,7 @@ function extractHeuristicAssertionsFromRecord(
           sessionOrdinal: chronology.sessionOrdinal,
           turnOrdinal: chronology.turnOrdinal,
           ...(artifactRef !== undefined ? { artifactRef } : {}),
-          evidence: sentence.slice(0, 220),
+          evidence: textStart(sentence, 220),
           confidence: 0.72
         });
       }
@@ -419,7 +419,7 @@ export function extractVisualStateAssertions(
           const value = normalizeKey(String(ownField(obj, "value") ?? ""));
           if (subject.length === 0 || value.length === 0) continue;
           const polarity = normalizePolarity(ownField(obj, "polarity"));
-          const evidence = String(ownField(obj, "evidence") ?? record.content.slice(0, 200));
+          const evidence = String(ownField(obj, "evidence") ?? textStart(record.content, 200));
           const confidenceRaw = ownField(obj, "confidence");
           const confidence =
             typeof confidenceRaw === "number" && Number.isFinite(confidenceRaw)
@@ -725,12 +725,12 @@ export async function resolveComparativeVisualRecall(
       recordId: earlierRecord.id,
       subject: edge.subject,
       attribute: edge.attribute,
-      value: earlierRecord.content.slice(0, 80),
+      value: textStart(earlierRecord.content, 80),
       polarity: "affirmed",
       observedAt: earlierChron.observedAt,
       sessionOrdinal: earlierChron.sessionOrdinal,
       turnOrdinal: earlierChron.turnOrdinal,
-      evidence: earlierRecord.content.slice(0, 160),
+      evidence: textStart(earlierRecord.content, 160),
       confidence: 0.9
     };
     const fallbackLater: VisualStateAssertion = {
@@ -738,12 +738,12 @@ export async function resolveComparativeVisualRecall(
       recordId: laterRecord.id,
       subject: edge.subject,
       attribute: edge.attribute,
-      value: laterRecord.content.slice(0, 80),
+      value: textStart(laterRecord.content, 80),
       polarity: "changed",
       observedAt: laterChron.observedAt,
       sessionOrdinal: laterChron.sessionOrdinal,
       turnOrdinal: laterChron.turnOrdinal,
-      evidence: laterRecord.content.slice(0, 160),
+      evidence: textStart(laterRecord.content, 160),
       confidence: 0.9
     };
 
@@ -853,3 +853,4 @@ export async function resolveComparativeVisualRecall(
     expandedRecordCount: Math.max(0, orderedResults.length - initialCount)
   };
 }
+import { textStart } from "../internal/whole-text.js";

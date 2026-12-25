@@ -45,10 +45,28 @@ describe("the model that somebody named for a provider", () => {
   it("is none when --model names another provider's, or no provider at all", () => {
     expect(named("openai", "--model", "anthropic/claude-sonnet-5")).toBeUndefined();
     expect(named("openai", "--backend", "openrouter", "--model", "openai/gpt-4o")).toBeUndefined();
-    expect(named("openai", "--model", "gpt-4o-mini")).toBeUndefined();
+    expect(named("openai", "--model", "claude-sonnet-5-5")).toBeUndefined();
+    expect(named("openai", "--model", "no-such-model")).toBeUndefined();
     expect(
       named("anthropic", "--backend", "anthropic", "--model", "openai/gpt-4o"),
     ).toBeUndefined();
+  });
+
+  it("is the one of --model alone when the provider's list has it", () => {
+    expect(named("openai", "--model", "gpt-4o-mini")).toBe("gpt-4o-mini");
+    expect(named("anthropic", "--model", "claude-sonnet-5-5")).toBe("claude-sonnet-5-5");
+  });
+
+  it.each([
+    ["groq", "openai/gpt-oss-20b", "openai/gpt-oss-20b"],
+    ["ollama", "mistral:7b", "mistral:7b"],
+    ["groq", "openai/gpt-4o", undefined],
+    ["anthropic", "openai/gpt-4o", undefined],
+  ])("settings with %s and %s: is %s", (backend, model, expected) => {
+    save("project", { backend, model });
+    expect(named(backend)).toBe(expected);
+    persistOnboardingProviderChoice({ workspaceRoot: root, backend, model, modelNamed: true });
+    expect(project()).toMatchObject({ backend, model });
   });
 
   it("is the one of the settings, then the one of the provider's variable", () => {
@@ -82,6 +100,23 @@ describe("what setup saves for a named model", () => {
     choose("anthropic");
     expect(project()).toMatchObject({ backend: "anthropic" });
     expect(project()).not.toHaveProperty("model");
+  });
+
+  it.each([
+    ["anthropic/claude-sonnet-5-5", undefined],
+    ["claude-sonnet-5-5", undefined],
+    ["openai/gpt-4o", "gpt-4o"],
+  ])("without a saved provider, the saved model %s becomes %s", (model, kept) => {
+    save("project", { model });
+    persistOnboardingProviderChoice({
+      workspaceRoot: root,
+      backend: "openai",
+      model: "gpt-4o-mini",
+      modelNamed: true,
+    });
+    expect(project()).toMatchObject({ backend: "openai" });
+    expect(project().model).toBe(kept);
+    expect(named("openai")).toBe(kept);
   });
 });
 

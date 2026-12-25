@@ -13,7 +13,7 @@
       "packages/computer-use-provider/src/controller.ts:430-441": [{ "text": "this.record.append({ kind: \"takeover.started\", detail: `${reason} (set-up failed: ${detail})` });", "sha": "8ecc85a11ac7" }],
       "packages/computer-use-provider/src/controller.ts:443-459": [{ "text": "// Read before the close: a take-over started while the viewer closes keeps its own flag.", "sha": "6847370c30e5" }],
       "packages/computer-use-provider/src/desktop.ts:11-20": [{ "text": "export interface ComputerViewerEndpoint {", "sha": "c9aaccd56d35" }],
-      "packages/computer-use-provider/src/desktop.ts:118-119": [{ "text": "* raise above the capture's. A consumer gets the newest frame: one that reads slowly skips the frames", "sha": "d7b77e56a0c9" }],
+      "packages/computer-use-provider/src/desktop.ts:126-127": [{ "text": "/** Opens a loopback VNC endpoint onto the screen, for a take-over. Optional. */", "sha": "0f96f152acb4" }],
       "packages/computer-use-provider/src/governance.ts:29-36": [{ "text": "export function createComputerUseApprovalHandler(controller: ComputerUseController): ToolApprovalHandler {", "sha": "5a504e31c417" }],
       "packages/computer-use-provider/src/governance.ts:62-73": [{ "text": "export function createComputerUseAuthorizer(controller: ComputerUseController): OmegaPreActionAuthorizer {", "sha": "cf613ab09a3c" }],
       "packages/computer-use-provider/src/policy.ts:112-114": [{ "text": "if (input.takeoverActive) {", "sha": "e36b1d73d670" }],

@@ -102,7 +102,7 @@ async function buildDiffScopedReview(
   tellNewFilesLeftOut(io, result.leftOut);
   const focus = scope.rest.length > 0 ? `${scope.rest} (scope: ${scopeLabel})` : `the ${scopeLabel} diff below`;
   const cappedDiff = result.diff.length > REVIEW_DIFF_PROMPT_CHAR_CAP
-    ? `${result.diff.slice(0, REVIEW_DIFF_PROMPT_CHAR_CAP)}\n… (diff truncated; use governed git tools to read the rest)`
+    ? `${textStart(result.diff, REVIEW_DIFF_PROMPT_CHAR_CAP)}\n… (diff truncated; use governed git tools to read the rest)`
     : result.diff;
   const prompt = `${builder(focus)}\n\nThe diff under review (${statLabel}; changes under protected paths are left out: ${CHAT_DIFF_LEFT_OUT}):\n\`\`\`diff\n${cappedDiff}\n\`\`\``;
   return { prompt, args: `${scopeLabel} (${statLabel})` };

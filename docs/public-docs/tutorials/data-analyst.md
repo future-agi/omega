@@ -324,7 +324,7 @@ The chart's id is the hash of its spec, so anyone can check that the spec was no
 
 <details><summary>Source</summary>
 
-The engine's instructions: the source caption (`packages/core/src/harness-os/deliverables/viz/prompt.ts:24`), given numbers only (`packages/core/src/harness-os/deliverables/viz/prompt.ts:42`), KPI tiles (`packages/core/src/harness-os/deliverables/viz/prompt.ts:48`), and the rule that every engine shares (`packages/core/src/harness-os/deliverables/facts.ts:38-57`). The request has no tools and a temperature of 0 (`packages/core/src/harness-os/deliverables/viz/spec.ts:48-50`). The id is `sha256-` and the SHA-256 of the canonical `{ kind, spec }`: the store writes those bytes to its content-addressed artifact store (`packages/core/src/harness-os/deliverables/store.ts:209-210`, `packages/core/src/harness-os/deliverables/store.ts:470-472`), and `computeDeliverableId` derives the same id from them (`packages/core/src/harness-os/deliverables/share.ts:48-50`).
+The engine's instructions: the source caption (`packages/core/src/harness-os/deliverables/viz/prompt.ts:24`), given numbers only (`packages/core/src/harness-os/deliverables/viz/prompt.ts:42`), KPI tiles (`packages/core/src/harness-os/deliverables/viz/prompt.ts:48`), and the rule that every engine shares (`packages/core/src/harness-os/deliverables/facts.ts:38-57`). The request has no tools and a temperature of 0 (`packages/core/src/harness-os/deliverables/viz/spec.ts:48-50`). The id is `sha256-` and the SHA-256 of the canonical `{ kind, spec }`: the store writes those bytes to its content-addressed artifact store (`packages/core/src/harness-os/deliverables/store.ts:210-211`, `packages/core/src/harness-os/deliverables/store.ts:471-473`), and `computeDeliverableId` derives the same id from them (`packages/core/src/harness-os/deliverables/share.ts:48-50`).
 
 </details>
 
@@ -429,7 +429,7 @@ The check is this tutorial's code, not a feature of the `viz` engine: `chartFind
 
 <details><summary>Source</summary>
 
-`generate` returns the spec without storing it (`packages/core/src/harness-os/deliverables/viz/generator.ts:45-48`). A request with a `spec` is stored as is, with no model call (`packages/core/src/harness-os/deliverables/store.ts:268-275`). The engine's instructions ask for as many charts as the data needs, at most six (`packages/core/src/harness-os/deliverables/viz/prompt.ts:27`, `packages/core/src/harness-os/deliverables/viz/prompt.ts:50`), and `maxCharts` lowers that cap (`packages/core/src/harness-os/deliverables/viz/prompt.ts:73-78`).
+`generate` returns the spec without storing it (`packages/core/src/harness-os/deliverables/viz/generator.ts:45-48`). A request with a `spec` is stored as is, with no model call (`packages/core/src/harness-os/deliverables/store.ts:269-276`). The engine's instructions ask for as many charts as the data needs, at most six (`packages/core/src/harness-os/deliverables/viz/prompt.ts:27`, `packages/core/src/harness-os/deliverables/viz/prompt.ts:50`), and `maxCharts` lowers that cap (`packages/core/src/harness-os/deliverables/viz/prompt.ts:73-78`).
 
 </details>
 
@@ -494,7 +494,7 @@ The test also recomputes the chart's id from its spec and gets the same id, and 
 
 <details><summary>Source</summary>
 
-The `viz` exports and the `png` refusal (`packages/core/src/harness-os/deliverables/viz/export.ts:43-56`). The store answers `html` itself, with the engine's `render` (`packages/core/src/harness-os/deliverables/store.ts:325-349`), which calls `renderVizHtml`, as the engine's `html` export does (`packages/core/src/harness-os/deliverables/viz/generator.ts:50-51`).
+The `viz` exports and the `png` refusal (`packages/core/src/harness-os/deliverables/viz/export.ts:43-56`). The store answers `html` itself, with the engine's `render` (`packages/core/src/harness-os/deliverables/store.ts:326-350`), which calls `renderVizHtml`, as the engine's `html` export does (`packages/core/src/harness-os/deliverables/viz/generator.ts:50-51`).
 
 </details>
 

@@ -169,8 +169,8 @@ export function createPromotionLedger(nowIso: () => string, options: PromotionLe
       adopt(readJsonlSync<PromotionLedgerEntry>(filePath).records);
     });
   }
-  function append(decision: PromotionDecision): PromotionDecision {
-    appendLatch.assertWritable();
+  function append(input: PromotionDecision): PromotionDecision {
+    appendLatch.assertWritable(); const decision = wellFormedValue(input); // before the hash: the chain covers what a database can hold
     if (filePath !== undefined) {
       // Reload, verify, seal and fsync under ONE cross-process critical section.
       const current = readJsonlSync<PromotionLedgerEntry>(filePath).records;
@@ -332,3 +332,4 @@ function withPromotionFileLock<T>(filePath: string, run: () => T): T {
     releaseLockFile(lockPath, content);
   }
 }
+import { wellFormedValue } from "../../well-formed-json.js";

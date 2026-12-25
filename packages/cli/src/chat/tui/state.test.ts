@@ -268,6 +268,18 @@ describe("tool cards persist into the transcript", () => {
     expect(card.role).toBe("tool");
     expect(card.tool).toMatchObject({ name: "browser_open", state: "ok", detail: "opened example.com" });
   });
+  it("shows the card of /diff at once, whether or not a reply is running", () => {
+    const diff = "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1,2 @@\n one\n+two\n";
+    const card = { type: "tool", tool: { id: "d1", name: "diff", state: "ok", detail: "working tree", output: diff } } as const;
+    const idle = applyTuiEvent(base(), card);
+    expect(idle.toolRun).toEqual([]);
+    expect(idle.messages.map((message) => message.tool?.output)).toEqual([diff]);
+
+    let busy = applyTuiEvent(base(), { type: "tool", tool: { id: "e1", name: "edit_file", state: "ok", output: diff } });
+    busy = applyTuiEvent({ ...busy, streaming: "half an answer" }, card);
+    expect(busy.messages.map((message) => message.tool?.name)).toEqual(["edit_file", "diff"]);
+    expect(busy.streaming).toBe("half an answer");
+  });
   it("a failed tool persists a failed card", () => {
     let s = applyTuiEvent(base(), { type: "tool", tool: { id: "t2", name: "grep", state: "running" } });
     s = applyTuiEvent(s, { type: "tool", tool: { id: "t2", name: "grep", state: "failed" } });

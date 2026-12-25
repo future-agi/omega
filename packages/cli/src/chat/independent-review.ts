@@ -366,7 +366,7 @@ export async function runIndependentReview(input: RunIndependentReviewInput): Pr
   const fullDiff = input.request.diff;
   const diffHash = computeDiffHash(fullDiff);
   const cap = input.request.promptCharCap ?? INDEPENDENT_REVIEW_DIFF_CHAR_CAP;
-  const reviewedDiff = fullDiff.length > cap ? fullDiff.slice(0, cap) : fullDiff;
+  const reviewedDiff = fullDiff.length > cap ? textStart(fullDiff, cap) : fullDiff;
   const truncated = reviewedDiff.length < fullDiff.length;
   const unreadFiles = [...new Set([...filesNotShown(fullDiff, cap), ...(input.request.leftOutFiles ?? [])])];
   const unread = unreadFiles.length > 0 ? { unreadFiles } : {};
@@ -510,3 +510,4 @@ export function formatIndependentReviewReceipt(receipt: IndependentReviewReceipt
   lines.push("");
   return lines.join("\n");
 }
+import { textStart } from "../society/text-start.js";

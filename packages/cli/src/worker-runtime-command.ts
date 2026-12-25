@@ -694,7 +694,7 @@ function workerRuntimeAdmissionServerAuthFromArgs(args: readonly string[]): Omeg
 }
 
 function fetchForIo(io: WorkerRuntimeCommandIo): typeof fetch {
-  return io.fetch ?? fetch;
+  return localOnlyFetch(io.fetch ?? fetch, "A remote Omega server");
 }
 
 function workerRuntimeAdmissionStatusFromArgs(args: readonly string[]): OmegaWorkerRuntimeAdmissionStatus | undefined {
@@ -914,3 +914,4 @@ import { environmentVariableNameForMessage } from "./environment-variable-name.j
 
 // Imported last (hoisted) so the lines above keep their numbers.
 import { readJsonInput } from "./run-spec-file.js";
+import { localOnlyFetch } from "@omega/core";

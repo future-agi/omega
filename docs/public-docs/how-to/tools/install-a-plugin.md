@@ -78,7 +78,7 @@ omega plugins add ./notes-plugin --disabled
 omega plugins verify acme.notes
 ```
 
-`verify` compares the files with the fingerprint. It prints `ok` and exits 0, or `drifted` and exits 1.
+`verify` compares the files with the fingerprint. It prints `ok` and exits 0, or `drifted` and exits 1. `partial`, also exit 0, names files that could not be read.
 
 ### Turn it on
 

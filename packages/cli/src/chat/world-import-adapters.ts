@@ -169,7 +169,7 @@ function parseSession(doc: unknown, fallbackId: string): WorldImportSession | un
   }
   const foreignId = typeof obj.id === "string" && obj.id.length > 0 ? obj.id : fallbackId;
   const title = typeof obj.title === "string" && obj.title.trim().length > 0
-    ? obj.title.trim().slice(0, TITLE_MAX)
+    ? textStart(obj.title.trim(), TITLE_MAX)
     : undefined;
   const createdAt = typeof obj.created_at === "string"
     ? obj.created_at
@@ -374,3 +374,4 @@ export function fixtureWorldImportFs(root: string, files: Readonly<Record<string
 
 // Imported last (hoisted) so the lines above keep their numbers.
 import { readTextFileSync } from "../json-file.js";
+import { textStart } from "../society/text-start.js";

@@ -102,7 +102,7 @@ const VALID_ROLES = new Set<ChatTaskPlanRole>([
 function trimString(value: unknown, max = 4000): string | undefined {
   if (typeof value !== "string") return undefined;
   const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed.slice(0, max) : undefined;
+  return trimmed.length > 0 ? textStart(trimmed, max) : undefined;
 }
 
 function requiredTask(input: JsonObject): string | undefined {
@@ -231,7 +231,7 @@ function parsePlannerReply(text: string, maxNodes: number): ChatTaskPlan {
     const resourceClaims = stringArray(item["resourceClaims"] ?? item["resources"] ?? item["reservations"], 16);
     nodes.push({
       id,
-      title: trimString(item["title"], 120) ?? objective.slice(0, 80),
+      title: trimString(item["title"], 120) ?? textStart(objective, 80),
       objective,
       role,
       lane,
@@ -561,3 +561,4 @@ export function createTaskTreePlannerTool(provider: ModelProvider): ToolDefiniti
     },
   };
 }
+import { textStart } from "../society/text-start.js";

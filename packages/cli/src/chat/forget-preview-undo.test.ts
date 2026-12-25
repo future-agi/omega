@@ -1,8 +1,9 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { FileMemoryStore } from "@omega/memory";
+import { InMemoryMemoryStore } from "@omega/core";
 import { createMemoryTransparencySlashCommand } from "./memory-transparency-surface.js";
 import {
   planForgetTargets,
@@ -12,6 +13,8 @@ import {
 } from "./memory-operator.js";
 import { resolveTuiSlash } from "./tui/slash.js";
 import type { ChatCommandIo } from "./types.js";
+import { createChatMemoryTools } from "./memory-tools.js";
+import { saveChatPlanFile } from "./plan-file.js";
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -40,6 +43,86 @@ function makeIo(confirmResult?: boolean) {
 }
 
 describe("/forget exact /recall parity, preview + confirmation, --yes, and undo", () => {
+  it("tells the chat when it has erased something, and only then", async () => {
+    const memory = new InMemoryMemoryStore();
+    const scope = makeScope();
+    await rememberVerifiedUserFact(memory, "Apple boxes need green labels", scope, "user");
+    let erased = 0;
+    const command = createMemoryTransparencySlashCommand({ memory, ...scope, json: false, io: makeIo().io, onErased: () => { erased += 1; } });
+    for (const line of ["/forget plum crates --yes", "/forget green labels"]) await command.run(line, {});
+    expect(erased).toBe(0);
+    await command.run("/forget confirm", {});
+    expect(erased).toBe(1);
+    expect(await memory.list()).toEqual([]);
+    const rule = await memory.put({ scope: "workspace", workspaceId: scope.projectId, agentId: scope.agentId, content: "Label every box", tags: ["convention"], importance: 1 });
+    for (const line of ["/rollback no-such-id", `/rollback ${rule.id} --dry-run`]) await command.run(line, {});
+    expect(erased).toBe(1);
+    await command.run(`/rollback ${rule.id}`, {});
+    expect(erased).toBe(2);
+    expect(await memory.list()).toEqual([]);
+  });
+
+  it("names the plan file and the running goal that still hold the forgotten text, and changes neither", async () => {
+    const workspaceRoot = await mkdtemp(path.join(tmpdir(), "omega-forget-plan-"));
+    roots.push(workspaceRoot);
+    const scope = makeScope();
+    const save = async (goal: string, session = scope.sessionId): Promise<string> =>
+      (await saveChatPlanFile({ kind: "omega-chat-plan/v0", goal, steps: [{ id: 1, title: "Start", intent: "start", risk: "low", reversible: true, reversibility: "yes" }] }, session, workspaceRoot))!;
+    let goal: string | undefined;
+    const forget = async (line: string, json = false): Promise<string> => {
+      const memory = new InMemoryMemoryStore();
+      await rememberVerifiedUserFact(memory, "Apple boxes need green labels", scope, "user");
+      const cap = makeIo();
+      await createMemoryTransparencySlashCommand({ memory, ...scope, json, io: cap.io, workspaceRoot, getRunningGoal: () => goal }).run(line, {});
+      return cap.text();
+    };
+    const goalLine = "the running goal still uses it; /goal stop ends it";
+    await save("Order green labels", "another-session");
+    expect(await forget("/forget green labels --yes")).not.toMatch(/still (?:uses|holds)/u); // no plan, no goal
+    const file = await save("Paint the fence");
+    goal = "Paint the fence";
+    expect(await forget("/forget green labels --yes")).not.toMatch(/still (?:uses|holds)/u);
+    await save("Order green labels");
+    const before = await readFile(file, "utf8");
+    const planLine = `the plan file still holds it; /forget does not change that file: ${file}`;
+    const answer = await forget("/forget green labels --yes");
+    expect(answer).toContain("forgot 1 fact(s)");
+    expect(answer).toContain(planLine);
+    expect(answer).not.toContain(goalLine);
+    goal = "See that apple boxes need green stickers"; // most of the fact, not the words asked for
+    expect(await forget("/forget green labels --yes")).toContain(goalLine);
+    goal = "Order green labels";
+    expect(JSON.parse(await forget("/forget green labels --yes", true))).toMatchObject({ count: 1, stillUsed: [goalLine, planLine] });
+    goal = "Count the plum crates";
+    await save(goal);
+    const nothing = await forget("/forget plum crates"); // not in memory, so there is nothing to confirm
+    expect(nothing).toContain("Nothing matching");
+    expect(nothing).toContain(goalLine);
+    expect(nothing).toContain(planLine);
+    await save("Order green labels");
+    expect(await readFile(file, "utf8")).toBe(before);
+    const memory = new InMemoryMemoryStore();
+    await rememberVerifiedUserFact(memory, "Apple boxes need green labels", scope, "user");
+    const cap = makeIo();
+    const command = createMemoryTransparencySlashCommand({ memory, ...scope, json: false, io: cap.io, getActiveGoal: () => "Order green labels" });
+    await command.run("/forget green labels --yes", {});
+    expect(cap.text()).toContain("the active goal still uses it; /goal clear ends it");
+  });
+
+  it("names in the answer of the forget tool what still holds the text", async () => {
+    const memory = new InMemoryMemoryStore();
+    const scope = makeScope();
+    const goal = ["the active goal still uses it; /goal clear ends it"];
+    const fact = "Apple boxes need green labels";
+    const forget = async (lines: readonly string[]) => {
+      await rememberVerifiedUserFact(memory, fact, scope, "user");
+      const tools = createChatMemoryTools({ memory, workspaceId: scope.projectId, agentId: scope.agentId, stillUsed: (erased) => erased[0]?.content === fact ? lines : [] });
+      return tools.find((tool) => tool.name === "forget")!.execute({ query: fact }, {} as never);
+    };
+    expect(await forget(goal)).toMatchObject({ ok: true, forgotten: 1, stillUsed: goal, note: expect.stringContaining(goal[0]!) });
+    expect(await forget([])).not.toHaveProperty("stillUsed");
+  });
+
   it("erases only the exact /recall match, previews before erasing, and restores on /forget undo", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "omega-forget-forget-"));
     roots.push(dir);

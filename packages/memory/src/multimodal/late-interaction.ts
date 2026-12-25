@@ -488,7 +488,7 @@ export function createHttpLateInteractionEncoder(
       ? Math.max(1, Math.min(embeddingDim, Math.floor(options.activeDim)))
       : undefined;
   const timeoutMs = options.timeoutMs ?? DEFAULT_HTTP_TIMEOUT_MS;
-  const fetchImpl: MultimodalFetch = sameHostFetch<MultimodalFetch>(options.fetch ?? sendsAsIs<MultimodalFetch>((input, init) => globalThis.fetch(input, init), globalThis.fetch));
+  const fetchImpl: MultimodalFetch = sameHostFetch<MultimodalFetch>(options.fetch ?? sendsAsIs<MultimodalFetch>((input, init) => globalThis.fetch(input, init), globalThis.fetch), { what: "A hosted model" });
 
   async function postJson(endpoint: string, body: Record<string, unknown>): Promise<unknown> {
     const controller = new AbortController();
@@ -501,7 +501,7 @@ export function createHttpLateInteractionEncoder(
       const response = await fetchImpl(`${baseUrl}${endpoint}`, {
         method: "POST",
         headers,
-        body: JSON.stringify(body),
+        body: wellFormedJson(body),
         signal: controller.signal
       });
       if (!response.ok) {
@@ -619,3 +619,4 @@ export function createDeterministicLateInteractionEncoder(options?: {
   };
 }
 import { sameHostFetch, sendsAsIs } from "../same-host-fetch.js";
+import { wellFormedJson } from "../internal/whole-text.js";

@@ -7,17 +7,20 @@ import { setModelRegistryProjectRoot } from "../connect/model-registry-overlay.j
 import { confirmProjectProviders, projectProviderEntries, unconfirmedProjectProviders } from "../connect/project-provider-boundary.js";
 import { resolveProjectId } from "./agent-runtime.js";
 import type { CdRoute } from "./cd-provider.js";
+import type { CarriedAutoModel } from "./auto-model-carried.js";
 import { cdRelaunchArgs, createCdSlashCommand, resolveCdTarget } from "./cd-surface.js";
 import { chatRelaunchArgv, pendingChatRelaunch, runChatRelaunchSync, takeChatRelaunch } from "./chat-relaunch.js";
 import { noteConnectedAddress } from "./custom-providers/connected-address.js";
 import { recordDirectoryTrustDecision, savedDirectoryTrustDecision } from "./directory-trust.js";
 import { setManagedSettingsSystemPathForTests } from "./managed-settings.js";
-import { findChatSessionRecord, openChatSessionStore, restoreTranscript } from "./session-controls.js";
+import { findChatSessionRecord, openChatSessionStore, restoreTranscript, restoreTuiTurnQueue } from "./session-controls.js";
+import { createTuiTurnQueue, createTuiTurnQueuePersistence } from "./tui/turn-queue.js";
 import { resolveChatProfileEnvironment } from "./config.js";
 import { createProfile } from "./profiles.js";
 import type { ChatCommandIo, ChatProfileSelection } from "./types.js";
 import { RedactedSecret } from "../connect/redacted-secret.js";
 import { OmegaConnectStore, type ConnectVendor } from "../connect/store.js";
+import { setOwnProviderInUse } from "../connect/own-provider-in-use.js";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -41,7 +44,7 @@ const history: Message[] = [
   { role: "assistant", content: "two files" }
 ];
 
-function run(input: { from: string; env: NodeJS.ProcessEnv; confirm?: (request: { command: string }) => Promise<boolean>; launchArgs?: readonly string[]; json?: boolean; route?: CdRoute; profile?: ChatProfileSelection; incognito?: boolean }) {
+function run(input: { from: string; env: NodeJS.ProcessEnv; confirm?: (request: { command: string }) => Promise<boolean>; launchArgs?: readonly string[]; json?: boolean; route?: CdRoute; handOverWaiting?: Parameters<typeof createCdSlashCommand>[0]["handOverWaiting"]; auto?: CarriedAutoModel | undefined; profile?: ChatProfileSelection; incognito?: boolean }) {
   let out = "";
   const io: ChatCommandIo = { env: input.env, ...(input.profile !== undefined ? { profile: input.profile } : {}), stdout: { write: (text: string) => { out += text; return true; } } } as ChatCommandIo;
   const promptIo: ChatCommandIo = { ...io, ...(input.confirm !== undefined ? { confirm: input.confirm as ChatCommandIo["confirm"] } : {}) } as ChatCommandIo;
@@ -54,17 +57,27 @@ function run(input: { from: string; env: NodeJS.ProcessEnv; confirm?: (request: 
     workspaceRoot: input.from,
     launchArgs: input.launchArgs ?? ["--backend", "echo", "--workspace", input.from, "--session", "chat-1"],
     ...(input.route !== undefined ? { getRoute: () => input.route } : {}),
+    autoModel: () => input.auto,
     getSessionId: () => "chat-1",
     getHistory: () => history,
     getAgentSpec: () => agent,
     persistCurrent: async () => { persisted += 1; },
     isIncognito: () => input.incognito === true,
+    ...(input.handOverWaiting !== undefined ? { handOverWaiting: input.handOverWaiting } : {}),
     env: input.env
   });
   return { command, output: () => out, persisted: () => persisted };
 }
 
 describe("/cd", () => {
+  it.each(["free", "pinned", undefined] as const)("tells the chat there of /model auto: %s", async (auto) => {
+    const { from, to, env } = fixture();
+    await run({ from, env, auto, confirm: async () => true }).command.run(`/cd ${to}`, {} as never);
+    const envs: NodeJS.ProcessEnv[] = [];
+    runChatRelaunchSync(takeChatRelaunch()!, { env: { ...env }, spawn: ((_command: string, _args: readonly string[], options: { env: NodeJS.ProcessEnv }) => { envs.push(options.env); return { status: 0 }; }) as never });
+    expect(envs[0]?.OMEGA_CHAT_AUTO_MODEL).toBe(auto);
+  });
+
   it("asks for trust in the new folder, carries the history there and restarts the chat on it", async () => {
     const { from, to, env } = fixture();
     const asked: string[] = [];
@@ -240,6 +253,24 @@ describe("/cd", () => {
       }
     });
 
+    it("chosen with /model is refused where a managed rule permits only the vendor its id looks like", async () => {
+      const { root, from, to, env } = started();
+      define(env["OMEGA_HOME"]!, { providers: { "x-ai": { baseUrl: HERE, auth: { none: true }, defaultModel: "m1" } } });
+      const policy = path.join(root, "managed-settings.json");
+      setManagedSettingsSystemPathForTests(policy);
+      try {
+        const route = { backend: "x-ai", model: "m1" };
+        writeFileSync(policy, JSON.stringify({ models: { allowlist: ["xai/*"] } }));
+        const refused = await cdTo(to, { from, env, route });
+        expect(refused.said).toContain('Not moved: Model "m1" is not permitted by managed policy');
+        expect(refused.args).toBeUndefined();
+        writeFileSync(policy, JSON.stringify({ models: { allowlist: ["x-ai/*"] } }));
+        expect((await cdTo(to, { from, env, route })).args).toContain("x-ai");
+      } finally {
+        setManagedSettingsSystemPathForTests(undefined);
+      }
+    });
+
     it("at another address in an untrusted folder: the trust question names both addresses", async () => {
       const { from, to, env } = started();
       define(path.join(to, ".omega"), team(THERE));
@@ -335,6 +366,51 @@ describe("/cd", () => {
       define(path.join(to, ".omega"), team(HERE));
       expect((await cdTo(to, { from, env, route: { backend: "team", model: "other" } })).args?.slice(0, 5)).toEqual(launchArgs);
       expect(cdRelaunchArgs(["--tui"], "/to", "s")).toEqual(["--tui", "--workspace", "/to", "--session", "s"]);
+    });
+
+    it("of the person's own named claude goes on there and back, not Anthropic by that name", async () => {
+      const { from, to, env } = started();
+      define(env.OMEGA_HOME!, { providers: { claude: { baseUrl: HERE, defaultModel: "m1", auth: { none: true } } } });
+      const route = { backend: "claude", model: "m1" };
+      const restarted = async (there: string, input: { from: string; launchArgs: readonly string[] }) => {
+        const cd = run({ ...input, env, route, confirm: async () => true });
+        await cd.command.run(`/cd ${there}`, {} as never);
+        const request = takeChatRelaunch()!, envs: NodeJS.ProcessEnv[] = [];
+        runChatRelaunchSync(request, { env: { ...env }, spawn: ((_command: string, _args: readonly string[], options: { env: NodeJS.ProcessEnv }) => { envs.push(options.env); return { status: 0 }; }) as never });
+        return { args: request.args, own: envs[0]?.OMEGA_CHAT_OWN_PROVIDER };
+      };
+      setOwnProviderInUse("claude");
+      try {
+        // The launch named Anthropic by its other name; /model went to the person's own since.
+        const there = await restarted(to, { from, launchArgs: ["--backend", "claude", "--model", "claude-opus-5-5"] });
+        expect(there).toEqual({ args: ["--backend", "claude", "--model", "m1", "--workspace", to, "--session", "chat-1"], own: "claude" });
+        expect(await restarted(from, { from: to, launchArgs: there.args })).toMatchObject({ args: expect.arrayContaining(["--backend", "claude", "--model", "m1"]), own: "claude" });
+      } finally {
+        setOwnProviderInUse(undefined);
+      }
+    });
+
+    it.each([[["--backend", "claude", "--model", "m1"]], [["--backend", "anthropic"]], [["--tui"]]])("left with /model for a model of Omega's own provider: that model goes along, launch %j", async (launchArgs) => {
+      const { from, to, env } = started();
+      const route = { backend: "anthropic", model: "claude-haiku-4-5", chosen: true };
+      expect((await cdTo(to, { from, env, launchArgs, route })).args).toEqual(expect.arrayContaining(["--backend", "anthropic", "--model", "claude-haiku-4-5"]));
+    });
+
+    it.each([[["--backend", "openai"]], [["--tui"]], [["--backend", "team"]]])("that is no longer set up keeps the chat here, whatever provider the launch named: %j", async (launchArgs) => {
+      const { from, to, env } = started();
+      const route = { backend: "team", model: "t1" };
+      rmSync(path.join(from, ".omega", "models.json"));
+      const gone = await cdTo(to, { from, env, launchArgs, route });
+      expect(gone.args).toBeUndefined();
+      expect(gone.said).toContain("Not moved: this chat runs on provider team, which is no longer set up.");
+      writeFileSync(path.join(env.OMEGA_HOME!, "models.json"), "{ not json");
+      const broken = await cdTo(to, { from, env, launchArgs, route });
+      expect(broken.args).toBeUndefined();
+      expect(broken.said).toContain("which cannot be used now. Nothing in ");
+      // Only the new folder lists it now: the chat goes there on it, not on the provider of the launch.
+      rmSync(path.join(env.OMEGA_HOME!, "models.json"));
+      define(path.join(to, ".omega"), team(HERE));
+      expect((await cdTo(to, { from, env, launchArgs, route })).args).toEqual(expect.arrayContaining(["--backend", "team"]));
     });
 
     it("of a file, chosen in a chat whose launch named none, is named in the restart", async () => {
@@ -571,5 +647,46 @@ describe("cd relaunch helpers", () => {
     const spawn = ((_command: string, _args: readonly string[], options: { env: unknown }) => { own.push(options.env); return { status: 0 }; }) as never;
     runChatRelaunchSync({ args: [], cwd: "/b", env: { B: "2" } }, { env: { A: "1" }, spawn });
     expect(own).toEqual([{ B: "2" }]);
+  });
+});
+
+describe("/cd with messages that still wait", () => {
+  /** A queue saved with the session of this folder: two messages and a command wait. */
+  function waitingQueue() {
+    const queue = createTuiTurnQueue();
+    const saved: { items: readonly { readonly input: string }[] }[] = [];
+    const persistence = createTuiTurnQueuePersistence<object>(queue, { liveRecordId: () => "here", save: async (_store, _record, state) => { saved.push(state); } });
+    persistence.begin({}, "here", undefined);
+    queue.add("second message");
+    queue.add("/status", undefined, { run: "slash" });
+    queue.add("third message");
+    return { queue, persistence, saved, waiting: () => queue.snapshot().items.map((item) => item.input) };
+  }
+
+  it("takes them along in order, held in the new folder, and leaves none behind", async () => {
+    const { from, to, env } = fixture();
+    const { queue, persistence, saved, waiting } = waitingQueue();
+    const cd = run({ from, env, confirm: async () => true, handOverWaiting: persistence.handOver });
+    await cd.command.run(`/cd ${to}`, {} as never);
+    const request = pendingChatRelaunch();
+    const args = request?.args ?? [];
+    const record = findChatSessionRecord(await openChatSessionStore(args, to).list(), args[args.indexOf("--session") + 1]!, resolveProjectId(args, to));
+    const there = createTuiTurnQueue();
+    expect(there.restore(restoreTuiTurnQueue(record!))).toBe(2);
+    expect(there.snapshot().items.map((item) => item.input)).toEqual(["second message", "third message"]);
+    expect(there.shiftNext()).toBeUndefined(); // held: nothing is sent by itself
+    expect(waiting()).toEqual(["/status"]);
+    expect(queue.persistedState().items).toEqual([]);
+    expect(saved.at(-1)?.items).toEqual([]);
+    expect(request?.note).toBeUndefined();
+  });
+
+  it("keeps them in this folder and says so when they can not be written there", async () => {
+    const { from, to, env } = fixture();
+    const { persistence, waiting } = waitingQueue();
+    const cd = run({ from, env, confirm: async () => true, handOverWaiting: () => persistence.handOver(async () => { throw new Error("disk full"); }) });
+    await cd.command.run(`/cd ${to}`, {} as never);
+    expect(waiting()).toEqual(["second message", "/status", "third message"]);
+    expect(pendingChatRelaunch()?.note).toContain("The messages that still waited were not sent. They are kept in the chat of");
   });
 });

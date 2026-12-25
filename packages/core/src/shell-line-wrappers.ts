@@ -226,6 +226,8 @@ export interface ShellInvocationScan {
   readonly uncertain: boolean;
   /** With `stdin`: the words hand the shell no text, so without input it runs none, or only its `script` (PowerShell). */
   readonly idle?: boolean;
+  /** The words after `script` are its arguments whatever they hold: PowerShell's `-File`. */
+  readonly fixedScript?: boolean;
 }
 
 /** Scan a shell's options (`bash -lc`, `sh -e -c`, `bash -o pipefail -c`, `bash --rcfile f script`). `words[start - 1]` names it. */
@@ -424,7 +426,7 @@ function scanPowerShellInvocation(words: readonly (string | undefined)[], start:
     const [option, , does] = POWERSHELL_OPTIONS.find(([name, shortest]) => name.startsWith(key) && key.startsWith(shortest)) ?? [];
     if (option === "noexit") stays = true;
     if (does === "informs") return { stdin: false, uncertain: false };
-    if (does === "script") return words[i + 1] === "-" ? { stdin: true, uncertain: false } : i + 1 < words.length ? script(i + 1) : { stdin: false, uncertain: false };
+    if (does === "script") return words[i + 1] === "-" ? { stdin: true, uncertain: false } : i + 1 < words.length ? { ...script(i + 1), ...(regExpTest(POWERSHELL_SCRIPT, words[i + 1] ?? "") ? { fixedScript: true } : {}) } : { stdin: false, uncertain: false };
     if (does === undefined) return text(i);
     if (does === "text") return text(i + 1);
     if (does === "value") {

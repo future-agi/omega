@@ -223,7 +223,7 @@ A running record counts as stale once its latest valid `updatedAt` or `startedAt
 
 <details><summary>Source</summary>
 
-Stale recovery is `recoverStaleRun` at `packages/core/src/runs.ts:1325-1379`, and the stale test is `isStaleRunning` at `packages/core/src/runs.ts:2130-2137`. The CLI's controller is built without a lease store at `packages/cli/src/cli-main.ts:6123-6127`. A completion from a superseded claim, or on a run whose status is not `running`, is refused at `packages/core/src/runs.ts:1273-1277`, and `dispatchClaimed` returns the stored record at `packages/core/src/runs.ts:932-1149`.
+Stale recovery is `recoverStaleRun` at `packages/core/src/runs.ts:1325-1379`, and the stale test is `isStaleRunning` at `packages/core/src/runs.ts:2148-2155`. The CLI's controller is built without a lease store at `packages/cli/src/cli-main.ts:6123-6127`. A completion from a superseded claim, or on a run whose status is not `running`, is refused at `packages/core/src/runs.ts:1273-1277`, and `dispatchClaimed` returns the stored record at `packages/core/src/runs.ts:932-1149`.
 
 </details>
 
@@ -310,7 +310,7 @@ The CLI's declared-tool stubs are described at `packages/core/src/project-capabi
 
 <details><summary>Source</summary>
 
-`omega run --backend` replaces the spec's model at `packages/cli/src/cli-main.ts:1607-1620`. A running run is refused by `waitForInput` at `packages/core/src/runs.ts:2247-2253`, `pause` records the request at `packages/core/src/runs.ts:1402-1429`, and `cancel` writes the record and stops a run this controller is running at `packages/core/src/runs.ts:1506-1514`. The late completion is refused at `packages/core/src/runs.ts:1273-1277`. The idle timeout counts from the worker's start at `packages/core/src/runs.ts:1604-1607`.
+`omega run --backend` replaces the spec's model at `packages/cli/src/cli-main.ts:1607-1620`. A running run is refused by `waitForInput` at `packages/core/src/runs.ts:1471-1477`, `pause` records the request at `packages/core/src/runs.ts:1402-1429`, and `cancel` writes the record and stops a run this controller is running at `packages/core/src/runs.ts:1506-1514`. The late completion is refused at `packages/core/src/runs.ts:1273-1277`. The idle timeout counts from the worker's start at `packages/core/src/runs.ts:1604-1607`.
 
 </details>
 

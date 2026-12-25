@@ -236,11 +236,11 @@ export function parseContractVerificationVerdict(rawText: string): {
   }
   const verdictMatch = /CONTRACT_VERDICT\s*:\s*(PASS|FAIL)\b/iu.exec(text);
   if (verdictMatch === null) {
-    return { verdict: "abstain", counterexamples: [], summary: text.slice(0, 400) };
+    return { verdict: "abstain", counterexamples: [], summary: textStart(text, 400) };
   }
   const decision = verdictMatch[1]!.toUpperCase();
   if (decision === "PASS") {
-    return { verdict: "pass", counterexamples: [], summary: text.slice(0, 600) };
+    return { verdict: "pass", counterexamples: [], summary: textStart(text, 600) };
   }
   const counterexamples: string[] = [];
   for (const line of text.split("\n")) {
@@ -261,7 +261,7 @@ export function parseContractVerificationVerdict(rawText: string): {
   return {
     verdict: "fail",
     counterexamples: counterexamples.slice(0, 6),
-    summary: text.slice(0, 800)
+    summary: textStart(text, 800)
   };
 }
 
@@ -292,8 +292,8 @@ export function buildContractRepairPrompt(
 function clipOutput(text: string): string {
   const collapsed = collapseTerminalProgressAndRepeats(text).text;
   if (collapsed.length <= MAX_PROBE_OUTPUT_CHARS) return collapsed;
-  const head = collapsed.slice(0, Math.floor(MAX_PROBE_OUTPUT_CHARS * 0.6));
-  const tail = collapsed.slice(-Math.floor(MAX_PROBE_OUTPUT_CHARS * 0.35));
+  const head = textStart(collapsed, Math.floor(MAX_PROBE_OUTPUT_CHARS * 0.6));
+  const tail = textEnd(collapsed, Math.floor(MAX_PROBE_OUTPUT_CHARS * 0.35));
   return `${head}\n[… ${collapsed.length - head.length - tail.length} chars omitted …]\n${tail}`;
 }
 
@@ -409,7 +409,7 @@ async function executeVerifierTool(
       return JSON.stringify({
         ok: true,
         path: filePath.trim(),
-        content: raw.length <= maxChars ? raw : `${raw.slice(0, maxChars)}\n[… truncated ${raw.length - maxChars} chars …]`
+        content: raw.length <= maxChars ? raw : `${textStart(raw, maxChars)}\n[… truncated ${raw.length - maxChars} chars …]`
       });
     } catch (error) {
       return JSON.stringify({
@@ -495,10 +495,10 @@ export async function runExecutableContractVerification(
     : "";
 
   const clippedSpec = request.specification.length > 16_000
-    ? `${request.specification.slice(0, 16_000)}\n[… specification truncated …]`
+    ? `${textStart(request.specification, 16_000)}\n[… specification truncated …]`
     : request.specification;
   const clippedClaim = request.claimedSummary.length > 3_000
-    ? `${request.claimedSummary.slice(0, 3_000)}\n[… summary truncated …]`
+    ? `${textStart(request.claimedSummary, 3_000)}\n[… summary truncated …]`
     : request.claimedSummary;
 
   const messages: Message[] = [
@@ -725,3 +725,4 @@ function namesFullPathInside(read: string, folder: string): boolean {
   });
 }
 import { mayRefuseOutputCap } from "./model-chain-output-cap.js";
+import { textEnd, textStart } from "./society-text-cut.js";

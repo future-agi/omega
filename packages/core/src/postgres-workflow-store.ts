@@ -106,11 +106,11 @@ function assertParts(parts: readonly string[], key?: string): void {
   if (key !== undefined) assertWellFormed(key);
 }
 
-/** PostgreSQL `jsonb` cannot hold U+0000, so a value that contains it is rejected before any query. */
+/** PostgreSQL `jsonb` cannot hold U+0000, so a value that contains it is rejected before any query. A lone UTF-16 surrogate is replaced. */
 function assertStorable(value: JsonValue): void {
   if (typeof value === "string") {
     if (value.includes("\0")) throw new TypeError("Workflow store JSON cannot contain NUL (U+0000) characters in PostgreSQL");
-    assertWellFormed(value);
+    // A lone surrogate in it was replaced before (storable).
   } else if (Array.isArray(value)) {
     for (const item of value) assertStorable(item);
   } else if (value !== null && typeof value === "object") {
@@ -122,7 +122,7 @@ function assertStorable(value: JsonValue): void {
 }
 
 function storable(value: unknown): JsonObject {
-  const snapshot = jsonObject(value);
+  const snapshot = wellFormedValue(jsonObject(value));
   assertStorable(snapshot);
   return snapshot;
 }
@@ -149,8 +149,8 @@ function finite(value: number): number {
  * same detached values, newest-update-first search, namespace listing, `ttlSeconds`, `defaultTtlSeconds` and `sweep()`.
  * An expired item is not returned by `get`, `search` or `listNamespaces`; `sweep()` deletes the expired rows and returns
  * how many. Expiry compares the store's `now` clock (milliseconds), not the server's clock. Writing an expired item again
- * starts it afresh, with a new `createdAt`. Text that contains U+0000 or a lone UTF-16 surrogate is rejected, because
- * PostgreSQL cannot store it.
+ * starts it afresh, with a new `createdAt`. PostgreSQL cannot store U+0000 or a lone UTF-16 surrogate: text with
+ * U+0000 is rejected, a lone surrogate in a value becomes U+FFFD, and in a namespace part or a key it is rejected.
  *
  * Every namespace, key, value, limit and clock reading is bound as a `$n` parameter; the SQL text holds only the checked
  * schema and table names. Unless `createTable` is false, the table and its indexes are created on first use:
@@ -275,7 +275,7 @@ export class PostgresWorkflowStore implements WorkflowStore {
    */
   async search(prefix: WorkflowNamespace, options: WorkflowStoreSearchOptions = {}): Promise<WorkflowStoreItem[]> {
     const checkedPrefix = namespace(prefix), checked = searchOptions(options);
-    const filter = ownField(checked, "filter"), { limit, offset } = checked;
+    const filter = wellFormedValue(ownField(checked, "filter")), { limit, offset } = checked;
     const refresh = this.#refreshing(checked);
     assertParts(checkedPrefix);
     if (filter !== undefined) assertStorable(filter);
@@ -429,3 +429,4 @@ function prefixCondition(prefix: readonly string[], bind: (value: unknown) => st
   const length = bind(prefix.length);
   return [`cardinality(namespace) >= ${length}::int AND namespace[1:${length}::int] = ${bind(prefix)}::text[]`];
 }
+import { wellFormedValue } from "./well-formed-json.js";

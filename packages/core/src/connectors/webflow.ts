@@ -694,7 +694,7 @@ function pick(value: unknown, keys: readonly string[]): JsonObject {
   for (const key of keys) {
     const v = field(value, key);
     if (v === null || typeof v === "number" || typeof v === "boolean") out[key] = v;
-    else if (typeof v === "string") out[key] = v.slice(0, MAX_PROJECTED_STRING);
+    else if (typeof v === "string") out[key] = textStart(v, MAX_PROJECTED_STRING);
   }
   return out;
 }
@@ -709,7 +709,7 @@ function projectCollection(value: unknown): JsonObject {
 
 function projectScalar(value: unknown): JsonValue | undefined {
   if (value === null || typeof value === "number" || typeof value === "boolean") return value;
-  if (typeof value === "string") return value.slice(0, MAX_PROJECTED_STRING);
+  if (typeof value === "string") return textStart(value, MAX_PROJECTED_STRING);
   return undefined;
 }
 
@@ -735,3 +735,4 @@ function projectItem(value: unknown): JsonObject {
   if (fieldData !== undefined) out.fieldData = fieldData;
   return out;
 }
+import { textStart } from "../society-text-cut.js";

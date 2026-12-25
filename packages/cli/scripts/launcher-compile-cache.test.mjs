@@ -450,3 +450,31 @@ describe.skipIf(confines || process.platform === "win32")(
     });
   },
 );
+
+describe.runIf(process.platform === "win32")("the installed command on Windows", () => {
+  const folder = () => path.join(path.dirname(launcher), ".omega-compile-cache");
+  const files = () =>
+    readdirSync(folder()).flatMap((node) =>
+      readdirSync(path.join(folder(), node)).map((name) => path.join(folder(), node, name)),
+    );
+
+  it.each([[[]], [["chat"]], [["doctor"]]])("%j keeps its compiled code beside it", (args) => {
+    expect(path.dirname(start(args).here)).toBe(folder());
+    expect(files().length).toBeGreaterThan(0);
+    expect(start(args)).toMatchObject({ child: [null, null], worker: null });
+  });
+
+  it("other commands do not use it", () => {
+    expect(start(["run"]).here).toBeNull();
+    expect(existsSync(folder())).toBe(false);
+  });
+
+  it("starts as before with damaged files, and when the folder cannot be made", () => {
+    start();
+    for (const file of files()) writeFileSync(file, "damaged");
+    expect(start().part).toBe("loaded");
+    rmSync(folder(), { recursive: true, force: true });
+    writeFileSync(folder(), "");
+    expect(start().here).toBeNull();
+  });
+});

@@ -44,7 +44,7 @@ export interface NormalizeSiteContext {
   readonly generator?: string;
 }
 
-/** Stable DOM id for a section — shared by the renderer (anchors) and nav derivation so they always agree. */
+/** The DOM id of a section without a name of its own, unless a link names it (`./links.ts`); the derived nav links to it. */
 export function sectionDomId(pageIndex: number, sectionIndex: number): string {
   return `sec-${pageIndex}-${sectionIndex}`;
 }
@@ -135,7 +135,7 @@ interface SectionCtx {
 }
 
 function normalizeSections(rawSections: unknown[], ctx: SectionCtx): SiteSection[] {
-  const all = rawSections.map((raw) => coerceSection(raw, ctx.cut)).filter((s): s is SiteSection => s !== undefined);
+  const all = rawSections.map((raw) => withName(coerceSection(raw, ctx.cut), raw)).filter((s): s is SiteSection => s !== undefined);
   // Footers are hoisted to the end below; drop mid-body footers so there is exactly one.
   const body: SiteSection[] = all.filter((section) => section.kind !== "footer");
   const coerced = capped(body, MAX_SECTIONS_PER_PAGE, "sections of a page", ctx.cut);
@@ -148,6 +148,12 @@ function normalizeSections(rawSections: unknown[], ctx: SectionCtx): SiteSection
   const modelFooter = all.find((s): s is Extract<SiteSection, { kind: "footer" }> => s.kind === "footer");
   coerced.push(modelFooter ?? defaultFooter(ctx.siteName, ctx.tagline));
   return coerced;
+}
+
+/** A section keeps the name that the model gave it, so the links to that name find it. */
+function withName(section: SiteSection | undefined, raw: unknown): SiteSection | undefined {
+  const id = isRecord(raw) ? optStr(raw.id) ?? optStr(raw.anchor) : undefined;
+  return section === undefined || id === undefined ? section : { ...section, id };
 }
 
 function coerceSection(raw: unknown, cut: string[]): SiteSection | undefined {

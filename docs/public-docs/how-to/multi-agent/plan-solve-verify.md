@@ -147,7 +147,7 @@ export async function main(question = "What do a widget and two gadgets cost wit
 
 <details><summary>Source</summary>
 
-`defineTeam` builds the nodes, with `handoff: "previous"` each agent's `inputFrom` of the previous agent's content, and the edges, and keeps its agents beside the returned graph (`packages/core/src/framework.ts:3803-3861`). `app.runWorkflow` reads those agents back (`packages/core/src/framework.ts:5611-5616`) and registers their tools and the tools of `options.agents` (`packages/core/src/framework.ts:2423-2425`). `tools: []` on an agent step (`packages/core/src/workflow.ts:2650-2658`). A failed step ends the run once its superstep settles (`packages/core/src/workflow.ts:1720-1739`).
+`defineTeam` builds the nodes, with `handoff: "previous"` each agent's `inputFrom` of the previous agent's content, and the edges, and keeps its agents beside the returned graph (`packages/core/src/framework.ts:3813-3871`). `app.runWorkflow` reads those agents back (`packages/core/src/framework.ts:5611-5616`) and registers their tools and the tools of `options.agents` (`packages/core/src/framework.ts:2433-2435`). `tools: []` on an agent step (`packages/core/src/workflow.ts:2650-2658`). A failed step ends the run once its superstep settles (`packages/core/src/workflow.ts:1720-1739`).
 
 </details>
 

@@ -29,7 +29,7 @@ export function sha256(input: string): string {
 }
 
 export function tail(value: string, max: number): string {
-  return value.length > max ? value.slice(-max) : value;
+  return value.length > max ? textEnd(value, max) : value;
 }
 
 export function nonNegativeInt(value: number): number {
@@ -81,3 +81,4 @@ export function optionalText(value: string | undefined): string | undefined {
 export function cleanObject<T extends Record<string, unknown>>(value: T): T {
   return Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined)) as T;
 }
+import { textEnd } from "../../society-text-cut.js";

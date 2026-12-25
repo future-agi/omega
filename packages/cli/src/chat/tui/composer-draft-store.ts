@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { ensurePrivateOmegaDir } from "../omega-dir.js";
@@ -139,6 +139,20 @@ export function fileComposerDraftStore(
       }
     },
   };
+}
+
+/** Whether a message was left unsent under this name. A saved one can be empty; one that cannot be read counts as there. */
+export function hasSavedDraft(sessionId: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  try {
+    const stats = statSync(tuiComposerDraftFilePath(sessionId, env));
+    if (stats.size === 0 && stats.isFile()) return false;
+    if (!stats.isFile()) return true;
+  } catch (error) {
+    return !["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "");
+  }
+  const draft = fileComposerDraftStore(env).load(sessionId);
+  if (draft === undefined || draft.pastes.length > 0) return true;
+  return [draft.text, draft.held ?? ""].some((text) => text.trim() !== "");
 }
 
 /** Test and embedded surfaces can opt into the same behavior without touching disk. */

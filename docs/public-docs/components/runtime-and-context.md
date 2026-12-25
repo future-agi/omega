@@ -218,7 +218,7 @@ A session keeps identity, not the conversation. To continue one, pass the earlie
 
 <details><summary>Source</summary>
 
-`OmegaSession` (`packages/core/src/framework.ts:2725-2761`) and how it merges a call's options over its own (`packages/core/src/framework.ts:2834-2852`).
+`OmegaSession` (`packages/core/src/framework.ts:2725-2761`) and how it merges a call's options over its own (`packages/core/src/framework.ts:2844-2862`).
 
 </details>
 

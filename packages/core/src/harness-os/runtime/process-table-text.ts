@@ -4,7 +4,7 @@
 // text took longer with every answer ever given. A record and its events never change once they are in the table: a
 // change makes a new record that goes on with the same events. So the text of each is kept. Only free-form metadata
 // and the memory scope may be edited where they are: their text is made again at every save, so the edit is saved.
-// The text is exactly what `JSON.stringify` gives.
+// The text is exactly what `JSON.stringify` gives, or what the `toJson` of a store gives.
 
 import { cloneRecord } from "../process/snapshot.js";
 import { liveSnapshotRecords } from "../process/transaction.js";
@@ -29,6 +29,7 @@ export interface ProcessTableText {
 }
 
 export class ProcessTableTexts {
+  constructor(private readonly toJson: (value: unknown) => string = JSON.stringify) {}
   private readonly events = new WeakMap<
     AgentProcessEvent,
     { readonly editableText: string; readonly text: string }
@@ -45,10 +46,10 @@ export class ProcessTableTexts {
       return {
         records: snapshot.processes,
         textOf: (record) => ({
-          ...around(record, "events"),
-          events: record.events.map((event) => JSON.stringify(event)),
+          ...around(record, "events", this.toJson),
+          events: record.events.map((event) => this.toJson(event)),
         }),
-        snapshot: () => JSON.stringify(snapshot),
+        snapshot: () => this.toJson(snapshot),
       };
     }
     const texts = new Map(live.map((record) => [record, this.recordText(record)]));
@@ -56,7 +57,7 @@ export class ProcessTableTexts {
       records: live,
       textOf: (record) => texts.get(record)!,
       snapshot: () => {
-        const { before, after } = around(snapshot, "processes");
+        const { before, after } = around(snapshot, "processes", this.toJson);
         return before + [...texts.values()].map(joinRecordText).join(",") + after;
       },
     };
@@ -73,7 +74,7 @@ export class ProcessTableTexts {
     let own = this.records.get(record);
     if (own?.editableText !== editableText) {
       const plain = editable.length > 0 ? cloneRecord({ ...record, events: [] }) : record;
-      own = { editableText, ...around(plain, "events") };
+      own = { editableText, ...around(plain, "events", this.toJson) };
       this.records.set(record, own);
     }
     return { before: own.before, events, after: own.after };
@@ -87,7 +88,7 @@ export class ProcessTableTexts {
     const editableText = editable ? JSON.stringify(metadata) : "";
     let own = this.events.get(event);
     if (own?.editableText !== editableText) {
-      own = { editableText, text: JSON.stringify(event) };
+      own = { editableText, text: this.toJson(event) };
       this.events.set(event, own);
     }
     return own.text;
@@ -112,12 +113,16 @@ export function continuesEvents(text: ProcessRecordText, earlier: ProcessRecordT
   return earlier.events.every((event, index) => event === text.events[index]);
 }
 
-/** `JSON.stringify(value)` without the items of its list `name`: what stands before the first and after the last. */
-function around(value: object, name: string): { before: string; after: string } {
+/** `toJson(value)` without the items of its list `name`: what stands before the first and after the last. */
+function around(
+  value: object,
+  name: string,
+  toJson: (value: unknown) => string,
+): { before: string; after: string } {
   const names = Object.keys(value);
   const at = names.indexOf(name);
   const fields = (some: readonly string[]): string =>
-    JSON.stringify(
+    toJson(
       Object.fromEntries(some.map((key) => [key, (value as Record<string, unknown>)[key]])),
     ).slice(1, -1);
   const before = fields(names.slice(0, at));

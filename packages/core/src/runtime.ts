@@ -2169,9 +2169,9 @@ interface InitialMessagePlan {
   /** Exact canonical system prompt pinned for this run, including skills and recalled memory. */
   readonly systemPrompt: string;
   readonly contextPack: ContextPack;
-  readonly refreshBlocks?: () => Promise<ContextPack>;
+  readonly refreshBlocks?: () => Promise<ContextPack>; readonly recallAgain: (asked: (input: Message) => Message) => Promise<Pick<InitialMessagePlan, "contextPack" | "refreshBlocks">>;
   readonly capturePack: (pack: ContextPack) => Promise<ContextVersionRecord | undefined>;
-  readonly renderSystem: (pack: ContextPack | undefined) => string; // undefined: without recalled memory
+  readonly renderSystem: (pack: ContextPack | undefined, freshStart?: boolean) => string; // undefined: without recalled memory
   readonly contextVersionRecord?: ContextVersionRecord;
 }
 
@@ -2686,7 +2686,7 @@ export class OmegaRuntime {
   ): Promise<RunOutput> {
     // A provider may share a response object across concurrent runs with different route schemas.
     const capturedResponseHandoffs: ResponseHandoffCaptures = new WeakMap();
-    const requestedModel = ownField(options, "model"); const inputAuthoredByOwner = ownDataTrueOption(options, "inputAuthoredByOwner"); // read before any copy of the options can turn an accessor into data
+    const requestedModel = ownField(options, "model"); const inputAuthoredByOwner = ownDataTrueOption(options, "inputAuthoredByOwner"), typedInput = ownDataTextOption(options, "typedInput"), goalInput = ownDataTextOption(options, "goalInput"), savesTurnNotes = turnNotesDecision(options); // read before any copy of the options can turn an accessor into data
     const toolErrors = ownField(options, "toolErrors");
     const toolRetry = runtimeToolRetryUnderLimits(this, ownField(options, "toolRetry"), (name) => this.tools.get(name)); // leaves a 429 to toolRateLimits (at the end of this file)
     const onModelRefusal = ownField(options, "onModelRefusal");
@@ -4180,13 +4180,13 @@ export class OmegaRuntime {
         }
       });
       const prepared = originalInitialInput ?? await prepareInitialInput(recallMemory);
-      const { messages, semanticGoal, pendingResponse } = prepared;
+      const { messages, semanticGoal, pendingResponse } = prepared; const anchorGoal = (): string => conversationAnchorGoal(messages) ?? (goalInput === undefined || goalInput.trim().length === 0 || hostTextUnchecked(inputGuard, agent, pendingToolTurn !== undefined) ? semanticGoal : projectSemanticGoal(goalInput));
       let initial = prepared.initial, blockEditScreened = false;
       // The run started right after the user answered the agent's question proposing a specific action (the rule is on
       // `actionFollowThroughProposal`); undefined otherwise. The send-back below also needs that action to be a mutating tool offered in the turn.
       const actionFollowThroughProposes = actionFollowThroughMax > 0 && pendingResponse === undefined
         ? actionFollowThroughProposal(messages) : undefined;
-      let actionFollowThroughContinuations = 0; placeRecalledMemoryInTurn(prepared, agent, pendingToolTurn === undefined); /* recallPlacement "turn": after the reads of the input as the caller wrote it */ const runTurnContext = beginRunTurnContext(prepared, agent, registeredProvider, ownField(options, "turnContext"), pendingToolTurn === undefined); initial = runTurnContext.initial;
+      let actionFollowThroughContinuations = 0; if (pendingToolTurn === undefined) dropFactsRecalledTwice(prepared, ownField(options, "factsInInput")); placeRecalledMemoryInTurn(prepared, agent, pendingToolTurn === undefined); /* recallPlacement "turn": after the reads of the input as the caller wrote it */ const runTurnContext = beginRunTurnContext(prepared, agent, registeredProvider, ownField(options, "turnContext"), pendingToolTurn === undefined); initial = runTurnContext.initial;
       // Set once this run plans or runs a tool call. A flag, not a slice of `messages`: context management rewrites the transcript in place.
       let actionFollowThroughToolCalled = false;
       // Set once a tool turn calls a proposed mutating tool: the model acted on the reply, so no skip is traced.
@@ -4756,7 +4756,7 @@ export class OmegaRuntime {
         this.contextManager !== undefined
           ? [
               ...initial.contextPack.entries.map((e) => {
-                const snippet = e.record.content.replace(/\s+/g, " ").trim().slice(0, 80);
+                const snippet = textStart(e.record.content.replace(/\s+/g, " ").trim(), 80);
                 return snippet.length > 0 ? `${e.citation} — ${snippet}` : e.citation;
               }),
               ...initial.contextPack.blocks.map((b) => b.citation)
@@ -4882,10 +4882,10 @@ export class OmegaRuntime {
               } catch {
                 // A thrown value can also throw during error-name extraction.
               }
-              let errorMessage: string | undefined;
-              try { errorMessage = toolErrorForTrace(maskedErrorText(error))?.slice(0, 200); } catch { /* Withhold details. */ }
+              let errorMessage = "";
+              try { errorMessage = textStart(toolErrorForTrace(maskedErrorText(error)) ?? "", 200); } catch { /* Withhold details. */ }
               return this.trace.record(traceEvent(traceId, runId, "hook.failed", {
-                hook: "isAvailable", agentId, tool, turn, errorName, ...(errorMessage === undefined ? {} : { errorMessage })
+                hook: "isAvailable", agentId, tool, turn, errorName, ...(errorMessage === "" ? {} : { errorMessage })
               }));
             }
           }
@@ -5132,7 +5132,7 @@ export class OmegaRuntime {
         if (this.contextManager !== undefined) {
           const assembled = await this.contextManager.assemble({
             turn,
-            anchor: { systemPrompt: initial.systemPrompt, goal: conversationAnchorGoal(messages) ?? semanticGoal, constraints: [] },
+            anchor: { systemPrompt: initial.systemPrompt, goal: anchorGoal(), constraints: [] },
             messages,
             promptOverheadTokens: cmPromptOverheadTokens
           });
@@ -5188,12 +5188,12 @@ export class OmegaRuntime {
               // Bounded render: the goal question embeds the topic verbatim — cap it so a pathological
               // topic can never balloon the prompt or the trace record.
               const explorationHint =
-                `[CREATIVITY] Recent turns show little new progress. A reducible-frontier alternative worth trying: ${topGoal.question.slice(0, 400)}`;
+                `[CREATIVITY] Recent turns show little new progress. A reducible-frontier alternative worth trying: ${textStart(topGoal.question, 400)}`;
               turnMessages = [...turnMessages, { role: "system" as const, content: explorationHint }];
               await inputTrace.record(traceEvent(traceId, runId, "embodiment.exploration_proposed", {
                 turn,
                 goalCount: beforeResult.exploration.rankedGoals.length,
-                topTopic: topGoal.topic.slice(0, 200)
+                topTopic: textStart(topGoal.topic, 200)
               }));
             }
           }
@@ -6104,7 +6104,7 @@ export class OmegaRuntime {
                   turn,
                   trigger: "provider_rejection",
                   ...refit.trim,
-                  providerError: maskedEventErrorText(providerError).slice(0, 300)
+                  providerError: textStart(maskedEventErrorText(providerError), 300)
                 }));
                 forgetRemovedToolResults(refit.removedToolCallIds);
                 retryMessages = [...refit.messages];
@@ -9726,7 +9726,7 @@ export class OmegaRuntime {
               const text = JSON.stringify(o.toolResult.content ?? "");
               cmEpisodes.push({
                 id: `e${turn}.${i}`,
-                content: `[${o.toolResult.ok ? "ok" : "err"}] ${text.slice(0, cmEpisodicPolicy.perEpisodeChars)}`
+                content: `[${o.toolResult.ok ? "ok" : "err"}] ${textStart(text, cmEpisodicPolicy.perEpisodeChars)}`
               });
             }
             while (cmEpisodes.length > cmEpisodicPolicy.maxEpisodes) cmEpisodes.shift();
@@ -9747,7 +9747,7 @@ export class OmegaRuntime {
             lastOutcome: outcomes.flatMap((outcome) => outcome.toolResult === undefined ? []
               : [`${outcome.toolResult.name}: ${toolOutcomeWord(outcome.toolResult, "failed")}`]).join("; ")
               || "No tool result was produced.",
-            anchor: { systemPrompt: agent.instructions, goal: conversationAnchorGoal(messages) ?? semanticGoal, constraints: [] },
+            anchor: { systemPrompt: initial.systemPrompt, goal: anchorGoal(), constraints: [] },
             messages,
             estTokens: estimateContextTokens(messages),
             promptOverheadTokens: cmStaticOverheadTokens + cmTransientTokens,
@@ -9787,7 +9787,7 @@ export class OmegaRuntime {
             // is still a failed delegation this run must not claim it confirmed.
             receiptCarry.harvest(messages, review.freshStartMessages);
             // The reseed reads the messages it replaces, so it is built before they go.
-            messages.splice(0, messages.length, ...freshStartReseedMessages(messages, review.freshStartMessages));
+            const attemptPrompt = initial.systemPrompt; initial = await planForFreshStart(initial, messages, agent, this.memory, runSignal); messages.splice(0, messages.length, ...freshStartReseedMessages(messages, review.freshStartMessages)); if (initial.systemPrompt !== attemptPrompt && messages[0]?.role === "system") messages[0] = { ...messages[0], content: initial.systemPrompt };
             // The brief is the fresh attempt's starting point, never the context-overflow guard's to cut.
             contextOverflowRunStart = messages.length;
             // Reset run-level turn trackers so the fresh attempt starts clean.
@@ -9914,7 +9914,7 @@ export class OmegaRuntime {
             turn,
             goal: semanticGoal,
             fok: fokProxy,
-            query: focusText.slice(0, 400)
+            query: textStart(focusText, 400)
           });
           await this.trace.record(traceEvent(traceId, runId, "foraging.researched", {
             turn,
@@ -10235,7 +10235,7 @@ export class OmegaRuntime {
         }
         if (!writeSucceeded) await this.trace.record(traceEvent(traceId, runId, "memory.write.failed", {
             scope: record.scope,
-            error: lastWriteError instanceof Error ? lastWriteError.message : String(lastWriteError)
+            error: lastWriteError instanceof Error ? lastWriteError.message : String(lastWriteError), ...heldLeaseField(lastWriteError)
           }));
         return saved; };
         if (role === "user" && writesTurnTogether) { userTurn = { record, write }; return; }
@@ -10251,7 +10251,7 @@ export class OmegaRuntime {
       const automaticMemoryWrites = agent.memory?.enabled === true;
       const writesTurnTogether = automaticMemoryWrites && agent.memory?.writeAssistantMessages === true && finalResponse !== undefined && agent.memoryConflictPolicy === undefined && this.conversationFactWriter === undefined && !this.conversationProvenance && sharesMemoryWrites(this.memory);
       const automaticWriteScope = automaticMemoryWrites ? automaticConversationWriteScope(agent.memory, runScope) : "session"; const automaticSessionBound = automaticWriteScope === "session" || !automaticWriteNamesUser(ownField(runScope, "userId")); const ownDataField = (holder: unknown, key: string): unknown => { if (holder === null || typeof holder !== "object") return undefined; const desc = Object.getOwnPropertyDescriptor(holder, key); return desc !== undefined && Object.hasOwn(desc, "value") ? desc.value : undefined; }; const automaticTurnRole = (role: "user" | "assistant"): { readonly turnRole?: "user" | "assistant" } => ownDataField(ownDataField(agent.memory, "retrieval"), "echoDemotion") === false ? {} : { turnRole: role }; // a record at a scope other than `session` that names its owner keeps the run's session in `metadata.sessionId`, not on the record, so the owner's later conversations recall it; a run that names no user, or names the empty string, writes as at BASE (round 2: it carries `metadata.omegaAutomaticWrite: true`, and the admission law admits it only to a query naming the same owner; round 3: "" names no user); echo demotion reads it (own data echoDemotion: false writes none)
-      if (automaticMemoryWrites && agent.memory?.writeUserMessages) {
+      const userNote = typedInput === undefined ? semanticGoal : hostTextUnchecked(inputGuard, agent, pendingToolTurn !== undefined) ? "" : projectSemanticGoal(typedInput); if (automaticMemoryWrites && agent.memory?.writeUserMessages && savesTurnNotes() && (typedInput === undefined || userNote !== "")) {
         await gatedPut({
           scope: automaticWriteScope,
           agentId: agent.id,
@@ -10259,7 +10259,7 @@ export class OmegaRuntime {
           ...(ownField(runScope, "userId") !== undefined ? { ownerId: ownField(runScope, "userId")! } : {}),
           ...(ownField(runScope, "orgId") !== undefined ? { orgId: ownField(runScope, "orgId")! } : {}),
           ...(ownField(runScope, "workspaceId") !== undefined ? { workspaceId: ownField(runScope, "workspaceId")! } : {}),
-          content: semanticGoal,
+          content: userNote,
           tags: agent.memory.tags ?? ["conversation"],
           importance: 0.3,
           metadata: { runId, ...(automaticSessionBound ? {} : { sessionId, omegaAutomaticWrite: true }), ...automaticTurnRole("user"), ...(sourceTimestamps && inputAcceptedAtMs !== undefined ? { source: { timestamp: new Date(inputAcceptedAtMs).toISOString() } } : {}) }
@@ -10285,7 +10285,7 @@ export class OmegaRuntime {
         try { await terminalStream.release({ ...finalResponse, content: qualifiedContent }); } catch (error) { await writeTurnRecords(); throw error; } // the question is kept, an answer that was not shown is not
       }
 
-      if (automaticMemoryWrites && agent.memory?.writeAssistantMessages && finalResponse) {
+      if (automaticMemoryWrites && agent.memory?.writeAssistantMessages && finalResponse && savesTurnNotes()) {
         await gatedPut({
           scope: automaticWriteScope,
           agentId: agent.id,
@@ -11186,12 +11186,12 @@ export class OmegaRuntime {
     let recallStartedAt: string | undefined;
     let recallEndedAt: string | undefined;
     let refreshBlocks: (() => Promise<ContextPack>) | undefined;
-    const contextPack = await assembleRunContextPack({
+    const recall = (asked: RunInput = input) => assembleRunContextPack({
       screenMemoryBlockWrite: (content, scope) => this.screenBlock(content, scope, context),
       onBlockRefreshReady: (refresh) => { refreshBlocks = refresh; },
       memory: this.memory,
       agent, ...runtimeFactResolveModels(this, agent), // with factResolve on in the agent spec, the models fact resolution may use
-      input,
+      input: asked,
       context, ...(currentDate === undefined && recallTextDescriptor === undefined && RUNTIME_STANDING_DIRECTIVES.get(this)?.section !== true ? {} : { options: runAssemblyOptions(currentDate, recallTextDescriptor, RUNTIME_STANDING_DIRECTIVES.get(this)?.section === true) }), // the answer date line only; absent keeps the wall clock (plus the opt-in standing-directives section)
       recallMemory: async (store, query) => {
         queryCount += 1;
@@ -11207,7 +11207,7 @@ export class OmegaRuntime {
         recallStartedAt ??= ownField(detail, "recallStartedAt");
         recallEndedAt ??= ownField(detail, "recallEndedAt");
       }
-    }, { store: this.contextRepairPolicies, contextVersions: this.contextVersions }); // a promoted repair policy shapes it
+    }, { store: this.contextRepairPolicies, contextVersions: this.contextVersions }), contextPack = await recall(); // a promoted repair policy shapes it
     throwIfRuntimeAborted(signal);
     const capturePack = async (pack: ContextPack): Promise<ContextVersionRecord | undefined> => {
       throwIfRuntimeAborted(signal);
@@ -11232,7 +11232,7 @@ export class OmegaRuntime {
       return contextVersionRecord;
     };
     const initial: { -readonly [Key in keyof InitialMessagePlan]: InitialMessagePlan[Key] } = {
-      systemPrompt: "", messages: [], contextPack, capturePack, ...(refreshBlocks ? { refreshBlocks } : {}),
+      systemPrompt: "", messages: [], contextPack, capturePack, ...(refreshBlocks ? { refreshBlocks } : {}), recallAgain: async (asked) => ({ contextPack: await recall({ ...input, input: asked({ role: "user", content: input.input }).content }), ...(refreshBlocks ? { refreshBlocks } : {}) }),
       renderSystem: (pack) => [agent.instructions, skillInstructions, pack === undefined || (recallPlacementIs(agent, "turn") && pack === contextPack) ? "" : renderContextPack(pack), procedures.text].filter(Boolean).join("\n\n")
     };
     const captureContext = async () => {
@@ -11341,7 +11341,7 @@ function omegaHandoffToolSchema(handoffs: readonly AgentId[], agents: readonly A
   const descriptions = handoffs.slice(0, 32).flatMap((id) => {
     const target = agents?.find((candidate) => ownField(candidate, "id") === id);
     const description = target === undefined ? undefined : ownField(target, "description");
-    return typeof description === "string" && description.length > 0 ? [`${id}: ${description.slice(0, 300)}`] : [];
+    return typeof description === "string" && description.length > 0 ? [`${id}: ${textStart(description, 300)}`] : [];
   });
   return {
     name: OMEGA_HANDOFF_TOOL_NAME,
@@ -12821,7 +12821,7 @@ function readOnlyVerificationOutcomeKey(response: ModelResponse, content = ownFi
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { ownJsonCopy } from "./own-fields.js";
+import { ownJsonCopy } from "./own-fields.js"; import { heldLeaseField } from "./memory-held-lease.js";
 import { contextRepairPolicyScope } from "./context-repair-policy-scope.js";
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskModelRequestForProvider, carryProviderRequestMask, refreshProviderRequestMask } from "./provider-secret-mask.js";
@@ -13582,7 +13582,8 @@ function freshStartConversationTurns(messages: readonly Message[]): Message[] {
 }
 
 function freshStartReseedMessages(messages: readonly Message[], freshStartMessages: readonly Message[]): Message[] {
-  const kept = [...messages.filter(isConversationSummary), ...withTurnRecallBlock(messages, freshStartConversationTurns(messages))];
+  const turns = withTurnRecallBlock(messages, freshStartConversationTurns(messages));
+  const kept = [...messages.filter(isConversationSummary), ...freshStartFacts(messages, [...turns, ...freshStartMessages.slice(-1)]), ...turns];
   const reseeded = kept.length === 0 || freshStartMessages.length === 0 ? freshStartMessages : [...freshStartMessages.slice(0, -1), ...kept, freshStartMessages.at(-1)!];
   return [...withStandingContext(reseeded, messages.filter((message) => isStandingContextMessage(message) || isTurnContextMessage(message)))];
 }
@@ -14525,12 +14526,12 @@ function beginRunTurnContext(
   if (hints) context.set("note", text);
   if (!recall && (hints || text === "")) return { context, initial: prepared.initial };
   const { initial } = prepared;
-  const renderSystem = (pack: ContextPack | undefined): string => {
+  const renderSystem = (pack: ContextPack | undefined, freshStart = false): string => {
     if (!recall) return [initial.renderSystem(pack), text].filter(Boolean).join("\n\n");
-    // A pack other than the run's first one: a memory block was edited during the run.
-    if (pack !== undefined && pack !== initial.contextPack) {
+    // A pack other than the run's first one: a memory block was edited during the run. After a fresh start no other stands above.
+    if (pack !== undefined && (freshStart || pack !== initial.contextPack)) {
       const block = recalledMemoryTurnBlock(pack);
-      context.set("recall", block === "" ? "" : `Memory changed during this run. This replaces the recalled memory above.\n${block}`);
+      context.set("recall", block === "" || freshStart ? block : `Memory changed during this run. This replaces the recalled memory above.\n${block}`);
     }
     return initial.renderSystem(undefined);
   };
@@ -14654,6 +14655,7 @@ function withPlainExecutedFlaw(active: ActiveAdversarialVerifier, verdict: Adver
   const flaw = flaws.find((part) => !part.endsWith("has no distinct strong executed check")) ?? flaws[0]!;
   return { ...verdict, refutation: flaw.replace(/ \(expected \{.*\}\)$/u, "") };
 }
+import { textStart } from "./society-text-cut.js";
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import {
@@ -14669,3 +14671,200 @@ function removeMessages(messages: Message[], removed: readonly Message[]): void 
 }
 
 import { BasalGangliaStagnationTracker, buildEpisodicInvariantLedger, isApexHeadlessMode, isPrematureStopResponse, StepwiseToolResultPruner } from "./omega-apex-organs.js";
+
+export interface OmegaRuntimeRunOptions {
+  /**
+   * What the person typed, for a host that adds text of its own to the run's input (facts from memory, a file's
+   * content, a posture). The automatic memory of the user's message (`MemoryPolicy.writeUserMessages`) then holds this
+   * text and not the input, so nothing the host added is stored a second time. An empty string stores no such memory,
+   * and neither does a run whose input an input guardrail redacted, since this text was not checked by it. The memory
+   * write gate reads this text as it reads any other. Only an own data string counts. A run that goes on from a
+   * `pendingToolTurn` does not ask the input guardrails again, so with an agent that has guardrails it stores none.
+   *
+   * @default the run's input is stored
+   */
+  readonly typedInput?: string;
+  /**
+   * The request of this turn as the host keeps it in the conversation's history, without text that the host added for
+   * this run only. The goal that a context manager keeps in front of the model is this text, unless the history has an
+   * earlier message, whose text it then is. So the goal is the same in every turn, and what the host added has no more
+   * weight there than in the input. For a command that sends a prompt, pass the prompt and not the command. An empty
+   * text leaves the goal to the input, and so does one that the input guardrails did not check: when one of them
+   * redacted the input, and in a run from a `pendingToolTurn` whose agent has guardrails. Only an own data string counts.
+   *
+   * @default the run's input
+   */
+  readonly goalInput?: string;
+  /**
+   * Memory records that the host wrote into the run's input itself. A record that the run recalls as well would reach the
+   * model twice, so its line is taken out of the input: the run's own recalled memory keeps it. A record that the run does
+   * not recall stays in the input. The input is left as it is when it does not hold the text of {@link factsInInputText}.
+   * The input is written once, at the start: a record that a later refresh of the run's memory leaves out, because memory
+   * grew past the agent's token budget, is not put back. When a stuck run starts fresh, the records are compared again
+   * with the memory that the fresh attempt has, and one that was erased from the store since then is left out.
+   *
+   * @default the input is sent as it is
+   */
+  readonly factsInInput?: FactsInInput;
+  /**
+   * Asked after the run has its answer, right before each automatic memory of the turn (the user's message and the
+   * answer) would be written. `false` leaves it out: for a turn whose own text must not come back, such as one in which
+   * the person had a memory erased. A function that throws counts as `false`.
+   *
+   * @default both are written, as the agent's `MemoryPolicy` says
+   */
+  readonly saveTurnNotes?: () => boolean;
+}
+
+/** The host's answer to {@link OmegaRuntimeRunOptions.saveTurnNotes}; without an own function the turn is saved. */
+function turnNotesDecision(options: unknown): () => boolean {
+  const ask: unknown = options === null || typeof options !== "object" ? undefined : Object.getOwnPropertyDescriptor(options, "saveTurnNotes")?.value;
+  if (typeof ask !== "function") return () => true;
+  return () => {
+    try {
+      return ask() !== false;
+    } catch {
+      return false;
+    }
+  };
+}
+
+/** An own data string of the run options; anything else is absent. */
+function ownDataTextOption(options: unknown, key: string): string | undefined {
+  if (options === null || typeof options !== "object") return undefined;
+  const value: unknown = Object.getOwnPropertyDescriptor(options, key)?.value;
+  return typeof value === "string" ? value : undefined;
+}
+
+/**
+ * Whether a text that the host names beside the input was not checked: an input check redacted the input, or the run
+ * goes on from a tool turn, where the checks are not asked again and what they said before is not known.
+ */
+function hostTextUnchecked(guard: GuardrailStageResult | undefined, agent: AgentSpec, resumed: boolean): boolean {
+  if (resumed && agent.guardrails !== undefined && agent.guardrails.length > 0) return true;
+  return guard?.outcomes.some((outcome) => outcome.stage === "input" && outcome.action === "redacted") === true;
+}
+
+/** Memory records in a run's input, as the host wrote them there (`OmegaRuntimeRunOptions.factsInInput`). */
+export interface FactsInInput {
+  /** The line above the records. */
+  readonly heading: string;
+  /** Each record's id in the memory store, and its text. */
+  readonly facts: readonly { readonly id: string; readonly text: string }[];
+}
+
+/** The text a host puts into a run's input for `facts`: the heading, a line for each record and an empty line. Empty without records. */
+export function factsInInputText({ heading, facts }: FactsInInput): string {
+  return facts.length === 0 ? "" : `${heading}\n${facts.map(({ text }) => `- ${text}`).join("\n")}\n\n`;
+}
+
+/**
+ * Takes each record out of the run's input that the run's recalled memory shows too. The block must hold the record's text,
+ * not only its id: a record that is cut or masked there stays in the input, since a fact sent twice is better than none.
+ */
+function dropFactsRecalledTwice(prepared: { readonly initial: InitialMessagePlan; readonly messages: Message[] }, given: FactsInInput | undefined): void {
+  const index = prepared.messages.length - 1, input = prepared.messages[index];
+  if (given === undefined || input === undefined || input.role !== "user") return;
+  if (given.facts.length === 0 || !conversationTurnText(input.content).includes(factsInInputText(given))) return;
+  const left = factsNotRecalled(given, prepared.initial.contextPack);
+  inputFactsByTranscript.set(prepared.messages, { given, left });
+  if (left.facts.length === given.facts.length) return;
+  prepared.messages[index] = withFacts(input, given, left);
+  // The turns a fresh start puts back come with the recalled memory as well.
+  const turns = conversationUserTurnsByTranscript.get(prepared.messages);
+  if (turns !== undefined) conversationUserTurnsByTranscript.set(prepared.messages, turns.map((turn) => turn === input ? prepared.messages[index]! : turn));
+}
+
+/** The host's facts of a run (`factsInInput`), and those of them that its input still holds, keyed by the run's transcript array. */
+const inputFactsByTranscript = new WeakMap<readonly Message[], { readonly given: FactsInInput; readonly left: FactsInInput }>();
+
+/** `given` without the records that `pack` shows with their whole text. */
+function factsNotRecalled(given: FactsInInput, pack: ContextPack): FactsInInput {
+  const recalled = new Set(pack.entries.map(({ record }) => record.id)), block = recalled.size === 0 ? "" : renderContextPack(pack);
+  return { ...given, facts: given.facts.filter(({ id, text }) => !recalled.has(id) || !(block.includes(text) || block.includes(JSON.stringify(text).slice(1, -1)))) };
+}
+
+/**
+ * The host's facts that neither the memory of a fresh attempt nor the messages it `keeps` show. A single-shot run keeps
+ * no turn of the user, and the goal in its brief is the request without the facts (`goalInput`).
+ */
+function freshStartFacts(messages: readonly Message[], keeps: readonly Message[]): Message[] {
+  const left = inputFactsByTranscript.get(messages)?.left;
+  if (left === undefined) return [];
+  const shown = keeps.map(({ content }) => conversationTurnText(content)).join("\n");
+  const facts = left.facts.filter(({ text }) => !shown.includes(`- ${text}`) && !shown.includes(JSON.stringify(`- ${text}`).slice(1, -1)));
+  return facts.length === 0 ? [] : [{ role: "user", content: factsInInputText({ ...left, facts }).trimEnd() }];
+}
+
+/** `message` with the text of the facts `before` replaced by that of `after`; a message without that text as it is. */
+function withFacts(message: Message, before: FactsInInput, after: FactsInInput): Message {
+  const { content } = message, old = factsInInputText(before), text = factsInInputText(after);
+  if (old === "") return message;
+  if (typeof content === "string") return content.includes(old) ? { ...message, content: content.replace(old, () => text) } : message;
+  const at = content.findIndex((part) => part.type === "text" && part.text.includes(old));
+  return at < 0 ? message : { ...message, content: content.map((part, i) => i === at && part.type === "text" ? { ...part, text: part.text.replace(old, () => text) } : part) };
+}
+
+/**
+ * The plan a fresh start goes on with. The memory that the run recalled when it began goes on too, so a record that was
+ * erased or changed since then would come back: when there is one, memory is recalled again. The host's facts are then
+ * those that are still stored and that this memory does not show. While all records are stored as they were, the plan
+ * stays the same. A store that cannot tell counts as one that lost them, and when memory cannot be recalled again the
+ * attempt goes on without it.
+ */
+async function planForFreshStart(initial: InitialMessagePlan, messages: readonly Message[], agent: AgentSpec, memory: MemoryStore, signal: AbortSignal | undefined): Promise<InitialMessagePlan> {
+  const { entries } = initial.contextPack, facts = inputFactsByTranscript.get(messages);
+  const ids = [...new Set([...entries.map(({ record }) => record.id), ...(facts?.given.facts ?? []).map(({ id }) => id)])];
+  const stored = ids.length === 0 ? new Map<string, MemoryRecord>()
+    : await promiseWithAbort(storedMemoryRecords(memory, ids), signal, () => new Error("Runtime memory lookup aborted."));
+  const outdated = new Set(entries.map(({ record }) => record).filter((record) => {
+    const now = stored.get(record.id);
+    return now === undefined || (now.content !== record.content && now.updatedAt !== record.updatedAt);
+  }).map(({ id }) => id));
+  let plan = initial;
+  if (outdated.size > 0 || ids.some((id) => !stored.has(id))) {
+    const given = facts?.given, kept = given && { ...given, facts: given.facts.filter(({ id }) => stored.has(id) && !outdated.has(id)) };
+    if (outdated.size > 0) plan = await planRecalledAgain(initial, (asked) => given && kept ? withFacts(asked, given, kept) : asked, signal);
+    if (facts !== undefined && kept) {
+      const left = factsNotRecalled(kept, plan.contextPack), turns = conversationUserTurnsByTranscript.get(messages);
+      if (turns !== undefined) conversationUserTurnsByTranscript.set(messages, turns.map((turn) => withFacts(turn, facts.left, left)));
+      inputFactsByTranscript.set(messages, { given: facts.given, left });
+    }
+  }
+  // The transcript starts again with this memory, also when it was resumed and came with that of an earlier run.
+  const inTurn = recallPlacementIs(agent, "turn"), block = inTurn ? recalledMemoryTurnBlock(plan.contextPack) : "";
+  if (block === "") turnRecallBlockByTranscript.delete(messages);
+  else turnRecallBlockByTranscript.set(messages, block);
+  return { ...plan, systemPrompt: plan.renderSystem(inTurn ? undefined : plan.contextPack, true) };
+}
+
+/** `initial` with what the run recalls now for its input as `asked` puts it, or without records when that fails; its blocks stay. */
+async function planRecalledAgain(initial: InitialMessagePlan, asked: (input: Message) => Message, signal: AbortSignal | undefined): Promise<InitialMessagePlan> {
+  const again = await promiseWithAbort(initial.recallAgain(asked), signal, () => new Error("Runtime memory recall aborted.")).catch(() => undefined);
+  throwIfRuntimeAborted(signal);
+  const { query, blocks, tokenBudget, generatedAt, version } = initial.contextPack; // without what was made from the records
+  const contextPack: ContextPack = again?.contextPack ?? { query, blocks, entries: [], totalEstimatedTokens: 0, omitted: 0, tokenBudget, generatedAt, version };
+  const { refreshBlocks: _before, contextVersionRecord: _version, ...plan } = initial;
+  const contextVersionRecord = await initial.capturePack(contextPack);
+  return { ...plan, ...again, contextPack, ...(contextVersionRecord === undefined ? {} : { contextVersionRecord }) };
+}
+
+/**
+ * Those of `ids` that are still stored, whichever chat, user or agent they belong to: the run had them already. A tenant
+ * view takes no `allTenants` and looks among its own tenant's records. None when the store fails or has no lookup by id.
+ */
+async function storedMemoryRecords(memory: MemoryStore, ids: readonly string[]): Promise<ReadonlyMap<string, MemoryRecord>> {
+  const stored = new Map<string, MemoryRecord>();
+  try {
+    const found = await findLiveMemoryRecordsIfSupported(memory, { ids, allTenants: true }).catch(() => findLiveMemoryRecordsIfSupported(memory, { ids }));
+    const get: unknown = found === undefined ? (memory as { readonly get?: unknown }).get : undefined;
+    for (const record of found ?? []) stored.set(record.id, record);
+    if (typeof get === "function") for (const id of ids) {
+      const record = (await get.call(memory, id)) as MemoryRecord | null | undefined;
+      if (record !== undefined && record !== null) stored.set(id, record);
+    }
+    return stored;
+  } catch {
+    return new Map();
+  }
+}

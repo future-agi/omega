@@ -578,14 +578,14 @@ export function openAIModerationClient(options: OpenAIModerationClientOptions = 
     async moderate(texts, callOptions) {
       const signal = callOptions === undefined ? undefined : (ownField(callOptions, "signal") as AbortSignal | undefined);
       if (isAborted(signal)) throw new ModerationError("aborted");
-      const fetchImpl = sameHostFetch((fetchOption as typeof fetch | undefined) ?? globalThis.fetch);
+      const fetchImpl = sameHostFetch((fetchOption as typeof fetch | undefined) ?? globalThis.fetch, { what: "Hosted moderation" });
       let body: unknown;
       try {
         body = await withDeadline("moderation", timeoutMs, signal, async (inner) => {
           const response = await fetchImpl(url, {
             method: "POST",
             headers: { "content-type": "application/json", ...(apiKey === undefined ? {} : { authorization: `Bearer ${apiKey as string}` }) },
-            body: JSON.stringify({ model, input: texts }),
+            body: wellFormedJson({ model, input: texts }),
             signal: inner
           });
           if (!response.ok) {
@@ -601,7 +601,7 @@ export function openAIModerationClient(options: OpenAIModerationClientOptions = 
         }, () => new ModerationError("timeout"));
       } catch (error) {
         if (isAborted(signal)) throw new ModerationError("aborted");
-        throw error instanceof ModerationError ? error : withRedirectReason(new ModerationError("moderation_failed"), error);
+        throw error instanceof ModerationError || error instanceof LocalOnlyError ? error : withRedirectReason(new ModerationError("moderation_failed"), error);
       }
       const results = typeof body === "object" && body !== null ? ownField(body, "results") : undefined;
       if (!Array.isArray(results) || results.length !== texts.length) throw new ModerationError("invalid_response");
@@ -684,3 +684,5 @@ export function modelModerationClient(options: ModelModerationClientOptions): Mo
 }
 import { sameHostFetch, withRedirectReason } from "./same-host-fetch.js";
 import { mayRefuseOutputCap } from "./model-chain-output-cap.js";
+import { LocalOnlyError } from "./local-only.js";
+import { wellFormedJson } from "./well-formed-json.js";

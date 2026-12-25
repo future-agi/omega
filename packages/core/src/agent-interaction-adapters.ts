@@ -521,10 +521,10 @@ function summarizeA2aContent(message: JsonObject | undefined): string | undefine
   }
   const content = a2aPartsToContent(message.parts, message);
   if (typeof content === "string") {
-    return content.slice(0, 240);
+    return textStart(content, 240);
   }
   const text = content.find((part) => part.type === "text") as { readonly text?: string } | undefined;
-  return text?.text?.slice(0, 240);
+  return text?.text === undefined ? undefined : textStart(text.text, 240);
 }
 
 function a2aArtifactRefs(message: JsonObject): string[] {
@@ -750,3 +750,4 @@ function uniqueStrings(values: readonly (string | undefined)[]): string[] {
 function uniqueModalities(values: readonly Modality[]): Modality[] {
   return Array.from(new Set(values));
 }
+import { textStart } from "./society-text-cut.js";

@@ -1248,7 +1248,11 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
         excludedAgentIds: CHAT_INTERNAL_HELPER_AGENT_IDS
       })
     : undefined;
+  const editHistory = forgeWorkspace !== undefined && benchmarkAssembly === undefined && options.editHistory !== undefined
+    ? createEditHistoryMiddleware({ workspaceRoot: forgeWorkspace, history: options.editHistory })
+    : undefined;
   const runtimeMiddleware: RuntimeMiddleware[] = [
+    ...(editHistory !== undefined ? [editHistory.first] : []), // stays the first: see createEditHistoryMiddleware
     ...(untrustedTurnRead !== undefined ? [untrustedTurnRead.middleware] : []),
     ...(options.tools.some((tool) => tool.name === ORCHESTRATION_SCRIPT_TOOL_NAME) ? [createOrchestrationRefusalStopMiddleware()] : []), // a script refused for a reason a retry cannot change ends the repair loop
     ...(forgeWorkspace !== undefined && benchmarkAssembly === undefined
@@ -1285,7 +1289,8 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
             excludedAgentIds: CHAT_INTERNAL_HELPER_AGENT_IDS
           })
         ]
-      : []), ...(forgeWorkspace !== undefined && options.runningMerges !== undefined ? [createBackgroundMergeEditMiddleware({ workspaceRoot: forgeWorkspace, running: options.runningMerges })] : [])
+      : []), ...(forgeWorkspace !== undefined && options.runningMerges !== undefined ? [createBackgroundMergeEditMiddleware({ workspaceRoot: forgeWorkspace, running: options.runningMerges })] : []),
+    ...(editHistory !== undefined ? [editHistory.last] : []) // stays the last
   ];
   const approvalOptions = chatApprovalOptions(options); const reducedRunStop: ReducedRunStopLatch = {}; const trifectaEgress = untrustedTurnRead === undefined ? undefined : trifectaEgressGate(options.permissionMode ?? (() => "default"), untrustedTurnRead, options.reducedRunStop === undefined ? undefined : options.io); const gateApproveTool = approvalOptions.approveTool === undefined || trifectaEgress === undefined ? approvalOptions.approveTool : trifectaEgress.approveTool(approvalOptions.approveTool); const app = createOmega({ // core reads a tool's own approval policy (shell, terminal_exec) before approvalRequired, so the handler adds the trifecta reason
     ...runtimeWiring,
@@ -1458,6 +1463,7 @@ import {
   createRewindCheckpointStore,
   type RewindCheckpointStore
 } from "./rewind-checkpoints.js";
+import { createEditHistoryMiddleware, type ChatEditHistory } from "./edit-history-recorder.js";
 import { createBackgroundMergeEditMiddleware, type ChatPendingBackgroundMerge } from "./background-merge-receipt.js";
 import { createUntrustedTurnReadTracker, rememberSupersessionApprovalRequirement, trifectaEgressGate } from "./approval-gate.js";
 import { firstApprovalRequirement } from "./unattended-trust-gate.js";
@@ -1476,6 +1482,8 @@ export interface ChatOmegaRuntimeOptions {
   readonly rewindCheckpoints?: RewindCheckpointStore;
   /** The background merges the running turn is on; their `edits` are filled as its file tools write. */
   readonly runningMerges?: () => readonly ChatPendingBackgroundMerge[];
+  /** What /undo and /redo can take back; filled as Omega's file tools run. */
+  readonly editHistory?: ChatEditHistory;
   /** Optional observer for `.omega/hooks.json` lifecycle hook audit records. */
   readonly onLifecycleHookAudit?: (audit: LifecycleHookAuditRecord) => void;
 }

@@ -232,7 +232,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`simulate` builds a `SimulationRunner` for `this.getAgent(options.agentId)`: `packages/core/src/framework.ts:2521-2527`.
+`simulate` builds a `SimulationRunner` for `this.getAgent(options.agentId)`: `packages/core/src/framework.ts:2531-2537`.
 
 </details>
 
@@ -275,7 +275,7 @@ The agent names its model once. A test replaces what that name resolves to, and 
 
 <details><summary>Source</summary>
 
-`runAgent` calls `providerFromModel` only when no providers are given: `packages/core/src/framework.ts:2991-2995`.
+`runAgent` calls `providerFromModel` only when no providers are given: `packages/core/src/framework.ts:2992-3020`.
 
 </details>
 

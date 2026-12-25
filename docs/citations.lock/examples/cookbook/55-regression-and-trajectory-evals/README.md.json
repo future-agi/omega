@@ -17,7 +17,7 @@
       "packages/core/src/evals.ts:1080-1187": [{ "text": "id: judge.id, kind: judge.kind, passed: judge.passed, score: judge.score, required: judge.required, reason: judge.reason", "sha": "16c118751921" }],
       "packages/core/src/evals.ts:1531": [{ "text": "traceId: output.traceId,", "sha": "39f8e9b67c65" }],
       "packages/core/src/evals.ts:407-426": [{ "text": "}", "sha": "5d624dc9323b" }],
-      "packages/core/src/evals.ts:461-483": [{ "text": "}", "sha": "53ca94294b85" }],
+      "packages/core/src/evals.ts:470-492": [{ "text": "const agentModelId = typeof this.options.agent.model === \"string\" ? this.options.agent.model : undefined;", "sha": "ca653c1f8fb3" }],
       "packages/core/src/framework.ts:2475-2483": [{ "text": "return own;", "sha": "18b42c898468" }],
       "packages/core/src/framework.ts:5598-5614": [{ "text": "}));", "sha": "62cf410ccceb" }],
       "packages/core/src/futureagi-tracing.ts:61-72": [{ "text": "/**", "sha": "7a4b351ebb6e" }],

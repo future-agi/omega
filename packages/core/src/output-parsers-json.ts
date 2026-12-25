@@ -537,7 +537,7 @@ function repairPrompt(instructions: string, output: string, error: OutputParserE
   const problems = error instanceof OutputParserSchemaError
     ? error.issues.map((issue) => `- ${issue.path === "" ? "(root)" : issue.path} ${issue.message}`).join("\n")
     : "";
-  const quoted = output.length > MAX_REPAIR_TEXT ? `${output.slice(0, MAX_REPAIR_TEXT)}\n[output cut at ${MAX_REPAIR_TEXT} characters]` : output;
+  const quoted = output.length > MAX_REPAIR_TEXT ? `${textStart(output, MAX_REPAIR_TEXT)}\n[output cut at ${MAX_REPAIR_TEXT} characters]` : output;
   return [
     ...(prompt === undefined ? [] : [`Original request (between the two ${boundary} lines):`, boundary, prompt, boundary, ""]),
     "Format instructions:",
@@ -612,3 +612,4 @@ async function cancellable<T>(work: () => T | PromiseLike<T>, signal: AbortSigna
     if (onAbort !== undefined) signal.removeEventListener("abort", onAbort);
   }
 }
+import { textStart } from "./society-text-cut.js";

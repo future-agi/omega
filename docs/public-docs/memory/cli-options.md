@@ -125,7 +125,7 @@ mem_5 workspace Vendor Kestrel is on net-45 terms.
 
 <details><summary>Source</summary>
 
-`put` is `packages/cli/src/memory-command.ts:518-586`, and it refuses an `--importance` that is not a number from 0 to 1, `packages/cli/src/memory-command.ts:2179-2194`. The content flags are `contentFromArgs`, `packages/cli/src/memory-command.ts:2758-2771`.
+`put` is `packages/cli/src/memory-command.ts:520-588`, and it refuses an `--importance` that is not a number from 0 to 1, `packages/cli/src/memory-command.ts:2181-2196`. The content flags are `contentFromArgs`, `packages/cli/src/memory-command.ts:2797-2810`.
 
 </details>
 
@@ -133,13 +133,13 @@ mem_5 workspace Vendor Kestrel is on net-45 terms.
 
 `omega memory list` prints the records whose fields match every filter you pass. It applies no recall law, so it shows tenant-bound records that a query without their tenant cannot reach.
 
-A record that a later record of the same tenant corrects ends with `(replaced by <id>)`, the id of the newest record that replaces it, for example `mem_3a08 user Dana lives in Lisbon. (replaced by mem_7d21)`. The link is the newer record's `metadata.supersedes`, which the chat's `remember` writes when it is given `replaces`. Recall serves the newer record; `list` shows both, and `--json` prints the records as stored (`packages/cli/src/memory-command.ts:549`, `packages/cli/src/memory-command.ts:3876-3879`, `packages/memory/src/memory-supersession.ts:81-100`).
+A record that a later record of the same tenant corrects ends with `(replaced by <id>)`, the id of the newest record that replaces it, for example `mem_3a08 user Dana lives in Lisbon. (replaced by mem_7d21)`. The link is the newer record's `metadata.supersedes`, which the chat's `remember` writes when it is given `replaces`. Recall serves the newer record; `list` shows both, and `--json` prints the records as stored (`packages/cli/src/memory-command.ts:551`, `packages/cli/src/memory-command.ts:3878-3881`, `packages/memory/src/memory-supersession.ts:81-100`).
 
-With none of `--org-id`, `--workspace-id`, `--owner-id`, `--user-id`, `--agent-id` or `--session-id`, `list` shows every tenant's records. Its first line says so: `Listing records of ALL tenants (no --org-id, --workspace-id, --owner-id, --user-id, --agent-id or --session-id given).` With `--json` there is no such line. The result carries `"allTenants": true` instead, and `"allTenants": false` when a tenant flag narrows the list (`packages/cli/src/memory-command.ts:608-613`, `packages/cli/src/memory-list-tenants.ts:11-13`).
+With none of `--org-id`, `--workspace-id`, `--owner-id`, `--user-id`, `--agent-id` or `--session-id`, `list` shows every tenant's records. Its first line says so: `Listing records of ALL tenants (no --org-id, --workspace-id, --owner-id, --user-id, --agent-id or --session-id given).` With `--json` there is no such line. The result carries `"allTenants": true` instead, and `"allTenants": false` when a tenant flag narrows the list (`packages/cli/src/memory-command.ts:610-615`, `packages/cli/src/memory-list-tenants.ts:11-13`).
 
 A flag `list` does not read is refused with exit code 2. The message names the nearest flag `list` reads when one is within two edits (three for a typed flag longer than eight characters): `--workspace` gets "did you mean --workspace-id?". `--workspace-id=acme` is read as `--workspace-id acme`.
 
-So a mistyped tenant flag that starts with `--` lists nothing, not every tenant's records. A single-dash typo such as `-workspace-id acme` is not a flag to `list`, so it is not refused and filters nothing (`packages/cli/src/memory-command.ts:200-235`, `packages/cli/src/strict-flag-tables.ts:40-59`).
+So a mistyped tenant flag that starts with `--` lists nothing, not every tenant's records. A single-dash typo such as `-workspace-id acme` is not a flag to `list`, so it is not refused and filters nothing (`packages/cli/src/memory-command.ts:200-237`, `packages/cli/src/strict-flag-tables.ts:40-59`).
 
 A flag that takes a value needs one. `--workspace-id` given last, followed by a token that starts with `--`, or written `--workspace-id=` exits 2 with `omega memory list: --workspace-id needs a value.` and lists nothing. An empty value, `--flag ""` or `--flag=`, is refused the same way. Given last, `--workspace-id` used to list every workspace. Write a value that starts with `--` as `--tag=--value`.
 
@@ -259,7 +259,7 @@ The quarantined record in this store was written with `--metadata '{"omegaQuaran
 
 <details><summary>Source</summary>
 
-`search` builds its query in `packages/cli/src/memory-command.ts:583-617`, and the same tenant ids feed the binding check at `packages/cli/src/memory-command.ts:727-735`. The quarantine check is `isQuarantinedMemoryRecord`, `packages/memory/src/memory-quarantine.ts:79-84`.
+`search` builds its query in `packages/cli/src/memory-command.ts:585-619`, and the same tenant ids feed the binding check at `packages/cli/src/memory-command.ts:729-737`. The quarantine check is `isQuarantinedMemoryRecord`, `packages/memory/src/memory-quarantine.ts:79-84`.
 
 </details>
 
@@ -509,7 +509,7 @@ memory conflict policy: review_required (critical); 1 pending gates, 0 failed ga
 
 <details><summary>Source</summary>
 
-The gates and their defaults are `MemoryConflictPolicyReviewOptions`, `packages/memory/src/stores/memory.ts:1708-1750`. The CLI rejects a negative budget and a cluster size below 1, `packages/cli/src/memory-command.ts:2295-2320`. The actions allowed per kind are `packages/memory/src/stores/memory.ts:13147-13149`.
+The gates and their defaults are `MemoryConflictPolicyReviewOptions`, `packages/memory/src/stores/memory.ts:1708-1750`. The CLI rejects a negative budget and a cluster size below 1, `packages/cli/src/memory-command.ts:2297-2322`. The actions allowed per kind are `packages/memory/src/stores/memory.ts:13147-13149`.
 
 </details>
 
@@ -725,7 +725,7 @@ Omitted memories due to budget: 3
 
 <details><summary>Source</summary>
 
-The projection filter is `matchesProjectionRecord`, `packages/memory/src/stores/memory.ts:12996-13010`. `export` snapshots before it writes the bundle, `packages/memory/src/stores/memory.ts:3857-3874`. `apply` restores only after the review passes, `packages/cli/src/memory-command.ts:1433-1458`, and `replay` builds a read-only agent from the flags, `packages/cli/src/memory-command.ts:2678-2700`.
+The projection filter is `matchesProjectionRecord`, `packages/memory/src/stores/memory.ts:13027-13041`. `export` snapshots before it writes the bundle, `packages/memory/src/stores/memory.ts:3857-3874`. `apply` restores only after the review passes, `packages/cli/src/memory-command.ts:1435-1460`, and `replay` builds a read-only agent from the flags, `packages/cli/src/memory-command.ts:2680-2702`.
 
 </details>
 
@@ -795,7 +795,7 @@ This store holds a working note, an episode at importance 0.9, and a procedure s
 
 <details><summary>Source</summary>
 
-The actions and their rules are `createMemoryConsolidationPlanFromBundle`, `packages/memory/src/stores/memory.ts:5856-6093`, and the keeper of a duplicate group is chosen at `packages/memory/src/stores/memory.ts:9960-9964`. The defaults are the TSDoc of `MemoryConsolidationOptions`, `packages/memory/src/stores/memory-consolidation-types.ts:113-160`.
+The actions and their rules are `createMemoryConsolidationPlanFromBundle`, `packages/memory/src/stores/memory.ts:5886-6123`, and the keeper of a duplicate group is chosen at `packages/memory/src/stores/memory.ts:9990-9994`. The defaults are the TSDoc of `MemoryConsolidationOptions`, `packages/memory/src/stores/memory-consolidation-types.ts:113-160`.
 
 </details>
 
@@ -825,7 +825,7 @@ A cycle inside its interval prints `skipped` and the time of the next run. A run
 
 <details><summary>Source</summary>
 
-The cycle flags are read in `packages/cli/src/memory-command.ts:1755-1816`. A scheduled receipt requires eval evidence by default, per the TSDoc of `MemoryConsolidationCycleOptions.receipt`, `packages/memory/src/stores/memory-consolidation-types.ts:956-961`.
+The cycle flags are read in `packages/cli/src/memory-command.ts:1757-1818`. A scheduled receipt requires eval evidence by default, per the TSDoc of `MemoryConsolidationCycleOptions.receipt`, `packages/memory/src/stores/memory-consolidation-types.ts:956-961`.
 
 </details>
 
@@ -911,7 +911,7 @@ Once another record is written, the store differs from the snapshot the plan was
 
 <details><summary>Source</summary>
 
-The defaults are the TSDoc of `MemoryConsolidationReceiptOptions`, `MemoryConsolidationApplyRehearsalOptions` and `MemoryConsolidationApplyOptions`, `packages/memory/src/stores/memory-consolidation-types.ts:236-535`. The CLI reads these flags in `packages/cli/src/memory-command.ts:2431-2522`.
+The defaults are the TSDoc of `MemoryConsolidationReceiptOptions`, `MemoryConsolidationApplyRehearsalOptions` and `MemoryConsolidationApplyOptions`, `packages/memory/src/stores/memory-consolidation-types.ts:236-535`. The CLI reads these flags in `packages/cli/src/memory-command.ts:2433-2524`.
 
 </details>
 
@@ -1050,7 +1050,7 @@ memory consolidation rollback memconrollback_1: ready/dry_run
 
 <details><summary>Source</summary>
 
-The defaults are the TSDoc of `MemoryConsolidationUndoRehearsalOptions` and `MemoryConsolidationRollbackApplyOptions`, `packages/memory/src/stores/memory-consolidation-types.ts:580-768`. The CLI reads these flags in `packages/cli/src/memory-command.ts:2524-2609`, saves the proof receipt in `packages/cli/src/memory-command.ts:2120-2157`, and records the result unless `--no-record`, `packages/cli/src/memory-command.ts:2087-2092`.
+The defaults are the TSDoc of `MemoryConsolidationUndoRehearsalOptions` and `MemoryConsolidationRollbackApplyOptions`, `packages/memory/src/stores/memory-consolidation-types.ts:580-768`. The CLI reads these flags in `packages/cli/src/memory-command.ts:2526-2611`, saves the proof receipt in `packages/cli/src/memory-command.ts:2122-2159`, and records the result unless `--no-record`, `packages/cli/src/memory-command.ts:2089-2094`.
 
 </details>
 

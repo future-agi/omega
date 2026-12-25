@@ -5,11 +5,11 @@ import {
   buildTrustCeremony,
   DIRECTORY_TRUST_REDUCED_NOTE,
   DIRECTORY_TRUST_TRUSTED_NOTE,
-  directoryTrustUnsavedNote,
+  directoryTrustStatusReading, directoryTrustUnsavedNote,
   type DirectoryTrustDecision
 } from "./directory-trust.js";
 import { directoryTrustPreview, printableName } from "./directory-trust-preview.js";
-import { attachPasteInput, insertPaste } from "./pasted-input.js";
+import { attachPasteInput, insertPaste, QUIET_INPUT_MS, typedNothingToStop } from "@omega/agent-harness/pasted-input";
 import { ciEnvironment } from "./ci-environment.js";
 import type { ChatCommandIo } from "./types.js";
 
@@ -22,7 +22,7 @@ import type { ChatCommandIo } from "./types.js";
  * `--trust-directory` saves its answer), and `p` prints the one-time preview of what trust would load, by name only,
  * then asks again. Any other text (`t`, `yes`, a first message) is not an answer: the card says so, hands a typed
  * message to the caller, and asks again, up to {@link MAX_UNKNOWN_ANSWERS} times. An empty line, end of input or
- * Ctrl-C decides nothing: the directory stays undecided, which is reduced, and the next launch asks again.
+ * Ctrl-C decides nothing: an undecided directory stays undecided, which is reduced, and a decided one stays as it is.
  *
  * Only a person at a terminal is asked. A run with no terminal, `--json`, a prompt given as an argument and a headless
  * or CI run ({@link ciEnvironment}) are not asked and stay undecided; `--trust-directory trusted` is the way such a run
@@ -61,7 +61,7 @@ export const LINE_MODE_TRUST_LATER_NOTE =
 /** Ask, apply and report. Resolves with the decision made, or `undefined` when the card was left unanswered. */
 export async function runLineModeTrustCard(input: LineModeTrustCardInput): Promise<DirectoryTrustDecision | undefined> {
   const ceremony = buildTrustCeremony({ workspaceRoot: input.workspaceRoot, ...(input.gitRoot !== undefined ? { gitRoot: input.gitRoot } : {}) });
-  const providers = projectProviderEntries(input.workspaceRoot, input.env); // read before the question: the answer covers what it shows
+  const leave = leaveWords(input); const providers = projectProviderEntries(input.workspaceRoot, input.env); // read before the question: the answer covers what it shows
   input.write(wrapOutside([
     `Trust this folder? ${printableName(ceremony.directory)}`,
     `  ${printableName(ceremony.escalation.scopeNote)}`,
@@ -69,12 +69,12 @@ export async function runLineModeTrustCard(input: LineModeTrustCardInput): Promi
     "  Chat uses this folder's instruction files, agents, skills, project settings and saved approvals only if you trust it.",
     ...ceremony.threatModel.map((line) => `  - ${line}`),
     ...(providers.length > 0 ? ["  Its .omega/models.json connects to:", ...providers.map((entry) => `    ${printableName(projectProviderLine(entry))}`)] : []),
-    "  Enter: decide later — this session runs reduced, answer not saved; asks next time.",
+    leave.enter,
     ""
   ].join("\n"), terminalColumns()));
   let unknownAnswers = 0;
   for (;;) {
-    const typed = (await input.readAnswer(LINE_MODE_TRUST_QUESTION))?.trim();
+    const typed = (await input.readAnswer(leave.question))?.trim();
     const answer = typed?.toLowerCase();
     if (answer === "p" || answer === "preview") {
       input.write(wrapOutside(["Would load if trusted (names only; nothing runs):", ...directoryTrustPreview(input.workspaceRoot, input.env).map((line) => `  ${line}`), ""].join("\n"), terminalColumns()));
@@ -82,7 +82,7 @@ export async function runLineModeTrustCard(input: LineModeTrustCardInput): Promi
     }
     const decision: DirectoryTrustDecision | undefined = answer === "trust" ? "trusted" : answer === "d" || answer === "don't trust" || answer === "dont trust" ? "reduced" : undefined;
     if (decision === undefined && typed !== undefined && typed.length > 0) {
-      input.write(`${answer === "t" ? LINE_MODE_TRUST_SHORT_T_NOTE : LINE_MODE_TRUST_UNKNOWN_NOTE}\n`);
+      input.write(`${answer === "t" ? LINE_MODE_TRUST_SHORT_T_NOTE : leave.unknown}\n`);
       if (input.keepMessage !== undefined && /\s/u.test(typed)) {
         input.keepMessage(typed);
         input.write(`${LINE_MODE_TRUST_KEPT_NOTE}\n`);
@@ -91,7 +91,7 @@ export async function runLineModeTrustCard(input: LineModeTrustCardInput): Promi
       if (unknownAnswers <= MAX_UNKNOWN_ANSWERS) continue;
     }
     if (decision === undefined) {
-      input.write(`${LINE_MODE_TRUST_LATER_NOTE}\n`);
+      input.write(`${leave.note}\n`);
       return undefined;
     }
     const adopted = adoptDirectoryTrustDecision({
@@ -118,40 +118,6 @@ export function lineModeTrustCardAsks(io: ChatCommandIo, input: { readonly json:
   return io.stdin === undefined && io.isTty !== false && process.stdin.isTTY === true && process.stdout.isTTY === true;
 }
 
-/** How long the terminal must stay quiet before a question is shown, and the longest wait for that. */
-const QUIET_INPUT_MS = 60;
-const QUIET_INPUT_LIMIT_MS = 1_000;
-/**
- * Drop what was typed before a question is on the screen: it cannot be an answer to it. Resolves `false` when Ctrl-C or
- * Ctrl-D was among it, which answers nothing. `keepRaw` leaves the terminal in raw mode for the question that follows at
- * once: in line mode a Ctrl-D typed between the two would be lost, and a Ctrl-C would end the process without its last words.
- */
-export async function typedNothingToStop(input: NodeJS.ReadStream, quietMs: number = QUIET_INPUT_MS, keepRaw = false): Promise<boolean> {
-  if (input.isTTY !== true) return true;
-  let stopped = false;
-  await new Promise<void>((resolve) => {
-    let quiet = setTimeout(finish, quietMs);
-    const limit = setTimeout(finish, QUIET_INPUT_LIMIT_MS);
-    function drop(chunk: Buffer | string): void {
-      if (/[\u0003\u0004]/u.test(chunk.toString())) stopped = true;
-      clearTimeout(quiet);
-      quiet = setTimeout(finish, quietMs);
-    }
-    function finish(): void {
-      clearTimeout(quiet);
-      clearTimeout(limit);
-      input.off("data", drop);
-      input.pause();
-      if (stopped || !keepRaw) input.setRawMode(false);
-      resolve();
-    }
-    // Raw mode also hands over a line that has no Enter yet, which would otherwise be the start of the answer.
-    input.setRawMode(true);
-    input.on("data", drop);
-    input.resume();
-  });
-  return !stopped;
-}
 /**
  * The card's answer line: `io.readControlLine` when given, else one readline question on the terminal. `freshOnly` is
  * for a question that comes up while the chat starts: only what is typed after it is shown counts. `signal` withdraws the
@@ -198,3 +164,27 @@ export function lineModeTrustAnswerReader(io: ChatCommandIo, write: (text: strin
   });
 }
 import { terminalColumns, wrapOutside } from "../consent-text.js";
+
+/** Printed when `/trust` is left with Enter in a trusted folder. */
+export const LINE_MODE_TRUST_STAYS_TRUSTED_NOTE =
+  "Nothing changed: this folder stays trusted. To run it reduced, type /trust and answer d; that answer is saved.";
+
+/** Printed when `/trust` is left with Enter in a folder that was answered "don't trust". */
+export const LINE_MODE_TRUST_STAYS_REDUCED_NOTE = "Nothing changed: this folder stays reduced. To trust it, type /trust and answer trust.";
+
+/** What Enter does on the card, in its text, its question and its last line: a folder with a decision keeps it. */
+function leaveWords(folder: Pick<LineModeTrustCardInput, "workspaceRoot" | "env">): Record<"enter" | "question" | "unknown" | "note", string> {
+  const trust = directoryTrustStatusReading(folder);
+  if (!trust.verifies || trust.decision === undefined) {
+    return {
+      enter: "  Enter: decide later — this session runs reduced, answer not saved; asks next time.",
+      question: LINE_MODE_TRUST_QUESTION, unknown: LINE_MODE_TRUST_UNKNOWN_NOTE, note: LINE_MODE_TRUST_LATER_NOTE
+    };
+  }
+  return {
+    enter: `  Enter: keep it as it is — this folder is ${trust.allowsRelaxations ? "trusted" : "reduced"} now.`,
+    question: LINE_MODE_TRUST_QUESTION.replace("decide later", "keep as is"),
+    unknown: LINE_MODE_TRUST_UNKNOWN_NOTE.replace("decide later", "keep it as it is"),
+    note: trust.allowsRelaxations ? LINE_MODE_TRUST_STAYS_TRUSTED_NOTE : LINE_MODE_TRUST_STAYS_REDUCED_NOTE
+  };
+}

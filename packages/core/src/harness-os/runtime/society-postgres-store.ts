@@ -252,7 +252,7 @@ class SocietyPostgresStore implements SocietyPersistenceStore {
         event.scheduleAction ?? null,
         event.at,
         event.sender.id,
-        JSON.stringify(event)
+        wellFormedJson(event)
       );
     }
     const maxSeq = snapshot.ledger.reduce((max, event) => Math.max(max, event.seq ?? -1), -1);
@@ -268,7 +268,7 @@ class SocietyPostgresStore implements SocietyPersistenceStore {
     const nextParts = {} as Record<SnapshotPart, string[]>;
     const counts = {} as Record<SnapshotPart, number>;
     for (const part of SNAPSHOT_PARTS) {
-      const entries = snapshot[part].map((entry) => JSON.stringify(entry));
+      const entries = snapshot[part].map((entry) => wellFormedJson(entry));
       nextParts[part] = entries;
       counts[part] = entries.length;
       const before = committed?.[part];
@@ -302,7 +302,7 @@ class SocietyPostgresStore implements SocietyPersistenceStore {
         max_event_seq = excluded.max_event_seq,
         payload_json = excluded.payload_json;
     `);
-    params.push(id, snapshot.generatedAt, maxSeq, JSON.stringify(compactSnapshot));
+    params.push(id, snapshot.generatedAt, maxSeq, wellFormedJson(compactSnapshot));
     parts.push("COMMIT;");
     try {
       this.client.query(parts.join("\n"), params);
@@ -528,3 +528,4 @@ function postgresLiteral(value: unknown): string {
 function errorSummary(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
+import { wellFormedJson } from "../../well-formed-json.js";

@@ -145,7 +145,7 @@ export function workflowOrganismEnvironmentSnapshot(
   lines.push(statusOrganInventoryLine(omegaStatusOrganInventory(names)));
   lines.push(taskDistributionInventoryLine(omegaTaskDistributionInventory(names)));
   lines.push(`- total tools visible to planner: ${names.length}.`);
-  return lines.join("\n").slice(0, PLANNING_SNAPSHOT_MAX_CHARS);
+  return textStart(lines.join("\n"), PLANNING_SNAPSHOT_MAX_CHARS);
 }
 
 function statusOrganInventoryLine(inventory: OmegaStatusOrganInventory): string {
@@ -211,7 +211,7 @@ export function workflowOrganismPlanningSnapshot(input: {
   if (auditSnapshot !== undefined && capabilitySnapshot !== undefined) {
     const separator = "\n";
     const capabilityBudget = Math.max(0, PLANNING_SNAPSHOT_MAX_CHARS - auditSnapshot.length - separator.length);
-    return `${capabilitySnapshot.slice(0, capabilityBudget)}${separator}${auditSnapshot}`.slice(0, PLANNING_SNAPSHOT_MAX_CHARS);
+    return textStart(`${textStart(capabilitySnapshot, capabilityBudget)}${separator}${auditSnapshot}`, PLANNING_SNAPSHOT_MAX_CHARS);
   }
   return capabilitySnapshot ?? auditSnapshot;
 }
@@ -267,7 +267,7 @@ export function workflowOrganismStatusAuditSnapshot(messages: readonly Message[]
 function formatPreflightNextActions(actions: readonly string[]): string {
   return actions
     .slice(0, 4)
-    .map((action) => action.replace(/\s+/gu, " ").trim().slice(0, 240))
+    .map((action) => textStart(action.replace(/\s+/gu, " ").trim(), 240))
     .filter((action) => action.length > 0)
     .join(" || ");
 }
@@ -442,3 +442,4 @@ function yesNoUnknown(value: boolean | undefined): "yes" | "no" | "unknown" {
 function dedupe(values: readonly string[]): readonly string[] {
   return [...new Set(values)];
 }
+import { textStart } from "../society/text-start.js";

@@ -149,6 +149,7 @@ export function resolveWorkspaceTuiControllerSelection(
   if (baseUrl.length === 0) {
     throw new Error("Workspace TUI remote mode requires --workspace-server <url> or OMEGA_WORKSPACE_TUI_SERVER_URL.");
   }
+  assertLocalOnlyUrl(baseUrl, "A remote Omega server", env);
 
   const apiKeyEnv = valueAfter(args, "--workspace-server-api-key-env") ??
     valueAfter(args, "--workspace-api-key-env") ??
@@ -366,7 +367,7 @@ class WorkspaceBackedTuiController implements ChatTuiController {
     this.#baseUrl = normalizeServerUrl(options.baseUrl);
     this.controllerIdentity = { kind: "remote", origin: displayRemoteOrigin(this.#baseUrl) };
     this.#apiKey = options.apiKey;
-    this.#fetch = options.fetch ?? fetch;
+    this.#fetch = localOnlyFetch(options.fetch ?? fetch, "A remote Omega server");
     this.#conversationId = options.conversationId;
     this.#agentId = options.agentId;
     this.#mode = options.mode;
@@ -2561,3 +2562,4 @@ function isJsonObject(value: unknown): value is JsonObject {
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskServerPostBody } from "../../omega-server-client.js";
 import { pathSegment } from "../../path-segment.js";
+import { assertLocalOnlyUrl, localOnlyFetch } from "@omega/core";

@@ -267,7 +267,7 @@ function login(value: unknown, key: string): string | null {
 
 function capped(body: string | null, maxChars: number): JsonObject {
   if (body === null) return { body: null };
-  return body.length > maxChars ? { body: body.slice(0, maxChars), bodyTruncated: true } : { body };
+  return body.length > maxChars ? { body: textStart(body, maxChars), bodyTruncated: true } : { body };
 }
 
 function labelNames(value: unknown): string[] {
@@ -752,3 +752,4 @@ export function createGitHubTools(options: GitHubToolsOptions = {}): ToolDefinit
 
   return [getRepo, listIssues, listPulls, searchIssues, getIssue, getPull, getFile, searchCode, createIssue, comment, putFile, createPull];
 }
+import { textStart } from "../society-text-cut.js";

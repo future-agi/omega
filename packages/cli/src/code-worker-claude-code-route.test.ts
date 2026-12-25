@@ -84,6 +84,15 @@ describe("omega code-worker --provider claude-code", () => {
     expect(seen.authToken).toBeNull();
   });
 
+  it("refuses local-only code-worker tasks before starting Claude Code", async () => {
+    writeFakeClaude(bin, { type: "result", subtype: "success", is_error: false, result: "must not run" });
+    await expect(run(
+      ["--provider", "claude-code", "--task", "keep this local", "--sandbox-root", sandbox],
+      { PATH: bin, FAKE_CLAUDE_RECORD: record, OMEGA_LOCAL_ONLY: "1" }
+    )).rejects.toThrow(/OMEGA_LOCAL_ONLY/);
+    expect(existsSync(record)).toBe(false);
+  });
+
   it("fails with a clear error when Claude Code is not installed", async () => {
     await expect(run(["--provider", "claude-code", "--task", "fix it", "--sandbox-root", sandbox], { PATH: bin }))
       .rejects.toThrow(/Claude Code \(`claude`\) was not found[\s\S]*omega login claude/);

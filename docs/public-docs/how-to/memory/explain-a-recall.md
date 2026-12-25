@@ -113,7 +113,7 @@ The flag and its default: `packages/memory/src/types.ts:525-531`. The keyword la
 
 <details><summary>Source</summary>
 
-`packages/memory/src/memory-explain.ts:195-256`. Another tenant's record is skipped before any count unless `includeCrossTenantCounts` is set (`packages/memory/src/memory-explain.ts:224-227`).
+`packages/memory/src/memory-explain.ts:195-256`. Another tenant's record is skipped before any count unless `includeCrossTenantCounts` is set (`packages/memory/src/memory-explain.ts:212-227`).
 
 </details>
 
@@ -258,7 +258,7 @@ The runtime calls `assembleContextPack` through `assembleRunContextPack` when no
 
 <details><summary>Source</summary>
 
-The exact law's weight is named only at its default (`packages/memory/src/memory-explain-arithmetic.ts:65-72`); a term the explainer cannot name is left in `unaccountedScore` (`packages/memory/src/memory-explain.ts:315-333`).
+The exact law's weight is named only at its default (`packages/memory/src/memory-explain-arithmetic.ts:65-72`); a term the explainer cannot name is left in `unaccountedScore` (`packages/memory/src/memory-explain.ts:341-359`).
 
 </details>
 

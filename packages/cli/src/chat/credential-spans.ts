@@ -1,6 +1,10 @@
 import { regExpExec, regExpReplace, regExpTest } from "../own-fields.js";
 import { credentialAssignmentIsProse } from "./credential-assignment-context.js";
-import { credentialValueMustBeHidden, looksLikeSecretValue } from "./credential-value.js";
+import {
+  credentialValueMustBeHidden,
+  hasSecretShape,
+  looksLikeSecretValue,
+} from "./credential-value.js";
 
 /**
  * Credential values in text that a person approves or is alerted about. The text can be a shell command, so a hidden
@@ -41,6 +45,8 @@ const NEXT_FLAG = /^(?:-[a-z]|--[a-z][\w-]*(?:=.*)?)$/iu;
 const SEPARATOR = /^\\*["']?[^\S\r\n]*[:=][^\S\r\n]*\$?\\*["']?/u;
 const UNSURE_VALUE = /(?:[^\s;&|()<>`,{}$]|\$(?!\())+/y;
 const UNSURE_ARGUMENT = /(?:[^\s;&|()<>`$]|\$(?!\())+/y;
+/** A character that no key without a known shape has. */
+const IN_NO_KEY = /[^A-Za-z0-9+/=_.~-]/u;
 const BLANK = /\s/u;
 const WORD_START_BEFORE = /[\s;&|()]/u;
 const BEFORE_A_WORD = /[\s;&|()<>=:,{}[\]]/u;
@@ -58,6 +64,21 @@ const matchAt = (pattern: RegExp, text: string, at: number): string | undefined 
   pattern.lastIndex = at;
   return regExpExec(pattern, text)?.[0];
 };
+
+/** What `pattern`, a run of one kind of character, matches at a place. A run is read once, for every place in it. */
+function runsOf(pattern: RegExp, text: string): (at: number) => string | undefined {
+  let from = 0;
+  let to = 0;
+  return (at) => {
+    if (at < from || at >= to) {
+      const run = matchAt(pattern, text, at);
+      if (run === undefined) return undefined;
+      from = at;
+      to = at + run.length;
+    }
+    return text.slice(at, to);
+  };
+}
 
 /**
  * Which quotes are open at a place in `text`, outermost first. Text between quotes can be a command itself
@@ -171,6 +192,11 @@ class OpenQuotes {
 interface Value {
   /** After its opening quote. */
   readonly from: number;
+  /** Looks for its end, which not every caller needs: a long word that holds many names would be read again for each. */
+  readonly end: () => ValueEnd;
+}
+
+interface ValueEnd {
   readonly to: number;
   /** Its quotes are not certain: they stay in the text, so that it can be read again. */
   readonly unsure: boolean;
@@ -185,16 +211,23 @@ function valueAt(text: string, start: number, before: OpenQuotes, isArgument: bo
   quotes.readTo(from);
   if (opening.startsWith("$")) quotes.lose();
   if (opening !== "" && !quotes.unsure && quotes.open.length === depth + 1) {
-    const to = valueEnd(text, from, quotes, isArgument, true);
-    if (to !== undefined) return { from, to, unsure: false };
+    const { end, next } = quotedPiece(text, from, quotes, isArgument);
+    if (next !== undefined)
+      return { from, end: () => ({ to: wordEnd(text, next, quotes, isArgument), unsure: false }) };
+    if (end !== undefined) return { from, end: () => ({ to: end, unsure: false }) };
     before.lose(); // a quote that never closes: the count before it cannot be trusted either
     quotes.lose();
   }
   if (quotes.open.length < depth) quotes.lose(); // it closed the quote around the assignment: the value can go on in a new one
   const { unsure } = quotes;
   if (unsure) from = start + (matchAt(LEAD, text, start)?.length ?? 0);
-  const to = wordEnd(text, from, quotes, isArgument);
-  return { from, to, unsure: unsure || quotes.isLost };
+  return {
+    from,
+    end: () => ({
+      to: wordEnd(text, from, quotes, isArgument),
+      unsure: unsure || quotes.isLost,
+    }),
+  };
 }
 
 /** One piece of a value: where the value ends, or where its next piece starts. */
@@ -204,27 +237,26 @@ interface Piece {
 }
 
 /**
- * The end of the value that goes on at `from`, piece by piece: `"a"b"c"` has three. Undefined when the quotes of its
- * first piece do not close; quotes of a later piece that do not close are left outside the value.
+ * Where the word that goes on at `from` ends, piece by piece: `a"b"c` has three. Quotes of a piece that do not close are left
+ * outside the word. For a caller to whom only an end before `within` counts, which is neither a quote nor a backslash, the word
+ * is read no further: any end from there on is as good as the true one.
  */
-function valueEnd(
+function wordEnd(
   text: string,
   from: number,
   quotes: OpenQuotes,
   isArgument: boolean,
-  startsQuoted: boolean,
-): number | undefined {
+  within = text.length,
+): number {
   let at = from;
-  let isQuoted = startsQuoted;
-  let lastWord: number | undefined;
-  for (;;) {
+  let lastWord = from;
+  for (let isQuoted = false; ; isQuoted = !isQuoted) {
     const piece: Piece = isQuoted
       ? quotedPiece(text, at, quotes, isArgument)
-      : wordPiece(text, at, quotes, isArgument);
-    if (piece.next === undefined) return isQuoted ? (piece.end ?? lastWord) : piece.end;
-    if (!isQuoted) lastWord = piece.end;
+      : wordPiece(text, at, quotes, isArgument, within);
+    if (piece.next === undefined) return piece.end ?? lastWord;
+    if (!isQuoted) lastWord = piece.end ?? lastWord;
     at = piece.next;
-    isQuoted = !isQuoted;
   }
 }
 
@@ -248,31 +280,40 @@ function quotedPiece(text: string, from: number, quotes: OpenQuotes, isArgument:
 }
 
 /** The end when the quotes are not certain: a run without a blank or a separator holds no other command. Quotes at its end stay. */
-function unsureEnd(text: string, from: number, at: number, isArgument: boolean): number {
-  const run = matchAt(isArgument ? UNSURE_ARGUMENT : UNSURE_VALUE, text, at) ?? "";
+function unsureEnd(
+  text: string,
+  from: number,
+  at: number,
+  isArgument: boolean,
+  within: number,
+): number {
+  const read = text.slice(0, within + 1);
+  const run = matchAt(isArgument ? UNSURE_ARGUMENT : UNSURE_VALUE, read, at) ?? "";
   let to = at + run.length;
   while (to > from && (text[to - 1] === "'" || text[to - 1] === '"' || text[to - 1] === "\\"))
     to -= 1;
   return to;
 }
 
-function wordEnd(text: string, from: number, quotes: OpenQuotes, isArgument: boolean): number {
-  return valueEnd(text, from, quotes, isArgument, false) ?? from;
-}
-
 /** A piece without quotes around it. When a quoted piece follows, `end` is where that one's quote stands. */
-function wordPiece(text: string, from: number, quotes: OpenQuotes, isArgument: boolean): Piece {
+function wordPiece(
+  text: string,
+  from: number,
+  quotes: OpenQuotes,
+  isArgument: boolean,
+  within: number,
+): Piece {
   let at = from;
-  while (at < text.length) {
+  while (at < within) {
     const character = text[at] ?? "";
     let next = at;
     while (text[next] === "\\") next += 1;
     if (text[next] === "'" || text[next] === '"') {
       const depth = quotes.open.length;
       if (text[next - 1] === "$") quotes.lose();
-      if (quotes.unsure) return { end: unsureEnd(text, from, at, isArgument) };
+      if (quotes.unsure) return { end: unsureEnd(text, from, at, isArgument, within) };
       const inside = quotes.read(at);
-      if (quotes.isLost) return { end: unsureEnd(text, from, at, isArgument) };
+      if (quotes.isLost) return { end: unsureEnd(text, from, at, isArgument, within) };
       if (quotes.open.length === depth) {
         at = inside;
         continue;
@@ -311,15 +352,34 @@ export interface NamedValue {
   readonly after: string;
 }
 
-function lineAround(
-  text: string,
-  from: number,
-  to: number,
-): { readonly before: string; readonly after: string } {
-  const end = text.indexOf("\n", to);
-  return {
-    before: text.slice(text.lastIndexOf("\n", from - 1) + 1, from),
-    after: text.slice(to, end === -1 ? text.length : end),
+/**
+ * Whether the rest of a word looks like a key, asked from name to name in it (`a_cmd=b_cmd=...`). Once a rest is no key, for
+ * want of a digit or a capital or for a character that no key has, no shorter rest up to there is one, unless by its shape.
+ */
+function keysInWords(): (at: number, rest: string) => boolean {
+  let noneUpTo = -1;
+  return (at, rest) => {
+    if (at <= noneUpTo) return hasSecretShape(rest);
+    if (looksLikeSecretValue(rest)) return true;
+    noneUpTo = at + (regExpExec(IN_NO_KEY, rest)?.index ?? rest.length);
+    return false;
+  };
+}
+
+interface Line {
+  readonly start: number;
+  readonly end: number;
+}
+
+/** The line that a place stands in. A line is looked for once, for every place in it. */
+function linesOf(text: string): (at: number) => Line {
+  let line: Line = { start: 0, end: -1 };
+  return (at) => {
+    if (at < line.start || at > line.end) {
+      const end = text.indexOf("\n", at);
+      line = { start: text.lastIndexOf("\n", at - 1) + 1, end: end === -1 ? text.length : end };
+    }
+    return line;
   };
 }
 
@@ -332,6 +392,9 @@ function namedValues(
   const spans: Span[] = [];
   const quotes = new OpenQuotes(text, posix);
   const head = isArgument ? ARGUMENT : ASSIGNMENT;
+  const runAt = runsOf(isArgument ? ARGUMENT_VALUE : ASSIGNED_VALUE, text);
+  const lineAt = linesOf(text);
+  const isKeyAt = keysInWords();
   for (let next = 0; ; ) {
     head.lastIndex = next;
     const found = regExpExec(head, text);
@@ -339,20 +402,18 @@ function namedValues(
     const start = found.index + found[0].length;
     const nameEnd = found.index + (found[1]?.length ?? found[0].length);
     quotes.readTo(start);
-    const { from, to, unsure } = valueAt(text, start, quotes, isArgument);
-    const whole = matchAt(
-      isArgument ? ARGUMENT_VALUE : ASSIGNED_VALUE,
-      text,
-      isArgument ? start : from,
-    );
+    const { from, end } = valueAt(text, start, quotes, isArgument);
+    const wholeFrom = isArgument ? start : from;
+    const whole = runAt(wholeFrom);
     if (
       whole !== undefined &&
       regExpTest(NAMES_A_COMMAND, found[1] ?? found[0].trimEnd()) &&
-      !looksLikeSecretValue(whole)
+      !isKeyAt(wholeFrom, whole)
     ) {
       next = start;
       continue;
     }
+    const { to, unsure } = end();
     if (
       isArgument &&
       whole !== undefined &&
@@ -396,7 +457,8 @@ function namedValues(
         isQuoted: /["'`]/u.test(between.replace(/^\\*["']/u, "")),
         isArgument,
         between,
-        ...lineAround(text, found.index, to),
+        before: text.slice(lineAt(found.index).start, found.index),
+        after: text.slice(to, lineAt(to).end),
       })
     )
       continue;
@@ -423,10 +485,8 @@ function userinfo(text: string, posix: boolean): Span[] {
     const whole = matchAt(USERINFO, text, from);
     if (whole === undefined) continue;
     quotes.readTo(from);
-    const to = Math.min(
-      from + whole.length - 1,
-      wordEnd(text, from, new OpenQuotes(text, posix, quotes), true),
-    );
+    const sign = from + whole.length - 1; // the `@`
+    const to = Math.min(sign, wordEnd(text, from, new OpenQuotes(text, posix, quotes), true, sign));
     if (to > from + whole.indexOf(":") + 1) spans.push({ from, to, shown: HIDDEN });
   }
 }

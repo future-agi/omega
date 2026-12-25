@@ -16,7 +16,7 @@ export function notePlannerCallFailure(asker: object | undefined, error: unknown
   const why = redactSecretsInText(error instanceof Error ? error.message : String(error))
     .replace(/\s+/g, " ")
     .trim();
-  const cause = why.length > MAX_ERROR_CHARS ? `${why.slice(0, MAX_ERROR_CHARS - 3)}...` : why;
+  const cause = why.length > MAX_ERROR_CHARS ? `${textStart(why, MAX_ERROR_CHARS - 3)}...` : why;
   failures.set(asker, `the planning call failed: ${cause || "no reason given"}`);
 }
 
@@ -25,3 +25,4 @@ export function planningFailureOf(asker: object): { readonly planningFailure?: s
   const planningFailure = failures.get(asker);
   return planningFailure === undefined ? {} : { planningFailure };
 }
+import { textStart } from "./society-text-cut.js";

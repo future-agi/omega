@@ -3770,7 +3770,7 @@ export function studioSchemaFingerprint(): Promise<{
 }>;
 
 // @public
-export type StudioServedModel = Pick<ModelProvider, "id" | "requestModel" | "route">;
+export type StudioServedModel = Pick<ModelProvider, "id" | "requestModel" | "route" | "billingSource">;
 
 // @public (undocumented)
 export interface StudioServerHandle {

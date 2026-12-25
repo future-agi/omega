@@ -9,7 +9,6 @@ import { LOOKED_UP, SHELL_BUILTIN } from "./shell-line-code-variables.js";
 import { parseShellEvents, type ShellEvent } from "./shell-line-commands.js";
 import {
   joinedLines,
-  lexShellLine,
   type ShellPart,
   type ShellToken,
   type ShellWord,
@@ -24,6 +23,7 @@ import {
   scanWrapper,
   shellProgramName,
 } from "./shell-line-wrappers.js";
+import { readScript } from "./worker-command-segments.js";
 
 /** Shells inside shells (`bash -c`, `$(…)`) read before the rest counts as not shown. */
 const MAX_DEPTH = 8;
@@ -49,9 +49,10 @@ export function writesOutItsPrograms(line: string): boolean {
 /** `around`: the lines this one is written in, whose variables it may have. */
 function isLineShown(line: string, around: string, depth: number): boolean {
   if (depth > MAX_DEPTH || collectFunctionNames(line).size > 0) return false;
-  const { tokens, anomalies } = lexShellLine(line);
+  const lexed = readScript(line);
+  if (lexed === undefined || lexed.anomalies.length > 0) return false;
   const text = `${around}\n${joinedLines(line)}`;
-  return anomalies.length === 0 && areShown(tokens, text, depth);
+  return areShown(lexed.tokens, text, depth);
 }
 
 const areShown = (tokens: readonly ShellToken[], text: string, depth: number): boolean =>

@@ -19,7 +19,7 @@
       "packages/core/src/eval-suite-keys.ts:4-49": [{ "text": "export function assertNoJudgesKeyTypo(value: object, path: string): void {", "sha": "3d54a2e2c981" }],
       "packages/core/src/evals.ts:1080-1216": [{ "text": "id: judge.id, kind: judge.kind, passed: judge.passed, score: judge.score, required: judge.required, reason: judge.reason", "sha": "071608375fea" }],
       "packages/core/src/evals.ts:1096-1106": [{ "text": "let toolNames: string[] = [];", "sha": "657f5330e329" }],
-      "packages/core/src/evals.ts:1414-1420": [{ "text": "if (typeof value === \"string\") {", "sha": "9d82fd613644" }],
+      "packages/core/src/evals.ts:1423-1429": [{ "text": "function requiredStringParam(params: JsonObject, key: string, kind: EvalJudgeKind): string {", "sha": "12d9158c9a05" }],
       "packages/core/src/evals.ts:1470-1473": [{ "text": "cursor += 1;", "sha": "67288335022b" }],
       "packages/core/src/evals.ts:380-382": [{ "text": "", "sha": "152a72cfc783" }],
       "packages/core/src/evals.ts:462-483": [{ "text": "const listedTraceEvents = await listTraceEvents(this.options.runtime.trace, output.traceId);", "sha": "8bff264c988f" }],

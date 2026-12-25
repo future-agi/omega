@@ -100,6 +100,8 @@ export interface WatchOptions {
   readonly onPhase?: (phase: string) => void;
   readonly sleep?: (ms: number) => Promise<void>;
   readonly now?: () => number;
+  /** Environment used to enforce local-only before a prompt reaches the attached server. */
+  readonly env?: NodeJS.ProcessEnv;
 }
 
 const DEFAULT_TIMEOUT_MS = 300_000;
@@ -123,10 +125,11 @@ export async function runAttached(
   watch: WatchOptions = {}
 ): Promise<AttachedRun> {
   const base = normalizeServerUrl(serverUrl);
+  const send = localOnlyFetch(fetchImpl, "A remote Omega server", watch.env);
   const created = await postJson(base, token, "/workspace/conversations", {
     input: input.prompt,
     ...(input.agentId !== undefined ? { agentId: input.agentId } : {})
-  }, fetchImpl, "The server refused to start this run.", {
+  }, send, "The server refused to start this run.", {
     [SURFACE_HEADER]: TUI_SURFACE,
     ...(input.initiator !== undefined ? { "x-omega-initiator": chatInitiatorHeader(input.initiator) } : {})
   });
@@ -140,7 +143,7 @@ export async function runAttached(
   if (conversationId === undefined) {
     throw new AccountAuthError(500, "The server started a run it did not name.");
   }
-  return await watchRun(base, token, conversationId, fetchImpl, watch);
+  return await watchRun(base, token, conversationId, send, watch);
 }
 
 /** Poll one conversation until it is terminal, or until the WATCH (not the run) times out. */
@@ -381,3 +384,4 @@ function optional<K extends string>(key: K, value: string | undefined): Record<K
 import type { JsonObject } from "@omega/core";
 import { maskServerPostBody } from "../omega-server-client.js";
 import { pathSegment } from "../path-segment.js";
+import { localOnlyFetch } from "@omega/core";

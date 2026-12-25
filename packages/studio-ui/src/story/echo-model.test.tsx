@@ -143,6 +143,11 @@ describe("offline echo model UX", () => {
       setter.call(input, "synthetic-session-test-key");
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
+    // The pasted key can be checked by eye, and its label still names the field alone.
+    const show = host.querySelector<HTMLButtonElement>('[data-testid="switch-model-key-input-show"]')!;
+    expect([input.type, show.textContent, input.labels?.length]).toEqual(["password", "Show", 1]);
+    await act(async () => { show.click(); });
+    expect([input.type, show.textContent, input.value]).toEqual(["text", "Hide", "synthetic-session-test-key"]);
     await act(async () => {
       form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     });

@@ -4013,7 +4013,7 @@ function compactTerminalPreferencesConfig(input: {
     vimMode: input.vimMode
   };
   if (input.title.trim().length > 0) {
-    out.title = input.title.trim().slice(0, 120);
+    out.title = textStart(input.title.trim(), 120);
   }
   return out;
 }
@@ -4220,3 +4220,4 @@ function indentSubsequentLines(value: string, indent: string): string {
     .join("\n");
 }
 import { CHAT_MODEL_PLACEHOLDER } from "./provider-catalog-data.js"; // appended so no line above moves
+import { textStart } from "../society/text-start.js";

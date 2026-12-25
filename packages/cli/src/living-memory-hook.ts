@@ -429,17 +429,17 @@ export async function recordClosedLoopActionEpisode(
             {
               tool: "agent.respond",
               status: effectiveOutcome === "success" ? "ok" : "error",
-              ...(options.summary !== undefined ? { outputSummary: options.summary.slice(0, 160) } : {}),
+              ...(options.summary !== undefined ? { outputSummary: textStart(options.summary, 160) } : {}),
               ...(options.durationMs !== undefined ? { durationMs: options.durationMs } : {})
             }
           ];
     const saved = await recordActionEpisode(options.memory, options.tenant, {
-      goal: options.task.slice(0, 400),
+      goal: textStart(options.task, 400),
       ...(options.sessionId !== undefined ? { sessionId: options.sessionId } : {}),
       outcome: effectiveOutcome,
       actions,
       errors,
-      ...(options.summary !== undefined ? { resolution: options.summary.slice(0, 600) } : {})
+      ...(options.summary !== undefined ? { resolution: textStart(options.summary, 600) } : {})
     });
 
     const hadRecovery = effectiveOutcome === "success" && !(questionOnly && memoryLookupOnly) && (errors.length > 0 || steps.length >= 2);
@@ -456,3 +456,4 @@ export async function recordClosedLoopActionEpisode(
     return { recorded: false, distilledPlaybooks: 0 };
   }
 }
+import { textStart } from "./society/text-start.js";

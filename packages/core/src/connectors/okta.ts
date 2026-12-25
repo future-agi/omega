@@ -844,7 +844,7 @@ async function readBody(response: OktaResponse, limit: number, signal: AbortSign
   const stream = response.body;
   if (typeof stream !== "object" || stream === null || typeof stream.getReader !== "function") {
     const text = await response.text();
-    return Buffer.byteLength(text) > limit ? { text: text.slice(0, limit), overflow: true } : { text, overflow: false };
+    return Buffer.byteLength(text) > limit ? { text: textStart(text, limit), overflow: true } : { text, overflow: false };
   }
   const reader = stream.getReader();
   const stop = (): void => {
@@ -893,7 +893,7 @@ function requireObject(value: unknown, tool: string): unknown {
 
 function scalar(value: unknown): JsonValue | undefined {
   if (value === null || typeof value === "number" || typeof value === "boolean") return value;
-  if (typeof value === "string") return value.length > MAX_TEXT_CHARS ? value.slice(0, MAX_TEXT_CHARS) : value;
+  if (typeof value === "string") return value.length > MAX_TEXT_CHARS ? textStart(value, MAX_TEXT_CHARS) : value;
   return undefined;
 }
 
@@ -939,3 +939,4 @@ function projectAppUser(value: unknown): JsonObject {
     ...nested("credentials", value, ["userName"])
   }, ["id"]);
 }
+import { textStart } from "../society-text-cut.js";

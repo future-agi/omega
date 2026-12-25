@@ -604,19 +604,19 @@ function gitReads(args: readonly string[]): boolean {
 const CHANGERS =
   /^(?:chattr|chgrp|chown|dd|ed|ex|install|ln|mkdir|mkfifo|mv|patch|rm|rmdir|setfacl|shred|split|tee|truncate|unlink|unzip)$/;
 /** The same behind `xargs`, for the names a command prints. */
-const CHANGES_NAMES =
+export const CHANGES_NAMES =
   /\bxargs\b[^|;&\n]*\b(?:chgrp|chown|ln|mv|rm|rmdir|sed\s+-\w*i|shred|tee|truncate|unlink)\b/;
 const GIT_CHANGES =
   /^(?:add|am|apply|checkout|cherry-pick|clean|commit|fetch|filter-branch|gc|init|merge|mv|prune|pull|push|read-tree|rebase|repack|reset|restore|revert|rm|switch|update-index|update-ref)$/;
 
 /**
- * Whether a command is known to change files it names, or to have their names (`line` is the whole line) changed. `reads` is what
+ * Whether a command is known to change files it names, or to have their names changed (`handed`: {@link CHANGES_NAMES} is in the whole line). `reads` is what
  * {@link readWords} says of it. A program that is not known, or whose use here is not, is neither: it may do both.
  */
 export function changesFiles(
   words: readonly (string | undefined)[],
   reads: ReadonlySet<number>,
-  line = "",
+  handed = false,
 ): boolean {
   if (reads.size > 0) return false;
   const at = startedProgram(words);
@@ -633,7 +633,7 @@ export function changesFiles(
         args.some(
           (word, index) => CHANGERS.test(word) && /^-(?:exec|ok)/.test(args[index - 1] ?? ""),
         ) ||
-        regExpTest(CHANGES_NAMES, line)
+        handed
       );
     case "git":
       return gitChanges(args);
@@ -646,7 +646,7 @@ export function changesFiles(
     case "mawk":
       return some(/^(?:-i|--include)|[>|]\s*"|\bsystem\b/);
     default:
-      return regExpTest(CHANGES_NAMES, line);
+      return handed;
   }
 }
 

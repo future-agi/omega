@@ -135,27 +135,8 @@ export function promptCacheDiagnosticMask(request: ModelRequest): (text: string)
 }
 
 /** Keep the original typed status, refusal classification and captured dispatch metadata. */
-export async function promptCacheHttpError(providerId: string, response: Response, mask: (text: string) => string) {
-  const error = await modelProviderHttpError(providerId, response);
-  // A mask that refuses must not take the status, the wait and the error class with it.
-  const masked = (text: string, withheld: string): string => {
-    try {
-      return mask(text);
-    } catch {
-      return withheld;
-    }
-  };
-  const withheld = `Model provider failed: ${error.status} [diagnostic withheld].`;
-  error.message = masked(error.message, withheld);
-  if (error.stack !== undefined) error.stack = masked(error.stack, withheld);
-  if (error.errorType !== undefined) Object.defineProperty(error, "errorType", { value: masked(error.errorType, "[withheld]") });
-  // `capRef` is free text of the body.
-  const refusal = error.admissionRefusal;
-  if (refusal !== undefined) {
-    const capRef = masked(refusal.capRef, "[withheld]");
-    Object.defineProperty(error, "admissionRefusal", { value: Object.freeze({ ...refusal, capRef }) });
-  }
-  return error;
+export function promptCacheHttpError(providerId: string, response: Response, mask: (text: string) => string) {
+  return modelProviderHttpError(providerId, response, "", mask);
 }
 
 /**

@@ -1,0 +1,5 @@
+---
+"@omega/studio-ui": patch
+---
+
+Fixed: on a phone, Studio's header shows more of the names in it. Behind `omega serve` the name of the agent was cut to a letter or not there at all, and so was the name of an open chat: the caller's chip now gives its room to the name, down to its icon, and still opens your details. On a phone 360 to 480 px wide a short agent name, such as "Router", is whole there until a turn has run. From then on **History** stands beside **Story** and **Map**, and the name gets what they leave it: a few letters of a longer one at 390 px, still no more than a letter at 360 px, and less while a run waits for you, as the waiting button stands there too. On a phone up to 400 px wide the theme button then gives its place to that button on a page with **History**, and the menu button stays inside the window. On Home **Monitor** is its icon alone beside that chip, so on a phone 390 px wide the project's name is whole beside a short caller name. In `omega dev`, an agent with a **History** tab shows its own name alone rather than two cut ones. A right-to-left name that is too long for the header now shows its first letters, not its last.

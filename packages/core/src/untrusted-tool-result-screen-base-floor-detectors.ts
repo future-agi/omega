@@ -44,7 +44,7 @@ function redactedPreviewOf(value: string): string {
   if (value.length < MIN_LENGTH_FOR_PREFIX) {
     return `…(${value.length} chars)`;
   }
-  return `${value.slice(0, PREVIEW_PREFIX)}…(${value.length} chars)`;
+  return `${textStart(value, PREVIEW_PREFIX)}…(${value.length} chars)`;
 }
 
 /** Build a detector from a regex whose every match is a finding. */
@@ -331,3 +331,4 @@ const hasSymbol = regExpTester(/[^A-Za-z0-9]/);
 const endsWithIdentifierWord = regExpTester(/(?:name|id|path|file|ref|arn|url|limit)$/i);
 const endsWithSecretWord = regExpTester(/(?:secret|token|key|password)$/i);
 const isPasswordName = regExpTester(/passw|pwd/i);
+import { textStart } from "./society-text-cut.js";

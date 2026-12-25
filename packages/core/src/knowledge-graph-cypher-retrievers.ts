@@ -133,7 +133,7 @@ function cellText(value: unknown): string {
   else {
     try { text = JSON.stringify(value) ?? "null"; } catch { text = "null"; }
   }
-  return text.length > MAX_CELL_CHARS ? `${text.slice(0, MAX_CELL_CHARS)}...` : text;
+  return text.length > MAX_CELL_CHARS ? `${textStart(text, MAX_CELL_CHARS)}...` : text;
 }
 
 /** Column names and positional rows from either client result shape, each cell as JSON as the text-to-Cypher answerer reads it. */
@@ -363,3 +363,4 @@ export function createCypherTemplateRetriever(input: CypherTemplateRetrieverOpti
     }
   };
 }
+import { textStart } from "./society-text-cut.js";

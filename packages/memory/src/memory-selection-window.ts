@@ -9,7 +9,7 @@ const words = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]
 
 /** Call only with the admitted bounded pool. Oversize requests retain the legacy prefix. */
 export function createMemorySelectionWindow(query: string, contents: readonly string[]): (content: string) => string {
-  const prefix = (content: string) => content.slice(0, MAX_VIEW);
+  const prefix = (content: string) => textStart(content, MAX_VIEW);
   if (contents.reduce((total, content) => total + content.length, 0) > MAX_REQUEST) return prefix;
   const terms = [...new Set(words(query.slice(0, MAX_VIEW)))].slice(0, MAX_TERMS);
   if (terms.length === 0) return prefix;
@@ -49,3 +49,4 @@ export function createMemorySelectionWindow(query: string, contents: readonly st
     return notice + content.slice(from, to);
   };
 }
+import { textStart } from "./internal/whole-text.js";

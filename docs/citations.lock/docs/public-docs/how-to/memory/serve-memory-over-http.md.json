@@ -4,10 +4,10 @@
   "docs": {
     "docs/public-docs/how-to/memory/serve-memory-over-http.md": {
       "packages/core/src/contexts.ts:242-254": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/memory/src/stores/memory.ts:11991-11994": [{ "text": "admitted: false,", "sha": "550254063061" }],
-      "packages/memory/src/stores/memory.ts:12180-12191": [{ "text": "withheld: partitioned.withheld.map((entry) => ({ record: entry.item, visibility: entry.visibility }))", "sha": "257eb90219c6" }],
-      "packages/memory/src/stores/memory.ts:12193-12199": [{ "text": "readonly orgId?: string;", "sha": "8bd162af4cd2" }],
+      "packages/memory/src/stores/memory.ts:12211-12222": [{ "text": "export function memoryRecordVisibleToScopeIdentity(record: MemoryRecord, identity: MemoryScopeIdentity): boolean {", "sha": "1deb9cb24af6" }],
+      "packages/memory/src/stores/memory.ts:12225-12230": [{ "text": "export function filterMemoryRecordsForScopeIdentity(", "sha": "a6c196fa4287" }],
       "packages/memory/src/stores/memory.ts:12229-12238": [{ "text": "memoryTenantFilterIds(identity, \"list\", false); return records.filter((record) => memoryRecordVisibleToScopeIdentity(record, identity)); // S4c round 2: the identity's ids through the one boundary", "sha": "4e3540a29452" }],
+      "packages/memory/src/stores/memory.ts:12232-12245": [{ "text": "function memorySecondaryIdentityMismatch(record: MemoryRecord, query: MemoryScopeIdentity, administratorAcrossTenants = false): MemoryAdmissionVerdict | undefined {", "sha": "cb31728ef135" }],
       "packages/memory/src/stores/memory.ts:12259-12262": [{ "text": "// tenant's memory.", "sha": "ce3420722871" }],
       "packages/memory/src/stores/memory.ts:327-340": [{ "text": "record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">,", "sha": "a529cfa50a65" }]
     }

@@ -1005,7 +1005,7 @@ function eventSummary(event: unknown): JsonObject {
     status: stringField(event, "status"),
     htmlLink: stringField(event, "htmlLink"),
     description: description !== undefined && description.length > MAX_DESCRIPTION_CHARS
-      ? `${description.slice(0, MAX_DESCRIPTION_CHARS)}… [truncated]`
+      ? `${textStart(description, MAX_DESCRIPTION_CHARS)}… [truncated]`
       : description,
     attendees: attendees.length > 0 ? attendees : undefined,
     organizer: stringField(objectField(event, "organizer"), "email")
@@ -1023,3 +1023,4 @@ function compact(value: Record<string, JsonValue | undefined>): JsonObject {
   for (const [key, field] of Object.entries(value)) if (field !== undefined) out[key] = field;
   return out;
 }
+import { textStart } from "../society-text-cut.js";

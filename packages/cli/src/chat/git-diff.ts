@@ -91,9 +91,11 @@ export type GitRunner = (args: readonly string[], cwd: string) => string | Promi
  * thread that renders the TUI, and `execFileSync` froze it (no spinner, dropped keys) for every git
  * call — up to five `rev-parse` probes for a bare `--base`, and more to classify a failure.
  */
-export const defaultGitRunner: GitRunner = (args, cwd) =>
-  execGit(args, {
+export const gitRunner = (signal?: AbortSignal): GitRunner => async (args, cwd) => {
+  signal?.throwIfAborted();
+  return execGit(args, {
     cwd,
+    ...(signal === undefined ? {} : { signal }),
     timeoutMs: 5_000,
     // A real working-tree diff can be many MB; a 1 MB cap would wrongly trip the fail-soft fallback
     // (caught in dogfood: a 132k-line diff fell back to freeform).
@@ -101,6 +103,9 @@ export const defaultGitRunner: GitRunner = (args, cwd) =>
     // `git diff --no-index` returns 1 when it finds differences, but stdout is still the diff we need.
     ...(args.includes("--no-index") ? { allowedExitCodes: [1] } : {})
   });
+};
+
+export const defaultGitRunner = gitRunner();
 
 const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
@@ -134,7 +139,8 @@ async function includeUntrackedDiffs(
   workspaceRoot: string,
   trackedDiff: string,
   run: GitRunner,
-  pathspecs: typeof chatDiffPathspecs | undefined
+  pathspecs: typeof chatDiffPathspecs | undefined,
+  newFileDiffs: ((paths: readonly string[]) => Promise<readonly string[]>) | undefined
 ): Promise<UncommittedDiff> {
   let rawPaths: string;
   try {
@@ -146,6 +152,10 @@ async function includeUntrackedDiffs(
   if (!rawPaths.includes("\0")) return { diff: trackedDiff };
   const found = rawPaths.split("\0").filter((file) => file.length > 0);
   if (pathspecs !== undefined) return { diff: trackedDiff, leftOut: newFilesNotReviewed(found.length) };
+  if (newFileDiffs !== undefined) {
+    const made = found.length === 0 ? [] : await newFileDiffs(found);
+    return { diff: [trackedDiff, ...made].filter((diff) => diff.length > 0).join(trackedDiff.length > 0 ? "\n" : "") };
+  }
   const chosen: string[] = [];
   let bytes = 0;
   for (const file of found) {
@@ -210,12 +220,14 @@ function gitArgsForScope(scope: ReviewScope): readonly string[] | undefined {
  * Compute the diff for a preset scope. `base` mode with no ref resolves the repo's default branch
  * (origin/HEAD → main → master). Fail-soft: any error returns `{ ok: false, reason }`. `pathspecs`
  * gives the git pathspecs of a diff; one for a model prompt leaves out chat's protected paths and new files.
+ * `newFileDiffs` makes the diffs of the files git does not track yet, in place of one git run for each and its limits.
  */
 export async function computeReviewDiff(
   workspaceRoot: string,
   scope: ReviewScope,
   run: GitRunner = defaultGitRunner,
-  pathspecs?: typeof chatDiffPathspecs
+  pathspecs?: typeof chatDiffPathspecs,
+  newFileDiffs?: (paths: readonly string[]) => Promise<readonly string[]>
 ): Promise<ReviewDiffResult> {
   if (scope.mode === "freeform") {
     return { ok: false, cause: "no-scope", reason: "no diff scope" };
@@ -236,7 +248,7 @@ export async function computeReviewDiff(
   try {
     const tracked = await run(args, workspaceRoot);
     const { diff, ...rest }: UncommittedDiff = effectiveScope.mode === "uncommitted"
-      ? await includeUntrackedDiffs(workspaceRoot, tracked, run, pathspecs)
+      ? await includeUntrackedDiffs(workspaceRoot, tracked, run, pathspecs, newFileDiffs)
       : { diff: tracked };
     const stat = computeStat(diff);
     return { ok: true, command: `git ${args.join(" ")}`, diff, stat, ...rest };
@@ -254,7 +266,7 @@ export async function computeReviewDiff(
         try {
           await run(["rev-parse", "--is-inside-work-tree"], workspaceRoot);
           const tracked = await run(await withPathspecs(["diff", EMPTY_TREE]), workspaceRoot);
-          const { diff, ...rest } = await includeUntrackedDiffs(workspaceRoot, tracked, run, pathspecs);
+          const { diff, ...rest } = await includeUntrackedDiffs(workspaceRoot, tracked, run, pathspecs, newFileDiffs);
           const stat = computeStat(diff);
           return { ok: true, command: `git diff ${EMPTY_TREE}`, diff, stat, ...rest };
         } catch {
@@ -285,14 +297,16 @@ export function computeStat(diff: string): { files: number; insertions: number; 
   let files = 0;
   let insertions = 0;
   let deletions = 0;
-  for (const line of diff.split("\n")) {
-    if (line.startsWith("diff --git ")) {
+  // Read in place: a large diff has millions of lines, and a string for each of them stops the screen.
+  for (let at = 0, next = 0; next >= 0; at = next + 1) {
+    if (diff.startsWith("diff --git ", at)) {
       files += 1;
-    } else if (line.startsWith("+") && !line.startsWith("+++")) {
+    } else if (diff.startsWith("+", at) && !diff.startsWith("+++", at)) {
       insertions += 1;
-    } else if (line.startsWith("-") && !line.startsWith("---")) {
+    } else if (diff.startsWith("-", at) && !diff.startsWith("---", at)) {
       deletions += 1;
     }
+    next = diff.indexOf("\n", at);
   }
   return { files, insertions, deletions };
 }

@@ -17,7 +17,7 @@ Rule files in `.omega/rules/` (`.md`) and `.cursor/rules/` (`.md` and `.mdc`) ap
 
 <details><summary>Source</summary>
 
-The file list: `packages/cli/src/instruction-files.ts:32` and `:355`; the limits: `packages/cli/src/chat/project-instructions.ts:24-25`. The layer order: `packages/cli/src/instruction-files.ts:345-362`. Imports and their refusals: `packages/cli/src/instruction-files.ts:243-257` and `:270`. Rule scope: `packages/cli/src/instruction-files.ts:118-150` and `:363-379`. Reduced trust withholds the files: `packages/cli/src/instruction-files.ts:263` and `packages/cli/src/chat/project-instructions.ts:125`. `/init`: `packages/cli/src/chat/project-init-surface.ts:153`.
+The file list: `packages/cli/src/instruction-files.ts:32` and `:355`; the limits: `packages/cli/src/chat/project-instructions.ts:24-25`. The layer order: `packages/cli/src/instruction-files.ts:345-362`. Imports and their refusals: `packages/cli/src/instruction-files.ts:243-257` and `:270`. Rule scope: `packages/cli/src/instruction-files.ts:118-150` and `:363-379`. Reduced trust withholds the files: `packages/cli/src/instruction-files.ts:263` and `packages/cli/src/chat/project-instructions.ts:125`. `/init`: `packages/cli/src/chat/project-init-surface.ts:158`.
 
 </details>
 
@@ -70,7 +70,7 @@ The word "project" is a display label, not a separate scope. `scopes.visible` is
 
 <details><summary>Source</summary>
 
-`/add`, `@path` and `/learn` are registry commands ([Slash commands](slash-commands.md)); the `@` prefix is `packages/cli/src/chat/tui/keybindings.ts:75-81`. The memory store path is `packages/cli/src/chat-command.ts:1141-1169`. The `/memory` record states the scope and `"isolation": "fail-closed"` (`omega-chat-memory-transparency/v0`), which `context.test.ts` pins. The `workspace` to `project` label is `MemoryScopeStatus` and `scopeLabel` in `packages/cli/src/chat/memory-transparency-surface.ts:111-117`, `:988-992` and `:1995-1998`; the `scope` object is at `:1135-1142`.
+`/add`, `@path` and `/learn` are registry commands ([Slash commands](slash-commands.md)); the `@` prefix is `packages/cli/src/chat/tui/keybindings.ts:76-82`. The memory store path is `packages/cli/src/chat-command.ts:1169-1197`. The `/memory` record states the scope and `"isolation": "fail-closed"` (`omega-chat-memory-transparency/v0`), which `context.test.ts` pins. The `workspace` to `project` label is `MemoryScopeStatus` and `scopeLabel` in `packages/cli/src/chat/memory-transparency-surface.ts:126-132`, `:1013-1017` and `:2032-2035`; the `scope` object is at `:1160-1167`.
 
 </details>
 
@@ -83,7 +83,7 @@ The percentage in the forecast and fold notices, and the `pct` field of the line
 - An estimate of the next request at about four characters per token: the conversation history, the agent instructions and the tool schemas. The full-screen interface also counts pinned files, and after a turn with a single model call it scales the estimate to match the provider's reported tokens.
 - The token count the provider reported for the latest model call: input plus output tokens in line mode, input tokens in the full-screen interface.
 
-The estimate leaves out recalled memory, skills and other text the runtime adds to the system prompt. The provider count includes them, but only when the provider reports usage; otherwise the percentage can read low. The window comes from the provider route, else from the model family, else 128,000 tokens. If the percentage looks low next to the provider's input tokens for one request (a turn with tool calls bills several), run `/compact --dry-run` to see what a fold keeps, then `/compact` to fold before 90%.
+The estimate leaves out recalled memory, skills and other text the runtime adds to the system prompt. The provider count includes them, but only when the provider reports usage; otherwise the percentage can read low. The window comes from your `models.json`, else from the provider route, else from the model family, else 128,000 tokens; `/model` in line mode and `/context` say which. It is the same for one provider and model however the chat starts: full screen, line mode, `-p` or a resumed session. If the percentage looks low next to the provider's input tokens for one request (a turn with tool calls bills several), run `/compact --dry-run` to see what a fold keeps, then `/compact` to fold before 90%.
 
 ## When old messages drop
 
@@ -97,7 +97,7 @@ For a dropped summary that line is `[Earlier conversation summary — reference 
 
 <details><summary>Source</summary>
 
-The percentage: `packages/cli/src/chat/auto-compaction.ts:73-91`, `packages/cli/src/chat-command.ts:3519-3520`, `packages/cli/src/chat/tui/context-ledger.ts:187-189`, `packages/core/src/context-budget.ts:39-52`. Dropped history and its note: `packages/core/src/runtime-context-manager.ts:1006-1053`, `packages/core/src/context-view-window.ts:49-67`, `packages/core/src/context-dropped-digest.ts:25`.
+The percentage: `packages/cli/src/chat/auto-compaction.ts:73-91`, `packages/cli/src/chat-command.ts:3562-3563`, `packages/cli/src/chat/tui/context-ledger.ts:187-189`, `packages/core/src/context-budget.ts:39-52`. Dropped history and its note: `packages/core/src/runtime-context-manager.ts:1006-1053`, `packages/core/src/context-view-window.ts:49-67`, `packages/core/src/context-dropped-digest.ts:25`.
 
 </details>
 
@@ -184,6 +184,6 @@ Other copies of a text are not checked, and while one is live an erase of the ot
 
 <details><summary>Source</summary>
 
-The request bodies are what the chat sent to the endpoint; `context-across-sessions.test.ts` asserts the `## AGENTS.md` block in the first system message and the fact behind the new question. The `remember` tool and the recalled memory block come from the chat's governed memory (`/memory`), and the restored turns from `--continue` (`packages/cli/src/chat-command.ts:598-608`).
+The request bodies are what the chat sent to the endpoint; `context-across-sessions.test.ts` asserts the `## AGENTS.md` block in the first system message and the fact behind the new question. The `remember` tool and the recalled memory block come from the chat's governed memory (`/memory`), and the restored turns from `--continue` (`packages/cli/src/chat-command.ts:601-611`).
 
 </details>

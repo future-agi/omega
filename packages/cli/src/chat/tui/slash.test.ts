@@ -35,6 +35,9 @@ describe("resolveTuiSlash", () => {
     expect(resolveTuiSlash("/quit").kind).toBe("exit");
     expect(resolveTuiSlash(":q").kind).toBe("exit");
     expect(resolveTuiSlash("/stop").kind).toBe("interrupt");
+    expect(resolveTuiSlash("/pause ")).toEqual({ kind: "pauseTurn" });
+    expect(resolveTuiSlash("/pause now")).toMatchObject({ kind: "usage", command: "/pause" });
+    expect(TUI_NATIVE_COMMANDS.map((command) => command.name)).toContain("/pause");
     expect(resolveTuiSlash("/cancel").kind).toBe("interrupt");
     expect(resolveTuiSlash("/manage")).toEqual({ kind: "manage" });
     expect(resolveTuiSlash("/manage schedules").kind).toBe("usage");
@@ -326,6 +329,7 @@ describe("resolveTuiSlash", () => {
     expect(help).toContain("/model");
     expect(help).toContain("choose which AI model to use");
     expect(help).toContain("/stop");
+    expect(help).toMatch(/\/stop +stop the current response \(\/pause holds it until \/resume\)/);
     expect(help).toContain("More: /help all shows every command · /help <word> searches");
     // The jargon walls are gone from the default help surface.
     expect(help).not.toMatch(/society|organism|task-tree|elastic|catalog|lanes|receipt/i);

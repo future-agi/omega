@@ -1848,6 +1848,7 @@ const SITE_SPEC_VERSION: "omega-site-spec/v1";
 interface SiteCtaSection {
     // (undocumented)
     readonly cta?: SiteLink;
+    readonly id?: string;
     // (undocumented)
     readonly kind: "cta";
     // (undocumented)
@@ -1871,6 +1872,7 @@ interface SiteFeaturesSection {
     readonly eyebrow?: string;
     // (undocumented)
     readonly features: readonly SiteFeature[];
+    readonly id?: string;
     // (undocumented)
     readonly kind: "features";
     // (undocumented)
@@ -1895,6 +1897,7 @@ interface SiteFooterSection {
     readonly columns?: readonly SiteFooterColumn[];
     // (undocumented)
     readonly copyright?: string;
+    readonly id?: string;
     // (undocumented)
     readonly kind: "footer";
     // (undocumented)
@@ -1913,6 +1916,7 @@ interface SiteGalleryItem {
 interface SiteGallerySection {
     // (undocumented)
     readonly eyebrow?: string;
+    readonly id?: string;
     // (undocumented)
     readonly items: readonly SiteGalleryItem[];
     // (undocumented)
@@ -1932,6 +1936,7 @@ interface SiteHeroSection {
     // (undocumented)
     readonly headline: string;
     readonly highlights?: readonly string[];
+    readonly id?: string;
     // (undocumented)
     readonly kind: "hero";
     // (undocumented)
@@ -2021,6 +2026,7 @@ interface SiteTextSection {
     readonly blocks: readonly SiteTextBlock[];
     // (undocumented)
     readonly eyebrow?: string;
+    readonly id?: string;
     // (undocumented)
     readonly kind: "text";
     // (undocumented)

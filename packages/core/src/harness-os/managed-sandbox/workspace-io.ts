@@ -127,7 +127,7 @@ export async function captureWorkspace(input: CaptureWorkspaceInput): Promise<Ar
     for await (const candidate of stream) {
       const file = requireFile(candidate, io.kind);
       if (seen.has(file.path)) {
-        throw new ManagedSandboxError("snapshot_corrupt", `Workspace I/O '${io.kind}' returned duplicate path '${file.path}'.`);
+        throw new ManagedSandboxError("snapshot_corrupt", `Workspace I/O '${io.kind}' returned duplicate path '${shownPath(file.path)}'.`);
       }
       if (entries.length + 1 > limits.maxFiles) {
         throw new ManagedSandboxError("snapshot_too_large", `Snapshot of '${sandboxId}' has more than ${limits.maxFiles} files.`);
@@ -177,11 +177,11 @@ export async function createWorkspaceWithFiles(input: CreateWorkspaceWithFilesIn
   const { files: _files, fileModes, directoryModes: _directoryModes, modifiedTimes: _modifiedTimes, links: _links, ...emptySpec } = spec;
   for (const filePath of Object.keys(files)) {
     if (!isSafeSnapshotPath(filePath)) {
-      throw new ManagedSandboxError("invalid_options", `Refusing to write an unsafe workspace path '${filePath}'.`);
+      throw new ManagedSandboxError("invalid_options", `Refusing to write an unsafe workspace path '${shownPath(filePath)}'.`);
     }
     const mode = fileModes !== undefined && Object.hasOwn(fileModes, filePath) ? fileModes[filePath] : undefined;
     if (mode !== undefined && (typeof mode !== "number" || !Number.isInteger(mode) || mode < 0 || mode > 0o777)) {
-      throw new ManagedSandboxError("invalid_options", `Invalid permission mode for '${filePath}'.`);
+      throw new ManagedSandboxError("invalid_options", `Invalid permission mode for '${shownPath(filePath)}'.`);
     }
   }
   const workspace = await createValidatedWorkspace(provider, emptySpec);
@@ -218,7 +218,7 @@ async function storeFile(artifacts: ArtifactFS, workspace: SandboxWorkspace, fil
       metadata: { workspaceId: workspace.id, relativePath: file.path, sourceLabel: `workspace-io:${kind}` } as JsonObject
     });
   } catch (error) {
-    throw new ManagedSandboxError("snapshot_corrupt", `Snapshot file '${file.path}' could not be stored: ${providerErrorMessage(error)}`, {
+    throw new ManagedSandboxError("snapshot_corrupt", `Snapshot file '${shownPath(file.path)}' could not be stored: ${providerErrorMessage(error)}`, {
       cause: error
     });
   }
@@ -261,14 +261,14 @@ function requireFile(candidate: unknown, kind: string): ManagedWorkspaceFile {
   }
   const { path: filePath, bytes } = candidate as Record<string, unknown>;
   if (!isSafeSnapshotPath(filePath)) {
-    throw new ManagedSandboxError("snapshot_corrupt", `Workspace I/O '${kind}' returned an unsafe path.`);
+    throw new ManagedSandboxError("snapshot_corrupt", `Workspace I/O '${kind}' returned an unsafe path${typeof filePath === "string" ? ` '${shownPath(textStart(filePath, 200))}'` : ""}.`);
   }
   if (!(bytes instanceof Uint8Array)) {
-    throw new ManagedSandboxError("snapshot_corrupt", `Workspace I/O '${kind}' returned non-byte content for '${filePath}'.`);
+    throw new ManagedSandboxError("snapshot_corrupt", `Workspace I/O '${kind}' returned non-byte content for '${shownPath(filePath)}'.`);
   }
   const mode = ownField(candidate, "mode");
   if (mode !== undefined && (typeof mode !== "number" || !Number.isInteger(mode) || mode < 0 || mode > 0o777)) {
-    throw new ManagedSandboxError("snapshot_corrupt", `Workspace I/O '${kind}' returned an invalid permission mode for '${filePath}'.`);
+    throw new ManagedSandboxError("snapshot_corrupt", `Workspace I/O '${kind}' returned an invalid permission mode for '${shownPath(filePath)}'.`);
   }
   return { path: filePath, bytes: new Uint8Array(bytes), ...(mode !== undefined ? { mode } : {}) };
 }
@@ -284,3 +284,5 @@ function asIoError(error: unknown, kind: string, action: string): ManagedSandbox
     detail
   });
 }
+import { textStart } from "../../society-text-cut.js";
+import { shownPath } from "./shown-path.js";

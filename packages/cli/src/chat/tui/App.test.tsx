@@ -215,6 +215,8 @@ describe("ChatApp (Ink integration)", () => {
     });
     await submitSlashLine(first.stdin, first.lastFrame, "/pause ");
     await vi.waitFor(() => expect(controlManagedTask).toHaveBeenCalledWith("pause"));
+    await submitSlashLine(first.stdin, first.lastFrame, "/omega:pause");
+    await vi.waitFor(() => expect(controlManagedTask).toHaveBeenCalledTimes(2));
     first.unmount();
     const resume = render(<ChatApp controller={controller} initialStatus={STATUS} columns={120} />);
     await submitSlashLine(resume.stdin, resume.lastFrame, "/resume");
@@ -227,7 +229,37 @@ describe("ChatApp (Ink integration)", () => {
       await vi.waitFor(() => expect(controlManagedTask).toHaveBeenCalledWith(action));
       next.unmount();
     }
-    await vi.waitFor(() => expect(controlManagedTask.mock.calls.map(([action]) => action)).toEqual(["pause", "resume", "stop", "cancel"]));
+    await vi.waitFor(() => expect(controlManagedTask.mock.calls.map(([action]) => action)).toEqual(["pause", "pause", "resume", "stop", "cancel"]));
+  });
+
+  it("shows a paused turn as paused, and a typed /resume lets it go on instead of opening past conversations", async () => {
+    const dispatched: string[] = [];
+    let handlers: TuiEventHandlers | undefined;
+    const controller: ChatTuiController = {
+      start(h) {
+        handlers = h;
+      },
+      stop() {},
+      submit() {},
+      interrupt() {},
+      resolveApproval() {},
+      dispatchSlash(line) {
+        dispatched.push(line);
+      }
+    };
+    const app = render(<ChatApp controller={controller} initialStatus={STATUS} columns={120} />);
+    await vi.waitFor(() => expect(handlers).toBeDefined());
+    handlers!.onStatus({ busy: true, statusLabel: "thinking", bgTasks: 1 });
+    handlers!.onStatus({ paused: true });
+    await vi.waitFor(() => expect(app.lastFrame() ?? "").toContain("paused — 1 background agent goes on"));
+    // The count follows the lanes, and a frame about something else does not end the pause.
+    handlers!.onStatus({ bgTasks: 0 });
+    await vi.waitFor(() => expect(app.lastFrame() ?? "").toMatch(/paused {2}\d+s · \/resume to continue/));
+    await submitSlashLine(app.stdin, app.lastFrame, "/resume");
+    await vi.waitFor(() => expect(dispatched).toEqual(["/resume"]));
+    handlers!.onStatus({ paused: false });
+    await vi.waitFor(() => expect(app.lastFrame() ?? "").not.toContain("/resume to continue"));
+    app.unmount();
   });
 
   it("stages and removes managed attachment ids through the composer without affecting local controllers", async () => {
@@ -2332,6 +2364,28 @@ describe("ChatApp — /mcp key (Phase MCP 3b: masked secret entry, never echoed)
     stdin.write("\r"); // save
     await vi.waitFor(() => expect(stored).toEqual([{ name: "NOTION_TOKEN", value: "sk-supersecret-123" }]));
     expect(lastFrame() ?? "").not.toContain("sk-supersecret-123"); // not in the confirmation either
+  });
+});
+
+describe("ChatApp — /secret says where the value is", () => {
+  it.each([
+    ["given", "✓ stored MY_TOKEN for this chat's shell."],
+    ["waiting", "✓ stored MY_TOKEN. This chat's shell has not started yet and gets MY_TOKEN when it does"],
+    ["refused", "✓ stored MY_TOKEN, but the shell of this chat takes no secrets."],
+  ] as const)("%s", async (shell, said) => {
+    const stored: string[] = [];
+    const base = createMockTuiController({ schedule: (fn) => { fn(); } });
+    const controller = { ...base, storeMcpSecret: (name: string) => { stored.push(name); }, addChatSecret: () => shell } as typeof base;
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={200} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await submitSlashLine(stdin, lastFrame, "/secret MY_TOKEN");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("enter the chat shell secret for MY_TOKEN"));
+    stdin.write("made-up-value-1234");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("•"));
+    stdin.write("\r");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain(said));
+    expect(stored).toEqual(["MY_TOKEN"]);
+    expect(lastFrame() ?? "").not.toMatch(/couldn't complete|made-up-value/u);
   });
 });
 

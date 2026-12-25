@@ -19,7 +19,7 @@
 import { notesHtml } from "../facts.js";
 import { renderChartSvg } from "./charts.js";
 import { renderVizBoardSvg } from "./board-svg.js";
-import { escapeXml, formatValue } from "./format.js";
+import { escapeXml, formatValue, slugify } from "./format.js";
 import { vizVarDeclarations, VIZ_DARK, VIZ_LIGHT } from "./palette.js";
 import type { VizChart, VizKpi, VizRenderOptions, VizSpec } from "./types.js";
 
@@ -55,7 +55,7 @@ export function renderVizHtml(spec: VizSpec, options: VizRenderOptions = {}): st
     <span class="viz-foot-id">Verifiable dashboard · content-addressed</span>
   </footer>
 </main>
-<script type="image/svg+xml" id="viz-board-svg">${boardSvg}</script>
+<script type="image/svg+xml" id="viz-board-svg" data-file="${escapeXml(slugify(spec.title))}">${boardSvg}</script>
 <script>${STANDALONE_SCRIPT}</script>
 </body>
 </html>`;
@@ -175,7 +175,7 @@ window.addEventListener('message',function(e){var d=e&&e.data;if(d&&d.type==='om
 if(window.top!==window.self)return;
 function svgText(){var s=document.getElementById('viz-board-svg');return s?s.textContent:''}
 function dl(name,blob){var u=URL.createObjectURL(blob);var a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(function(){URL.revokeObjectURL(u)},1500)}
-function slug(){return (document.title||'dashboard').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,60)||'dashboard'}
+function slug(){return document.getElementById('viz-board-svg').getAttribute('data-file')}
 function exportSvg(){dl(slug()+'.svg',new Blob([svgText()],{type:'image/svg+xml'}))}
 function exportPng(){var txt=svgText();var img=new Image();var url='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(txt);img.onload=function(){var s=2;var c=document.createElement('canvas');c.width=img.width*s;c.height=img.height*s;var x=c.getContext('2d');x.scale(s,s);x.drawImage(img,0,0);c.toBlob(function(b){if(b)dl(slug()+'.png',b)},'image/png')};img.src=url}
 function toggle(){var d=root.getAttribute('data-theme')==='dark'||(!root.getAttribute('data-theme')&&window.matchMedia&&window.matchMedia('(prefers-color-scheme:dark)').matches);root.setAttribute('data-theme',d?'light':'dark')}

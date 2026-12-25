@@ -62,6 +62,7 @@ export function createContextSearchPort(options: {
   const fetchImpl = sameHostFetch(
     (own(options, "fetchImpl") as ContextFetch | undefined) ??
       (globalThis.fetch as unknown as ContextFetch),
+    { what: "Web search" },
   );
   const endpoint = ownString(options, "endpoint") ?? CONTEXT_SEARCH_ENDPOINT;
   const timeoutMs = (own(options, "timeoutMs") as number | undefined) ?? WEB_REQUEST_TIMEOUT_MS;
@@ -80,7 +81,7 @@ export function createContextSearchPort(options: {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          query: trimmed.slice(0, MAX_QUERY_CHARS),
+          query: textStart(trimmed, MAX_QUERY_CHARS),
           index: { id: "web" },
           limit,
         }),
@@ -117,3 +118,4 @@ export function createContextSearchPort(options: {
   };
 }
 import { sameHostFetch } from "./same-host-fetch.js";
+import { textStart } from "./society-text-cut.js";

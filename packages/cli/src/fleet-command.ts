@@ -1385,7 +1385,7 @@ function resolveContext(args: readonly string[], io: FleetCommandIo): FleetConte
     ...(token !== undefined && token.length > 0 ? { token } : {}),
     mode: rawMode,
     json: hasFlag(args, "--json"),
-    fetchImpl: io.fetch ?? globalThis.fetch,
+    fetchImpl: localOnlyFetch(io.fetch ?? globalThis.fetch, "A remote Omega server"),
     io
   };
 }
@@ -1740,3 +1740,4 @@ function isFallbackResponse(res: HttpResult): boolean {
   if (FALLBACK_STATUSES.has(res.status)) return true;
   return res.status === 403 && extractResponseErrorCode(res.value) === ROUTE_NOT_IN_MANIFEST_CODE;
 }
+import { localOnlyFetch } from "./same-host-fetch.js";

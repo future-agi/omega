@@ -675,7 +675,7 @@ export class LocalSandboxProvider
           continue;
         }
         if (error instanceof SandboxError || error instanceof SessionWorkspaceError) throw error;
-        throw new SandboxError("invalid_workspace", `Failed to read artifact '${relative}': ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+        throw new SandboxError("invalid_workspace", `Failed to read artifact '${shownPath(relative)}': ${shownPath(error instanceof Error ? error.message : String(error))}`, { cause: error });
       }
       const ref = await artifactFs.put(bytes, {
         kind: "file",
@@ -934,6 +934,7 @@ export class LocalSandboxProvider
 
 // PPOLL-SANDBOX: imports are hoisted; they sit here so the change leaves every earlier line where it was.
 import { ownField } from "../../own-fields.js";
+import { shownPath } from "../managed-sandbox/shown-path.js";
 import { childEnvironment, hostVariable, ownOptionCopy } from "../../sandbox-request.js";
 import { ownExecInput, SANDBOX_WORKSPACE_SPEC_FIELDS } from "./exec.js";
 
@@ -953,7 +954,7 @@ import { ownExecInput, SANDBOX_WORKSPACE_SPEC_FIELDS } from "./exec.js";
  */
 async function makeTreeRemovable(rootDir: string): Promise<void> {
   if (process.platform === "win32") return;
-  const stack: string[] = [rootDir];
+  const stack: Buffer[] = [Buffer.from(rootDir)]; // in bytes: a name on Linux need not be valid UTF-8
   while (stack.length > 0) {
     const dir = stack.pop()!;
     let st;
@@ -966,16 +967,16 @@ async function makeTreeRemovable(rootDir: string): Promise<void> {
     if ((st.mode & 0o700) !== 0o700) {
       await chmod(dir, 0o700).catch(() => undefined);
     }
-    let entries: import("node:fs").Dirent[];
+    let entries: import("node:fs").Dirent<Buffer>[];
     try {
-      entries = await readdir(dir, { withFileTypes: true });
+      entries = await readdir(dir, { withFileTypes: true, encoding: "buffer" });
     } catch {
       continue;
     }
     for (const entry of entries) {
       if (entry.isSymbolicLink()) continue;
       if (entry.isDirectory()) {
-        stack.push(path.join(dir, entry.name));
+        stack.push(Buffer.concat([dir, Buffer.from(path.sep), entry.name]));
       }
     }
   }

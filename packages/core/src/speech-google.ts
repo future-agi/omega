@@ -95,7 +95,7 @@ function throwIfAborted(signal: AbortSignal | undefined): void {
 
 async function safeText(response: Response): Promise<string> {
   try {
-    return await response.text();
+    return sentHeadersMasked(response, await response.text());
   } catch {
     return "<unreadable>";
   }
@@ -107,7 +107,7 @@ const ERROR_BODY_LIMIT = 500;
 async function screenedErrorBody(response: Response, accessToken: string): Promise<string> {
   const text = await safeText(response);
   const screened = accessToken.length < 8 ? "[body withheld]" : redactSecretsInText(text, { values: [accessToken] });
-  return screened.length > ERROR_BODY_LIMIT ? `${screened.slice(0, ERROR_BODY_LIMIT)} [truncated]` : screened;
+  return screened.length > ERROR_BODY_LIMIT ? `${textStart(screened, ERROR_BODY_LIMIT)} [truncated]` : screened;
 }
 
 async function audioBytes(audio: OmegaSpeechAudioInput): Promise<Uint8Array> {
@@ -145,7 +145,7 @@ export function createOmegaGoogleSpeechProvider(options: OmegaGoogleSpeechProvid
     throw new TypeError("createOmegaGoogleSpeechProvider: pass serviceAccount or tokenSource.");
   }
   const id = options.id ?? "google-speech";
-  const fetchImpl = sameHostFetch(options.fetch ?? fetch);
+  const fetchImpl = notingSentHeaders(sameHostFetch(options.fetch ?? fetch, { what: "Hosted speech" }));
   const token = guardVertexTokenSource(
     options.tokenSource ??
     createServiceAccountTokenSource(options.serviceAccount as ServiceAccount, options.fetch !== undefined ? { fetch: options.fetch } : {}), options.tokenSource !== undefined ? "tokenSource" : "serviceAccount", "createOmegaGoogleSpeechProvider");
@@ -154,6 +154,7 @@ export function createOmegaGoogleSpeechProvider(options: OmegaGoogleSpeechProvid
   const opusRate = options.opusSampleRateHertz ?? 48000;
 
   const post = async (url: string, body: unknown, signal: AbortSignal | undefined): Promise<{ response: Response; accessToken: string }> => {
+    assertLocalOnlyUrl(url, "Hosted speech"); // before the token exchange
     const accessToken = await token();
     const response = await fetchImpl(url, {
       method: "POST",
@@ -162,7 +163,7 @@ export function createOmegaGoogleSpeechProvider(options: OmegaGoogleSpeechProvid
         "content-type": "application/json",
         "x-goog-user-project": options.project
       },
-      body: JSON.stringify(body),
+      body: wellFormedJson(body),
       ...(signal !== undefined ? { signal } : {})
     });
     return { response, accessToken };
@@ -191,7 +192,7 @@ export function createOmegaGoogleSpeechProvider(options: OmegaGoogleSpeechProvid
     if (!response.ok) {
       throw new Error(`Speech provider ${id} synthesize failed: ${response.status} ${await screenedErrorBody(response, accessToken)}`);
     }
-    const json = (await response.json()) as { audioContent?: unknown };
+    const json = (await readModelJson(response)) as { audioContent?: unknown };
     if (typeof json.audioContent !== "string") {
       throw new Error(`Speech provider ${id} synthesize failed: the response had no audioContent.`);
     }
@@ -235,7 +236,7 @@ export function createOmegaGoogleSpeechProvider(options: OmegaGoogleSpeechProvid
     if (!response.ok) {
       throw new Error(`Speech provider ${id} transcribe failed: ${response.status} ${await screenedErrorBody(response, accessToken)}`);
     }
-    const raw = (await response.json()) as { results?: readonly { alternatives?: readonly { transcript?: unknown }[] }[] };
+    const raw = (await readModelJson(response)) as { results?: readonly { alternatives?: readonly { transcript?: unknown }[] }[] };
     const text = (raw.results ?? [])
       .map((result) => result.alternatives?.[0]?.transcript)
       .map((transcript) => (typeof transcript === "string" ? transcript.trim() : ""))
@@ -260,3 +261,7 @@ export function createOmegaGoogleSpeechProvider(options: OmegaGoogleSpeechProvid
 }
 import { guardVertexTokenSource } from "./vertex-token-guard.js";
 import { sameHostFetch } from "./same-host-fetch.js";
+import { assertLocalOnlyUrl } from "./local-only.js";
+import { wellFormedJson } from "./well-formed-json.js";
+import { textStart } from "./society-text-cut.js";
+import { notingSentHeaders, readModelJson, sentHeadersMasked } from "./sent-key-mask.js";

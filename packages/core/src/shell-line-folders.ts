@@ -597,7 +597,7 @@ export class ShellFolders {
     if (name !== undefined && LEAVES_EARLY.has(name))
       for (const folder of this.at) this.left.add(folder);
     if (name !== "cd" && name !== "pushd" && name !== "popd") {
-      this.change(fields, options.sure);
+      this.change(fields, options);
       return false;
     }
     this.moves += 1;
@@ -882,7 +882,7 @@ export class ShellFolders {
   }
 
   /** Notes the folders a command may make, move or remove. */
-  private change(fields: readonly ShellFieldInfo[], sure: boolean): void {
+  private change(fields: readonly ShellFieldInfo[], options: { readonly sure: boolean }): void {
     const names = fields.map((field) =>
       field.literal === undefined ? "" : path.basename(field.literal),
     );
@@ -904,7 +904,7 @@ export class ShellFolders {
         ? this.removedBelow
         : this.changedBelow;
     const makes = MAKES_ITS_OPERANDS.has(names[at]!);
-    if (makes && at === 0 && sure) this.noteCertainlyMade(fields.slice(1));
+    if (makes && at === 0 && options.sure) this.noteCertainlyMade(fields.slice(1));
     else this.made = undefined;
     if (names.includes("xargs")) this.changedBelow.add("/"); // the operands are read when the line runs
     const ups = `./${fields.map((field) => field.literal ?? "").join("/")}`;

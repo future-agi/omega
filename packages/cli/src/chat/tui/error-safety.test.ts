@@ -22,6 +22,10 @@ describe("TUI error safety", () => {
     expect(copy).toBe("The turn couldn't complete. [TUI-TURN-001] Check the connection and configuration, then retry.");
   });
 
+  it("adds no connection advice to a local-only refusal, which names its own next step", () => {
+    const refusal = "Remote chat is disabled by local-only mode (OMEGA_LOCAL_ONLY=1). Choose Ollama/LM Studio or unset OMEGA_LOCAL_ONLY.";
+    expect(safeTuiError("TUI-PROVIDER-001", "Model switch", refusal)).toBe(`Model switch couldn't complete. [TUI-PROVIDER-001] ${refusal}`);
+  });
   it("carries a redacted cause when the caller holds the exception", () => {
     // Regression: every TUI turn failure rendered the same cause-free string and the exception was
     // dropped, so no operator could tell a bad credential from an exhausted verifier.

@@ -26,6 +26,7 @@ import {
   type Stats,
 } from "node:fs";
 import { enableCompileCache } from "node:module";
+import { userInfo } from "node:os";
 import path from "node:path";
 
 /** A chat fills about 13 MB. A folder above this is emptied at the next start. */
@@ -414,4 +415,49 @@ export function clearCompileCacheAfterCommands(env: Env, args: readonly string[]
     });
   });
   process.once("exit", () => programs.finish(() => true));
+}
+
+/** The folder beside the program in which Windows keeps the compiled form. */
+export const INSTALL_CACHE = ".omega-compile-cache";
+
+/**
+ * The same for Windows, where nothing keeps a command from writing Omega's home. The folder lies inside Omega's own install
+ * folder, and only where that is inside the user's profile, npm's usual place: no other user without administrator rights
+ * can write there, so only who can change the program itself can change its compiled form. Elsewhere that does not hold:
+ * below C:\ProgramData every user may add a folder. An update replaces the install folder and this one with it. Node keeps
+ * one folder per Node version, and does not use a file that is damaged or was made from another program text. Stays off
+ * where the folder cannot be made. Never throws and never prints.
+ */
+export function useInstallCache(
+  env: Env,
+  programFolder: string,
+  platform: string = process.platform,
+  profile?: string,
+): void {
+  if (platform !== "win32" || userDecides(env)) return;
+  const folder = path.join(programFolder, INSTALL_CACHE);
+  try {
+    // Asked of the system: USERPROFILE can name any folder.
+    const own = realpathSync.native(profile ?? userInfo().homedir);
+    const inProfile = path.relative(own, realpathSync.native(programFolder));
+    if (inProfile === "" || inProfile.startsWith("..") || path.isAbsolute(inProfile)) return;
+    makeFolder(folder);
+    if (!lstatSync(folder).isDirectory()) return; // a link leads out of the install folder
+    let bytes = 0;
+    for (const perNode of readdirSync(folder)) {
+      const inside = path.join(folder, perNode);
+      if (!lstatSync(inside).isDirectory()) return;
+      for (const name of readdirSync(inside)) {
+        const file = lstatSync(path.join(inside, name), { throwIfNoEntry: false });
+        bytes += file?.size ?? 0; // another Omega that ends now renames its files
+      }
+    }
+    if (bytes > COMPILE_CACHE_MAX_BYTES) {
+      for (const perNode of readdirSync(folder))
+        rmSync(path.join(folder, perNode), { recursive: true, force: true });
+    }
+    enableCompileCache(folder);
+  } catch {
+    // Omega starts without it.
+  }
 }

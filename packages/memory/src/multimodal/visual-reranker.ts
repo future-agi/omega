@@ -156,7 +156,7 @@ function toBase64(bytes: Uint8Array): string {
 function truncateText(text: string, maxChars: number): string {
   const cleaned = text.replace(/\s+/g, " ").trim();
   if (cleaned.length <= maxChars) return cleaned;
-  return `${cleaned.slice(0, Math.max(0, maxChars - 1))}…`;
+  return `${textStart(cleaned, Math.max(0, maxChars - 1))}…`;
 }
 
 function extractUnit(record: MemoryRecord): MemorySourceUnit | undefined {
@@ -322,7 +322,7 @@ export function createGeminiVisualListwiseScorer(options: GeminiVisualRerankerOp
   const model = (options.model ?? DEFAULT_GEMINI_VISUAL_RERANK_MODEL).trim();
   const baseUrl = (options.baseUrl ?? "https://generativelanguage.googleapis.com/v1beta").replace(/\/+$/, "");
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  const fetchImpl: MultimodalFetch = sameHostFetch<MultimodalFetch>(options.fetch ?? sendsAsIs<MultimodalFetch>((input, init) => globalThis.fetch(input, init), globalThis.fetch));
+  const fetchImpl: MultimodalFetch = sameHostFetch<MultimodalFetch>(options.fetch ?? sendsAsIs<MultimodalFetch>((input, init) => globalThis.fetch(input, init), globalThis.fetch), { what: "A hosted model" });
 
   return {
     id: `gemini-visual-reranker:${model}`,
@@ -379,7 +379,7 @@ export function createGeminiVisualListwiseScorer(options: GeminiVisualRerankerOp
             "Content-Type": "application/json",
             "x-goog-api-key": apiKey
           },
-          body: JSON.stringify({
+          body: wellFormedJson({
             contents: [{ role: "user", parts }],
             generationConfig
           })
@@ -414,7 +414,7 @@ export function createOpenRouterVisualListwiseScorer(options: OpenRouterVisualRe
   const model = (options.model ?? DEFAULT_OPENROUTER_VISUAL_RERANK_MODEL).trim();
   const baseUrl = (options.baseUrl ?? "https://openrouter.ai/api/v1").replace(/\/+$/, "");
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  const fetchImpl: MultimodalFetch = sameHostFetch<MultimodalFetch>(options.fetch ?? sendsAsIs<MultimodalFetch>((input, init) => globalThis.fetch(input, init), globalThis.fetch));
+  const fetchImpl: MultimodalFetch = sameHostFetch<MultimodalFetch>(options.fetch ?? sendsAsIs<MultimodalFetch>((input, init) => globalThis.fetch(input, init), globalThis.fetch), { what: "A hosted model" });
 
   return {
     id: `openrouter-visual-reranker:${model}`,
@@ -461,7 +461,7 @@ export function createOpenRouterVisualListwiseScorer(options: OpenRouterVisualRe
         {
           method: "POST",
           headers,
-          body: JSON.stringify({
+          body: wellFormedJson({
             model,
             temperature: 0,
             max_tokens: Math.max(2048, input.candidates.length * 160),
@@ -728,3 +728,4 @@ export async function rerankVisualCandidates(
   };
 }
 import { sameHostFetch, sendsAsIs } from "../same-host-fetch.js";
+import { textStart, wellFormedJson } from "../internal/whole-text.js";

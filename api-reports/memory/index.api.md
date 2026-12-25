@@ -12365,6 +12365,12 @@ export interface MemoryFileUnreadableEntry {
     readonly reason: string;
 }
 
+// @internal
+export type MemoryFileUse = "replaced" | "saving";
+
+// @internal
+export function memoryFileUseDuringErase(receipt: object): MemoryFileUse | undefined;
+
 // @public
 export class MemoryGistCache {
     indexFor(all: readonly MemoryRecord[], admitted: readonly MemoryRecord[]): Map<string, number[]>;

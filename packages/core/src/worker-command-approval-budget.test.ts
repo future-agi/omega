@@ -69,6 +69,14 @@ const SHAPES: Readonly<Record<string, (bytes: number) => string>> = {
     fill(bytes, "", "a=$b; b=$c; c=$d; ", "d=x; $a $b"),
   "a loop over many words": (bytes) =>
     fillDistinct(bytes, "for f in", (k) => ` w${k}`, "; do echo $f $f; done"),
+  "commands in two loops": (bytes) =>
+    fillDistinct(
+      bytes,
+      "for a in 1 2 3 4 5 6 7 8; do for b in 1 2 3 4 5 6 7 8; do",
+      (k) => ` $C${k} $a $b;`,
+      " done; done",
+    ),
+  "one value cut in many ways": (bytes) => fillDistinct(bytes, "a=1; $x", (k) => ` \${a%${k}}`),
   "one word of brace groups": (bytes) => fill(bytes, "echo ", "{a,b}"),
   "nested brace groups": (bytes) => fill(bytes, "echo ", "{a,"),
   "open brackets in one word": (bytes) => fill(bytes, "echo ", "["),

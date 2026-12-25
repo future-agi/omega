@@ -9,7 +9,7 @@
       "packages/cli/src/chat/unattended-trust-gate.ts:55-88": [{ "text": "* `shell` declare both; an untrusted MCP server's tools are imported `openWorld`.", "sha": "17ee322b6b99" }],
       "packages/cli/src/chat/unattended-trust-gate.ts:97-104": [{ "text": "/**", "sha": "9f7222d47b82" }],
       "packages/cli/src/cli-main.ts:1239-1240": [{ "text": "}", "sha": "412ca345ccf7" }],
-      "packages/cli/src/cli-main.ts:799-813": [{ "text": "", "sha": "2af31de94459" }],
+      "packages/cli/src/cli-main.ts:798-810": [{ "text": "", "sha": "fd1d99404aba" }],
       "packages/cli/src/web-agent-spec.ts:16-35": [{ "text": "export async function loadWebAgentSpec(specPath: string): Promise<AgentSpec> {", "sha": "ed7a6c015841" }],
       "packages/cli/src/web-agent-spec.ts:37-46": [{ "text": "/** `omega web --backend vertex`: Gemini on Vertex AI from a service-account key, as `omega chat` resolves it. */", "sha": "936a8c80e0e3" }, { "text": "/** `omega web --backend vertex`: Gemini on Vertex AI from a service-account key, as `omega chat` resolves it. */", "sha": "936a8c80e0e3" }],
       "packages/cli/src/web-approval-gate.ts:141-280": [{ "text": "export function createWebApprovalHandler(", "sha": "f9440e47b1bb" }],
@@ -18,7 +18,7 @@
       "packages/cli/src/web-command.ts:142-154": [{ "text": "function webAgent(model: string): OmegaAgent {", "sha": "ee292d90590a" }],
       "packages/cli/src/web-command.ts:145-161": [{ "text": "// \"automatic\" preset would wait for promoteAfter: 3 captures, so this policy sets 1.", "sha": "edaa15450403" }],
       "packages/cli/src/web-command.ts:175-210": [{ "text": "async function resolveWebProvider(", "sha": "d1ec8d9dde6c" }, { "text": "async function resolveWebProvider(", "sha": "d1ec8d9dde6c" }],
-      "packages/cli/src/web-command.ts:1786-1985": [{ "text": "export async function webCommand(args: readonly string[]): Promise<number> {", "sha": "264b0f5e63c5" }],
+      "packages/cli/src/web-command.ts:1786-1985": [{ "text": "export async function webCommand(given: readonly string[]): Promise<number> { const args = addedProviderModelArgs(given, process.env); // `--model my-proxy/m` alone names its backend", "sha": "a5e0e4a07080" }],
       "packages/cli/src/web-command.ts:1872-1886": [{ "text": "const specIndex = args.indexOf(\"--spec\");", "sha": "7ba7b8ae0c2a" }],
       "packages/cli/src/web-command.ts:1902-1910": [{ "text": "if (host !== undefined && !isLoopbackBindHost(host) && !args.includes(\"--allow-remote\")) {", "sha": "ae582bd95786" }],
       "packages/cli/src/web-command.ts:1911-1916": [{ "text": "const hasTlsFlags = args.includes(\"--tls-cert\") || args.includes(\"--tls-key\");", "sha": "b51dfae31457" }],
@@ -37,7 +37,7 @@
       "packages/cli/src/web-command.ts:696-766": [{ "text": "async function handleChat(", "sha": "64f1c84759ad" }],
       "packages/cli/src/web-command.ts:70-112": [{ "text": "/** Paths a web agent's tools must never touch (same anti-leak posture as the terminal chat). */", "sha": "7b219c5e04ef" }],
       "packages/cli/src/web-command.ts:774-869": [{ "text": "async function handleChatStream(", "sha": "328133496e97" }],
-      "packages/cli/src/web-command.ts:876-904": [{ "text": "async function handleMemory(memory: MemoryStore, res: import(\"node:http\").ServerResponse): Promise<void> {", "sha": "078a6278be9a" }]
+      "packages/cli/src/web-command.ts:876-904": [{ "text": "async function handleMemory(memory: MemoryStore, res: import(\"node:http\").ServerResponse): Promise<void> {", "sha": "277333ec4c13" }]
     }
   }
 }

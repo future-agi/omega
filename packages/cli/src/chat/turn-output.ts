@@ -78,6 +78,8 @@ export interface RenderFailedTurnOutputInput {
   readonly json: boolean;
   readonly turn: number;
   readonly line: string; readonly sessionId?: string;
+  /** The original error. A local-only refusal shows its own text, which holds nothing of the request. */
+  readonly error?: unknown;
   readonly message: string; /** What refused the call, when that is a model server of this computer: "nothing is listening at …". */ readonly notRunning?: string | undefined;
   readonly initiator?: ChatInitiator;
   readonly attempt?: number;
@@ -92,7 +94,7 @@ export interface RenderFailedTurnOutputInput {
    */
   readonly oneShot?: Omit<OneShotTurnFailureInput, "message">;
   /** True when the connection dropped after part of the answer arrived; that part is kept in the session. */
-  readonly answerCut?: boolean; /** The model the turn was for: a provider that refuses it is answered with its name and the way out. */ readonly asked?: AskedModel;
+  readonly answerCut?: boolean; /** True when the address's TLS certificate is not trusted here; the message alone says only "fetch failed". */ readonly untrustedCertificate?: boolean; /** The wait the provider asked for, in milliseconds; 0 when it named none. */ readonly askedWaitMs?: number; /** The model the turn was for: a provider that refuses it is answered with its name and the way out. */ readonly asked?: AskedModel;
 }
 
 export interface ChatTurnFailureRecovery {
@@ -233,9 +235,9 @@ function failureForRecord(input: RenderFailedTurnOutputInput): { readonly messag
 }
 
 export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void {
-  const record = failureForRecord(input); const refusedModel = input.noAnswer === undefined && input.answerCut !== true ? refusedModelAdvice(input.message, input.asked) : undefined;
+  const record = failureForRecord(input); const refusedModel = input.noAnswer === undefined && input.answerCut !== true ? refusedModelAdvice(input.message, input.asked) ?? (input.oneShot !== undefined ? knownTurnCause : knownChatTurnCause)({ message: input.message, asked: input.asked ?? (input.oneShot !== undefined ? { model: input.oneShot.model, provider: input.oneShot.backend, env: {} } : undefined), untrustedCertificate: input.untrustedCertificate === true }) : undefined;
   if (input.oneShot !== undefined) {
-    const failed: OneShotTurnFailureInput = { ...input.oneShot, message: input.message, ...(input.noAnswer !== undefined ? { noAnswer: input.noAnswer } : {}), ...(input.answerCut === true ? { answerCut: true } : {}) };
+    const failed: OneShotTurnFailureInput = { ...input.oneShot, message: input.message, ...(input.askedWaitMs ? { askedWaitMs: input.askedWaitMs } : {}), ...(input.noAnswer !== undefined ? { noAnswer: input.noAnswer } : {}), ...(input.answerCut === true ? { answerCut: true } : {}) };
     if (input.json) writeOut(input.io, `${JSON.stringify({ turn: input.turn, input: input.line, sessionId: ownField(input, "sessionId"), ...(input.initiator !== undefined ? { initiator: input.initiator } : {}), error: record.message, stopReason: "failed", recovery: buildOneShotTurnFailure(input.noAnswer?.thrown === undefined ? failed : { ...input.oneShot, message: record.message }), ...record.beside })}\n`);
     else if (isInteractiveChatIo(input.io)) writeOut(input.io, formatOneShotTurnFailure(withRefusedModel(buildOneShotTurnFailure(failed), refusedModel)));
     else writeOneShotFailureForScript(input.io, failed, input.notRunning, refusedModel);
@@ -261,7 +263,7 @@ export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void
   const named = script ? undefined : refusedModel;
   const headline = named !== undefined ? [`  Turn failed. ${named.what}`] : noAnswer === undefined ? [refused ? `  Turn failed. ${TURN_CREDENTIAL_REFUSED}` : !script && isReplyFormatError(input.message) ? `  Turn failed. ${TURN_REPLY_FORMAT}` : "  Turn failed."] : [`  Turn failed: ${noAnswer.detail}.`, `  ${noAnswer.fix}`];
   const secondary = [
-    ...(full || noAnswer !== undefined || named !== undefined ? [] : ["  Details withheld."]),
+    ...(full || noAnswer !== undefined || named !== undefined ? [] : [`  ${input.error instanceof LocalOnlyError ? input.error.message : "Details withheld."}`]),
     `  State: ${formatFailureState(recovery.failure)}`
   ].flatMap((line) => wrapReceiptLine(line, columns)).map((line) => style.muted(line));
   writeOut(input.io, [
@@ -271,7 +273,7 @@ export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void
       : input.answerCut === true && !script ? [`  ${cutAnswerHeadline(input.message)} ${CUT_ANSWER_KEPT}`]
         : named !== undefined ? [`  ${named.inChat}`]
         : refused ? [`  ${input.unsaved === true ? TURN_SIGN_IN_AGAIN_UNSAVED : TURN_SIGN_IN_AGAIN}`]
-        : input.canRetry === false && !script ? [] : [`  Use ${recovery.commands.previewRetry} to preview the last request.`])
+        : input.canRetry === false && !script ? [] : [...(input.askedWaitMs && !script ? [`  The provider asks to wait ${waitInWords(input.askedWaitMs)}.`] : []), `  Use ${recovery.commands.previewRetry} to preview the last request.`])
       .flatMap((line) => wrapReceiptLine(line, columns))
       .map((line) => style.bold(line)),
     ...secondary,
@@ -602,7 +604,7 @@ function writeNotSaved(io: ChatCommandIo, warning: string | undefined): void {
 import { cutAnswerHeadline, CUT_ANSWER_KEPT, CUT_ANSWER_NEXT } from "./cut-answer.js";
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { redactSecretValuesInText } from "@omega/core";
+import { LocalOnlyError, redactSecretValuesInText } from "@omega/core";
 import { boundedErrorText, maskExternalText, maskKnownValues, maskKnownValuesInJson } from "../environment-variable-name.js";
 import { type AskedModel, refusedModelAdvice, withRefusedModel } from "./refused-model-advice.js";
 
@@ -618,3 +620,5 @@ export function failedTurnMessage(error: unknown): string {
 function answerText(text: string): string {
   return maskKnownValues(sanitizeExternalTerminalText(text), { isAnswer: true });
 }
+import { waitInWords } from "./asked-wait.js";
+import { knownChatTurnCause, knownTurnCause } from "./known-turn-cause.js";

@@ -60,6 +60,18 @@ function parseJsonOutput(out: { readonly text: () => string }): unknown {
   return JSON.parse(line!);
 }
 
+it("shows a credential override notice in human and JSON status", () => {
+  const human = formatStatusSurface(statusFixture({
+    credentialNotice: "using OPENAI_API_KEY from the environment; your saved default account is not used"
+  }), false);
+  expect(human).toContain("auth source: using OPENAI_API_KEY from the environment; your saved default account is not used");
+
+  const json = JSON.parse(formatStatusSurface(statusFixture({ credentialNotice: "using OPENAI_API_KEY from the environment; your saved default account is not used" }), true)) as {
+    status: { credentialNotice?: string };
+  };
+  expect(json.status.credentialNotice).toBe("using OPENAI_API_KEY from the environment; your saved default account is not used");
+});
+
 function queueSnapshotFixture(): ChatActiveTurnQueueSnapshot {
   return {
     ...emptyChatActiveTurnQueueSnapshot(),

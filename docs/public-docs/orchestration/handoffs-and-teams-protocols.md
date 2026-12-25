@@ -159,7 +159,7 @@ The presets, and every field grouped by the judge it feeds, are on [the options 
 
 <details><summary>Source</summary>
 
-`teamProtocol` merges a preset with your fields (`packages/core/src/framework.ts:3188-3199`), and the presets are in `packages/core/src/framework.ts:4943-5021`. `workflowCommunicationOptimizationJudges` maps each group of fields to a judge (`packages/core/src/workflow-optimization.ts:952-1233`). A bundle reads a workflow's stored protocol in `frameworkWorkflowCommunicationProfile` (`packages/core/src/framework.ts:6704-6716`) and adds its judges to the workflow's eval suite (`packages/core/src/framework.ts:3916-3922`, `:6760-6792`).
+`teamProtocol` merges a preset with your fields (`packages/core/src/framework.ts:3231-3242`), and the presets are in `packages/core/src/framework.ts:5005-5083`. `workflowCommunicationOptimizationJudges` maps each group of fields to a judge (`packages/core/src/workflow-optimization.ts:952-1233`). A bundle reads a workflow's stored protocol in `frameworkWorkflowCommunicationProfile` (`packages/core/src/framework.ts:6772-6784`) and adds its judges to the workflow's eval suite (`packages/core/src/framework.ts:3916-3922`, `:6760-6792`).
 
 </details>
 

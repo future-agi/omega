@@ -14,10 +14,11 @@
 import { createHash } from "node:crypto";
 import { notesHtml } from "../facts.js";
 import { cellExportValue, formatCellDisplay } from "./format.js";
-import { columnLetter, evaluateSheet, type EvaluatedCell } from "./formula.js";
+import { columnLetter, evaluateTabs, type EvaluatedCell, type EvaluatedSheet } from "./formula.js";
 import { SHEET_STYLESHEET } from "./render-styles.js";
 import { sheetClientScript } from "./render-script.js";
 import type { SheetColumn, SheetSpec, SheetTab } from "./types.js";
+import { fileSlug } from "../file-name.js";
 
 /** Options for {@link renderSheetHtml}. */
 export interface RenderSheetOptions {
@@ -40,7 +41,7 @@ export function renderSheetHtml(spec: SheetSpec, options: RenderSheetOptions = {
         )
         .join("")}</div>`
     : "";
-  const panels = spec.sheets.map((sheet, i) => renderPanel(sheet, i, i === 0)).join("\n");
+  const panels = evaluateTabs(spec).map((evaluated, i) => renderPanel(spec.sheets[i]!, evaluated, i, i === 0)).join("\n");
   const themeAttr = options.theme !== undefined ? ` data-theme="${options.theme}"` : "";
   const generator = spec.metadata?.generator ?? "omega-sheet";
 
@@ -90,16 +91,17 @@ export function canonicalizeSheetSpec(spec: SheetSpec): string {
 }
 
 /** Render one sheet as a labelled panel wrapping a scrollable computed table. */
-function renderPanel(sheet: SheetTab, index: number, active: boolean): string {
-  const evaluated = evaluateSheet(sheet);
+function renderPanel(sheet: SheetTab, evaluated: EvaluatedSheet, index: number, active: boolean): string {
   const headers = sheet.columns
     .map((col) => `<th data-h="${escapeAttr(col.header)}" title="${escapeAttr(columnTypeLabel(col))}">${escapeHtml(col.header)}<span class="arrow"></span></th>`)
     .join("");
   const body = evaluated.rows
-    .map((row, r) => renderRow(row, r, sheet.columns))
+    .map((row, r) => renderRow(row, r, evaluated.columns))
     .join("");
-  const note = sheet.note !== undefined ? `<p class="note">${escapeHtml(sheet.note)}</p>` : "";
-  return `<section class="sheet-panel${active ? " active" : ""}" id="sheet-${index}" data-name="${escapeAttr(sheet.name)}" role="tabpanel">
+  const note = [...(sheet.note !== undefined ? [sheet.note] : []), ...evaluated.notes, ...evaluated.doubts]
+    .map((text) => `<p class="note">${escapeHtml(text)}</p>`)
+    .join("\n  ");
+  return `<section class="sheet-panel${active ? " active" : ""}" id="sheet-${index}" data-name="${escapeAttr(sheet.name)}" data-file="${escapeAttr(fileSlug(sheet.name, "sheet"))}" role="tabpanel">
   <div class="grid-scroll">
     <table>
       <thead><tr><th class="rowhdr" title="Header is row 1">1</th>${headers}</tr></thead>
@@ -126,18 +128,19 @@ function renderCell(cell: EvaluatedCell, c: number, r: number, column: SheetColu
   if (cell.numeric && typeof cell.value === "number" && cell.value < 0) classes.push("neg");
   if (cell.error !== undefined) classes.push("err");
   if (cell.formula !== undefined) classes.push("formula");
-  const sortValue = cell.numeric && typeof cell.value === "number" ? String(cell.value) : display.toLowerCase();
+  const sortNumber = cell.date?.serial ?? (typeof cell.value === "number" ? cell.value : undefined);
   const attrs = [
     `data-r="${r}"`,
     `data-c="${c}"`,
-    `data-v="${escapeAttr(sortValue)}"`,
-    cell.numeric ? 'data-num="1"' : "",
+    `data-v="${escapeAttr(sortNumber !== undefined ? String(sortNumber) : display.toLowerCase())}"`,
+    sortNumber !== undefined ? 'data-num="1"' : "",
     `data-export="${escapeAttr(cellExportValue(cell))}"`,
     classes.length > 0 ? `class="${classes.join(" ")}"` : ""
   ].filter((a) => a.length > 0);
   if (cell.formula !== undefined) {
     const cellAddr = `${columnLetter(c)}${r + 2}`;
-    const tip = escapeAttr(`${cellAddr}  =${cell.formula}`);
+    const hint = cell.uncomputed === true ? "  is calculated when a spreadsheet program opens the file" : "";
+    const tip = escapeAttr(`${cellAddr}  =${cell.formula}${hint}`);
     return `<td ${attrs.join(" ")} title="${tip}">${escapeHtml(display)}<span class="fx" aria-hidden="true">ƒ</span></td>`;
   }
   return `<td ${attrs.join(" ")}>${escapeHtml(display)}</td>`;

@@ -7,7 +7,7 @@ import { CHAT_USER_FLAGS, chatUserIdLaunchRefusal, formatChatRefusal, type ChatR
 import { CHAT_INITIATOR_FLAGS, chatInitiatorLaunchRefusal } from "../chat/run-initiator.js";
 import { CHAT_TUI_HARNESS_VALUE_FLAGS, chatHarnessFlagsAllowed, chatLaunchFlagRedirect, chatLaunchFlagTakesValue } from "./launch-flag-redirects.js";
 import { hasEmptyChatPromptArgument, splitAtPromptText } from "./launch-args.js";
-import { loadWithProductionReact } from "../chat/tui/react-production-load.js";
+import { loadWithProductionReact } from "../chat/tui/react-production-load.js"; import { CHAT_TIMEOUT_FLAGS, chatTimeoutFlagRefusal } from "../chat/tool-timeout-policy.js";
 
 export function shouldRouteToChatTui(
   args: readonly string[],
@@ -51,7 +51,7 @@ export const CHAT_TUI_VALUE_FLAGS: readonly string[] = [
   "--backend", "--model", "--session", "--image", "--attach", "--timeout", // --continue is a switch below: its title is only ever --continue=<title>
   "--workspace", "--project", "--workspace-id", "--memory-store", "--session-store", "--plugin-dir",
   "--worktree", "--from", "--branch", // chat/chat-worktree.ts consumes these together and turns the worktree into --workspace
-  "--learning", "--max-retries", "--retry-window", "--max-turns", "--token-budget", "--cost-budget-usd", "--max-budget-usd",
+  "--learning", "--max-retries", "--retry-window", "--max-turns", "--token-budget", "--cost-budget-usd", "--max-budget-usd", ...CHAT_TIMEOUT_FLAGS,
   "--input-format", "--output-schema",
   "--trust-directory", "--forged-tool-store", "--mcp",
   // Remote workspace selection (chat/tui/workspace-controller.ts).
@@ -194,9 +194,11 @@ export function formatUnknownChatTuiFlagError(unknown: readonly string[]): strin
   ].join("\n");
 }
 
+/** `launchLines`: what the first check of the start found, and has left to the full screen. */
 export async function maybeRunChatTui(
   args: readonly string[],
   io: ChatCommandIo,
+  launchLines: readonly string[] = [],
 ): Promise<number | undefined> {
   if (!shouldRouteToChatTui(args, io)) {
     return undefined;
@@ -211,8 +213,12 @@ export async function maybeRunChatTui(
   }
   if (process.stdin.isTTY !== true) return refuseTuiWithoutTerminal(args, io);
   // React and Ink load with their production builds; see react-production-load.ts.
-  const { runChatTui } = await loadWithProductionReact(() => import("../chat/tui/entry.js"));
-  return await runChatTui(args, io);
+  const entry = await loadWithProductionReact(() => import("../chat/tui/entry.js"));
+  // The screen of a chat at a server or a daemon does not check the start, so it would not show them.
+  if (launchLines.length > 0 && !entry.isChatRunHere(args, io.env ?? process.env)) {
+    for (const line of launchLines) (io.stderr ?? process.stderr).write(`omega chat: ${line}\n`);
+  }
+  return await entry.runChatTui(args, io);
 }
 
 /**
@@ -256,7 +262,7 @@ export function chatLaunchError(
     }
     return { message, exitCode: 1 };
   }
-  const unread = protectingFlagValueRefusal(args);
+  const unread = protectingFlagValueRefusal(args) ?? chatTimeoutFlagRefusal(args);
   if (unread !== undefined) {
     return json
       ? { message: `${JSON.stringify({ ok: false, error: unread.trim() })}\n`, exitCode: 2, stdout: true }

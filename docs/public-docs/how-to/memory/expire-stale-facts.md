@@ -55,7 +55,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The `expired` gate is the second check of the admission law (`packages/memory/src/stores/memory.ts:11948-11954`). It compares `metadata.expiresAt` with the query time, falling back to the run clock or the wall clock (`packages/memory/src/stores/memory.ts:12284-12288`, `packages/memory/src/stores/memory-store-guards.ts:87-95`).
+The `expired` gate is the second check of the admission law (`packages/memory/src/stores/memory.ts:11948-11954`). It compares `metadata.expiresAt` with the query time, falling back to the run clock or the wall clock (`packages/memory/src/stores/memory.ts:12301-12319`, `packages/memory/src/stores/memory-store-guards.ts:87-95`).
 
 </details>
 
@@ -108,7 +108,7 @@ A search whose `MemoryQuery` has no `asOf` asks about the present moment. `asOf:
 
 <details><summary>Source</summary>
 
-`MemoryAsOf` and its default (`packages/memory/src/types.ts:1077-1082`); a query without `asOf` is evaluated at the current instant on both axes (`packages/memory/src/stores/memory.ts:11377-11386`, `packages/memory/src/temporal/visibility.ts:81-83`).
+`MemoryAsOf` and its default (`packages/memory/src/types.ts:1233-1238`); a query without `asOf` is evaluated at the current instant on both axes (`packages/memory/src/stores/memory.ts:12138-12148`, `packages/memory/src/temporal/visibility.ts:81-83`).
 
 </details>
 
@@ -195,7 +195,7 @@ Today's search returns the 14-day rule, and the search for 2026-01-15 returns th
 
 <details><summary>Source</summary>
 
-`planSupersession` refuses with `MTEMP_NOT_SUCCESSION` (`packages/memory/src/temporal/supersede.ts:153-161`). The CLI command is a dry run unless it gets `--apply` (`packages/cli/src/memory-command.ts:1237-1246`).
+`planSupersession` refuses with `MTEMP_NOT_SUCCESSION` (`packages/memory/src/temporal/supersede.ts:153-161`). The CLI command is a dry run unless it gets `--apply` (`packages/cli/src/memory-command.ts:1239-1248`).
 
 </details>
 

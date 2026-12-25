@@ -3,15 +3,15 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/models/set-model-parameters.md": {
-      "packages/core/src/model-call-deadline.ts:78-329": [{ "text": "/**", "sha": "5bef531d2f9c" }],
-      "packages/core/src/model-provider-http-error.ts:148-153": [{ "text": "let bodyCut = false; const body = maskSentBearerTokens(await response.text().catch(() => { bodyCut = true; return \"\"; })); // a reply that quotes a Vertex bearer token shows it masked (vertex-token-guard.ts)", "sha": "0820035d4c8b" }],
+      "packages/core/src/model-call-deadline.ts:78-330": [{ "text": "/**", "sha": "b94b21bb99d8" }],
+      "packages/core/src/model-provider-http-error.ts:151-157": [{ "text": "let bodyCut = false; const body = maskSentBearerTokens(await response.text().catch(() => { bodyCut = true; return \"\"; })); // a reply that quotes a Vertex bearer token shows it masked (vertex-token-guard.ts)", "sha": "0572a90567d9" }],
       "packages/core/src/models.ts:1652-1720": [{ "text": "// `reasoning_effort` field is omitted below — which on Vertex leaves Gemini's default thinking on.", "sha": "f39dacd964d2" }],
       "packages/core/src/models.ts:1704-1717": [{ "text": "...(reasoningEffort && openRouter.reasoning === undefined && this.options.reasoningField !== \"none\"", "sha": "28cb2a1cd4b2" }],
       "packages/core/src/models.ts:1712-1717": [{ "text": "...(() => {", "sha": "2da1cb34da4b" }],
       "packages/core/src/models.ts:1739-1746": [{ "text": "", "sha": "0eb5729c0243" }],
       "packages/core/src/models.ts:1798-1809": [{ "text": "readonly honorsMaxOutputTokens?: boolean;", "sha": "72b0ba87fc4a" }],
       "packages/core/src/models.ts:277-285": [{ "text": "/**", "sha": "81d986e1921c" }],
-      "packages/core/src/models.ts:3241-3298": [{ "text": "if (drop.dropChain === true) chainOutcome = { mode: \"full\", reason: \"previous_response_rejected\" };", "sha": "cc2983a6199e" }],
+      "packages/core/src/models.ts:3241-3298": [{ "text": "if (drop.dropChain === true) chainOutcome = { mode: \"full\", reason: \"previous_response_rejected\" };", "sha": "19de684b8d59" }],
       "packages/core/src/models.ts:3277-3281": [{ "text": "throw new Error(`Model provider ${this.id} cannot honor toolChoice \"required\" without a declared tool.`);", "sha": "6b0b72ed5843" }],
       "packages/core/src/models.ts:3279-3286": [{ "text": "const allowed = this.bodyOptions.allowedTools;", "sha": "41b4071aa2c0" }],
       "packages/core/src/models.ts:3363-3372": [{ "text": "...(maxOutputTokens !== undefined", "sha": "b7aa6529b3b3" }],

@@ -29,6 +29,7 @@ export const CLASSIFIED_TURN_FAILURE_HEADLINES = Object.freeze({
   toolsOff: "Message failed: the model server has tool calls turned off.",
   modelPrivacy: "Message failed: the privacy settings of your OpenRouter account block this model.",
   modelRequest: "Message failed: this model cannot take the request.",
+  effort: "Message failed: this model doesn't take the reasoning effort that was set.",
   format: "Message failed: Claude's reply did not match the required format, so nothing in it was used."
 } as const);
 
@@ -670,6 +671,21 @@ export function decorateTurnError(message: string, metadata?: ProviderUsageStatu
       `Fix: ${managedAdvice}`
     ], undefined, status);
   }
+  // The provider a person added is not in models.json any more; the resolver of added providers says so in these words.
+  if (/^(?:Error: )?unknown custom provider: /iu.test(message)) {
+    return withDetails([
+      "Message failed: the provider this chat was using is no longer set up.",
+      "Fix: type /model to choose another one, or add it again with `omega providers add`."
+    ], undefined, status);
+  }
+  // The file that lists it has a mistake (connect/model-registry-problem.ts, whose sentence names the file and the mistake).
+  const mistake = (reply.startsWith("Error: ") ? reply.slice(7) : reply).replaceAll("[redacted-local-path]", "models.json"); // the full screen hides the path, with the comma after it
+  if (/^(?:Nothing in .+|"[^"]+" is in .+ but nothing in that file) applies until it is fixed: /u.test(mistake)) {
+    return withDetails([
+      "Message failed: Omega cannot use the file that sets up the provider of this chat.",
+      `Fix: ${mistake} Or type /model to choose another provider.`
+    ], undefined, status);
+  }
   if (isReplyFormatError(message)) return withDetails([CLASSIFIED_TURN_FAILURE_HEADLINES.format, message.includes("check what it did")
     ? "Fix: a tool that runs at the provider already ran; check what it did, then send the message again." : "Fix: send the message again."], undefined, status);
   if (isRevokedOAuthError(message)) {
@@ -762,6 +778,12 @@ export function decorateTurnError(message: string, metadata?: ProviderUsageStatu
       MODEL_REQUEST_REFUSAL_FIX[refusal]
     ], undefined, status);
   }
+  if (isEffortRefusedError(message)) {
+    return withDetails([
+      CLASSIFIED_TURN_FAILURE_HEADLINES.effort,
+      "Fix: type /effort auto, or pick another model with /model, then resend."
+    ], reply, status);
+  }
   return withDetails([
     "Message failed.",
     "Use /model to choose another model."
@@ -791,10 +813,15 @@ export function withoutQuotedText(reply: string): string {
   return regExpReplace(reply, /(?<!\\)\\*["'](?:failed_generation|input)\\*["']\s*:\s*(?:"[^"\\]*(?:\\.[^"\\]*)*(?:"|$)|.*$)|\binput_value=.*$/gsu, "");
 }
 
-/** Why a request with tools was refused: the `model` has none (Ollama's words), or its `server` was started without them (vLLM, llama.cpp). */
+/** Why a request with tools was refused: the `model` has none, or its `server` was started without them (vLLM, llama.cpp). */
 export function toolsRefusal(message: string): "model" | "server" | undefined {
   if (/--enable-auto-tool-choice|tools param requires --jinja/iu.test(message)) return "server";
-  return /\bdoes not support tools\b/iu.test(message) ? "model" : undefined;
+  return /\b(?:does not|doesn't) support (?:tools|tool[ _]?use|tool[ _]?call(?:s|ing)|function calling)\b|\b(?:tool[ _]?call(?:s|ing)|tool use|function calling) (?:is|are) not supported\b/iu.test(withoutQuotedText(message)) ? "model" : undefined;
+}
+
+/** True when a provider refuses the reasoning effort of the request for this model. */
+export function isEffortRefusedError(message: string): boolean {
+  return /(?:\bnot support|\bunsupported|\bunrecognized)[^]{0,60}(?:reasoning[._]?effort|\beffort (?:parameter|level))|\breasoning[._]?effort\W{0,3} is not (?:supported|enabled)\b/iu.test(withoutQuotedText(message));
 }
 
 /** The start options that turn tool calls on, by server. */

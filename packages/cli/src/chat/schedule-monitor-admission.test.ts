@@ -94,10 +94,10 @@ describe("admitScheduleTrigger — at creation", () => {
   it("a surface that cannot ask refuses what needs a confirmation, and a sandbox that is not ready refuses everything", async () => {
     await expect(admitScheduleTrigger(monitor("eval \"$CHECK\""), { inspect: inspect(), confirm: undefined }, "model"))
       .rejects.toThrow(/needs an explicit confirmation \(unresolvable_shell_construct\) and this surface cannot ask/);
-    for (const line of ["DIR=$PWD/build; make -C $DIR", "declare DIR=./build; make -C $DIR"])
+    for (const line of ["N=omega-x; make -C ${N%-x} ${N#*-}", "declare N=omega-x; make -C ${N%-x} ${N#*-}"])
       await expect(admitScheduleTrigger(monitor(line), { inspect: inspect(), confirm: undefined }, "model"), line)
         .rejects.toThrow(/\(deployment_change\) and this surface cannot ask\. .*write the value out where it is used/);
-    for (const line of ["make -C $PWD/build", "make -C ./build"])
+    for (const line of ["make -C $PWD/build", "DIR=$PWD/build; make -C $DIR", "declare DIR=./build; make -C $DIR"])
       await expect(admitScheduleTrigger(monitor(line), { inspect: inspect(), confirm: undefined }, "model"), line).resolves.not.toThrow();
     await expect(admitScheduleTrigger(monitor("true"), { inspect: undefined, confirm: asker(true).confirm }, "operator"))
       .rejects.toThrow(/sandbox is not ready/);

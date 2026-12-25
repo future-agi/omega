@@ -39,7 +39,7 @@ Give an agent tools to read, write and search files, run commands and fetch URLs
 
 <details><summary>Source</summary>
 
-The file tools call the sandbox's file operations, the extraction tools parse in-process, and `terminal_exec` calls `sandbox.run` (`packages/core/src/personal-tools.ts:463-1428`). `shell`, `grep`, `find_files` and `fetch_url` run `bash` in the sandbox, with `rg`, `grep`, `find` or `curl` (`packages/core/src/baseline-bash-tools.ts:217-759`, and `fetch_url` with its destination checks at `packages/core/src/fetch-url-tool.ts:170-337`). The default profile sets the approvals to `never` (`packages/core/src/agent-toolkit.ts:216-227`).
+The file tools call the sandbox's file operations, the extraction tools parse in-process, and `terminal_exec` calls `sandbox.run` (`packages/core/src/personal-tools.ts:463-1428`). `shell`, `grep`, `find_files` and `fetch_url` run `bash` in the sandbox, with `rg`, `grep`, `find` or `curl` (`packages/core/src/baseline-bash-tools.ts:217-759`, and `fetch_url` with its destination checks at `packages/core/src/fetch-url-tool.ts:170-338`). The default profile sets the approvals to `never` (`packages/core/src/agent-toolkit.ts:216-227`).
 
 **Run the live tests.** The examples use recorded model replies. Two live tests add a real network fetch and a real model; CI runs neither:
 
@@ -123,7 +123,7 @@ The model is offered every tool in the table under [The tools](#the-tools). It w
 
 <details><summary>Source</summary>
 
-`createFullAccessAgentToolkit` sets the approval overrides, merges the file tools with the shell tools, and adds `forge_tool`, `compose_tool`, `sync_tools` and `tool_search` (`packages/core/src/agent-toolkit.ts:215-285`). Without a policy or factory the run's sandbox is a `NoopSandbox`, which refuses every operation (`packages/core/src/sandbox.ts:641-673`, `packages/core/src/sandbox.ts:6699-6702`).
+`createFullAccessAgentToolkit` sets the approval overrides, merges the file tools with the shell tools, and adds `forge_tool`, `compose_tool`, `sync_tools` and `tool_search` (`packages/core/src/agent-toolkit.ts:215-285`). Without a policy or factory the run's sandbox is a `NoopSandbox`, which refuses every operation (`packages/core/src/sandbox.ts:643-675`, `packages/core/src/sandbox.ts:6701-6704`).
 
 </details>
 
@@ -162,7 +162,7 @@ Read-only file tools carry `risk: "high"` with an approval mode of `never`. Thei
 
 <details><summary>Source</summary>
 
-The file and terminal tools are `packages/core/src/personal-tools.ts:463-1428`, with their risk and permissions from `OMEGA_BUILTIN_PERSONAL_TOOLS` (`packages/core/src/personal-tools.ts:156-193`, `packages/core/src/personal-tools.ts:1435-1470`). The shell-backed tools are `packages/core/src/baseline-bash-tools.ts:217-759`, and `fetch_url` is `packages/core/src/fetch-url-tool.ts:170-337`. `tool_search` is `packages/core/src/agent-toolkit.ts:177-202`, ranked by `packages/core/src/tool-search.ts:37-39` and `packages/core/src/tool-search.ts:89-121`; `forge_tool` is `packages/core/src/agent-toolkit.ts:113-175`, and `compose_tool` and its composites are `packages/core/src/agent-toolkit-compose.ts:41-182`, with their annotations from `packages/core/src/attached-tool-annotations.ts:52-101`.
+The file and terminal tools are `packages/core/src/personal-tools.ts:463-1428`, with their risk and permissions from `OMEGA_BUILTIN_PERSONAL_TOOLS` (`packages/core/src/personal-tools.ts:156-193`, `packages/core/src/personal-tools.ts:1435-1470`). The shell-backed tools are `packages/core/src/baseline-bash-tools.ts:217-759`, and `fetch_url` is `packages/core/src/fetch-url-tool.ts:170-338`. `tool_search` is `packages/core/src/agent-toolkit.ts:177-202`, ranked by `packages/core/src/tool-search.ts:37-39` and `packages/core/src/tool-search.ts:89-121`; `forge_tool` is `packages/core/src/agent-toolkit.ts:113-175`, and `compose_tool` and its composites are `packages/core/src/agent-toolkit-compose.ts:41-182`, with their annotations from `packages/core/src/attached-tool-annotations.ts:52-101`.
 
 </details>
 
@@ -617,7 +617,7 @@ default:         FetchUrlRefusedError (loopback)
 
 <details><summary>Source</summary>
 
-The checks run in `admit` (`packages/core/src/fetch-url-tool.ts:177-222`), which `execute` calls for the first URL and for every redirect target, up to `FETCH_URL_MAX_REDIRECTS` (`packages/core/src/fetch-url-tool.ts:249-294`, `packages/core/src/fetch-url-tool.ts:100`). The host is resolved with `dns.lookup` in the agent's process (`packages/core/src/fetch-url-tool.ts:130-133`). The `curl` line is `packages/core/src/fetch-url-tool.ts:108-110`, and the connected-address check is `packages/core/src/fetch-url-tool.ts:330-333`. Which addresses are public is `packages/core/src/ip-address-policy.ts:25-68`, the rule `web_fetch` uses too.
+The checks run in `admit` (`packages/core/src/fetch-url-tool.ts:177-222`), which `execute` calls for the first URL and for every redirect target, up to `FETCH_URL_MAX_REDIRECTS` (`packages/core/src/fetch-url-tool.ts:249-295`, `packages/core/src/fetch-url-tool.ts:100`). The host is resolved with `dns.lookup` in the agent's process (`packages/core/src/fetch-url-tool.ts:130-133`). The `curl` line is `packages/core/src/fetch-url-tool.ts:108-110`, and the connected-address check is `packages/core/src/fetch-url-tool.ts:331-334`. Which addresses are public is `packages/core/src/ip-address-policy.ts:25-68`, the rule `web_fetch` uses too.
 
 The tests cover every refused kind:
 
@@ -869,7 +869,7 @@ The `put` options are in [ArtifactPutOptions](built-in-toolkit-options.md#artifa
 
 <details><summary>Source</summary>
 
-In the default profile `forge_tool` has the approval mode `never` (`packages/core/src/agent-toolkit.ts:144-160`), and it compiles the model's code in the calling process, in a `node:vm` context where code generation from strings is off (`packages/core/src/forge-compile.ts:28-58`, `packages/core/src/forged-context.ts:190-208`). The permission guard wraps the file tools and `terminal_exec` (`packages/core/src/personal-tools.ts:1418-1425`), `edit_file`, `shell` and `fetch_url` (`packages/core/src/baseline-bash-permission-guard.ts:34-45`). A `LocalSandbox` root confines the file tools and a command's working directory, not the command (`packages/core/src/sandbox.ts:684-697`).
+In the default profile `forge_tool` has the approval mode `never` (`packages/core/src/agent-toolkit.ts:144-160`), and it compiles the model's code in the calling process, in a `node:vm` context where code generation from strings is off (`packages/core/src/forge-compile.ts:28-58`, `packages/core/src/forged-context.ts:190-208`). The permission guard wraps the file tools and `terminal_exec` (`packages/core/src/personal-tools.ts:1418-1425`), `edit_file`, `shell` and `fetch_url` (`packages/core/src/baseline-bash-permission-guard.ts:34-45`). A `LocalSandbox` root confines the file tools and a command's working directory, not the command (`packages/core/src/sandbox.ts:686-699`).
 
 </details>
 

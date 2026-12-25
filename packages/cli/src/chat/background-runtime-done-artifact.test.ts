@@ -624,6 +624,16 @@ describe("chat background runtime: a lane's checkout is removed only when the la
       expect(existsSync(slow.checkout)).toBe(false); // more than a second of git
     }, 30_000);
 
+    it("waits longer on Windows for a lane whose last answer is being saved", async () => {
+      const { runtime, release, lane } = await coderLaneSummarizing();
+      expect(lane).toMatchObject({ status: "running", answered: true });
+      runtime.detachForExit();
+      const exit = stderrOf(() => onWindows(() => runtime.shutdown()));
+      expect(runtime.exitLimitMs()).toBe(3_000);
+      release();
+      await exit;
+    }, 30_000);
+
     it("waits as long as before without a finished lane", async () => {
       const { runtime, release } = await coderLaneSummarizing(() => {});
       const exit = stderrOf(() => onWindows(() => runtime.shutdown()));

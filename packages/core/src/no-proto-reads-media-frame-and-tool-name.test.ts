@@ -55,7 +55,9 @@ function room(onAuthorize: () => void) {
 }
 
 const BYTES = new Uint8Array([1, 2, 3, 4]);
-const recorded = async (eventStore: InMemoryRealtimeEventSink) => JSON.stringify(await eventStore.list());
+// Without the random ids, which can hold 7771 or 5551 by chance.
+const recorded = async (eventStore: InMemoryRealtimeEventSink) =>
+  JSON.stringify(await eventStore.list()).replace(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, "");
 
 describe("a realtime media frame reads only the frame's own fields", () => {
   it("a media frame ignores an inherited durationMs and timestampMs (frame source)", async () => {

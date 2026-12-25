@@ -941,7 +941,7 @@ The tool's receipt records each probe as unreached without the tool and reached 
 
 <details><summary>Source</summary>
 
-`verifyChain` recomputes every hash and link and reports the first break (`packages/core/src/harness-os/runtime/promotion-ledger.ts:97-102`).
+`verifyChain` recomputes every hash and link and reports the first break (`packages/core/src/harness-os/runtime/promotion-ledger.ts:102-107`).
 
 </details>
 

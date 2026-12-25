@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { FileSubagentSessionStore, type SubagentSessionRecord } from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { omegaToolCallEnv } from "./chat/tool-call-ancestry.js";
 import { subagentCommand } from "./subagent-command.js";
 import {
   hostSecretValues,
@@ -43,6 +44,20 @@ describe("subagent worker environment", () => {
     expect(JSON.parse(await workerSees([]))).toEqual({ k: null, p: null, path: true });
   });
 
+  it("a worker and an agent's own shell command keep local-only mode, and see nothing of it when it is unset", async () => {
+    const seen = async (): Promise<string> =>
+      (await subagentSandboxFromArgs([], process.cwd()).run({ command: process.execPath, args: ["-e", "console.log(process.env.OMEGA_LOCAL_ONLY)"] })).stdout.trim();
+    vi.stubEnv("OMEGA_LOCAL_ONLY", "1");
+    try {
+      expect(await seen()).toBe("1");
+      expect(omegaToolCallEnv("omega chat")).toEqual({ OMEGA_TOOL_CALL: "omega chat", OMEGA_LOCAL_ONLY: "1" });
+      vi.stubEnv("OMEGA_LOCAL_ONLY", undefined);
+      expect(await seen()).toBe("undefined");
+      expect(omegaToolCallEnv("omega chat")).toEqual({ OMEGA_TOOL_CALL: "omega chat" });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
   it("--pass-env copies one named variable; --inherit-env passes everything", async () => {
     expect(JSON.parse(await workerSees(["--pass-env", "OMEGA_TEST_PLAIN"]))).toEqual({ k: null, p: "plain-value", path: true });
     expect(JSON.parse(await workerSees(["--inherit-env"]))).toEqual({ k: SECRET, p: "plain-value", path: true });

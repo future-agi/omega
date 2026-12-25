@@ -929,7 +929,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function textOrUndefined(value: unknown): string | undefined {
-  if (typeof value === "string") return value.length > TEXT_MAX ? value.slice(0, TEXT_MAX) : value;
+  if (typeof value === "string") return value.length > TEXT_MAX ? textStart(value, TEXT_MAX) : value;
   if (typeof value === "number" && Number.isFinite(value)) return String(value);
   return undefined;
 }
@@ -996,3 +996,4 @@ function projectTimeOff(value: Record<string, unknown>, keys: readonly TimeOffKe
   for (const key of keys) out[key] = all[key];
   return compact(out);
 }
+import { textStart } from "../society-text-cut.js";

@@ -299,18 +299,18 @@ export function createVertexEmbedder(options: VertexEmbedderOptions): BatchMemor
     const res = await sendEmbeddingRequest(fetchImpl, call, url, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
-      body: JSON.stringify({
+      body: wellFormedJson({
         instances: texts.map((content) => (taskType === undefined ? { content } : { content, task_type: taskType }))
       }),
       ...((options.timeoutMs ?? 30_000) > 0 ? { signal: AbortSignal.timeout(options.timeoutMs ?? 30_000) } : {})
     });
     if (!res.ok) {
-      const body = await res.text().catch(() => "");
+      const body = sentHeadersMasked(res, await res.text().catch(() => ""));
       throw new Error(`vertex embed failed: ${res.status} ${body.slice(0, 200)}`);
     }
-    const json = (await res.json()) as PredictResponse;
+    const json = (await readModelJson(res)) as PredictResponse;
     if (json.error?.message !== undefined) {
-      throw new Error(`vertex embed error: ${json.error.message}`);
+      throw new Error(`vertex embed error: ${sentHeadersMasked(res, String(json.error.message))}`);
     }
     const predictions = embeddingField(json, "predictions");
     const preds = Array.isArray(predictions) ? predictions : [];
@@ -454,3 +454,5 @@ export function vertexEmbeddingDimensions(model: string): number | undefined {
 import { sendEmbeddingRequest, isEmbeddingSendRefusal, type EmbedCallOptions, type GatedMemoryEmbedder } from "./embedder-pre-send-gate.js";
 import { embeddingField, observeEmbeddingRequest } from "./trace-context/active-embedding-recorder.js";
 import { vertexPath } from "./path-segment.js";
+import { wellFormedJson } from "./well-formed-json.js";
+import { readModelJson, sentHeadersMasked } from "./sent-key-mask.js";

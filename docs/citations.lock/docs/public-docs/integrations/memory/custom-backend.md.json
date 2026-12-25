@@ -3,10 +3,10 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/integrations/memory/custom-backend.md": {
-      "packages/memory/src/ingest/pipeline.ts:304-311": [{ "text": "if (read.some((key) => !Object.hasOwn(value, key) && key in value)) return false;", "sha": "abebdc8e7cbb" }],
-      "packages/memory/src/ingest/pipeline.ts:353": [{ "text": "if (fact?.version === CONVERSATION_FACT_VERSION && typeof fact.canonicalKey === \"string\" && keys.has(fact.canonicalKey)) result.push(record);", "sha": "c843fc005422" }],
-      "packages/memory/src/ingest/pipeline.ts:392-401": [{ "text": "const timeout = conversationFactTimeout(options.factTimeoutMs);", "sha": "3e2ec546566d" }],
-      "packages/memory/src/ingest/pipeline.ts:65-69": [{ "text": "type MemoryConversation,", "sha": "f2be459bff81" }],
+      "packages/memory/src/ingest/pipeline.ts:1038": [{ "text": "if (saved === undefined) continue; recordIds.push(saved.id); // undefined when the helper noted the ids itself: the atomicRecords opt-in, or the one-write batch", "sha": "965a3b599668" }],
+      "packages/memory/src/ingest/pipeline.ts:1069-1071": [{ "text": "export function sameTenancy(record: MemoryRecord, binding: MemoryDocumentBinding): boolean {", "sha": "556b2e840620" }],
+      "packages/memory/src/ingest/pipeline.ts:77-81": [{ "text": "export interface MemoryIngestStore {", "sha": "a85bbcd08dd7" }],
+      "packages/memory/src/ingest/pipeline.ts:964-971": [{ "text": "const replaced: string[] = [];", "sha": "7784f1f417aa" }],
       "packages/memory/src/memory-backend.ts:1-37": [{ "text": "import { createId, nowIso } from \"./internal/id.js\";", "sha": "645bf0b1561f" }],
       "packages/memory/src/memory-backend.ts:119-146": [{ "text": "export interface OmegaMemoryBackend {", "sha": "6c96d3c860ef" }],
       "packages/memory/src/memory-deletion.ts:169-177": [{ "text": "* @default 5", "sha": "261b40fe0248" }],
@@ -22,19 +22,19 @@
       "packages/memory/src/memory-store-conformance.ts:605-645": [{ "text": "const real = worlds.find((world) => world.world === \"REAL\");", "sha": "3246e4b08e5b" }],
       "packages/memory/src/memory-vector-capability.ts:120-126": [{ "text": "export interface MemoryVectorSource {", "sha": "c39074ea346f" }],
       "packages/memory/src/memory-vector-capability.ts:224-287": [{ "text": "export async function resolveMemoryVectorSearchOptions(", "sha": "34d82f0f9ebe" }],
-      "packages/memory/src/remote-memory-backend.ts:85-131": [{ "text": "private async call<T>(route: string, payload: unknown, fallback: T): Promise<T> {", "sha": "e96bd0b8d025" }],
-      "packages/memory/src/stores/memory-consolidation-types.ts:683-721": [{ "text": "/** The receipt whose consolidation is being rolled back. Must be apply-ready. */", "sha": "4ce09bd25e24" }],
-      "packages/memory/src/stores/memory-consolidation-types.ts:740-761": [{ "text": "*/", "sha": "87ea1428f352" }],
+      "packages/memory/src/remote-memory-backend.ts:85-131": [{ "text": "private async call<T>(route: string, payload: unknown, fallback: T): Promise<T> {", "sha": "eabfd34d349d" }],
       "packages/memory/src/stores/memory-tenant-gate.ts:43-395": [{ "text": "*/", "sha": "87ddb62dacea" }],
       "packages/memory/src/stores/memory-tenant-refusals.ts:18-168": [{ "text": "/**", "sha": "107c0deb70c2" }],
-      "packages/memory/src/stores/memory.ts:14296-14396": [{ "text": "}", "sha": "15358f4b5907" }],
-      "packages/memory/src/stores/memory.ts:2005-2049": [{ "text": "* with this one (`verifyMemoryOperationChain` with `prefix: true`).", "sha": "1167e421de3b" }],
+      "packages/memory/src/stores/memory.ts:10756-10767": [{ "text": "export function isMemoryConnector(memory: MemoryStore): memory is MemoryConnector {", "sha": "5414b2a0fc82" }],
+      "packages/memory/src/stores/memory.ts:10873-10915": [{ "text": "export function searchMemoryRecords(", "sha": "27835f62ef3c" }],
+      "packages/memory/src/stores/memory.ts:11175-11178": [{ "text": "for (const record of records) {", "sha": "5ec7735b1b8a" }],
+      "packages/memory/src/stores/memory.ts:14327-14427": [{ "text": "export class MemoryGistCache {", "sha": "358cb25651a0" }],
+      "packages/memory/src/stores/memory.ts:2051-2096": [{ "text": "export interface MemoryConnector extends MemoryStore {", "sha": "0fe6e4331d6e" }],
+      "packages/memory/src/stores/memory.ts:2135-2138": [{ "text": "/** Checks only for a callable redactMemoryOperations method; does not invoke it or verify redaction coverage. */", "sha": "312344d7b490" }],
+      "packages/memory/src/stores/memory.ts:2567-2670": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "342e93915a59" }],
       "packages/memory/src/stores/memory.ts:317-340": [{ "text": "/**", "sha": "9faab8d9fbc9" }],
       "packages/memory/src/stores/memory.ts:330-339": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "a6e67c0245f8" }],
-      "packages/memory/src/stores/memory.ts:486": [{ "text": "* life of the process: caching one would pin a transient 401/429 into every later cosine.", "sha": "4887fd2c4a0e" }],
-      "packages/memory/src/stores/memory.ts:9193-9204": [{ "text": ": driftChangeCount === 0 || input.allowCurrentStateDrift", "sha": "e889c131bf50" }],
-      "packages/memory/src/stores/memory.ts:9282-9324": [{ "text": "...(input.driftDiff !== undefined ? { driftItems: memorySnapshotBundleDiffChangeCount(input.driftDiff) } : {}),", "sha": "36712f2f4623" }],
-      "packages/memory/src/stores/memory.ts:9469-9472": [{ "text": "};", "sha": "ce460118aedc" }]
+      "packages/memory/src/stores/memory.ts:501": [{ "text": "async function resolveMemoryEmbeddingSearchOptions(", "sha": "a2f35a95e771" }]
     }
   }
 }

@@ -93,6 +93,37 @@ describe("the phone's targets", () => {
   });
 });
 
+describe("a touch screen's targets at any width", () => {
+  const TOUCH = "(max-width: 599px), (pointer: coarse)";
+  it("gives the Close of every sheet and drawer 44 px, which a long title does not squeeze", () => {
+    for (const head of [
+      ".sheet-head",
+      ".preset-sheet-head",
+      ".drawer-head",
+      ".events-head",
+      ".panel-head",
+      ".memory-detail-head",
+      ".handoff-card-head",
+    ]) {
+      const close = studio.find(
+        (rule) =>
+          rule.media.includes(TOUCH) &&
+          rule.selector.includes(head) &&
+          rule.selector.endsWith(".icon-button"),
+      );
+      expect(close?.body, head).toMatch(/flex:\s*none;\s*width:\s*44px;\s*height:\s*44px/);
+    }
+    const presets = rulesOf(read("presets/presets.css"));
+    expect(declared(presets, "", ".preset-sheet-head .icon-button", "flex")).toBe("none");
+    // The buttons of the caller's popover, its Close too, and the field and Show of its key form.
+    expect(declared(studio, TOUCH, ".caller-popover-actions > .button", "height")).toBe("44px");
+    expect(declared(studio, TOUCH, ".caller-key-row > .button", "height")).toBe("44px");
+    expect(declared(studio, TOUCH, ".caller-key-field", "min-height")).toBe("44px");
+    // And the Try again of a sheet, page or panel whose code did not load.
+    expect(declared(studio, TOUCH, '[data-testid="chunk-retry"]', "height")).toBe("44px");
+  });
+});
+
 it("lets the approval card scroll as one in a low window, where its stuck head and foot would hide the call's arguments", () => {
   const chat = rulesOf(read("chat/chat.css"));
   for (const part of [".chat-decision .decision-head", ".chat-decision .decision-foot"]) {

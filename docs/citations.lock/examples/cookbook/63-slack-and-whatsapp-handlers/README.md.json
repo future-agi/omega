@@ -22,12 +22,12 @@
       "packages/gateway/src/delivery.ts:108-151": [{ "text": "const onProgress = canEdit", "sha": "eebc38856deb" }],
       "packages/gateway/src/runner.ts:24": [{ "text": "const DEFAULT_DEDUPE_CAP = 4096;", "sha": "dc4bc446cf36" }],
       "packages/gateway/src/runner.ts:267-269": [{ "text": "const thread = event.source.threadId !== undefined ? `:t:${seg(event.source.threadId)}` : \"\";", "sha": "613359e781a2" }],
-      "packages/gateway/src/webhook-registry.ts:234": [{ "text": "platform: entry.platform,", "sha": "8e6bd808a5cc" }],
       "packages/gateway/src/webhook-registry.ts:234-252": [{ "text": "platform: entry.platform,", "sha": "8a0fdbc024ad" }],
-      "packages/gateway/src/webhook-registry.ts:235": [{ "text": "event,", "sha": "854a98fa896d" }],
-      "packages/gateway/src/webhook-registry.ts:239-240": [{ "text": "reportError(err, entry.platform, event);", "sha": "cdba3502837d" }],
+      "packages/gateway/src/webhook-registry.ts:264-269": [{ "text": "// Async platform: run + deliver out-of-band through the adapter (streaming via in-place edits when the", "sha": "41aff98cfa04" }],
+      "packages/gateway/src/webhook-registry.ts:266": [{ "text": "if (adapter !== undefined && entry.ackFirst !== false) {", "sha": "30db88b5c232" }],
+      "packages/gateway/src/webhook-registry.ts:267": [{ "text": "if (inFlight.size >= maxInFlight) { return overloaded(); }", "sha": "9aa2511c7a71" }],
       "packages/gateway/src/webhook-registry.ts:297-344": [{ "text": "}", "sha": "65e0fdab20a7" }],
-      "packages/gateway/src/webhook-registry.ts:377-391": [{ "text": "}", "sha": "585cfdd37e1d" }]
+      "packages/gateway/src/webhook-registry.ts:403-417": [{ "text": "handleChallenge(request: { platform: string; query: HeaderAccessor }): GatewayWebhookResult {", "sha": "a87b243d5553" }]
     }
   }
 }

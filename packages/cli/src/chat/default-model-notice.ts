@@ -1,8 +1,9 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { modelListPrice } from "@omega/core";
+import type { ProviderCredential } from "../connect/provider-credential.js";
 import { connectHomeDir } from "../connect/store.js";
-import { VENDOR_PROFILES } from "../connect/vendor-metadata.js";
+import { VENDOR_PROFILES, vendorEnvApiKey } from "../connect/vendor-metadata.js";
 import type { ConnectVendor } from "../connect/store.js";
 import {
   asksOwnServer,
@@ -12,6 +13,7 @@ import {
   type ChatConfig,
 } from "./config.js";
 import { defaultModelIn190, oldDefaultModel } from "./old-default-models.js";
+import { resolveActiveProfileName } from "./profiles.js";
 import { takeLeftOutModel } from "./saved-model-other-vendor.js";
 
 /** Per provider, the default Omega last used or announced; under `refused`, the default the provider refused. */
@@ -150,6 +152,33 @@ export function gatewayDefaultModelNotice(
   rememberDefaultModel("gateway", model, env);
   if (last === undefined || last === model) return undefined;
   return `Omega's default for the Future AGI gateway is now ${model}; /model changes it`;
+}
+
+/**
+ * What to tell a script that pays with `credential`, a key, after the last chat with this provider had a sign-in: from now
+ * on each request is billed. Said once. A script goes on, as it did in 1.9.0; an open chat asks before it takes the key.
+ */
+export function billingChangeNotice(
+  vendor: ConnectVendor,
+  credential: ProviderCredential | undefined,
+  interactive: boolean,
+  env: NodeJS.ProcessEnv,
+): string | undefined {
+  if (credential === undefined) return undefined;
+  const { label } = VENDOR_PROFILES[vendor];
+  const key = `${vendor} credential in ${resolveActiveProfileName(env)}`;
+  if (credential.authMode === "oauth") {
+    rememberDefaultModel(key, "sign-in", env);
+    return undefined;
+  }
+  const known = rememberedDefaults(env);
+  if (interactive || !Object.hasOwn(known, key) || known[key] !== "sign-in") return undefined;
+  rememberDefaultModel(key, "key", env);
+  const from =
+    credential.source === "env"
+      ? `the key in ${vendorEnvApiKey(vendor, env)?.envVar ?? "the environment"}`
+      : "your saved key";
+  return `omega chat: the ${label} sign-in of the last chat is not used any more; ${label} bills each request with ${from}. To sign in again: omega login ${vendor} --oauth`;
 }
 
 /** Whether both list prices are known and `model` is not dearer than `than`: an offer must not raise a bill unsaid. */

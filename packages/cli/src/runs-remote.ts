@@ -1,7 +1,7 @@
 import { constants } from "node:fs";
 import { open, readFile, stat } from "node:fs/promises";
 import { isIP } from "node:net";
-import { envProxyFetch, maskKnownSecretSpellings, secretValueSpellings } from "@omega/core";
+import { envProxyFetch, LocalOnlyError, localOnlyFetch, maskKnownSecretSpellings, secretValueSpellings } from "@omega/core";
 import { ownField, regExpReplace, regExpTest } from "./own-fields.js";
 import { cutForDisplay, maskForDisplay } from "./display-cut.js";
 import { captureProfileRequester, loadProfileRegistry, profileConnection, profileHome, type ProfileConnection } from "./chat/profiles.js";
@@ -380,7 +380,7 @@ export async function request(url: URL, token: string, options: {
   const method = Object.hasOwn(options, "method") ? options.method : undefined, onStatus = Object.hasOwn(options, "onStatus") ? options.onStatus : undefined;
   const cap = Object.hasOwn(options, "maxBytes") && options.maxBytes !== undefined ? options.maxBytes : CAP;
   const respondAsync = method === undefined && body !== undefined && options.respondAsync !== false;
-  const response = await envProxyFetch(url, {
+  const response = await localOnlyFetch(envProxyFetch, "A remote Omega server")(url, {
     method: method ?? (body === undefined ? "GET" : "POST"),
     headers: { authorization: `Bearer ${token}`, accept: "application/json", ...projectAuthHeaders(),
       ...(body === undefined ? {} : { "content-type": "application/json", ...(respondAsync ? { prefer: "respond-async" } : {}) }),
@@ -389,7 +389,7 @@ export async function request(url: URL, token: string, options: {
     redirect: "manual",
     signal: options.signal === undefined ? AbortSignal.timeout(options.timeoutMs ?? 30000)
       : AbortSignal.any([AbortSignal.timeout(options.timeoutMs ?? 30000), options.signal])
-  });
+  }).catch((error: unknown) => { throw error instanceof LocalOnlyError ? new RemoteError(error.message) : error; }); // not sent: every command prints a plain RemoteError as it is, and does not call the answer lost
   if (!(response.status === 200 || (respondAsync && response.status === 202) || (options.acceptStatus !== undefined && response.status === options.acceptStatus))) {
     const asked = ((options.errorCode === true || options.errorMessage === true) && response.status >= 400 && response.status < 500)
       || (options.errorRunHint === true && response.status === 404);

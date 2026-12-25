@@ -97,6 +97,32 @@ describe("formatRecentEditDiffs — themed /diff layout (Phase 7 scale-out)", ()
     expect(human).toContain("two");
   });
 
+  it("marks a deleted file, shows both places of a moved one, and names what it cannot show", () => {
+    const edits: readonly ChatEditDelta[] = [
+      { path: "gone.ts", before: "one\ntwo", after: null },
+      { path: "from.ts", before: "text", after: null, also: { path: "to.ts", before: null, after: "text" } },
+      { path: "passing.ts", before: null, after: "x" },
+      { path: "passing.ts", before: "x", after: null },
+      { path: "large.bin", before: null, after: null, cannotUndo: "it is larger than 64 MB" }
+    ];
+    const receipt = JSON.parse(formatRecentEditDiffs(edits, true, false)) as Record<string, unknown>;
+    expect(receipt).toMatchObject({
+      count: 3,
+      diff: [
+        { path: "gone.ts", isNew: false, deleted: true, removed: ["one", "two"], added: [] },
+        { path: "from.ts", isNew: false, deleted: true },
+        { path: "to.ts", isNew: true, added: ["text"] }
+      ],
+      notShown: [{ path: "large.bin", reason: "it is larger than 64 MB" }]
+    });
+    const human = formatRecentEditDiffs(edits, false, false);
+    expect(human).toContain("edit \u00b7 gone.ts (deleted) \u00b7 -2 +0");
+    expect(human).toContain("edit \u00b7 to.ts (new file)");
+    expect(human).toContain("Not shown: large.bin (it is larger than 64 MB)");
+    expect(formatRecentEditDiffs(edits, false, false, undefined, "large.bin")).toContain("Not shown: large.bin");
+    expect(formatRecentEditDiffs(edits.slice(-1), false, false)).not.toContain("No agent edits");
+  });
+
   it("the no-edits branch is also themed and shear-free", () => {
     const plain = formatRecentEditDiffs([], false, false);
     const colored = formatRecentEditDiffs([], false, true);

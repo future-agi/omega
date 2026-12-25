@@ -68,7 +68,7 @@ function pageFromFirecrawl(
   return {
     url: source,
     title,
-    text: text.slice(0, maxChars),
+    text: textStart(text, maxChars),
     truncated: text.length > maxChars,
     contentType: "text/markdown",
     rawBody: text,
@@ -224,3 +224,4 @@ export function createDefaultWebFetchPort(options: {
 }): ResolvedWebFetchProvider {
   return resolveWebFetchProvider(options);
 }
+import { textStart } from "./society-text-cut.js";

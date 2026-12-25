@@ -366,7 +366,7 @@ function toolBuilders(settings: Settings): Builders {
           threadId: stringField(message, "threadId"),
           labelIds: stringArray(message, "labelIds"),
           headers: compact(Object.fromEntries(MESSAGE_HEADERS.map((name) => [name, headers.get(name.toLowerCase())]))),
-          body: truncated ? body.slice(0, call.settings.maxBodyChars) : body,
+          body: truncated ? textStart(body, call.settings.maxBodyChars) : body,
           hasPlainText: parts.text !== undefined,
           attachments: parts.attachments
         });
@@ -1141,3 +1141,4 @@ function compact(value: Record<string, JsonValue | undefined>): JsonObject {
   for (const [key, field] of Object.entries(value)) if (field !== undefined) out[key] = field;
   return out;
 }
+import { textStart } from "../society-text-cut.js";

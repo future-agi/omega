@@ -283,7 +283,7 @@ export function createEventStream(write: (line: string) => void, options: { appr
             const error = (d && Object.hasOwn(d, "error") ? d.error : undefined) ?? field("error");
             if (typeof error === "string") {
               const screenedError = String(screen(error));
-              fields.error = screenedError.length > 512 ? `${screenedError.slice(0, 512)}...` : screenedError;
+              fields.error = screenedError.length > 512 ? `${textStart(screenedError, 512)}...` : screenedError;
             }
           }
           emit(kind, fields, timestamp); break;
@@ -452,3 +452,4 @@ function approvalRefusalReason(data: JsonObject, refusalReason: RefusalReason | 
 
 // Imported last (hoisted) so the lines above keep their numbers.
 import { contentToText } from "./chat/utils.js";
+import { textStart } from "./society/text-start.js";

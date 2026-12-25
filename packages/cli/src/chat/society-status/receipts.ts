@@ -232,7 +232,7 @@ function societyLaneStatus(tree: SocietyLaneTree): JsonObject {
       kind: lane.kind,
       indent,
       status: lane.status,
-      goal: lane.goal.slice(0, 120),
+      goal: textStart(lane.goal, 120),
       ...(lane.assignee !== undefined ? { assignee: lane.assignee } : {}),
       ...(lane.parentKey !== undefined ? { parent: lane.parentKey } : {}),
     })),
@@ -276,3 +276,4 @@ function latestWorkflowStatus(receipt: SocietyStatusReceiptInput["lastWorkflowRe
     },
   };
 }
+import { textStart } from "../../society/text-start.js";

@@ -141,6 +141,30 @@ describe("startTuiModelSwitch — durable project model choice (W1-06)", () => {
     expect(persistModelChoice).not.toHaveBeenCalled();
   });
 
+  it.each([["local", "echo"], ["claude", "anthropic"]])("a switch to a provider added as %s is not saved, because that saved id starts %s", async (vendor, own) => {
+    const persistModelChoice = vi.fn();
+    const switchModel = async () => ({ ok: true as const, vendor, model: "m1", providerId: vendor });
+    const action = startTuiModelSwitch({ switchModel }, vendor, "m1", { workspaceRoot: "/ws/project", persistModelChoice });
+    if (action.kind !== "controller-switch") throw new Error(action.kind);
+    const outcome = await action.result;
+    if (!outcome.ok) throw new Error(outcome.reason);
+    expect(modelSwitchedLine(outcome, "openai")).toBe(`✓ model → ${vendor}/m1 (until you close this chat: "${vendor}" is also a name of Omega's own backend ${own})`);
+    expect(persistModelChoice).not.toHaveBeenCalled();
+  });
+
+  it("after a refused start the result names what the session runs on, not what was picked", async () => {
+    const saved: string[] = [];
+    const action = startTuiModelSwitch(
+      { switchModel: okSwitch, hasStartupFailure: () => true, retryStart: async () => ({ ok: true, vendor: "ollama", model: "installed" }) },
+      "ollama",
+      undefined,
+      { workspaceRoot: "/ws/project", persistModelChoice: (_root, backend, model) => { saved.push(backend, model); } },
+    );
+    if (action.kind !== "controller-switch") throw new Error(action.kind);
+    expect(await action.result).toMatchObject({ ok: true, vendor: "ollama", model: "installed" });
+    expect(saved).toEqual(["ollama", "installed"]);
+  });
+
   it("a persistence failure is fail-soft: the switch succeeds but never claims it saved", async () => {
     const action = startTuiModelSwitch({ switchModel: okSwitch }, "openai", "gpt-4o", {
       workspaceRoot: "/ws/project",

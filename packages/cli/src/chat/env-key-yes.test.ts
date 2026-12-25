@@ -224,8 +224,34 @@ describe("a sign-out takes the yes back", () => {
       ok: true,
       loggedOut: true,
       removed: ["openai"],
+      envKeysNoLongerUsed: ["OPENAI_API_KEY"],
+    });
+
+    yes(at);
+    expect(JSON.parse((await signOut(at, "--all", "--json")).out)).toMatchObject({
+      ok: true,
+      loggedOut: true,
+      removed: ["openai"],
+      envKeysNoLongerUsed: ["OPENAI_API_KEY"],
     });
     expect(sent).toEqual([]);
+  });
+
+  it("omega logout <provider> with a saved profile: the yes goes with the key it removed from the default home", async () => {
+    const at = place();
+    yes(at);
+    const key = {
+      vendor: "openai",
+      authMode: "apiKey",
+      secret: new RedactedSecret("fake-saved", "test"),
+      source: "manual",
+    } as const;
+    await new OmegaConnectStore({ dir: at.home }).setCredential(key);
+    createProfile({ name: "work", env: at.env });
+    setActiveProfile(at.env, "work");
+    expect((await signOut(at, "openai")).out).toMatch(/^Removed openai .*\nYour yes to the key/u);
+    const defaultHome = { ...at.env, OMEGA_PROFILE: "default" };
+    expect(readChatModelMemory(defaultHome).envKeys).toEqual([]);
   });
 
   it("omega logout --all takes every yes back, with a saved profile in both homes; another provider keeps its yes", async () => {

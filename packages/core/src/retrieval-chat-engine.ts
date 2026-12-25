@@ -163,7 +163,7 @@ function bounded(messages: readonly Message[], maxChars: number): Message[] {
   for (let index = messages.length - 1; index >= 0 && room > 0; index--) {
     const message = messages[index]!, text = textOf(message.content);
     if (text.length <= room) { kept.unshift(message); room -= text.length; }
-    else { kept.unshift({ ...message, content: text.slice(0, room) }); room = 0; }
+    else { kept.unshift({ ...message, content: textStart(text, room) }); room = 0; }
   }
   while (kept[0]?.role === "assistant") kept.shift();
   return kept;
@@ -245,7 +245,7 @@ export function createRetrievalChatEngine(options: RetrievalChatEngineOptions): 
     const context: RetrieverDocument[] = [];
     for (const document of documents) {
       if (room <= 0) break;
-      const content = document.pageContent.slice(0, room);
+      const content = textStart(document.pageContent, room);
       context.push({ ...(typeof ownField(document, "id") === "string" ? { id: document.id as string } : {}), pageContent: content, metadata: {} });
       room -= content.length;
     }
@@ -300,3 +300,4 @@ export function createRetrievalChatEngine(options: RetrievalChatEngineOptions): 
     }
   };
 }
+import { textStart } from "./society-text-cut.js";

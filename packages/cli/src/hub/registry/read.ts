@@ -29,7 +29,7 @@ export async function fetchCards(client: RegistryClient, filters: RegistryListFi
   const cards: RegistryCard[] = [];
   let next: string | null = `/entries?${params.toString()}`;
   for (let page = 0; next && page < MAX_PAGES; page += 1) {
-    const body: { results: RegistryCard[]; next: string | null } = await client.json(next);
+    const body: { results: RegistryCard[]; next: string | null } = await client.json(next, isCardPage);
     cards.push(...body.results);
     next = body.next;
   }
@@ -107,3 +107,6 @@ export async function registryShow(client: RegistryClient, ref: HubRef, json: bo
 // Display cuts are masked as cut. Imported last (hoisted) so the lines above keep their numbers.
 import { cutShaped, DATE_SHAPE, HEX_SHAPE, DIGEST_SHAPE } from "../../display-cut.js";
 import { outsideLines, tableCell as pad, terminalColumns, wrapOutside } from "../../consent-text.js";
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { isCardPage } from "./answers.js";

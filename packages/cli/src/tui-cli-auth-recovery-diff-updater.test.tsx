@@ -371,7 +371,7 @@ describe("TUI /login validation, alias resolution, and failed-start recovery", (
     expect(controller.hasStartupFailure?.()).toBe(true);
 
     const retried = await controller.retryStart!("echo");
-    expect(retried).toEqual({ ok: true });
+    expect(retried).toEqual({ ok: true, vendor: "echo", model: "echo" });
     expect(controller.hasStartupFailure?.()).toBe(false);
 
     controller.setPermissionMode?.("plan");
