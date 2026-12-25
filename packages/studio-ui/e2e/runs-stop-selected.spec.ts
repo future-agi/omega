@@ -150,4 +150,69 @@ describe.each(e2eEngines())("Stop the selected runs in %s", (engine) => {
     },
     90_000,
   );
+
+  it("says what is its own when somebody else stops some, and what came of it when the filter changes meanwhile", async () => {
+    const watched = await watchedContext(browser, { viewport: { width: 1440, height: 900 } });
+    const page = await watched.context.newPage();
+    const four = async (): Promise<string[]> => {
+      const going = await Promise.all(
+        ["slow-work", "slow-work", "slow-work", "slow-work"].map(start),
+      );
+      for (const id of going) await expect.poll(() => statusOf(id)).toBe("running");
+      return going;
+    };
+    const ask = async (): Promise<void> => {
+      await page.evaluate(() => {
+        location.hash = "#/runs?status=running";
+      });
+      await expect.poll(() => at(page, "runs-row").count()).toBe(4);
+      await at(page, "runs-select-all").click();
+      await at(page, "runs-stop").click();
+    };
+    try {
+      await page.goto(server.link, { waitUntil: "domcontentloaded" });
+      await at(page, "entries-home").waitFor();
+      const first = await four();
+      await ask();
+      await send("POST", "/studio/v1/runs/cancel", { runIds: first.slice(0, 2) });
+      await at(page, "runs-stop-confirm").click();
+      await expect
+        .poll(() => at(page, "runs-notice").innerText())
+        .toBe("Stopped 2 runs. 2 runs had already ended or been stopped.");
+
+      const second = await four();
+      let release = (): void => undefined;
+      const held = new Promise<void>((done) => {
+        release = done;
+      });
+      await page.route("**/studio/v1/runs/cancel", async (route) => {
+        await held;
+        await route.continue();
+      });
+      await page.evaluate(() => {
+        location.hash = "#/runs";
+      });
+      await expect.poll(() => at(page, "runs-row").count()).toBeGreaterThan(4);
+      await ask();
+      await at(page, "runs-stop-confirm").click();
+      await at(page, "runs-status").selectOption("");
+      const rows = page.locator(
+        second.map((id) => `[data-testid="runs-row"][data-run-id="${id}"]`).join(", "),
+      );
+      await expect.poll(() => rows.count()).toBe(4);
+      expect(await at(page, "runs-stop-confirm").count()).toBe(0);
+      expect((await rows.allInnerTexts()).filter((text) => /Running/.test(text))).toHaveLength(4);
+      release();
+      await expect.poll(() => at(page, "runs-notice").innerText()).toBe("Stopped 4 runs.");
+      await expect
+        .poll(
+          async () => (await rows.allInnerTexts()).filter((text) => /Running/.test(text)).length,
+        )
+        .toBe(0);
+      expect(await Promise.all(second.map(statusOf))).toEqual(second.map(() => "cancelled"));
+      expect([watched.errors, watched.violations, watched.elsewhere]).toEqual([[], [], []]);
+    } finally {
+      await watched.context.close();
+    }
+  }, 90_000);
 });

@@ -293,6 +293,16 @@ function RunsList(props: Pick<DrawerProps, "close"> & ListProps & { readonly fil
       (error: unknown) => { if (active.current && id === reads.current) { setProblem(words(error)); setLoading(false); } }
     );
   };
+  // Stopping runs goes on when the filter changes meanwhile: the list shown then is read again, not the one it was asked from.
+  const shownNow = useRef({ read, count: 0, filterKey });
+  shownNow.current = { read, count: rows.length, filterKey };
+  const stopped = (askedAt: string, result: string, still: readonly string[]) => {
+    if (!active.current) return;
+    const now = shownNow.current;
+    if (now.filterKey === askedAt) setPicked(still);
+    say(result); setNoticeAsked((count) => count + 1);
+    now.read(0, false, Math.min(1000, Math.max(PAGE_SIZE, now.count)));
+  };
   // A new filter (picked here, or from the URL: a link, Back) starts the list again.
   useEffect(() => {
     setPicked([]); setConfirming(undefined); setDeleteProblem(undefined); setMenuFor(undefined); setRows([]); setNextOffset(null); setTotal(0);
@@ -432,9 +442,7 @@ function RunsList(props: Pick<DrawerProps, "close"> & ListProps & { readonly fil
           .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
         if (two.length === 2) compare(two[0]!, two[1]!);
       }}>Compare the 2 selected runs</button></p>}
-    {!readOnly && going.length > 0 && <StopRuns going={going} done={(result, failed) => {
-      setPicked(failed); say(result); setNoticeAsked((count) => count + 1); read(0, false, Math.min(1000, Math.max(PAGE_SIZE, rows.length)));
-    }} />}
+    {!readOnly && going.length > 0 && <StopRuns going={going} done={(result, still) => stopped(filterKey, result, still)} />}
     {!readOnly && picked.length > 0 && addRefused === null && <div className="runs-toolbar" role="group" aria-label="Add selected runs to a review queue">
       <p ref={toolbar} tabIndex={-1} className="sheet-text runs-toolbar-title" data-testid="runs-add-selected">{`Add ${picked.length} selected to a review queue`}</p>
       {picked.length > 100 && <p className="form-problem">You can add at most 100 runs at once. Select fewer runs.</p>}
