@@ -10,6 +10,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Browser, Page } from "playwright";
 import type { StudioRunAnalytics, StudioRunListPage } from "@omega/studio-protocol";
+import { StudioClient } from "@omega/studio-protocol/client";
 import {
   artifactsDir,
   e2eEngines,
@@ -28,6 +29,8 @@ const DAY = 86_400_000;
 const AXE = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 let ws: Awaited<ReturnType<typeof workspace>>;
 let server: DevServer;
+const LONG_PROJECT = "Customer support triage and escalation for the northern region";
+let projectId = "";
 
 const ask = async <T>(route: string): Promise<T> => {
   const answer = await fetch(`${server.url}${route}`, {
@@ -49,6 +52,9 @@ beforeAll(async () => {
     runs: 60,
   });
   server = await startDev(ws.project, ws.env);
+  const token = new URLSearchParams(new URL(server.link).hash.slice(1)).get("t") ?? "";
+  const api = new StudioClient({ baseUrl: server.url, token });
+  projectId = (await api.createProject({ name: LONG_PROJECT })).id;
 }, 120_000);
 afterAll(async () => {
   killAllDevServers();
@@ -231,5 +237,110 @@ describe.each(e2eEngines())("the Runs page's filters in %s", (engine) => {
       }
     },
     120_000,
+  );
+
+  it("what is taken off stays off while the fields are open, and Back takes one step", async () => {
+    const watched = await watchedContext(browser, { viewport: { width: 1440, height: 900 } });
+    const page = await watched.context.newPage();
+    /** Longer than a typed time waits before it is taken. */
+    const later = () => page.waitForTimeout(900);
+    const filters = () => new URLSearchParams(new URL(page.url()).hash.split("?")[1] ?? "");
+    try {
+      await page.goto(server.link, { waitUntil: "domcontentloaded" });
+      await at(page, "entries-home").waitFor();
+      await page.evaluate(() => {
+        location.hash = "#/runs";
+      });
+      await at(page, "runs-more-filters").click();
+      const day = (ago: number) => new Date(Date.now() - ago * DAY).toISOString().slice(0, 10);
+      const typeFrom = async () => {
+        await at(page, "runs-started").selectOption({ label: "Between two times" });
+        await at(page, "runs-since").fill(`${day(4)}T09:30`);
+        await expect.poll(() => filters().has("since")).toBe(true);
+      };
+      for (const way of ["runs-chip-remove-started", "runs-filters-clear", "Back"]) {
+        await typeFrom();
+        if (way === "Back") await page.goBack();
+        else await at(page, way).click();
+        await expect.poll(() => filters().has("since")).toBe(false);
+        await later();
+        expect([way, filters().has("since"), await chips(page)]).toEqual([way, false, []]);
+      }
+
+      // Both times, then one step back: only the first is left, and it stays so.
+      await typeFrom();
+      await at(page, "runs-until").fill(`${day(2)}T09:30`);
+      await expect.poll(() => filters().has("until")).toBe(true);
+      await page.goBack();
+      await expect.poll(() => filters().has("until")).toBe(false);
+      await later();
+      expect([filters().has("since"), filters().has("until")]).toEqual([true, false]);
+
+      // A time that is being typed over is not taken for an empty one.
+      await at(page, "runs-since").focus();
+      await page.keyboard.press("Backspace");
+      await later();
+      expect(filters().has("since")).toBe(true);
+      await at(page, "runs-chip-remove-started").click();
+
+      await at(page, "runs-feedback-key").fill("no-such-key");
+      await page.keyboard.press("Enter");
+      await at(page, "runs-chip-remove-feedback").click();
+      await expect.poll(() => at(page, "runs-feedback-key").inputValue()).toBe("");
+      await at(page, "runs-feedback-key").focus();
+      await at(page, "runs-status").focus();
+      expect(new URL(page.url()).hash).toBe("#/runs");
+      expect([watched.errors, watched.violations, watched.elsewhere]).toEqual([[], [], []]);
+    } finally {
+      await watched.context.close();
+    }
+  }, 90_000);
+
+  it.each([390, 360])(
+    "long names stay inside a phone %i px wide",
+    async (width) => {
+      const watched = await watchedContext(browser, { viewport: { width, height: 800 } });
+      const page = await watched.context.newPage();
+      try {
+        await page.goto(server.link, { waitUntil: "domcontentloaded" });
+        await at(page, "entries-home").waitFor();
+        const query = new URLSearchParams({
+          project: projectId,
+          entry: "agent-".padEnd(70, "a"),
+          model: "provider:model-".padEnd(80, "m"),
+        });
+        await page.evaluate((hash) => {
+          location.hash = hash;
+        }, `#/runs?${query}`);
+        await at(page, "runs-more-filters").click();
+        await at(page, "runs-more-fields").waitFor();
+        await expect
+          .poll(() => page.locator('[data-testid="runs-project"] option:checked').innerText())
+          .toBe(LONG_PROJECT);
+        const past = await page.evaluate(() =>
+          [...document.querySelectorAll(".runs-content *")]
+            .map(
+              (item) =>
+                [
+                  item.getAttribute("data-testid") ?? item.className,
+                  Math.round(item.getBoundingClientRect().right),
+                ] as const,
+            )
+            .filter(([, right]) => right > document.documentElement.clientWidth - 8),
+        );
+        expect(past).toEqual([]);
+        expect(await sideways(page)).toBe(0);
+        await settledLook(page);
+        await screenshotAsIs(
+          page,
+          engine,
+          path.join(artifactsDir(), `runs-filters-long-${engine}-${width}.png`),
+          watched,
+        );
+      } finally {
+        await watched.context.close();
+      }
+    },
+    60_000,
   );
 });
