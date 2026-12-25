@@ -161,11 +161,20 @@ export async function writeAuditChainAnchor(
     await fh.close();
   }
   await rename(tmpPath, anchorPath);
+  await syncDirectory(dir);
+  return anchor;
+}
+
+/**
+ * fsync a directory so the rename that just landed survives a crash. Windows cannot open a directory
+ * for fsync at all (EPERM), so there the rename is left to the OS; the file's own fsync already ran.
+ */
+export async function syncDirectory(dir: string): Promise<void> {
+  if (process.platform === "win32") return;
   const dirHandle = await open(dir, "r");
   try {
     await dirHandle.sync();
   } finally {
     await dirHandle.close();
   }
-  return anchor;
 }

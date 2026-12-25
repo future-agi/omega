@@ -1,7 +1,7 @@
 import { mkdir, open, readFile, rename } from "node:fs/promises";
 import path from "node:path";
 import { withAuditFileLock } from "./audit-file-lock.js";
-import { readAuditChainAnchor, writeAuditChainAnchor, type OmegaAuditChainAnchor } from "./audit-chain-anchor.js";
+import { readAuditChainAnchor, syncDirectory, writeAuditChainAnchor, type OmegaAuditChainAnchor } from "./audit-chain-anchor.js";
 import { OMEGA_AUDIT_CHAIN_BREAK_NO_ENTRY, auditChainExtendsAnchor, hashAuditEntry, verifyOmegaAuditLogChain, type OmegaAuditLogChainVerification } from "./audit-chain-verify.js";
 import type { OmegaAuthorizationDecision, OmegaOperationAuthorization } from "./operation-authorization.js";
 
@@ -381,12 +381,7 @@ export class FileOmegaAuditLogStore implements OmegaAuditLogStore {
       await fh.close();
     }
     await rename(tmpPath, this.filePath);
-    const dirHandle = await open(dir, "r");
-    try {
-      await dirHandle.sync();
-    } finally {
-      await dirHandle.close();
-    }
+    await syncDirectory(dir);
   }
 }
 
