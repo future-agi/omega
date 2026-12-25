@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 34,
+  "maxEntries": 33,
   "entries": [
     {
       "package": "packages/agent-server",
@@ -307,17 +307,6 @@
         "the exit-code reference, the release notes and the upgrade guide say what these refusals print every refusal of a name lists the known names, omega models too, and the general sentences say so"
       ],
       "reason": "Fails on main (4 of 79 tests fail). First failure: lead ruling 309 (1): omega login, auth login/logout and connect refuse an unknown vendor name with exit 2 and the closest names controls: connect --provider <a vendor> takes that vendor's setup...: login --provider prints 'Connected OpenAI', not 'Stored openai API key'.",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/redactbasis-credstore-rows.test.ts",
-      "tests": [
-        "CREDSTORE REDACTBASIS approved copy RB-OMEGA-0345: auth help states stored-preview suffix limits"
-      ],
-      "reason": "Fails on main (1 of 4 tests fail). First failure: CREDSTORE REDACTBASIS approved copy RB-OMEGA-0345: auth help states stored-preview suffix limits: AssertionError: expected [ …(25) ] to include ' status …'",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
