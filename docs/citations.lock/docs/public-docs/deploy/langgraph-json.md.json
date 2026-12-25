@@ -81,11 +81,11 @@
       "sdks/python/omega_bridge/langgraph_auth.py:193-246": [{ "text": "class User:", "sha": "d30ac8ee1e90" }],
       "sdks/python/omega_bridge/langgraph_auth.py:248-427": [{ "text": "def target(request):", "sha": "a6026cf2c9aa" }],
       "sdks/python/omega_bridge/langgraph_auth.py:39-66": [{ "text": "PROTOCOL = \"omega-auth/1\"", "sha": "5a0a7972c520" }],
-      "sdks/python/omega_bridge/registry.py:680-686": [{ "text": "# langgraph-api's http settings that omega serve enforces (cors, configurable_headers, disable_*) or refuses by name", "sha": "cf72e08f656e" }],
-      "sdks/python/omega_bridge/registry.py:689-707": [{ "text": "def validate_checkpointer_ttl(checkpointer):", "sha": "3c62c4390461" }],
-      "sdks/python/omega_bridge/registry.py:710-712": [{ "text": "_CONFIG_KEYS = {\"graphs\", \"$schema\", \"env\", \"store\", \"dependencies\", \"python_version\", \"api_version\", \"image_distro\",", "sha": "d42a77d4a5de" }],
-      "sdks/python/omega_bridge/registry.py:808-810": [{ "text": "# omega serve runs auth.path (omega_bridge/langgraph_auth.py); graphs run the same with or without it.", "sha": "ae6f41551901" }],
-      "sdks/python/omega_bridge/registry.py:850-858": [{ "text": "# http.app is served by the agent server's own ASGI process; this child validates it and never imports it.", "sha": "8c9454be9560" }, { "text": "# http.app is served by the agent server's own ASGI process; this child validates it and never imports it.", "sha": "8c9454be9560" }]
+      "sdks/python/omega_bridge/registry.py:720-726": [{ "text": "# langgraph-api's http settings that omega serve enforces (cors, configurable_headers, disable_*) or refuses by name", "sha": "cf72e08f656e" }],
+      "sdks/python/omega_bridge/registry.py:729-747": [{ "text": "def validate_checkpointer_ttl(checkpointer):", "sha": "3c62c4390461" }],
+      "sdks/python/omega_bridge/registry.py:750-752": [{ "text": "_CONFIG_KEYS = {\"graphs\", \"$schema\", \"env\", \"store\", \"dependencies\", \"python_version\", \"api_version\", \"image_distro\",", "sha": "d42a77d4a5de" }],
+      "sdks/python/omega_bridge/registry.py:848-850": [{ "text": "# omega serve runs auth.path (omega_bridge/langgraph_auth.py); graphs run the same with or without it.", "sha": "ae6f41551901" }],
+      "sdks/python/omega_bridge/registry.py:890-898": [{ "text": "# http.app is served by the agent server's own ASGI process; this child validates it and never imports it.", "sha": "8c9454be9560" }, { "text": "# http.app is served by the agent server's own ASGI process; this child validates it and never imports it.", "sha": "8c9454be9560" }]
     }
   }
 }

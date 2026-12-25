@@ -10,8 +10,8 @@
       "sdks/python/omega_bridge/adapters/google_adk.py:101-108": [{ "text": "async def run(agent, input, thread_state):", "sha": "072bb7cb24ce" }],
       "sdks/python/omega_bridge/bootstrap.py:1530-1551": [{ "text": "threads = {(entry_id, thread_id) for entry_id in entry_ids}", "sha": "5d79c7ba1d52" }],
       "sdks/python/omega_bridge/bootstrap.py:495-498": [{ "text": "async def forget(self, thread_id, entry_ids):", "sha": "08eb62093585" }],
-      "sdks/python/omega_bridge/registry.py:1391-1414": [{ "text": "async def forget_thread(entry, adapter, agent, thread_id, root):", "sha": "fe1e236583bb" }],
-      "sdks/python/omega_bridge/registry.py:958-971": [{ "text": "def state_parts(body):", "sha": "ce9fe1e63ad0" }]
+      "sdks/python/omega_bridge/registry.py:1017-1030": [{ "text": "def state_parts(body):", "sha": "ce9fe1e63ad0" }],
+      "sdks/python/omega_bridge/registry.py:1450-1473": [{ "text": "async def forget_thread(entry, adapter, agent, thread_id, root):", "sha": "fe1e236583bb" }]
     }
   }
 }

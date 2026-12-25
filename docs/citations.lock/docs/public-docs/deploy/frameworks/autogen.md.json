@@ -7,7 +7,7 @@
       "sdks/python/omega_bridge/bootstrap.py:170-175": [{ "text": "def inject_cancel(run_id, record):", "sha": "b7b77d792e19" }],
       "sdks/python/omega_bridge/bootstrap.py:495-498": [{ "text": "async def forget(self, thread_id, entry_ids):", "sha": "08eb62093585" }],
       "sdks/python/omega_bridge/bootstrap.py:941-981": [{ "text": "def cancel(self, *, scoped=False):", "sha": "3722c8441adc" }],
-      "sdks/python/omega_bridge/registry.py:1391-1414": [{ "text": "async def forget_thread(entry, adapter, agent, thread_id, root):", "sha": "fe1e236583bb" }]
+      "sdks/python/omega_bridge/registry.py:1450-1473": [{ "text": "async def forget_thread(entry, adapter, agent, thread_id, root):", "sha": "fe1e236583bb" }]
     }
   }
 }
