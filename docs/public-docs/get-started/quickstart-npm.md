@@ -25,7 +25,7 @@ To start from a checkout of the repository, follow the [Quickstart](quickstart.m
 ## Before you start
 
 - Node.js <!-- n: node-tested -->22<!-- /n -->, release 22.18 or later. [Installation](installation.md#if-node-is-missing-or-old) says how to get it.
-- npm, which comes with Node.js. pnpm holds back versions younger than its waiting time, so `pnpm add` can install an older Omega; `--config.minimumReleaseAge=0` takes the newest one.
+- npm, which comes with Node.js. With pnpm or Yarn, read [why they can install an older version than the newest](../help/troubleshooting/install-and-build.md#pnpm-or-yarn-installs-an-older-version-than-the-newest) first.
 
 The two files of this page are in [`examples/docs/get-started/npm-quickstart/`](../../../examples/docs/get-started/npm-quickstart) of the repository, where CI runs them.
 
@@ -158,7 +158,7 @@ Change the rule back to `100` before you go on.
 
 ### In your project
 
-Save this as `workflow.test.ts`:
+Studio holds the first terminal. Open a second one in the same folder and leave Studio open. Save this as `workflow.test.ts`:
 
 <!-- include: examples/docs/get-started/npm-quickstart/workflow.test.ts -->
 ```ts
@@ -193,7 +193,7 @@ node --test
 
 A run you have looked at can become a test:
 
-1. Select **Refund desk** at the top of the page to get the empty form again. Run order `C-9` with the amount `40`. The answer is `Echo: Order C-9: pay now`.
+1. Select **Refund desk** at the top of the page to get the form again. Run order `C-9` with the amount `40`. The answer is `Echo: Order C-9: pay now`.
 2. Select the step **Answer** on the map, then **Keep as a test**, then **Keep**. Studio says **Kept in refunds · 1 test**.
 3. Select **Refund desk** at the top of the page again, then **Tests…**.
 4. Under **Checks**, tick **Answer matches the reference output**, then select **Run tests**.
@@ -218,7 +218,7 @@ In `workflow.ts`, change three places:
 | `model: "echo"` | `model: "openai:gpt-6-luna"` |
 | `new EchoModelProvider()` | `createProviderFromModel("openai:gpt-6-luna")` |
 
-Stop Studio with **q**, set `OPENAI_API_KEY` to your key in the same terminal, and start Studio again as in step 3. Without the key the run stops at the step **Reply** with `No API key for openai. Set OPENAI_API_KEY and run again.`
+Save the file and select **Run**. Without a key Studio starts no run. A dialog, **Refund desk needs a model**, says `Studio found no OpenAI credentials on this machine.` Paste an OpenAI API key for this session there and select **Continue**. The key is gone when `omega dev` stops. To have it at every start, set `OPENAI_API_KEY` in the terminal before you start Studio.
 
 The model now writes a reply of its own, so the words differ from run to run. In `workflow.test.ts`, compare the tool's decision instead: `run.steps` holds each step, and the output of the step `check` has it under `content.decision`. For other vendors and a limit on what a run may spend, see [First real model](first-real-model.md).
 
