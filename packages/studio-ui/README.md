@@ -662,8 +662,9 @@ A bridge chat shows each UI message a LangGraph graph pushes (`push_ui_message`)
 `pnpm --filter @omega/studio-ui build` runs `build/build.mjs` through the repository's atomic dist publisher: tsc for
 the Node side (`src/index.ts`: `findStudioUiApp()` locates the built page) and esbuild for the page into `dist/app`
 (`index.html` with a nonce placeholder, `assets/*` and `asset-manifest.json`). The build fails when the page is over
-its size budget: 450 KB gzipped for the initial load, 900 KB for everything (`build/budgets.mjs`). The page links one stylesheet; a lazy chunk's CSS file whose every style is in it is left out of
-`dist/app` and of the budget (`build/page-styles.mjs`). The page displays a
+its size budgets, gzipped: 450 KB for the initial load, 640 KB for an agent's first view and 1,200 KB for everything (`build/budgets.mjs`).
+The first two are what a person waits for; a view that loads when it is opened counts in the last one alone. The page links one stylesheet; a lazy
+chunk's CSS file whose every style is in it is left out of `dist/app` and of the budgets (`build/page-styles.mjs`). The page displays a
 loading shell before React mounts: a 48 px header with the product name, "Omega Studio", in the app's header tokens,
 and a live status that is empty in the HTML. An inline script sets the status to "Loading Studio…" 100 ms after the
 stylesheet has loaded, so screen readers announce it, and after four seconds updates the same status to "Still loading
@@ -675,14 +676,23 @@ and records each file as `initial` in `asset-manifest.json`:
 
 > The initial load is every JS and CSS byte the first route (Home) requests before it is interactive: index.html, the entry script with all its static imports (transitive), every chunk index.html preloads (modulepreload) with its static imports, and the stylesheets index.html links, each measured with gzip at level 9. Chunks the page loads with import() are not initial; the total is index.html and every file the build emits, fonts included, gzip level 9 as well.
 
-An agent's workspace (`src/app/entry-screen-chunk.tsx`: the map, the chat, the panels and their menus) is its
+What counts as an agent's first view is `AGENT_DEFINITION`, measured the same way over `AGENT_MODULES` and recorded as `agent`:
+
+> An agent's first view is the initial load and every JS byte the page of an agent requests before it is quiet and before anything on it is opened: the workspace's chunk, the map's and the subagent chip's, each with its static imports. A view that opens later (a drawer, a sheet, an editor) loads after that, or when it is first opened, and is not part of it. Chat, a task tree and a society draw no map and request less.
+
+An agent's workspace (`src/app/entry-screen-chunk.tsx`: the chat, the panels and their menus) is its
 own chunk, loaded the first time an agent is opened; while it loads, the page shows "Opening the agent…" in the
 workspace's place, the line the workspace shows while it reads the agent. The "Open a deployment chat" sheet's chunk, which Home's
 modules start loading as they load, is preloaded by index.html and counted as initial.
-`e2e/r3-home-initial.spec.ts` checks that a cold load of Home requests no JS or CSS outside the initial files.
+`e2e/r3-home-initial.spec.ts` checks that a cold load of Home requests no JS or CSS outside the initial files, and
+`e2e/agent-first-view.spec.ts` that an agent's page requests none outside its first view until it is quiet, that Chat does not request
+the map before that, that a drawer's chunk is requested when it opens, and that every sheet of an answer's ⋯ opens after Omega was replaced.
 
 Drawers opened from a ⋯ menu (Memory, the keyed store, Evaluators, Subagents, Audit, Thread state history, Edit
-state) load as their own chunks (`src/app/lazy-chunk.ts`), outside the initial load; their CSS stays in the entry style.
+state) load as their own chunks (`src/app/lazy-chunk.ts`) when they are first opened, or before that once the agent's page has
+been quiet for three seconds (`loadRest`); their CSS stays in the entry style. So a page that stays open while Omega is updated
+opens them all the same, although the new server no longer has the old files. A chunk the server answers with 404 is not asked for
+again: its sheet says that Omega was updated and offers to reload the page.
 
 ## Tests
 
