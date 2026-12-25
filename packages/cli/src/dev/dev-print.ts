@@ -4,7 +4,7 @@
 
 import { studioPlatformLink, type StudioServerHandle, type StudioWorkerInfo } from "@omega/studio";
 import { resolveFutureAgiTracingConfig } from "@omega/core";
-import { keyVariableLine, cannotRunLine, problemLine } from "./dev-human-print.js";
+import { keyVariableLine, cannotRunLine, problemLine, studioTokenInShell } from "./dev-human-print.js";
 import { STUDIO_KEY_FILE, type StudioKeyOrigin } from "./dev-key.js";
 
 export const STUDIO_DEV_HEADER = "Omega Studio · running on this machine · Ctrl-C stops it";
@@ -106,7 +106,7 @@ export function keylessLinkLines(url: string, origin: StudioKeyOrigin | undefine
   const file = STUDIO_KEY_FILE.split("\\").join("/");
   const where = origin === "environment" ? "; it comes from OMEGA_STUDIO_TOKEN and is not saved to the project key file" : origin === undefined ? "" : `; it is in ${file}${shared ? "" : ", readable only by you"}` +
     (origin === "rotated" ? " (a new key: links with the old key cannot open this server)" : "");
-  const key = origin === "environment" ? "$OMEGA_STUDIO_TOKEN" : `$(cat ${file})`;
+  const key = origin === "environment" ? studioTokenInShell() : `$(cat ${file})`;
   return [`Open ${url}/`, `  The key is left out because this output is not a terminal${framed ? " and pages may frame Studio" : ""}${where}.`,
     `  To print a working link with the key, run this in the project: echo "${url}/#t=${key}"`];
 }

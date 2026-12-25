@@ -110,8 +110,8 @@ export function projectStudioKey(root: string, options: { readonly rotate?: bool
   // A drive without file rights (FAT, some network and shared folders) takes the mode without a word and keeps none.
   const shared = !hasPrivateFilePermissions(lstatSync(file).mode);
   const note = shared
-    ? `This drive cannot keep ${shown} to you alone, so each start makes a new key and links from before stop working. To keep one key, set OMEGA_STUDIO_TOKEN.`
-    : refused === undefined ? undefined : `A new key: ${shown} ${refused}, so its key is no longer used. Links from before cannot open this server.`;
+    ? `This drive cannot keep ${shown} to you alone, so each start makes a new key and links from before stop working. To keep one key, set OMEGA_STUDIO_TOKEN to the key in that file.`
+    : refused === undefined ? undefined : `A new key: ${shown} ${refused}${refused === NO_KEY ? "" : ", so its key is no longer used"}. Links from before cannot open this server.`;
   return { key, file, origin: options.rotate === true ? "rotated" : "new", ...(note === undefined ? {} : { note }), ...(shared ? { shared } : {}) };
 }
 
@@ -127,7 +127,7 @@ function readKept(file: string): { readonly key: string; readonly refused?: unde
   if (!hasPrivateFilePermissions(stats.mode)) return { refused: "could be read by other users" };
   let text: string;
   try { text = readFileSync(file, "utf8").trim(); } catch { return { refused: "could not be read" }; }
-  return regExpTest(KEY_PATTERN, text) ? { key: text } : { refused: "did not hold a Studio key" };
+  return regExpTest(KEY_PATTERN, text) ? { key: text } : { refused: NO_KEY };
 }
 
 /** Writes the key so nobody else can read it, even for a moment: the file is replaced, never followed if it is a link. */
@@ -153,3 +153,6 @@ function environmentStudioKey(env: NodeJS.ProcessEnv, rotate: boolean | undefine
 }
 // Imported last (imports are hoisted)
 import { environmentCredential } from "../store-environment.js";
+
+/** Why a key file without a key is not used; last here, so the cited line numbers above are unchanged. */
+const NO_KEY = "did not hold a Studio key";

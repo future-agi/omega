@@ -113,7 +113,12 @@ export function studioDevHumanLines(input: StudioDevHumanInput): string[] {
  * printed then: omega's output masks the value of a variable that holds a credential, so it would end in "[redacted]".
  */
 export function keyVariableLine(url: string): string {
-  return `Key: the value of OMEGA_STUDIO_TOKEN (paste it when Studio asks for the Studio key). A link with it: echo "${url}/#t=$OMEGA_STUDIO_TOKEN"`;
+  return `Key: the value of OMEGA_STUDIO_TOKEN (paste it when Studio asks for the Studio key). A link with it: echo "${url}/#t=${studioTokenInShell()}"`;
+}
+
+/** The value of OMEGA_STUDIO_TOKEN as a command writes it: PowerShell reads `$NAME` as a variable of its own, which is empty. */
+export function studioTokenInShell(): string {
+  return process.platform === "win32" ? "$env:OMEGA_STUDIO_TOKEN" : "$OMEGA_STUDIO_TOKEN";
 }
 
 /** Where the Studio key is, for a tab that asks for it (the same file the script listing names, dev-print.ts). */

@@ -55,7 +55,9 @@ describe("the project's key", () => {
   it("says why a file without a key, or something that is no file, is replaced", () => {
     mkdirSync(path.dirname(file()), { recursive: true });
     writeFileSync(file(), "not a key\n", { mode: 0o600 });
-    expect(key().note).toContain("did not hold a Studio key");
+    expect(key().note).toBe(
+      "A new key: .omega/studio.key did not hold a Studio key. Links from before cannot open this server.",
+    );
     expect(readFileSync(file(), "utf8").trim()).toHaveLength(43);
   });
 
@@ -65,7 +67,7 @@ describe("the project's key", () => {
       const made = key();
       expect(made).toMatchObject({ origin: "new", shared: true });
       expect(made.note).toBe(
-        "This drive cannot keep .omega/studio.key to you alone, so each start makes a new key and links from before stop working. To keep one key, set OMEGA_STUDIO_TOKEN.",
+        "This drive cannot keep .omega/studio.key to you alone, so each start makes a new key and links from before stop working. To keep one key, set OMEGA_STUDIO_TOKEN to the key in that file.",
       );
     }
   });
