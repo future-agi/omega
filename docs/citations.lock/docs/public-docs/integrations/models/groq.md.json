@@ -35,7 +35,7 @@
       "packages/core/src/models.ts:7233-7235": [{ "text": "const provider = gateway ?? withVendorToolChoiceNoneRecovery(", "sha": "0c73d3380a73" }],
       "packages/core/src/models.ts:7238": [{ "text": "const wrapped = retryDisabled(options, modelSpec) ? provider : createRetryingModelProvider(provider, withRefusedRetry(typeof options.retry === \"object\" ? options.retry : {}));", "sha": "71662612ff87" }],
       "packages/core/src/models.ts:7264-7270": [{ "text": "*/", "sha": "2f99a9fa26f5" }],
-      "packages/core/src/models.ts:7285-7308": [{ "text": "if (!(vendor !== \"anthropic\" && vendor !== \"claude\" && Object.hasOwn(MODEL_VENDOR_ROUTES, vendor) && MODEL_VENDOR_ROUTES[vendor]!.kind === \"openai-responses\")) {", "sha": "2b9dd5d21bcd" }],
+      "packages/core/src/models.ts:7285-7308": [{ "text": "if (!(vendor !== \"anthropic\" && vendor !== \"claude\" && Object.hasOwn(MODEL_VENDOR_ROUTES, vendor) && MODEL_VENDOR_ROUTES[vendor]!.kind === \"openai-responses\")) {", "sha": "8fdfee928d50" }],
       "packages/core/src/models.ts:7314-7319": [{ "text": "}", "sha": "12f488dfcc06" }],
       "packages/core/src/models.ts:7323-7324": [{ "text": "const keyEnv = [route.apiKeyEnv, ...(route.apiKeyEnvAliases ?? [])];", "sha": "be816e72e3c3" }, { "text": "const keyEnv = [route.apiKeyEnv, ...(route.apiKeyEnvAliases ?? [])];", "sha": "be816e72e3c3" }],
       "packages/core/src/models.ts:7346-7364": [{ "text": "const limits = routeModelLimits({ providerId: vendor, modelId: model });", "sha": "d0854106bf3e" }],

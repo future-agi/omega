@@ -95,7 +95,7 @@
       "packages/cli/src/chat/task-tree-tool.ts:30-60": [{ "text": "export type ChatTaskPlanRole =", "sha": "2ce01b7cda57" }],
       "packages/cli/src/chat/task-tree-tool.ts:414-426": [{ "text": "export async function planChatTaskTree(input: PlanChatTaskTreeInput): Promise<ChatTaskPlan> {", "sha": "fa7f85bd8507" }],
       "packages/cli/src/chat/task-tree-tool.ts:91": [{ "text": "/** No limit unless the caller sets one: a node past a limit is work of the plan that nobody does. */ const DEFAULT_MAX_NODES = Number.POSITIVE_INFINITY;", "sha": "8764ad9ff5f2" }],
-      "packages/cli/src/chat/tool-surface.ts:118-141": [{ "text": "export const CHAT_LANE_WITHHELD_TOOL_NAMES: readonly string[] = Object.freeze([", "sha": "9231fe20ce41" }],
+      "packages/cli/src/chat/tool-surface.ts:119-142": [{ "text": "export const CHAT_LANE_WITHHELD_TOOL_NAMES: readonly string[] = Object.freeze([", "sha": "9231fe20ce41" }],
       "packages/cli/src/chat/tui/App.tsx:4753-4757": [{ "text": "workflowMode: (mode) => {", "sha": "154c13cfec59" }],
       "packages/cli/src/chat/tui/App.tsx:4812-4849": [{ "text": "talk: (target) => {", "sha": "2c9e9efeefe4" }],
       "packages/cli/src/chat/tui/App.tsx:7145-7156": [{ "text": ") : societyWatchOpen ? (", "sha": "0cfbf9159307" }],

@@ -75,7 +75,7 @@
       "packages/core/src/tool-availability.ts:123-130": [{ "text": "/** Return the refusal for a call to a tool withheld for the turn. */", "sha": "7b2d3ff9549e" }],
       "packages/core/src/tools.ts:535-538": [{ "text": "register(tool: ToolDefinition): this {", "sha": "cea5265df0b0" }],
       "packages/core/src/tools.ts:535-552": [{ "text": "register(tool: ToolDefinition): this {", "sha": "5e54c359209e" }],
-      "packages/core/src/tools.ts:638-672": [{ "text": "private validateSnapshot(name: ToolName, input: JsonObject, captured?: (snapshot: JsonObject) => void): ToolResult | undefined {", "sha": "1c95f2a5d38e" }],
+      "packages/core/src/tools.ts:638-672": [{ "text": "private validateSnapshot(name: ToolName, input: JsonObject, captured?: (snapshot: JsonObject) => void): ToolResult | undefined {", "sha": "dded33264292" }],
       "packages/core/src/types.ts:2641-2646": [{ "text": "| ModelStreamEventKind", "sha": "0056fbd53781" }]
     }
   }

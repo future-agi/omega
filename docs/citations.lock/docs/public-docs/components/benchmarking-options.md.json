@@ -127,7 +127,7 @@
       "packages/core/src/command-output-spill.ts:153-174": [{ "text": "readonly rawKept: string;", "sha": "bd071779d756" }],
       "packages/core/src/command-output-spill.ts:93-118": [{ "text": "export function commandOutputDirOf(sandbox: Sandbox): string {", "sha": "059d0108667d" }],
       "packages/core/src/command-output-view.ts:12-22": [{ "text": "/**", "sha": "f603e9c0cd96" }],
-      "packages/core/src/command-output-view.ts:47-51": [{ "text": "export function viewCommandOutput(text: string, budget: number): CommandOutputView | undefined {", "sha": "1ecc158ef47f" }],
+      "packages/core/src/command-output-view.ts:47-55": [{ "text": "export function viewCommandOutput(text: string, budget: number): CommandOutputView | undefined {", "sha": "a00758c3abfd" }],
       "packages/core/src/context-rot.ts:100-136": [{ "text": "* (`interactive ? \"pause\" : \"halt_needs_review\"`).", "sha": "fd7e64d730d9" }],
       "packages/core/src/embodiment-profile.ts:383-408": [{ "text": "/**", "sha": "508c9002cb06" }],
       "packages/core/src/personal-tools.ts:1380-1390": [{ "text": "const stdout = await spillCommandOutput(context.sandbox, result.stdout, {", "sha": "2138ca9e9325" }],

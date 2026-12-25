@@ -12,7 +12,7 @@
       "packages/core/src/models.ts:7238-7239": [{ "text": "const wrapped = retryDisabled(options, modelSpec) ? provider : createRetryingModelProvider(provider, withRefusedRetry(typeof options.retry === \"object\" ? options.retry : {}));", "sha": "9e9785737ef7" }],
       "packages/core/src/models.ts:7260-7276": [{ "text": "", "sha": "359aa9f34825" }],
       "packages/core/src/models.ts:7264-7270": [{ "text": "*/", "sha": "2f99a9fa26f5" }],
-      "packages/core/src/models.ts:7285-7308": [{ "text": "if (!(vendor !== \"anthropic\" && vendor !== \"claude\" && Object.hasOwn(MODEL_VENDOR_ROUTES, vendor) && MODEL_VENDOR_ROUTES[vendor]!.kind === \"openai-responses\")) {", "sha": "2b9dd5d21bcd" }],
+      "packages/core/src/models.ts:7285-7308": [{ "text": "if (!(vendor !== \"anthropic\" && vendor !== \"claude\" && Object.hasOwn(MODEL_VENDOR_ROUTES, vendor) && MODEL_VENDOR_ROUTES[vendor]!.kind === \"openai-responses\")) {", "sha": "8fdfee928d50" }],
       "packages/core/src/models.ts:7314-7319": [{ "text": "}", "sha": "12f488dfcc06" }],
       "packages/core/src/models.ts:8232-8242": [{ "text": "));", "sha": "55ffc507346d" }],
       "packages/core/src/models.ts:8294-8314": [{ "text": "role: \"assistant\",", "sha": "580fbf54d8f4" }],

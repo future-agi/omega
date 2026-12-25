@@ -2,16 +2,16 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5574,
-    "variables": 695,
+    "filesScanned": 5576,
+    "variables": 702,
     "documented": 532,
-    "undocumented": 163,
+    "undocumented": 170,
     "namedOnly": 302,
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 146,
-    "readSites": 794,
-    "namedSites": 903
+    "readSites": 808,
+    "namedSites": 905
   },
   "describedButNotFound": [
     "OMEGA_CODE_WORKER_OAUTH_CLIENT_ID",
@@ -331,7 +331,7 @@
     ],
     "OMEGA_REDUCED_DIRECTORY_STOPPED": [
       "packages/cli/src/chat/reduced-run-stop.ts:24",
-      "packages/core/src/contract-verifier.ts:644"
+      "packages/core/src/contract-verifier.ts:645"
     ],
     "OMEGA_REMOTE_SANDBOX_FIELD_IGNORED": [
       "packages/core/src/sandbox-remote.ts:311"
@@ -2881,6 +2881,68 @@
       ],
       "literals": []
     },
+    "OMEGA_APEX_FALSIFIER": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/cli"
+      ],
+      "reads": [
+        "packages/cli/src/chat/headless-contract-verifier.ts:23"
+      ],
+      "named": [
+        "packages/cli/src/chat/headless-contract-verifier.ts:18"
+      ],
+      "literals": []
+    },
+    "OMEGA_APEX_FILE_STDIO": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/core"
+      ],
+      "reads": [
+        "packages/core/src/sandbox.ts:8898"
+      ],
+      "named": [],
+      "literals": []
+    },
+    "OMEGA_APEX_PRUNER": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/core"
+      ],
+      "reads": [
+        "packages/core/src/runtime.ts:4558"
+      ],
+      "named": [],
+      "literals": []
+    },
+    "OMEGA_APEX_STAGNATION_PIVOT": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/core"
+      ],
+      "reads": [
+        "packages/core/src/runtime.ts:4558"
+      ],
+      "named": [],
+      "literals": []
+    },
+    "OMEGA_APEX_TAIL_WEIGHT": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/core"
+      ],
+      "reads": [
+        "packages/core/src/omega-apex-organs.ts:337"
+      ],
+      "named": [],
+      "literals": []
+    },
     "OMEGA_API_KEY": {
       "group": "Integrations",
       "documented": true,
@@ -3569,11 +3631,15 @@
       "group": "Chat and the terminal CLI",
       "documented": true,
       "packages": [
-        "@omega/cli"
+        "@omega/cli",
+        "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/chat/tool-surface.ts:180",
-        "packages/cli/src/chat/tool-surface.ts:208"
+        "packages/cli/src/chat/tool-surface.ts:197",
+        "packages/cli/src/chat/tool-surface.ts:226",
+        "packages/core/src/baseline-bash-tools.ts:927",
+        "packages/core/src/omega-apex-organs.ts:325",
+        "packages/core/src/sandbox.ts:8901"
       ],
       "named": [
         "packages/cli/src/chat/tool-surface.ts:18"
@@ -3966,8 +4032,8 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/headless-contract-verifier.ts:37",
-        "packages/cli/src/chat/headless-contract-verifier.ts:66"
+        "packages/cli/src/chat/headless-contract-verifier.ts:43",
+        "packages/cli/src/chat/headless-contract-verifier.ts:73"
       ],
       "named": [
         "packages/cli/src/chat/headless-contract-verifier.ts:17"
@@ -3981,7 +4047,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/headless-contract-verifier.ts:97"
+        "packages/cli/src/chat/headless-contract-verifier.ts:104"
       ],
       "named": [],
       "literals": []
@@ -6637,6 +6703,18 @@
         "packages/cli/src/telemetry/telemetry-command.ts:149"
       ]
     },
+    "OMEGA_PREMATURE_STOP_GUARD": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/core"
+      ],
+      "reads": [
+        "packages/core/src/runtime.ts:4558"
+      ],
+      "named": [],
+      "literals": []
+    },
     "OMEGA_PRICES_SERVER": {
       "group": "Chat and the terminal CLI",
       "documented": true,
@@ -8870,6 +8948,25 @@
         "packages/cli/src/chat/repeated-call-stop.ts:59"
       ],
       "named": [],
+      "literals": []
+    },
+    "OMEGA_TOOL_SURFACE": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/cli",
+        "@omega/core"
+      ],
+      "reads": [
+        "packages/cli/src/chat/tool-surface.ts:197",
+        "packages/cli/src/chat/tool-surface.ts:226",
+        "packages/core/src/baseline-bash-tools.ts:927",
+        "packages/core/src/omega-apex-organs.ts:326",
+        "packages/core/src/sandbox.ts:8901"
+      ],
+      "named": [
+        "packages/cli/src/chat/tool-surface.ts:19"
+      ],
       "literals": []
     },
     "OMEGA_TRACES_SERVER": {

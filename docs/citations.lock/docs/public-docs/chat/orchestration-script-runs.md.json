@@ -151,7 +151,7 @@
       "packages/cli/src/chat/stream-records.ts:111-119": [{ "text": "export function renderToolResultCard(result: ToolResult, options: ToolResultRenderOptions = {}): string {", "sha": "ad534b30ae69" }],
       "packages/cli/src/chat/stream-records.ts:451-455": [{ "text": "case \"file_move\":", "sha": "5a02268d570a" }],
       "packages/cli/src/chat/stream-records.ts:757-765": [{ "text": "function renderFailedToolResult(name: string, message: string, options: ToolResultRenderOptions): string {", "sha": "beb20355e3bf" }],
-      "packages/cli/src/chat/tool-surface.ts:178-191": [{ "text": "/**", "sha": "ad9c8824fc3b" }],
+      "packages/cli/src/chat/tool-surface.ts:195-209": [{ "text": "env: Readonly<Record<string, string | undefined>>,", "sha": "fec8bd5c9da2" }],
       "packages/cli/src/chat/tui/App.tsx:1094-1102": [{ "text": "const [addressee, setAddresseeState] = useState<string | undefined>(undefined);", "sha": "6de49688e7e3" }],
       "packages/cli/src/chat/tui/App.tsx:2898-2910": [{ "text": "if (choice.kind === \"later\") {", "sha": "3024256f7b73" }],
       "packages/cli/src/chat/tui/App.tsx:2944-2965": [{ "text": "const runTrustCommand = (reset: boolean): void => {", "sha": "403e6dbd0a72" }],

@@ -30,7 +30,7 @@
       "packages/core/src/baseline-bash-permission-guard.ts:47-85": [{ "text": "function guardShellTool(", "sha": "b271e996e935" }],
       "packages/core/src/baseline-bash-tools.ts:105-106": [{ "text": "/** Host checks exact command grants/approval and target suitability, not just edit approval.", "sha": "8b20b96f2d1b" }],
       "packages/core/src/baseline-bash-tools.ts:211-216": [{ "text": "", "sha": "818622fbec8e" }],
-      "packages/core/src/baseline-bash-tools.ts:217-759": [{ "text": "export function createBaselineBashTools(options: BaselineBashToolOptions = {}): ToolDefinition[] {", "sha": "1858457623df" }, { "text": "export function createBaselineBashTools(options: BaselineBashToolOptions = {}): ToolDefinition[] {", "sha": "1858457623df" }],
+      "packages/core/src/baseline-bash-tools.ts:217-759": [{ "text": "export function createBaselineBashTools(options: BaselineBashToolOptions = {}): ToolDefinition[] {", "sha": "a7488821690e" }, { "text": "export function createBaselineBashTools(options: BaselineBashToolOptions = {}): ToolDefinition[] {", "sha": "a7488821690e" }],
       "packages/core/src/baseline-bash-tools.ts:257": [{ "text": "// AUTHORIZES + RECORDS every exec/network/fs-write into the tamper-evident ledger (a permission-less", "sha": "5136c0455ccc" }],
       "packages/core/src/baseline-bash-tools.ts:321-340": [{ "text": "...(stderr.savedTo !== undefined ? { stderrFile: stderr.savedTo } : {}),", "sha": "2090bba03cbb" }],
       "packages/core/src/baseline-bash-tools.ts:39-88": [{ "text": "export interface BaselineBashToolOptions {", "sha": "bc0eae3656f8" }, { "text": "export interface BaselineBashToolOptions {", "sha": "bc0eae3656f8" }],

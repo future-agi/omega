@@ -43,7 +43,7 @@
       "packages/core/src/models.ts:723-758": [{ "text": "readonly provider?: {", "sha": "7bafe08cccb7" }],
       "packages/core/src/models.ts:7238-7239": [{ "text": "const wrapped = retryDisabled(options, modelSpec) ? provider : createRetryingModelProvider(provider, withRefusedRetry(typeof options.retry === \"object\" ? options.retry : {}));", "sha": "9e9785737ef7" }, { "text": "const wrapped = retryDisabled(options, modelSpec) ? provider : createRetryingModelProvider(provider, withRefusedRetry(typeof options.retry === \"object\" ? options.retry : {}));", "sha": "9e9785737ef7" }],
       "packages/core/src/models.ts:7257-7276": [{ "text": "const own = options.isAdditionalReplaySafe;", "sha": "778b96b679f3" }],
-      "packages/core/src/models.ts:7285-7308": [{ "text": "if (!(vendor !== \"anthropic\" && vendor !== \"claude\" && Object.hasOwn(MODEL_VENDOR_ROUTES, vendor) && MODEL_VENDOR_ROUTES[vendor]!.kind === \"openai-responses\")) {", "sha": "2b9dd5d21bcd" }],
+      "packages/core/src/models.ts:7285-7308": [{ "text": "if (!(vendor !== \"anthropic\" && vendor !== \"claude\" && Object.hasOwn(MODEL_VENDOR_ROUTES, vendor) && MODEL_VENDOR_ROUTES[vendor]!.kind === \"openai-responses\")) {", "sha": "8fdfee928d50" }],
       "packages/core/src/models.ts:7311-7319": [{ "text": "`createProviderFromModel: '${vendor}:' sends no native structured-output format, so nativeStructuredOutput: true cannot apply. ` +", "sha": "334f5aad4bd5" }],
       "packages/core/src/models.ts:761-765": [{ "text": "/**", "sha": "75c5a6de9dcd" }],
       "packages/core/src/models.ts:7881-7890": [{ "text": "* Shape an audio `BinaryPart` into a provider-neutral native audio content block.", "sha": "cbfef51225f5" }],
