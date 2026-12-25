@@ -458,7 +458,7 @@ export function formatFailoverReceipt(input: {
   readonly reason: string;
   /** Target window, shown when it is smaller than the active model's window. */
   readonly targetContextWindow?: number;
-  readonly currentContextWindow?: number; readonly switchBack?: string;
+  readonly currentContextWindow?: number; readonly switchBack?: string; /** The model the person named, when the new one costs more. */ readonly dearerThan?: string;
 }): string {
   const targetWindow = input.targetContextWindow;
   const currentWindow = input.currentContextWindow;
@@ -468,7 +468,7 @@ export function formatFailoverReceipt(input: {
     && (currentWindow === undefined || targetWindow < currentWindow)
     ? ` (${Math.round(targetWindow / 1000)}k context window)`
     : "";
-  return `⇄ failover — ${input.from} was ${input.reason}; switched to ${input.to}${windowNote}, re-running this turn${input.switchBack === undefined ? "" : ` · ${paidRouteStays(input.to, input.switchBack)}`}`;
+  return `⇄ failover — ${input.from} was ${input.reason}; switched to ${input.to}${windowNote}${input.dearerThan === undefined ? "" : `, which costs more than ${input.dearerThan}`}, re-running this turn${input.switchBack === undefined ? "" : ` · ${paidRouteStays(input.to, input.switchBack)}`}`;
 }
 
 /**
@@ -514,7 +514,7 @@ export const FAILOVER_FAILURE_REASONS = Object.freeze({
   interrupted: "interrupted",
   superseded: "a newer turn took over",
   routeChanged: "the model was changed",
-  noCredential: "no credential for it",
+  noCredential: "no credential for it", signedOut: "you signed out of it",
   managedPolicy: "blocked by managed model policy",
   unknown: "unrecognized error",
 } as const);
@@ -569,7 +569,7 @@ export function describeFailoverFailure(error: unknown): FailoverFailureReason {
  */
 export function describeFailoverSwitchFailure(reason: string | undefined): FailoverFailureReason | undefined {
   const text = reason ?? "";
-  if (/\bsuperseded\b/i.test(text)) return undefined;
+  if (/\bsuperseded\b/i.test(text)) return undefined; if (/\byou signed out of it\b/i.test(text)) return FAILOVER_FAILURE_REASONS.signedOut;
   if (/\bnot configured\b|\blog in\b|\bno (?:api )?key\b|\bmissing (?:api )?key\b/i.test(text)) {
     return FAILOVER_FAILURE_REASONS.noCredential;
   }
@@ -587,6 +587,13 @@ export function formatFailoverSkippedReceipt(input: {
   readonly reason: string;
 }): string {
   return `⇄ automatic failover to ${input.target} did not start (${input.reason}); staying on ${input.kept}`;
+}
+
+/** Whether a token of `model` costs more than one of `than` by the price list, in or out. An unknown price says no. */
+export function costsMore(vendor: string, model: string, than: string): boolean {
+  const rates = catalogRatesForVendor(vendor);
+  const [now, before] = [rates[model], rates[than]];
+  return now !== undefined && before !== undefined && now.slice(0, 2).some((rate, at) => rate > (before[at] ?? rate));
 }
 
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
@@ -645,3 +652,4 @@ export function usableUnasked(
 ): boolean {
   return option.configured && (option.sharedKey !== true || chose.includes(option.vendor));
 }
+import { catalogRatesForVendor } from "../connect/models-dev.js";

@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LocalSandbox, createProviderFromModel, runExecutedRealityGate } from "@omega/core";
 
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const root = mkdtempSync(join(tmpdir(), "reality-gate-"));
   writeFileSync(join(root, "invoice.json"), JSON.stringify({ lines: [40, 2.5], total: 45 }));
   const sandbox = new LocalSandbox({ mode: "local", root }); // (1)

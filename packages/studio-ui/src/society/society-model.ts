@@ -15,12 +15,21 @@ export interface SocietyScreenState {
   readonly fold: StudioSocietyFold;
   readonly board: SocietyBoardView;
   readonly boardMembers: ReadonlyMap<string, SocietyBoardMember>;
+  /** Whether the society on screen is over by now, also when an earlier position is shown. */
+  readonly over: boolean;
+  /** Whether the run is over and its log has no end for this society: it was cut off, and stands as ended here. */
+  readonly cutOff: boolean;
 }
 
 interface BoardCheckpoint {
   readonly position: number;
   readonly society: string | null;
   readonly snapshot: SocietyBoardSnapshot;
+}
+
+interface BoardAt {
+  readonly view: SocietyBoardView;
+  readonly members: ReadonlyMap<string, SocietyBoardMember>;
 }
 
 const SNAPSHOT_EVERY = 256;
@@ -45,6 +54,9 @@ export class SocietyScreenModel {
   private board: SocietyBoardModel;
   /** Whether the current society has ended: a settled run is judged at its own last event, never at today. */
   private ended = false;
+  /** Whether the run is over, which its log says only when the society could still write its end. */
+  private runOver = false;
+  private readonly endedSocieties = new Set<string>();
   private checkpoints: BoardCheckpoint[] = [];
   private checkpointEvery = SNAPSHOT_EVERY;
   /** The last state read, so a re-render with no new frame does not clone every member again. */
@@ -58,7 +70,10 @@ export class SocietyScreenModel {
     this.board = new SocietyBoardModel(this.boardOptions);
   }
 
-  public setItems(items: readonly StudioSocietyFrame[]): this {
+  /** `runOver`: the run is over and `items` is its whole log. */
+  public setItems(items: readonly StudioSocietyFrame[], runOver = false): this {
+    if (runOver !== this.runOver) this.lastRead = undefined;
+    this.runOver = runOver;
     const changedPrefix =
       this.items.length > 0 &&
       (items.length < this.applied ||
@@ -79,20 +94,27 @@ export class SocietyScreenModel {
   public at(position: number): SocietyScreenState {
     const target = Math.max(0, Math.min(this.applied, Math.floor(position)));
     if (this.lastRead?.position === target) return this.lastRead.state;
-    const board = this.boardAt(target);
+    const cutOff = this.runOver && target > 0 && target === this.applied && !this.ended;
+    const board = cutOff ? this.cutOffBoard() : this.boardAt(target);
+    const fold = this.foldModel.at(target);
     const state = {
-      fold: this.foldModel.at(target),
+      fold: cutOff ? { ...fold, ended: true } : fold,
       board: board.view,
       boardMembers: board.members,
+      over: this.runOver || (fold.society !== null && this.endedSocieties.has(fold.society)),
+      cutOff,
     };
     this.lastRead = { position: target, state };
     return state;
   }
 
-  private boardAt(position: number): {
-    readonly view: SocietyBoardView;
-    readonly members: ReadonlyMap<string, SocietyBoardMember>;
-  } {
+  /** The latest board, ended. A copy, because a Continue can still add to the live one. */
+  private cutOffBoard(): BoardAt {
+    const board = SocietyBoardModel.restore(this.board.snapshot(), this.boardOptions).end();
+    return { view: board.view({ rows: 40 }), members: board.members };
+  }
+
+  private boardAt(position: number): BoardAt {
     if (position === this.applied)
       return {
         view: this.board.view({ rows: 40, ...(this.ended ? {} : { now: this.wallClock() }) }),
@@ -122,7 +144,10 @@ export class SocietyScreenModel {
       this.board = new SocietyBoardModel(this.boardOptions);
       this.ended = false;
     }
-    if (frame.type === "end") this.ended = true;
+    if (frame.type === "end") {
+      this.ended = true;
+      this.endedSocieties.add(frame.society);
+    }
     applyFrame(this.board, frame);
   }
 
@@ -145,26 +170,30 @@ export class SocietyScreenModel {
     this.society = null;
     this.board = new SocietyBoardModel(this.boardOptions);
     this.ended = false;
+    this.endedSocieties.clear();
     this.checkpoints = [];
     this.checkpointEvery = SNAPSHOT_EVERY;
   }
 }
 
 function applyFrame(board: SocietyBoardModel, frame: StudioSocietyFrame): void {
-  const at = frame.type === "event" ? frame.timestamp : new Date().toISOString();
   if (frame.type === "start") {
     for (const candidate of frame.candidates)
-      board.ensureMember(candidate.id, frame.rootNodeId ?? "society", undefined, at);
+      board.ensureMember(candidate.id, frame.rootNodeId ?? "society");
     return;
   }
   if (frame.type === "bid") {
     // A bid asks for a role; only a roster gives one.
-    board.ensureMember(frame.memberId, frame.nodeId ?? "society", undefined, at);
+    board.ensureMember(frame.memberId, frame.nodeId ?? "society");
     return;
   }
   if (frame.type === "formed") {
     for (const member of frame.members)
-      board.ensureMember(member.memberId, frame.nodeId, { role: member.role }, at);
+      board.ensureMember(member.memberId, frame.nodeId, { role: member.role });
+    return;
+  }
+  if (frame.type === "end") {
+    board.end();
     return;
   }
   if (frame.type !== "event") return;

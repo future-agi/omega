@@ -5,8 +5,8 @@
 import { createHeavySwarm, createOmega, createProviderFromModel } from "@omega/core";
 
 export async function main(question = "Should we move our nightly batch jobs to spot instances?") {
-  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-4o-mini")] });
-  const swarm = createHeavySwarm({ app, model: "openai:gpt-4o-mini", maxRounds: 3 }); // (1)
+  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-6-luna")] });
+  const swarm = createHeavySwarm({ app, model: "openai:gpt-6-luna", maxRounds: 3 }); // (1)
 
   const result = await swarm.run(question, { sessionId: "batch-review" }); // (1)
 

@@ -10,7 +10,7 @@ test("the journal records the reservation before the call and the settlement aft
   t.mock.method(console, "log", () => {});
   const { result, requests } = await withReplay({ exchanges: answerReplies(1) }, () => main(true));
   assert.deepEqual(result, [
-    "reserve tenant-acme:attempt:1 $0.009995",
+    "reserve tenant-acme:attempt:1 $0.009990",
     "settle tenant-acme:attempt:1 completed $0.000540"
   ]);
   assert.equal(requests.length, 1);

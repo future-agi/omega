@@ -488,6 +488,8 @@ export async function runModelRegistryArgv(
     stderr: sink,
     // The TUI owns the terminal's input. Masked credentials are passed here only for this command invocation.
     readStdin: async () => options.stdin ?? "",
+    // Typed by the person in the chat, which itself can run below another Omega.
+    ancestry: () => [],
     ...(options.env !== undefined ? { env: options.env } : {}),
     ...(options.cwd !== undefined ? { cwd: options.cwd } : {}),
     ...(options.sessionProvider !== undefined ? { sessionProvider: options.sessionProvider } : {}),
@@ -504,6 +506,7 @@ export async function runModelRegistryArgv(
       stdout: sink,
       stderr: sink,
       readStdin: io.readStdin,
+      ancestry: io.ancestry,
       ...(options.env !== undefined ? { env: options.env } : {}),
     });
   }

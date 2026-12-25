@@ -5,13 +5,13 @@ import { agent, createOmega, createProviderFromModel, InMemoryMemoryStore } from
 export async function main() {
   const memory = new InMemoryMemoryStore(); // (1)
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     memory,
     agents: [
       agent({
         name: "Trip helper",
         instructions: "Answer in one sentence.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         memory: "session" // (2)
       })
     ]

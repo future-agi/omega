@@ -52,7 +52,7 @@ export async function main(capture: Capture = fetchPage) {
     `risky actions ${spec.approvalPolicy.riskyActions}, budget $${budget}`);
 
   // (2) Wide research: one model call per company, the file's body as the duty.
-  const model = process.env.OMEGA_LIVE_MODEL ?? definition.model ?? "openai:gpt-4o-mini";
+  const model = process.env.OMEGA_LIVE_MODEL ?? definition.model ?? "openai:gpt-6-luna";
   const worker = createModelWideResearchWorker({
     provider: createProviderFromModel(model),
     agent: { id: definition.name, name: definition.name, instructions: "", model },

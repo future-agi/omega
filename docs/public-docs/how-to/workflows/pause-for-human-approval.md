@@ -47,7 +47,7 @@ import {
 export const writer = agent({
   name: "Release writer",
   instructions: "Write release notes: the version as a heading, then one bullet per change.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: [] // (1)
 });
 ```
@@ -112,7 +112,7 @@ An explicit `tools: []` is kept on the spec (`packages/core/src/framework.ts:330
 ```ts
 // Step 3: start a release. The draft runs, the approval step stops the run, and the store keeps it.
 export async function startRelease(input: Release, storePath = ".omega/workflow-runs.json") {
-  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-4o-mini")] });
+  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-6-luna")] });
   const run = await app.runWorkflow(release, input); // (1)
   const store = new FileWorkflowRunStore(storePath); // (2)
   return store.save({ workflow: release.workflow, input: { input }, run });

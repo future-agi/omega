@@ -51,7 +51,7 @@ export function tripAssistant(model) {
 }
 ```
 
-In your app, set `model` to a model id such as `openai:gpt-4o-mini` and leave out `providers`: `runAgent` builds the vendor's provider. The recipe passes a scripted stand-in that needs no key.
+In your app, set `model` to a model id such as `openai:gpt-6-luna` and leave out `providers`: `runAgent` builds the vendor's provider. The recipe passes a scripted stand-in that needs no key.
 
 ### Run each turn against the same store
 

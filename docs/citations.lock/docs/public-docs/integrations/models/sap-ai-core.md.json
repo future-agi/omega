@@ -18,7 +18,7 @@
       "packages/core/src/sap-ai-core-chat.ts:279-285": [{ "text": "let response = await send();", "sha": "ed2871dc05a3" }],
       "packages/core/src/sap-ai-core-chat.ts:279-286": [{ "text": "let response = await send();", "sha": "885b35322f7b" }],
       "packages/core/src/sap-ai-core-chat.ts:292-351": [{ "text": "function sapCompletionBody(chat: Record<string, unknown>, settings: EnvelopeSettings): JsonObject {", "sha": "e2c529086327" }],
-      "packages/core/src/sap-ai-core-chat.ts:389-393": [{ "text": "if (chunk.error !== undefined) {", "sha": "76b866246369" }],
+      "packages/core/src/sap-ai-core-chat.ts:389-393": [{ "text": "if (chunk.error !== undefined) {", "sha": "b2d95f992aa7" }],
       "packages/core/src/sap-ai-core-chat.ts:407-414": [{ "text": "function sapErrorText(error: JsonValue): string {", "sha": "a2d9ed76fca8" }],
       "packages/core/src/sap-ai-core-chat.ts:56-119": [{ "text": "export interface SapAiCoreChatProviderOptions {", "sha": "bd65247a8f6f" }]
     }

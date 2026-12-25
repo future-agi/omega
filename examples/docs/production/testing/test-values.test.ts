@@ -11,9 +11,9 @@ test("each scripted value gives the outcome the table states", async () => {
     "an empty answer, twice -> throws OmegaFinalResponseRequiredError: The model returned no user-visible content during turn 1.",
     "a tool call on every turn, maxTurns 2 -> throws OmegaFinalResponseRequiredError: The model called a tool during the required final-response turn 3.",
     "a model call that throws -> throws Error: upstream returned 503",
-    'fewer replies than the run needs -> throws Error: scriptedModel "openai:gpt-4o-mini": script exhausted. The run asked for model call 2, but only 1 turn(s) are scripted. Add a turn, or find out why the agent kept going.',
+    'fewer replies than the run needs -> throws Error: scriptedModel "openai:gpt-6-luna": script exhausted. The run asked for model call 2, but only 1 turn(s) are scripted. Add a turn, or find out why the agent kept going.',
     "the vendor answers 401 -> throws Error: No API key for openai. Set OPENAI_API_KEY and run again. See https://docs.futureagi.com/docs/omega/help/troubleshooting/models-and-keys#no-api-key.",
-    "the vendor answers 429 -> throws Error: Model provider openai:gpt-4o-mini failed: 429",
+    "the vendor answers 429 -> throws Error: Model provider openai:gpt-6-luna failed: 429",
     "a run whose signal is already aborted -> throws AbortError: This operation was aborted"
   ]);
 });

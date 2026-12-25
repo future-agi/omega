@@ -14,7 +14,7 @@ const triage = {
   id: "triage",
   name: "Triage",
   instructions: "Classify the ticket as billing, bug or other. Reply with the class only.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: []
 };
 const writer = {
@@ -36,7 +36,7 @@ export const supportFlow = defineWorkflow({
 });
 
 export async function main(providers: ModelProvider[] = [
-  createProviderFromModel("openai:gpt-4o-mini"),
+  createProviderFromModel("openai:gpt-6-luna"),
   createProviderFromModel("anthropic:claude-sonnet-4-6")
 ]) {
   const app = createOmega({ providers });

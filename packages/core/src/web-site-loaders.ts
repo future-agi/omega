@@ -25,6 +25,7 @@ import {
   PublicUrlRefusedError,
   redirectTargetOf
 } from "./public-url-guard.js";
+import { takeTurns } from "./turns.js";
 
 /** Why a sitemap or Firecrawl load failed. */
 export type WebSiteLoaderErrorCode =
@@ -448,6 +449,30 @@ export async function loadSitemapUrls(sitemapUrl: string, options: SitemapLoader
   return sitemapEntries(sitemapUrl, readSitemapSettings(read));
 }
 
+/** Rules of a robots.txt, and the same rules each as a refusal, which asks whether one of them speaks of an address. */
+interface RobotsPart { readonly rules: RobotsPolicy; readonly any: RobotsPolicy }
+
+/** A policy's rules from the strongest to the weakest (a longer one first, then an `Allow`), sixteen in each part. */
+function robotsParts(policy: RobotsPolicy): RobotsPart[] {
+  const strongest = [...policy.rules].sort((a, b) => b.path.length - a.path.length || Number(b.allow) - Number(a.allow));
+  const parts: RobotsPart[] = [];
+  for (let at = 0; at < strongest.length; at += 16) {
+    const rules = strongest.slice(at, at + 16);
+    parts.push({ rules: { ...policy, rules }, any: { ...policy, rules: rules.map((rule) => ({ ...rule, allow: false })) } });
+  }
+  return parts;
+}
+
+/** `robotsAllows`, with a turn for other work between the parts: the first part that speaks of the address decides. */
+async function allowedByRobots(parts: readonly RobotsPart[], url: string, turn: () => Promise<void> | undefined): Promise<boolean> {
+  for (const part of parts) {
+    const wait = turn();
+    if (wait !== undefined) await wait;
+    if (!robotsAllows(part.any, url)) return robotsAllows(part.rules, url);
+  }
+  return true;
+}
+
 /**
  * Load every page a sitemap lists, in order, with `loadWebPage`. Each document keeps its page metadata and adds
  * `sitemap` and, when the entry has one, `lastmod`. robots.txt is read once per host (a missing or unreadable
@@ -473,15 +498,19 @@ export async function loadSitemap(sitemapUrl: string, options: SitemapLoaderOpti
   if (maxChars !== undefined) pageOptions.maxChars = limit(read, "maxChars", 0, 1, Number.MAX_SAFE_INTEGER, "sitemap");
   const entries = await sitemapEntries(sitemapUrl, settings);
 
-  const robots = new Map<string, RobotsPolicy | undefined>();
-  const robotsFor = async (url: string): Promise<RobotsPolicy | undefined> => {
+  interface Robots { readonly parts: readonly RobotsPart[]; readonly crawlDelayMs?: number }
+  const robots = new Map<string, Robots | undefined>();
+  const robotsFor = async (url: string): Promise<Robots | undefined> => {
     const origin = originOf(url);
     if (!respectRobots || origin === undefined) return undefined;
     if (robots.has(origin)) return robots.get(origin);
-    let policy: RobotsPolicy | undefined;
+    let policy: Robots | undefined;
     try {
       const response = await fetchBytes({ ...transport, maxBytes: Math.min(transport.maxBytes, 1_000_000) }, `${origin}/robots.txt`, "text/plain,*/*;q=0.1");
-      if (response.status >= 200 && response.status < 300) policy = parseRobots(new TextDecoder().decode(response.bytes), transport.userAgent);
+      if (response.status >= 200 && response.status < 300) {
+        const read = parseRobots(new TextDecoder().decode(response.bytes), transport.userAgent);
+        policy = { parts: robotsParts(read), ...(read.crawlDelayMs === undefined ? {} : { crawlDelayMs: read.crawlDelayMs }) };
+      }
     } catch (error) {
       if (error instanceof WebSiteLoaderError && error.code === "aborted") throw error;
     }
@@ -491,10 +520,14 @@ export async function loadSitemap(sitemapUrl: string, options: SitemapLoaderOpti
 
   const docs: LoadedDocument[] = [];
   let first = true;
+  const turn = takeTurns();
   for (const entry of entries) {
+    // A page robots.txt disallows needs no request, so without this a long list of them leaves no turn for other work.
+    const wait = turn();
+    if (wait !== undefined) await wait;
     if (isAborted(transport.signal)) throw aborted("sitemap");
     const policy = await robotsFor(entry.loc);
-    if (policy !== undefined && !robotsAllows(policy, entry.loc)) continue;
+    if (policy !== undefined && !(await allowedByRobots(policy.parts, entry.loc, turn))) continue;
     if (!first) await sleep(Math.min(Math.max(delayMs, policy?.crawlDelayMs ?? 0), maxDelayMs), transport.signal, "sitemap");
     first = false;
     try {

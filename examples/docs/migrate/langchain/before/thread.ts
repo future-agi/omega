@@ -9,7 +9,7 @@ import { MemorySaver } from "@langchain/langgraph";
 
 export async function main() {
   const agent = createAgent({
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     systemPrompt: "Be brief.",
     tools: [],
     checkpointer: new MemorySaver()

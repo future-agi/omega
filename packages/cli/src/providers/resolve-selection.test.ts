@@ -119,6 +119,36 @@ describe("selection → registry → credential → wire", () => {
     expect(identified.toolResultMedia).toEqual(media);
   });
 
+  it("sends images to the families known to take them without a model list, and to no other unproven model", () => {
+    const seesImages = (providerId: string, modelId: string, visionInput?: "no"): boolean => {
+      const resolved = builtinModelRegistry().resolveRoute({ ref: { providerId, modelId } });
+      if (!resolved.ok) throw new Error(resolved.message);
+      const { route } = resolved;
+      const provider: ModelProvider = { id: "broad", supports: ["text", "image"], generate: async () => ({ content: "ok" }) };
+      return withRouteIdentity(provider, visionInput === undefined ? route : {
+        ...route,
+        capabilities: { ...route.capabilities, visionInput: { ...route.capabilities.visionInput, value: visionInput } }
+      }).supports.includes("image");
+    };
+    for (const [providerId, modelId] of [
+      ["anthropic", "claude-opus-5-5"],
+      ["anthropic", "claude-haiku-4-5"],
+      ["google", "gemini-3.8-pro"],
+      ["openai", "gpt-4o"],
+      ["openai", "gpt-4.1-mini"],
+      ["openai", "gpt-5.5"]
+    ] as const) expect(seesImages(providerId, modelId), modelId).toBe(true);
+    for (const [providerId, modelId] of [
+      ["anthropic", "claude-2.1"],
+      ["openai", "gpt-3.5-turbo"],
+      ["openai", "gpt-4o-audio-preview"],
+      ["openai", "gpt-5.3-codex-spark"],
+      ["deepseek", "deepseek-v4-pro"]
+    ] as const) expect(seesImages(providerId, modelId), modelId).toBe(false);
+    // A list that says no is believed.
+    expect(seesImages("anthropic", "claude-opus-5-5", "no")).toBe(false);
+  });
+
   it.each(["no", "unknown"] as const)("fails closed when route vision support is %s", async (visionInput) => {
     const resolved = builtinModelRegistry().resolveRoute({
       ref: { providerId: "openai", endpointId: "codex", modelId: "gpt-5.6-terra" }
@@ -321,6 +351,34 @@ describe("the canonical Codex route sends the catalog verbosity like connect/bac
 });
 
 describe("the Codex route resolves its flags from the registry", () => {
+  it("sends an output cap the person set to OpenAI's own API on a stored key, and says it takes none otherwise", async () => {
+    const store = new OmegaProviderStore({ dir: path.join(dir, "openai-cap"), env: {} });
+    await store.addAccount({
+      providerId: "openai",
+      endpointId: "api",
+      label: "key",
+      authMethod: "api-key",
+      material: { kind: "api-key", secret: new RedactedSecret(KEY, "k") }
+    });
+    let body: Record<string, unknown> = {};
+    const selection = { ref: { providerId: "openai", endpointId: "api", modelId: "gpt-4o" } };
+    const unset = await resolveModelSelection({ selection, store, env: {} });
+    expect(unset.ok && unset.provider.honorsMaxOutputTokens).toBe(false);
+    const resolution = await resolveModelSelection({
+      selection,
+      store,
+      env: { OMEGA_MAX_OUTPUT_TOKENS: "500" },
+      fetch: (async (_input: RequestInfo | URL, init?: RequestInit) => {
+        body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+        return new Response("{}", { status: 500 });
+      }) as typeof fetch
+    });
+    expect(resolution.ok).toBe(true);
+    if (!resolution.ok) return;
+    await resolution.provider.generate(request({ maxOutputTokens: 500 })).catch(() => undefined);
+    expect(body.max_output_tokens).toBe(500);
+  });
+
   it("derives request shaping, including original image detail, from the resolved model route", async () => {
     const codexStore = new OmegaProviderStore({ dir: path.join(dir, "codex"), env: {} });
     await codexStore.addAccount({

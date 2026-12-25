@@ -43,7 +43,7 @@ export async function main(workspace: string, artifactRoot: string) {
     {
       name: "Reporter",
       instructions: "Write the report with file_write.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools
     },
     "Write this week's report to report.md.",

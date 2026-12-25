@@ -106,7 +106,7 @@ export async function main(trainer: OmegaTrainer = new EchoOmegaTrainer({ at: AT
       at: AT
     });
 
-  let deployed = "gpt-4o-mini";
+  let deployed = "gpt-6-luna";
   const shippingRows = await weakTasks(deployed, "shipping", SHIPPING);
   const first = await loop(shippingRows, deployed); // (1)
   lines.push(`loop 1 (${shippingRows.length} weak shipping tasks): ${first.outcome}, ` +

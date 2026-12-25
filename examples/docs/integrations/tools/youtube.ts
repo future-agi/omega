@@ -22,7 +22,7 @@ export async function main(question: string, fetch?: YouTubeFetch) {
     {
       name: "Channel helper",
       instructions: "Look videos up with youtube_get_videos, then make the change the user asks for.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools
     },
     question,

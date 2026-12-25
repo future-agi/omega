@@ -62,7 +62,7 @@ test("if something goes wrong: an authorizer that throws rejects the run, and th
   await assert.rejects(
     withReplay(oneCall, () =>
       runAgent(
-        { name: "Help desk", instructions: "Help.", model: "openai:gpt-4o-mini", tools: [searchDocs] },
+        { name: "Help desk", instructions: "Help.", model: "openai:gpt-6-luna", tools: [searchDocs] },
         "How do I reset my password?",
         { preActionAuthorizer: broken }
       )

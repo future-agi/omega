@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RedactedSecret } from "../../connect/redacted-secret.js";
 import { OmegaConnectStore } from "../../connect/store.js";
+import { VENDOR_PROFILES } from "../../connect/vendor-metadata.js";
 import { createLiveTuiController } from "./live-controller.js";
 
 const folders: string[] = [];
@@ -16,6 +17,7 @@ afterEach(async () => {
 
 const KEY = (name: string): string => ["sk", "made", "up", name, "0123456789abcdef"].join("-");
 type Vendor = "openai" | "anthropic";
+const SOL = VENDOR_PROFILES.openai.defaultModel;
 
 function newHome(): NodeJS.ProcessEnv {
   const home = mkdtempSync(path.join(tmpdir(), "omega-failover-key-"));
@@ -73,6 +75,7 @@ function answer(url: string, text: string): string {
 async function chat(env: NodeJS.ProcessEnv, args: readonly string[]) {
   const sent = new Set<string>();
   const said: string[] = [];
+  let requests = 0;
   let turn = 0;
   let down = false;
   const reply = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -82,6 +85,7 @@ async function chat(env: NodeJS.ProcessEnv, args: readonly string[]) {
       const key = headers.get("x-api-key") ?? headers.get("authorization")?.replace("Bearer ", "");
       const { model } = JSON.parse(String(init?.body)) as { model: string };
       sent.add(`${new URL(url).hostname} ${model} ${key}`);
+      requests += 1;
       if (down) {
         const error = {
           type: "insufficient_quota",
@@ -91,6 +95,9 @@ async function chat(env: NodeJS.ProcessEnv, args: readonly string[]) {
         return new Response(JSON.stringify({ error }), { status: 429 });
       }
     }
+    // The Future AGI gateway is asked for its list of models before the first message.
+    if (url.endsWith("/v1/models"))
+      return Response.json({ object: "list", data: [{ id: "openai/gpt-4o-mini", object: "model" }] });
     return new Response(answer(url, `answer-${turn}.`), {
       headers: { "content-type": "text/event-stream" },
     });
@@ -127,7 +134,7 @@ async function chat(env: NodeJS.ProcessEnv, args: readonly string[]) {
     );
     return [...sent];
   };
-  return { ask };
+  return { ask, said, requests: () => requests };
 }
 
 describe("a chat that tried another provider and went back to its own", () => {
@@ -163,10 +170,54 @@ describe("a chat started with --model <provider>/<model>, when its provider is i
     return (await ask(true)).map((request) => request.split(" ")[0]);
   };
 
-  it("asks the next provider that has a key", async () => {
-    const tried = await hosts("openai/gpt-4o-mini");
-    expect(tried.slice(0, 2)).toEqual(["api.openai.com", "api.anthropic.com"]);
+  it.each(["openai/gpt-4o-mini", "openai/api/gpt-4o-mini"])(
+    "asks the next provider that has a key: %s",
+    async (model) => {
+      const tried = await hosts(model);
+      expect(tried.slice(0, 2)).toEqual(["api.openai.com", "api.anthropic.com"]);
+    },
+    60_000,
+  );
+
+  it("asks the gateway of the one Future AGI key once and no other provider, as in 1.9.0", async () => {
+    const key = "sk-agentcc-test-fixture-12345678";
+    const env = { ...newHome(), AGENTCC_API_KEY: key };
+    await saveKey(env, "anthropic", "anthropic-first");
+    const { ask, requests } = await chat(env, ["--model", "openai/gpt-4o-mini"]);
+    expect(await ask(true)).toEqual([`gateway.futureagi.com openai/gpt-4o-mini ${key}`]);
+    expect(requests()).toBe(1);
   }, 60_000);
+
+  it("does not ask the default model again when that is the one named", async () => {
+    const env = newHome();
+    await saveKey(env, "openai", "openai-first");
+    for (const model of [`openai/${SOL}`, `openai/api/${SOL}`]) {
+      const { ask, said } = await chat(env, ["--model", model]);
+      expect(await ask(true)).toEqual([`api.openai.com ${SOL} ${KEY("openai-first")}`]);
+      expect(said.join("\n")).not.toContain("switched to");
+    }
+  }, 60_000);
+
+  it("tries its own default model as the last way, and says when that one costs more", async () => {
+    const env = newHome();
+    await saveKey(env, "openai", "openai-first");
+    const alone = await chat(env, ["--model", "openai/gpt-4o-mini"]);
+    const own = [`api.openai.com gpt-4o-mini ${KEY("openai-first")}`];
+    const all = [...own, `api.openai.com ${SOL} ${KEY("openai-first")}`];
+    expect(await alone.ask(true)).toEqual(all);
+    const line = `switched to OpenAI (${SOL})`;
+    expect(alone.said.join("\n")).toContain(`${line}, which costs more than gpt-4o-mini, re-running`);
+    const dearer = await chat(env, ["--model", "openai/gpt-5.5"]);
+    await dearer.ask(true);
+    expect(dearer.said.join("\n")).toContain(`${line}, re-running`);
+    const few = await chat(env, ["--model", "openai/gpt-4o-mini", "--max-retries", "1"]);
+    expect(await few.ask(true)).toEqual(all);
+    expect(few.requests()).toBe(2);
+    const local = await chat({ ...env, OMEGA_OFFLINE: "1" }, ["--model", "openai/gpt-4o-mini"]);
+    expect(await local.ask(true)).toEqual(own);
+    await saveKey(env, "anthropic", "anthropic-first");
+    expect(await hosts("openai/gpt-4o-mini")).toEqual(["api.openai.com", "api.anthropic.com", "api.openai.com"]);
+  }, 120_000);
 
   it.each(["ollama/qwen3", "lmstudio/qwen3"])(
     "never goes from the local %s to one of them",

@@ -168,12 +168,12 @@ export async function codeWorkerProviderFromArgs(
     // Native Anthropic Messages API — Anthropic's /v1/messages is not OpenAI-compatible, so the
     // code-worker (and the Terminal-Bench bridge that drives it) needs the dedicated provider.
     const anthropicId = valueAfter(args, "--provider-id") ?? "omega-code-worker-model";
-    const anthropicModel = valueAfter(args, "--model") ?? env.OMEGA_CODE_WORKER_MODEL ?? "claude-sonnet-4-6"; requirePermittedModel(env, anthropicModel, "anthropic");
+    const anthropicModel = valueAfter(args, "--model") ?? env.OMEGA_CODE_WORKER_MODEL ?? "claude-sonnet-4-6";
     const anthropicAuthMode = valueAfter(args, "--auth-mode") ?? env.OMEGA_CODE_WORKER_AUTH_MODE ?? "apiKey";
     const rawAnthropicBaseUrl = valueAfter(args, "--base-url") ?? env.OMEGA_CODE_WORKER_BASE_URL ?? env.ANTHROPIC_BASE_URL;
     const anthropicBaseUrl = rawAnthropicBaseUrl?.trim()
       ? rawAnthropicBaseUrl.trim().replace(/\/+$/u, "").replace(/\/v1(?:\/messages)?$/iu, "")
-      : undefined;
+      : undefined; requirePermittedModel(env, anthropicModel, "anthropic", withOwnKey(anthropicBaseUrl));
     // No Claude subscription token is ever sent: Anthropic does not permit third-party tools to
     // route requests through consumer Claude plan credentials. A Claude subscription runs through
     // the unmodified local Claude Code CLI (`--provider claude-code` or `omega chat --backend claude-code`).
@@ -215,7 +215,7 @@ export async function codeWorkerProviderFromArgs(
   const id = valueAfter(args, "--provider-id") ?? "omega-code-worker-model";
   const start = { key: "openai-small", vendor: "openai", label: "OpenAI", env, notice: (line: string) => void process.stderr.write(`${line}\n`), choose: "--model" };
   const older = namedModel === undefined ? previousSmallOpenAiModel() : undefined;
-  const model = older !== undefined && isWithheldDefault(selectedModel, older, start) ? older : selectedModel; requirePermittedModel(env, model, "openai");
+  const model = older !== undefined && isWithheldDefault(selectedModel, older, start) ? older : selectedModel; requirePermittedModel(env, model, "openai", openAiAuthMode === "oauth" ? { address: baseUrl, method: "oauth-browser" } : withOwnKey(baseUrl));
   const apiKeyEnv = valueAfter(args, "--api-key-env") ?? "OPENAI_API_KEY";
   const apiKey = valueAfter(args, "--api-key") ?? env[apiKeyEnv];
   const openAiOAuthToken = env.OMEGA_CODE_WORKER_OAUTH_TOKEN ?? env.OMEGA_TB_OAUTH_TOKEN;
@@ -535,5 +535,5 @@ function awaitWithAbortSignal<T>(promise: Promise<T>, signal: AbortSignal | unde
 
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import { clientModelTotalTimeoutMs } from "./model-total-timeout.js";
-import { requirePermittedModel } from "./model-policy.js";
+import { requirePermittedModel } from "./model-policy.js"; import { withOwnKey } from "./sign-in-policy.js";
 import { keyStoreFor } from "./chat/key-stores.js"; // appended so no line above moves

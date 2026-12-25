@@ -8,6 +8,7 @@
 import type { ModelProvider } from "@omega/core";
 import { loadManagedSettings, managedModelRefusal } from "./chat/managed-settings.js";
 import { OmegaCliUsageError } from "./cli-strict-flags.js";
+import { commandSignInRefusal, signInRuleRefusal, type CommandSignIn } from "./sign-in-policy.js";
 
 /** Values as a command holds them: its own copy of the environment, or `process.env`. */
 type PolicyEnv = Readonly<Record<string, string | undefined>>;
@@ -26,13 +27,13 @@ export class ModelPolicyRefusedError extends OmegaCliUsageError {
  * echo model sends nothing, so no policy refuses it.
  * Where the settings could not be read, it names the file and the error, as `omega chat` does.
  */
-export function modelRefusal(
+export function modelRuleRefusal(
   env: PolicyEnv,
   model: string,
   provider?: string,
   typed?: string,
 ): string | undefined {
-  const named = provider ?? /^\s*([^/:\s]+):/u.exec(model)?.[1];
+  const named = provider ?? vendorNamedIn(model);
   if ((named ?? model).trim().toLowerCase() === "echo") return undefined;
   const refusal = managedModelRefusal(env as NodeJS.ProcessEnv, model, named, undefined, typed);
   if (refusal === undefined) return undefined;
@@ -49,10 +50,55 @@ function withoutEndMarks(text: string): string {
   return text.slice(0, end);
 }
 
-/** Throws {@link ModelPolicyRefusedError} when the managed policy refuses `model`. */
-export function requirePermittedModel(env: PolicyEnv, model: string, provider?: string): void {
-  const refusal = modelRefusal(env, model, provider);
+/** The vendor a `vendor:model` id names. */
+function vendorNamedIn(model: string): string | undefined {
+  return /^\s*([^/:\s]+):/u.exec(model)?.[1];
+}
+
+/**
+ * {@link modelRuleRefusal} for a command that builds its provider from a vendor and a key in the environment, and why the
+ * managed sign-in rules refuse that vendor or key.
+ */
+export function modelRefusal(
+  env: PolicyEnv,
+  model: string,
+  provider?: string,
+  signIn?: CommandSignIn,
+): string | undefined {
+  const named = provider ?? vendorNamedIn(model);
+  if ((named ?? model).trim().toLowerCase() === "echo") return undefined;
+  return modelRuleRefusal(env, model, named) ?? commandSignInRefusal(env, named, signIn);
+}
+
+/** Throws {@link ModelPolicyRefusedError} when the managed policy refuses `model`, its vendor or how it is signed in. */
+export function requirePermittedModel(
+  env: PolicyEnv,
+  model: string,
+  provider?: string,
+  signIn?: CommandSignIn,
+): void {
+  const refusal = modelRefusal(env, model, provider, signIn);
   if (refusal !== undefined) throw new ModelPolicyRefusedError(refusal);
+}
+
+/**
+ * Why the managed sign-in rules do not allow memory recall to send text to `provider`, or undefined when they do. An
+ * embedder sends the provider's own key, to `address` when one is set, and never the gateway's one key.
+ */
+export function embedderRefusal(
+  env: PolicyEnv,
+  provider: string,
+  address?: string,
+): string | undefined {
+  const managed = loadManagedSettings(env as NodeJS.ProcessEnv);
+  if (managed.failClosed) return ["no provider may be used while the managed settings cannot be read", ...managed.errors].join("; ").replace(/\.$/u, "");
+  const { AGENTCC_API_KEY: _oneKey, ...own } = env;
+  // An embedder signs in to no organization: a rule about one is met here and asked where the chat signs in.
+  const { forceOrgId, allowedOrgIds } = managed.settings.auth ?? {};
+  const org = forceOrgId ?? allowedOrgIds?.[0];
+  return commandSignInRefusal({ ...own, ...(org !== undefined ? { OMEGA_ORG_ID: org } : {}) }, provider, { address })
+    ?.replace(/^Blocked by managed settings: /u, "")
+    .replace(/\.$/u, "");
 }
 
 /** What a resolver returns for a backend: its provider, the model it chose, and the backend it chose when none was named. */
@@ -63,7 +109,7 @@ export interface ResolvedModelChoice {
 }
 
 /**
- * {@link modelRefusal} for a resolved backend. `asked` is what the flags or the saved config named; the resolver's own
+ * {@link modelRuleRefusal} for a resolved backend. `asked` is what the flags or the saved config named; the resolver's own
  * model wins over it, because that is the one the provider sends (a shorthand resolved, a default filled in).
  */
 export function resolvedModelRefusal(
@@ -81,7 +127,45 @@ export function resolvedModelRefusal(
     route?.modelId ??
     resolved.provider.requestModel ??
     resolved.provider.id;
-  return modelRefusal(env, sent, provider, asked.model);
+  return modelRuleRefusal(env, sent, provider, asked.model);
+}
+
+/** {@link resolvedModelRefusal} for a backend named on the command line, and why the managed sign-in rules refuse it. */
+export function namedBackendRefusal(
+  env: PolicyEnv,
+  resolved: ResolvedModelChoice,
+  asked: { readonly backend?: string | undefined; readonly model?: string | undefined },
+): string | undefined {
+  return (
+    resolvedModelRefusal(env, resolved, asked) ??
+    signInRuleRefusal(env, resolved, asked.backend, true)
+  );
+}
+
+/**
+ * A resolved backend, or the managed policy's refusal of its model, its vendor or how it is signed in. `typed` is the name
+ * the model was chosen by. `named` is false for a backend that is already in use.
+ */
+export function permittedBackend<
+  T extends
+    | {
+        readonly ok: true;
+        readonly model: string;
+        readonly provider: Pick<ModelProvider, "id" | "route">;
+      }
+    | { readonly ok: false },
+>(
+  resolution: T,
+  env: PolicyEnv,
+  backend: string,
+  typed?: string,
+  named = false,
+): T | { readonly ok: false; readonly reason: string } {
+  if (!resolution.ok) return resolution;
+  const reason =
+    managedModelRefusal(env as NodeJS.ProcessEnv, resolution.model, backend, undefined, typed) ??
+    signInRuleRefusal(env, resolution, backend, named);
+  return reason === undefined ? resolution : { ok: false, reason };
 }
 
 /**
@@ -90,18 +174,29 @@ export function resolvedModelRefusal(
  */
 export function servedModelRefusal(
   env: PolicyEnv,
-): (served: Pick<ModelProvider, "id" | "requestModel" | "route">) => string | undefined {
-  const judge = (model: string, provider = /^\s*([^/:\s]+):/u.exec(model)?.[1]) =>
-    managedModelRefusal(env as NodeJS.ProcessEnv, model, provider);
-  return ({ id, requestModel, route }) => {
+): (
+  served: Pick<ModelProvider, "id" | "requestModel" | "route" | "billingSource">,
+) => string | undefined {
+  const judge = (
+    paid: CommandSignIn["oneKey"],
+    model: string,
+    provider = /^\s*([^/:\s]+):/u.exec(model)?.[1],
+  ) =>
+    managedModelRefusal(env as NodeJS.ProcessEnv, model, provider) ??
+    commandSignInRefusal(env, provider, {
+      address: provider === "gateway" ? env["OMEGA_MODEL_BASE_URL"] : undefined,
+      oneKey: paid,
+    });
+  return ({ id, requestModel, route, billingSource }) => {
+    const paid = billingSource === "managed" ? "provider" : undefined;
     const sent = route?.modelId ?? requestModel;
     const vendor = /^\s*([^/:\s]+):/u.exec(id)?.[1];
     // `omega acp` gives the endpoint in OMEGA_MODEL_BASE_URL this name; a rule calls it the gateway.
-    if (vendor === "omega-acp") return judge(sent ?? id, "gateway");
+    if (vendor === "omega-acp") return judge(paid, sent ?? id, "gateway");
     // Omega's own echo model sends nothing.
-    if (sent === undefined) return id === "echo" ? undefined : judge(id);
-    if (vendor === undefined) return judge(sent, route?.providerId);
-    return judge(id) ?? judge(sent, route?.providerId ?? vendor);
+    if (sent === undefined) return id === "echo" ? undefined : judge(paid, id);
+    if (vendor === undefined) return judge(paid, sent, route?.providerId);
+    return judge(paid, id) ?? judge(paid, sent, route?.providerId ?? vendor);
   };
 }
 

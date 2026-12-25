@@ -80,7 +80,7 @@ Every turn is a separate run of the agent, in one session, and the model receive
   "id": "order-desk",
   "name": "Order desk",
   "instructions": "Answer questions about orders in one sentence. Name the order you are talking about.",
-  "model": "openai:gpt-4o-mini",
+  "model": "openai:gpt-6-luna",
   "memory": {
     "enabled": true,
     "scopes": ["session"],
@@ -100,7 +100,7 @@ Set `OMEGA_MODEL_BASE_URL`, `OMEGA_MODEL` and `OMEGA_MODEL_API_KEY`, then play t
 <!-- include: examples/docs/how-to/production/hp2/simulate-conversations/project/simulate.sh#L6-L7 -->
 ```bash
 omega simulate --spec omega.agent.json --scenario omega.simulation.json \
-  --provider chat-completions --provider-id openai:gpt-4o-mini
+  --provider chat-completions --provider-id openai:gpt-6-luna
 ```
 
 The command exits 1 when any turn fails, so a CI job that runs `bash simulate.sh` fails with it. `--provider-id` must equal the spec's `model`.
@@ -112,7 +112,7 @@ The command exits 1 when any turn fails, so a CI job that runs `bash simulate.sh
 <!-- verified-by: examples/docs/how-to/production/hp2/simulate-conversations/check.test.ts -->
 ```bash
 omega simulate --spec omega.agent.json --scenario omega.simulation.json \
-  --provider chat-completions --provider-id openai:gpt-4o-mini --json > simulation.json
+  --provider chat-completions --provider-id openai:gpt-6-luna --json > simulation.json
 ```
 <!-- /steps -->
 
@@ -135,7 +135,7 @@ node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/how-
 ```text
 $ bash simulate.sh   # with the memory block removed from the spec
 Simulation: late-order
-Provider: openai:gpt-4o-mini
+Provider: openai:gpt-6-luna
 Spec: omega.agent.json
 Scenario: omega.simulation.json
 Result: failed (1/2 turns, score 0.833)
@@ -145,7 +145,7 @@ Result: failed (1/2 turns, score 0.833)
 (exit 1)
 $ bash simulate.sh
 Simulation: late-order
-Provider: openai:gpt-4o-mini
+Provider: openai:gpt-6-luna
 Spec: omega.agent.json
 Scenario: omega.simulation.json
 Result: passed (2/2 turns, score 1.000)

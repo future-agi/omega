@@ -11,7 +11,7 @@ import {
 export async function main(): Promise<readonly TraceEvent[]> {
   const trace = new InMemoryTraceSink();
   const routes = () => [
-    createProviderFromModel("openai:gpt-4o-mini"),
+    createProviderFromModel("openai:gpt-6-luna"),
     createProviderFromModel("anthropic:claude-sonnet-4-6")
   ];
   const support = modelRouter({ id: "support-model", providers: routes() }); // (1)

@@ -23,8 +23,8 @@ import { captureCurrent, main, publishEdit, triage } from "./version-prompts.ts"
 const TASK = fileURLToPath(new URL("./version-prompts.ts", import.meta.url));
 const TSX = import.meta.resolve("tsx");
 const PRELOAD = new URL("../../../_shared/preload.ts", import.meta.url).href;
-const V1_ID = "promptv_1d213330e56ef2c6";
-const V2_ID = "promptv_176a91d63a855c44";
+const V1_ID = "promptv_c7156af28c3cc632";
+const V2_ID = "promptv_ffd67ba85029bc28";
 
 /**
  * `node --import tsx version-prompts.ts <step>`, the command on the page, run in `dir` as if it were
@@ -148,8 +148,8 @@ test("the check script prints both runs and the CLI's view of the history", asyn
   const printed = written.join("");
   assert.ok(printed.includes(`${v1.id} v1 support-triage Support triage instructions\n${v2.id} v2 support-triage`));
   assert.ok(printed.includes("prompt diff changed (1 changes)\nchanged $.template\n"));
-  assert.equal(v1.id, "promptv_1d213330e56ef2c6", "ids are content hashes, stable across runs");
-  assert.equal(v2.id, "promptv_176a91d63a855c44");
+  assert.equal(v1.id, "promptv_c7156af28c3cc632", "ids are content hashes, stable across runs");
+  assert.equal(v2.id, "promptv_ffd67ba85029bc28");
 });
 
 test("a pinned id the store does not hold stops the run before any model call", async () => {
@@ -189,7 +189,7 @@ test("a version published with omega prompt version is the one the agent runs ne
     const template = "Reply with one word: billing, bug, account or other.";
     const published = omegaPrompt([
       "version", "--prompt-id", "support-triage", "--name", "Support triage instructions",
-      "--model", "openai:gpt-4o-mini", "--template", template, "--store", store
+      "--model", "openai:gpt-6-luna", "--template", template, "--store", store
     ], dir);
     assert.equal(published.status, 0, published.stderr);
     const exchange = replyExchange(MODELS.openai, { id: "03", text: "account" }, { system: template });

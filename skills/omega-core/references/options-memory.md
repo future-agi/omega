@@ -4,6 +4,12 @@
 
 Every public option type of `@future-agi/omega-memory` that the docs require a fields table for, with its field names. For each field's type, default and meaning, open the type's fields table in the docs, or its declaration.
 
+## ActionEpisodeInput
+
+Import from `@future-agi/omega-memory`; declared in `packages/memory/src/living/action-ledger.ts`; reached from `new ActionEpisodeLedger().recordEpisode(input) (@future-agi/omega-memory API used on a docs page)`.
+
+Fields: `episodeId`, `goal`, `actions`, `errors`, `resolution`, `outcome`, `outcomeScore`, `sessionId`, `startedAt`, `finishedAt`, `tags`, `recalledPlaybookIds`, `environmentContext`, `metadata`.
+
 ## AddScopeNodeInput
 
 Import from `@future-agi/omega-memory`; declared in `packages/memory/src/service/scope-tree.ts`; reached from `createMemoryScopeTree().addNode(input) (@future-agi/omega-memory API used on a docs page)`.
@@ -147,6 +153,24 @@ Fields: `embedder`, `minAdmitted`, `candidateLimit`, `clusterCount`, `iterations
 Import from `@future-agi/omega-memory`; declared in `packages/memory/src/ingest/chunk-code.ts`; reached from `chunkCodeDocument(config) (@future-agi/omega-memory API used on a docs page)`.
 
 Fields: `targetTokens`, `maxTokens`, `language`.
+
+## CogneeAddOptions
+
+Import from `@future-agi/omega-memory`; declared in `packages/memory/src/compat/cognee.ts`; reached from `new CogneeCompat().add(options) (@future-agi/omega-memory API used on a docs page)`.
+
+Fields: `datasetName`, `tenant`, `tags`.
+
+## CogneeCompatOptions
+
+Import from `@future-agi/omega-memory`; declared in `packages/memory/src/compat/cognee.ts`; reached from `CogneeCompat(options) (@future-agi/omega-memory API used on a docs page)`.
+
+Fields: `defaultTenant`, `now`.
+
+## CogneeSearchOptions
+
+Import from `@future-agi/omega-memory`; declared in `packages/memory/src/compat/cognee.ts`; reached from `new CogneeCompat().search(options) (@future-agi/omega-memory API used on a docs page)`.
+
+Fields: `queryText`, `queryType`, `datasetName`, `limit`, `tenant`.
 
 ## ComputeCachedOptions
 
@@ -382,6 +406,12 @@ Import from `@future-agi/omega-memory`; declared in `packages/memory/src/backend
 
 Fields: `connection`, `tablePrefix`, `loadModule`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `deduplicateOnPut (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
 
+## ListActionEpisodesOptions
+
+Import from `@future-agi/omega-memory`; declared in `packages/memory/src/living/action-ledger.ts`; reached from `new ActionEpisodeLedger().listEpisodes(options) (@future-agi/omega-memory API used on a docs page)`.
+
+Fields: `limit`, `outcome`, `since`, `until`, `sessionId`, `tag`.
+
 ## ManagedMemoryGateOptions
 
 Import from `@future-agi/omega-memory`; declared in `packages/memory/src/service/gate.ts`; reached from `createManagedMemoryGate(options) (@future-agi/omega-memory API used on a docs page)`.
@@ -411,6 +441,12 @@ Fields: `eventLog`, `tree`, `rootDir`, `now`, `superAdminIds`, `translatorId`, `
 Import from `@future-agi/omega-memory`; declared in `packages/memory/src/service/store.ts`; reached from `createManagedMemoryStore(options) (@future-agi/omega-memory API used on a docs page)`.
 
 Fields: `rootDir`.
+
+## MediaVaultPutInput
+
+Import from `@future-agi/omega-memory`; declared in `packages/memory/src/multimodal/vault.ts`; reached from `new FileSystemMediaVault().put(input) (@future-agi/omega-memory API used on a docs page)`.
+
+Fields: `tenant`, `bytes`, `filename`, `claimedMediaType`, `maxBytes`, `strictClaimMatch`, `recordIds`, `now`.
 
 ## Mem0AddOptions
 
@@ -1425,6 +1461,36 @@ Fields: `connectionString`, `projectRef`, `password`, `database`, `user`, `poole
 Import from `@future-agi/omega-memory`; declared in `packages/memory/src/backends/memory-supabase-pgvector.ts`; reached from `openSupabasePgVectorStore(options) (@future-agi/omega-memory API used on a docs page)`.
 
 Fields: `supabase`, `client`, `psql`, `graph (from MemoryStoreEmbeddingOptions)`, `tablePrefix (from PgVectorStoreOptions)`, `vectorDimensions (from PgVectorStoreOptions)`, `retrievalMode (from PgVectorStoreOptions)`, `annLimit (from PgVectorStoreOptions)`, `annMaxScanTuples (from PgVectorStoreOptions)`, `annEfSearch (from PgVectorStoreOptions)`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `deduplicateOnPut (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
+
+## SupermemoryAddInput
+
+Import from `@future-agi/omega-memory`; declared in `packages/memory/src/compat/supermemory.ts`; reached from `new SupermemoryCompat().add(input) (@future-agi/omega-memory API used on a docs page)`.
+
+Fields: `content`, `containerTag`, `customId`, `kind`, `metadata`, `tags`, `importance`.
+
+## SupermemoryCompatOptions
+
+Import from `@future-agi/omega-memory`; declared in `packages/memory/src/compat/supermemory.ts`; reached from `SupermemoryCompat(options) (@future-agi/omega-memory API used on a docs page)`.
+
+Fields: `orgId`, `agentId`, `now`.
+
+## SupermemoryForgetInput
+
+Import from `@future-agi/omega-memory`; declared in `packages/memory/src/compat/supermemory.ts`; reached from `new SupermemoryCompat().forget(input) (@future-agi/omega-memory API used on a docs page)`.
+
+Fields: `id`, `containerTag`.
+
+## SupermemoryProfileInput
+
+Import from `@future-agi/omega-memory`; declared in `packages/memory/src/compat/supermemory.ts`; reached from `new SupermemoryCompat().profile(input) (@future-agi/omega-memory API used on a docs page)`.
+
+Fields: `containerTag`, `q`, `limit`, `threshold`.
+
+## SupermemorySearchInput
+
+Import from `@future-agi/omega-memory`; declared in `packages/memory/src/compat/supermemory.ts`; reached from `new SupermemoryCompat().search(input) (@future-agi/omega-memory API used on a docs page)`.
+
+Fields: `q`, `containerTag`, `containerTags`, `limit`, `threshold`, `retrieval`.
 
 ## TabularChunkConfig
 

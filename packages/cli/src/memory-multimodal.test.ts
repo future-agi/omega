@@ -27,7 +27,7 @@ function captureIo() {
 }
 
 describe("memory-multimodal standalone CLI command", () => {
-  it("inspects, ingests, recalls with visual hydration, and cryptographically erases a PNG end-to-end", async () => {
+  it("inspects, ingests, recalls with visual hydration, and erases a PNG end-to-end", async () => {
     const dir = mkdtempSync(path.join(tmpdir(), "omega-cli-mm-"));
     tempDirs.push(dir);
     const pngPath = path.join(dir, "card.png");
@@ -104,13 +104,16 @@ describe("memory-multimodal standalone CLI command", () => {
     const refused = captureIo();
     const eraseCopy = ["erase", ...ingestReceipt.recordIds, "--scope", "workspace", "--org", "org-cli", "--workspace", "ws-cli", "--store", path.join(copy, "memory.json"), "--vault", path.join(copy, "vault")];
     await expect(memoryMultimodalCommand(eraseCopy, refused.io)).rejects.toMatchObject({ code: "MEM_STORE_FILE_REFUSED" });
-    expect(refused.read()).not.toContain("Cryptographically erased");
+    expect(refused.read()).not.toContain("Erased ");
     writeFileSync(metaPath, ownMeta);
     const repeated = captureIo();
     await memoryMultimodalCommand(eraseCopy, repeated.io);
-    expect(repeated.read()).toContain("Vault blobs erased:   1");
+    const said = repeated.read();
+    expect(said).toContain(`Erased ${ingestReceipt.recordIds.length} record(s) and their media files (verified=true)`);
+    expect(said).not.toMatch(/cryptographic/iu); // no key is destroyed
+    expect(said).toContain("Vault blobs erased:   1");
 
-    // 4. cryptographic erase cascades to vault blob
+    // 4. the erase cascades to vault blob
     const c4 = captureIo();
     expect(
       await memoryMultimodalCommand(

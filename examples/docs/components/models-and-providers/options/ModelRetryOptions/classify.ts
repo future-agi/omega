@@ -9,7 +9,7 @@ import {
 } from "@omega/core";
 
 export async function main() {
-  const openai = createRetryingModelProvider(createProviderFromModel("openai:gpt-4o-mini"), {
+  const openai = createRetryingModelProvider(createProviderFromModel("openai:gpt-6-luna"), {
     maxRetries: 2,
     isTransient: (error) => isTransientModelError(error) && modelErrorHttpStatus(error) !== 500, // (1)
     isAdditionalReplaySafe: (error) => [429, 503].includes(modelErrorHttpStatus(error) ?? 0) // (2)

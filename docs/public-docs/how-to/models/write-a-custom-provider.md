@@ -233,7 +233,7 @@ service request 3: turns system, user; functions none
 
 <details><summary>Source</summary>
 
-The smoke request and its one-time phrase: `packages/core/src/models.ts:6588-6637`, `packages/core/src/models.ts:9921-9951`. The gates, the verdict and `ready`: `packages/core/src/models.ts:6885-6911`. The live gate: `packages/core/src/models.ts:7529-7550`. `redactionSecrets` join the kit's forbidden strings: `packages/model-provider-adapter/src/index.ts:197`.
+The smoke request and its one-time phrase: `packages/core/src/models.ts:6588-6637`, `packages/core/src/models.ts:9922-9952`. The gates, the verdict and `ready`: `packages/core/src/models.ts:6885-6911`. The live gate: `packages/core/src/models.ts:7529-7550`. `redactionSecrets` join the kit's forbidden strings: `packages/model-provider-adapter/src/index.ts:197`.
 
 </details>
 
@@ -263,7 +263,7 @@ The budget's refusal of a provider without the declarations: `packages/core/src/
 
 - The error your `generate` throws, such as `in-house model failed: 401`, fails the run, and nothing retries it unless you wrap the provider. See [Retry failed model calls](retry-failed-model-calls.md).
 - `kit: failed`: at least one gate failed, and `kit.report.gates` names it. A call that throws fails `model_provider_smoke_receipt`.
-- `Agent contract blocked:`, then `$.model: No provider is registered for model '<model>'. Register a provider matching the agent's model id: providers: [model] for createOmega/runAgent, or registry.register(model) on a ProviderRegistry for createAgentContract/OmegaRuntime. runAgent's providerFromModel is consulted only for vendor:model ids when no providers are given.`: the agent's `model` is not the adapter's id. See [No provider is registered for model](../../help/troubleshooting/models-and-keys.md#agent-contract-blocked-model-no-provider-is-registered-for-model-gpt-4o-mini).
+- `Agent contract blocked:`, then `$.model: No provider is registered for model '<model>'. Register a provider matching the agent's model id: providers: [model] for createOmega/runAgent, or registry.register(model) on a ProviderRegistry for createAgentContract/OmegaRuntime. runAgent's providerFromModel is consulted only for vendor:model ids when no providers are given.`: the agent's `model` is not the adapter's id. See [No provider is registered for model](../../help/troubleshooting/models-and-keys.md#agent-contract-blocked-model-no-provider-is-registered-for-model-gpt-6-luna).
 
 <details><summary>Source</summary>
 

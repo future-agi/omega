@@ -6,7 +6,7 @@ import { NO_TOOLS_MEMBER_INSTRUCTION } from "@omega/core";
 import { type ReplayExchange, replyExchange, withReplay } from "@omega/core/testing";
 import { main as society, plan, roles } from "./review-research-with-a-society.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 
 export const RESEARCH = [
   "1) SQLite lets one writer at a time change a database file [sqlite.org/lockingv3.html]",

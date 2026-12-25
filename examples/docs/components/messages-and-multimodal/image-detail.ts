@@ -21,13 +21,13 @@ const vision = (imageDetailPolicy?: "standard" | "original") =>
   });
 
 export const ROUTES: readonly (readonly [string, () => ModelProvider | string])[] = [
-  ["openai:gpt-4o-mini", () => "openai:gpt-4o-mini"],
+  ["openai:gpt-6-luna", () => "openai:gpt-6-luna"],
   [
     "structuredResponsesModel, supportsOriginalImageDetail: true",
     () => structuredResponsesModel({
       id: "responses",
       baseUrl: "https://api.openai.com/v1",
-      model: "gpt-4o-mini",
+      model: "gpt-6-luna",
       supportsOriginalImageDetail: true
     })
   ],

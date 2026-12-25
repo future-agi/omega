@@ -67,7 +67,7 @@ export async function main() {
     {
       name: "Order support",
       instructions: "Call lookup_order, then answer.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [lookupOrder]
     },
     "Where is order A-1042?",
@@ -173,7 +173,7 @@ One tool call and an answer, with every hook but `onSelectedToolPlan`, the strea
 
 <!-- include: examples/docs/components/events-and-hooks/run-hooks.ts#L18-L56 -->
 ```ts
-  const provider = createProviderFromModel("openai:gpt-4o-mini");
+  const provider = createProviderFromModel("openai:gpt-6-luna");
   const runtime = new OmegaRuntime({
     providers: new ProviderRegistry().register(provider),
     tools: new ToolRegistry({ validateInput: true }).register(lookupOrder)
@@ -284,7 +284,7 @@ export async function main() {
   };
   const trace = new CompositeTraceSink([new InMemoryTraceSink(), meter]); // (2)
 
-  const agent = { name: "Helper", instructions: "Answer briefly.", model: "openai:gpt-4o-mini" };
+  const agent = { name: "Helper", instructions: "Answer briefly.", model: "openai:gpt-6-luna" };
   const first = await runAgent(agent, "What is 2 + 2?", { trace });
   const second = await runAgent(agent, "What is 3 + 3?", { trace });
 
@@ -480,7 +480,7 @@ A workflow run reports its progress through `onEvent`. The runner waits for the 
 <!-- include: examples/docs/components/events-and-hooks/workflow-events.ts#L12-L37 -->
 ```ts
 export async function main(failOn?: string) {
-  const model = "openai:gpt-4o-mini";
+  const model = "openai:gpt-6-luna";
   const writer = { id: "writer", name: "Writer", instructions: "Reply in one sentence.", model };
   const flow = defineWorkflow({
     name: "Reply to a ticket",
@@ -564,7 +564,7 @@ The smallest example sets a budget:
 export async function main(ctx: ManagedTaskExecutionContext) {
   const observed: ManagedRuntimeObservation[] = [];
   const executor = createAgentLoopExecutor({
-    provider: createProviderFromModel("openai:gpt-4o-mini"),
+    provider: createProviderFromModel("openai:gpt-6-luna"),
     buildTools: () => [],
     observations: {
       sink: { record: (observation) => observed.push(observation) }, // (1)
@@ -611,7 +611,7 @@ type LaneOptions = Omit<ManagedRuntimeObservationOptions, "sink">;
 async function drive(ctx: ManagedTaskExecutionContext, options: LaneOptions) {
   const observed: ManagedRuntimeObservation[] = [];
   const executor = createAgentLoopExecutor({
-    provider: createProviderFromModel("openai:gpt-4o-mini"),
+    provider: createProviderFromModel("openai:gpt-6-luna"),
     buildTools: () => [],
     observations: { sink: { record: (o) => observed.push(o) }, ...options }
   });
@@ -705,7 +705,7 @@ export function attribute(observed: readonly ManagedRuntimeObservation[]) {
 export async function main(ctx: ManagedTaskExecutionContext) {
   const observed: ManagedRuntimeObservation[] = [];
   const executor = createAgentLoopExecutor({
-    provider: createProviderFromModel("openai:gpt-4o-mini"),
+    provider: createProviderFromModel("openai:gpt-6-luna"),
     buildTools: (_provider, _spec, _task, nested) => [
       tool({
         name: "ask_shipping",

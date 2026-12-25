@@ -32,7 +32,7 @@ const DEFAULT_VAULT_DIR = ".omega/media-vault";
 const VALID_SCOPES = new Set<MemoryScope>(["global", "org", "workspace", "agent", "user", "session"]);
 
 export const MEMORY_MULTIMODAL_USAGE = [
-  "omega memory multimodal — ingest, recall, hydrate, inspect, and cryptographically erase rich multimodal memory",
+  "omega memory multimodal — ingest, recall, hydrate, inspect, and erase rich multimodal memory",
   "",
   "Commands:",
   "  omega memory multimodal inspect <file> [--json]",
@@ -361,7 +361,7 @@ export async function memoryMultimodalCommand(
     } else {
       io.stdout.write(
         [
-          `Cryptographically erased ${recordIds.length} record(s) (verified=${receipt.allVerified})`,
+          `Erased ${recordIds.length} record(s) and their media files (verified=${receipt.allVerified})`,
           `  Vault blobs erased:   ${receipt.vaultErasure.erasedArtifactRefs.length}`,
           `  Vault blobs retained: ${receipt.vaultErasure.retainedArtifactRefs.length}`,
           ...(receipt.vaultErasure.unerasedArtifactRefs ?? []).map((ref) => `  Vault blob NOT erased (its metadata names another tenant or cannot be read): ${ref}`)

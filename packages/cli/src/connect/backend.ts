@@ -776,6 +776,11 @@ export interface ResolveConnectBackendOptions {
   readonly includeCredentialPrincipal?: boolean; /** `model` is an ID, as in `openai/gpt-5`, and no short name. */ readonly exactModel?: boolean;
   /** Omega chose `model` and nobody named it, so it gets the input that a default model gets ({@link defaultModelLimits}). */
   readonly chosenByOmega?: boolean;
+  /**
+   * Given, a saved sign-in that the managed settings forbid makes room for an allowed key in the environment, and this says
+   * so. Without it the sign-in stays the credential, and the rules refuse it where it would be used.
+   */
+  readonly onKeyInsteadOfSignIn?: (line: string) => void;
 }
 
 /**
@@ -808,7 +813,7 @@ export type ConnectBackendResolution =
  * the price (developers.openai.com/api/docs/models/gpt-6.2-sol). A model that a person named keeps its whole window.
  */
 const DEFAULT_MODEL_INPUT_TOKENS: Readonly<Record<string, number>> = {
-  "openai/gpt-6.2-sol": 272_000, "openai/gpt-6-luna": 272_000, "openrouter/openai/gpt-6-luna": 271_999, "gateway/openai/gpt-6-luna": 272_000
+  "openai/gpt-6.2-sol": 272_000, "openai/gpt-6-luna": 272_000, "openrouter/openai/gpt-6-luna": 271_999, "gateway/openai/gpt-6-luna": 272_000, "apertis/gpt-6-luna": 272_000
 };
 
 export function defaultModelLimits(vendor: string, model: string): ModelLimits {
@@ -850,7 +855,9 @@ export async function resolveConnectBackend(
     store,
     ...(options.env !== undefined ? { env: options.env } : {})
   });
-  const storedUsable = stored;
+  const keyInstead = stored?.authMode === "oauth" && options.onKeyInsteadOfSignIn !== undefined ? keyInsteadOfSignIn(vendor, env) : undefined;
+  if (keyInstead !== undefined) options.onKeyInsteadOfSignIn!(keyInsteadOfSignInLine(vendor, keyInstead, env));
+  const storedUsable = keyInstead !== undefined ? undefined : stored;
 
   // Codex ChatGPT-account (openai + oauth) rejects the standard api-key default — pick the Codex
   // default instead when the caller didn't ask for a specific model. Every other path keeps the
@@ -1825,6 +1832,15 @@ function buildProvider(
         instanceUrl: credential.meta?.gitlabInstanceUrl?.trim() || effectiveEnv["GITLAB_INSTANCE_URL"]?.trim() || "https://gitlab.com"
       })
     : options.fetch;
+  // Apertis passes OpenAI's newer models on to OpenAI and has the Responses API for them (docs.apertis.ai/api). Only there they take
+  // tools and reasoning together. Where it is missing, the same provider goes on over Chat Completions, with reasoning off.
+  if (vendor === "apertis" && openAiApiRefusesTemperature(model)) return createOpenAIAdaptiveProvider({
+    id: model, model, baseUrl: compatBaseUrl, apiKey: credential.secret.reveal(), env: effectiveEnv, supportsTemperature: false,
+    ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}),
+    ...(options.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: options.firstByteTimeoutMs } : {}),
+    ...(options.streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs: options.streamIdleTimeoutMs } : {}),
+    ...(options.fetch !== undefined ? { fetch: options.fetch } : {})
+  });
   return withLocalContextWindow(withVendorToolChoiceNoneRecovery(vendor, new ChatCompletionsCompatibleProvider({
     id: model,
     model,
@@ -1952,3 +1968,4 @@ export async function accountSignIn(
 }
 import type { ProviderAccount, ProviderSecretMaterial } from "../providers/account.js";
 import type { AccountSignIn } from "../providers/resolve-selection.js";
+import { keyInsteadOfSignIn, keyInsteadOfSignInLine } from "../sign-in-policy.js";

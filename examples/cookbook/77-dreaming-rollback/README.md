@@ -12,7 +12,7 @@ This recipe runs Omega Memory's governed 4-phase sleep consolidation (`DreamingE
 
 ## When not to use
 
-- **You need permanent cryptographic erasure of user data (GDPR).** Use [30 · GDPR erasure](../30-gdpr-erasure/README.md).
+- **You need permanent erasure of user data (GDPR).** Use [30 · GDPR erasure](../30-gdpr-erasure/README.md).
 - **You only want causal quarantine of individual poisoned records.** Use [76 · BAR-Mem multi-hop retrieval and causal credit](../76-bar-mem-causal-credit/README.md).
 
 ## Run it

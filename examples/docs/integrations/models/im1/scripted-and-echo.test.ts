@@ -19,8 +19,8 @@ test("echo: an agent with no model runs on echo and answers with the user's mess
 
 test("echo: echoModel() is the EchoModelProvider; a custom id keeps its declarations", () => {
   assert.ok(echoModel() instanceof EchoModelProvider);
-  const standIn = echoModel("openai:gpt-4o-mini");
-  assert.equal(standIn.id, "openai:gpt-4o-mini");
+  const standIn = echoModel("openai:gpt-6-luna");
+  assert.equal(standIn.id, "openai:gpt-6-luna");
   assert.deepEqual([standIn.supports, standIn.billing, standIn.honorsMaxOutputTokens], [["text"], "free", true]);
   assert.equal(typeof standIn.stream, "undefined", "echo has no stream()");
 });

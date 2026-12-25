@@ -36,7 +36,7 @@ export async function main(approveTool?: ToolApprovalHandler) {
     {
       name: "Accounts agent",
       instructions: "Close accounts when asked.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [closeAccount]
     },
     "Close account ACC-3.",
@@ -95,7 +95,7 @@ export async function main() {
     {
       name: "Planner",
       instructions: "Plan the cleanup. Do not change anything yet.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: createTools(ran)
     },
     "Tidy up the notes folder.",
@@ -185,7 +185,7 @@ export async function main() {
     {
       name: "Support agent",
       instructions: "Refund when the customer is owed money.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [refund]
     },
     "Refund $30 on order A-7.",
@@ -393,7 +393,7 @@ export async function main() {
     {
       name: "Ops agent",
       instructions: "Do what you are asked, and say what is pending.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [rotateKey]
     },
     "Rotate the billing service key.",
@@ -729,7 +729,7 @@ export async function main(
       id: "analyst",
       name: "Analyst",
       instructions: "Export what you are asked to.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [guarded]
     },
     "Export the customers table.",

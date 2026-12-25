@@ -5,7 +5,7 @@ import { createRealtimeRoomDataChannelAdapter, type RealtimeRoomLike } from "@om
 export function joinRoom(room: RealtimeRoomLike, bannedSids: ReadonlySet<string>) {
   const adapter = createRealtimeRoomDataChannelAdapter({
     room,
-    agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-4o-mini" },
+    agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-6-luna" },
     topic: "omega.realtime",
     allowedParticipantIdentities: ["caller", "supervisor"], // (1)
     authorizeParticipant: ({ participant }) => !bannedSids.has(participant?.sid ?? ""), // (2)

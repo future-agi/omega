@@ -2,7 +2,7 @@ import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { execFile as execFileCallback } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { promisify } from "node:util";
-import { ensurePrivateOmegaDir } from "./config.js";
+import { ensurePrivateOmegaDir } from "./omega-dir.js";
 import path from "node:path";
 import type { Message } from "@omega/core";
 import { connectHomeDir } from "../connect/store.js";

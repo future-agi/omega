@@ -17,7 +17,7 @@ export function objectiveLog() {
 }
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const delegate = delegateTool(provider, objectiveLog());
   const app = createOmega({

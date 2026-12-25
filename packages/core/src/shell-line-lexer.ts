@@ -87,6 +87,11 @@ export interface ShellLexResult {
 /** The part of a `''` or a `""` that the line writes in just these two characters. It is compared by identity: `$''` or an empty value never is it. */
 export const EMPTY_QUOTES: ShellPart = Object.freeze({ kind: "text", text: "", quoted: true });
 
+/** Noted where a process substitution is the file of a redirect (`done < <(ls)`). Shells agree on it. It is given as the next word, commands and all. */
+export const SUBSTITUTION_AS_FILE = "a redirect whose file is a process substitution";
+/** The redirects that open a file. Behind `<<` the same text is the end word of a here-document. */
+export const OPENS_A_FILE: ReadonlySet<string> = new Set(["<", ">", ">>", ">|", "<>", "&>", "&>>"]);
+
 const MAX_NESTING = 16;
 /** A line with more levels than this is read on, up to {@link MAX_NESTING}, but counts as not read. */
 const SURE_NESTING = 8;
@@ -190,7 +195,13 @@ const SEARCH_COST = 32;
 /** The signs that the searches for the end of a `${…}`, a `$[…]`, a `((…))` or a part in one have looked through. */
 export interface ShellSearch {
   signs: number;
+  /** The same for the scripts in the line that are read by themselves (`bash -c SCRIPT`): one count for all of them. */
+  scripts?: ShellSearch;
 }
+/** The count for the scripts of the line that `search` counts for. */
+export const searchOfScripts = (search: ShellSearch): ShellSearch => (search.scripts ??= { signs: 0 });
+/** Whether the searches have cost all they may: the text read last may not be read to its end. */
+export const isSpent = (search: ShellSearch): boolean => search.signs > MAX_SEARCHED;
 /** So many `${…}` of a text are looked at once more, with a `'` as text. */
 const MAX_TRIES = 32;
 /** So many sums that are also read as lists of commands ({@link Lexer.alsoSum}) in one line. */
@@ -235,6 +246,22 @@ const NOT_IN_AN_INDEX = /[\]\n'"\\`$()<>]/g;
 const INDEX_END = /\]\+?=/y;
 /** A `case` or a test, or a word whose name may stand in the next line. */
 const GOES_ON = /\bcase\b|\[\[|\b(?:for|select|function|coproc)(?:\s+\w+)?$/;
+
+/** What a `${…}` holds behind the name when it gives a value to use instead. */
+const HAS_A_VALUE = /\w+:?[-=+?]/y;
+
+/**
+ * The same for a here-document in a `"${name:-…}"`, where a brace or a bracket of `text` ends nothing: old Bash counts its parentheses.
+ * It may take the quotes of the text, or only a `'`, for plain signs there, so the end has to be the same in each of these ways. With an
+ * expansion other than `${name}` in the text this is not told.
+ */
+function mayEndInAValue(text: string): boolean {
+  if (!mayEndIn(text)) return false;
+  const plain = text.replace(/\$\{\w+\}/g, "");
+  if (/\$[({['"]|`/.test(plain)) return true;
+  return [plain, plain.replace(/'/g, "x"), plain.replace(/['"]/g, "x")].some((way) =>
+    [false, true].some((remarks) => closingParen(`${way}\n)`, 0, remarks) !== way.length + 1));
+}
 
 /** `pattern`, which is sticky, at `index` of `text`. */
 function matchAt(pattern: RegExp, text: string, index: number): RegExpExecArray | null {
@@ -295,6 +322,8 @@ class Lexer {
   private inBackticks = false;
   /** It reads a text taken out of the line, and not the line itself or a `$(…)` in it. */
   private takenOut = false;
+  /** It looks for the end of a `"${name:-…}"`, or of a `$(…)` in one. */
+  private inValue = false;
 
   /** A token list; with `closeParen`, stops after the `)` that closes a `$(`/`<(`. */
   list(closeParen: boolean): ShellToken[] {
@@ -523,7 +552,7 @@ class Lexer {
       else if (this.src[this.i] !== " " && this.src[this.i] !== "\t") break;
     }
     if (this.i >= this.src.length || WORD_BREAK.has(this.src[this.i]!)) {
-      this.anomalies.push(`redirect ${op} has no target`);
+      this.anomalies.push(OPENS_A_FILE.has(op) && /^[<>]\(/.test(this.src.slice(this.i, this.i + 2)) ? SUBSTITUTION_AS_FILE : `redirect ${op} has no target`);
       return { kind: "redirect", op };
     }
     const start = this.i;
@@ -613,7 +642,7 @@ class Lexer {
         }
         lines.push(lineText);
       }
-      if (this.scans && this.closeParen && mayEndIn(lines.join("\n"))) this.notRead("a here-document with a bracket of its own");
+      if (this.scans && this.closeParen && (this.inValue ? mayEndInAValue : mayEndIn)(lines.join("\n"))) this.notRead("a here-document with a bracket of its own");
       if (early.some((at) => !closed || at !== this.src.indexOf(")", end))) this.seen.endsEarly = true;
       if (this.depth === 0) doc.redirect.heredocSpan = [start, closed ? end : this.src.length];
       if (!closed && lines.length > 0) this.anomalies.push("unterminated here-document");
@@ -789,6 +818,7 @@ class Lexer {
     const lexer = this.inside(new Lexer(this.src, this.depth + 1, this.anomalies, this.closes, this.seen, this.scans));
     lexer.i = this.i;
     lexer.takenOut = this.takenOut;
+    lexer.inValue = this.inValue;
     const tokens = lexer.list(true);
     this.i = lexer.i;
     for (const [word, span] of [...lexer.spans, ...lexer.innerSpans]) this.innerSpans.set(word, span);
@@ -831,7 +861,7 @@ class Lexer {
   }
 
   private searchedTooMuch(): boolean {
-    return this.search.signs > MAX_SEARCHED;
+    return isSpent(this.search);
   }
 
   /** A shell may read what stands here, or behind it, in another way than this lexer ({@link ShellLexResult.unread}). */
@@ -1037,6 +1067,7 @@ class Lexer {
       const scanner = new Lexer(this.src, this.depth + 1, found, this.closes, seen, true);
       scanner.search = this.search;
       scanner.i = from;
+      scanner.inValue = quoted && close === "}" && (this.inValue || !this.scans) && matchAt(HAS_A_VALUE, this.src, from) !== null;
       const at = scanner.endAt(close, quoted, quotes);
       this.search.signs += SEARCH_COST + scanner.i - from;
       if (found.includes(NOT_FOLLOWED)) { deep = true; this.notRead(NOT_FOLLOWED); }

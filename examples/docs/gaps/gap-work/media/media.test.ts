@@ -42,23 +42,20 @@ test("Vertex providers: shared cached token, the regional endpoints, Veo polls, 
   try {
     const { calls } = await withFakeGoogle(() => vertex());
     assert.deepEqual(printed(log), [
-      "providers: vertex-imagen:imagen-4.0-fast-generate-001, vertex-veo:veo-3.0-fast-generate-001, " +
-        "vertex-tts:en-US-Chirp3-HD-Charon, vertex:gemini-3.5-flash",
-      "image: image/png, 9 bytes",
+      "providers: vertex-veo:veo-3.1-fast-generate-001, vertex-tts:en-US-Chirp3-HD-Charon, vertex:gemini-3.5-flash",
       "video: video/mp4, 9 bytes",
       "speech: audio/mpeg, 9 bytes"
     ]);
     const host = "https://us-central1-aiplatform.googleapis.com/v1/projects/docs-project/locations/us-central1";
     assert.deepEqual(calls.map((call) => call.url), [
       "https://oauth2.googleapis.com/token",
-      `${host}/publishers/google/models/imagen-4.0-fast-generate-001:predict`,
-      `${host}/publishers/google/models/veo-3.0-fast-generate-001:predictLongRunning`,
-      `${host}/publishers/google/models/veo-3.0-fast-generate-001:fetchPredictOperation`,
-      `${host}/publishers/google/models/veo-3.0-fast-generate-001:fetchPredictOperation`,
+      `${host}/publishers/google/models/veo-3.1-fast-generate-001:predictLongRunning`,
+      `${host}/publishers/google/models/veo-3.1-fast-generate-001:fetchPredictOperation`,
+      `${host}/publishers/google/models/veo-3.1-fast-generate-001:fetchPredictOperation`,
       "https://texttospeech.googleapis.com/v1/text:synthesize"
     ]);
-    assert.deepEqual((calls[2]!.body as { parameters: unknown }).parameters, { sampleCount: 1, durationSeconds: 4 });
-    assert.deepEqual((calls[5]!.body as { voice: unknown }).voice, { languageCode: "en-US", name: "en-US-Chirp3-HD-Charon" });
+    assert.deepEqual((calls[1]!.body as { parameters: unknown }).parameters, { sampleCount: 1, durationSeconds: 4 });
+    assert.deepEqual((calls[4]!.body as { voice: unknown }).voice, { languageCode: "en-US", name: "en-US-Chirp3-HD-Charon" });
   } finally {
     delete process.env.OMEGA_VERTEX_CREDS;
   }

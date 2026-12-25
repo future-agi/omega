@@ -6,7 +6,7 @@ export async function main(workspaceRoot: string) {
     { sessionId: "research", scope: "reports", rights: ["read"] }
   ]);
   const agent = await createOmegaAgent({
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     env: { OPENAI_API_KEY: process.env.OPENAI_API_KEY },
     workspaceRoot,
     memory: { scope: "reports", gate },

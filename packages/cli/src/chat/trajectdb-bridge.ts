@@ -164,7 +164,7 @@ export interface CreateTrajectDbBridgeOptions {
 }
 
 export interface TrajectDbBridge {
-  readonly storePath: string;
+  /** Marks the past turns of a deleted chat, so that no chat recalls them. Throws when it cannot. */ markChatDeleted?(sessionId: string): void; readonly storePath: string; /** The servers this bridge has sent a record to, also when the answer was an error, and the one that answers now: an earlier chat can have sent it some. */ servers?(): readonly string[];
   getStatus(): TrajectDbBridgeStatus;
   isRecallEnabled(): boolean;
   setRecallEnabled(enabled: boolean): { readonly recallEnabled: boolean; readonly persisted: boolean };
@@ -179,7 +179,7 @@ export interface TrajectDbBridge {
   warmupAutoDetect(): Promise<boolean>;
   recordTurn(input: RecordChatTrajectoryInput): Promise<ChatTrajectoryRecord>;
   listRecent(limit?: number): readonly ChatTrajectoryRecord[];
-  search(query: string, options?: { readonly limit?: number; readonly workspace?: string }): Promise<readonly TrajectorySearchHit[]>;
+  search(query: string, options?: { readonly limit?: number; readonly workspace?: string; /** Leaves out the turns of deleted chats. */ readonly withoutDeleted?: boolean }): Promise<readonly TrajectorySearchHit[]>;
   inspect(idOrPrefix: string): ChatTrajectoryRecord | undefined;
   recallForPrompt(prompt: string, options?: {
     readonly workspace?: string;
@@ -244,8 +244,8 @@ function sanitizeTrajectoryRecord(input: RecordChatTrajectoryInput): ChatTraject
   const inputUserId = ownField(input, "userId");
   return {
     id,
-    workspace: sanitizeText(input.workspace, 320),
-    goal: sanitizeText(input.goal, 600),
+    workspace: trajectoryText(input.workspace, "folder"),
+    goal: trajectoryText(input.goal, "prompt"),
     model: sanitizeText(input.model || "unknown", 120),
     toolsUsed,
     filesChanged,
@@ -258,10 +258,10 @@ function sanitizeTrajectoryRecord(input: RecordChatTrajectoryInput): ChatTraject
     durationMs,
     timestamp: input.timestamp ?? new Date().toISOString(),
     ...(inputSessionId !== undefined && inputSessionId.trim().length > 0
-      ? { sessionId: sanitizeText(inputSessionId, 120) }
+      ? { sessionId: trajectoryText(inputSessionId, "name") }
       : {}),
     ...(inputUserId !== undefined && inputUserId.trim().length > 0
-      ? { userId: sanitizeText(inputUserId, 120) }
+      ? { userId: trajectoryText(inputUserId, "name") }
       : {})
   };
 }
@@ -600,7 +600,7 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
   const env = options.env ?? process.env;
   const rawUserId = ownField(options, "userId");
   const scopedUserId = typeof rawUserId === "string" && rawUserId.trim().length > 0
-    ? sanitizeText(rawUserId, 120)
+    ? trajectoryText(rawUserId, "name")
     : undefined;
   const storePath = options.storePath
     ?? (options.config !== undefined && Object.hasOwn(options.config, "storePath") && typeof options.config.storePath === "string"
@@ -617,7 +617,7 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
   ) {
     try {
       const resolvedWs = path.resolve(options.workspaceRoot);
-      const legacyRecords = readLocalTrajectories(legacyDefaultStorePath);
+      const deleted = deletedTurnIds(legacyDefaultStorePath), legacyRecords = readLocalTrajectories(legacyDefaultStorePath).filter(({ id }) => !deleted.has(id)); // the line that marks a deleted chat is no record, so it is not copied
       const matchingLegacy = legacyRecords.filter((rec) => {
         const recUser = ownField(rec, "userId");
         if (scopedUserId !== undefined) {
@@ -727,7 +727,7 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
   const probeTimeoutMs = options.probeTimeoutMs ?? TRAJECTDB_LOOPBACK_PROBE_TIMEOUT_MS;
   const transport = options.transport ?? createDefaultTrajectDbTransport();
   let activeUrl: string | undefined = explicitUrl;
-  let connected = false;
+  let connected = false; const sentTo = new Set<string>();
   let lastRecordedId: string | undefined;
   let lastProbeError: string | undefined;
   let droppedRemoteRecords = 0;
@@ -822,7 +822,7 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
       const res = await probeAndConnect(DEFAULT_TRAJECTDB_LOOPBACK_URL, { persist: false, timeoutMs: probeTimeoutMs });
       return res.connected;
     },
-    async recordTurn(input: RecordChatTrajectoryInput): Promise<ChatTrajectoryRecord> {
+    servers: () => [...new Set([...sentTo, ...(connected && activeUrl !== undefined ? [activeUrl] : [])])], async recordTurn(input: RecordChatTrajectoryInput): Promise<ChatTrajectoryRecord> {
       const record = sanitizeTrajectoryRecord({
         ...input,
         ...(scopedUserId !== undefined && ownField(input, "userId") === undefined ? { userId: scopedUserId } : {})
@@ -846,7 +846,7 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
       if (sendUrl !== undefined && remoteRetryAt !== undefined && now() < remoteRetryAt) {
         droppedRemoteRecords += 1;
       } else if (sendUrl !== undefined) {
-        const recheck = remoteRetryAt !== undefined;
+        const recheck = remoteRetryAt !== undefined; sentTo.add(sendUrl);
         try {
           await transport.ingest(
             sendUrl,
@@ -873,15 +873,15 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
       const all = loadScopedLocalTrajectories();
       return all.slice(-clamped).reverse();
     },
-    async search(
+    markChatDeleted: (sessionId) => markChatDeleted([storePath, legacyDefaultStorePath, defaultTrajectDbStorePath(env, scopedUserId)], { sessionId: trajectoryText(sessionId, "name"), workspace: trajectoryText(options.workspaceRoot, "folder"), ...(scopedUserId !== undefined ? { userId: trajectoryText(scopedUserId, "name") } : {}) }), async search(
       query: string,
-      opts?: { readonly limit?: number; readonly workspace?: string }
+      opts?: { readonly limit?: number; readonly workspace?: string; readonly withoutDeleted?: boolean }
     ): Promise<readonly TrajectorySearchHit[]> {
       const limit = Math.max(1, Math.min(25, opts?.limit ?? 5));
       const workspace = opts?.workspace ?? options.workspaceRoot;
       // Scan the full local JSONL history on search so records older than the 200-entry in-memory
       // recent cache remain searchable.
-      const localRecords = readAllScopedLocalTrajectories();
+      const deleted = opts?.withoutDeleted === true ? deletedTurnIds(storePath) : new Set<string>(), localRecords = readAllScopedLocalTrajectories().filter((r) => !deleted.has(r.id)), deletedTraces = new Set([...deleted].flatMap((id) => [id, deriveTrajectTraceId(id)]));
       const localHits = rankTrajectoriesBm25(localRecords, query, { workspace, limit });
       if (!connected || activeUrl === undefined) {
         return localHits;
@@ -892,7 +892,7 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
       for (const hit of localHits) {
         byId.set(hit.record.id, hit);
       }
-      for (const remote of remoteHits) {
+      for (const remote of remoteHits) { if (deletedTraces.has(remote.trace_id)) continue; // the server still has it
         const localMatch = localRecords.find(
           (r) => r.id === remote.trace_id || deriveTrajectTraceId(r.id) === remote.trace_id
         );
@@ -952,7 +952,7 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
       }
       const topK = Math.max(1, Math.min(MAX_PRIOR_TRAJECTORIES_K, opts?.topK ?? MAX_PRIOR_TRAJECTORIES_K));
       const hits = await this.search(prompt, {
-        limit: topK,
+        limit: topK, withoutDeleted: true,
         workspace: opts?.workspace ?? options.workspaceRoot
       });
       if (hits.length === 0) return { hits: [], hint: undefined };
@@ -1285,3 +1285,19 @@ export function createTrajectDbSlashCommand<Ctx>(
     }
   };
 }
+
+/** The longest text of each field that names something, or holds a prompt, in a record. */
+const FIELD_MAX = { name: 120, folder: 320, prompt: 600 } as const;
+
+/** A session or user name, a folder or a prompt as a record has it: what looks like a secret is masked, and a long text is cut. */
+export function trajectoryText(text: string, field: keyof typeof FIELD_MAX): string {
+  return sanitizeText(text, FIELD_MAX[field]);
+}
+
+/** A server as an answer may name it: without a path. */
+export function trajectoryServerAddress(url: string | undefined): string | undefined {
+  const normalized = normalizeHttpUrl(url);
+  return normalized === undefined ? undefined : new URL(normalized).origin;
+}
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { deletedTurnIds, markChatDeleted } from "./deleted-chat-turns.js";

@@ -74,6 +74,68 @@ describe("the words of a brace group", () => {
   });
 });
 
+describe("the names that the words of a list may be, where they are not written out", () => {
+  const made = (word: string) =>
+    omegaShellCommandWordDetails(`run ${word}`).commands[0]!.made?.get(1)?.names;
+  const many = Array.from({ length: 300 }, (_, k) => `n${k}`).join(",");
+
+  it.each([
+    ["{index.js,{1..3}}", { launcher: true }],
+    [`{a/index.js,${many}}`, { launcher: true }],
+    ["{x,in}{dex,y}{.js,{1..3}}", { launcher: true }],
+    ["{index.{h..k}s,{1..3}}", { launcher: true }],
+    [`{in''dex.""js,'a b',{1..3}}`, { launcher: true }],
+    [`{in""dex.js'',"xar"gs,'a b',${many}}`, { launcher: true, runner: true }],
+    ["{Index.js/,dist,{1..3}}", { launcher: true, entry: true }],
+    ["{index.?s,{1..3}}", { launcher: false }],
+    ["{index.*,xargs,{1..3}}", { launcher: false, runner: true }],
+    ["{ind[e]x.js,{1..3}}", { launcher: false, entry: false }],
+    ["{index.js,{1..3}}x", {}],
+    ["docs/{index.js,src}/{1..3}.md", {}],
+    ["{index.jsx,xindex.js,{1..3}}", {}],
+    [`{index-js,${many}}`, {}],
+  ] as const)("%s", (word, names) => {
+    expect(Object.fromEntries(made(word) ?? [])).toEqual(names);
+  });
+
+  it("are those of the same list written out", () => {
+    let state = 11;
+    const next = (count: number) => {
+      state = (Math.imul(state, 1_664_525) + 1_013_904_223) >>> 0;
+      return Math.floor((state / 2 ** 32) * count);
+    };
+    const parts = ["", ..."in dex index .js . j s x a/ src / @1 ''".split(" ")];
+    const list = (depth: number): string =>
+      `{${Array.from({ length: 2 + next(3) }, () => piece(depth + 1)).join(",")}}`;
+    const piece = (depth: number): string =>
+      Array.from({ length: 1 + next(2) }, () =>
+        depth < 3 && next(3) === 0 ? list(depth) : parts[next(parts.length)]!,
+      ).join("");
+    let found = 0;
+    for (let count = 0; count < 4_000; count += 1) {
+      const lists = `${piece(0)}${list(0)}${piece(0)}`;
+      const written = wordsOf(`run ${lists}`);
+      if (written.literals.length > 200 || written.literals.includes(undefined)) continue;
+      const files = written.texts.map((text) => text.replace(/\/+$/, "").split("/").at(-1)!);
+      const names = made(`{${lists},index.{1..3}}`);
+      expect(names?.get("launcher") === true, lists).toBe(files.includes("index.js"));
+      expect(names?.get("entry") === true, lists).toBe(
+        files.some((file) => file === "index" || file === "src"),
+      );
+      if (files.includes("index.js")) found += 1;
+    }
+    expect(found).toBeGreaterThan(40);
+  });
+
+  it("are found in one pass", () => {
+    const line = `run {${Array.from({ length: 2_000 }, (_, k) => `{in,x${k}}{dex.js,y}`).join(",")}}`;
+    const budget = new ShellReadBudget(line.length);
+    const { commands } = withinShellReadBudget(budget, () => omegaShellCommandWordDetails(line));
+    expect(Object.fromEntries(commands[0]!.made!.get(1)!.names)).toEqual({ launcher: true });
+    expect(budget.spent).toBeLessThanOrEqual(24 * line.length);
+  });
+});
+
 describe("data with braces in quotes", () => {
   const policy: OmegaWorkerCommandApprovalPolicy = {
     autoApproveMaxRisk: "moderate",

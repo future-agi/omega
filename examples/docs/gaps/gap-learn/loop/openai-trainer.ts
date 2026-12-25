@@ -13,7 +13,7 @@ export async function main(fetchLike: OmegaFetchLike) {
     { messages: [{ role: "user", content: "How fast is standard shipping?" },
       { role: "assistant", content: "2 business days" }] }
   ].map((line) => JSON.stringify(line)).join("\n");
-  const result = await trainer.train({ jsonl, baseModel: "gpt-4o-mini" }); // (2)
+  const result = await trainer.train({ jsonl, baseModel: "gpt-6-luna" }); // (2)
   console.log(`candidate ${result.candidateModelId}, status ${result.metadata?.status}`);
   return result;
 }

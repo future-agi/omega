@@ -21,6 +21,6 @@ The Omega checkout for this project is `<omega-checkout>`. Use the first of thes
 
 - Run one agent once with `runAgent`. For an application, use `createOmega` and its run and session methods. For a governed long-running process, use `defineHarness` and the handle it starts.
 - For an application using a local source build, import `<omega-checkout>/packages/core/dist/index.js` by absolute path. The release package name is `@future-agi/omega-core`; workspace names resolve through the checkout's links, not through npm.
-- A model is a `vendor:model` string such as `openai:gpt-4o-mini`, and each vendor reads its key from its own environment variable. Never write a key into code.
+- A model is a `vendor:model` string such as `openai:gpt-6-luna`, and each vendor reads its key from its own environment variable. Never write a key into code.
 - Test agents with no API key: a scripted model provider, then assert which tools ran and what the model was shown.
 - When the docs and your memory disagree, the docs win. When the docs and the Omega code disagree, the code wins: report the page with the MCP server's `submit_feedback` tool, or say so in your answer.

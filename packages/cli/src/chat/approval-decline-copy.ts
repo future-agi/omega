@@ -33,9 +33,9 @@ export const SANDBOX_REFUSED_BEFORE_PROMPT =
 /**
  * The model-facing reason for a confirmation that came back "no". `subject` names the action
  * ("the edit to a.ts", "this high-risk command (recursive_force_remove)"); `legacy` is the gate's
- * neutral sentence, kept for a surface that never says why (`reportDecline` not called). `namesProtected`: the command names a protected path it may change, so a script is told the flag that runs it; `startsPowerShell`: the same for a command that starts PowerShell. `factor`: why the command is asked about; a script is told the flag for a write to a file and a recursive delete too.
+ * neutral sentence, kept for a surface that never says why (`reportDecline` not called). `namesProtected`: the command names a protected path it may change, so a script is told the flag that runs it; `startsPowerShell`: the same for a command that starts PowerShell, or another way out for a script, given here. `factor`: why the command is asked about; a script is told the flag for a write to a file and a recursive delete too.
  */
-export function approvalDeclineReason(subject: string, cause: ChatConfirmDeclineCause | undefined, legacy: string, namesProtected = false, startsPowerShell = false, factor?: string): string {
+export function approvalDeclineReason(subject: string, cause: ChatConfirmDeclineCause | undefined, legacy: string, namesProtected = false, startsPowerShell: boolean | string = false, factor?: string): string {
   switch (cause) {
     case "denied":
       return `Declined: ${APPROVAL_CHOSE_DENY_MARK} on the approval prompt for ${subject}.${scriptDeniedNextStep(subject)}`;
@@ -48,7 +48,7 @@ export function approvalDeclineReason(subject: string, cause: ChatConfirmDecline
         ? "Rerun the same omega chat command (for example, `omega chat --orchestration-scripts`)"
         : "Rerun `omega chat`";
       const script = [
-        ...(startsPowerShell ? [SCRIPT_POWERSHELL] : []),
+        ...(typeof startsPowerShell === "string" ? [startsPowerShell] : startsPowerShell ? [SCRIPT_POWERSHELL] : []),
         ...(namesProtected ? [SCRIPT_PROTECTED_PATH] : !startsPowerShell && FILE_CHANGE_FACTORS.has(factor ?? "") ? [SCRIPT_FILE_CHANGE] : []),
         ...(factor === "too_large_to_grade" ? [SCRIPT_TOO_LARGE] : [])
       ];
@@ -70,7 +70,10 @@ const SCRIPT_FILE_CHANGE =
   "In a script, start `omega chat` with `--dangerously-allow-all-tools`: every tool call then runs without a question, file writes and deletes too. Deny rules still hold.";
 const SCRIPT_TOO_LARGE =
   "In a script, pass the text in a file, or use `--dangerously-allow-all-tools`, which approves every tool call: this command is too large to be checked.";
-const SCRIPT_LINES = [SCRIPT_POWERSHELL, SCRIPT_PROTECTED_PATH, SCRIPT_FILE_CHANGE, SCRIPT_TOO_LARGE];
+/** For a call nobody could be asked about, when a saved answer covers it but the folder is not trusted. */
+export const SAVED_ANSWER_NEEDS_TRUST =
+  "Saved answers need a trusted folder: run `omega permissions trust-directory trusted` in it once, at a terminal, then run this again.";
+const SCRIPT_LINES = [SCRIPT_POWERSHELL, SCRIPT_PROTECTED_PATH, SCRIPT_FILE_CHANGE, SCRIPT_TOO_LARGE, SAVED_ANSWER_NEEDS_TRUST];
 
 /**
  * A refusal without its lines for a script, and those lines. The model reads them in the tool result, and a person at a
@@ -112,3 +115,6 @@ function scriptDeniedNextStep(subject: string): string {
 export function withoutScriptDeniedNextStep(reason: string): string {
   return reason.endsWith(ORCHESTRATION_SCRIPT_DENIED_NEXT_STEP) ? reason.slice(0, -ORCHESTRATION_SCRIPT_DENIED_NEXT_STEP.length) : reason;
 }
+
+/** On the card of a tool call that a trusted folder could remember: why it offers only "once", and the way to more. */
+export const ASKED_FOR_LACK_OF_TRUST = "this folder is not trusted, so Omega asks each time; /trust changes that";

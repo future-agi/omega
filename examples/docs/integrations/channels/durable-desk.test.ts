@@ -18,9 +18,9 @@ test("a new process over the same file recalls the earlier turn of the same sess
   const file = path.join(dir, "memory.json");
   try {
     const exchanges = [
-      replyExchange("openai:gpt-4o-mini", { id: "01", text: "Sorry: I have flagged INV-2207 for a refund." }),
-      replyExchange("openai:gpt-4o-mini", { id: "02", text: "You mentioned invoice INV-2207." }),
-      replyExchange("openai:gpt-4o-mini", { id: "03", text: "Which invoice do you mean?" })
+      replyExchange("openai:gpt-6-luna", { id: "01", text: "Sorry: I have flagged INV-2207 for a refund." }),
+      replyExchange("openai:gpt-6-luna", { id: "02", text: "You mentioned invoice INV-2207." }),
+      replyExchange("openai:gpt-6-luna", { id: "03", text: "Which invoice do you mean?" })
     ];
     const { requests } = await withReplay({ exchanges }, async () => {
       const before = createGatewayRunner({ brain: createDurableBrain(file), authorize: () => true });

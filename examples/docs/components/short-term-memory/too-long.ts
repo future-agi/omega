@@ -4,9 +4,9 @@ import { agent, createOmega, createProviderFromModel, type Message } from "@omeg
 
 export async function main() {
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [
-      agent({ name: "Helper", instructions: "Answer briefly.", model: "openai:gpt-4o-mini" })
+      agent({ name: "Helper", instructions: "Answer briefly.", model: "openai:gpt-6-luna" })
     ]
   });
   const history: Message[] = Array.from({ length: 2000 }, (_, turn) => ({

@@ -122,7 +122,7 @@ import {
   type AdversarialVerifier
 } from "@omega/core";
 
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const live = new Set<string>();
   const deploy = tool({
     name: "deploy",
@@ -277,7 +277,7 @@ export function organsFor(profile: HarnessProfile, model: string) {
   return buildOrgans({ organs: profile.organs, provider });
 }
 
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const lines: string[] = [];
   for (const id of ["lean", "alpha-parity-v1", "full", "full~no-foraging~no-toolForgeEngine"]) {
     const built = Object.keys(organsFor(resolveProfile(id), model)).sort(); // (2)
@@ -427,7 +427,7 @@ The context manager watches for an agent that repeats one call or stops making p
 
 <!-- include: examples/docs/components/organs/fresh-start.ts#L12-L40 -->
 ```ts
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const searchDocs = tool({
     name: "search_docs",
     description: "Search the help centre.",
@@ -489,7 +489,7 @@ The rot detector reads each tool result before the next model call. A result tha
 ```ts
 export async function main(
   rotDetector: RotDetector = createContextRotDetector(), // (1)
-  model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini"
+  model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna"
 ) {
   const salesReport = tool({
     name: "sales_report",

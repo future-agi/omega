@@ -31,10 +31,10 @@ export function createStructuredJudge() {
   const judge = agent({
     name: "Judge",
     instructions: JSON_RUBRIC,
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     output: verdictOutput // (1)
   });
-  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-4o-mini")], agents: [judge] });
+  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-6-luna")], agents: [judge] });
   const reasons: string[] = []; // (2)
   const scorer: ModelGradedEvaluatorScorer = async (expected, actual) => {
     try {

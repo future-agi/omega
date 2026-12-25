@@ -53,7 +53,7 @@ export async function main(db = createShop(), approveTool = terminalApproval()) 
       name: "SQL analyst",
       instructions: "You answer questions about the shop database with SQL, and change it " +
         "with run_write when asked. Revenue counts pending and shipped orders only.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [describeDatabase(db), runQuery(db), runWrite(db)]
     },
     "Order 1003 came back. Mark it refunded.",

@@ -6,7 +6,7 @@
       "packages/core/src/azure-openai-endpoint.ts:138-144": [{ "text": "export async function azureOpenAIAuthHeaders(auth: AzureOpenAIAuth): Promise<Record<string, string>> {", "sha": "07b94c7a9bb3" }],
       "packages/core/src/framework.ts:2992-3020": [{ "text": "export async function runAgent(", "sha": "d1ce5e21a5a4" }],
       "packages/core/src/models.ts:7017-7027": [{ "text": "requiredModalities: [...report.requiredModalities],", "sha": "8e4712782701" }],
-      "packages/core/src/models.ts:7242-7332": [{ "text": "}", "sha": "49054c31603d" }],
+      "packages/core/src/models.ts:7242-7332": [{ "text": "}", "sha": "2c686510c71c" }],
       "packages/core/src/runtime.ts:11766-11799": [{ "text": "function toolApprovalReason(", "sha": "f2b9ad0f57f5" }],
       "packages/core/src/runtime.ts:2460": [{ "text": "this.approvalRiskThreshold = runtimeGateOption(options, \"approvalRiskThreshold\") ?? \"high\";", "sha": "cc2d202d1b3f" }]
     }

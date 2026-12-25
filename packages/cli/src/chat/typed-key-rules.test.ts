@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { RedactedSecret } from "../connect/redacted-secret.js";
 import { OmegaConnectStore } from "../connect/store.js";
+import { GATEWAY_TEST_KEY } from "./gateway-key.test-helper.js";
 import { evaluateChatManagedLaunchPolicy } from "./managed-launch-policy.js";
 import { setManagedSettingsSystemPathForTests } from "./managed-settings.js";
 import { resolveChatStartupRuntime } from "./startup-runtime.js";
@@ -81,7 +82,7 @@ it("refuses before a chat opens, unless something saved may answer instead", () 
     return evaluateChatManagedLaunchPolicy({ ...input, preflightOnly: true }).ok;
   };
   expect(before()).toBe(false);
-  expect(before({ AGENTCC_API_KEY: "key" })).toBe(true);
+  expect(before({ AGENTCC_API_KEY: GATEWAY_TEST_KEY })).toBe(true);
   mkdirSync(path.join(home, ".omega"));
   writeFileSync(path.join(home, ".omega", "chat.config.json"), '{"backend":"anthropic"}');
   expect(before()).toBe(true);
@@ -121,7 +122,7 @@ it("lets the gateway's one key answer for a typed provider where the list permit
   expect(await refusal(only, clova, oneKey)).toBeUndefined();
   for (const [name, args, key] of [
     ["openai", LUNA, "OPENAI_API_KEY"],
-    ["clova", clova, "CLOVA_API_KEY"], // Connect does not read this one, core does
+    ["clova", clova, "CLOVA_API_KEY"],
   ] as const)
     expect(await refusal(only, [...args], { ...oneKey, [key]: "key" }), key).toContain(
       `Provider "${name}" is not permitted`,

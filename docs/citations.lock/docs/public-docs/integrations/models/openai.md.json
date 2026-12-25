@@ -7,7 +7,7 @@
       "packages/core/src/model-registry/builtin-models.ts:46-54": [{ "text": "/**", "sha": "f310b3fdb39a" }],
       "packages/core/src/model-registry/transport-flags.ts:82-102": [{ "text": "export function openAiApiSupportsOriginalImageDetail(model: string): boolean {", "sha": "18f94472ab06" }],
       "packages/core/src/models.ts:2463-2505": [{ "text": "constructor(options: StructuredResponsesOptions) {", "sha": "9e47ac4a46cb" }],
-      "packages/core/src/models.ts:3243-3300": [{ "text": "if (drop.dropChain === true) chainOutcome = { mode: \"full\", reason: \"previous_response_rejected\" };", "sha": "19de684b8d59" }],
+      "packages/core/src/models.ts:3243-3300": [{ "text": "if (drop.dropChain === true) chainOutcome = { mode: \"full\", reason: \"previous_response_rejected\" };", "sha": "82e595dbf7f8" }],
       "packages/core/src/models.ts:3281-3283": [{ "text": "const allowed = this.bodyOptions.allowedTools;", "sha": "2f321fb4af28" }],
       "packages/core/src/models.ts:7024-7025": [{ "text": "proofReceiptSubject: proofReceipt.subject.kind,", "sha": "73874ac30966" }],
       "packages/core/src/models.ts:7240-7256": [{ "text": "carryAppliedDefaultsReader(provider, wrapped);", "sha": "5986ba72d0b4" }, { "text": "carryAppliedDefaultsReader(provider, wrapped);", "sha": "5986ba72d0b4" }],

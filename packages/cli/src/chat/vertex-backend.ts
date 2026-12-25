@@ -7,7 +7,7 @@ import {
 } from "@omega/core";
 import { resolveVertexServiceAccount, vertexCredentialValueLabel } from "../connect/vertex-service-account.js";
 import { OmegaConnectStore } from "../connect/store.js";
-import { resolveConnectBackend } from "../connect/backend.js";
+// ../connect/backend.js loads below, when Vertex is used: every command reads the names in this file.
 
 /**
  * `--backend vertex` — the house model (`gemini-3.5-flash` on Google Vertex AI, service-account auth)
@@ -67,7 +67,7 @@ export interface ResolveVertexChatBackendOptions {
 export async function resolveVertexChatBackend(
   options: ResolveVertexChatBackendOptions
 ): Promise<VertexChatBackendResolution> {
-  const env = options.env;
+  const env = options.env; const { resolveConnectBackend } = await import("../connect/backend.js"); // before the try: a failed load is told
   const model = options.model?.trim() || env[VERTEX_MODEL_ENV]?.trim() || VERTEX_DEFAULT_MODEL;
 
   // `omega auth login --vertex --adc` stores the imported ADC token in Connect. Reuse that

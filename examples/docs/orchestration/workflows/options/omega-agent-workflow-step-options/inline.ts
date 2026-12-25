@@ -15,7 +15,7 @@ export async function main() {
   const triage = agent({
     name: "Triage",
     instructions: "Classify the ticket as billing, bug or other. Answer with one word.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: []
   });
   const steps = (options = {}) => [
@@ -26,7 +26,7 @@ export async function main() {
   const byId = defineWorkflow({ name: "By id", steps: steps() });
   const inline = defineWorkflow({ name: "Inline", steps: steps({ inline: true }) }); // (1)
 
-  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-4o-mini")] });
+  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-6-luna")] });
   const unknown = await app.runWorkflow(byId.workflow, "I was charged twice."); // (2)
   const carried = await app.runWorkflow(inline.workflow, "I was charged twice.");
   return { byId, inline, unknown, carried };

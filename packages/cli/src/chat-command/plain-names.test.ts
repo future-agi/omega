@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { chatCommand } from "../chat-command.js";
+import { setupCommand } from "../setup-command.js";
 import { loadChatConfig, loadChatConfigWithDiagnostics } from "../chat/config.js";
 import { plainNameText } from "../chat/terminal-text-sanitizer.js";
 import { plainNamesNotice, withPlainNames } from "./plain-names.js";
@@ -101,10 +102,11 @@ describe("the names in flags and variables", () => {
   );
 
   it.each(["\r", "\n", "\r\n", "\t"])(
-    "lose the line end after a variable without a word: %j",
+    "keep the same environment for a line end after a variable, which its readers trim: %j",
     (end) => {
-      const names = withPlainNames(["hi"], { OMEGA_OPENAI_MODEL: `gpt-4.1${end}` });
-      expect(names.env).toEqual({ OMEGA_OPENAI_MODEL: "gpt-4.1" });
+      const env = { OMEGA_OPENAI_MODEL: `gpt-4.1${end}` };
+      const names = withPlainNames(["hi"], env);
+      expect(names.env).toBe(env);
       expect(names.changed).toEqual([]);
       expect(withPlainNames([], { OMEGA_OPENAI_MODEL: `gpt\u0007${end}` }).changed).toHaveLength(1);
     },
@@ -115,6 +117,23 @@ describe("the names in flags and variables", () => {
     const names = withPlainNames(["--model", "small"], env);
     expect(names.env).toBe(env);
     expect(names.changed).toEqual([]);
+  });
+
+  it("are plain in what setup prints, which names the variable once", async () => {
+    const { env, workspace } = folder({});
+    const [out, err]: string[][] = [[], []];
+    const io = {
+      workspace,
+      env: { ...env, OPENAI_API_KEY: "made-up", OMEGA_OPENAI_MODEL: `${BOLD}small` },
+      stdout: { write: (text: string) => out!.push(text) > 0 },
+      stderr: { write: (text: string) => err!.push(text) > 0 },
+      isTty: false,
+    };
+    await setupCommand(["--status"], io);
+    expect([...out!, ...err!].join("")).not.toMatch(UNSAFE);
+    expect(err!.join("")).toBe(
+      "omega setup: control characters were removed from the name in OMEGA_OPENAI_MODEL.\n",
+    );
   });
 
   it("are plain in what a chat prints", async () => {

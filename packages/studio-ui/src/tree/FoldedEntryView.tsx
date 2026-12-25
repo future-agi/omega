@@ -25,7 +25,7 @@ import type { GraphRoute, PanelTab } from "../router/routes.js";
 import { panelFor, withNode, withoutPanel, withTab, stepNodeId } from "../router/selection.js";
 import { RunBar } from "../run/RunBar.js";
 import { notRunnableReason } from "../run/runnable.js";
-import { isRunContinuable, isRunExecuting } from "../run/status.js";
+import { isRunContinuable, isRunExecuting, isRunOver } from "../run/status.js";
 import { useRun } from "../run/useRun.js";
 import { NoCheckpointsNote } from "../run-options/NoCheckpointsNote.js";
 import { DEFAULT_RUN_OPTIONS, runOptionsNote, runPolicyOf, type RunOptions } from "../run-options/run-options.js";
@@ -38,7 +38,8 @@ import { useReplay, useStarts } from "./replay.js";
 
 /** What one kind of folded entry brings to the shared screen. */
 export interface FoldedModel<Item, Fold> {
-  setItems(items: readonly Item[]): void;
+  /** `runOver`: the run is over and `items` is its whole log. */
+  setItems(items: readonly Item[], runOver?: boolean): void;
   at(position: number): Fold;
 }
 
@@ -100,10 +101,11 @@ export function FoldedEntryView<Item, Fold>({ route, entryId, navigate, onThread
   const replay = useReplay(count);
   const position = replay.at ?? (route.step === undefined || route.step > count ? count : route.step);
   const incremental = useMemo(() => view.createModel?.(), [view]);
-  incremental?.setItems(stream.items);
+  const runOver = model !== undefined && isRunOver(model.status) && stream.state === "ended";
+  incremental?.setItems(stream.items, runOver);
   const shown = useMemo(
     () => incremental === undefined ? view.fold(stream.items.slice(0, position)) : incremental.at(position),
-    [incremental, view, stream.items, position],
+    [incremental, view, stream.items, position, runOver],
   );
   const selection = panelFor(route, { hasRun: runId !== undefined, readOnly: blocked !== undefined, inputOpen, stepCount: 0 });
   const scrub = (to: number) => {

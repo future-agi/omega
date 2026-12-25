@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { replyExchange, withReplay } from "@omega/core/testing";
 import { main } from "./repeat-policy.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 const turn = (id: string, name: string, args: Record<string, unknown> = {}) =>
   replyExchange(MODEL, { id, toolCalls: [{ id: `call_${id}`, name, arguments: args }] });
 

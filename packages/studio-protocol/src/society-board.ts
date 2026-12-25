@@ -99,6 +99,7 @@ export interface SocietyBoardMember {
   readonly needsYouReasons: readonly SocietyBoardNeed[];
   readonly firstEventAt: string;
   readonly lastEventAt: string;
+  /** When its first work was seen; null while it only stands in the society. */
   readonly startedAt: string | null;
   readonly endedAt: string | null;
 }
@@ -242,6 +243,8 @@ export interface SocietyBoardSnapshot {
   };
 }
 
+/** The statuses a member keeps when the run ends. */
+const SETTLED: ReadonlySet<SocietyBoardStatus> = new Set(["ok", "failed", "stopped", "abandoned"]);
 const NEEDS_YOU = new Set<SocietyBoardNeed>([
   "failed",
   "awaiting_approval",
@@ -699,6 +702,7 @@ export class SocietyBoardModel {
       member.task =
         metadataText(metadata, "objective", "task", "subtask", "subtaskId") ?? member.task;
       member.startedAt ??= time.iso;
+      member.endedAt = null;
       this.setStatus(member, "running");
       this.appendLine(member, "delegated", member.task ?? undefined, time.iso);
     } else if (
@@ -706,6 +710,7 @@ export class SocietyBoardModel {
       kind.endsWith("task.progress") ||
       kind.endsWith("member.delta")
     ) {
+      member.startedAt ??= time.iso;
       this.clearTransientNeeds(member);
       this.setStatus(member, "running");
       this.appendLine(
@@ -722,6 +727,7 @@ export class SocietyBoardModel {
       const ok = metadata?.ok === true || metadata?.success === true;
       const status: SocietyBoardStatus = ok ? "ok" : "failed";
       this.setStatus(member, status);
+      member.startedAt ??= time.iso;
       member.endedAt = time.iso;
       this.appendLine(
         member,
@@ -735,6 +741,7 @@ export class SocietyBoardModel {
     } else if (kind.includes("approval")) {
       const decided =
         kind.includes("decided") || kind.includes("resolved") || kind.includes("approved");
+      member.startedAt ??= time.iso;
       member.approvalPending = !decided;
       this.setStatus(member, decided ? "running" : "awaiting_approval");
       this.setNeed(member, "awaiting_approval", !decided);
@@ -751,6 +758,7 @@ export class SocietyBoardModel {
       metadata?.overBudget === true ||
       metadata?.budgetExceeded === true
     ) {
+      member.startedAt ??= time.iso;
       member.overBudget = true;
       this.setStatus(member, "over_budget");
       this.setNeed(member, "over_budget", true);
@@ -762,8 +770,12 @@ export class SocietyBoardModel {
       );
     } else {
       const line = metadataText(metadata, "text", "line", "summary", "detail");
-      if (line !== undefined) this.appendLine(member, "progress", line, time.iso);
+      if (line !== undefined) {
+        member.startedAt ??= time.iso;
+        this.appendLine(member, "progress", line, time.iso);
+      }
       if (metadata?.awaitingApproval === true) {
+        member.startedAt ??= time.iso;
         member.approvalPending = true;
         this.setStatus(member, "awaiting_approval");
         this.setNeed(member, "awaiting_approval", true);
@@ -775,12 +787,36 @@ export class SocietyBoardModel {
     return this;
   }
 
-  /** Adds a member discovered in a society start, bid, or roster frame without inventing a task event. */
+  /**
+   * Ends the board with its run, however the run ended: a member still at work, paused or waiting for you is stopped as
+   * of its last event, and nothing is left to approve or to look at but what failed. A member that never had work stays
+   * as it is. An event applied afterwards goes on from there.
+   */
+  public end(): this {
+    for (const member of this.membersById.values()) {
+      member.approvalPending = false;
+      member.overBudget = false;
+      for (const need of ["awaiting_approval", "over_budget", "stalled"] as const)
+        this.setNeed(member, need, false);
+      if (SETTLED.has(member.status)) continue;
+      if (member.startedAt === null && member.status === "running") continue;
+      this.setStatus(member, "stopped");
+      member.endedAt = member.lastEventAt;
+    }
+    this.approvalsById.clear();
+    this.swarmAlarmState = null;
+    return this;
+  }
+
+  /**
+   * Adds a member discovered in a society start, bid, or roster frame without inventing a task event. Such a frame has no
+   * time of its own: it counts as of the newest event, or as of now before the first one.
+   */
   public ensureMember(
     id: string,
     nodeId: string,
     metadata: SocietyBoardEventMetadata | null | undefined = undefined,
-    at = new Date(this.clock()).toISOString(),
+    at = new Date(this.latestEventAtMs ?? this.clock()).toISOString(),
   ): this {
     const member = this.memberFor(id, nodeId, at);
     this.updateMemberIdentity(member, nodeId, metadata, at);
@@ -797,6 +833,8 @@ export class SocietyBoardModel {
   public updateStalls(now = this.watchdogNow()): void {
     for (const member of this.membersById.values()) {
       if (member.status !== "running" && member.status !== "stalled") continue;
+      // A member that never had work waits for it: its silence is no stall.
+      if (member.startedAt === null) continue;
       const last = Date.parse(member.lastEventAt);
       if (!Number.isFinite(last) || now - last < this.stallAfterMs) continue;
       this.setStatus(member, "stalled");
@@ -809,7 +847,10 @@ export class SocietyBoardModel {
     this.updateStalls(now);
     const active = [...this.membersById.values()].some(
       (member) =>
-        member.status === "running" || member.status === "stalled" || member.status === "stopping",
+        member.startedAt !== null &&
+        (member.status === "running" ||
+          member.status === "stalled" ||
+          member.status === "stopping"),
     );
     if (!active || this.lastProgressAtMs === null) {
       this.swarmAlarmState = null;
@@ -1007,7 +1048,7 @@ export class SocietyBoardModel {
       needs: new Set(),
       firstEventAt: at,
       lastEventAt: at,
-      startedAt: at,
+      startedAt: null,
       endedAt: null,
       approvalPending: false,
       overBudget: false,
@@ -1149,6 +1190,8 @@ export class SocietyBoardModel {
     this.incrementCount(this.roleStatusCounts, member.role ?? "unassigned", status);
     if (status === "ok") this.done += 1;
     if (status === "failed") this.failed += 1;
+    // At work again, its time goes on.
+    if (!SETTLED.has(status)) member.endedAt = null;
   }
 
   private setNeed(member: MutableMember, reason: SocietyBoardNeed, present: boolean): void {

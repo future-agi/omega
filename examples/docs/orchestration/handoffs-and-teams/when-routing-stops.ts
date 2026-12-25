@@ -8,7 +8,7 @@ import {
   type OmegaAppRunOptions
 } from "@omega/core";
 
-const model = "openai:gpt-4o-mini";
+const model = "openai:gpt-6-luna";
 const desk = (id: string, handoffs: string[], handoffPolicies: HandoffRoutePolicy[] = []) =>
   agent({ id, name: id, instructions: `Desk ${id}.`, model, tools: [], handoffs, handoffPolicies });
 

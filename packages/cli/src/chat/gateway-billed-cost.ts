@@ -670,10 +670,10 @@ export function createGatewayChatProvider(
 export function gatewayCredential(stored: StoredGatewayAuth | undefined, env: NodeJS.ProcessEnv): ProviderCredential {
   return stored === undefined
     ? { vendor: "gateway", source: "env", place: "env", held: async () => true }
-    : { vendor: "gateway", source: "store", place: "gateway", held: async () => loadGatewayAuth(env)?.accessToken === stored.accessToken };
+    : { vendor: "gateway", source: "store", place: "gateway", held: async () => loadGatewayAuthStrict(env)?.accessToken === stored.accessToken };
 }
 
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import { modelRetryOption } from "./retry-policy.js";
 import type { ProviderCredential } from "../connect/provider-credential.js";
-import { loadGatewayAuth, type StoredGatewayAuth } from "../gateway-auth-store.js";
+import { loadGatewayAuthStrict, type StoredGatewayAuth } from "../gateway-auth-store.js";

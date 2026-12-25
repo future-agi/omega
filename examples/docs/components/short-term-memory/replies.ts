@@ -3,7 +3,7 @@
 // the replay itself.
 import { replyExchange } from "@omega/core/testing";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 
 export const FIRST_ANSWER = "Noted: your flight to Lisbon leaves at 07:40.";
 export const SECOND_ANSWER = "Your flight to Lisbon leaves at 07:40.";

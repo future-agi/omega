@@ -67,7 +67,7 @@ Start with the smallest unit of work: one piece of feedback in, one summary out.
 <!-- include: examples/docs/tutorials/summarize-feedback/01-summarize-one.ts#L21-L64 -->
 ```ts
 /** The model every step uses: a `vendor:model` string, from the environment. */
-export const MODEL = process.env.FEEDBACK_MODEL ?? "openai:gpt-4o-mini";
+export const MODEL = process.env.FEEDBACK_MODEL ?? "openai:gpt-6-luna";
 /** The provider that serves MODEL, for every app the steps build. */
 export const modelProvider = () => createProviderFromModel(MODEL);
 
@@ -575,7 +575,7 @@ export async function main(dir = ".omega/feedback") {
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/tutorials/summarize-feedback/checkpoint.ts 5 -->
 ```text
-failed: Map step summaries failed at item 5 (child workflow summarize-and-escalate-one-item): Model provider openai:gpt-4o-mini failed: 503 {"error":{"message":"The server is overloaded. Try again later.","type":"server_error"}}
+failed: Map step summaries failed at item 5 (child workflow summarize-and-escalate-one-item): Model provider openai:gpt-6-luna failed: 503 {"error":{"message":"The server is overloaded. Try again later.","type":"server_error"}}
 saved: the failed checkpoint of round 1
 waiting after resume
   kept: fb-01, fb-02, fb-04, fb-05, fb-08

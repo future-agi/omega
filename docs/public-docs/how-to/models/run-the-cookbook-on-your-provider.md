@@ -11,7 +11,7 @@ Run a cookbook recipe on the model you use, from OpenAI to a local server. One e
 
 <details><summary>Source</summary>
 
-The live test runs recipe 01 on Ollama (`openai-compatible:qwen2.5:3b`) and Vertex AI, and the keyed commands when their keys are set, including recipe 23 on `openai:gpt-4o-mini`, directly and through OpenRouter. `OMEGA_DOCS_LIVE=1 OMEGA_VERTEX_CREDS=<key file> node --import tsx --test examples/docs/how-to/models/prov/run-the-cookbook.live.test.ts`. CI does not run it. Recorded: both keyless runs called `get_weather` and answered "sunny, 24 degrees". `qwen2.5:3b` sometimes misreports the number, so the Ollama case checks only the tool call and "sunny". Keyed runs: not recorded.
+The live test runs recipe 01 on Ollama (`openai-compatible:qwen2.5:3b`) and Vertex AI, and the keyed commands when their keys are set, including recipe 23 on `openai:gpt-6-luna`, directly and through OpenRouter. `OMEGA_DOCS_LIVE=1 OMEGA_VERTEX_CREDS=<key file> node --import tsx --test examples/docs/how-to/models/prov/run-the-cookbook.live.test.ts`. CI does not run it. Recorded: both keyless runs called `get_weather` and answered "sunny, 24 degrees". `qwen2.5:3b` sometimes misreports the number, so the Ollama case checks only the tool call and "sunny". Keyed runs: not recorded.
 
 </details>
 
@@ -76,7 +76,7 @@ export function createModel() {
 
 <!-- verified-by: examples/docs/how-to/models/prov/run-the-cookbook.live.test.ts -->
 ```text title="Needs OPENAI_API_KEY: run by the key-gated live test, not by CI"
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/01-first-agent/index.mjs
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/01-first-agent/index.mjs
 ```
 
 ### Log what it spends
@@ -102,7 +102,7 @@ node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/how-
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/how-to/models/prov/run-a-recipe-check.ts -->
 ```text
-OMEGA_LIVE_MODEL=openai:gpt-4o-mini with OPENAI_API_KEY set
+OMEGA_LIVE_MODEL=openai:gpt-6-luna with OPENAI_API_KEY set
   2 calls to https://api.openai.com/v1/responses, key in the authorization header
   answer: In Lisbon today: sunny, 24 degrees.
 OMEGA_LIVE_MODEL=anthropic:claude-sonnet-4-6 with ANTHROPIC_API_KEY set
@@ -127,7 +127,7 @@ Only the key variable changes:
 
 | Vendor | `OMEGA_LIVE_MODEL` | Key variable |
 | --- | --- | --- |
-| OpenAI | `openai:gpt-4o-mini` | `OPENAI_API_KEY` |
+| OpenAI | `openai:gpt-6-luna` | `OPENAI_API_KEY` |
 | Anthropic | `anthropic:claude-sonnet-4-6` | `ANTHROPIC_API_KEY` |
 | Google Gemini | `google:gemini-3.5-flash` | `GEMINI_API_KEY`, else `GOOGLE_API_KEY` |
 | Groq | `groq:openai/gpt-oss-120b` | `GROQ_API_KEY` |
@@ -198,7 +198,7 @@ export function deskModels(env: NodeJS.ProcessEnv = process.env) {
   return {
     triage: one ?? "groq:openai/gpt-oss-120b", // (2)
     billing: one ?? "anthropic:claude-sonnet-4-6",
-    notes: one ?? "openai:gpt-4o-mini"
+    notes: one ?? "openai:gpt-6-luna"
   };
 }
 ```
@@ -345,7 +345,7 @@ route: triage on groq:openai/gpt-oss-120b -> billing on anthropic:claude-sonnet-
   lookup_invoice: {"invoiceId":"INV-7","charges":[19,19]}
   issue_refund: {"invoiceId":"INV-7","refunded":19}
   billing: I refunded the duplicate $19 charge on invoice INV-7 to your original card. It reaches your statement within five business days.
-note on openai:gpt-4o-mini: INV-7: duplicate $19 charge refunded to the original card, as Ada prefers.
+note on openai:gpt-6-luna: INV-7: duplicate $19 charge refunded to the original card, as Ada prefers.
 memory for ada: 2 notes
 one ledger: 300 tokens, $0.002250 of $0.05
 wire:
@@ -388,8 +388,8 @@ The local server provider: `packages/core/src/testing/live-model.ts:144-151`. Th
 
 ## If something goes wrong
 
-- `OMEGA_LIVE_MODEL=openai:gpt-4o-mini needs OPENAI_API_KEY.`: set the variable it names, or unset `OMEGA_LIVE_MODEL` to run keyless.
-- `Model provider openai:gpt-4o-mini failed: 401`: the vendor refused the key. See [failed: 401](../../help/troubleshooting/model-provider-errors.md#model-provider-openaigpt-4o-mini-failed-401).
+- `OMEGA_LIVE_MODEL=openai:gpt-6-luna needs OPENAI_API_KEY.`: set the variable it names, or unset `OMEGA_LIVE_MODEL` to run keyless.
+- `Model provider openai:gpt-6-luna failed: 401`: the vendor refused the key. See [failed: 401](../../help/troubleshooting/model-provider-errors.md#model-provider-openaigpt-6-luna-failed-401).
 - `Live call budget: "…" may make at most 2 model call(s)`: the model took more turns than the recipe allows.
 - `fetch failed` on a local server: nothing listens at `OMEGA_LIVE_BASE_URL`. See [TypeError: fetch failed](../../help/troubleshooting/model-provider-errors.md#typeerror-fetch-failed).
 

@@ -187,7 +187,7 @@ It lists every vendor the CLI can sign in to. A stored key shows only its last 4
 
 <details><summary>Source</summary>
 
-The listing is `packages/cli/src/startup-fast-path.ts:572-622`, and the preview `packages/cli/src/connect/redacted-secret.ts:63-69`. The CLI resolves a backend's key from this store, the variable or a key file (`packages/cli/src/connect/backend.ts:1069-1105`). `createProviderFromModel` reads only `apiKey` or the variable (`packages/core/src/models.ts:7238-7239`).
+The listing is `packages/cli/src/startup-fast-path.ts:579-629`, and the preview `packages/cli/src/connect/redacted-secret.ts:63-69`. The CLI resolves a backend's key from this store, the variable or a key file (`packages/cli/src/connect/backend.ts:1076-1112`). `createProviderFromModel` reads only `apiKey` or the variable (`packages/core/src/models.ts:7238-7239`).
 
 </details>
 
@@ -209,7 +209,7 @@ It runs the same resolver as `omega chat --model <provider>/<model>`, without se
 
 <details><summary>Source</summary>
 
-`packages/cli/src/providers/providers-command.ts:675-766`, `packages/cli/src/providers/resolve-selection.ts:68`. `omega chat --model` calls the same `resolveModelSelection`: `packages/cli/src/chat/backend-resolution.ts:614-623`.
+`packages/cli/src/providers/providers-command.ts:678-769`, `packages/cli/src/providers/resolve-selection.ts:68`. `omega chat --model` calls the same `resolveModelSelection`: `packages/cli/src/chat/backend-resolution.ts:619-628`.
 
 </details>
 
@@ -228,7 +228,7 @@ Google (Gemini) (google) — 2 models
 Filter: `omega models --provider <id>` · `omega models --grep <text>` · `--json`
 ```
 
-`--grep` keeps the names that contain its text; without it, Google lists every Gemini and Gemma model in the CLI's bundled catalogue. `omega model list` and `omega model catalog` print the same list. It grows once the CLI has cached the models.dev catalogue, which it does not fetch while `OMEGA_OFFLINE=1`. A name missing here can still work: the vendor decides ([404](model-provider-errors.md#model-provider-openaigpt-4o-mini-failed-404)).
+`--grep` keeps the names that contain its text; without it, Google lists every Gemini and Gemma model in the CLI's bundled catalogue. `omega model list` and `omega model catalog` print the same list. It grows once the CLI has cached the models.dev catalogue, which it does not fetch while `OMEGA_OFFLINE=1`. A name missing here can still work: the vendor decides ([404](model-provider-errors.md#model-provider-openaigpt-6-luna-failed-404)).
 
 **Related:** [omega model](../../reference/cli/model.md)
 

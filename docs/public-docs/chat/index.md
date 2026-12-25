@@ -88,7 +88,7 @@ The launch flags, from `omega chat --help`. A flag the chat does not know stops 
 | Name | Type | Default | Description |
 | --- | --- | --- | --- |
 | `--backend <name>` | backend id | the saved backend; else Vertex AI when its credential is set; else `echo` | Which model backend answers. [Set up and log in](setup-and-login.md) lists them all |
-| `--model <name>` | model id, `provider/model` or `provider:model` | the backend's default | The model on that backend. `provider/model` and `provider:model` also name the backend |
+| `--model <name>` | model id, `provider/model` or `provider:model` | the backend's default | The model on that backend. `provider/model` and `provider:model` also name the backend, in place of a saved one. A saved provider that may serve such an id itself keeps it: see [Pick a backend](setup-and-login.md#pick-a-backend) |
 | `--continue[=title]` | flag, or `=<title>` | off | Reopen the most recently active session that has a saved turn, or the one whose title matches. A word after a bare `--continue` reopens the session whose title it matches, whole or in part. Typed at a terminal, a word that matches no title is a prompt for the most recently active session; without a terminal, with `--json` or with `CI` set it exits 1. With a prompt after it (`--continue "<title>" "<prompt>"`) the word is always a title |
 | `--session <id>` | session id | a new session | Reopen one saved session by id |
 | `--workspace <dir>` | path | the current directory | The sandbox root for the file, shell and search tools. Chat state goes to `<dir>/.omega/` |
@@ -111,7 +111,7 @@ The launch flags, from `omega chat --help`. A flag the chat does not know stops 
 | `--workspace-transport local\|daemon\|remote\|workspace` | choice | none | With `daemon`, `remote` or `workspace`, the full-screen interface attaches to a workspace server: `--workspace-server`, else `--url`, `--server` or `--server-url`, else a server variable, else `http://127.0.0.1:8787`. `--url`, `--server`, `--server-url` (its address) and `--api-key` (its key) are read only with one of those transports; without one they are refused. Alias `--tui-workspace-transport`; any other value is refused |
 | `--workspace-mode agent\|society` | choice | none | The mode of the remote conversation. Any other value is refused |
 | `--browser-approve` | flag | off | Ask before every browser action, reads included, as `/browser approve` does in the full-screen interface. Without a terminal to ask at (output piped or captured), each browser action is declined. Full-access mode (`--dangerously-allow-all-tools`) still approves browser actions without asking |
-| `--max-retries <n>` | whole number | 3, or 6 through the gateway | How often one model request is sent again after a transient error (a 5xx, a dropped connection, a rate limit, a timeout), at most. `0` never sends it again |
+| `--max-retries <n>` | whole number | 3, or 6 through the gateway | How often one model request is sent again after a transient error (a 5xx, a dropped connection, a rate limit, a timeout), at most. `0` never sends it again. Without this flag, line mode, `-p` and `--json` ask up to 15 times again, for 44 seconds, when an answer ends with nothing in it, as when a proxy answers in place of the model |
 | `--max-turns <n>` | whole number | no cap | The most model and tool rounds in one turn |
 | `--project <id>` | string | the workspace directory's name | The project id that scopes governed memory. Alias `--workspace-id` |
 | `--user <id>` | string | none | The user inside the project. `remember` writes that user's facts at user scope, recall searches them as that user, and saved sessions are listed, searched and resumed per user. Trimmed; an empty value or one outside letters, digits, `.`, `_`, `@` and `-` (1 to 128 characters) is refused with exit 2 (`MEMORY_CHAT_USER_ID_INVALID`), and two different ids with `MEMORY_CHAT_USER_ID_CONFLICT`. Alias `--user-id` |
@@ -177,7 +177,7 @@ The forge embeds the descriptions of its tools with a model only when `OMEGA_SEM
 
 <details><summary>Source</summary>
 
-The flag descriptions are the chat's help text (`omega chat --help`). The launch allowlist is `packages/cli/src/chat-command/tui-routing.ts:49-92`, and the surface choice is `shouldRouteToChatTui`, `packages/cli/src/chat-command/tui-routing.ts:11-35`. Unknown flags and the `--spend-*` family are refused before startup at `packages/cli/src/chat-command.ts:574-622`. A saved backend is injected by `augmentArgsWithConfig`, `packages/cli/src/chat/config.ts:1057-1110`. An explicit `--backend` that disagrees with a `provider/model` wins at `packages/cli/src/chat/backend-resolution.ts:592-614`. The full-access posture is set at `packages/cli/src/chat-command.ts:840-926`. `--lean` and `--organs` are in the launch allowlist and read by `resolveChatOrganPosture`, `packages/cli/src/chat/omega-runtime.ts:339-351`. The session records directory is `chatSessionStoreV2Root`, `packages/cli/src/chat/session-store-v2.ts:122-126`. `--rsi` calls `applyGovernedChatRsiTurn` with no evaluation input (`packages/cli/src/chat-command.ts:3346-3352`), which returns the proposal unapplied, `packages/cli/src/chat/rsi-session.ts:187-197`. The wizard flags are read by `shouldOnboard`, `packages/cli/src/chat/tui/entry.tsx:565-577`, and `--workspace-server` by the full-screen workspace controller, `packages/cli/src/chat/tui/workspace-controller.ts:128-130`. `--no-forge-tools` wins at `packages/cli/src/chat/omega-runtime.ts:462-464`, and `--preaction-deny` builds a default-deny authorizer at `:465-477`.
+The flag descriptions are the chat's help text (`omega chat --help`). The launch allowlist is `packages/cli/src/chat-command/tui-routing.ts:49-92`, and the surface choice is `shouldRouteToChatTui`, `packages/cli/src/chat-command/tui-routing.ts:11-35`. Unknown flags and the `--spend-*` family are refused before startup at `packages/cli/src/chat-command.ts:577-625`. A saved backend is injected by `augmentArgsWithConfig`, `packages/cli/src/chat/config.ts:1057-1110`. An explicit `--backend` that disagrees with a `provider/model` wins at `packages/cli/src/chat/backend-resolution.ts:597-619`. The full-access posture is set at `packages/cli/src/chat-command.ts:848-939`. `--lean` and `--organs` are in the launch allowlist and read by `resolveChatOrganPosture`, `packages/cli/src/chat/omega-runtime.ts:339-351`. The session records directory is `chatSessionStoreV2Root`, `packages/cli/src/chat/session-store-v2.ts:122-126`. `--rsi` calls `applyGovernedChatRsiTurn` with no evaluation input (`packages/cli/src/chat-command.ts:3385-3391`), which returns the proposal unapplied, `packages/cli/src/chat/rsi-session.ts:187-197`. The wizard flags are read by `shouldOnboard`, `packages/cli/src/chat/tui/entry.tsx:565-577`, and `--workspace-server` by the full-screen workspace controller, `packages/cli/src/chat/tui/workspace-controller.ts:128-130`. `--no-forge-tools` wins at `packages/cli/src/chat/omega-runtime.ts:462-464`, and `--preaction-deny` builds a default-deny authorizer at `:465-477`.
 
 </details>
 
@@ -386,7 +386,7 @@ A turn record carries `turn`, `input`, `content`, `toolCalls`, `toolResults`, `s
 
 <details><summary>Source</summary>
 
-Line mode reads one line at a time and stops at the end of input: `packages/cli/src/chat-command.ts:2335-2375`. The turn receipt protocol is `omega-chat-workflow-turn-receipt/v0` (`packages/cli/src/chat/workflow-turn-receipt.ts`).
+Line mode reads one line at a time and stops at the end of input: `packages/cli/src/chat-command.ts:2360-2400`. The turn receipt protocol is `omega-chat-workflow-turn-receipt/v0` (`packages/cli/src/chat/workflow-turn-receipt.ts`).
 
 </details>
 
@@ -432,7 +432,7 @@ Sources, checked 2026-09-27: [pi.dev](https://pi.dev); [the coding agent README]
 
 <details><summary>Source</summary>
 
-Unknown and spend flags: `packages/cli/src/chat-command.ts:574-622`, the refusal text `packages/cli/src/chat/spend-cap-guard.ts:1-32`. The implicit Vertex AI route and its notice: `packages/cli/src/chat/backend-resolution.ts:386-430` and `:158-172`. Headless approvals: `packages/cli/src/chat/approval-gate.ts:77-134` and `:479-497`.
+Unknown and spend flags: `packages/cli/src/chat-command.ts:577-625`, the refusal text `packages/cli/src/chat/spend-cap-guard.ts:1-32`. The implicit Vertex AI route and its notice: `packages/cli/src/chat/backend-resolution.ts:390-434` and `:158-172`. Headless approvals: `packages/cli/src/chat/approval-gate.ts:77-134` and `:479-497`.
 
 </details>
 

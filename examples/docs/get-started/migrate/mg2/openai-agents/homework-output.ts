@@ -4,7 +4,7 @@
 import { replyExchange, withReplay } from "@omega/core/testing";
 import { main as example } from "./homework.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 
 /** Triage hands off; the history tutor calls its tool, then answers from the tool's result. */
 export const RECORDED = [

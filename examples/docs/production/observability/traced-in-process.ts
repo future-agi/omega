@@ -17,7 +17,7 @@ const client = wrapOpenAI({
 });
 
 const answer = traced(async (question: string) => { // (1)
-  const reply = await client.chat.completions.create({ model: "gpt-4o-mini", messages: [{ role: "user", content: question }] }); // (2)
+  const reply = await client.chat.completions.create({ model: "gpt-6-luna", messages: [{ role: "user", content: question }] }); // (2)
   return reply.choices[0]!.message.content;
 }, { name: "answer", kind: "chain" });
 

@@ -8,7 +8,7 @@ import { replyExchange, withReplay } from "@omega/core/testing";
 import { main as after } from "./after.ts";
 import { main as before } from "./before.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 const exchanges = () => ["01", "02"].map((id) => replyExchange(MODEL, { id, text: "Seat 14A." }));
 
 test("before.ts: a policy promoted without capture is quarantined and shapes nothing", async () => {

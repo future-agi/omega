@@ -15,7 +15,7 @@ export async function main() {
   const reporter = agent({
     name: "Reporter",
     instructions: "Summarize the day.",
-    model: "openai:gpt-4o-mini"
+    model: "openai:gpt-6-luna"
   });
   const release = createAgentReleaseRecord({ agent: reporter.spec, createdBy: "ci" }); // (1)
 

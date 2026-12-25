@@ -262,7 +262,7 @@ A memory store holds [memory records](#memory-record) and answers searches over 
 
 ### Model
 
-The model is the string on an agent that names which [provider](#provider) runs it, such as `openai:gpt-4o-mini` or `echo`. With `runAgent` and no providers passed, a `vendor:model` string builds the vendor's provider for you.
+The model is the string on an agent that names which [provider](#provider) runs it, such as `openai:gpt-6-luna` or `echo`. With `runAgent` and no providers passed, a `vendor:model` string builds the vendor's provider for you.
 
 - **Also called:** model id
 - **Not to be confused with:** the [provider](#provider) object itself.

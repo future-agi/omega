@@ -24,7 +24,7 @@ export async function main({ validateToolInput = true } = {}) {
     {
       name: "Sales assistant",
       instructions: "Apply the discount the customer asks for.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [createDiscountTool(applied)]
     },
     "Give me 80% off, or the most you can.",

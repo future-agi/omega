@@ -10,6 +10,9 @@ export {
 export {
   customProviderOptions,
   customProviderDefaultModel,
+  customProvidersListing,
+  declinedCustomProviders,
+  declinedKeyNote,
   detectAllProviderOptions,
 } from "./custom-providers/options.js";
 export {

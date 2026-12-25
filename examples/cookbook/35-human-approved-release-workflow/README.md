@@ -61,7 +61,7 @@ Name the model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's
 Not run by CI:
 
 ```text
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/35-human-approved-release-workflow/index.mjs
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/35-human-approved-release-workflow/index.mjs
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/35-human-approved-release-workflow/index.mjs
 ```
 
@@ -242,7 +242,7 @@ The recipe points `HOME` at the working directory, so the CLI never touches your
 
 <details><summary>Source</summary>
 
-`workflowApprovalQueue` is at `packages/core/src/workflow-runs.ts:972`. `omega workflow approve` is at `packages/cli/src/cli-main.ts:5086`, builds the decision at `packages/cli/src/cli-main.ts:5155-5186`, and resumes and saves at `packages/cli/src/cli-main.ts:5149-5189`. The update-check switch is read at `packages/cli/src/update/update-command.ts:711`.
+`workflowApprovalQueue` is at `packages/core/src/workflow-runs.ts:972`. `omega workflow approve` is at `packages/cli/src/cli-main.ts:5086`, builds the decision at `packages/cli/src/cli-main.ts:5155-5186`, and resumes and saves at `packages/cli/src/cli-main.ts:5149-5189`. The update-check switch is read at `packages/cli/src/update/update-command.ts:724`.
 
 </details>
 

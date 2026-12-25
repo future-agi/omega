@@ -56,14 +56,14 @@ test("smallest: five failed cases, three trained, two held out, promoted", async
     "train 3, held out 2",
     "held-out: 2 improved, 0 regressed",
     "trained by omega-echo-trainer/v0",
-    "rollback to gpt-4o-mini",
+    "rollback to gpt-6-luna",
     "improved: shipping held-out pass rate 0.00 -> 1.00 (2 rows) (dry run: echo trainer, no model)",
     "gate: held-out promotion gate pass (regressions 0 <= maxRegressions 0, net +2 >= minNetImprovement 1)",
-    "rollback: agent({ ..., model: \"gpt-4o-mini\" }) -> serves base model gpt-4o-mini again " +
-      "(prior to candidate gpt-4o-mini:omega-echo-e1b87fba9fb4d14c)"
+    "rollback: agent({ ..., model: \"gpt-6-luna\" }) -> serves base model gpt-6-luna again " +
+      "(prior to candidate gpt-6-luna:omega-echo-7441183037802165)"
   ]);
   assert.equal(receipt.decision, "promote");
-  assert.match(receipt.candidateModelId ?? "", /^gpt-4o-mini:omega-echo-[0-9a-f]{16}$/);
+  assert.match(receipt.candidateModelId ?? "", /^gpt-6-luna:omega-echo-[0-9a-f]{16}$/);
   assert.equal(receipt.trainerResult?.metadata?.exampleCount, 3, "only the train rows reach the trainer");
   assert.equal(receipt.trainerResult?.metadata?.synthetic, true);
 });
@@ -83,8 +83,8 @@ test("smallest: the output ends with what improved, the gate that passed and the
   assert.equal(improved, "improved: shipping held-out pass rate 0.00 -> 1.00 (2 rows) (dry run: echo trainer, no model)");
   assert.equal(gateLine,
     "gate: held-out promotion gate pass (regressions 0 <= maxRegressions 0, net +2 >= minNetImprovement 1)");
-  assert.equal(rollback, "rollback: agent({ ..., model: \"gpt-4o-mini\" }) -> serves base model gpt-4o-mini again " +
-    "(prior to candidate gpt-4o-mini:omega-echo-e1b87fba9fb4d14c)");
+  assert.equal(rollback, "rollback: agent({ ..., model: \"gpt-6-luna\" }) -> serves base model gpt-6-luna again " +
+    "(prior to candidate gpt-6-luna:omega-echo-7441183037802165)");
   assert.equal(receipt.gate?.decision, "promote");
   assert.equal(receipt.outcome, "promoted");
   assert.equal(receipt.provenance.rollbackModelId, receipt.baseModel, "the rollback target is the base model");
@@ -116,7 +116,7 @@ test("complex: promote, refuse the forgetting candidate at replay, archive it, s
   assert.equal(result.third.trainerResult, undefined);
   // The eval ran on the base model, then on the loop 1 candidate; both candidates were evaluated.
   const models = new Set(requests.map((r) => r.view.model));
-  assert.ok(models.has("gpt-4o-mini"));
+  assert.ok(models.has("gpt-6-luna"));
   assert.ok(models.has(result.first.candidateModelId!));
   assert.ok(models.has(result.second.candidateModelId!));
   // Loop 2's own gate said promote; the replay gate overrode the outcome, not the decision.
@@ -184,7 +184,7 @@ test("openai trainer: a multipart file upload, then a job; the candidate is the 
   assert.equal(upload.get("purpose"), "fine-tune");
   assert.equal((upload.get("file") as File).name, "training.jsonl");
   assert.deepEqual(JSON.parse(calls[1]!.init!.body as string), {
-    training_file: "file-1", model: "gpt-4o-mini", suffix: "billing-desk"
+    training_file: "file-1", model: "gpt-6-luna", suffix: "billing-desk"
   });
   assert.equal(result.candidateModelId, "ftjob-1");
   assert.equal(result.metadata?.status, "pending");
@@ -212,7 +212,7 @@ test("skills: admitted when the held-out example is reproduced; refused and unsi
   assert.deepEqual(refused.composed.activeAdapters, [], "only promoted adapters compose");
 
   const blocked = await buildSkillAdapter({
-    spec: defineSkillAdapterSpec("x", "gpt-4o-mini", { method: "lora", targetModules: ["q_proj"] }, "d", "f"),
+    spec: defineSkillAdapterSpec("x", "gpt-6-luna", { method: "lora", targetModules: ["q_proj"] }, "d", "f"),
     dataset: []
   });
   assert.equal(blocked.ok, false);
@@ -248,7 +248,7 @@ test("off-ramps: each stops before training and still returns a record; a throwi
   ]);
   const experiences = ["a", "b", "c", "d", "e"].map((x) => failedCase(`Q ${x}?`, `a ${x}`));
   await assert.rejects(runOmegaSelfLearningLoop({
-    experiences, baseModel: "gpt-4o-mini", holdoutRatio: 0.4,
+    experiences, baseModel: "gpt-6-luna", holdoutRatio: 0.4,
     policy: { minRowsPerCapability: 5, minTotalRows: 5 },
     deps: { evaluate: () => { throw new Error("eval runner down"); } }
   }), /eval runner down/);
@@ -284,7 +284,7 @@ test("negative learning in a file: kept across handles; two open handles keep an
     assert.deepEqual((await fresh.list()).map((entry) => entry.cohortFingerprint), ["c2", "c1"],
       "record re-reads the file under its lock, so both handles' refusals are kept (most recent first)");
     const { entry } = await negative(dir);
-    assert.equal(entry?.baseModel, "gpt-4o-mini", "the example runs directly on a directory too");
+    assert.equal(entry?.baseModel, "gpt-6-luna", "the example runs directly on a directory too");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -318,7 +318,7 @@ test("ledger stages and regressions; rollback proposals are never applied", () =
 test("the complex example runs directly on the host too", async (t) => {
   captured(t);
   const host = billingHost();
-  const { result } = await withRoutedReplay("openai:gpt-4o-mini", host.responder, () => complex(host.trainer));
+  const { result } = await withRoutedReplay("openai:gpt-6-luna", host.responder, () => complex(host.trainer));
   assert.equal(result.third.outcome, "skipped-known-bad");
 });
 
@@ -336,8 +336,8 @@ test("replay gate: strict by default, loosened per capability, and an empty set 
 test("genealogy: a second promotion for a capability supersedes the first", async () => {
   const run = (answers: string[]) => runOmegaSelfLearningLoop({
     experiences: answers.map((a, i) => failedCase(`Question ${i} ${a}?`, a)),
-    baseModel: "gpt-4o-mini", holdoutRatio: 0.4, policy: { minRowsPerCapability: 5, minTotalRows: 5 },
-    deps: { evaluate: createOmegaSelfLearningLoopEchoEvaluator("gpt-4o-mini") }, at: "2026-09-27T09:00:00.000Z"
+    baseModel: "gpt-6-luna", holdoutRatio: 0.4, policy: { minRowsPerCapability: 5, minTotalRows: 5 },
+    deps: { evaluate: createOmegaSelfLearningLoopEchoEvaluator("gpt-6-luna") }, at: "2026-09-27T09:00:00.000Z"
   });
   const first = await run(["a", "b", "c", "d", "e"]);
   const second = await run(["f", "g", "h", "i", "j"]);
@@ -351,10 +351,10 @@ test("more failure paths: a throwing trainer, a job with no id, unverified work,
   const negative = new InMemoryOmegaNegativeLearningStore();
   await assert.rejects(runOmegaSelfLearningLoop({
     experiences: ["a", "b", "c", "d", "e"].map((x) => failedCase(`Q ${x}?`, x)),
-    baseModel: "gpt-4o-mini", holdoutRatio: 0.4, policy: { minRowsPerCapability: 5, minTotalRows: 5 },
+    baseModel: "gpt-6-luna", holdoutRatio: 0.4, policy: { minRowsPerCapability: 5, minTotalRows: 5 },
     negativeLearningStore: negative,
     deps: {
-      evaluate: createOmegaSelfLearningLoopEchoEvaluator("gpt-4o-mini"),
+      evaluate: createOmegaSelfLearningLoopEchoEvaluator("gpt-6-luna"),
       trainer: { trainerId: "broken", train: async () => { throw new Error("gpu quota"); } }
     }
   }), /gpu quota/);
@@ -374,7 +374,7 @@ test("more failure paths: a throwing trainer, a job with no id, unverified work,
   assert.equal(refused.admitted, false);
   assert.match(refused.reason, /unverified or has too few examples/);
   const noTarget = await buildSkillAdapter({
-    spec: defineSkillAdapterSpec("x", "gpt-4o-mini", { method: "lora", targetModules: [] }, "d", "f"),
+    spec: defineSkillAdapterSpec("x", "gpt-6-luna", { method: "lora", targetModules: [] }, "d", "f"),
     dataset: [1]
   });
   assert.match(noTarget.blockedReason ?? "", /no target modules/);
@@ -440,15 +440,15 @@ test("agentSpecSelfImprovement: a spec change from the run's trace, gated on the
   }));
   const currentSpec = {
     id: "billing-desk", name: "Billing desk", instructions: "Answer billing questions.",
-    model: "openai:gpt-4o-mini", tools: ["search_kb"]
+    model: "openai:gpt-6-luna", tools: ["search_kb"]
   };
   const criteria = { toolFailureThreshold: 2, fallbackTools: { search_kb: "lookup_invoice" } };
   const experiences = ["a", "b", "c", "d", "e"].map((x) => failedCase(`Question ${x}?`, `answer ${x}`));
   const run = (echoEval?: string) => runOmegaSelfLearningLoop({
-    experiences, baseModel: "gpt-4o-mini", holdoutRatio: 0.4, at,
+    experiences, baseModel: "gpt-6-luna", holdoutRatio: 0.4, at,
     policy: { minRowsPerCapability: 5, minTotalRows: 5 },
     rowOptions: { createdAt: at, ...(echoEval !== undefined ? { metadata: { echoEval } } : {}) },
-    deps: { evaluate: createOmegaSelfLearningLoopEchoEvaluator("gpt-4o-mini") },
+    deps: { evaluate: createOmegaSelfLearningLoopEchoEvaluator("gpt-6-luna") },
     agentSpecSelfImprovement: { currentSpec, traceEvents, criteria }
   });
   const promoted = await run();

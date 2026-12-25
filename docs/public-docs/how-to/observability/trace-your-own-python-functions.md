@@ -61,7 +61,7 @@ client = wrap_openai(stand_in)
 @traced(name="answer", kind="chain")  # (1)
 def answer(question):
     messages = [{"role": "user", "content": question}]
-    reply = client.chat.completions.create(model="gpt-4o-mini", messages=messages)  # (2)
+    reply = client.chat.completions.create(model="gpt-6-luna", messages=messages)  # (2)
     return reply["choices"][0]["message"]["content"]
 ```
 

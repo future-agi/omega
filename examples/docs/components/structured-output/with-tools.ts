@@ -13,7 +13,7 @@ export async function main() {
       eta: "2 October"
     })
   });
-  const model = "openai:gpt-4o-mini";
+  const model = "openai:gpt-6-luna";
   const app = createOmega({
     providers: [createProviderFromModel(model)],
     agents: [

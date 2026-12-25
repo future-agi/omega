@@ -50,6 +50,8 @@ export interface ProvidersCommandIo {
   readonly isTty?: boolean;
   /** Injected for tests; defaults to the hidden prompt of `omega login`. A number is the exit code of a cancelled one. */
   readonly prompt?: (question: string, opts?: { readonly masked?: boolean }) => Promise<string | number>;
+  /** The processes above this one: a chat that runs the person's own command gives none. */
+  readonly ancestry?: () => readonly ProcessEntry[] | undefined;
   /** Injected network seam for credential verification. */
   readonly fetch?: typeof fetch;
 }
@@ -147,6 +149,7 @@ export async function providersCommand(
       return await saying(() => rotateAccount({ args, store, registry, write, warn, io }), args[1]);
     case "remove":
     case "rm":
+      if (args[1] !== undefined && refusedRemoval(args[1], io, env, warn)) return 1;
       return await saying(() => removeAccount({ args, store, write, warn }), args[1]);
     case "default":
       return await saying(() => setDefault({ args, store, before, write, warn }), args[2]);
@@ -771,6 +774,8 @@ import { keyUnlessStored, misplacedApiKey } from "../auth/pasted-api-key.js";
 import { vendorForBackend } from "../connect/vendor-metadata.js";
 import { closestProviderNames } from "../provider-name-refusal.js";
 import { withWholeModelId } from "./typed-model-id.js";
+import type { ProcessEntry } from "../chat/tool-call-ancestry.js";
+import { removalRefusal } from "../models-registry-command.js";
 import { customProvidersListJson, customProvidersListLines, isProvidersRegistryInvocation, providersRegistryCommand } from "../models-registry-command.js";
 import { apiKeyRefusalNotice, incompleteApiKeyNotice } from "../chat/auth-actions.js"; import { pastedApiKey } from "../auth/pasted-api-key.js";
 
@@ -778,6 +783,13 @@ import { apiKeyRefusalNotice, incompleteApiKeyNotice } from "../chat/auth-action
 async function customProviderCommand(args: readonly string[], io: ProvidersCommandIo): Promise<number | undefined> {
   const registryIo = { stdout: io.stdout, ...(io.stderr !== undefined ? { stderr: io.stderr } : {}), ...(io.env !== undefined ? { env: io.env } : {}), ...(io.store !== undefined ? { store: io.store } : {}), ...(io.readStdin !== undefined ? { readStdin: io.readStdin } : {}) };
   return isProvidersRegistryInvocation(args, registryIo) ? await providersRegistryCommand(args, registryIo) : undefined;
+}
+
+/** Says why the account stays, where a model may have written the command ({@link removalRefusal}). */
+function refusedRemoval(id: string, io: ProvidersCommandIo, env: NodeJS.ProcessEnv, warn: (line: string) => void): boolean {
+  const refusal = removalRefusal(id, { env, ...(io.ancestry !== undefined ? { ancestry: io.ancestry } : {}) });
+  if (refusal !== undefined) warn(refusal);
+  return refusal !== undefined;
 }
 
 /** `{ custom: [...] }` for `omega providers list --json` when models.json defines providers; `{}` otherwise (the shape is unchanged). */

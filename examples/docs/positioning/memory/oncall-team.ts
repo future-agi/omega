@@ -84,7 +84,7 @@ type Shift = Pick<RunInput, "workspaceId" | "sessionId">;
 
 export async function main(
   openStore: () => Promise<Store> = () => SqliteVectorMemoryStore.open("oncall-memory.db"), // (1)
-  model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini" // (2)
+  model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna" // (2)
 ) {
   const startApp = (memory: Store) =>
     createOmega({

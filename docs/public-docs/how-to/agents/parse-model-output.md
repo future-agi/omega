@@ -81,7 +81,7 @@ export function readContact(reply: string): Contact | string {
 
 <!-- include: examples/docs/how-to/agents/parse-model-output/parse-model-output.ts#L43-L49 -->
 ```ts
-export async function main(model: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")) {
+export async function main(model: ModelProvider = createProviderFromModel("openai:gpt-6-luna")) {
   const fixing = withFixingParser(contactParser, { model, maxAttempts: 1 }); // (1)
   const reply = 'Saved: {"name": "Ada Lovelace", "email": "ada@example.com"}';
   const { value, attempts } = await fixing.parse(reply); // (2)

@@ -4,7 +4,7 @@
 import { createMajorityVoting, createOmega, createProviderFromModel } from "@omega/core";
 
 export async function main() {
-  const model = createProviderFromModel("openai:gpt-4o-mini");
+  const model = createProviderFromModel("openai:gpt-6-luna");
   const reviewer = (id: string) => ({
     id,
     name: id,

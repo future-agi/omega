@@ -35,7 +35,7 @@ A voter's run counts as a vote only when it ends in a final answer. A blocked gu
 <!-- include: examples/docs/orchestration/majority-voting/text-vote.ts#L5-L20 -->
 ```ts
 export async function main() {
-  const model = createProviderFromModel("openai:gpt-4o-mini");
+  const model = createProviderFromModel("openai:gpt-6-luna");
   const reviewer = (id: string) => ({
     id,
     name: id,

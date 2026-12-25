@@ -11,12 +11,12 @@ test("a slow transcription over its cap makes the turn DEGRADE and names the sta
   assert.equal(result.decision?.kind, "DEGRADE");
   assert.equal(result.decision?.offendingStage, "stt");
   assert.equal(result.decision?.offendingStageMs, 420);
-  assert.equal(result.decision?.recommendedModel, "openai:gpt-4o-mini");
+  assert.equal(result.decision?.recommendedModel, "openai:gpt-6-luna");
   assert.deepEqual(result.decision?.samples, [
     { stage: "stt", elapsedMs: 420 }, { stage: "llm", elapsedMs: 0 }, { stage: "tts", elapsedMs: 200 }
   ]);
   assert.deepEqual(result.events, [{
-    kind: "DEGRADE", totalMs: 620, protocol: "v1", offendingStage: "stt", offendingStageMs: 420, recommendedModel: "openai:gpt-4o-mini"
+    kind: "DEGRADE", totalMs: 620, protocol: "v1", offendingStage: "stt", offendingStageMs: 420, recommendedModel: "openai:gpt-6-luna"
   }]);
 });
 

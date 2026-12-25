@@ -328,11 +328,11 @@ const COMPATIBLE_VENDORS: readonly CompatibleVendor[] = [
   },
   {
     // Doc: https://docs.apertis.ai/installation/scripts (base URL https://api.apertis.ai/v1, verified 2026-10-08).
-    // UNVERIFIED: the docs name neither a key variable nor a model id; APERTIS_API_KEY is LangChain's, the model is a guess.
+    // UNVERIFIED: no key variable in the docs; APERTIS_API_KEY is LangChain's. The model is on docs.apertis.ai/models (2026-12-24).
     id: "apertis",
     label: "Apertis",
     baseUrl: "https://api.apertis.ai/v1",
-    defaultModel: "gpt-4o-mini",
+    defaultModel: "gpt-6-luna",
     apiKeyEnv: "APERTIS_API_KEY",
     modelEnv: "OMEGA_APERTIS_MODEL"
   },

@@ -25,7 +25,7 @@ Search the project for these names and list every entry point that runs an agent
 
 | OpenAI Agents SDK | Omega | Read |
 | --- | --- | --- |
-| `new Agent({ name, instructions, model, tools })` | `agent({ name, instructions, model, tools })`; the model is a `vendor:model` string such as `openai:gpt-4o-mini` | [omega-core](../omega-core/SKILL.md#pick-one-way-to-run-an-agent), [providers](../omega-core/references/providers.md) |
+| `new Agent({ name, instructions, model, tools })` | `agent({ name, instructions, model, tools })`; the model is a `vendor:model` string such as `openai:gpt-6-luna` | [omega-core](../omega-core/SKILL.md#pick-one-way-to-run-an-agent), [providers](../omega-core/references/providers.md) |
 | `run(agent, input)` | `runAgent(agent, input)`; the answer is `result.content` | [cookbook 01](../../examples/cookbook/01-first-agent/README.md) |
 | `tool({ name, description, parameters, execute })` with Zod | `tool({ name, description, inputSchema, execute })`. Omega takes JSON Schema or its shorthand, not Zod: convert each schema | [Defining a tool](../../docs/public-docs/components/tools.md) |
 | `needsApproval`, then `state.approve()` / `state.reject()` | tool `annotations.approval` plus an `approveTool` handler that returns approve (optionally with edited arguments) or deny | [The approval handler](../../docs/public-docs/components/approvals-and-hitl.md) |
@@ -59,7 +59,7 @@ export async function main() {
     {
       name: "Weather assistant",
       instructions: "Call get_weather before you answer, then reply in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [getWeather]
     },
     "What is the weather in Lisbon?",

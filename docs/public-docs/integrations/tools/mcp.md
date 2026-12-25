@@ -89,7 +89,7 @@ export async function main() {
       {
         name: "Note taker",
         instructions: "Save the note with notes_add_note, then confirm in one sentence.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         tools
       },
       "Remember that the release is on Friday.",

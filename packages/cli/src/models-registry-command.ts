@@ -28,8 +28,9 @@
  * 0600) and the overlay records only the account id; `--auth-env` records only a variable name. No command prints a
  * key, and `--discover` sends the key only to the provider's own base URL.
  */
-import { mkdirSync, rmdirSync } from "node:fs";
+import { mkdirSync, realpathSync, rmdirSync } from "node:fs";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { RedactedSecret } from "./connect/redacted-secret.js";
 import { isConnectVendor } from "./connect/store.js";
 import { catalogModelsForVendor } from "./chat/tui/model-catalog.js";
@@ -92,7 +93,7 @@ import {
   unconfirmedProjectProviders,
   providerVariables,
 } from "./connect/project-provider-boundary.js";
-import { omegaToolCallContext, processAncestry } from "./chat/tool-call-ancestry.js";
+import { classifyAncestor, omegaToolCallContext, type ProcessEntry, processAncestry } from "./chat/tool-call-ancestry.js";
 
 export interface ModelRegistryCommandIo {
   readonly stdout?: { write(chunk: string): unknown };
@@ -114,6 +115,8 @@ export interface ModelRegistryCommandIo {
    * under (gateway, vertex, echo, injected, claude-code) must name the provider. Absent for `omega models` in a shell.
    */
   readonly sessionProvider?: string;
+  /** The processes above this one. A chat that runs the person's own command gives none; else they are read. */
+  readonly ancestry?: () => readonly ProcessEntry[] | undefined;
 }
 
 /** `omega models <sub>` subcommands this module answers (the rest keep their catalog / smoke handlers). */
@@ -1329,7 +1332,10 @@ async function addProvider(
   out: Out,
 ): Promise<number> {
   const env = io.env ?? process.env;
-  const baseUrl = (flagValue(args, "--openai-compatible") ?? "").trim();
+  // A server's own docs often show the whole request address: Omega adds that path itself.
+  const baseUrl = (flagValue(args, "--openai-compatible") ?? "")
+    .trim()
+    .replace(/\/chat\/completions\/*$/iu, "");
   if (baseUrl === "") throw new UsageError(`Usage: ${PROVIDERS_REGISTRY_USAGE.split("\n")[0]}`);
   const problem = baseUrlCharacterProblem(baseUrl) ?? baseUrlProblem(baseUrl);
   if (problem !== undefined && /^(?:localhost|127\.0\.0\.1)(?::\d+)?(?:\/[\w.-]*)*$/iu.test(baseUrl))
@@ -1438,6 +1444,8 @@ async function addProvider(
   let credential = undefined as string | undefined;
   const saved = await changeOverlay(layer, io, out, async (overlay) => {
     const existing = existingIn(overlay);
+    // Before the key is stored: a refusal must leave nothing behind.
+    if (key !== undefined && existing !== undefined) refuseMovedByModel(id, overlay.path, existing, undefined, io);
     if (key !== undefined) {
       const account = await store.addAccount({
         providerId: id,
@@ -1460,6 +1468,7 @@ async function addProvider(
       ...(headers !== undefined ? { headers } : {}),
       ...(defaultModel ? { defaultModel } : {}),
     };
+    refuseMovedByModel(id, overlay.path, existing, provider, io);
     overlay.doc = {
       ...overlay.doc,
       providers: { ...(overlay.doc.providers ?? {}), [id]: provider },
@@ -1587,6 +1596,59 @@ function confirmOwnAddition(
   return confirmSavedProjectProvider({ workspaceRoot, id, saved, env });
 }
 
+/**
+ * Where a key of the person goes is theirs to set: under an Omega tool call the address, key and headers of a provider in their own
+ * file stay as they are, and a new one reads no variable of theirs. `provider` is undefined where the entry gets another stored key.
+ * A project entry waits for their answer instead ({@link confirmProvider}). A process sandbox alone does not count here, and neither
+ * does a parent chain that cannot be read: people and scripts set providers up in such places.
+ */
+function refuseMovedByModel(
+  id: string,
+  file: string,
+  existing: OverlayProvider | undefined,
+  provider: OverlayProvider | undefined,
+  io: ModelRegistryCommandIo,
+): void {
+  if (!samePlace(file, readOverlayFile("global", locationOf(io)).path)) return;
+  const connection = (entry: OverlayProvider | undefined) => [entry?.baseUrl, entry?.auth, entry?.headers];
+  const readsVariable =
+    (provider?.auth !== undefined && "env" in provider.auth) ||
+    Object.values(provider?.headers ?? {}).some((value) => typeof value !== "string");
+  if (existing === undefined ? !readsVariable : isDeepStrictEqual(connection(existing), connection(provider))) return;
+  if (!insideOmega(io)) return;
+  // Nothing of the command itself is repeated: a model may have chosen it, and a person copies this line.
+  const name = existing !== undefined && regExpTest(PROVIDER_ID_SHAPE, id) ? `edit ${id}` : existing !== undefined ? "edit NAME" : "add";
+  throw new UsageError(
+    `Not saved: this command runs inside Omega, where a model can write it, and where a key of yours is sent is for you to set. In a terminal of your own, run: omega providers ${name} --openai-compatible ADDRESS (with the address you want in place of ADDRESS).`,
+  );
+}
+
+/** Whether a model may have written this command: the marker of a tool call, or an Omega above this process. */
+function insideOmega(io: Pick<ModelRegistryCommandIo, "env" | "ancestry">): boolean {
+  const env = io.env ?? process.env;
+  // A hook is the person's own command: Omega starts it, without the marker of a tool call.
+  const above = env.OMEGA_HOOK_EVENT ? [] : ((io.ancestry ?? processAncestry)() ?? []);
+  return omegaToolCallContext(env, above.filter(({ command }) => classifyAncestor(command) === "omega")) !== undefined;
+}
+
+/** Why a provider or an account of the person stays: a model could set it up again with another address. Undefined where they typed it. */
+export function removalRefusal(id: string, io: Pick<ModelRegistryCommandIo, "env" | "ancestry">): string | undefined {
+  if (!insideOmega(io)) return undefined;
+  return `Not removed: this command runs inside Omega, where a model can write it, and what you set up is for you to remove. In a terminal of your own, run: omega providers remove ${regExpTest(PROVIDER_ID_SHAPE, id) ? id : "NAME"}`;
+}
+
+/** Whether both are one file, or lie in one folder: a project in the home folder has the person's own file, and either can be a link. */
+function samePlace(one: string, other: string): boolean {
+  const real = (file: string): string => {
+    try {
+      return realpathSync(file);
+    } catch {
+      return path.resolve(file);
+    }
+  };
+  return real(one) === real(other) || real(path.dirname(one)) === real(path.dirname(other));
+}
+
 async function editProvider(args: readonly string[], io: ModelRegistryCommandIo, out: Out, env: NodeJS.ProcessEnv): Promise<number> {
   const id = positionals(args)[0];
   if (id === undefined) throw new UsageError("Usage: omega providers edit <id> [--openai-compatible <base-url>] [--label <text>] [--header Name=Value] [--default-model <id>]");
@@ -1618,6 +1680,7 @@ async function editProvider(args: readonly string[], io: ModelRegistryCommandIo,
       const conflict = projectProviderConflict(id, provider, loadModelRegistry(locationOf(io)), env);
       if (conflict !== undefined) throw new UsageError(`Not changed in the project: ${conflict}.`);
     }
+    refuseMovedByModel(id, overlay.path, existing, provider, io);
     overlay.doc = { ...overlay.doc, providers: { ...(overlay.doc.providers ?? {}), [id]: provider } };
     return save(overlay, out) ? { provider, path: overlay.path } : undefined;
   });
@@ -1843,6 +1906,8 @@ async function removeProvider(
   const saved = await changeOverlay(layer, io, out, (overlay) => {
     const own = overlay.doc.providers?.[id];
     if (own === undefined) throw new UsageError(`"${id}" is not in ${overlay.path}.`);
+    const refusal = samePlace(overlay.path, readOverlayFile("global", locationOf(io)).path) ? removalRefusal(id, io) : undefined;
+    if (refusal !== undefined) throw new UsageError(refusal);
     const providers = { ...(overlay.doc.providers ?? {}) };
     delete providers[id];
     const models = (overlay.doc.models ?? []).filter(

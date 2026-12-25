@@ -9,7 +9,7 @@
       "packages/core/src/harness-os/deliverables/doc/generator.ts:22-35": [{ "text": "export function docInputFromOptions(prompt: string, options?: Record<string, unknown>): DocGenerationInput {", "sha": "d52f843237fb" }],
       "packages/core/src/harness-os/deliverables/gemini.ts:19-44": [{ "text": "export interface DeliverableGeminiConfig {", "sha": "924273adf295" }],
       "packages/core/src/harness-os/deliverables/image/generator.ts:93-94": [{ "text": "const requestedAspectRatio = cleanAspectRatio(options?.aspectRatio);", "sha": "17ce1d578dcc" }],
-      "packages/core/src/harness-os/deliverables/index-store.ts:25-96": [{ "text": "const DEFAULT_OWNER_ACCOUNT_ID = \"omega-workspace\";", "sha": "895f8beeda8b" }],
+      "packages/core/src/harness-os/deliverables/index-store.ts:25-96": [{ "text": "const DEFAULT_OWNER_ACCOUNT_ID = \"omega-workspace\";", "sha": "f833078d26da" }],
       "packages/core/src/harness-os/deliverables/registry.ts:24-80": [{ "text": "/** Options for {@link DeliverableRegistry.register}. */", "sha": "0c51cce407e9" }],
       "packages/core/src/harness-os/deliverables/research/generator.ts:22-35": [{ "text": "export function researchInputFromOptions(prompt: string, options?: Record<string, unknown>): ResearchGenerationInput {", "sha": "d1218d2df67e" }],
       "packages/core/src/harness-os/deliverables/share.ts:76-109": [{ "text": "/** Inputs to {@link buildArtifactShareAttestation}. */", "sha": "6d55b6fa1874" }],

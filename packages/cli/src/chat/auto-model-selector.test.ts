@@ -17,6 +17,52 @@ import type { ConnectVendor } from "../connect/store.js";
 import { catalogModelsForVendor } from "./tui/model-catalog.js";
 import type { PersonAutoChoice } from "./unnamed-model.js";
 
+/** The default models of 1.9.2, by which the automatic choice compares the providers. */
+const DEFAULT_MODELS_OF_192: Readonly<Record<string, string>> = {
+  anthropic: "claude-opus-5-5",
+  openai: "gpt-4o",
+  "openai-chatgpt": "gpt-5.6-terra",
+  google: "gemini-3.5-flash-lite",
+  groq: "openai/gpt-oss-120b",
+  openrouter: "openai/gpt-4o-mini",
+  poe: "Claude-Sonnet-4.5",
+  xai: "grok-4.3",
+  deepseek: "deepseek-flash",
+  mistral: "mistral-large-latest",
+  qwen: "qwen-max",
+  moonshot: "kimi-k3.1-pro",
+  zai: "glm-4.6",
+  nvidia: "nvidia/nemotron-3-ultra-550b-a55b",
+  together: "zai-org/GLM-5.3-Flash",
+  fireworks: "accounts/fireworks/models/glm-5p3-flash",
+  cerebras: "gpt-oss-120b",
+  perplexity: "sonar",
+  ollama: "llama3.3",
+  lmstudio: "local-model",
+  huggingface: "meta-llama/Llama-3.3-70B-Instruct",
+  baseten: "openai/gpt-oss-120b",
+  nebius: "google/gemma-3-27b-it",
+  upstage: "solar-pro-4",
+  ai21: "jamba-mini",
+  siliconflow: "Qwen/Qwen2.5-7B-Instruct",
+  sarvam: "sarvam-105b",
+  deepinfra: "meta-llama/Llama-3.3-70B-Instruct-Turbo",
+  sambanova: "MiniMax-M3.1-Flash",
+  aimlapi: "google/gemma-3-4b-it",
+  clova: "HCX-005",
+  featherless: "meta-llama/Meta-Llama-3.1-8B-Instruct",
+  telnyx: "zai-org/GLM-5.3-Flash",
+  apertis: "gpt-4o-mini",
+  doubleword: "openai/gpt-oss-20b",
+  "github-copilot": "gpt-4o",
+  "snowflake-cortex": "llama3.1-70b",
+  opencode: "big-pickle",
+  vertex: "gemini-3.5-flash",
+  azure: "azure-deployment",
+  gitlab: "duo-chat",
+  digitalocean: "openai-gpt-oss-120b",
+};
+
 describe("the providers line mode chooses from", () => {
   it("have the default model of the way the person signed in, as in a chat without the automatic choice", () => {
     for (const authMode of ["apiKey", "oauth"] as const) {
@@ -135,6 +181,31 @@ describe("an ordinary question when more than one provider is set up", () => {
       expect(catalogModelsForVendor("openai", "oauth"), `beside ${other}`).toContain(picked.model);
     }
   });
+
+  // A new default has to stand in NEW_DEFAULT_SINCE_192, and the one before it in old-default-models.ts. Without that a question can
+  // move to another provider, and so to another bill.
+  it("goes to the same provider after a provider got a newer default model than in 1.9.2", () => {
+    const ids = Object.keys(VENDOR_PROFILES) as ConnectVendor[];
+    const renewed = ids.filter((id) => VENDOR_PROFILES[id].defaultModel !== DEFAULT_MODELS_OF_192[id]);
+    expect(renewed).toContain("apertis");
+    for (const id of renewed) {
+      const now = candidateOf(id);
+      const then = {
+        ...now,
+        defaultModel: DEFAULT_MODELS_OF_192[id]!,
+        models: (now.models ?? []).filter((model) => model !== now.defaultModel),
+      };
+      for (const other of ids.filter((name) => name !== id && !(name.startsWith("openai") && id.startsWith("openai"))))
+        for (const prompt of ["thanks", "please write a short note about the change we made to the parser yesterday", "prove that this has no race condition"]) {
+          const ask = (candidate: AutoModelCandidate) =>
+            selectAutoModelForTurn({ prompt, candidates: [candidate, candidateOf(other)], currentVendor: other, currentModel: "" }).vendor;
+          expect(ask(now), `${id} beside ${other}: ${prompt}`).toBe(ask(then));
+          // The line chat names the default that ranks a provider.
+          const ranked = (candidate: AutoModelCandidate) => ask({ ...candidate, rankedDefault: candidate.defaultModel });
+          expect(ranked(now), `line chat, ${id} beside ${other}: ${prompt}`).toBe(ranked(then));
+        }
+    }
+  }, 60_000);
 
   it("a question asked again after a failed answer stays with a ChatGPT sign-in, on another model", () => {
     const signIn = candidateOf("openai", "oauth");

@@ -116,7 +116,7 @@ test("the output script prints what the page shows", async (t) => {
     '  lookup_invoice: {"invoiceId":"INV-7","charges":[19,19]}',
     '  issue_refund: {"invoiceId":"INV-7","refunded":19}',
     `  billing: ${BILLING_ANSWER}`,
-    `note on openai:gpt-4o-mini: ${NOTE}`,
+    `note on openai:gpt-6-luna: ${NOTE}`,
     "memory for ada: 2 notes",
     "one ledger: 300 tokens, $0.002250 of $0.05",
     "wire:",

@@ -33,7 +33,7 @@ export async function main() {
     {
       name: "Research helper",
       instructions: "Search, then name the top paper.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [searchPapers]
     },
     "Find papers on retrieval."
@@ -76,7 +76,7 @@ export async function main() {
     {
       name: "Deploy helper",
       instructions: "Read the config, then say which region the service runs in.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [readDeployConfig]
     },
     "Where does billing run?",

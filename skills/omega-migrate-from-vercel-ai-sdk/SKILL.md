@@ -26,7 +26,7 @@ Search the project for these names and list every server route or job that calls
 | AI SDK | Omega | Read |
 | --- | --- | --- |
 | `generateText({ model, system, prompt, tools })` | `runAgent({ name, instructions, model, tools }, prompt)`; `system` becomes `instructions`, the text is `result.content` | [omega-core](../omega-core/SKILL.md#runagent) |
-| `openai("gpt-4o-mini")` from `@ai-sdk/openai` | the string `openai:gpt-4o-mini` | [providers](../omega-core/references/providers.md) |
+| `openai("gpt-6-luna")` from `@ai-sdk/openai` | the string `openai:gpt-6-luna` | [providers](../omega-core/references/providers.md) |
 | `tool({ description, inputSchema, execute })` with Zod | `tool({ name, description, inputSchema, execute })`. The tool's key in `tools` becomes its `name`; Omega takes JSON Schema or its shorthand, not Zod | [Defining a tool](../../docs/public-docs/components/tools.md) |
 | `stopWhen: stepCountIs(5)` | `maxTurns: 5` in the run options (the default is 8) | the example below |
 | `streamText` | `runAgent(agent, prompt, { run: { onModelStreamEvent } })` | [cookbook 06](../../examples/cookbook/06-streaming-agent/README.md) |
@@ -58,7 +58,7 @@ export async function main() {
     {
       name: "Weather assistant",
       instructions: "Call get_weather before you answer, then reply in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [getWeather]
     },
     "What is the weather in Lisbon?",

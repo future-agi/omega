@@ -13,7 +13,7 @@ const memoryAgent = new Agent({
   id: "memory-agent",
   name: "Memory Agent",
   instructions: "Answer in one sentence, from memory when you can.",
-  model: "openai/gpt-4o-mini",
+  model: "openai/gpt-6-luna",
   memory: new Memory({ options: { lastMessages: 20 } })
 });
 

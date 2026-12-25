@@ -2,7 +2,7 @@
 // provider can, "off" never streams, "required" refuses a provider that cannot.
 import { runAgent, type RuntimeStreamingMode } from "@omega/core";
 
-export async function main(streaming: RuntimeStreamingMode, model = "openai:gpt-4o-mini") {
+export async function main(streaming: RuntimeStreamingMode, model = "openai:gpt-6-luna") {
   const kinds: string[] = [];
   const result = await runAgent(
     { name: "Helper", instructions: "Answer in one sentence.", model },

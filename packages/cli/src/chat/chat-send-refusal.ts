@@ -32,7 +32,7 @@ export function chatSendRefusal(
       return undefined;
     if (!sandboxCanWrite(sandbox, folders)) return undefined;
     if (shell.writeConfinement === "enforced") {
-      return "this chat's folder holds Omega's own folder, and on this host a command in the chat could send prompts too. Start the chat in a project folder";
+      return "this chat's folder holds Omega's own folder or lies in it, and on this host a command in the chat could send prompts too. Start the chat in a project folder";
     }
   } catch {
     // What the sandbox does is not known: the same as no isolation.

@@ -3,7 +3,7 @@
 import { LivingAgentService, makeHeldOutReplayer, type CycleLease } from "@omega/core";
 import { FIRST_SPEC, HELD_OUT, seededSampler, solverFor } from "./desk.ts";
 
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const service = new LivingAgentService();
   for (const [tenantScope, due] of [["acme", true], ["globex", false]] as const) {
     service.deploy({

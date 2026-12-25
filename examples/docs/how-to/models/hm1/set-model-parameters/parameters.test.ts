@@ -20,20 +20,20 @@ test("step 1: the temperature goes on the spec, as agent({ temperature }) would 
   assert.deepEqual({ ...steady.spec, temperature: undefined }, { ...base.spec, temperature: undefined });
 });
 
-test("check that it works: OpenAI receives the temperature and max_output_tokens, and no reasoning field", async (t) => {
+test("check that it works: OpenAI receives max_output_tokens, and no temperature, which GPT-6 refuses, or reasoning field", async (t) => {
   t.mock.method(console, "log", () => {});
   const { result, requests } = await withReplay({ exchanges: [answer(MODELS.openai)] }, () => main());
   assert.equal(result.content, ANSWER);
   const { body } = requests[0]!;
-  assert.equal(body.model, "gpt-4o-mini");
-  assert.equal(body.temperature, 0.2);
+  assert.equal(body.model, "gpt-6-luna");
+  assert.equal("temperature" in body, false);
   assert.equal(body.max_output_tokens, 300);
   assert.equal("reasoning" in body, false);
 });
 
 test("without the spec's temperature, no temperature is sent and the vendor's default applies", async () => {
-  const { requests } = await withReplay({ exchanges: [answer(MODELS.openai)] }, () => {
-    const provider = openai();
+  const { requests } = await withReplay({ exchanges: [answer(MODELS.anthropic)] }, () => {
+    const provider = anthropic();
     return runAgent({ name: "Namer", instructions: "Suggest one name.", model: provider.id }, "Name a bakery.", {
       providers: [provider]
     });

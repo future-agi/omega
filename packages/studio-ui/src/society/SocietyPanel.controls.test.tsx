@@ -82,6 +82,7 @@ async function show(
         board={state.board}
         boardMembers={state.boardMembers}
         position={position}
+        over={state.over}
         tab={undefined}
         selectTab={() => undefined}
         close={() => undefined}
@@ -189,5 +190,17 @@ describe("the Society panel's member controls", () => {
     expect(api.societyControl.mock.calls).toEqual([
       ["run-1", { action: "hold", note: "Read the terms" }],
     ]);
+  });
+
+  it("offers none at an earlier event of a society that is over", async () => {
+    const end = { ...base, frame: 3, after: 0, type: "end", succeeded: false, reason: null, events: 1 };
+    await show("cy", [...FRAMES, end as StudioSocietyFrame], 2);
+    expect(host.querySelector('[data-testid="society-holding"]')?.textContent).toContain("Holds");
+    expect(host.querySelector('[data-testid="society-controls"]')).toBeNull();
+
+    await show("cy", [...FRAMES, end as StudioSocietyFrame]);
+    expect(host.querySelector('[data-testid="society-holding"]')?.textContent).toBe(
+      "Stopped with its task open",
+    );
   });
 });

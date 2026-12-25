@@ -6,7 +6,7 @@ import { replyExchange, withReplay } from "@omega/core/testing";
 import { main } from "./capture-modes.ts";
 
 test("summary, rendered and off", async () => {
-  const exchanges = ["01", "02", "03"].map((id) => replyExchange("openai:gpt-4o-mini", { id, text: "Seat 14A." }));
+  const exchanges = ["01", "02", "03"].map((id) => replyExchange("openai:gpt-6-luna", { id, text: "Seat 14A." }));
   const { result, requests } = await withReplay({ exchanges }, main);
 
   assert.equal(result.summary.length, 1);
@@ -26,9 +26,9 @@ test("a registry that cannot write fails the run before its first model call", a
   const replay = installReplayFetch({ exchanges: [] as never[] });
   try {
     const app = createOmega({
-      providers: [createProviderFromModel("openai:gpt-4o-mini")],
+      providers: [createProviderFromModel("openai:gpt-6-luna")],
       contextVersions: new FileContextVersionRegistry("/dev/null/not-a-directory/contexts.json"),
-      agents: [agent({ name: "Seats", instructions: "Pick a free seat.", model: "openai:gpt-4o-mini" })]
+      agents: [agent({ name: "Seats", instructions: "Pick a free seat.", model: "openai:gpt-6-luna" })]
     });
     await assert.rejects(app.run("Which seat is free?"), /ENOTDIR/);
     assert.equal(replay.requests.length, 0);

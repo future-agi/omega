@@ -18,7 +18,7 @@ export async function main() {
     {
       name: "Support agent",
       instructions: "Refund when the customer is owed money.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [refund]
     },
     "Refund $30 on order A-7.",

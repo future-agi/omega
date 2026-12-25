@@ -445,7 +445,7 @@ Records, reviews and the stores (`packages/core/src/workflow-communication-polic
 
 <!-- include: examples/docs/gaps/gap-talk/evals/optimizer.ts#L13-L63 -->
 ```ts
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const drafter = { id: "drafter", name: "Drafter", instructions: "Draft a reply.", model };
   const reviewer = { id: "reviewer", name: "Reviewer", instructions: "Tighten the draft.", model };
   const direct = defineWorkflow({
@@ -529,7 +529,7 @@ This is the society tree from [Shared state](../orchestration/shared-state.md#co
 
 <!-- include: examples/docs/gaps/gap-talk/evals/protocol.ts#L13-L54 -->
 ```ts
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const { tree, traceEvents } = await runTeams(model); // (1)
   const at = "2026-09-27T12:00:00.000Z";
   const scored = evaluateRuntimeSessionCommunication({

@@ -35,7 +35,7 @@ export async function main(goal = "Research how SQLite handles concurrent writer
   const result = await runSociety(goal, candidates, { societyId: "sqlite-research" }, {
     roles,
     decompositionProvider: createMockDecompositionProvider(plan), // (1)
-    workerProvider: createProviderFromModel("openai:gpt-4o-mini"), // (2)
+    workerProvider: createProviderFromModel("openai:gpt-6-luna"), // (2)
     maxPeerRounds: 0, askMember: false, // (3)
     termination: { maxWallClockMs: 300_000 } // (4)
   });

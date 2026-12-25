@@ -8,7 +8,7 @@
       "packages/cli/src/chat/auth-actions.ts:28": [{ "text": "export const API_KEY_VENDORS: readonly ConnectVendor[] = CONNECT_API_KEY_VENDORS;", "sha": "35b53ff2275c" }],
       "packages/cli/src/chat/auth-actions.ts:61-68": [{ "text": "export function modelPickNeedsApiKey(option: ModelPickCredentialState | undefined): boolean {", "sha": "1c26f1eff4a0" }],
       "packages/cli/src/chat/auth-surface.ts:162-209": [{ "text": "export function buildAuthReceipt(", "sha": "662a178198f1" }],
-      "packages/cli/src/chat/backend-resolution.ts:324-380": [{ "text": "// against `--backend` exactly as it always has, which is the overwhelmingly common case.", "sha": "883e2158a1c6" }],
+      "packages/cli/src/chat/backend-resolution.ts:328-384": [{ "text": "// against `--backend` exactly as it always has, which is the overwhelmingly common case.", "sha": "b38fa7baba3a" }],
       "packages/cli/src/chat/backend-resolution.ts:79-87": [{ "text": "*/", "sha": "533739f06c3a" }],
       "packages/cli/src/chat/command-discovery-metadata.ts:1-37": [{ "text": "export type ChatCommandCategory =", "sha": "2c48957d6e8b" }],
       "packages/cli/src/chat/command-discovery-metadata.ts:50-54": [{ "text": "export const CHAT_COMMAND_TURN_EFFECT_LABELS: Record<ChatCommandTurnEffect, string> = {", "sha": "f6bf802c4cdd" }],
@@ -28,10 +28,10 @@
       "packages/cli/src/chat/slash-command-runtime.ts:375-380": [{ "text": "export function chatSlashCompletionNames<Ctx>(", "sha": "692930a17d92" }],
       "packages/cli/src/chat/startup-runtime.ts:307-318": [{ "text": "function unknownModelParts(detail: string, fallback: { readonly model: string; readonly backend: string }): {", "sha": "507bd1b988c8" }],
       "packages/cli/src/chat/startup-runtime.ts:366-370": [{ "text": "if (isUnknownModelResolutionMessage(detail)) {", "sha": "4ab6c6a40cf0" }],
-      "packages/cli/src/chat/tui/App.tsx:2214-2215": [{ "text": "// TUI-B06 (FR-02): the first-run chooser can offer a local model server only once it has been asked.", "sha": "ee8505a25c4a" }],
-      "packages/cli/src/chat/tui/App.tsx:2892-2897": [{ "text": "const pickModelOrAskForKey = (vendor: string, modelId?: string, requestedName?: string): void => { const waiting = state.modelOptions.find((o) => o.vendor === vendor)?.waiting === true ? overlayBackendUnavailable(vendor, env) : undefined; if (waiting !== undefined) { dispatch({ type: \"system\", text: `${waiting}.` }); return; }", "sha": "d37684c0f358" }],
-      "packages/cli/src/chat/tui/App.tsx:4133-4135": [{ "text": "// TUI-B06 (FR-02): a local model server that is running shows as ready, with its installed models.", "sha": "e293009f6818" }],
-      "packages/cli/src/chat/tui/App.tsx:6672-6709": [{ "text": "// 2026-07-14 fix: key saved (outside onboarding) — auto-switch the active model to it (see reuse path).", "sha": "473edce62dee" }],
+      "packages/cli/src/chat/tui/App.tsx:2220-2221": [{ "text": "// TUI-B06 (FR-02): the first-run chooser can offer a local model server only once it has been asked.", "sha": "ee8505a25c4a" }],
+      "packages/cli/src/chat/tui/App.tsx:2898-2903": [{ "text": "const pickModelOrAskForKey = (vendor: string, modelId?: string, requestedName?: string): void => { const waiting = state.modelOptions.find((o) => o.vendor === vendor)?.waiting === true ? overlayBackendUnavailable(vendor, env) : undefined; if (waiting !== undefined) { dispatch({ type: \"system\", text: `${waiting}.` }); return; }", "sha": "d37684c0f358" }],
+      "packages/cli/src/chat/tui/App.tsx:4146-4148": [{ "text": "// TUI-B06 (FR-02): a local model server that is running shows as ready, with its installed models.", "sha": "e293009f6818" }],
+      "packages/cli/src/chat/tui/App.tsx:6685-6722": [{ "text": "// 2026-07-14 fix: key saved (outside onboarding) — auto-switch the active model to it (see reuse path).", "sha": "473edce62dee" }],
       "packages/cli/src/chat/tui/command-search.ts:35-59": [{ "text": "function commandSearchTier(q: string, command: TuiSlashCommandInfo): number | undefined {", "sha": "5cc413e7a566" }],
       "packages/cli/src/chat/tui/components/ApiKeyOverlay.tsx:107-180": [{ "text": "/**", "sha": "4ce19a8dee5c" }],
       "packages/cli/src/chat/tui/components/CommandPalette.tsx:39-51": [{ "text": "export function commandPaletteLayout(", "sha": "adf040479bf8" }],
@@ -55,7 +55,7 @@
       "packages/cli/src/chat/tui/keybindings.ts:76-82": [{ "text": "{", "sha": "bd33af6ffaf7" }],
       "packages/cli/src/chat/tui/live-controller.ts:5960-5977": [{ "text": "const probeLocalModelServer = (vendor: LocalServerVendor): Promise<LocalServerProbeResult> =>", "sha": "28df24ed650a" }],
       "packages/cli/src/chat/tui/live-controller.ts:5983-5991": [{ "text": "const localServerPick = async (", "sha": "ed7c57afb754" }],
-      "packages/cli/src/chat/tui/live-controller.ts:6316-6319": [{ "text": "const local = await localServerPick(opt, modelId);", "sha": "86ea08a9211a" }],
+      "packages/cli/src/chat/tui/live-controller.ts:6319-6322": [{ "text": "const local = await localServerPick(opt, modelId);", "sha": "86ea08a9211a" }],
       "packages/cli/src/chat/tui/slash-arg-sources.ts:30-78": [{ "text": "export function modelArgChoices(", "sha": "cf05b61b7e06" }],
       "packages/cli/src/chat/tui/slash-args.ts:120-169": [{ "text": "const PERMISSIONS_CHOICES: readonly SlashArgChoice[] = [", "sha": "cbc3b575ec99" }],
       "packages/cli/src/chat/tui/slash-args.ts:294-320": [{ "text": "export function filterSlashArgChoices(arg: ActiveSlashArg, sources?: SlashArgSources): readonly SlashArgMatch[] {", "sha": "191cff970a2b" }],
@@ -75,7 +75,7 @@
       "packages/cli/src/connect/local-server-probe.ts:271-276": [{ "text": "export function localServerStatusText(probe: LocalServerProbeResult): string {", "sha": "c2942cf707c8" }],
       "packages/cli/src/connect/local-server-probe.ts:291-324": [{ "text": "export function chooseLocalServerModel(", "sha": "804d8e29986d" }],
       "packages/cli/src/connect/vendor-argument.ts:199": [{ "text": "export const API_KEY_VENDORS: readonly ConnectVendor[] = CONNECT_VENDORS.filter((vendor) => VENDOR_PROFILES[vendor].keyless !== true);", "sha": "21330b8599dd" }],
-      "packages/cli/src/setup-command.ts:512-571": [{ "text": "async function saveLocalServerChoice(", "sha": "9882c11cef3f" }]
+      "packages/cli/src/setup-command.ts:515-574": [{ "text": "async function saveLocalServerChoice(", "sha": "9882c11cef3f" }]
     }
   }
 }

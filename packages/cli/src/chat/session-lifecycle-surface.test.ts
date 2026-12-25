@@ -1717,7 +1717,7 @@ describe("/offload — session handoff to the personal service", () => {
 });
 
 describe("/delete confirm and what is saved beside the transcript", () => {
-  async function savedChats() {
+  async function savedChats(markTurnsDeleted?: (sessionId: string) => void) {
     const root = await mkdtemp(path.join(tmpdir(), "omega-delete-index-"));
     const store = new ChatSessionStoreV2(path.join(root, "chat-sessions.json"), { notify: () => undefined });
     const chat = (sessionId: string, history: readonly Message[]) => store.create({
@@ -1741,6 +1741,7 @@ describe("/delete confirm and what is saved beside the transcript", () => {
       history,
       afterArchive: async () => undefined,
       afterDelete: async () => undefined,
+      ...(markTurnsDeleted !== undefined ? { markTurnsDeleted } : {}),
       afterResume: async () => undefined
     });
     const run = async (line: string): Promise<string> => {
@@ -1846,6 +1847,21 @@ describe("/delete confirm and what is saved beside the transcript", () => {
     } finally {
       await chmod(folder, 0o700).catch(() => undefined);
       await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("marks the past turns of the chat, and says so when it cannot", async () => {
+    const marked: string[] = [];
+    const works = await savedChats((sessionId) => void marked.push(sessionId));
+    const fails = await savedChats(() => { throw Object.assign(new Error("read-only"), { code: "EROFS" }); });
+    try {
+      expect(JSON.parse(await works.run("/delete confirm --json")).delete).toMatchObject({ ok: true });
+      expect(marked).toEqual(["current-session"]);
+      expect(JSON.parse(await fails.run("/delete confirm --json")).delete).toMatchObject({ ok: false, transcriptCleared: true, pastTurnsNotMarked: "EROFS" });
+      expect(await fails.run("/delete confirm")).toContain("The records of its past turns could not be marked (EROFS), so a new chat can still recall them");
+    } finally {
+      await rm(works.root, { recursive: true, force: true });
+      await rm(fails.root, { recursive: true, force: true });
     }
   });
 });

@@ -20,7 +20,7 @@ const lookupOrder = tool({
   execute: ({ orderId }: { orderId: string }) => ({ orderId, status: "shipped" })
 });
 
-export async function main(phase: "teach" | "recall", dir: string, model = "openai:gpt-4o-mini") {
+export async function main(phase: "teach" | "recall", dir: string, model = "openai:gpt-6-luna") {
   const mind = createLocalUnifiedMind(dir, { writerAgentId: "support-bot" }); // (1)
   const spec: AgentSpec = {
     id: "support-bot",
@@ -62,5 +62,5 @@ export async function main(phase: "teach" | "recall", dir: string, model = "open
 
 if (process.argv[1] === import.meta.filename) {
   const phase = process.argv[2] === "recall" ? "recall" : "teach";
-  await main(phase, process.argv[3] ?? ".omega/mind", process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini");
+  await main(phase, process.argv[3] ?? ".omega/mind", process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna");
 }

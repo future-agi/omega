@@ -9,7 +9,7 @@ export async function main() {
   }, {
     roles: ROLES,
     decompositionProvider: createMockDecompositionProvider(PLAN),
-    workerProvider: createProviderFromModel("openai:gpt-4o-mini"), // (1)
+    workerProvider: createProviderFromModel("openai:gpt-6-luna"), // (1)
     maxPeerRounds: 0
   });
   return { status: result.status, artifact: result.mergedArtifact };

@@ -50,7 +50,7 @@ test("dangling_reference fires on a direct inspect, but never inside a run", asy
     inputSchema: { order_id: "string" },
     execute: () => ({ status: "shipped" })
   });
-  const support = { name: "Support", instructions: "Answer.", model: "openai:gpt-4o-mini", tools: [getOrder] };
+  const support = { name: "Support", instructions: "Answer.", model: "openai:gpt-6-luna", tools: [getOrder] };
   const exchanges = [
     callTools([{ id: "call_01", name: "get_order", arguments: { order_id: "ORD-99999" } }]),
     answer("It has shipped.", "02")

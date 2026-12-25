@@ -14,6 +14,7 @@ import {
   ChatCompletionsCompatibleProvider,
   StructuredResponsesProvider,
   createProviderFromModel,
+  readServerSentEventData,
   runModelProviderConformanceKit
 } from "./models.js";
 import { createOllamaChatProvider } from "./ollama-chat.js";
@@ -48,6 +49,7 @@ const anthropicCut =
   sse({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "Truncated answ" } }, "content_block_delta");
 const chatCut = sse({ id: "c", choices: [{ index: 0, delta: { role: "assistant", content: "Truncated answ" } }] });
 
+const EVENT_READERS: readonly string[] = ["anthropic messages", "chat completions", "azure openai", "openai responses", "vertex gemini native"];
 const adapters: readonly Adapter[] = [
   {
     name: "anthropic messages",
@@ -189,6 +191,34 @@ describe("a stream that ends before its terminal event", () => {
     const failed = trace.events.filter((event) => event.kind === "model.stream.failed");
     expect(failed.length).toBeGreaterThan(0);
     expect(JSON.stringify(failed)).toMatch(/MODEL_STREAM_INTERRUPTED|stream ended before|terminated at EOF/);
+  });
+
+  // The adapters that read server-sent events themselves, and say what they were waiting for.
+  const eventReaders = adapters.filter(({ name }) => EVENT_READERS.includes(name));
+  it.each([
+    ["nothing", "", "sent an answer with nothing in it"],
+    ["comments and fields with no data", ": keep-alive\r\n\r\nevent: ping\n\ndata:\n\n", "sent an answer with nothing in it"],
+    ["a page", "\n<!DOCTYPE html>\n<html><body>Please wait, sk-made-up-0123456789</body></html>", "sent a web page instead of an answer"],
+    ["plain text", "busy, sk-made-up-0123456789", "sent text that is not a streamed answer"],
+    ["a whole answer in one JSON body", JSON.stringify({ choices: [{ message: { content: "made-up" }, finish_reason: "stop" }] }), "sent text that is not a streamed answer"]
+  ])("a server that sends %s: the error says so, and does not repeat it", async (_what, body, says) => {
+    expect(eventReaders).toHaveLength(EVENT_READERS.length);
+    for (const adapter of eventReaders) {
+      const { error } = await outcome(ask(adapter.build(serve(body, "text/plain").fetch), { modelRetry: false }));
+      expect(codeOf(error)).toBe("MODEL_STREAM_INTERRUPTED");
+      // The sentence of any other stream that ended early stays in it.
+      expect(String(error), adapter.name).toContain("stream ended before");
+      expect(String(error), adapter.name).toContain(says);
+      expect(String(error), adapter.name).not.toContain("made-up");
+    }
+  });
+
+  it("a reader that is not told what ends an answer ends with the body, as before", async () => {
+    for (const context of [undefined, { providerId: "p", api: "a" }]) {
+      const read: string[] = [];
+      for await (const data of readServerSentEventData(new Response("busy").body!, undefined, context)) read.push(data);
+      expect(read).toEqual([]);
+    }
   });
 
   it("chat completions: a stream cut inside a tool call's arguments is interrupted, and the tool never runs", async () => {

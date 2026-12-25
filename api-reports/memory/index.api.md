@@ -2455,14 +2455,14 @@ export interface CogneeCompatOptions {
 
 // @public
 export interface CogneePruneResult {
-    // (undocumented)
-    readonly cryptographicErasure: true;
+    readonly cryptographicErasure: boolean;
     // (undocumented)
     readonly datasetName: string;
-    // (undocumented)
     readonly erasedCount: number;
     // (undocumented)
     readonly protocol: typeof OMEGA_COGNEE_COMPAT_PROTOCOL;
+    readonly unfinished?: readonly MemoryErasureUnfinished[];
+    readonly verified?: boolean;
 }
 
 // @public
@@ -4246,10 +4246,10 @@ export const DEFAULT_FUSION_TIES: FusionTieRule;
 export const DEFAULT_GEMINI_EMBEDDING_MODEL = "gemini-embedding-001";
 
 // @public
-export const DEFAULT_GEMINI_MULTIMODAL_MODEL = "gemini-2.5-flash";
+export const DEFAULT_GEMINI_MULTIMODAL_MODEL = "gemini-3.5-flash-lite";
 
 // @public
-export const DEFAULT_GEMINI_VISUAL_RERANK_MODEL = "gemini-2.5-flash";
+export const DEFAULT_GEMINI_VISUAL_RERANK_MODEL = "gemini-3.5-flash-lite";
 
 // @public
 export const DEFAULT_GRAPH_DEPTH = 2;
@@ -5336,6 +5336,12 @@ export interface EntityHubSummary {
 
 // @public
 export function erasedRecordPlace(store: unknown, id: string): ErasureIdentity | undefined;
+
+// @public
+export function eraseOwnedMemories(store: MemoryStore, identity: MemoryScopeIdentity, select: readonly string[] | ((record: MemoryRecord) => boolean), options?: {
+    readonly remote?: boolean;
+    readonly copyLeft?: MemoryCopyLeft;
+}): Promise<OwnedMemoryErasure[]>;
 
 // @public
 export function eraseRegisteredRemoteMirrors(store: MemoryStore, input: {
@@ -11213,6 +11219,13 @@ export interface MemoryConversationTurn {
 }
 
 // @public
+export type MemoryCopyLeft = (erased: {
+    readonly id: string;
+    readonly content?: string;
+    readonly owner: MemoryScopeIdentity;
+}) => string | undefined | Promise<string | undefined>;
+
+// @public
 export interface MemoryCoveragePlan {
     readonly facets?: readonly MemoryQueryFacet[];
     readonly poolSize: number;
@@ -11669,6 +11682,14 @@ export function memoryErasedDigester(dataKey: Buffer | undefined): MemoryErasedD
 
 // @public
 export type MemoryErasedDigestField = "beforeSha256" | "afterSha256" | "metadataSha256" | "payloadSha256" | "actorAgentIdSha256" | "actorUserIdSha256" | "contentSha256" | "fingerprint";
+
+// @public
+export interface MemoryErasureUnfinished {
+    readonly reason: string;
+    readonly recordDeleted: boolean;
+    // (undocumented)
+    readonly recordId: string;
+}
 
 // @public
 export interface MemoryEvalCorpusItem {
@@ -17226,6 +17247,7 @@ export class OmegaMemoryMcpServer {
 
 // @public
 export interface OmegaMemoryMcpServerOptions {
+    readonly copyLeft?: MemoryCopyLeft;
     readonly defaultTenant?: LivingTenantBinding;
     readonly maxContentBytes?: number;
     readonly maxHttpBodyBytes?: number;
@@ -17632,6 +17654,19 @@ export interface OutcomeFeedbackEvent {
     readonly recordId: string;
     // (undocumented)
     readonly timestamp?: string;
+}
+
+// @public
+export interface OwnedMemoryErasure {
+    readonly erased: boolean;
+    readonly reason?: string;
+    readonly recordDeleted: boolean;
+    // (undocumented)
+    readonly recordId: string;
+    // (undocumented)
+    readonly remoteDetail?: string;
+    readonly remoteResidual?: boolean;
+    readonly verified: boolean;
 }
 
 // @public
@@ -19235,6 +19270,9 @@ export interface RemoteMemoryMirror {
     // (undocumented)
     readonly label: string;
 }
+
+// @internal
+export function remoteMemoryMirrorCount(store: MemoryStore): number;
 
 // @public
 export interface RemoteMemoryMirrorErasureResult {
@@ -20858,12 +20896,12 @@ export interface SupermemoryForgetInput {
 export interface SupermemoryForgetResult {
     // (undocumented)
     readonly containerTag: string;
-    // (undocumented)
-    readonly cryptographicErasure: true;
-    // (undocumented)
+    readonly cryptographicErasure: boolean;
     readonly erased: boolean;
-    // (undocumented)
     readonly erasedCount: number;
+    readonly reason?: string;
+    readonly unfinished?: readonly MemoryErasureUnfinished[];
+    readonly verified?: boolean;
 }
 
 // @public

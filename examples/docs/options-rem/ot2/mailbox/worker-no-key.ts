@@ -3,7 +3,7 @@
 import { replyExchange, withReplay } from "@omega/core/testing";
 import { main as worker } from "./worker.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 
 /** What OpenAI answers on the worker's one model call. */
 export const RECORDED = [

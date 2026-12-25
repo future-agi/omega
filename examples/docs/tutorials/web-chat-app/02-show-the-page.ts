@@ -8,7 +8,7 @@ export function pageRoutes(): Routes {
   return { "GET /": file(new URL("./public/index.html", import.meta.url), "text/html; charset=utf-8") };
 }
 
-export async function main(provider = createProviderFromModel("openai:gpt-4o-mini"), port = 3000) {
+export async function main(provider = createProviderFromModel("openai:gpt-6-luna"), port = 3000) {
   const server = createAppServer({
     ...pageRoutes(), // (1)
     "POST /chat": chatRoute(answer(provider))

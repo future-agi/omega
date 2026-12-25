@@ -40,12 +40,12 @@ import { agent, createOmega, createProviderFromModel, type Message } from "@omeg
 
 export async function main() {
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [
       agent({
         name: "Trip helper",
         instructions: "Answer in one sentence.",
-        model: "openai:gpt-4o-mini"
+        model: "openai:gpt-6-luna"
       })
     ]
   });
@@ -437,12 +437,12 @@ The session stores its identity fields and `metadata` (`packages/core/src/framew
 <!-- model-view -->
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/components/short-term-memory/conversation-model-view.ts -->
 ```text
-request 1: gpt-4o-mini
+request 1: gpt-6-luna
 system: Answer in one sentence.
 tools: (none)
 user: My flight to Lisbon leaves at 07:40.
 
-request 2: gpt-4o-mini
+request 2: gpt-6-luna
 system: Answer in one sentence.
 tools: (none)
 user: My flight to Lisbon leaves at 07:40.
@@ -528,13 +528,13 @@ import { agent, createOmega, createProviderFromModel, InMemoryMemoryStore } from
 export async function main() {
   const memory = new InMemoryMemoryStore(); // (1)
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     memory,
     agents: [
       agent({
         name: "Trip helper",
         instructions: "Answer in one sentence.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         memory: "session" // (2)
       })
     ]
@@ -602,7 +602,7 @@ With 2,000 long messages of history, the one request carries all of them, OpenAI
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/components/short-term-memory/too-long-output.ts -->
 ```text
 requests: 1, messages in it: 2001
-error: Model provider openai:gpt-4o-mini failed: 400 {"error":{"message":"This model's maximum context length is 128000 tokens.","type":"invalid_request_error","param":"input","code":"context_length_exceeded"}}
+error: Model provider openai:gpt-6-luna failed: 400 {"error":{"message":"This model's maximum context length is 1050000 tokens.","type":"invalid_request_error","param":"input","code":"context_length_exceeded"}}
 ```
 
 The run's own tool rounds are different: the runtime cuts them to fit, once it knows the window. It knows it from the route's declared `limits`, or from a refusal that states it, as the one above does. A request that would pass the window has the run's oldest tool results replaced by one-line receipts, such as `[Result removed to fit the context window: read docs/terms.md → ok, 43091 characters. The call already ran; repeat it only if you need its output and it is safe to run again.]`, and, if that is not enough, the run's oldest turns by a digest of their actions. A refused request is cut that way and sent once more, as a model call of its own: `beforeModel` middleware sees it, and the trace records it as `model.requested` with `refit: "context_overflow"`. The history, the input and the newest turn are not cut, which is why the example above still fails; the transcript itself is not changed, a request that fits is sent as built before the run's first cut, and each cut is traced as `model.context_overflow.trimmed`.

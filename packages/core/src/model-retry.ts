@@ -22,7 +22,7 @@ import { isModelStreamInterruptedError, ModelStreamInterruptedError } from "./mo
 import { MODEL_STREAM_STALL_RETRY_STATUS, MODEL_STREAM_STALLED_ERROR_CODE, ModelStreamStalledError, modelStreamStalledErrorOf, notifyModelStreamStallRetry } from "./model-stream-stall.js";
 import { modelRequestDispatchState } from "./model-provider-http-error.js";
 import { createModelNoSendAttempt, isModelResendVetoed } from "./model-no-send.js";
-import { ownField } from "./own-fields.js";
+import { ownField } from "./own-fields.js"; import { CLIENT_ERROR_MESSAGE_PATTERN, TRANSIENT_MESSAGE_PATTERN } from "./model-error-words.js";
 import { createOneKeyGatewayReplayScope, isOneKeyReplayForbidden } from "./one-key-gateway-evidence.js";
 
 export const OMEGA_MODEL_RETRY_PROTOCOL = "omega-model-retry/v1" as const;
@@ -106,8 +106,8 @@ const NAMED_PROVIDER_STATUS_CODES: Readonly<Record<string, number>> = Object.fre
   RESOURCE_EXHAUSTED: 429,
   UNAVAILABLE: 503,
 });
-const TRANSIENT_MESSAGE_PATTERN = /fetch failed|other side closed|econnreset|etimedout|eai_again|enotfound|socket hang ?up|network(?:[ _-]?error)?|timed? ?out|premature close|too many requests|rate.?limit|resource.?exhausted|deadline.?exceeded|overloaded|server is busy|service unavailable|unavailable|bad gateway|gateway time|\b(?:408|409|429|5\d\d)\b/i;
-const CLIENT_ERROR_MESSAGE_PATTERN = /\b4(?:0[01345]|22)\b|invalid_request|unauthorized|forbidden|not_found|bad request/i;
+// The words of a message that say to ask again, or not to, are in model-error-words.ts: an error that quotes nothing of
+// a model's answer names them.
 
 export interface ModelRetryOptions {
   /**

@@ -57,7 +57,7 @@ Name the model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's
 Not run by CI:
 
 ```text
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/17-sandboxed-coding-helper/index.mjs
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/17-sandboxed-coding-helper/index.mjs
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/17-sandboxed-coding-helper/index.mjs
 ```
 
@@ -119,7 +119,7 @@ Each option closes a different hole. The last column is what you get when you le
 
 <details><summary>Source</summary>
 
-Path resolution: `packages/core/src/sandbox.ts:1819`. The environment: `packages/core/src/sandbox.ts:7083-7109`, with the minimal environment as the local default at `packages/core/src/sandbox.ts:1127`. Command grading: `packages/core/src/sandbox.ts:1919-1947`. `"required"` refuses when confinement is inactive: `packages/core/src/sandbox.ts:1116`. The timeout: `LocalSandbox.run`, `packages/core/src/sandbox.ts:972-986`, and the `shell` tool's default at `packages/core/src/baseline-bash-tools.ts:106`. The report: `packages/core/src/sandbox.ts:826`.
+Path resolution: `packages/core/src/sandbox.ts:1827`. The environment: `packages/core/src/sandbox.ts:7099-7125`, with the minimal environment as the local default at `packages/core/src/sandbox.ts:1128`. Command grading: `packages/core/src/sandbox.ts:1928-1957`. `"required"` refuses when confinement is inactive: `packages/core/src/sandbox.ts:1117`. The timeout: `LocalSandbox.run`, `packages/core/src/sandbox.ts:973-987`, and the `shell` tool's default at `packages/core/src/baseline-bash-tools.ts:106`. The report: `packages/core/src/sandbox.ts:827`.
 
 </details>
 
@@ -282,7 +282,7 @@ The default factory: `packages/core/src/runtime.ts:2397-2401`. `SandboxPolicy`: 
 
 <details><summary>Source</summary>
 
-Seatbelt's writable roots hold the sandbox's own temp directory, not the shared ones: `packages/core/src/sandbox.ts:776-780`. The denylist check: `packages/core/src/sandbox.ts:6895`. Rule matching: `matchesCommandRule`, `packages/core/src/worker-command-approval.ts:940`.
+Seatbelt's writable roots hold the sandbox's own temp directory, not the shared ones: `packages/core/src/sandbox.ts:777-781`. The denylist check: `packages/core/src/sandbox.ts:6905`. Rule matching: `matchesCommandRule`, `packages/core/src/worker-command-approval.ts:943`.
 
 </details>
 

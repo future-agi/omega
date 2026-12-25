@@ -62,14 +62,14 @@ Not run by CI. `node examples/cookbook/run-all.mjs --live --only 55-regression-a
 
 <!-- verified-by: examples/cookbook/run-all.mjs -->
 ```text
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/55-regression-and-trajectory-evals/index.mjs
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/55-regression-and-trajectory-evals/index.mjs
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/55-regression-and-trajectory-evals/index.mjs
 ```
 
 The output has three lines: `live (<your model>):`, one verdict line in the scripted run's format, and the model's answer. A model that looks the order up once and answers prints:
 
 ```text
-live (openai:gpt-4o-mini):
+live (openai:gpt-6-luna):
   PASS  status-question  tools=lookup_order
   answer: <the model's reply about order C-300>
 ```

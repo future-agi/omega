@@ -8,6 +8,7 @@ import {
   lstatSync,
   readlinkSync,
   realpathSync,
+  type Stats,
 } from "node:fs";
 import path from "node:path";
 
@@ -60,8 +61,14 @@ export function isNotThere(error: unknown): boolean {
   return ["ENOENT", "ENOTDIR", "ELOOP", "ENAMETOOLONG"].includes(String(codeOf(error)));
 }
 
-/** The real folder that keeps `absolute` from being looked up; `undefined` when none does at this moment. */
-function closedFolderOn(absolute: string): string | undefined {
+/**
+ * Follows `absolute` one name at a time: the real folder that keeps it from being looked up, or the first link that `asked` wants;
+ * neither when nothing stops it at this moment.
+ */
+function follow(
+  absolute: string,
+  asked: (link: Stats, folder: string) => boolean = () => false,
+): { readonly closed?: string; readonly link?: string } {
   let current = path.parse(absolute).root;
   const pending = absolute.split(path.sep).filter(Boolean);
   for (let links = 0; pending.length > 0; ) {
@@ -73,20 +80,49 @@ function closedFolderOn(absolute: string): string | undefined {
     }
     const next = path.join(current, name);
     try {
-      if (!lstatSync(next).isSymbolicLink()) {
+      const entry = lstatSync(next);
+      if (!entry.isSymbolicLink()) {
         current = next;
         continue;
       }
+      if (asked(entry, current)) return { link: next };
       links += 1;
-      if (links > MAX_LINKS) return undefined;
+      if (links > MAX_LINKS) return {};
       const target = readlinkSync(next);
       if (path.isAbsolute(target)) current = path.parse(target).root;
       pending.unshift(...target.split(path.sep).filter(Boolean));
     } catch (error) {
-      return isPermissionError(error) ? current : undefined;
+      return isPermissionError(error) ? { closed: current } : {};
     }
   }
-  return undefined;
+  return {};
+}
+
+/**
+ * Whether another user has this link in a folder like `/tmp`, by the kernel's own rule for such folders (`fs.protected_symlinks`).
+ * What it leads to is that user's choice.
+ */
+function isOthersLink(link: Stats, folder: string): boolean {
+  const { mode, uid } = lstatSync(folder);
+  return (mode & 0o1002) === 0o1002 && link.uid !== uid && link.uid !== process.getuid?.();
+}
+
+/** The links of other users that this process has met, by the path that led through them. */
+const othersLinks = new Map<string, string>();
+
+/**
+ * The refusal when a path of the caller's own leads through {@link isOthersLink}. Once met, the path is refused until Omega starts again,
+ * also when the link is not there at a later look.
+ */
+export function linuxOthersLinkRefusal(
+  absolute: string,
+  what: string,
+  wayOut: string,
+): string | undefined {
+  const link = othersLinks.get(absolute) ?? follow(absolute, isOthersLink).link;
+  if (link === undefined) return undefined;
+  othersLinks.set(absolute, link);
+  return `Sandbox command is refused: ${what} is reached through a link that another user has in a shared folder. What is behind it is that user's choice, so it cannot be hidden from the command. ${wayOut} Cause: ${quoted(link)} on the way to ${quoted(absolute)}.`;
 }
 
 /**
@@ -125,7 +161,7 @@ export function lookUntilSettled<T>(
     } catch (error) {
       if (isNotThere(error)) return {};
       code = codeOf(error);
-      const folder = isPermissionError(error) ? closedFolderOn(absolute) : undefined;
+      const folder = isPermissionError(error) ? follow(absolute).closed : undefined;
       const own = folder === undefined ? undefined : ownedByCaller(folder);
       if (folder !== undefined && own !== undefined) return { closed: { folder, own } };
     }
@@ -190,12 +226,18 @@ export function linuxStorePlaces(store: string): Iterable<string> {
 /**
  * The paths to hide for a credential store: the store itself, and every place an earlier command found it at while something is
  * still there. None when it is not there, or a folder of another user keeps it from this one. `refusal` when it is nowhere and the folder an earlier command found it in is gone or is another one now;
- * a store that only went from its folder (a logout) is no reason.
+ * a store that only went from its folder (a logout) is no reason. Also when the way to it is another user's choice ({@link linuxOthersLinkRefusal}).
  */
 export function linuxStorePaths(store: string): {
   readonly paths: readonly string[];
   readonly refusal?: string;
 } {
+  const turned = linuxOthersLinkRefusal(
+    store,
+    "a credential store of yours",
+    "Lead there by its real path (HOME, OMEGA_HOME or your own link), then start Omega again.",
+  );
+  if (turned !== undefined) return { paths: [], refusal: turned };
   const now = lookUpLinuxPath(store),
     places = seenStores.get(store) ?? new Map<string, string | undefined>();
   const paths = new Set(now.real !== undefined || now.closed?.own === true ? [store] : []);

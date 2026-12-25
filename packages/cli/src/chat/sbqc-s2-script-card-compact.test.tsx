@@ -82,7 +82,7 @@ describe("sbqc s2: the script card is compact", () => {
   it("RED s2-rows-80x24: the header, the sha256 and the footer line are fully visible at 80x24", async () => {
     const card = await mount(80, 24);
     try {
-      await armed();
+      await vi.waitFor(() => expect(card.frame()).toContain(FOOTER), { timeout: 4_000 });
       const frame = card.frame();
       expect(frame.split("\n").length, frame).toBeLessThanOrEqual(22);
       expect(frame).toContain(`Orchestration script · ${BYTES} bytes · 9 lines`);
@@ -97,9 +97,7 @@ describe("sbqc s2: the script card is compact", () => {
     const card = await mount(100, 40);
     try {
       expect(card.frame()).not.toContain(FOOTER);
-      await armed();
-      // The arm timer's redraw lands on its own tick; on a busy runner it came after the 150 ms margin.
-      await vi.waitFor(() => expect(card.frame()).toContain(FOOTER));
+      await vi.waitFor(() => expect(card.frame()).toContain(FOOTER), { timeout: 4_000 });
     } finally {
       card.unmount();
     }

@@ -32,7 +32,7 @@ export async function main() {
     {
       name: "Config helper",
       instructions: "Read the configuration before and after you change it.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: createTools(runs)
     },
     "Switch the theme to dark."

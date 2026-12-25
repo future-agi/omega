@@ -17,14 +17,14 @@ function ask(provider: ModelProvider) {
 }
 
 export async function main(keyFromYourVault: string, fetchThroughProxy: typeof fetch) {
-  const fromEnvironment = createProviderFromModel("openai:gpt-4o-mini"); // (1)
-  const withKey = createProviderFromModel("openai:gpt-4o-mini", {
+  const fromEnvironment = createProviderFromModel("openai:gpt-6-luna"); // (1)
+  const withKey = createProviderFromModel("openai:gpt-6-luna", {
     apiKey: keyFromYourVault // (2)
   });
-  const fromYourMap = createProviderFromModel("openai:gpt-4o-mini", {
+  const fromYourMap = createProviderFromModel("openai:gpt-6-luna", {
     env: { OPENAI_API_KEY: keyFromYourVault } // (3)
   });
-  const proxied = createProviderFromModel("openai:gpt-4o-mini", {
+  const proxied = createProviderFromModel("openai:gpt-6-luna", {
     fetch: fetchThroughProxy // (4)
   });
 
@@ -36,7 +36,7 @@ export async function main(keyFromYourVault: string, fetchThroughProxy: typeof f
 }
 
 export async function emptyMap(fetchThroughProxy: typeof fetch) {
-  const noKey = createProviderFromModel("openai:gpt-4o-mini", {
+  const noKey = createProviderFromModel("openai:gpt-6-luna", {
     env: {}, // (1)
     fetch: fetchThroughProxy
   });

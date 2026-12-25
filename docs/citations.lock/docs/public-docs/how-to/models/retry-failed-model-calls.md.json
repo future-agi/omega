@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/how-to/models/retry-failed-model-calls.md": {
       "packages/core/src/framework.ts:2991-2995": [{ "text": "*/", "sha": "c8ccdbd4c28b" }],
-      "packages/core/src/model-provider-http-error.ts:142-162": [{ "text": "/** Builds the error for a non-2xx `response`, reading its body once. `detail` goes between status and body. */", "sha": "23d99c9099c6" }],
+      "packages/core/src/model-provider-http-error.ts:142-166": [{ "text": "/**", "sha": "6de184d79730" }],
       "packages/core/src/model-provider-http-error.ts:48-92": [{ "text": "/** A model provider's non-2xx answer. */", "sha": "00a24f99b771" }],
       "packages/core/src/model-retry.ts:116-167": [{ "text": "* @default 3", "sha": "13c33f57c8cf" }],
       "packages/core/src/model-retry.ts:296-333": [{ "text": "}", "sha": "9bdb1c71e0cf" }],

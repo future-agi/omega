@@ -17,7 +17,7 @@ export async function main() {
       instructions: "Be brief and friendly."
     });
 
-  const model = "openai:gpt-4o-mini";
+  const model = "openai:gpt-6-luna";
   const instructions = "Decide refund requests.";
   const app = createOmega({
     providers: [createProviderFromModel(model)],

@@ -12,7 +12,7 @@ export async function main() {
     {
       name: "Math",
       instructions: "Use the add tool.",
-      model: "openai:gpt-4o-mini", // (1)
+      model: "openai:gpt-6-luna", // (1)
       tools: [add]
     },
     "What is 27 + 15?"

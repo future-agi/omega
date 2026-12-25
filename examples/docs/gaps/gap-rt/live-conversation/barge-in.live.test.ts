@@ -6,7 +6,7 @@
 //   OMEGA_DOCS_LIVE=1 OPENAI_API_KEY=... node --import tsx --test examples/docs/gaps/gap-rt/live-conversation/barge-in.live.test.ts
 //
 // OMEGA_DOCS_LIVE_BARGE_IN_MODELS picks the answering models, comma-separated `vendor:model` ids
-// (default openai:gpt-4o-mini). Each vendor's key comes from its own variable; a `vertex:` id reads
+// (default openai:gpt-6-luna). Each vendor's key comes from its own variable; a `vertex:` id reads
 // the key file OMEGA_VERTEX_CREDS (or GOOGLE_APPLICATION_CREDENTIALS) names. Bills the model vendor
 // and OpenAI's audio API: about three model calls and one speech request per model.
 import assert from "node:assert/strict";
@@ -16,7 +16,7 @@ import { test } from "node:test";
 import { REPO_ROOT, keySkip, runCommandAsync } from "../../../_shared/live-command.ts";
 
 const PAGE = join(REPO_ROOT, "docs/public-docs/integrations/realtime/live-conversation.md");
-const MODELS = (process.env.OMEGA_DOCS_LIVE_BARGE_IN_MODELS ?? "openai:gpt-4o-mini").split(",").map((id) => id.trim()).filter(Boolean);
+const MODELS = (process.env.OMEGA_DOCS_LIVE_BARGE_IN_MODELS ?? "openai:gpt-6-luna").split(",").map((id) => id.trim()).filter(Boolean);
 
 /** The page's "Not run by CI" block: its `NAME=value` prefix and the command after it. */
 export function pageCommand(markdown: string): { env: Record<string, string>; argv: string[] } {

@@ -8,7 +8,7 @@ export async function main(voiceNote: Uint8Array = new Uint8Array([82, 73, 70, 7
     apiKey: process.env.OPENAI_API_KEY ?? ""
   });
   const result = await runAgent(
-    { name: "Voice desk", instructions: "Answer the caller.", model: "openai:gpt-4o-mini" },
+    { name: "Voice desk", instructions: "Answer the caller.", model: "openai:gpt-6-luna" },
     [
       {
         type: "audio",

@@ -23,7 +23,7 @@ export async function main() {
       instructions: "Name the source of every figure you give."
     }));
 
-  const model = "openai:gpt-4o-mini";
+  const model = "openai:gpt-6-luna";
   const travel = { instructions: "You answer travel questions.", model };
   const app = createOmega({
     providers: [createProviderFromModel(model)],

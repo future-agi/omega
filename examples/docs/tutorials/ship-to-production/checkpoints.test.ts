@@ -230,7 +230,7 @@ test("step 7: a failing eval blocks the release, nothing is promoted, and the jo
   const dir = await mkdtemp(join(tmpdir(), "omega-tutorial-gate-"));
   t.after(async () => { await desk.stop(); await rm(dir, { recursive: true, force: true }); });
   const { result } = await withReplay({ exchanges: skipsPolicyExchanges() }, () =>
-    step7(`${desk.url}/health`, "1.10.0", join(dir, "release.json")));
+    step7(`${desk.url}/health`, "1.10.1", join(dir, "release.json")));
   assert.equal(result.release.status, "blocked");
   assert.equal(result.release.gates.find((gate) => gate.id === "eval")?.status, "failed");
   assert.equal(result.promoted, undefined);
@@ -285,7 +285,7 @@ test("each Checkpoint block prints exactly what the page shows", async (t) => {
       "spans exported: 6, failed posts: 0",
       "collector: 1 POST to /v1/traces",
       "service: service.name=support-desk, service.version=1.4.0",
-      "spans: invoke_agent support-desk, agent.contract.evaluated, run.checkpointed, chat gpt-4o-mini, execute_tool lookup_order, chat gpt-4o-mini"
+      "spans: invoke_agent support-desk, agent.contract.evaluated, run.checkpointed, chat gpt-6-luna, execute_tool lookup_order, chat gpt-6-luna"
     ],
     "5": [
       'GET /health -> 200 {"status":"ok"}',

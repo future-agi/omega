@@ -93,7 +93,7 @@ export function researchTools(web: Web) {
   ];
 }
 
-export async function main(model = "openai:gpt-4o-mini", web = liveWeb()) {
+export async function main(model = "openai:gpt-6-luna", web = liveWeb()) {
   const result = await runAgent(
     {
       name: "Researcher",
@@ -231,7 +231,7 @@ export function researchWorkflow(researchers: readonly OmegaAgent[]) {
   });
 }
 
-export async function main(model = "openai:gpt-4o-mini", web = liveWeb()) {
+export async function main(model = "openai:gpt-6-luna", web = liveWeb()) {
   const tools = researchTools(web);
   const researchers = Object.entries(PARTS).map(([id, part]) => researcher(id, part, model, tools));
   const app = createOmega({ providers: [createProviderFromModel(model)], toolConcurrency: 4 });
@@ -495,7 +495,7 @@ export function replyOf(society: SocietyRunResult, subtaskId: string): string | 
   return typeof content === "string" ? content : undefined;
 }
 
-export async function main(model = "openai:gpt-4o-mini", web = liveWeb()) {
+export async function main(model = "openai:gpt-6-luna", web = liveWeb()) {
   const { outcomes, verified, searches } = await research(model, web);
   const rejected = outcomes.filter((outcome) => outcome.decision !== "promote").length;
   console.log(`claims: ${verified.length} verified, ${rejected} rejected`);
@@ -621,7 +621,7 @@ export const MORE_PARTS: Readonly<Record<string, string>> = {
   alternatives: "Which databases let several workers claim jobs at the same time?"
 };
 
-export async function main(model = "openai:gpt-4o-mini", web = liveWeb()) {
+export async function main(model = "openai:gpt-6-luna", web = liveWeb()) {
   const tools = researchTools(web);
   const researchers = Object.entries(MORE_PARTS).map(([id, part]) =>
     researcher(id, part, model, tools)
@@ -756,7 +756,7 @@ export async function askOnTheTerminal(parts: readonly string[]): Promise<PlanDe
 }
 
 export async function main(
-  model = "openai:gpt-4o-mini",
+  model = "openai:gpt-6-luna",
   web = liveWeb(),
   decide = askOnTheTerminal
 ) {

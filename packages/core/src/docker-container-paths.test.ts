@@ -2,11 +2,17 @@
  * A container names its workspace by its own path on every host. The first part gives the path rules of each system to the
  * function itself, whatever system runs the test. The second asks a `DockerSandbox` by the rules of the system it runs on.
  */
+import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { containerPathOnHost, MISSING } from "./docker-container-paths.js";
+import {
+  containerPathOnHost,
+  holdsContainerPath,
+  MISSING,
+  otherContainerPathOnHost,
+} from "./docker-container-paths.js";
 import { DockerSandbox } from "./sandbox.js";
 
 const WINDOWS = { name: "Windows", rules: path.win32, root: "C:\\Users\\me\\ws" };
@@ -85,6 +91,38 @@ describe("the host place of a container path", () => {
   );
 });
 
+describe("a path that both the host and the container have", () => {
+  const other = (
+    rules: typeof path.win32,
+    resolved: string,
+    root: string,
+    containerRoot = "/workspace",
+  ) => otherContainerPathOnHost(resolved, root, containerRoot, async () => undefined, rules);
+
+  it("is read as the container's too, with a whole drive as the workspace", async () => {
+    expect(await other(path.win32, "D:\\workspace\\keys", "D:\\")).toBe("D:\\keys");
+    expect(await other(path.win32, "D:\\workspace", "D:\\")).toBe("D:\\");
+    expect(await other(path.win32, "D:\\workspaces\\keys", "D:\\")).toBeUndefined();
+    expect(await other(path.win32, "D:\\keys", "D:\\")).toBeUndefined();
+    expect(await other(path.win32, "C:\\workspace\\keys", "D:\\")).toBeUndefined();
+  });
+  it("is read as the container's too, with a workspace above the container's own path", async () => {
+    expect(await other(path.posix, "/srv/app/keys", "/srv", "/srv/app")).toBe("/srv/keys");
+    expect(await other(path.posix, "/srv/keys", "/srv", "/srv/app")).toBeUndefined();
+    expect(await other(path.posix, "/home/me/ws/keys", "/home/me/ws")).toBeUndefined();
+  });
+});
+
+it("knows a workspace that holds the container's own path", () => {
+  expect(holdsContainerPath("D:\\", "/workspace", path.win32)).toBe(true);
+  expect(holdsContainerPath("/srv", "/srv/app", path.posix)).toBe(true);
+  expect(holdsContainerPath("/", "/workspace", path.posix)).toBe(true);
+  expect(holdsContainerPath("/workspace", "/workspace", path.posix)).toBe(false);
+  expect(holdsContainerPath("/workspace/app", "/workspace", path.posix)).toBe(false);
+  expect(holdsContainerPath("C:\\workspace\\app", "/workspace", path.win32)).toBe(false);
+  expect(holdsContainerPath("/srv/ap", "/srv/app", path.posix)).toBe(false);
+});
+
 describe("a Docker command that names a protected place by its path in the container", () => {
   const made: string[] = [];
   afterEach(async () => {
@@ -115,6 +153,8 @@ describe("a Docker command that names a protected place by its path in the conta
     ["forbiddenPaths", "keys", "cat //workspace/keys/value.txt"],
     ["forbiddenPaths", "keys", "cat /workspace/open/../keys/value.txt"],
     ["forbiddenPaths", "keys", "cat /workspace/key*/value.txt"],
+    ["forbiddenPaths", "keys", "cat /w*/keys/value.txt"],
+    ["forbiddenPaths", "keys", "cat /proc/self/cwd/keys/value.txt"],
     ["forbiddenPaths", "keys", "cd /workspace/keys && cat value.txt"],
     ["forbiddenPaths", "keys", "tar -C /workspace/keys -cf - value.txt"],
     ["forbiddenNames", ".env", "cat /workspace/sub/deep/.env"],
@@ -133,5 +173,80 @@ describe("a Docker command that names a protected place by its path in the conta
     ["readOnlyNames", ".git", "cat /workspace/sub/.git/config"],
   ])("%s [%s] allows %s", async (rule, protects, line) => {
     expect(await inspected(rule, protects, line)).toEqual({ unresolved: [] });
+  });
+
+  it("refuses it with a workspace that holds the container's own path", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "omega-container-paths-"));
+    made.push(root);
+    for (const file of ["keys/value.txt", "app/open.txt", "app/keys/other.txt"]) {
+      await mkdir(path.dirname(path.join(root, file)), { recursive: true });
+      await writeFile(path.join(root, file), "fixture\n");
+    }
+    const container = path.join(root, "app").slice(path.parse(root).root.length - 1);
+    const sandbox = new DockerSandbox({
+      mode: "docker",
+      image: "unused:test",
+      root,
+      containerWorkspaceRoot: container.replaceAll("\\", "/"),
+      dockerExecutable: path.join(root, "never-created-docker"),
+      antiLeak: { forbiddenPaths: ["keys"] },
+    } as never);
+    const verdict = (file: string) =>
+      sandbox.inspectCommand({
+        command: "bash",
+        args: ["-c", `cat ${container.replaceAll("\\", "/")}/${file}`],
+      });
+    expect((await verdict("keys/value.txt")).refusal).toMatch(/protected path: keys/);
+    expect(await verdict("app/open.txt")).toEqual({ unresolved: [] });
+    // `app/keys/other.txt` is not protected, but the same path in the container would be: the refusal names the way.
+    const line = (text: string) => sandbox.inspectCommand({ command: "bash", args: ["-c", text] });
+    const other = `${container.replaceAll("\\", "/")}/app/keys/other.txt`;
+    expect((await line("cat app/keys/other.txt")).refusal).toContain(
+      `path in the container: \`${other}\``,
+    );
+    expect(await line(`cat ${other}`)).toEqual({ unresolved: [] });
+    expect((await line("cat keys/value.txt")).refusal).toMatch(/protected path: keys$/);
+    expect((await verdict("keys/value.txt")).refusal).toMatch(/protected path: keys$/);
+  });
+
+  describe("with a project below the container's own path that has a file of its name", () => {
+    async function refusalOf(
+      command: string,
+      argsIn: (container: string) => string[],
+      antiLeak: Record<string, unknown> = { protectIgnoredPaths: true },
+    ) {
+      const above = await mkdtemp(path.join(tmpdir(), "omega-container-paths-"));
+      made.push(above);
+      const root = path.join(above, "app");
+      await mkdir(path.join(root, "pkg"), { recursive: true });
+      for (const file of ["app", "main.go", "pkg/a.go"])
+        await writeFile(path.join(root, file), "fixture\n");
+      await writeFile(path.join(root, ".gitignore"), "app\n");
+      execFileSync("git", ["init", "-q"], { cwd: root });
+      const container = above.slice(path.parse(above).root.length - 1).replaceAll("\\", "/");
+      const sandbox = new DockerSandbox({
+        mode: "docker",
+        image: "unused:test",
+        root,
+        containerWorkspaceRoot: container,
+        dockerExecutable: path.join(above, "never-created-docker"),
+        antiLeak,
+      } as never);
+      return (await sandbox.inspectCommand({ command, args: argsIn(container) })).refusal;
+    }
+
+    it.each([
+      ["cat", ["main.go"]],
+      ["bash", ["-c", "cat main.go && ls pkg"]],
+      ["go", ["test", "./pkg/..."]],
+    ])("runs %s %j", async (command, args) => {
+      expect(await refusalOf(command, () => args)).toBeUndefined();
+      expect(await refusalOf(command, () => args, { forbiddenPaths: ["app"] })).toBeUndefined();
+    });
+    it("refuses a new file at an ignored place that is named by its path in the container", async () => {
+      expect(await refusalOf("touch", (container) => [`${container}/app/new.txt`])).toMatch(
+        /read-only path: app[\\/]new\.txt/,
+      );
+    });
   });
 });

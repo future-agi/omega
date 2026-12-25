@@ -559,7 +559,7 @@ export async function main() {
     runSociety(GOAL, CANDIDATES, {}, {
       ...base(),
       workerProvider: createSpendBudgetedModelProvider( // (3)
-        createProviderFromModel("openai:gpt-4o-mini"),
+        createProviderFromModel("openai:gpt-6-luna"),
         ledger
       ),
       ...options
@@ -2776,7 +2776,7 @@ export async function main() {
     checks++ === 0 ? { ok: false, reason: "the Business tier has no price" } : { ok: true }; // (2)
   const ledger = createSpendBudgetLedger({ id: "plans-budget", policy: { maxRunUsd: 1 } });
   const budgeted = createSpendBudgetedModelProvider(
-    createProviderFromModel("openai:gpt-4o-mini"),
+    createProviderFromModel("openai:gpt-6-luna"),
     ledger
   );
 

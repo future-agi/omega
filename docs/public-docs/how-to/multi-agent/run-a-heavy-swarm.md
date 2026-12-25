@@ -31,8 +31,8 @@ Pass the app. Without `roles`, the swarm uses four: `research`, `analysis`, `alt
 
 <!-- include: examples/docs/how-to/multi-agent/heavy-swarm/run-a-heavy-swarm.ts#L8-L9 -->
 ```ts
-  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-4o-mini")] });
-  const swarm = createHeavySwarm({ app, model: "openai:gpt-4o-mini", maxRounds: 3 }); // (1)
+  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-6-luna")] });
+  const swarm = createHeavySwarm({ app, model: "openai:gpt-6-luna", maxRounds: 3 }); // (1)
 ```
 
 <!-- annotations -->

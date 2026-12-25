@@ -96,7 +96,8 @@ const context = (sandbox: Sandbox, runId = "run-1"): ToolExecutionContext => ({ 
 const stdoutOf = (result: unknown): string => String((result as JsonObject).stdout);
 const sessionOf = (result: unknown): JsonObject => (result as JsonObject).session as JsonObject;
 
-describe("createShellSessionTool", () => {
+// Each test starts several login shells, and the first one also loads the module: beside a heavy test file that takes seconds.
+describe("createShellSessionTool", { timeout: 30_000 }, () => {
   it("cd into a subfolder carries to the next call", async () => {
     const { createShellSessionTool } = await load();
     const kit = createShellSessionTool();

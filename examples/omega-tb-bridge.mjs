@@ -10,7 +10,7 @@
 // Env contract (set by the adapter):
 //   OMEGA_TB_CONTAINER     - docker container name to exec into (required)
 //   OMEGA_TB_INSTRUCTION   - the task instruction text (required)
-//   OMEGA_TB_MODEL         - model id (default gpt-4o-mini)
+//   OMEGA_TB_MODEL         - model id (default gpt-6-luna)
 //   OMEGA_TB_BASE_URL      - OpenAI-compatible base url (default https://api.openai.com/v1)
 //   OMEGA_TB_API_KEY_ENV   - env var containing the provider API key (default OPENAI_API_KEY)
 //   OMEGA_TB_AUTH_MODE     - apiKey (default) or oauth
@@ -717,7 +717,7 @@ const instruction = process.env.OMEGA_TB_INSTRUCTION ?? "";
 // so it needs the native provider + its own base URL/key-env defaults.
 const providerKind = process.env.OMEGA_TB_PROVIDER;
 const isAnthropic = providerKind === "anthropic";
-const model = process.env.OMEGA_TB_MODEL ?? (isAnthropic ? "claude-sonnet-4-6" : "gpt-4o-mini");
+const model = process.env.OMEGA_TB_MODEL ?? (isAnthropic ? "claude-sonnet-4-6" : "gpt-6-luna");
 const baseUrl = process.env.OMEGA_TB_BASE_URL ?? (isAnthropic ? undefined : "https://api.openai.com/v1");
 const apiKeyEnv = process.env.OMEGA_TB_API_KEY_ENV ?? (isAnthropic ? "ANTHROPIC_API_KEY" : "OPENAI_API_KEY");
 const apiKey = process.env[apiKeyEnv];

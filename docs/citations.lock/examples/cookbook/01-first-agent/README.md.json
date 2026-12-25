@@ -10,7 +10,7 @@
       "packages/core/src/framework.ts:3416-3422": [{ "text": "async execute(input, context) {", "sha": "10192d53ea68" }],
       "packages/core/src/framework.ts:3476-3482": [{ "text": "*/", "sha": "8be0a0e377e2" }],
       "packages/core/src/framework.ts:5308-5337": [{ "text": "}", "sha": "39586150259d" }],
-      "packages/core/src/testing/live-model.ts:126-166": [{ "text": "export function createLiveModel(spec: string, options: CreateLiveModelOptions = {}): ModelProvider {", "sha": "4da05585a892" }, { "text": "export function createLiveModel(spec: string, options: CreateLiveModelOptions = {}): ModelProvider {", "sha": "4da05585a892" }],
+      "packages/core/src/testing/live-model.ts:126-166": [{ "text": "export function createLiveModel(spec: string, options: CreateLiveModelOptions = {}): ModelProvider {", "sha": "abbb42ccdc3b" }, { "text": "export function createLiveModel(spec: string, options: CreateLiveModelOptions = {}): ModelProvider {", "sha": "abbb42ccdc3b" }],
       "packages/core/src/testing/live-model.ts:185-190": [{ "text": "export function liveOrScripted(options: LiveOrScriptedOptions): ScriptedModel | CallBudgetedModel {", "sha": "816392c11e38" }],
       "packages/core/src/testing/scripted-model.ts:81-168": [{ "text": "/**", "sha": "4fee9fa63b7e" }],
       "packages/core/src/tools.ts:631-665": [{ "text": "private validateSnapshot(name: ToolName, input: JsonObject, captured?: (snapshot: JsonObject) => void): ToolResult | undefined {", "sha": "1c95f2a5d38e" }],

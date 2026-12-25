@@ -3,7 +3,7 @@
 import { type ReplayExchange, replyExchange, vendorEndpoint, withReplay } from "@omega/core/testing";
 
 const openaiDown = (): ReplayExchange => ({
-  request: { method: "POST", url: vendorEndpoint("openai:gpt-4o-mini").url },
+  request: { method: "POST", url: vendorEndpoint("openai:gpt-6-luna").url },
   response: { status: 503, json: { error: { message: "The server is overloaded.", type: "server_error" } } }
 });
 const answer = (vendor: string, id: string): ReplayExchange => replyExchange(vendor, { id, text: "Yes, from 9 to 6." });
@@ -11,9 +11,9 @@ const answer = (vendor: string, id: string): ReplayExchange => replyExchange(ven
 export const ROUTER_REPLIES: readonly ReplayExchange[] = [
   openaiDown(), answer("anthropic:claude-sonnet-4-6", "s1"),
   openaiDown(), answer("anthropic:claude-sonnet-4-6", "s2"),
-  answer("openai:gpt-4o-mini", "s3"),
-  answer("openai:gpt-4o-mini", "s4"),
-  answer("openai:gpt-4o-mini", "b1")
+  answer("openai:gpt-6-luna", "s3"),
+  answer("openai:gpt-6-luna", "s4"),
+  answer("openai:gpt-6-luna", "b1")
 ];
 
 /** Run `run` with the router's replies served `times` times over (one batch per routerTrace call). */

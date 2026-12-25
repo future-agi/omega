@@ -1,5 +1,6 @@
 import {
   createOmegaWorkerCommandApproval,
+  formatOmegaShellArgv,
   type OmegaWorkerCommandApproval,
   type OmegaWorkerCommandApprovalPolicy,
   type OmegaWorkerCommandApproverContext,
@@ -66,12 +67,23 @@ export function codeWorkerCommandApprover(policy: OmegaWorkerCommandApprovalPoli
 }
 
 /**
- * What the command check says of a refused command in its own words: the reason, what follows it, and the first word of
- * the rule it names. The line for the person is made of these alone, because a command can hold a password anywhere. A
- * later part of the refusal can repeat the command as a rule to add, in JSON, so a quote of the command is not a `"` here.
+ * What the command check wrote behind the command in a refusal. The command stands there as one word of a shell line, so
+ * its end is known, and nothing of it is read for the words of the check. Undefined where it does not stand there whole.
+ */
+function wordsBehind(command: unknown, refusal: string): string | undefined {
+  if (typeof command !== "string") return undefined;
+  const shown = `${formatOmegaShellArgv([command])} — `;
+  const at = refusal.indexOf(shown);
+  return at < 0 ? undefined : refusal.slice(at + shown.length);
+}
+
+/**
+ * The reasons of the command check in its own words: the first one, what follows it, and the first word of the rule it
+ * names. The line for the person is made of these alone, because a command can hold a password anywhere. A later part
+ * can repeat the command as a rule to add, in JSON, so a quote of the command is not a `"` here.
  */
 const REASON =
-  /^Sandbox command-approval [^(]*\(risk \w+\): .* — (matched (?:deny|require-approval|allow) rule|risk (?:low|moderate|high|critical) exceeds auto-approve max (?:low|moderate|high|critical)|no allow rule matched|no deny\/approval\/allow constraint|the command is too large or too deeply chained to grade|the command is nested too deeply, or has a part whose end is not certain|the line ends inside a quote or a part)(?:; default \w+)?(; (?:the line writes to a file|the line opens a network connection with a redirect|an allow rule covers a program only under the name it is written with))?(?:(?:, which an allow rule such as|: add the rules?)? "([\w.-]{1,40})[ "])?/su;
+  /^(matched (?:deny|require-approval|allow) rule|risk (?:low|moderate|high|critical) exceeds auto-approve max (?:low|moderate|high|critical)|no allow rule matched|no deny\/approval\/allow constraint|the command is too large or too deeply chained to grade|the command is nested too deeply, or has a part whose end is not certain|the line ends inside a quote or a part|a script in the line could not be read to its end)(?:; default \w+)?(; (?:the line writes to a file|the line opens a network connection with a redirect|an allow rule covers a program only under the name it is written with))?(?:(?:, which an allow rule such as|: add the rules?)? "([\w.-]{1,40})[ "])?/u;
 /** The last words of the check. Text of the command cannot stand there. */
 const RISK_FACTORS = /; risk factors: [\w, ]+$/u;
 
@@ -94,11 +106,13 @@ export function refusedCommandsLine(
     // Every refusal of the sandbox's command check starts so.
     if (!error.startsWith("Sandbox command-approval ")) continue;
     const withHighRiskLimit = error.endsWith(WITH_PROFILE);
-    const check = withHighRiskLimit ? error.slice(0, -WITH_PROFILE.length) : error;
+    const command = typed.get(id);
+    const refusal = withHighRiskLimit ? error.slice(0, -WITH_PROFILE.length) : error;
+    const check = wordsBehind(command, refusal) ?? "";
     const [, why = "the command check did not allow it", more = "", program] =
       regExpExec(REASON, check) ?? [];
     const factors = regExpExec(RISK_FACTORS, check)?.[0] ?? "";
-    refused.set(typed.get(id) ?? error, {
+    refused.set(command ?? error, {
       said: `${program === undefined ? "a command" : `${program} …`} (${why}${more}${factors})`,
       withHighRiskLimit,
     });

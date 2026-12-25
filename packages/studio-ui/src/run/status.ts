@@ -111,6 +111,11 @@ export function isRunExecuting(status: RunPhase): boolean {
   return status === "running" || status === "starting" || status === "queued";
 }
 
+/** Whether it is over: nothing more happens unless a person continues it or runs it again. */
+export function isRunOver(status: RunPhase): boolean {
+  return status === "succeeded" || status === "failed" || status === "refused" || status === "cancelled" || status === "interrupted";
+}
+
 /** Whether ⌘. ends it: Cancel while it executes, Stop while it is paused (the pause bar's Stop). */
 export function isRunStoppable(status: RunPhase): boolean {
   return isRunExecuting(status) || status === "paused";

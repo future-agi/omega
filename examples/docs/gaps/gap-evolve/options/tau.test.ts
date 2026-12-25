@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { main } from "./tau.ts";
 
 export const EXPECTED = [
-  "command: tau2 run --domain airline --agent llm_agent --agent-llm openai/gpt-4o-mini --user user_simulator --user-llm openai/gpt-4o-mini --num-trials 2 --task-split-name base --task-ids t-1 t-2 --max-concurrency 4 --seed 7 --save-to nightly_airline",
+  "command: tau2 run --domain airline --agent llm_agent --agent-llm openai/gpt-6-luna --user user_simulator --user-llm openai/gpt-6-luna --num-trials 2 --task-split-name base --task-ids t-1 t-2 --max-concurrency 4 --seed 7 --save-to nightly_airline",
   "pass^k: 1,2",
   "minSuccessRate 0.8       fail: success rate 0.7500 is below required 0.8000",
   "minAverageReward 0.7     pass",

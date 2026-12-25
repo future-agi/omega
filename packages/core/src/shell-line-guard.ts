@@ -38,12 +38,12 @@ import path from "node:path";
 import { access, constants, realpath, stat } from "node:fs/promises";
 import { ownCopy, ownField, regExpTest } from "./own-fields.js";
 import { checkReadingOnce, type PathReads } from "./path-lookups.js";
-import { mayNotOpen, parseShellSteps, type ShellEvent } from "./shell-line-commands.js";
+import { mayNotOpen, parseShellSteps, withFilesOfRedirects, type ShellEvent } from "./shell-line-commands.js";
 import { charactersIn, expandShellWord, arithmeticHasSideEffects, type ShellExpansionScope, type ShellParamValue } from "./shell-line-expand.js";
-import { BASH_ONLY_SYNTAX, EARLY_ENDS, type EarlyEnd, joinedLines, READS_PARTLY, lexShellLine, NOT_FOLLOWED, TOO_DEEP, TOO_MANY_WAYS, plainText, type ShellRedirect, type ShellSearch, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
+import { BASH_ONLY_SYNTAX, EARLY_ENDS, type EarlyEnd, joinedLines, READS_PARTLY, lexShellLine, NOT_FOLLOWED, SUBSTITUTION_AS_FILE, TOO_DEEP, TOO_MANY_WAYS, plainText, searchOfScripts, type ShellRedirect, type ShellSearch, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
 import { exclusionOperands, literalShellField, readsGitObjects, shellFieldInfo, ShellPathTracker, withoutWebAddresses, WORD_BREAK, type ShellFieldInfo } from "./shell-line-paths.js";
 import { CHANGES_NAMES, INSTEAD_OF_BRACKETS, insteadOfPattern, insteadOfReading, mentionedWords, mentionOfInput, messageWords, patternUse, changesFiles, readWords, showsItsInput, type PatternUse, type ShellMention } from "./shell-line-mentions.js";
-import { checkLauncherAssignment, checkShellPrograms, CODE_VARIABLES, LAUNCHER_VARIABLE_ASSIGNMENT, onlyIgnoresSignals, UNFOLLOWED_PROGRAMS, UNREAD_PROGRAMS, type ShellProgramHost } from "./shell-line-programs.js";
+import { checkLauncherAssignment, checkShellPrograms, CODE_VARIABLES, LAUNCHER_VARIABLE_ASSIGNMENT, MAY_BE_RUN, onlyIgnoresSignals, UNFOLLOWED_PROGRAMS, UNREAD_PROGRAMS, type ShellProgramHost } from "./shell-line-programs.js";
 import { gitTargetIsProtected, type PathKind } from "./shell-line-git-writes.js";
 import { CODE_VARIABLE_MENTION, DIGIT_VARIABLES, QUOTED_SUBSTITUTION, SET_BY_THE_SHELL, assignmentTargets, collectFunctionNames, collectShellVariableFacts, readsItsOwnAssignment, variablesRead, type ShellVariableFacts } from "./shell-line-variables.js";
 import { givesNoInput, isPowerShell, isShellProgram, readsLinesLikeBash, scanShellInvocation, shellProgramName } from "./shell-line-wrappers.js";
@@ -109,6 +109,11 @@ export interface ShellLineGuardPolicy {
 
 /** The policy of a caller in this package. */
 export interface ShellLineReadingPolicy extends ShellLineGuardPolicy {
+  /**
+   * {@link ShellLineGuardPolicy.onProgram} for a program in a script with a part that is decided only when the line runs
+   * (`bash -c "… $(…)"`). Only a rule that refuses or asks may count for it. Omitted: such a script is read for the denylist alone.
+   */
+  readonly onScriptProgram?: (words: readonly (string | undefined)[]) => void;
   /** The command runs in a container or on another computer: this one's `sh` says nothing about the shell it gets. */
   readonly elsewhere?: true;
 }
@@ -174,7 +179,7 @@ const MAX_LOOP_BINDINGS = 2048;
  * read: about a second. One is a character of a value.
  */
 const MAX_READING_COST = 6_000_000;
-/** What a command, a word of a program and a sign of a line cost in the second reading of a line, which stops at half of that. */
+/** What a command, a word of a program and a sign of a line cost in the second reading of a line, and in the scripts it gives to a shell. Both stop at half of that. */
 const SECOND_READING_COST = { command: 2_000, word: 3, sign: 10 };
 /** Reading a word again that stays the same around a loop. */
 const KNOWN_WORD_COST = 4;
@@ -260,9 +265,12 @@ export async function guardShellCommandReading(
 ): Promise<ShellLineVerdict> {
   const { verdict, told } = await checkReadingOnce(async (reads) => {
     const told: (() => void)[] = [];
+    const scripts = new Set<string>();
+    const { onScriptProgram } = policy;
     const heard = ownCopy<ShellLineReadingPolicy>({
       ...policy,
       ...pathsOf(reads),
+      ...(onScriptProgram === undefined ? {} : { onScriptProgram: (words) => { if (scripts.size < scripts.add(JSON.stringify(words)).size) told.push(() => onScriptProgram(words)); } }),
       onProgram: (words, wrapped) => told.push(() => policy.onProgram?.(words, wrapped)),
       onUnresolvableConstruct: (detail) => told.push(() => policy.onUnresolvableConstruct?.(detail))
     });
@@ -298,7 +306,7 @@ async function walkShellCommand(argv: readonly string[], policy: ShellLineReadin
   let stopped: string | undefined;
   if (inBash.early && inBash.verdict.denied === undefined && policy.denylist.length > 0) {
     // Bash 3.2 also runs part of a here-document's text: of that, only a program of the denylist counts, for no other shell runs it.
-    const { onProgram: _told, onUnresolvableConstruct: _heard, protectedGitDirectory: _git, ...rest } = ownCopy<ShellLineReadingPolicy>(policy);
+    const { onProgram: _told, onScriptProgram: _toldToo, onUnresolvableConstruct: _heard, protectedGitDirectory: _git, ...rest } = ownCopy<ShellLineReadingPolicy>(policy);
     for (const end of EARLY_ENDS) {
       const { denied, unfinished } = (await walkAs("simple", argv, rest, reads, search, 0, end)).verdict;
       if (denied !== undefined) return { ...inBash.verdict, denied };
@@ -432,6 +440,17 @@ class ShellLineWalk implements ShellProgramHost {
   unread: string | undefined;
   /** ... and that nests so deeply that some of it was not looked at. */
   notFollowed = false;
+  /** What was read of a line may not be what the shell reads. */
+  private uncertain = false;
+  /** What {@link filledScript} has read. It reads a part of the line a second time, so that does not count for the line itself. */
+  private scriptsCost = 0;
+  private inScript = false;
+  /** The {@link depth} of the script that this walk reads, or 0: what is set there for certain holds from there on. */
+  private ownDepth = 0;
+  /** The text read now may be no command at all, but words for a person: `log "can't open it"`. */
+  private isTried = false;
+  /** Lines read here with a process substitution behind a redirect: with a script beside it, such a line is read as the script is ({@link withFilesOfRedirects}). */
+  private readonly withFiles: string[] = [];
   /** Lines are split as a plain `sh` splits them (see {@link lexShellLine}), not as Bash does. */
   plainSh = false;
   /** Parts of a line end by the simpler rules of {@link lexShellLine}. */
@@ -476,7 +495,7 @@ class ShellLineWalk implements ShellProgramHost {
   readonly denylist: readonly string[];
   readonly gitTargetsProtectedRepository: ShellProgramHost["gitTargetsProtectedRepository"];
 
-  constructor(private readonly policy: ShellLineGuardPolicy, private rawAll: string, reads: PathReads) {
+  constructor(private readonly policy: ShellLineReadingPolicy, private rawAll: string, private readonly reads: PathReads) {
     this.denylist = policy.denylist;
     const protectedGit = policy.protectedGitDirectory;
     const kindOf = reads.lookup(async (candidate): Promise<PathKind> => {
@@ -555,11 +574,11 @@ class ShellLineWalk implements ShellProgramHost {
   }
   /** Counts what the second reading of a line does, and stops it at its bound. One with other ends of the here-documents has none: only it finds what they hide. */
   private spendAgain(cost: number): void {
-    if (this.simple !== false && this.end === undefined && (this.readingCost += cost) > MAX_READING_COST / 2) throw new ReadingStopped();
+    if ((this.inScript || (this.simple !== false && this.end === undefined)) && (this.readingCost += cost) > MAX_READING_COST / 2) throw new ReadingStopped();
   }
   /** Analyse a command line bash will evaluate, with `$0…` from `positional` (if static). */
   async line(text: string, positional: readonly string[] | undefined): Promise<void> {
-    if (this.depth > MAX_DEPTH) { this.unresolve("unresolvable_shell_construct", "command lines nested too deeply"); return; }
+    if (this.depth > MAX_DEPTH) { this.uncertain = true; this.unresolve("unresolvable_shell_construct", "command lines nested too deeply"); return; }
     this.spendAgain(text.length * SECOND_READING_COST.sign);
     const lexed = lexShellLine(text, this.plainSh, this.simple, this.end, this.search);
     if (lexed.early) this.early = true;
@@ -568,7 +587,10 @@ class ShellLineWalk implements ShellProgramHost {
     this.notFollowed ||= lexed.anomalies.includes(NOT_FOLLOWED);
     if (lexed.unread) this.unread ??= lexed.anomalies.some((anomaly) => anomaly.startsWith(TOO_DEEP)) ? NESTED_TOO_DEEPLY : ENDS_NOT_CERTAIN;
     const onlyInPlainSh = this.plainSh && lexed.anomalies.length > 0 && lexShellLine(text, false, false, undefined, this.search).anomalies.length === 0;
-    const doubt = onlyInPlainSh ? lexed.anomalies.find((anomaly) => !anomaly.startsWith("unterminated ")) : lexed.anomalies[0];
+    const doubts = onlyInPlainSh ? lexed.anomalies.filter((anomaly) => !anomaly.startsWith("unterminated ")) : lexed.anomalies, doubt = doubts[0];
+    // Where such a text ends in an open quote, no shell runs what stands behind it.
+    this.uncertain ||= doubts.some((anomaly) => anomaly !== SUBSTITUTION_AS_FILE && !(this.isTried && UNPARSED.test(anomaly)));
+    if (!this.inScript && lexed.anomalies.includes(SUBSTITUTION_AS_FILE)) this.withFiles.push(text);
     if (doubt !== undefined) this.unresolve("unresolvable_shell_construct", `the line cannot be read with certainty (${doubt})`);
     // A quote or a bracket that only a plain `sh` finds without an end: it says so and has run no more than the lines before it.
     const cut = onlyInPlainSh && doubt === undefined && lexed.anomalies.some((anomaly) => UNPARSED.test(anomaly));
@@ -580,7 +602,7 @@ class ShellLineWalk implements ShellProgramHost {
     if (/\b(?:shopt|GLOBIGNORE)\b/.test(names)) this.paths.globRelaxed = true;
     if (this.depth === 0 && lexed.anomalies.length === 0) { this.spans ??= lexed.spans; this.innerSpans ??= lexed.innerSpans; }
     this.followPipes(tokens);
-    collectShellVariableFacts(tokens, this.policy.env, this.functionNames().size > 0, this.facts);
+    collectShellVariableFacts(tokens, this.policy.env, this.functionNames().size > 0, this.facts, this.inScript);
     this.mayLackWords ||= !this.isBash && BASH_WORDS.test(names.replace(/["'\\]/g, ""));
     if (/\bfailglob\b/.test(names)) this.facts.doubtful.add("*"); // a command may not run
     for (const [, name] of text.matchAll(/\{([A-Za-z_]\w*)\}[<>]/g)) this.facts.doubtful.add(name!); // `{name}>file` sets it to a number
@@ -599,14 +621,14 @@ class ShellLineWalk implements ShellProgramHost {
     const marks = this.unsure.length;
     const loops = new Map<string, readonly [before: Held, mayBeEmpty: boolean]>();
     try {
-      for (const step of parseShellSteps(tokens, this.plainSh)) {
+      for (const step of parseShellSteps(this.inScript ? withFilesOfRedirects(tokens) : tokens, this.plainSh)) {
         if (this.denied !== undefined) return;
         this.spendAgain(SECOND_READING_COST.command);
         if (step.kind === "mark") this.unsure.push(new Map());
         else if (step.kind === "join") for (const [name, before] of this.unsure.pop() ?? []) this.mayHoldAgain(name, before);
         else if (step.kind === "done") {
           const [before, mayBeEmpty] = loops.get(step.name) ?? [undefined, false];
-          if (before !== undefined && (mayBeEmpty || !step.certain || step.background === true || this.depth > 0 || this.subDepth > 0)) this.mayHoldAgain(step.name, before);
+          if (before !== undefined && (mayBeEmpty || !step.certain || step.background === true || this.depth > this.ownDepth || this.subDepth > 0)) this.mayHoldAgain(step.name, before);
         } else if (step.kind === "for") {
           const before = this.held(step.name);
           this.remember(step.name);
@@ -696,7 +718,7 @@ class ShellLineWalk implements ShellProgramHost {
     // In a list that ends with `&`, or with a file that can not be opened, it does not set them here. Only bash does set `x=1 <file`, which has no command.
     const mayNotSet = event.background === true || this.mayLackWords || ((event.words.length > 0 || !this.isBash) && event.redirects.some(mayNotOpen))
       || (!this.isBash && event.words.some((word) => /^(?:declare|typeset|builtin|time)$/.test(plainText(word) ?? ""))); // a builtin another shell may not have
-    this.bind(assigned, event.certain && this.depth === 0 && this.subDepth === 0, mayNotSet);
+    this.bind(assigned, event.certain && this.depth === this.ownDepth && this.subDepth === 0, mayNotSet);
   }
   /**
    * Bind what a command assigned, from here on: a literal `x=5` / `export X=…` value REPLACES the
@@ -765,6 +787,8 @@ class ShellLineWalk implements ShellProgramHost {
     const redirected: (readonly [ShellRedirect, readonly ShellFieldInfo[]])[] = [];
     let stdin: string | undefined;
     for (const redirect of event.redirects) {
+      // In a script that is filled in, the word that ends a here-document is too: where that ends is not known.
+      this.uncertain ||= /^<<-?$/.test(redirect.op) && redirect.target?.parts.every((part) => part.kind === "text") === false;
       if (redirect.heredoc !== undefined) {
         const texts: string[] = [];
         for (const part of redirect.heredoc) {
@@ -1091,6 +1115,8 @@ class ShellLineWalk implements ShellProgramHost {
     if (words.some((word) => word === undefined)) return;
     const text = words.join(" ");
     const joined = this.joinedAll();
+    const { isTried } = this;
+    this.isTried ||= why === MAY_BE_RUN;
     this.rawAll += `\n${text}`;
     this.joined = `${joined}\n${withJoinedLines(text)}`; // only the new text: a line may hold thousands of them
     const around = this.namesAsWritten;
@@ -1101,7 +1127,61 @@ class ShellLineWalk implements ShellProgramHost {
     } finally {
       this.depth -= 1;
       this.namesAsWritten = around;
+      this.isTried = isTried;
     }
+  }
+
+  /**
+   * Read in a walk of its own, which knows the variables of this one: what else it finds, such as a path or a `cd`, changes nothing here.
+   */
+  async filledScript(text: string, positional?: readonly string[], namesAsWritten = false): Promise<void> {
+    const { root, cwd, env, deniedProgram, askProgram, denylist, directoryOnHost, onScriptProgram, signal } = this.policy;
+    if (this.denied !== undefined || (denylist.length === 0 && onScriptProgram === undefined)) return;
+    for (const line of this.withFiles.splice(0)) await this.filledScript(line);
+    const cost = this.inScript ? this.readingCost : this.scriptsCost;
+    if (cost > MAX_READING_COST / 2) return this.scriptNotRead(TOO_LONG_TO_CHECK);
+    const walk = new ShellLineWalk(ownCopy<ShellLineReadingPolicy>({
+      root, cwd, env, denylist, deniedProgram,
+      ...(askProgram !== undefined ? { askProgram } : {}),
+      ...(onScriptProgram !== undefined ? { onProgram: onScriptProgram, onScriptProgram } : {}),
+      ...(directoryOnHost !== undefined ? { directoryOnHost } : {}),
+      ...(signal !== undefined ? { signal } : {})
+    }), `${this.joinedAll()}\n${text}`, this.reads);
+    for (const [name, values] of this.values) walk.values.set(name, values);
+    walk.facts.all = this.facts.all;
+    for (const facts of ["unknown", "doubtful", "fixed"] as const) for (const name of this.facts[facts]) walk.facts[facts].add(name);
+    walk.isBash = this.isBash;
+    walk.mayLackWords = this.mayLackWords;
+    walk.plainSh = this.plainSh;
+    walk.simple = this.simple;
+    walk.end = this.end;
+    walk.namesAsWritten = namesAsWritten;
+    walk.depth = walk.ownDepth = this.depth + 1;
+    walk.inScript = true;
+    walk.readingCost = cost;
+    walk.search = this.inScript ? this.search : searchOfScripts(this.search);
+    try {
+      await walk.start();
+      await walk.line(text, positional);
+    } catch (error) {
+      if (!(error instanceof ReadingStopped)) throw error;
+      walk.unread = TOO_LONG_TO_CHECK; // the line around the script is read on
+    }
+    if (this.inScript) this.readingCost = walk.readingCost;
+    else this.scriptsCost = walk.readingCost;
+    this.differs ||= walk.differs;
+    this.partly ||= walk.partly;
+    this.early ||= walk.early;
+    // With the ends of Bash 3.2 a text for a person is read as commands: what is not certain in that says nothing of the script.
+    const unread = walk.unread ?? (walk.uncertain || (this.uncertain && this.end === undefined) ? ENDS_NOT_CERTAIN : undefined);
+    if (unread !== undefined) this.scriptNotRead(unread);
+    this.denied ??= walk.denied;
+    for (const { factor, detail } of walk.unresolved.values()) if (factor === "confined_file_delete") this.unresolve(factor, detail);
+  }
+
+  private scriptNotRead(why: string): void {
+    this.policy.onScriptProgram?.(UNFOLLOWED_PROGRAMS);
+    if (this.policy.denylist.length > 0) this.unread ??= why;
   }
 
   isDenied(): boolean {

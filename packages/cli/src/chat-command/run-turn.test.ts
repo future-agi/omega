@@ -109,7 +109,7 @@ describe("chat command turn runtime", () => {
       maxRetries: 3,
       resends: {
         listen: (listener) => {
-          sendAgain = (error) => listener.waiting(1, error);
+          sendAgain = (error) => listener.waiting(1, error, 0);
           return () => undefined;
         },
       },

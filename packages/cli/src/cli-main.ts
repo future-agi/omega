@@ -7943,7 +7943,7 @@ function createUncappedProvider(
     }
     if (!model) {
       throw new Error("Missing --model or OMEGA_MODEL for chat-completions provider.");
-    } requirePermittedModel(env, model, "gateway");
+    } for (const address of baseUrls) requirePermittedModel(env, model, "gateway", { address });
 
     const providers = baseUrls.map((baseUrl, index) => withChatCompletionsRetry(new ChatCompletionsCompatibleProvider({
       id: baseUrls.length === 1 ? id : `${id}#endpoint-${index + 1}`,
@@ -7975,7 +7975,7 @@ function createUncappedProvider(
 
     if (!model) {
       throw new Error("Missing --model or OMEGA_MODEL for anthropic provider.");
-    } requirePermittedModel(env, model, "anthropic");
+    } requirePermittedModel(env, model, "anthropic", withOwnKey(baseUrl));
     if (!apiKey) {
       throw new Error(`Missing ${environmentVariableNameForMessage(apiKeyEnv)} for anthropic provider.`);
     }
@@ -10056,6 +10056,7 @@ Commands:
   omega chat [--backend <vendor>] [--model <id>]  start the terminal chat experience
   omega doctor [--fix] [--online] [--json]        diagnose your setup, verify keys online, and repair what is safely fixable\n  omega doctor sandbox [--json]                   this host's sandbox: the probe, what it affects, and each fix\n  omega doctor --server <url> [--token-file <path>] [--timeout <seconds>] [--json]  check a Studio server and list the route families it serves
   omega update [--check] [--yes]                  update this CLI in place (also: omega upgrade)
+  omega update --daily-check on|off               look for a newer version once a day (install-remote.sh copies)
   omega update rollback                           put back the version the last update replaced
 
 First-run chat path:
@@ -12217,7 +12218,7 @@ async function printFoundLoginWelcome(): Promise<boolean> {
 }
 import { withRemoteWorkerRunAdvice, withWorkerRunAdvice, workerMissingProviderHints, workerProviders } from "./worker-provider-alias.js"; import { openNamedMemoryFile } from "./project-memory-store.js"; import { noteFirstStart } from "./first-start.js";
 import { pathSegment } from "./path-segment.js";
-import { requirePermittedModel } from "./model-policy.js";
+import { requirePermittedModel } from "./model-policy.js"; import { withOwnKey } from "./sign-in-policy.js";
 import { parseJsonText, readTextFile } from "./json-file.js";
 import { failureField, plainModelFailure } from "./model-provider-failure.js";
 import { agentModelProviders, backendFlagsToRepeat, blockedAgentText, blockedNodeText, missingWorkflowFileText, parseInputJson, type AgentModelProviders } from "./agent-model-providers.js";

@@ -55,7 +55,7 @@ Name the model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's
 Not run by CI:
 
 ```text
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/27-website-and-database-knowledge/index.mjs
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/27-website-and-database-knowledge/index.mjs
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/27-website-and-database-knowledge/index.mjs
 ```
 
@@ -110,7 +110,7 @@ export async function syncWebsite(store, { site = createFakeSite(), binding = AC
 
 <details><summary>Source</summary>
 
-The crawl loop, `robots.txt` first, scope and content-type checks: `packages/memory/src/ingest/connector-crawl.ts:188-285`. The defaults: `packages/memory/src/ingest/connector-crawl.ts:117-119`. `fetch` is a required option and `sleep` defaults to a timer: `packages/memory/src/ingest/connector-crawl.ts:62-66`, `packages/memory/src/ingest/connector-crawl.ts:105-109`, `packages/memory/src/ingest/connector-crawl.ts:199`. `httpCrawlFetch`: `packages/memory/src/ingest/connector-crawl.ts:432-481`. The scope rule: `packages/memory/src/ingest/crawl-policy.ts:244-262`. The template rule: `packages/memory/src/ingest/crawl-boilerplate.ts:80-82`, `packages/memory/src/ingest/crawl-boilerplate.ts:152-156`. The elements the HTML connector drops: `packages/memory/src/ingest/html-sanitize.ts:40`. The feed: binding before pull at `packages/memory/src/ingest/source-pull.ts:185-202`, document ids at `packages/memory/src/ingest/source-pull.ts:175-178`, and replacement at `packages/memory/src/ingest/pipeline.ts:314-321`.
+The crawl loop, `robots.txt` first, scope and content-type checks: `packages/memory/src/ingest/connector-crawl.ts:199-305`. The defaults: `packages/memory/src/ingest/connector-crawl.ts:128-130`. `fetch` is a required option and `sleep` defaults to a timer: `packages/memory/src/ingest/connector-crawl.ts:73-77`, `packages/memory/src/ingest/connector-crawl.ts:116-120`, `packages/memory/src/ingest/connector-crawl.ts:210`. `httpCrawlFetch`: `packages/memory/src/ingest/connector-crawl.ts:471-520`. The scope rule: `packages/memory/src/ingest/crawl-policy.ts:295-313`. The template rule: `packages/memory/src/ingest/crawl-boilerplate.ts:80-82`, `packages/memory/src/ingest/crawl-boilerplate.ts:152-156`. The elements the HTML connector drops: `packages/memory/src/ingest/html-sanitize.ts:40`. The feed: binding before pull at `packages/memory/src/ingest/source-pull.ts:185-202`, document ids at `packages/memory/src/ingest/source-pull.ts:175-178`, and replacement at `packages/memory/src/ingest/pipeline.ts:314-321`.
 
 </details>
 
@@ -236,7 +236,7 @@ The provenance on every chunk: `packages/memory/src/ingest/pipeline.ts:452-491`.
 
 <details><summary>Source</summary>
 
-The feed ingests only what the puller yields and deletes nothing else: `packages/memory/src/ingest/source-pull.ts:218-278`. No JavaScript: `packages/memory/src/ingest/connector-crawl.ts:17-22`. The document cap and `ok`: `packages/memory/src/ingest/source-pull.ts:128`, `packages/memory/src/ingest/source-pull.ts:280-292`. Failures per document: `packages/memory/src/ingest/source-pull.ts:273-283`. The content type is known only from the response: `packages/memory/src/ingest/connector-crawl.ts:267-283`.
+The feed ingests only what the puller yields and deletes nothing else: `packages/memory/src/ingest/source-pull.ts:218-278`. No JavaScript: `packages/memory/src/ingest/connector-crawl.ts:17-22`. The document cap and `ok`: `packages/memory/src/ingest/source-pull.ts:128`, `packages/memory/src/ingest/source-pull.ts:280-292`. Failures per document: `packages/memory/src/ingest/source-pull.ts:273-283`. The content type is known only from the response: `packages/memory/src/ingest/connector-crawl.ts:287-303`.
 
 </details>
 

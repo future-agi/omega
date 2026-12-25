@@ -57,7 +57,7 @@ export async function main(endpoint = "http://localhost:4318") {
       id: "order-desk",
       name: "Order desk",
       instructions: "Call lookup_order, then answer in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [lookupOrder]
     },
     "Where is order A-1042?",
@@ -85,14 +85,14 @@ answer: Order A-1042 has shipped.
 events kept locally: 33
 spans exported: 6, failed posts: 0
 collector: 1 POST to /v1/traces
-resource: service.name=order-desk, service.version=1.10.0
+resource: service.name=order-desk, service.version=1.10.1
 spans:
   invoke_agent order-desk
   agent.contract.evaluated
   run.checkpointed
-  chat gpt-4o-mini
+  chat gpt-6-luna
   execute_tool lookup_order
-  chat gpt-4o-mini
+  chat gpt-6-luna
 ```
 
 The run records 33 events. On `run.finished`, the exporter posts 6 spans in one request: the root, one per model call, one for the tool call, and a point span for two other events. The in-memory copy retains all 33.
@@ -690,7 +690,7 @@ The exporter maps a trace to spans in the OpenTelemetry GenAI shape:
 
 <!-- /fields -->
 
-A `chat` span exports reported counts as `gen_ai.usage.input_tokens`, `.output_tokens` and `.total_tokens`. `gen_ai.provider.name` and `gen_ai.response.model` identify the answering route. The request model and span name use the declared route model, then the provider's `requestModel` (such as `gpt-4o-mini` for `openai:gpt-4o-mini`), then the agent's `model`. Tool and root spans use provider `omega`.
+A `chat` span exports reported counts as `gen_ai.usage.input_tokens`, `.output_tokens` and `.total_tokens`. `gen_ai.provider.name` and `gen_ai.response.model` identify the answering route. The request model and span name use the declared route model, then the provider's `requestModel` (such as `gpt-6-luna` for `openai:gpt-6-luna`), then the agent's `model`. Tool and root spans use provider `omega`.
 
 <details><summary>Source</summary>
 
@@ -750,7 +750,7 @@ pnpm --filter @omega/core test src/otel-genai-public-run-ttft-tokens.test.ts
 | `6 passed (6)` | The scripted provider fixture expects first-chunk time as OTLP `doubleValue` `0.125` within a `0.225`-second `chat` span, and cache reads and writes as `intValue` strings `"60"` and `"20"`. The controls omit TTFT without streaming and cache attributes without counts. |
 | The fixture fails to load | Follow the [checkout setup](../get-started/installation.md): run `pnpm install --frozen-lockfile`, then `pnpm build`, then rerun the fixture. |
 | A deployed trace reaches your collector | On a self-hosted stack, find the trace in the collector's backend by `service.name` and `omega.run.id`, then open the `chat` span's attributes. For a missing attribute, check streaming and provider usage above, then the [attribute allowlist](#what-leaves-the-process) or your custom encoder. |
-| The collector lacks the `chat` span | Run the [loopback export check](../how-to/production/export-traces-to-otlp.md#check-that-it-works) to confirm the default exporter sends `POST /v1/traces` with a `chat gpt-4o-mini` span. For self-hosted delivery, confirm [your collector settings](../how-to/production/export-traces-to-otlp.md#steps) and inspect [`failedPosts` and `post_failed`](#how-it-behaves-under-failure). |
+| The collector lacks the `chat` span | Run the [loopback export check](../how-to/production/export-traces-to-otlp.md#check-that-it-works) to confirm the default exporter sends `POST /v1/traces` with a `chat gpt-6-luna` span. For self-hosted delivery, confirm [your collector settings](../how-to/production/export-traces-to-otlp.md#steps) and inspect [`failedPosts` and `post_failed`](#how-it-behaves-under-failure). |
 | The local checks pass but the collector still differs | Give the collector operator the 32-hex OTLP trace ID and missing attribute or span name. If you only have Omega's local trace ID, ask them to look for the root span's `omega.trace.id`. Do not send credentials or prompt content. |
 
 <details><summary>Source</summary>
@@ -841,7 +841,7 @@ A workflow whose agent steps hand work to each other records each hand-off: a co
 <!-- include: examples/docs/production/observability/communication.ts#L13-L26 -->
 ```ts
 export async function main(traceFile = ".omega/traces.json") {
-  const model = "openai:gpt-4o-mini";
+  const model = "openai:gpt-6-luna";
   const drafter = { id: "drafter", name: "Drafter", instructions: "Draft a reply.", model };
   const reviewer = { id: "reviewer", name: "Reviewer", instructions: "Tighten the draft.", model };
   const flow = defineWorkflow({
@@ -985,7 +985,7 @@ export async function main() {
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/production/observability/options/otel-export-options/preview.ts -->
 ```text
 latest: order-desk 2.3.0, gen_ai_latest_experimental
-compat: omega 1.10.0, omega_compat
+compat: omega 1.10.1, omega_compat
 spans: invoke_agent order-desk, memory.recalled
 memory.recalled carries the query: no
 with "all": Where is A-1042?

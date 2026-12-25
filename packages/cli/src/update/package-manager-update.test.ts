@@ -264,7 +264,7 @@ describe("omega update on a Homebrew install", () => {
     expect(out.text()).toMatch(/✗ not updated: it needs about \d+ MB free on the disk that holds /u);
     expect(out.text()).toContain("omega 1.0.1 is still installed; nothing ran.");
   });
-  it("waits for a running background update instead of running brew beside it", async () => {
+  it("runs no brew beside another update that does not end", async () => {
     const { log, method, env } = brewInstall();
     mkdirSync(autoUpdateLockPath(env), { recursive: true });
     writeFileSync(
@@ -273,10 +273,16 @@ describe("omega update on a Homebrew install", () => {
     );
     const out = capture(env);
     expect(
-      await runPackageManagerUpdate({ args: [], io: out.io, env, method, seams: latest }),
+      await runPackageManagerUpdate({
+        args: [],
+        io: out.io,
+        env,
+        method,
+        seams: { ...latest, lockWaitMs: 0 },
+      }),
     ).toBe(1);
     expect(brewCalls(log)).toEqual([]);
-    expect(out.text()).toContain("another omega update is running");
+    expect(out.text()).toContain("nothing ran. Run `omega update` again when it finishes.");
     expect(existsSync(autoUpdateLockPath(env))).toBe(true); // the other update's lock is left alone
   });
 
@@ -715,6 +721,34 @@ describe("the launch refresh on a global npm install", () => {
       );
       expect(said).not.toContain("still installed");
     }
+  });
+
+  it.each([
+    ["has installed it", 0],
+    ["gave up", 1],
+  ])("omega update waits for the background one, which %s", async (end, npmRuns) => {
+    const { prefix, method, env } = npmInstall();
+    const lock = autoUpdateLockPath(env);
+    mkdirSync(lock, { recursive: true });
+    writeFileSync(
+      path.join(lock, "owner.json"),
+      JSON.stringify({ pid: process.pid, createdAt: Date.now() }),
+    );
+    const steps: PackageManagerStep[] = [];
+    let text = "";
+    const write = (part: string): boolean => {
+      text += part;
+      if (!part.includes("waiting until it has finished")) return true;
+      if (end === "has installed it") writeNpmInstall(prefix, "1.4.0");
+      rmSync(lock, { recursive: true });
+      return true;
+    };
+    const io = { env, stdout: { write } };
+    const code = await runPackageManagerUpdate({ args: [], io, env, method, seams: seams(steps) });
+    expect(code).toBe(0);
+    expect(steps).toHaveLength(npmRuns);
+    expect(text).toContain("✓ updated omega 1.0.1 → 1.4.0.");
+    expect(defaultProbeVersion(path.join(prefix, "bin", "omega"), process.env)).toBe("1.4.0");
   });
 
   it("does not replace the package under an omega that was started while npm ran", async () => {

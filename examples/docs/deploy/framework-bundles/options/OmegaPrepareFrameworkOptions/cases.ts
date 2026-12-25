@@ -4,12 +4,12 @@ import { agent, createOmega, defineTeam } from "@omega/core";
 const triage = agent({
   name: "Triage",
   instructions: "Decide whether a message is about a refund.",
-  model: "openai:gpt-4o-mini"
+  model: "openai:gpt-6-luna"
 });
 const support = agent({
   name: "Support",
   instructions: "Answer questions about the refund policy.",
-  model: "openai:gpt-4o-mini"
+  model: "openai:gpt-6-luna"
 });
 const app = createOmega({ agents: [triage, support] });
 const refundTeam = defineTeam({ name: "Refund Team", agents: [triage, support] });

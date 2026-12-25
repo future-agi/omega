@@ -224,6 +224,103 @@ describe("a rules store written before 1.10", () => {
     expect(asides(work)).toEqual([]);
   });
 
+  it("a second yes to a trusted folder changes nothing, a yes after the trust was taken back is new", async () => {
+    const decide = (decision: "trusted" | "reduced", at: string): unknown =>
+      recordDirectoryTrustDecision({
+        workspaceRoot: work,
+        decision,
+        sessionId: "s1",
+        env,
+        now: () => new Date(at),
+      });
+    trust(work);
+    writeEarlierStore(work, ["npm test", TOOL], [BEFORE, AFTER]);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    writeFileSync(
+      firstStartPath(env),
+      JSON.stringify({ version: 1, at: new Date().toISOString(), earlierHome: true }),
+    );
+    expect(loadApprovalRules(work, env).rules).toHaveLength(2);
+    decide("trusted", "2027-01-20T13:00:00.000Z"); // after the update
+    expect(loadApprovalRules(work, env).rules).toHaveLength(2);
+    decide("reduced", "2027-01-20T14:00:00.000Z");
+    expect(loadApprovalRules(work, env).askedAgain?.countOnceTrusted).toBe(1);
+    decide("trusted", "2027-01-20T15:00:00.000Z");
+    expect(loadApprovalRules(work, env).rules.map((rule) => rule.pattern)).toEqual([TOOL]);
+  });
+
+  it("revokes an answer that is asked again, and the others keep their standing", () => {
+    trust(work);
+    writeEarlierStore(work, ["npm test", TOOL, OTHER_TOOL]);
+    execFileSync("git", ["init", "-q"], { cwd: work });
+    execFileSync("git", ["add", "-f", ".omega/approval-rules.json"], { cwd: work });
+    const author = [
+      "-c",
+      "user.name=t",
+      "-c",
+      "user.email=t@example.com",
+      "-c",
+      "commit.gpgsign=false",
+    ];
+    execFileSync("git", [...author, "commit", "-q", "-m", "rules"], { cwd: work });
+    expect(revokeApprovalRule(work, 9, env)).toEqual({ remaining: 0, chainOk: true });
+    expect(revokeApprovalRule(work, 2, env)).toMatchObject({
+      removed: { id: 2, pattern: TOOL },
+      remaining: 2,
+      chainOk: true,
+    });
+    const tracked = loadApprovalRules(work, env);
+    expect([tracked.chainOk, tracked.rules]).toEqual([true, []]);
+    expect(tracked.askedAgain?.rules.map((rule) => rule.id)).toEqual([1, 3]);
+    execFileSync("git", ["rm", "-q", "--cached", ".omega/approval-rules.json"], { cwd: work });
+    expect(loadApprovalRules(work, env).rules.map((rule) => rule.pattern)).toEqual([
+      "npm test",
+      OTHER_TOOL,
+    ]);
+    expect(asides(work)).toEqual([]);
+  });
+
+  it("says so when git could not be asked", () => {
+    trust(work);
+    writeEarlierStore(work, [TOOL]);
+    execFileSync("git", ["init", "-q"], { cwd: work });
+    writeFileSync(path.join(work, ".git", "config"), "[core\n"); // git refuses to read this repository
+    const snapshot = loadApprovalRules(work, env);
+    expect(snapshot.rules).toEqual([]);
+    expect(earlierRulesNotCounted(snapshot)).toBe(
+      'Omega asks once more about 1 saved approval from before 1.10: git could not be asked whether the file came with the project; "git status" here shows why; saving them again with "always" works too.',
+    );
+  });
+
+  it.each([
+    [
+      "save",
+      () => saveApprovalRule({ workspaceRoot: work, pattern: OTHER_TOOL, sessionId: "s2", env }),
+    ],
+    ["revoke", () => revokeApprovalRule(work, 2, env)],
+    ["revoke of one asked again", () => revokeApprovalRule(work, 1, env)],
+  ])("a %s that cannot be written leaves the store as it is", (_name, change) => {
+    trust(work);
+    const text = writeEarlierStore(work, ["npm test", TOOL], [BEFORE, AFTER]);
+    const blocked = `${approvalRulesPath(work)}.tmp-${process.pid.toString(36)}`;
+    mkdirSync(blocked);
+    expect(change).toThrow();
+    expect(readFileSync(approvalRulesPath(work), "utf8")).toBe(text);
+    expect(loadApprovalRules(work, env).rules.map((rule) => rule.pattern)).toEqual([TOOL]);
+    rmSync(blocked, { recursive: true });
+    change();
+    expect(loadApprovalRules(work, env).chainOk).toBe(true);
+  });
+
+  it("revoking one that is asked again does not make a rule older than the trust count", () => {
+    trust(work, "2026-12-20T13:00:00.000Z");
+    writeEarlierStore(work, ["npm test", TOOL]);
+    expect(revokeApprovalRule(work, 1, env).removed?.pattern).toBe("npm test");
+    const snapshot = loadApprovalRules(work, env);
+    expect([snapshot.chainOk, snapshot.rules]).toEqual([true, []]);
+    expect(snapshot.askedAgain?.rules.map((rule) => rule.pattern)).toEqual([TOOL]);
+  });
+
   it.each([
     ["in a directory without a recorded trust", UNTRUSTED, () => undefined],
     [
@@ -445,9 +542,16 @@ describe("a rules store written before 1.10", () => {
       }),
     );
     await registry.dispatch("/permissions rules", undefined);
+    const list = out;
+    await registry.dispatch("/permissions revoke 1", undefined);
     vi.unstubAllEnvs();
+    expect(list).toContain("approval rules: none count now.");
+    expect(list).toContain("remove one for good: /permissions revoke <id>");
+    expect(out.slice(list.length)).toContain(
+      '✓ revoked rule #1 — "npm test" prompts again · 1 rule remains',
+    );
     expect(out).toContain(
-      'Omega asks once more about 2 saved approvals from before 1.10: given while this folder was not trusted; save them again with "always" in a chat at a terminal; in a script, "/approve <command>" as the first line allows a command for that chat.\n    "npm test"',
+      'Omega asks once more about 2 saved approvals from before 1.10: given while this folder was not trusted; save them again with "always" in a chat at a terminal; in a script, "/approve <command>" as the first line allows a command for that chat.\n    #1  "npm test"',
     );
     expect(out).not.toMatch(/FAILED|corrupt|verification/);
     expect(existsSync(approvalRulesPath(work))).toBe(true);

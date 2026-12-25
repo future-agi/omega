@@ -16,7 +16,7 @@ Every expense needs a receipt. Expenses over $200 need finance approval.
 `;
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   file = join(mkdtempSync(join(tmpdir(), "document-qa-")), "memory.json")
 ) {
   const store = openStore(file);

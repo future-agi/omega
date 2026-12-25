@@ -74,7 +74,7 @@ Each row links the Omega page that documents the feature, and the LangChain page
 | --- | --- | --- | --- |
 | `createAgent` | An agent object run with `runAgent`, or registered on an app with `createOmega` | [Agents](../../components/agents.md) | [2026-09-25](https://docs.langchain.com/oss/javascript/langchain/agents) |
 | `systemPrompt` | `instructions` (required) | [Agents](../../components/agents.md#instructions-and-model) | [2026-09-25](https://docs.langchain.com/oss/javascript/langchain/agents) |
-| A model string, `initChatModel`, `ChatOpenAI` and the other chat model classes | A `vendor:model` string such as `openai:gpt-4o-mini`. To set parameters, a provider you build: `structuredResponsesModel` for OpenAI, `AnthropicMessagesProvider`, or `chatCompletionsModel` | [Model settings](#model-settings) | [2026-09-26](https://docs.langchain.com/oss/javascript/langchain/models) |
+| A model string, `initChatModel`, `ChatOpenAI` and the other chat model classes | A `vendor:model` string such as `openai:gpt-6-luna`. To set parameters, a provider you build: `structuredResponsesModel` for OpenAI, `AnthropicMessagesProvider`, or `chatCompletionsModel` | [Model settings](#model-settings) | [2026-09-26](https://docs.langchain.com/oss/javascript/langchain/models) |
 | `maxRetries` (6 by default) | `createRetryingModelProvider` around the provider. Without it, a failed call is not sent again | [Model settings](#model-settings) | [2026-09-26](https://docs.langchain.com/oss/javascript/langchain/models) |
 | `timeout` | The provider's `timeoutMs`: 300,000 ms, 5 minutes, by default. `ChatOpenAI` hands its `timeout` to the OpenAI client, which reads milliseconds and waits 10 minutes by default | [Model settings](#model-settings) | [2026-09-26](https://github.com/langchain-ai/langchainjs/blob/main/libs/providers/langchain-openai/src/chat_models/base.ts), [2026-09-26](https://github.com/openai/openai-node/blob/master/src/client.ts) |
 | `apiKey` | The provider's `apiKey`. A `vendor:model` string reads the vendor's variable instead, such as `OPENAI_API_KEY`, as `ChatOpenAI` does when `apiKey` is left out | [Model settings](#model-settings) | [2026-09-26](https://docs.langchain.com/oss/javascript/langchain/models) |
@@ -156,7 +156,7 @@ export const getWeather = tool(({ city }) => `It's always sunny in ${city}!`, {
 
 export async function main() {
   const agent = createAgent({
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     systemPrompt: "Answer weather questions. Use get_weather.",
     tools: [getWeather]
   });
@@ -186,7 +186,7 @@ export async function main() {
     {
       name: "Weather agent",
       instructions: "Answer weather questions. Use get_weather.", // (3)
-      model: "openai:gpt-4o-mini", // (4)
+      model: "openai:gpt-6-luna", // (4)
       tools: [getWeather]
     },
     "What's the weather in San Francisco?" // (5)
@@ -203,7 +203,7 @@ export async function main() {
 1. The Zod field becomes a JSON Schema property. Its `.describe()` text becomes `description`, which the model reads.
 2. `execute` receives the checked arguments. What it returns is what the model reads.
 3. `systemPrompt` becomes `instructions`, which every agent needs.
-4. The vendor prefix is required. A bare `gpt-4o-mini` is refused before any request: `No provider is registered for model 'gpt-4o-mini'`.
+4. The vendor prefix is required. A bare `gpt-6-luna` is refused before any request: `No provider is registered for model 'gpt-6-luna'`.
 5. The input is a string; a `messages` array goes in the run option `history`.
 6. The answer is `result.content`, not the last message.
 <!-- /tabs -->
@@ -304,7 +304,7 @@ export const certify: NodeCertifier = async (node) => {
 };
 
 export async function main(
-  model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini",
+  model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna",
   capUsd = 0.25
 ) {
   // One ledger for every model call on the team. The rates are placeholders.
@@ -431,7 +431,7 @@ import { ChatPromptTemplate } from "@langchain/core/prompts";
 import { StringOutputParser } from "@langchain/core/output_parsers";
 
 export async function main() {
-  const model = await initChatModel("openai:gpt-4o-mini");
+  const model = await initChatModel("openai:gpt-6-luna");
   const prompt = ChatPromptTemplate.fromMessages([
     ["system", "You are a helpful assistant."],
     ["human", "Explain {topic} in one sentence."]
@@ -461,12 +461,12 @@ const explain = (topic: string) => `Explain ${topic} in one sentence.`; // (1)
 
 export async function main() {
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [
       agent({
         name: "Explainer",
         instructions: "You are a helpful assistant.", // (2)
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         tools: [] // (3)
       })
     ]
@@ -527,7 +527,7 @@ export async function main() {
       ["user", "Explain {topic} in one sentence."]
     ])
   )
-    .pipe(modelRunnable(createProviderFromModel("openai:gpt-4o-mini")))
+    .pipe(modelRunnable(createProviderFromModel("openai:gpt-6-luna")))
     .pipe(parserRunnable());
 
   const single = await chain.invoke({ topic: "why parrots talk" });
@@ -580,7 +580,7 @@ A `vendor:model` string takes no settings. Build the provider it stands for, and
 <!-- tab: Before (LangChain) -->
 Not run by Omega's CI; shown for comparison. The API follows [Models](https://docs.langchain.com/oss/javascript/langchain/models) and [ChatOpenAI](https://docs.langchain.com/oss/javascript/integrations/chat/openai), checked on 2026-09-26. `maxRetries` is 6 when you leave it out.
 
-<!-- include: examples/docs/migrate/langchain/before/model-settings.ts#L8-L33 -->
+<!-- include: examples/docs/migrate/langchain/before/model-settings.ts#L8-L32 -->
 ```ts
 import { createAgent } from "langchain";
 import { ChatOpenAI } from "@langchain/openai";
@@ -588,12 +588,11 @@ import { getWeather } from "./weather-agent.ts";
 
 export async function main() {
   const model = new ChatOpenAI({
-    model: "gpt-4o-mini",
+    model: "gpt-6-luna",
     apiKey: process.env.OPENAI_API_KEY,
     configuration: { baseURL: process.env.OPENAI_BASE_URL ?? "https://api.openai.com/v1" },
     timeout: 30_000,
     maxTokens: 512,
-    temperature: 0,
     maxRetries: 6
   });
 
@@ -610,7 +609,7 @@ export async function main() {
 }
 ```
 <!-- tab: After (Omega) -->
-<!-- include: examples/docs/get-started/migrate/mg1/langchain/model-settings.ts#L4-L46 -->
+<!-- include: examples/docs/get-started/migrate/mg1/langchain/model-settings.ts#L4-L44 -->
 ```ts
 import {
   agent,
@@ -630,7 +629,7 @@ export async function main() {
   const openai = structuredResponsesModel({
     id: "openai-tuned", // (3)
     baseUrl: process.env.OPENAI_BASE_URL ?? "https://api.openai.com/v1", // (4)
-    model: "gpt-4o-mini",
+    model: "gpt-6-luna",
     apiKey: process.env.OPENAI_API_KEY ?? "",
     timeoutMs: 30_000, // (5)
     maxOutputTokens: 512, // (6)
@@ -647,11 +646,9 @@ export async function main() {
     model: model.id,
     tools: [getWeather]
   });
-  const result = await runAgent(
-    { ...weatherAgent, spec: { ...weatherAgent.spec, temperature: 0 } }, // (9)
-    "What's the weather in San Francisco?",
-    { providers: [model] }
-  );
+  const result = await runAgent(weatherAgent, "What's the weather in San Francisco?", {
+    providers: [model]
+  });
   console.log(result.content);
   return result;
 }
@@ -666,10 +663,9 @@ export async function main() {
 6. `maxTokens`, sent as `max_output_tokens`.
 7. `parallel_tool_calls: false`, sent with every request that offers tools.
 8. `maxRetries: 6`. The wait doubles from 500 ms, up to 8 seconds.
-9. The spec's `temperature`; `agent({ temperature })` sets the same field.
 <!-- /tabs -->
 
-The `openai:` prefix builds the same provider class with none of these settings. The tests check that `temperature`, `max_output_tokens` and `parallel_tool_calls` reach both requests, and that `OPENAI_BASE_URL` moves them to another host. A request with no response by `timeoutMs` fails the run, and is not sent again; a 503 is, and a 401 is not. Reasoning effort is the provider's `reasoningEffort` (`thinkingEffort` on `AnthropicMessagesProvider`); set it only for a reasoning model. [Model provider options](../../components/models-and-providers-options.md#structuredresponsesmodel) lists every option of each provider.
+The `openai:` prefix builds the same provider class with none of these settings. A `temperature` goes on the agent, `agent({ temperature })`; GPT-6 models refuse one, so none is set here. The tests check that `max_output_tokens` and `parallel_tool_calls` reach both requests, and that `OPENAI_BASE_URL` moves them to another host. A request with no response by `timeoutMs` fails the run, and is not sent again; a 503 is, and a 401 is not. Reasoning effort is the provider's `reasoningEffort` (`thinkingEffort` on `AnthropicMessagesProvider`); set it only for a reasoning model. [Model provider options](../../components/models-and-providers-options.md#structuredresponsesmodel) lists every option of each provider.
 
 <details><summary>Source</summary>
 
@@ -773,7 +769,7 @@ For streaming, structured output, conversation memory, retrieval, human in the l
 >
 > - The examples on this page use a source checkout.
 >
->   Omega's packages are version <!-- n: version:@omega/cli -->1.10.0<!-- /n -->: [Installation](../installation.md).
+>   Omega's packages are version <!-- n: version:@omega/cli -->1.10.1<!-- /n -->: [Installation](../installation.md).
 >
 > - LangChain in Python: this page ports LangChain.js.
 >

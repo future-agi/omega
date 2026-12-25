@@ -489,12 +489,12 @@ export async function persistTranscript(
   store: DurableRunStore,
   recordId: string,
   history: readonly Message[],
-  usage?: ChatUsageAccounting
+  usage?: ChatUsageAccounting, options?: TranscriptPersistOptions
 ): Promise<TranscriptPersistResult> {
   // W1-12: persistence follows the LIVE session — a pre-switch record id redirects to it, so a
   // call site still holding the startup record keeps writing to the record `/resume`/`/fork`
   // switched to ("new turns save there" stays true without re-threading every seam).
-  return persistTranscriptToRecord(store, resolveLiveChatSessionRecordId(store, recordId), history, usage);
+  return persistTranscriptToRecord(store, resolveLiveChatSessionRecordId(store, recordId), history, usage, options);
 }
 
 /**
@@ -513,19 +513,19 @@ export async function persistTranscriptToRecord(
   store: DurableRunStore,
   recordId: string,
   history: readonly Message[],
-  usage?: ChatUsageAccounting
+  usage?: ChatUsageAccounting, options?: TranscriptPersistOptions
 ): Promise<TranscriptPersistResult> {
   const transcript: PersistedTranscriptMessage[] = transcriptMessages(history);
   const maxAttempts = 5;
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     try {
       await store.update(recordId, {
-        metadata: {
+        metadata: { ...(await keptUnreadMessages(store, recordId, options?.replace === true)),
           [CHAT_TRANSCRIPT_METADATA_KEY]: transcript as unknown as JsonValue,
           ...(usage !== undefined ? { [CHAT_USAGE_ACCOUNTING_METADATA_KEY]: usage as unknown as JsonValue } : {})
         }
       });
-      return { saved: true };
+      noteListIsReadable(store, recordId); return { saved: true };
     } catch (error) {
       if (attempt < maxAttempts - 1 && isTransientTranscriptStoreError(error)) {
         const backoffMs = Math.floor((60 * (attempt + 1)) * (0.5 + Math.random()));
@@ -1974,7 +1974,7 @@ export type ChatSessionLoadResult =
       /** Additive cumulative token/cost accounting; malformed or absent metadata is ignored. */
       readonly usage?: ChatUsageAccounting;
       /** Held TUI follow-ups, restored as a visible queue. */
-      readonly tuiTurnQueue?: unknown;
+      readonly tuiTurnQueue?: unknown; /** What a chat says when some of the session's messages cannot be read. */ readonly unreadNote?: string;
     }
   | { readonly ok: false };
 
@@ -1994,13 +1994,13 @@ export async function loadSessionTranscript(
     return { ok: false };
   }
   const title = restoreSessionTitle(record);
-  const usage = restoreChatUsageAccounting(record);
+  const usage = restoreChatUsageAccounting(record), unreadNote = unreadMessagesNote(record);
   return {
     ok: true,
     history: restoreTranscript(record),
     recordId: record.id,
     taskTreeReceipts: restoreTaskTreeReceipts(record),
-    tuiTurnQueue: restoreTuiTurnQueue(record),
+    tuiTurnQueue: restoreTuiTurnQueue(record), ...(unreadNote !== undefined ? { unreadNote } : {}),
     ...(title !== undefined ? { title } : {}),
     ...(usage !== undefined ? { usage } : {})
   };
@@ -2168,4 +2168,61 @@ function parseFailedTurn(value: unknown): ChatFailedTurnRecord | undefined {
     return undefined;
   }
   return value as ChatFailedTurnRecord;
+}
+
+export interface TranscriptPersistOptions {
+  /** The messages are to be gone (`/delete confirm`): also those that cannot be read. */
+  readonly replace?: boolean;
+}
+
+/** Saved messages in a form that this version cannot read, each as it was found. */
+const CHAT_UNREAD_MESSAGES_METADATA_KEY = "unreadMessages";
+/** Roles that an older release saved too: such a row is left out on purpose. */
+const OTHER_ROLES: ReadonlySet<unknown> = new Set(["system", "developer", "tool"]);
+
+/** Whether `restoreTranscript` leaves the row out although a person or Omega may have said it. */
+function isUnreadRow(row: JsonValue): boolean {
+  if (row === null || typeof row !== "object" || Array.isArray(row)) return true;
+  const role = ownField(row, "role");
+  if (role === "user" || role === "assistant") return typeof ownField(row, "content") !== "string";
+  return !OTHER_ROLES.has(role);
+}
+
+/** The saved messages that cannot be read: what an earlier save kept, and what stands among or in the place of the others. */
+function unreadMessages(record: DurableRunRecord): JsonValue[] {
+  const saved = ownField(record.metadata ?? {}, CHAT_TRANSCRIPT_METADATA_KEY);
+  const kept = ownField(record.metadata ?? {}, CHAT_UNREAD_MESSAGES_METADATA_KEY);
+  const rows = saved === undefined || saved === null ? [] : [saved].flat();
+  return [
+    ...(Array.isArray(kept) ? (kept as JsonValue[]) : []),
+    ...(Array.isArray(saved) ? (rows as JsonValue[]).filter(isUnreadRow) : (rows as JsonValue[])),
+  ];
+}
+
+const readableLists = new WeakMap<DurableRunStore, Set<string>>();
+
+/** This process wrote the list of the record, so nothing in it is unreadable. */
+function noteListIsReadable(store: DurableRunStore, recordId: string): void {
+  readableLists.set(store, (readableLists.get(store) ?? new Set<string>()).add(recordId));
+}
+
+/** A save writes its own list in the place of the saved one, so what cannot be read in that one is kept beside it. */
+async function keptUnreadMessages(
+  store: DurableRunStore,
+  recordId: string,
+  isReplaced: boolean,
+): Promise<JsonObject> {
+  if (!isReplaced && readableLists.get(store)?.has(recordId) === true) return {};
+  const record = await store.get(recordId);
+  const unread = record === undefined ? [] : unreadMessages(record);
+  return unread.length === 0
+    ? {}
+    : { [CHAT_UNREAD_MESSAGES_METADATA_KEY]: isReplaced ? [] : unread };
+}
+
+/** What a chat says when it opens a session with messages that it cannot show. */
+export function unreadMessagesNote(record: DurableRunRecord): string | undefined {
+  return unreadMessages(record).length === 0
+    ? undefined
+    : "Earlier messages of this session are saved in a form that this version of Omega cannot read, so they are not shown. They stay in the session's file.";
 }

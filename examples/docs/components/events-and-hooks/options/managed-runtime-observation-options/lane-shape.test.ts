@@ -32,7 +32,7 @@ test("kinds, maxDataBytes and a deferred queue each change what the sink receive
   }
   const requested = small.find((o) => o.kind === "model.requested")!;
   assert.equal(requested.truncated, true);
-  assert.equal(requested.data["model"], "openai:gpt-4o-mini", "scalars are kept in the summary");
+  assert.equal(requested.data["model"], "openai:gpt-6-luna", "scalars are kept in the summary");
   assert.equal(small.find((o) => o.kind === "run.started")!.truncated, undefined);
 
   // dispatch "deferred" with maxQueued 8: stream frames are shed before anything else.

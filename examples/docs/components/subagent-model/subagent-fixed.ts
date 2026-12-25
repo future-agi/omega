@@ -12,7 +12,7 @@ export async function main() {
       "Bees share locations with a waggle dance."
     ]
   });
-  const cheapModel = scriptedModel({ id: "openai:gpt-4o-mini", turns: ["A waggle dance."] });
+  const cheapModel = scriptedModel({ id: "openai:gpt-6-luna", turns: ["A waggle dance."] });
   const defaultModel = scriptedModel({
     id: "google:gemini-3.5-flash", turns: ["A dance that encodes direction and distance."]
   });

@@ -50,7 +50,7 @@ Name the model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's
 Not run by CI:
 
 ```text
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/08-router-and-retry/index.mjs
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/08-router-and-retry/index.mjs
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/08-router-and-retry/index.mjs
 ```
 
@@ -105,7 +105,7 @@ The wrapper keeps the inner provider's `id`, so the router and the agent still f
 
 <details><summary>Source</summary>
 
-The defaults: `packages/core/src/model-retry.ts:41-46`. The transient classifier and its message pattern: `packages/core/src/model-retry.ts:109`, `packages/core/src/model-retry.ts:334-356`, `packages/core/src/model-retry.ts:711-713`. The backoff: `packages/core/src/model-retry.ts:378-383`. A retry needs replay-safety and a transient error, and `replaySafe: false` wins: `packages/core/src/model-retry.ts:376-382`, `packages/core/src/model-retry.ts:445`, `packages/core/src/model-retry.ts:532-538`. The stream rule: `packages/core/src/model-retry.ts:589-600`, `packages/core/src/model-retry.ts:563-586`. The wrapper keeps `id`: `packages/core/src/model-retry.ts:471-472`. The built-in error, its message and its `status` field: `packages/core/src/model-provider-http-error.ts:48-92`, `packages/core/src/model-provider-http-error.ts:142-162`. The status reader: `packages/core/src/model-retry.ts:358-375`.
+The defaults: `packages/core/src/model-retry.ts:41-46`. The transient classifier and its message pattern: `packages/core/src/model-retry.ts:109`, `packages/core/src/model-retry.ts:334-356`, `packages/core/src/model-retry.ts:711-713`. The backoff: `packages/core/src/model-retry.ts:378-383`. A retry needs replay-safety and a transient error, and `replaySafe: false` wins: `packages/core/src/model-retry.ts:376-382`, `packages/core/src/model-retry.ts:445`, `packages/core/src/model-retry.ts:532-538`. The stream rule: `packages/core/src/model-retry.ts:589-600`, `packages/core/src/model-retry.ts:563-586`. The wrapper keeps `id`: `packages/core/src/model-retry.ts:471-472`. The built-in error, its message and its `status` field: `packages/core/src/model-provider-http-error.ts:48-92`, `packages/core/src/model-provider-http-error.ts:142-166`. The status reader: `packages/core/src/model-retry.ts:358-375`.
 
 </details>
 

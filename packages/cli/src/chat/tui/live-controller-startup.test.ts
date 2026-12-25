@@ -475,3 +475,51 @@ describe("a chat startup that fails keeps what the user typed", () => {
     expect(chat.text()).toContain(LONG_MESSAGE);
   }, 60_000);
 });
+
+describe("a chat whose --model names another maker over a saved sign-in", () => {
+  it("says who pays, also when the settings are in its arguments already", async () => {
+    const line = "Google answers and is paid with the key in GEMINI_API_KEY.";
+    const chat = await launch([], {
+      args: ["--model", "fixture", "--backend", "openai-chatgpt", "--no-society-auto"],
+      payerLine: line,
+    });
+    await chat.started;
+    expect(chat.text()).toContain(line);
+  }, 60_000);
+});
+
+describe("a chat whose --model left the saved provider", () => {
+  it("says which provider answers and whose key pays", async () => {
+    const chat = await launch([], {
+      args: ["--model", "gpt-4o", "--backend", "openai", "--no-society-auto"],
+      leftProvider: "groq",
+      io: {
+        memory: new InMemoryMemoryStore(),
+        env: { PATH: process.env.PATH, HOME: "/nonexistent", OMEGA_HOME: await mkdtemp(path.join(tmpdir(), "omega-left-provider-")), OMEGA_TELEMETRY: "0", OPENAI_API_KEY: "fixture" },
+      },
+    });
+    await chat.started;
+    expect(chat.text()).toContain("OpenAI answers and is paid with the key in OPENAI_API_KEY, not your saved provider Groq.");
+  }, 60_000);
+});
+
+describe("the provider a chat's status names", () => {
+  it("is the one that `--model <provider>/<id>` asked for, not the offline echo", async () => {
+    const named = async (model: string, extra: NodeJS.ProcessEnv) => {
+      const home = await mkdtemp(path.join(tmpdir(), "omega-status-vendor-"));
+      const chat = await launch([], {
+        args: ["--model", model, "--no-society-auto"],
+        io: {
+          memory: new InMemoryMemoryStore(),
+          workspace: home,
+          env: { PATH: process.env.PATH, HOME: home, OMEGA_HOME: home, OMEGA_TELEMETRY: "0", ...extra },
+        },
+      });
+      await chat.started;
+      await rm(home, { recursive: true, force: true });
+      return chat.status.filter((next) => next.vendor !== undefined).at(-1)?.vendor;
+    };
+    expect(await named("groq/openai/gpt-oss-120b", { GROQ_API_KEY: "fixture" })).toBe("groq");
+    expect(await named("openrouter/openai/gpt-4o", { OPENROUTER_API_KEY: "fixture" })).toBe("openrouter");
+  }, 60_000);
+});

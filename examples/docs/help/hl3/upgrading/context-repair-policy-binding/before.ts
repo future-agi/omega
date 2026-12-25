@@ -21,7 +21,7 @@ export async function main() {
   const contextVersions = new InMemoryContextVersionRegistry();
   const contextRepairPolicies = new InMemoryContextRepairPolicyStore();
   const trace = new InMemoryTraceSink();
-  const seats = agent({ id: "seats", name: "Seats", instructions: "Pick a free seat.", model: "openai:gpt-4o-mini", memory: { enabled: true, scopes: ["global"], topK: 1 } });
+  const seats = agent({ id: "seats", name: "Seats", instructions: "Pick a free seat.", model: "openai:gpt-6-luna", memory: { enabled: true, scopes: ["global"], topK: 1 } });
   const app = createOmega({ providers: [createProviderFromModel(seats.spec.model)], memory, contextVersions, contextRepairPolicies, trace, agents: [seats] });
 
   const [baseline] = await contextVersions.list({ runId: (await app.run("Which seat is free?")).id });

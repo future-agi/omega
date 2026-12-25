@@ -39,7 +39,7 @@ export async function main(notesFile = ".omega/notes.json") {
       {
         name: "Note taker",
         instructions: "Save notes with notes_add_note and read them with notes_list_notes.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         tools: notes.tools.filter((tool) => ALLOWED_TOOLS.includes(tool.name)) // (1)
       },
       "Remember that the release is on Friday, then list my notes.",

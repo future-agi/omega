@@ -9,7 +9,7 @@ import {
   type RunOutput
 } from "@omega/core";
 
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const searchDocs = tool({
     name: "search_docs",
     description: "Search the help centre.",

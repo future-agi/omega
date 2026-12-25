@@ -34,7 +34,7 @@ const AUTOMATIC_NETWORK_CHECKS = [
     what: "updateCheck",
     label: "Update check",
     when: "omega chat launch, at most once per 24h (detached; never blocks startup)",
-    contacts: "a source checkout's own git remote (git fetch); for a Homebrew install the tap's formula on raw.githubusercontent.com, for an npm install registry.npmjs.org (a global npm install then updates itself with npm; OMEGA_NO_AUTO_UPDATE=1 stops that); or the release server you set (OMEGA_RELEASE_BASE_URL; none by default)",
+    contacts: "a source checkout's own git remote (git fetch); for a Homebrew install the tap's formula on raw.githubusercontent.com, for an npm install registry.npmjs.org (a global npm install then updates itself with npm; OMEGA_NO_AUTO_UPDATE=1 stops that); or the release server you set (OMEGA_RELEASE_BASE_URL; none by default); a copy from install-remote.sh asks the place it came from while its daily check is on (omega update --daily-check off stops that)",
     optOut: "OMEGA_NO_UPDATE_CHECK=1"
   },
   {

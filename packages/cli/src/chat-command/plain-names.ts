@@ -6,18 +6,18 @@ const NAME_FLAGS = ["--model", "--backend"] as const;
 
 export interface PlainNames {
   readonly args: readonly string[];
-  /** The environment given, or a copy when a model name in it changed. */
+  /** The environment given, or a copy when a model name in it lost control characters. */
   readonly env: NodeJS.ProcessEnv;
-  /** The flags and variables whose name changed by more than spaces and line ends around a variable's. Nearly always empty. */
+  /** The flags and variables whose name lost control characters. Nearly always empty. */
   readonly changed: readonly string[];
 }
 
 export function withPlainNames(args: readonly string[], env: NodeJS.ProcessEnv): PlainNames {
   const changed = new Set<string>();
-  const plain = (name: string, from: string, trimmed = false): string => {
+  const plain = (name: string, from: string): string => {
     if (name.trim() === "") return name; // no name: a chat reads it as one that is not set
     const text = plainNameText(name);
-    if (text !== name && !(trimmed && text === name.trim())) changed.add(from);
+    if (text !== name) changed.add(from);
     return text;
   };
   const plainArgs = args.map((arg, index) => {
@@ -30,8 +30,10 @@ export function withPlainNames(args: readonly string[], env: NodeJS.ProcessEnv):
   for (const { modelEnv } of chatProviderCatalog()) {
     const name = modelEnv === undefined ? undefined : env[modelEnv];
     if (modelEnv === undefined || name === undefined) continue;
-    // The line end that an .env file can leave after a name is no change to report: a chat trims these names.
-    const text = plain(name, modelEnv, true);
+    // The line end that an .env file can leave after a name stays: every reader trims these names, and some code asks
+    // whether it was given `process.env` itself, which a copy is not.
+    if (plainNameText(name) === name.trim()) continue;
+    const text = plain(name, modelEnv);
     if (text !== name) variables[modelEnv] = text;
   }
   return {
@@ -41,6 +43,6 @@ export function withPlainNames(args: readonly string[], env: NodeJS.ProcessEnv):
   };
 }
 
-export function plainNamesNotice(changed: readonly string[]): string {
-  return `omega chat: control characters were removed from the name in ${changed.join(" and ")}.\n`;
+export function plainNamesNotice(changed: readonly string[], command = "chat"): string {
+  return `omega ${command}: control characters were removed from the name in ${changed.join(" and ")}.\n`;
 }

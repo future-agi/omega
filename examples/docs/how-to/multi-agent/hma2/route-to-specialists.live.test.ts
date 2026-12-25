@@ -25,7 +25,7 @@ test("the page's command on OpenAI routes the four tickets", { skip: keySkip("OP
 const live = liveModel();
 
 test("every ticket takes the page's route on a real model", { skip: live.skip }, async () => {
-  const app = createOmega({ providers: [aliasProvider(live.provider!, "openai:gpt-4o-mini")] });
+  const app = createOmega({ providers: [aliasProvider(live.provider!, "openai:gpt-6-luna")] });
   liveLog(`model: ${live.label}`);
   const expected: Record<string, string> = { "T-1001": "billing", "T-1002": "oncall", "T-1003": "oncall + billing", "T-1004": "general" };
   for (const ticket of TICKETS) {

@@ -53,6 +53,7 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   // Reads profiles.json for the name of the saved profile; chat/profiles.ts writes it.
   [cli("connect/store.ts")]: { writes: ["connect.json", "connect.lock", "profiles"], other: ["profiles.json"] },
   [cli("account/session-store.ts")]: { writes: ["account.json"] },
+  [cli("chat/default-model-notice.ts")]: { writes: ["default-model-notices.json"], other: ["trajectories.jsonl"] },
   [cli("providers/provider-store.ts")]: { writes: ["providers.json", "providers.lock"] },
   [cli("chat/custom-providers/path.ts")]: { writes: ["providers.json"] },
   [cli("providers/catalog-registry.ts")]: { writes: [], other: ["models-dev.json"] },
@@ -193,6 +194,10 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("earlier-work.ts")]: { writes: [], other: ["trajectories.jsonl"] },
   // Compares a folder with the home to choose its rights on Windows; the names it writes are its callers'.
   [cli("chat/private-file-windows.ts")]: { writes: [] },
+  // Reads the provider key file in the profile's home for the company's launch rules, and writes nothing.
+  [cli("chat/managed-launch-policy.ts")]: { writes: [] },
+  // Looks in backups/ for the copies that still hold an erased memory, and changes nothing there; user-data-migration.ts makes them.
+  [cli("memory-backup-copies.ts")]: { writes: [] },
   // Asks whether a project's file lies in the home, and writes nothing there.
   [cli("project-data-gate.ts")]: { writes: [] },
   [cli("user-data-migration-probe.ts")]: {

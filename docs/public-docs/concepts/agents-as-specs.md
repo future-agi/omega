@@ -65,7 +65,7 @@ export async function main() {
   const helper = agent({
     name: "Weather helper",
     instructions: "Call get_weather, then answer in one sentence.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [getWeather]
   });
   const file = JSON.stringify(helper.spec, null, 2); // (1)
@@ -98,7 +98,7 @@ export async function main() {
   "id": "weather-helper",
   "name": "Weather helper",
   "instructions": "Call get_weather, then answer in one sentence.",
-  "model": "openai:gpt-4o-mini",
+  "model": "openai:gpt-6-luna",
   "tools": [
     "get_weather"
   ],

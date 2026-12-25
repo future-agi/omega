@@ -12,7 +12,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Scheduler",
       instructions: "List the events before you create a link. Create a link only when the user asks for one.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: calendly
     },
     "What is on my calendar between 2026-11-16 and 2026-11-22? Then send me a single-use link for event type 5.",

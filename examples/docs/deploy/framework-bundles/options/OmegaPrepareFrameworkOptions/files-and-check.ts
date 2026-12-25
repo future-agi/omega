@@ -5,7 +5,7 @@ import { agent, createOmega } from "@omega/core";
 const support = agent({
   name: "Support",
   instructions: "Answer questions about the refund policy.",
-  model: "openai:gpt-4o-mini"
+  model: "openai:gpt-6-luna"
 });
 const app = createOmega({ agents: [support] });
 

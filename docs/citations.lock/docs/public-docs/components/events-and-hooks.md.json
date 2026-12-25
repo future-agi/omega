@@ -10,7 +10,7 @@
       "packages/core/src/framework.ts:1908-1915": [{ "text": "(hop, hopInput, options) => runAsRegisteredAgent(this, hop.id, () => this.controller.run(askAgentRunSpec(this, hop), hopInput, options))));", "sha": "a7fa58b4d73e" }],
       "packages/core/src/framework.ts:2030-2035": [{ "text": "// No decision yet (no handler, or a deferral): hand the host a plain-JSON record to decide on later, in any process.", "sha": "f9c9c9b56427" }],
       "packages/core/src/framework.ts:2752-2767": [{ "text": "* would make every user turn read as runtime-authored, so the session drops it.", "sha": "1a3960b2d282" }],
-      "packages/core/src/framework.ts:2949-2974": [{ "text": "* from the vendor's env var). So the smallest working idiom is just `tool` + `runAgent`:", "sha": "6662e9cea024" }],
+      "packages/core/src/framework.ts:2949-2974": [{ "text": "* from the vendor's env var). So the smallest working idiom is just `tool` + `runAgent`:", "sha": "47f8e198bade" }],
       "packages/core/src/framework.ts:5187-5194": [{ "text": "if (text.trim().length > 0) lines.push(`Original request: ${text}`);", "sha": "5f08c6e68a87" }],
       "packages/core/src/framework.ts:612-647": [{ "text": "}", "sha": "db804695f6b1" }],
       "packages/core/src/harness-os-managed-agents.ts:1-8": [{ "text": "/**", "sha": "b676293fcb16" }],

@@ -26,7 +26,7 @@
  *
  * A `--sessions` id reaches a session with no user, as a session id reaches a memory record with no owner.
  */
-import { chmod, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { isDurableRunRecord, renameWithRetry, withFileStoreLock, type DurableRunRecord, type JsonObject, type Message } from "@omega/core";
 import { CHAT_SESSION_USER_METADATA_KEY } from "./chat/chat-user-id.js";
@@ -113,6 +113,11 @@ export function chatSessionEraseSelects(record: DurableRunRecord, selection: Cha
     && (selection.workspaceId === undefined || projects.length === 0 || ofProject(selection.workspaceId));
 }
 
+/** The name and the user of a saved session, and when it began. */
+export function chatSessionOwner(record: DurableRunRecord): { readonly sessionId: string; readonly userId: string | undefined; readonly since: string } {
+  return { sessionId: metadataString(record.metadata, CHAT_SESSION_METADATA_KEY) ?? "", userId: nonEmpty(metadataString(record.metadata, CHAT_SESSION_USER_METADATA_KEY)), since: record.createdAt };
+}
+
 export function chatSessionMatch(record: DurableRunRecord): ChatSessionMatch {
   return { sessionId: metadataString(record.metadata, CHAT_SESSION_METADATA_KEY) ?? "", recordId: record.id, turns: countTurns(restoreTranscript(record)) };
 }
@@ -191,7 +196,7 @@ export async function eraseChatSessions(
     const legacy = await readJson(storePath);
     if (Array.isArray(legacy)) {
       const kept = legacy.filter((row) => !(isObject(row) && typeof row["id"] === "string" && ids.has(row["id"])));
-      if (kept.length !== legacy.length) await writeJsonAtomic(storePath, kept);
+      if (kept.length !== legacy.length) await writeJsonAtomic(await realpath(storePath), kept); // a link that was not refused above: the file it leads to
     }
   });
   const stored = await storedRows(storePath);
@@ -366,8 +371,12 @@ async function names(dir: string): Promise<string[]> {
   return (await readdir(dir, { withFileTypes: true }).catch(() => [])).filter((entry) => entry.isFile()).map((entry) => entry.name).sort();
 }
 
-/** 0600 temporary file and rename, the store's own write convention: no partial file at the final path. */
-async function writeJsonAtomic(file: string, value: unknown): Promise<void> {
+/**
+ * 0600 temporary file and rename, the store's own write convention: no partial file at the final path. Through a link the person made, the file it
+ * leads to is written: a new file in the place of the link would leave the erased text in the old one. One that came with the project is replaced.
+ */
+async function writeJsonAtomic(link: string, value: unknown): Promise<void> {
+  const file = cameWithUntrustedFolder(link, process.env, true) ? link : await realpath(link).catch(() => link);
   const temporary = `${file}.${process.pid}.erase.tmp`;
   await writeFile(temporary, `${JSON.stringify(value, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
   await chmod(temporary, 0o600).catch(() => undefined);
@@ -472,6 +481,7 @@ function fileHolder(label: string, name: string, subject: SessionPlace, known: r
 
 // ---- (creation-time turn author): appended so no line above moves ----
 import { chatTurnAuthorOf } from "./chat/session-controls.js";
+import { cameWithUntrustedFolder } from "./project-data-gate.js";
 
 function derivedHolder(
   row: DurableRunRecord,

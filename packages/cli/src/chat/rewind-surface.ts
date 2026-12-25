@@ -392,9 +392,11 @@ function formatNotRestored(diff: RewindDiffSummary, forPerson: boolean, isOver: 
   return [`  Not restored by default (${held.length}; these may be your own edits, --include-unscoped reverts them too): ${shortList(held)}`];
 }
 
+const NOT_HELD = "not in the checkpoint, which outside git takes up to 5,000 files, 8 MB each and 64 MB together";
+
 /** What the turns leave behind and a restore never takes away: moved files, and files no checkpoint holds. Every path is named. */
 function formatMovesNotUndone(files: Pick<RewindRestoreResult, "applied" | "diff"> | undefined, includeUnscoped: boolean): string[] {
-  const { movesNotUndone: moves = [], overwrittenByMoves: overwritten = [], keptAtMovedPaths: kept = [], keptNotInCheckpoint: unheld = [], keptOnlyCopies: only = [] } = files?.diff ?? {};
+  const { movesNotUndone: moves = [], overwrittenByMoves: overwritten = [], keptAtMovedPaths: kept = [], keptNotInCheckpoint: unheld = [], keptOnlyCopies: only = [], keptNotHeld: notHeld = [], goneNotHeld: gone = [] } = files?.diff ?? {};
   const names = moves.map(({ from, to, copy }) => `${from} -> ${to}${copy ? " (copy)" : ""}`).join(", ");
   return [
     ...(moves.length === 0 ? [] : [`  Not undone (${moves.length}; Omega moved or copied these, and /rewind leaves them at the new path, also with --include-unscoped): ${names}`]),
@@ -402,6 +404,8 @@ function formatMovesNotUndone(files: Pick<RewindRestoreResult, "applied" | "diff
     ...(kept.length === 0 ? [] : [`  Left as it is now (${kept.length}; a move used this path or a folder around it): ${shortList(kept)}`]),
     ...(unheld.length === 0 ? [] : [`  Not removed (${unheld.length}; already on disk when Omega's file tools first used it, and not in the checkpoint): ${unheld.join(", ")}`]),
     ...(only.length === 0 ? [] : [`  Left as it is now (${only.length}; no other file would have its text): ${only.join(", ")}`]),
+    ...(notHeld.length === 0 ? [] : [`  Left as it is now (${notHeld.length}; ${NOT_HELD}): ${shortList(notHeld)}`]),
+    ...(gone.length === 0 ? [] : [`  Not brought back (${gone.length}; ${NOT_HELD}): ${shortList(gone)}`]),
     // Only where it holds: with --include-unscoped the backup may lack a file that was untracked at first.
     ...(files?.applied === true && !includeUnscoped && (files.diff?.modified.length ?? 0) + (files.diff?.deleted.length ?? 0) > 0
       ? ["  /redo puts back the files this /rewind modified or removed."]

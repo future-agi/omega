@@ -16,7 +16,7 @@ const SRC = path.dirname(fileURLToPath(import.meta.url));
 
 /** The functions that apply the managed model policy, and the local ones that call them. */
 const GATES =
-  /\b(?:requirePermittedModel|modelRefusal|resolvedModelRefusal|permittedBackend|managedModelRefusal|checkCurrentModelPolicy|permittedWebModel|permittedClaudeCodeModel|permittedFetch)\(/u;
+  /\b(?:requirePermittedModel|modelRefusal|resolvedModelRefusal|namedBackendRefusal|permittedBackend|managedModelRefusal|checkCurrentModelPolicy|permittedWebModel|permittedClaudeCodeModel|permittedFetch)\(/u;
 
 /** Names from `@omega/*` that look like provider factories (`create…FromProvider` takes one instead). */
 const FACTORY =
@@ -69,7 +69,7 @@ const PLACES: Readonly<Record<string, Place>> = {
   "web-command.ts > resolveWebProvider": [2, "checked"],
   "web-agent-spec.ts > resolveWebVertexProvider": [1, "passes"],
   // Chat: the launch and each switch are checked, by the functions that call these resolvers.
-  "chat-command.ts > runChatCommand": [2, "checked"],
+  "chat-command.ts > runChatCommand": [3, "checked"], // the third, after a sign-out, asks in rebindLineProvider
   "chat-command/startup.ts > resolveChatCommandStartup": [2, "passes"],
   "chat/startup-runtime.ts > resolveChatStartupRuntime": [1, "passes"],
   "chat/tui/live-controller.ts > createLiveTuiController": [7, "checked"],
@@ -77,8 +77,9 @@ const PLACES: Readonly<Record<string, Place>> = {
   "chat/tui/provider-rebind.ts > resolveTuiClaudeCodeProviderRebind": [1, "passes"],
   "chat/tui/provider-rebind.ts > resolveTuiConnectProviderRebind": [4, "passes"],
   "chat/tui/provider-rebind.ts > resolveTuiVertexProviderRebind": [1, "passes"],
+  "chat/line-model-target.ts > rebindLineProvider": [1, "passes"], // line mode's /model to another provider
   "chat/slash-command-composition.ts > createChatSlashComposition": [
-    1,
+    2,
     "exempt: /model asks the policy (chat/model-surface.ts) before it calls this switch",
   ],
   // What those resolvers are made of.
@@ -96,7 +97,7 @@ const PLACES: Readonly<Record<string, Place>> = {
   "chat/previous-default-model.ts > resolveDefaultConnectBackend": [3, "passes"],
   "chat/previous-default-model.ts > withNextChatGptModels": [1, "passes"], // it asks about each of its own models too
   "chat/vertex-backend.ts > resolveVertexChatBackend": [2, "passes"],
-  "connect/backend.ts > buildProvider": [8, "passes"],
+  "connect/backend.ts > buildProvider": [9, "passes"],
   "connect/backend.ts > resolveConnectBackend": [3, "passes"],
   "connect/configured-endpoint.ts > azureApiKeyProvider": [1, "passes"],
   "providers/resolve-selection.ts > buildTransport": [3, "passes"],

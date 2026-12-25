@@ -7,11 +7,12 @@
  *   - Mandatory secret/credential redaction (`scanSecretsAndPii` + `redactFindings`)
  *   - Strict fail-closed 5-ID tenancy (`orgId`, `workspaceId`, `agentId`, `ownerId`, `sessionId`)
  *   - Structural SHA-256 deduplication so repeated writes never bloat the ledger
- *   - Full cryptographic erasure support (`redactContent: true`)
+ *   - Erasure of an episode together with its text in the change history
  */
 
 import { createHash } from "node:crypto";
 import { redactFindings, scanSecretsAndPii } from "../guards/secret-scan.js";
+import { eraseOwnedMemories } from "../memory-owned-erasure.js";
 import { createTenantScopedMemoryStore } from "../memory-tenant-scoped-store.js";
 import type { MemoryScopeIdentity, MemoryStore } from "../stores/memory.js";
 import type { JsonObject, JsonValue, MemoryRecord, MemoryScope } from "../types.js";
@@ -640,19 +641,15 @@ export class ActionEpisodeLedger {
   }
 
   /**
-   * Cryptographically erase an ActionEpisode by recordId or episodeId.
-   * Uses `redactContent: true` so audit snapshots & tombstones hold zero residual content.
+   * Erase an ActionEpisode by recordId or episodeId, with its text in the store's change history. `true` when both are
+   * confirmed gone; `false` when this tenant has no such episode or the erase was not confirmed, so call it again then.
    */
   async eraseEpisode(recordOrEpisodeId: string): Promise<boolean> {
-    const episodes = await this.listEpisodes();
-    const match = episodes.find(
-      (ep) => ep.recordId === recordOrEpisodeId || ep.episodeId === recordOrEpisodeId
-    );
-    if (match?.recordId === undefined) return false;
-    return this.rawStore.delete(match.recordId, {
-      identity: this.tenant.identity,
-      redactContent: true
+    const erasures = await eraseOwnedMemories(this.rawStore, this.tenant.identity, (record) => {
+      const episode = extractActionEpisodeFromRecord(record);
+      return episode !== undefined && (record.id === recordOrEpisodeId || episode.episodeId === recordOrEpisodeId);
     });
+    return erasures.length > 0 && erasures.every((entry) => entry.erased);
   }
 }
 

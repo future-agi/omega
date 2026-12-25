@@ -22,7 +22,7 @@ export interface VendorRefusal {
 /** The refusals, keyed by the case name the page's `what-you-see.ts <case>` commands use. */
 export const REFUSALS = {
   "invalid-key": {
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     status: 401,
     body: {
       error: {
@@ -47,11 +47,11 @@ export const REFUSALS = {
     }
   },
   "model-not-found": {
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     status: 404,
     body: {
       error: {
-        message: "The model `gpt-4o-mini` does not exist or you do not have access to it.",
+        message: "The model `gpt-6-luna` does not exist or you do not have access to it.",
         type: "invalid_request_error",
         param: null,
         code: "model_not_found"
@@ -59,12 +59,12 @@ export const REFUSALS = {
     }
   },
   "rate-limit": {
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     status: 429,
-    body: { error: { message: "Rate limit reached for gpt-4o-mini.", type: "requests", code: "rate_limit_exceeded" } }
+    body: { error: { message: "Rate limit reached for gpt-6-luna.", type: "requests", code: "rate_limit_exceeded" } }
   },
   quota: {
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     status: 429,
     body: {
       error: {
@@ -76,11 +76,11 @@ export const REFUSALS = {
     }
   },
   "context-length": {
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     status: 400,
     body: {
       error: {
-        message: "This model's maximum context length is 128000 tokens.",
+        message: "This model's maximum context length is 1050000 tokens.",
         type: "invalid_request_error",
         param: "input",
         code: "context_length_exceeded"

@@ -8,7 +8,7 @@ import { main } from "./sia.ts";
 export const EXPECTED = [
   "defaults:    sia --task gpqa --max_gen 5 --run_id 1 --backend claude",
   "all options: /opt/sia/bin/sia --task lawbench --max_gen 3 --run_id nightly --backend openhands " +
-    "--meta_model claude-sonnet-4-6 --task_model gpt-4o-mini --seed 3",
+    "--meta_model claude-sonnet-4-6 --task_model gpt-6-luna --seed 3",
   "  cwd sia-work, env ANTHROPIC_API_KEY, source https://github.com/your-org/sia@abc1234",
   "refused: SIA reference manifest requires exactly one of task or taskDir.",
   "refused: maxGenerations must be a positive integer.",

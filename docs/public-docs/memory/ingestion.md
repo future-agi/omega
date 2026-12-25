@@ -680,7 +680,7 @@ The crawl stays on the seeds' hosts, honours `robots.txt`, fetches only HTML, st
 
 <details><summary>Source</summary>
 
-The fetch loop and its skip reasons are `crawlSite` (`packages/memory/src/ingest/connector-crawl.ts:188-334`); template removal and the yielded documents are `crawlPuller` (`packages/memory/src/ingest/connector-crawl.ts:359-430`); a page with no sections is reported at `packages/memory/src/ingest/connector-crawl.ts:372-382`. URL identity is `normalizeCrawlUrl` (`packages/memory/src/ingest/crawl-policy.ts:38-65`).
+The fetch loop and its skip reasons are `crawlSite` (`packages/memory/src/ingest/connector-crawl.ts:199-368`); template removal and the yielded documents are `crawlPuller` (`packages/memory/src/ingest/connector-crawl.ts:393-469`); a page with no sections is reported at `packages/memory/src/ingest/connector-crawl.ts:407-421`. URL identity is `normalizeCrawlUrl` (`packages/memory/src/ingest/crawl-policy.ts:38-65`).
 
 </details>
 

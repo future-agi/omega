@@ -398,35 +398,38 @@ export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition
         }
         // Cap at the top matches so a fuzzy query can't wipe the whole store in one call.
         const ids = (hits as unknown[]).map(resultId).filter((id): id is string => id !== undefined).slice(0, 5);
-        const forgotten: { hash: string; verified: boolean }[] = []; const unverified = new Set<ForgetUnverifiedCause>(); // the value-free causes of the receipts that are not verified
-        const failed: { id: string; reason: string }[] = [];
+        let forgotten: { hash: string; verified: boolean }[] = []; const unverified = new Set<ForgetUnverifiedCause>(); // the value-free causes of the receipts that are not verified
+        const failed: { id: string; reason: string }[] = [], erased: ErasedMemory[] = [];
         for (const id of ids) {
           try {
             const receipt = await verifiablyDeleteMemory(deps.memory, id, { reason: `user 'forget' request: ${query}` });
-            if (receipt.deleted) { forgotten.push({ hash: receipt.contentSha256 ?? "", verified: receipt.verified }); for (const cause of forgetUnverifiedCausesOf(receipt)) unverified.add(cause); }
+            if (receipt.deleted) { erased.push({ id, content: resultContent(hits.find((hit) => resultId(hit) === id)) }); forgotten.push({ hash: receipt.contentSha256 ?? "", verified: receipt.verified }); for (const cause of forgetUnverifiedCausesOf(receipt)) unverified.add(cause); }
             else failed.push({ id, reason: "the store did not delete the record" });
           } catch (error) {
             failed.push({ id, reason: error instanceof Error ? error.message : String(error) });
           }
         }
+        const backups = backupCopiesLeft(erased), rest = backups.lines.length > 0 ? ` Tell them this too: ${backups.lines.join("; ")}` : "";
+        if (backups.lines.length > 0) unverified.add("upgrade backup kept");
+        forgotten = forgotten.map((item, index) => ({ ...item, verified: item.verified && !backups.kept.has(erased[index]!.id) }));
         if (failed.length > 0) {
           return {
             ok: false,
             forgotten: forgotten.length,
             proof: forgotten,
             failed,
-            note: `${failed.length} matching fact(s) are STILL STORED: the delete failed. Do not say they were forgotten.`
+            note: `${failed.length} matching fact(s) are STILL STORED: the delete failed. Do not say they were forgotten.${rest}`
           };
         }
-        return { ok: true, forgotten: forgotten.length, proof: forgotten, note: forgotten.length > 0 ? forgetErasedNote(unverified) : "nothing matched" };
+        return { ok: true, forgotten: forgotten.length, proof: forgotten, note: forgotten.length > 0 ? `${forgetErasedNote(unverified)}${rest}` : "nothing matched" };
       }
     })
   ];
 }
 
 /** Why a forget receipt is not verified, as the model reads it: a fixed label with no path, id or text. */
-type ForgetUnverifiedCause = "file residual" | "audit residual" | "verification failed";
-const FORGET_UNVERIFIED_ORDER: readonly ForgetUnverifiedCause[] = ["file residual", "audit residual", "verification failed"];
+type ForgetUnverifiedCause = "file residual" | "audit residual" | "verification failed" | "upgrade backup kept";
+const FORGET_UNVERIFIED_ORDER: readonly ForgetUnverifiedCause[] = ["file residual", "audit residual", "verification failed", "upgrade backup kept"];
 
 /** The causes that keep one receipt from being verified (none for a verified receipt). */
 function forgetUnverifiedCausesOf(receipt: Awaited<ReturnType<typeof verifiablyDeleteMemory>>): ForgetUnverifiedCause[] {
@@ -461,6 +464,7 @@ function rememberUserNote(project: string, userId: string, checkedAgainst: strin
 // Appended so no line above moves.
 import { MEMORY_SUPERSEDES_METADATA_KEY } from "@omega/core";
 import { localRefusal } from "./query-terms.js";
+import { backupCopiesLeft, type ErasedMemory } from "../memory-backup-copies.js";
 
 /** What recall tells the model when it found facts: how to correct one (a tool result, not the system prompt). */
 export const RECALL_CORRECTION_NOTE = "To correct one of these facts, call remember with the new fact and its id in replaces.";

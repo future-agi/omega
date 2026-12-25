@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { replyExchange, withReplay } from "@omega/core/testing";
 import { main as example } from "./sandbox-first.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 export const LINES = [
   "echo hello",
   "echo checking && curl -s https://status.example.test",

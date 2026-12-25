@@ -53,7 +53,7 @@ export function codingApp(root: string, model: string, approveTool?: ToolApprova
   });
 }
 
-export async function main(model = "openai:gpt-4o-mini", root?: string) {
+export async function main(model = "openai:gpt-6-luna", root?: string) {
   const project = root ?? (await createProject());
   const result = await codingApp(project, model).run(TASK);
   for (const call of result.toolResults) console.log(describeCall(call));

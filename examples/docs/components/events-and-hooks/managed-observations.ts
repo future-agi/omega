@@ -11,7 +11,7 @@ import {
 export async function main(ctx: ManagedTaskExecutionContext) {
   const observed: ManagedRuntimeObservation[] = [];
   const executor = createAgentLoopExecutor({
-    provider: createProviderFromModel("openai:gpt-4o-mini"),
+    provider: createProviderFromModel("openai:gpt-6-luna"),
     buildTools: () => [],
     observations: {
       sink: { record: (observation) => observed.push(observation) }, // (1)

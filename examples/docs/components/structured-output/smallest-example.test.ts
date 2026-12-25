@@ -42,7 +42,7 @@ test("the output script prints the value", async (t) => {
 
 test("the model sees the contract appended to the instructions, with the exact schema runJson checks", async () => {
   assert.equal((await modelView()).join("\n"), [
-    "request 1: gpt-4o-mini",
+    "request 1: gpt-6-luna",
     "system: Classify the support ticket. Priority 1 is the most urgent.",
     "",
     "Structured output contract:",

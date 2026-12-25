@@ -7,12 +7,12 @@ const explain = (topic: string) => `Explain ${topic} in one sentence.`; // (1)
 
 export async function main() {
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [
       agent({
         name: "Explainer",
         instructions: "You are a helpful assistant.", // (2)
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         tools: [] // (3)
       })
     ]

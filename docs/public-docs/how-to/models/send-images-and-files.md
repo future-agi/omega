@@ -71,7 +71,7 @@ A list of parts is a run input, the same as a string:
 <!-- include: examples/docs/how-to/models/hm1/send-images-and-files/image-input.ts#L21-L29 -->
 ```ts
 // Step 3: run the agent on a model that takes images.
-export async function main(imagePath = "receipt.png", model = "openai:gpt-4o-mini") {
+export async function main(imagePath = "receipt.png", model = "openai:gpt-6-luna") {
   const result = await runAgent(
     { name: "Receipt reader", instructions: "Answer from the image only.", model }, // (1)
     await receiptQuestion(imagePath) // (2)

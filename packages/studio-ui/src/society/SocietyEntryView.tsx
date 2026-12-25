@@ -30,7 +30,7 @@ const SOCIETY: FoldedKind<StudioSocietyFrame, SocietyScreenState> = {
     start: "Run the society to watch it form, member by member.", stopped: "The society's event stream stopped.",
     waiting: "Waiting for the society to start…", none: "This run sent no society events."
   },
-  canvas: (state, selectedId, onSelect, empty) => <SocietyCanvas fold={state.fold} board={state.board} boardMembers={state.boardMembers} selectedMemberId={selectedId} onSelect={onSelect} empty={empty} />,
+  canvas: (state, selectedId, onSelect, empty) => <SocietyCanvas fold={state.fold} board={state.board} boardMembers={state.boardMembers} cutOff={state.cutOff} selectedMemberId={selectedId} onSelect={onSelect} empty={empty} />,
   scrubber: (frames, state, position, live, replaying, onScrub, onReplay, onStopReplay) => (
     <SocietyScrubber frames={frames} fold={state.fold} position={position} live={live} replaying={replaying} onScrub={onScrub} onReplay={onReplay} onStopReplay={onStopReplay} />
   ),
@@ -41,6 +41,7 @@ const SOCIETY: FoldedKind<StudioSocietyFrame, SocietyScreenState> = {
       board={state.board}
       boardMembers={state.boardMembers}
       position={position}
+      over={state.over}
       tab={tab}
       selectTab={selectTab}
       close={close}

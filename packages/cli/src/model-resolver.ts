@@ -107,7 +107,8 @@ export function resolveModelTiers(options: ResolveModelTiersOptions = {}): Model
 }
 
 // Imported here rather than at the top so the lines above keep their numbers (docs cite them).
-import { KEEP_LEXICAL, selectMemoryEmbedder } from "./memory-embedder-selection.js";
+import { KEEP_LEXICAL, selectMemoryEmbedder, type MemoryEmbedderProvider } from "./memory-embedder-selection.js";
+import { embedderRefusal } from "./model-policy.js";
 
 export interface ResolveDefaultEmbedderOptions {
   /** Credential/env source (default process.env). */
@@ -118,6 +119,8 @@ export interface ResolveDefaultEmbedderOptions {
   readonly model?: string;
   /** Vertex location. Default the adapter's `us-central1` (embedding models are regional). */
   readonly location?: string;
+  /** Gets why the managed settings refuse the provider, for a caller that says it in its own line. */
+  readonly onRefused?: ((why: string) => void) | undefined;
 }
 
 /**
@@ -216,13 +219,22 @@ function memoryEmbedderNotice(details: VertexEmbedderDisclosure): string {
 function selectEmbedder(options: ResolveDefaultEmbedderOptions): BatchMemoryEmbedder | undefined {
   const env = options.env ?? process.env;
   const say = (line: string): void => sayOnce(env, line);
+  const refusal = (provider: MemoryEmbedderProvider, address?: string): string | undefined => embedderRefusal(env, provider, address);
   return selectMemoryEmbedder({
     env,
+    refusal,
+    onRefused: options.onRefused,
     vertex: (model, dimensions) =>
       resolveDefaultEmbedderImpl(
         { ...options, ...(model !== undefined ? { model } : {}) },
         (details) => say(memoryEmbedderNotice(details)),
-        dimensions
+        dimensions,
+        () => {
+          const refused = refusal("vertex");
+          if (refused === undefined) return;
+          say(`omega: memory recall may not use vertex: ${refused}; memory recall stays lexical.\n`);
+          throw new Error(refused);
+        }
       ),
     ...(options.model !== undefined ? { vertexModel: options.model } : {}),
     notice: say,
@@ -254,7 +266,9 @@ function sayOnce(env: object, line: string): void {
 function resolveDefaultEmbedderImpl(
   options: ResolveDefaultEmbedderOptions,
   disclose?: (details: VertexEmbedderDisclosure) => void,
-  dimensions?: number
+  dimensions?: number,
+  /** Throws when no request may be made any more. */
+  admit?: () => void
 ): BatchMemoryEmbedder | undefined {
   const env = options.env ?? (typeof process !== "undefined" ? process.env : {});
   // OMEGA_OFFLINE=1 keeps recall lexical: no text leaves the machine, whatever credentials are set.
@@ -280,12 +294,13 @@ function resolveDefaultEmbedderImpl(
       project,
     };
     let disclosed = false;
-    getToken = () => {
+    getToken = async () => {
+      admit?.();
       if (!disclosed) {
         disclosed = true;
         disclose(details);
       }
-      return tokenSource();
+      return await tokenSource();
     };
   }
   return createVertexEmbedder({

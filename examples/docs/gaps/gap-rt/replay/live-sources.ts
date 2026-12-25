@@ -21,7 +21,7 @@ export async function main() {
       id: "desk",
       name: "Order desk",
       instructions: "Answer order questions in one sentence.",
-      model: "openai:gpt-4o-mini"
+      model: "openai:gpt-6-luna"
     },
     sessionId: "call-31",
     recordingMode: "content",

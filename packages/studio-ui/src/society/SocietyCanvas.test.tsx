@@ -310,10 +310,10 @@ describe("SocietyCanvas, members without a task", () => {
     const needsYou = () =>
       host!.querySelector('[data-testid="society-needs-you"]')?.textContent ?? "";
     const frames = smallSociety();
-    // Read live, long after everybody was last heard of: the watchdog calls all three silent.
+    // Read live, long after everybody was last heard of: only the member at work is silent.
     const model = new SocietyScreenModel({ clock: () => Date.now() + 3_600_000 });
     model.setItems(frames.slice(0, 6));
-    expect(model.at(6).board.needsYou).toEqual(["m-1", "m-2", "m-3"]);
+    expect(model.at(6).board.needsYou).toEqual(["m-2"]);
     await show(6, frames, model);
     expect(needsYou()).toBe("Needs you 1m-2stalled");
     expect(rows().map((row) => row[1])).toEqual(["No task yet", "stalled", "Waiting"]);
@@ -325,9 +325,24 @@ describe("SocietyCanvas, members without a task", () => {
     expect(rows().map((row) => row[1])).toEqual(["No task yet", "ok", "Not chosen"]);
   });
 
-  it("keeps a member's own state when its task was still open at the end", async () => {
+  it("calls a member stopped when its task was still open at the end", async () => {
     const frames = smallSociety().filter((frame) => frame.frame !== 7);
     await show(frames.length, frames);
-    expect(rows()[1]).toEqual(["Ben", "running", "critic"]);
+    expect(rows()[1]).toEqual(["Ben", "stopped", "critic"]);
+    expect(host!.querySelector('[data-testid="society-cut-off"]')).toBeNull();
+  });
+
+  it("says that a run stopped without an end", async () => {
+    const frames = smallSociety().slice(0, 6);
+    const model = new SocietyScreenModel({ clock: () => Date.now() + 3_600_000 });
+    await show(6, frames, model.setItems(frames, true));
+    expect(host!.querySelector('[data-testid="society-cut-off"]')?.textContent).toBe(
+      "This run stopped without an end. The board shows what it recorded until then.",
+    );
+    expect(rows().map((row) => row[1])).toEqual(["No task yet", "stopped", "Not chosen"]);
+    expect(host!.querySelector(".society-review")).toBeNull();
+    expect(host!.querySelector('[data-testid="society-needs-you"]')?.textContent).toBe(
+      "Needs you 0Nothing needs attention.",
+    );
   });
 });

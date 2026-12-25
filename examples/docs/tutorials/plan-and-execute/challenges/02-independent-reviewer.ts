@@ -26,7 +26,7 @@ export function reviewer(lineage: string[] = ["release-review"]): OrganHook {
 }
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   gate: OrganHook = reviewer()
 ) {
   const tree = await runVerifiedTaskTree(GOAL, { ...releaseTree(provider), hooks: [gate] });

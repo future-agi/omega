@@ -190,7 +190,7 @@ describe.runIf(confines)("the installed command and the compile cache", () => {
     const act = (what) =>
       writeFileSync(
         path.join(root, "bundle", "part.mjs"),
-        `globalThis[Symbol.for("omega.start-cache")]?.finish(${what === "remove"});\nexport const part = "loaded";\n`,
+        `globalThis[Symbol.for("omega.start-cache")]?.finish(() => ${what === "remove"});\nexport const part = "loaded";\n`,
       );
     const chosen = path.join(root, "chosen by the file");
     const canary = path.join(chosen, "compile-cache", "canary");

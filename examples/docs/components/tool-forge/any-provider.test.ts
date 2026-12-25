@@ -26,8 +26,8 @@ test("the same example runs on an OpenAI model with no change but the model stri
     const json = exchange.response.json as { content: { text: string }[] };
     return json.content[0]!.text;
   });
-  const openai = texts.map((text, index) => replyExchange("openai:gpt-4o-mini", { id: `0${index + 1}`, text }));
-  const { result, requests } = await withReplay({ exchanges: openai }, () => main("openai:gpt-4o-mini"));
+  const openai = texts.map((text, index) => replyExchange("openai:gpt-6-luna", { id: `0${index + 1}`, text }));
+  const { result, requests } = await withReplay({ exchanges: openai }, () => main("openai:gpt-6-luna"));
   assert.equal(result.outcome.adopted, true);
   assert.ok(requests.every((request) => request.url === "https://api.openai.com/v1/responses"));
 });

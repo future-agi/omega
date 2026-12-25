@@ -11,7 +11,8 @@
  * 4. The chat relaunches in the target on the carried session (chat-relaunch.ts): `--workspace` and
  *    `--worktree` from the original launch are replaced, and `--backend` and `--model` when `/model` changed the
  *    backend since; every other launch flag is kept. The profile of a project does not go along (cd-profile.ts), and the
- *    provider goes along into another profile only when it starts there; otherwise that profile's own one is used.
+ *    provider goes along into another profile only when it starts there; otherwise that profile's own one is used. What
+ *    the person set in the chat goes along (cd-settings.ts).
  */
 import { existsSync, statSync } from "node:fs";
 import { homedir } from "node:os";
@@ -21,12 +22,12 @@ import type { ChatSlashCommand } from "../chat-slash-registry.js";
 import { resolveChatUserId, resolveProjectId } from "./agent-runtime.js";
 import { cdProfile, startsThere } from "./cd-profile.js";
 import { checkCdProvider, routeToCarry, type CdRoute } from "./cd-provider.js";
-import { requestChatRelaunch } from "./chat-relaunch.js";
+import { argsWithFullPaths, argsWithSettings, settingsForNextChat, type ChatSettingsNow } from "./cd-settings.js"; import { requestChatRelaunch } from "./chat-relaunch.js"; import { keptBackendOf } from "./kept-backend.js";
 import { confirmProjectProviders, projectProviderEntries, projectProviderLine, type ProjectProviderEntry } from "../connect/project-provider-boundary.js"; import { printableText } from "./directory-trust-inventory.js";
 import { describeTrustPersistFailure, directoryTrustAllowsRelaxations, recordDirectoryTrustDecision, resolveGitRoot } from "./directory-trust.js";
 import { CHAT_TUI_TURN_QUEUE_METADATA_KEY, createForkedSession, openChatSessionStore, updateSessionMetadata } from "./session-controls.js";
 import { confirmAddressed, withControlPrompt } from "./terminal-io.js";
-import type { ChatCommandIo } from "./types.js";
+import type { ChatUsageAccounting } from "./session-controls.js"; import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
 
 export const CD_COMMAND_ERROR_PROTOCOL = "omega-chat-command-error/v0";
@@ -47,6 +48,10 @@ export interface CdSlashCommandInput {
   readonly launchArgs: readonly string[];
   /** Absent, or undefined: the launch arguments still name what this chat runs on. */
   readonly getRoute?: () => CdRoute | undefined;
+  /** What is set in the chat now: it goes along. */
+  readonly getSettings?: () => ChatSettingsNow;
+  /** The tokens and money this chat has counted (`/cost`, `--token-budget`, `--cost-budget-usd`): the saved chat there goes on from them. */
+  readonly getUsage?: () => ChatUsageAccounting | undefined;
   readonly getSessionId: () => string;
   readonly getHistory: () => readonly Message[];
   readonly getAgentSpec: () => AgentSpec;
@@ -95,7 +100,8 @@ export function createCdSlashCommand<Ctx>(input: CdSlashCommandInput): ChatSlash
       const words = line.trim().split(/\s+/u).slice(1);
       const json = input.json || words.includes("--json");
       const rawTarget = words.filter((word) => word !== "--json").join(" ").trim();
-      await runCd(input, rawTarget, json);
+      const here = { workspace: path.resolve(input.workspaceRoot), cwd: process.cwd() };
+      await runCd({ ...input, launchArgs: argsWithFullPaths(input.launchArgs, here) }, rawTarget, json);
     }
   };
 }
@@ -181,6 +187,16 @@ async function runCd(input: CdSlashCommandInput, rawTarget: string, json: boolea
   if (after.refusal !== undefined) return stay(after.refusal);
   if (after.waits === true || after.seen !== provider.seen) return stay({ reason: "provider-changed", why: `what ${target} says about the provider of this chat changed while the question was open; /cd again to see it.` });
 
+  const settings = input.getSettings?.();
+  if (settings?.profile !== undefined) {
+    const { defaultPermissionProfile, modes } = loadManagedSettings(profile.there).settings;
+    if (settings.companyProfile === true && (defaultPermissionProfile ?? modes?.defaultProfile)?.trim() !== settings.profile) return stay({ reason: "permission-profile", why: `your organization's settings do not choose the permission profile of this chat, ${printableText(settings.profile)}, any more. Start omega chat in ${target}.` });
+    const found = resolvePermissionProfile(settings.profile, target, profile.there);
+    if (!found.ok) return stay({ reason: "permission-profile", why: `the permission profile of this chat does not work there: ${printableText(found.reason)}` });
+    const own = resolvePermissionProfile(settings.profile, current, env);
+    if (!own.ok || !sameRules(own.profile, found.profile)) return stay({ reason: "permission-profile", why: `the permission profile ${printableText(settings.profile)} has other rules in that folder than here. Choose another one with /permission-profile, or start omega chat in ${target}.` });
+  }
+
   // Carry the conversation into the target folder's store.
   await input.persistCurrent().catch(() => undefined);
   const fromSession = input.getSessionId();
@@ -189,9 +205,9 @@ async function runCd(input: CdSlashCommandInput, rawTarget: string, json: boolea
   const projectId = resolveProjectId(provisional, target);
   const userId = resolveChatUserId(provisional);
   const history = input.getHistory();
-  let carried = await createForkedSession(store, input.getAgentSpec(), fromSession, projectId, history, fromSession, userId);
+  let carried = await createForkedSession(store, input.getAgentSpec(), fromSession, projectId, history, fromSession, userId, input.getUsage?.());
   if (!carried.ok && carried.reason === "session_exists") {
-    carried = await createForkedSession(store, input.getAgentSpec(), fromSession, projectId, history, "", userId);
+    carried = await createForkedSession(store, input.getAgentSpec(), fromSession, projectId, history, "", userId, input.getUsage?.());
   }
   if (!carried.ok) {
     say({ moved: false, reason: "history-not-carried", detail: carried.reason, target, current }, `  Not moved: the history could not be saved in ${target} (${carried.reason ?? "unknown error"}). This chat stays in ${current}.`);
@@ -212,10 +228,12 @@ async function runCd(input: CdSlashCommandInput, rawTarget: string, json: boolea
       waitingLine = `The messages that still waited were not sent. They are kept in the chat of ${printableName(current)}.`;
     });
   }
-  const args = cdRelaunchArgs(input.launchArgs, target, carried.sessionId, routeThere);
+  const next = settings === undefined ? undefined : settingsThere(settings, input.launchArgs, target, profile.there);
+  const kept = cdRelaunchArgs(input.launchArgs, target, carried.sessionId, routeThere);
+  const args = settings === undefined || next === undefined ? kept : argsWithSettings(kept, settings, next.fullAccess, env);
   const profileLine = profile.changed ? `This chat runs in the ${profile.name} profile now.` : undefined;
-  const noteLines = [profileLine, waitingLine].filter((line) => line !== undefined);
-  requestChatRelaunch({ args, cwd: target, ...(own !== env ? { env: own } : {}), ...(noteLines.length > 0 ? { note: noteLines.join("\n  ") } : {}) });
+  const noteLines = [profileLine, waitingLine, ...(next?.notes ?? [])].filter((line) => line !== undefined);
+  requestChatRelaunch({ args, cwd: target, ...keptBackendOf(input.launchArgs, args), ...(own !== env ? { env: own } : {}), ...(next !== undefined ? { carried: next.carried } : {}), ...(noteLines.length > 0 ? { note: noteLines.join("\n  ") } : {}) });
   say(
     { moved: true, from: current, target, sessionId: carried.sessionId, turns: carried.turns, relaunch: ["omega", "chat", ...args], ...(profile.changed ? { profile: profile.name } : {}) },
     `  Moving this chat to ${target} (session ${carried.sessionId}, ${carried.turns} turn${carried.turns === 1 ? "" : "s"} kept). Restarting there…`
@@ -270,5 +288,28 @@ function isDirectory(dir: string): boolean {
   }
 }
 
+/** Whether two profiles of one name allow the same. Where they come from and how they are described does not count. */
+function sameRules(one: PermissionProfile, other: PermissionProfile): boolean {
+  const rules = ({ mode, sandboxNetwork, egressAllowlist, confineShell, tools }: PermissionProfile) => ({ mode, sandboxNetwork, egressAllowlist, confineShell, tools });
+  return isDeepStrictEqual(rules(one), rules(other));
+}
+
+/** What the settings of this chat become in `target`, by the rules of that folder and of the company. */
+function settingsThere(now: ChatSettingsNow, launchArgs: readonly string[], target: string, there: NodeJS.ProcessEnv): ReturnType<typeof settingsForNextChat> {
+  const { project, config } = readChatConfigScopes(target, there);
+  const { settings } = loadManagedSettings(there);
+  const named = now.profile === undefined ? undefined : resolvePermissionProfile(now.profile, target, there);
+  return settingsForNextChat(now, launchArgs, {
+    folder: printableName(target),
+    folderMode: project.permissionMode,
+    startMode: named?.ok === true ? named.profile.mode : config.permissionMode,
+    allowed: (mode) => checkManagedModePolicy(settings, mode).allowed
+  });
+}
+
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { readChatConfigScopes } from "./config.js";
+import { checkManagedModePolicy, loadManagedSettings } from "./managed-settings.js";
+import { resolvePermissionProfile, type PermissionProfile } from "./permission-profiles.js";
+import { isDeepStrictEqual } from "node:util";
 import { outsideLines, printableName, terminalColumns, wrapOutside } from "../consent-text.js";

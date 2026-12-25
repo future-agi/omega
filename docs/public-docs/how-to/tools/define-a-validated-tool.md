@@ -69,7 +69,7 @@ The model is sent the tool's name, its description and the whole schema, so it c
 export const quoteDesk = agent({
   name: "Quote desk",
   instructions: "Price orders with quote_order, then answer in one sentence.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: [quoteOrder]
 });
 ```

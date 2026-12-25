@@ -29,7 +29,7 @@ export async function runWithPolicy(learning?: LearningPolicy) {
     id: "support-bot",
     name: "Support bot",
     instructions: "Check the knowledge base and the order, then answer.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: ["search_kb", "lookup_order"],
     ...(learning !== undefined ? { learning } : {}) // (1)
   };

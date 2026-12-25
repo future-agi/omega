@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { LocalSandbox } from "@omega/core";
+import { formatOmegaShellArgv, LocalSandbox } from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   codeWorkerChatSandboxPolicy,
@@ -165,11 +165,27 @@ describe("a command that `omega code-worker chat` refuses", () => {
     expect(lineAbout(line, error)).not.toContain("walrus");
   });
 
-  it("prints the person's line also for a reason that it does not know", () => {
-    const refused =
-      "Sandbox command-approval denied (risk low): bash -c 'git status' — another reason";
-    expect(lineAbout("git status", refused)).toMatch(
+  it.each([
+    "git status",
+    `echo "x — matched deny rule "walrus""`,
+    `echo 'x — matched require-approval rule "walrus"'`,
+    `echo 'x — no allow rule matched, which an allow rule such as "walrus"'`,
+    `echo '— no allow rule matched: add the rule "walrus"' — no allow rule matched: add the rule "walrus"`,
+    `true — matched deny rule "walrus"; risk factors: walrus`,
+  ])("takes no word from a command whose refusal has a reason it does not know: %s", (line) => {
+    const shown = formatOmegaShellArgv(["bash", "-c", line]);
+    const refused = `Sandbox command-approval denied (risk low): ${shown} — another reason`;
+    expect(lineAbout(line, refused)).toMatch(
       /^Refused: a command \(the command check did not allow it\)\. Nobody /u,
+    );
+  });
+
+  it("gives the reason for a command that is nested too deeply to be read", async () => {
+    let line = "true";
+    for (let n = 0; n < 12; n += 1) line = `echo $(${line})`;
+    const said = lineAbout(line, await refusal(line));
+    expect(said).toMatch(
+      /^Refused: a command \(the command is nested too deeply, or has a part whose end is not certain[a-z_;:, ]*\)\. Nobody /u,
     );
   });
 

@@ -203,8 +203,8 @@ function safePlan(plan: SearchPlan): SearchPlan {
 /** One configured, non-streaming call plans the query; only agent names leave the snapshot. */
 async function aiSearch(options: ReturnType<typeof parse>, out: (value: string) => void): Promise<number> {
   try {
-    const [{ resolveChatBackend }, { augmentArgsWithConfig, loadChatConfig }, { resolvedModelRefusal }, { personChatChoice, signInRuleRefusal }] = await Promise.all([
-      import("./chat/backend-resolution.js"), import("./chat/config.js"), import("./model-policy.js"), import("./chat/unnamed-model.js")
+    const [{ resolveChatBackend }, { augmentArgsWithConfig, loadChatConfig }, { resolvedModelRefusal }, { personChatChoice }, { signInRuleRefusal }] = await Promise.all([
+      import("./chat/backend-resolution.js"), import("./chat/config.js"), import("./model-policy.js"), import("./chat/unnamed-model.js"), import("./sign-in-policy.js")
     ]);
     const env = process.env;
     const config = loadChatConfig(process.cwd(), env);

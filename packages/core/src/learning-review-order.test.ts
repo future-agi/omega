@@ -6,10 +6,15 @@ import {
   FileLearningArtifactReviewStore,
   InMemoryLearningArtifactReviewStore,
   type LearningArtifactMaterializedKind,
-  type LearningArtifactReviewStore
+  type LearningArtifactReviewStore,
 } from "./learning.js";
 
-const KINDS: readonly LearningArtifactMaterializedKind[] = ["memory_promotion", "eval_suite", "regression_pack", "runbook_entry"];
+const KINDS: readonly LearningArtifactMaterializedKind[] = [
+  "memory_promotion",
+  "eval_suite",
+  "regression_pack",
+  "runbook_entry",
+];
 const roots: string[] = [];
 
 afterEach(() => {
@@ -25,12 +30,17 @@ async function queueAll(store: LearningArtifactReviewStore): Promise<void> {
       agentId: "agent-1",
       learningItemId: "item-1",
       itemId: `plan-item-${index}`,
-      planItemKind: kind === "eval_suite" ? "agent_eval_case" : kind === "regression_pack" ? "regression_pack_seed" : kind,
+      planItemKind:
+        kind === "eval_suite"
+          ? "agent_eval_case"
+          : kind === "regression_pack"
+            ? "regression_pack_seed"
+            : kind,
       artifactKind: kind,
       risk: "low",
       gates: [],
       requiredBeforePromotion: true,
-      payload: {}
+      payload: {},
     });
   }
 }
@@ -39,11 +49,14 @@ describe("learning reviews queued in the same millisecond", () => {
   // Their ids are random: 20 rounds put a shuffle by id in front of the queue order almost surely (1 - (1/24)^20).
   it.each([
     ["in memory", (): LearningArtifactReviewStore => new InMemoryLearningArtifactReviewStore()],
-    ["in a file", (): LearningArtifactReviewStore => {
-      const root = mkdtempSync(path.join(tmpdir(), "omega-review-order-"));
-      roots.push(root);
-      return new FileLearningArtifactReviewStore(path.join(root, "reviews.json"));
-    }]
+    [
+      "in a file",
+      (): LearningArtifactReviewStore => {
+        const root = mkdtempSync(path.join(tmpdir(), "omega-review-order-"));
+        roots.push(root);
+        return new FileLearningArtifactReviewStore(path.join(root, "reviews.json"));
+      },
+    ],
   ])("list in the order they were queued (%s)", async (_label, make) => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-06-15T12:00:00.000Z"));

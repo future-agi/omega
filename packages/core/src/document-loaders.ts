@@ -11,6 +11,7 @@ import { htmlTagScanner } from "./html-tags.js";
 import { openOfficePackage } from "./ooxml-package.js";
 import { namespacedAttribute, scanNamespacedXml } from "./ooxml-xml.js";
 import { extractPptxText, PRESENTATION_MAIN_CONTENT_TYPES } from "./pptx-text.js";
+import { takeTurns } from "./turns.js";
 import {
   assertPublicHttpUrl,
   assertPublicHttpUrlSync,
@@ -789,8 +790,11 @@ export async function crawlWebSite(startUrl: string, options: WebCrawlOptions = 
       crawled = await crawlMemorySite(crawlOptions);
     } catch (error) { failWith("web", error); }
     const docs: LoadedDocument[] = [];
+    const turn = takeTurns();
     for (const page of crawled.pages) {
       if (!inScope(page.url)) continue;
+      const wait = turn();
+      if (wait !== undefined) await wait;
       try {
         for (const doc of pageDocument(page.html, page.url, maxChars)) docs.push({ pageContent: doc.pageContent, metadata: { ...doc.metadata, depth: page.depth } });
       } catch (error) {

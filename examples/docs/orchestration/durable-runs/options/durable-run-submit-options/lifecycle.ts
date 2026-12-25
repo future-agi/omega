@@ -4,13 +4,13 @@
 import { DurableRunController, createOmega, createProviderFromModel } from "@omega/core";
 
 export async function main() {
-  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-4o-mini")] });
+  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-6-luna")] });
   const controller = new DurableRunController({ runtime: app.runtime });
   const refunds = {
     id: "refund-writer",
     name: "Refund writer",
     instructions: "Write the refund confirmation in one sentence.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: []
   };
 

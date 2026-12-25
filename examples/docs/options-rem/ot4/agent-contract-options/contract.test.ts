@@ -45,7 +45,7 @@ test("generatedAt stamps the contract and changes neither its id nor its fingerp
 });
 
 test("a model no provider serves is an error only when providers is passed", () => {
-  const other = agent({ name: "Other", instructions: "x", model: "openai:gpt-4o-mini" });
+  const other = agent({ name: "Other", instructions: "x", model: "openai:gpt-6-luna" });
   const contract = createAgentContract(other.spec, { providers: new ProviderRegistry() });
   assert.equal(contract.model.status, "missing");
   assert.ok(contract.issues.some((issue) => issue.code === "model.missing_provider"));

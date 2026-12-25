@@ -5,7 +5,7 @@ import { composePreActionAuthorizers, type RuntimeContext } from "@omega/core";
 import { replyExchange, withReplay } from "@omega/core/testing";
 import { firewall, main, refundBudget } from "./default-deny.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 const recorded = () => [
   replyExchange(MODEL, {
     id: "01",

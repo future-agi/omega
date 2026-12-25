@@ -38,7 +38,7 @@ export async function main() {
     runSociety(GOAL, CANDIDATES, {}, {
       ...base(),
       workerProvider: createSpendBudgetedModelProvider( // (3)
-        createProviderFromModel("openai:gpt-4o-mini"),
+        createProviderFromModel("openai:gpt-6-luna"),
         ledger
       ),
       ...options

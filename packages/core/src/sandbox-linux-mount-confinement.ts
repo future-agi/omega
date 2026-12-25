@@ -23,7 +23,7 @@ import { spawnSync } from "node:child_process";
 import { accessSync, constants as fsConstants, lstatSync, readFileSync, readdirSync, realpathSync, statSync, watch, type Dirent } from "node:fs";
 import { homedir, userInfo } from "node:os";
 import path from "node:path";
-import { SANDBOX_DEFAULT_HOME_SECRET_PATHS } from "./sandbox-shell-confinement.js"; import { isNotThere, linuxClosedFolderRefusal, LinuxPathUnsettledError, linuxStorePaths, lookUntilSettled, lookUpLinuxPath, mayBeLinuxSocket, movableFoldersAbove, realLinuxPath } from "./sandbox-linux-hidden-folders.js"; import { linuxLinkedStores, type LinuxLinkedStoresReport } from "./sandbox-linux-linked-stores.js";
+import { SANDBOX_DEFAULT_HOME_SECRET_PATHS } from "./sandbox-shell-confinement.js"; import { isNotThere, linuxClosedFolderRefusal, linuxOthersLinkRefusal, LinuxPathUnsettledError, linuxStorePaths, lookUntilSettled, lookUpLinuxPath, mayBeLinuxSocket, movableFoldersAbove, realLinuxPath } from "./sandbox-linux-hidden-folders.js"; import { linuxLinkedStores, type LinuxLinkedStoresReport } from "./sandbox-linux-linked-stores.js";
 
 /**
  * The home directory's credential stores, relative to it: the full shared list
@@ -395,7 +395,7 @@ export function planLinuxMountConfinement(input: LinuxMountPlanInput): LinuxMoun
     }
   }
   if (input.runtimeSockets !== undefined) {
-    for (const socket of runtimeSocketCandidates(input.runtimeSockets, skipped, hideClosed)) {
+    for (const socket of runtimeSocketCandidates(input.runtimeSockets, skipped, hideClosed, (message) => { refusal ??= message; })) {
       const at = lookUpLinuxPath(socket), real = at.real;
       if (at.closed?.own === true) { hideClosed(socket, at.closed.folder, "the runtime socket"); } else if (real === undefined) {
         skipped.push({ path: socket, reason: "the runtime socket does not exist on this host, so nothing is hidden" });
@@ -1300,8 +1300,9 @@ function isSocket(target: string): boolean {
 /**
  * The paths to look up, absolute, each once: the fixed names under every distinct runtime directory, the `S.*` entries of its
  * `gnupg` directory, and each environment's `SSH_AUTH_SOCK`. A `SSH_AUTH_SOCK` that is not absolute is reported and left out.
+ * `refuse` is told of each one that is reached through another user's link ({@link linuxOthersLinkRefusal}), whether or not something is there now.
  */
-function runtimeSocketCandidates(input: LinuxMountRuntimeSockets, skipped: { path: string; reason: string }[], hideClosed: (requested: string, folder: string, what: string) => void): string[] {
+function runtimeSocketCandidates(input: LinuxMountRuntimeSockets, skipped: { path: string; reason: string }[], hideClosed: (requested: string, folder: string, what: string) => void, refuse: (message: string | undefined) => void): string[] {
   const found = new Set<string>();
   const runtimeDirectories = new Set<string>();
   for (const environment of input.environments) {
@@ -1312,6 +1313,7 @@ function runtimeSocketCandidates(input: LinuxMountRuntimeSockets, skipped: { pat
   for (const directory of runtimeDirectories) {
     for (const name of LINUX_MOUNT_RUNTIME_SOCKET_NAMES) found.add(path.join(directory, name));
     const gnupg = path.join(directory, LINUX_MOUNT_RUNTIME_GNUPG_DIRECTORY);
+    for (const name of [...found, path.join(gnupg, "S.gpg-agent")]) refuse(linuxOthersLinkRefusal(name, "a socket in your XDG_RUNTIME_DIR", "Put the real path of your own folder there, or leave it out, and start Omega again."));
     const listed = lookUntilSettled(path.join(gnupg, "S.gpg-agent"), () => readdirSync(realLinuxPath(gnupg))), entries = (listed.value ?? []).filter((entry) => entry.startsWith("S."));
     if (listed.closed?.own === true) { hideClosed(gnupg, listed.closed.folder, "the gpg agent's directory"); continue; } // else no gnupg directory, or another user's
     if (entries.length === 0) skipped.push({ path: path.join(gnupg, "S.*"), reason: "the runtime socket does not exist on this host (no gnupg/S.* sockets), so nothing is hidden" });
@@ -1323,7 +1325,7 @@ function runtimeSocketCandidates(input: LinuxMountRuntimeSockets, skipped: { pat
   for (const environment of input.environments) {
     const agent = environment.SSH_AUTH_SOCK;
     if (agent === undefined || agent === "") continue;
-    if (path.isAbsolute(agent)) found.add(agent);
+    if (path.isAbsolute(agent)) { found.add(agent); refuse(linuxOthersLinkRefusal(agent, "the socket in SSH_AUTH_SOCK", "Start Omega again with the real path in SSH_AUTH_SOCK, or without it: env -u SSH_AUTH_SOCK omega chat.")); }
     else skipped.push({ path: agent, reason: "SSH_AUTH_SOCK is not an absolute path, so nothing can be hidden" });
   }
   return [...found];
@@ -1405,7 +1407,7 @@ export const LINUX_MOUNT_SETUP_SCRIPT = [
   // The last mountinfo line for the mount point decides; its options must hold `ro`.
   'is_ro() { found=; while read -r _ _ _ _ mp opts _; do [ "$mp" = "$1" ] && found=$opts; done < "$mi"; case ",$found," in *,ro,*) return 0;; esac; return 1; }',
   // The plan names real paths: a symlink at the path or at any parent of it now means the tree changed under the plan. `barred`: the nearest folder above the path that can be seen cannot be entered. `cd` asks the kernel; the words of `stat` differ by system, and busybox's `test -x` says yes to uid 0.
-  'nolink() { q=$1; while [ -n "$q" ]; do [ -L "$q" ] && return 1; q=${q%/*}; done; return 0; }; barred() { q=${1%/*}; until (cd -- "${q:-/}") 2>/dev/null; do [ -d "${q:-/}" ] && return 0; q=${q%/*}; done; return 1; }; near() { [ -z "$reach" ] && return 0; case "$p" in "$reach"/?*) [ "$1" = protect ] && { p=$rel${p#"$reach"}; return 0; };; "$reach") ;; *) return 0;; esac; fail "$p cannot be hidden: the command starts near it, and a folder above both is closed to this account"; }',
+  'climb() { reach=$cwd; rel=.; while (cd -P -- "$rel/..") 2>/dev/null; do reach=${reach%/*}; rel=$rel/..; [ -n "$reach" ] || fail "cannot enter the working directory again"; done; [ -d "$rel/.." ] || fail "cannot enter the working directory again"; }; nolink() { q=$1; while [ -n "$q" ]; do [ -L "$q" ] && return 1; q=${q%/*}; done; return 0; }; barred() { q=${1%/*}; until (cd -- "${q:-/}") 2>/dev/null; do [ -d "${q:-/}" ] && return 0; q=${q%/*}; done; return 1; }; near() { [ -z "$reach" ] && return 0; case "$p" in "$reach"/?*) [ "$1" = protect ] && { q=${p#"$reach"}; p=$rel$q; [ -e "$p" ] || [ -L "$p" ] || ! (cd -P -- "$rel" && { [ -e ".$q" ] || [ -L ".$q" ]; }) 2>/dev/null || fail "cannot reach a protected path from the working directory"; return 0; };; "$reach") ;; *) return 0;; esac; fail "$p cannot be hidden: the command starts near it, and a folder above both is closed to this account"; }',
   'if [ -n "$troot" ]; then "$mnt" --make-rprivate / || fail "cannot make mounts private"; fi',
   'if [ -n "$troot" ]; then',
   '  nolink "$troot" || fail "temp root is, or is under, a symlink now: $troot"',
@@ -1433,7 +1435,7 @@ export const LINUX_MOUNT_SETUP_SCRIPT = [
   '      fi',
   '    done',
   '    "$mnt" -n --move "$stage" "$troot" || fail "cannot move private tmpfs onto $troot"',
-  '    cwd=$(pwd -P 2>/dev/null || true); if [ -n "$cwd" ] && [ -d "$cwd" ]; then cd -- "$cwd" || fail "cannot re-enter working directory after tmpfs mount"; unset OLDPWD; fi',
+  '    cwd=$(pwd -P 2>/dev/null && echo .) && cwd=${cwd%??} || cwd=; if [ -n "$cwd" ] && [ -d "$cwd" ]; then cd -- "$cwd" || fail "cannot re-enter working directory after tmpfs mount"; unset OLDPWD; fi',
   '  else',
   '    "$mnt" -n -t tmpfs -o nosuid,nodev,mode=1777 tmpfs "$troot" || fail "cannot mount private tmpfs on $troot"',
   '  fi',
@@ -1444,8 +1446,8 @@ export const LINUX_MOUNT_SETUP_SCRIPT = [
   '  nolink "$p" || fail "a folder above a hidden path is, or is under, a symlink now: $p"',
   '  [ -z "$want" ] || [ "$(ident "$p")" = "$want" ] || fail "a folder above a hidden path is not the one that was planned: $p"',
   '  "$mnt" --rbind -- "$p" "$p" || fail "cannot hold $p in place"',
-  'done; if [ "$nheld" -gt 0 ]; then if [ -n "$cwd" ] && (cd -- "$cwd") 2>/dev/null; then cd -- "$cwd" && [ "$(ident .)" = "$here" ] || fail "the working directory is not the one the command was started in"; else [ -n "$cwd" ] && (cd -P .) 2>/dev/null && barred "$cwd/." || fail "cannot enter the working directory again"; reach=$cwd; rel=.; while (cd -P -- "$rel/..") 2>/dev/null; do reach=${reach%/*}; rel=$rel/..; [ -n "$reach" ] || fail "cannot enter the working directory again"; done; [ -d "$rel/.." ] || fail "cannot enter the working directory again"; [ ! -O "$rel/.." ] || fail "cannot enter the working directory again: the folder above $reach is closed; open it again with chmod u+rwx"; fi; unset OLDPWD; fi',
-  'nkept=$1; npar=$2; nro=$3; nhide=$4; nsp=$5; nsock=$6; shift 6',
+  'done; if [ "$nheld" -gt 0 ]; then if [ -n "$cwd" ] && (cd -- "$cwd") 2>/dev/null; then cd -- "$cwd" && [ "$(ident .)" = "$here" ] || fail "the working directory is not the one the command was started in"; else [ -n "$cwd" ] && (cd -P .) 2>/dev/null && barred "$cwd/." || fail "cannot enter the working directory again"; climb; [ ! -O "$rel/.." ] || fail "cannot enter the working directory again: the folder above $reach is closed; open it again with chmod u+rwx"; fi; unset OLDPWD; fi',
+  'nkept=$1; npar=$2; nro=$3; nhide=$4; nsp=$5; nsock=$6; shift 6; if [ "$nheld" -eq 0 ] && [ "$((nro + nhide + nkept + npar + nsock))" -gt 0 ]; then cwd=$(pwd -P 2>/dev/null && echo .) && cwd=${cwd%??} || cwd=; if [ -n "$cwd" ] && ! (cd -- "$cwd") 2>/dev/null && (cd -P .) 2>/dev/null && barred "$cwd/."; then climb; fi; fi',
   'if [ -z "$troot" ] && { [ "$npar" -gt 0 ] || [ "$nro" -gt 0 ] || [ "$nhide" -gt 0 ] || [ "$nkept" -gt 0 ] || [ "$nsock" -gt 0 ]; }; then "$mnt" --make-rprivate / || fail "cannot make mounts private"; fi',
   'i=0; while [ "$i" -lt "$nro" ]; do p=$1; e=$2; want=$3; shift 3; i=$((i+1)); near protect',
   '  [ -L "$p" ] && fail "protected path is a symlink now: $p"',

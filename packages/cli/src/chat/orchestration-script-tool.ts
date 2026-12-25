@@ -432,7 +432,7 @@ export interface CreateOrchestrationScriptToolOptions {
 export function createOrchestrationScriptTool(options: CreateOrchestrationScriptToolOptions): ToolDefinition {
   const recorder = options.studioRecorder;
   if (recorder === undefined || recorder === null) return createOrchestrationScriptToolBase(options);
-  const calls = new AsyncLocalStorage<OrchestrationScriptRecordingCall>();
+  const calls = new AsyncScope<OrchestrationScriptRecordingCall>();
   const host = (Object.hasOwn(options, "host") ? options.host : undefined) ?? createChildProcessInterpreterHost();
   const tool = createOrchestrationScriptToolBase({
     ...options,
@@ -469,7 +469,7 @@ export function createChatOrchestrationScriptStudioRecorder(args: readonly strin
 }
 
 // Imports for the recording seam, kept at the end so the line numbers above stay as cited.
-import { AsyncLocalStorage } from "node:async_hooks";
+import { AsyncScope } from "../async-scope.js";
 import { hasPendingOrchestrationScriptApproval, pendingOrchestrationScriptApprovedBy } from "./orchestration-script-approval.js";
 import {
   beginOrchestrationScriptRecordingCall,

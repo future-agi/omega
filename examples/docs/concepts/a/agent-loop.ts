@@ -16,7 +16,7 @@ export async function main() {
     {
       name: "Order desk",
       instructions: "Look up the order, then answer in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [lookupOrder]
     },
     "Where is order 42?",

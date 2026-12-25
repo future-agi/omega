@@ -162,7 +162,8 @@ function runPermissionsRulesCommand(input: SafetyControlSlashCommandInput, line:
   }
   const askedAgainNote = askedAgain.length === 0 ? [] : [
     `  ${earlierRulesNotCounted(snapshot)}`,
-    ...askedAgain.map((rule) => `    ${JSON.stringify(rule.pattern)}`)
+    ...askedAgain.map((rule) => `    #${rule.id}  ${JSON.stringify(rule.pattern)}`),
+    "  remove one for good: /permissions revoke <id>"
   ];
   const quarantineWarnings = (snapshot.quarantined ?? []).map((notice) =>
     `  ⚠ quarantined: ${notice.file} — a store that failed verification was moved aside; review it, then delete the file to clear this warning`);

@@ -9,8 +9,8 @@ import { main } from "./context-records.ts";
 
 test("each run leaves a record; the second one adds the new memory", async () => {
   const exchanges = [
-    replyExchange("openai:gpt-4o-mini", { id: "01", text: "Seat 14A, by the window." }),
-    replyExchange("openai:gpt-4o-mini", { id: "02", text: "Seat 2A: near the front, by the window." })
+    replyExchange("openai:gpt-6-luna", { id: "01", text: "Seat 14A, by the window." }),
+    replyExchange("openai:gpt-6-luna", { id: "02", text: "Seat 2A: near the front, by the window." })
   ];
   const { result } = await withReplay({ exchanges }, main);
 

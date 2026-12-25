@@ -6,7 +6,7 @@ export async function main() {
   const helper = agent({
     name: "Namer",
     instructions: "Answer with one name.",
-    model: "openai:gpt-4o-mini"
+    model: "anthropic:claude-sonnet-4-6"
   });
   const steady = { ...helper, spec: { ...helper.spec, temperature: 0.2 } }; // (1)
   const withTemperature = await runAgent(steady, "Name a bakery.");

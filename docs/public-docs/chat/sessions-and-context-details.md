@@ -77,7 +77,7 @@ The word "project" is a display label, not a separate scope. `scopes.visible` is
 
 <details><summary>Source</summary>
 
-`/add`, `@path` and `/learn` are registry commands ([Slash commands](slash-commands.md)); the `@` prefix is `packages/cli/src/chat/tui/keybindings.ts:75-81`. The memory store path is `packages/cli/src/chat-command.ts:1102-1130`. The `/memory` record states the scope and `"isolation": "fail-closed"` (`omega-chat-memory-transparency/v0`), which `context.test.ts` pins. The `workspace` to `project` label is `MemoryScopeStatus` and `scopeLabel` in `packages/cli/src/chat/memory-transparency-surface.ts:105-111`, `:938-942` and `:1927-1930`; the `scope` object is at `:1083-1090`.
+`/add`, `@path` and `/learn` are registry commands ([Slash commands](slash-commands.md)); the `@` prefix is `packages/cli/src/chat/tui/keybindings.ts:75-81`. The memory store path is `packages/cli/src/chat-command.ts:1124-1152`. The `/memory` record states the scope and `"isolation": "fail-closed"` (`omega-chat-memory-transparency/v0`), which `context.test.ts` pins. The `workspace` to `project` label is `MemoryScopeStatus` and `scopeLabel` in `packages/cli/src/chat/memory-transparency-surface.ts:105-111`, `:938-942` and `:1928-1931`; the `scope` object is at `:1083-1090`.
 
 </details>
 
@@ -109,7 +109,7 @@ The line is `anotherChatNotice` in `packages/cli/src/chat/live-sessions.ts`, and
 
 `omega chat send --session <id> "<prompt>"` hands a prompt to a full-screen chat that is open on this machine. `omega sessions message <session-id> --text <message>` sends a message to a chat started with `--session-messaging`. The chat takes either only from a program that can write in its Omega home, which the sandbox keeps the chat's own commands from. On Windows, `omega chat send` does not reach an open chat yet. Start the chat with `--session-messaging` and use `omega sessions message <session-id> --text <message>` instead.
 
-- **Refused, with the reason,** where the chat cannot tell its own commands from you: on a Linux host without user namespaces in a chat started in the folder that holds the Omega home, such as `~`, and on a host that gives the shell no isolation, where `omega doctor sandbox` says what is missing.
+- **Refused, with the reason,** where the chat cannot tell its own commands from you: on a Linux host without user namespaces in a chat started in the folder that holds the Omega home, such as `~`, or in a folder inside that home, and on a Linux host that gives the shell no isolation, where `omega doctor sandbox` says what is missing. The same holds where a link leads to the Omega home and a command could replace it.
 - **A command can send prompts to the chat** with `OMEGA_SHELL_CONFINEMENT=off`, or in a chat started with full access in a Linux container. A command of another chat can too, if that chat lets it write in this Omega home.
 - **Not covered:** on a Linux host without user namespaces a command can still reach services that run as you, such as Docker, and work it hands them runs outside the sandbox.
 
@@ -124,7 +124,8 @@ The check is `packages/cli/src/chat/tui/operator-channel.ts`, and the refusal is
 `/delete confirm` empties the chat's stored transcript. These stay:
 
 - **The full output of long commands,** in `.tool-output/` at the project root.
-- **Prompts,** in `~/.omega/trajectories/trajectories.jsonl` (with `--user`, in `~/.omega/trajectories/users/<user>-<hash>.jsonl`). A new chat can recall them. The file holds the recorded turns of all your projects.
+- **Prompts,** in `~/.omega/trajectories/trajectories.jsonl` (with `--user`, in `~/.omega/trajectories/users/<user>-<hash>.jsonl`). No chat recalls them after `/delete confirm`; a chat that you deleted with an earlier version is not covered. The file holds the recorded turns of all your projects.
+- **What the project memory saved of the chat,** in `.omega/chat-memory.json`. A new chat in this project can recall it. `omega memory erase --workspace-id <project> --store .omega/chat-memory.json` removes it, together with everything else that chats of this project saved there; `omega memory delete <id> --erase --store .omega/chat-memory.json` removes one record. `<project>` is the folder's name, unless you started the chat with `--project`. See [Erase a user's data](../how-to/memory/erase-a-users-data.md).
 - **The chat's title,** in the list of chats, until you change it with `/title`.
 
 To remove the first two, close every chat and delete that folder and that file.
@@ -173,6 +174,6 @@ Other copies of a text are not checked, and while one is live an erase of the ot
 
 <details><summary>Source</summary>
 
-The request bodies are what the chat sent to the endpoint; `context-across-sessions.test.ts` asserts the `## AGENTS.md` block and the fact in the first system message. The `remember` tool and the recalled memory block come from the chat's governed memory (`/memory`), and the restored turns from `--continue` (`packages/cli/src/chat-command.ts:584-594`).
+The request bodies are what the chat sent to the endpoint; `context-across-sessions.test.ts` asserts the `## AGENTS.md` block and the fact in the first system message. The `remember` tool and the recalled memory block come from the chat's governed memory (`/memory`), and the restored turns from `--continue` (`packages/cli/src/chat-command.ts:587-597`).
 
 </details>

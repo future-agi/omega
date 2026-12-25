@@ -51,14 +51,14 @@ const asker = {
   id: "asker",
   name: "Asker",
   instructions: "Write one short question that asks the customer for the detail you need.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: []
 };
 const resolver = {
   id: "resolver",
   name: "Resolver",
   instructions: "Tell the customer what happens next, in two sentences.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: []
 };
 
@@ -99,7 +99,7 @@ export const support = defineWorkflow({
 ```ts
 // Step 2: run until the wait step, then save the waiting run.
 export async function startTicket(storePath: string, ticket: { id: string; text: string }) {
-  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-4o-mini")] });
+  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-6-luna")] });
   const run = await app.runWorkflow(support, ticket);
   const store = new FileWorkflowRunStore(storePath); // (1)
   const record = await store.save({ workflow: support.workflow, input: { input: ticket }, run });
@@ -130,7 +130,7 @@ export async function deliverReply(storePath: string, runId: string, reply: stri
       ...record.input,
       metadata: { ...record.input.metadata, workflowResumes: { "customer-reply": reply } }
     };
-    const app = createOmega({ providers: [createProviderFromModel("openai:gpt-4o-mini")] });
+    const app = createOmega({ providers: [createProviderFromModel("openai:gpt-6-luna")] });
     const runner = new AgentWorkflowRunner({ runtime: app.runtime });
     const run = await runner.resume(record.workflow, input, {
       checkpoint,
@@ -190,7 +190,7 @@ The first run stopped `waiting`. The reply resumed it to `succeeded`, with the t
 
 - **Many open tickets.** `SqliteWorkflowRunStore.open(path)` has the same `save`, `get` and `list` on `node:sqlite`; swap it in.
 - **Find what is still waiting.** `store.list("waiting")` returns every parked run, oldest first; `omega workflow list --status waiting --run-store <path>` lists them from a terminal.
-- **Answer from a terminal.** `omega workflow resume <run id> --value "It is order 7731." --run-store <path> --provider chat-completions --provider-id openai:gpt-4o-mini --base-url <url> --model <model>` claims the run and answers its waiting step.
+- **Answer from a terminal.** `omega workflow resume <run id> --value "It is order 7731." --run-store <path> --provider chat-completions --provider-id openai:gpt-6-luna --base-url <url> --model <model>` claims the run and answers its waiting step.
 - **Sign-in waits:** `authRequired` ([A2A](../../deploy/a2a-endpoint.md)).
 - **A person approves instead of answering.** Use an approval step, which `omega workflow approve` can answer from the CLI: see [Pause for human approval](pause-for-human-approval.md).
 

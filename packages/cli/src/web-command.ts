@@ -2128,7 +2128,7 @@ function webEchoBannerHtml(): string {
 }
 /** The resolved model, once the managed policy permits what it sends (its `model` here can be a display name). */
 function permittedWebModel(env: NodeJS.ProcessEnv, resolved: { provider: ModelProvider; model: string }, backend: string): { provider: ModelProvider; model: string } {
-  requirePermittedModel(env, resolved.provider.requestModel ?? resolved.model, backend);
+  requirePermittedModel(env, resolved.provider.requestModel ?? resolved.model, backend, { address: backend === "gateway" ? env.OMEGA_MODEL_BASE_URL : undefined });
   return resolved;
 }
 import { requirePermittedModel } from "./model-policy.js";

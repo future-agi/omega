@@ -21,7 +21,10 @@ import { noteFirstStart } from "./first-start.js";
 const OWN_KEYS_FILE = "memory-keys";
 const LARGEST_KEY_FILE = 1_024;
 
-/** The key file the store of `filePath` uses: beside the file a link leads to, else beside the name it was given. */
+/**
+ * The key file the store of `filePath` uses: beside the file a link leads to, else beside the name it was given. One whose name is too long for the
+ * system counts as there: it can be neither read nor made, so the memory cannot be opened.
+ */
 export function memoryKeyFile(filePath: string): string | undefined {
   const file = path.resolve(filePath);
   let real = file;
@@ -30,9 +33,14 @@ export function memoryKeyFile(filePath: string): string | undefined {
   } catch {
     // The memory file is not there yet.
   }
-  return [`${real}.key`, `${file}.key`].find(
-    (candidate) => lstatSync(candidate, { throwIfNoEntry: false }) !== undefined,
-  );
+  return [`${real}.key`, `${file}.key`].find((candidate) => {
+    try {
+      return lstatSync(candidate, { throwIfNoEntry: false }) !== undefined;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENAMETOOLONG") return true;
+      throw error;
+    }
+  });
 }
 
 /** With `folder`, a line that counts only for the key in that project. */
@@ -61,7 +69,9 @@ function ownKeysPath(env: NodeJS.ProcessEnv): string {
 const notedHere = new Set<string>();
 /** Whether this user's Omega made the key in `keyFile`; with `folder`, whether it was noted for that project ({@link noteOwnMemoryKey}). */
 export function isOwnMemoryKey(keyFile: string, env: NodeJS.ProcessEnv, folder?: string): boolean {
-  const line = keyLine(keyFile, folder);
+  return isNoted(keyLine(keyFile, folder), env);
+}
+function isNoted(line: string | undefined, env: NodeJS.ProcessEnv): boolean {
   if (line === undefined) return false;
   if (notedHere.has(`${ownKeysPath(env)}\0${line}`)) return true;
   try {
@@ -73,8 +83,10 @@ export function isOwnMemoryKey(keyFile: string, env: NodeJS.ProcessEnv, folder?:
 
 /** Writes down that this user's Omega made the key in `keyFile`. Never throws: a key that cannot be written down is known to this process only, and the next one waits for the trust of its folder. With `folder`, only for the project there: a key that git tracks also comes with every other copy. */
 export function noteOwnMemoryKey(keyFile: string, env: NodeJS.ProcessEnv, folder?: string): void {
-  const line = keyLine(keyFile, folder);
-  if (line === undefined || isOwnMemoryKey(keyFile, env, folder)) return;
+  note(keyLine(keyFile, folder), env);
+}
+function note(line: string | undefined, env: NodeJS.ProcessEnv): void {
+  if (line === undefined || isNoted(line, env)) return;
   try {
     const file = ownKeysPath(env);
     mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
@@ -84,6 +96,24 @@ export function noteOwnMemoryKey(keyFile: string, env: NodeJS.ProcessEnv, folder
     // Not written down, then.
   }
   notedHere.add(`${ownKeysPath(env)}\0${line}`);
+}
+/** The line for a memory that lies at `place`, outside the project in `folder` that names it. */
+function placeLine(place: string, folder: string): string | undefined {
+  try {
+    return createHash("sha256")
+      .update(`omega memory place\0${realpathSync(folder)}\0${place}`)
+      .digest("hex");
+  } catch {
+    return undefined;
+  }
+}
+/** Whether this person shared the memory at `place` with the project in `folder` ({@link noteOwnMemoryPlace}). */
+export function isOwnMemoryPlace(place: string, env: NodeJS.ProcessEnv, folder: string): boolean {
+  return isNoted(placeLine(place, folder), env);
+}
+/** Writes down that they did, in the same list and with the same limits as {@link noteOwnMemoryKey}. */
+export function noteOwnMemoryPlace(place: string, env: NodeJS.ProcessEnv, folder: string): void {
+  note(placeLine(place, folder), env);
 }
 /** Whether the list can be written: when it cannot, a key that is not in it may still be the person's own. */
 export function ownMemoryKeysCanBeNoted(env: NodeJS.ProcessEnv): boolean {
@@ -104,13 +134,30 @@ export function ownMemoryKeysCanBeNoted(env: NodeJS.ProcessEnv): boolean {
  * it. Neither is a folder that is not there yet.
  */
 export function projectCannotBeOpened(filePath: string): boolean {
-  const holder = path.dirname(path.resolve(filePath));
   try {
-    const folder = path.basename(holder) === ".omega" ? path.dirname(holder) : holder;
+    const folder = memoryFolder(filePath);
     if (!statSync(folder).isDirectory()) return true;
     accessSync(folder, constants.X_OK);
     return false;
   } catch (error) {
     return ["ENOTDIR", "EACCES", "EPERM"].includes((error as NodeJS.ErrnoException).code ?? "");
   }
+}
+
+/** The project a memory file belongs to when it lies in `.omega/`, else the folder that holds it. */
+function memoryFolder(filePath: string): string {
+  const holder = path.dirname(path.resolve(filePath));
+  return path.basename(holder) === ".omega" ? path.dirname(holder) : holder;
+}
+
+/** The workspaces this process could not use. The chat has named each of them, with the cause (chat/workspace-root.ts). */
+const unusableWorkspaces = new Set<string>();
+
+export function noteUnusableWorkspace(root: string): void {
+  unusableWorkspaces.add(path.resolve(root));
+}
+
+/** Whether a memory file is in a workspace the chat has named as one it cannot use: another line about its memory would say the same again. */
+export function isInUnusableWorkspace(filePath: string): boolean {
+  return unusableWorkspaces.has(memoryFolder(filePath));
 }

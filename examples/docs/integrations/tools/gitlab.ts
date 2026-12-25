@@ -11,7 +11,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Triage",
       instructions: "List the open issues with the label you are given, then comment on the oldest one.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: gitlab
     },
     "In acme/app, find the open issues labeled bug and ask the reporter of the oldest one for a reproduction.",

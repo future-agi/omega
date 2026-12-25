@@ -71,7 +71,7 @@ export function laneLog() {
 }
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const delegate = delegateTool(provider, laneLog()); // (1)
   const app = createOmega({

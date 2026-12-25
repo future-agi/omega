@@ -6,7 +6,7 @@
  * that the built-in price table knows. The `model-ids` docs gate fails any page or snippet that
  * shows a `vendor:model` string missing from this file, so a model id changes here and nowhere else.
  *
- * Snippets still write the string itself (`model: "openai:gpt-4o-mini"`), because that is the code a
+ * Snippets still write the string itself (`model: "openai:gpt-6-luna"`), because that is the code a
  * reader copies. Tests import `MODELS` to state what they expect. `_shared/models.test.ts` checks
  * that every id here is one `createProviderFromModel` accepts, or one the price table knows.
  *
@@ -14,7 +14,7 @@
  */
 
 export const MODELS = {
-  openai: "openai:gpt-4o-mini",
+  openai: "openai:gpt-6-luna",
   anthropic: "anthropic:claude-sonnet-4-6",
   claude: "claude:claude-sonnet-4-6",
   google: "google:gemini-3.5-flash",
@@ -41,6 +41,7 @@ export const MEASURED_MODELS = [
   "openai:gpt-5.5",
   "openai:gpt-4.1",
   "openai:gpt-4.1-mini",
+  "openai:gpt-4o-mini", // price table and captured traces; OpenAI ends it on 14 January 2027
   "openai:gpt-6.2-astra", // README Terminal-Bench runs
   "xai:grok-4.7", // a fallback model of the README Terminal-Bench 4.1 run
   "anthropic:claude-sonnet-5-5", "openrouter:google/gemini-3.5-flash" // the routed os serve boot CHANGELOG.md measured
@@ -57,7 +58,22 @@ export const README_OPENAI_MODEL = "openai:gpt-6.3-astra";
 export const README_PROVIDER_TABLE_MODELS: readonly string[] = Object.freeze(["xai:grok-4", "deepseek:deepseek-chat"]);
 
 /** Default models of the CLI that its pages show: in `omega doctor` output, the list of shorthands and the price table. */
-export const CLI_DEFAULT_MODEL_IDS: readonly string[] = Object.freeze(["claude-opus-5-6", "openai:gpt-6.2-sol", "openai:gpt-6-luna"]);
+export const CLI_DEFAULT_MODEL_IDS: readonly string[] = Object.freeze(["claude-opus-5-6", "openai:gpt-6.2-sol"]);
+
+/**
+ * Models the current release notes in CHANGELOG.md name: the ChatGPT sign-in fallbacks and the models OpenAI ended for it,
+ * a newly priced Gemini model, an Ollama tag that starts with another provider's name, and the models of Studio's real-model
+ * sample (packages/studio-ui/src/story/echo-model.ts). Older release sections are not checked.
+ */
+export const RELEASE_NOTE_MODELS: readonly string[] = Object.freeze([
+  "gpt-6.1-terra",
+  "gpt-5.6-sol",
+  "gpt-5.6-terra",
+  "gemini-3.8-flash",
+  "mistral:7b",
+  "anthropic:claude-sonnet-5-6",
+  "anthropic:claude-opus-5-6"
+]);
 
 /** A key of `MODELS`: a `vendor:` prefix, an alias, or `vertex`. */
 export type ModelVendor = keyof typeof MODELS;

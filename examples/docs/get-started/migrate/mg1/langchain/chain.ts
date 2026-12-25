@@ -15,7 +15,7 @@ export async function main() {
       ["user", "Explain {topic} in one sentence."]
     ])
   )
-    .pipe(modelRunnable(createProviderFromModel("openai:gpt-4o-mini")))
+    .pipe(modelRunnable(createProviderFromModel("openai:gpt-6-luna")))
     .pipe(parserRunnable());
 
   const single = await chain.invoke({ topic: "why parrots talk" });

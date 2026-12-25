@@ -182,21 +182,99 @@ describe("omega chat --workspace", () => {
     mkdirSync(closed);
     chmodSync(closed, 0o000);
     vi.stubEnv("OMEGA_HOME", tempDir("omega-workspace-omega-home-"));
+    const written = vi.spyOn(process.stderr, "write").mockReturnValue(true);
     try {
       const rights = process.platform !== "win32" && process.getuid?.() !== 0;
       const places = [file, path.join(file, "new")];
       if (rights) places.push(closed, path.join(closed, "new"));
+      if (process.platform !== "win32") {
+        symlinkSync(file, path.join(parent, "to-file"));
+        places.push(path.join(parent, "to-file"));
+      }
       for (const workspace of places) {
         const { code, stdout, stderr } = await chat(workspace, ["-p", "hello"], true);
         expect(code, `${workspace}: ${stderr}`).toBe(0);
         expect(stdout).toContain("Echo: hello");
         expect(stderr).toContain(`the workspace ${workspace} cannot be used`);
+        const said = written.mock.calls.map(([text]) => String(text)).join("");
+        expect(said, workspace).not.toContain("The memory in"); // one line about the folder is enough
       }
     } finally {
+      written.mockRestore();
       vi.unstubAllEnvs();
       chmodSync(closed, 0o755);
     }
   }, 60_000);
+
+  // Windows reports a name that is too long as a folder that is not there.
+  it.skipIf(process.platform === "win32")(
+    "answers in a workspace whose name is too long or whose links lead in a circle, with one line about it",
+    async () => {
+      const parent = tempDir("omega-workspace-chat-");
+      const link = path.join(parent, "link");
+      symlinkSync(link, link);
+      const long = path.join(parent, "a".repeat(300));
+      vi.stubEnv("OMEGA_HOME", tempDir("omega-workspace-omega-home-"));
+      // The line about a memory goes to the process, not to the output of the chat.
+      const written = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+      const saidByProcess = () => written.mock.calls.map(([text]) => String(text)).join("");
+      try {
+        for (const [workspace, cause] of [
+          [long, "the name is too long"],
+          [path.join(long, "new"), "the name is too long"],
+          [link, "its links lead in a circle"],
+          [path.join(link, "new"), "its links lead in a circle"],
+        ] as const) {
+          const { code, stdout, stderr } = await chat(workspace, ["-p", "hello"], true);
+          expect(code, `${workspace}: ${stderr}`).toBe(0);
+          expect(stdout).toContain("Echo: hello");
+          expect(stderr).toContain(cannotUse(workspace, `it cannot be opened (${cause})`));
+          expect(saidByProcess()).not.toContain("The memory in");
+        }
+      } finally {
+        written.mockRestore();
+        vi.unstubAllEnvs();
+      }
+    },
+    60_000,
+  );
+
+  // Nothing else names a folder that is not the workspace, also when the memory is in the `.omega` of another project.
+  it.skipIf(process.platform === "win32")(
+    "says once that a memory file somebody named is in a folder that cannot be opened",
+    async () => {
+      const parent = tempDir("omega-workspace-store-");
+      const good = tempDir("omega-workspace-good-");
+      const link = path.join(parent, "link");
+      symlinkSync(link, link);
+      const file = path.join(parent, "notes.txt");
+      writeFileSync(file, "fixture", "utf8");
+      vi.stubEnv("OMEGA_HOME", tempDir("omega-workspace-omega-home-"));
+      const written = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+      try {
+        for (const [folder, cause] of [
+          [link, "its links lead in a circle"],
+          [path.join(link, ".omega"), "its links lead in a circle"],
+          [path.join(parent, "a".repeat(300), ".omega"), "the name is too long"],
+          [path.join(file, ".omega"), "a file is in the place of the folder"],
+        ] as const) {
+          written.mockClear();
+          const store = path.join(folder, "chat-memory.json");
+          const { code, stdout } = await chat(good, ["--memory-store", store, "-p", "hello"], true);
+          expect(code, folder).toBe(0);
+          expect(stdout).toContain("Echo: hello");
+          const lines = written.mock.calls.map(([text]) => String(text));
+          expect(lines.filter((line) => line.includes("The memory in"))).toEqual([
+            `[omega] The memory in ${folder} cannot be opened: ${cause}. It is not used: nothing is read from it or saved in it.\n`,
+          ]);
+        }
+      } finally {
+        written.mockRestore();
+        vi.unstubAllEnvs();
+      }
+    },
+    60_000,
+  );
 
   it("creates nothing for a launch with a wrong flag or an empty prompt", async () => {
     const workspace = path.join(tempDir("omega-workspace-chat-"), "new");

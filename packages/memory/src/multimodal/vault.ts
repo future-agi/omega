@@ -10,7 +10,7 @@
  *  - {@link InMemoryMediaVault}: fast, isolated, zero-filled on erasure.
  *  - {@link FileSystemMediaVault}: atomic `openSync(0o600) + writeSync + fsyncSync + renameSync`,
  *    per-tenant directory partitioning (`0o700`), reference-counted record linkage, and
- *    cryptographic overwrite + fsync + unlink cascading GDPR erasure with zero orphan blobs.
+ *    overwrite + fsync + unlink cascading GDPR erasure with zero orphan blobs.
  */
 
 import { createHash, randomBytes } from "node:crypto";
@@ -266,7 +266,7 @@ interface InMemoryVaultEntry {
 /**
  * In-memory tenant-scoped content-addressed media artifact vault.
  * Copies blobs on write and read, enforces strict 403 tenant isolation,
- * and cryptographically zero-fills buffers on erasure.
+ * and zero-fills buffers on erasure.
  */
 export class InMemoryMediaVault implements MediaVault {
   private readonly entries = new Map<string, InMemoryVaultEntry>();
@@ -475,7 +475,7 @@ function readHeldFile(held: HeldStoreDirectory, name: string): Buffer | undefine
 }
 
 /** Overwrite and remove `name` in the partition `held`; false when there is no such file. A link there is refused: what it points to would stay. */
-function cryptographicOverwriteAndUnlink(held: HeldStoreDirectory, name: string): boolean {
+function overwriteAndUnlink(held: HeldStoreDirectory, name: string): boolean {
   return whileInPlace(held, () => {
     let file;
     try {
@@ -582,7 +582,7 @@ const META_SUFFIX = ".meta.json";
  *
  * Partition layout: `<rootDir>/<orgPartition>/<workspacePartition>/<tenantHash>/<sha256>.blob`
  * and `<sha256>.meta.json`, all written atomically with `openSync(0o600) + fsyncSync + renameSync`.
- * Cryptographic erasure overwrites blobs with random + zero bytes + fsync before unlinking.
+ * An erase overwrites blobs with random + zero bytes + fsync before unlinking.
  *
  * The vault keeps to the root directory it was opened on: once another directory is at that path, every operation is refused
  * (`MEM_STORE_FILE_REFUSED`) until a new vault is opened there. So is an operation that finds another folder in place of a tenant's partition: one that
@@ -769,8 +769,8 @@ export class FileSystemMediaVault implements MediaVault {
       const removeSet = new Set(uniqueNonEmptyStrings(recordIds));
       const remaining = existing.recordIds.filter((id) => !removeSet.has(id));
       if (remaining.length === 0) {
-        cryptographicOverwriteAndUnlink(held, `${resolved.sha256}.blob`);
-        cryptographicOverwriteAndUnlink(held, `${resolved.sha256}${META_SUFFIX}`);
+        overwriteAndUnlink(held, `${resolved.sha256}.blob`);
+        overwriteAndUnlink(held, `${resolved.sha256}${META_SUFFIX}`);
         return { remainingRefs: 0, erased: true };
       }
       this.writeMeta(held, resolved.sha256, { ...existing, recordIds: remaining, refCount: remaining.length });
@@ -800,8 +800,8 @@ export class FileSystemMediaVault implements MediaVault {
         }
         const remaining = attached.filter((id) => !removeSet.has(id));
         if (remaining.length === 0) {
-          cryptographicOverwriteAndUnlink(held, `${sha256}.blob`);
-          cryptographicOverwriteAndUnlink(held, file);
+          overwriteAndUnlink(held, `${sha256}.blob`);
+          overwriteAndUnlink(held, file);
           erasedArtifactRefs.push(artifactRef);
         } else {
           this.writeMeta(held, sha256, { ...(info as MediaArtifactMeta), recordIds: remaining, refCount: remaining.length });
@@ -823,8 +823,8 @@ export class FileSystemMediaVault implements MediaVault {
     return this.inPartition(resolved, "write", () => false, (held) => {
       const info = this.metaForErase(held, `${resolved.sha256}${META_SUFFIX}`);
       if (info !== undefined && namesAnotherTenant(info, resolved)) throw crossTenant(artifactRef); // metadata that names no tenant, or cannot be read, does not keep an artifact from being erased
-      const blobRemoved = cryptographicOverwriteAndUnlink(held, `${resolved.sha256}.blob`);
-      const metaRemoved = cryptographicOverwriteAndUnlink(held, `${resolved.sha256}${META_SUFFIX}`);
+      const blobRemoved = overwriteAndUnlink(held, `${resolved.sha256}.blob`);
+      const metaRemoved = overwriteAndUnlink(held, `${resolved.sha256}${META_SUFFIX}`);
       return blobRemoved || metaRemoved;
     });
   }
@@ -862,7 +862,7 @@ function crossTenant(artifactRef: string): MultimodalMediaError {
   );
 }
 
-/** Combined proof receipt for cascading memory + media-vault cryptographic erasure. */
+/** Combined proof receipt for cascading memory + media-vault erasure. */
 export interface MultimodalErasureReceipt {
   readonly deletionReceipts: readonly MemoryDeletionReceipt[];
   readonly vaultErasure: MediaVaultCascadeEraseResult;

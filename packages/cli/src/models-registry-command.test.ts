@@ -404,6 +404,19 @@ describe("omega providers add --openai-compatible / discover / remove", () => {
     });
   });
 
+  it("takes the whole request address a server's docs show", async () => {
+    const result = await providers([
+      "add",
+      "--openai-compatible",
+      "http://localhost:8000/v1/chat/completions/",
+      "--id",
+      "pasted",
+      "--keyless",
+    ]);
+    expect(result.code).toBe(0);
+    expect(globalFile().providers.pasted.baseUrl).toBe("http://localhost:8000/v1");
+  });
+
   it("stores a piped key in the secret store and writes only the account id", async () => {
     const store = new OmegaProviderStore({ env });
     const result = await providers(

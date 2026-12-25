@@ -11,12 +11,11 @@ import { getWeather } from "./weather-agent.ts";
 
 export async function main() {
   const model = new ChatOpenAI({
-    model: "gpt-4o-mini",
+    model: "gpt-6-luna",
     apiKey: process.env.OPENAI_API_KEY,
     configuration: { baseURL: process.env.OPENAI_BASE_URL ?? "https://api.openai.com/v1" },
     timeout: 30_000,
     maxTokens: 512,
-    temperature: 0,
     maxRetries: 6
   });
 

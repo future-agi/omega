@@ -6,7 +6,7 @@ import { recursivelySelfImprove, ChatCompletionsCompatibleProvider } from "../..
 const apiKey = process.env.OPENAI_API_KEY;
 if (!apiKey) throw new Error("OPENAI_API_KEY is required for this model-backed function-string toy.");
 const baseUrl = process.env.OPENAI_BASE_URL ?? process.env.OMEGA_MODEL_BASE_URL ?? "https://api.openai.com/v1";
-const provider = new ChatCompletionsCompatibleProvider({ id: "rsi-codegen", model: process.env.OMEGA_MODEL ?? "gpt-4o-mini", baseUrl, apiKey });
+const provider = new ChatCompletionsCompatibleProvider({ id: "rsi-codegen", model: process.env.OMEGA_MODEL ?? "gpt-6-luna", baseUrl, apiKey });
 
 // 0-indexed Fibonacci with seven supplied cases, not a held-out evaluation.
 const GOAL = "A JS arrow function (n)=>number returning the n-th Fibonacci number, 0-indexed: fib(0)=0, fib(1)=1, fib(2)=1, fib(3)=2, ...";
@@ -31,7 +31,7 @@ const evaluator = { async evaluate(src) {
 const codegen = { async improve(currentSource, goal, priorFailures) {
   const fails = priorFailures.map(f=>`- ${f.phase}: ${f.reason}`).join("\n") || "(none yet)";
   const r = await provider.generate({
-    agent: { id:"rsi", name:"rsi", instructions:"Rewrite the supplied function expression.", model:"gpt-4o-mini" },
+    agent: { id:"rsi", name:"rsi", instructions:"Rewrite the supplied function expression.", model:"gpt-6-luna" },
     messages: [
       { role:"system", content:"You rewrite a JS arrow function to satisfy a goal. Output ONLY the function expression, no prose, no code fences." },
       { role:"user", content:`Current source:\n${currentSource}\n\nGoal: ${goal}\n\nPrior failures:\n${fails}\n\nReturn the corrected arrow function only.` }

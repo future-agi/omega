@@ -37,7 +37,7 @@ export function tidy(messages: readonly Message[]): Message[] {
 
 export function main(client = recorder()) {
   const messages = tidy(conversation);
-  client.post("openai", { model: "gpt-4o-mini", messages: toOpenAIMessages(messages) }); // (1)
+  client.post("openai", { model: "gpt-6-luna", messages: toOpenAIMessages(messages) }); // (1)
   const { system, messages: turns } = toAnthropicMessages(messages);
   client.post("anthropic", { model: "claude-sonnet-4-6", max_tokens: 256, system, messages: turns }); // (2)
   console.log(`kept ${messages.length} of ${conversation.length} messages, about ${countTokensApproximately(messages)} tokens`); // (3)

@@ -57,7 +57,7 @@ test("the check prints what the page shows", async (t) => {
   t.mock.method(console, "log", (line: string) => lines.push(line));
   await main();
   assert.deepEqual(lines, [
-    "OMEGA_LIVE_MODEL=openai:gpt-4o-mini with OPENAI_API_KEY set",
+    "OMEGA_LIVE_MODEL=openai:gpt-6-luna with OPENAI_API_KEY set",
     "  2 calls to https://api.openai.com/v1/responses, key in the authorization header",
     `  answer: ${ANSWER}`,
     "OMEGA_LIVE_MODEL=anthropic:claude-sonnet-4-6 with ANTHROPIC_API_KEY set",

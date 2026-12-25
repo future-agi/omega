@@ -30,7 +30,7 @@ export function outcome(call: ToolResult): string {
 export async function main(
   shop: string,
   other: string,
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini") // (1)
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna") // (1)
 ) {
   const browserAgent = createShopBrowser(shop, provider.id);
   try {

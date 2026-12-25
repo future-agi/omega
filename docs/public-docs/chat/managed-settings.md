@@ -38,7 +38,7 @@ Every supported top-level key in `managed-settings.json`:
 | `disableHooks` | `boolean` | When `true`, disables all lifecycle hooks (workspace and managed). |
 | `allowManagedHooksOnly` | `boolean` | When `true`, ignores `.omega/hooks.json` in repositories and runs only hooks defined under managed `hooks`. |
 | `hooks` | `object` | Declarative lifecycle hooks (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `FileChanged`, `Stop`, `Notification`) merged ahead of workspace hooks with highest precedence. |
-| `tools.deny` | `string[]` | Glob patterns (`toolName` or `toolName:commandPrefix`) unconditionally denied before any mode or approval rule, including `full-access`. |
+| `tools.deny` | `string[]` | Glob patterns (`toolName` or `toolName:commandPrefix`) unconditionally denied before any mode or approval rule, including `full-access`. To cover every line that has a command's words in it as written, whichever tool runs it, write `*npm publish*`. |
 | `tools.ask` | `string[]` | Glob patterns that always require interactive approval (never auto-approved by `full-access`, `auto-edit`, or saved rules). |
 | `tools.allow` | `string[]` | Accepted, but approves nothing, here or in a permission profile: a call that matches is still [decided like any other](approvals-and-safety.md#what-asks-and-in-what-order). Of the three lists, only `tools.deny` and `tools.ask` change what happens to a call. |
 | `mcp.allowlist` | `string[]` | Glob patterns of permitted MCP server names. When set, any non-matching server is blocked before spawning or connecting. |
@@ -47,13 +47,13 @@ Every supported top-level key in `managed-settings.json`:
 | `mcp.allowManagedOnly` | `boolean` | When `true`, ignores user and project MCP servers and allows only `mcp.servers`. |
 | `mcp.servers` | `object[]` | Managed MCP server definitions enforced by the organization. |
 | `mcp.pinSurface` | `boolean` | When `true`, a tool or prompt that any MCP server changes is held back until the user accepts it, also for servers and plugins set up before this version, and no tool is offered while the record of accepted tools cannot be verified. |
-| `auth.forceLoginMethod` | `"api-key" \| "oauth-browser" \| "oauth-device" \| "gateway" \| "custom"` | Requires a single login method across `omega login`, `/login`, and chat startup. |
-| `auth.allowedLoginMethods` (alias `auth.allowedMethods`) | `string[]` | Allowlist of permitted login methods. |
+| `auth.forceLoginMethod` | `"api-key" \| "oauth-browser" \| "oauth-device" \| "gateway" \| "custom"` | Requires a single login method across `omega login`, `/login`, chat startup, changes of model in a chat, and commands such as `omega run`. |
+| `auth.allowedLoginMethods` (alias `auth.allowedMethods`) | `string[]` | Allowlist of permitted login methods, enforced in the same places. It goes by the credential Omega uses: `api-key` is a key, saved or in the environment (also for Bedrock, Vertex AI and Cohere), `oauth-browser` and `oauth-device` a saved sign-in, `gateway` a gateway login, the gateway's key, or any server given by its address (`OMEGA_MODEL_BASE_URL`, `--base-url`), even when that is the address of a provider, and `custom` a local server or a provider you defined. When the list permits `api-key` but not the saved ChatGPT sign-in, and an API key is set in the environment, Omega uses the key and says so. |
 | `auth.forceOrgId` | `string` | Requires a specific organization ID (`--org` or `OMEGA_ORG_ID`). |
 | `auth.allowedOrgIds` (alias `auth.allowedOrgs`) | `string[]` | Allowlist of permitted organization IDs. |
-| `auth.allowedProviders` | `string[]` | Allowlist of permitted provider/backend IDs (for example `["future-agi", "anthropic"]`). |
+| `auth.allowedProviders` | `string[]` | Allowlist of permitted provider/backend IDs (for example `["future-agi", "anthropic"]`), enforced in the same places. `future-agi` is the Future AGI gateway; `gateway` is that and any other server given by its address. Both also cover `AGENTCC_API_KEY`, which answers for a provider that has no key of its own. A gateway login that you did not name with `--backend` is not held against it. `omega doctor --online` and `omega provider check --live` still list a provider's models. |
 | `models.allowlist` | `string[]` | Glob patterns of allowed model IDs, enforced by chat (startup, `/model`, `/getstarted use`), by the local-server choice in `omega setup`, and by the commands that call a model themselves, such as `omega run`, `omega society run`, `omega mcp serve`, `omega web`, `omega eval`, `omega code-worker` and `omega acp`. A refused command exits with code 2 and sends nothing; `omega acp` answers the prompt with the refusal. A pattern matches the ID alone (`claude-*`) or with its provider: `google/*` and `google:*` cover every Google model. An allowlist names a provider by its own ID, the one `omega provider list` shows. One of Omega's own short names (`sonnet`) may stand on the list for the ID it means, but not a name that is a model of its own (`gpt-5`, for which Omega sends `gpt-5.5`); a short name that a project or a person defines does not count. The installed Claude Code decides which model a short name runs, so there an ID on the list (`claude-sonnet-5-5`) does not permit `sonnet`, and `claude-code:*` does. In an allowlist, a slash and a colon differ. With a slash, a pattern is about the model ID, wherever the model runs: `openai/*` also permits `openai/gpt-5` on OpenRouter. With a colon, it permits only at the provider it names: `openai:*` permits OpenAI's own service, and `openrouter:*` permits every model on OpenRouter. |
-| `models.denylist` | `string[]` | Glob patterns of blocked model IDs, written the same way (takes precedence over `models.allowlist`). A denylist pattern can also use another of the provider's names: `gemini:*` blocks what `google:*` blocks. A pattern counts for the name typed and for the ID it means. `openai:*` covers OpenAI's models on OpenAI, on OpenRouter, through a gateway and on any other provider that can pass a request on to OpenAI; the refusal names the rule. It does not cover a model that the provider runs itself, such as `openai/gpt-oss-120b` on Groq: `groq:*`, `*gpt-oss*` or `openai/*` does. |
+| `models.denylist` | `string[]` | Glob patterns of blocked model IDs, written the same way (takes precedence over `models.allowlist`). A denylist pattern can also use another of the provider's names: `gemini:*` blocks what `google:*` blocks. A pattern counts for the name typed and for the ID it means. With Claude Code a pattern with a short name written out (`sonnet`, `sonnet*`, `anthropic/sonnet`) blocks every Claude model of that family, such as `claude-sonnet-4-6`, and the names `best`, `default` and `opusplan`, for which Claude Code picks the model itself; a broader one (`s*`) blocks the short name alone. `openai:*` covers OpenAI's models on OpenAI, on OpenRouter, through a gateway and on any other provider that can pass a request on to OpenAI; the refusal names the rule. It does not cover a model that the provider runs itself, such as `openai/gpt-oss-120b` on Groq: `groq:*`, `*gpt-oss*` or `openai/*` does. |
 | `models.defaultModel` | `string` | Default model policy hint for managed sessions. |
 | `modes.disableBypassMode` (alias `modes.disableFullAccessMode`) | `boolean` | Blocks `full-access` mode at launch (`--full-access`, `--yolo`, `--dangerously-allow-all-tools`), via `/permission-profile`, and in the approval gate. |
 | `modes.disableAutoMode` (alias `modes.disableAutoEditMode`) | `boolean` | Blocks `auto-edit` mode at launch, via `/permission-profile`, and in the approval gate. |
@@ -74,7 +74,7 @@ Every supported top-level key in `managed-settings.json`:
 {
   "allowManagedHooksOnly": true,
   "tools": {
-    "deny": ["terminal_exec:curl*", "terminal_exec:wget*"],
+    "deny": ["shell:*curl*", "shell:*wget*", "terminal_exec:*curl*", "terminal_exec:*wget*"],
     "ask": ["web_fetch"]
   },
   "mcp": {
@@ -88,7 +88,7 @@ Every supported top-level key in `managed-settings.json`:
   },
   "models": {
     "allowlist": ["anthropic:claude-sonnet-4-6"],
-    "denylist": ["openai:gpt-4o-mini"]
+    "denylist": ["openai:gpt-6-luna"]
   },
   "modes": {
     "disableBypassMode": true,
@@ -104,7 +104,7 @@ Every supported top-level key in `managed-settings.json`:
       "description": "Read-only code review with network disabled",
       "mode": "plan",
       "sandboxNetwork": "none",
-      "tools": { "deny": ["terminal_exec"] }
+      "tools": { "deny": ["shell", "terminal_exec"] }
     }
   },
   "telemetry": {
@@ -131,6 +131,8 @@ Select a profile at launch or switch mid-session:
 omega chat --permission-profile corp-review
 omega chat --sandbox-network allowlist --sandbox-egress-allowlist api.github.com,registry.npmjs.org
 ```
+
+The network rule of a managed profile, of a project profile, and of a profile that managed settings choose while you name none holds whatever these two options ask for. The options can only make it stricter: of the hosts you type, those count that the profile's list admits, by the same name or by one of its `*.` wildcards. Where the list admits none of them, the whole list is used. A profile with hosts in `egressAllowlist` counts as an allowlist rule, also where its `sandboxNetwork` is missing or `full`. One line on stderr names the rule that is used and where it comes from.
 
 Inside chat:
 

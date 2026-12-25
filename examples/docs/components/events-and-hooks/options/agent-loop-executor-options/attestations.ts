@@ -26,7 +26,7 @@ export async function main(ctx: ManagedTaskExecutionContext) {
   const compositions: OmegaExecutionCompositionAttestation[] = [];
   const surfaces: SurfaceParityAttestation[] = [];
   const executor = createAgentLoopExecutor({
-    provider: createProviderFromModel("openai:gpt-4o-mini"),
+    provider: createProviderFromModel("openai:gpt-6-luna"),
     buildTools: () => [checkStatus],
     organs: () => ({ curiosity: new RuntimeCuriosity({ baseSeed: 7 }) }), // (1)
     organProfile: {

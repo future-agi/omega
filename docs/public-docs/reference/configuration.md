@@ -51,7 +51,7 @@ uncatalogued endpoint cannot accept 8,192. Warn-mode estimates remain advisory a
 import { createProviderFromModel, runAgent, type ModelProvider } from "@omega/core";
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const agent = { name: "Designer", instructions: "Explain clearly.", model: provider.id };
   const result = await runAgent(agent, "Explain the design", {
@@ -173,7 +173,7 @@ In the full-screen chat, `/model <provider>` for one that waits says so, and the
 
 The launch flag `--trust-directory trusted` asks nothing, so it covers only a provider that sends no variable: for one that does, it prints the address and the variables, and the provider waits for your confirmation. A script or CI job confirms it with `omega providers confirm <id> --base-url <address>`, before the chat that uses it. The address must be the one in the file, or nothing is confirmed, so a job stops when the file's address changes. The command is refused inside an Omega tool call. A job can also define the provider in its own `~/.omega/models.json`, with `omega providers add` and no `--project`. `omega providers add --project`, run by you in a terminal, confirms the provider it adds. `omega providers list`, `omega models validate` and `omega permissions trust-directory status` name each provider that is not in use and why, and a chat that asks for one stops with the same reason and sends nothing. The confirmations are in `~/.omega/directory-trust/project-providers.json`.
 
-A model entry applies to the provider the chat runs on: an entry for `local-vllm/gpt-4o-mini` does not change an OpenAI session's `gpt-4o-mini`. A session on the Future AGI gateway, Vertex or `echo` takes no model entry at all, only the overall `compaction`: those backends serve other providers' models, so no entry is filed under them.
+A model entry applies to the provider the chat runs on: an entry for `local-vllm/gpt-6-luna` does not change an OpenAI session's `gpt-6-luna`. A session on the Future AGI gateway, Vertex or `echo` takes no model entry at all, only the overall `compaction`: those backends serve other providers' models, so no entry is filed under them.
 
 Edit the file by hand, or with the commands, which validate before they write:
 

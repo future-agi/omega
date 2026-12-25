@@ -237,7 +237,7 @@ export async function main() {
     {
       name: "Lead",
       instructions: "Have the reviewer check each diff, then report its verdict.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [spawn],
       sandbox: { mode: "local", root, inheritEnv: false } // (2)
     },

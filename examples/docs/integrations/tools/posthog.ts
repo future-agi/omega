@@ -16,7 +16,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Growth analyst",
       instructions: "Query PostHog with HogQL. After you report numbers, capture one weekly_signups_reported event for distinct id analyst-agent.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: posthog
     },
     "How many people signed up each day this week?",

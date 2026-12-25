@@ -71,7 +71,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Community",
       instructions: "Search before you post. Reply only to a post you found, in one short sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: x
     },
     "Find a recent post that asks about Omega and reply with a link to the docs.",

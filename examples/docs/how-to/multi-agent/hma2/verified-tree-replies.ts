@@ -29,7 +29,7 @@ export const rateLimited: readonly ReplayExchange[] = [
     request: { method: "POST", url: vendorEndpoint(MODELS.openai).url, expect: { userIncludes: [GOAL] } },
     response: {
       status: 429,
-      json: { error: { message: "Rate limit reached for gpt-4o-mini.", code: "rate_limit_exceeded" } }
+      json: { error: { message: "Rate limit reached for gpt-6-luna.", code: "rate_limit_exceeded" } }
     }
   }
 ];

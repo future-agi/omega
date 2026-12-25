@@ -12,7 +12,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Tracker",
       instructions: "Find the sheet, read its columns, add the row the user asks for, then comment on it.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: smartsheet
     },
     'On the "Launch tracker" sheet add a row with Status "Blocked", and comment that legal review is pending.',

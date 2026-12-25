@@ -11,7 +11,7 @@ Retry model calls after `429 Too Many Requests` so rate limits delay, rather tha
 
 ## When not to use
 
-- **A spent quota or a wrong key.** Waiting does not help ([failed: 401](../../help/troubleshooting/model-provider-errors.md#model-provider-openaigpt-4o-mini-failed-401)).
+- **A spent quota or a wrong key.** Waiting does not help ([failed: 401](../../help/troubleshooting/model-provider-errors.md#model-provider-openaigpt-6-luna-failed-401)).
 - **The vendor is down.** Send the call to another vendor instead ([Fall back between models](fall-back-between-models.md)).
 
 ## Before you start
@@ -76,7 +76,7 @@ export function withRetry(model: string) {
 // Step 3: run the agent as it is, with the wrapper.
 export async function main() {
   const result = await runAgent(
-    { name: "Helper", instructions: "Answer in one sentence.", model: "openai:gpt-4o-mini" },
+    { name: "Helper", instructions: "Answer in one sentence.", model: "openai:gpt-6-luna" },
     "What is the capital of Portugal?",
     { providerFromModel: withRetry } // (1)
   );
@@ -91,7 +91,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The wrapper keeps the inner provider's id, and sends a call again only while attempts remain, the run is not aborted, and the failure is both transient and replay-safe (`packages/core/src/model-retry.ts:371-476`). A failure is replay-safe when its request is not recorded as dispatched (true or unknown), no error in its cause chain carries `replaySafe: false`, and one of four conditions holds: Omega’s direct transport proves that the single model POST did not leave the client (see below), the call's only request failed because its socket was closed or reset (`UND_ERR_SOCKET` "other side closed", `ECONNRESET`, `EPIPE`) before any response arrived, as on a kept-alive connection the server closed while idle (`packages/core/src/model-no-send.ts`, `packages/core/src/model-call-deadline.ts`), an error carries `replaySafe: true`, or `isAdditionalReplaySafe` accepts it (`packages/core/src/model-retry.ts:388-394`, `packages/core/src/model-retry.ts:553-560`). The built-in providers throw a `ModelProviderHttpError`, with the status in its `status` field and the status and body in its message (`packages/core/src/model-provider-http-error.ts:48-92`, `packages/core/src/model-provider-http-error.ts:142-162`), and `modelErrorHttpStatus` reads that field (`packages/core/src/model-retry.ts:349-356`). The defaults and the wait are at `packages/core/src/model-retry.ts:41-46`, `packages/core/src/model-retry.ts:358-364` and `packages/core/src/model-retry.ts:418-426`. `runAgent` calls `providerFromModel` only when no `providers` are given and the model is a `vendor:model` string (`packages/core/src/framework.ts:2991-2995`).
+The wrapper keeps the inner provider's id, and sends a call again only while attempts remain, the run is not aborted, and the failure is both transient and replay-safe (`packages/core/src/model-retry.ts:371-476`). A failure is replay-safe when its request is not recorded as dispatched (true or unknown), no error in its cause chain carries `replaySafe: false`, and one of four conditions holds: Omega’s direct transport proves that the single model POST did not leave the client (see below), the call's only request failed because its socket was closed or reset (`UND_ERR_SOCKET` "other side closed", `ECONNRESET`, `EPIPE`) before any response arrived, as on a kept-alive connection the server closed while idle (`packages/core/src/model-no-send.ts`, `packages/core/src/model-call-deadline.ts`), an error carries `replaySafe: true`, or `isAdditionalReplaySafe` accepts it (`packages/core/src/model-retry.ts:388-394`, `packages/core/src/model-retry.ts:553-560`). The built-in providers throw a `ModelProviderHttpError`, with the status in its `status` field and the status and body in its message (`packages/core/src/model-provider-http-error.ts:48-92`, `packages/core/src/model-provider-http-error.ts:142-166`), and `modelErrorHttpStatus` reads that field (`packages/core/src/model-retry.ts:349-356`). The defaults and the wait are at `packages/core/src/model-retry.ts:41-46`, `packages/core/src/model-retry.ts:358-364` and `packages/core/src/model-retry.ts:418-426`. `runAgent` calls `providerFromModel` only when no `providers` are given and the model is a `vendor:model` string (`packages/core/src/framework.ts:2991-2995`).
 
 </details>
 
@@ -127,7 +127,7 @@ node --import tsx examples/docs/how-to/models/hm1/retry-failed-model-calls/retry
 
 ## Variations
 
-**In an app.** Register the wrapped provider with `createOmega`. It keeps the id `openai:gpt-4o-mini`, so the agents that name that model use it:
+**In an app.** Register the wrapped provider with `createOmega`. It keeps the id `openai:gpt-6-luna`, so the agents that name that model use it:
 
 <!-- include: examples/docs/how-to/models/hm1/retry-failed-model-calls/retry.ts#L39-L47 -->
 ```ts
@@ -136,9 +136,9 @@ export function retryingApp() {
   const helper = agent({
     name: "Helper",
     instructions: "Answer in one sentence.",
-    model: "openai:gpt-4o-mini" // (1)
+    model: "openai:gpt-6-luna" // (1)
   });
-  return createOmega({ providers: [withRetry("openai:gpt-4o-mini")], agents: [helper] });
+  return createOmega({ providers: [withRetry("openai:gpt-6-luna")], agents: [helper] });
 }
 ```
 
@@ -195,8 +195,8 @@ Stream output barriers and the one-shot replacement decision: `packages/core/src
 
 ## If something goes wrong
 
-- **`Model provider openai:gpt-4o-mini failed: 429 …` with no `retry` line.** Either the wrapper is not in the run, or the body says `insufficient_quota`. `runAgent` ignores `providerFromModel` when you also pass `providers`: wrap the provider you pass instead, as in the app variation. A spent quota needs credit, not a retry ([the quota entry](../../help/troubleshooting/model-provider-errors.md#model-provider-openaigpt-4o-mini-failed-429-insufficient_quota)).
-- **The run fails after four `429`s.** The retries are used up. Raise `maxRetries`, or add a backup model with [Fall back between models](fall-back-between-models.md). See [the rate-limit entry](../../help/troubleshooting/model-provider-errors.md#model-provider-openaigpt-4o-mini-failed-429-rate_limit_exceeded).
+- **`Model provider openai:gpt-6-luna failed: 429 …` with no `retry` line.** Either the wrapper is not in the run, or the body says `insufficient_quota`. `runAgent` ignores `providerFromModel` when you also pass `providers`: wrap the provider you pass instead, as in the app variation. A spent quota needs credit, not a retry ([the quota entry](../../help/troubleshooting/model-provider-errors.md#model-provider-openaigpt-6-luna-failed-429-insufficient_quota)).
+- **The run fails after four `429`s.** The retries are used up. Raise `maxRetries`, or add a backup model with [Fall back between models](fall-back-between-models.md). See [the rate-limit entry](../../help/troubleshooting/model-provider-errors.md#model-provider-openaigpt-6-luna-failed-429-rate_limit_exceeded).
 - **A `401`, `400` or `404` is not retried.** These are not transient: the key, the request or the model name is wrong. See [Which failures are worth another attempt](../../help/troubleshooting/model-provider-errors.md#which-failures-are-worth-another-attempt).
 
 ## Related

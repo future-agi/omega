@@ -1,5 +1,6 @@
 import { accessSync, constants, lstatSync, mkdirSync, type Stats, statSync } from "node:fs";
 import path from "node:path";
+import { noteUnusableWorkspace } from "../own-memory-keys.js";
 import { valueAfter } from "./utils.js";
 
 /**
@@ -17,6 +18,8 @@ const REASONS: Readonly<Record<string, string>> = {
   EROFS: "the file system is read-only",
   ENOSPC: "no space left on the device",
   ENOENT: "the system can create no folder there",
+  ELOOP: "its links lead in a circle",
+  ENAMETOOLONG: "the name is too long",
   UNKNOWN: "the system gave no reason",
 };
 
@@ -56,8 +59,10 @@ function blockedBy(root: string): string | undefined {
  */
 export function openChatWorkspace(args: readonly string[], workspace?: string): string | undefined {
   const root = chatLaunchWorkspaceRoot(args, workspace);
-  const unusable = (cause: string) =>
-    `omega chat: the workspace ${root} cannot be used: ${cause}. Files, commands and the saved session do not work in this chat. Name a folder you can open with --workspace <dir>.\n`;
+  const unusable = (cause: string) => {
+    noteUnusableWorkspace(root); // so that no second line comes for the memory in it
+    return `omega chat: the workspace ${root} cannot be used: ${cause}. Files, commands and the saved session do not work in this chat. Name a folder you can open with --workspace <dir>.\n`;
+  };
   let step = "opened";
   try {
     // A folder that is there is left alone: on Windows, creating the root of a drive or a share fails though it exists.

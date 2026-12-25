@@ -28,7 +28,7 @@ test("the output script prints the answer", async (t) => {
 
 test("a provider/model string is refused: use vendor:model", async () => {
   await assert.rejects(
-    runAgent({ name: "Weather Agent", instructions: "Hi.", model: "openai/gpt-4o-mini" }, "Weather in SF"),
-    /No provider is registered for model 'openai\/gpt-4o-mini'/
+    runAgent({ name: "Weather Agent", instructions: "Hi.", model: "openai/gpt-6-luna" }, "Weather in SF"),
+    /No provider is registered for model 'openai\/gpt-6-luna'/
   );
 });
