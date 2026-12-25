@@ -344,7 +344,7 @@ The test runs the example against a stand-in that checks each signature: four si
 
 <details><summary>Source</summary>
 
-The embedder: `packages/core/src/bedrock-embedder.ts:133-249`. The known lengths: `packages/core/src/bedrock-embedder.ts:34-53`. The region and credentials, and a failed read tried again: `packages/core/src/bedrock-embedder.ts:160-188`. The credentials read again after a 401 or 403: `packages/core/src/bedrock-embedder.ts:204`, asserted by `packages/core/src/bedrock-embedder.test.ts:143-164`. One signed request per text: `packages/core/src/bedrock-embedder.ts:212-238`. Asserted by `packages/core/src/bedrock-embedder.test.ts:1-173` and `examples/docs/integrations/models/im1/aws-bedrock-embedder.test.ts:1-39`.
+The embedder: `packages/core/src/bedrock-embedder.ts:133-250`. The known lengths: `packages/core/src/bedrock-embedder.ts:34-53`. The region and credentials, and a failed read tried again: `packages/core/src/bedrock-embedder.ts:160-188`. The credentials read again after a 401 or 403: `packages/core/src/bedrock-embedder.ts:204`, asserted by `packages/core/src/bedrock-embedder.test.ts:143-164`. One signed request per text: `packages/core/src/bedrock-embedder.ts:213-239`. Asserted by `packages/core/src/bedrock-embedder.test.ts:1-173` and `examples/docs/integrations/models/im1/aws-bedrock-embedder.test.ts:1-39`.
 
 </details>
 
@@ -365,7 +365,7 @@ Because `error.status` is set, `isTransientModelError(error)` counts throttling 
 
 <details><summary>Source</summary>
 
-The region and credential errors: `packages/core/src/bedrock-provider.ts:369-373`, `packages/core/src/bedrock-provider.ts:406-408`, `packages/core/src/aws-credentials.ts:72-84`. HTTP errors: `packages/core/src/bedrock-provider.ts:332-340`. Stream exceptions and their statuses: `packages/core/src/bedrock-provider.ts:344-356`, `packages/core/src/bedrock-provider.ts:440-451`. Images: `packages/core/src/bedrock-converse.ts:323-350`. The idle limit and the wall clock: `packages/core/src/bedrock-provider.ts:32-33`, `packages/core/src/bedrock-provider.ts:229`, `packages/core/src/model-call-deadline.ts:78-329`. A retry needs a failure named as safe to repeat: `packages/core/src/model-retry.ts:376-382`. Each row, and the retry, is asserted by `packages/core/src/bedrock-provider.test.ts` or `packages/core/src/bedrock-converse.test.ts`.
+The region and credential errors: `packages/core/src/bedrock-provider.ts:369-373`, `packages/core/src/bedrock-provider.ts:406-408`, `packages/core/src/aws-credentials.ts:72-84`. HTTP errors: `packages/core/src/bedrock-provider.ts:332-340`. Stream exceptions and their statuses: `packages/core/src/bedrock-provider.ts:344-356`, `packages/core/src/bedrock-provider.ts:440-451`. Images: `packages/core/src/bedrock-converse.ts:323-350`. The idle limit and the wall clock: `packages/core/src/bedrock-provider.ts:32-33`, `packages/core/src/bedrock-provider.ts:229`, `packages/core/src/model-call-deadline.ts:78-330`. A retry needs a failure named as safe to repeat: `packages/core/src/model-retry.ts:376-382`. Each row, and the retry, is asserted by `packages/core/src/bedrock-provider.test.ts` or `packages/core/src/bedrock-converse.test.ts`.
 
 </details>
 

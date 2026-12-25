@@ -8,7 +8,7 @@ import { loadConfigHistory } from "../config-forensics.js";
 import { pickChatConfig, projectChatConfigPath, readJsonFileSafely } from "../config.js";
 import { setManagedSettingsSystemPathForTests } from "../managed-settings.js";
 import { createLiveTuiController } from "./live-controller.js";
-import type { TuiEventHandlers, TuiMessage } from "./types.js";
+import type { TuiEventHandlers, TuiMessage, TuiStatus } from "./types.js";
 
 describe("live TUI onboarding completion", () => {
   it("persists provider/model plus setup.completedAt through the live controller action", async () => {
@@ -54,6 +54,31 @@ describe("live TUI onboarding completion", () => {
       });
       expect(stored.model).toBeUndefined();
       expect(stored.setup?.completedAt).toEqual(expect.any(String));
+    } finally {
+      rmSync(workspaceRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("refreshes the context HUD when setup completes", async () => {
+    const workspaceRoot = mkdtempSync(path.join(os.tmpdir(), "omega-tui-onboarding-context-"));
+    try {
+      const statuses: Partial<TuiStatus>[] = [];
+      const handlers = {
+        onMessage: () => {}, onStreamDelta: () => {}, onStreamEnd: () => {}, onTool: () => {},
+        onThinking: () => {}, onStatus: (status: Partial<TuiStatus>) => statuses.push(status),
+        onApproval: () => {}, onModelOptions: () => {}, onExit: () => {}
+      } as TuiEventHandlers;
+      const controller = createLiveTuiController({
+        args: [], workspaceRoot,
+        io: { env: { OMEGA_HOME: path.join(workspaceRoot, ".home"), ANTHROPIC_API_KEY: "sk-ant-test" } as NodeJS.ProcessEnv },
+      });
+      await controller.start(handlers);
+      const completion = await controller.completeOnboarding?.("anthropic");
+      expect(completion).toMatchObject({ ok: true });
+      expect([...statuses].reverse().find((status) => status.statusLabel === "setup complete")).toMatchObject({
+        contextMax: 200_000,
+      });
+      controller.stop();
     } finally {
       rmSync(workspaceRoot, { recursive: true, force: true });
     }
@@ -154,7 +179,7 @@ describe("live TUI onboarding completion", () => {
       onExit: ignore,
     };
     const controller = createLiveTuiController({
-      args: ["--model", "chosen-model", "--lean", "--max-retries", "0"],
+      args: ["--model", "nobody-lists-this", "--lean", "--max-retries", "0"],
       workspaceRoot,
       io: { env: { PATH: process.env.PATH, OMEGA_HOME: path.join(workspaceRoot, ".home"), OMEGA_PROVIDERS_FILE: providersFile, STUB_KEY: "test-key" } as NodeJS.ProcessEnv },
     });

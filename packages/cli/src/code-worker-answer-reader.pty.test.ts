@@ -32,6 +32,8 @@ describe("approval cards on the shared answer reader (real PTY)", { timeout: 90_
     ],
     ["a line begun before the card was ready", "begun-early", { line: "d", ending: "answer" }],
     ["a 50 KB line", "long-line", { line: "first", ending: "answer" }],
+    ["a block after Ctrl-Z and fg", "after-fg", invalid],
+    ["a block after a stop from outside", "after-stop", invalid],
   ])("%s does not answer the next card", async (_what, scenario, first) => {
     const { stdout } = await promisify(execFile)("python3", ["-I", DRIVER, READER, scenario], {
       timeout: 80_000,

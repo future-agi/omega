@@ -8,6 +8,7 @@
  */
 import { VENDOR_PROFILES } from "../connect/backend.js";
 import { ownField } from "../own-fields.js";
+import { waitInWords } from "./asked-wait.js";
 import { isAuthError, isReplyFormatError } from "./auth-error-hint.js";
 import { CONTEXT_WINDOW_FULL_FIX, isContextWindowFullError } from "./context-window-full.js";
 import { CUT_ANSWER_KEPT, cutAnswerHeadline } from "./cut-answer.js";
@@ -192,6 +193,7 @@ export function writeTurnFailureBesideOutput(
   input: {
     readonly message: string;
     readonly answerCut?: boolean;
+    readonly askedWaitMs?: number;
     readonly noAnswer?: TurnWithoutAnswer;
     readonly unsaved?: boolean;
   },
@@ -214,4 +216,6 @@ export function writeTurnFailureBesideOutput(
       io,
       `  ${TURN_CREDENTIAL_REFUSED}\n  ${input.unsaved === true ? TURN_SIGN_IN_AGAIN_UNSAVED : TURN_SIGN_IN_AGAIN}\n`,
     );
+  else if (input.askedWaitMs)
+    writeBesideAnswer(io, `  The provider asks to wait ${waitInWords(input.askedWaitMs)}.\n`);
 }

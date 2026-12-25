@@ -1,8 +1,8 @@
-import { maskModelRequestForProvider as maskModelRequestSecrets, composeProviderText, providerContentText, providerMessageText, carryProviderMessageMask, secretValueSpellings, maskKnownSecretSpellings } from "./provider-secret-mask.js"; import { sentCredentialParts, sentCredentialValues } from "./sent-credential-parts.js"; import { createHash, randomUUID } from "node:crypto";
+import { maskModelRequestForProvider as maskModelRequestSecrets, composeProviderText, providerContentText, providerMessageText, carryProviderMessageMask, secretValueSpellings, maskKnownSecretSpellings } from "./provider-secret-mask.js"; import { sentCredentialParts } from "./sent-credential-parts.js"; import { createHash, randomUUID } from "node:crypto";
 import { declareToolWireAliasRoute, toolWireBaseName, toolWireNameMaps, withToolWireNotices, type AliasRules, type ToolWireNameMaps } from "./tool-wire-aliases.js";
 import { providerDefaultCosts } from "./provider-defaults-report.js";
 import { canonicalJson } from "./canonical-json.js";
-import { defaultCacheSystemInInput, defaultPromptCacheRetention, errorNamesField, type ResponsesChainOutcome } from "./openai-responses-state.js";
+import { defaultPromptCacheRetention, errorNamesField, SYSTEM_IN_INPUT_INSTRUCTIONS, systemPromptGoesInInput, type ResponsesChainOutcome } from "./openai-responses-state.js";
 import { deniedToolNameSet, offersNoServerTools } from "./agent-tool-allowlist.js";
 import { assertHardBudgetPricesSearch, assertNoDeniedProviderSearch, assertSearchDenyHolds, baseUrlHostname } from "./denied-tool-unavailable.js";
 import { anthropicMcpToolsetsWithDeny, assertMcpBetaFilterable, assertNoDeniedMcpToolUse, declaresAnthropicMcpTool, type AnthropicMcpDeclaredServer } from "./anthropic-mcp-deny.js";
@@ -76,7 +76,7 @@ import { createOneKeyGatewayReplayScope, isOneKeyResendForbidden, oneKeyGatewayE
 import { modelCall, modelCallDeadlineOptions, type ModelCall } from "./model-call-deadline.js";
 import { isLocalModelBaseUrl } from "./model-stream-stall.js";
 import { registerAnthropicBatchRoute } from "./anthropic-batch-route.js";
-import { ModelStreamInterruptedError, anthropicStreamError, isModelStreamInterruptedError, isStreamTransportCutError, responsesStreamError, streamErrorChunk } from "./model-stream-integrity.js";
+import { ModelStreamInterruptedError, anthropicStreamError, isModelStreamInterruptedError, isStreamTransportCutError, responsesStreamError, sentInsteadOfEvents, streamErrorChunk } from "./model-stream-integrity.js";
 import { modelProviderStreamIntegrityGate, type ModelProviderStreamIntegrityOptions } from "./model-stream-integrity-kit.js";
 export type { ModelProviderStreamIntegrityOptions, ModelProviderStreamIntegrityWire } from "./model-stream-integrity-kit.js";
 import { createRetryingModelProvider, modelErrorHttpStatus, type ModelRetryOptions } from "./model-retry.js";
@@ -1275,7 +1275,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
     try {
     namedToolChoiceName(providerRequest, this.id);
     const postUrl = chatCompletionsPostUrl(this.options.baseUrl);
-    const body = JSON.stringify(this.chatBody(postUrl, providerRequest, false, toolNames));
+    const body = wellFormedJson(this.chatBody(postUrl, providerRequest, false, toolNames));
     const sessionKey = promptCacheKeyField(providerRequest).prompt_cache_key;
     const headers = mergeProviderDefaultHeaders({
       "content-type": "application/json",
@@ -1298,10 +1298,10 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
     if (gatewayEvidence !== undefined && response.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase() === "text/event-stream") {
       return await collectModelStream(this.chatCompletionEvents(response, call.signal, toolNames.reverse, maskDiagnostic, withoutOutputByteLimit(providerRequest)));
     }
-    const parsed = parseChatCompletionJson(await response.text(), gatewayEvidence, maskDiagnostic) as JsonObject;
+    const parsed = parseChatCompletionJson(await response.text(), gatewayEvidence) as JsonObject;
     if (gatewayEvidence !== undefined && isObject(parsed) && isObject(parsed.error)) {
       // Classify the original typed fields; mask only the diagnostic assembled by the existing guard.
-      throw withOneKeyGatewayEvidence(streamErrorChunk(this.id, parsed, (text) => maskDiagnostic(text, gatewayEvidence)), gatewayEvidence);
+      throw withOneKeyGatewayEvidence(streamErrorChunk(this.id, parsed, (text) => maskSentHeaders(response, maskDiagnostic(text, gatewayEvidence))), gatewayEvidence);
     }
     const raw = maskModelFailureDiagnostics(parsed, (text) => maskDiagnostic(text, gatewayEvidence));
     assertNoDeniedProviderSearch(providerRequest.agent, this.id, raw);
@@ -1385,7 +1385,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
     try {
     namedToolChoiceName(providerRequest, this.id);
     const postUrl = chatCompletionsPostUrl(this.options.baseUrl);
-    const body = JSON.stringify(this.chatBody(postUrl, providerRequest, true, toolNames));
+    const body = wellFormedJson(this.chatBody(postUrl, providerRequest, true, toolNames));
     const sessionKey = promptCacheKeyField(providerRequest).prompt_cache_key;
     const headers = mergeProviderDefaultHeaders({
       "content-type": "application/json",
@@ -1435,12 +1435,12 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
         break;
       }
 
-      const chunk = parseSseJson(data, gatewayEvidence, maskDiagnostic);
+      const chunk = parseSseJson(data, gatewayEvidence);
       // A vendor may fail mid-stream with an `error` payload (Groq: `event: error`; OpenRouter: an `error` beside
       // `choices` whose `finish_reason` is "error"). It is an error, not an answer, whatever `choices` holds: throw
       // it with the status the payload names (`status_code` or `code`), so a refusal is sent again.
       if (isObject(chunk) && isObject(chunk.error)) {
-        throw withOneKeyGatewayEvidence(this.openRouterFailure(streamErrorChunk(this.id, chunk, (text) => maskDiagnostic(text, gatewayEvidence)), chunk), gatewayEvidence);
+        throw withOneKeyGatewayEvidence(this.openRouterFailure(streamErrorChunk(this.id, chunk, (text) => maskSentHeaders(response, maskDiagnostic(text, gatewayEvidence))), chunk), gatewayEvidence);
       }
       // A chunk that shows a search the agent denied fails the stream before the chunk or its text reaches the caller.
       assertNoDeniedProviderSearch(request?.agent, this.id, chunk);
@@ -2045,7 +2045,7 @@ export interface StructuredResponsesOptions extends OmegaNativeStructuredOutputO
   /**
    * When `true`, keeps leading system/developer instructions inside `input` as chronological
    * `developer` items alongside a short constant `instructions` header so the full system prompt
-   * participates in provider prefix KV caching on `/v1/responses` endpoints. The default is `true` for GPT-6.2 and later on OpenAI's own API, which bills top-level `instructions` uncached on every request, and `false` elsewhere.
+   * participates in provider prefix KV caching on `/v1/responses` endpoints. The default is `true` for GPT-6.2 and later on OpenAI's own API, which bills top-level `instructions` uncached on every request, and `false` elsewhere. It is `false` too with `conversation`, `prompt`, `responsesChain` or `truncation: "auto"`, for which the API keeps, adds to or cuts the input.
    */
   readonly cacheSystemInInput?: boolean;
   /**
@@ -2596,7 +2596,7 @@ export class StructuredResponsesProvider implements ModelProvider {
       resendForbidden = isOneKeyResendForbidden(response);
       roundForbidden = settledGatewaySuccess(oneKeyGatewayEvidenceOf(response)) ? false : resendForbidden;
       const parsed = maskModelFailureDiagnostics(
-        parseChatCompletionJson(await response.text(), oneKeyGatewayEvidenceOf(response), maskDiagnostic) as JsonObject,
+        parseChatCompletionJson(await response.text(), oneKeyGatewayEvidenceOf(response)) as JsonObject,
         (text) => maskDiagnostic(text, oneKeyGatewayEvidenceOf(response)));
       if (!this.bodyOptions.background) {
         assertNoDeniedProviderSearch(providerRequest.agent, this.id, parsed);
@@ -2672,7 +2672,7 @@ export class StructuredResponsesProvider implements ModelProvider {
       if (report !== undefined) report.polls += 1;
       if (!poll.ok) throw withKeyErrorMessage(this, await promptCacheHttpError(this.id, poll, maskDiagnostic), maskDiagnostic);
       const raw = maskModelFailureDiagnostics(
-        parseChatCompletionJson(await poll.text(), evidence, maskDiagnostic) as JsonObject,
+        parseChatCompletionJson(await poll.text(), evidence) as JsonObject,
         (text) => maskDiagnostic(text, evidence));
       if (!active(ownField(raw, "status"))) return this.backgroundOutcome(raw);
     }
@@ -2717,7 +2717,7 @@ export class StructuredResponsesProvider implements ModelProvider {
         const response = await call.fetch(`${this.options.baseUrl.replace(/\/$/, "")}/responses`, {
           method: "POST",
           headers,
-          body: JSON.stringify(resolved.body),
+          body: wellFormedJson(resolved.body),
           ...signalInit(call.signal)
         });
         if (response.ok) return { response, chain: body.chain, capture: body.capture };
@@ -2998,7 +2998,7 @@ export class StructuredResponsesProvider implements ModelProvider {
         break;
       }
 
-      const event = maskModelFailureDiagnostics(parseSseJson(data, oneKeyGatewayEvidenceOf(response), maskDiagnostic),
+      const event = maskModelFailureDiagnostics(parseSseJson(data, oneKeyGatewayEvidenceOf(response)),
         (text) => maskDiagnostic(text, oneKeyGatewayEvidenceOf(response)));
       assertNoDeniedProviderSearch(providerRequest.agent, this.id, event);
       yield {
@@ -3066,7 +3066,7 @@ export class StructuredResponsesProvider implements ModelProvider {
         const resendForbidden = isOneKeyResendForbidden(posted.response);
         roundForbidden = settledGatewaySuccess(oneKeyGatewayEvidenceOf(posted.response)) ? false : resendForbidden;
         const parsed = maskModelFailureDiagnostics(
-          parseChatCompletionJson(await posted.response.text(), oneKeyGatewayEvidenceOf(posted.response), mask) as JsonObject,
+          parseChatCompletionJson(await posted.response.text(), oneKeyGatewayEvidenceOf(posted.response)) as JsonObject,
           (text) => mask(text, oneKeyGatewayEvidenceOf(posted.response)));
         assertNoDeniedProviderSearch(providerRequest.agent, this.id, parsed);
         return parsed;
@@ -3242,7 +3242,7 @@ export class StructuredResponsesProvider implements ModelProvider {
       else if (searchable) chainOutcome = { mode: "full", reason: "tool_search" };
       else { chained = { previousResponseId: asked.previousResponseId, newMessagesFrom: asked.newMessagesFrom ?? 0 }; chainOutcome = { mode: "chained" }; }
     }
-    const cacheSystemInInput = this.options.cacheSystemInInput ?? defaultCacheSystemInInput(this.options.baseUrl, this.options.model); const splitAll = (messages: readonly Message[]) => splitInstructionsAndInput(
+    const truncation = readResponsesTruncation(request) ?? ownField(this.options, "truncation"); const cacheSystemInInput = this.options.cacheSystemInInput ?? systemPromptGoesInInput({ ...this.options, conversation: this.conversation, prompt: this.promptTemplate, truncation, responsesChain: asked }); const splitAll = (messages: readonly Message[]) => splitInstructionsAndInput(
       messages,
       nativeAudio,
       nativeVideo,
@@ -3301,7 +3301,7 @@ export class StructuredResponsesProvider implements ModelProvider {
     assertSearchDenyHolds(request.agent, { provider: this.id, model: this.options.model, baseUrl: this.options.baseUrl });
     const hostedToolList = hostedToolsWithoutDenied(this.hostedToolList, deniedToolNameSet(request.agent));
     const parallelToolCalls = request.parallelToolCalls ?? this.options.parallelToolCalls;
-    const truncation = readResponsesTruncation(request) ?? ownField(this.options, "truncation");
+    // `truncation` is read above: it takes part in the choice of the place of the system prompt.
     const maxOutputTokens = resolvedOutputTokenCap(request.maxOutputTokens, this.options.maxOutputTokens, this.id);
     if (maxOutputTokens !== undefined && !this.honorsMaxOutputTokens) {
       throw new Error(
@@ -4789,7 +4789,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
         false,
         modelCall(this.fetchImpl, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS)
       );
-      const mask = anthropicFailureMask(response); const raw = maskModelFailureDiagnostics((await response.json().catch((error: unknown) => { throw maskedJsonFailure(error, mask); })) as JsonObject, mask);
+      const mask = anthropicFailureMask(response); const raw = maskModelFailureDiagnostics((await readModelJson(response)) as JsonObject, mask);
       assertNoDeniedProviderSearch(providerRequest.agent, this.id, raw, this.vendorQualifiedId);
       assertNoDeniedMcpToolUse(providerRequest.agent, this.id, raw);
       const parsed = withUnmetToolChoice(this.parseMessage(raw, providerRequest.tools, this.continuesCompaction(response)), providerRequest, this.options.model);
@@ -4865,7 +4865,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
     for await (const data of readAnswerEvents(readServerSentEventData, response.body, signal, { providerId: this.id, api: "anthropic.messages", expected: "message_stop" }, () => state.ended)) {
       // Some gateways end the stream with a `[DONE]` of their own.
       if (data === "[DONE]" && state.stopped) break;
-      const event = parseSseJson(data, undefined, anthropicFailureMask(response));
+      const event = parseSseJson(data);
       // Anthropic's documented mid-stream failure (`event: error`, e.g. `overloaded_error`, which "would normally
       // correspond to an HTTP 529"): an error with the status its type maps to, never the text so far as an answer.
       if (event.type === "error") {
@@ -5048,7 +5048,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
   /** One POST of `/v1/messages`, with the token resolved fresh. */
   private async sendOnce(request: ModelRequest, stream: boolean, call: ModelCall, count?: AnthropicCountSink): Promise<{ readonly response: Response; readonly tokens: readonly string[]; readonly token: string; readonly mask: (text: string) => string; readonly body: JsonObject }> {
     const { body: withTokens, tokens } = await this.withMcpTokens(count === undefined ? this.body(request, stream, false, true) : this.countBody(request, count));
-    const body = JSON.stringify(withTokens);
+    const body = wellFormedJson(withTokens);
     const { headers: builtHeaders, token } = await this.buildHeaders(stream);
     const baseHeaders = this.thinkingBinding.headers(builtHeaders, withTokens);
     const rawCacheKey = promptCacheKeyField(request).prompt_cache_key;
@@ -8235,7 +8235,7 @@ function messagesToChatCompletionsMessages(
       message.content.forEach((part, partIndex, parts) => {
         if (part.type !== "image") return;
         const before = partIndex > 1 ? parts[partIndex - 1] : undefined;
-        pendingImages.push({ image: part as ContentPart & { readonly type: "image" }, ...(before?.type === "text" && before.metadata?.imageLabel === true ? { label: composeProviderText(before, [before.text.slice(0, IMAGE_LABEL_MAX_CHARS)]) } : {}) });
+        pendingImages.push({ image: part as ContentPart & { readonly type: "image" }, ...(before?.type === "text" && before.metadata?.imageLabel === true ? { label: composeProviderText(before, [textStart(before.text, IMAGE_LABEL_MAX_CHARS)]) } : {}) });
       });
     }
   }
@@ -8309,7 +8309,7 @@ function messageToChatCompletionsMessage(
           type: "function",
           function: {
             name: toolNameForward?.get(call.name) ?? sanitizeChatToolName(call.name),
-            arguments: JSON.stringify(call.arguments ?? {})
+            arguments: wellFormedJson(call.arguments ?? {})
           },
           // Replay the captured provider passthrough (Gemini thought_signature lives in extra_content.google) so
           // thinking models can resume their chain-of-thought across tool turns. When a call has NO captured
@@ -8495,7 +8495,7 @@ function splitInstructionsAndInput(
             type: "custom_tool_call",
             call_id: call.id,
             name: call.name,
-            input: typeof raw === "string" ? raw : JSON.stringify(call.arguments ?? {})
+            input: typeof raw === "string" ? raw : wellFormedJson(call.arguments ?? {})
           });
           continue;
         }
@@ -8503,7 +8503,7 @@ function splitInstructionsAndInput(
           type: "function_call",
           call_id: call.id,
           name: call.name,
-          arguments: typeof call.arguments === "string" ? call.arguments : JSON.stringify(call.arguments ?? {})
+          arguments: typeof call.arguments === "string" ? call.arguments : wellFormedJson(call.arguments ?? {})
         });
       }
       continue;
@@ -8525,7 +8525,7 @@ function splitInstructionsAndInput(
       composedInstructions.length > 0
         ? composedInstructions
         : cacheSystemInInput && sawSystemInInput
-          ? "Follow the developer instructions and complete the user request accurately."
+          ? SYSTEM_IN_INPUT_INSTRUCTIONS
           : "",
     input
   };
@@ -9769,6 +9769,7 @@ class ResponsesStreamState {
 export interface SseStreamContext {
   readonly providerId: string;
   readonly api: string;
+  /** What ends a whole answer. With it, a body that ends with no event in it is an error that says what came instead. */
   readonly expected?: string;
 }
 
@@ -9789,6 +9790,7 @@ export async function* readServerSentEventData(
   let reachedEof = false;
   let bytesReceived = 0;
   let eventsReceived = 0;
+  let opening = "";
 
   try {
     while (true) {
@@ -9800,7 +9802,9 @@ export async function* readServerSentEventData(
       if (value !== undefined) {
         bytesReceived += value.byteLength;
       }
-      buffer += decoder.decode(value, { stream: true });
+      const text = decoder.decode(value, { stream: true });
+      if (eventsReceived === 0 && opening.length < 2_048) opening += text.slice(0, 2_048);
+      buffer += text;
       buffer = buffer.replace(/\r\n/g, "\n");
       for (const data of drainSseData(buffer, (remaining) => {
         buffer = remaining;
@@ -9817,6 +9821,15 @@ export async function* readServerSentEventData(
     })) {
       eventsReceived += 1;
       yield data;
+    }
+    if (context?.expected !== undefined && eventsReceived === 0 && signal?.aborted !== true) {
+      throw new ModelStreamInterruptedError(
+        context.providerId,
+        context.api,
+        context.expected,
+        `Model provider ${context.providerId} stream ended before ${context.expected} (${context.api}): the answer is incomplete. ${sentInsteadOfEvents(opening)}`,
+        { eventsReceived, bytesReceived }
+      );
     }
   } catch (caught) {
     if (context !== undefined && eventsReceived > 0 && signal?.aborted !== true && isStreamTransportCutError(caught)) {
@@ -9927,28 +9940,16 @@ function maskChatCompletionRawDiagnostic(raw: JsonObject, evidence?: OneKeyGatew
   }
 }
 
-function parseChatCompletionJson(
-  data: string, evidence?: OneKeyGatewayEvidence,
-  maskDiagnostic?: (text: string, evidence?: OneKeyGatewayEvidence) => string
-): unknown {
+function parseChatCompletionJson(data: string, evidence?: OneKeyGatewayEvidence): unknown {
   try {
-    return JSON.parse(data) as unknown;
+    return parseModelJson(data);
   } catch (error) {
-    if (evidence === undefined && maskDiagnostic === undefined) throw error;
-    // Native syntax errors can quote input bytes; never retain the original as a cause.
-    const mask = (text: string) => maskDiagnostic !== undefined ? maskDiagnostic(text, evidence)
-      : evidence !== undefined ? maskOneKeyGatewayDiagnostic(text, evidence) : text;
-    const masked = new SyntaxError(mask(error instanceof Error ? error.message : "Invalid provider JSON."));
-    if (masked.stack !== undefined) masked.stack = mask(masked.stack);
-    throw withOneKeyGatewayEvidence(masked, evidence);
+    throw withOneKeyGatewayEvidence(error as Error, evidence);
   }
 }
 
-function parseSseJson(
-  data: string, evidence?: OneKeyGatewayEvidence,
-  maskDiagnostic?: (text: string, evidence?: OneKeyGatewayEvidence) => string
-): JsonObject {
-  const parsed = parseChatCompletionJson(data, evidence, maskDiagnostic);
+function parseSseJson(data: string, evidence?: OneKeyGatewayEvidence): JsonObject {
+  const parsed = parseChatCompletionJson(data, evidence);
   if (!isObject(parsed)) {
     throw new Error("Expected streamed chat completion chunk to be a JSON object.");
   }
@@ -10123,7 +10124,7 @@ function previewText(value: string, maxLength = 160): string | undefined {
   if (!normalized) {
     return undefined;
   }
-  return normalized.length <= maxLength ? normalized : `${normalized.slice(0, maxLength - 3)}...`;
+  return normalized.length <= maxLength ? normalized : `${textStart(normalized, maxLength - 3)}...`;
 }
 
 function cleanObject(value: { readonly [key: string]: JsonValue | undefined }): JsonObject {
@@ -10168,16 +10169,7 @@ function modelFailureDiagnosticMask(
   const maskCache = promptCacheDiagnosticMask(request);
   const values: string[] = [];
   if (apiKey !== undefined) values.push(apiKey, ...sentCredentialParts("authorization", apiKey));
-  for (const [name, value] of Object.entries(headers)) {
-    // These framing constants are not route credentials. Explicit route/header values are known,
-    // not guessed from their shape; authorization additionally identifies its sent credential component.
-    if (["content-type", "accept", "anthropic-version", "anthropic-beta"].includes(name.toLowerCase())) continue;
-    values.push(...sentCredentialValues(name, value)); // a server may repeat one part alone
-    if (name.toLowerCase() === "authorization" || name.toLowerCase() === "proxy-authorization") {
-      const credential = /^(?:Bearer|Basic)\s+(.+)$/i.exec(value)?.[1];
-      if (credential !== undefined) values.push(credential);
-    }
-  }
+  values.push(...sentHeaderValues(Object.entries(headers)));
   const spellings = secretValueSpellings(values);
   return (text, evidence) => {
     // Only dispatch entry and retry/recovery refresh collect registered values. Composition reads
@@ -10403,6 +10395,7 @@ function declineFromResponsesIncomplete(raw: JsonObject): ModelDecline | undefin
 // Provider masking imports are kept with the other value imports above.
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { maskSentHeaders, parseModelJson, readModelJson, sentHeaderValues } from "./sent-key-mask.js";
 import { carryProviderRequestMask, maskKnownCredentialValues, refreshProviderRequestMask, isProtectedProviderMessageOrigin } from "./provider-secret-mask.js";
 
 // One Gateway API key (ONE-KEY, mock-first): a `vendor:model` call with no key of its own, and every
@@ -10793,14 +10786,9 @@ function keepAnthropicFailureMask(
 }
 
 function anthropicFailureMask(response: Response): (text: string) => string {
-  return anthropicFailureMasks.get(response) ?? maskKnownCredentialValues;
-}
-
-/** `error`, or its masked copy when it is a JSON syntax error: those quote the text they could not read. */
-function maskedJsonFailure(error: unknown, mask: (text: string) => string): unknown {
-  if (!(error instanceof SyntaxError)) return error;
-  const masked = new SyntaxError(mask(error.message));
-  if (error.stack !== undefined) masked.stack = mask(error.stack);
-  return masked;
+  const mask = anthropicFailureMasks.get(response) ?? maskKnownCredentialValues;
+  return (text) => maskSentHeaders(response, mask(text));
 }
 import { carryCappedCacheReport, noteCappedCacheReport } from "./spend-usage.js";
+import { wellFormedJson } from "./well-formed-json.js";
+import { textStart } from "./society-text-cut.js";

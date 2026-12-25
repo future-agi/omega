@@ -94,4 +94,13 @@ describe("requests that may carry a key", () => {
     const rule = readFileSync(`${packages}core/src/same-host-fetch.ts`, "utf8");
     for (const file of copies) expect(readFileSync(file, "utf8") === rule, file).toBe(true);
   });
+
+  it("the managed client has the same copy of local-only mode's rule", () => {
+    const rule = (name: string) =>
+      readFileSync(
+        fileURLToPath(new URL(`../../${name}/src/local-only-rule.ts`, import.meta.url)),
+        "utf8",
+      );
+    expect(rule("managed-client")).toBe(rule("memory"));
+  });
 });

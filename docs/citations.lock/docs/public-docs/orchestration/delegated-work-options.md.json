@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/orchestration/delegated-work-options.md": {
       "packages/bench/src/chaos-suite.ts:75-126": [{ "text": "export interface RunOmegaWorkerRecoveryChaosSuiteOptions {", "sha": "091b96482c01" }],
-      "packages/core/src/code-merge-back.ts:161-219": [{ "text": "export interface LocalMergeBackEnvironmentOptions {", "sha": "f6fcf1225790" }],
+      "packages/core/src/code-merge-back.ts:161-219": [{ "text": "export interface LocalMergeBackEnvironmentOptions {", "sha": "debe37dcd99c" }],
       "packages/core/src/code-merge-back.ts:24-159": [{ "text": "export interface ForgedCodeFile {", "sha": "55da5c09ec5f" }],
       "packages/core/src/code-worker-patch-release-gate.ts:65-249": [{ "text": "export interface OpenCodeWorkerPatchReleaseGateInput {", "sha": "88a236d08ac9" }],
       "packages/core/src/delegated-work.ts:1601-1629": [{ "text": "export function createOmegaWorktreeLease(input: CreateOmegaWorktreeLeaseInput): OmegaWorktreeLease {", "sha": "5262e8ec3d8d" }],

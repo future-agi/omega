@@ -1,4 +1,5 @@
 import type { TuiToolCard } from "./types.js";
+import { isWorkingTreeDiffCard } from "./tool-diff-evidence.js";
 import { salientToolDetail, toolDisplayName } from "./tool-format.js";
 
 export type ToolProgressCategory = "explore" | "edit" | "command" | "other";
@@ -27,7 +28,8 @@ export function hasDiffPayload(text: string | undefined): boolean {
 export function classifyToolProgressCategory(
   tool: Pick<TuiToolCard, "name" | "state" | "output" | "raw">,
 ): ToolProgressCategory {
-  if (tool.state !== "ok") return "other";
+  // A group waits for the next step of the reply, and after `/diff` there may be none.
+  if (tool.state !== "ok" || isWorkingTreeDiffCard(tool.name)) return "other";
   const normalizedName = tool.name.trim().toLowerCase();
   if (STATUS_TOOL.test(normalizedName)) return "other";
   if (

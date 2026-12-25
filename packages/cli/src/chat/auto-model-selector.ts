@@ -539,7 +539,7 @@ export function buildLineModeAutoModelCandidates(input: {
       (profile.keyless === true && (isCurrentOrPinnedKeyless || probedLocalModels !== undefined));
     return {
       vendor,
-      configured,
+      configured: configured && !localOnlyRefusesRoute(vendor, authMode === undefined ? {} : { authMode }, input.env),
       defaultModel: probedLocalModels?.[0] ?? profile.defaultModel,
       ...(authMode !== undefined ? { authMode } : {}),
       models: probedLocalModels ?? input.catalogModelsForVendor(vendor, authMode),
@@ -550,3 +550,6 @@ export function buildLineModeAutoModelCandidates(input: {
 export function formatAutoModelTurnReceipt(selection: AutoModelTurnSelection): string {
   return `auto model: ${selection.model} (${selection.vendor}) — ${selection.reason}`;
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { localOnlyRefusesRoute } from "./route-address.js";

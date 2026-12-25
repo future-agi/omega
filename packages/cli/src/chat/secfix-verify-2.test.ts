@@ -138,11 +138,10 @@ it("writes the same foreground line card for deny, once, and session without con
   expect(chunks).toEqual([]);
 });
 
-it("keeps the foreground write diff and default deny, and records only the approved edit", async () => {
+it("keeps the foreground write diff and default deny", async () => {
   const fixture = producerInput("WRITEADDED", "replacement text");
   const answers = ["", "once", "yes"];
   const readControlLine = vi.fn(async () => answers.shift() ?? "");
-  const recordEdit = vi.fn();
   const chunks: string[] = [];
   const io: ChatCommandIo = {
     color: false,
@@ -154,7 +153,7 @@ it("keeps the foreground write diff and default deny, and records only the appro
       },
     },
   };
-  const gate = makeChatApproveTool(io, true, fixtureSandbox(fixture), false, () => [], recordEdit);
+  const gate = makeChatApproveTool(io, true, fixtureSandbox(fixture), false, () => []);
   const cards: string[] = [];
   for (const approved of [false, false, true]) {
     await expect(gate(fixture.request)).resolves.toMatchObject({ approved });
@@ -168,7 +167,6 @@ it("keeps the foreground write diff and default deny, and records only the appro
   expect(cards[0]).toContain("from · foreground");
   expect(cards[0]).not.toContain("Choice:");
   expect(readControlLine).toHaveBeenCalledTimes(3);
-  expect(recordEdit.mock.calls).toEqual([["fixture.txt", "before\n", "replacement text\n", "fixture-call", {}]]);
 });
 
 it("does not consume a buffered foreground turn as a write confirmation", async () => {

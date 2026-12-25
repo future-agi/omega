@@ -9820,7 +9820,7 @@ describe("live TUI controller (real runtime turn)", () => {
         expect(c.messages.some((m) => m.text.includes("TUI-STARTUP-001"))).toBe(true);
 
         const recovered = await controller.retryStart!("claude-code");
-        expect(recovered).toEqual({ ok: true });
+        expect(recovered).toMatchObject({ ok: true, vendor: "claude-code" });
         expect(controller.hasStartupFailure?.()).toBe(false);
         expect(c.status.at(-1)?.vendor).toBe("claude-code");
 

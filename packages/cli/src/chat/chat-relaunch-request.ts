@@ -2,6 +2,8 @@
  * The request for another chat that `/cd` and `/restart` leave behind (chat-relaunch.ts runs it).
  * On its own, so the background runtime can ask for it without loading what replaces the process.
  */
+import type { CarriedAutoModel } from "./auto-model-carried.js";
+
 export interface ChatRelaunchRequest {
   /** The `omega chat` arguments (without `chat`). */
   readonly args: readonly string[];
@@ -13,6 +15,8 @@ export interface ChatRelaunchRequest {
   readonly env?: NodeJS.ProcessEnv;
   /** The saved record of the chat that opens: its unsent text is kept under it (tui/composer-draft-store.ts). */
   readonly recordId?: string;
+  /** Set while Omega picks the model of each turn (`/model auto`), so the new chat goes on with that. */
+  readonly autoModel?: CarriedAutoModel | undefined;
   /** One line for the terminal, before the new chat opens. */
   readonly note?: string;
 }

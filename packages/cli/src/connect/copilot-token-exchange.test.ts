@@ -1,4 +1,8 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { setManagedSettingsSystemPathForTests } from "../chat/managed-settings.js";
 import { copilotTokenUrl, createCopilotOAuthFetch, type CopilotGitHubTokenSource } from "./copilot-token-exchange.js";
 
 const GITHUB_TOKEN = "github-oauth-test-token-1";
@@ -121,5 +125,60 @@ describe("createCopilotOAuthFetch", () => {
     answer = { token: "tid=session-2", expires_at: Math.floor(Date.now() / 1000) + 1800, endpoints: { api: "http://insecure.example" } };
     await copilotFetch(`${COMPAT}/chat/completions`);
     expect(chatUrls).toEqual([`${COMPAT}/chat/completions`]);
+  });
+
+  describe("a Claude model named as Anthropic does", () => {
+    const REFUSED = { error: { message: "The requested model is not supported.", code: "model_not_supported" } };
+    const copilot = (knows: readonly string[], env: NodeJS.ProcessEnv = {}) => {
+      const asked: string[] = [];
+      const copilotFetch = createCopilotOAuthFetch({
+        tokenManager: tokenSource(),
+        compatBaseUrl: COMPAT,
+        env,
+        baseFetch: (async (input: string | URL | Request, init?: RequestInit) => {
+          if (String(input).endsWith("/copilot_internal/v2/token")) return json({ token: "tid=session-1", expires_at: Math.floor(Date.now() / 1000) + 1800 });
+          const { model, messages } = JSON.parse(String(init?.body)) as { model: string; messages: unknown };
+          expect(messages).toEqual(["hi"]);
+          asked.push(model);
+          return knows.includes(model) ? json({ ok: true }) : json(REFUSED, 400);
+        }) as typeof fetch
+      });
+      const ask = async (model: string) => await copilotFetch(`${COMPAT}/chat/completions`, { method: "POST", body: JSON.stringify({ model, messages: ["hi"] }) });
+      return { asked, ask };
+    };
+
+    it("is asked once more with Copilot's name for it, and from then on at once", async () => {
+      const { asked, ask } = copilot(["claude-opus-5.5"]);
+      expect((await ask("claude-opus-5-5")).status).toBe(200);
+      expect((await ask("claude-opus-5-5")).status).toBe(200);
+      expect(asked).toEqual(["claude-opus-5-5", "claude-opus-5.5", "claude-opus-5.5"]);
+    });
+
+    it("is not asked under a name the managed settings refuse", async () => {
+      const dir = mkdtempSync(path.join(tmpdir(), "omega-copilot-rule-"));
+      try {
+        const file = path.join(dir, "managed.json");
+        setManagedSettingsSystemPathForTests(file);
+        const at = async (rule: string) => {
+          writeFileSync(file, JSON.stringify({ models: { denylist: [rule] } }), { mode: 0o600 });
+          const { asked, ask } = copilot(["claude-opus-5.5"], { OMEGA_HOME: dir });
+          return [(await ask("claude-opus-5-5")).status, ...asked];
+        };
+        expect(await at("claude-opus-5.5")).toEqual([400, "claude-opus-5-5"]);
+        expect(await at("gpt-4o")).toEqual([200, "claude-opus-5-5", "claude-opus-5.5"]);
+      } finally {
+        setManagedSettingsSystemPathForTests(undefined);
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+
+    it("keeps the refusal when Copilot has neither, and asks nothing else again", async () => {
+      const { asked, ask } = copilot([]);
+      const refused = await ask("claude-opus-9-9");
+      expect(refused.status).toBe(400);
+      expect(await refused.json()).toEqual(REFUSED);
+      for (const model of ["gpt-9-9", "claude-opus-5.5", "claude-opus-5", "claude-opus-4-20250514"]) await ask(model);
+      expect(asked).toEqual(["claude-opus-9-9", "claude-opus-9.9", "gpt-9-9", "claude-opus-5.5", "claude-opus-5", "claude-opus-4-20250514"]);
+    });
   });
 });

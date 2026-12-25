@@ -100,7 +100,7 @@ export interface TurbopufferFetchClientOptions {
 /** The default transport: plain `fetch`, no SDK — one fewer dependency to audit and version. */
 export function createTurbopufferFetchClient(options: TurbopufferFetchClientOptions): TurbopufferTransport {
   const base = options.baseUrl.replace(/\/$/, "");
-  const doFetch = sameHostFetch(ownField(options, "fetch") ?? fetch);
+  const doFetch = sameHostFetch(ownField(options, "fetch") ?? fetch, { what: "A remote memory store" });
   return {
     async request(method: string, path: string, body?: unknown): Promise<unknown> {
       const response = await doFetch(`${base}${path}`, {

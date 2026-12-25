@@ -11,11 +11,12 @@
 // Under omega serve (DeploymentNeedSheet, no `model-keys`) the sheet only says what the deployment needs and its setup line: no key is given or forgotten
 // from the page; Check again reads the need again, and Send anyway sends (the check is advisory there).
 
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactElement } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent, type ReactElement } from "react";
 import { useModalFocus } from "../app/useModalFocus.js";
 import { ownsModalFocus } from "../app/modal-stack.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
 import { CopyButton } from "../connection/CopyButton.js";
+import { KeyField } from "../connection/KeyField.js";
 import { afterFailure, afterKeyCheck, initialSheet, isTyping, keyFieldType, needLine, oneKeyActionHint, phaseLine, usesCredits, USES_CREDITS_NOTE, waysFor, wayTitle, type SheetState, type Way } from "./add-model-state.js";
 import {
   chooseModel, forgetSessionKey, forgotWords, giveSessionKey, MODEL_KEYS_CAPABILITY, oneKeyProblem, readKeySources, readModelNeed, type KeyCheck,
@@ -151,6 +152,14 @@ export function AddModelSheet({ agent, need: first, refused = false, done, benea
     }
   };
   const pick = (way: Way) => setState((current) => ({ ...current, way, phase: "idle" }));
+  // A key's field is masked, with Show; a key file's path (Vertex) is read as it is typed.
+  const keyInput = {
+    className: "add-model-key", autoComplete: "off", value: key, "data-testid": "add-model-key", "aria-label": need.provider?.keyLabel ?? "API key",
+    onChange: (event: ChangeEvent<HTMLInputElement>) => {
+      setKey(event.target.value);
+      setState((current) => current.phase === "readiness-failed" ? { ...current, phase: "idle" } : current);
+    }
+  };
   const line = phaseLine(state.phase, need, state.problem, state.refusedInput === true);
   const actionHint = oneKeyActionHint(need, line);
   return (
@@ -171,11 +180,7 @@ export function AddModelSheet({ agent, need: first, refused = false, done, benea
               </label>
               {way === "paste" && state.way === "paste" && (
                 <div className="add-model-detail">
-                  <input ref={field} type={keyFieldType(need)} className="add-model-key" autoComplete="off" spellCheck={false} value={key} data-testid="add-model-key"
-                    aria-label={need.provider?.keyLabel ?? "API key"} onChange={(event) => {
-                      setKey(event.target.value);
-                      setState((current) => current.phase === "readiness-failed" ? { ...current, phase: "idle" } : current);
-                    }} />
+                  {keyFieldType(need) === "text" ? <input ref={field} type="text" spellCheck={false} {...keyInput} /> : <KeyField id="add-model-key" ref={field} {...keyInput} />}
                   <p className="muted">omega dev sets it for this session; it is gone when omega dev stops.</p>
                 </div>
               )}

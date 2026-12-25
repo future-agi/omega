@@ -230,7 +230,7 @@ The route fields: `packages/core/src/framework.ts:1535-1551`. A policy scores ea
 
 <details><summary>Source</summary>
 
-By default the stream is collected into a list before any event is yielded (`packages/core/src/framework.ts:4594-4615`); `streamLive: true` yields each event as it arrives (`packages/core/src/framework.ts:4553-4593`). The routing decision is made again for every call (`packages/core/src/framework.ts:4513-4516`, `packages/core/src/framework.ts:4541-4544`), and `fallbackOnError: false` throws at the first failure (`packages/core/src/framework.ts:4533-4535`). A budget refusal is rethrown instead of recorded as a route failure (`packages/core/src/framework.ts:4954-4966`), and the budget wraps each route (`packages/core/src/framework.ts:4500-4506`).
+By default the stream is collected into a list before any event is yielded (`packages/core/src/framework.ts:4594-4615`); `streamLive: true` yields each event as it arrives (`packages/core/src/framework.ts:4582-4622`). The routing decision is made again for every call (`packages/core/src/framework.ts:4513-4516`, `packages/core/src/framework.ts:4541-4544`), and `fallbackOnError: false` throws at the first failure (`packages/core/src/framework.ts:4533-4535`). A budget refusal is rethrown instead of recorded as a route failure (`packages/core/src/framework.ts:4954-4966`), and the budget wraps each route (`packages/core/src/framework.ts:4500-4506`).
 
 </details>
 

@@ -295,7 +295,7 @@ export function createGeminiMultimodalAdapters(options: GeminiAdapterOptions): M
   const model = options.model ?? DEFAULT_GEMINI_MULTIMODAL_MODEL;
   const baseUrl = (options.baseUrl ?? "https://generativelanguage.googleapis.com/v1beta").replace(/\/+$/, "");
   const timeoutMs = options.timeoutMs ?? 90_000;
-  const fetchImpl: MultimodalFetch = sameHostFetch<MultimodalFetch>(options.fetch ?? sendsAsIs<MultimodalFetch>((input, init) => globalThis.fetch(input, init), globalThis.fetch));
+  const fetchImpl: MultimodalFetch = sameHostFetch<MultimodalFetch>(options.fetch ?? sendsAsIs<MultimodalFetch>((input, init) => globalThis.fetch(input, init), globalThis.fetch), { what: "A hosted model" });
 
   async function callGemini(prompt: string, bytes: Uint8Array, mediaType: string, signal?: AbortSignal): Promise<Record<string, unknown>> {
     const url = `${baseUrl}/models/${encodeURIComponent(model)}:generateContent`;
@@ -323,7 +323,7 @@ export function createGeminiMultimodalAdapters(options: GeminiAdapterOptions): M
           "content-type": "application/json",
           "x-goog-api-key": options.apiKey.trim()
         },
-        body: JSON.stringify(body)
+        body: wellFormedJson(body)
       },
       timeoutMs,
       signal
@@ -404,7 +404,7 @@ export function createOpenRouterMultimodalAdapters(options: OpenRouterAdapterOpt
   const model = options.model ?? DEFAULT_OPENROUTER_MULTIMODAL_MODEL;
   const baseUrl = (options.baseUrl ?? "https://openrouter.ai/api/v1").replace(/\/+$/, "");
   const timeoutMs = options.timeoutMs ?? 90_000;
-  const fetchImpl: MultimodalFetch = sameHostFetch<MultimodalFetch>(options.fetch ?? sendsAsIs<MultimodalFetch>((input, init) => globalThis.fetch(input, init), globalThis.fetch));
+  const fetchImpl: MultimodalFetch = sameHostFetch<MultimodalFetch>(options.fetch ?? sendsAsIs<MultimodalFetch>((input, init) => globalThis.fetch(input, init), globalThis.fetch), { what: "A hosted model" });
 
   async function callOpenRouter(contentParts: readonly Record<string, unknown>[], signal?: AbortSignal): Promise<Record<string, unknown>> {
     const headers: Record<string, string> = {
@@ -420,7 +420,7 @@ export function createOpenRouterMultimodalAdapters(options: OpenRouterAdapterOpt
       {
         method: "POST",
         headers,
-        body: JSON.stringify({
+        body: wellFormedJson({
           model,
           temperature: 0,
           response_format: { type: "json_object" },
@@ -587,7 +587,7 @@ export function createGeminiMultimodalEmbedder(options: GeminiMultimodalEmbedder
   const model = options.model ?? DEFAULT_GEMINI_EMBEDDING_MODEL;
   const baseUrl = (options.baseUrl ?? "https://generativelanguage.googleapis.com/v1beta").replace(/\/+$/, "");
   const timeoutMs = options.timeoutMs ?? 60_000;
-  const fetchImpl: MultimodalFetch = sameHostFetch<MultimodalFetch>(options.fetch ?? sendsAsIs<MultimodalFetch>((input, init) => globalThis.fetch(input, init), globalThis.fetch));
+  const fetchImpl: MultimodalFetch = sameHostFetch<MultimodalFetch>(options.fetch ?? sendsAsIs<MultimodalFetch>((input, init) => globalThis.fetch(input, init), globalThis.fetch), { what: "A hosted model" });
 
   function taskTypeOf(kind: MemoryEmbeddingKind | undefined): string | undefined {
     if (kind === "document") return "RETRIEVAL_DOCUMENT";
@@ -630,7 +630,7 @@ export function createGeminiMultimodalEmbedder(options: GeminiMultimodalEmbedder
           "content-type": "application/json",
           "x-goog-api-key": options.apiKey.trim()
         },
-        body: JSON.stringify(body)
+        body: wellFormedJson(body)
       },
       timeoutMs
     );
@@ -675,3 +675,4 @@ export function createGeminiMultimodalEmbedder(options: GeminiMultimodalEmbedder
   };
 }
 import { sameHostFetch, sendsAsIs } from "../same-host-fetch.js";
+import { wellFormedJson } from "../internal/whole-text.js";

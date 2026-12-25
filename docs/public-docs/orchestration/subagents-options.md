@@ -154,7 +154,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The run's use of the profile (`packages/core/src/subagents.ts:1024-1126`) and the result (`packages/core/src/subagents.ts:2665-2715`). The empty-command failure (`packages/core/src/subagents.ts:1063-1065`, `:971-1021`), the environment merge (`packages/core/src/subagents.ts:2658-2663`), `createShellSubagentProfile` (`packages/core/src/subagents.ts:1237-1263`) and runtime inference (`packages/core/src/subagents.ts:2461-2479`).
+The run's use of the profile (`packages/core/src/subagents.ts:1024-1126`) and the result (`packages/core/src/subagents.ts:2665-2715`). The empty-command failure (`packages/core/src/subagents.ts:1063-1065`, `:971-1021`), the environment merge (`packages/core/src/subagents.ts:2658-2663`), `createShellSubagentProfile` (`packages/core/src/subagents.ts:1238-1264`) and runtime inference (`packages/core/src/subagents.ts:2461-2479`).
 
 </details>
 
@@ -553,7 +553,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`SubagentSupervisor` (`packages/core/src/subagents.ts:696-1011`), its session budget (`packages/core/src/subagents.ts:810`), and the sweep rules (`packages/core/src/subagents.ts:933-989`, `:2595-2601`).
+`SubagentSupervisor` (`packages/core/src/subagents.ts:697-1012`), its session budget (`packages/core/src/subagents.ts:810`), and the sweep rules (`packages/core/src/subagents.ts:933-989`, `:2595-2601`).
 
 </details>
 
@@ -797,7 +797,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`createSubagentSessionTools` and the approval of each tool (`packages/core/src/subagents.ts:1476-1657`).
+`createSubagentSessionTools` and the approval of each tool (`packages/core/src/subagents.ts:1477-1658`).
 
 </details>
 
@@ -909,7 +909,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`createSubagentSessionReplay` (`packages/core/src/subagents.ts:1712-1739`) and its transcript (`packages/core/src/subagents.ts:2173-2196`); the comparison and its thresholds (`packages/core/src/subagents.ts:1791-1819`, `:1612-1748`).
+`createSubagentSessionReplay` (`packages/core/src/subagents.ts:1713-1740`) and its transcript (`packages/core/src/subagents.ts:2173-2196`); the comparison and its thresholds (`packages/core/src/subagents.ts:1791-1819`, `:1612-1748`).
 
 </details>
 

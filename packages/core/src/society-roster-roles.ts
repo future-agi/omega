@@ -18,10 +18,10 @@ export function deriveRosterRolesFromCandidates(
 ): readonly SocietyRole[] {
   const usedNames = new Set<string>();
   return candidates.map((candidate) => {
-    const baseName = (candidate.name.trim() || candidate.id).slice(0, MAX_ROLE_NAME_CHARS);
+    const baseName = textStart(candidate.name.trim() || candidate.id, MAX_ROLE_NAME_CHARS);
     let name = baseName;
     if (usedNames.has(name.toLowerCase())) {
-      name = `${baseName.slice(0, Math.max(1, MAX_ROLE_NAME_CHARS - candidate.id.length - 3))} (${candidate.id})`;
+      name = `${textStart(baseName, Math.max(1, MAX_ROLE_NAME_CHARS - candidate.id.length - 3))} (${candidate.id})`;
     }
     usedNames.add(name.toLowerCase());
     const description = candidate.capabilities.replace(/\s+/g, " ").trim();
@@ -29,9 +29,10 @@ export function deriveRosterRolesFromCandidates(
       name,
       description:
         description.length > MAX_ROLE_DESCRIPTION_CHARS
-          ? `${description.slice(0, MAX_ROLE_DESCRIPTION_CHARS - 3)}...`
+          ? `${textStart(description, MAX_ROLE_DESCRIPTION_CHARS - 3)}...`
           : description,
       required: false,
     };
   });
 }
+import { textStart } from "./society-text-cut.js";

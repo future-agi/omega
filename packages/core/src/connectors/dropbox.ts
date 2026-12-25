@@ -721,7 +721,7 @@ function projectMetadata(value: unknown): JsonObject {
   if (typeof tag === "string" && tag.length <= 16) setOwn(out, "type", tag);
   for (const key of ["name", "path_display", "id", "size", "server_modified", "client_modified", "rev", "content_hash"]) {
     const v = field(value, key);
-    if (typeof v === "string") setOwn(out, key, v.length > MAX_PATH ? v.slice(0, MAX_PATH) : v);
+    if (typeof v === "string") setOwn(out, key, v.length > MAX_PATH ? textStart(v, MAX_PATH) : v);
     else if (typeof v === "number" && Number.isFinite(v)) setOwn(out, key, v);
   }
   return out;
@@ -738,3 +738,4 @@ function resultMetadata(header: string | null): JsonObject | undefined {
   }
   return typeof value === "object" && value !== null && !Array.isArray(value) ? projectMetadata(value) : undefined;
 }
+import { textStart } from "../society-text-cut.js";

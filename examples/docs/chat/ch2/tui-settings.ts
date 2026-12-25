@@ -42,7 +42,7 @@ export async function main() {
   try {
     const file = join(dir, "tui-keymap.json");
     const store = tui.keymap.fileTuiKeymapStore(file);
-    const attempts: [string, string][] = [["palette", "ctrl+o"], ["palette", "ctrl+t"], ["editor", "ctrl+x"]];
+    const attempts: [string, string][] = [["palette", "ctrl+n"], ["palette", "ctrl+t"], ["editor", "ctrl+x"]];
     const results = attempts.map(([action, key]) => {
       const result = tui.keymap.applyKeymapCommand(store.load(), "set", action, key);
       if (result.ok) store.save(result.overrides);

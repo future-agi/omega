@@ -299,7 +299,7 @@ function sameEntry(left: LiveSessionEntry, right: LiveSessionEntry): boolean {
 function boundedLiveText(text: string): string {
   if (text.length <= LIVE_SESSION_TEXT_LIMIT) return text;
   const marker = "[truncated]\n";
-  return `${marker}${text.slice(-(LIVE_SESSION_TEXT_LIMIT - marker.length))}`;
+  return `${marker}${textEnd(text, LIVE_SESSION_TEXT_LIMIT - marker.length)}`;
 }
 
 /** True when a process with this pid is running (a permission error still means it exists). */
@@ -583,3 +583,4 @@ function since(iso: string, now: Date): string {
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskKnownValues, shapesAcrossHidden } from "../environment-variable-name.js";
+import { textEnd } from "../society/text-start.js";

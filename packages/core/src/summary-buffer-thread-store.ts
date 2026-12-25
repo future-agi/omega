@@ -324,7 +324,7 @@ export class SummaryBufferThreadStore implements ThreadStore {
       this.signal?.throwIfAborted(); // a signal during the call stops the fold even when the summarizer ignored it
       if (text === "") return;
       const truncated = text.length > this.maxSummaryChars;
-      if (truncated) text = text.slice(0, this.maxSummaryChars);
+      if (truncated) text = textStart(text, this.maxSummaryChars);
       covered += chunk.length;
       state = { version: 1, summary: text, coveredMessages: covered, truncated };
       try {
@@ -526,3 +526,4 @@ function escapeRoleLabelLines(text: string): string {
 function oneLine(name: string): string {
   return name.replace(/[\r\n\u0085\u2028\u2029]/gu, " ");
 }
+import { textStart } from "./society-text-cut.js";

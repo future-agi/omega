@@ -124,7 +124,7 @@ interface HopSummary {
 }
 
 function truncate(text: string, max: number): string {
-  return text.length <= max ? text : `${text.slice(0, max)}\n…[truncated ${text.length - max} chars]`;
+  return text.length <= max ? text : `${textStart(text, max)}\n…[truncated ${text.length - max} chars]`;
 }
 
 async function systemResolve(hostname: string): Promise<readonly FetchUrlAddress[]> {
@@ -258,6 +258,7 @@ export function createFetchUrlTool(settings: FetchUrlToolSettings): ToolDefiniti
         }
         let from: string | undefined;
         for (let redirects = 0; ; redirects += 1) {
+          assertLocalOnlyUrl(url, "Reading web pages");
           const hop = await admit(url, from, context.signal);
           const evidence = { url: requested, ...(from !== undefined ? { finalUrl: url.href } : {}) };
           if ("failedLookup" in hop) {
@@ -381,3 +382,5 @@ async function abortable<T>(operation: Promise<T>, signal: AbortSignal | undefin
 import { ownOptions } from "./own-options.js";
 // The read of a call's input field that never takes one from Object.prototype (declared-field.ts, PPOLL-B2-R4A-b).
 import { declaredField } from "./declared-field.js";
+import { assertLocalOnlyUrl } from "./local-only.js";
+import { textStart } from "./society-text-cut.js";

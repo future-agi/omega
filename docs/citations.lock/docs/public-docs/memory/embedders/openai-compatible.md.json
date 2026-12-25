@@ -7,9 +7,9 @@
       "packages/core/src/fail-soft-embedder.ts:128-134": [{ "text": "try {", "sha": "398b5439126e" }],
       "packages/core/src/fail-soft-embedder.ts:86-100": [{ "text": "async function embedChunk(texts: readonly string[], kind: MemoryEmbeddingKind | undefined, call?: EmbedCallOptions): Promise<number[][]> {", "sha": "7de0f1a0a348" }],
       "packages/core/src/openai-embedder.test.ts:1-207": [{ "text": "import { inspect } from \"node:util\";", "sha": "7b2b1cb6afcb" }],
-      "packages/core/src/openai-embedder.ts:133-214": [{ "text": "export function createOpenAIEmbedder(options: OpenAIEmbedderOptions = {}): BatchMemoryEmbedder {", "sha": "96b38ee6982c" }],
+      "packages/core/src/openai-embedder.ts:133-214": [{ "text": "export function createOpenAIEmbedder(options: OpenAIEmbedderOptions = {}): BatchMemoryEmbedder {", "sha": "0d64fe562b82" }],
       "packages/core/src/openai-embedder.ts:167": [{ "text": "const sendDimensions = options.dimensions !== undefined && options.dimensions !== known && options.sendDimensions !== false;", "sha": "05267869494d" }],
-      "packages/core/src/openai-embedder.ts:174-203": [{ "text": "async function request(texts: readonly string[], _kind: import(\"@omega/memory/machinery\").MemoryEmbeddingKind | undefined, call?: EmbedCallOptions): Promise<number[][]> {", "sha": "47c56100b005" }],
+      "packages/core/src/openai-embedder.ts:174-203": [{ "text": "async function request(texts: readonly string[], _kind: import(\"@omega/memory/machinery\").MemoryEmbeddingKind | undefined, call?: EmbedCallOptions): Promise<number[][]> {", "sha": "aff26838977a" }],
       "packages/core/src/openai-embedder.ts:34-63": [{ "text": "const KNOWN_DIMENSIONS: Readonly<Record<string, number>> = {", "sha": "b135c2b9db93" }]
     }
   }

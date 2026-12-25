@@ -34,7 +34,7 @@ export interface ExecutionResultReconciliationGate {
 function appendJsonStrings(value: JsonValue, out: string[], remaining: { value: number }, depth = 0): void {
   if (remaining.value <= 0 || depth > 8) return;
   if (typeof value === "string") {
-    const slice = value.slice(0, remaining.value);
+    const slice = textStart(value, remaining.value);
     out.push(slice);
     remaining.value -= slice.length;
     return;
@@ -153,3 +153,4 @@ export function executionResultReconciliationReceipt(): string {
 export function executionResultReconciliationUnresolvedReceipt(): string {
   return "Execution-result reconciliation warning: the bounded audit left the draft and local executor marker in conflict; the executor output was not auto-promoted.";
 }
+import { textStart } from "../society/text-start.js";

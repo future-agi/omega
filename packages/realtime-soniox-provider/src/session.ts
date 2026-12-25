@@ -151,6 +151,7 @@ const RAW_OUTPUT_BYTES_PER_SAMPLE: Readonly<Record<string, number>> = {
 export const connectSonioxOmnioWebSocket: OmegaSonioxOmnioSocketFactory = (url, apiKey) => {
   // Node's WebSocket (undici) takes `headers` in its init object; the DOM type only knows `protocols`.
   const init = { headers: { Authorization: `Bearer ${apiKey}` } } as unknown as string[];
+  assertLocalOnlyUrl(url, "Hosted speech");
   const socket = new WebSocket(url, init);
   socket.binaryType = "arraybuffer";
   return socket as unknown as OmegaSonioxOmnioSocket;
@@ -419,3 +420,4 @@ export function connectOmegaSonioxOmnioSession(
     };
   }
 }
+import { assertLocalOnlyUrl } from "@omega/core";

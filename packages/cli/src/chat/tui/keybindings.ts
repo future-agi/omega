@@ -34,6 +34,7 @@ export const KEYBINDINGS: readonly KeyBindingGroup[] = [
       { keys: "⌃A · ⌃E · Home · End", action: "line start · line end (⌃Home · ⌃End: whole draft)" },
       { keys: "⌃← ⌃→ · ⌥← ⌥→", action: "move by word" },
       { keys: "⌃W · ⌥⌫", action: "delete word before cursor" },
+      { keys: "Del · ⌃Del · ⌥Del", action: "delete the character (or the word) after the cursor" },
       { keys: "⌃K", action: "delete to end of line" },
       { keys: "⌃U", action: "delete to start of line" },
       // W4-06 — Emacs kill ring + composer undo/redo (real handled composer keys).
@@ -51,7 +52,7 @@ export const KEYBINDINGS: readonly KeyBindingGroup[] = [
       { keys: "⌃C", action: "interrupt the turn · clear the draft · exit when idle (press twice)" },
       { keys: "⌃P", action: "command palette", rebind: "palette" },
       // App's global handler opens it before any keymap lookup (and /keymap reserves the chord).
-      { keys: "⌃T", action: "transcript pager — full tool output · /copy · /raw" },
+      { keys: "⌃T", action: "transcript pager — full tool output · ⇥ chooses an answer, c quotes it · /copy · /raw" },
       { keys: "⌃X", action: "switch session (resume picker)", rebind: "sessions" },
       // CALM-B — the App's global handler opens the Society Watch drill-in, but only while a society runs.
       { keys: "⌃A", action: "watch the society — per-member activity (while a society runs)" },
@@ -83,7 +84,7 @@ export const KEYBINDINGS: readonly KeyBindingGroup[] = [
   }
 ];
 
-/** A chord in the card's glyph style: `ctrl+o` → `⌃O`, `meta+h` → `⌥H`, `enter` → `⏎`. */
+/** A chord in the card's glyph style: `ctrl+n` → `⌃N`, `meta+h` → `⌥H`, `enter` → `⏎`. */
 export function keyBindingGlyph(binding: KeyBindingSpec): string {
   const input = binding.input === "enter" ? "⏎" : binding.input.toUpperCase();
   return `${binding.shift ? "⇧" : ""}${binding.ctrl ? "⌃" : ""}${binding.meta ? "⌥" : ""}${input}`;
@@ -92,7 +93,7 @@ export function keyBindingGlyph(binding: KeyBindingSpec): string {
 /**
  * Render the keybinding reference as a transcript card. `keymap` is the ACTIVE keymap (defaults plus
  * `/keymap` overrides): a rebindable row shows the chord that works now. It used to render the static
- * table only, so after `/keymap set palette ctrl+o` the card still promised ⌃P (flow-keymap-rebind).
+ * table only, so after `/keymap set palette ctrl+n` the card still promised ⌃P (flow-keymap-rebind).
  */
 export function renderKeybindings(keymap?: TuiKeymap): string {
   const keysOf = (b: KeyBinding): string => {

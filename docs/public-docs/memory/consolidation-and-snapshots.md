@@ -307,7 +307,7 @@ A snapshot keeps its ids, so use it to return one store to an earlier state. To 
 
 <details><summary>Source</summary>
 
-`exportSnapshot` and `restoreSnapshot` for the in-memory store are `packages/memory/src/stores/memory.ts:2932-2982`; the fingerprint and its check are `packages/memory/src/stores/memory.ts:5583-5624`; restore replaces records, blocks and links and records a `snapshot.restore` operation (`packages/memory/src/stores/memory.ts:2957-2980`). A record's `orgId` in the bundle JSON is `packages/memory/src/stores/memory.ts:14698-14700`, and the organization check `packages/memory/src/stores/memory.ts:14833-14903`. The diff and review are `diffMemorySnapshotBundles` and `createMemorySnapshotMigrationReview` (`packages/memory/src/stores/memory.ts:5654-5779`).
+`exportSnapshot` and `restoreSnapshot` for the in-memory store are `packages/memory/src/stores/memory.ts:2932-2982`; the fingerprint and its check are `packages/memory/src/stores/memory.ts:5583-5624`; restore replaces records, blocks and links and records a `snapshot.restore` operation (`packages/memory/src/stores/memory.ts:2959-2980`). A record's `orgId` in the bundle JSON is `packages/memory/src/stores/memory.ts:14729-14731`, and the organization check `packages/memory/src/stores/memory.ts:14864-14934`. The diff and review are `diffMemorySnapshotBundles` and `createMemorySnapshotMigrationReview` (`packages/memory/src/stores/memory.ts:5683-5808`).
 
 </details>
 
@@ -472,7 +472,7 @@ A consolidation write (`applyConsolidationWrite`) cannot recreate a record delet
 
 <details><summary>Source</summary>
 
-The codes are `MemoryMgmtErrorCode` (`packages/memory/src/mgmt/types.ts:49-56`). Record-store option checks also throw `RangeError` for inputs such as an invalid consolidation timestamp (`packages/memory/src/stores/memory.ts:9682-9688`).
+The codes are `MemoryMgmtErrorCode` (`packages/memory/src/mgmt/types.ts:49-56`). Record-store option checks also throw `RangeError` for inputs such as an invalid consolidation timestamp (`packages/memory/src/stores/memory.ts:9711-9717`).
 
 </details>
 

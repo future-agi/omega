@@ -441,7 +441,14 @@ export async function threadsAdminCommand(args: readonly string[], io: ThreadsAd
       if (options.has("--yes")) return true;
       const confirm = (Object.hasOwn(io, "confirm") ? ownField(io, "confirm") : undefined) ?? (async (q: string) => {
         // The prompt goes to standard error so --json output stays clean; the interface is closed so the process can exit.
-        const rl = createInterface({ input: process.stdin, output: new Writable({ write(chunk, _encoding, done) { stderr(String(chunk)); done(); } }), terminal: false });
+        const output = Object.assign(new Writable({ write(chunk, _encoding, done) { stderr(String(chunk)); done(); } }), { columns: process.stderr.columns, isTTY: process.stderr.isTTY });
+        if (process.stdin.isTTY === true) {
+          const typed = await readTypedAnswer(`${q} [y/N] `, { output, endsWithInput: true }).catch((error: Error) => error);
+          if (typeof typed === "string") return regExpTest(/^\s*y(?:es)?\s*(?![\s\S])/i, typed);
+          if (typed.message.endsWith("Ctrl+C")) process.kill(process.pid, "SIGINT"); // as without a question
+          return false;
+        }
+        const rl = createInterface({ input: process.stdin, output, terminal: false });
         try {
           const answer = await new Promise<string>((resolve) => { rl.once("close", () => resolve("")); rl.question(`${q} [y/N] `, resolve); });
           return regExpTest(/^\s*y(?:es)?\s*(?![\s\S])/i, answer);
@@ -616,3 +623,6 @@ export async function threadsAdminCommand(args: readonly string[], io: ThreadsAd
   }
   function spec1(name: string): boolean { return SPECS[name]!.positional === "one"; }
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { readTypedAnswer } from "@omega/agent-harness/pasted-input";

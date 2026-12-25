@@ -195,7 +195,7 @@ function describeMiss(bodyLines: readonly string[], patternLines: readonly strin
   if (bestScore < 0.5 || bestLine === 0) return "";
   onNearest?.(bestLine); // Capture the selection before trim/clip/JSON encoding.
   const nearest = (bodyLines[bestLine - 1] ?? "").trim();
-  const shown = nearest.length > 160 ? `${nearest.slice(0, 160)}…` : nearest;
+  const shown = nearest.length > 160 ? `${textStart(nearest, 160)}…` : nearest;
   return ` Closest text in the file is line ${bestLine}: ${JSON.stringify(shown)}.`;
 }
 
@@ -562,3 +562,4 @@ export function applyFileEditsForReview(raw: string, edits: readonly FileEditReq
     return unavailable("source-map");
   }
 }
+import { textStart } from "./society-text-cut.js";

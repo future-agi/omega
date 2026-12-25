@@ -147,7 +147,7 @@ export interface CreateChatToolRuntimeOptions {
   readonly browserDismissConsent?: boolean;
   /** Where a consequential browser call (submit, pay, send, delete, a password or card form) is put to the person: the surface's confirmation prompt, read when asked. Absent or `undefined`: the call is refused. */
   readonly browserConfirm?: () => ((request: ChatConfirmRequest) => Promise<boolean>) | undefined;
-  readonly loadMcpTools?: typeof loadChatMcpTools;
+  readonly loadMcpTools?: typeof loadChatMcpTools; /** The MCP servers the start still waits for, as {@link McpWaitingOptions} tells them. */ readonly onMcpWaiting?: (names: readonly string[]) => void;
   /** Interactive MCP form answers; omitted by line/headless surfaces, which fail closed. */
   readonly elicitation?: McpElicitationOptions;
   /** Asks the person at this chat before a plugin's server runs without limits; absent where nobody can answer. */
@@ -1460,7 +1460,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     pluginServers?.servers ?? [],
     options.io,
     {
-      hintSurface: options.mcpHintSurface ?? "interactive",
+      hintSurface: options.mcpHintSurface ?? "interactive", ...(options.onMcpWaiting !== undefined ? { onWaiting: options.onMcpWaiting } : {}),
       onClient: (client, server) => { openMcpClients.set(client, server); },
       onLateTools: onLateMcpTools,
       // On a terminal the note about the server already says what is held back at the start.
@@ -1508,11 +1508,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
   const platformNotes = slackConfigured && benchmarkIsolation === undefined
     ? [...platform.notes, "slack: enabled (SLACK_BOT_TOKEN)"]
     : [...platform.notes];
-  if (options.isTty && !options.json && platformNotes.length > 0) {
-    options.beforeStatusWrite?.();
-    options.io.stdout?.write(`tools: ${platformNotes.join("; ")}\n`);
-  }
-
+  let onlyDefaultReaderNote = false;
   // The runtime registers the startup built-ins once, and its registry refuses a second tool of the same name. A live
   // model switch rebuilds them for the new route (their output caps scale with its context window), so each startup
   // built-in runs the latest rebuild's executor: the registered tools follow the switch, inside the same wrappers.
@@ -1603,7 +1599,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
         return {
           url: openedUrl,
           title,
-          text: rawText.slice(0, maxChars),
+          text: textStart(rawText, maxChars),
           truncated: rawText.length > maxChars,
           retrievalPath: "browser" as const,
         };
@@ -1616,8 +1612,9 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
       ...(options.config.webFetch?.allowCidrs !== undefined ? { allowCidrs: options.config.webFetch.allowCidrs } : {}),
       userAgent: webFetchUserAgentFromEnv(runtimeEnv),
     });
-    // The default native reader needs no note; a chosen provider, or a fallback from one, does.
-    if (resolvedFetch.requested === true || resolvedFetch.fallback === true) platformNotes.push(resolvedFetch.note);
+    // The tools line names the reader in use. The default reader alone is no reason to print a line.
+    platformNotes.push(resolvedFetch.note);
+    onlyDefaultReaderNote = platformNotes.length === 1 && resolvedFetch.requested !== true && resolvedFetch.fallback !== true;
     // gate web_fetch workspace artifact writes through chat's write-approval policy so
     // remote response bodies never land in `.omega-artifacts/web-fetch/` without explicit consent. Full access is that consent.
     const approveArtifactWrite = async (info: { readonly path: string; readonly bytes: number; readonly contentType?: string; readonly url: string }): Promise<boolean> => {
@@ -1641,6 +1638,11 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
       baseTools.push(createWebFetchManyTool(resolvedFetch.port, { approveArtifactWrite }));
     }
   }
+  if (options.isTty && !options.json && platformNotes.length > 0 && !onlyDefaultReaderNote) {
+    options.beforeStatusWrite?.();
+    options.io.stdout?.write(`tools: ${platformNotes.join("; ")}\n`);
+  }
+
   // Transcript retrieval is deferred on the normal chat surface, but remains registered so a pasted
   // YouTube/audio URL can load it through tool_search routing. Audio uses the same configured speech
   // provider as the serve/realtime path; YouTube captions do not require speech credentials.
@@ -1896,3 +1898,4 @@ export interface CreateChatToolRuntimeOptions {
   /** Optional sandbox policy overrides (network policy, egress allowlist, shell confinement). */
   readonly sandboxPolicyOptions?: import("./sandbox-policy.js").ChatSandboxPolicyOptions;
 }
+import { textStart } from "../society/text-start.js";

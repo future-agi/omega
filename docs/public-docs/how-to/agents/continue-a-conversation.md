@@ -208,7 +208,7 @@ The `"session"` preset enables memory and both conversation-write flags (`packag
 
 <details><summary>Source</summary>
 
-The session keeps its id, agent, user, org, workspace and metadata, and nothing else from its options (`packages/core/src/framework.ts:2749-2761`), whose type extends the run options except `journal` (`packages/core/src/framework.ts:688-694`); a `journal` there throws a `TypeError` (`packages/core/src/framework.ts:8366-8370`).
+The session keeps its id, agent, user, org, workspace and metadata, and nothing else from its options (`packages/core/src/framework.ts:2749-2761`), whose type extends the run options except `journal` (`packages/core/src/framework.ts:694-700`); a `journal` there throws a `TypeError` (`packages/core/src/framework.ts:8395-8399`).
 
 </details>
 

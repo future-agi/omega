@@ -541,7 +541,8 @@ own.
 - Keyboard paths (`?` lists them), a screen-reader outline of the graph with polite status announcements, system,
   light and dark themes, and three quiet animations that stop under `prefers-reduced-motion`.
 - The header on a phone (below 600 px): Projects, Runs and Review are one menu button whose list opens under the header
-  (inside an agent it starts with Home, and the Studio mark gives its place to the theme, in view on every page), with Help
+  (inside an agent it starts with Home, and the Studio mark gives its place to the theme, in view on every page but,
+  while a run waits, one with History behind `omega serve` up to 400 px, where the waiting button takes its place), with Help
   after them: the header's own Help button is there from 600 px, so a phone's breadcrumb has the room to name the agent. Deploy and
   Schedules are Home's. On a phone behind `omega serve`, and inside an agent, they leave the header row and the menu's list
   ends with them under a "Deployment" heading: Deploy, Schedules (where the server lists schedules) and, behind `omega serve`,
@@ -603,7 +604,7 @@ own.
 
 `src/app/registry.ts` is the seam later features register panels, drawers, ⋯ menu items and stream reducers in.
 A registration using `src/app/lazy-chunk.ts` keeps its view out of the page's initial load; the view import starts
-when the registration's module loads. Its loading shell is part of the page,
+when the registration's module loads or, with `whenShown`, when the view is first shown. Its loading shell is part of the page,
 so it can show the frame and Close as the view loads. A retry rebuilds the failed view chunk and any failed static
 dependencies, reusing modules that loaded successfully. While the shell is shown, a failed load is tried again by
 itself up to the third attempt; during those attempts the shell names the cause (offline, the server's status, a

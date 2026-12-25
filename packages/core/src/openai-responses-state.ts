@@ -161,3 +161,36 @@ function isOpenAIApiBaseUrl(baseUrl: string): boolean {
     if (baseUrl[index] !== "/") return false;
   return true;
 }
+
+/** The `instructions` of a request whose system prompt is in `input`. */
+export const SYSTEM_IN_INPUT_INSTRUCTIONS = "Follow the developer instructions and complete the user request accurately.";
+
+type OptionsThatTouchTheInput = "conversation" | "prompt" | "truncation";
+
+/** Every other option of the Responses provider. A new one has to be put here, or above when the API keeps, adds to or cuts the input for it. */
+const OPTIONS_THAT_LEAVE_THE_INPUT_ALONE = {
+  id: true, model: true, baseUrl: true, apiKey: true, token: true, defaultHeaders: true, fetch: true,
+  timeoutMs: true, totalTimeoutMs: true, firstByteTimeoutMs: true, streamIdleTimeoutMs: true, requireStream: true,
+  store: true, background: true, backgroundPoll: true, metadata: true, safetyIdentifier: true, serviceTier: true,
+  limits: true, maxOutputTokens: true, honorsMaxOutputTokens: true, maxToolCalls: true,
+  supportsToolChoiceNone: true, supportsTemperature: true, supportsOriginalImageDetail: true,
+  parallelToolCalls: true, strictTools: true, allowedTools: true, toolSearch: true, hostedTools: true,
+  mcpServers: true, mcpApproval: true, mcpApprovalBridge: true, include: true, verbosity: true,
+  nativeStructuredOutput: true, nativeStructuredOutputDefault: true,
+  reasoningModel: true, reasoningEffort: true, reasoningSummary: true,
+  outputTokenParameter: true, reasoningField: true, supportsToolChoice: true,
+  promptCacheRetention: true, defaultPromptCacheKey: true, keepsTurnHints: true, cacheSystemInInput: true
+} satisfies Record<Exclude<keyof StructuredResponsesOptions, OptionsThatTouchTheInput> | "nativeStructuredOutputDefault", true>;
+
+/**
+ * Whether a request carries the system prompt as the first message of `input` when `cacheSystemInInput` is not set: only
+ * for a model that bills `instructions` uncached, and only when each option set is known to leave the input alone. In a
+ * stored conversation or a chained response the prompt would stay for good, and truncation could cut it off.
+ */
+export function systemPromptGoesInInput(options: Readonly<Record<string, unknown>> & { readonly baseUrl: string; readonly model: string }): boolean {
+  return defaultCacheSystemInInput(options.baseUrl, options.model) && Object.entries(options).every(([name, value]) =>
+    value === undefined || Object.hasOwn(OPTIONS_THAT_LEAVE_THE_INPUT_ALONE, name) || (name === "truncation" && value === "disabled"));
+}
+
+// Imported last (imports are hoisted) so the line numbers above stay put.
+import type { StructuredResponsesOptions } from "./models.js";

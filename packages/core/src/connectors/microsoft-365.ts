@@ -388,7 +388,7 @@ function toolBuilders(settings: Settings): Builders {
           ...messageSummary(message),
           cc: recipientList(message, "ccRecipients"),
           internetMessageId: stringField(message, "internetMessageId"),
-          body: truncated ? plain.slice(0, settings.maxBodyChars) : plain
+          body: truncated ? textStart(plain, settings.maxBodyChars) : plain
         });
         delete result.bodyPreview;
         if (truncated) result.truncated = true;
@@ -1165,7 +1165,7 @@ function channelMessage(message: unknown): JsonObject {
     createdDateTime: stringField(message, "createdDateTime"),
     from: stringField(user, "displayName"),
     subject: stringField(message, "subject"),
-    text: plain.length > CHANNEL_MESSAGE_CHARS ? plain.slice(0, CHANNEL_MESSAGE_CHARS) : plain,
+    text: plain.length > CHANNEL_MESSAGE_CHARS ? textStart(plain, CHANNEL_MESSAGE_CHARS) : plain,
     webUrl: stringField(message, "webUrl")
   });
   if (plain.length > CHANNEL_MESSAGE_CHARS) result.truncated = true;
@@ -1178,3 +1178,4 @@ function compact(value: Record<string, JsonValue | undefined>): JsonObject {
   for (const [key, field] of Object.entries(value)) if (field !== undefined) out[key] = field;
   return out;
 }
+import { textStart } from "../society-text-cut.js";

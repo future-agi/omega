@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { applyTuiEvent, initialTuiState, type TuiEvent } from "./state.js";
 import { createStreamEventBatcher, isLabelOnlyStatusPatch } from "./stream-event-batcher.js";
 import type { TuiStatus } from "./types.js";
@@ -42,6 +42,24 @@ describe("createStreamEventBatcher", () => {
     expect(timers.pending()).toBe(1);
     timers.fire();
     expect(emitted).toEqual(["thinking:r49", "label:p49", `delta:${"x".repeat(50)}`]);
+  });
+
+  it("dispatches a fast stream once for each frame Ink paints (30 a second), not more often", () => {
+    vi.useFakeTimers();
+    let dispatched = 0;
+    const batcher = createStreamEventBatcher({
+      delta: () => { dispatched += 1; },
+      thinking: () => undefined,
+      statusLabel: () => undefined,
+    });
+    for (let ms = 0; ms < 1_000; ms += 5) {
+      batcher.delta("x");
+      vi.advanceTimersByTime(5);
+    }
+    batcher.dispose();
+    vi.useRealTimers();
+    expect(dispatched).toBeGreaterThanOrEqual(27);
+    expect(dispatched).toBeLessThanOrEqual(31);
   });
 
   it("flush dispatches synchronously and cancels the timer; a later event re-arms it", () => {

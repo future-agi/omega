@@ -309,7 +309,7 @@ async function boundedGet(url: string, limits: BoundedGet, signal: AbortSignal |
     return new TextDecoder().decode(Buffer.concat(chunks));
   } catch (error) {
     if (pending !== undefined && controller.signal.aborted) pending.then((late) => { late.body?.cancel().catch(() => undefined); }, () => undefined);
-    if (error instanceof TranscriptLoaderError) throw error;
+    if (error instanceof TranscriptLoaderError || error instanceof LocalOnlyError) throw error;
     if (signal?.aborted === true) fail("aborted", "youtube");
     return fail(timedOut ? "timeout" : "fetch_failed", "youtube");
   } finally {
@@ -369,11 +369,11 @@ function trackName(value: unknown, fallback: string): string {
   const holder = plainObject(value);
   if (holder === undefined) return fallback;
   const simple = ownString(holder, "simpleText");
-  if (simple !== undefined) return simple.slice(0, MAX_METADATA_TEXT);
+  if (simple !== undefined) return textStart(simple, MAX_METADATA_TEXT);
   const runs = ownField(holder, "runs");
   if (Array.isArray(runs)) {
     const joined = runs.map((run) => ownString(run, "text") ?? "").join("");
-    if (joined !== "") return joined.slice(0, MAX_METADATA_TEXT);
+    if (joined !== "") return textStart(joined, MAX_METADATA_TEXT);
   }
   return fallback;
 }
@@ -386,7 +386,7 @@ function isYouTubeHost(hostname: string): boolean {
 function limitsFrom(options: object): BoundedGet {
   const injected = ownField(options, "fetch");
   if (injected !== undefined && typeof injected !== "function") fail("invalid_option", "youtube");
-  const fetchFn = (injected ?? globalThis.fetch) as WebPageFetch;
+  const fetchFn = localOnlyFetch((injected ?? globalThis.fetch) as WebPageFetch, "Reading web pages");
   return {
     fetchFn,
     timeoutMs: intOpt(options, "timeoutMs", DEFAULT_TIMEOUT_MS, 1, MAX_TIMEOUT_MS, "youtube"),
@@ -421,8 +421,8 @@ export function youtubeWatchPageSource(options: YouTubeWatchPageSourceOptions = 
       const title = ownString(details, "title");
       const author = ownString(details, "author");
       const length = Number(ownString(details, "lengthSeconds"));
-      if (title !== undefined) result.title = title.slice(0, MAX_METADATA_TEXT);
-      if (author !== undefined) result.author = author.slice(0, MAX_METADATA_TEXT);
+      if (title !== undefined) result.title = textStart(title, MAX_METADATA_TEXT);
+      if (author !== undefined) result.author = textStart(author, MAX_METADATA_TEXT);
       if (Number.isSafeInteger(length) && length >= 0 && ownString(details, "lengthSeconds") !== "") result.lengthSeconds = length;
       return result;
     },
@@ -615,8 +615,8 @@ export async function loadYouTubeTranscript(input: string, options: YouTubeTrans
     const title = ownField(listing, "title");
     const author = ownField(listing, "author");
     const length = ownField(listing, "lengthSeconds");
-    if (typeof title === "string") base.title = title.slice(0, MAX_METADATA_TEXT);
-    if (typeof author === "string") base.author = author.slice(0, MAX_METADATA_TEXT);
+    if (typeof title === "string") base.title = textStart(title, MAX_METADATA_TEXT);
+    if (typeof author === "string") base.author = textStart(author, MAX_METADATA_TEXT);
     if (typeof length === "number" && Number.isFinite(length)) base.lengthSeconds = length;
   }
   return buildDocuments(segments, {
@@ -748,3 +748,5 @@ export async function loadAudioTranscript(input: string | OmegaSpeechAudioInput,
   }
   return buildDocuments(segments, { timestamps, chunkSeconds, maxChars, kind: "audio", base: { ...base, hasTimestamps: true } });
 }
+import { LocalOnlyError, localOnlyFetch } from "./local-only.js";
+import { textStart } from "./society-text-cut.js";

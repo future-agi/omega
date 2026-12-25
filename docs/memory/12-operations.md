@@ -103,7 +103,7 @@ order:
 
 <details><summary>Source</summary>
 
-`JSON.stringify(document, null, 2)`: `packages/memory/src/stores/memory.ts:3899`.
+`JSON.stringify(document, null, 2)`: `packages/memory/src/stores/memory.ts:4129`.
 
 </details>
 
@@ -172,7 +172,7 @@ so it stops being a surprise.
 
 <details><summary>Source</summary>
 
-`omega chat` builds a `FileMemoryStore`: `packages/cli/src/chat-command.ts:1319-1338`.
+`omega chat` builds a `FileMemoryStore`: `packages/cli/src/chat-command.ts:1347-1366`.
 
 </details>
 
@@ -218,8 +218,8 @@ the next write                    : 1.3 ms
 crashed holder's *last heartbeat*, so a process that has been dead for eight
 seconds costs the next writer two. It is not lost data and it is not a hang; it is
 a stall, and a caller that treats a slow `remember` as a failure will be wrong
-about it. If the wait exceeds `MEMORY_FILE_LOCK_TIMEOUT_MS` (`:56`, 30 000 ms) the
-write fails loudly with `MemoryFileLockError` (`:272`) rather than hanging.
+about it. If the wait exceeds `MEMORY_FILE_LOCK_TIMEOUT_MS` (`:57`, 30 000 ms) the
+write fails loudly with `MemoryFileLockError` (`:85`) rather than hanging.
 
 **The temp file is leaked, permanently.** 3 of 60 crashes left a 4 MB
 `.tmp` behind, and — see the directory listing above — a later successful write
@@ -394,7 +394,7 @@ something an operator can act on and `metadata.samples[1] is NaN` is.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:10085-10108`, `packages/memory/src/stores/memory.ts:10008-10025`, `packages/memory/src/stores/memory.ts:10043-10062`.
+`packages/memory/src/stores/memory.ts:10085-10108`, `packages/memory/src/stores/memory.ts:10037-10054`, `packages/memory/src/stores/memory.ts:10043-10062`.
 
 </details>
 
@@ -517,13 +517,13 @@ the CLI: the snapshot bundle and the portable bundle.
 | Artifact | Produced by | Integrity | Reachable from `omega memory`? |
 | --- | --- | --- | --- |
 | Snapshot bundle | `exportSnapshot`; restored by `store.restoreSnapshot` | carries a SHA-256 `fingerprint` over all its content, checked on restore (§12.4) | **yes** |
-| Portable memory bundle | `exportPortableMemoryBundle` (`packages/memory/src/memory-portability.ts`) | hash chain + seal, verified offline (`:305`), fail-closed import | yes: `omega memory export` / `import` |
+| Portable memory bundle | `exportPortableMemoryBundle` (`packages/memory/src/memory-portability.ts`) | hash chain + seal, verified offline (`:221`), fail-closed import | yes: `omega memory export` / `import` |
 | Event-log scope bundle | `exportScope` (`packages/memory/src/mgmt/export.ts:59`) | canonical bundle hash + the source chain's verification at export time; import refuses on mismatch (`:144`) | no |
 | The raw files | the store itself | none | n/a |
 
 <details><summary>Source</summary>
 
-`omega memory export` is `memoryExport` at `packages/cli/src/memory-portable-command.ts:67`, and `omega memory import` is the function after it. `omega memory snapshot restore` calls `store.restoreSnapshot` at `packages/cli/src/memory-command.ts:1334-1343`.
+`omega memory export` is `memoryExport` at `packages/cli/src/memory-portable-command.ts:67`, and `omega memory import` is the function after it. `omega memory snapshot restore` calls `store.restoreSnapshot` at `packages/cli/src/memory-command.ts:1336-1345`.
 
 </details>
 
@@ -603,7 +603,7 @@ the id of its last operation, not their full contents.
 
 <details><summary>Source</summary>
 
-`memorySnapshotBundleFingerprint`: `packages/memory/src/stores/memory.ts:5553-5575`.
+`memorySnapshotBundleFingerprint`: `packages/memory/src/stores/memory.ts:5612-5634`.
 
 </details>
 
@@ -695,7 +695,7 @@ proves internal consistency, not that the bundle is unchanged since export.
 
 <details><summary>Source</summary>
 
-The recall replay: `verifyPortableMemoryRecall` at `packages/memory/src/memory-portability-transfer.ts:272-292`. The CLI import runs it after the import when the bundle has recall probes, and returns 1 when a probe does not match: `packages/cli/src/memory-portable-command.ts:145-162`, `packages/memory/src/memory-portability.ts:221`.
+The recall replay: `verifyPortableMemoryRecall` at `packages/memory/src/memory-portability-transfer.ts:272-292`. The CLI import runs it after the import when the bundle has recall probes, and returns 1 when a probe does not match: `packages/cli/src/memory-portable-command.ts:145-162`, `packages/memory/src/memory-portability-transfer.ts:272-292`.
 
 </details>
 
@@ -860,7 +860,7 @@ things and by TTLs the writer chose to set. §12.6 is what that costs.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:11722-11724`, `packages/cli/src/memory-command.ts:953-985`, `packages/cli/src/memory-command.ts:995-1007`.
+`packages/memory/src/stores/memory.ts:11722-11724`, `packages/cli/src/memory-command.ts:955-987`, `packages/cli/src/memory-command.ts:997-1009`.
 
 </details>
 
@@ -1057,7 +1057,7 @@ pass is the floor under all four columns.
 
 `admittedMemoryRecords`: `packages/memory/src/stores/memory.ts:10805`.
 
-File store admission and pool: `packages/memory/src/stores/memory.ts:3223-3224`; scoring loop: `packages/memory/src/stores/memory.ts:10915-10918`; the limit and the pool: `packages/memory/src/stores/recall-pool.ts:6`, `packages/memory/src/stores/recall-pool.ts:100-102`.
+File store admission and pool: `packages/memory/src/stores/memory.ts:3258-3259`; scoring loop: `packages/memory/src/stores/memory.ts:11175-11236`; the limit and the pool: `packages/memory/src/stores/recall-pool.ts:6`, `packages/memory/src/stores/recall-pool.ts:100-102`.
 
 </details>
 
@@ -1145,9 +1145,9 @@ embedding cache is the `.vectors.jsonl` sidecar ("What to actually copy", above)
 
 - In-memory store `embeddingIndex`: `packages/memory/src/stores/memory.ts:2357-2359`.
 - File store `embeddingIndex`: `packages/memory/src/stores/memory.ts:3132-3134`.
-- Snapshot inputs omit the embedding index: in-memory store, `packages/memory/src/stores/memory.ts:2787-2803`; file store, `packages/memory/src/stores/memory.ts:3656-3673`.
-- Persisted file fields omit the embedding index: `packages/memory/src/stores/memory.ts:3888-3898`.
-- Pgvector persisted vectors table and writes: `packages/memory/src/backends/memory-pgvector.ts:264-269`, `packages/memory/src/backends/memory-pgvector.ts:471-479`.
+- Snapshot inputs omit the embedding index: in-memory store, `packages/memory/src/stores/memory.ts:2927-2940`; file store, `packages/memory/src/stores/memory.ts:3868-3884`.
+- Persisted file fields omit the embedding index: `packages/memory/src/stores/memory.ts:4118-4128`.
+- Pgvector persisted vectors table and writes: `packages/memory/src/backends/memory-pgvector.ts:269-274`, `packages/memory/src/backends/memory-pgvector.ts:548-556`.
 - SQLite persisted vectors table and writes: `packages/memory/src/backends/memory-sqlite-vector.ts:210-215`, `packages/memory/src/backends/memory-sqlite-vector.ts:363-378`.
 - Event-log embedding-cache sidecar suffix: `packages/memory/src/event-log/vector-store.ts:269-278`.
 
@@ -1188,13 +1188,13 @@ horizontally-scaled replica pays it in full and independently.
 
 <details><summary>Source</summary>
 
-`maxBatch`: `packages/core/src/vertex-embedder.ts:204`. Batched predict calls: `packages/core/src/vertex-embedder.ts:362-369`.
+`maxBatch`: `packages/core/src/vertex-embedder.ts:204`. Batched predict calls: `packages/core/src/vertex-embedder.ts:381-386`.
 
 </details>
 
 A word on why the measurement is trustworthy: `createVertexEmbedder`
 answers ordinary provider failures with a lexical substitute at the same dimensionality;
-per-call admission refusals propagate instead (`packages/core/src/vertex-embedder.ts:362-392`).
+per-call admission refusals propagate instead (`packages/core/src/vertex-embedder.ts:363-392`).
 A broken credential can therefore yield fast, plausible, meaningless timings. The
 probe refuses to report a latency when any result is annotated `degraded`. Run against a
 deliberately corrupted private key it reports `INCONCLUSIVE` with 8 degraded results — and
@@ -1202,7 +1202,7 @@ the latency it would otherwise have printed was **1.6 ms**, a thousandfold lie.
 
 <details><summary>Source</summary>
 
-`createVertexEmbedder` dimensions: `packages/core/src/vertex-embedder.ts:198-204`. Lexical fallback: `packages/core/src/vertex-embedder.ts:253-254`. Failed predict calls and degraded results: `packages/core/src/vertex-embedder.ts:362-387`.
+`createVertexEmbedder` dimensions: `packages/core/src/vertex-embedder.ts:198-204`. Lexical fallback: `packages/core/src/vertex-embedder.ts:253-254`. Failed predict calls and degraded results: `packages/core/src/vertex-embedder.ts:385-391`.
 
 </details>
 
@@ -1249,7 +1249,7 @@ The exact cluster index (`createClusterIndexVectorSource`) changes what a caller
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:520`, `packages/memory/src/stores/memory.ts:11497-11523`, `packages/memory/src/embedding.ts:252-274`, `packages/memory/src/embedding.ts:300-314`, `packages/memory/src/embedding.ts:300-314`, `packages/memory/src/embedding.ts:317-319`.
+`packages/memory/src/stores/memory.ts:520`, `packages/memory/src/stores/memory.ts:11497-11523`, `packages/memory/src/embedding.ts:283-305`, `packages/memory/src/embedding.ts:300-314`, `packages/memory/src/embedding.ts:300-314`, `packages/memory/src/embedding.ts:317-319`.
 
 </details>
 
@@ -1265,7 +1265,7 @@ or graph option, so it has no embedding, graph or gist leg; `SqliteVectorMemoryS
 
 <details><summary>Source</summary>
 
-`SqliteMemoryStore`: `packages/core/src/sqlite.ts:242`. `open`: `packages/core/src/sqlite.ts:249-252`. `search`: `packages/core/src/sqlite.ts:289-302`. `memoryCandidateRows`: `packages/core/src/sqlite.ts:3384-3403`. `memorySearchSql`: `packages/core/src/sqlite.ts:3410-3484`. `SqliteMemoryStoreOptions`: `packages/core/src/sqlite-memory-legs.ts:19-42`. `searchSqliteMemory`: `packages/core/src/sqlite-memory-legs.ts:75-89`. `SqliteVectorMemoryStore`: `packages/memory/src/backends/memory-sqlite-vector.ts:151`.
+`SqliteMemoryStore`: `packages/core/src/sqlite.ts:243`. `open`: `packages/core/src/sqlite.ts:249-252`. `search`: `packages/core/src/sqlite.ts:290-303`. `memoryCandidateRows`: `packages/core/src/sqlite.ts:3395-3414`. `memorySearchSql`: `packages/core/src/sqlite.ts:3421-3495`. `SqliteMemoryStoreOptions`: `packages/core/src/sqlite-memory-legs.ts:19-42`. `searchSqliteMemory`: `packages/core/src/sqlite-memory-legs.ts:75-89`. `SqliteVectorMemoryStore`: `packages/memory/src/backends/memory-sqlite-vector.ts:151`.
 
 </details>
 
@@ -1485,7 +1485,7 @@ invariant failed.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/event-log/hash-chain.ts:66`, `packages/memory/src/event-log/hash-chain.ts:39`.
+`packages/memory/src/event-log/hash-chain.ts:62-66`, `packages/memory/src/event-log/hash-chain.ts:39`.
 
 </details>
 
@@ -1759,7 +1759,7 @@ the one most likely to surprise you.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:11722-11724`, `packages/cli/src/memory-command.ts:995-1007`.
+`packages/memory/src/stores/memory.ts:11722-11724`, `packages/cli/src/memory-command.ts:997-1009`.
 
 </details>
 
@@ -1791,7 +1791,7 @@ store.isDurable(id) says                 : false
 `remember` tool calls it —
 `await checkMemoryDurability(deps.memory, stored.id)`
 (`packages/cli/src/chat/memory-tools.ts`) — and returns `ok:false` when it
-says no (`:255`). `omega chat` builds a `FileMemoryStore`. End to end, through the real tool:
+says no (`:314`). `omega chat` builds a `FileMemoryStore`. End to end, through the real tool:
 
 <details><summary>Source</summary>
 
@@ -1812,7 +1812,7 @@ a FRESH store recalls it: ["The user's name is Tomasz."]
 
 <details><summary>Source</summary>
 
-`omega chat` builds a `FileMemoryStore`: `packages/cli/src/chat-command.ts:1319-1338`.
+`omega chat` builds a `FileMemoryStore`: `packages/cli/src/chat-command.ts:1347-1366`.
 
 </details>
 
@@ -1859,6 +1859,6 @@ context of the model: [2. Mechanisms](02-mechanisms.md).
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:3352-3369`, `packages/memory/src/stores/memory.ts:2944-2960`, `packages/memory/src/stores/memory.ts:3795-3799`, `packages/cli/src/chat/memory-tools.ts:277`, `MemoryDocumentFormatError` class at `packages/memory/src/stores/memory-store-guards.ts:98`, thrown at `packages/memory/src/stores/memory-file-document.ts:66-95`.
+`packages/memory/src/stores/memory.ts:3352-3369`, `packages/memory/src/stores/memory.ts:2944-2960`, `packages/memory/src/stores/memory.ts:3795-3799`, `packages/cli/src/chat/memory-tools.ts:282`, `MemoryDocumentFormatError` class at `packages/memory/src/stores/memory-store-guards.ts:98`, thrown at `packages/memory/src/stores/memory-file-document.ts:66-95`.
 
 </details>

@@ -168,7 +168,7 @@ describe.each(viewports)("chunk shell geometry in Chromium at $width × $height"
         }
         await route.continue();
       });
-      // The import starts at boot. Do not wait for the page's load event with an asset paused.
+      // An import may start with the page. Do not wait for the page's load event with an asset paused.
       await page.goto(dev.link, { waitUntil: "domcontentloaded" });
       await page.locator(S.entriesHome).waitFor();
       await page.locator(S.entryRow(entryId)).click();
@@ -179,10 +179,11 @@ describe.each(viewports)("chunk shell geometry in Chromium at $width × $height"
       } else {
         await page.getByTestId("input-panel").getByRole("button", { name: "Close panel", exact: true }).click();
       }
-      await expect.poll(() => chunkRequested, { timeout: 10_000 }).toBe(true);
       await page.locator(S.runMenu).click();
       holdReads = true;
       await page.getByRole("menuitem", { name: item.menu, exact: true }).click();
+      // The agent's own sheets ask for their chunk with the agent's page; Runs, a sheet of Home's too, as it opens.
+      await expect.poll(() => chunkRequested, { timeout: 10_000 }).toBe(true);
       const frame = page.locator(item.frame);
       const loadingLine = frame.getByRole("status").filter({ hasText: item.loading });
       await loadingLine.waitFor({ state: "visible" });

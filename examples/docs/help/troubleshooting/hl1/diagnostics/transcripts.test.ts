@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { main } from "./transcripts.ts";
 
 // Windows has one row more: which shell chat runs command lines with there.
-const CHECKS = process.platform === "win32" ? 12 : 11;
+const CHECKS = process.platform === "win32" ? 13 : 12;
 
 test("omega doctor on a fresh setup: every check in four groups, one warning, exit 0", async () => {
   const { transcript, runs } = await main("doctor");
@@ -14,6 +14,7 @@ test("omega doctor on a fresh setup: every check in four groups, one warning, ex
   assert.match(transcript, /^ {4}✓ browser tools · <readiness>$/mu);
   assert.match(transcript, /▲ AI connection · none connected .* fix: omega login/u);
   assert.match(transcript, /^ {4}✓ Node\.js · Node v<version>$/mu);
+  assert.match(transcript, /^ {4}✓ web fetch provider · active: Native HTTP$/mu);
   assert.match(transcript, /^ {2}▲ 1 warning: AI connection\. Next: omega login$/mu);
 });
 
@@ -36,7 +37,7 @@ test("--fix points a chat pinned to echo at the connected vendor, keeping a back
 test("--json: an omega-doctor-report/v1 with the same check ids", async () => {
   const { transcript } = await main("doctor-json");
   assert.ok(transcript.startsWith(`protocol: omega-doctor-report/v1\nok: true  summary: {"ok":${CHECKS - 1},"warn":1,"fail":0}`));
-  assert.match(transcript, /checks: node=ok, (?:windows-prerequisites=ok, )?update-cache=ok, credentials=warn, .*user-config=ok, browser=ok\nexit status 0$/u);
+  assert.match(transcript, /checks: node=ok, (?:windows-prerequisites=ok, )?web-fetch=ok, update-cache=ok, credentials=warn, .*user-config=ok, browser=ok\nexit status 0$/u);
 });
 
 test("auth status, models, provider check, permissions and audit read without a network", async () => {

@@ -150,7 +150,7 @@ order-desk: 1/2 cases passed
 
 <details><summary>Source</summary>
 
-`app.evaluate` runs each case on the app's runtime: `packages/core/src/framework.ts:2475-2483`. `scriptedModel`: `packages/core/src/testing/scripted-model.ts:88-102`. `withReplay`: `packages/core/src/testing/replay-fetch.ts:396`.
+`app.evaluate` runs each case on the app's runtime: `packages/core/src/framework.ts:2475-2483`. `scriptedModel`: `packages/core/src/testing/scripted-model.ts:88-102`. `withReplay`: `packages/core/src/testing/replay-fetch.ts:389`.
 
 </details>
 
@@ -261,7 +261,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The shorthand is turned into a suite by `evalSuite` (`packages/core/src/framework.ts:3559-3611`), and `expectedOutputContains` into the `expected-output` judge by `outputContainsJudges` (`packages/core/src/framework.ts:7376-7388`). A JSON input is serialized by `agentConformanceInput` (`packages/core/src/framework.ts:7390-7395`), and the default id by `slugId` (`packages/core/src/framework.ts:7771-7774`). The session, the run metadata and the pass rule are at `packages/core/src/evals.ts:395-419`, and the empty-judge score at `packages/core/src/evals.ts:1458-1467`. The run metadata reaches the provider as `ModelRequest.metadata` (`packages/core/src/types.ts:461-465`).
+The shorthand is turned into a suite by `evalSuite` (`packages/core/src/framework.ts:3569-3621`), and `expectedOutputContains` into the `expected-output` judge by `outputContainsJudges` (`packages/core/src/framework.ts:7376-7388`). A JSON input is serialized by `agentConformanceInput` (`packages/core/src/framework.ts:7419-7424`), and the default id by `slugId` (`packages/core/src/framework.ts:7800-7803`). The session, the run metadata and the pass rule are at `packages/core/src/evals.ts:395-419`, and the empty-judge score at `packages/core/src/evals.ts:1458-1467`. The run metadata reaches the provider as `ModelRequest.metadata` (`packages/core/src/types.ts:461-465`).
 
 </details>
 
@@ -337,7 +337,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`evaluateJudge` applies the defaults of `id`, `weight`, `required` and `threshold` (`packages/core/src/evals.ts:528-545`). The judge kinds and their parameters are documented on `EvalJudgeKind` (`packages/core/src/evals.ts:31-71`); scoring is `scoreJudge` (`packages/core/src/evals.ts:1043-1155`). The weighted mean falls back to the plain mean when the weights sum to 0 (`packages/core/src/evals.ts:1458-1467`).
+`evaluateJudge` applies the defaults of `id`, `weight`, `required` and `threshold` (`packages/core/src/evals.ts:528-545`). The judge kinds and their parameters are documented on `EvalJudgeKind` (`packages/core/src/evals.ts:31-71`); scoring is `scoreJudge` (`packages/core/src/evals.ts:1043-1155`). The weighted mean falls back to the plain mean when the weights sum to 0 (`packages/core/src/evals.ts:1479-1488`).
 
 </details>
 
@@ -415,7 +415,7 @@ case-2: failed, 2/3 runs passed, mean 0.667, stddev 0.471
 
 <details><summary>Source</summary>
 
-`evaluate` builds an `EvalRunner` for `this.getAgent(options.agentId)` (`packages/core/src/framework.ts:2475-2483`), and `getAgent` throws for an unknown id (`packages/core/src/framework.ts:1830-1840`).
+`evaluate` builds an `EvalRunner` for `this.getAgent(options.agentId)` (`packages/core/src/framework.ts:2475-2483`), and `getAgent` throws for an unknown id (`packages/core/src/framework.ts:1840-1850`).
 
 </details>
 
@@ -546,7 +546,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`evaluateWorkflow` merges the app's agents with the workflow's and `options.agents` (`packages/core/src/framework.ts:2497-2510`, `packages/core/src/framework.ts:2412-2438`, `packages/core/src/framework.ts:5611-5616`). The runner's superstep default and limit are at `packages/core/src/workflow.ts:904` and `packages/core/src/workflow.ts:1494-1496`, and a failed run's output is built at `packages/core/src/workflow.ts:2049-2067`.
+`evaluateWorkflow` merges the app's agents with the workflow's and `options.agents` (`packages/core/src/framework.ts:2507-2520`, `packages/core/src/framework.ts:2422-2448`, `packages/core/src/framework.ts:5611-5616`). The runner's superstep default and limit are at `packages/core/src/workflow.ts:904` and `packages/core/src/workflow.ts:1494-1496`, and a failed run's output is built at `packages/core/src/workflow.ts:2049-2067`.
 
 </details>
 
@@ -1100,7 +1100,7 @@ On echo, `gives-status` fails: the echoed question says neither "shipped" nor "p
 
 <details><summary>Source</summary>
 
-`evalSpec` (`packages/cli/src/cli-main.ts:6147-6337`), `--record-run` (`packages/cli/src/eval-registry-store.ts:46-70`), `createProvider` (`packages/cli/src/cli-main.ts:7863-7941`) and the regression file (`packages/cli/src/cli-main.ts:6849-6884`). `simulateSpec` and `optimizeSpec` build their provider and runtime the same way: `packages/cli/src/cli-main.ts:6339-6434`.
+`evalSpec` (`packages/cli/src/cli-main.ts:6425-6487`), `--record-run` (`packages/cli/src/eval-registry-store.ts:46-70`), `createProvider` (`packages/cli/src/cli-main.ts:8013-8091`) and the regression file (`packages/cli/src/cli-main.ts:6849-6884`). `simulateSpec` and `optimizeSpec` build their provider and runtime the same way: `packages/cli/src/cli-main.ts:6339-6434`.
 
 </details>
 

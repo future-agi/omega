@@ -43,6 +43,7 @@ import {
   ownMemoryKeysCanBeNoted,
   sealedKeyId,
 } from "./own-memory-keys.js";
+import { listsAnySpelling, opensInOtherCapitals } from "./tracked-spellings.js";
 
 /** `git-cannot-tell`: a repository git could not be asked about, taken as one that tracks the file. */
 type GitHold = "tracked-by-git" | "git-cannot-tell";
@@ -56,9 +57,9 @@ export type ForeignMemoryUse = "not-used" | "used-as-asked";
 
 const GIT_CHECK_TIMEOUT_MS = 5_000;
 
-function realPathOr(target: string): string {
+function realPathOr(target: string, realPath: typeof realpathSync.native = realpathSync): string {
   try {
-    return realpathSync(target);
+    return realPath(target);
   } catch {
     return path.resolve(target);
   }
@@ -113,42 +114,60 @@ function trackedByGit(
   asLinks = false,
 ): GitHold | undefined {
   const directory = realPathOr(path.dirname(path.resolve(files[0])));
-  const repository = foldersOfRepository(directory).at(-1);
-  if (repository === undefined) return undefined;
+  const top = foldersOfRepository(directory).at(-1);
+  if (top === undefined) return undefined;
   // GIT_DIR and its like would point git at another repository.
   const gitEnv: NodeJS.ProcessEnv = Object.fromEntries(
     Object.entries(env).filter(([name]) => !name.startsWith("GIT_")),
   );
-  try {
-    const listed = execFileSync(
+  const listed = (cwd: string, ...which: readonly string[]): string => {
+    const rows = execFileSync(
       "git",
-      [
-        ...NO_GIT_PROGRAMS,
-        "--no-optional-locks",
-        "ls-files",
-        "-s",
-        "-z",
-        "--full-name",
-        "--",
-        ...files.map((file) => pathspec(repository, directory, file)),
-      ],
+      [...NO_GIT_PROGRAMS, "--no-optional-locks", "ls-files", "-s", "-z", "--full-name", ...which],
       {
-        cwd: directory,
+        cwd,
         env: { ...gitEnv, ...NO_GIT_FETCH },
+        encoding: "utf8",
         stdio: ["ignore", "pipe", "ignore"],
         timeout: GIT_CHECK_TIMEOUT_MS,
+        maxBuffer: Number.POSITIVE_INFINITY, // -z: every name in the repository
       },
     );
     // `<mode> <object> <stage>`, a tab and the path in the repository, as deep as the file itself; 120000 is the mode of a link.
-    const depth = path.relative(repository, path.join(directory, "file")).split(path.sep).length;
-    const rows = listed.toString("utf8").split("\0").filter(Boolean);
-    const isTracked = rows.some(
-      (row) => row.split("/").length === depth && (!asLinks || row.startsWith("120000 ")),
-    );
-    return isTracked ? "tracked-by-git" : undefined;
+    const depth = path.relative(top, path.join(directory, "file")).split(path.sep).length;
+    return rows
+      .split("\0")
+      .filter((row) => row !== "" && row.split("/").length === depth)
+      .filter((row) => !asLinks || row.startsWith("120000 "))
+      .map((row) => row.slice(row.indexOf("\t") + 1))
+      .join("\0");
+  };
+  try {
+    if (listed(directory, "--", ...files.map((file) => pathspec(top, directory, file))) !== "")
+      return "tracked-by-git";
+    // Windows: a folder opened as `OMEGA~1` by its own name, as git lists it. Git is still asked under the path the person uses.
+    const own = realPathOr(directory, realpathSync.native);
+    const ownTop = foldersOfRepository(own).at(-1);
+    const folder = ownTop === undefined ? directory : path.join(top, path.relative(ownTop, own));
+    const inOther = files
+      .map((file) => path.join(folder, path.basename(file)))
+      .filter((file) => opensInOtherCapitals(file, top));
+    if (inOther.length === 0) return undefined;
+    const every = listed(top);
+    return inOther.some((file) => listsAnySpelling(every, file, top))
+      ? "tracked-by-git"
+      : undefined;
   } catch {
     return "git-cannot-tell";
   }
+}
+
+/** Why `file` may have come with the project: git tracks it, or a repository around it could not be asked. Undefined when git does not track it. */
+export function gitMayTrack(
+  file: string,
+  env: NodeJS.ProcessEnv = process.env,
+): GitHold | undefined {
+  return trackedByGit([file], env);
 }
 
 /** Why the project chat config at `filePath` may not be rewritten now, or undefined when it may. */
@@ -225,7 +244,7 @@ export function dreamScheduleHeld(filePath: string, env: NodeJS.ProcessEnv = pro
   return (
     existsSync(schedule) &&
     waitsForTrust(path.resolve(filePath), env) &&
-    (trackedByGit([schedule], env) !== undefined || liesOutside(schedule, env))
+    (trackedByGit([schedule], env) !== undefined || memoryLinkHeld([schedule], env))
   );
 }
 /** Where the memory file at `filePath` really lies: undefined when that cannot be told. */
@@ -238,32 +257,12 @@ export function memoryPlace(
   return placeOf(realPathOr(folder), path.relative(folder, file))?.place;
 }
 /**
- * Whether a link leads `file`, in the `.omega/` of a project, out of that project, and this person did not make it so: they did when they worked in the
- * project with an earlier release after the link was made, and git does not track it. It is written down then for this project and this place, so it is asked once.
- */
-function liesOutside(file: string, env: NodeJS.ProcessEnv): boolean {
-  const project = projectFolderOf(file, env);
-  if (project === undefined) return false;
-  const root = realPathOr(project);
-  const found = placeOf(root, path.relative(project, file));
-  if (found === undefined) return true;
-  const { place, linkedAt, links } = found;
-  if (isInside(place, root)) return false;
-  if (isOwnMemoryPlace(place, env, project)) return false;
-  noteFirstStart(env);
-  const end = earlierReleaseEnd(env);
-  if (end === undefined || linkedAt === undefined || !(linkedAt < end)) return true;
-  if (!workedInBefore(project, end, env, linkedAt)) return true;
-  if (links.some((link) => trackedByGit([link], env) !== undefined)) return true;
-  noteOwnMemoryPlace(place, env, project);
-  return false;
-}
-/**
  * Why nothing may be read from or written to the encrypted memory at `filePath` now, or undefined when it may. In a folder that is not trusted it is
  * used only with the person's own key: one from OMEGA_MEMORY_FILE_KEY, one this user's Omega made, or one that has been here since an earlier release
- * (it is written down then, so this is asked once). What git tracks came with the project, whoever made it first, unless this person worked in this
- * very folder with that earlier release; then its key is written down for this folder only. A key in the Omega home counts only for the memory at the
- * path it was made for: a copy elsewhere, also on a disk that is mounted at another path, waits for the trust of its folder.
+ * and in whose folder this person worked with that release (it is written down then, so this is asked once). What git tracks came with the project,
+ * whoever made it first; if this person worked in this very folder all the same, its key is written down for this folder only. A key in the Omega
+ * home counts only for the memory at the path it was made for: a copy elsewhere, also on a disk that is mounted at another path, waits for the trust
+ * of its folder.
  */
 export function foreignMemoryHold(
   filePath: string,
@@ -298,7 +297,7 @@ export function foreignMemoryHold(
   if (keyBeside === undefined) return "came-with-project"; // a key that came into the home from another folder, once that was trusted
   noteFirstStart(env); // a home this run made itself is not one from before this release
   if (!unchangedSinceEarlierRelease(key, env)) return "came-with-project";
-  if (git !== undefined && !workedInItsProjectBefore(key, env)) return "came-with-project";
+  if (![key, file].some((one) => workedInItsProjectBefore(one, env))) return "came-with-project"; // on some mounts the change time of a file is the one its archive gave it
   noteOwnMemoryKey(key, env, git === undefined ? undefined : project);
   return undefined;
 }
@@ -344,7 +343,7 @@ function shownPath(file: string): string {
  * `flag` with a path as words to paste. A folder that came from elsewhere can have any name: one that a shell may read as more than a name (Windows
  * reads `$` and a backtick in double quotes too), or that has hidden characters, is left out.
  */
-function withPath(flag: string, file: string): string {
+export function withPath(flag: string, file: string): string {
   const windows = process.platform === "win32";
   if (/^[\w@%+=:,./-]+$/u.test(windows ? file.replaceAll("\\", "/") : file))
     return `${flag} ${file}`;
@@ -384,7 +383,7 @@ function rightsAreFixed(file: string): boolean {
   }
 }
 /** The key file beside a sealed memory, when other users can read it and the store so does not use it; `fixed` when chmod would not change that. */
-function openKeyFile(
+export function openKeyFile(
   file: string,
   env: NodeJS.ProcessEnv,
 ): { readonly key: string; readonly fixed: boolean } | undefined {
@@ -466,16 +465,16 @@ export function dreamScheduleNotice(
   const file = path.resolve(filePath);
   return `[omega] The dream schedule ${shownPath(`${file}.dream-schedule.json`)} came with this project. No memory dreaming runs in the background until you trust the folder with ${trustCommandFor(file, env)} and start the server again.`;
 }
-/** Whether the memory file at `filePath` is held because a link leads it out of its project: a key in the environment does not change that. */
+/** Whether the memory file at `filePath` is held because a link that is not known to be the person's leads it out of its project: a key in the environment does not change that. */
 export function memoryLeadsOutside(
   filePath: string,
   env: NodeJS.ProcessEnv = process.env,
 ): boolean {
-  return linksOfMemory(path.resolve(filePath)).some((file) => liesOutside(file, env));
+  return memoryLinkHeld(linksOfMemory(path.resolve(filePath)), env);
 }
 /** Why such a memory is not simply the person's own. */
 function whereFrom(file: string, env: NodeJS.ProcessEnv): string {
-  return liesOutside(file, env)
+  return memoryLinkHeld([file], env)
     ? `is a link to ${printableLine(memoryPlace(file, env) ?? "a place that cannot be read")}, outside this project`
     : "came with this project or from another computer";
 }
@@ -503,6 +502,7 @@ export function foreignMemoryNotice(
 export function foreignMemoryRefusal(
   filePath: string,
   env: NodeJS.ProcessEnv = process.env,
+  way = withPath("--store", path.resolve(filePath)),
 ): string {
   const file = path.resolve(filePath);
   const noted = ownMemoryKeysCanBeNoted(env);
@@ -510,7 +510,7 @@ export function foreignMemoryRefusal(
     ? `The memory in ${printableLine(file)} ${whereFrom(file, env)}`
     : `Omega cannot tell whether the memory in ${printableLine(file)} is yours, because it cannot write its own notes in ${printableLine(connectBaseHomeDir(env))}`;
   const trust = noted ? `, or trust the folder once with ${trustCommandFor(file, env)}` : "";
-  return `${what}. So it is not used, and nothing in it was changed. To use it, start this command with \`${withPath("--store", file)}\`${trust}.`;
+  return `${what}. So it is not used, and nothing in it was changed. To use it, start this command with \`${way}\`${trust}.`;
 }
 /** The one line that says why the memory file was left as it is, what that means now, and every step that changes it. */
 export function memoryEncryptionHoldNotice(
@@ -544,6 +544,14 @@ function isIn(home: string, file: string, real: string): boolean {
   const named = path.join(realPathOr(path.dirname(home)), path.basename(home));
   return [path.resolve(home), realPathOr(home), named].some((at, index) =>
     isInside(index === 0 ? file : real, at),
+  );
+}
+/** Whether the link `file` leads out of the repository it lies in, or nobody can tell where. */
+export function leadsOutOfRepository(file: string): boolean {
+  const folder = longName(realPathOr(path.dirname(path.resolve(file))));
+  const place = placeOf(folder, path.basename(file))?.place;
+  return (
+    place === undefined || !isInside(longName(place), foldersOfRepository(folder).at(-1) ?? folder)
   );
 }
 /** Whether a link that came with a project nobody has trusted leads one of `files` out of it. A link of the person's own, which git does not track, is followed. */
@@ -616,15 +624,52 @@ function pathspec(repository: string, directory: string, file: string): string {
   return `:(top,literal${icase})${name.split(path.sep).join("/")}`;
 }
 
-/** The project that `filePath`, a file in an `.omega/`, belongs to: the one the person shares it from with a link of their own, else the one it is named in. */
-export function projectOfFile(filePath: string, env: NodeJS.ProcessEnv): string {
+/** The folder that `filePath`, a file in an `.omega/`, is named in. */
+export function namedProjectOf(filePath: string): string {
   const file = path.resolve(filePath);
-  const named = holderOfOmegaDir(file) ?? path.dirname(file);
-  if (liesOutside(file, env)) return named;
-  const root = realPathOr(named);
-  const place = placeOf(root, path.relative(named, file))?.place;
-  if (place === undefined || isInside(place, root)) return named;
-  return holderOfOmegaDir(place) ?? named;
+  return holderOfOmegaDir(file) ?? path.dirname(file);
+}
+/**
+ * The project whose saved approvals the file `filePath`, in an `.omega/`, holds: the one the person shares it from with a link of their own, else the one
+ * it is named in. An approval lets a call run without a question, so this is stricter than for memory and chats: a link that git tracks, or may track,
+ * shares nothing in a trusted folder either. That git does not track it says little, since a folder can bring its `.git`: the folder is trusted too, or
+ * is a worktree of a trusted checkout, or the person worked in it through this link with an earlier release.
+ */
+export function projectOfFile(filePath: string, env: NodeJS.ProcessEnv): string {
+  const named = namedProjectOf(filePath);
+  const root = longName(realPathOr(named));
+  const found = placeOf(root, path.relative(named, path.resolve(filePath)));
+  if (found === undefined || isInside(longName(found.place), root)) return named;
+  const top = foldersOfRepository(root).at(-1);
+  const ofProject = found.links.filter((link) =>
+    isInside(path.join(longName(path.dirname(link)), path.basename(link)), top ?? root),
+  );
+  if (ofProject.some((link) => trackedByGit([link], env, true) !== undefined)) return named;
+  if (
+    !directoryTrustAllowsRelaxations({ workspaceRoot: named, env }) &&
+    !linkedFromTrustedCheckout(filePath, env) &&
+    !linkedWithEarlierRelease(named, found, env)
+  )
+    return named;
+  return holderOfOmegaDir(found.place) ?? named;
+}
+/**
+ * Whether this person worked in `project` with an earlier release when the links that lead its file to `found` were there. The Omega home says so, which no
+ * project brings; the time of a link is the one the system sets itself. Written down then for this project and this place, so it is asked once.
+ */
+function linkedWithEarlierRelease(
+  project: string,
+  { place, linkedAt }: PlaceOfFile,
+  env: NodeJS.ProcessEnv,
+): boolean {
+  if (isOwnMemoryPlace(place, env, project)) return true;
+  noteFirstStart(env);
+  const end = earlierReleaseEnd(env);
+  if (end === undefined || linkedAt === undefined || !(linkedAt > 0 && linkedAt < end))
+    return false;
+  if (!workedInBefore(project, end, env, linkedAt)) return false;
+  noteOwnMemoryPlace(place, env, project);
+  return true;
 }
 
 /** As many as Linux follows. */
@@ -683,6 +728,7 @@ const CANNOT_OPEN: Readonly<Record<string, string>> = {
   EPERM: "permission denied",
   ENOTDIR: "a file is in the place of the folder",
   ELOOP: "its links lead in a circle",
+  ENAMETOOLONG: "the name is too long",
 };
 /** Why this user may not read what is at `at`; undefined when they may, and when nothing is there. */
 function cannotOpen(at: string): string | undefined {
@@ -703,7 +749,9 @@ function keyCannotBeRead(key: string, file: string): string | undefined {
     if (lstatSync(key, { throwIfNoEntry: false })?.isDirectory() === true)
       return `a folder is in the place of its key ${name}`;
     return why === undefined ? undefined : `${why} for its key ${name}`;
-  } catch {
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENAMETOOLONG")
+      return `${CANNOT_OPEN.ENAMETOOLONG} for its key ${name}`; // it cannot be there
     // The key may well be there: nobody may take it for lost and start with a new one.
     return `its key could not be read, because the folder ${folder} cannot be opened (${why ?? "unknown error"}). Check who owns that folder and its permissions`;
   }
@@ -732,18 +780,23 @@ export function closedMemoryNotice(
  * links when it sets a worktree up (`link` in `.omega/worktree.json`), and the worktree has no trust decision of its own.
  */
 export function linkedFromTrustedCheckout(filePath: string, env: NodeJS.ProcessEnv): boolean {
-  const file = path.resolve(filePath);
+  const checkout = checkoutBehindLink(path.resolve(filePath), env);
+  return (
+    checkout !== undefined && directoryTrustAllowsRelaxations({ workspaceRoot: checkout, env })
+  );
+}
+/** The checkout, trusted or not, into whose `.omega/` a link leads `file` from a worktree of it. */
+function checkoutBehindLink(file: string, env: NodeJS.ProcessEnv): string | undefined {
   const worktree = projectFolderOf(file, env);
   const place = memoryPlace(file, env);
   const checkout = place === undefined ? undefined : projectFolderOf(place, env);
-  if (worktree === undefined || checkout === undefined) return false;
+  if (worktree === undefined || checkout === undefined) return undefined;
   try {
     const shared = gitFolderOfWorktree(realPathOr(worktree));
-    if (shared === undefined || shared !== gitFolderOf(checkout)) return false;
+    return shared !== undefined && shared === gitFolderOf(checkout) ? checkout : undefined;
   } catch {
-    return false; // not there, or it cannot be read
+    return undefined; // not there, or it cannot be read
   }
-  return directoryTrustAllowsRelaxations({ workspaceRoot: checkout, env });
 }
 
 /** The git folder of the checkout at `top`: its own, or the one it shares as a worktree. */
@@ -775,11 +828,12 @@ function shortFile(file: string): string {
   return info.isFile() && info.size <= 64 * 1024 ? readFileSync(file, "utf8") : "";
 }
 
-/** The one line of an erase about a memory it was not given and that a link leads out of a project nobody has trusted: it stays. Undefined for any other. */
+/** The one line of an erase about a memory it was not given and that stays: a link that is not known to be the person's leads it out of a project nobody has trusted, or the file itself is a link. Undefined for any other. */
 export function memoryLeftNotice(filePath: string, env: NodeJS.ProcessEnv): string | undefined {
   const file = path.resolve(filePath);
-  if (!waitsForTrust(file, env)) return undefined;
-  const link = linksOfMemory(file).find((one) => liesOutside(one, env));
+  const link =
+    linksOfMemory(file).find((one) => memoryLinkHeld([one], env)) ??
+    (isLink(file) && behindLink(file, env, true) !== undefined ? file : undefined); // the store opens no memory file that is a link itself, whoever made it
   if (link === undefined) return undefined;
   const place = memoryPlace(link, env);
   if (!existsSync(file))
@@ -876,3 +930,136 @@ export function chatFilesLeftNotice(
   const more = files.length === 1 ? "" : ` and ${files.length - 1} more`;
   return `Left as they are: files of the saved chats that are links, ${shownPath(first)} to ${place}${more}. To erase such a chat, delete the file the link leads to.`;
 }
+/** Whether a link leads one of `files`, of a memory in a project nobody has trusted, to a place that is not known to be the person's to share. */
+function memoryLinkHeld(files: readonly string[], env: NodeJS.ProcessEnv): boolean {
+  return (
+    linkCameWith(files, env) !== undefined ||
+    files.some((file) => linkIsNotKnown(path.resolve(file), env))
+  );
+}
+function linkIsNotKnown(file: string, env: NodeJS.ProcessEnv): boolean {
+  const project = projectFolderOf(file, env);
+  if (project === undefined || !waitsForTrust(file, env)) return false;
+  const root = longName(realPathOr(project));
+  const found = placeOf(root, path.relative(project, file));
+  if (found === undefined) return true;
+  const { links, linkedAt } = found;
+  const place = longName(found.place);
+  if (linkedAt === undefined || isInside(place, root)) return false;
+  const top = foldersOfRepository(root).at(-1);
+  // In one repository the link and what it leads to came together, when git has the link too.
+  const cameTogether =
+    top !== undefined &&
+    isInside(place, top) &&
+    links.every((link) => trackedByGit([link], env, true) === "tracked-by-git");
+  if (cameTogether || checkoutBehindLink(file, env) !== undefined) return false;
+  return !memoryLinkIsOwn(project, place, linkedAt, env);
+}
+/** What {@link memoryLinkIsOwn} found: what was done before this release first ran does not change. */
+const ownLinks = new Map<string, boolean>();
+/**
+ * Whether the links that lead a memory from `project` to `place` are this person's own: they were there when this release first ran, and the Omega home
+ * says that the person worked in `project` before that. That git does not track a link says nothing: an unpacked archive can bring one. Written down
+ * then for this project and this place, apart from what is asked for approvals.
+ */
+function memoryLinkIsOwn(
+  project: string,
+  place: string,
+  linkedAt: number,
+  env: NodeJS.ProcessEnv,
+): boolean {
+  const memoryAt = `memory ${place}`;
+  if (isOwnMemoryPlace(memoryAt, env, project)) return true;
+  noteFirstStart(env);
+  const end = earlierReleaseEnd(env);
+  if (end === undefined || !(linkedAt > 0 && linkedAt < end)) return false;
+  const asked = [connectBaseHomeDir(env), end, realPathOr(project)].join("\0");
+  const isOwn = ownLinks.get(asked) ?? workedInBefore(project, end, env);
+  ownLinks.set(asked, isOwn);
+  if (isOwn) noteOwnMemoryPlace(memoryAt, env, project);
+  return isOwn;
+}
+
+/** Why the approvals behind a link may not have been given for the folder that is open. */
+export type RulesLinkHold = "another-project" | "link-tracked-by-git" | "link-git-cannot-tell";
+/**
+ * What links on the way to the rules file of a folder say about it; undefined when they lead nowhere else. `because`: its answers may be another
+ * folder's, or the link came with the project. `shared`: another folder keeps its own answers there. `folders` are the ones a trust decision names.
+ * Every step of the way is looked at, not only its end. A folder that holds nothing but its `.omega` is a place to keep things and no project; a worktree and its checkout are the same project, and share the file.
+ * A place deeper in a `.omega`, such as `~/.omega/state/work`, is no project either: only a `.omega` itself, or the rules file in it, belongs to the folder above. A link that another repository tracks did not come with this project.
+ */
+export function rulesBehindLink(
+  filePath: string,
+  env: NodeJS.ProcessEnv,
+  folders: readonly string[],
+): { readonly because?: RulesLinkHold; readonly shared: boolean } | undefined {
+  const file = path.resolve(filePath);
+  const project = projectFolderOf(file, env);
+  if (project === undefined) return undefined;
+  const root = realPathOr(project);
+  const found = placeOf(root, path.relative(project, file));
+  if (found === undefined) return { because: "another-project", shared: true };
+  const { place, links } = found;
+  if (links.length === 0 || isInside(place, root)) return undefined;
+  const name = path.basename(file);
+  const onTheWay = [...links, place].flatMap((step) => folderWithRules(step, name) ?? []);
+  const leadThere = folders.filter((folder) => mayBeSame(path.join(folder, ".omega", name), place));
+  const others = [...new Set([...onTheWay, ...leadThere])].filter(
+    (folder) => !isSame(folder, root) && !holdsOnlyOmegaDir(folder),
+  );
+  const shared = others.length > 0;
+  if (others.some((folder) => !inOneRepository(folder, root, env)))
+    return { because: "another-project", shared };
+  const top = foldersOfRepository(longName(root)).at(-1);
+  const git = links
+    .map((link) => path.join(longName(path.dirname(link)), path.basename(link)))
+    .filter((link) => top !== undefined && isInside(link, top))
+    .map((link) => trackedByGit([link], env, true));
+  if (git.includes("tracked-by-git")) return { because: "link-tracked-by-git", shared };
+  return git.includes("git-cannot-tell") ? { because: "link-git-cannot-tell", shared } : { shared };
+}
+/** The folder whose `.omega`, or whose rules file `name`, this is. macOS and Windows find both in any case. */
+function folderWithRules(at: string, name: string): string | undefined {
+  const omega = path.basename(at).toLowerCase() === name ? path.dirname(at) : at;
+  return path.basename(omega).toLowerCase() === ".omega" ? path.dirname(omega) : undefined;
+}
+/** A name before it is a plain file, or its links lead in a circle: nothing can be there. */
+const GONE = new Set(["ENOENT", "ENOTDIR", "ELOOP"]);
+/** Whether two paths lead to one file or folder of the disk; undefined when that cannot be read. Nothing there is the same as nothing. */
+function sameOnDisk(one: string, other: string): boolean | undefined {
+  try {
+    const [a, b] = [one, other].map((at) => statSync(at, { bigint: true, throwIfNoEntry: false }));
+    return a !== undefined && b !== undefined && a.dev === b.dev && a.ino === b.ino;
+  } catch (error) {
+    return error instanceof Error && "code" in error && GONE.has(String(error.code))
+      ? false
+      : undefined;
+  }
+}
+const isSame = (one: string, other: string): boolean => sameOnDisk(one, other) === true;
+const mayBeSame = (one: string, other: string): boolean => sameOnDisk(one, other) !== false;
+function holdsOnlyOmegaDir(folder: string): boolean {
+  try {
+    return readdirSync(folder).every((name) => name === ".omega" || name === ".DS_Store");
+  } catch {
+    return false;
+  }
+}
+/** Whether both folders lie in one checkout, or in checkouts of one repository, each read from its own `.git`. A home folder kept in git makes no project of what lies in it. */
+function inOneRepository(one: string, other: string, env: NodeJS.ProcessEnv): boolean {
+  const home = realPathOr(ownField(env, "HOME") ?? ownField(env, "USERPROFILE") ?? homedir());
+  const [top, otherTop] = [one, other].map((folder) =>
+    foldersOfRepository(realPathOr(folder)).at(-1),
+  );
+  if (top === undefined || otherTop === undefined) return false;
+  if ([top, otherTop].some((at) => at === home || isInside(home, at))) return false;
+  if (top === otherTop) return true;
+  try {
+    const shared = gitFolderOf(top);
+    return shared !== undefined && shared === gitFolderOf(otherTop);
+  } catch {
+    return false;
+  }
+}
+import { statSync } from "node:fs";
+import { homedir } from "node:os";

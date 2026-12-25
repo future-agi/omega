@@ -246,6 +246,29 @@ describe("loadReplayFixture, viewRequest and expectationProblems", () => {
     expect(replay.requests[0]!.view).toMatchObject({ system: "Be brief.", messages: [{ role: "user", text: "hi" }, { role: "developer", text: "Last turn." }] });
   });
 
+  it("shows the system prompt as system for every OpenAI model, also where it is sent as the first developer message", async () => {
+    for (const model of ["openai:gpt-4o-mini", "openai:gpt-6.2-sol", "openai:gpt-6.3-astra"]) {
+      const exchange = replyExchange(model, { text: "Hello." }, { system: "Be brief.", userIncludes: ["hi"] });
+      const { requests } = await withReplay({ exchanges: [exchange] }, () => runAgent({ name: "Brief", instructions: "Be brief.", model }, "hi"));
+      expect(requests[0]!.view, model).toMatchObject({ system: "Be brief.", messages: [{ role: "user", text: "hi" }] });
+    }
+  });
+
+  it("takes only the developer messages at the start for the system prompt, and only where Omega puts it there itself", () => {
+    const constant = "Follow the developer instructions and complete the user request accurately.";
+    const input = [{ role: "developer", content: "Be brief." }, { role: "developer", content: "Be kind." }, { role: "user", content: "hi" }, { role: "developer", content: "One turn left." }];
+    const view = (url: string, body: Record<string, unknown>) => viewRequest(url, { model: "gpt-6.3-astra", instructions: constant, input, ...body });
+    expect(view("https://api.openai.com/v1/responses", {})).toMatchObject({
+      system: "Be brief.\n\nBe kind.", messages: [{ role: "user", text: "hi" }, { role: "developer", text: "One turn left." }]
+    });
+    for (const other of [
+      view("https://gateway.example.test/v1/responses", {}), view("https://api.openai.com/v1/responses", { model: "gpt-4o" }),
+      view("https://api.openai.com/v1/responses", { previous_response_id: "resp_1" })
+    ]) expect(other).toMatchObject({ system: constant, messages: [{ role: "developer" }, { role: "developer" }, { role: "user" }, { role: "developer" }] });
+    expect(view("https://api.openai.com/v1/responses", { input: [{ role: "user", content: "hi" }] })).toMatchObject({ system: constant, messages: [{ role: "user" }] });
+    expect(view("https://api.openai.com/v1/responses", { instructions: "Mine." })).toMatchObject({ system: "Mine.", messages: [{ role: "developer" }, { role: "developer" }, { role: "user" }, { role: "developer" }] });
+  });
+
   it("lists every expectation a request misses, as sentences", () => {
     const view = viewRequest("https://api.openai.com/v1/responses", { model: "a", input: [{ role: "user", content: "hi" }], temperature: 1 });
     expect(expectationProblems(view, { temperature: 1 }, { model: "b", stream: true, userIncludes: ["bye"], toolResultIncludes: ["x"], body: { temperature: 0.2 } })).toEqual([

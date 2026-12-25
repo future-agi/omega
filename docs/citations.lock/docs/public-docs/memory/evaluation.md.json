@@ -36,7 +36,7 @@
       "packages/memory/src/eval/judge-validation.ts:114-124": [{ "text": "*     wrong-but-adjacent answers accepted: perfect sensitivity, useless specificity).", "sha": "4333cbf736de" }],
       "packages/memory/src/eval/judge-validation.ts:248-324": [{ "text": "const refusal = /(?:^|[^\\p{L}\\p{N}_])(?:no\\s+(?:(?:usable\\s+)?verdict|judgment|judgement|answer)|(?:cannot|can['’]t)\\s+(?:determine|judge|evaluate|assess|give\\s+a\\s+yes\\s+or\\s+no\\s+verdict|be\\s+determined)|unable\\s+to|not\\s+able\\s+to|i['’]m\\s+sorry|n\\/a|not\\s+applicable|insufficient\\s+information)(?![\\p{L}\\p{N}_])/iu;", "sha": "3dde353f7060" }],
       "packages/memory/src/eval/judge-validation.ts:331-385": [{ "text": "", "sha": "373aa7ac1ec4" }],
-      "packages/memory/src/eval/judge.ts:111-184": [{ "text": "const workers = Array.from({ length: Math.min(concurrency, jobs.length) }, async () => {", "sha": "0f56c1eb47fd" }],
+      "packages/memory/src/eval/judge.ts:111-184": [{ "text": "const workers = Array.from({ length: Math.min(concurrency, jobs.length) }, async () => {", "sha": "e5f37e034864" }],
       "packages/memory/src/eval/locomo-scorer.ts:167": [{ "text": "export const LOCOMO_SCORED_CATEGORIES: readonly number[] = [1, 2, 3, 4];", "sha": "83a81d913228" }],
       "packages/memory/src/eval/metrics.ts:1-25": [{ "text": "/**", "sha": "d327a87c240a" }],
       "packages/memory/src/eval/paired-test.ts:92-127": [{ "text": "export function exactMcNemar(outcomes: readonly PairedOutcome[]): McNemarResult {", "sha": "00e164a61bee" }],
@@ -46,7 +46,7 @@
       "packages/memory/src/eval/types.ts:290-296": [{ "text": "* that wants a single number has to pick one benchmark and say which, which is the point.", "sha": "810d26414607" }],
       "packages/memory/src/eval/types.ts:313-332": [{ "text": "}", "sha": "cec3817c6163" }],
       "packages/memory/src/index.ts:30": [{ "text": "export * from \"./eval/index.js\";", "sha": "87e684d01dad" }],
-      "packages/memory/src/stores/memory.ts:1027": [{ "text": "const previous = memoryReplyGateWindow;", "sha": "90cae2eb65ea" }]
+      "packages/memory/src/stores/memory.ts:1127": [{ "text": "timestamp: readBitemporalEnvelope(result.record.metadata)?.validFrom ?? result.record.createdAt },", "sha": "cb19a6b9c66a" }]
     }
   }
 }

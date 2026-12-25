@@ -357,6 +357,8 @@ export async function resolveDefaultConnectBackend(
   notice: (line: string) => void,
 ): Promise<ConnectBackendResolution> {
   const resolved = await resolveConnectBackend(options);
+  if (options.onKeyInsteadOfSignIn !== undefined)
+    options = { ...options, onKeyInsteadOfSignIn: () => undefined }; // said above
   const env = options.env ?? process.env;
   const { vendor } = options;
   const profile = VENDOR_PROFILES[vendor];

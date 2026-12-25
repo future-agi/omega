@@ -1,4 +1,5 @@
-import { modelContextWindow, type Message, type ModelProvider, type ToolDefinition } from "@omega/core";
+import type { Message, ToolDefinition } from "@omega/core";
+import type { ChatContextWindow } from "./model-registry-config.js";
 import type { ChatPinnedContext } from "./context-files.js";
 import type { ChatOperatorSnapshot } from "./operator-state.js";
 import {
@@ -35,7 +36,8 @@ export interface ChatHealthRuntimeOptions {
   readonly fetch?: typeof fetch;
   readonly getAgentId: () => string;
   readonly getModel: () => string;
-  readonly getProvider?: () => ModelProvider;
+  /** The window the context meter measures against, and where it came from. */
+  readonly getContextWindow?: () => ChatContextWindow;
   readonly getProviderId: () => string;
   readonly getSystemPrompt?: () => string;
   readonly getTurn: () => number;
@@ -149,7 +151,7 @@ export function createChatHealthRuntime(options: ChatHealthRuntimeOptions): Chat
     workspaceRoot: options.workspaceRoot,
     model: options.getModel(),
     providerId: options.getProviderId(),
-    ...(options.getProvider !== undefined ? { contextWindow: modelContextWindow(options.getProvider()) } : {}),
+    ...(options.getContextWindow !== undefined ? { contextWindow: options.getContextWindow() } : {}),
     history: options.getHistory(),
     pinnedContexts: options.getPinnedContexts(),
     backgroundTasks: options.getBackgroundTasks(),

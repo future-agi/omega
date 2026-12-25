@@ -1,7 +1,7 @@
 import { suspendableTool } from "./tool-suspension.js"; import { omegaVersion } from "./omega-version.js";
 import { createHash, randomUUID } from "node:crypto";
 import { spawn, type ChildProcessWithoutNullStreams, type SpawnOptionsWithoutStdio } from "node:child_process";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises"; import { defaultMcpStdioSpawnHost, mcpStdioSpawnPlan, terminateMcpStdioChild } from "./mcp-stdio-spawn.js";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises"; import { ambientMcpStdioNames, defaultMcpStdioSpawnHost, mcpStdioSpawnPlan, terminateMcpStdioChild } from "./mcp-stdio-spawn.js";
 import { activeTraceHeaders } from "./trace-context/active-trace-headers.js";
 import path from "node:path";
 import { nowIso } from "./id.js";
@@ -1094,10 +1094,10 @@ interface McpStdioEnvironment {
 function buildMcpStdioEnvironment(explicit: Readonly<Record<string, string>> | undefined): McpStdioEnvironment {
   const env: NodeJS.ProcessEnv = {};
   const omittedProxyKeys: string[] = [];
-  for (const key of MCP_STDIO_MINIMAL_ENV_KEYS) {
+  for (const key of ambientMcpStdioNames(MCP_STDIO_MINIMAL_ENV_KEYS, explicit)) {
     const value = process.env[key];
-    if (value === undefined || (process.platform === "win32" && key.endsWith("_proxy"))) continue; // on Windows https_proxy is HTTPS_PROXY: one variable, named once
-    if (mcpStdioProxyCarriesUserinfo(key, value) && !Object.hasOwn(explicit ?? {}, key)) {
+    if (value === undefined) continue;
+    if (mcpStdioProxyCarriesUserinfo(key, value)) {
       omittedProxyKeys.push(key);
       continue;
     }
@@ -3668,7 +3668,7 @@ function sanitizeMcpHttpErrorText(value: string, secrets: ReadonlySet<string>): 
     .replace(/\s+/g, " ")
     .trim();
   if (sanitized.length === 0) return "remote JSON-RPC error";
-  return sanitized.length > 512 ? `${sanitized.slice(0, 512)}...` : sanitized;
+  return sanitized.length > 512 ? `${textStart(sanitized, 512)}...` : sanitized;
 }
 
 function isMcpHttpTransportError(error: unknown): error is McpHttpTransportError {
@@ -6995,3 +6995,4 @@ async function mcpUnknownMethodAnswer(
     return undefined;
   }
 }
+import { textStart } from "./society-text-cut.js";

@@ -18,6 +18,9 @@
  * naming its record, and no other file in the store folder (a quarantined copy, a stray temporary file) holding the text of
  * one of its messages. A holder is named by session id or file name; no transcript text is on a line or in a receipt.
  *
+ * A file of the store that cannot be read does not stop the erase. What can be read is erased, `index.json` is written anew
+ * from the records, and every other such file is a holder of each receipt: it can hold anything, so nothing is verified.
+ *
  * Which sessions hold a receipt follows the record copy scope (fi-security ruling (A) on session holders): a session
  * the erasure could own (the same user, or no user in the same project or session) is named; another user's session holds it
  * only when it derives from the erased session (its fork lineage reaches it, so it carries the erased session's turns), and
@@ -26,12 +29,12 @@
  *
  * A `--sessions` id reaches a session with no user, as a session id reaches a memory record with no owner.
  */
-import { chmod, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
+import { chmod, lstat, open, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { isDurableRunRecord, renameWithRetry, withFileStoreLock, type DurableRunRecord, type JsonObject, type Message } from "@omega/core";
 import { CHAT_SESSION_USER_METADATA_KEY } from "./chat/chat-user-id.js";
 import { CHAT_SESSION_METADATA_KEY, countTurns, loadSessionTranscript, restoreTranscript } from "./chat/session-controls.js";
-import { withOwnSessionName } from "./chat/session-name.js"; import { sessionIsOfProject, sessionProjectRef, sessionProjectRefs } from "./chat/session-project.js"; import { CHAT_SESSION_INDEX_PROTOCOL, ChatSessionStoreV2, chatSessionRecordFileName, chatSessionStoreV2Root, LinkedChatSessionStoreError, refuseLinkedChatSessionStore } from "./chat/session-store-v2.js";
+import { withOwnSessionName } from "./chat/session-name.js"; import { sessionIsOfProject, sessionProjectRef, sessionProjectRefs, sessionStartFolder } from "./chat/session-project.js"; import { readFolderProjectId } from "./chat/workspace-id.js"; import { CHAT_SESSION_INDEX_PROTOCOL, ChatSessionStoreV2, chatSessionRecordFileName, chatSessionStoreV2Root, chatsInLists, dropSetAsideRows, LinkedChatSessionStoreError, refuseLinkedChatSessionStore } from "./chat/session-store-v2.js";
 import { removeSessionPrompts, unattributedPromptsLine } from "./chat/tui/input-history-store.js"; import { deletedPromptSession } from "./chat/deleted-prompt-session.js"; import { noteDeletedRecords } from "./chat/deleted-session-records.js";
 import { TOOL_OUTPUT_DIRECTORY, savedToolOutputFiles, toolOutputSessionDirectory } from "./chat/tui/tool-output-artifacts.js";
 
@@ -74,7 +77,7 @@ export interface ChatSessionErasureReceipt {
   /** The stored rows holding its transcript: other sessions by session id, other files by file name or {@link CHAT_SESSION_UNNAMED_FILE_HOLDER}. */
   readonly heldBy: readonly string[];
   /** Present when a session of another user derived from this one holds its transcript; it names no session and no user. */
-  readonly heldReason?: typeof CHAT_SESSION_DERIVED_HOLDER_REASON;
+  readonly heldReason?: typeof CHAT_SESSION_DERIVED_HOLDER_REASON | typeof CHAT_SESSION_COPY_REASON;
   readonly verified: boolean;
   /** Its prompts are still in the prompt history: the file could not be changed. */
   readonly promptsKept?: true;
@@ -108,13 +111,63 @@ export async function listChatSessionRecords(storePath: string): Promise<Durable
 
 /** The files of the store at `storePath` that are there and cannot be read, by name: their sessions are not in {@link listChatSessionRecords}. */
 export async function unreadableChatSessionFiles(storePath: string): Promise<string[]> {
-  const recordsDir = path.join(chatSessionStoreV2Root(storePath), "records");
-  const folder = await readdir(recordsDir).then(() => [], (error: unknown) => isAbsent(error) ? [] : [recordsDir]);
-  const unread: string[] = [];
-  for (const file of [storePath, ...(await names(recordsDir)).filter((name) => name.endsWith(".json")).map((name) => path.join(recordsDir, name))]) {
-    await readFile(file).catch((error: unknown) => { if (!isAbsent(error)) unread.push(file); });
+  return (await closedChatFiles(storePath)).map((file) => path.basename(file));
+}
+
+/** The paths of those files, and of their folder when it cannot be listed. */
+async function closedChatFiles(storePath: string): Promise<string[]> {
+  const recordsDir = path.join(chatSessionStoreV2Root(storePath), "records"), { files, unread } = await filesOf(recordsDir);
+  return [...unread, ...await closedOf([storePath, ...files.filter((name) => name.endsWith(".json")).map((name) => path.join(recordsDir, name))])];
+}
+
+/** The ones of `files` that are there and are no file that this user can open. */
+async function closedOf(files: readonly string[]): Promise<string[]> {
+  const closed: string[] = [];
+  for (const file of files) {
+    try {
+      const handle = await open(file);
+      try { if (!(await handle.stat()).isFile()) closed.push(file); } finally { await handle.close(); }
+    } catch (error) {
+      if (!isAbsent(error)) closed.push(file);
+    }
   }
-  return [...folder, ...unread].map((file) => path.basename(file));
+  return closed;
+}
+
+/**
+ * Every file of the store at `storePath` that is there and cannot be read, with its path: a session's own, or the index or one that was set aside, which
+ * hold the first words of each chat. An erase that cannot look into one cannot tell that the words are gone.
+ */
+export async function unreadableStoreFiles(storePath: string): Promise<string[]> {
+  const root = chatSessionStoreV2Root(storePath), { files, unread } = await filesOf(root);
+  return [...await closedChatFiles(storePath), ...unread, ...await closedOf(files.map((name) => path.join(root, name)))];
+}
+
+/**
+ * The sessions of the store whose own file cannot be read: those that a list names (`listed`, without their messages), and the names of the files that no
+ * list tells of (`unknown`). They stay, with what an erased session of the same name shares with them.
+ */
+export async function unreadableChats(storePath: string): Promise<{ readonly listed: DurableRunRecord[]; readonly unknown: string[] }> {
+  const unread = await unreadableChatSessionFiles(storePath), chats = unread.length === 0 ? [] : await chatsInLists(chatSessionStoreV2Root(storePath));
+  return {
+    listed: chats.filter(({ file }) => unread.includes(file)).map(({ record }) => withOwnSessionName(record)),
+    unknown: unread.filter((name) => !chats.some(({ file }) => file === name))
+  };
+}
+
+/**
+ * The sessions of the store that only a list still names, without their messages: their file is gone, their first words are not. `saved`: the records of
+ * {@link listChatSessionRecords}.
+ */
+export async function chatsOnlyInLists(storePath: string, saved: readonly DurableRunRecord[]): Promise<DurableRunRecord[]> {
+  // The lists first: a chat saves its record before its row, so one that is saved meanwhile has its file in the listing.
+  const root = chatSessionStoreV2Root(storePath), chats = await chatsInLists(root), there: readonly string[] | undefined = await readdir(path.join(root, "records")).catch((error: unknown) => isAbsent(error) ? [] : undefined);
+  if (there === undefined) return []; // whether a file is gone is not known
+  const ids = new Set(saved.map(({ id }) => id)), files = new Set(there);
+  return chats
+    .filter(({ record: { id }, file }) => !ids.has(id) && !files.has(file) && !files.has(chatSessionRecordFileName(id)))
+    .map(({ record }) => withOwnSessionName(record))
+    .filter((record) => metadataString(record.metadata, CHAT_SESSION_METADATA_KEY) !== undefined);
 }
 
 function isAbsent(error: unknown): boolean {
@@ -153,14 +206,15 @@ export async function chatSessionMatchesWithOutputs(storePath: string, records: 
   const others = await otherSessionNames(storePath, new Set(records.map(({ id }) => id)));
   return records.map((record) => {
     const match = chatSessionMatch(record);
-    const files = savedToolOutputFiles(path.join(root, TOOL_OUTPUT_DIRECTORY), others.has(match.sessionId) ? "" : match.sessionId, record);
+    const files = savedToolOutputFiles(path.join(root, TOOL_OUTPUT_DIRECTORY), others.isAnyName || others.names.has(match.sessionId) ? "" : match.sessionId, record);
     return files.length === 0 ? match : { ...match, savedOutputs: files.map((file) => path.relative(root, file)) };
   });
 }
 
-/** The names of the sessions of the store that `ids` leaves. */
-async function otherSessionNames(storePath: string, ids: ReadonlySet<string>): Promise<ReadonlySet<string>> {
-  return new Set((await listChatSessionRecords(storePath)).filter(({ id }) => !ids.has(id)).map((record) => chatSessionMatch(record).sessionId));
+/** The names of the sessions of the store that `ids` leaves. `isAnyName`: one of them cannot be read and no list names it, so it can have any name. */
+async function otherSessionNames(storePath: string, ids: ReadonlySet<string>): Promise<{ readonly names: ReadonlySet<string>; readonly isAnyName: boolean }> {
+  const { listed, unknown } = await unreadableChats(storePath);
+  return { names: new Set([...await listChatSessionRecords(storePath), ...listed].filter(({ id }) => !ids.has(id)).map((record) => chatSessionMatch(record).sessionId)), isAnyName: unknown.length > 0 };
 }
 
 /** The receipt file of a session record: `<recordId>.json`, or the store's own safe file name for an id that is not one. */
@@ -185,8 +239,10 @@ export async function eraseChatSessions(
   const recordsDir = path.join(root, "records");
   const indexPath = path.join(root, "index.json");
   const ids = new Set(records.map((record) => record.id));
-  await withFileStoreLock(indexPath, STORE_NAME, async () => {
+  const others = await withFileStoreLock(indexPath, STORE_NAME, async () => {
     await refuseLinkedChatSessionStore(root);
+    // A session that stays can have the same name, and then the folder of its saved outputs is its too: only the files the record lists go.
+    const others = await otherSessionNames(storePath, ids);
     noteDeletedRecords(root, [...ids]);
     for (const record of records) await rm(path.join(recordsDir, chatSessionRecordFileName(record.id)), { force: true });
     // A record file stored under another name goes too: each remaining record file is read for its id.
@@ -205,14 +261,17 @@ export async function eraseChatSessions(
       }
       const kept = rows.filter((row) => !(typeof row["id"] === "string" && ids.has(row["id"])));
       if (kept.length !== rows.length) await writeJsonAtomic(indexPath, { protocol: CHAT_SESSION_INDEX_PROTOCOL, updatedAt: new Date().toISOString(), entries: kept });
+    } else if ((await lstat(indexPath).catch(() => undefined))?.isFile() === true) {
+      // A list that cannot be read, or is none, can hold their first words. The store writes a missing one anew from the records; it would keep this one.
+      // One that cannot be deleted stays, and is named like any other file that cannot be read.
+      await rm(indexPath, { force: true }).catch(() => undefined);
     }
+    await dropSetAsideRows(root, ids);
     // The complete long tool outputs a session saved beside the store go with it: the files the dry run names, then the
     // session's own folder (a folder that is a link is removed as a link; what it points at stays).
     const toolOutputRoot = path.join(root, TOOL_OUTPUT_DIRECTORY);
-    // A session that stays can have the same name, and then the folder is its too: only the files the record lists go.
-    const others = await otherSessionNames(storePath, ids);
     for (const record of records) {
-      const { sessionId: name } = chatSessionMatch(record), sessionId = others.has(name) ? "" : name;
+      const { sessionId: name } = chatSessionMatch(record), sessionId = others.isAnyName || others.names.has(name) ? "" : name;
       for (const file of savedToolOutputFiles(toolOutputRoot, sessionId, record)) await rm(file, { force: true });
       if (sessionId !== "") await rm(toolOutputSessionDirectory(toolOutputRoot, sessionId), { recursive: true, force: true });
     }
@@ -224,19 +283,23 @@ export async function eraseChatSessions(
       const kept = legacy.filter((row) => !(isObject(row) && typeof row["id"] === "string" && ids.has(row["id"])));
       if (kept.length !== legacy.length) await writeJsonAtomic(await realpath(storePath), kept); // the file behind a link: a write puts a new file in the place of the link
     }
+    return others;
   });
-  const stored = await storedRows(storePath);
+  const stored = await storedRows(storePath, records);
   const { promptsKept, promptsUnattributed, incomplete } = removeSessionPrompts(doomed, options.env);
   const fresh = openStore(storePath);
+  // A file that cannot be read can stop this look. It is a holder of every receipt then, so none says more than is known.
+  const unlessUnread = <T>(look: Promise<T>): Promise<T | undefined> => look.catch((error: unknown) => { if (stored.unread.length === 0) throw error; return undefined; });
   const erasedAt = new Date().toISOString();
   const receipts: ChatSessionErasureReceipt[] = [];
   for (const record of records) {
     const match = chatSessionMatch(record);
-    const erased = (await fresh.get(record.id)) === undefined && !stored.records.some((row) => row.id === record.id);
+    const erased = (await unlessUnread(fresh.get(record.id))) === undefined && !stored.records.some((row) => row.id === record.id);
     const userId = nonEmpty(metadataString(record.metadata, CHAT_SESSION_USER_METADATA_KEY));
-    const loaded = await loadSessionTranscript(fresh, match.sessionId, sessionProjectRef(record), userId);
-    const loads = loaded.ok && loaded.recordId === record.id;
-    const { heldBy, derived } = holdersOf(record, stored, records);
+    const loaded = await unlessUnread(loadSessionTranscript(fresh, match.sessionId, sessionProjectRef(record), userId));
+    const loads = loaded?.ok === true && loaded.recordId === record.id;
+    const { heldBy, derived } = holdersOf(record, stored, records), outputs = toolOutputSessionDirectory(path.join(root, TOOL_OUTPUT_DIRECTORY), match.sessionId);
+    if (others.isAnyName && !others.names.has(match.sessionId) && (await names(outputs)).length > 0) heldBy.push(`${path.relative(root, outputs)}, which can be of a session that cannot be read`);
     const receipt: ChatSessionErasureReceipt = {
       kind: "chat-session",
       protocol: CHAT_SESSION_ERASURE_PROTOCOL,
@@ -271,7 +334,7 @@ export function summarizeChatSessionErasure(receipt: ChatSessionErasureReceipt, 
     const more = receipt.heldBy.length > SHOWN_HOLDERS ? ` and ${receipt.heldBy.length - SHOWN_HOLDERS} more` : "";
     parts.push(`held by ${receipt.heldBy.slice(0, SHOWN_HOLDERS).map(show).join(", ")}${more}`);
   }
-  if (receipt.heldReason !== undefined) parts.push(CHAT_SESSION_DERIVED_HOLDER_REASON); // no session id, no user, no count
+  if (receipt.heldReason !== undefined) parts.push(receipt.heldReason); // no session id, no user, no count
   parts.push(receipt.verified ? "verified ✓" : "VERIFY FAILED ✗");
   return parts.join(" · ");
 }
@@ -313,38 +376,48 @@ function turnWords(turns: number): string {
 export interface StoredRows {
   /** Every session record the store folder and the single-file store hold, with where each was read. */
   readonly records: ReadonlyArray<DurableRunRecord & { readonly from: string }>;
-  /** The record ids an index row names. */
-  readonly indexed: ReadonlySet<string>;
+  /** The record ids an index row names, each with the files that have it: `index.json`, or one that was set aside. */
+  readonly indexed: ReadonlyMap<string, readonly string[]>;
   /** Every other file of the store folder, by name, with its text. */
   readonly other: ReadonlyArray<{ readonly name: string; readonly text: string }>;
+  /** Each file that is there and cannot be read, by name: it may hold anything. A file of another folder, here and in `other`, has its path as its name. */
+  readonly unread: readonly string[];
+  /** The projects that save their records in the same folder and keep a list of them that was not found, and that folder. */
+  readonly unfound?: { readonly place: string; readonly projects: readonly string[] };
 }
 
-/** Everything the store keeps on disk after the erase: the single-file store, the folder's files and its record files. */
-export async function storedRows(storePath: string): Promise<StoredRows> {
+/**
+ * Everything the store keeps on disk after the erase: the single-file store, the folder's files and its record files. With them the lists of the same chats
+ * that other projects keep, whose folders the records name: also those of `removed`, which are gone.
+ */
+export async function storedRows(storePath: string, removed: readonly DurableRunRecord[] = []): Promise<StoredRows> {
   const root = chatSessionStoreV2Root(storePath);
   const records: Array<DurableRunRecord & { readonly from: string }> = [];
-  const indexed = new Set<string>();
-  const other: Array<{ name: string; text: string }> = [];
+  const indexed = new Map<string, string[]>();
+  const beside = await filesOf(root), own = await filesOf(path.join(root, "records"));
+  const other: Array<{ name: string; text: string }> = [], unread = [...beside.unread, ...own.unread].map((folder) => path.basename(folder));
   const files = [
     { file: storePath, name: path.basename(storePath) },
-    ...(await names(root)).map((name) => ({ file: path.join(root, name), name })),
-    ...(await names(path.join(root, "records"))).map((name) => ({ file: path.join(root, "records", name), name }))
+    ...beside.files.map((name) => ({ file: path.join(root, name), name })),
+    ...own.files.map((name) => ({ file: path.join(root, "records", name), name }))
   ];
   for (const { file, name } of files) {
-    const text = await readFile(file, "utf8").catch(() => undefined);
+    const text = await readFile(file, "utf8").catch((error: unknown) => { if (!isAbsent(error)) unread.push(name); return undefined; });
     if (text === undefined) continue;
     let parsed: unknown;
     try { parsed = JSON.parse(text); } catch { parsed = undefined; }
     if (isDurableRunRecord(parsed)) { records.push({ ...parsed, from: name }); continue; }
     if (Array.isArray(parsed) && parsed.every(isDurableRunRecord)) { records.push(...parsed.map((row) => ({ ...row, from: name }))); continue; }
     if (isObject(parsed) && parsed["protocol"] === CHAT_SESSION_INDEX_PROTOCOL && Array.isArray(parsed["entries"])) {
-      for (const row of parsed["entries"]) if (isObject(row) && typeof row["id"] === "string") indexed.add(row["id"]);
+      for (const row of parsed["entries"]) if (isObject(row) && typeof row["id"] === "string") indexed.set(row["id"], [...new Set([...(indexed.get(row["id"]) ?? []), name])]);
       continue;
     }
     if (isObject(parsed) && typeof parsed["protocol"] === "string" && parsed["protocol"].startsWith("omega-chat-session-store-migration/")) continue;
     other.push({ name, text });
   }
-  return { records, indexed, other };
+  const { lists, unfound } = await listsApart(root, [...records, ...removed]);
+  for (const file of lists) await readFile(file, "utf8").then((text) => other.push({ name: file, text }), (error: unknown) => { if (!isAbsent(error)) unread.push(file); });
+  return { records, indexed, other, unread, ...(unfound !== undefined ? { unfound } : {}) };
 }
 
 /**
@@ -368,11 +441,14 @@ function holdersOf(erased: DurableRunRecord, stored: StoredRows, removed: readon
     if (rowTranscript !== undefined && holdsRun(rowTranscript, transcript)) {
       holders.add(sessionId !== undefined ? `session ${sessionId}` : fileHolder(`record file ${row.from}`, row.from, subject, pool)); }
   }
-  if (stored.indexed.has(erased.id)) holders.add("index.json");
+  for (const list of stored.indexed.get(erased.id) ?? []) holders.add(list);
   const texts = transcript.map((message) => typeof message.content === "string" ? message.content : "").filter((text) => text.length >= RAW_MATCH_MIN);
   for (const file of stored.other) {
-    if (file.text.includes(erased.id) || texts.some((text) => file.text.includes(text) || file.text.includes(JSON.stringify(text).slice(1, -1)))) holders.add(fileHolder(`file ${file.name}`, file.name, subject, pool));
+    if (file.text.includes(erased.id) || texts.some((text) => file.text.includes(text) || file.text.includes(JSON.stringify(text).slice(1, -1)))) holders.add(fileHolder(`file ${file.name}${path.basename(file.name).startsWith("index.json.corrupt-") ? " (a damaged list of the chats, which nothing uses: delete it)" : ""}`, path.basename(file.name), subject, pool));
   }
+  for (const name of stored.unread) holders.add(fileHolder(`file ${name}, which cannot be read`, path.basename(name), subject, pool));
+  const own = sessionProjectRefs(erased);
+  if (stored.unfound?.projects.some((ref) => !own.includes(ref)) === true) holders.add(`the list of the chats in ${stored.unfound.place} that another project keeps, which cannot be found`);
   return { heldBy: [...holders], derived };
 }
 
@@ -405,8 +481,44 @@ async function readJson(file: string): Promise<unknown> {
   try { return JSON.parse(await readFile(file, "utf8")) as unknown; } catch { return undefined; }
 }
 
+/**
+ * Projects that share the folder of the records alone, through a link, each keep a list of all the chats in it, with their first words. This erase writes only
+ * the one of `root`. Those of the others are looked for beside the records and in the folders where their chats were started. `unfound` is there when the
+ * link is in `root`: then it is known that each other project has such a list.
+ */
+async function listsApart(root: string, records: readonly DurableRunRecord[]): Promise<{ readonly lists: readonly string[]; readonly unfound?: { readonly place: string; readonly projects: readonly string[] } }> {
+  const real = (folder: string): Promise<string | undefined> => realpath(folder).catch(() => undefined);
+  const [own, place] = await Promise.all([real(root), real(path.join(root, "records"))]);
+  if (own === undefined || place === undefined) return { lists: [] };
+  const isApart = path.dirname(place) !== own, roots = new Set(isApart ? [path.dirname(place)] : []), projects = new Set(records.flatMap(sessionProjectRefs)), looked = new Map<string, boolean>();
+  for (const record of records) {
+    const started = sessionStartFolder(record);
+    if (started === undefined || !path.isAbsolute(started)) continue;
+    if (!looked.has(started)) {
+      const other = await real(path.join(started, ".omega", path.basename(root))), shares = other !== undefined && (await real(path.join(other, "records"))) === place;
+      if (shares && other !== own) roots.add(other);
+      looked.set(started, shares);
+    }
+    if (looked.get(started) === true) for (const ref of sessionProjectRefs(record)) projects.delete(ref);
+  }
+  if (isApart && path.basename(path.dirname(path.dirname(place))) === ".omega") {
+    // The project that the link leads to has its list beside the records.
+    const id = readFolderProjectId(path.dirname(path.dirname(path.dirname(place))));
+    for (const record of records) if (sessionIsOfProject(record, id)) for (const ref of sessionProjectRefs(record)) projects.delete(ref);
+  }
+  const lists: string[] = [];
+  for (const folder of roots) lists.push(...(await names(folder)).filter((name) => /^(?:search-)?index\.json(?:\.|$)/u.test(name)).map((name) => path.join(folder, name)));
+  return { lists, ...(isApart && projects.size > 0 ? { unfound: { place, projects: [...projects] } } : {}) };
+}
+
 async function names(dir: string): Promise<string[]> {
-  return (await readdir(dir, { withFileTypes: true }).catch(() => [])).filter((entry) => entry.isFile()).map((entry) => entry.name).sort();
+  return (await filesOf(dir)).files;
+}
+
+/** The names of the files in `dir`. `unread` holds its path when it is there and cannot be listed. */
+async function filesOf(dir: string): Promise<{ readonly files: string[]; readonly unread: string[] }> {
+  const entries = await readdir(dir, { withFileTypes: true }).catch((error: unknown) => isAbsent(error) ? [] : undefined);
+  return { files: (entries ?? []).filter((entry) => entry.isFile()).map((entry) => entry.name).sort(), unread: entries === undefined ? [dir] : [] };
 }
 
 /** 0600 temporary file and rename, the store's own write convention: no partial file at the final path. */
@@ -426,6 +538,8 @@ async function writeJsonAtomic(file: string, value: unknown): Promise<void> {
 
 /** The on-screen and receipt wording for a holder that is another user's session derived from the erased one. */
 export const CHAT_SESSION_DERIVED_HOLDER_REASON = "a transcript derived from the erased record still holds the erased text";
+/** Why a receipt is not verified when `/state move` copied the chats to a place that this erase could not clean or read. */
+export const CHAT_SESSION_COPY_REASON = "a copy of the chats that /state move made is not known to be clean";
 /** The session-record metadata key a fork records its base session in (chat/session-controls.ts createForkedSession). */
 const FORKED_FROM_METADATA_KEY = "forkedFrom";
 

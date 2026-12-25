@@ -20,7 +20,7 @@ export function contractFindingAfter(
   if (outcome.verdict === "pass") return { verdict: "passed", counterexamples: [], toolResults };
   if (outcome.verdict === "fail" && outcome.counterexamples.length > 0) {
     const counterexamples = outcome.counterexamples.map((text) =>
-      redactSecretSpans(text).slice(0, MAX_COUNTEREXAMPLE_CHARS),
+      textStart(redactSecretSpans(text), MAX_COUNTEREXAMPLE_CHARS),
     );
     return { verdict: "failed", counterexamples, toolResults };
   }
@@ -55,3 +55,4 @@ export function contractVerificationMetadata(
     },
   };
 }
+import { textStart } from "./society-text-cut.js";

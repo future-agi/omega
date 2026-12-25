@@ -132,7 +132,7 @@ Rules every type shares:
 | How the page was checked | Nowhere as prose: the Tested chip, output blocks and the evidence badge say it | A preamble |
 | A name that needs a managed server | The pill, from `requires=` or the fields table's Requires column | Callouts, except on the open-core and managed-offering pages |
 
-A citation stays gated inside a `<details>` Source block. An HTML comment would hide it from the citation check, so do not put one there. Moving or adding a citation changes the citation lock; after a reviewer has checked each cited line, update the page's lock shard:
+A citation stays gated inside a `<details>` Source block. An HTML comment would hide it from the citation check, so do not put one there. Write the name of the code directly before its citation, and the check compares the two. Write every citation in full: a bare `:12` after another one is not checked. Moving or adding a citation changes the citation lock; after a reviewer has checked each cited line, update the page's lock shard:
 
 ```bash
 node scripts/check-public-docs.mjs --update-lock --paths docs/public-docs/<page>.md

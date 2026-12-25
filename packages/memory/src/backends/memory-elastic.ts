@@ -105,7 +105,7 @@ export interface ElasticFetchClientOptions {
  */
 export function createElasticFetchClient(options: ElasticFetchClientOptions = {}): ElasticHttpClient {
   const base = (ownField(options, "url") ?? "http://127.0.0.1:9200").replace(/\/$/, "");
-  const doFetch = sameHostFetch(ownField(options, "fetch") ?? fetch);
+  const doFetch = sameHostFetch(ownField(options, "fetch") ?? fetch, { what: "A remote memory store" });
   const auth: Record<string, string> = {};
   if (ownField(options, "apiKey") !== undefined) {
     auth.authorization = `ApiKey ${ownField(options, "apiKey")}`;

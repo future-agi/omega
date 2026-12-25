@@ -767,7 +767,8 @@ async function check(input: {
     input.warn(`"${maskEchoedSpan(raw)}" is not a qualified model reference.${exampleReference(raw, input.registry, "check")}`);
     return 1;
   }
-  if (live) requirePermittedModel(input.env, parsed.ref.modelId, parsed.ref.providerId);
+  const refused = live ? modelRuleRefusal(input.env, parsed.ref.modelId, parsed.ref.providerId) : undefined;
+  if (refused !== undefined) throw new ModelPolicyRefusedError(refused);
   if (live) requirePermittedProvider(input.env, parsed.ref.providerId);
   const wire = showHeaders ? recordedNotSent() : undefined;
   const resolution = await resolveModelSelection({
@@ -827,11 +828,7 @@ async function check(input: {
     input.write(maskEchoedSpan(mismatch));
     return 1;
   }
-  const blocked = localOnlyCheckRefusal(target.baseUrl, input.env);
-  if (blocked !== undefined) {
-    input.warn(blocked);
-    return 1;
-  }
+  if (!mayCheckLive(target.baseUrl, input.env, input.warn)) return 1;
   const key = await boundApiKeyForLiveCheck({ selection: { ref: withWholeModelId(parsed.ref, input.registry) }, ...(input.store !== undefined ? { store: input.store } : {}), registry: input.registry, env: input.env });
   if (key === undefined) {
     input.warn(`--live checks API keys; the credential for ${maskEchoedSpan(name)} (${maskEchoedSpan(resolution.credentialSource)}) is not one.`);
@@ -856,9 +853,8 @@ import { maskEchoedSpan } from "../environment-variable-name.js";
 import { addedProviderCatalogLines, customProviderRefCommand } from "./custom-provider-refs.js";
 import { keyUnlessStored, misplacedApiKey } from "../auth/pasted-api-key.js";
 import { vendorForBackend } from "../connect/vendor-metadata.js";
-import { requirePermittedModel, requirePermittedProvider } from "../model-policy.js";
-import { builtInHeaderLines, recordedNotSent } from "./custom-provider-check.js";
-import { localOnlyCheckRefusal } from "./local-only-check.js";
+import { builtInHeaderLines, mayCheckLive, recordedNotSent } from "./custom-provider-check.js";
+import { ModelPolicyRefusedError, modelRuleRefusal, requirePermittedProvider } from "../model-policy.js";
 import { closestProviderNames } from "../provider-name-refusal.js";
 import { withWholeModelId } from "./typed-model-id.js";
 import { customProvidersListJson, customProvidersListLines, isProvidersRegistryInvocation, providersRegistryCommand } from "../models-registry-command.js";

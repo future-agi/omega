@@ -359,7 +359,7 @@ The base score has no upper bound while a leg tops out at its weight, so the emb
 
 <details><summary>Source</summary>
 
-`DEFAULT_EMBEDDING_WEIGHT` (`packages/memory/src/embedding.ts:245`) and `memoryEmbeddingComponent` (`packages/memory/src/embedding.ts:286-297`); the legs are applied in sequence before the floor (`packages/memory/src/stores/memory.ts:11163-11187`).
+`DEFAULT_EMBEDDING_WEIGHT` (`packages/memory/src/embedding.ts:245`) and `memoryEmbeddingComponent` (`packages/memory/src/embedding.ts:317-328`); the legs are applied in sequence before the floor (`packages/memory/src/stores/memory.ts:11192-11216`).
 
 </details>
 
@@ -438,7 +438,7 @@ The base law scores a record that matched nothing 0, without its importance and 
 
 <details><summary>Source</summary>
 
-`combineWithEmbeddingScore`, `combineWithGraphScore` and `combineWithLexicalScore` each add `memoryRecordDecayScore` only when the running score is 0 (`packages/memory/src/stores/memory.ts:11727-11913`).
+`combineWithEmbeddingScore`, `combineWithGraphScore` and `combineWithLexicalScore` each add `memoryRecordDecayScore` only when the running score is 0 (`packages/memory/src/stores/memory.ts:11756-11942`).
 
 </details>
 

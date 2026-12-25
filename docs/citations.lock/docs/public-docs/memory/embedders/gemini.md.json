@@ -7,7 +7,7 @@
       "packages/core/src/gemini-embedder.test.ts:1-155": [{ "text": "import { inspect } from \"node:util\";", "sha": "85fd4dc8e627" }],
       "packages/core/src/gemini-embedder.ts:26-31": [{ "text": "export const GEMINI_EMBEDDING_DEFAULT_MODEL = \"gemini-embedding-001\" as const;", "sha": "3d099022b671" }],
       "packages/core/src/gemini-embedder.ts:92-114": [{ "text": "export function createGeminiEmbedder(options: GeminiEmbedderOptions = {}): BatchMemoryEmbedder {", "sha": "baadb4933ac2" }],
-      "packages/core/src/openai-embedder.ts:155-214": [{ "text": "export function buildOpenAICompatibleEmbedder(options: OpenAIEmbedderOptions, naming: OpenAICompatibleNaming): BatchMemoryEmbedder {", "sha": "75aa9e5d9128" }]
+      "packages/core/src/openai-embedder.ts:155-214": [{ "text": "export function buildOpenAICompatibleEmbedder(options: OpenAIEmbedderOptions, naming: OpenAICompatibleNaming): BatchMemoryEmbedder {", "sha": "12c6adecc224" }]
     }
   }
 }

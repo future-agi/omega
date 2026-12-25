@@ -5,7 +5,7 @@
     "docs/public-docs/concepts/agent-loop.md": {
       "packages/core/src/agent-contract.ts:478-484": [{ "text": "export function assertAgentContractReady(contract: AgentContract): void {", "sha": "e4f2f27a03bd" }],
       "packages/core/src/runtime.ts:10088": [{ "text": "if (activeAdversarialVerify !== undefined) {", "sha": "349c840ac95a" }],
-      "packages/core/src/runtime.ts:11189-11210": [{ "text": "const contextPack = await assembleRunContextPack({", "sha": "59255008c2f7" }],
+      "packages/core/src/runtime.ts:11189-11210": [{ "text": "const recall = (asked: RunInput = input) => assembleRunContextPack({", "sha": "42490b030796" }],
       "packages/core/src/runtime.ts:11298-11306": [{ "text": "const systemContent = initial.renderSystem(contextPack);", "sha": "7579c3f32b9c" }],
       "packages/core/src/runtime.ts:1454-1459": [{ "text": "/**", "sha": "35809d5e1cb1" }],
       "packages/core/src/runtime.ts:2368": [{ "text": "/** The resolved `dualProcess` option; see {@link OmegaRuntimeOptions.dualProcess}. */", "sha": "556c96fa18a2" }],

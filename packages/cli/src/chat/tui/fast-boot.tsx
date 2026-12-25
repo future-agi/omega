@@ -33,6 +33,7 @@ import { useTerminalInputGuard } from "./use-terminal-input-guard.js";
 import { inputTurn, loadChatApp } from "./load-app.js";
 import { omegaHomeNotice } from "../../state-folder-notice.js";
 import { openChatWorkspace } from "../workspace-root.js";
+import { changedRowsStdout } from "./changed-rows-stdout.js";
 
 /**
  * Text for a failed start. The wording lives in turn-error-copy.ts, which loads `@omega/core`, so it is loaded
@@ -368,6 +369,7 @@ function BootableChatRoot({
   onAppLoaded,
   onReadyBind,
   onAbortEarly,
+  queuedRef,
 }: {
   readonly args: readonly string[];
   readonly seed: FastBootSeed;
@@ -377,6 +379,8 @@ function BootableChatRoot({
   readonly onAppLoaded: (writeAboveScreen: (text: string) => void) => void;
   readonly onReadyBind: (prepared: PreparedChatTuiLaunch) => void;
   readonly onAbortEarly: () => void;
+  /** What was sent on this screen and waits for the app; the exit line of an early end counts it. */
+  readonly queuedRef: { current: readonly QueuedBootSubmit[] };
 }) {
   const [prepared, setPrepared] = useState<PreparedChatTuiLaunch | undefined>(undefined);
   const [hydrationFailure, setHydrationFailure] = useState<string | undefined>(undefined);
@@ -384,7 +388,6 @@ function BootableChatRoot({
   const [queued, setQueued] = useState<readonly QueuedBootSubmit[]>([]);
   const [ctrlCHint, setCtrlCHint] = useState(false);
   const lastCtrlCRef = useRef(0);
-  const queuedRef = useRef<readonly QueuedBootSubmit[]>([]);
   const composerDraft = useComposerDraft({ subscribeToPaint: false });
   // A queued command that can open a form runs once the chat is up. What is typed after it waits for the chat too.
   const heldAfterCommand = useRef<readonly string[]>([]);
@@ -414,6 +417,7 @@ function BootableChatRoot({
             {},
             {
               alreadyInAltScreen: altScreen,
+              leftAltScreen: () => cancelledRef.current,
               skipOsc11Probe: true,
             },
           );
@@ -700,15 +704,17 @@ export async function tryRunFastChatTui(
   let abortedEarly = false;
   let noticeStarted = hooks?.startUpdateNotice !== undefined;
 
+  const queuedRef: { current: readonly QueuedBootSubmit[] } = { current: [] };
+  // Everything is written here, at once: after a signal, Ink's own handler ends the process before the code below runs.
   const abortEarly = (): void => {
+    if (abortedEarly) return;
     abortedEarly = true;
     unmountInstance?.();
-    if (altScreen) {
-      try {
-        out.write("\x1b[?1049l");
-      } catch {
-        /* ignore */
-      }
+    try {
+      if (altScreen) out.write("\x1b[?1049l");
+      out.write(waitingInputNotSent(queuedRef.current.map((item) => item.text)).join(""));
+    } catch {
+      /* ignore */
     }
   };
 
@@ -745,8 +751,9 @@ export async function tryRunFastChatTui(
         prep.openTerminalTitle();
       },
       onAbortEarly: abortEarly,
+      queuedRef,
     }),
-    { exitOnCtrlC: false },
+    { exitOnCtrlC: false, stdout: changedRowsStdout(out) },
   );
   unmountInstance = unmount;
   // This start never passes through cli-main, which reports an uncaught error for every other command. The sender
@@ -770,12 +777,6 @@ export async function tryRunFastChatTui(
     if (preparedRef !== undefined) {
       preparedRef.disposeRejectionHandler();
       exitCode = preparedRef.lifecycle.exitProcess(exitCode);
-    } else if (abortedEarly && altScreen) {
-      try {
-        out.write("\x1b[?1049l");
-      } catch {
-        /* ignore */
-      }
     }
   }
   process.exitCode = exitCode;
@@ -784,5 +785,6 @@ export async function tryRunFastChatTui(
 
 // Imported last (hoisted) so the lines above keep their numbers.
 import { readJsonFileSync } from "../../json-file.js";
+import { waitingInputNotSent } from "./exit-epilogue.js";
 import { withPlainNames } from "../../chat-command/plain-names.js";
 import { plainConfigChoice } from "../config-model-choice.js";

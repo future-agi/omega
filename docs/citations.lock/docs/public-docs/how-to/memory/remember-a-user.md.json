@@ -17,12 +17,12 @@
       "packages/memory/src/stores/memory.ts:10238-10255": [{ "text": "export function assertPersistableMemoryRecord(record: MemoryRecord): MemoryRecord {", "sha": "2a3e861de53d" }],
       "packages/memory/src/stores/memory.ts:10273-10292": [{ "text": "function memoryRecordPersistenceDefect(record: MemoryRecord): string | undefined {", "sha": "b4b1211aa766" }],
       "packages/memory/src/stores/memory.ts:10420-10447": [{ "text": "function memoryRecordTenantBindingDefect(record: Partial<MemoryRecord>): string | undefined {", "sha": "7b4935d0744b" }],
-      "packages/memory/src/stores/memory.ts:11146-11149": [{ "text": "// `mode: \"exact\"` is excluded on the same rule `termSpecificity` states: literal lookup stays", "sha": "665c2f0f4931" }],
-      "packages/memory/src/stores/memory.ts:11163-11169": [{ "text": "// SUPERSESSION BY LINK. A record that names another in `metadata.supersedes` replaces it for recall,", "sha": "c05c48579e90" }],
-      "packages/memory/src/stores/memory.ts:11214": [{ "text": ": combineWithLexicalScore(associated, record, lexical, retrieval);", "sha": "6e3b6da49393" }],
-      "packages/memory/src/stores/memory.ts:12201-12214": [{ "text": "", "sha": "48f1a37fc3f3" }],
-      "packages/memory/src/stores/memory.ts:12233-12238": [{ "text": "const ids = admissionQueryView(query), fields = [", "sha": "1f9a2ed457e7" }],
+      "packages/memory/src/stores/memory.ts:11175-11178": [{ "text": "for (const record of records) {", "sha": "5ec7735b1b8a" }],
+      "packages/memory/src/stores/memory.ts:11192-11198": [{ "text": "// Embedding component: ADDITIVE for relevance modes and deliberately bypassed", "sha": "bcd10cfaa2ac" }],
+      "packages/memory/src/stores/memory.ts:11223-11236": [{ "text": "const minScore = retrieval.minScore ?? 0;", "sha": "82ae94a2739b" }],
+      "packages/memory/src/stores/memory.ts:12232-12245": [{ "text": "function memorySecondaryIdentityMismatch(record: MemoryRecord, query: MemoryScopeIdentity, administratorAcrossTenants = false): MemoryAdmissionVerdict | undefined {", "sha": "cb31728ef135" }],
       "packages/memory/src/stores/memory.ts:12260-12261": [{ "text": "case \"user\":", "sha": "c0c05b915e25" }],
+      "packages/memory/src/stores/memory.ts:12264-12270": [{ "text": "case \"org\":", "sha": "b3ee43ece6b2" }],
       "packages/memory/src/stores/memory.ts:12391-12412": [{ "text": "export function isMemoryRecord(value: unknown): value is MemoryRecord {", "sha": "20e049a607f5" }],
       "packages/memory/src/stores/memory.ts:321-341": [{ "text": "export interface MemoryStore {", "sha": "d39115204b79" }]
     }

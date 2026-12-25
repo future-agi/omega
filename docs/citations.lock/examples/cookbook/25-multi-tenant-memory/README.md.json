@@ -14,10 +14,10 @@
       "packages/memory/src/memory-deletion.ts:723-740": [{ "text": "let tag = textHeld(listed), fact = ownFact(listed);", "sha": "5fcaa82cee01" }],
       "packages/memory/src/stores/memory-audit-erasure-copy.ts:1099-1104": [{ "text": "export function erasureCouldOwn(erased: ErasureIdentity, other: ErasureIdentity): boolean {", "sha": "344769a72a42" }],
       "packages/memory/src/stores/memory.ts:10391-10417": [{ "text": "if (Array.isArray(object)) {", "sha": "05a23a134484" }],
-      "packages/memory/src/stores/memory.ts:11948-11999": [{ "text": "* reporting a bare absence. `tenant_identity` is the fail-closed cross-tenant boundary", "sha": "0864cccef5dc" }],
-      "packages/memory/src/stores/memory.ts:12194-12199": [{ "text": "/** The caller's workspace id. Needed to see `workspace`-scoped records. */", "sha": "8ac40cdd4b77" }],
-      "packages/memory/src/stores/memory.ts:12216-12268": [{ "text": "// caller that adds an argument gains no reach across organizations. The tenant gate's list and audited delete pass their", "sha": "678c53f22922" }],
-      "packages/memory/src/stores/memory.ts:2694-2747": [{ "text": "if (this.embedder === undefined) {", "sha": "9ad8128b7769" }]
+      "packages/memory/src/stores/memory.ts:11977-12028": [{ "text": "export function memoryAdmissionVerdict(record: MemoryRecord, query: MemoryQuery): MemoryAdmissionVerdict {", "sha": "780981ebbb81" }],
+      "packages/memory/src/stores/memory.ts:12225-12230": [{ "text": "export function filterMemoryRecordsForScopeIdentity(", "sha": "a6c196fa4287" }],
+      "packages/memory/src/stores/memory.ts:12247-12299": [{ "text": "function matchesScopedIdentity(record: MemoryRecord, query: MemoryQuery, administratorAcrossTenants = false): boolean {", "sha": "c84363bad995" }],
+      "packages/memory/src/stores/memory.ts:2744-2774": [{ "text": "async list(scope?: MemoryScope, options?: MemoryListOptions): Promise<MemoryRecord[]> {", "sha": "42a262624634" }]
     }
   }
 }

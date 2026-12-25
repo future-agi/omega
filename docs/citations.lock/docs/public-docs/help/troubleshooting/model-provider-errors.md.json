@@ -4,11 +4,11 @@
   "docs": {
     "docs/public-docs/help/troubleshooting/model-provider-errors.md": {
       "packages/core/src/framework.ts:2993-2995": [{ "text": "agentLike: OmegaAgent | DefineAgentOptions,", "sha": "36eff3df2c75" }],
-      "packages/core/src/model-call-deadline.ts:78-329": [{ "text": "/**", "sha": "5bef531d2f9c" }],
+      "packages/core/src/model-call-deadline.ts:78-330": [{ "text": "/**", "sha": "b94b21bb99d8" }],
+      "packages/core/src/model-error-words.ts:6-11": [{ "text": "export const TRANSIENT_MESSAGE_PATTERN =", "sha": "af843a10b235" }],
       "packages/core/src/model-provider-http-error.ts:18-20": [{ "text": "export function isRetryableHttpStatus(status: number): boolean {", "sha": "2265ae4b79c8" }],
       "packages/core/src/model-provider-http-error.ts:23": [{ "text": "const SPENT_QUOTA = /insufficient[_ ]quota|out of credits?|insufficient (?:credits?|balance|funds)|can only afford|payment required|credit balance is too low|billing[_ ](?:hard[_ ]limit|not[_ ]active)|exceeded[_ ]current[_ ]quota|used all available credits|monthly spending limit/i;", "sha": "72f7709cd430" }],
       "packages/core/src/model-provider-http-error.ts:90": [{ "text": "this.refused = isRetryableHttpStatus(status) && !(status === 429 && isSpentQuota(message, retryAfterMs));", "sha": "b2223405cae3" }],
-      "packages/core/src/model-retry.ts:109-110": [{ "text": "const TRANSIENT_MESSAGE_PATTERN = /fetch failed|other side closed|econnreset|etimedout|eai_again|enotfound|socket hang ?up|network(?:[ _-]?error)?|timed? ?out|premature close|too many requests|rate.?limit|resource.?exhausted|deadline.?exceeded|overloaded|server is busy|service unavailable|unavailable|bad gateway|gateway time|\\b(?:408|409|429|5\\d\\d)\\b/i;", "sha": "898d80640f15" }],
       "packages/core/src/model-retry.ts:262-263": [{ "text": "/** Default for {@link ModelRetryOptions.maxRetryAfterMs}. */", "sha": "6f39bf02e974" }],
       "packages/core/src/model-retry.ts:334-356": [{ "text": "export function isTransientModelError(err: unknown): boolean {", "sha": "9f26668138fc" }],
       "packages/core/src/model-retry.ts:41-46": [{ "text": "export const DEFAULT_MODEL_TRANSPORT_RETRY_POLICY = {", "sha": "97e2f702b690" }],

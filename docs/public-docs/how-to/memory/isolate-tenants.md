@@ -61,7 +61,7 @@ export async function seedHelpdesk(store: MemoryStore) {
 
 <details><summary>Source</summary>
 
-`put` refuses a tenant scope without its id: `packages/memory/src/stores/memory.ts:10391-10418`. `global` admits every query: `packages/memory/src/stores/memory.ts:12259-12262`.
+`put` refuses a tenant scope without its id: `packages/memory/src/stores/memory.ts:10420-10447`. `global` admits every query: `packages/memory/src/stores/memory.ts:12259-12262`.
 
 </details>
 
@@ -101,7 +101,7 @@ export async function ask(store: MemoryStore, caller: { userId: string; orgId?: 
 
 <details><summary>Source</summary>
 
-The recall query built from the run: `packages/core/src/contexts.ts:242-254`. Each tenant scope admits a record only on a matching id: `packages/memory/src/stores/memory.ts:12223-12247`.
+The recall query built from the run: `packages/core/src/contexts.ts:242-254`. Each tenant scope admits a record only on a matching id: `packages/memory/src/stores/memory.ts:12247-12299`.
 
 </details>
 
@@ -131,7 +131,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:11948-11999`.
+`packages/memory/src/stores/memory.ts:11977-12028`.
 
 </details>
 <!-- /steps -->
@@ -162,7 +162,7 @@ Each caller recalled the shared hours, their own organization's policy and their
 
 <details><summary>Source</summary>
 
-The owner rule after the tenant gate: `packages/memory/src/stores/memory.ts:12201-12214`.
+The owner rule after the tenant gate: `packages/memory/src/stores/memory.ts:12232-12245`.
 
 </details>
 

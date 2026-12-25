@@ -125,7 +125,7 @@ export function bindPayload(sql: string, payload: unknown): string {
   if (!sql.includes(":payload")) {
     return sql;
   }
-  const literal = dollarQuote(JSON.stringify(payload ?? null));
+  const literal = dollarQuote(wellFormedJson(payload ?? null));
   return sql.split(":payload").join(literal);
 }
 
@@ -407,3 +407,4 @@ export function parsePsqlJson(stdout: string): unknown {
   }
 }
 import { ownField } from "../internal/own-fields.js";
+import { wellFormedJson } from "../internal/whole-text.js";

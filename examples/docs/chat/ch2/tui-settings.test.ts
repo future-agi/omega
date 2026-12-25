@@ -28,10 +28,10 @@ test("the names, and what /keymap set does with a free, a reserved and a held ch
     "/skin       default, mono, neon, paper",
     "/indicator  braille, line, arc, circle, bounce, dots, pulse",
     "/motion     full, reduced, off",
-    "/keymap set palette ctrl+o  ok: palette → ctrl+o",
-    "/keymap set palette ctrl+t  refused: ctrl+t is reserved (transcript pager)",
-    '/keymap set editor ctrl+x   refused: conflict: ctrl+x is bound to both "sessions" and "editor"',
-    'tui-keymap.json             {"palette":"ctrl+o"}'
+    "/keymap set palette ctrl+n  ok: palette → ctrl+n",
+    "/keymap set palette ctrl+t  refused: ctrl+t is reserved (transcript pager). Free: ctrl+f, ctrl+q",
+    '/keymap set editor ctrl+x   refused: ctrl+x is taken by sessions: switch session (resume picker). Free: ctrl+f, ctrl+q',
+    'tui-keymap.json             {"palette":"ctrl+n"}'
   ]);
 });
 

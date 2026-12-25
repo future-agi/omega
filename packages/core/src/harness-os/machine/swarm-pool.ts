@@ -456,7 +456,7 @@ export function resolveSwarmPoolDriver(
   if (pool.driver === "byo") return undefined;
   const tokenEnv = context.tokenEnv ?? SWARM_POOL_TOKEN_ENV;
   const scope = createHash("sha256")
-    .update(JSON.stringify([context.swarmUrl.replace(/\/+$/u, ""), context.swarmId, pool.id]))
+    .update(JSON.stringify([withoutTrailingSlashes(context.swarmUrl), context.swarmId, pool.id]))
     .digest("hex")
     .slice(0, 12);
   /** The worker's own line. Its id is the one the hub reports as busy. */
@@ -706,4 +706,11 @@ function messageOf(error: unknown): string {
 
 function shellQuote(value: string): string {
   return `'${value.replaceAll("'", `'\\''`)}'`;
+}
+
+/** `text` without the `/` characters at its end, in one pass however many there are. */
+function withoutTrailingSlashes(text: string): string {
+  let end = text.length;
+  while (end > 0 && text.charCodeAt(end - 1) === 47) end -= 1;
+  return text.slice(0, end);
 }

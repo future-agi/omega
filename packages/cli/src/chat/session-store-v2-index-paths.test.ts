@@ -16,10 +16,10 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { AgentSpec } from "@omega/core";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from "vitest";
+import type { AgentSpec, DurableRunRecord } from "@omega/core";
 import { chatCommand } from "../chat-command.js";
-import { eraseChatSessions } from "../chat-session-erasure.js";
+import { chatSessionMatchesWithOutputs, eraseChatSessions } from "../chat-session-erasure.js";
 import {
   CHAT_SESSION_INDEX_PROTOCOL,
   ChatSessionStoreV2,
@@ -168,6 +168,95 @@ describe("chat session store v2 folders that are symbolic links", () => {
       );
     },
   );
+
+  /** Two chats of an earlier release in a file in `folder`, and `chat-sessions.json` a link to it. */
+  async function linkedOlderChats(
+    tracked: boolean,
+    folder = dir,
+  ): Promise<{ moved: string; erased: DurableRunRecord; before: string }> {
+    execFileSync("git", ["init", "-q"], { cwd: dir });
+    const erased = await createChat("sess-old");
+    const moved = path.join(folder, "older-chats.json");
+    const before = JSON.stringify([erased, { ...erased, id: "durable_run_kept" }]);
+    await writeFile(moved, before);
+    await symlink(moved, legacyPath);
+    if (tracked) execFileSync("git", ["add", "-f", legacyPath], { cwd: dir });
+    await mkdir(path.join(dir, "receipts"));
+    return { moved, erased, before };
+  }
+  const options = { reason: "asked", requestedBy: "the person" };
+
+  it("erases an older chat from the file that the person's own chat-sessions.json link leads to", async () => {
+    const { moved, erased } = await linkedOlderChats(false);
+    const receipts = await eraseChatSessions(
+      legacyPath,
+      [erased],
+      path.join(dir, "receipts"),
+      options,
+    );
+    expect(receipts[0]?.verified).toBe(true);
+    const ids = (JSON.parse(await readFile(moved, "utf8")) as { id: string }[]).map(
+      (row) => row.id,
+    );
+    expect(ids).toEqual(["durable_run_kept"]);
+    expect((await lstat(legacyPath)).isSymbolicLink()).toBe(true);
+  });
+
+  it.each([
+    [
+      "`omega sessions rm`",
+      (store: ChatSessionStoreV2, id: string) => store.removeSessionRecords([id]),
+    ],
+    [
+      "a chat deleted in the list of chats",
+      (store: ChatSessionStoreV2, id: string) => store.deleteRecord(id),
+    ],
+  ])("removes an older chat there too: %s", async (_way, remove) => {
+    const { moved, erased } = await linkedOlderChats(false);
+    await remove(new ChatSessionStoreV2(legacyPath, { notify: () => undefined }), erased.id);
+    const ids = (JSON.parse(await readFile(moved, "utf8")) as { id: string }[]).map(
+      (row) => row.id,
+    );
+    expect(ids).toEqual(["durable_run_kept"]);
+    expect((await lstat(legacyPath)).isSymbolicLink()).toBe(true);
+  });
+
+  it("goes on with a chat-sessions.json link that git tracks while it stays in the repository", async () => {
+    const { moved, erased } = await linkedOlderChats(true);
+    await rm(chatSessionStoreV2Root(legacyPath), { recursive: true }); // the first chat here since the earlier release
+    const store = new ChatSessionStoreV2(legacyPath, { notify: () => undefined });
+    expect((await store.list()).map((row) => row.id).sort()).toEqual(
+      ["durable_run_kept", erased.id].sort(),
+    );
+    const fresh = await createChat("sess-new", store);
+    await store.removeSessionRecords([erased.id]);
+    const ids = (JSON.parse(await readFile(moved, "utf8")) as { id: string }[]).map(
+      (row) => row.id,
+    );
+    expect(ids).toEqual(["durable_run_kept"]);
+    expect((await store.list()).map((row) => row.id).sort()).toEqual(
+      ["durable_run_kept", fresh.id].sort(),
+    );
+    expect((await lstat(legacyPath)).isSymbolicLink()).toBe(true);
+  });
+
+  it("neither copies nor erases the chats behind a chat-sessions.json link that git tracks and that leads elsewhere, and says so", async () => {
+    const elsewhere = await mkdtemp(path.join(tmpdir(), "omega-older-chats-"));
+    onTestFinished(() => rm(elsewhere, { recursive: true, force: true }));
+    const { moved, erased, before } = await linkedOlderChats(true, elsewhere);
+    const reason =
+      "chat file chat-sessions.json is a symbolic link. Remove it, or run `omega permissions trust-directory trusted`.";
+    await expect(
+      new ChatSessionStoreV2(legacyPath, { notify: () => undefined }).list(),
+    ).rejects.toThrow(reason);
+    expect(await chatSessionMatchesWithOutputs(legacyPath, [erased])).toContain(reason);
+    await expect(
+      eraseChatSessions(legacyPath, [erased], path.join(dir, "receipts"), options),
+    ).rejects.toThrow(reason);
+    expect(await readdir(path.join(dir, "receipts"))).toEqual([]);
+    expect(await readFile(moved, "utf8")).toBe(before);
+    expect((await lstat(legacyPath)).isSymbolicLink()).toBe(true);
+  });
 
   it.each([["records"], ["store"], [".omega"]])(
     "opens, lists, saves in and erases from a store whose %s folder is the person's own link, in a repository too",

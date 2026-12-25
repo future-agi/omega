@@ -759,7 +759,7 @@ async function addOrEdit(
     out.line(`${verb} ${provider}/${id} in ${saved.path}`);
     out.line(`  ${describeOverlayModel(next)}`);
     if (sub === "add" && !isConnectVendor(provider))
-      out.line(`  Use it: omega chat --backend ${provider} --model ${id}  (or /model in the TUI)`);
+      out.line(useItLine(provider, id));
   }
   noteUntrustedProject(layer, io, out);
   return 0;
@@ -1339,7 +1339,10 @@ async function addProvider(
   out: Out,
 ): Promise<number> {
   const env = io.env ?? process.env;
-  const baseUrl = (flagValue(args, "--openai-compatible") ?? "").trim();
+  // A server's own docs often show the whole request address: Omega adds that path itself.
+  const baseUrl = (flagValue(args, "--openai-compatible") ?? "")
+    .trim()
+    .replace(/\/chat\/completions\/*$/iu, "");
   if (baseUrl === "") throw new UsageError(`Usage: ${PROVIDERS_REGISTRY_USAGE.split("\n")[0]}`);
   const problem = baseUrlCharacterProblem(baseUrl) ?? baseUrlProblem(baseUrl);
   if (problem !== undefined && /^(?:localhost|127\.0\.0\.1)(?::\d+)?(?:\/[\w.-]*)*$/iu.test(baseUrl))
@@ -1574,6 +1577,7 @@ async function addProvider(
       `  Next: omega providers discover ${id}  (or omega models add <model> --provider ${id} --context <tokens>)`,
     );
   }
+  if (!out.json) sayHowToUse(id, io, out);
   if (out.json)
     out.line(
       JSON.stringify({
@@ -1935,6 +1939,7 @@ async function discoverCommand(
     ...(flag.length === 1 ? { flag: flag[0]! } : {}),
     ...(defaultModel ? { defaultModel } : {}),
   });
+  if (result !== undefined && !out.json) sayHowToUse(id, io, out);
   if (out.json)
     out.line(
       JSON.stringify({ modelRegistry: { action: "discover", id, ...(result ?? { ok: false }) } }),
@@ -2087,3 +2092,32 @@ export function customProvidersListJson(
     };
   });
 }
+
+/** One word as a POSIX shell reads it back: bare when it is plain, else single-quoted. */
+function shellWord(value: string): string {
+  return /^[A-Za-z0-9_@%+=:,./-]+$/u.test(value) ? value : `'${value.replace(/'/gu, "'\\''")}'`;
+}
+
+/** The command that asks the provider's model, once it has one and its key is there. */
+function sayHowToUse(id: string, io: ModelRegistryCommandIo, out: Out): void {
+  const ready = customProviderOptions(io.env).find((option) => option.vendor === id && option.configured);
+  if (ready !== undefined && ready.defaultModel !== "")
+    out.line(useItLine(id, printedText(ready.defaultModel)));
+}
+
+/**
+ * How to chat with `model` of the provider added as `id`. An id that is also a name of one of Omega's own backends means
+ * that backend after `--backend`, so there the way is /model, and another id for a chat that starts on the provider.
+ * After /model too, another name of Vertex AI or Claude Code means that one, so there only another id helps.
+ */
+function useItLine(id: string, model: string): string {
+  const own = chatProviderAliasOf(id);
+  if (own === undefined)
+    return `  Use it: omega chat --backend ${id} --model ${shellWord(model)}  (or /model in the TUI)`;
+  const inChat = own === "vertex" || own === "claude-code" ? "" : `  Use it: /model ${id} ${model} in the TUI.\n`;
+  return `${inChat}  "${id}" is also a name of Omega's own backend ${own}, and omega chat --backend ${id} starts that one. To start a chat on this provider, add it with another --id.`;
+}
+
+// Imported last (imports are hoisted) so the line numbers above stay put.
+import { customProviderOptions } from "./chat/custom-providers/custom-options.js";
+import { chatProviderAliasOf } from "./chat/provider-catalog-data.js";

@@ -1,5 +1,6 @@
 import type { JsonObject, MemoryRecord, RunOutput, ToolResult } from "@omega/core";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { LocalOnlyError } from "@omega/core";
 import { renderFailedTurnOutput, renderPostTurnActions, renderSuccessfulTurnOutput } from "./turn-output.js";
 import type { ChatLearnedRecord, ChatSentinelRecord, ChatToolCallRecord } from "./types.js";
 import type { ChatInitiator } from "./run-initiator.js";
@@ -303,6 +304,17 @@ describe("successful turn output", () => {
 });
 
 describe("failed turn output", () => {
+  it("shows the whole text of a local-only refusal, which names the way out", () => {
+    const failed = (error: unknown): string => {
+      const out = capture();
+      renderFailedTurnOutput({ io: { stdout: out.stdout }, json: false, turn: 1, line: "hello", message: String(error), error });
+      return out.text().replace(/\s+/gu, " ");
+    };
+    const refusal = new LocalOnlyError("Local-only mode cannot use the proxy in HTTP_PROXY; add 127.0.0.1 to NO_PROXY.");
+    expect(failed(refusal)).toContain(refusal.message);
+    expect(failed(refusal)).not.toContain("Details withheld.");
+    expect(failed(new Error(refusal.message))).toContain("Details withheld.");
+  });
   it("leads human failures with one existing recovery preview action", () => {
     const out = capture();
 

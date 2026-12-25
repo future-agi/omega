@@ -18,7 +18,11 @@ import {
 import { scripted } from "./approval-sanitize-test-support.js";
 import { asBuiltInCall } from "./built-in-request.test-helper.js";
 import { createReadRootSandbox, type ReadRootSandbox } from "./read-root-sandbox.js";
-import { admitScheduleTrigger, ScheduleRefusedError } from "./schedule-monitor-admission.js";
+import {
+  admitScheduleTrigger,
+  monitorCommandFactors,
+  ScheduleRefusedError,
+} from "./schedule-monitor-admission.js";
 import { unfinishedLine } from "./unfinished-line.js";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -78,6 +82,41 @@ function chatGate(answer: boolean, signal?: AbortSignal) {
   );
   return { approve, cards };
 }
+
+describe("a line that uses the number or the text it just read", () => {
+  const LINES = [
+    "f=a.txt; git log --oneline -3 -- $f",
+    "CC=gcc; for f in *.c; do $CC $f; done",
+    'f=x; ./run "$f"',
+  ];
+
+  it.each(LINES)("is run by the chat in a trusted folder without a card: %s", async (line) => {
+    const { approve, cards } = chatGate(false);
+    expect((await approve(shell(line))).approved).toBe(true);
+    expect(cards).toEqual([]);
+  });
+
+  it.each(LINES)("is run by the web, which cannot ask: %s", async (line) => {
+    const approve = createWebApprovalHandler({
+      trustAllowsAutoApprovals: () => true,
+      inspect: (request) => inspectBeforeApproval(sandbox, request),
+    });
+    expect((await approve(shell(line))).approved).toBe(true);
+  });
+
+  it.each(LINES)("is no deployment for a monitor: %s", (line) => {
+    const clean = { unresolved: [] };
+    expect(monitorCommandFactors(line, clean, "operator")).toEqual([]);
+    expect(monitorCommandFactors("omega deploy", clean, "operator")).toEqual(["deployment_change"]);
+  });
+
+  it("is asked about for its sum alone when it counts", () => {
+    const line = "i=0; while [ $i -lt 3 ]; do echo $i; i=$((i+1)); done";
+    expect(monitorCommandFactors(line, { unresolved: [] }, "operator")).toEqual([
+      "command_substitution_shape",
+    ]);
+  });
+});
 
 describe("a command line with very many levels", () => {
   it.each(LEVELS)(

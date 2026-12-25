@@ -59,7 +59,7 @@ source of truth for those.
 
 <details><summary>Source</summary>
 
-`OmegaApp`: `packages/core/src/framework.ts:1690`. Its public fields:
+`OmegaApp`: `packages/core/src/framework.ts:1717`. Its public fields:
 `packages/core/src/framework.ts:1709-1719`. The private ones: `packages/core/src/framework.ts:1717-1723`.
 
 </details>
@@ -105,7 +105,7 @@ and falls back to `defaultAgent` (`packages/core/src/framework.ts:1778-1782`, `p
 
 <details><summary>Source</summary>
 
-`runAgent`: `packages/core/src/framework.ts:1707`.
+`runAgent`: `packages/core/src/framework.ts:2992`.
 
 </details>
 

@@ -116,7 +116,7 @@ function contentWords(text: string): Set<string> {
 
 function boundedSentence(text: string): string {
   if (text.length <= MAX_SENTENCE_CHARS) return text;
-  const cut = text.slice(0, MAX_SENTENCE_CHARS - 3);
+  const cut = textStart(text, MAX_SENTENCE_CHARS - 3);
   const space = cut.lastIndexOf(" ");
   return `${space > MAX_SENTENCE_CHARS / 2 ? cut.slice(0, space) : cut}...`;
 }
@@ -351,7 +351,7 @@ function groupAtomicTurnsForObserver(turns: readonly MemoryRecord[], maxTurnChar
         j += 1;
       }
     }
-    const text = combined.length > maxTurnChars ? `${combined.slice(0, maxTurnChars)}...` : combined;
+    const text = combined.length > maxTurnChars ? `${textStart(combined, maxTurnChars)}...` : combined;
     entries.push({ ref: entries.length + 1, record: first, date, role, text });
     i = j;
   }
@@ -486,7 +486,7 @@ export function createModelSessionDigester(options: ModelSessionDigesterOptions)
               ? `[${mapped.date}] ${dateAnchored}`
               : dateAnchored;
             const finalText = anchoredText.length > MAX_PORT_SENTENCE_CHARS
-              ? anchoredText.slice(0, MAX_PORT_SENTENCE_CHARS).trim()
+              ? textStart(anchoredText, MAX_PORT_SENTENCE_CHARS).trim()
               : anchoredText;
             const key = finalText.toLowerCase();
             if (finalText.length === 0 || seenText.has(key)) continue;
@@ -845,7 +845,7 @@ export async function reflectSessionDigests(
             ? `[${mapped.date}] ${obs.text}`
             : obs.text;
           const finalText = datedText.length > MAX_PORT_SENTENCE_CHARS
-            ? datedText.slice(0, MAX_PORT_SENTENCE_CHARS).trim()
+            ? textStart(datedText, MAX_PORT_SENTENCE_CHARS).trim()
             : datedText;
           const key = finalText.toLowerCase();
           if (finalText.length === 0 || seenText.has(key)) continue;
@@ -1697,3 +1697,4 @@ async function findBoundedSessionDigestRecords(
   }
   return await store.list(undefined, { identity });
 }
+import { textStart } from "./internal/whole-text.js";

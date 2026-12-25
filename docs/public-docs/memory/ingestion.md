@@ -182,7 +182,7 @@ Position also lets `turnNeighbours` serve nearby turns and `replyPromotion` pair
 
 Stored positions: `packages/memory/src/ingest/pipeline.ts:414-422`, `packages/memory/src/internal/source-position.ts:4-31`, `packages/memory/src/internal/session-summary.ts:34-54`, `packages/memory/src/stores/memory.ts:11146-11151`.
 
-Session recap: `packages/core/src/contexts.ts:163-173`, `packages/core/src/contexts.ts:204-214`, `packages/memory/src/default-recall-retrieval.ts:12-20`, `packages/memory/src/stores/memory.ts:11009-11011`, `packages/memory/src/internal/session-summary.ts:39-83`, `packages/memory/src/stores/memory.ts:11539-11547`.
+Session recap: `packages/core/src/contexts.ts:163-173`, `packages/core/src/contexts.ts:204-214`, `packages/memory/src/default-recall-retrieval.ts:12-20`, `packages/memory/src/stores/memory.ts:11009-11011`, `packages/memory/src/internal/session-summary.ts:39-83`, `packages/memory/src/stores/memory.ts:11568-11576`.
 
 Other position readers: `packages/memory/src/types.ts:623-644`, `packages/memory/src/types.ts:589-608`, `packages/memory/src/memory-session-groups.ts:46-65`, `packages/memory/src/memory-session-groups.ts:136-150`, `packages/memory/src/memory-rerank-learned-v1.ts:187-206`, `packages/memory/src/memory-rerank-learned-v1.ts:283-305`.
 
@@ -214,7 +214,7 @@ You supply the content. Ingestion reads no file and makes no request of its own;
 
 <details><summary>Source</summary>
 
-Validation, chunking and the hand-off are `ingestMemoryDocument` (`packages/memory/src/ingest/pipeline.ts:184-196`). The receipt is `MemoryIngestReceipt` (`packages/memory/src/ingest/types.ts:276-305`), and `stages` gains `model` only from an entity or relation a model stage produced (`packages/memory/src/ingest/pipeline.ts:326-344`).
+Validation, chunking and the hand-off are `ingestMemoryDocument` (`packages/memory/src/ingest/pipeline.ts:197-209`). The receipt is `MemoryIngestReceipt` (`packages/memory/src/ingest/types.ts:276-305`), and `stages` gains `model` when a model stage is called, also when nothing it returned is kept (`packages/memory/src/ingest/pipeline.ts:1448-1469`).
 
 </details>
 
@@ -244,7 +244,7 @@ For a document import, see the [tested tenant-binding example](ingestion-options
 
 <details><summary>Source</summary>
 
-`requireDocumentBinding` holds the scope-to-id table and the refusal messages (`packages/memory/src/ingest/pipeline.ts:129-156`). Missing provenance fields are refused at `packages/memory/src/ingest/pipeline.ts:170-179`.
+`requireDocumentBinding` holds the scope-to-id table and the refusal messages (`packages/memory/src/ingest/pipeline.ts:142-169`). Missing provenance fields are refused at `packages/memory/src/ingest/pipeline.ts:170-179`.
 
 </details>
 
@@ -370,7 +370,7 @@ Chunking does not merge segments, so two CSV rows cannot share a chunk.
 
 <details><summary>Source</summary>
 
-The interface and the unit are declared at `packages/memory/src/ingest/connector-types.ts:58-172`. Resolution is `resolveMemoryConnector` (`packages/memory/src/ingest/connector-registry.ts:45-64`). Segments are chunked one at a time by `chunkMemorySegments` (`packages/memory/src/ingest/chunk-segments.ts:69-110`), and `ingestMemorySource` hands the chunks to `ingestChunkedDocument` (`packages/memory/src/ingest/connector-registry.ts:114-162`).
+The interface and the unit are declared at `packages/memory/src/ingest/connector-types.ts:58-172`. Resolution is `resolveMemoryConnector` (`packages/memory/src/ingest/connector-registry.ts:47-66`). Segments are chunked one at a time by `chunkMemorySegments` (`packages/memory/src/ingest/chunk-segments.ts:69-110`), and `ingestMemorySource` hands the chunks to `ingestChunkedDocument` (`packages/memory/src/ingest/connector-registry.ts:114-162`).
 
 </details>
 
@@ -548,7 +548,7 @@ The receipt adds `connectorId`, `sourceFormat`, `segmentCount`, `droppedCount` a
 
 <details><summary>Source</summary>
 
-`ingestMemorySource` and its receipt are at `packages/memory/src/ingest/connector-registry.ts:89-162`, and the derived provenance is `connectorProvenance` (`packages/memory/src/ingest/connector-types.ts:233-254`). The text-based connectors read `text` first and decode `bytes` only when `text` is absent (`packages/memory/src/ingest/connector-tabular.ts:212-220`).
+`ingestMemorySource` and its receipt are at `packages/memory/src/ingest/connector-registry.ts:91-164`, and the derived provenance is `connectorProvenance` (`packages/memory/src/ingest/connector-types.ts:258-279`). The text-based connectors read `text` first and decode `bytes` only when `text` is absent (`packages/memory/src/ingest/connector-tabular.ts:212-220`).
 
 </details>
 
@@ -767,7 +767,7 @@ The recalled record cites `UID=9f2c-kestrel-review`, with the channel `connector
 
 <details><summary>Source</summary>
 
-The chunker for connector output is fixed in `chunkMemorySegments` (`packages/memory/src/ingest/chunk-segments.ts:69-110`), and the binding lives in `MemorySourceIngestSpec` (`packages/memory/src/ingest/connector-types.ts:186-230`).
+The chunker for connector output is fixed in `chunkMemorySegments` (`packages/memory/src/ingest/chunk-segments.ts:69-110`), and the binding lives in `MemorySourceIngestSpec` (`packages/memory/src/ingest/connector-types.ts:211-255`).
 
 </details>
 

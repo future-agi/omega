@@ -11,9 +11,9 @@
       "packages/core/src/mcp.ts:1316-1355": [{ "text": "", "sha": "9b878aab9447" }],
       "packages/core/src/mcp.ts:2486-2490": [{ "text": "private readonly elicitation: McpElicitationOptions | undefined;", "sha": "ed74a5b9d3e5" }],
       "packages/core/src/mcp.ts:2888-2897": [{ "text": "cancelMcpHttpBody(res.body);", "sha": "0d910de876af" }],
-      "packages/core/src/mcp.ts:3445-3456": [{ "text": "const next = await abortableMcpHttpOperation(reader.read(), signal);", "sha": "811f9a995ed7" }],
-      "packages/core/src/mcp.ts:3466-3473": [{ "text": "}", "sha": "53a8cfa604ee" }],
       "packages/core/src/mcp.ts:3638-3667": [{ "text": "}", "sha": "1052a7f9ddfd" }],
+      "packages/core/src/mcp.ts:4447-4451": [{ "text": "const secrets = captureMcpFailureSecrets(mcpClientGrantedValues(client));", "sha": "30842c9ca363" }],
+      "packages/core/src/mcp.ts:4460-4471": [{ "text": "export function createMcpToolBridgeRuntimeTools(", "sha": "0b099db07fa0" }],
       "packages/core/src/mcp.ts:899-926": [{ "text": "}", "sha": "12c0ecf17e5a" }]
     }
   }

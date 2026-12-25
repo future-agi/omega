@@ -418,7 +418,9 @@ function trackResends(input: ChatCommandTurnRuntimeInput, attempt: number, write
       ofRequest = retry;
       input.activity.stop();
       writeHeldText(); // a cut answer can have printed text
-      const detail = tellRetryWait({ ...input, io: notices(input) }, { error, retry, delayMs });
+      // Answers with nothing in them have a count of their own, which goes past the usual one.
+      const maxRetries = retry > input.maxRetries ? EMPTY_ANSWER_RESENDS : input.maxRetries;
+      const detail = tellRetryWait({ ...input, maxRetries, io: notices(input) }, { error, retry, delayMs });
       input.activity.set({ phase: "retrying", attempt: attempt + retry, detail });
     },
     resumed(retry) {
@@ -438,7 +440,7 @@ function trackResends(input: ChatCommandTurnRuntimeInput, attempt: number, write
   };
 }
 const CUT_ANSWER_ASKED_AGAIN = "omega chat: the answer was cut off and is asked for again; the new answer replaces the part already printed.\n";
-import { isCutAnswerWithdrawn, type TurnResends } from "../chat/chat-model-retry.js";
+import { EMPTY_ANSWER_RESENDS, isCutAnswerWithdrawn, type TurnResends } from "../chat/chat-model-retry.js";
 import { ChatTurnText } from "./turn-text.js";
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.

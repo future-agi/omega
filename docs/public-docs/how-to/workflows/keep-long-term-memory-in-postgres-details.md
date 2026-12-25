@@ -46,7 +46,7 @@ A plain read does not extend an item's expiry. To keep an active item alive, pas
 > [!WARNING]
 > **Limits.**
 > - A namespace has at most 64 parts. Each part and each key is at most 256 UTF-8 bytes.
-> - A value is a JSON object of at most 64 KiB, nested at most 64 levels deep. Text cannot contain U+0000 or a lone UTF-16 surrogate.
+> - A value is a JSON object of at most 64 KiB, nested at most 64 levels deep. Text cannot contain U+0000. A lone UTF-16 surrogate (half an emoji, which a cut by length can leave) is stored as U+FFFD in a value and refused in a namespace or a key.
 > - A limit is at most 1000.
 > - Namespaces and keys sort by Unicode code point (`C` collation). `InMemoryWorkflowStore` sorts by UTF-16 code unit, and so do the string operators `$gt`, `$gte`, `$lt` and `$lte` in it and in `SqliteWorkflowStore`, which differs only between characters above U+FFFF and those from U+E000 to U+FFFF.
 > - Expiry and newest-update order use each writer's clock, so writers with skewed clocks can expire or order close updates differently.

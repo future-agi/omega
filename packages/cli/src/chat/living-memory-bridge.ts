@@ -142,7 +142,7 @@ function isSubstantiveTaskTurn(input: CaptureTaskEpisodeInput): boolean {
 }
 
 function formatEpisodeContent(input: CaptureTaskEpisodeInput): string {
-  const cleanGoal = cleanExternalText(input.goal).replace(/\s+/gu, " ").trim().slice(0, 160);
+  const cleanGoal = textStart(cleanExternalText(input.goal).replace(/\s+/gu, " ").trim(), 160);
   const verdict = input.verifyVerdict ?? "unverified";
   const parts: string[] = [`Task [${input.status}|verify:${verdict}]: ${cleanGoal}`];
   const files = (input.filesChanged ?? []).slice(0, 5).map((f) => cleanExternalText(f));
@@ -159,7 +159,7 @@ function formatEpisodeContent(input: CaptureTaskEpisodeInput): string {
   }
   const combined = parts.join(" | ");
   return combined.length > MAX_EPISODE_CONTENT_CHARS
-    ? `${combined.slice(0, MAX_EPISODE_CONTENT_CHARS - 1)}…`
+    ? `${textStart(combined, MAX_EPISODE_CONTENT_CHARS - 1)}…`
     : combined;
 }
 
@@ -353,7 +353,7 @@ export function createLivingMemoryCoordinator(
         const header = "Relevant verified task episodes from project memory:\n";
         const budget = maxChars - header.length;
         for (const rec of matched) {
-          const line = `- ${cleanExternalText(rec.content).replace(/\s+/gu, " ").trim().slice(0, 240)}`;
+          const line = `- ${textStart(cleanExternalText(rec.content).replace(/\s+/gu, " ").trim(), 240)}`;
           const sep = lines.length > 0 ? 1 : 0;
           if (used + sep + line.length > budget) break;
           lines.push(line);
@@ -429,3 +429,4 @@ export function createLivingMemoryCoordinator(
     }
   };
 }
+import { textStart } from "../society/text-start.js";

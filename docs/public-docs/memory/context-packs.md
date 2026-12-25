@@ -199,7 +199,7 @@ Declaration: `packages/memory/src/stores/memory.ts:4741-4756`. Legacy path and o
 
 <details><summary>Source</summary>
 
-Declaration and opt-in reader: `packages/memory/src/stores/memory.ts:4769-4775`, `packages/memory/src/stores/memory.ts:4809-4814`, `packages/memory/src/stores/memory.ts:5119-5177`. Renderers and dispatch: `packages/memory/src/stores/memory.ts:5254-5326`.
+Declaration and opt-in reader: `packages/memory/src/stores/memory.ts:4769-4775`, `packages/memory/src/stores/memory.ts:4838-4843`, `packages/memory/src/stores/memory.ts:5119-5177`. Renderers and dispatch: `packages/memory/src/stores/memory.ts:5254-5326`.
 
 </details>
 
@@ -717,7 +717,7 @@ A record that carries a bitemporal envelope also shows `happened=`, the envelope
 
 <details><summary>Source</summary>
 
-The reason rule is on `packages/memory/src/stores/memory.ts:4947`. `renderContextPack` returns `""` when there are no entries and no blocks (`packages/memory/src/stores/memory.ts:5045-5048`, `packages/memory/src/stores/memory.ts:5320-5326`), and `renderMemoryContext` is at `packages/memory/src/stores/memory.ts:5236-5238`. A pack's `strategy` is set only when every result carries the same law (`packages/memory/src/stores/memory.ts:5225-5233`). `happened=` and the `[dates: ...]` note come from `contextPackEventTime` and the line builder (`packages/memory/src/stores/memory.ts:5241-5247`, `packages/memory/src/stores/memory.ts:5009-5023`), with the phrase resolver in `packages/memory/src/temporal/relative-time.ts`; `packages/memory/src/memory-context-pack-event-time.test.ts` pins both renderings.
+The reason rule is on `packages/memory/src/stores/memory.ts:4947`. `renderContextPack` returns `""` when there are no entries and no blocks (`packages/memory/src/stores/memory.ts:5074-5077`, `packages/memory/src/stores/memory.ts:5349-5355`), and `renderMemoryContext` is at `packages/memory/src/stores/memory.ts:5265-5267`. A pack's `strategy` is set only when every result carries the same law (`packages/memory/src/stores/memory.ts:5254-5262`). `happened=` and the `[dates: ...]` note come from `contextPackEventTime` and the line builder (`packages/memory/src/stores/memory.ts:5270-5276`, `packages/memory/src/stores/memory.ts:5038-5052`), with the phrase resolver in `packages/memory/src/temporal/relative-time.ts`; `packages/memory/src/memory-context-pack-event-time.test.ts` pins both renderings.
 
 </details>
 

@@ -65,9 +65,9 @@ describe("G3: missing interactive approval channel", () => {
       );
       return decision.approved ? "runs" : decision.reason;
     };
-    for (const line of ["DIR=$PWD/build; make -C $DIR", "declare DIR=./build; make -C $DIR"])
+    for (const line of ["N=omega-x; make -C ${N%-x} ${N#*-}", "declare N=omega-x; make -C ${N%-x} ${N#*-}"])
       expect(await reason(line), line).toContain("write the value out where it is used, for example `make -C $PWD/build`");
-    for (const line of ["make -C $PWD/build", "make -C ./build"]) expect(await reason(line), line).toBe("runs");
+    for (const line of ["make -C $PWD/build", "DIR=$PWD/build; make -C $DIR", "declare DIR=./build; make -C $DIR"]) expect(await reason(line), line).toBe("runs");
     expect(await reason("omega deploy")).not.toContain("write the value out");
   });
 

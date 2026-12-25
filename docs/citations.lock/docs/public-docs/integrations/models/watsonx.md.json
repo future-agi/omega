@@ -9,7 +9,7 @@
       "packages/core/src/watsonx-chat.ts:118-126": [{ "text": "constructor(options: WatsonxChatProviderOptions) {", "sha": "05b5aee89c71" }],
       "packages/core/src/watsonx-chat.ts:178-209": [{ "text": "/**", "sha": "5dfca63663c1" }],
       "packages/core/src/watsonx-chat.ts:183-198": [{ "text": "export function createWatsonxProviderFromModelSpec(", "sha": "02bebd928419" }],
-      "packages/core/src/watsonx-chat.ts:215-243": [{ "text": "function watsonxTransport(base: typeof fetch, apiVersion: string, scope: JsonObject, iam: IbmIamTokenSource | undefined): typeof fetch {", "sha": "f38fae29fdea" }],
+      "packages/core/src/watsonx-chat.ts:215-243": [{ "text": "function watsonxTransport(base: typeof fetch, apiVersion: string, scope: JsonObject, iam: IbmIamTokenSource | undefined): typeof fetch {", "sha": "5d47a7e11ba0" }],
       "packages/core/src/watsonx-chat.ts:226-230": [{ "text": "if (response.status !== 401 || iam === undefined) return response;", "sha": "6e8bf46a7143" }, { "text": "if (response.status !== 401 || iam === undefined) return response;", "sha": "6e8bf46a7143" }],
       "packages/core/src/watsonx-chat.ts:42-99": [{ "text": "export interface WatsonxChatProviderOptions {", "sha": "6fa48c765e4f" }],
       "packages/core/src/watsonx-iam.ts:23-58": [{ "text": "/**", "sha": "5ef623cdacf1" }],

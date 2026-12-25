@@ -74,7 +74,7 @@ export function classifyStepRisk(step: CommandPlanStep): RiskFinding {
   if (NETWORK_TOOLS.has(base)) reasons.push(`network tool: ${base}`);
   if (ENV_DUMP.has(base)) reasons.push(`environment dump: ${base}`);
   // A whole command line in the `command` field is a shell string in disguise: nothing in it was classified.
-  if (/\s/.test(step.command.trim())) reasons.push(`command line in the command field: ${step.command.trim().slice(0, 60)}`);
+  if (/\s/.test(step.command.trim())) reasons.push(`command line in the command field: ${textStart(step.command.trim(), 60)}`);
   scanCommandRules(base, args, reasons);
 
   if (VCS_PKG.has(base)) {
@@ -241,3 +241,4 @@ function looksSecretKey(key: string): boolean {
 function dedupe(reasons: readonly string[]): string[] {
   return [...new Set(reasons)];
 }
+import { textStart } from "../../society-text-cut.js";

@@ -143,7 +143,16 @@ export async function runGatewayCommand(args: readonly string[], io: ChatCommand
   // fails before the bot goes live.
   const first = allowed[0] ?? "operator";
   const cliRunner = await sessions.open(gatewaySessionId(config.platform, first),
-    { platform: config.platform, chatId: first, userId: first, chatType: "dm" });
+    { platform: config.platform, chatId: first, userId: first, chatType: "dm" }).catch(notStartedOnly);
+  if (cliRunner instanceof ChatNotStartedError) {
+    writeErr(io, `  ✗ the chat cannot start, so the bot does not go live.\n${indented(cliRunner.message)}`);
+    void sessions.stop();
+    return 1;
+  }
+  if (cliRunner.notStarted !== undefined) {
+    writeErr(io, `  ! the chat cannot start yet, so this bot cannot answer.\n${indented(cliRunner.notStarted)}` +
+      "    The bot goes live anyway. Once this is fixed, restart omega gateway. A bot that is not restarted tries again only after one message has run into its time limit.\n");
+  }
   const stopping = createGatewayStop(sessions), brain: GatewayBrain = stopping.brain;
 
   // The SHARED runner (default-DENY via the allowlist) + the SHARED Telegram long-poll ingress.
@@ -198,7 +207,17 @@ export async function runGatewayCommand(args: readonly string[], io: ChatCommand
   return 0;
 }
 
+/** Passes on the refusal the start line has to explain; any other error stays one. */
+function notStartedOnly(error: unknown): ChatNotStartedError {
+  if (error instanceof ChatNotStartedError) return error;
+  throw error;
+}
+
+const writeErr = (io: ChatCommandIo, value: string): void => void (io.stderr ?? process.stderr).write(value);
+const indented = (text: string): string => text.split("\n").map((line) => `    ${line}\n`).join("");
+
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { ChatNotStartedError } from "./chat-turn.js";
 import { maskEchoedSpan, maskEchoedValue } from "../environment-variable-name.js";
 import { createGatewayStop, outliveReader } from "./gateway-stop.js";
 import { commandOwnsProcess } from "../bin-process.js";

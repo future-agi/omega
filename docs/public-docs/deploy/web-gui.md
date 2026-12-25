@@ -124,7 +124,7 @@ The session is what stops another program or user on the same machine: without t
 | `--backend gateway` | | An OpenAI-compatible endpoint: `OMEGA_MODEL_BASE_URL` (required), `OMEGA_MODEL`, `OMEGA_MODEL_API_KEY` |
 | `--backend vertex` | | Gemini on Vertex AI from the first non-blank credential path in `OMEGA_VERTEX_CREDS`, `OMEGA_VERTEX_SA`, `GOOGLE_APPLICATION_CREDENTIALS`, as `omega chat --backend vertex` |
 | `--backend <vendor>` | | An Omega Connect vendor such as `anthropic` or `openai`, with the credential from `omega login` or the vendor's key variable. A vendor Omega routes natively but Connect does not know (`cohere`, `bedrock`, `azure`) also needs `--model <id>` |
-| `--model <id>` | the vendor's default | The model on `--backend`; refused without `--backend` |
+| `--model <id>` | the vendor's default | The model on `--backend`; refused without `--backend`, unless it names a provider you added, as `my-proxy/my-model` does |
 | `--max-output-tokens <n>` | Omega's per-call default | Holds every model call's output allowance at or below `n` tokens. A free tier that limits output per minute (Groq allows 1000) needs it |
 | `--spec <file>` | the built-in agent | An agent spec to serve instead of `omega-web-chat` |
 | `OMEGA_CHAT_LIVE` | unset | Selects `gateway` when no `--backend` is given |
@@ -247,7 +247,7 @@ curl -s -H "x-omega-web-session: $session" http://127.0.0.1:8919/api/eval -H 'co
 
 <details><summary>Source</summary>
 
-The embedder the CLI installs before it runs any command other than `omega agents`: `packages/cli/src/cli-main.ts:799-813`, `packages/cli/src/cli-main.ts:1239-1240`.
+The embedder the CLI installs before it runs any command other than `omega agents`: `packages/cli/src/cli-main.ts:798-810`, `packages/cli/src/cli-main.ts:1239-1240`.
 
 </details>
 

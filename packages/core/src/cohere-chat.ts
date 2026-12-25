@@ -161,7 +161,7 @@ export class CohereChatProvider implements ModelProvider {
     const providerRequest = projectModelRequestForProviderToolResultMedia(this, request);
     const names = nativeToolNames(providerRequest.tools, `cohere:${this.id}`, true);
     const response = await this.post(providerRequest, false, names, modelCall(this.fetchImpl, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS));
-    return cohereResponse((await response.json()) as JsonObject, names, this.id);
+    return cohereResponse((await readModelJson(response)) as JsonObject, names, this.id);
   }
 
   /** Posts one streaming request and yields text, plan and thinking deltas, tool calls and a final event with usage. */
@@ -176,7 +176,7 @@ export class CohereChatProvider implements ModelProvider {
     const metadata = { providerId: this.id, api: "cohere.v2.chat" };
     for await (const data of readServerSentEventData(response.body, signal)) {
       if (data === "[DONE]") break;
-      const chunk = JSON.parse(data) as unknown;
+      const chunk = parseModelJson(data);
       if (!isJsonObject(chunk)) throw new Error("Expected each Cohere stream event to be a JSON object.");
       yield { kind: "model.stream.raw", raw: chunk, metadata };
       yield* state.accept(chunk);
@@ -207,7 +207,7 @@ export class CohereChatProvider implements ModelProvider {
     const response = await call.fetch(`${withoutTrailingSlashes(this.baseUrl())}/v2/chat`, {
       method: "POST",
       headers,
-      body: JSON.stringify(body),
+      body: wellFormedJson(body),
       ...(call.signal !== undefined ? { signal: call.signal } : {})
     });
     if (!response.ok) throw await nativeHttpError(this.id, response);
@@ -294,7 +294,7 @@ function cohereMessage(message: Message, names: NativeToolNames): JsonObject {
       tool_calls: message.toolCalls.map((call) => ({
         id: call.id,
         type: "function",
-        function: { name: sentToolName(names, call.name), arguments: JSON.stringify(call.arguments ?? {}) }
+        function: { name: sentToolName(names, call.name), arguments: wellFormedJson(call.arguments ?? {}) }
       }))
     };
   }
@@ -337,3 +337,5 @@ function textOf(message: Message): string {
 import { refuseProviderFileReference } from "./provider-file-reference.js";
 import { keepModelFetchOnHost } from "./model-no-send.js";
 import { withoutTrailingSlashes } from "./path-segment.js";
+import { wellFormedJson } from "./well-formed-json.js";
+import { parseModelJson, readModelJson } from "./sent-key-mask.js";

@@ -64,7 +64,7 @@ export function useEntryKeys(actions: EntryKeyActions): void {
       };
       const run = keys[event.key];
       if (run !== undefined) { event.preventDefault(); run(); return; }
-      if (event.key === "Enter" && (target === null || typeof target.closest !== "function" || target.closest("button, a, [role=tab]") === null)) { event.preventDefault(); act.openNode(); }
+      if (event.key === "Enter" && (target === null || typeof target.closest !== "function" || target.closest("button, a, summary, [role=tab]") === null)) { event.preventDefault(); act.openNode(); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

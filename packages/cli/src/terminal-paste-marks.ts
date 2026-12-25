@@ -22,6 +22,10 @@ function send(fd: number, sequence: string): void {
 const allOff = (): void => {
   for (const fd of holders.keys()) send(fd, PASTE_MARKS_OFF);
 };
+/** The shell turns them off while the program is stopped. */
+const allOn = (): void => {
+  for (const fd of holders.keys()) send(fd, PASTE_MARKS_ON);
+};
 /** With no other listener the signal ends the process without an `exit` event: restore the terminal, then let it. */
 const onFatalSignal = (signal: NodeJS.Signals): void => {
   if (process.listenerCount(signal) > 1) return;
@@ -36,6 +40,7 @@ export function holdPasteMarks(output: object): () => void {
   if (typeof fd !== "number" || !isatty(fd)) return () => undefined;
   if (holders.size === 0) {
     process.on("exit", allOff);
+    process.on("SIGCONT", allOn);
     for (const signal of FATAL_SIGNALS) process.on(signal, onFatalSignal);
   }
   if (!holders.has(fd)) send(fd, PASTE_MARKS_ON);
@@ -53,6 +58,7 @@ export function holdPasteMarks(output: object): () => void {
     holders.delete(fd);
     if (holders.size > 0) return;
     process.removeListener("exit", allOff);
+    process.removeListener("SIGCONT", allOn);
     for (const signal of FATAL_SIGNALS) process.removeListener(signal, onFatalSignal);
   };
 }

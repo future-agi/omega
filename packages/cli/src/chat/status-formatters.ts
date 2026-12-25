@@ -1,4 +1,4 @@
-import { describeKernelRules, type JsonObject, type MemoryBlock, type Message, type ModelContextWindow, type SandboxConfinementReport, type SandboxNetworkNoneHostInput, type ToolDefinition } from "@omega/core";
+import { describeKernelRules, type JsonObject, type MemoryBlock, type Message, type SandboxConfinementReport, type SandboxNetworkNoneHostInput, type ToolDefinition } from "@omega/core";
 import type { GatewayMonthlyQuota } from "../gateway-auth-store.js";
 import { ownField } from "../own-fields.js";
 import type { BackgroundExecutionReceipt } from "./background-execution-receipt.js";
@@ -1970,6 +1970,8 @@ export interface ChatSessionStatus {
   /** The name typed for the session's model and the id it named; shown beside {@link model} while that id is current. */
   readonly requestedModel?: ChatRequestedModel | undefined;
   readonly provider: string;
+  /** A redacted notice when an environment key or key file displaced the saved default account. */
+  readonly credentialNotice?: string;
   readonly projectId: string;
   readonly workspaceRoot: string;
   readonly profile?: ChatProfileSelection;
@@ -2093,6 +2095,7 @@ export function formatSessionStatus(
         model: status.model,
         ...(requestedModel !== undefined ? { requestedModel } : {}),
         provider: status.provider,
+        ...(status.credentialNotice !== undefined ? { credentialNotice: status.credentialNotice } : {}),
         project: status.projectId,
         workspace: status.workspaceRoot,
         ...(status.profile !== undefined ? { profile: status.profile } : {}),
@@ -2122,6 +2125,7 @@ export function formatSessionStatus(
     "",
     `  session: ${status.sessionId}   (resume later with --session ${status.sessionId})`,
     `  agent: ${status.agentId} · model: ${formatChatModelLabel(status.model, requestedModel)} · provider: ${status.provider}`,
+    ...(status.credentialNotice !== undefined ? [`  auth source: ${status.credentialNotice}`] : []),
     `  project: ${status.projectId} · sandbox: ${status.workspaceRoot}`,
     ...(status.profile !== undefined ? [`  profile: ${status.profile.name} · source: ${status.profile.source}`] : []),
     ...(status.stateDirectory !== undefined ? [`  state: ${status.stateDirectory}`] : []),
@@ -3104,7 +3108,7 @@ export function formatModelsStatus(input: ChatModelsStatusInput): string {
     `    provider  : ${input.providerId}`,
     `    backend   : ${input.backend}`,
     `    switch    : ${input.switchable ? "/model <name>" : "needs a Connect backend"}`,
-    ...(input.contextWindow !== undefined ? [`    context  : ${input.contextWindow} tokens${input.contextWindowSource !== undefined ? ` (${input.contextWindowSource})` : ""}`] : []),
+    ...(input.contextWindow !== undefined ? [`    context  : ${input.contextWindow} tokens${input.contextWindowSource !== undefined ? ` (${contextWindowSourceLabel(input.contextWindowSource)})` : ""}`] : []),
     ""
   ].join("\n");
 }
@@ -3115,7 +3119,7 @@ export interface ChatContextSnapshotInput {
   readonly workspaceRoot: string;
   readonly model: string;
   readonly providerId: string;
-  readonly contextWindow?: ModelContextWindow;
+  readonly contextWindow?: ChatContextWindow;
   readonly history: readonly Message[];
   readonly pinnedContexts: readonly ChatPinnedContextStatus[];
   readonly backgroundTasks: readonly ChatStatusBackgroundTask[];
@@ -3137,7 +3141,7 @@ export interface ChatContextSnapshot {
   readonly workspace: string;
   readonly model: string;
   readonly provider: string;
-  readonly contextWindow?: ModelContextWindow;
+  readonly contextWindow?: ChatContextWindow;
   readonly historyMessages: number;
   readonly userTurns: number;
   readonly assistantTurns: number;
@@ -3402,7 +3406,7 @@ export function renderContextSnapshotText(snapshot: ChatContextSnapshot, memoryB
     `    workspace        : ${snapshot.workspace}`,
     `    model/provider   : ${snapshot.model} / ${snapshot.provider}`,
     ...(snapshot.contextWindow !== undefined
-      ? [`    context window  : ${snapshot.contextWindow.tokens} tokens (${snapshot.contextWindow.source})`]
+      ? [`    context window  : ${snapshot.contextWindow.tokens} tokens (${contextWindowSourceLabel(snapshot.contextWindow.source)})`]
       : []),
     contextHistoryLine(snapshot),
     `    pinned context   : ${snapshot.pinnedContexts.length} item(s)`,
@@ -4534,7 +4538,7 @@ export function formatModelRegistryConfigLines(view: ChatModelRegistryConfigView
 }
 
 // Imported last (imports are hoisted) so the line numbers above stay put for the docs that cite them.
-import type { ChatModelRegistryConfigView } from "./model-registry-config.js";
+import { contextWindowSourceLabel, type ChatContextWindow, type ChatModelRegistryConfigView } from "./model-registry-config.js";
 import { formatTokenCount } from "../connect/model-registry-overlay.js";
 
 /** Which layer holds the protected paths, in the words of `/permissions`, where the kernel does not hold them all. */

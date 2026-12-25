@@ -157,7 +157,7 @@ deliberately shared and is the only scope ingestion refuses to *default* to.
 
 `packages/memory/src/types.ts:230`; the recall gate: `packages/memory/src/stores/memory.ts:11985-12037`.
 
-Ingestion's binding check is `requireDocumentBinding` (`packages/memory/src/ingest/pipeline.ts:134-168`), and the
+Ingestion's binding check is `requireDocumentBinding` (`packages/memory/src/ingest/pipeline.ts:135-169`), and the
 comment above it states the `global` rule.
 
 </details>
@@ -177,7 +177,7 @@ omission.
 
 <details><summary>Source</summary>
 
-The `org` clause and the note on what it used to do: `packages/memory/src/stores/memory.ts:12212-12217`; the moved lessons: `packages/memory/src/stores/memory.ts:12008-12016`.
+The `org` clause and the note on what it used to do: `packages/memory/src/stores/memory.ts:12264-12269`; the moved lessons: `packages/memory/src/stores/memory.ts:12271-12277`.
 
 </details>
 
@@ -453,7 +453,8 @@ The module documents its own limits in its header (`packages/memory/src/guards/c
 misses paraphrased conflicts with low lexical overlap, it can falsely flag wordy
 elaborations near the threshold, and it cannot distinguish temporal succession
 from same-time contradiction — both are reported, and the resolution workflow
-adjudicates.
+adjudicates. Two step notes of a managed agent run (`data.taskId`, `data.stepIndex`, and
+a text that names the step) about different steps are not compared.
 
 **The governing rule** (`packages/memory/src/guards/contradiction.ts:4-8`): a detected conflict must never
 resolve silently. No last-write-wins, no averaged mush. The caller annotates the

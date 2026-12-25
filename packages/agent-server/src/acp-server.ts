@@ -1322,10 +1322,11 @@ function throwUnlessOpenAiRefusal(error: unknown): void {
   if (isOneKeyFailoverForbidden(error)) throw error;
 }
 
-/** `provider`, until `account` cannot use its model: then `previous`, and the editor's log says so once. */
-function withPreviousModel(provider: ModelProvider, previous: ModelProvider, account: string): ModelProvider {
+/** `provider`, until `account` cannot use its model: then `previous` where it `mayGoOn`, and the editor's log says so once. */
+function withPreviousModel(provider: ModelProvider, previous: ModelProvider, account: string, mayGoOn: () => boolean): ModelProvider {
   let refused = false;
   const goOn = (error: unknown): void => {
+    if (!mayGoOn()) throw error;
     // The model before it is asked with the same key at the same gateway, so this is no failover to another route.
     if (!isGatewayModelRefusal(error)) throwUnlessOpenAiRefusal(error);
     if (!refused) process.stderr.write(`${provider.id} is not available to ${account}; using ${previous.id}, the default before it. To choose another: OMEGA_MODEL\n`);
@@ -1335,7 +1336,7 @@ function withPreviousModel(provider: ModelProvider, previous: ModelProvider, acc
   return {
     ...provider, id: provider.id, // a getter, which a spread leaves out unless the retry is around the provider
     generate: async (request) => {
-      if (!refused) {
+      if (!refused || !mayGoOn()) {
         try {
           return await provider.generate(request);
         } catch (error) {
@@ -1349,7 +1350,7 @@ function withPreviousModel(provider: ModelProvider, previous: ModelProvider, acc
           stream: async function* (request) {
             let begun = false;
             try {
-              if (!refused) {
+              if (!refused || !mayGoOn()) {
                 for await (const event of stream(request)) {
                   begun = true;
                   yield event;
@@ -1580,12 +1581,12 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
     const small = previousSmallOpenAiModel();
     if (explicitModel !== undefined || candidate.spec !== `openai:${OPENAI_DEFAULT_MODELS.small}` || small === undefined) return provider;
     const previous = build(`openai:${small}`);
-    if (options.modelRefusal?.(previous) !== undefined) return provider;
-    if (options.modelRefusal?.(provider) !== undefined) {
+    // Both refused: the next prompt can be under another rule, so the way back to the earlier one stays open.
+    if (options.modelRefusal?.(provider) !== undefined && options.modelRefusal?.(previous) === undefined) {
       process.stderr.write(`${provider.id} is not allowed by the managed settings of this machine; using ${previous.id}, the default before it. To choose another: OMEGA_MODEL\n`);
       return previous;
     }
-    return withPreviousModel(provider, previous, usesOwnKey ? "this OpenAI account" : "this Future AGI gateway account");
+    return withPreviousModel(provider, previous, usesOwnKey ? "this OpenAI account" : "this Future AGI gateway account", () => options.modelRefusal?.(previous) === undefined);
   }
 
   throw new Error(
@@ -1710,7 +1711,11 @@ export function createOmegaAcpBackend(options: OmegaAcpBackendOptions = {}): Acp
     async runPrompt(ctx: AcpPromptContext): Promise<AcpPromptResult> {
       if (ctx.signal.aborted) return { stopReason: "cancelled" };
 
-      const provider = getProvider();
+      let provider = getProvider();
+      if (options.provider === undefined && options.modelRefusal?.(provider) !== undefined) {
+        cachedProvider = undefined; // the host's rule can be newer than the choice of the default
+        provider = getProvider();
+      }
       const refused = options.modelRefusal?.(provider);
       if (refused !== undefined) throw new Error(refused);
       const systemPrompt =

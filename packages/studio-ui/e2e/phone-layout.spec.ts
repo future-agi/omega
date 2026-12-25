@@ -108,8 +108,9 @@ describe("phone layout", () => {
         canvas.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
         const text = select.selectedOptions[0]?.text ?? "";
         const box = select.getBoundingClientRect();
-        // The room for the words: the box less its padding and borders, less the arrow (about 20 px).
-        const room = box.width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth) - 20;
+        // The room for the words: the box less its padding and borders. Studio draws the arrow itself, inside the right padding (studio.css).
+        const arrow = style.appearance === "none" && parseFloat(style.paddingRight) >= 20 ? 0 : 20;
+        const room = box.width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth) - arrow;
         return { need: Math.ceil(canvas.measureText(text).width), room: Math.floor(room), right: Math.round(box.right), window: window.innerWidth };
       });
       expect(fit.right, "inside the window").toBeLessThanOrEqual(fit.window);

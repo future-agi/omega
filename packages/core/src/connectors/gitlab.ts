@@ -916,7 +916,7 @@ function pick(value: unknown, keys: ReadonlyArray<readonly [string, string]>): R
 
 function capText(value: unknown, max: number): string | undefined {
   if (typeof value !== "string") return undefined;
-  return value.length <= max ? value : `${value.slice(0, max - 1)}…`;
+  return value.length <= max ? value : `${textStart(value, max - 1)}…`;
 }
 
 function usernameOf(value: unknown): string | undefined {
@@ -1014,3 +1014,4 @@ function projectFile(content: string, filePath: string, ref: string, overflow: b
   const capped = capBytes(content, GITLAB_MAX_FILE_BYTES);
   return { filePath, ref, content: capped.text, truncated: capped.truncated || overflow };
 }
+import { textStart } from "../society-text-cut.js";

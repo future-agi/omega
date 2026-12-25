@@ -170,7 +170,7 @@ export async function runJudge(
       questionType: bucket.type,
       score: bucket.scores.length === 0 ? 0 : total / bucket.scores.length,
       grader: provenance,
-      rationale: bucket.rationale.slice(0, 600)
+      rationale: textStart(bucket.rationale, 600)
     });
   }
   return omit ? { graded, provenance, missing } : { graded, provenance };
@@ -252,3 +252,4 @@ export async function runJudgeDiscriminationProbe(
 
 // The own-property read (P-POLL B2). At the end so that no line above it moves (the docs cite these files by line number).
 import { ownField } from "../internal/own-fields.js";
+import { textStart } from "../internal/whole-text.js";

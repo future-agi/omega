@@ -185,7 +185,7 @@ The next boot found the killed writer still `running`, with the 204 tokens it ha
 
 <details><summary>Source</summary>
 
-A symlinked base is refused with `invalid_workspace`: `packages/core/src/harness-os/sandbox/local-provider.ts:147-149`, `packages/core/src/harness-os/sandbox/local-workspace-ownership.ts:47-66`.
+A symlinked base is refused with `invalid_workspace`: `packages/core/src/harness-os/sandbox/local-provider.ts:174-176`, `packages/core/src/harness-os/sandbox/local-workspace-ownership.ts:47-66`.
 
 </details>
 

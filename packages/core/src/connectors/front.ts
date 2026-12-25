@@ -811,7 +811,7 @@ function isLetter(code: number): boolean {
 }
 
 function htmlToText(source: string): string {
-  const html = source.length > MAX_HTML_CHARS ? source.slice(0, MAX_HTML_CHARS) : source;
+  const html = source.length > MAX_HTML_CHARS ? textStart(source, MAX_HTML_CHARS) : source;
   const lower = html.toLowerCase();
   let out = "";
   const space = (): void => { if (out !== "" && !out.endsWith(" ") && !out.endsWith("\n")) out += " "; };
@@ -894,3 +894,4 @@ function htmlToText(source: string): string {
   }
   return out.trim();
 }
+import { textStart } from "../society-text-cut.js";

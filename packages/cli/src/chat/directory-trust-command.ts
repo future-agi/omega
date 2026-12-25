@@ -38,6 +38,7 @@ import {
   type DirectoryTrustDecision
 } from "./directory-trust.js";
 import { connectHomeDir } from "../connect/store.js";
+import { readTypedAnswer } from "@omega/agent-harness/pasted-input";
 import { omegaToolCallContext, processAncestry, type ProcessEntry } from "./tool-call-ancestry.js";
 
 /** The session id recorded on a decision this command wrote. */
@@ -86,15 +87,7 @@ function processIo(): TrustDirectoryCommandIo {
     isTty: Boolean(process.stdin.isTTY && process.stdout.isTTY),
     stdout: process.stdout,
     stderr: process.stderr,
-    ask: async (question) => {
-      const { createInterface } = await import("node:readline/promises");
-      const readline = createInterface({ input: process.stdin, output: process.stdout });
-      try {
-        return await readline.question(question);
-      } finally {
-        readline.close();
-      }
-    },
+    ask: (question) => readTypedAnswer(question),
     ancestry: () => processAncestry()
   }, process.stdout.isTTY === true && typeof process.stdout.columns === "number" ? process.stdout.columns : undefined);
 }

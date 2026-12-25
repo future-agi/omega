@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { WRAP_ON } from "./changed-rows-stdout.js";
 import { MOUSE_ENABLE, MOUSE_DISABLE } from "./mouse.js";
 import {
   disableKeyboardEnhance,
@@ -149,6 +150,7 @@ export function suspendTuiToShell(options: SuspendTuiToShellOptions): boolean {
     options.holdFrames(true);
     options.setRawMode(false);
     disableKeyboardEnhance(stdout);
+    writeTtyControlSequence(stdout, WRAP_ON);
     switchPasteMarkersOff(stdout);
     if (options.mouseEnabled === true) {
       writeTtyControlSequence(stdout, MOUSE_DISABLE);

@@ -259,7 +259,7 @@ export function createOrchestrationScriptStudioRecorder(input: CreateOrchestrati
     lines: script.split("\n").length,
     // The orchestration-script card offers once or deny; automatic approval offers no choice.
     ...(approver === "operator" && decision === "approved" ? { choice: "once" } : {}),
-    ...(approvedBy !== undefined && decision === "approved" ? { approvedBy: approvedBy.slice(0, 200), surface: "console" } : {})
+    ...(approvedBy !== undefined && decision === "approved" ? { approvedBy: textStart(approvedBy, 200), surface: "console" } : {})
   });
   const record = (sessionId: string | undefined, status: string, startedAt: string, endedAt: string | null, title: string): Record<string, unknown> => ({
     kind: "orchestration-script",
@@ -313,7 +313,7 @@ export function createOrchestrationScriptStudioRecorder(input: CreateOrchestrati
 
 function receiptEvent(end: OrchestrationScriptStudioRunEnd): Record<string, unknown> {
   const count = (value: unknown): number => (typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : 0);
-  const clip = (value: string | null, max: number): string | null => (value === null || value.length === 0 ? null : value.slice(0, max));
+  const clip = (value: string | null, max: number): string | null => (value === null || value.length === 0 ? null : textStart(value, max));
   return {
     kind: "script.receipt",
     backend: clip(end.sandbox.backend, 32),
@@ -346,7 +346,7 @@ export function chatOrchestrationScriptStudioRecorder(
   env: Readonly<Record<string, string | undefined>>,
   notice: (line: string) => void = (line) => { process.stderr.write(`${line}\n`); }
 ): OrchestrationScriptStudioRecorder | null {
-  return createOrchestrationScriptStudioRecorder({ env, fetch: (url, init) => fetch(url, init), notice });
+  return createOrchestrationScriptStudioRecorder({ env, fetch: localOnlyFetch((url, init) => fetch(url, init), "A remote Omega server"), notice });
 }
 
 /* ---------- Tool and gate seams (used by orchestration-script-tool.ts and approval-gate.ts) ---------- */
@@ -516,3 +516,5 @@ function commentBody(rest: string): string {
   if (close === -1) return rest.replace(/^\*+/u, "");
   return rest.slice(close + 2).trim().length > 0 ? "" : rest.slice(0, close).replace(/^\*+|\*+$/gu, "");
 }
+import { localOnlyFetch } from "@omega/core";
+import { textStart } from "../society/text-start.js";

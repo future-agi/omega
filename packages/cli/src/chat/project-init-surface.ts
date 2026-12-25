@@ -36,6 +36,11 @@ const PROJECT_INIT_NEXT = [
 
 export interface ProjectInitSandbox {
   listFiles(path: string): Promise<string[]>;
+  /** Tells a folder from a file, also when the folder itself may not be listed. */
+  listEntries?(
+    path: string,
+    options?: { readonly maxFileMetadataEntries?: number }
+  ): Promise<ReadonlyArray<{ readonly name: string; readonly kind: string }>>;
   readFile(path: string): Promise<string>;
   writeFile?(path: string, content: string): Promise<void>;
 }
@@ -214,12 +219,22 @@ export function generateAgentsMdFromScan(input: {
   return lines.join("\n");
 }
 
+/** The names at the top that are folders. None when the sandbox cannot tell. */
+async function topLevelFolders(sandbox: ProjectInitSandbox): Promise<ReadonlySet<string>> {
+  try {
+    const entries = (await sandbox.listEntries?.(".", { maxFileMetadataEntries: 0 })) ?? [];
+    return new Set(entries.filter((entry) => entry.kind === "directory").map((entry) => entry.name));
+  } catch {
+    return new Set();
+  }
+}
+
 export async function handleProjectInitCommand(input: ProjectInitSlashCommandInput): Promise<void> {
   const workflow = projectInitWorkflowCockpit(input);
   let entries: string[] = [];
   try {
-    // Omega's own folder is no part of the project: git ignores it, and the start of a chat creates it.
-    entries = (await input.sandbox.listFiles(".")).filter((entry) => entry !== ".omega");
+    // Omega's own folder and git's are no part of the project.
+    entries = (await input.sandbox.listFiles(".")).filter((entry) => entry !== ".omega" && entry !== ".git");
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     writeOut(
@@ -233,12 +248,15 @@ export async function handleProjectInitCommand(input: ProjectInitSlashCommandInp
 
   const dirs: string[] = [];
   const files: string[] = [];
+  let folders: ReadonlySet<string> | undefined;
   for (const entry of entries.slice(0, 200)) {
     try {
       await input.sandbox.listFiles(entry);
       dirs.push(entry);
     } catch {
-      files.push(entry);
+      // A file, or a folder that may not be listed.
+      folders ??= await topLevelFolders(input.sandbox);
+      (folders.has(entry) ? dirs : files).push(entry);
     }
   }
 
@@ -268,7 +286,7 @@ export async function handleProjectInitCommand(input: ProjectInitSlashCommandInp
       }
       const head = raw.split("\n").slice(0, take).join(" ").replace(/\s+/g, " ").trim();
       if (head.length > 0) {
-        signals.push(`${name}: ${head.slice(0, 300)}`);
+        signals.push(`${name}: ${textStart(head, 300)}`);
       }
     } catch {
       // Absent or unreadable; skip.
@@ -286,9 +304,9 @@ export async function handleProjectInitCommand(input: ProjectInitSlashCommandInp
       instructionFiles.push({
         path: name,
         chars: raw.length,
-        preview: normalized.slice(0, 180)
+        preview: textStart(normalized, 180)
       });
-      signals.push(`${name}: ${normalized.slice(0, 300)}`);
+      signals.push(`${name}: ${textStart(normalized, 300)}`);
     } catch {
       // Optional instruction file; skip.
     }
@@ -337,7 +355,7 @@ export async function handleProjectInitCommand(input: ProjectInitSlashCommandInp
     const entry = {
       path: "AGENTS.md",
       chars: proposedAgentsMd.length,
-      preview: proposedAgentsMd.replace(/\s+/g, " ").trim().slice(0, 180),
+      preview: textStart(proposedAgentsMd.replace(/\s+/g, " ").trim(), 180),
     };
     if (existingIndex >= 0) {
       instructionFiles[existingIndex] = entry;
@@ -819,3 +837,4 @@ function projectInitWorkflowCockpit(input: ProjectInitSlashCommandInput): ChatWo
   const receipt = input.getLastWorkflowReceipt?.();
   return receipt !== undefined ? buildWorkflowCockpitSummary(receipt) : undefined;
 }
+import { textStart } from "../society/text-start.js";

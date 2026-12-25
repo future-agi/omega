@@ -5,6 +5,7 @@
 import {
   mkdirSync,
   mkdtempSync,
+  chmodSync,
   readdirSync,
   readFileSync,
   realpathSync,
@@ -207,6 +208,22 @@ describe("the receipt of /delete confirm", () => {
     expect(text).toContain("Session empty had no saved messages, so none were deleted.");
     expect(text).not.toContain("Deleted session empty");
   });
+
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0).each(["one", "empty"])(
+    "does not say that session %s had no messages when the file of session one cannot be read",
+    async (id) => {
+      await chat("one", [QUESTION]);
+      const [name] = readdirSync(recordsDir());
+      chmodSync(path.join(recordsDir(), name!), 0);
+      const text = await chat(id, ["/delete confirm"]);
+      expect(text).toContain(
+        `No saved messages of session ${id} could be read, so none were deleted.`,
+      );
+      expect(text).not.toContain("had no saved messages");
+      expect(text).not.toContain("empty record");
+      expect(text).toContain(`${name}, which cannot be read`);
+    },
+  );
 
   it("names a saved session of the same name that is still there", async () => {
     await chat("one", [QUESTION]);

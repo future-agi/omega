@@ -2,10 +2,11 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { ModelProvider } from "@omega/core";
+import { InMemoryMemoryStore, type ModelProvider } from "@omega/core";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RedactedSecret } from "../connect/redacted-secret.js";
 import { OmegaConnectStore, type ConnectVendor } from "../connect/store.js";
+import { saveGatewayAuth } from "../gateway-auth-store.js";
 import { OmegaProviderStore } from "../providers/provider-store.js";
 import { resolveSocietyModel } from "../society-run-command.js";
 import { resolveChatBackend } from "./backend-resolution.js";
@@ -16,6 +17,7 @@ import { resolveChatStartupRuntime } from "./startup-runtime.js";
 import { loadCustomProviders } from "./custom-providers.js";
 import { customProviderOptions } from "./custom-providers/options.js";
 import { envBeforeTaking } from "./taken-env-keys.js";
+import { createLiveTuiController } from "./tui/live-controller.js";
 import { checkLiveCredentialBeforeTurn } from "./tui/live-credential-guard.js";
 import { resolveTuiProviderRebind } from "./tui/provider-rebind.js";
 import {
@@ -236,6 +238,95 @@ describe("a chat that still runs on a refused key variable", () => {
     terminal(false, false);
     expect(await start(env, ["--backend", "openai", "--model", "gpt-4o"])).toBeUndefined();
   });
+
+  /** A saved Future AGI login: it answers for `--model openai/<model>` too, unless `--backend` names the provider. */
+  const signInToGateway = (env: NodeJS.ProcessEnv) =>
+    saveGatewayAuth(
+      {
+        gatewayUrl: "https://gateway.example.test",
+        authMode: "device",
+        accessToken: "fake-login",
+        user: { id: "user", email: "user@example.test", name: "User" },
+        org: { id: "org", name: "Org", plan: "free" },
+      },
+      env,
+    );
+  const WAYS = [
+    { login: false, args: ["--backend", "openai", "--model", "gpt-4o"], key: "fake-refused" },
+    { login: false, args: ["--model", "openai/gpt-4o"], key: "fake-refused" },
+    { login: true, args: ["--backend", "openai", "--model", "gpt-4o"], key: "fake-refused" },
+    { login: true, args: ["--model", "openai/gpt-4o"], key: "fake-login" },
+  ];
+
+  it("says so only when the request carries that key, not when a saved Future AGI login answers", async () => {
+    for (const { login, args, key } of WAYS) {
+      const env = launch();
+      refuseEnvKey(env, "OPENAI_API_KEY");
+      if (login) signInToGateway(env);
+      const started = await resolveChatStartupRuntime(args, {
+        env,
+        workspace: env["HOME"]!,
+        fetch: answer,
+      });
+      if (!started.ok) throw new Error(started.message);
+      await ask(started.runtime.provider);
+      expect(sent.at(-1), args.join(" ")).toBe(`Bearer ${key}`);
+      if (key === "fake-refused") expect(started.runtime.storedChoiceLine).toMatch(/You said no/u);
+      else expect(started.runtime.storedChoiceLine).toBeUndefined();
+    }
+  });
+
+  it("says so when a gateway key is there too and the provider's own key is the one sent", async () => {
+    const env = launch({ CLOVA_API_KEY: "fake-refused" });
+    delete env["OPENAI_API_KEY"];
+    env["AGENTCC_API_KEY"] = "sk-agentcc-test-fixture-12345678";
+    refuseEnvKey(env, "CLOVA_API_KEY");
+    const started = await resolveChatStartupRuntime(["--model", "clova/HCX-005"], {
+      env,
+      workspace: env["HOME"]!,
+      fetch: answer,
+    });
+    if (!started.ok) throw new Error(started.message);
+    await ask(started.runtime.provider);
+    expect(sent.at(-1)).toBe("Bearer fake-refused");
+    expect(started.runtime.storedChoiceLine).toContain(
+      "with the key in CLOVA_API_KEY. You said no",
+    );
+  });
+
+  it("says so in the full screen by the same rule", async () => {
+    for (const { login, args, key } of WAYS) {
+      const env = launch({ OMEGA_MODELS_DEV_REFRESH: "0", OMEGA_NO_UPDATE_CHECK: "1" });
+      refuseEnvKey(env, "OPENAI_API_KEY");
+      if (login) signInToGateway(env);
+      const said: string[] = [];
+      const workspace = env["HOME"]!;
+      const controller = createLiveTuiController({
+        args: [...args, "--no-society-auto", "--lean"],
+        workspaceRoot: workspace,
+        io: { memory: new InMemoryMemoryStore(), workspace, fetch: answer, env },
+      });
+      const nothing = () => {};
+      await controller.start({
+        onMessage: (message) => void said.push(message.text),
+        onStreamDelta: nothing,
+        onStreamEnd: nothing,
+        onTool: nothing,
+        onThinking: nothing,
+        onStatus: nothing,
+        onApproval: nothing,
+        onModelOptions: nothing,
+        onSocietyTree: nothing,
+        onExit: nothing,
+      });
+      controller.submit("hello there");
+      await vi.waitFor(() => expect(sent).toContain(`Bearer ${key}`), { timeout: 20_000 });
+      await controller.shutdown?.();
+      const lines = said.filter((text) => /You said no to this key/u.test(text));
+      expect(lines, args.join(" ")).toHaveLength(key === "fake-refused" ? 1 : 0);
+      sent = [];
+    }
+  }, 120_000);
 });
 
 describe("--model auto for a person who said no to a key variable", () => {

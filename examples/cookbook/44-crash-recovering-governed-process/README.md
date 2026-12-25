@@ -317,7 +317,7 @@ Heartbeats and `markStale`: `packages/core/src/harness-os/process/kernel.ts:265-
 
 <details><summary>Source</summary>
 
-Wall time is measured at `recordSpend` (`packages/core/src/harness-os/process/kernel.ts:357-360`) and by a timer (`packages/core/src/harness-os/sdk/define-agent-process.ts:9-13`, `packages/core/src/harness-os/sdk/wall-clock-budget.ts:15-46`). A caught breach: `packages/core/src/harness-os/sdk/types.ts:321-326`. The workspace is destroyed in `finally`: `packages/core/src/harness-os/sdk/define-agent-process.ts:367-405`. `recoverWorkspaceCleanup`: `packages/core/src/harness-os/sandbox/local-provider.ts:447`. The top-level export: `packages/core/src/harness-os/sdk/define-agent-process.ts:136-147`.
+Wall time is measured at `recordSpend` (`packages/core/src/harness-os/process/kernel.ts:357-360`) and by a timer (`packages/core/src/harness-os/sdk/define-agent-process.ts:9-13`, `packages/core/src/harness-os/sdk/wall-clock-budget.ts:15-46`). A caught breach: `packages/core/src/harness-os/sdk/types.ts:321-326`. The workspace is destroyed in `finally`: `packages/core/src/harness-os/sdk/define-agent-process.ts:367-405`. `recoverWorkspaceCleanup`: `packages/core/src/harness-os/sandbox/local-provider.ts:474`. The top-level export: `packages/core/src/harness-os/sdk/define-agent-process.ts:136-147`.
 
 </details>
 

@@ -255,7 +255,7 @@ export function adversarialVerificationRefutedClaim(verdict: AdversarialVerifyRe
   const reason = adversarialVerificationExhaustedReason(verdict).replace(/\s+/gu, " ").trim();
   const bounded = reason.length <= REFUTED_CLAIM_REASON_MAX_CHARS
     ? reason
-    : `${reason.slice(0, REFUTED_CLAIM_REASON_MAX_CHARS - 1).trimEnd()}…`;
+    : `${textStart(reason, REFUTED_CLAIM_REASON_MAX_CHARS - 1).trimEnd()}…`;
   return `An independent check could not confirm this: ${bounded}`;
 }
 
@@ -840,3 +840,4 @@ function namesFlaw(upper: string, label: string): boolean {
   const said = new RegExp(`(?<![A-Z]|NO )${label}["'*_\`]*\\s*:["'*_\`\\s]*(\\[[^\\]]*\\]|.*?(?=,\\s*"[^"\\n]*"\\s*:|$))`, "gm");
   return [...upper.matchAll(said)].some((match) => !NO_FLAW.test(match[1]!));
 }
+import { textStart } from "./society-text-cut.js";

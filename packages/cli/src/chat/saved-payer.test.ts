@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -6,8 +6,9 @@ import { RedactedSecret } from "../connect/redacted-secret.js";
 import { OmegaConnectStore } from "../connect/store.js";
 import { saveGatewayAuth } from "../gateway-auth-store.js";
 import { resolveChatBackend } from "./backend-resolution.js";
-import { augmentArgsWithConfig, typedOverSignIn } from "./config.js";
-import { typedOverSignInLine } from "./saved-payer.js";
+import { augmentArgsWithConfig } from "./config.js";
+import { argsWithNamedProvider, savedProviderLeft, typedOverSignIn } from "./line-model-target.js";
+import { leftSavedProviderLine, typedOverSignInLine } from "./saved-payer.js";
 
 const KEYS = {
   GEMINI_API_KEY: "google-key",
@@ -69,14 +70,15 @@ describe("who is asked for another maker's model, and what the chat says", () =>
     const config = { backend: "openai" };
     const chat = await resolveChatBackend(
       { env, fetch: fetchStub },
-      augmentArgsWithConfig(args, config, env),
+      augmentArgsWithConfig(argsWithNamedProvider(args, config.backend, { env }), config, env),
     );
     if (!chat.ok) return { asked: sent, says: chat.message };
     const request = { messages: [{ role: "user", content: "hi" }] };
     await chat.provider.generate(request as never).catch(() => undefined);
-    const typed = typedOverSignIn(args, config, env);
+    const typed = typedOverSignIn(args, config.backend, { env });
     const says =
-      typed && typedOverSignInLine(typed, chat.provider, chat.resolvedCredentialVendor, env);
+      (typed && typedOverSignInLine(typed, chat.provider, chat.resolvedCredentialVendor, env)) ??
+      leftSavedProviderLine(savedProviderLeft(args, config.backend), chat.provider, env);
     return { asked: [...new Set(sent)], says };
   };
 
@@ -120,8 +122,11 @@ describe("who is asked for another maker's model, and what the chat says", () =>
       expect(without.asked).toEqual(["chatgpt.com sign-in-token"]);
     });
 
-    it.each(makers)(`%s on a saved key${beside}`, async (model, asked, variable) => {
-      expect(await start("key", gatewayLogin, model, KEYS)).toEqual({ asked: [asked] });
+    it.each(makers)(`%s on a saved key${beside}`, async (model, asked, variable, name) => {
+      expect(await start("key", gatewayLogin, model, KEYS)).toEqual({
+        asked: [asked],
+        says: `${name} answers and is paid with the key in ${variable}, not your saved provider OpenAI. To stay on OpenAI, start without --model or name one of its models.`,
+      });
       sent = [];
       const without = await start("key", gatewayLogin, model, {});
       expect(without.asked).toEqual([]);
@@ -144,7 +149,8 @@ describe("who is asked for another maker's model, and what the chat says", () =>
       for (const [name, backend, id] of [
         ["Claude Code", "claude-code", "opus"],
         ["Omega Gateway", "gateway", "openai/gpt-4o"],
-        ["Google Vertex AI", "vertex", "gemini-3.5-flash"],
+        // From a key the chat goes to Vertex AI, which then asks for its own service account.
+        ...(signIn ? [["Google Vertex AI", "vertex", "gemini-3.5-flash"] as const] : []),
       ] as const)
         expect(await start(saved, gatewayLogin, `${backend}/${id}`, KEYS)).toEqual({
           asked: [],
@@ -152,4 +158,18 @@ describe("who is asked for another maker's model, and what the chat says", () =>
         });
     });
   }
+
+  it("an added provider whose key is in a variable is not said to have a saved key", async () => {
+    const mine = {
+      baseUrl: "https://mine.example/v1",
+      defaultModel: "m1",
+      auth: { env: "MYKEY" },
+    };
+    const file = path.join(home, "models.json");
+    writeFileSync(file, JSON.stringify({ version: 1, providers: { mine } }), { mode: 0o600 });
+    expect(await start("key", false, "mine/m1", { MYKEY: "my-key" })).toEqual({
+      asked: ["mine.example my-key"],
+      says: "mine answers and is paid with its own key, not your saved provider OpenAI. To stay on OpenAI, start without --model or name one of its models.",
+    });
+  });
 });

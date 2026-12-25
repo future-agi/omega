@@ -10,9 +10,9 @@
       "packages/core/src/permissions.ts:755-788": [{ "text": "agentId: runAgentId(context, approval.toolName), // the run's own agent id (PPOLL-GRANTS-c)", "sha": "1d917329dbe5" }],
       "packages/core/src/pre-action-authorization.ts:80-166": [{ "text": "export function createDefaultDenyPreActionAuthorizer(", "sha": "7f4cc2a53644" }],
       "packages/core/src/runtime.ts:7118-7159": [{ "text": "? await runGuardrailStage({ registry: this.guardrailChecks, agent, stage: \"output\", content: response.content, context, signal: runSignal })", "sha": "a66350ee9451" }],
-      "packages/core/src/sandbox.ts:1938": [{ "text": "* pristine-copy grading is the real guarantee. No-op without a policy.", "sha": "e8ad3d8cc93e" }],
-      "packages/core/src/sandbox.ts:685": [{ "text": "* Runs commands and file operations on the host, rooted at `root`. Paths are resolved and checked", "sha": "5e146ab9e7ad" }],
-      "packages/core/src/sandbox.ts:916-941": [{ "text": "...(ownFieldOf(this.antiLeak, \"forbiddenPaths\") !== undefined ? { protectedPaths: ownFieldOf(this.antiLeak, \"forbiddenPaths\")! } : {}),", "sha": "812ac7a637da" }],
+      "packages/core/src/sandbox.ts:1940": [{ "text": "* pristine-copy grading is the real guarantee. No-op without a policy.", "sha": "e8ad3d8cc93e" }],
+      "packages/core/src/sandbox.ts:687": [{ "text": "* Runs commands and file operations on the host, rooted at `root`. Paths are resolved and checked", "sha": "5e146ab9e7ad" }],
+      "packages/core/src/sandbox.ts:918-943": [{ "text": "...(ownFieldOf(this.antiLeak, \"forbiddenPaths\") !== undefined ? { protectedPaths: ownFieldOf(this.antiLeak, \"forbiddenPaths\")! } : {}),", "sha": "812ac7a637da" }],
       "packages/core/src/types.ts:1919-1930": [{ "text": "| \"delete\"", "sha": "18f263578669" }],
       "packages/core/src/types.ts:2402-2408": [{ "text": "if (error === null || typeof error !== \"object\") return false;", "sha": "a6755f6d7f00" }]
     }

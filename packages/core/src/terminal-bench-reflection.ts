@@ -154,7 +154,7 @@ function redact(value: string): string {
 /** Bounded text (no raw task content bleeds through). */
 function bounded(value: string, maxLen: number): string {
   const t = value.trim();
-  return t.length > maxLen ? `${t.slice(0, maxLen)}…` : t;
+  return t.length > maxLen ? `${textStart(t, maxLen)}…` : t;
 }
 
 function sha256Hex(input: string): string {
@@ -562,3 +562,4 @@ export function isTBReflectionHint(value: unknown): value is TBReflectionHint {
     typeof v["fingerprint"] === "string"
   );
 }
+import { textStart } from "./society-text-cut.js";

@@ -11,7 +11,7 @@
       "packages/core/src/runtime.ts:11108-11124": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "d4a31e2a4d3d" }],
       "packages/core/src/runtime.ts:11154-11166": [{ "text": "await this.trace.record(", "sha": "3c25775765a6" }],
       "packages/core/src/runtime.ts:11302-11306": [{ "text": "initial.messages = [", "sha": "d0c5a6832206" }],
-      "packages/core/src/runtime.ts:11333-11374": [{ "text": "/** Synthetic schema for the reserved handoff tool, scoped to an agent's `handoffs` allowlist. */", "sha": "a13bb679c9ef" }],
+      "packages/core/src/runtime.ts:11333-11374": [{ "text": "/** Synthetic schema for the reserved handoff tool, scoped to an agent's `handoffs` allowlist. */", "sha": "3ee3ebfd589f" }],
       "packages/core/src/runtime.ts:11866-11899": [{ "text": "function toolApprovalReason(", "sha": "f2b9ad0f57f5" }],
       "packages/core/src/runtime.ts:11985-12006": [{ "text": "function rejectedToolResult(call: ToolCall, decision: ToolApprovalDecision): ToolResult {", "sha": "55ef13c9b991" }],
       "packages/core/src/runtime.ts:4852-4861": [{ "text": "...[...adoptedForgedToolNames].filter((n) => this.tools.get(n) !== undefined)", "sha": "805046305e75" }],

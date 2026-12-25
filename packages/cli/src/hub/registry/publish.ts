@@ -122,7 +122,7 @@ export async function publishCommand(options: PublishOptions, io: PublishIo): Pr
     return 2;
   }
 
-  const me = await io.client.json<Me>("/me", { auth: true });
+  const me = await io.client.json<Me>("/me", isAccount, { auth: true });
   const publisher = me.token?.publisher ?? options.publisher ?? me.publishers[0]?.handle;
   if (!publisher) {
     out("Not published: your account has no publisher yet. Create one in the Future AGI app's Hub settings.\n");
@@ -164,7 +164,7 @@ export async function publishCommand(options: PublishOptions, io: PublishIo): Pr
   form.set("name", manifest.id);
   form.set("version", String(manifest.version));
   if (options.notes) form.set("notes", options.notes);
-  const created = await io.client.post<{ id: string; status: string; url?: string }>("/submissions", form);
+  const created = await io.client.post<{ id: string; status: string; url?: string }>("/submissions", form, isReceipt, "The upload may have arrived: look with omega hub status before you publish again.");
   out(`Submitted ${publisher}/${manifest.id}@${manifest.version} for review: submission ${created.id} (${created.status}).\n`);
   if (created.url) out(`Status page: ${created.url}\n`);
   out(`Follow it here: omega hub status ${created.id}\nNothing is public until a Future AGI maintainer approves it.\n`);
@@ -182,3 +182,6 @@ import { maskCaughtErrorText, maskEchoedValue } from "../../environment-variable
 
 // Display cuts are masked as cut. Imported last (hoisted) so the lines above keep their numbers.
 import { cutShaped, DATE_SHAPE } from "../../display-cut.js";
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { isAccount, isReceipt } from "./answers.js";

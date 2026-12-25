@@ -645,7 +645,7 @@ function field(value: unknown, key: string): unknown {
 }
 
 function clip(value: string, max: number): string {
-  return value.length > max ? value.slice(0, max) : value;
+  return value.length > max ? textStart(value, max) : value;
 }
 
 function put(out: Record<string, JsonValue>, key: string, value: unknown, max?: number): void {
@@ -697,3 +697,4 @@ function projectComment(value: unknown): JsonObject {
   put(out, "postedAt", field(value, "posted_at"), 64);
   return out;
 }
+import { textStart } from "../society-text-cut.js";

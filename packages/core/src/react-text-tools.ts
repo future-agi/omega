@@ -316,7 +316,7 @@ function offeredTools(request: ModelRequest, settings: ResolvedOptions): Offered
 }
 
 function capped(text: string, max: number): string {
-  return text.length <= max ? text : `${text.slice(0, max)}${TRUNCATED}`;
+  return text.length <= max ? text : `${textStart(text, max)}${TRUNCATED}`;
 }
 
 function replayMessage(message: Message, settings: ResolvedOptions): Message {
@@ -483,3 +483,4 @@ export function withTextToolCalling(provider: ModelProvider, options?: TextToolC
     }
   };
 }
+import { textStart } from "./society-text-cut.js";

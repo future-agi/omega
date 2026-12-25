@@ -74,6 +74,8 @@ export interface SiteLink {
 /** The opening hero band: a headline, a supporting subhead, and up to two CTAs. */
 export interface SiteHeroSection {
   readonly kind: "hero";
+  /** The name of the section, for the links to it (`#features`). The page makes it safe and unique. */
+  readonly id?: string;
   /** A small kicker/eyebrow above the headline. */
   readonly eyebrow?: string;
   readonly headline: string;
@@ -95,6 +97,8 @@ export interface SiteFeature {
 /** A responsive grid of feature cards under an optional titled intro. */
 export interface SiteFeaturesSection {
   readonly kind: "features";
+  /** The name of the section, for the links to it (`#features`). The page makes it safe and unique. */
+  readonly id?: string;
   readonly eyebrow?: string;
   readonly title?: string;
   readonly subtitle?: string;
@@ -104,6 +108,8 @@ export interface SiteFeaturesSection {
 /** A bold, centered call-to-action band with a single button. */
 export interface SiteCtaSection {
   readonly kind: "cta";
+  /** The name of the section, for the links to it (`#features`). The page makes it safe and unique. */
+  readonly id?: string;
   readonly title: string;
   readonly subtitle?: string;
   readonly cta?: SiteLink;
@@ -118,6 +124,8 @@ export interface SiteGalleryItem {
 /** A responsive grid of gallery tiles under an optional titled intro. */
 export interface SiteGallerySection {
   readonly kind: "gallery";
+  /** The name of the section, for the links to it (`#features`). The page makes it safe and unique. */
+  readonly id?: string;
   readonly eyebrow?: string;
   readonly title?: string;
   readonly subtitle?: string;
@@ -133,6 +141,8 @@ export interface SiteTextBlock {
 /** A centered long-form prose column. */
 export interface SiteTextSection {
   readonly kind: "text";
+  /** The name of the section, for the links to it (`#features`). The page makes it safe and unique. */
+  readonly id?: string;
   readonly eyebrow?: string;
   readonly title?: string;
   readonly blocks: readonly SiteTextBlock[];
@@ -147,6 +157,8 @@ export interface SiteFooterColumn {
 /** The closing footer: brand mark, tagline, link columns, and a copyright line. */
 export interface SiteFooterSection {
   readonly kind: "footer";
+  /** The name of the section, for the links to it (`#features`). The page makes it safe and unique. */
+  readonly id?: string;
   readonly brand?: string;
   readonly tagline?: string;
   readonly columns?: readonly SiteFooterColumn[];
@@ -162,7 +174,7 @@ export type SiteSection =
   | SiteTextSection
   | SiteFooterSection;
 
-/** One top-bar navigation entry. `href` is a page route (`#/about`) or an in-page anchor (`#features`). */
+/** One top-bar navigation entry. `href` is a page route (`#/about`) or an in-page anchor (`#features`): the `id` of a section. */
 export interface SiteNavItem {
   readonly label: string;
   readonly href: string;

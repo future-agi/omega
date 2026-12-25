@@ -1,6 +1,6 @@
 // Each row of the page's troubleshooting table, reproduced: what an operator sees, and why.
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync, chmodSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, unlinkSync, utimesSync, writeFileSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -130,6 +130,19 @@ test("a directory the process cannot write fails at the lock file, whatever the 
   if (process.getuid?.() === 0) return; // root ignores directory modes
   await assert.rejects(new FileMemoryStore(path).put(fact("two")), (error: NodeJS.ErrnoException) =>
     error.code === "EACCES" && error.message.includes("memory.json.selection-dispatch.lock"));
+});
+
+test("a lock held by a process of another container is named, kept, and free again once a person deletes it", async (t) => {
+  const path = join(realpathSync(tempDir(t)), "memory.json"), lock = `${path}.selection-dispatch.lock`;
+  const store = new FileMemoryStore(path, clearText);
+  await store.put(fact("one"));
+  if (process.platform === "win32") return; // there the lock is a file, not a link
+  symlinkSync("omega-memory-dispatch-v1-ffffffffffffffff-17-00000000-0000-0000-0000-000000000000", lock);
+  await assert.rejects(store.put(fact("two"), { lockTimeoutMs: 50 }), (error: Error & { code?: string; details?: { heldLease?: string } }) =>
+    error.code === "MEMORY_LOCK_TIMEOUT" && error.details?.heldLease?.startsWith(`The file '${lock}' has been held since `) === true && error.details.heldLease.includes("by process 17,"));
+  unlinkSync(lock);
+  await store.put(fact("two"));
+  assert.equal((await store.list()).length, 2);
 });
 
 test("an event log with a damaged interior line loads, refuses appends unless acknowledged, and reports the gap for good", (t) => {

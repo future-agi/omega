@@ -190,7 +190,7 @@ The bot starts only when this answers `"ok":true`.
 
 <details><summary>Source</summary>
 
-`packages/cli/src/gateway/gateway-command.ts:183-188` and the token check (`packages/gateway/src/adapters/telegram.ts:522-550`).
+`packages/cli/src/gateway/gateway-command.ts:192-197` and the token check (`packages/gateway/src/adapters/telegram.ts:522-550`).
 
 </details>
 <a id="the-bot-is-live-but-never-answers"></a>
@@ -238,7 +238,7 @@ export function supportRunner(brain: GatewayBrain, log: (line: string) => void =
 
 <details><summary>Source</summary>
 
-The bot's log line (`packages/cli/src/gateway/gateway-command.ts:162`) and the default deny (`packages/gateway/src/runner.ts:155`).
+The bot's log line (`packages/cli/src/gateway/gateway-command.ts:171`) and the default deny (`packages/gateway/src/runner.ts:155`).
 
 </details>
 

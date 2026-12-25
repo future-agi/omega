@@ -4,7 +4,7 @@ import { PassThrough, Writable } from "node:stream";
 import { setImmediate as nextCheckPhase, setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import type { ModelProvider, RuntimeContext, ToolApprovalRequest } from "@omega/core";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { recordDirectoryTrustDecision } from "./chat/directory-trust.js";
 import { codeWorkerAnswerReader } from "./code-worker-answer-reader.js";
 import { runCodeWorkerChatRuntime } from "./code-worker-chat-runtime.js";
@@ -154,6 +154,24 @@ it("a paste that never ends holds the card for five seconds, and the line it lef
 it("Ctrl-C stops a card in the middle of a paste", async () => {
   expect(await askCard((stdin) => typeSlowly(stdin, "\x1b[200~text\r", "\x03"))).toMatchObject({ ending: "interrupt" });
 });
+it("puts the terminal back into raw mode when the program runs again, until the reader closes", () => {
+  const modes: boolean[] = [];
+  const stdin = Object.assign(new PassThrough(), { isTTY: true, isRaw: false, setRawMode: (mode: boolean) => { modes.push(mode); return stdin; } });
+  const listeners = process.listenerCount("SIGCONT");
+  const reader = codeWorkerAnswerReader(stdin);
+  try {
+    expect(modes).toEqual([true]);
+    process.emit("SIGCONT");
+    // Node skips a call that asks for the mode it believes the terminal has.
+    expect(modes).toEqual([true, false, true]);
+  } finally {
+    reader.close();
+    stdin.destroy();
+  }
+  expect(modes).toEqual([true, false, true, false]);
+  expect(process.listenerCount("SIGCONT")).toBe(listeners);
+});
+
 it("submits an independent LF Enter after the split-CRLF window", async () => {
   const stdin = new PassThrough();
   const stdout = new PassThrough();
@@ -229,6 +247,118 @@ it("opens a fresh REPL composer after aborting a turn with a displayed approval 
   } finally {
     controller.abort();
     await cleanup();
+  }
+});
+
+it.each([["with", ["--forge-governed"]], ["without", ["--no-forge-governed"]]])(
+  "runs a paste of several lines at the REPL prompt as one message, %s approval cards",
+  async (_name, flags) => {
+    const stdin = Object.assign(new PassThrough(), { isTTY: true, isRaw: false, setRawMode: () => stdin });
+    const stdout = Object.assign(new PassThrough(), { isTTY: true });
+    let screen = "";
+    stdout.on("data", (chunk) => { screen += String(chunk); });
+    const tasks: string[] = [];
+    const repl = codeWorkerRepl(["--no-save-interactive-session", ...flags], { cwd: "/fixture", stdin, stdout }, {
+      ...unusedSubcommands,
+      async continueCommand(args, io) {
+        tasks.push(args[args.indexOf("--task") + 1]!);
+        io.stdout.write(JSON.stringify({ content: `Answer ${tasks.length}.` }));
+        return 0;
+      }
+    });
+    const answered = (count: number) => expect.poll(() => screen).toContain(`Answer ${count}.\n\nomega> `);
+    try {
+      await expect.poll(() => screen).toContain("omega> ");
+      await delay(20);
+      // A terminal that does not mark pastes: the last line break is the Enter, also when it comes in a second read.
+      stdin.write("Read a.txt\r  then b.txt\r");
+      await delay(30);
+      stdin.write("and compare\r");
+      await answered(1);
+      await delay(20);
+      // One that marks them: the text waits for Enter.
+      stdin.write("\x1b[200~Read c.txt\rthen d.txt\x1b[201~");
+      await delay(200);
+      expect(tasks).toHaveLength(1);
+      stdin.write("\r");
+      await answered(2);
+      await delay(20);
+      stdin.write("Read e.txt\r");
+      await answered(3);
+      await delay(20);
+      stdin.write("/exit\r");
+      await expect(repl).resolves.toBe(0);
+      expect(tasks).toEqual(["Read a.txt\n  then b.txt\nand compare", "Read c.txt\nthen d.txt", "Read e.txt"]);
+    } finally {
+      stdin.destroy();
+      stdout.destroy();
+    }
+  }
+);
+
+it.skipIf(process.platform === "win32").each([["with", ["--forge-governed"]], ["without", ["--no-forge-governed"]]])(
+  "takes a task at the REPL prompt after Ctrl-Z and fg, %s approval cards",
+  async (_name, flags) => {
+    const stdin = Object.assign(new PassThrough(), { isTTY: true, isRaw: false, setRawMode: () => stdin });
+    const stdout = Object.assign(new PassThrough(), { isTTY: true });
+    let screen = "";
+    stdout.on("data", (chunk) => { screen += String(chunk); });
+    const stopped = vi.spyOn(process, "kill").mockReturnValue(true);
+    const tasks: string[] = [];
+    const repl = codeWorkerRepl(flags, { cwd: "/fixture", stdin, stdout }, {
+      ...unusedSubcommands,
+      async continueCommand(args) {
+        tasks.push(args[args.indexOf("--task") + 1]!);
+        return 0;
+      }
+    });
+    try {
+      await expect.poll(() => screen).toContain("omega> ");
+      await delay(20);
+      stdin.write("\x1a");
+      expect(stopped).toHaveBeenCalledWith(process.pid, "SIGTSTP");
+      process.emit("SIGCONT");
+      stdin.write("Read a.txt\r");
+      await expect.poll(() => tasks).toEqual(["Read a.txt"]);
+      await delay(20);
+      stdin.write("/exit\r");
+      await expect(repl).resolves.toBe(0);
+    } finally {
+      stopped.mockRestore();
+      stdin.destroy();
+      stdout.destroy();
+    }
+  }
+);
+
+it("keeps lines typed during a turn of a REPL without approval cards", async () => {
+  const stdin = Object.assign(new PassThrough(), { isTTY: true, setRawMode: () => stdin });
+  const stdout = Object.assign(new PassThrough(), { isTTY: true });
+  let screen = "";
+  stdout.on("data", (chunk) => { screen += String(chunk); });
+  const tasks: string[] = [];
+  const repl = codeWorkerRepl(["--no-forge-governed"], { cwd: "/fixture", stdin, stdout }, {
+    ...unusedSubcommands,
+    async continueCommand(args, io) {
+      tasks.push(args[args.indexOf("--task") + 1]!);
+      if (tasks.length === 1) {
+        stdin.write("second\r");
+        await delay(150);
+        stdin.write("/exit\r");
+        await delay(20);
+      }
+      io.stdout.write(JSON.stringify({ content: "ok" }));
+      return 0;
+    }
+  });
+  try {
+    await expect.poll(() => screen).toContain("omega> ");
+    stdin.write("first\r");
+    await expect(repl).resolves.toBe(0);
+    expect(tasks).toEqual(["first", "second"]);
+  } finally {
+    stdin.destroy();
+    stdout.destroy();
   }
 });
 

@@ -631,7 +631,7 @@ function textOf(value: unknown): string {
 }
 
 function clip(text: string, max = 600): string {
-  return text.length > max ? `${text.slice(0, max)}…` : text;
+  return text.length > max ? `${textStart(text, max)}…` : text;
 }
 
 function positiveInteger(value: number, name: string): number {
@@ -664,3 +664,4 @@ function seededShuffle<T>(items: readonly T[], random: () => number): T[] {
   }
   return copy;
 }
+import { textStart } from "./society-text-cut.js";

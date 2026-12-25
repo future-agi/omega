@@ -144,5 +144,6 @@ function tokens(data: Record<string, unknown>): string {
 }
 
 function text(value: unknown): string | null {
-  return typeof value === "string" && value !== "" ? value.slice(0, 300) : null;
+  return typeof value === "string" && value !== "" ? textStart(value, 300) : null;
 }
+import { textStart } from "../whole-text.js";

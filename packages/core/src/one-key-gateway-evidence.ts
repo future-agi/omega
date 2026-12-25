@@ -326,6 +326,7 @@ function hasOneKeyReplayForbiddenEvidence(error: unknown, purpose?: "context-ref
 
 /** @internal Response wrappers (masking/deadlines) carry the same frozen initial snapshot. */
 export function carryOneKeyGatewayEvidence<T extends object>(source: object, target: T): T {
+  carrySentHeaders(source, target);
   const evidence = snapshots.get(source);
   if (evidence !== undefined && !snapshots.has(target)) snapshots.set(target, evidence);
   return target;
@@ -401,3 +402,5 @@ export function trackOneKeyGatewayResponse(fetchImpl: typeof fetch): {
     failure: (error) => gatewayReplay.failure(oneKeyGatewayFailure(error, evidence))
   };
 }
+// Imported last (imports are hoisted) so the line numbers above stay put.
+import { carrySentHeaders } from "./sent-key-mask.js";

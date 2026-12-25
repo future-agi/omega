@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/memory/time-and-expiry.md": {
-      "packages/cli/src/memory-command.ts:1163-1225": [{ "text": "const store = memoryStoreFromArgs(args);", "sha": "2d8bb307170f" }],
+      "packages/cli/src/memory-command.ts:1165-1227": [{ "text": "const store = memoryStoreFromArgs(args);", "sha": "2d8bb307170f" }],
       "packages/memory/src/memory-expired-purge.ts:1-43": [{ "text": "/**", "sha": "1c291bee3e19" }],
       "packages/memory/src/memory-expired-purge.ts:169-201": [{ "text": "export async function purgeExpired(", "sha": "823738797991" }],
       "packages/memory/src/memory-expired-purge.ts:183-198": [{ "text": "for (const candidate of plan.candidates) {", "sha": "f247f42951fb" }],
@@ -23,8 +23,8 @@
       "packages/memory/src/read/types.ts:107-142": [{ "text": "export interface MemoryDecayConfig {", "sha": "1d96aa697b4a" }],
       "packages/memory/src/stores/memory-store-guards.ts:82-95": [{ "text": "/**", "sha": "0530b947f043" }],
       "packages/memory/src/stores/memory.ts:11214-11225": [{ "text": ": combineWithLexicalScore(associated, record, lexical, retrieval);", "sha": "6c4099c40844" }],
-      "packages/memory/src/stores/memory.ts:11952-11954": [{ "text": "| \"scope_not_requested\"", "sha": "a100867cef71" }, { "text": "| \"scope_not_requested\"", "sha": "a100867cef71" }],
       "packages/memory/src/stores/memory.ts:11967-11980": [{ "text": "readonly gate?: MemoryAdmissionGate;", "sha": "255d52ff1247" }],
+      "packages/memory/src/stores/memory.ts:11981-11983": [{ "text": "if (memoryRecordTtlExpired(record.metadata, memoryQueryNowMs(query))) {", "sha": "aa17afe91cd0" }, { "text": "if (memoryRecordTtlExpired(record.metadata, memoryQueryNowMs(query))) {", "sha": "aa17afe91cd0" }],
       "packages/memory/src/stores/memory.ts:12023-12044": [{ "text": "}", "sha": "fd7a40b77476" }],
       "packages/memory/src/stores/memory.ts:12107-12151": [{ "text": "export function memoryRecordWithConsolidation(existing: MemoryRecord, proposed: MemoryConsolidationRecordWrite): MemoryRecord {", "sha": "2c729ec6f498" }],
       "packages/memory/src/stores/memory.ts:12270-12288": [{ "text": "case \"agent\":", "sha": "ade608fd9cf9" }],

@@ -60,6 +60,20 @@ export function isUnfinishedTurnNote(message: Message): boolean {
   );
 }
 
+const REPLACED = "replaced-turn";
+
+/** The note as `/retry --replace` keeps it: its question runs again behind it, so it alone stands for the stopped turn. */
+export const asReplacedTurn = (note: Message): Message => ({
+  ...note,
+  metadata: { ...note.metadata, omegaSyntheticTurn: REPLACED },
+});
+
+/** Whether `/rewind` takes a turn away from this row on: a question, or such a note. */
+export const beginsRewindTurn = (row: Message | undefined): boolean =>
+  row?.role === "user" &&
+  (!isUnfinishedTurnNote(row) ||
+    (row.metadata !== undefined && ownField(row.metadata, "omegaSyntheticTurn") === REPLACED));
+
 /** The chat's own row behind an answer that was cut off, by the user or by a failure. */
 export const isCutOffRow = (message: Message | undefined): boolean =>
   message?.role === "system" &&

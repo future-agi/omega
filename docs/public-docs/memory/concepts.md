@@ -290,7 +290,7 @@ Three positions explain most of the design:
 
 <details><summary>Source</summary>
 
-The graph's invariants: `packages/memory/src/graph/index.ts:8-18`. One admission rule: `packages/memory/src/stores/memory.ts:11943-11948`, `packages/memory/src/memory-explain.ts:217`. The report's checks: `packages/memory/src/eval/report.ts:101-145`, and no total row: `packages/memory/src/eval/report.ts:228`.
+The graph's invariants: `packages/memory/src/graph/index.ts:8-18`. One admission rule: `packages/memory/src/stores/memory.ts:11977`, `packages/memory/src/memory-explain.ts:217`. The report's checks: `packages/memory/src/eval/report.ts:101-145`, and no total row: `packages/memory/src/eval/report.ts:228`.
 
 </details>
 
@@ -343,7 +343,7 @@ The event log, the team-memory gate and service, and the read path take an injec
 
 <details><summary>Source</summary>
 
-The fixed legs: `packages/memory/src/stores/memory.ts:2573-2605`; the closed list of strategies: `packages/memory/src/types.ts:1265-1275`. The chunker's switch: `packages/memory/src/ingest/chunk-dispatch.ts:108-127`. The internal tokenizer: `packages/memory/src/stores/memory.ts:13857`. The injected clocks: `packages/memory/src/event-log/event-log.ts:35`, `packages/memory/src/service/gate.ts:198`, `packages/memory/src/service/service.ts:74`, `packages/memory/src/read/types.ts:135`.
+The fixed legs: `packages/memory/src/stores/memory.ts:2573-2605`; the closed list of strategies: `packages/memory/src/types.ts:1265-1275`. The chunker's switch: `packages/memory/src/ingest/chunk-dispatch.ts:108-127`. The internal tokenizer: `packages/memory/src/stores/memory.ts:13859-13871`. The injected clocks: `packages/memory/src/event-log/event-log.ts:35`, `packages/memory/src/service/gate.ts:198`, `packages/memory/src/service/service.ts:74`, `packages/memory/src/read/types.ts:135`.
 
 </details>
 

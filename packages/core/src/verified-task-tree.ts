@@ -458,7 +458,7 @@ export async function runVerifiedTaskTree(rootGoal: string, options: VerifiedTas
       inputHash: inputHashOf(options.contextOf?.(node)),
       output: node.output,
       certificateKind: node.certificateKind ?? "none",
-      evidence: (node.evidence ?? "").slice(0, 2000),
+      evidence: textStart(node.evidence ?? "", 2000),
     });
   };
 
@@ -945,3 +945,4 @@ function gateFailureEvidence(point: "certify" | "verdict", evidence: readonly st
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
+import { textStart } from "./society-text-cut.js";

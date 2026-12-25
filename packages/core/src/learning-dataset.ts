@@ -486,7 +486,7 @@ function firstFailedJudge(value: JsonValue | undefined): OmegaWeakTaskFailedJudg
 
 function previewWeakTaskText(value: string, max = 160): string {
   const trimmed = value.trim();
-  return trimmed.length <= max ? trimmed : `${trimmed.slice(0, max)}…`;
+  return trimmed.length <= max ? trimmed : `${textStart(trimmed, max)}…`;
 }
 
 function stableWeakTaskFingerprint(value: JsonValue): string {
@@ -671,3 +671,4 @@ function isJsonObject(value: unknown): value is JsonObject {
 function isMissingFileError(error: unknown): boolean {
   return error instanceof Error && "code" in error && (error as NodeJS.ErrnoException).code === "ENOENT";
 }
+import { textStart } from "./society-text-cut.js";

@@ -22,6 +22,8 @@ import type {
 export type TuiModelSwitchOutcome = TuiModelSwitchResult & {
   readonly savedForProject?: boolean;
   readonly scope?: "session" | "project";
+  /** Omega's own backend that the provider's id is also a name of. A saved backend means that one, so nothing is saved. */
+  readonly alsoNameOf?: string;
 };
 
 export interface TuiModelSwitchPersistOptions {
@@ -77,14 +79,16 @@ export function parseTuiModelPickerQuery(query: string | undefined): TuiModelPic
  * The controller keeps it beside the id, so the HUD reads `fable-5-2 (from fable)` as it does after `--model fable`.
  */
 export function startTuiModelSwitch(
-  controller: Pick<ChatTuiController, "switchModel" | "selectModel" | "dispatchSlash">,
+  controller: Pick<ChatTuiController, "switchModel" | "selectModel" | "dispatchSlash" | "hasStartupFailure" | "retryStart">,
   vendor: string,
   modelId?: string,
   persist: TuiModelSwitchPersistOptions = {},
   requestedName?: string,
 ): TuiModelSwitchAction {
   if (controller.switchModel !== undefined) {
-    const switched = requestedName !== undefined
+    const switched = controller.hasStartupFailure?.() === true && controller.retryStart !== undefined
+      ? startRefusedSession(controller.retryStart.bind(controller), vendor, modelId)
+      : requestedName !== undefined
       ? controller.switchModel(vendor, modelId, requestedName)
       : controller.switchModel(vendor, modelId);
     return {
@@ -212,6 +216,8 @@ function persistSwitchOutcome(
   if (persist.sessionOnly === true || persist.workspaceRoot === undefined) {
     return { ...result, scope: "session" };
   }
+  const alsoNameOf = chatProviderAliasOf(result.vendor);
+  if (alsoNameOf !== undefined) return { ...result, scope: "session", alsoNameOf };
   try {
     if (persist.persistModelChoice !== undefined) persist.persistModelChoice(persist.workspaceRoot, result.vendor, result.model);
     else setProjectChatModelChoice(persist.workspaceRoot, result.vendor, result.model, named);
@@ -225,7 +231,9 @@ function persistSwitchOutcome(
 const savedWhere = (result: TuiModelSwitchOutcome & { readonly ok: true }): string =>
   result.savedForProject === true
     ? " (saved for this project)"
-    : ownField(result, "scope") === "session" ? " (session only; project default unchanged)" : "";
+    : result.alsoNameOf !== undefined
+      ? ` (until you close this chat: "${result.vendor}" is also a name of Omega's own backend ${result.alsoNameOf})`
+      : ownField(result, "scope") === "session" ? " (session only; project default unchanged)" : "";
 
 /**
  * The line a finished switch prints, with the model as {@link modelWithProvider} and the status line write it. When the
@@ -255,6 +263,7 @@ export function saveKeptModel(
   if (workspaceRoot === undefined || controller.switchModel === undefined || controller.signInRefusal !== undefined) return false;
   if (status.keylessFallback === true || vendor !== (status.vendor ?? status.providerId)) return false;
   if (status.autoModel === true) controller.setAutoModel?.(false);
+  if (chatProviderAliasOf(vendor) !== undefined) return false; // a saved backend of this name is Omega's own, not the person's
   try {
     setProjectChatModelChoice(workspaceRoot, vendor, model);
     return true;
@@ -265,3 +274,20 @@ export function saveKeptModel(
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import { modelWithProvider } from "../session-model-label.js";
 import type { TuiStatus } from "./types.js";
+import { chatProviderAliasOf } from "../provider-catalog-data.js";
+
+/**
+ * A session whose start was refused has no model to switch from: it starts, in place, on the one picked. The result
+ * names the provider and model the session runs on.
+ */
+async function startRefusedSession(
+  retryStart: NonNullable<ChatTuiController["retryStart"]>,
+  vendor: string,
+  model: string | undefined,
+): Promise<TuiModelSwitchResult> {
+  const started = await retryStart(vendor, model);
+  const running = started.vendor ?? vendor;
+  return started.ok
+    ? { ok: true, vendor: running, model: started.model ?? model ?? running, providerId: running }
+    : { ok: false, reason: started.reason ?? "the session did not start on that model." };
+}

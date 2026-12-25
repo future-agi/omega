@@ -1,5 +1,6 @@
 /**
- * confined-line.ts — whether a person can be asked about the command line being rated, and whether it runs in a kernel sandbox.
+ * confined-line.ts — whether a person can be asked about the command line being rated, whether it runs in a kernel sandbox, and
+ * whether it is one program of a line that was judged whole.
  * A variable that makes a known name start a file of the project (`PATH=./bin:$PATH git status`) is worth a question, not a
  * refusal: it counts only for a caller that says so. In a kernel sandbox it gives nothing the project's own code does not have.
  */
@@ -7,6 +8,7 @@ let isConfined = false;
 let isAsked = false;
 let isUnattended = false;
 let isPartOfWrittenOut = false;
+let isProgramOfLine = false;
 
 /** Whether a variable that decides what a name starts raises the risk of the line being rated now. Internal. */
 export function ratesStartedNames(): boolean {
@@ -75,5 +77,25 @@ export function rateUnattendedLine<T>(rate: () => T): T {
     return rate();
   } finally {
     isUnattended = before;
+  }
+}
+
+/** Whether the text being rated is the words of one program of a line that was judged whole, redirects included. Internal. */
+export function ratesProgramOfLine(): boolean {
+  return isProgramOfLine;
+}
+
+/**
+ * Rates the words of one program of a line (`isProgram`), joined with spaces, or the line itself. The quotes are gone from
+ * such words, so a `>` in them (`grep "=>" a.ts`) is a character: the line's redirects were judged with the whole line.
+ * `rate` must be synchronous.
+ */
+export function rateProgramOfLine<T>(isProgram: boolean, rate: () => T): T {
+  const before = isProgramOfLine;
+  isProgramOfLine = isProgram;
+  try {
+    return rate();
+  } finally {
+    isProgramOfLine = before;
   }
 }

@@ -32,7 +32,7 @@ import { loadModelRegistry } from "../connect/model-registry-overlay.js";
 import { PROJECT_PROVIDER_UNCONFIRMED, projectProviderEntries, projectProviderLine, unconfirmedProjectProviders, type ProjectProviderEntry } from "../connect/project-provider-boundary.js";
 import { existsSync, lstatSync, realpathSync } from "node:fs";
 import path from "node:path";
-import { approvalRulesPath, loadApprovalRules } from "./approval-rules.js";
+import { approvalRulesPath, loadApprovalRules, type ApprovalRulesSnapshot } from "./approval-rules.js";
 import { pickChatConfig, projectChatConfigPath, readJsonFileSafely, type ChatConfig } from "./config.js";
 import { discoverInstructionFiles } from "./project-instructions.js";
 import { parseLifecycleHooksConfig } from "./lifecycle-hooks.js";
@@ -172,10 +172,10 @@ export async function buildDirectoryTrustInventory(input: {
   const rulesFile = approvalRulesPath(workspaceRoot);
   if (safely(() => existsSync(rulesFile), false)) {
     const snapshot = safely(() => loadApprovalRules(workspaceRoot, env), { rules: [], chainOk: false });
-    const count = snapshot.rules.length;
-    approvalSettings.push(`${relativeTo(workspaceRoot, rulesFile)} (${count} ${count === 1 ? "rule" : "rules"})`);
+    const count = snapshot.rules.length + (snapshot.askedAgain?.rules.length ?? 0);
+    approvalSettings.push(`${relativeTo(workspaceRoot, rulesFile)} (${count} ${count === 1 ? "rule" : "rules"}${count > snapshot.rules.length ? " saved before 1.10" : ""})`);
     approvalNote = snapshot.chainOk
-      ? "the saved rules verify on this machine"
+      ? earlierRulesNote(snapshot) ?? "the saved rules verify on this machine"
       : "the saved rules fail verification on this machine, so they approve nothing";
   }
   const relaxing = relaxingChatConfigKeys(projectConfig);
@@ -345,6 +345,22 @@ export function directoryTrustInventoryJson(inventory: DirectoryTrustInventory):
     }))
   };
 }
+
+/** What trusting the folder does with rules saved before 1.10; undefined when all of them count now. */
+function earlierRulesNote({ rules, askedAgain }: ApprovalRulesSnapshot): string | undefined {
+  if (askedAgain === undefined || askedAgain.rules.length === 0) return undefined;
+  if (askedAgain.because === "another-project") return 'not used here, also after you trust this folder: ".omega" is a link to another project';
+  const all = rules.length + askedAgain.rules.length;
+  const some = (count: number): string => (count < all ? `${count} of them` : all === 1 ? "it" : "all of them");
+  const rest = (count: number): string => (count < all ? "; Omega asks once more about the others" : "");
+  const again = askedAgain.countOnceTrusted;
+  if (again !== undefined && again > 0) {
+    return `once you trust this folder, ${some(again)} can count again, and Omega then does not ask first, unless git tracks the file${rest(again)}`;
+  }
+  if (rules.length > 0) return `${some(rules.length)} ${rules.length === 1 ? "counts" : "count"}${rest(rules.length)}`;
+  return `Omega asks once more about ${all === 1 ? "it" : "them"}${again === undefined ? "" : ", also after you trust this folder"}`;
+}
+
 import { maskForDisplay } from "../display-cut.js";
 
 // Imported last (hoisted) so the lines above keep their numbers.

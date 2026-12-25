@@ -650,7 +650,7 @@ function camel(key: string): string {
 }
 
 function cut(value: string): string {
-  return value.length > MAX_JSON_STRING ? value.slice(0, MAX_JSON_STRING) : value;
+  return value.length > MAX_JSON_STRING ? textStart(value, MAX_JSON_STRING) : value;
 }
 
 function pick(value: unknown, keys: readonly string[]): JsonObject {
@@ -723,7 +723,7 @@ function projectNote(value: unknown): JsonObject {
   if (typeof id === "string") out.id = id;
   Object.assign(out, pick(value, ["parent_object", "parent_record_id", "title"]));
   const content = field(value, "content_plaintext") ?? field(value, "content");
-  if (typeof content === "string") out.content = content.length > MAX_CONTENT_CHARS ? content.slice(0, MAX_CONTENT_CHARS) : content;
+  if (typeof content === "string") out.content = content.length > MAX_CONTENT_CHARS ? textStart(content, MAX_CONTENT_CHARS) : content;
   Object.assign(out, pick(value, ["created_at"]));
   return out;
 }
@@ -737,3 +737,4 @@ function capped(key: string, records: JsonObject[], truncated: boolean): JsonObj
   }
   return result;
 }
+import { textStart } from "../society-text-cut.js";

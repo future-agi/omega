@@ -86,6 +86,17 @@ export function isModelStreamInterruptedError(error: unknown): boolean {
     || (error instanceof Error && (error as { code?: unknown }).code === MODEL_STREAM_INTERRUPTED_ERROR_CODE);
 }
 
+/**
+ * What a server sent when its answer has no event in it, told from the `opening` of its text. The text itself is not
+ * repeated: it is the server's own page, and may hold anything.
+ */
+export function sentInsteadOfEvents(opening: string): string {
+  // A comment keeps a connection open, and a field with no data is no event: neither says a thing.
+  const said = opening.split(/\r?\n/).filter((line) => line.trim() !== "" && !/^(?::|(?:event|id|retry):|data:\s*$)/.test(line)).join("\n").trimStart();
+  if (said === "") return "The server sent an answer with nothing in it.";
+  return /^<(?:!doctype\s+html|html|head|body)\b/i.test(said) ? "The server sent a web page instead of an answer." : "The server sent text that is not a streamed answer.";
+}
+
 const STREAM_CUT_ABORT_CODES = new Set(["ABORT_ERR", "ERR_ABORTED", "UND_ERR_ABORTED"]);
 const STREAM_CUT_TIMEOUT_CODES = new Set(["ETIMEDOUT", "UND_ERR_HEADERS_TIMEOUT", "UND_ERR_BODY_TIMEOUT", "UND_ERR_CONNECT_TIMEOUT", "TIMEOUT_ERR"]);
 const STREAM_CUT_TRANSPORT_CODES = new Set([
@@ -220,7 +231,7 @@ export function responsesStreamError(
   const status = (code !== undefined ? RESPONSES_ERROR_STATUS[code.toLowerCase()] : undefined) ?? 500;
   let text: string;
   try {
-    text = rawMessage === undefined ? "" : maskDiagnostic(rawMessage).slice(0, RESPONSES_ERROR_MESSAGE_LIMIT);
+    text = rawMessage === undefined ? "" : textStart(maskDiagnostic(rawMessage), RESPONSES_ERROR_MESSAGE_LIMIT);
   } catch {
     text = "[diagnostic withheld]";
   }
@@ -284,3 +295,4 @@ function maskStreamErrorDiagnostic(value: unknown, mask: (text: string) => strin
   }
   return value;
 }
+import { textStart } from "./society-text-cut.js";

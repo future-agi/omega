@@ -283,7 +283,7 @@ async function buildInjectedMemoryContext(
     if (hits.length > 0) {
       sections.push("### Relevant Recalled Memories");
       for (const hit of hits) {
-        const clean = redactLivingText(hit.record.content).text.replace(/\s+/gu, " ").trim().slice(0, 260);
+        const clean = textStart(redactLivingText(hit.record.content).text.replace(/\s+/gu, " ").trim(), 260);
         sections.push(`- (${hit.record.kind ?? "memory"}, score=${hit.score.toFixed(2)}) ${clean}`);
       }
     }
@@ -309,7 +309,7 @@ async function buildInjectedMemoryContext(
  * Create a transparent OpenAI-compatible Memory Router Proxy (`handler` + `listen()` + `drainPendingWrites()`).
  */
 export function createMemoryRouterProxy(options: MemoryRouterProxyOptions): MemoryRouterProxy {
-  const fetchFn = options.fetchImpl ?? globalThis.fetch;
+  const fetchFn = localOnlyFetch(options.fetchImpl ?? globalThis.fetch);
   const upstreamBase = options.upstreamBaseUrl.replace(/\/+$/u, "");
   const briefMaxTokens = options.briefMaxTokens ?? 800;
   const recallLimit = options.recallLimit ?? 5;
@@ -368,7 +368,7 @@ export function createMemoryRouterProxy(options: MemoryRouterProxyOptions): Memo
       await scoped.put({
         kind: "episodic",
         ...resolved.recordFields,
-        content: `User: ${cleanPrompt.slice(0, 600)}${cleanReply.length > 0 ? `\nAssistant: ${cleanReply.slice(0, 600)}` : ""}`,
+        content: `User: ${textStart(cleanPrompt, 600)}${cleanReply.length > 0 ? `\nAssistant: ${textStart(cleanReply, 600)}` : ""}`,
         tags: ["omega:router-turn", params.pathname === "/v1/responses" ? "openai:responses" : "openai:chat"],
         importance: 0.55,
         metadata: {
@@ -383,18 +383,18 @@ export function createMemoryRouterProxy(options: MemoryRouterProxyOptions): Memo
       // 3. Also record a structured chronological ActionEpisode for this proxy turn
       const ledger = new ActionEpisodeLedger(options.store, params.tenant, { now: () => nowIso });
       await ledger.recordEpisode({
-        goal: cleanPrompt.slice(0, 240),
+        goal: textStart(cleanPrompt, 240),
         actions: [
           {
             tool: `router:${params.pathname}`,
-            argsSummary: cleanPrompt.slice(0, 180),
+            argsSummary: textStart(cleanPrompt, 180),
             durationMs: params.durationMs,
             status: ok ? "ok" : "error",
-            ...(ok ? { outputSummary: cleanReply.slice(0, 220) } : { errorMessage: `Upstream HTTP ${params.upstreamStatus}` }),
+            ...(ok ? { outputSummary: textStart(cleanReply, 220) } : { errorMessage: `Upstream HTTP ${params.upstreamStatus}` }),
             timestamp: nowIso
           }
         ],
-        ...(ok && cleanReply.length > 0 ? { resolution: cleanReply.slice(0, 240) } : {}),
+        ...(ok && cleanReply.length > 0 ? { resolution: textStart(cleanReply, 240) } : {}),
         outcome: ok ? "success" : "failure",
         recalledPlaybookIds: params.recalledPlaybookRecordIds,
         tags: ["router-proxy"]
@@ -504,7 +504,7 @@ export function createMemoryRouterProxy(options: MemoryRouterProxyOptions): Memo
         upstreamResp = await fetchFn(`${upstreamBase}${pathname}${parsedUrl.search}`, {
           method: "POST",
           headers: forwardHeaders,
-          body: JSON.stringify(outboundBody)
+          body: wellFormedJson(outboundBody)
         });
       } catch (err) {
         sendJson(res, 502, {
@@ -569,7 +569,7 @@ export function createMemoryRouterProxy(options: MemoryRouterProxyOptions): Memo
           const parsedResp = JSON.parse(responseText) as Record<string, unknown>;
           assistantText = extractAssistantTextFromJson(pathname, parsedResp);
         } catch {
-          assistantText = responseText.slice(0, 600);
+          assistantText = textStart(responseText, 600);
         }
       }
 
@@ -624,3 +624,5 @@ export function createMemoryRouterProxy(options: MemoryRouterProxyOptions): Memo
     }
   };
 }
+import { localOnlyFetch } from "../local-only.js";
+import { textStart, wellFormedJson } from "../internal/whole-text.js";

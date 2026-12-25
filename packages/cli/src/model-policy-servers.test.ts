@@ -11,6 +11,7 @@ import {
   managedRefusalAdvice,
   setManagedSettingsSystemPathForTests,
 } from "./chat/managed-settings.js";
+import { chatProviderCatalogEntryForBackend } from "./chat/provider-catalog-data.js";
 import { MODELS_DEV_VENDOR_MAP } from "./connect/models-dev.js";
 import { parseStudioDevArgs, startStudioDev } from "./dev/dev-command.js";
 import { modelRefusal, servedModelRefusal } from "./model-policy.js";
@@ -412,6 +413,14 @@ describe("the check a server is given", () => {
     expect(inForce()).toBe(true);
   });
 
+  it("holds the sign-in rules too, also when there is no rule about models", () => {
+    policy({ auth: { allowedProviders: ["anthropic"] } });
+    const refusal = servedModelRefusal({});
+    expect(refusal.inForce()).toBe(true);
+    expect(refusal({ id: "openai:gpt-5" })).toContain('Provider "openai" is not permitted');
+    expect(refusal({ id: "anthropic:claude-opus-5-6" })).toBeUndefined();
+  });
+
   it("calls the endpoint `omega acp` takes from OMEGA_MODEL_BASE_URL the gateway", () => {
     const served = { id: "omega-acp:corp-blocked", requestModel: "corp-blocked" };
     expect(refuses({ denylist: ["gateway:*"] }, served)).toBe(true);
@@ -439,16 +448,12 @@ describe("the names a rule can use", () => {
     ["moonshot", ["moonshotai", "moonshotai-cn"]],
     ["zai", ["zhipuai", "zhipuai-coding-plan", "zai-coding-plan"]],
   ])(
-    "denies %s by its other names too, and permits another endpoint by its own name only",
+    "denies %s by its other names too, and permits each of them by its own name only",
     (name, others) => {
       for (const other of others) {
-        const permits = other === "moonshotai"; // the same endpoint under another name
-        expect(refuses(`${name}:*`, "some-model", other), other).toEqual([true, permits]);
-        expect(refuses(`${other}:*`, "some-model", name), other).toEqual([true, permits]);
-        expect(refuses(`${name}/some-model`, `${other}:some-model`), other).toEqual([
-          true,
-          permits,
-        ]);
+        expect(refuses(`${name}:*`, "some-model", other), other).toEqual([true, false]);
+        expect(refuses(`${other}:*`, "some-model", name), other).toEqual([true, false]);
+        expect(refuses(`${name}/some-model`, `${other}:some-model`), other).toEqual([true, false]);
         expect(refuses(`${other}:*`, "some-model", other), other).toEqual([true, true]);
         expect(refuses("some-*", "some-model", other), other).toEqual([true, true]);
         expect(refuses(`${name}:*`, `${name}:some-model`, other), other).toEqual([true, true]);
@@ -464,7 +469,8 @@ describe("the names a rule can use", () => {
     for (const [vendor, name] of Object.entries(MODELS_DEV_VENDOR_MAP))
       expect(refuses(`${vendor}:*`, "some-model", name), `${vendor} is ${name}`).toEqual([
         true,
-        true,
+        // One that the CLI does not list as another name of the vendor goes by its own id on an allowlist.
+        chatProviderCatalogEntryForBackend(name)?.backend === vendor,
       ]);
   });
 

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { ComputerUseController } from "./controller.js";
 import { openaiComputerTool, parseOpenAIComputerAction, runOpenAIComputerUse } from "./native-openai.js";
@@ -27,6 +27,17 @@ describe("parseOpenAIComputerAction", () => {
 });
 
 describe("runOpenAIComputerUse", () => {
+  it("sends no screenshot to another machine in local-only mode", async () => {
+    vi.stubEnv("OMEGA_LOCAL_ONLY", "1");
+    const send = vi.fn();
+    const controller = new ComputerUseController({ desktop: new RecordingDesktop(), settleMs: 0 });
+    try {
+      await expect(runOpenAIComputerUse({ controller, model: "m", apiKey: "k", task: "t", fetch: send as never })).rejects.toThrow(/OMEGA_LOCAL_ONLY/u);
+      expect(send).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
   it("runs a computer_call's actions in order and answers it with the screenshot after them", async () => {
     const desktop = new RecordingDesktop();
     const controller = new ComputerUseController({ desktop, settleMs: 0 });

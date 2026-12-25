@@ -950,7 +950,7 @@ export async function dispatchOmegaRuntimeAdapterBridge(
   if (endpoint === undefined) {
     throw new Error(`Runtime adapter ${manifest.id} does not declare an invocation endpoint.`);
   }
-  const fetcher = sameHostFetch(options.fetch ?? globalThis.fetch);
+  const fetcher = sameHostFetch(options.fetch ?? globalThis.fetch, { what: "A remote runtime" });
   if (typeof fetcher !== "function") {
     throw new Error("No fetch implementation is available for runtime adapter invocation.");
   }
@@ -1155,7 +1155,7 @@ export async function pollOmegaRuntimeAdapterInvocationStatus(
   if (endpoint === undefined) {
     throw new Error(`Runtime adapter ${manifest.id} does not declare a status endpoint.`);
   }
-  const fetcher = sameHostFetch(options.fetch ?? globalThis.fetch);
+  const fetcher = sameHostFetch(options.fetch ?? globalThis.fetch, { what: "A remote runtime" });
   if (typeof fetcher !== "function") {
     throw new Error("No fetch implementation is available for runtime adapter status polling.");
   }

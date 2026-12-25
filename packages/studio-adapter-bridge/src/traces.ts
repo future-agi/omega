@@ -1,6 +1,6 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
-import { resolveFutureAgiTracingConfig } from "@omega/core";
+import { localOnlyFetch, resolveFutureAgiTracingConfig } from "@omega/core";
 
 export interface BridgeTraceStats { accepted: number; forwarded: number; dropped: number }
 export interface BridgeTraceRelay {
@@ -64,7 +64,7 @@ export async function startBridgeTraceRelay(environment: Readonly<Record<string,
         if (closed || controller.signal.aborted) { reject(503); return; }
         counts.accepted++;
         res.writeHead(202, { Connection: "close" }); res.end();
-        const response = await fetch(destination, { method: "POST", redirect: "error", signal: controller.signal,
+        const response = await localOnlyFetch(fetch, "Trace export")(destination, { method: "POST", redirect: "error", signal: controller.signal,
           headers: { "Content-Type": type, "X-Api-Key": apiKey, "X-Secret-Key": secretKey }, body: Buffer.concat(chunks) });
         await response.body?.cancel();
         if (response.ok) counts.forwarded++; else counts.dropped++;

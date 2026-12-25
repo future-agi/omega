@@ -656,6 +656,38 @@ describe("chat startup runtime", () => {
     });
   });
 
+  it("starts with a saved model of the person's own server that the cached list does not have", async () => {
+    const workspace = makeWorkspace(),
+      home = makeWorkspace();
+    writeFileSync(
+      path.join(home, "models-dev.json"),
+      JSON.stringify({
+        fetchedAt: 1,
+        api: { openai: { id: "openai", models: { "gpt-4o": { id: "gpt-4o" } } } },
+      }),
+    );
+    writeFileSync(
+      path.join(home, "config.json"),
+      JSON.stringify({ chat: { backend: "openai", model: "my-own-model" } }),
+      { mode: 0o600 },
+    );
+    const start = (address: string) =>
+      resolveChatStartupRuntime([], {
+        workspace,
+        env: { OMEGA_HOME: home, OPENAI_API_KEY: "sk-test-not-real", OPENAI_BASE_URL: address },
+        stdin: emptyInput(),
+        isTty: false,
+      });
+    expect(await start("http://127.0.0.1:9/v1")).toMatchObject({
+      ok: true,
+      runtime: { chatVendor: "openai", model: "my-own-model" },
+    });
+    expect(await start("")).toMatchObject({
+      ok: false,
+      message: expect.stringContaining('Unknown model "my-own-model"'),
+    });
+  });
+
   it("an unknown --model is a catalog miss at the top of the failure, not a silent /login wall", async () => {
     const workspace = makeWorkspace();
     const home = makeWorkspace();

@@ -1,0 +1,105 @@
+import { describe, expect, it } from "vitest";
+import { knownChatTurnCause, knownTurnCause } from "./known-turn-cause.js";
+import { buildOneShotTurnFailure } from "./one-shot-turn-failure.js";
+import { renderFailedTurnOutput } from "./turn-output.js";
+
+const cause = (message: string, provider = "openai", untrustedCertificate = false) =>
+  knownTurnCause({
+    message,
+    asked: { model: "example-one", provider, env: {} },
+    untrustedCertificate,
+  });
+
+/** What a script gets from a failed message: stdout and stderr apart. */
+function failed(
+  message: string,
+  options: { oneShot?: boolean; tls?: boolean; json?: boolean } = {},
+) {
+  let out = "";
+  let err = "";
+  renderFailedTurnOutput({
+    io: {
+      stdout: { write: (text: string) => ((out += text), true) },
+      stderr: { write: (text: string) => ((err += text), true) },
+    },
+    json: options.json === true,
+    turn: 1,
+    line: "hi",
+    message,
+    ...(options.tls === true ? { untrustedCertificate: true } : {}),
+    asked: { model: "example-one", provider: "perplexity", env: {} },
+    ...(options.oneShot === true
+      ? { oneShot: { backend: "perplexity", model: "example-one" } }
+      : {}),
+  });
+  return { out, err };
+}
+
+const EFFORT = "400 reasoning_effort is not enabled for this model";
+const TOOLS = "400 Tool calling is not supported for this model: example-one";
+
+describe("the cause of a failed message", () => {
+  it.each([
+    "400 Unsupported parameter: 'reasoning.effort' is not supported with this model.",
+    EFFORT,
+    "400 Model example-4 does not support parameter reasoningEffort.",
+    "400 This model does not support the effort parameter.",
+  ])("names an effort the model does not take: %s", (message) => {
+    expect(cause(message)?.inChat).toContain("/effort auto");
+    expect(cause(message)?.again).toContain("without --effort");
+  });
+
+  it("names a model without tools, and a server that has them turned off", () => {
+    expect(cause(TOOLS)?.what).toBe("This model can't use tools, and Omega works with them.");
+    expect(cause("400 x does not support tools", "ollama")?.again).toContain(
+      "ollama pull qwen3:4b",
+    );
+    expect(cause('400 "auto" tool choice requires --enable-auto-tool-choice')?.what).toContain(
+      "turned off",
+    );
+  });
+
+  it("names a certificate that is not trusted here", () => {
+    expect(cause("fetch failed", "mine", true)?.inChat).toContain("NODE_EXTRA_CA_CERTS");
+  });
+
+  it("names nothing it does not know, also when the refused text only quotes such words", () => {
+    expect(cause("400 something else")).toBeUndefined();
+    expect(cause("fetch failed")).toBeUndefined();
+    expect(
+      cause(
+        '400 {"error":{"message":"Bad request","failed_generation":"reasoning_effort is not supported"}}',
+      ),
+    ).toBeUndefined();
+  });
+
+  it("names a rate limit in a chat, and leaves a server that is not reached to /retry", () => {
+    const chat = (message: string) =>
+      knownChatTurnCause({ message, asked: undefined, untrustedCertificate: false });
+    expect(chat("429 Too many requests")?.what).toMatch(/^[A-Z]/u);
+    expect(chat("fetch failed: ECONNREFUSED")).toBeUndefined();
+    expect(chat("400 something else")).toBeUndefined();
+  });
+
+  it("says it on stderr, and leaves what a script reads on stdout as it was", () => {
+    const chat = failed(EFFORT);
+    expect(chat.err).toContain("doesn't take the reasoning effort");
+    expect(chat.out).toBe(failed("400 something else").out);
+    const once = failed(EFFORT, { oneShot: true });
+    expect(once.err).toContain("Fix: Run this command again without --effort");
+    expect(once.out).not.toContain("--effort");
+    const tls = failed("fetch failed", { oneShot: true, tls: true });
+    expect(tls.err).toContain("NODE_EXTRA_CA_CERTS");
+    expect(tls.out).toBe(failed("fetch failed", { oneShot: true }).out);
+  });
+
+  it("keeps the fix in the record of a one-shot as it was", () => {
+    const fix = (message: string) =>
+      buildOneShotTurnFailure({ message, backend: "perplexity", model: "example-one" }).fix;
+    expect(fix(TOOLS)).toBe(fix("400 something else"));
+    expect(fix("400 example-one does not support tools")).toContain("this model has none");
+    expect(JSON.parse(failed(EFFORT, { oneShot: true, json: true }).out).recovery.fix).toBe(
+      fix("400 something else"),
+    );
+  });
+});

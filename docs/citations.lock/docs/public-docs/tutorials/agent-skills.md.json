@@ -7,7 +7,7 @@
       "packages/core/src/capability-empowerment.ts:120-137": [{ "text": "export async function rewardForCapability(input: {", "sha": "38aa15e143fa" }],
       "packages/core/src/capability-empowerment.ts:75-92": [{ "text": "export async function measureEmpowerment(input: EmpowermentInput): Promise<EmpowermentResult> {", "sha": "3d596454b38e" }],
       "packages/core/src/capability-empowerment.ts:76": [{ "text": "const trials = Math.max(1, input.trials ?? 1);", "sha": "82b148fa2a92" }],
-      "packages/core/src/capability-packs.ts:1743-1751": [{ "text": "const normalizedName = `${input.source}.${sanitizeSlug(rawName)}`;", "sha": "dca03592688f" }],
+      "packages/core/src/capability-packs.ts:1743-1751": [{ "text": "const normalizedName = `${input.source}.${sanitizeSlug(rawName)}`;", "sha": "4706a91fae8a" }],
       "packages/core/src/capability-packs.ts:1747": [{ "text": "const triggers = uniqueStrings(stringArray(frontmatter.triggers));", "sha": "f2c0a64503e3" }],
       "packages/core/src/capability-packs.ts:2026-2056": [{ "text": "function parseFrontmatterLines(lines: readonly string[]): JsonObject {", "sha": "8334e65a29f0" }],
       "packages/core/src/capability-packs.ts:2078-2089": [{ "text": "function mapExternalToolToOmegaTool(tool: string): string[] {", "sha": "8d61273381aa" }],

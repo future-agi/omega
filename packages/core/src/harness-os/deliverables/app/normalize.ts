@@ -165,9 +165,10 @@ function firstNonEmpty(...values: (string | undefined)[]): string | undefined {
 }
 
 function clamp(value: string, max: number): string {
-  return value.length > max ? value.slice(0, max) : value;
+  return value.length > max ? textStart(value, max) : value;
 }
 
 function optClamp(value: string | undefined, max: number): string | undefined {
   return value === undefined ? undefined : clamp(value, max);
 }
+import { textStart } from "../../../society-text-cut.js";

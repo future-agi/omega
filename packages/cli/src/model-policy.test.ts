@@ -18,6 +18,7 @@ import { backendRefusalExitCode, resolveBackendProvider } from "./backend-provid
 import { loadChatConfigWithDiagnostics } from "./chat/config.js";
 import {
   checkManagedModelPolicy,
+  loadManagedSettings,
   managedRefusalAdvice,
   setManagedSettingsSystemPathForTests,
 } from "./chat/managed-settings.js";
@@ -379,7 +380,7 @@ describe("a very long model name", () => {
   }, 60_000);
 
   it("still finds the provider name after a few spaces", () => {
-    const settings = { models: { allowlist: ["gemini:*"] } };
+    const settings = { models: { allowlist: ["google:*"] } };
     expect(checkManagedModelPolicy(settings, "  google/gemini-3-pro", "google").allowed).toBe(true);
     expect(checkManagedModelPolicy(settings, "  google/gemini-3-pro", "openai").allowed).toBe(
       false,
@@ -622,7 +623,7 @@ describe("the shared check", () => {
     return modelRefusal({}, model, provider) !== undefined;
   };
 
-  it("knows a provider by each of its names, in a rule and in the choice", () => {
+  it("knows a provider by each of its names in a choice and in a denylist rule, by its own id in an allowlist rule", () => {
     for (const rule of ["gemini:*", "gemini/*", "google:*", "google/gemini-3*"]) {
       for (const provider of ["google", "gemini", "Gemini"])
         expect(
@@ -630,13 +631,16 @@ describe("the shared check", () => {
           `${rule} on ${provider}`,
         ).toBe(true);
       expect(refuses({ denylist: [rule] }, "gemini:gemini-3.5-flash"), rule).toBe(true);
-      expect(refuses({ allowlist: [rule] }, "gemini-3.5-flash", "google"), rule).toBe(false);
+      for (const provider of ["google", "gemini"])
+        expect(refuses({ allowlist: [rule] }, "gemini-3.5-flash", provider), rule).toBe(
+          rule.startsWith("gemini"),
+        );
     }
     expect(refuses({ denylist: ["fireworks:*"] }, "fireworks-ai:accounts/x/models/y")).toBe(true);
     expect(refuses({ denylist: ["togetherai/meta-llama/*"] }, "meta-llama/x", "together")).toBe(
       true,
     );
-    expect(refuses({ allowlist: ["claude:*"] }, "claude-opus-5-5", "anthropic")).toBe(false);
+    expect(refuses({ allowlist: ["anthropic:*"] }, "claude-opus-5-5", "claude")).toBe(false);
   });
 
   it("does not take a model's own vendor prefix for the provider it runs on", () => {
@@ -720,6 +724,25 @@ describe("the shared check", () => {
     expect(backendRefusalExitCode(new ModelPolicyRefusedError("x"))).toBe(2);
   });
 
+  it("says where a broken settings file goes wrong and repeats nothing from it", () => {
+    const file = path.join(root, "managed-settings.json");
+    const value = ["not", "for", "a", "log"].join("-");
+    for (const [text, where] of [
+      [`{"note": ${value}}`, "invalid JSON syntax at position 9 (line 1 column 10)"],
+      [`{\n  "note": "x" ${value}\n}`, "invalid JSON syntax at position 16 (line 2 column 15)"],
+      [`${value}`, "invalid JSON syntax at position 0 (line 1 column 1)"],
+      ["{", "unexpected end of JSON input"],
+      ["", "unexpected end of JSON input: the file is empty"],
+    ] as const) {
+      policy(text);
+      const refusal = modelRefusal(env, "m", "openai") ?? "";
+      expect(refusal).toContain(`Failed to load managed settings at "${file}": ${where}`);
+      expect(loadManagedSettings(env).errors.join()).toContain(where);
+      for (let at = 0; at + 4 <= value.length; at += 1)
+        expect(refusal.replaceAll(root, "")).not.toContain(value.slice(at, at + 4));
+    }
+  });
+
   it("gives the /model picker the same words as the commands", () => {
     policy(UNREADABLE);
     expect(
@@ -730,6 +753,12 @@ describe("the shared check", () => {
       allowed: false,
       reason: denied("gpt-blocked"),
     });
+    // A provider the person added as `claude`: a rule for Anthropic is not about it.
+    const [row] =
+      (policy({ models: { allowlist: ["anthropic/*"] } }), modelRowsForVendor("claude", "m1"));
+    expect(row).toMatchObject({ id: "m1", managedPolicyReason: expect.stringContaining('"m1"') });
+    policy({ models: { allowlist: ["claude/*"] } });
+    expect(modelRowsForVendor("claude", "m1")[0]?.managedPolicyReason).toBeUndefined();
   });
 });
 
@@ -770,7 +799,8 @@ describe("a model typed by a shorthand", () => {
       expect(run({ allowlist: [rule] }, "anthropic", "sonnet", full), rule).toBeUndefined();
       // For Claude Code a rule for the full ID does not permit the short name, as in 1.9.0.
       const refusal = run({ allowlist: [rule] }, "claude-code", "sonnet", "sonnet");
-      if (rule === full) expect(refusal, rule).toMatch(/allowed/u);
+      // A rule for the vendor is about its own service.
+      if (rule !== "sonnet") expect(refusal, rule).toMatch(/allowed/u);
       else expect(refusal, rule).toBeUndefined();
       expect(run({ denylist: [rule] }, "anthropic", "sonnet", full), rule).toMatch(/denylist/u);
       expect(run({ denylist: [rule] }, "claude-code", "sonnet", "sonnet"), rule).toMatch(

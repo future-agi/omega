@@ -196,5 +196,6 @@ function oneLine(value: string): string {
 
 function clipText(value: string): string {
   const text = oneLine(value);
-  return text.length > MAX_LANE_TEXT ? text.slice(0, MAX_LANE_TEXT) : text;
+  return text.length > MAX_LANE_TEXT ? textStart(text, MAX_LANE_TEXT) : text;
 }
+import { textStart } from "../society/text-start.js";

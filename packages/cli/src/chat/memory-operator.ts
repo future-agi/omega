@@ -49,7 +49,7 @@ export interface MemoryInspectRow {
   readonly kind: MemoryInspectKind;
 }
 
-export function isUserFactRecord(record: MemoryRecord): boolean {
+export function isUserFactRecord(record: Pick<MemoryRecord, "tags" | "metadata">): boolean {
   return record.tags.includes(MEMORY_USER_FACT_TAG) || record.metadata?.source === MEMORY_USER_FACT_TAG;
 }
 
@@ -168,6 +168,8 @@ export interface ForgottenFact {
   /** False while an original file it was made from is kept, too. */
   readonly verified: boolean;
   readonly mediaFiles?: JsonObject[];
+  /** Not a fact itself but made from one. */
+  readonly derived?: true;
 }
 
 export interface ForgetReport {
@@ -312,7 +314,7 @@ export async function forgetUserFactsReport(
     try {
       const receipt = await verifiablyDeleteMemory(unfilteredChatMemory(store), record.id, { reason: `user /forget: ${needle}` });
       if (receipt.deleted) {
-        erased.push({ content: record.content, proofSha256: receipt.contentSha256 ?? "", verified: receipt.verified });
+        erased.push({ content: record.content, proofSha256: receipt.contentSha256 ?? "", verified: receipt.verified, ...(plan.derived.some(({ id }) => id === record.id) ? { derived: true as const } : {}) });
         snapshots.push(record);
       } else {
         failed.push({ content: record.content, id: record.id, reason: "the store did not delete the record" });
@@ -376,7 +378,7 @@ const FORGET_PARAPHRASE_MIN_TERMS = 3;
  * `5439`) or a paraphrase that repeats most of the fact's content terms. Callers additionally require
  * the record to match the `/forget` query, so a lesson that merely shares a topic word survives.
  */
-export function derivedRecordCarriesFact(record: MemoryRecord, fact: MemoryRecord): boolean {
+export function derivedRecordCarriesFact(record: Pick<MemoryRecord, "content">, fact: Pick<MemoryRecord, "content">): boolean {
   const factText = fact.content.trim().toLowerCase();
   if (factText.length === 0) return false;
   const haystack = record.content.toLowerCase();
@@ -458,7 +460,7 @@ export async function findForgetTargets(
     .slice(0, FORGET_MAX_MATCHES);
 }
 
-const RECALL_STOPWORDS = new Set([
+export const RECALL_STOPWORDS: ReadonlySet<string> = new Set([
   "the", "and", "for", "that", "this", "with", "from", "have", "what", "when", "where",
   "which", "into", "your", "about", "is", "are", "was", "were", "be", "to", "of", "in",
   "on", "at", "by", "an", "my", "our", "it", "as"
@@ -495,7 +497,7 @@ const SPACED_CHARACTER = `(?!${UNSPACED})[\\p{L}\\p{M}\\p{N}]`;
  * order. An English word also counts with a plural ending. Only the small English words of {@link RECALL_STOPWORDS}, "a", "I"
  * and the "s" of "user's" may be missing: those of other languages are not known, so they must be there like any word.
  */
-export function recordMatchesForgetQuery(record: MemoryRecord, query: string): boolean {
+export function recordMatchesForgetQuery(record: Pick<MemoryRecord, "content"> & { readonly tags?: readonly string[] }, query: string): boolean {
   const piece = query.trim().normalize("NFC");
   if (piece.length === 0) return false;
   const haystack = `${record.content} ${Array.isArray(record.tags) ? record.tags.join(" ") : ""}`.normalize("NFC").toLowerCase();
@@ -602,7 +604,7 @@ export function formatTuiMemorySearch(
 function oneLine(text: string, maxChars = MEMORY_BOARD_PREVIEW_MAX_CHARS): string {
   const clean = text.replace(/\s+/gu, " ").trim();
   if (clean.length <= maxChars) return clean;
-  const slice = clean.slice(0, Math.max(1, maxChars - 1));
+  const slice = textStart(clean, Math.max(1, maxChars - 1));
   const lastSpace = slice.lastIndexOf(" ");
   const cut = lastSpace >= Math.floor(maxChars * 0.6) ? slice.slice(0, lastSpace) : slice;
   return `${cut.trimEnd()}…`;
@@ -642,3 +644,4 @@ export function isSameText(left: string, right: string): boolean {
     text.normalize("NFC").replace(/\s+/gu, " ").trim().replace(/ ?[.。।۔｡．]$/u, "").replace(/^\p{L}/u, (letter) => letter.toLowerCase());
   return plain(left) === plain(right);
 }
+import { textStart } from "../society/text-start.js";

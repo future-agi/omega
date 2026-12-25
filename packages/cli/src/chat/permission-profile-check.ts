@@ -285,11 +285,10 @@ export function checkEntry(
   const network = ownField(entry, "sandboxNetwork");
   const written = typeof network === "string" ? normalizeSandboxNetworkPolicy(network) : undefined;
   const hosts = ownField(entry, "egressAllowlist");
-  const isHeldByHosts =
-    elsewhere.hostsLimit === true &&
-    written !== "none" &&
-    Array.isArray(hosts) &&
-    hosts.some((host) => typeof host === "string" && host.trim() !== "");
+  const listed = Array.isArray(hosts)
+    ? hosts.filter((host) => typeof host === "string" && host.trim() !== "")
+    : [];
+  const isHeldByHosts = elsewhere.hostsLimit === true && written !== "none" && listed.length > 0;
   const applied = isHeldByHosts ? "egress" : (written ?? elsewhere.networkOtherwise);
   const decided = ownField(elsewhere, "network");
   /** A network that is off already, or limited the same way, loses nothing. */
@@ -299,7 +298,8 @@ export function checkEntry(
     elsewhere.hosts !== true &&
     decided !== "full" &&
     (decided ?? applied) !== "none" &&
-    limitsHosts(value);
+    limitsHosts(value) &&
+    !(listed.length > 0 && listed.every((host) => [value].flat().includes(host)));
   for (const key of Object.keys(entry)) {
     const value = ownField(entry, key);
     if (value === undefined || value === null || key === "mode" || regExpTest(REMARK, key))
@@ -376,10 +376,14 @@ export function checkEntry(
 const MODES: readonly ChatPermissionMode[] = ["plan", "default", "auto-edit", "full-access"];
 const isMode = (value: unknown): boolean => MODES.some((mode) => mode === value);
 
-/** Whether an entry without a usable mode sets a limit that `used`, the profile that takes its place, may not have. */
+/**
+ * Whether an entry without a usable mode sets a limit that the start may not have. `used` is the profile that takes its
+ * place, and `inForce` the network and the hosts the start has with it.
+ */
 function entryLimits(
   entry: unknown,
   used: PermissionProfile | undefined,
+  inForce: Fields,
   elsewhere: SetElsewhere,
 ): boolean {
   const typed = isFields(entry) ? ownField(entry, "mode") : entry;
@@ -389,21 +393,10 @@ function entryLimits(
     if (meant >= 0 && meant < MODES.indexOf(used.mode)) return true;
   }
   if (!isFields(entry)) return false;
-  const decided = ownField(elsewhere, "network");
-  const inPlace = used?.sandboxNetwork ?? elsewhere.networkOtherwise;
-  const asked = ownField(entry, "sandboxNetwork");
-  if (decided === undefined && inPlace !== "none" && limitsNetwork(asked, inPlace)) return true;
-  const network = decided ?? inPlace;
-  const hosts = ownField(entry, "egressAllowlist");
-  const usedHosts = used?.egressAllowlist ?? [];
-  if (
-    elsewhere.hosts !== true &&
-    (network === "egress" || (elsewhere.hostsLimit === true && network !== "none")) &&
-    limitsHosts(hosts) &&
-    !(usedHosts.length > 0 && usedHosts.every((host) => [hosts].flat().includes(host)))
-  )
-    return true;
   const tools = ownField(entry, "tools");
+  // No part of the entry is read, so each is looked at as an unread one beside what is in force.
+  const isLostBeside = (part: Fields): boolean =>
+    checkEntry({ ...part, ...inForce }, undefined, elsewhere).lost.length > 0;
   const isRuleLost = (list: "deny" | "ask"): boolean => {
     const rules = isFields(tools) ? ownField(tools, list) : undefined;
     const held = [
@@ -415,7 +408,11 @@ function entryLimits(
   return (
     isRuleLost("deny") ||
     isRuleLost("ask") ||
-    checkEntry(entry, undefined, { ...elsewhere, networkOtherwise: inPlace }).lost.length > 0
+    isLostBeside(entry) ||
+    isLostBeside({
+      network: ownField(entry, "sandboxNetwork"),
+      hosts: ownField(entry, "egressAllowlist"),
+    })
   );
 }
 
@@ -469,6 +466,15 @@ export function checkProfileFiles(
   const project = directoryTrustAllowsRelaxations({ workspaceRoot, env })
     ? projectPermissionProfilesPath(workspaceRoot)
     : undefined;
+  const besideUsed = elsewhereFor(used?.source === "project" ? "project" : "user");
+  const typedNetwork = ownField(besideUsed, "network");
+  // The hosts of a flag or of the managed settings take the place of the profile's, and are not known here. A full
+  // network from there lifts them.
+  const hasOwnHosts = besideUsed.hosts !== true && typedNetwork !== "full";
+  const inForce = {
+    sandboxNetwork: typedNetwork ?? used?.sandboxNetwork ?? besideUsed.networkOtherwise,
+    egressAllowlist: hasOwnHosts ? used?.egressAllowlist : undefined,
+  };
   const checks: ProfileFileCheck[] = [];
   // One file is both where the home folder is the workspace. It is the project's there, as for the reader.
   for (const file of new Set([project ?? own, own])) {
@@ -492,7 +498,7 @@ export function checkProfileFiles(
     }
     const mode = isFields(entry) ? ownField(entry, "mode") : undefined;
     const why = `"${name}" there needs a mode: default, auto-edit, plan or full-access${mode === undefined ? "" : `, not ${quotedValue(mode)}`}`;
-    const isLost = entryLimits(entry, used, elsewhere);
+    const isLost = entryLimits(entry, used, inForce, elsewhere);
     checks.push({
       file,
       own: file === own,

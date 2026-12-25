@@ -651,13 +651,13 @@ function parseModelJudgeVerdict(rawText: string): { readonly score: number; read
   const start = cleaned.indexOf("{");
   const end = cleaned.lastIndexOf("}");
   if (start === -1 || end <= start) {
-    return { score: 0, reason: `model.judge returned non-JSON verdict: ${cleaned.slice(0, 120)}`, parsed: false };
+    return { score: 0, reason: `model.judge returned non-JSON verdict: ${textStart(cleaned, 120)}`, parsed: false };
   }
   let parsedJson: unknown;
   try {
     parsedJson = JSON.parse(cleaned.slice(start, end + 1));
   } catch {
-    return { score: 0, reason: `model.judge returned unparseable JSON verdict: ${cleaned.slice(0, 120)}`, parsed: false };
+    return { score: 0, reason: `model.judge returned unparseable JSON verdict: ${textStart(cleaned, 120)}`, parsed: false };
   }
   if (!isObject(parsedJson)) {
     return { score: 0, reason: "model.judge verdict was not a JSON object.", parsed: false };
@@ -813,7 +813,7 @@ export async function evaluateJudgeAsync(
     ...(actualModel !== model ? { requestedModel: model } : {}),
     rubric,
     parsed: verdict.parsed,
-    rawVerdict: rawVerdict.slice(0, 500),
+    rawVerdict: textStart(rawVerdict, 500),
     ...(usage !== undefined
       ? {
           usage: {
@@ -1547,3 +1547,4 @@ function failedRunCaseResult(
     error
   };
 }
+import { textStart } from "./society-text-cut.js";

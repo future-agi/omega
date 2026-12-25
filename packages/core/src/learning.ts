@@ -6643,7 +6643,7 @@ function previewLearningFeedbackValue(value: unknown, maxLength = 360): string {
   if (compacted.length === 0) return "";
   const screened = learningItemStoredContent(undefined, { agentId: "learning-preview", scope: "agent", content: compacted });
   if (screened === undefined) return "";
-  return screened.length > maxLength ? `${screened.slice(0, maxLength)}...` : screened;
+  return screened.length > maxLength ? `${textStart(screened, maxLength)}...` : screened;
 }
 
 function safeJsonStringify(value: unknown): string {
@@ -7463,7 +7463,7 @@ function stringRecordFromJson(value: JsonValue | undefined): Record<string, stri
 
 function firstSentence(value: string): string {
   const sentence = value.split(/[.!?]\s/, 1)[0]?.trim();
-  return sentence && sentence.length <= 180 ? sentence : value.slice(0, 180);
+  return sentence && sentence.length <= 180 ? sentence : textStart(value, 180);
 }
 
 function slug(value: string): string {
@@ -7589,3 +7589,4 @@ function skipRefusedMemoryWrite(error: unknown): undefined {
 import { ownField } from "./own-fields.js";
 // The model-bound text of a kept raised error (tool-result-failure.ts), for the lessons above.
 import { modelBoundToolError } from "./tool-result-failure.js";
+import { textStart } from "./society-text-cut.js";

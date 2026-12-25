@@ -789,7 +789,7 @@ function field(value: unknown, key: string): unknown {
 }
 
 function cut(value: string, max: number): string {
-  return value.length > max ? value.slice(0, max) : value;
+  return value.length > max ? textStart(value, max) : value;
 }
 
 function pick(value: unknown, keys: readonly string[], max = MAX_TEXT_CHARS): JsonObject {
@@ -897,3 +897,4 @@ function listResult(key: string, records: JsonObject[], truncatedByPaging: boole
   }
   return { [key]: kept, truncated };
 }
+import { textStart } from "../society-text-cut.js";

@@ -1,0 +1,353 @@
+[
+  {
+    "reason": "The one checked sender itself, one copy in each package that sends: it compares a fetch with the runtime's own, to know whether that one may add a key.",
+    "files": {
+      "packages/cli/src/same-host-fetch.ts": 1,
+      "packages/computer-use-provider/src/same-host-fetch.ts": 1,
+      "packages/core/src/same-host-fetch.ts": 1,
+      "packages/managed-client/src/same-host-fetch.ts": 1,
+      "packages/memory/src/same-host-fetch.ts": 1,
+      "packages/sandbox-hosted-provider/src/same-host-fetch.ts": 1
+    }
+  },
+  {
+    "reason": "Model providers: they keep the transport here and send every request through modelCall (model-call-deadline.ts), which is where localOnlyFetch sits.",
+    "files": {
+      "packages/agent-harness/src/agent/provider.ts": 1,
+      "packages/bench/src/memory-eval-codex-model.ts": 1,
+      "packages/cli/src/chat/clth-fusion-runner.ts": 1,
+      "packages/cli/src/chat/gateway-billed-cost.ts": 1,
+      "packages/cli/src/code-worker-provider-setup.ts": 1,
+      "packages/cli/src/connect/backend.ts": 8,
+      "packages/cli/src/providers/custom-provider-check.ts": 1,
+      "packages/cli/src/providers/resolve-selection.ts": 2,
+      "packages/core/src/model-key-hint.ts": 2,
+      "packages/core/src/models.ts": 1,
+      "packages/core/src/sap-ai-core-chat.ts": 1,
+      "packages/core/src/watsonx-chat.ts": 1,
+      "packages/studio/src/keys/one-key.ts": 1
+    }
+  },
+  {
+    "reason": "Embedders: they keep the transport here and send every text through sendEmbeddingRequest (embedder-pre-send-gate.ts), which is where localOnlyFetch sits.",
+    "files": {
+      "packages/cli/src/memory-embedder-selection.ts": 1,
+      "packages/core/src/azure-openai-embedder.ts": 1,
+      "packages/core/src/bedrock-embedder.ts": 1,
+      "packages/core/src/cloudflare-embedder.ts": 1,
+      "packages/core/src/cohere-embedder.ts": 1,
+      "packages/core/src/huggingface-embedder.ts": 1,
+      "packages/core/src/jina-embedder.ts": 1,
+      "packages/core/src/mistral-embedder.ts": 1,
+      "packages/core/src/multimodal-retrieval.ts": 1,
+      "packages/core/src/nomic-embedder.ts": 1,
+      "packages/core/src/ollama-embedder.ts": 1,
+      "packages/core/src/openai-embedder.ts": 1,
+      "packages/core/src/vertex-embedder.ts": 1,
+      "packages/core/src/voyage-embedder.ts": 1,
+      "packages/core/src/watsonx-embedder.ts": 1
+    }
+  },
+  {
+    "reason": "The transports themselves. They send what a caller gives them, and the callers that carry content wrap them in localOnlyFetch.",
+    "files": {
+      "packages/core/src/env-proxy-fetch.ts": 5,
+      "packages/core/src/model-http-fetch.ts": 4,
+      "packages/core/src/model-transport-proxy.child.ts": 3,
+      "packages/core/src/native-fetch.ts": 1,
+      "packages/core/src/web-search-providers.ts": 1
+    }
+  },
+  {
+    "reason": "A default, a comparison or a value kept for later: the request itself goes through the checked sender (sameHostFetch in the same file, fetchOmegaServerOrExplain for the server commands, A2AHttpClient for the remote agent tool, which checks the agent's address before this file asks for a token), goes to the editor bridge on this machine, or, for the daemon, is its health check without content.",
+    "files": {
+      "packages/agent-harness/src/agent/remote-a2a-oauth.ts": 1,
+      "packages/cli/src/chat/tui/entry.tsx": 1,
+      "packages/cli/src/chat/tui/live-controller.ts": 2,
+      "packages/cli/src/omega-server-client.ts": 10,
+      "packages/cli/src/portable-command.ts": 2,
+      "packages/cli/src/release-command.ts": 2,
+      "packages/core/src/alert-http-post.ts": 1,
+      "packages/core/src/futureagi-tracing.ts": 1,
+      "packages/core/src/hosted-rerankers.ts": 1,
+      "packages/core/src/qdrant-vector-store.ts": 1,
+      "packages/core/src/rerankers.ts": 1,
+      "packages/managed-client/src/client.ts": 1
+    }
+  },
+  {
+    "reason": "Requests without fetch (node:http or a WebSocket): assertLocalOnlyUrl checks the address right before them.",
+    "files": {
+      "packages/cli/src/sandbox-shell.ts": 1,
+      "packages/core/src/requests-toolkit.ts": 2,
+      "packages/core/src/trajectdb-client.ts": 4,
+      "packages/core/src/web-research.ts": 5,
+      "packages/memory/src/traject-memory-bridge.ts": 2,
+      "packages/realtime-soniox-provider/src/session.ts": 1
+    }
+  },
+  {
+    "reason": "Tools a person connected and that call their own service: connectors, MCP servers, API tools made from a document, a GitHub App. Local-only mode does not cover them, and the docs say so under \"Not covered\".",
+    "files": {
+      "packages/core/src/connector-catalog/index.ts": 1,
+      "packages/core/src/connectors/airtable.ts": 1,
+      "packages/core/src/connectors/asana.ts": 1,
+      "packages/core/src/connectors/attio.ts": 1,
+      "packages/core/src/connectors/bamboohr.ts": 1,
+      "packages/core/src/connectors/bitbucket.ts": 1,
+      "packages/core/src/connectors/box.ts": 1,
+      "packages/core/src/connectors/calendly.ts": 1,
+      "packages/core/src/connectors/clickup.ts": 1,
+      "packages/core/src/connectors/coda.ts": 1,
+      "packages/core/src/connectors/confluence.ts": 1,
+      "packages/core/src/connectors/datadog.ts": 1,
+      "packages/core/src/connectors/discord.ts": 1,
+      "packages/core/src/connectors/docusign.ts": 1,
+      "packages/core/src/connectors/dropbox.ts": 1,
+      "packages/core/src/connectors/figma.ts": 1,
+      "packages/core/src/connectors/freshdesk.ts": 1,
+      "packages/core/src/connectors/front.ts": 1,
+      "packages/core/src/connectors/github.ts": 1,
+      "packages/core/src/connectors/gitlab.ts": 1,
+      "packages/core/src/connectors/gong.ts": 1,
+      "packages/core/src/connectors/google-calendar.ts": 1,
+      "packages/core/src/connectors/google-docs-tasks.ts": 1,
+      "packages/core/src/connectors/google-workspace.ts": 1,
+      "packages/core/src/connectors/greenhouse.ts": 1,
+      "packages/core/src/connectors/help-scout.ts": 1,
+      "packages/core/src/connectors/hubspot.ts": 1,
+      "packages/core/src/connectors/intercom.ts": 1,
+      "packages/core/src/connectors/jira-linear.ts": 1,
+      "packages/core/src/connectors/klaviyo.ts": 1,
+      "packages/core/src/connectors/linkedin.ts": 1,
+      "packages/core/src/connectors/mailchimp.ts": 1,
+      "packages/core/src/connectors/microsoft-365.ts": 1,
+      "packages/core/src/connectors/miro.ts": 1,
+      "packages/core/src/connectors/mixpanel.ts": 1,
+      "packages/core/src/connectors/monday.ts": 1,
+      "packages/core/src/connectors/notion.ts": 1,
+      "packages/core/src/connectors/okta.ts": 1,
+      "packages/core/src/connectors/pagerduty.ts": 1,
+      "packages/core/src/connectors/pipedrive.ts": 1,
+      "packages/core/src/connectors/posthog.ts": 1,
+      "packages/core/src/connectors/quickbooks.ts": 1,
+      "packages/core/src/connectors/reddit.ts": 1,
+      "packages/core/src/connectors/salesforce.ts": 1,
+      "packages/core/src/connectors/sendgrid.ts": 1,
+      "packages/core/src/connectors/sentry.ts": 1,
+      "packages/core/src/connectors/servicenow.ts": 1,
+      "packages/core/src/connectors/shopify.ts": 1,
+      "packages/core/src/connectors/slack.ts": 1,
+      "packages/core/src/connectors/smartsheet.ts": 1,
+      "packages/core/src/connectors/stripe.ts": 1,
+      "packages/core/src/connectors/supabase.ts": 1,
+      "packages/core/src/connectors/todoist.ts": 1,
+      "packages/core/src/connectors/trello.ts": 1,
+      "packages/core/src/connectors/twilio.ts": 1,
+      "packages/core/src/connectors/twitter.ts": 1,
+      "packages/core/src/connectors/typeform.ts": 1,
+      "packages/core/src/connectors/vercel.ts": 1,
+      "packages/core/src/connectors/webflow.ts": 1,
+      "packages/core/src/connectors/wikipedia-arxiv.ts": 1,
+      "packages/core/src/connectors/wordpress.ts": 1,
+      "packages/core/src/connectors/xero.ts": 1,
+      "packages/core/src/connectors/youtube.ts": 1,
+      "packages/core/src/connectors/zendesk.ts": 1,
+      "packages/core/src/connectors/zoho-crm.ts": 1,
+      "packages/core/src/connectors/zoom.ts": 1,
+      "packages/core/src/harness-os/forge/github-app.ts": 2,
+      "packages/core/src/mcp.ts": 3,
+      "packages/core/src/openapi.ts": 1
+    }
+  },
+  {
+    "reason": "Commands that exist to publish or manage one thing a person names, on a server that person names (deploy, hub, plugins, datasets, evaluators, experiments, traces); the vulnerability look-up of a local deployment sends names and versions of public packages to osv.dev. Local-only mode does not cover them, and the docs say so under \"Not covered\".",
+    "files": {
+      "packages/agent-server/src/deploy/client.ts": 1,
+      "packages/agent-server/src/deploy/control-plane.ts": 1,
+      "packages/agent-server/src/deploy/local-docker-vulns.ts": 1,
+      "packages/cli/src/datasets-command.ts": 2,
+      "packages/cli/src/datasets-import.ts": 2,
+      "packages/cli/src/deploy-control-plane-fetch.ts": 1,
+      "packages/cli/src/deploy-cron.ts": 1,
+      "packages/cli/src/deploy-list.ts": 1,
+      "packages/cli/src/deploy-platform.ts": 3,
+      "packages/cli/src/deploy-remote.ts": 1,
+      "packages/cli/src/evaluators-command.ts": 1,
+      "packages/cli/src/experiment-import.ts": 1,
+      "packages/cli/src/experiment-remote.ts": 2,
+      "packages/cli/src/experiment-start.ts": 2,
+      "packages/cli/src/hub/hub-command.ts": 1,
+      "packages/cli/src/hub/hub-registry-command.ts": 1,
+      "packages/cli/src/hub/hub-source.ts": 1,
+      "packages/cli/src/plugin-command.ts": 1,
+      "packages/cli/src/trace-ship.ts": 1
+    }
+  },
+  {
+    "reason": "Sign-in, keys and account details: the request holds a credential, a key's own check, an account setting or a member's address, or reads the Gateway's model list without a search word; never a prompt, a search or a file.",
+    "files": {
+      "packages/cli/src/account-command.ts": 8,
+      "packages/cli/src/auth-command.ts": 3,
+      "packages/cli/src/auth/oauth.ts": 3,
+      "packages/cli/src/channels-command.ts": 2,
+      "packages/cli/src/chat/mcp-oauth-discovery.ts": 1,
+      "packages/cli/src/chat/mcp-oauth.ts": 2,
+      "packages/cli/src/connect/oauth-flow.ts": 4,
+      "packages/cli/src/connect/providers.ts": 1,
+      "packages/cli/src/connect/token-request-fetch.ts": 1,
+      "packages/cli/src/connect/vertex-adc.ts": 2,
+      "packages/cli/src/doctor/own-provider-online-check.ts": 1,
+      "packages/cli/src/gateway-cli-commands.ts": 1,
+      "packages/cli/src/gateway-client.ts": 6,
+      "packages/cli/src/providers/live-key-check.ts": 2,
+      "packages/core/src/a2a-client.ts": 1,
+      "packages/core/src/secrets.ts": 1,
+      "packages/core/src/vertex-auth.ts": 1,
+      "packages/studio/src/keys/key-check.ts": 1
+    }
+  },
+  {
+    "reason": "Reads a public list, a release, a download, a storage bucket or the state and events of a server. The request holds nothing a person typed, attached or said.",
+    "files": {
+      "packages/cli/src/cli-main.ts": 1,
+      "packages/cli/src/connect/local-model-memory.ts": 1,
+      "packages/cli/src/connect/local-server-probe.ts": 1,
+      "packages/cli/src/connect/model-list-refresh.ts": 1,
+      "packages/cli/src/connect/model-registry-import.ts": 1,
+      "packages/cli/src/connect/models-dev.ts": 1,
+      "packages/cli/src/delegated-work-mailbox-interaction-helpers.ts": 1,
+      "packages/cli/src/doctor/server-checks.ts": 1,
+      "packages/cli/src/export-archive.ts": 1,
+      "packages/cli/src/gaia-dataset.ts": 1,
+      "packages/cli/src/permissions-command.ts": 1,
+      "packages/cli/src/update/bundle-update.ts": 2,
+      "packages/cli/src/update/homebrew-formula.ts": 1,
+      "packages/cli/src/update/package-manager-update.ts": 1,
+      "packages/cli/src/update/staged-install.ts": 1,
+      "packages/core/src/capability-pack-url.ts": 1,
+      "packages/core/src/deployments.ts": 1,
+      "packages/core/src/object-storage-loaders.ts": 1,
+      "packages/memory/src/backends/memory-neo4j.ts": 1
+    }
+  },
+  {
+    "reason": "Usage counts and metrics. Their fields are fixed names and numbers without prompt, answer or file text, and each has its own switch.",
+    "files": {
+      "packages/agent-server/src/serve/runtime-metrics-export.ts": 1,
+      "packages/cli/src/telemetry/client.ts": 1,
+      "packages/cli/src/telemetry/detached-flush.ts": 1,
+      "packages/core/src/oss-telemetry/client.ts": 1,
+      "packages/core/src/otel-genai-metrics.ts": 1
+    }
+  },
+  {
+    "reason": "Stays on this machine: a loopback address, a Unix socket or a local container.",
+    "files": {
+      "packages/agent-server/src/deploy/health-wait.ts": 1,
+      "packages/agent-server/src/deploy/local-docker-ops.ts": 1,
+      "packages/agent-server/src/deploy/local-docker-runs.ts": 1,
+      "packages/agent-server/src/deploy/local-docker.ts": 2,
+      "packages/agent-server/src/deploy/local-revision-router.ts": 1,
+      "packages/agent-server/src/deploy/local-runtime-runs.ts": 1,
+      "packages/agent-server/src/deploy/local-runtime-stop.ts": 1,
+      "packages/agent-server/src/deploy/revision-control-client.ts": 1,
+      "packages/agent-server/src/deploy/revision-cutover.ts": 1,
+      "packages/bench/src/memory-livesource-lane.ts": 1,
+      "packages/cli/src/chat/operator-send.ts": 1,
+      "packages/cli/src/chat/tui-sim-fixture-tools.ts": 1,
+      "packages/cli/src/dev/dev-observation.ts": 1,
+      "packages/cli/src/dev/dev-terminal.ts": 1,
+      "packages/cli/src/ide-command.ts": 5,
+      "packages/cli/src/serve-ready.ts": 1,
+      "packages/core/src/harness-os/sandbox-conformance/service-cases.ts": 1,
+      "packages/core/src/harness-os/sandbox/service-support.ts": 2,
+      "packages/core/src/harness-os/sandbox/session-transport.ts": 1,
+      "packages/studio-adapter-bridge/src/asgi.ts": 3,
+      "packages/studio-adapter-bridge/src/client.ts": 1,
+      "packages/studio/src/worker/observation-carrier.ts": 1
+    }
+  },
+  {
+    "reason": "Passes on what another program sends: the proxy of a sandboxed command, and the router in front of a fleet of Omega servers. The docs name commands under \"Not covered\".",
+    "files": {
+      "packages/core/src/harness-os/tenant-lease/router-upstream.ts": 2,
+      "packages/core/src/sandbox-egress-proxy.ts": 2
+    }
+  },
+  {
+    "reason": "A conformance check a developer runs by hand against a system that person names. It sends its own made-up texts or silence, nothing a person typed.",
+    "files": {
+      "packages/core/src/memory-temporal-live-proof.ts": 1,
+      "packages/realtime-telephony-provider/src/sip-signaling-probe.ts": 2,
+      "packages/studio-protocol/src/conformance/shape-suite.ts": 1,
+      "packages/workflow-runtime-adapter/src/request-boundary-probe.ts": 2
+    }
+  },
+  {
+    "reason": "Inside one Omega server: the front of `omega serve` passes a request to the Studio process it runs on this machine, and the Studio page in a browser talks to the server it was loaded from. That page can also read, not send, a thread from another Studio address a person pastes. What the server itself sends on goes through localOnlyFetch.",
+    "files": {
+      "packages/agent-server/src/serve/crons.ts": 3,
+      "packages/agent-server/src/serve/front-server.ts": 1,
+      "packages/agent-server/src/serve/mounts/a2a.ts": 5,
+      "packages/agent-server/src/serve/mounts/langgraph/mount.ts": 3,
+      "packages/agent-server/src/serve/mounts/langgraph/thread-stream-ws.ts": 2,
+      "packages/agent-server/src/serve/mounts/mcp.ts": 1,
+      "packages/agent-server/src/serve/mounts/metrics.ts": 1,
+      "packages/agent-server/src/serve/preset-delete.ts": 3,
+      "packages/agent-server/src/serve/proxy.ts": 1,
+      "packages/agent-server/src/serve/thread-prune.ts": 2,
+      "packages/agent-server/src/serve/thread-ttl.ts": 1,
+      "packages/studio-protocol/src/client/client.ts": 1,
+      "packages/studio-protocol/src/client/fetch.ts": 1,
+      "packages/studio-protocol/src/client/sse.ts": 1,
+      "packages/studio-ui/src/app/chunk-reimport.ts": 1,
+      "packages/studio-ui/src/connection/connection.ts": 3,
+      "packages/studio-ui/src/connection/link-offer.ts": 1,
+      "packages/studio-ui/src/connection/server-kind.ts": 1
+    }
+  },
+  {
+    "reason": "Answers to a chat platform a person connected, the files of its messages, and webhooks a person configured. Local-only mode does not cover them, and the docs say so under \"Not covered\".",
+    "files": {
+      "packages/agent-server/src/channels/slack-handler.ts": 1,
+      "packages/agent-server/src/serve/mounts/a2a-push-delivery.ts": 1,
+      "packages/agent-server/src/serve/mounts/channels-gmail.ts": 3,
+      "packages/agent-server/src/serve/mounts/channels-slack.ts": 1,
+      "packages/agent-server/src/serve/mounts/channels-teams.ts": 3,
+      "packages/agent-server/src/serve/mounts/channels-telegram.ts": 4,
+      "packages/agent-server/src/serve/mounts/channels-whatsapp.ts": 3,
+      "packages/agent-server/src/serve/run-events/sender.ts": 1,
+      "packages/gateway/src/adapters/gmail-watch.ts": 1,
+      "packages/gateway/src/adapters/gmail.ts": 1,
+      "packages/gateway/src/adapters/slack.ts": 1,
+      "packages/gateway/src/adapters/teams.ts": 2,
+      "packages/gateway/src/adapters/telegram.ts": 2,
+      "packages/gateway/src/adapters/whatsapp.ts": 1
+    }
+  },
+  {
+    "reason": "The browser tool: its own browser and the proxy that browser sends through. Local-only mode does not cover it, and the docs say so under \"Not covered\".",
+    "files": {
+      "packages/browser-tools-provider/src/cdp-endpoint-scope.ts": 1,
+      "packages/browser-tools-provider/src/egress-proxy-upstream.ts": 9
+    }
+  },
+  {
+    "reason": "A connection to a database that a person's code configures: Postgres, MySQL, Cassandra, and through memory-tls.ts Redis, MongoDB and the other stores without HTTP. Local-only mode does not cover them, and the docs say so under \"Not covered\".",
+    "files": {
+      "packages/memory/src/backends/memory-cassandra-client.ts": 1,
+      "packages/memory/src/backends/memory-mysql-client.ts": 2,
+      "packages/memory/src/backends/memory-pgvector-pool.ts": 2,
+      "packages/memory/src/backends/memory-tls.ts": 2
+    }
+  },
+  {
+    "reason": "Clients a person's own program starts for the server it names. Local-only mode does not cover them, and the docs say so under \"Not covered\". `@omega/managed-client` is covered: only its webhook callback is not.",
+    "files": {
+      "packages/managed-client/src/approval-callback.ts": 1,
+      "packages/sdk/src/fleet.ts": 1,
+      "packages/sdk/src/remote/client.ts": 1
+    }
+  }
+]

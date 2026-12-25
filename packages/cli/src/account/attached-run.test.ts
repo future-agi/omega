@@ -23,7 +23,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { accountCommand } from "../account-command.js";
 import { OmegaAccountStore } from "./session-store.js";
@@ -431,6 +431,20 @@ describe("omega account usage", () => {
 });
 
 describe("runAttached / watchRun", () => {
+  it("refuses an attached prompt before contacting a remote server in local-only mode", async () => {
+    const fetchImpl = vi.fn<typeof fetch>();
+    await expect(
+      runAttached(
+        SERVER,
+        new RedactedSecret(SESSION_TOKEN, "s"),
+        { prompt: "SECRETWORD" },
+        fetchImpl,
+        { env: { OMEGA_LOCAL_ONLY: "1" } },
+      ),
+    ).rejects.toThrow(/OMEGA_LOCAL_ONLY/);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
   it("reports a watch timeout as STILL RUNNING, and does not claim the run failed or was stopped", async () => {
     let now = 0;
     await expect(

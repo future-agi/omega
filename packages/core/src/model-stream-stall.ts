@@ -111,7 +111,7 @@ function safeProviderId(providerId: string | undefined): string | undefined {
   } catch {
     return "unknown";
   }
-  return masked.slice(0, 200);
+  return textStart(masked, 200);
 }
 
 /**
@@ -256,44 +256,9 @@ export interface ModelStreamStallOptions {
   readonly streamIdleTimeoutMs?: number;
 }
 
-function isPrivateModelIpv4(host: string): boolean {
-  const parts = host.split(".");
-  if (parts.length !== 4 || parts.some((part) => !/^\d+$/u.test(part))) return false;
-  const octets = parts.map((part) => Number(part));
-  if (octets.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return false;
-  const first = octets[0]!;
-  const second = octets[1]!;
-  return first === 10
-    || first === 127
-    || first === 169 && second === 254
-    || first === 192 && second === 168
-    || first === 172 && second >= 16 && second <= 31;
-}
-
-function isPrivateModelIpv6(host: string): boolean {
-  const normalized = host.split("%", 1)[0]!;
-  if (normalized === "::" || normalized === "::1") return true;
-  // fc00::/7 is IPv6 unique-local, and fe80::/10 is link-local.
-  if (/^(?:f[cd]|fe[89ab])/iu.test(normalized)) return true;
-  const mapped = /^::ffff:(\d+(?:\.\d+){3})$/iu.exec(normalized)?.[1];
-  if (mapped !== undefined) return isPrivateModelIpv4(mapped);
-  const mappedHex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/iu.exec(normalized);
-  if (mappedHex === undefined || mappedHex === null) return false;
-  const first = Number.parseInt(mappedHex[1]!, 16);
-  const second = Number.parseInt(mappedHex[2]!, 16);
-  return isPrivateModelIpv4(`${first >>> 8}.${first & 255}.${second >>> 8}.${second & 255}`);
-}
-
-/** True for loopback, private/link-local and `.local` model-server URLs. */
-export function isLocalModelBaseUrl(value: string): boolean {
-  try {
-    const host = new URL(value.trim()).hostname.toLowerCase().replace(/^\[|\]$/gu, "").replace(/\.$/u, "");
-    if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host === "0.0.0.0") return true;
-    return host.includes(":") ? isPrivateModelIpv6(host) : isPrivateModelIpv4(host);
-  } catch {
-    return false;
-  }
-}
+// Loopback, private or link-local addresses and `.local` names: the one rule for "this model server is local".
+export { isLocalModelBaseUrl } from "@omega/memory/local-only";
+import { isLocalModelBaseUrl } from "@omega/memory/local-only";
 
 /** Ollama Cloud is hosted; every other Ollama endpoint is treated as self-hosted for timeout defaults. */
 export function isHostedOllamaBaseUrl(value: string): boolean {
@@ -419,3 +384,4 @@ export function resolveModelTotalTimeoutMs(option: number | undefined): number |
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { AsyncLocalStorage } from "node:async_hooks";
 import { maskKnownCredentialValues } from "./provider-secret-mask.js";
+import { textStart } from "./society-text-cut.js";

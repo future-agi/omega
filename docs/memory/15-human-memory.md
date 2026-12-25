@@ -57,7 +57,7 @@ places where we spelled a human mechanism wrong and the measurement said so.
 
    <details><summary>Source</summary>
 
-   `packages/memory/src/stores/memory.ts:12335`, `packages/memory/src/service/gate.ts:355-391`.
+   `packages/memory/src/stores/memory.ts:12335`, `packages/memory/src/service/gate.ts:359-395`.
 
    </details>
 
@@ -81,7 +81,7 @@ savings data). Bjork & Bjork's two-variable theory splits *retrieval strength* (
 
 The layer implements decay three times. The read path's law is stated in its own header —
 `score = tierWeight(evidenceClass) * 0.5^(ageMs / halfLifeMs(tier)) * (1 + boostWeight * log2(1 + validatedUses))`
-(`packages/memory/src/read/decay.ts:6`) — with per-tier half-lives (`DEFAULT_DURABLE_HALF_LIFE_MS`,
+(`packages/memory/src/read/decay.ts:46`) — with per-tier half-lives (`DEFAULT_DURABLE_HALF_LIFE_MS`,
 90 days vs 7 for unverified, `packages/memory/src/read/decay.ts:46-49`), and a validated use resets the forgetting clock
 (the age anchor is `Math.max(recordedMs, validatedMs)`, `packages/memory/src/read/decay.ts:101`) — the spaced-repetition
 dynamic, named as such in the code's comment. The ranking-side twin adds retention classes and a
@@ -199,7 +199,7 @@ So the gist leg was built: a deterministic gist trace per record (`deriveMemoryG
 `packages/memory/src/memory-gist.ts:162`), an authored-gist override (`memoryGistTextOf`, `packages/memory/src/memory-gist.ts:201`),
 a gist document-embedding index inside the store (`packages/memory/src/stores/memory.ts`), and a below-cutoff rescue
 splice through the same permutation-safe machinery join completion uses
-(`promoteGistRescueRanking`, `packages/memory/src/memory-gist.ts:291-346`) — default **off**
+(`promoteGistRescueRanking`, `packages/memory/src/memory-gist.ts:292-347`) — default **off**
 (`DEFAULT_MEMORY_GIST_RESCUE`, `packages/memory/src/memory-gist.ts:81`), rank 1 bit-identical by construction. Then it
 was measured under a pre-registration committed before the first provider call
 (registration,
@@ -275,13 +275,13 @@ gist at product scale, with an honest ≈0 prediction on single-pass benchmarks.
 <a id="source-sleep-chain"></a>
 <details><summary>Source</summary>
 
-`restCycleApplyPort` is optional; without an injected port, `--apply` binds a file-backed store: `packages/cli/src/memory-command.ts:138-143`, `packages/cli/src/memory-command.ts:1609-1616`.
+`restCycleApplyPort` is optional; without an injected port, `--apply` binds a file-backed store: `packages/cli/src/memory-command.ts:138-143`, `packages/cli/src/memory-command.ts:1611-1618`.
 
 - Idle-gated runner chain: `packages/core/src/memory-rest-cycle-runner.ts:11-14`.
 - Sleep daemon header, "the same way humans sleep on a schedule": `packages/core/src/sleep-daemon.ts:6-8`.
 - Reconciliation pass aiming to improve memory, not only shrink it: `packages/core/src/sleep-daemon.ts:17-23`.
 
-`memoryRestCycleTick` constructs `MemoryRestCycleRunner` and selects the apply port: `packages/cli/src/memory-command.ts:1651-1670`; `approvePlan` and `verifyPlan` hooks before apply: `packages/core/src/memory-rest-cycle-runner.ts:397-413`.
+`memoryRestCycleTick` constructs `MemoryRestCycleRunner` and selects the apply port: `packages/cli/src/memory-command.ts:1653-1672`; `approvePlan` and `verifyPlan` hooks before apply: `packages/core/src/memory-rest-cycle-runner.ts:397-413`.
 - Consolidation writer appends `observe` events: `packages/memory/src/mgmt/consolidation.ts:209-217`.
 
 </details>

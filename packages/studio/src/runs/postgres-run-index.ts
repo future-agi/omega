@@ -45,7 +45,7 @@ export async function insertQueuedRun(sql: Transact, run: QueuedRunRow, maskScop
       created_at, started_at, updated_at, interrupted_at, last_checkpoint_id, core_claim_id,
       workflow_json, input_json, breakpoints_json, steps_json, checkpoints_json, start_metadata_json, mask_scope
     ) VALUES ($1, $2, 'queued', NULL, NULL, NULL, 0, NULL, '', $3, $3, $3, NULL, NULL, NULL, $4, $5, $6, '[]', '[]', $7, $8)
-  `, [run.id, run.workflowId, run.createdAt, JSON.stringify(run.workflow), JSON.stringify(run.input), json(run.breakpoints),
+  `, [run.id, run.workflowId, run.createdAt, wellFormedJson(run.workflow), wellFormedJson(run.input), json(run.breakpoints),
     startMetadataJson(run.input), maskScope ?? null]);
 }
 
@@ -127,7 +127,7 @@ export class PostgresStudioRunIndexStore implements StudioRunIndexStore {
       start.id, start.workflowId, status, owner?.pid ?? null, owner?.server ?? null, owner?.attempt ?? null,
       start.executionId, start.traceId, start.createdAt, start.startedAt, now,
       start.checkpoints.at(-1)?.id ?? null, start.coreClaimId ?? null,
-      JSON.stringify(start.workflow), JSON.stringify(start.input), json(start.breakpoints),
+      wellFormedJson(start.workflow), wellFormedJson(start.input), json(start.breakpoints),
       JSON.stringify(start.steps), JSON.stringify(start.checkpoints), runtimeKey(ownRuntime(owner)), runtimeKey(ownIncarnation(owner)),
       startMetadataJson(start.startMetadata === undefined ? start.input : { metadata: start.startMetadata })
     ]);
@@ -361,3 +361,4 @@ export class PostgresStudioRunIndexStore implements StudioRunIndexStore {
     if (result.rowCount !== 1) throw new StudioRunOwnershipLost(id);
   }
 }
+import { wellFormedJson } from "../whole-text.js";

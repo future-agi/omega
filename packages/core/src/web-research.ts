@@ -247,7 +247,7 @@ export function createBraveSearchPort(options: {
     throw new Error("createBraveSearchPort: apiKey is required (web search is fail-closed).");
   }
   const endpoint = options.endpoint ?? "https://api.search.brave.com/res/v1/web/search";
-  const fetchImpl: FetchLike = sameHostFetch(options.fetchImpl ?? (globalThis.fetch as unknown as FetchLike));
+  const fetchImpl: FetchLike = sameHostFetch(options.fetchImpl ?? (globalThis.fetch as unknown as FetchLike), { what: "Web search" });
   return {
     id: "brave-search",
     async search(query, opts) {
@@ -298,7 +298,7 @@ export function createParallelSearchPort(options: {
     throw new Error("createParallelSearchPort: apiKey is required (web search is fail-closed).");
   }
   const endpoint = options.endpoint ?? "https://api.parallel.ai/v1/search";
-  const fetchImpl: FetchLike = sameHostFetch(options.fetchImpl ?? (globalThis.fetch as unknown as FetchLike));
+  const fetchImpl: FetchLike = sameHostFetch(options.fetchImpl ?? (globalThis.fetch as unknown as FetchLike), { what: "Web search" });
   return {
     id: "parallel-search",
     async search(query, opts) {
@@ -326,7 +326,7 @@ export function createParallelSearchPort(options: {
         return {
           title: String(r["title"] ?? ""),
           url: String(r["url"] ?? ""),
-          snippet: excerpts.map((e) => String(e)).join("\n").slice(0, 2_000),
+          snippet: textStart(excerpts.map((e) => String(e)).join("\n"), 2_000),
           ...(publishDate !== undefined ? { age: publishDate } : {})
         };
       }), count);
@@ -350,7 +350,7 @@ export function createFirecrawlSearchPort(options: {
     throw new Error("createFirecrawlSearchPort: apiKey is required (web search is fail-closed).");
   }
   const endpoint = options.endpoint ?? "https://api.firecrawl.dev/v2/search";
-  const fetchImpl: FetchLike = sameHostFetch(options.fetchImpl ?? (globalThis.fetch as unknown as FetchLike));
+  const fetchImpl: FetchLike = sameHostFetch(options.fetchImpl ?? (globalThis.fetch as unknown as FetchLike), { what: "Web search" });
   return {
     id: "firecrawl-search",
     async search(query, opts) {
@@ -367,7 +367,7 @@ export function createFirecrawlSearchPort(options: {
       return linkedResults(results.map((r) => ({
         title: String(r["title"] ?? ""),
         url: String(r["url"] ?? ""),
-        snippet: String(r["description"] ?? "").slice(0, 2_000),
+        snippet: textStart(String(r["description"] ?? ""), 2_000),
       })), count);
     }
   };
@@ -389,7 +389,7 @@ export function createExaSearchPort(options: {
     throw new Error("createExaSearchPort: apiKey is required (web search is fail-closed).");
   }
   const endpoint = options.endpoint ?? "https://api.exa.ai/search";
-  const fetchImpl: FetchLike = sameHostFetch(options.fetchImpl ?? (globalThis.fetch as unknown as FetchLike));
+  const fetchImpl: FetchLike = sameHostFetch(options.fetchImpl ?? (globalThis.fetch as unknown as FetchLike), { what: "Web search" });
   return {
     id: "exa-search",
     async search(query, opts) {
@@ -408,7 +408,7 @@ export function createExaSearchPort(options: {
         return {
           title: String(r["title"] ?? ""),
           url: String(r["url"] ?? ""),
-          snippet: String(r["text"] ?? r["summary"] ?? "").slice(0, 2_000),
+          snippet: textStart(String(r["text"] ?? r["summary"] ?? ""), 2_000),
           ...(published !== undefined ? { age: published } : {})
         };
       }), count);
@@ -432,7 +432,7 @@ export function createYouSearchPort(options: {
     throw new Error("createYouSearchPort: apiKey is required (web search is fail-closed).");
   }
   const endpoint = options.endpoint ?? "https://api.ydc-index.io/v1/search";
-  const fetchImpl: FetchLike = sameHostFetch(options.fetchImpl ?? (globalThis.fetch as unknown as FetchLike));
+  const fetchImpl: FetchLike = sameHostFetch(options.fetchImpl ?? (globalThis.fetch as unknown as FetchLike), { what: "Web search" });
   return {
     id: "you-search",
     async search(query, opts) {
@@ -450,7 +450,7 @@ export function createYouSearchPort(options: {
         return {
           title: String(r["title"] ?? ""),
           url: String(r["url"] ?? ""),
-          snippet: (snippets.length > 0 ? snippets.map((s) => String(s)).join("\n") : String(r["description"] ?? "")).slice(0, 2_000),
+          snippet: textStart(snippets.length > 0 ? snippets.map((s) => String(s)).join("\n") : String(r["description"] ?? ""), 2_000),
         };
       }), count);
     }
@@ -650,6 +650,7 @@ export function createHttpWebFetchPort(options: {
     id: "http-fetch",
     async fetchPage(url, opts) {
       const maxChars = Math.max(200, Math.min(200_000, opts?.maxChars ?? 8000));
+      assertLocalOnlyUrl(url, "Reading web pages", environment);
       const requestSignal = webFetchPoolSignal(options, webRequestSignal(options.timeoutMs).signal);
       let responseUrl = url;
       let res: FetchLikeResponse;
@@ -733,7 +734,7 @@ export function createHttpWebFetchPort(options: {
       const page: WebPage = {
         url: responseUrl,
         title,
-        text: text.slice(0, maxChars),
+        text: textStart(text, maxChars),
         truncated: text.length > maxChars,
         retrievalPath: "programmatic",
         ...(contentType !== undefined ? { contentType } : {}),
@@ -1100,7 +1101,7 @@ function pdfTextPreview(
     const part = `${text.length > 0 ? "\n\n" : ""}[Page ${segment.unit.ordinal}]\n${segment.text}`;
     const remaining = maxChars - text.length;
     if (part.length > remaining) {
-      return { text: text + part.slice(0, Math.max(0, remaining)), truncated: true };
+      return { text: text + textStart(part, Math.max(0, remaining)), truncated: true };
     }
     text += part;
   }
@@ -1876,3 +1877,5 @@ function watchWebFetchRequest(
   });
 }
 import { sameHostFetch } from "./same-host-fetch.js";
+import { assertLocalOnlyUrl } from "./local-only.js";
+import { textStart } from "./society-text-cut.js";

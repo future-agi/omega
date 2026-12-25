@@ -16,7 +16,7 @@ export function withAnswerCaveat(message: Message, caveat: string | undefined): 
         ...message,
         metadata: {
           ...(message.metadata ?? {}),
-          [ANSWER_CAVEAT_METADATA_KEY]: caveat.slice(0, ANSWER_CAVEAT_MAX_CHARS),
+          [ANSWER_CAVEAT_METADATA_KEY]: textStart(caveat, ANSWER_CAVEAT_MAX_CHARS),
         },
       };
 }
@@ -51,3 +51,4 @@ export function withCaveatsForModel(history: readonly Message[]): Message[] {
     };
   });
 }
+import { textStart } from "../society/text-start.js";

@@ -147,7 +147,7 @@ export function assembleReplaySet(input: AssembleReplaySetInput): OmegaReplayFix
     fixtures.push({
       fixtureId,
       capability: row.capability,
-      label: row.taskInput.slice(0, 200),
+      label: textStart(row.taskInput, 200),
       kind: "holdout-row",
       sourceLoopId: entry.loopId,
       sourceTaskId: row.rowId,
@@ -165,7 +165,7 @@ export function assembleReplaySet(input: AssembleReplaySetInput): OmegaReplayFix
       "regression";
     const label =
       suite.name ??
-      suite.description?.slice(0, 200) ??
+      (suite.description === undefined ? undefined : textStart(suite.description, 200)) ??
       suite.id;
     fixtures.push({
       fixtureId,
@@ -513,3 +513,4 @@ function slugify(value: string): string {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
 }
+import { textStart } from "./society-text-cut.js";

@@ -276,7 +276,7 @@ Dropping the newest line is invisible to everyone, because the chain has no leng
 
 <details><summary>Source</summary>
 
-`verifyChain` reads the stored copy, the JSONL file or the entry store when one is set (`packages/core/src/harness-os/runtime/promotion-ledger.ts:180-191`); `verifyPromotionChain` (`packages/core/src/harness-os/runtime/promotion-ledger.ts:203-209`).
+`verifyChain` reads the stored copy, the JSONL file or the entry store when one is set (`packages/core/src/harness-os/runtime/promotion-ledger.ts:180-191`); `verifyPromotionChain` (`packages/core/src/harness-os/runtime/promotion-ledger.ts:242-276`).
 
 </details>
 

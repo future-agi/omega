@@ -1,0 +1,14 @@
+/* A key's field (KeyField.tsx): Show or Hide stands inside the field's right end, as tall as the field, and what is typed stops before it. */
+.key-field { position: relative; min-width: 0; display: flex; }
+.key-field.key-field > input { flex: 1; min-width: 0; padding-right: 60px; }
+.key-field-show {
+  position: absolute; top: 0; right: 0; bottom: 0; min-width: 56px; padding: 0 10px; border: 0; background: none; color: var(--primary); font: inherit; cursor: pointer;
+}
+.key-field-show[aria-pressed="true"] { font-weight: 600; }
+.key-field-show:disabled { color: var(--text-2); cursor: default; }
+.key-field-show:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; border-radius: var(--radius); }
+/* Phones: a 44 px target, and 16 px text so focusing the field does not zoom the page. */
+@media (max-width: 599px) {
+  .key-field.key-field > input { height: 44px; font-size: 16px; }
+  .key-field-show { font-size: 16px; }
+}

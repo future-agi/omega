@@ -172,35 +172,42 @@ export async function planForgetByQuery(
 export async function stillStoredCopies(
   context: ForgetToolContext,
   erased: readonly MemoryRecord[],
-): Promise<JsonObject[]> {
-  if (erased.length === 0) return [];
+): Promise<{ readonly named: readonly JsonObject[]; readonly more: number }> {
+  if (erased.length === 0) return { named: [], more: 0 };
   const rest = await listProjectMemoryRecords(context.memory, context).catch(
     () => [] as MemoryRecord[],
   );
   const gone = new Set(erased.map((record) => record.id));
-  return rest
-    .filter(
-      (record) =>
-        !gone.has(record.id) &&
-        (isThisChatsRecord(record, context) || isSharedByOrganisation(record, context)) &&
-        (recordReferencesAnyId(record, gone) ||
-          erased.some(
-            (fact) =>
-              recordReferencesAnyId(fact, new Set([record.id])) ||
-              isSameText(record.content, fact.content) ||
-              (!isUserFactRecord(record) &&
-                (derivedRecordCarriesFact(record, fact) ||
-                  recordMatchesForgetQuery(record, fact.content))),
-          )),
-    )
-    .slice(0, OFFERED_IN_ALL)
-    .map((record) => shownRow(context, record));
+  const copies = rest.filter(
+    (record) =>
+      !gone.has(record.id) &&
+      (isThisChatsRecord(record, context) || isSharedByOrganisation(record, context)) &&
+      (recordReferencesAnyId(record, gone) ||
+        erased.some(
+          (fact) =>
+            recordReferencesAnyId(fact, new Set([record.id])) ||
+            isSameText(record.content, fact.content) ||
+            (!isUserFactRecord(record) &&
+              (derivedRecordCarriesFact(record, fact) ||
+                recordMatchesForgetQuery(record, fact.content))),
+        )),
+  );
+  return {
+    named: copies.slice(0, OFFERED_IN_ALL).map((record) => shownRow(context, record)),
+    more: Math.max(0, copies.length - OFFERED_IN_ALL),
+  };
 }
 
 /** What the answer adds when a memory it did not erase still says the same. */
 export const FORGET_STILL_STORED_NOTE =
   " STILL STORED: the memories in stillStored say the same or belong to it. Call forget with the ids of " +
   "those the person also means, or tell the person that they are still stored. One with cannotErase stays.";
+
+/** What it adds when there are more of them than it names. */
+export const forgetMoreStoredNote = (more: number): string =>
+  more > 0
+    ? ` ${more} more are stored and not listed: they are named when the ones in stillStored are forgotten.`
+    : "";
 
 export const ALREADY_GONE = "it is no longer stored; something else has already erased it";
 const NOT_THIS_CHATS =
