@@ -13,7 +13,7 @@
  * one. Pure and synchronous: nothing is expanded against a filesystem or an environment.
  */
 import { parseShellEvents } from "./shell-line-commands.js";
-import { EARLY_ENDS, type EarlyEnd, NOT_FOLLOWED, READS_PARTLY, isSum, joinedLines, lexShellLine, type ShellLexResult, type ShellPart, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
+import { EARLY_ENDS, type EarlyEnd, NOT_FOLLOWED, READS_PARTLY, isSum, joinedLines, lexShellLine, type ShellLexResult, type ShellPart, type ShellSearch, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
 import { COMMAND_WRAPPERS, isShellProgram, readsLinesLikeBash, scanShellInvocation, scanWrapper } from "./shell-line-wrappers.js";
 
 /** The simple commands of a line, split two ways. */
@@ -78,7 +78,7 @@ function segmentsOf(line: string): OmegaShellCommandSegments & { readonly ruled:
  * too, with none, so the count is every command of the line.
  */
 export function omegaShellCommandWords(line: string): readonly OmegaShellCommandWords[] {
-  const lexed = lexShellLine(line);
+  const lexed = lexShellLine(line, false, false, undefined, activeBudget?.search);
   const all: OmegaShellCommandWords[] = [];
   collect(lexed.tokens, 0, { all, leaves: [] });
   if (lexed.differs) simplerReading(line, 0, { all, leaves: [] });
@@ -228,7 +228,7 @@ function ofOthers(into: Into): Into | undefined {
 function lexOnce(text: string, plainSh = false, simple: true | "partly" | false = false, early?: EarlyEnd): ShellLexResult {
   return readOnce(`tokens ${plainSh} ${simple} ${early}`, text, () => {
     spendShellReading(text.length);
-    return lexShellLine(text, plainSh, simple, early);
+    return lexShellLine(text, plainSh, simple, early, activeBudget?.search);
   });
 }
 
@@ -242,7 +242,7 @@ function tokensOf(text: string, into: Into, depth = 0): readonly ShellToken[] {
   if (lexed.unread || lexed.differs) simplerReading(text, depth, into);
   // Where the lexer is not sure of an end, a shell may go on: a deployment is looked for at each place where a command may start.
   if (lexed.unread && into.others !== undefined && into.simple === undefined) {
-    for (const piece of piecesOf(text)) collect(lexShellLine(piece).tokens, depth, { leaves: [], details: into.others, ...(into.names === undefined ? {} : { names: into.names }) });
+    for (const piece of piecesOf(text)) collect(lexShellLine(piece, false, false, undefined, activeBudget?.search).tokens, depth, { leaves: [], details: into.others, ...(into.names === undefined ? {} : { names: into.names }) });
   }
   // Bash 3.2 ends a here-document of the text before its end word. An allow list does not see that: every other shell takes it as text.
   if (lexed.early && into.early === undefined && others !== undefined) {
@@ -698,6 +698,8 @@ export class ShellReadBudget {
   static readonly FLOOR = 1_048_576;
   static readonly CEILING = 8_388_608;
   private spentCharacters = 0;
+  /** What the lexer has searched in this judgement. */
+  readonly search: ShellSearch = { signs: 0 };
   private readonly answers = new Map<string, Map<string, unknown>>();
   readonly limit: number;
 

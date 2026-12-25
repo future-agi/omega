@@ -140,10 +140,11 @@ const MAX_END_SEARCH = 20_000_000;
  * `${…}`, the `$[…]` and the here-document do, for a line that {@link READS_PARTLY} matches: a shell may count the `{` in a
  * `${…}` and read the rest as Bash does. A sum there with a parenthesis in
  * quotes is not certain. `early`: a here-document in a `$(…)` ends in this way ({@link EARLY_ENDS}), and the `$(…)` itself at such a
- * `)` in a `${…}` too.
+ * `)` in a `${…}` too. `search`: shared by all readings of a line in one judgement.
  */
-export function lexShellLine(line: string, plainSh = false, simple: boolean | "partly" = false, early?: EarlyEnd): ShellLexResult {
+export function lexShellLine(line: string, plainSh = false, simple: boolean | "partly" = false, early?: EarlyEnd, search: ShellSearch = { signs: 0 }): ShellLexResult {
   const lexer = new Lexer(line, 0, [], {}, { plainSh, simple: simple !== false, partly: simple === "partly", ...(early === undefined ? {} : { early }) });
+  lexer.search = search;
   if (splitsASign(line)) lexer.anomalies.push(SPLIT);
   const tokens = lexer.list(false);
   const unread = simple === "partly" ? lexer.seen.differs === true : !simple && lexer.seen.unread === true && (lexer.seen.noList === true || lexer.anomalies.some((anomaly) => anomaly.startsWith(TOO_DEEP)) || !hasOpenEnd(line));
@@ -182,6 +183,14 @@ const PLAIN_BACKTICKS = /`(?:[^`\\$<(]|\$(?=[\w@*#?!-])|\\(?![`\\$"])|<(?!<)|\((
 const HOLDS_PARTS = /\$[({['"]|`|\(\(|<</;
 /** The same for a plain `sh`: a `$'` or a `$[` is text there, and nothing in a `$(…)` ends elsewhere but these. */
 const HOLDS_PARTS_OF_SH = /\$\{|`|\(\(|<<|\bcase\b/;
+/** What the searches for the end of a part may cost while one line is judged ({@link ShellSearch}). Past it the line counts as not read to its end. */
+const MAX_SEARCHED = 4_000_000;
+/** What one search costs beside the signs it looks through. */
+const SEARCH_COST = 32;
+/** The signs that the searches for the end of a `${…}`, a `$[…]`, a `((…))` or a part in one have looked through. */
+export interface ShellSearch {
+  signs: number;
+}
 /** So many `${…}` of a text are looked at once more, with a `'` as text. */
 const MAX_TRIES = 32;
 /** So many sums that are also read as lists of commands ({@link Lexer.alsoSum}) in one line. */
@@ -262,6 +271,7 @@ class Lexer {
   private pending: PendingHeredoc[] = [];
   readonly spans = new Map<ShellWord, readonly [number, number]>();
   readonly innerSpans = new Map<ShellWord, readonly [number, number]>();
+  search: ShellSearch = { signs: 0 };
 
   /**
    * `anomalies` is shared with every nested lexer, so one list reports the whole line; `closes`
@@ -494,6 +504,7 @@ class Lexer {
 
   /** `lexer`, which reads a part of this text, knows what stands around it. */
   private inside(lexer: Lexer): Lexer {
+    lexer.search = this.search;
     lexer.work = this.work;
     lexer.names = this.names;
     return lexer;
@@ -785,7 +796,9 @@ class Lexer {
   }
 
   private nestedIn(text: string): ShellToken[][] {
-    return this.scans ? [] : nestedBodies(this.sub(text).expandingText(undefined));
+    if (this.scans) return [];
+    this.search.signs += SEARCH_COST + text.length;
+    return nestedBodies(this.sub(text).expandingText(undefined));
   }
 
   /** The `<(…)` and `>(…)` in the word of a `${…}`, which Bash starts there as well. */
@@ -809,11 +822,16 @@ class Lexer {
 
   /** Whether what comes next is nested deeper than is read. Past {@link SURE_NESTING} levels the line counts as not read. */
   private tooDeep(): boolean {
-    if (this.depth < SURE_NESTING) return false;
+    const stops = this.searchedTooMuch();
+    if (this.depth < SURE_NESTING && !stops) return false;
     this.notRead(TOO_DEEP);
-    if (this.depth < MAX_NESTING) return false;
+    if (this.depth < MAX_NESTING && !stops) return false;
     this.anomalies.push(NOT_FOLLOWED);
     return true;
+  }
+
+  private searchedTooMuch(): boolean {
+    return this.search.signs > MAX_SEARCHED;
   }
 
   /** A shell may read what stands here, or behind it, in another way than this lexer ({@link ShellLexResult.unread}). */
@@ -1012,13 +1030,15 @@ class Lexer {
     const simple = (): number => this.scans || close === ")" ? -1 : this.simpleEnd(close, from);
     const name = close === "}" ? matchAt(PLAIN_NAME, this.src, from)?.[0] : undefined;
     if (name !== undefined) return from + name.length;
-    if (this.tooDeep()) return simple();
+    if (this.tooDeep()) return this.searchedTooMuch() ? -1 : simple();
     let deep = false;
     const find = (quotes: Quotes): { readonly at: number; readonly seen: Lexer["seen"] } => {
       const found: string[] = [], seen = { ...this.seen };
       const scanner = new Lexer(this.src, this.depth + 1, found, this.closes, seen, true);
+      scanner.search = this.search;
       scanner.i = from;
       const at = scanner.endAt(close, quoted, quotes);
+      this.search.signs += SEARCH_COST + scanner.i - from;
       if (found.includes(NOT_FOLLOWED)) { deep = true; this.notRead(NOT_FOLLOWED); }
       else if (found.includes(TOO_DEEP)) this.notRead(TOO_DEEP);
       return { at, seen };

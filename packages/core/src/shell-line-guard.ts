@@ -40,7 +40,7 @@ import { ownCopy, ownField, regExpTest } from "./own-fields.js";
 import { checkReadingOnce, type PathReads } from "./path-lookups.js";
 import { mayNotOpen, parseShellSteps, type ShellEvent } from "./shell-line-commands.js";
 import { charactersIn, expandShellWord, arithmeticHasSideEffects, type ShellExpansionScope, type ShellParamValue } from "./shell-line-expand.js";
-import { BASH_ONLY_SYNTAX, EARLY_ENDS, type EarlyEnd, joinedLines, READS_PARTLY, lexShellLine, NOT_FOLLOWED, TOO_DEEP, TOO_MANY_WAYS, plainText, type ShellRedirect, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
+import { BASH_ONLY_SYNTAX, EARLY_ENDS, type EarlyEnd, joinedLines, READS_PARTLY, lexShellLine, NOT_FOLLOWED, TOO_DEEP, TOO_MANY_WAYS, plainText, type ShellRedirect, type ShellSearch, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
 import { exclusionOperands, literalShellField, readsGitObjects, shellFieldInfo, ShellPathTracker, withoutWebAddresses, WORD_BREAK, type ShellFieldInfo } from "./shell-line-paths.js";
 import { CHANGES_NAMES, INSTEAD_OF_BRACKETS, insteadOfPattern, insteadOfReading, mentionedWords, mentionOfInput, messageWords, patternUse, changesFiles, readWords, showsItsInput, type PatternUse, type ShellMention } from "./shell-line-mentions.js";
 import { checkLauncherAssignment, checkShellPrograms, CODE_VARIABLES, LAUNCHER_VARIABLE_ASSIGNMENT, onlyIgnoresSignals, UNFOLLOWED_PROGRAMS, UNREAD_PROGRAMS, type ShellProgramHost } from "./shell-line-programs.js";
@@ -274,6 +274,7 @@ export async function guardShellCommandReading(
 
 async function walkShellCommand(argv: readonly string[], policy: ShellLineReadingPolicy, reads: PathReads): Promise<ShellLineVerdict> {
   const plainSh = await mayRunInPlainSh(argv, policy);
+  const search: ShellSearch = { signs: 0 };
   // More than one reading: in an `sh` that is not Bash, or may not be, and where the end of a part is not beyond doubt. What
   // either finds counts, and is told once.
   let again = plainSh;
@@ -293,13 +294,13 @@ async function walkShellCommand(argv: readonly string[], policy: ShellLineReadin
     },
     onUnresolvableConstruct
   });
-  const inBash = await walkAs("bash", argv, once, reads);
+  const inBash = await walkAs("bash", argv, once, reads, search);
   let stopped: string | undefined;
   if (inBash.early && inBash.verdict.denied === undefined && policy.denylist.length > 0) {
     // Bash 3.2 also runs part of a here-document's text: of that, only a program of the denylist counts, for no other shell runs it.
     const { onProgram: _told, onUnresolvableConstruct: _heard, protectedGitDirectory: _git, ...rest } = ownCopy<ShellLineReadingPolicy>(policy);
     for (const end of EARLY_ENDS) {
-      const { denied, unfinished } = (await walkAs("simple", argv, rest, reads, 0, end)).verdict;
+      const { denied, unfinished } = (await walkAs("simple", argv, rest, reads, search, 0, end)).verdict;
       if (denied !== undefined) return { ...inBash.verdict, denied };
       stopped ??= unfinished; // what it did not get to may be a program of the denylist
     }
@@ -309,9 +310,9 @@ async function walkShellCommand(argv: readonly string[], policy: ShellLineReadin
   again = true;
   const spent = wordsTold * SECOND_READING_COST.word;
   if (spent <= MAX_READING_COST / 2) for (const program of first) told.add(JSON.stringify(program));
-  let found = plainSh ? either(read, (await walkAs("plain sh", argv, once, reads)).verdict, argv, `, ${ONLY_IN_PLAIN_SH}`) : read;
-  if (inBash.differs && found.denied === undefined) found = either(found, (await walkAs("simple", argv, once, reads, spent)).verdict, argv, "");
-  if (inBash.differs && inBash.partly && found.denied === undefined) found = either(found, (await walkAs("partly", argv, once, reads, spent)).verdict, argv, "");
+  let found = plainSh ? either(read, (await walkAs("plain sh", argv, once, reads, search)).verdict, argv, `, ${ONLY_IN_PLAIN_SH}`) : read;
+  if (inBash.differs && found.denied === undefined) found = either(found, (await walkAs("simple", argv, once, reads, search, spent)).verdict, argv, "");
+  if (inBash.differs && inBash.partly && found.denied === undefined) found = either(found, (await walkAs("partly", argv, once, reads, search, spent)).verdict, argv, "");
   return found;
 }
 
@@ -343,12 +344,13 @@ function either(inBash: ShellLineVerdict, inPlainSh: ShellLineVerdict, argv: rea
   };
 }
 
-async function walkAs(way: "bash" | "plain sh" | "simple" | "partly", argv: readonly string[], policy: ShellLineReadingPolicy, reads: PathReads, spent = 0, end?: EarlyEnd): Promise<{ readonly verdict: ShellLineVerdict; readonly differs: boolean; readonly partly: boolean; readonly early: boolean }> {
+async function walkAs(way: "bash" | "plain sh" | "simple" | "partly", argv: readonly string[], policy: ShellLineReadingPolicy, reads: PathReads, search: ShellSearch, spent = 0, end?: EarlyEnd): Promise<{ readonly verdict: ShellLineVerdict; readonly differs: boolean; readonly partly: boolean; readonly early: boolean }> {
   const walk = new ShellLineWalk(policy, argv.join(" "), reads); walk.noInput = argv.slice(1).every(givesNoInput);
   walk.plainSh = way === "plain sh";
   walk.simple = way === "partly" ? way : way === "simple";
   walk.end = end;
   walk.readingCost = spent;
+  walk.search = search;
   try {
     const verdict = await walkWhole(walk, argv, policy);
     return { verdict: walk.unread !== undefined ? walk.unfinished(argv, walk.unread, walk.notFollowed ? UNFOLLOWED_PROGRAMS : UNREAD_PROGRAMS) : verdict, differs: walk.differs, partly: walk.partly, early: walk.early };
@@ -396,6 +398,8 @@ class ShellLineWalk implements ShellProgramHost {
   private depth = 0;
   /** What was spent on reading so far. */
   readingCost = 0;
+  /** Shared by all walks of a line. */
+  search: ShellSearch = { signs: 0 };
   private readonly literalFields = new WeakMap<ShellWord, readonly ShellFieldInfo[]>();
   /** > 0 while walking a `$(…)`/`<(…)`/`${…}` body: a subshell, whose assignments never replace. */
   private subDepth = 0;
@@ -557,13 +561,13 @@ class ShellLineWalk implements ShellProgramHost {
   async line(text: string, positional: readonly string[] | undefined): Promise<void> {
     if (this.depth > MAX_DEPTH) { this.unresolve("unresolvable_shell_construct", "command lines nested too deeply"); return; }
     this.spendAgain(text.length * SECOND_READING_COST.sign);
-    const lexed = lexShellLine(text, this.plainSh, this.simple, this.end);
+    const lexed = lexShellLine(text, this.plainSh, this.simple, this.end, this.search);
     if (lexed.early) this.early = true;
     this.differs ||= lexed.differs;
     this.partly ||= READS_PARTLY.test(text);
     this.notFollowed ||= lexed.anomalies.includes(NOT_FOLLOWED);
     if (lexed.unread) this.unread ??= lexed.anomalies.some((anomaly) => anomaly.startsWith(TOO_DEEP)) ? NESTED_TOO_DEEPLY : ENDS_NOT_CERTAIN;
-    const onlyInPlainSh = this.plainSh && lexed.anomalies.length > 0 && lexShellLine(text).anomalies.length === 0;
+    const onlyInPlainSh = this.plainSh && lexed.anomalies.length > 0 && lexShellLine(text, false, false, undefined, this.search).anomalies.length === 0;
     const doubt = onlyInPlainSh ? lexed.anomalies.find((anomaly) => !anomaly.startsWith("unterminated ")) : lexed.anomalies[0];
     if (doubt !== undefined) this.unresolve("unresolvable_shell_construct", `the line cannot be read with certainty (${doubt})`);
     // A quote or a bracket that only a plain `sh` finds without an end: it says so and has run no more than the lines before it.
