@@ -2,16 +2,16 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { runSocietyTree, type Charter } from "./society-tree.js";
 import {
   createSocietyRegionLeaseRuntime,
   extractToolRegionClaims,
   formatRegionLeaseConflictError,
   formatRegionLeaseSummary,
   getSocietyRegionLeaseStats,
-  withSocietyRegionLeases,
   type SocietyRegionLeaseTelemetryEvent,
+  withSocietyRegionLeases,
 } from "./society-region-lease-wiring.js";
+import { type Charter, runSocietyTree } from "./society-tree.js";
 import { verifySocietyWorkDirectoryDiffWithLeases } from "./society-work-directory.js";
 import type { ToolDefinition } from "./types.js";
 
@@ -31,50 +31,52 @@ function makeDummyEditTool(
 }
 
 describe("society-region-lease-wiring integration", () => {
-  it("automatically instantiates region leases in 2-agent runSocietyTree, injects prompt, and releases in finally", async () => {
+  it("automatically instantiates region leases in 2-agent shared-workspace runSocietyTree, injects prompt, and releases in finally", async () => {
     const receivedInboxes: string[] = [];
-    const observedActiveDuringRun: number[] = [];
     const events: SocietyRegionLeaseTelemetryEvent[] = [];
-
-    const charter: Charter = {
-      goal: "Edit shared module without clobbering peer regions",
-      successCriteria: ["both members complete"],
-      budget: { maxSteps: 8, depthRemaining: 1 },
-    };
-
-    const candidates = [
-      { id: "agent-a", capabilities: ["coding"] },
-      { id: "agent-b", capabilities: ["coding"] },
-    ];
-
     const workDir = mkdtempSync(join(tmpdir(), "omega-lease-it-"));
+
     try {
-    const result = await runSocietyTree(
-      charter,
-      candidates,
-      { quorum: 1 },
-      withSocietyRegionLeases(
-        {
-          runtimeOptions: {
-            workDirectory: workDir,
-            maxConcurrentSubtasks: 2,
-            workerExecutor: async (lane) => {
-              receivedInboxes.push(lane.meshInbox ?? "");
-              observedActiveDuringRun.push(events.length);
-              return `Completed ${lane.subtaskId} by ${lane.assignee}`;
+      const charter: Charter = {
+        goal: "Edit shared module without clobbering peer regions",
+        successCriteria: ["both members complete"],
+        budget: { maxSteps: 8, depthRemaining: 1 },
+      };
+
+      const candidates = [
+        { id: "agent-a", capabilities: ["coding"] },
+        { id: "agent-b", capabilities: ["coding"] },
+      ];
+
+      const result = await runSocietyTree(
+        charter,
+        candidates,
+        { quorum: 1 },
+        withSocietyRegionLeases(
+          {
+            runtimeOptions: {
+              workDirectory: workDir,
+              maxConcurrentSubtasks: 2,
+              workerExecutor: async (lane) => {
+                receivedInboxes.push(lane.meshInbox ?? "");
+                return `Completed ${lane.subtaskId} by ${lane.assignee}`;
+              },
             },
           },
-        },
-        { onEvent: (event) => events.push(event) },
-      ),
-    );
+          { onEvent: (event) => events.push(event) },
+        ),
+      );
 
-    expect(getSocietyRegionLeaseStats(result)).toBeDefined();
-    expect(getSocietyRegionLeaseStats(result)?.active).toBe(0);
-    expect(receivedInboxes.length).toBeGreaterThanOrEqual(1);
-    expect(receivedInboxes.some((inbox) => inbox.includes("File-Region Lease Handshake"))).toBe(
-      true,
-    );
+      const stats = getSocietyRegionLeaseStats(result);
+      expect(stats).toBeDefined();
+      expect(stats?.active).toBe(0);
+      expect(receivedInboxes.length).toBeGreaterThanOrEqual(1);
+      expect(receivedInboxes.some((inbox) => inbox.includes("File-Region Lease Handshake"))).toBe(
+        true,
+      );
+    } finally {
+      rmSync(workDir, { recursive: true, force: true });
+    }
   });
 
   it("enforces non-overlapping tool leases, rejects overlap with actionable peer guidance, and cleans up on abort", async () => {
@@ -96,24 +98,20 @@ describe("society-region-lease-wiring integration", () => {
     const editB = toolsB[0]!;
     const dummyCtx = {} as Parameters<ToolDefinition["execute"]>[1];
 
-    // Agent A claims lines 10-20 of src/app.ts
     await editA.execute({ path: "src/app.ts", start_line: 10, end_line: 20 }, dummyCtx);
     expect(leaseRuntime.stats().active).toBe(1);
     expect(leaseRuntime.stats().grants).toBe(1);
 
-    // Agent B attempts overlapping lines 15-25 -> rejected with actionable peer info
     await expect(
       editB.execute({ path: "src/app.ts", start_line: 15, end_line: 25 }, dummyCtx),
     ).rejects.toThrow(/agent-a/);
     expect(leaseRuntime.stats().conflicts).toBe(1);
 
-    // Agent B edits non-overlapping lines 80-95 -> succeeds!
     await editB.execute({ path: "src/app.ts", start_line: 80, end_line: 95 }, dummyCtx);
     expect(leaseRuntime.stats().active).toBe(2);
     expect(leaseRuntime.stats().grants).toBe(2);
     expect(toolCalls).toHaveLength(2);
 
-    // Simulated abort/release cleans up all leases held by each agent
     expect(leaseRuntime.releaseAgent("agent-a")).toBe(1);
     expect(leaseRuntime.releaseAgent("agent-b")).toBe(1);
     expect(leaseRuntime.stats().active).toBe(0);
