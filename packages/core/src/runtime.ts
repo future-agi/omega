@@ -4555,7 +4555,7 @@ export class OmegaRuntime {
       // whether the coming turn is one, so it ends on the nudge.
       let thinkingOnlyReasks = 0;
       let thinkingOnlyReaskPending = false;
-      let thinkingOnlyReaskWasTruncated = false; let malformedToolCallBounces = 0, prematureStopBounces = 0; const apexActive = isApexHeadlessMode(); const apexPruner = apexActive || /^(1|true|on)$/iu.test((process.env["OMEGA_APEX_PRUNER"] ?? "").trim()) ? new StepwiseToolResultPruner() : undefined; const apexStagnationTracker = apexActive || /^(1|true|on)$/iu.test((process.env["OMEGA_APEX_STAGNATION_PIVOT"] ?? "").trim()) ? new BasalGangliaStagnationTracker() : undefined; const prematureStopGuardEnabled = apexActive || /^(1|true|on)$/iu.test((process.env["OMEGA_PREMATURE_STOP_GUARD"] ?? "").trim());
+      let thinkingOnlyReaskWasTruncated = false; let malformedToolCallBounces = 0, prematureStopBounces = 0; const apexFlags = resolveApexFeatureFlags(); const apexPruner = apexFlags.prunerEnabled && ownField(options, "cacheSafeOverflowTrim") === undefined && ownField(options, "contextOverflowRefillFraction") === undefined ? new StepwiseToolResultPruner() : undefined; const apexStagnationTracker = apexFlags.stagnationPivotEnabled ? new BasalGangliaStagnationTracker() : undefined; const prematureStopGuardEnabled = apexFlags.prematureStopGuardEnabled;
       let outputTruncationRecoveries = 0;
       let outputTruncationRecoveryPending = false;
       let consecutiveOutputTruncations = 0;
@@ -5255,7 +5255,7 @@ export class OmegaRuntime {
         }
         // ── /Tool-skill: recall ─────────────────────────────────────────────
 
-        if (!finalizationOnly) { if (apexPruner !== undefined) { const pruned = apexPruner.prune(turnMessages); turnMessages = pruned.messages; if (pruned.stepped && cutBefore === undefined) turnMessages = [...turnMessages, { role: "system" as const, content: buildEpisodicInvariantLedger({ goal: conversationAnchorGoal(messages) ?? semanticGoal, modifiedFiles: epistemicLedger !== undefined ? epistemicLedger.snapshot().modifiedFiles : [] }) }]; } if (apexStagnationTracker !== undefined && cutBefore === undefined) { const pivotDirective = apexStagnationTracker.observe(messages, turn); if (pivotDirective !== undefined) { await inputTrace.record(traceEvent(traceId, runId, "runtime.tool_guidance", { turn, reason: "apex_stagnation_pivot" })); turnMessages = [...turnMessages, { role: "user" as const, content: pivotDirective }]; } } const nudge = cutBefore === undefined ? deadlineRun?.takeNudge() : undefined; if (nudge !== undefined) turnMessages = [...turnMessages, { role: "system" as const, content: nudge }]; } if (finalizationOnly) {
+        if (!finalizationOnly) { if (apexPruner !== undefined && turn >= apexFlags.prunerMinTurn) { const pruned = apexPruner.prune(turnMessages); turnMessages = pruned.messages; if (pruned.stepped && cutBefore === undefined) turnMessages = [...turnMessages, { role: "system" as const, content: buildEpisodicInvariantLedger({ goal: conversationAnchorGoal(messages) ?? semanticGoal, modifiedFiles: epistemicLedger !== undefined ? epistemicLedger.snapshot().modifiedFiles : [] }) }]; } if (apexStagnationTracker !== undefined && cutBefore === undefined) { const pivotDirective = apexStagnationTracker.observe(messages, turn); if (pivotDirective !== undefined) { await inputTrace.record(traceEvent(traceId, runId, "runtime.tool_guidance", { turn, reason: "apex_stagnation_pivot" })); turnMessages = [...turnMessages, { role: "user" as const, content: pivotDirective }]; } } const nudge = cutBefore === undefined ? deadlineRun?.takeNudge() : undefined; if (nudge !== undefined) turnMessages = [...turnMessages, { role: "system" as const, content: nudge }]; } if (finalizationOnly) {
           turnMessages = [...turnMessages, {
             role: "system" as const,
             content: structuredTool ? "Call final_answer alone with the answer from the existing evidence. Do not call ordinary tools." : cutBefore !== undefined ? CUT_ANSWER_LAST_NUDGE : OMEGA_FINALIZATION_INSTRUCTION
@@ -14670,7 +14670,7 @@ function removeMessages(messages: Message[], removed: readonly Message[]): void 
   }
 }
 
-import { BasalGangliaStagnationTracker, buildEpisodicInvariantLedger, isApexHeadlessMode, isPrematureStopResponse, StepwiseToolResultPruner } from "./omega-apex-organs.js";
+import { BasalGangliaStagnationTracker, buildEpisodicInvariantLedger, isPrematureStopResponse, resolveApexFeatureFlags, StepwiseToolResultPruner } from "./omega-apex-organs.js";
 
 export interface OmegaRuntimeRunOptions {
   /**

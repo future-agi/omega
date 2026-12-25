@@ -47,7 +47,7 @@
       "packages/cli/src/chat/tui/components/approval-keys.ts:354-356": [{ "text": "// Esc denies — the safe outcome, and a control key no sentence can produce.", "sha": "785bcf7bcd7d" }],
       "packages/cli/src/chat/tui/entry.tsx:730-775": [{ "text": "// W3-05 — the directory trust ceremony: FIRST RUN PER DIRECTORY, gate before the first turn. It", "sha": "67235ecba224" }],
       "packages/cli/src/chat/tui/keybindings.ts:57-58": [{ "text": "// CALM-B — the App's global handler opens the Society Watch drill-in, but only while a society runs.", "sha": "89c1c2da33ec" }],
-      "packages/cli/src/chat/tui/live-controller.ts:15461-15466": [{ "text": "// X07 — \"allow edits this session\" on a file-edit card IS the session's auto-edit posture: the same", "sha": "1556ec378e59" }],
+      "packages/cli/src/chat/tui/live-controller.ts:15461-15466": [{ "text": "}", "sha": "06bb1170316b" }],
       "packages/cli/src/chat/tui/live-controller.ts:5960-5962": [{ "text": "if (!modelTurnActive || turnOrchestrationConsent.epoch !== turnEpoch) return false;", "sha": "b70f5ca1916a" }],
       "packages/cli/src/chat/turn-checkpoint.ts:329-332": [{ "text": "export async function checkpointCompletedTurn(input: CompletedTurnCheckpointInput): Promise<CompletedTurnCheckpointResult> {", "sha": "77e0743b04b7" }],
       "packages/cli/src/chat/turn-checkpoint.ts:346-351": [{ "text": "const entry: Parameters<MemoryStore[\"put\"]>[0] = {", "sha": "239f4fef0c52" }],
