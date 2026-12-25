@@ -181,6 +181,8 @@ export interface TuiStatus {
    * cost trade-off. The status line shows a `fast` tag while it is on.
    */
   readonly fast?: { readonly label: string; readonly on: boolean; readonly tradeoff: string } | undefined;
+  /** True when Omega-Apex adversarial verification mode is active (`/apex on` or `--apex`). */
+  readonly apex?: boolean | undefined;
   /**
    * Whether the compact bottom status line is shown (`/statusline on|off`). Undefined means "shown" —
    * the flag only ever has to turn it OFF, so every surface that never sets it keeps today's HUD.

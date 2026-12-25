@@ -7,6 +7,7 @@ import {
   BasalGangliaStagnationTracker,
   buildEpisodicInvariantLedger,
   isPrematureStopResponse,
+  resolveApexFeatureFlags,
   StepwiseToolResultPruner,
 } from "./omega-apex-organs.js";
 import { applyFileEdits } from "./file-edit-apply.js";
@@ -226,6 +227,35 @@ describe("omega-apex floor & cognitive-swarm primitives", () => {
       expect(
         isPrematureStopResponse("Fixed the parser bug and verified all tests pass.", false),
       ).toBe(false);
+    });
+  });
+
+  describe("resolveApexFeatureFlags safe-by-default ergonomics", () => {
+    it("enables B1 (turn >= 6) and B2 by default, headless file-backed stdio by default, and respects =0 opt-outs", () => {
+      const headlessDefaults = resolveApexFeatureFlags({}, { isTty: false });
+      expect(headlessDefaults.apexMode).toBe(false);
+      expect(headlessDefaults.prunerEnabled).toBe(true);
+      expect(headlessDefaults.prunerMinTurn).toBe(6);
+      expect(headlessDefaults.stagnationPivotEnabled).toBe(true);
+      expect(headlessDefaults.prematureStopGuardEnabled).toBe(false);
+      expect(headlessDefaults.fileBackedStdioEnabled).toBe(true);
+
+      const ttyDefaults = resolveApexFeatureFlags({}, { isTty: true });
+      expect(ttyDefaults.fileBackedStdioEnabled).toBe(false);
+
+      const apexOn = resolveApexFeatureFlags({ OMEGA_CHAT_TOOL_SURFACE: "apex" }, { isTty: true });
+      expect(apexOn.apexMode).toBe(true);
+      expect(apexOn.prunerMinTurn).toBe(1);
+      expect(apexOn.prematureStopGuardEnabled).toBe(true);
+      expect(apexOn.fileBackedStdioEnabled).toBe(true);
+
+      const optedOut = resolveApexFeatureFlags(
+        { OMEGA_APEX_PRUNER: "0", OMEGA_APEX_STAGNATION_PIVOT: "0", OMEGA_SHELL_FILE_STDIO: "0" },
+        { isTty: false }
+      );
+      expect(optedOut.prunerEnabled).toBe(false);
+      expect(optedOut.stagnationPivotEnabled).toBe(false);
+      expect(optedOut.fileBackedStdioEnabled).toBe(false);
     });
   });
 });

@@ -19,7 +19,7 @@
       "packages/cli/src/chat/own-model-price.ts:20-48": [{ "text": "/** The own price of `model` at the provider `vendor`, why it is not used, or `undefined` when the own file names none. */", "sha": "80ed065794fb" }],
       "packages/cli/src/chat/own-model-price.ts:64-83": [{ "text": "/** The provider and model of a call: those of its declared route, else each added provider connected for the model `providerId` names. */", "sha": "74aab7e40bfe" }],
       "packages/cli/src/chat/reasoning-effort-provider.ts:88-99": [{ "text": "get toolResultMedia() { return inner.toolResultMedia; },", "sha": "fe79ac04ec22" }],
-      "packages/cli/src/chat/tui/live-controller.ts:11502-11512": [{ "text": "const plannedElasticMembers = strictTaskToolCap ? Math.min(fanOutPlan.members, memberLimit) : memberLimit;", "sha": "b9535213ad44" }],
+      "packages/cli/src/chat/tui/live-controller.ts:11502-11512": [{ "text": "// The plan's number is an estimate for the planner; only `--society-max-agents` or a strict tool allowance limits members.", "sha": "9c232d82fcf8" }],
       "packages/cli/src/chat/turn-cost.ts:155-242": [{ "text": "/** A `vendor:` prefix, as on `vertex:gemini-3.5-flash` or `anthropic:claude-sonnet-5`. */", "sha": "f17d36f2f647" }],
       "packages/cli/src/chat/turn-cost.ts:254-322": [{ "text": "/** One settled turn's price: its USD figure, or the reason it has none. */", "sha": "6cf5086baa9a" }],
       "packages/cli/src/chat/turn-cost.ts:425-499": [{ "text": "export interface ChatSessionCost {", "sha": "1acb8075863a" }],

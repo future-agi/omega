@@ -337,3 +337,50 @@ export function isApexTailWeightEnabled(): boolean {
     /^(1|true|on)$/iu.test((process.env["OMEGA_APEX_TAIL_WEIGHT"] ?? "").trim())
   );
 }
+
+export interface ApexFeatureFlags {
+  readonly apexMode: boolean;
+  readonly prunerEnabled: boolean;
+  readonly prunerMinTurn: number;
+  readonly stagnationPivotEnabled: boolean;
+  readonly prematureStopGuardEnabled: boolean;
+  readonly fileBackedStdioEnabled: boolean;
+}
+
+function parseBoolEnvFlag(raw: string | undefined): boolean | undefined {
+  const norm = (raw ?? "").trim().toLowerCase();
+  if (norm === "1" || norm === "true" || norm === "on") return true;
+  if (norm === "0" || norm === "false" || norm === "off") return false;
+  return undefined;
+}
+
+/**
+ * Resolve Omega-Apex feature flags from environment variables with safe-by-default ergonomics:
+ * - Stepwise cache-safe tool-result pruner (B1) defaults ON for long sessions (turn >= 6) and
+ *   turn >= 1 in explicit `--apex` mode; opt out via `OMEGA_APEX_PRUNER=0`.
+ * - Basal-ganglia stagnation pivot (B2) defaults ON (zero overhead on healthy runs); opt out via
+ *   `OMEGA_APEX_STAGNATION_PIVOT=0`.
+ * - Premature-stop guard stays opt-in (`--apex` or `OMEGA_PREMATURE_STOP_GUARD=1`).
+ * - File-backed shell stdio defaults ON for headless/non-TTY runs and `--apex`; opt out via
+ *   `OMEGA_SHELL_FILE_STDIO=0` or `OMEGA_APEX_FILE_STDIO=0`.
+ */
+export function resolveApexFeatureFlags(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+  options?: { readonly isTty?: boolean }
+): ApexFeatureFlags {
+  const surface = (env["OMEGA_CHAT_TOOL_SURFACE"] ?? env["OMEGA_TOOL_SURFACE"] ?? "").trim().toLowerCase();
+  const apexMode = surface === "apex";
+  const prunerExplicit = parseBoolEnvFlag(env["OMEGA_APEX_PRUNER"]);
+  const stagnationExplicit = parseBoolEnvFlag(env["OMEGA_APEX_STAGNATION_PIVOT"]);
+  const stopGuardExplicit = parseBoolEnvFlag(env["OMEGA_PREMATURE_STOP_GUARD"]);
+  const stdioExplicit = parseBoolEnvFlag(env["OMEGA_SHELL_FILE_STDIO"] ?? env["OMEGA_APEX_FILE_STDIO"]);
+  const isTty = options?.isTty ?? (process.stdout?.isTTY === true);
+  return {
+    apexMode,
+    prunerEnabled: prunerExplicit ?? true,
+    prunerMinTurn: apexMode || prunerExplicit === true ? 1 : 6,
+    stagnationPivotEnabled: stagnationExplicit ?? true,
+    prematureStopGuardEnabled: stopGuardExplicit ?? apexMode,
+    fileBackedStdioEnabled: stdioExplicit ?? (apexMode || !isTty)
+  };
+}

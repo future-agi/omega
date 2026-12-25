@@ -7266,6 +7266,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               fast: profile.fast !== undefined
                 ? { label: profile.fast.label, on: chatFastTierOn(operatorState, profile), tradeoff: profile.fast.tradeoff }
                 : undefined,
+              apex: isChatApexEnabled(process.env),
             };
           };
         }
@@ -9347,6 +9348,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           },
         });
         dispatchSlashImpl = async (line: string, autoCompactionSignal?: AbortSignal) => {
+          const apexCmd = handleChatApexSlashCommand(line, process.env); if (apexCmd.handled) { handlers?.onStatus({ model, requestedModel, providerId: activeProviderId, vendor: activeProvider, keylessFallback, mode: modeFn(), ...effortStatusFn(), statusline: statuslineFn(), workflowReceipt: lastWorkflowReceipt, ...contextHudFields() }); return apexCmd.text; }
           const slashToken = line.trim().startsWith("/") ? line.trim().split(/\s+/u)[0]!.toLowerCase() : undefined;
           if (slashToken !== undefined) {
             const tuiTel = getTelemetryClient({ env: options.io.env ?? process.env, workspaceRoot: options.workspaceRoot, isTty: true });
@@ -17182,3 +17184,4 @@ import { sayMapServersOnce } from "./map-servers-notice.js";
 import { societyStoppedInstruction, societyStoppedNote } from "../../society/unfinished-parts.js";
 import { forkEndedFold } from "../compaction-fork.js";
 import { typedOverSignInLine, type TypedOverSignIn } from "../saved-payer.js";
+import { handleChatApexSlashCommand, isChatApexEnabled } from "../operator-apex.js";

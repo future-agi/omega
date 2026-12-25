@@ -105,6 +105,8 @@ export function chatHelpText(): string {
     ...helpOption("--max-output-tokens <n>", "Output limit of a run with one message (sent as 2048 or more). None for a ChatGPT sign-in. OMEGA_MAX_OUTPUT_TOKENS also works in any gateway chat."), ...helpOption("--text-tool-calling", "Let a model with unknown tool support call tools as text; no streaming."),
     ...helpOption("--plain", "Plain text: no markdown or syntax rendering (the default off a terminal)."),
     ...helpOption("--lean, --organs lean", "No organs or skeptic check/repair calls. Live text needs a streaming provider and no other output check; separate full-screen completion checks remain. --organs takes precedence if both flags are supplied."),
+    ...helpOption("--apex", "Enable Omega-Apex mode: full workspace toolbelt, stepwise pruner, stagnation pivot, premature-stop guard, and fresh-context adversarial falsifier."),
+    ...helpOption("--tool-surface <core|lean|apex|full>", "Select the chat tool surface (or OMEGA_CHAT_TOOL_SURFACE)."),
     ...helpOption("--organs flagship", "Default organs; the skeptic reviews completion claims, not a correctness guarantee. Local TTY without --json: answer held for the check decision; one model call per skeptic-checked answer, with possible repair/recheck calls."),
     "Terminal UI (the default interactive surface):",
     ...helpOption("--tui", "Force the full-screen chat UI (the default for an interactive launch)."),
