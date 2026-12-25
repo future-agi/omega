@@ -416,6 +416,7 @@ describe("every flag omega chat --help prints starts a chat", () => {
     "--server-api-key-env": ["--workspace-server", REMOTE, "--server-api-key-env", "KEY"], "--url": ["--workspace-transport", "remote", "--url", REMOTE],
     "--server": ["--workspace-transport", "remote", "--server", REMOTE], "--server-url": ["--workspace-transport", "remote", "--server-url", REMOTE],
     "--api-key": ["--workspace-transport", "remote", "--url", REMOTE, "--api-key", "k1"],
+    "--tribunal": ["--tribunal", "echo,echo"], "--fallback-model": ["--fallback-model", "echo"],
   };
 
   /** Flags the offline echo cannot serve: it takes no image, writes no JSON and has no price. */
