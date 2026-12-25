@@ -19,7 +19,7 @@
  * Members' file and shell tools are rooted in their own copy by the member runner (`tool-member-runner.ts`,
  * `memberCopyScope`), through the chat's own sandbox and approval path.
  */
-import { execFile } from "node:child_process";
+import { execFile } from "../own-programs.js";
 import { randomBytes } from "node:crypto";
 import { lstat, mkdir, rename, writeFile } from "node:fs/promises";
 import path from "node:path";

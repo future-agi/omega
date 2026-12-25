@@ -2,6 +2,7 @@ import {
   carryModelProviderDefaults,
   isOneKeyFailoverForbidden,
   ModelFallbackError,
+  modelProviderDeclaration,
   OMEGA_MODEL_PROVIDER_PHYSICAL_MAP,
   withModelFallbacks,
   type ModelProvider,
@@ -206,6 +207,14 @@ function pairDefaults(primary: ModelProvider, previous: ModelProvider, pair: Pai
       configurable: true,
     });
   }
+  // The core counts this one only as a plain field. With a getter each late hint would stand in the head of the request, and the
+  // provider could take nothing of the conversation so far from its cache.
+  if ([primary, previous].every((each) => modelProviderDeclaration(each).keepsTurnHints === true))
+    Object.defineProperty(both, "keepsTurnHints", {
+      value: true,
+      enumerable: true,
+      configurable: true,
+    });
   // Only a pair of composites is one: a plain pair stays a single route, as its default was.
   if (Object.hasOwn(primary, OMEGA_MODEL_PROVIDER_PHYSICAL_MAP)) {
     Object.defineProperty(both, OMEGA_MODEL_PROVIDER_PHYSICAL_MAP, {

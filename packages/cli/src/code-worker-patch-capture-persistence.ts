@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn } from "./own-programs.js";
 import { lstat, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {

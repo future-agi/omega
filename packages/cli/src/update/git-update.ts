@@ -3,7 +3,7 @@
  * path is `git pull` + rebuild). The DECISION is pure + tested; the git/build side effects are defensive
  * shell-outs (any failure → treated as "can't", never throws).
  */
-import { execFileSync } from "node:child_process";
+import { execFileSync } from "../own-programs.js";
 import { realpathSync } from "node:fs";
 import { omegaCheckoutRoot, runInCheckoutSync } from "@omega/studio";
 

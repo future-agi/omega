@@ -1,5 +1,5 @@
 /** When a process started and what it is called, to tell the owner of a lock from a process that got its number later. */
-import { spawnSync } from "node:child_process";
+import { spawnSync } from "../own-programs.js";
 import { readFileSync } from "node:fs";
 
 export interface ProcessInfo {

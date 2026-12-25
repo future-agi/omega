@@ -40,7 +40,7 @@
  *   throws before spawning) and the report says `refused` with the reason and a one-line fix, so the
  *   setting never silently means full network.
  */
-import { spawnSync } from "node:child_process";
+import { spawnSync } from "./own-programs.js";
 import { accessSync, constants as fsConstants } from "node:fs";
 import { MACOS_SEATBELT_EXECUTABLE } from "./sandbox-shell-confinement.js";
 import { SEATBELT_LAUNCH_DENY_RULES } from "./sandbox-seatbelt-launch.js";

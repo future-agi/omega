@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn } from "./own-programs.js";
 import { requestsHelp } from "./cli-command-help.js";
 import { createHash, randomUUID } from "node:crypto";
 import { readFile, mkdir, rename, rm, writeFile } from "node:fs/promises";

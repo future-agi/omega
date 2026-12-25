@@ -1,5 +1,5 @@
 import { createHmac, randomBytes } from "node:crypto";
-import { execFile, execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "../own-programs.js";
 import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
@@ -1122,4 +1122,10 @@ import { NO_GIT_PROGRAMS } from "./git-programs.js";
 /** The directories that a trust decision was ever recorded for, whatever it was. It allows nothing: ask {@link directoryTrustAllowsRelaxations}. */
 export function directoriesInTrustLog(env: NodeJS.ProcessEnv = process.env): readonly string[] {
   return [...new Set(loadDirectoryTrustLog(env).entries.map((entry) => entry.dir))];
+}
+
+import { askTrustOfFolder } from "../own-programs.js";
+/** A program that the person's settings name may come from inside a project the person trusts, and in a chat one that the model starts (own-programs.ts). */
+export function askTrustForPrograms(env: NodeJS.ProcessEnv = process.env, chat = false): void {
+  askTrustOfFolder((folder) => directoryTrustAllowsRelaxations({ workspaceRoot: folder, env }), chat);
 }

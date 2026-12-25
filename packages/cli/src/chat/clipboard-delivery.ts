@@ -13,7 +13,7 @@
  * only ever state the route that really carried the text.
  */
 
-import { spawnSync } from "node:child_process";
+import { spawnSync } from "../own-programs.js";
 import { clipboardWriteCommands, osc52Sequence } from "./tui/transcript-source.js";
 
 /** How a copy actually landed. `none` means nothing carried it — never report success for this. */

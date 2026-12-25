@@ -6,7 +6,7 @@
  * absolute paths, `..`, symlinks, hard links, oversized entries, and archive bombs. Nothing is
  * extracted outside a new temp folder, and every entry is validated again before it is used.
  */
-import { execFileSync } from "node:child_process";
+import { execFileSync } from "../own-programs.js";
 import { randomUUID } from "node:crypto";
 import { closeSync, createReadStream, mkdirSync, mkdtempSync, openSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import os from "node:os";

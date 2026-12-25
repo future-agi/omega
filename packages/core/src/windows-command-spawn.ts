@@ -3,7 +3,7 @@
  * Git for Windows installs but leaves off PATH, and `npm`, `npx` and `pnpm` are .cmd files that only
  * cmd.exe can run. A command Windows starts by itself is never changed.
  */
-import { spawn } from "node:child_process";
+import { ON_WINDOWS, pathOutsideProject, programFile, spawn } from "./own-programs.js";
 import path from "node:path";
 import {
   defaultMcpStdioSpawnHost,
@@ -15,12 +15,12 @@ import {
 
 export interface WindowsSpawnHost extends McpStdioSpawnHost {
   /** Omega's own environment: it names the Windows folders, which a command's reduced environment leaves out. */
-  readonly hostEnv: NodeJS.ProcessEnv;
+  readonly hostEnv: NodeJS.ProcessEnv; /** Where Omega's own programs are; without it, PATH is read. */ readonly helper?: (name: string) => string | undefined;
 }
 
-/** The host for one command: its own PATH, and this process's Windows folders. */
-export function windowsSpawnHost(env: NodeJS.ProcessEnv): WindowsSpawnHost {
-  return { ...defaultMcpStdioSpawnHost(env), hostEnv: process.env };
+/** The host for one command in `cwd`: its own PATH, and this process's Windows folders. */
+export function windowsSpawnHost(env: NodeJS.ProcessEnv, cwd?: string): WindowsSpawnHost {
+  return { ...defaultMcpStdioSpawnHost(env), hostEnv: process.env, ...(ON_WINDOWS && { helper: (name: string) => programFile(name, env, cwd) }) };
 }
 
 /** The words of cmd that only show something. They are no programs, so nothing can start them by name. */
@@ -37,7 +37,7 @@ function onPath(command: string, host: McpStdioSpawnHost, extensions: string): s
 
 /** The bash of Git for Windows: next to the `git` on PATH, else in the folders its installer uses. */
 function gitForWindowsBash(host: WindowsSpawnHost): string | undefined {
-  const git = onPath("git", host, ".EXE");
+  const git = host.helper === undefined ? onPath("git", host, ".EXE") : host.helper("git");
   const { ProgramFiles, LOCALAPPDATA } = host.hostEnv;
   return [
     ...(git !== undefined ? [path.win32.join(path.win32.dirname(git), "..")] : []),
@@ -53,7 +53,8 @@ function gitForWindowsBash(host: WindowsSpawnHost): string | undefined {
  * which its installer leaves off PATH. `undefined`: this computer has none.
  */
 export function windowsBash(host: WindowsSpawnHost): string | undefined {
-  return onPath("bash", host, ".COM;.EXE") !== undefined ? "bash" : gitForWindowsBash(host);
+  const bash = host.helper === undefined ? onPath("bash", host, ".COM;.EXE") : host.helper("bash");
+  return bash !== undefined ? "bash" : gitForWindowsBash(host);
 }
 
 /** What to say on a Windows computer without bash. */
@@ -112,4 +113,15 @@ export function killWindowsProcessTree(pid: number): void {
     }
   });
   taskkill.unref();
+}
+
+/** How Omega's own search asks for its program (baseline-bash-tools.ts, protected-search.ts). */
+const OWN_SEARCH = ["command -v rg >/dev/null 2>&1 || exit 127", "command -v grep >/dev/null 2>&1 || exit 127"];
+
+/** The environment of a command in the sandbox. Omega's own search gets a PATH without the project's folders, so that its `rg` is not one of the project. */
+export function searchEnvironment(args: readonly string[], env: NodeJS.ProcessEnv, cwd: string): NodeJS.ProcessEnv {
+  if (!ON_WINDOWS || !args.some((arg) => OWN_SEARCH.some((asked) => arg.includes(asked)))) return env;
+  const PATH = pathOutsideProject(env, cwd);
+  if (PATH === undefined) return env;
+  return { ...Object.fromEntries(Object.entries(env).filter(([name]) => name.toUpperCase() !== "PATH")), PATH };
 }

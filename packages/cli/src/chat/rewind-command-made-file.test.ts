@@ -427,6 +427,6 @@ describe.skipIf(process.platform === "win32").each(["git", "plain"])(
           });
         }
       }
-    });
+    }, 30_000); // six cases with git
   },
 );

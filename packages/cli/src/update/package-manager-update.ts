@@ -29,7 +29,7 @@
  * dependencies (a newer `node` for every formula that uses it), and `brew update` refreshes every tap and holds
  * Homebrew's lock against the user's own brew commands. A background job must not do either unasked.
  */
-import { spawnSync, type StdioOptions } from "node:child_process";
+import { spawnSync, type StdioOptions } from "../own-programs.js";
 import {
   accessSync,
   closeSync,

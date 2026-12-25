@@ -14,7 +14,7 @@
  * update replaced (bundle-rollback.ts, checkout-rollback.ts).
  */
 import { existsSync, readFileSync, realpathSync } from "node:fs";
-import { spawn } from "node:child_process";
+import { spawn } from "../own-programs.js";
 import path from "node:path";
 import { hasFlag, writeOut } from "../chat/utils.js";
 import type { ChatCommandIo } from "../chat/types.js";

@@ -1,4 +1,4 @@
-import { execFile, execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "../own-programs.js";
 import { NO_GIT_FETCH, NO_GIT_PROGRAMS } from "./git-programs.js";
 
 /**

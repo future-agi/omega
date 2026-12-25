@@ -1,6 +1,6 @@
 // `omega deploy open --local-docker`: open this machine's deployment in the browser. Reads the deployment record only: no
 // Docker call, no network, no credential. Refuses when there is no deployment or no live revision.
-import { spawn } from "node:child_process";
+import { spawnForPerson as spawn } from "./own-programs.js";
 import { readLocalRecord } from "@omega/agent-server";
 import type { DeployArgs, DeployCommandIo } from "./deploy-command.js";
 import type { DeployOutputRedactor } from "./deploy-connection-output.js";

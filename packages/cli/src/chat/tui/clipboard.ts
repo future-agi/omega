@@ -1,5 +1,5 @@
 import { writeFile as writeFileToDisk } from "node:fs/promises";
-import { execFile } from "node:child_process";
+import { execFile } from "../../own-programs.js";
 import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

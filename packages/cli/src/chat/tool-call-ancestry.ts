@@ -16,7 +16,7 @@
  * chain and every directory then runs reduced, but the key is a file your account can read, so the log is
  * tamper-evident, not tamper-proof. On Windows no process table is read, so only the marker is checked.
  */
-import { execFileSync } from "node:child_process";
+import { execFileSync } from "../own-programs.js";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 

@@ -19,7 +19,7 @@
  * the sandbox runs as it did, reporting that nothing here is enforced (the protected paths are still put back
  * after the command). Nothing here is claimed unless the probe made a real mount namespace.
  */
-import { spawnSync } from "node:child_process";
+import { spawnSync } from "./own-programs.js";
 import { accessSync, constants as fsConstants, lstatSync, readFileSync, readdirSync, realpathSync, statSync, watch, type Dirent } from "node:fs";
 import { homedir, userInfo } from "node:os";
 import path from "node:path";

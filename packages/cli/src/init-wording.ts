@@ -4,7 +4,7 @@
  * section, and the `--help` options. Text only: nothing here changes what init writes, the default template, the
  * default sandbox, the accepted pnpm versions or the dependency mode.
  */
-import { spawnSync } from "node:child_process";
+import { spawnSync } from "./own-programs.js";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import type { AgentBuilderBriefCategory, SandboxNetworkNoneHostReport } from "@omega/core";

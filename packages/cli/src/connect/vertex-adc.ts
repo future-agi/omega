@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { execFile } from "../own-programs.js";
 import { homedir } from "node:os";
 import { readFileSync } from "node:fs";
 import { promisify } from "node:util";

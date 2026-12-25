@@ -14,7 +14,7 @@
  * provider destroys the workspace. A service still running when this process ends is stopped
  * then, with its process group (`service-process-groups.ts`).
  */
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawnForProject as spawn, type ChildProcess } from "../../own-programs.js";
 import { SandboxError } from "./errors.js";
 import { buildScrubbedEnv } from "./exec.js";
 import { resolveExistingInsideRoot } from "./workspace.js";

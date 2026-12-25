@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -28,6 +28,19 @@ describe("composer draft persistence", () => {
       pastes: [{ placeholder: "[pasted 8 lines — sent in full]", payload: "full payload" }],
     });
     expect(fileComposerDraftStore(env).load("session/b")).toBeUndefined();
+  });
+
+  it("keeps no empty draft, and takes one an earlier version left for none", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-composer-draft-"));
+    dirs.push(dir);
+    const env = { OMEGA_HOME: dir } as NodeJS.ProcessEnv;
+    const store = fileComposerDraftStore(env);
+    const file = tuiComposerDraftFilePath("one", env);
+    store.save("one", { text: "draft one", pastes: [] });
+    store.save("one", { text: "", pastes: [] });
+    expect(existsSync(file)).toBe(false);
+    writeFileSync(file, '{"text":"","pastes":[]}\n');
+    expect(store.load("one")).toBeUndefined();
   });
 
   it("uses a private atomic file and clear removes only that session", () => {

@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { execFile } from "../own-programs.js";
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
 import { execGit } from "./git-exec.js";
 import type { ChatCommandIo, ChatConfirmRequest } from "./types.js";

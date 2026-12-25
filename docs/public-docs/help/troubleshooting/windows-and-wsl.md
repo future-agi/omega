@@ -22,3 +22,15 @@ Do not pass a Windows path as the WSL process's working directory. Convert it fi
 3. Prefer running Omega inside WSL for repositories that use Linux-only hooks or toolchains.
 
 WSL routing applies to commands started by Omega. It does not change the host's Windows path APIs or make Windows-only executables available inside the distribution.
+
+## Which programs Omega starts
+
+On Windows, Omega starts its helper programs, such as `git`, only from the folders on your `PATH`. The same holds for the programs your settings name: your editor, a notification command and an MCP server. A program in the project folder is not used for them. A folder of the project that is on your `PATH`, such as an active Python environment (`.venv\Scripts`), counts for the programs your settings name once you trust the project folder.
+
+Commands that you or the agent run in the shell, and the hooks of a project, may use a program of the project as before. A program that the agent starts directly by its name, without a shell, may be one of the project once you trust the folder.
+
+## Use a program from the project folder
+
+For an MCP server, an editor or a notification command, write the path of the program instead of its name, for example `.\tools\server.exe`.
+
+An MCP server with an absolute `cwd` of its own may also lie in that folder. A server written as `cmd /c npx ...` finds `npx` on your `PATH`. A server without a `cwd` of its own that starts programs itself needs the path of one in the project folder, for example `.\own.bat`.

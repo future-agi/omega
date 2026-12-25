@@ -55,7 +55,7 @@
 // git on an absolute PATH entry outside the worker's directory and the run HOME, an empty or relative host home, a
 // worker's directory that is the host home, holds it, holds a home credential store or lies inside one, Linux until
 // then, Windows, any other platform): refused, never run without it.
-import { spawnSync } from "node:child_process";
+import { spawnSync } from "./own-programs.js";
 import { accessSync, constants, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";

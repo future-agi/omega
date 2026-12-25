@@ -11,7 +11,7 @@
  * - A deferred launch (the launcher started nothing) is journaled as failed with `laneStatus: "deferred"`; it is not
  *   replayed and does not count toward the lane cap.
  */
-import { execFileSync } from "node:child_process";
+import { execFileSync } from "../own-programs.js";
 import { createHash, randomBytes } from "node:crypto";
 import { constants, readFileSync } from "node:fs";
 import { mkdir, open, unlink, type FileHandle } from "node:fs/promises";

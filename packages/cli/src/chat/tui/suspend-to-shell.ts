@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync } from "../../own-programs.js";
 import { MOUSE_ENABLE, MOUSE_DISABLE } from "./mouse.js";
 import {
   disableKeyboardEnhance,

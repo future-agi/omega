@@ -21,6 +21,7 @@ describe("a sign-in while the chat uses another provider", () => {
   });
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
     rmSync(home, { recursive: true, force: true });
     rmSync(folder, { recursive: true, force: true });
   });
@@ -215,7 +216,8 @@ describe("a sign-in while the chat uses another provider", () => {
 
   it("does not name omega chat --backend vertex after a Vertex API key, which the chat never uses", async () => {
     folderChooses({ backend: "anthropic" });
-    // A Google Cloud sign-in is found, so no gcloud is started here.
+    // A Google Cloud sign-in is found, and the project is asked of gcloud: no program lies on this PATH, so none is started.
+    vi.stubEnv("PATH", folder);
     const adc = { type: "authorized_user", client_id: "c", client_secret: "s", refresh_token: "r" };
     writeFileSync(path.join(home, "application_default_credentials.json"), JSON.stringify(adc));
     const args = ["login", "--vertex", "--api-key", "--key", "placeholder-vertex-value"];

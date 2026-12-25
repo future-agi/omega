@@ -26,7 +26,7 @@
  * `PYTHON*` variable on the import path, so a `json.py`, `struct.py` or `ctypes.py` planted in the
  * workspace (the command's working directory) cannot run before `landlock_restrict_self`.
  */
-import { spawnSync } from "node:child_process";
+import { spawnSync } from "./own-programs.js";
 import { accessSync, constants as fsConstants } from "node:fs";
 
 const PYTHON3_CANDIDATES = ["/usr/bin/python3", "/bin/python3", "/usr/local/bin/python3"] as const;

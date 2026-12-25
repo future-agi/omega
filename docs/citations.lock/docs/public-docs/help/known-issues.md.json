@@ -40,7 +40,7 @@
       "packages/cli/src/mcp-serve-command.ts:189-192": [{ "text": "if (!authToken && !isLoopbackHost(host)) {", "sha": "b1627fd0acc2" }],
       "packages/cli/src/release-command.ts:4772-4779": [{ "text": "export const DIGEST_REQUIRED_EVIDENCE_FLAGS: ReadonlySet<string> = new Set([", "sha": "a4e6d4ded091" }],
       "packages/cli/src/release-command.ts:4809-4823": [{ "text": "async function readReleaseEvidenceJson(reader: ReleaseEvidenceReader, flag: string, filePath: string): Promise<unknown> {", "sha": "a33cf5fb6939" }],
-      "packages/cli/src/run-mcp.ts:15-197": [{ "text": "export function runMcpMode(args: readonly string[]): RunMcpMode {", "sha": "a2b1a7f1e42a" }],
+      "packages/cli/src/run-mcp.ts:15-197": [{ "text": "export function runMcpMode(args: readonly string[]): RunMcpMode {", "sha": "76f91db69d60" }],
       "packages/cli/src/run-route-policy.ts:4-8": [{ "text": "* `omega model route-policy promote` records a promoted policy in `.omega/model-route-policies.json`.", "sha": "0760ae056d08" }],
       "packages/cli/src/run-stores.ts:22-34": [{ "text": "export async function workflowRunStoreFromPath(storePath: string): Promise<WorkflowRunStore> {", "sha": "f33ef29396c7" }],
       "packages/cli/src/runtime-adapter-command.ts:590-599": [{ "text": "// Retirement is a dispatch boundary: refuse BEFORE any network call and before", "sha": "ff24ff33b832" }],

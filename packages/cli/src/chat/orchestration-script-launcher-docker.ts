@@ -27,7 +27,7 @@
  * The container gets a fixed hostname and a resolv.conf with only a loopback nameserver and no search domain, so it
  * does not read the host's DNS search domains or its own container id.
  */
-import { spawn } from "node:child_process";
+import { spawn } from "../own-programs.js";
 import { randomBytes } from "node:crypto";
 import { accessSync, constants as fsConstants, mkdtempSync, readFileSync, readlinkSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

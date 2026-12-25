@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawnForPerson as spawn } from "./own-programs.js";
 import path from "node:path";
 import { regExpTest } from "./own-fields.js";
 

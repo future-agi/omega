@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawnForPerson as spawn, type ChildProcess } from "./own-programs.js";
 import { isIP } from "node:net";
 import type { DeployArgs, DeployCommandIo } from "./deploy-command.js";
 import { createDeployOutputRedactor, type DeployOutputRedactor } from "./deploy-connection-output.js";

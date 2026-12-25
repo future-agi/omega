@@ -10,7 +10,7 @@
  * (`--session-messaging`) also keeps a bounded, secret-redacted copy of its latest prompt and reply, and only
  * `omega sessions inspect` from the same workspace shows it; the listings leave it out.
  */
-import { execFileSync } from "node:child_process";
+import { execFileSync } from "../own-programs.js";
 import { randomUUID } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";

@@ -15,6 +15,11 @@ export interface ComposerDraftStore {
   readonly clear: (sessionId: string) => void;
 }
 
+/** Nothing to keep: such a draft is not saved, and one saved by an earlier version counts as none. */
+function isEmpty(draft: ComposerDraft): boolean {
+  return draft.text === "" && !draft.held && draft.boundary === undefined && draft.pastes.length === 0;
+}
+
 /** Drafts are keyed by a digest so a session id can never become a path component. */
 function omegaHome(env: NodeJS.ProcessEnv): string {
   const override = env.OMEGA_HOME?.trim();
@@ -72,18 +77,27 @@ export function fileComposerDraftStore(
   maxBytes = COMPOSER_DRAFT_MAX_BYTES,
 ): ComposerDraftStore {
   const fileFor = (sessionId: string): string => tuiComposerDraftFilePath(sessionId, env);
+  const clear = (sessionId: string): void => {
+    try {
+      rmSync(fileFor(sessionId), { force: true });
+    } catch {
+      /* fail-soft */
+    }
+  };
   return {
     load: (sessionId) => {
       try {
         const file = fileFor(sessionId);
         const raw = readFileSync(file, "utf8");
         if (Buffer.byteLength(raw, "utf8") > maxBytes) return undefined;
-        return parseDraft(raw);
+        const draft = parseDraft(raw);
+        return draft === undefined || isEmpty(draft) ? undefined : draft;
       } catch {
         return undefined;
       }
     },
     save: (sessionId, draft) => {
+      if (isEmpty(draft)) return clear(sessionId);
       const file = fileFor(sessionId);
       const body = JSON.stringify({
         text: draft.text,
@@ -106,13 +120,7 @@ export function fileComposerDraftStore(
         }
       }
     },
-    clear: (sessionId) => {
-      try {
-        rmSync(fileFor(sessionId), { force: true });
-      } catch {
-        /* fail-soft */
-      }
-    },
+    clear,
   };
 }
 
@@ -122,8 +130,14 @@ export function memoryComposerDraftStore(
 ): ComposerDraftStore {
   const drafts = new Map(initial);
   return {
-    load: (sessionId) => drafts.get(sessionId),
-    save: (sessionId, draft) => drafts.set(sessionId, draft),
+    load: (sessionId) => {
+      const draft = drafts.get(sessionId);
+      return draft === undefined || isEmpty(draft) ? undefined : draft;
+    },
+    save: (sessionId, draft) => {
+      if (isEmpty(draft)) drafts.delete(sessionId);
+      else drafts.set(sessionId, draft);
+    },
     clear: (sessionId) => drafts.delete(sessionId),
   };
 }

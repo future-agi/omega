@@ -308,7 +308,7 @@ export function userModuleUrl(reference: string, cwd: string): string {
 /** Import a module the user named (see {@link userModuleUrl}). */
 export async function importUserModule(reference: string, cwd: string): Promise<Readonly<Record<string, unknown>>> {
   refusePublicHelperInWorker("importUserModule");
-  return await import(userModuleUrl(reference, cwd)) as Readonly<Record<string, unknown>>;
+  return await import(findProgramsAsUser(userModuleUrl(reference, cwd))) as Readonly<Record<string, unknown>>;
 }
 
 /**
@@ -319,7 +319,7 @@ export async function importUserModule(reference: string, cwd: string): Promise<
 export async function importAdmittedModule(capability: BootstrapCapability, url: string): Promise<Readonly<Record<string, unknown>>> {
   requireBootstrapCapability(capability);
   if (typeof url !== "string" || new URL(url).protocol !== "file:") throw new ModuleScopeError("Studio imports only admitted module files.");
-  return await import(url) as Readonly<Record<string, unknown>>;
+  return await import(findProgramsAsUser(url)) as Readonly<Record<string, unknown>>;
 }
 
 /**
@@ -332,7 +332,7 @@ export async function importAdmittedModule(capability: BootstrapCapability, url:
 export function spawnUserShellCommand(command: string, cwd: string, options: Omit<SpawnOptions, "cwd" | "shell"> = {}): ChildProcess {
   refusePublicHelperInWorker("spawnUserShellCommand");
   if (command.trim().length === 0) throw new ModuleScopeError("There is no command to run.");
-  return spawn(command, { ...options, cwd, shell: true });
+  return spawn(findProgramsAsUser(command), { ...options, cwd, shell: true });
 }
 
 /** The command that runs a script the user named, with this Node. */
@@ -872,4 +872,10 @@ async function projectDependencyNamespaces(
   } catch {
     throw new ModuleScopeError("Studio refused this project's own Omega core (the @omega/core or @future-agi/omega-core in the project's node_modules). Studio loads that copy only when it can confirm it is the Omega core this omega serve or omega dev runs, or a published copy that passes Studio's checks, and it could not confirm either here (or could not check the project's node_modules safely). Serve the project with the omega that created it, or remove the project's node_modules copy of the core.");
   }
+}
+
+/** The user's code and commands find programs on Windows as they do without Omega: what the command line set for its own helper programs is taken back. */
+function findProgramsAsUser(started: string): string {
+  if (process.env.NoDefaultCurrentDirectoryInExePath === "omega") delete process.env.NoDefaultCurrentDirectoryInExePath;
+  return started;
 }

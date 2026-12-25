@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawnForProject as spawn } from "../own-programs.js";
 import { constants } from "node:fs";
 import { access, cp, lstat, mkdir, readFile, readdir, symlink } from "node:fs/promises";
 import path from "node:path";

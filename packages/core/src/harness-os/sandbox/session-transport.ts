@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn } from "../../own-programs.js";
 import { createConnection } from "node:net";
 import { Duplex } from "node:stream";
 import { SandboxError } from "./errors.js";

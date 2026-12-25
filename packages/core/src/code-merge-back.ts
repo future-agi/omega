@@ -14,7 +14,7 @@
  * testable in-memory); `createLocalMergeBackEnvironment` is the real fs + subprocess implementation.
  */
 
-import { execFileSync } from "node:child_process";
+import { execFileSync } from "./own-programs.js";
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";

@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawnSync } from "../own-programs.js";
 import path from "node:path";
 import { windowsSystemDirectory } from "./windows-access-rights.js";
 

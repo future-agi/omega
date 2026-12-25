@@ -607,6 +607,9 @@ const LiveWorkingIndicator = memo(function LiveWorkingIndicator({
 
 const EMPTY_LIVE_LAYOUT_SNAPSHOT = { streaming: "", thinking: undefined, statusLabel: undefined } as const;
 
+/** The name of every chat until its session has an id. */
+const STARTING_SESSION_ID = "tui-session";
+
 export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, fromTerminal = false, modelListEnv, autoOpenLoginMenu = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, speechArgs, speechFetch, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = () => readSystemClipboard({ env: env ?? process.env }), detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs, initialDraft, composerDraftStore, keysWereTaken = false, initialSubmits, firstCtrlCAt, motionOverride, onRenderCrash }: ChatAppProps) {
   const remoteIdentity = controller.controllerIdentity?.kind === "remote"
     ? controller.controllerIdentity
@@ -792,18 +795,23 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       : memoryComposerDraftStore());
   }
   const draftStore = composerDraftStoreRef.current!;
-  const draftSessionId = controller.currentSessionId?.() ?? currentLiveChatSessionRef()?.sessionId ?? "tui-session";
+  const draftSessionId = controller.currentSessionId?.() ?? currentLiveChatSessionRef()?.sessionId ?? STARTING_SESSION_ID;
   const draftSessionIdRef = useRef(draftSessionId);
-  const persistedDraftRef = useRef<ComposerDraft | undefined>(undefined);
+  const persistedDraftRef = useRef<{ readonly draft: ComposerDraft | undefined }>(undefined);
   if (persistedDraftRef.current === undefined) {
-    persistedDraftRef.current = draftStore.load(draftSessionId);
+    persistedDraftRef.current = { draft: draftStore.load(draftSessionId) };
   }
+  // What was typed on the first screen has the box. An unsent line of before then waits in the ↑ history. Under the name
+  // every window starts with, only earlier versions saved one: it stays there until it is safe elsewhere.
+  const typedFirst = initialDraft !== undefined && initialDraft.length > 0;
   const composerDraft = useComposerDraft({
     subscribeToPaint: false,
-    ...(persistedDraftRef.current !== undefined
-      ? { initialDraft: persistedDraftRef.current }
-      : initialDraft !== undefined ? { initialText: initialDraft } : {}),
-    onDraftChange: (draft) => draftStore.save(draftSessionIdRef.current, draft),
+    ...(typedFirst
+      ? { initialText: initialDraft }
+      : persistedDraftRef.current.draft !== undefined ? { initialDraft: persistedDraftRef.current.draft } : {}),
+    onDraftChange: (draft) => {
+      if (draftSessionIdRef.current !== STARTING_SESSION_ID) draftStore.save(draftSessionIdRef.current, draft);
+    },
   });
   const syncDraftSession = (sessionId: string): void => {
     const previous = draftSessionIdRef.current;
@@ -816,6 +824,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     } else {
       const restored = draftStore.load(sessionId);
       if (restored !== undefined) composerDraft.restore(restored);
+      if (previous === STARTING_SESSION_ID) draftStore.clear(previous);
     }
     draftSessionIdRef.current = sessionId;
   };
@@ -911,8 +920,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
    * rather than 301 raw lines taller than the terminal (flow-paste-big-log). The durable store keeps
    * the expanded text, so a later session still recalls the whole paste.
    */
-  const rememberInputLine = (line: string): string => {
-    const ledger = composerDraft.pastes();
+  const rememberInputLine = (line: string, ledger = composerDraft.pastes()): string => {
     const expansion = expandPastePlaceholders(line, ledger);
     const full = expansion.text;
     if (expansion.expanded > 0) {
@@ -923,6 +931,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     inputHistoryStoreRef.current!.append(full);
     return full;
   };
+  useEffect(() => {
+    const draft = typedFirst ? persistedDraftRef.current?.draft : undefined;
+    if (draft === undefined) return;
+    rememberInputLine([draft.held, draft.text].filter(Boolean).join("\n"), draft.pastes);
+    if (draftSessionId === STARTING_SESSION_ID) draftStore.clear(draftSessionId);
+    dispatch({ type: "message", message: { id: "unsent-line-kept", role: "system", text: "Your unsent line from before is kept: ↑ brings it back." } });
+  }, []);
   const clearComposerDraft = (): void => {
     const draft = liveInput();
     if (draft.trim().length > 0) rememberInputLine(draft);

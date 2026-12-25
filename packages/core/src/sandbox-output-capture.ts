@@ -22,7 +22,7 @@
  * byte for byte as before. The `onStdoutChunk`/`onStderrChunk` observers still see every chunk as it
  * arrives.
  */
-import { execFileSync } from "node:child_process";
+import { execFileSync } from "./own-programs.js";
 import { StringDecoder } from "node:string_decoder";
 import type { SandboxOutputEncoding } from "./types.js";
 

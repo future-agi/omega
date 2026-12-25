@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "../own-programs.js";
 import path from "node:path";
 import { createGitGuard, NO_HOOKS } from "./git-programs.js";
 import { routeWslProcess } from "@omega/core";

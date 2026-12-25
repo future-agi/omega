@@ -18,13 +18,13 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const cli = path.resolve(here, "../..");
 const url = (file: string): string => JSON.stringify(pathToFileURL(file).href);
 
-/** The small Omega: `run <program> <args>` runs a command as a tool would; anything else prints the check's answer. */
+/** The small Omega: `run <program> <args>` runs a command as a tool would; anything else prints the answer of the check, which it loads as it is built. */
 const OMEGA = [
   'import { spawnSync } from "node:child_process";',
   'process.title = "omega";',
   "const args = process.argv.slice(2);",
   'if (args[0] === "run") process.exit(spawnSync(args[1], args.slice(2), { stdio: "inherit" }).status ?? 1);',
-  `const { omegaToolCallContext, processAncestry } = await import(${url(path.join(here, "tool-call-ancestry.ts"))});`,
+  `const { omegaToolCallContext, processAncestry } = await import(${url(path.join(cli, "dist/chat/tool-call-ancestry.js"))});`,
   'const context = omegaToolCallContext(process.env, processAncestry()) ?? "none";',
   'process.stdout.write(`${JSON.stringify({ context, restarted: process.env.OMEGA_TEST_RESTARTS !== undefined && process.env.NODE_USE_ENV_PROXY === "1" })}\\n`);',
   "",

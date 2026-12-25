@@ -18,7 +18,7 @@
  * active turn's in-flight command lines as `commandHints`; only children whose command line matches
  * a hint are targeted. (`/processes` row kill targets one explicit pid instead, so it needs no hints.)
  */
-import { execFile, execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "../own-programs.js";
 
 /** One row of the live process table (the subset the kill-tree needs). */
 export interface PsProcessRow {

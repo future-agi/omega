@@ -1,4 +1,4 @@
-import { execFile, spawn, type ChildProcess, type SpawnOptions } from "node:child_process";
+import { execFile, personsEnvironment, spawnForPerson as spawn, type ChildProcess, type SpawnOptions } from "../own-programs.js";
 import { createHash } from "node:crypto";
 import type {
   ContentPart,
@@ -220,7 +220,7 @@ function defaultExecClaudeCommand(
       binary,
       [...args],
       {
-        env: options.env,
+        env: personsEnvironment(options.env),
         timeout: options.timeoutMs,
         maxBuffer: 256 * 1024,
         windowsHide: true,
@@ -348,7 +348,7 @@ function defaultSpawnClaudeLogin(
     let child: ChildProcess;
     try {
       child = spawn(binary, [...args], {
-        env: options.env,
+        env: personsEnvironment(options.env),
         stdio: "inherit",
         windowsHide: false,
       });

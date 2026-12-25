@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawnSync } from "./own-programs.js";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { JsonObject } from "@omega/core";

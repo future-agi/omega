@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawnSyncForPerson as spawnSync } from "../own-programs.js";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

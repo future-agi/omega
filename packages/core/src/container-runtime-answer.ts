@@ -1,5 +1,5 @@
 /** Asks a container CLI whether it is Docker or Podman. The package index exports `usableContainerRuntime` alone. */
-import { spawnSync } from "node:child_process";
+import { spawnSync } from "./own-programs.js";
 import { accessSync, constants as fsConstants, mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";

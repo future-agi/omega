@@ -7,7 +7,7 @@
  *
  * Nothing here changes the checkout or touches the network.
  */
-import { spawnSync, type SpawnSyncReturns } from "node:child_process";
+import { spawnSync, type SpawnSyncReturns } from "../own-programs.js";
 import { lstatSync, readdirSync, type Dirent, type Stats } from "node:fs";
 import path from "node:path";
 

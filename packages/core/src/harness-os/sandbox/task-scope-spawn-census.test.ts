@@ -26,7 +26,7 @@ const reviewedUnreachable = {
 it("F6-CENSUS-001", () => {
   const root = fileURLToPath(new URL("../", import.meta.url));
   const pending = [root]; const importers: string[] = []; let entries = 0;
-  const importsProcess = /\b(?:from\s*|import\s*(?:\(\s*)?|require\s*\(\s*)["'](?:node:)?child_process["']/u;
+  const importsProcess = /\b(?:from\s*|import\s*(?:\(\s*)?|require\s*\(\s*)["'](?:(?:node:)?child_process|(?:\.\.?\/)+own-programs\.js)["']/u;
   while (pending.length > 0) {
     const directory = pending.pop()!;
     for (const entry of readdirSync(directory, { withFileTypes: true })) {

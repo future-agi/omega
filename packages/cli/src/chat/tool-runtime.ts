@@ -21,7 +21,7 @@ import {
   terminalBenchBridgeIntegrityPolicyFromEnv,
   type TerminalBenchBridgeIntegrityPolicy
 } from "@omega/bench";
-import { execFile } from "node:child_process";
+import { execFile } from "../own-programs.js";
 import { createHash, randomUUID } from "node:crypto";
 import { lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";

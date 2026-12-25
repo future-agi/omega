@@ -32,7 +32,7 @@
  * and applies the filter just before that exec, so the filter covers prlimit and node, and not bwrap's own setup.
  */
 // Lazy-loaded inside probeBwrapOrchestrationLauncher so CLI startup stays off the studio subgraph.
-import { execFile, spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { execFile, spawn, type ChildProcessWithoutNullStreams } from "../own-programs.js";
 import { accessSync, constants, lstatSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";

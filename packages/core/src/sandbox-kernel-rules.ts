@@ -26,7 +26,7 @@
  *   everything inside it stays writable.
  * - System-control programs from the denylist (`sudo`, `shutdown`, `reboot`, `mkfs*`): never exec'd.
  */
-import { spawnSync } from "node:child_process";
+import { spawnSync } from "./own-programs.js";
 import { existsSync, lstatSync, realpathSync } from "node:fs";
 import path from "node:path";
 
