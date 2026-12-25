@@ -3,6 +3,7 @@
  * from stdout. When a row goes red, repair the code and leave the row: a better text belongs on stderr or at a terminal.
  */
 import { describe, expect, it } from "vitest";
+import { createCopilotOAuthFetch } from "../connect/copilot-token-exchange.js";
 import { renderFailedTurnOutput } from "./turn-output.js";
 
 const KEY = `sk-ant-api03-${"Ab1".repeat(30)}`;
@@ -392,5 +393,142 @@ describe("a failed -p run on a script's stdout", () => {
     const row = RECORDED.find((one) => one.name === name)!;
     expect(fail(row, false).stderr).toContain(better);
     expect(fail(row, true)).toEqual({ stdout: expect.stringContaining(better), stderr: "" });
+  });
+});
+
+describe("a failed -p run with --json", () => {
+  const AGAIN = "then run this command again.";
+  const run = (message: string, backend: string) => {
+    const text = { stdout: "", stderr: "" };
+    renderFailedTurnOutput({
+      io: {
+        stdout: { isTTY: false, write: (chunk: string) => ((text.stdout += chunk), true) },
+        stderr: { write: (chunk: string) => ((text.stderr += chunk), true) },
+        color: false,
+        oneShot: true,
+      },
+      json: true,
+      turn: 1,
+      line: "do the task",
+      message,
+      oneShot: { model: "m1", backend },
+    } as never);
+    const { recovery } = JSON.parse(text.stdout) as {
+      recovery: { cause: { kind: string }; fix: string; next: string[] };
+    };
+    return { kind: recovery.cause.kind, fix: recovery.fix, next: recovery.next, stderr: text.stderr };
+  };
+  const CASES = [
+    {
+      name: "a used-up plan",
+      backend: "openai",
+      message:
+        'Model provider m1 failed: 429 {"error":{"type":"usage_limit_reached","message":"The usage limit has been reached"}}',
+      kind: "quota",
+      fix: `The openai account is out of credit or quota. Add credit with the provider, ${AGAIN}`,
+      next: [],
+      better: "Wait until it resets",
+    },
+    {
+      name: "a 403 without a reason",
+      backend: "doubleword",
+      message: "Model provider m1 failed: 403 Forbidden",
+      kind: "other",
+      fix: `doubleword does not let this account use "m1". Allow it in the account, or choose another model with --model, ${AGAIN}`,
+      next: [],
+      better: "doubleword gives no reason.",
+    },
+    {
+      name: "a GitHub account without Copilot",
+      backend: "github-copilot",
+      message: "GitHub gives this account no access to Copilot (403 at /copilot_internal/v2/token).",
+      kind: "other",
+      fix: `Fix the cause above, ${AGAIN}`,
+      next: [],
+      better: "Start a Copilot plan",
+    },
+    {
+      name: "a token that Copilot does not take",
+      backend: "github-copilot",
+      message: "Model provider m1 failed: 400 bad request: Authorization header is badly formatted",
+      kind: "other",
+      fix: `Fix the cause above, ${AGAIN}`,
+      next: [],
+      better: "omega login github-copilot --oauth",
+    },
+    {
+      name: "a Copilot token that is refused",
+      backend: "github-copilot",
+      message: "Model provider m1 failed: 401 Unauthorized",
+      kind: "credential",
+      fix: `github-copilot refused the key. Store a working one with \`omega login github-copilot --api-key\` (or set GITHUB_TOKEN), ${AGAIN}`,
+      next: ["omega login github-copilot --api-key"],
+      better: "omega login github-copilot --oauth",
+    },
+  ];
+  it.each(CASES)("keeps the cause and the fix in the record: $name", ({ message, backend, kind, fix, next }) => {
+    const { stderr: _, ...record } = run(message, backend);
+    expect(record).toEqual({ kind, fix, next });
+  });
+  it.each(CASES)("says the better fix on stderr: $name", ({ message, backend, better }) => {
+    expect(run(message, backend).stderr).toContain(better);
+  });
+  it("adds nothing to stderr when the fix is the same", () => {
+    expect(run("Model provider m1 failed: 429 rate limit", "openai").stderr).toBe("");
+  });
+});
+
+describe("a GitHub sign-in that Copilot refuses, for a script", () => {
+  const IN_190 =
+    "Failed to exchange the GitHub OAuth token for a GitHub Copilot API token at /copilot_internal/v2/token. Check that this GitHub account has a Copilot subscription, or run `omega login github-copilot --oauth` again.";
+  const REFUSALS: { status: number; headers: Record<string, string>; cause: string }[] = [
+    { status: 401, headers: {}, cause: "GitHub no longer accepts this sign-in" },
+    { status: 403, headers: {}, cause: "GitHub gives this account no access to Copilot" },
+    { status: 403, headers: { "retry-after": "60" }, cause: "GitHub's rate limit is reached" },
+  ];
+  const refusal = async ({ status, headers }: (typeof REFUSALS)[number]) => {
+    const send = createCopilotOAuthFetch({
+      tokenManager: { getToken: () => "stand-in", ensureFresh: async () => {}, refreshOnUnauthorized: async () => false },
+      baseFetch: (async () => new Response("{}", { status, headers })) as typeof fetch,
+      compatBaseUrl: "https://api.githubcopilot.com",
+      env: {},
+    });
+    return await send("https://api.githubcopilot.com/chat/completions").then(
+      () => "answered",
+      (error: Error) => error.message,
+    );
+  };
+  const show = (message: string, input: { json: boolean; oneShot: boolean }) => {
+    const text = { stdout: "", stderr: "" };
+    renderFailedTurnOutput({
+      io: {
+        stdout: { isTTY: false, write: (chunk: string) => ((text.stdout += chunk), true) },
+        stderr: { write: (chunk: string) => ((text.stderr += chunk), true) },
+        color: false,
+        oneShot: input.oneShot,
+      },
+      json: input.json,
+      turn: 1,
+      line: "do the task",
+      message,
+      ...(input.oneShot ? { oneShot: { model: "m1", backend: "github-copilot" } } : {}),
+    } as never);
+    return text;
+  };
+  it.each(REFUSALS)("keeps the sentence of 1.9.0 on stdout and names the cause on stderr: $status $cause", async (refused) => {
+    const message = await refusal(refused);
+    expect(message).toContain(refused.cause);
+    const plain = show(message, { json: false, oneShot: true });
+    expect(plain.stdout).toContain(`  \u2717 The message failed: ${IN_190}\n  Fix: Fix the cause above, then run this command again.\n`);
+    expect(plain.stderr).toContain(`Cause: ${refused.cause}`);
+    const json = show(message, { json: true, oneShot: true });
+    const record = JSON.parse(json.stdout) as { error: string; recovery: { cause: { kind: string; detail: string }; fix: string; next: string[] } };
+    expect(record.error).toBe(IN_190);
+    expect(record.recovery.cause).toEqual({ kind: "other", detail: IN_190 });
+    expect(record.recovery.fix).toBe("Fix the cause above, then run this command again.");
+    expect(json.stderr).toContain(`Cause: ${refused.cause}`);
+    const piped = JSON.parse(show(message, { json: true, oneShot: false }).stdout) as { error: string; recovery: { failure: { detail: string } } };
+    expect(piped.error).toBe(IN_190);
+    expect(piped.recovery.failure.detail).toContain("Failed to exchange the GitHub OAuth token");
   });
 });

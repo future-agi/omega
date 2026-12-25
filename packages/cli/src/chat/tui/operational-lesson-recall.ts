@@ -111,7 +111,7 @@ function cautionLine(hit: MemorySearchResult, query: MemoryQuery, workspaceId: s
 export async function recallWithOperationalLessons(
   facts: Promise<MemorySearchResult[]>,
   memory: MemoryStore,
-  options: { readonly text: string; readonly workspaceId: string; readonly agentId: string; readonly signal?: AbortSignal;
+  options: { readonly text: string; readonly workspaceId: string; readonly agentId: string; readonly ownerId?: string; readonly signal?: AbortSignal;
     readonly timeoutMs: number },
 ): Promise<{ recall: TurnAwaitOutcome<MemorySearchResult[]>; caution: string }> {
   let hits: MemorySearchResult[] | undefined;
@@ -124,9 +124,10 @@ export async function recallWithOperationalLessons(
   const lessonSearch = (async () => {
     try {
       if (!options.workspaceId || !options.agentId || options.signal?.aborted) return;
+      const ownerId = Object.hasOwn(options, "ownerId") ? options.ownerId : undefined;
       const query: MemoryQuery = {
         text: options.text, scopes: ["agent"], agentId: options.agentId,
-        workspaceId: options.workspaceId, tags: [OPERATIONAL_LESSON_TAG], limit: LESSON_LIMIT,
+        workspaceId: options.workspaceId, ...(ownerId !== undefined ? { ownerId } : {}), tags: [OPERATIONAL_LESSON_TAG], limit: LESSON_LIMIT,
       };
       // Admission evaluates an own copy taken before the backend sees the query, with its own clock, so neither an
       // inherited `now` (or any other query field) nor a backend's later change to the query reaches the TTL or temporal gates.
@@ -149,10 +150,10 @@ export async function recallWithOperationalLessons(
 
 /** Retire machine-written failure lessons for the tools that a fresh bridge imported. */
 export async function clearRestoredToolFailureLessons(
-  memory: MemoryStore, toolNames: ReadonlySet<string>, workspaceId: string, agentId: string
+  memory: MemoryStore, toolNames: ReadonlySet<string>, workspaceId: string, agentId: string, ownerId?: string
 ): Promise<void> {
   if (toolNames.size === 0) return;
-  const identity = { workspaceId, agentId };
+  const identity = { workspaceId, agentId, ...(ownerId !== undefined ? { ownerId } : {}) };
   for (const item of await memory.list("agent", { identity })) {
     let id: string;
     try {

@@ -434,8 +434,8 @@ describe("startup-fast-path (zero-@omega/core helpers)", () => {
     expect(out).not.toContain(rawSecret);
   });
 
-  it("quarantines stored anthropic OAuth tokens on fast auth status", () => {
-    const dir = mkdtempSync(path.join(os.tmpdir(), "omega-fast-auth-quarantine-"));
+  it("shows a stored Claude account as the sign-in the chat uses", () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "omega-fast-auth-claude-account-"));
     dirs.push(dir);
     writeFileSync(
       path.join(dir, "connect.json"),
@@ -456,11 +456,10 @@ describe("startup-fast-path (zero-@omega/core helpers)", () => {
     );
     const report = inspectFastAuthStatus({ OMEGA_HOME: dir });
     const anthropic = report.vendors.find((v) => v.vendor === "anthropic");
-    expect(anthropic?.configured).toBe(false);
-    expect(anthropic?.quarantined).toBe(true);
-    const text = formatFastAuthStatus(report);
-    expect(text).toContain("kept in quarantine");
-    expect(text).toContain("omega chat --backend claude-code");
+    expect(anthropic).toMatchObject({ configured: true, source: "store", authMode: "oauth" });
+    expect(anthropic).not.toHaveProperty("quarantined");
+    const line = formatFastAuthStatus(report).split("\n").find((candidate) => candidate.startsWith("  anthropic: "));
+    expect(line).toBe(`  anthropic: oauth (manual) ${anthropic?.preview}`);
   });
 });
 

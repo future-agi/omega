@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { parseMcpAddArgs } from "./mcp-add.js";
 import { resolveTuiSlash } from "./tui/slash.js";
@@ -117,6 +120,28 @@ describe("parseMcpAddArgs", () => {
     ['--url https://h.example/mcp --header X-Tag="omega"', { "X-Tag": '"omega"' }]
   ])("reads a quoted value from the typed line: %s", (line, headers) => {
     expect(typed(`/mcp add docs ${line}`)).toEqual({ ok: true, entry: { name: "docs", url: "https://h.example/mcp", trusted: false, headers } });
+  });
+
+  it("names the whole address when the command is a host with a path and no program", () => {
+    expect(parseMcpAddArgs(["js", "example.com/mcp"])).toMatchObject({ ok: false, error: expect.stringContaining("/mcp add js https://example.com/mcp") });
+    expect(parseMcpAddArgs(["js", "--", "example.com/mcp"])).toMatchObject({ ok: true, entry: { command: "example.com/mcp" } });
+    expect(parseMcpAddArgs(["js", "python3.11", "example.com/mcp"])).toMatchObject({ ok: true, entry: { command: "python3.11" } });
+  });
+
+  it("adds a program that is there below --cwd, and names the address of one that is not", () => {
+    const app = mkdtempSync(path.join(tmpdir(), "omega-mcp-add-"));
+    mkdirSync(path.join(app, "main.dist"));
+    writeFileSync(path.join(app, "main.dist", "run"), "");
+    const near = path.relative(process.cwd(), app);
+    for (const cwd of [app, near]) {
+      expect(parseMcpAddArgs(["p1", "main.dist/run", "--cwd", cwd])).toEqual({ ok: true, entry: { name: "p1", command: "main.dist/run", trusted: false, cwd } });
+      expect(parseMcpAddArgs(["--cwd", cwd, "p1", "main.dist/run"])).toMatchObject({ ok: true });
+      expect(parseMcpAddArgs(["js", "example.com/mcp", "--cwd", cwd])).toEqual({
+        ok: false,
+        error: "there is no program example.com/mcp below --cwd, and it reads like a web address. For a remote server write the whole address: /mcp add js https://example.com/mcp"
+      });
+    }
+    expect(parseMcpAddArgs(["p1", "main.dist/run"])).toMatchObject({ ok: false, error: expect.stringContaining("no program main.dist/run, and") });
   });
 
   it("leaves the quotes of a local command alone", () => {

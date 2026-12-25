@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { createServer, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -14,14 +14,16 @@ describe("omega mcp transport options", () => {
   let dir: string;
   const configPath = () => path.join(dir, "omega-home", "config.json");
 
-  async function run(args: string[]) {
+  async function run(args: string[], env: NodeJS.ProcessEnv = {}) {
     const chunks: string[] = [];
+    let warned = "";
     const code = await mcpCommand(args, {
       cwd: dir,
-      env: { HOME: path.join(dir, "home"), OMEGA_HOME: path.dirname(configPath()) },
-      stdout: (text) => chunks.push(text)
+      env: { HOME: path.join(dir, "home"), OMEGA_HOME: path.dirname(configPath()), ...env },
+      stdout: (text) => chunks.push(text),
+      stderr: (text) => { warned += text; }
     });
-    return { code, output: chunks.join("") };
+    return { code, output: chunks.join(""), warned };
   }
 
   beforeEach(async () => {
@@ -114,6 +116,60 @@ describe("omega mcp transport options", () => {
     }
     expect((await run(["add", "docs", "--url", "docs"])).output).not.toContain("Did you mean");
     expect(await readdir(dir)).toEqual([]);
+  });
+
+  it.each([
+    ["example.com/mcp", "https://example.com/mcp"],
+    ["mcp.example.com:8443/", "https://mcp.example.com:8443/"],
+    ["localhost:3000/mcp", "http://localhost:3000/mcp"],
+    ["127.0.0.1:3000/mcp", "http://127.0.0.1:3000/mcp"]
+  ])("saves %s as typed, and says on stderr that it reads like a web address", async (typed, address) => {
+    const { code, output, warned } = await run(["add", "js", typed]);
+    expect(code).toBe(0);
+    expect(output).toBe("Added MCP server 'js' (user scope, gated). Run 'omega chat' to use its tools.\n");
+    expect(JSON.parse(await readFile(configPath(), "utf8")).mcpServers).toEqual([{ name: "js", command: typed }]);
+    expect(warned).toContain(`note: there is no program ${typed}`);
+    expect(warned).toContain(`  omega mcp add js ${address}\n`);
+  });
+
+  it("the line it offers quotes the name and keeps the scope, and says what a remote server does not take", async () => {
+    const { warned } = await run(["add", "my js", "example.com/mcp", "--scope", "project", "--header", "X-Team=blue", "--trusted", "--env", "TEAM=blue", "--", "--verbose"]);
+    expect(warned).toContain("  omega mcp add 'my js' https://example.com/mcp --scope project\n");
+    expect(warned).toContain("Add your other options again at the end: --header, --trusted\n");
+    expect(warned).toContain("The words after the address went to the saved command. A remote server takes none.\n");
+    expect(warned).toContain("A remote server takes no --env");
+    expect(warned).not.toContain("blue");
+    const saved = JSON.parse(await readFile(path.join(dir, ".omega", "chat.config.json"), "utf8")).mcpServers;
+    expect(saved).toEqual([{ name: "my js", command: "example.com/mcp", args: ["--verbose"], env: { TEAM: "blue" }, trusted: true }]);
+  });
+
+  it("keeps every real command, and one that is asked for as a command", async () => {
+    await mkdir(path.join(dir, "my.tools"));
+    await writeFile(path.join(dir, "my.tools", "server"), "");
+    const commands = ["my.tools/server", "python3.11", "run.sh", "bin.d/server", "./example.com/mcp", "/opt/example.com/mcp", "../example.com/mcp", "node_modules/.bin/server", "@scope/pkg"];
+    for (const command of commands) expect(await run(["add", "demo", command]), command).toMatchObject({ code: 0, warned: "" });
+    for (const args of [["demo", "--transport", "stdio", "example.com/mcp"], ["demo", "--", "example.com/mcp"], ["--", "demo", "example.com/mcp"]]) {
+      expect(await run(["add", ...args]), args.join(" ")).toMatchObject({ code: 0, warned: "" });
+      expect(JSON.parse(await readFile(configPath(), "utf8")).mcpServers).toEqual([{ name: "demo", command: "example.com/mcp" }]);
+    }
+  });
+
+  it("looks for the program below --cwd, where the server starts", async () => {
+    await mkdir(path.join(dir, "app", "main.dist"), { recursive: true });
+    await writeFile(path.join(dir, "app", "main.dist", "run"), "");
+    const env = { PATH: "/nowhere" };
+    for (const cwd of [path.join(dir, "app"), "app"]) {
+      const added = await run(["add", "rel", "main.dist/run", "--cwd", cwd], env);
+      expect(added, cwd).toMatchObject({ code: 0, warned: "" });
+      expect(added.output).toContain("Added MCP server 'rel'");
+      expect(added.output).not.toContain("not found");
+      expect(JSON.parse(await readFile(configPath(), "utf8")).mcpServers).toEqual([{ name: "rel", command: "main.dist/run", cwd }]);
+      expect((await run(["add-json", "rel", JSON.stringify({ command: "main.dist/run", cwd })], env)).output).not.toContain("not found");
+      const { warned } = await run(["add", "rel", "example.com/mcp", "--cwd", cwd], env);
+      expect(warned).toContain("note: there is no program example.com/mcp below --cwd, and it reads like a web address.");
+      expect(warned).toContain("  omega mcp add rel https://example.com/mcp\n");
+    }
+    expect((await run(["add", "rel", "main.dist/run"], env)).warned).toContain("there is no program main.dist/run, and");
   });
 
   it.each([" http://127.0.0.1:4401/ok", "http://127.0.0.1:4401/ok ", "http:127.0.0.1:4401/ok", "http:/127.0.0.1:4401/ok", "HTTP://127.0.0.1:4401/ok"])("takes every address the client can call, as typed: '%s'", async (url) => {

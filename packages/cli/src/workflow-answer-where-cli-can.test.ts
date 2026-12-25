@@ -165,10 +165,11 @@ describe("omega workflow get and list: the answer line names what can answer the
     const shown = await cli(["workflow", "get", id, "--run-store", storePath]);
     expect(shown.code).toBe(0);
     const out = shown.out.join("\n");
-    expect(out).toContain("--spec '$(touch /tmp/marker).agent.json'");
+    // cmd knows no quotes that keep this one.
+    expect(out).toContain(process.platform === "win32" ? '--spec <agent.json> --spec "my agent.agent.json"' : "--spec '$(touch /tmp/marker).agent.json'");
     expect(out).not.toContain("--spec $(touch /tmp/marker).agent.json");
-    expect(out).toContain("--spec 'my agent.agent.json'");
-    expect(out).toContain(`--spec 'a'"'"'b.agent.json'`);
+    expect(out).toContain('--spec "my agent.agent.json"');
+    expect(out).toContain(`--spec "a'b.agent.json"`);
     expect(out).toContain("--spec <agent.json>");
   });
 

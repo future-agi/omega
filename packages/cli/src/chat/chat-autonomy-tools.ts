@@ -521,5 +521,5 @@ export interface CreateChatAutonomyToolsOptions {
    * `memberCopies: true` (then members work in their own copies and one approval card guards the user's tree); absent
    * or off, the turn's options are as without it. `delegate_to_society` does not read it.
    */
-  readonly getSocietyMemberCopies?: () => Pick<SocietyChatTurnInput, "memberCopies" | "maxConcurrentSubtasks" | "integratorMode" | "workspaceRoot" | "confirmMemberCopies"> | undefined;
+  readonly getSocietyMemberCopies?: () => Pick<SocietyChatTurnInput, "memberCopies" | "maxConcurrentSubtasks" | "integratorMode" | "workspaceRoot" | "confirmMemberCopies" | "onMemberCopiesSettled"> | undefined;
 }

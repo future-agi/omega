@@ -172,6 +172,7 @@ export async function applyDoctorOnlineMcpChecks(
       ),
       ...unset,
     },
-    `${reached} of ${servers.length} remote answered${down.length > 0 ? `, no answer: ${down.join(", ")} (omega mcp test ${down[0]})` : ""}`,
+    `${reached} of ${servers.length} remote answered${down.length > 0 ? `, no answer: ${down.join(", ")} (omega mcp test ${wordToCopy(down[0]!, "NAME")})` : ""}`,
   );
 }
+import { wordToCopy } from "../copy-line.js";

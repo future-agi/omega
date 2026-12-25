@@ -749,19 +749,19 @@ export function forgottenProvidersNote({ ids, saved }: ForgottenProjectProviders
     : "";
 }
 
-/** The command that confirms `entry` without a terminal. It names the address, so that nobody confirms one unseen. */
+/**
+ * The command that confirms `entry` without a terminal. It names the address, so that nobody confirms one unseen; one that
+ * a shell could read as something else is looked up by the person.
+ */
 export function confirmProviderCommand({
   id,
   baseUrl,
 }: Pick<ProjectProviderEntry, "id" | "baseUrl">): string {
-  return `omega providers confirm ${id} --base-url ${shellWord(baseUrl)}`;
-}
-
-/** One word as a POSIX shell reads it back: bare when it is plain, else in single quotes. */
-function shellWord(value: string): string {
-  return regExpTest(/^[A-Za-z0-9_@%+=:,./-]+$/u, value)
-    ? value
-    : `'${value.split("'").join("'\\''")}'`;
+  const address = wordToCopy(baseUrl, "ADDRESS");
+  const command = `omega providers confirm ${id} --base-url ${address}`;
+  return address === baseUrl
+    ? command
+    : `${command}, with the address that omega providers list shows for it, quoted for your shell`;
 }
 
 /** {@link PROJECT_PROVIDER_UNCONFIRMED} for one provider, with the command for a script. */
@@ -811,3 +811,4 @@ export function projectProviderLine(entry: ProjectProviderEntry): string {
 
 // Imported last (hoisted) so the lines above keep their numbers.
 import { byteOrderMark } from "../json-file.js";
+import { wordToCopy } from "../copy-line.js";

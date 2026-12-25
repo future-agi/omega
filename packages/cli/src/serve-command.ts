@@ -239,7 +239,7 @@ async function serveCommand(args: readonly string[], io: ServeCommandIo = DEFAUL
     if (studioModuleScopeRefusal(error)) io.printError(SERVE_NOT_STARTED_LINE); throw serveListenRefusal(error, parsed) ?? error;
   }
   for (const line of serveBannerLines(handle, token, process.stdout.isTTY === true)) io.print(line);
-  for (const line of serveSkippedLines(handle)) io.printError(line); const ready = new AbortController(), readyBlock = printServeReadyBlock(handle, token, io.print, ready.signal, { tokenInStudioLink: serveBannerLines(handle, token, process.stdout.isTTY === true).some((line) => line.startsWith("  Studio  ") && line.includes("/#t=")) }); // a terminal's signed-in Studio link carries the token: the Ready block says so
+  for (const line of serveSkippedLines(handle)) io.printError(line); const unlisted = unlistedProviderLine("serve", handle.project.entries, process.env); if (unlisted !== undefined) io.printError(unlisted); const ready = new AbortController(), readyBlock = printServeReadyBlock(handle, token, io.print, ready.signal, { tokenInStudioLink: serveBannerLines(handle, token, process.stdout.isTTY === true).some((line) => line.startsWith("  Studio  ") && line.includes("/#t=")) }); // a terminal's signed-in Studio link carries the token: the Ready block says so
   await new Promise<void>((resolve) => {
     let stopping = false;
     const stop = (signal: NodeJS.Signals) => {
@@ -281,7 +281,10 @@ async function serveManagedRevision(options: AgentServerOptions, parsed: ServeAr
     // omega deploy stop|start|status: the control endpoint's POST /revision/stop, /revision/resume and GET /revision/stop-state (control
     // credential only) act on or read this boot's own Studio deployment stop, refused until the revision serves; never during this call.
     deploymentStopControl: { stop: request => server.deploymentStop.stop(request), resume: request => server.deploymentStop.resume(request), state: () => server.deploymentStop.state!() },
-    onActive: receipt => io.print(`omega serve: revision active; admission generation ${receipt.committedAdmissionGeneration}`) });
+    onActive: (receipt, project) => {
+      io.print(`omega serve: revision active; admission generation ${receipt.committedAdmissionGeneration}`);
+      const unlisted = unlistedProviderLine("serve", project?.entries ?? [], process.env); if (unlisted !== undefined) io.printError(unlisted);
+    } });
   let stopping = false, result = 0;
   let finish!: () => void;
   const stopped = new Promise<void>(resolve => { finish = resolve; });
@@ -392,7 +395,7 @@ function serveNextLines(handle: AgentServerHandle, token: ServeToken): string[] 
   const first = handle.project.entries.find((entry) => entry.loadError === undefined && entry.body?.fixture !== undefined);
   return [
     // With project authentication the run also needs a user credential: the suggested command names the option that sends it.
-    ...(first === undefined ? [] : [`Next: omega runs create --entry ${shellWord(first.id)} --input ${shellWord(JSON.stringify(serveNextInput(first.inputSchema)))} --server ${url} --token-file ${file}`
+    ...(first === undefined ? [] : [`Next: omega runs create --entry ${quotedToCopy(first.id) ?? "ID"} --input ${jsonToCopy(JSON.stringify(serveNextInput(first.inputSchema)))} --server ${url} --token-file ${file}`
       + (handle.projectAuthentication === true ? " --project-auth-file <file with a user credential>" : "")]),
     `Check it: omega doctor --server ${url} --token-file ${file}`
   ];
@@ -605,3 +608,6 @@ function serveBannerLines(handle: AgentServerHandle, token: ServeToken, terminal
     || (entries.length === 0 && (handle.project.skippedConfigs ?? []).length === 0);
   return handle.studioPage && readyExpected ? lines.filter((line) => !line.startsWith("  Studio  ") || line.includes("/#t=")) : lines;
 }
+// Imported last (imports are hoisted) so the lines above keep their numbers.
+import { unlistedProviderLine } from "./unlisted-provider-line.js";
+import { jsonToCopy, quotedToCopy } from "./copy-line.js";

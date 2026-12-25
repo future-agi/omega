@@ -168,7 +168,7 @@ export async function reuseExistingLogin(
     for (const candidate of offered) {
       const result = await candidate.read();
       if (result.ok && result.credential !== undefined) {
-        await deps.setCredential(result.credential);
+        await deps.setCredential(asNewSignIn(result.credential));
         return { ok: true, vendor: result.credential.vendor };
       }
       if (result.reason !== undefined) reasons.push(result.reason);
@@ -297,3 +297,4 @@ import path from "node:path";
 import { providerKeyFileNames, readProviderKeyFile } from "../connect/key-file.js";
 import { verifyVendorApiKey } from "../providers/live-key-check.js";
 import { incompleteApiKeyReason } from "../auth/pasted-api-key.js";
+import { asNewSignIn } from "../connect/shared-renewal.js";

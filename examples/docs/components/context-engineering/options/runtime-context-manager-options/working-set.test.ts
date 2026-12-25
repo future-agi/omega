@@ -12,13 +12,14 @@ test("admitTokenFraction and keepRecent evict older messages; below engageMinTok
   const { result, requests } = await withReplay({ exchanges }, main);
   const said = requests.map((r) => r.view.messages.map((m) => m.text.slice(0, 15)));
 
-  // Defaults (0.6 of the window, keep 4): all ten earlier turns fit, and the goal anchor is added.
+  // Defaults (0.6 of the window, keep 4): all ten earlier turns fit, so nothing repeats the first request.
   assert.equal(said[0]!.length, 11);
-  assert.ok(requests[0]!.view.system.endsWith(`[ANCHOR:GOAL] ${HISTORY[0]!.content}`));
-  // 0.3 of the window: the oldest are dropped until the rest fits in half of it, which leaves the last three. A digest
-  // leads them: it counts the eight dropped turns and gives the first line of each of the user's four.
-  assert.deepEqual(said[1], ["[EARLIER IN THI", "Earlier turn 8:", "Earlier turn 9:", "Which turn came"]);
-  const digest = requests[1]!.view.messages[0]!.text;
+  assert.equal(requests[0]!.view.system, "Read the report page by page, then summarise it.");
+  // 0.3 of the window: the oldest are dropped until the rest fits in half of it, which leaves the last three. The
+  // first request, quoted, and a digest lead them: it counts the eight dropped turns and gives the first line of each of the user's four.
+  assert.deepEqual(said[1], ["[ANCHOR:GOAL] W", "[EARLIER IN THI", "Earlier turn 8:", "Earlier turn 9:", "Which turn came"]);
+  assert.ok(requests[1]!.view.messages[0]!.text.endsWith(`\n${JSON.stringify(HISTORY[0]!.content)}`));
+  const digest = requests[1]!.view.messages[1]!.text;
   assert.ok(digest.includes("It held 8 messages, 4 of them from the user."));
   assert.deepEqual(digest.split("\n").filter((line) => line.startsWith("- ")).map((line) => line.slice(0, 16)), [
     "- Earlier turn 0",
@@ -26,7 +27,7 @@ test("admitTokenFraction and keepRecent evict older messages; below engageMinTok
     "- Earlier turn 4",
     "- Earlier turn 6"
   ]);
-  // Below engageMinTokens the manager passes the transcript through untouched: no anchor either.
+  // Below engageMinTokens the manager passes the transcript through untouched.
   assert.equal(said[2]!.length, 11);
   assert.equal(requests[2]!.view.system, "Read the report page by page, then summarise it.");
   // In every case the run's transcript still holds the whole history.

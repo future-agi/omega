@@ -45,10 +45,7 @@ export function containerPathOnHost(
   linkTarget: PathLookup<string>,
   host: PathRules = path,
 ): Promise<string | undefined> {
-  // Spelled from the container's `/` with every `..` kept (`wb/..`, `/workspace/..`): the walk reads each where the container does.
-  const spelling = liesInRoot(resolved, root, host)
-    ? `${containerRoot}/${resolved.slice(root.length)}`
-    : withoutDrive(resolved, host);
+  const spelling = spelledInContainer(resolved, root, containerRoot, host);
   return placeOnHost(spelling, root, containerRoot, linkTarget, host);
 }
 
@@ -85,6 +82,59 @@ export function holdsContainerPath(
   return above.length < own.length && above.every((name, index) => name === own[index]);
 }
 
+/**
+ * The name that leads from `directory`, a folder of the container above its workspace, to the workspace: `workspace` in `/`. A
+ * pattern such as `/w*` finds it there, though the host has no such folder. Undefined for any other folder. `directory` is
+ * written as for {@link containerPathOnHost}.
+ */
+export async function nameTowardsWorkspace(
+  directory: string,
+  root: string,
+  containerRoot: string,
+  linkTarget: PathLookup<string>,
+  host: PathRules = path,
+): Promise<string | undefined> {
+  const mount = path.posix.resolve(containerRoot);
+  // A folder that is the host's spelling of one in the workspace may be the container's own as well: read both ways.
+  for (const spelling of new Set([
+    spelledInContainer(directory, root, containerRoot, host),
+    withoutDrive(directory, host),
+  ])) {
+    const at = await placeInContainer(spelling, root, containerRoot, linkTarget, host),
+      above = at === "/" ? at : `${at}/`;
+    if (mount !== at && mount.startsWith(above)) return mount.slice(above.length).split("/")[0];
+  }
+  return undefined;
+}
+
+/** `resolved` from the container's `/` with every `..` kept (`wb/..`, `/workspace/..`): the walk reads each where the container does. */
+function spelledInContainer(
+  resolved: string,
+  root: string,
+  containerRoot: string,
+  host: PathRules,
+): string {
+  return liesInRoot(resolved, root, host)
+    ? `${containerRoot}/${resolved.slice(root.length)}`
+    : withoutDrive(resolved, host);
+}
+
+/**
+ * Where the container has `folder`, a folder of the workspace on the host: a command line starts there, so `..` leads to the
+ * container's own folders, and the name of the workspace below them back into it. A folder outside the workspace stays as it is.
+ */
+export function folderInContainer(
+  folder: string,
+  root: string,
+  containerRoot: string,
+  host: Pick<typeof path, "sep" | "relative" | "isAbsolute"> = path,
+): string {
+  const names = host.relative(root, folder).split(host.sep);
+  return names[0] === ".." || host.isAbsolute(names.join(host.sep))
+    ? folder
+    : path.posix.join(containerRoot, ...names);
+}
+
 /** Follows `spelling`, a path from the container's `/`, to its host place. */
 async function placeOnHost(
   spelling: string,
@@ -93,14 +143,33 @@ async function placeOnHost(
   linkTarget: PathLookup<string>,
   host: PathRules,
 ): Promise<string | undefined> {
+  const at = await placeInContainer(spelling, root, containerRoot, linkTarget, host);
+  return hostPlaceOf(at, root, containerRoot, host);
+}
+
+/** The host place of a path of the container without links. Undefined outside the workspace mount. */
+function hostPlaceOf(
+  containerPath: string,
+  root: string,
+  containerRoot: string,
+  host: PathRules,
+): string | undefined {
   const mount = path.posix.resolve(containerRoot),
     inside = mount === "/" ? mount : `${mount}/`;
-  const onHost = (containerPath: string): string | undefined => {
-    if (containerPath === mount) return host.join(root);
-    return containerPath.startsWith(inside)
-      ? host.join(root, containerPath.slice(inside.length))
-      : undefined;
-  };
+  if (containerPath === mount) return host.join(root);
+  return containerPath.startsWith(inside)
+    ? host.join(root, containerPath.slice(inside.length))
+    : undefined;
+}
+
+/** Follows `spelling`, a path from the container's `/`, link by link to the path it stands for there. */
+async function placeInContainer(
+  spelling: string,
+  root: string,
+  containerRoot: string,
+  linkTarget: PathLookup<string>,
+  host: PathRules,
+): Promise<string> {
   const pending = namesIn(spelling, host).reverse();
   let current = "/";
   let hops = 0;
@@ -121,7 +190,10 @@ async function placeOnHost(
     )
       current = "/";
     if (current.length > missing) continue;
-    const place = current === containerRoot || hops >= 40 ? undefined : onHost(current);
+    const place =
+      current === containerRoot || hops >= 40
+        ? undefined
+        : hostPlaceOf(current, root, containerRoot, host);
     const target = place === undefined ? undefined : await linkTarget(place);
     missing = target === MISSING ? current.length : Infinity;
     if (target === undefined || target === MISSING) continue;
@@ -130,5 +202,5 @@ async function placeOnHost(
     current = names[0] === "" ? "/" : path.posix.dirname(current); // a target that starts with a separator is an absolute one
     pending.push(...names.reverse());
   }
-  return onHost(current);
+  return current;
 }

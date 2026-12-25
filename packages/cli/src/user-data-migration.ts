@@ -472,6 +472,7 @@ export function needsPlaintextMemoryMigration(
   if (!isRegularNonSymlinkFile(resolved)) return false;
   if (existsSync(`${resolved}.key`)) return false;
   try {
+    if (startsAsEventLog(resolved)) return false; // it can be larger than the memory of this process, so it is not read to its end
     const raw = readFileSync(resolved, "utf8");
     return isLegacyPlaintextMemoryDocument(raw);
   } catch {
@@ -815,5 +816,18 @@ export function scrubConnectBackups(omegaHome: string, vendor?: string): number 
   return scrubbed;
 }
 
+/** Whether the file starts as a memory event log, its first event or the header of its database. Neither is ever a memory document. */
+function startsAsEventLog(filePath: string): boolean {
+  const fd = openSync(filePath, "r");
+  try {
+    const head = Buffer.alloc(32);
+    const start = head.toString("latin1", 0, readSync(fd, head, 0, head.length, 0));
+    return start === '{"protocol":"omega-memory-event/' || start.startsWith("SQLite format 3\0");
+  } finally {
+    closeSync(fd);
+  }
+}
+
 // Imported last (hoisted) so the lines above keep their numbers.
+import { closeSync, openSync, readSync } from "node:fs";
 import { readJsonFileSync } from "./json-file.js";

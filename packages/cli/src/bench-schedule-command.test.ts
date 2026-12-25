@@ -436,6 +436,34 @@ describe("bench schedule CLI commands", () => {
     }
   });
 
+  it("names a repair proof that is not valid JSON and the place, and repeats nothing of it", async () => {
+    const tmp = await mkdtemp(path.join(tmpdir(), "omega-cli-schedule-not-json-"));
+    const writes: string[] = [];
+    const writeSpy = vi.spyOn(process.stdout, "write").mockImplementation(((chunk: unknown) => {
+      writes.push(String(chunk));
+      return true;
+    }) as typeof process.stdout.write);
+    try {
+      const value = ["zqv", "wkx", "jyp"].join("");
+      const proofPath = path.join(tmp, "proof.json");
+      await writeFile(proofPath, `{\n  "note": ${value}\n}`, "utf8");
+      const thrown = await benchScheduleRunCommand([
+        "--schedule-id", "nightly-public-subset", "--preset", "public-subset", "--agent", "oracle",
+        "--model", "futureagi/omega-terminal", "--runner", "tb", "--tb", await createFakeScheduleRunner(tmp, 0),
+        "--dataset", "terminal-bench-core==0.1.1", "--now", "2026-06-04T00:00:00.000Z", "--force",
+        "--run-id", "nightly-executed", "--output-dir", path.join(tmp, "runs"),
+        "--schedule-run-store", path.join(tmp, "scheduled-runs.json"), "--execute", "--import", "--dashboard",
+        "--harbor-repair-proof", proofPath, "--omega-cli", path.join(tmp, "packages", "cli", "dist", "index.js")
+      ]).then(() => "", (error: Error) => error.message);
+      const said = `${writes.join("")}${thrown}`;
+      expect(said).toContain("proof.json is not valid JSON: invalid JSON syntax at position 12 (line 2 column 11)");
+      for (let at = 0; at + 4 <= value.length; at += 1) expect(said).not.toContain(value.slice(at, at + 4));
+    } finally {
+      writeSpy.mockRestore();
+      await rm(tmp, { recursive: true, force: true });
+    }
+  });
+
   it("writes a failed official-run receipt for non-zero scheduled runner exits", async () => {
     const tmp = await mkdtemp(path.join(tmpdir(), "omega-cli-schedule-run-fail-"));
     const storePath = path.join(tmp, "scheduled-runs.json");

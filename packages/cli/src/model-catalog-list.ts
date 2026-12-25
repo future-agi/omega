@@ -70,7 +70,7 @@ export async function modelCatalogList(
   // A `--provider` the catalog does not have is a usage error, with the closest ids and then every
   // id (lead ruling 410 Q3). It exited 1 (text) or 0 (`--json`).
   if (providerFilter !== undefined && !registry.listProviders().some((p) => p.id === providerFilter)) {
-    const known = registry.listProviders().map((p) => ({ name: p.id })), shown = shownProviderName(providerFilter, known);
+    const known = registry.listProviders().map((p) => ({ name: p.id })), shown = shownProviderName(providerFilter, known), gone = goneProviderMessage(providerFilter, env as NodeJS.ProcessEnv, "nothing was listed"); if (gone !== undefined) return refuse(gone);
     return refuse(`No provider${shown !== undefined ? ` "${shown}"` : `: ${providerNameNotShown("--provider")}`}. ${providerChoicesText(providerFilter, known)}`);
   }
   const providers = registry
@@ -178,3 +178,4 @@ function listCustomProvider(id: string, overlay: MergedModelRegistry, grep: stri
   if (rows.length === 0) write(`  (none yet: omega providers discover ${id}, or omega models add <model> --provider ${id})`);
   return 0;
 }
+import { goneProviderMessage } from "./gone-provider.js"; // imported last (imports are hoisted) so the line numbers above are unchanged

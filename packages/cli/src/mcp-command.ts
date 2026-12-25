@@ -11,7 +11,7 @@ import { mergePluginMcpServers } from "./chat/plugin-mcp-servers.js";
 import { leftOutMcpServers, readChatConfigFileForWrite, UnreadableConfigError } from "./chat/config.js";
 import { processAncestry, type ProcessEntry } from "./chat/tool-call-ancestry.js";
 import { applyMcpToolToggle, buildMcpToolChecklist, type McpToolSelectionConfig } from "./chat/mcp-tool-selection.js";
-import { ownField } from "./own-fields.js";
+import { ownField, regExpExec } from "./own-fields.js";
 import { REDACTED_VALUE, shownServer } from "./import/settings-secrets.js";
 import {
   McpOAuthError,
@@ -250,7 +250,7 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
       };
       const written = upsert(addFile, entry, io);
       repinAdded(name, addScope, io);
-      const oauthTail = written.oauth !== undefined ? ` OAuth configured — run 'omega mcp login ${name}' to authorize.` : "";
+      const oauthTail = written.oauth !== undefined ? ` OAuth configured — run 'omega mcp login ${wordToCopy(name, "NAME")}' to authorize.` : "";
       out(`Added remote MCP server '${name}' → ${url} (${written.transport ?? "http"}, ${addScope} scope, ${written.trusted ? "trusted" : "gated"}).${trustedServerNote(written.trusted)}${oauthTail}${addScopeTail(addScope)}${unreadHeadersNote(pre)}${signInTail(written)}`); writeShortMcpCredentialWarnings("omega mcp add", written, io.env ?? process.env, false);
       return 0;
     }
@@ -260,7 +260,7 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
       out(`usage: omega mcp add <name> <command> [args…] [--cwd DIR] [--env KEY=VALUE]… [--trusted] [-- <args…>]  (or --url <…> for a remote server)\n`);
       return 2;
     }
-    const env = collectKeyVals(pre, "--env");
+    const address = localTransport || positionals(pre).length < 2 ? undefined : addressWithoutScheme(command, serverFolder(cwd, io)); const env = collectKeyVals(pre, "--env");
     const entry: McpServerEntry = {
       name,
       command,
@@ -271,7 +271,7 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
     };
     const written = upsert(addFile, entry, io);
     repinAdded(name, addScope, io);
-    out(`Added MCP server '${name}' (${addScope} scope, ${written.trusted ? "trusted" : "gated"}).${trustedServerNote(written.trusted)}${addScopeTail(addScope)}`); writeShortMcpCredentialWarnings("omega mcp add", written, io.env ?? process.env, false);
+    out(`Added MCP server '${name}' (${addScope} scope, ${written.trusted ? "trusted" : "gated"}).${trustedServerNote(written.trusted)}${addScopeTail(addScope)}`); if (address !== undefined) (io.stderr ?? ((text: string) => process.stderr.write(text)))(addressNote(name, command, address, pre, commandArgs.length > 0)); writeShortMcpCredentialWarnings("omega mcp add", written, io.env ?? process.env, false);
     return 0;
   }
 
@@ -319,7 +319,7 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
     if (json) {
       out(`${JSON.stringify({ protocol: "omega-mcp-connect/v1", scope: connectScope, server: redactServerSecrets(entry) })}\n`);
     } else {
-      const oauthTail = oauth !== undefined ? ` OAuth configured — run 'omega mcp login ${name}' to authorize.` : "";
+      const oauthTail = oauth !== undefined ? ` OAuth configured — run 'omega mcp login ${wordToCopy(name, "NAME")}' to authorize.` : "";
       out(`Connected remote MCP server '${name}' → ${url} (${entry.transport ?? "http"}, ${connectScope} scope, ${entry.trusted ? "trusted" : "gated"}).${trustedServerNote(entry.trusted)}${oauthTail}${addScopeTail(connectScope)}${unreadHeadersNote(rest)}`);
       writeShortMcpCredentialWarnings("omega mcp connect", entry, io.env ?? process.env, false);
     }
@@ -346,7 +346,7 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
     const jsonStr = (flagAt === -1 ? tail : tail.slice(0, flagAt)).join(" ");
     let parsed: Record<string, unknown>;
     try {
-      parsed = JSON.parse(jsonStr) as Record<string, unknown>;
+      parsed = parseJsonText(jsonStr) as Record<string, unknown>;
     } catch (error) {
       out(`Invalid JSON: ${maskCaughtErrorText(error, (error as Error).message)}\n`);
       return 2;
@@ -478,7 +478,7 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
     }
     if (sub === "disable") {
       out(`Disabled '${result.name}' (config kept). Chat skips it until you enable.\n` +
-          `Re-enable: omega mcp enable ${result.name}\n`);
+          `Re-enable: omega mcp enable ${wordToCopy(result.name, "NAME")}\n`);
     } else if (scope === "project") {
       out(`Enabled '${result.name}' (project scope).${addScopeTail(scope)}`);
     } else {
@@ -666,6 +666,7 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
         ...(io.oauthFetch !== undefined ? { fetch: io.oauthFetch } : {}),
         readPaste: io.readPaste ?? defaultReadPaste,
         ...(io.driveOAuthCallback !== undefined ? { driveCallback: io.driveOAuthCallback } : {}),
+        beforeSave: () => nameLoginClient(file, entry, resolved.oauth, io),
         log: (line) => out(`${line}\n`)
       });
       out(json ? `${JSON.stringify({ protocol: "omega-mcp-login/v1", server: result.server, scopes: result.scopes, receipt: result.receipt.entryId })}\n` : `${mcpLoginReceiptLine(result)}\n`);
@@ -1001,7 +1002,7 @@ function mergeMcpServerEntry(existing: McpServerEntry, incoming: McpServerEntry)
       ? { headers: { ...existing.headers, ...incoming.headers } }
       : {}),
     ...(existing.oauth !== undefined || incoming.oauth !== undefined
-      ? { oauth: { ...existing.oauth, ...incoming.oauth } }
+      ? { oauth: { ...withoutOldClientAuth(existing.oauth, incoming.oauth?.clientId), ...incoming.oauth } }
       : {})
   };
 }
@@ -1080,6 +1081,7 @@ function normalizeMcpJsonEntry(name: string, raw: unknown): McpServerEntry | und
     ...(typeof oauth.authorizeUrl === "string" ? { authorizeUrl: oauth.authorizeUrl } : {}),
     ...(typeof oauth.tokenUrl === "string" ? { tokenUrl: oauth.tokenUrl } : {}),
     ...(typeof oauth.clientId === "string" ? { clientId: oauth.clientId } : {}),
+    ...(oauth.clientAuth === "client_secret_basic" || oauth.clientAuth === "client_secret_post" ? { clientAuth: oauth.clientAuth } : {}),
     ...(oauthScopes !== undefined ? { scopes: oauthScopes } : {}),
     ...(typeof oauth.resource === "string" ? { resource: oauth.resource } : {}),
     ...(typeof oauth.redirectUri === "string" ? { redirectUri: oauth.redirectUri } : {})
@@ -1186,7 +1188,7 @@ function applyMcpEditsTo(server: McpServerEntry, edits: readonly string[]): McpS
       const container = nested[1]!;
       const field = nested[2]!;
       if (container === "oauth") {
-        next.oauth = { ...(next.oauth ?? {}), [field]: value };
+        next.oauth = { ...withoutOldClientAuth(next.oauth, field === "clientId" ? value : undefined), [field]: value };
       } else {
         const current = { ...((next as unknown as Record<string, unknown>)[container] as Record<string, string> | undefined) };
         if (value.length === 0) delete current[field]; else current[field] = value;
@@ -1320,10 +1322,22 @@ function collectOAuthConfig(args: readonly string[]): McpServerOAuthConfig | und
 }
 
 /** Default paste-mode reader for `omega mcp login --paste`: prompt on the terminal and read one line. */
-async function defaultReadPaste(prompt: string): Promise<string> {
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
+export async function defaultReadPaste(prompt: string, input: NodeJS.ReadableStream = process.stdin, output: NodeJS.WritableStream = process.stdout): Promise<string> {
+  const rl = createInterface({ input, output });
   try {
-    return await rl.question(prompt);
+    return await new Promise<string>((resolve, reject) => {
+      const fail = (why: string): void => {
+        output.write("\n");
+        reject(new McpOAuthError(why));
+      };
+      const ended = (): void => fail("the input ended before a code was pasted, so nobody is signed in. Run it again in a terminal where you can paste the code.");
+      rl.once("close", ended);
+      rl.once("SIGINT", () => { rl.off("close", ended); fail("Aborted with Ctrl+C"); });
+      // Also a last line without a line end, which comes just before the close.
+      rl.once("line", (line) => { rl.off("close", ended); resolve(line); });
+      rl.setPrompt(prompt);
+      rl.prompt();
+    });
   } finally {
     rl.close();
   }
@@ -1361,34 +1375,65 @@ import { writeShortMcpCredentialWarnings } from "./mcp-credential-floor.js";
 
 /**
  * resolve a login-ready provider; for a URL-only server (no complete `oauth` block) discover the
- * authorization server (RFC 9728 / RFC 8414), register a public client (RFC 7591) when no client id was given,
+ * authorization server (RFC 9728 / RFC 8414), register a client (RFC 7591) when no client id was given,
  * and keep the result on the entry so later logins and token refreshes use the same client. Fields the user
- * configured win over discovered ones. Defined last so the lines above keep their numbers.
+ * configured win over discovered ones. A client that was registered with a secret is registered again when the
+ * token store no longer holds that secret (a logout, a copied config). The entry names it only after the sign-in
+ * ({@link nameLoginClient}): the secret is stored with the token, so before that no other login could use the client.
  */
 async function resolveOrDiscoverMcpOAuth(
   entry: McpServerEntry, file: string, scope: string, io: McpCommandIo, out: (text: string) => void
-): Promise<ReturnType<typeof resolveMcpOAuthProvider>> {
+): Promise<ReturnType<typeof resolveMcpOAuthProvider> & { readonly oauth?: McpServerOAuthConfig }> {
   const entryUrl = ownField(entry, "url");
-  const resolved = resolveMcpOAuthProvider({ name: entry.name, ...(entryUrl !== undefined ? { url: entryUrl } : {}), ...(entry.oauth !== undefined ? { oauth: entry.oauth } : {}) });
-  if (resolved.ok || typeof entryUrl !== "string") return resolved;
+  const withSecret = ownField(entry.oauth ?? {}, "clientAuth") !== undefined;
+  let resolved: ReturnType<typeof resolveMcpOAuthProvider> = { ok: false, reason: `Omega has to register with "${entry.name}" again to sign in, and could not. Try again: omega mcp login ${wordToCopy(entry.name, "NAME")}` };
   try {
+    const stored = resolveMcpOAuthProvider({ name: entry.name, ...(entryUrl !== undefined ? { url: entryUrl } : {}), ...(entry.oauth !== undefined ? { oauth: entry.oauth } : {}) }, io.env ?? process.env);
+    if (stored.ok) return { ...stored, oauth: entry.oauth! };
+    if (typeof entryUrl !== "string") return stored;
+    if (!withSecret) resolved = stored;
+    const { clientId: _lost, clientAuth: _marker, ...again } = entry.oauth ?? {};
     const discovered = await discoverMcpOAuthConfig({
       serverUrl: entryUrl,
-      ...(entry.oauth !== undefined ? { configured: entry.oauth } : {}),
+      ...(entry.oauth !== undefined ? { configured: withSecret ? again : entry.oauth } : {}),
       ...(io.oauthFetch !== undefined ? { fetch: io.oauthFetch } : {}),
       ...(io.pickOAuthRedirectUri !== undefined ? { pickRedirectUri: io.pickOAuthRedirectUri } : {})
     });
-    upsert(file, { ...entry, oauth: discovered.oauth }, io);
+    const { oauth, clientSecret: given } = discovered;
+    if (given === undefined) saveLoginClient(file, entry.name, oauth, io);
     out(
       `Discovered OAuth for '${maskEchoedSpan(entry.name)}' at ${maskEchoedSpan(discovered.issuer)}` +
-      `${discovered.registered ? ` and registered client ${maskEchoedSpan(discovered.oauth.clientId ?? "")}` : ""} (saved to ${maskEchoedSpan(scope)} scope).\n`
+      `${discovered.registered ? ` and registered client ${maskEchoedSpan(oauth.clientId ?? "")}` : ""}${given === undefined ? ` (saved to ${maskEchoedSpan(scope)} scope)` : ""}.\n`
     );
-    return resolveMcpOAuthProvider({ name: entry.name, url: entryUrl, oauth: discovered.oauth });
+    const { clientAuth: _given, ...client } = oauth; // the secret is at hand, not in the store yet
+    const found = resolveMcpOAuthProvider({ name: entry.name, url: entryUrl, oauth: client });
+    return found.ok ? { ok: true, provider: { ...found.provider, ...(given !== undefined ? { clientSecret: given } : {}) }, oauth } : found;
   } catch (error) {
     const why = error instanceof McpOAuthDiscoveryError ? error.message : error instanceof Error ? error.message : String(error);
     out(`OAuth discovery failed for '${maskEchoedSpan(entry.name)}': ${maskCaughtErrorText(error, why)}\n`);
     return resolved;
   }
+}
+
+/**
+ * Before a sign-in is stored, the settings have to name the client it belongs to. They do not yet for one that was
+ * registered with a secret, nor when a second login of the same server named its own client while this one waited for
+ * the browser. The entry is read again, so that a change made meanwhile is kept. When it
+ * throws, the sign-in is not used: the page in the browser and the terminal both say so.
+ */
+export function nameLoginClient(file: string, entry: McpServerEntry, oauth: McpServerOAuthConfig | undefined, io: McpCommandIo): void {
+  readRawToChange(file); // settings that cannot be read are the reason then, not a missing server
+  const current = readServers(file).find((server) => server.name === entry.name);
+  if (current === undefined || ownField(current, "url") !== ownField(entry, "url")) {
+    throw new McpOAuthError("the server was removed or got another address while Omega waited for the sign-in, so the sign-in is not used.");
+  }
+  const client = (of: McpServerOAuthConfig | undefined): string => JSON.stringify([of?.clientId, of?.authorizeUrl, of?.tokenUrl]);
+  if (oauth !== undefined && client(ownField(current, "oauth")) !== client(oauth)) saveLoginClient(file, entry.name, oauth, io);
+}
+
+/** The whole `oauth` block of a sign-in takes the place of the old one: a client has a secret or not, whatever the last one had. */
+function saveLoginClient(file: string, name: string, oauth: McpServerOAuthConfig, io: McpCommandIo): void {
+  writeServers(file, readServers(file).map((server) => (server.name === name ? { ...server, oauth } : server)), io);
 }
 
 /** the pinned loopback redirect port is taken: say how to get a new one instead of a bare EADDRINUSE. */
@@ -1397,7 +1442,7 @@ function busyRedirectHint(error: unknown, entry: McpServerEntry): string {
   const redirect = entry.oauth?.redirectUri ?? "the redirect";
   return (
     `The login listens on ${maskEchoedSpan(redirect)}, and another program holds that port. Close it and retry, or re-add the server ` +
-    `(omega mcp remove ${maskEchoedSpan(entry.name)}, then omega mcp add ${maskEchoedSpan(entry.name)} --url <URL>) so the next login registers a new port.\n`
+    `(omega mcp remove ${wordToCopy(maskEchoedSpan(entry.name), "NAME")}, then omega mcp add ${wordToCopy(maskEchoedSpan(entry.name), "NAME")} --url <URL>) so the next login registers a new port.\n`
   );
 }
 
@@ -1472,7 +1517,7 @@ export function remoteTransport(url: string, transport: string | undefined): { t
 /** A server added without any key may want a sign-in; only the server knows, so the line says "if". */
 function signInTail(entry: McpServerEntry): string {
   const known = entry.authTokenEnv !== undefined || entry.headers !== undefined || entry.oauth !== undefined;
-  return known ? "" : `If the server asks you to sign in: omega mcp login ${entry.name}\n`;
+  return known ? "" : `If the server asks you to sign in: omega mcp login ${wordToCopy(entry.name, "NAME")}\n`;
 }
 
 // Imported last (hoisted) so the lines above keep their numbers.
@@ -1508,3 +1553,50 @@ function noted(code: number, args: readonly string[], io: McpCommandIo): number 
 export interface McpCommandIo {
   readonly stderr?: (text: string) => void;
 }
+
+/** A host name with a dot, `localhost` or an IPv4 address, an optional port, and a path: `example.com/mcp`. */
+const HOST_WITH_PATH = /^(?:(?:[a-z0-9-]+\.)+[a-z]{2,}|(localhost|\d{1,3}(?:\.\d{1,3}){3}))(?::\d{1,5})?\//i;
+
+/**
+ * The full address of a "command" that reads as a remote server's address without its `https://`. Undefined when it does
+ * not, or when there is such a program: a command with a slash is a path from `cwd`, the folder the server starts in.
+ */
+export function addressWithoutScheme(command: string, cwd = process.cwd()): string | undefined {
+  const host = regExpExec(HOST_WITH_PATH, command);
+  const endings = process.platform === "win32" ? ["", ".exe", ".cmd", ".bat"] : [""];
+  if (host === null || endings.some((ending) => existsSync(path.resolve(cwd, `${command}${ending}`)))) return undefined;
+  return `${host[1] === undefined ? "https" : "http"}://${command}`;
+}
+
+/**
+ * What `omega mcp add` says on stderr about such a "command". The server is saved as typed, as every version did, so a
+ * script goes on; the line shown adds it as the remote server it reads like, with the options that were typed left to name.
+ */
+function addressNote(name: string, command: string, address: string, typed: readonly string[], hasArgs: boolean): string {
+  const scope = valueAfter(typed, "--scope") === "project" ? " --scope project" : "";
+  const others = [...new Set(typed.filter((word) => word.startsWith("--") && word !== "--scope" && word !== "--env" && word !== "--cwd"))];
+  const word = (text: string): string => maskEchoedSpan(shellWord(text));
+  return `note: there is no program ${maskEchoedSpan(command)}${valueAfter(typed, "--cwd") === undefined ? "" : " below --cwd"}, and it reads like a web address. For a remote server write the whole address:\n` +
+    `  omega mcp add ${word(name)} ${word(address)}${scope}\n` +
+    (others.length > 0 ? `Add your other options again at the end: ${others.join(", ")}\n` : "") +
+    (hasArgs ? "The words after the address went to the saved command. A remote server takes none.\n" : "") +
+    (valueAfter(typed, "--env") !== undefined ? "A remote server takes no --env: a key goes in --header or --auth-token-env.\n" : "");
+}
+
+/** The folder a local server starts in: its `--cwd`, read from the current folder, else the current folder. */
+function serverFolder(cwd: string | undefined, io: McpCommandIo): string {
+  return path.resolve(io.cwd ?? process.cwd(), typeof cwd === "string" ? cwd : ".");
+}
+
+/** The oauth block without the mark for a client secret, when `clientId` names another client than the block does. */
+function withoutOldClientAuth(oauth: McpServerOAuthConfig | undefined, clientId: string | undefined): McpServerOAuthConfig | undefined {
+  if (oauth === undefined || clientId === undefined || clientId === oauth.clientId) return oauth;
+  const { clientAuth: _other, ...kept } = oauth;
+  return kept;
+}
+
+/** One word as a POSIX shell reads it back. Not taken from deploy-pasteable.js: `omega code-worker` loads this file and answers for the flags read in what it loads. */
+function shellWord(value: string): string {
+  return /^[A-Za-z0-9_@%+=:,./-]+$/.test(value) ? value : `'${value.replace(/'/g, "'\\''")}'`;
+}
+import { wordToCopy } from "./copy-line.js";

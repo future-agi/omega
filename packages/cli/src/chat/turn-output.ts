@@ -32,7 +32,7 @@ import {
 } from "./utils.js";
 import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; import { formatSessionSearchClause, sessionSearchRecall } from "./session-search-recall-line.js";
 import { chatStyleFor } from "./theme.js"; import { CONTEXT_WINDOW_FULL_FIX, isContextWindowFullError } from "./context-window-full.js";
-import { wrapReceiptLine } from "./tui/receipt-layout.js"; import { TURN_CREDENTIAL_REFUSED, TURN_SIGN_IN_AGAIN, writeOneShotFailureForScript, writeTurnFailureBesideOutput } from "./script-failure-text.js"; import { ownField } from "../own-fields.js";
+import { wrapReceiptLine } from "./tui/receipt-layout.js"; import { TURN_CREDENTIAL_REFUSED, TURN_SIGN_IN_AGAIN, oneShotFailureRecord, writeBesideRecord, writeOneShotFailureForScript, writeTurnFailureBesideOutput } from "./script-failure-text.js"; import { ownField } from "../own-fields.js";
 import { reducedRunRefusalLine, type ReducedRunRefusal } from "./reduced-run-stop.js";
 import { commandsAfterLastEdit, formatCommandsAfterEdit } from "./commands-after-edit.js";
 
@@ -75,7 +75,7 @@ export interface RenderFailedTurnOutputInput {
   readonly json: boolean;
   readonly turn: number;
   readonly line: string; readonly sessionId?: string;
-  readonly message: string; /** What refused the call, when that is a model server of this computer: "nothing is listening at …". */ readonly notRunning?: string | undefined;
+  readonly message: string; /** What the turn failed with. */ readonly error?: unknown; /** What refused the call, when that is a model server of this computer: "nothing is listening at …". */ readonly notRunning?: string | undefined;
   readonly initiator?: ChatInitiator;
   readonly attempt?: number;
   readonly maxAttempts?: number;
@@ -219,21 +219,21 @@ export function buildTurnFailureRecovery(input: {
 const TURN_REPLY_FORMAT = "Claude's reply did not match the required format, so nothing in it was used.";
 
 export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void {
-  const refusedModel = input.answerCut !== true ? refusedModelAdvice(input.message, input.asked) ?? (input.oneShot !== undefined ? knownTurnCause : knownChatTurnCause)({ message: input.message, asked: input.asked ?? (input.oneShot !== undefined ? { model: input.oneShot.model, provider: input.oneShot.backend, env: {} } : undefined), untrustedCertificate: input.untrustedCertificate === true }) : undefined;
+  const refusedModel = input.answerCut !== true ? rulesRefusedErrorIn(input.error)?.advice ?? refusedModelAdvice(input.message, input.asked) ?? (input.oneShot !== undefined ? knownTurnCause : knownChatTurnCause)({ message: input.message, asked: input.asked ?? (input.oneShot !== undefined ? { model: input.oneShot.model, provider: input.oneShot.backend, env: {} } : undefined), untrustedCertificate: input.untrustedCertificate === true }) : undefined;
   if (input.oneShot !== undefined) {
     const failed: OneShotTurnFailureInput = { ...input.oneShot, message: input.message, ...(input.askedWaitMs ? { askedWaitMs: input.askedWaitMs } : {}), ...(input.answerCut === true ? { answerCut: true } : {}) };
-    if (input.json) writeOut(input.io, `${JSON.stringify({ turn: input.turn, input: input.line, sessionId: ownField(input, "sessionId"), ...(input.initiator !== undefined ? { initiator: input.initiator } : {}), error: input.message, stopReason: "failed", recovery: buildOneShotTurnFailure(failed) })}\n`);
+    if (input.json) writeOut(input.io, `${JSON.stringify({ turn: input.turn, input: input.line, sessionId: ownField(input, "sessionId"), ...(input.initiator !== undefined ? { initiator: input.initiator } : {}), error: copilotRefusalIn190(input.message), stopReason: "failed", recovery: oneShotFailureRecord(failed) })}\n`), writeBesideRecord(input.io, failed);
     else if (isInteractiveChatIo(input.io)) writeOut(input.io, formatOneShotTurnFailure(withRefusedModel(buildOneShotTurnFailure(failed), refusedModel)));
     else writeOneShotFailureForScript(input.io, failed, input.notRunning, refusedModel);
     return;
   }
-  const recovery = buildTurnFailureRecovery(input);
+  const recovery = buildTurnFailureRecovery(input.json ? { ...input, message: copilotRefusalIn190(input.message) } : input);
   if (input.json) {
     writeOut(input.io, `${JSON.stringify({
       turn: input.turn,
       input: input.line, sessionId: ownField(input, "sessionId"),
       ...(input.initiator !== undefined ? { initiator: input.initiator } : {}),
-      error: input.message, stopReason: "failed",
+      error: copilotRefusalIn190(input.message), stopReason: "failed",
       recovery
     })}\n`);
     return;
@@ -241,14 +241,14 @@ export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void
   const style = chatStyleFor(input.io);
   const columns = chatOutputColumns(input.io) ?? 80;
   const named = isInteractiveChatIo(input.io) ? refusedModel : undefined;
-  const script = !isInteractiveChatIo(input.io), full = !script && isContextWindowFullError(input.message); const refused = !script && !full && isAuthError(input.message); const secondary = [ // a full chat is named, with what to do; every other cause stays withheld
+  const script = !isInteractiveChatIo(input.io), full = !script && isContextWindowFullError(input.message); const refused = !script && !full && isAuthError(input.message); const account = script || full || refused || named !== undefined ? undefined : accountFailureLines(input.message); const secondary = [ // a full chat is named, with what to do; every other cause stays withheld
     ...(full || named !== undefined ? [] : ["  Details withheld."]),
     `  State: ${formatFailureState(recovery.failure)}`
   ].flatMap((line) => wrapReceiptLine(line, columns)).map((line) => style.muted(line));
   writeOut(input.io, [
     "",
-    ...(named !== undefined ? wrapReceiptLine(`  Turn failed. ${named.what}`, columns) : refused || isReplyFormatError(input.message) ? wrapReceiptLine(`  Turn failed. ${refused ? TURN_CREDENTIAL_REFUSED : TURN_REPLY_FORMAT}`, columns) : ["  Turn failed."]),
-    ...(input.answerCut === true && !script ? [`  ${cutAnswerHeadline(input.message)} ${CUT_ANSWER_KEPT}`] : full ? ["  This chat is longer than the model can read at once.", `  ${CONTEXT_WINDOW_FULL_FIX}`] : named !== undefined ? [`  ${named.inChat}`] : refused ? [`  ${TURN_SIGN_IN_AGAIN}`] : [...(input.askedWaitMs && !script ? [`  The provider asks to wait ${waitInWords(input.askedWaitMs)}.`] : []), `  Use ${recovery.commands.previewRetry} to preview the last request.`]).flatMap((line) => wrapReceiptLine(line, columns))
+    ...(named !== undefined ? wrapReceiptLine(`  Turn failed. ${named.what}`, columns) : account !== undefined ? wrapReceiptLine(`  Turn failed. ${account[0]}`, columns) : refused || isReplyFormatError(input.message) ? wrapReceiptLine(`  Turn failed. ${refused ? TURN_CREDENTIAL_REFUSED : TURN_REPLY_FORMAT}`, columns) : ["  Turn failed."]),
+    ...(input.answerCut === true && !script ? [`  ${cutAnswerHeadline(input.message)} ${CUT_ANSWER_KEPT}`] : full ? ["  This chat is longer than the model can read at once.", `  ${CONTEXT_WINDOW_FULL_FIX}`] : named !== undefined ? [`  ${named.inChat}`] : refused ? [`  ${TURN_SIGN_IN_AGAIN}`] : [...(input.askedWaitMs && !script ? [`  The provider asks to wait ${waitInWords(input.askedWaitMs)}.`] : []), account !== undefined ? `  ${account[1]}` : `  Use ${recovery.commands.previewRetry} to preview the last request.`]).flatMap((line) => wrapReceiptLine(line, columns))
       .map((line) => style.bold(line)),
     ...secondary,
     ""
@@ -597,5 +597,7 @@ function memoryWriteReason(error: string): WriteReason {
 import { memoryFolderRefused } from "../memory-file-problem.js";
 import { cutAnswerHeadline, CUT_ANSWER_KEPT, CUT_ANSWER_NEXT } from "./cut-answer.js";
 import { type AskedModel, refusedModelAdvice, withRefusedModel } from "./refused-model-advice.js";
-import { knownChatTurnCause, knownTurnCause } from "./known-turn-cause.js";
+import { knownChatTurnCause, knownTurnCause } from "./known-turn-cause.js"; import { rulesRefusedErrorIn } from "./rules-in-use.js";
 import { waitInWords } from "./asked-wait.js";
+import { accountFailureLines } from "./auth-error-hint.js";
+import { copilotRefusalIn190 } from "../connect/copilot-token-exchange.js";

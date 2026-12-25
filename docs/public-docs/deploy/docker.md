@@ -30,7 +30,7 @@ Build the repository's image and run `omega` commands in a container, for a host
 ## Before you start
 
 - Docker, or a runtime with a compatible `docker` command, such as Colima.
-- Pull a prebuilt GA v<!-- n: version:@omega/cli -->1.10.1<!-- /n --> container image from GitHub Container Registry (`ghcr.io/future-agi/omega-*`, for example `docker pull ghcr.io/future-agi/omega-server:1.10.1`), or use a checkout of `https://github.com/future-agi/omega` to build the CLI image from source below.
+- Pull a prebuilt GA v<!-- n: version:@omega/cli -->1.11.0<!-- /n --> container image from GitHub Container Registry (`ghcr.io/future-agi/omega-*`, for example `docker pull ghcr.io/future-agi/omega-server:1.10.1`), or use a checkout of `https://github.com/future-agi/omega` to build the CLI image from source below.
 - The local CLI Dockerfile holds the CLI, not a multi-tenant server. [Self-hosting](self-hosting.md) says what runs where.
 
 ## Steps
@@ -223,7 +223,7 @@ For automatic tracing, see [Automatic trace export policy](../production/observa
 
 <details><summary>Source</summary>
 
-`OMEGA_NO_UPDATE_CHECK` is read at `packages/cli/src/update/update-command.ts:634-636`, and only `omega chat` starts the check (`packages/cli/src/chat-command/update-notice.ts:37-63`). `OMEGA_OFFLINE=1` keeps the models.dev catalog off the network (`packages/cli/src/connect/models-dev.ts:177-178`), and the full-screen chat is what loads it (`packages/cli/src/chat/tui/App.tsx:1632-1636`). `omega run --backend` resolves a provider the way `omega chat` does (`packages/cli/src/cli-main.ts:1514-1533`), `omega web` mirrors that (`packages/cli/src/web-command.ts:161-176`), and the gateway backend needs `OMEGA_MODEL_BASE_URL` (`packages/cli/src/chat/backend-resolution.ts:437-445`). `OMEGA_HOME` replaces `~/.omega` (`packages/cli/src/connect/store.ts:193-204`), where the credentials, `config.json` and `providers.json` live (`packages/cli/src/connect/store.ts:230-233`, `packages/cli/src/chat/config.ts:565`, `packages/cli/src/chat/custom-providers/path.ts:9`). `omega run` adds an OTLP exporter to its trace when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (`packages/cli/src/cli-main.ts:1570`, `packages/core/src/default-trace-sink.ts:407-422`).
+`OMEGA_NO_UPDATE_CHECK` is read at `packages/cli/src/update/update-command.ts:634-636`, and only `omega chat` starts the check (`packages/cli/src/chat-command/update-notice.ts:37-63`). `OMEGA_OFFLINE=1` keeps the models.dev catalog off the network (`packages/cli/src/connect/models-dev.ts:177-178`), and the full-screen chat is what loads it (`packages/cli/src/chat/tui/App.tsx:1649-1653`). `omega run --backend` resolves a provider the way `omega chat` does (`packages/cli/src/cli-main.ts:1514-1533`), `omega web` mirrors that (`packages/cli/src/web-command.ts:161-176`), and the gateway backend needs `OMEGA_MODEL_BASE_URL` (`packages/cli/src/chat/backend-resolution.ts:436-444`). `OMEGA_HOME` replaces `~/.omega` (`packages/cli/src/connect/store.ts:193-204`), where the credentials, `config.json` and `providers.json` live (`packages/cli/src/connect/store.ts:230-233`, `packages/cli/src/chat/config.ts:565`, `packages/cli/src/chat/custom-providers/path.ts:9`). `omega run` adds an OTLP exporter to its trace when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (`packages/cli/src/cli-main.ts:1570`, `packages/core/src/default-trace-sink.ts:407-422`).
 
 </details>
 

@@ -213,7 +213,7 @@ export class FileOmegaDelegatedWorkArtifactStore implements OmegaDelegatedWorkAr
   private async readRecords(): Promise<Map<string, OmegaDelegatedWorkArtifactRecord>> {
     const next = new Map<string, OmegaDelegatedWorkArtifactRecord>();
     try {
-      const raw = JSON.parse(await readFile(this.filePath, "utf8")) as unknown;
+      const raw = parseJsonOfFile(await readFile(this.filePath, "utf8"), this.filePath);
       const records = Array.isArray(raw)
         ? raw
         : isJsonObject(raw) && Array.isArray(raw.records)
@@ -807,3 +807,4 @@ function isMissingFileError(error: unknown): boolean {
 
 // The own-property read (P-POLL B2). At the end so that no line above it moves (the docs cite these files by line number).
 import { ownField } from "./own-fields.js";
+import { parseJsonOfFile } from "@omega/memory/json-fault";

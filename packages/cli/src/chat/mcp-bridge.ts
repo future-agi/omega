@@ -1126,7 +1126,7 @@ async function answerInTime(
     timer = setTimeout(() => {
       giveUp();
       const { connecting: _connecting, ...pending } = connectingMcpDiagnostic(server);
-      const note = `  ⚠ MCP "${server.name}" did not answer within ${MCP_MAP_SERVER_WAIT_MS / 1_000} seconds, so this run goes on without it · omega mcp test ${server.name} waits longer`;
+      const note = `  ⚠ MCP "${server.name}" did not answer within ${MCP_MAP_SERVER_WAIT_MS / 1_000} seconds, so this run goes on without it · omega mcp test ${wordToCopy(server.name, "NAME")} waits longer`;
       resolve({ kind: "unavailable", note, diagnostic: { ...pending, note, error: "did not answer in time", failure: "unavailable" } });
     }, MCP_MAP_SERVER_WAIT_MS);
   });
@@ -1293,6 +1293,7 @@ function pluginMcpSandboxClient(
     readonly env?: Record<string, string>;
     readonly onWarning?: (message: string) => void;
     readonly stderr?: NonNullable<ConstructorParameters<typeof McpStdioClient>[0]["stderr"]>;
+    readonly onLog?: NonNullable<ConstructorParameters<typeof McpStdioClient>[0]["onLog"]>;
     readonly requestTimeoutMs?: number;
   }
 ): McpStdioClient {
@@ -1391,7 +1392,7 @@ export function createChatMcpClient(
   const resolvedEnv = server.env ? resolvePlaceholderEnv(server.env, env, secretLookup) : undefined;
   const words = mcpServerWords(resolvedEnv, server.args);
   return words.attach(pluginMcpSandboxClient(server, env, {
-    command: server.command ?? "", stderr: words.stderr, requestTimeoutMs: CHAT_MCP_STDIO_REQUEST_TIMEOUT_MS,
+    command: server.command ?? "", stderr: words.stderr, onLog: words.onLog, requestTimeoutMs: CHAT_MCP_STDIO_REQUEST_TIMEOUT_MS,
     ...(server.args ? { args: server.args } : {}),
     ...(server.cwd !== undefined ? { cwd: server.cwd } : {}),
     ...(resolvedEnv && Object.keys(resolvedEnv).length > 0 ? { env: resolvedEnv } : {}),
@@ -1606,7 +1607,7 @@ function buildMcpScopeSignInResult(server: string, scopes: readonly string[], de
   return {
     ...base,
     message: `MCP server "${server}" needs a sign-in that grants the scope${printable.length === 1 ? "" : "s"} ${printable.join(", ")}. Do NOT retry; the operator must sign in again.`,
-    action: `omega mcp login ${server} ${printable.map((scope) => `--oauth-scope ${scope}`).join(" ")}`
+    action: `omega mcp login ${wordToCopy(server, "NAME")} ${printable.map((scope) => `--oauth-scope ${wordToCopy(scope, "SCOPE")}`).join(" ")}`
   };
 }
 
@@ -1677,3 +1678,4 @@ import { toolServerVariable } from "./taken-env-keys.js"; // last, so the docume
 
 // Imported last (hoisted) so the lines above keep their numbers.
 import { MCP_MAP_SERVER_WAIT_MS, mcpServerEntries } from "../mcp-written-servers.js";
+import { wordToCopy } from "../copy-line.js";

@@ -103,7 +103,8 @@ describe("a resumed chat session's stored /compact summary reaches the model fen
   it("RED: restoreTranscript fences the legacy summary and passes other messages as stored", () => {
     const record = { metadata: { transcript: [{ role: "user", content: LEGACY }, { role: "assistant", content: `relay\n${INJECTED}` },
       { role: "user", content: FRESH }, { role: "user", content: `plain\n${GOAL}` }] } } as unknown as DurableRunRecord;
-    expect(restoreTranscript(record)).toEqual([{ role: "user", content: FRESH }, { role: "assistant", content: `relay\n${INJECTED}` },
-      { role: "user", content: FRESH }, { role: "user", content: `plain\n${GOAL}` }]);
+    const metadata = { omegaSyntheticTurn: "compact-summary" }; // not the user's word
+    expect(restoreTranscript(record)).toEqual([{ role: "user", content: FRESH, metadata }, { role: "assistant", content: `relay\n${INJECTED}` },
+      { role: "user", content: FRESH, metadata }, { role: "user", content: `plain\n${GOAL}` }]);
   });
 });

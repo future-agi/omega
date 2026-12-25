@@ -18,6 +18,7 @@ import type { ChatSlashCommand } from "../chat-slash-registry.js";
 import { adoptChatPlanFile, loadChatPlanFile, openChatPlanInEditor, saveChatPlanFile, type ChatPlanAdoptionResult, type ChatPlanEditorOutcome } from "./plan-file.js";
 import type { ChatCommandIo } from "./types.js";
 import { contentToText, writeOut } from "./utils.js";
+import { withTurnOrigin } from "./transcript-turns.js";
 import {
   buildWorkflowCockpitSummary,
   formatWorkflowCockpitSummary,
@@ -191,7 +192,7 @@ async function executeReviewedPlan(
     const text = contentToText(stepRun.content).trim();
     const history = input.getHistory();
     (input.appendHistory ?? ((...messages: Message[]) => history.push(...messages)))(
-      { role: "user", content: `[plan step ${step.id}] ${step.title}` },
+      withTurnOrigin({ role: "user", content: `[plan step ${step.id}] ${step.title}` }),
       { role: "assistant", content: text }
     );
     const toolResults: RunOutput["toolResults"] = Array.isArray(stepRun.toolResults) ? stepRun.toolResults : [];

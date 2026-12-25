@@ -93,7 +93,7 @@ export class FileWorkflowDispatchPolicyPromotionReceiptStore implements Workflow
   // Readers own their snapshots; only locked writers replace the instance map.
   private async readReceipts(): Promise<Map<string, WorkflowDispatchPolicyPromotionReceipt>> {
     try {
-      const raw = JSON.parse(await readFile(this.filePath, "utf8")) as unknown;
+      const raw = parseJsonOfFile(await readFile(this.filePath, "utf8"), this.filePath);
       const receipts = Array.isArray(raw)
         ? raw
         : isJsonObject(raw) && Array.isArray(raw.receipts)
@@ -195,3 +195,6 @@ function isJsonObject(value: unknown): value is JsonObject {
 function isMissingFileError(error: unknown): boolean {
   return error instanceof Error && "code" in error && (error as NodeJS.ErrnoException).code === "ENOENT";
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { parseJsonOfFile } from "@omega/memory/json-fault";

@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/integrations/models/vertex-maas.md": {
       "packages/agent-harness/src/agent/create-harness-agent.ts:215-218": [{ "text": "}", "sha": "d3f8f1a9faef" }],
-      "packages/agent-harness/src/agent/provider.ts:138-160": [{ "text": "function resolveVertexCredsPath(env: NodeJS.ProcessEnv): string {", "sha": "2bb3bcca6382" }, { "text": "function resolveVertexCredsPath(env: NodeJS.ProcessEnv): string {", "sha": "2bb3bcca6382" }],
+      "packages/agent-harness/src/agent/provider.ts:138-160": [{ "text": "function resolveVertexCredsPath(env: NodeJS.ProcessEnv): string {", "sha": "ca52be9eeb2b" }, { "text": "function resolveVertexCredsPath(env: NodeJS.ProcessEnv): string {", "sha": "ca52be9eeb2b" }],
       "packages/agent-harness/src/agent/provider.ts:212-257": [{ "text": "function createVertexMaasProvider(spec: string, rawModel: string, options: ResolveProviderOptions): ModelProvider {", "sha": "b1f51834ba22" }],
       "packages/agent-harness/src/agent/provider.ts:214-226": [{ "text": "const at = rawModel.lastIndexOf(\"@\");", "sha": "bb495a51e429" }],
       "packages/agent-harness/src/agent/provider.ts:217-236": [{ "text": "if (location.length === 0) {", "sha": "7c42c18b4287" }],

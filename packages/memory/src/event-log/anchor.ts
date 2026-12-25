@@ -11,7 +11,7 @@ import { replaceEventLogFileSync } from "./persistence.js"; import type { StoreD
 import path from "node:path";
 
 import type { MemoryChainVerification } from "./hash-chain.js";
-import type { MemoryEvent } from "./types.js";
+import type { MemoryChainLink } from "./hash-chain.js";
 
 /** The chain head an anchor records. */
 export interface MemoryEventLogAnchor {
@@ -36,7 +36,7 @@ export function anchorFilePath(filePath: string): string {
   return `${filePath}.anchor.json`;
 }
 
-export function anchorFor(event: MemoryEvent, writtenAt: string): MemoryEventLogAnchor {
+export function anchorFor(event: MemoryChainLink, writtenAt: string): MemoryEventLogAnchor {
   return { protocol: ANCHOR_PROTOCOL, seq: event.seq, hash: event.eventHash, writtenAt };
 }
 
@@ -95,11 +95,11 @@ export function parseAnchor(text: string): MemoryEventLogAnchor | null {
  * the line, so a crash between the two leaves it one behind); a log that ends before the anchored `seq`, or holds a
  * different event there, is not.
  */
-export function verifyAgainstAnchor(events: readonly MemoryEvent[], anchor: MemoryEventLogAnchor | null | undefined): MemoryChainVerification | undefined {
+export function verifyAgainstAnchor(events: readonly MemoryChainLink[], anchor: MemoryEventLogAnchor | null | undefined): MemoryChainVerification | undefined {
   if (anchor === undefined) return undefined;
   if (anchor === null) return { ok: false, checkedEvents: events.length, reason: "anchor_invalid" };
-  const find = (seq: number): MemoryEvent | undefined => {
-    const direct: MemoryEvent | undefined = events[seq];
+  const find = (seq: number): MemoryChainLink | undefined => {
+    const direct: MemoryChainLink | undefined = events[seq];
     return direct !== undefined && direct.seq === seq ? direct : events.find((event) => event.seq === seq);
   };
   const at = find(anchor.seq);

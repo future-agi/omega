@@ -165,7 +165,7 @@ export async function watchRun(
       // happen — and name the conversation so the user can pick the watch back up.
       throw new AccountAuthError(
         504,
-        `Still running after ${Math.round(timeoutMs / 1000)}s. The run was NOT stopped; watch it again with \`omega account watch ${conversationId}\`.`
+        `Still running after ${Math.round(timeoutMs / 1000)}s. The run was NOT stopped; watch it again with \`omega account watch ${wordToCopy(conversationId, "ID")}\`.`
       );
     }
     watch.onPhase?.(String(last.phase ?? last.status));
@@ -381,3 +381,4 @@ function optional<K extends string>(key: K, value: string | undefined): Record<K
 import type { JsonObject } from "@omega/core";
 import { maskServerPostBody } from "../omega-server-client.js";
 import { pathSegment } from "../path-segment.js";
+import { wordToCopy } from "../copy-line.js";

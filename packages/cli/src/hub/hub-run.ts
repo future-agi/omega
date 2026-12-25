@@ -179,7 +179,7 @@ export async function runEntry(located: { dir: string; label: string }, checkout
   const model = options.live;
   const listed = (manifest.models.live ?? []).map((item) => item.model);
   if (listed.length === 0) {
-    out(`${manifest.id} has no live models (it never calls one), so --live has nothing to run. Run it keyless: omega hub run ${manifest.id}.\n`);
+    out(`${manifest.id} has no live models (it never calls one), so --live has nothing to run. Run it keyless: omega hub run ${wordToCopy(manifest.id, "ID")}.\n`);
     return 2;
   }
   if (!listed.includes(model)) {
@@ -189,7 +189,7 @@ export async function runEntry(located: { dir: string; label: string }, checkout
     }
     out(`Warning: ${manifest.id} was not written for ${model}; its prompts and call budget were set for ${listed.join(", ") || "no live model"}.\n`);
   }
-  const refusal = modelRefusal(io.env, model);
+  const refusal = modelRefusal(io.env, model, undefined, { oneKey: "none" }); // the run asks for the provider's own key below
   if (refusal !== undefined) {
     out(`${refusal}\n`);
     return 2;
@@ -240,3 +240,4 @@ const normalizeExit = (code: number) => (code === 0 ? 0 : 1);
 import { maskEchoedValue } from "../environment-variable-name.js";
 import { modelRefusal } from "../model-policy.js";
 import { CONSENT_NAME_MAX, consentText, terminalColumns, wrapOutside } from "../consent-text.js";
+import { wordToCopy } from "../copy-line.js";

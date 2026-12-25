@@ -15,6 +15,7 @@ import {
   invalidExperiment, studioEvaluatorUsesReference, studioReferenceText,
   type JsonValue, type StudioDatasetRow, type StudioExperimentEvaluator, type StudioExperimentJudgeKind, type StudioExperimentJudgeScore
 } from "@omega/studio-protocol";
+import { matchesPattern, PATTERN_LIMIT_MS } from "./pattern-check.js";
 
 /** The pass threshold of a row (core's default `passThreshold`). */
 const PASS_THRESHOLD = 1;
@@ -47,14 +48,19 @@ export function experimentSuite(id: string, rows: readonly StudioDatasetRow[], e
 /**
  * Checks every evaluator's settings before any row runs: first against the params its kind takes (`JUDGE_PARAMS`),
  * so a misspelled or missing setting is a 422 naming it instead of a default that fails every row; then core reads
- * them, scoring an empty run, and a setting core cannot use is a 422 at that evaluator's params.
+ * them, scoring an empty run, and a setting core cannot use is a 422 at that evaluator's params. A pattern scores that
+ * run as it scores a row (pattern-check.ts).
  */
-export function checkEvaluators(evaluators: readonly StudioExperimentEvaluator[], workflow: AgentWorkflow): void {
-  evaluators.forEach((evaluator, index) => {
+export async function checkEvaluators(evaluators: readonly StudioExperimentEvaluator[], workflow: AgentWorkflow): Promise<void> {
+  for (const [index, evaluator] of evaluators.entries()) {
     checkParams(evaluator, `$.evaluators[${index}].params`);
-    try { evaluateWorkflowJudge(judgeSpec(evaluator), workflow, EMPTY_RUN, []); }
+    const judge = judgeSpec(evaluator);
+    try {
+      if (judge.kind === "output.regex") await scorePattern(judge, EMPTY_RUN);
+      else evaluateWorkflowJudge(judge, workflow, EMPTY_RUN, []);
+    }
     catch (error) { throw invalidExperiment(`$.evaluators[${index}].params`, error instanceof Error ? error.message : String(error)); }
-  });
+  }
 }
 
 type ParamType = "text" | "names" | "count" | "mode" | "status";
@@ -135,11 +141,14 @@ function checkParams(evaluator: StudioExperimentEvaluator, path: string): void {
  * Scores one run with every judge of the suite, or with `judges` when given (a row's own: `rowJudges`), under the
  * suite's pass threshold.
  */
-export function scoreRun(
+export async function scoreRun(
   suite: WorkflowEvalSuite, workflow: AgentWorkflow, run: AgentWorkflowRunOutput, agents: readonly AgentSpec[] = [],
   judges: readonly WorkflowEvalJudgeSpec[] = suite.judges ?? []
-): StudioRowScore {
-  const results = judges.map((judge) => evaluateWorkflowJudge(judge, workflow, run, [], agents));
+): Promise<StudioRowScore> {
+  const results: WorkflowEvalJudgeResult[] = [];
+  for (const judge of judges) {
+    results.push(judge.kind === "output.regex" ? await scorePattern(judge, run) : evaluateWorkflowJudge(judge, workflow, run, [], agents));
+  }
   const score = weightedAverage(results);
   const passed = score >= (suite.passThreshold ?? PASS_THRESHOLD) && results.every((result) => !result.required || result.passed);
   return {
@@ -148,6 +157,29 @@ export function scoreRun(
       id: result.id, kind: result.kind as StudioExperimentJudgeScore["kind"], score: result.score, passed: result.passed,
       required: result.required, weight: result.weight, reason: result.reason
     }))
+  };
+}
+
+/** The pattern and flags of an `output.regex` judge, read as core reads them. */
+function patternOf(judge: WorkflowEvalJudgeSpec): [pattern: string, flags: string | undefined] {
+  const params = judge.params ?? {};
+  const pattern = Object.hasOwn(params, "pattern") ? params.pattern : undefined;
+  const flags = Object.hasOwn(params, "flags") ? params.flags : undefined;
+  if (typeof pattern !== "string") throw new Error(`${judge.kind} requires string param: pattern`);
+  return [pattern, typeof flags === "string" ? flags : undefined];
+}
+
+/** Core's `output.regex` result for a run, the pattern run by pattern-check.ts. One that does not finish is not passed. */
+async function scorePattern(judge: WorkflowEvalJudgeSpec, run: AgentWorkflowRunOutput): Promise<WorkflowEvalJudgeResult> {
+  const [pattern, flags] = patternOf(judge);
+  const found = await matchesPattern(pattern, flags, studioReferenceText(run.output as JsonValue));
+  const score = found === true ? 1 : 0;
+  return {
+    id: judge.id ?? judge.kind, kind: judge.kind, passed: found !== undefined && score >= (judge.threshold ?? 1), score,
+    weight: judge.weight ?? 1, required: judge.required ?? true,
+    reason: found === undefined
+      ? `The pattern /${pattern}/ did not finish on the workflow output within ${PATTERN_LIMIT_MS / 1_000} second, so this check failed.`
+      : `Workflow output ${found ? "matched" : "did not match"} /${pattern}/.`
   };
 }
 

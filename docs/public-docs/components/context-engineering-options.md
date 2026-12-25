@@ -29,12 +29,20 @@ Read this page to look up an option. The use cases, each with a tested example, 
 
 <!-- /fields -->
 
-- **`anchor`** is the part of every request that is not dropped in any case. `systemPrompt` becomes the first message. `goal`, and `constraints` when there are any, become one `developer` message: `[ANCHOR:GOAL]` and the goal, then `[ANCHOR:CONSTRAINTS]` and a numbered list. The goal is also the query `recall` is asked with. A run passes the agent's system prompt, the run's input as the goal, and no constraints.
+- **`anchor`** is the part of every request that is not dropped in any case. `systemPrompt` becomes the first message. `goal`, and `constraints` when there are any, become one `developer` message: `[ANCHOR:GOAL]` and the goal, then `[ANCHOR:CONSTRAINTS]` and a numbered list. The goal is also the query `recall` is asked with.
+
+  A run passes the agent's system prompt, no constraints, and as the goal what its user asked: the first request of the conversation, then the user's later messages, of which the newest wins. That goal is the user's, not yours, so a run sends no `developer` message for it: the first request, and the run's own input, are quoted as `user` messages once the transcript shown no longer holds them.
+
+  When the program added text to an input of the user's and marked the user's part, both parts are quoted, each by itself. All quotes of a request together take at most 12,000 characters. The run's input holds back what it needs, at most a third; while it is still in the request, a first message that fits into the 12,000 gets that room as well. The first message comes whole when it fits beside what is held back; a longer one is cut in its middle. A summary the program marked as one takes what is left, and next to a first message that is cut it has up to a quarter of their room.
+
+  The quotes are taken off the window before the budget is worked out. They take at most a third of the budget, but may always take 750 characters. Below 12,000 the bound goes down in steps: 10,500, 9,000, 7,500, 6,000, 3,000, 1,500 and 750. When the request is still too large by the estimate, the quotes take the first smaller step that makes it fit. In a run on a model whose window is known, earlier tool results do not count for that: they are cut instead, and the quotes keep their length, so the provider's prompt cache reaches past them. When no step does, the other messages are too large by themselves, and the quotes keep their bound; only a bound of 3,000 or less then goes down to 750. When not all of them fit, the first message stays, and the user's own words outlast what the program added to them.
+
+  The estimate counts `promptOverheadTokens`, which in a run holds all tools of the agent, also those a provider wrapper leaves out of the request. So with many tools in a small window, a long first message can be shortened although the request still had room for all of it.
 - **`messages`** is the transcript so far. Among its leading system and developer messages, one that repeats `anchor.systemPrompt` is dropped and rebuilt, and so are the blocks an earlier call wrote (`[ANCHOR:GOAL]`, `[RECALLED]`, `[GOAL STACK]` and the like). Passing a previous result back in therefore does not double them. The other leading messages are kept, in order, before the working set. The rest is the working set: the last `keepRecent` messages are sent on every call, and older ones up to the budget ([The working set](context-engineering.md#the-working-set-keeprecent-admittokenfraction-engagemintokens)).
-- **`promptOverheadTokens`** is the size of what the model reads besides the transcript, such as the tool schemas. It is taken off the window (`windowMax`, or the window of `model`) before the working set's share is worked out, leaving at least a quarter of the window, and it counts toward `engageMinTokens`. It is 0 when omitted. Leave it out on an agent with many tools, and the manager sends more transcript than fits. A run passes the size of the tools and of that turn's one-turn notices.
+- **`promptOverheadTokens`** is the size of what the model reads besides the transcript, such as the tool schemas. It is taken off the window (`windowMax`, or the window of `model`) before the working set's share is worked out, leaving at least a quarter of the window, and it counts toward `engageMinTokens`. It is 0 when omitted. Leave it out on an agent with many tools, and the manager sends more transcript than fits. A run passes the size of all tools of the agent, also of those a provider wrapper leaves out of the request, and of that turn's one-turn notices.
 
   `estimatePromptOverheadTokens({ tools })` estimates the tools' share. Add `instructions` to it only when `messages` does not already hold the system prompt; otherwise they are counted twice.
-- **`recall`** is a lookup for this call only, and it wins over the manager's own `recall` option. It is asked once, with the goal and `k` 4, and its answers become one numbered `[RECALLED]` system message after the anchor. When it throws, the call sends the transcript as it was given. A run does not pass it, so the manager's option applies.
+- **`recall`** is a lookup for this call only, and it wins over the manager's own `recall` option. It is asked once, with the goal (in a run, the first request of the conversation) and `k` 4, and its answers become one numbered `[RECALLED]` system message after the anchor. When it throws, the call sends the transcript as it was given. A run does not pass it, so the manager's option applies.
 - **`turn`** is the turn number, counted from 1. The result does not depend on it.
 
 <!-- include: examples/docs/components/context-engineering/options-rem/context-assemble-input/assemble.ts#L22-L43 -->
@@ -76,7 +84,7 @@ The input is declared in `packages/core/src/runtime-context-manager.ts:310-327`.
 
 ### The digest of dropped messages
 
-Without a relevance judge, a transcript over the budget loses its oldest messages from the request; they stay in the transcript. When they hold tool calls or the user's messages, an `[EARLIER IN THIS TASK]` user message after the anchor says what they held. For tool calls, it gives:
+Without a relevance judge, a transcript over the budget loses its oldest messages from the request; they stay in the transcript. When they hold tool calls or the user's messages, an `[EARLIER IN THIS TASK]` user message ahead of the rest says what they held. For tool calls, it gives:
 
 - each call with its main argument and outcome, consecutive reads of one file by line range, with the same outcome, as one line. Past 40 lines, 40 are listed and the rest counted;
 - the files written or edited. Past 30, the rest are counted.
@@ -87,7 +95,9 @@ When the user's messages are among them, it gives:
 - the first line of each of the user's messages, up to 160 characters. Past 20 of them, the oldest 10 and the newest 10 are listed and the rest counted;
 - a line telling the model to ask the user for anything else rather than guess.
 
-The runtime's own user messages, a continuation or a fresh start's brief, are not counted as the user's. A cut that holds neither a tool call nor one of the user's messages, such as one that leaves out only assistant replies, carries no `[EARLIER IN THIS TASK]` message. The digest is built from the left-out messages alone, so it stays the same up to the next cut. `droppedFromView` reports the cut: `{ messages, userMessages }`.
+The runtime's own user messages, a continuation or a fresh start's brief, are not counted as the user's. A message a program marked as not its user's, such as a scheduled prompt in `omega chat`, is listed with `(not the user's)` in front and not counted. A cut that holds neither a tool call nor one of the user's messages, such as one that leaves out only assistant replies, carries no `[EARLIER IN THIS TASK]` message.
+
+The digest is built from the left-out messages alone, so it stays the same up to the next cut. `droppedFromView` reports the cut: `{ messages, userMessages }`.
 
 ## modelContextWindow
 

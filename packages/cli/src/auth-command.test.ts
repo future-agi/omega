@@ -163,6 +163,8 @@ describe("omega auth (Mode C API-key spine)", () => {
     expect(out.text()).toContain("read-only");
     const cfg = await new OmegaConnectStore({ dir: home }).load();
     expect(cfg.credentials.anthropic?.secret.reveal()).toBe("claude-imported-access");
+    // The mark by which an open window tells this sign-in from the one it started with.
+    expect(cfg.credentials.anthropic?.meta?.signInId).toMatch(/^[0-9a-f-]{36}$/);
   });
 
   it("login --claude-code works as a flag and --key claude-code does not hijack openai login", async () => {
@@ -246,6 +248,7 @@ describe("omega auth (Mode C API-key spine)", () => {
     expect(cfg.credentials.openai?.secret.reveal()).toBe("oai-oauth-access");
     // The account id was parsed from the id_token and stored for the backend header.
     expect(cfg.credentials.openai?.meta?.chatgptAccountId).toBe("acct_test_123");
+    expect(cfg.credentials.openai?.meta?.signInId).toMatch(/^[0-9a-f-]{36}$/);
   });
 });
 
@@ -1054,6 +1057,29 @@ describe("live API key verification on login and setup", () => {
         vendor === "azure" ? ["The azure API key was not checked: azure has no fixed address its API key can be checked at."] : []
       );
     }
+  });
+
+  it("a provider that shows its model list to anybody: a wrong key is refused where it can be asked, and said to be unchecked where it cannot", async () => {
+    const login = async (vendor: string, answer: typeof fetch): Promise<{ code: number; out: string; err: string; saved: string[] }> => {
+      const out = capture();
+      const err = capture();
+      const store = new OmegaConnectStore({ dir: mkdtempSync(path.join(home, "store-")) });
+      const code = await loginCommand([vendor, "--api-key", "--key", "wrong-key-00000000", "--yes"], {
+        stdout: out.stdout, stderr: err.stdout, env: { OMEGA_HOME: home } as NodeJS.ProcessEnv, store, isTty: false, fetch: answer
+      });
+      return { code, out: out.text(), err: err.text(), saved: Object.keys((await store.load()).credentials) };
+    };
+    const listForAnybody = (async (url: string | URL | Request) =>
+      String(url).endsWith("/models") ? Response.json({ data: [] }) : Response.json({ error: "Invalid username or password." }, { status: 401 })) as typeof fetch;
+    const refused = await login("huggingface", listForAnybody);
+    expect(refused).toMatchObject({ code: 1, err: "Rejected huggingface API key (HTTP 401: Invalid username or password); nothing stored.\n", saved: [] });
+    const unchecked = await login("nvidia", listForAnybody);
+    expect(unchecked).toMatchObject({ code: 0, err: "", saved: ["nvidia"] });
+    expect(unchecked.out).toContain("The nvidia API key is saved, not checked: Omega knows no free way to check it. Your first question will show whether it works.\n");
+    expect(unchecked.out).not.toContain("verified");
+    const unreachable = await login("huggingface", (async () => { throw new TypeError("fetch failed"); }) as unknown as typeof fetch);
+    expect(unreachable).toMatchObject({ code: 0, err: "", saved: ["huggingface"] });
+    expect(unreachable.out).toContain("Note: could not verify huggingface API key (offline: network unreachable); key saved unverified. Run `omega doctor --online` once online.\n");
   });
 
   it("omega login openrouter with OMEGA_OFFLINE=1 stores the key as unverified and does not claim Backend ready", async () => {

@@ -7,6 +7,8 @@ import {
   earlierRulesNotCounted,
   loadApprovalRules,
   revokeApprovalRule,
+  rulesOfOtherFolder,
+  wayToSaveRules,
   type ApprovalRule
 } from "./approval-rules.js";
 import {
@@ -160,23 +162,26 @@ function runPermissionsRulesCommand(input: SafetyControlSlashCommandInput, line:
     })}\n`);
     return;
   }
+  const ofOtherFolder = rulesOfOtherFolder(input.workspaceRoot, snapshot);
   const askedAgainNote = askedAgain.length === 0 ? [] : [
     `  ${earlierRulesNotCounted(snapshot)}`,
     ...askedAgain.map((rule) => `    #${rule.id}  ${JSON.stringify(rule.pattern)}`),
-    "  remove one for good: /permissions revoke <id>"
+    ...(ofOtherFolder === undefined ? ["  remove one for good: /permissions revoke <id>"] : [])
   ];
   const quarantineWarnings = (snapshot.quarantined ?? []).map((notice) =>
     `  ⚠ quarantined: ${notice.file} — a store that failed verification was moved aside; review it, then delete the file to clear this warning`);
   if (snapshot.rules.length === 0) {
     const corruptNote = snapshot.chainOk ? "" : "  (the store file failed verification and was ignored)\n";
     const quarantineNote = quarantineWarnings.length > 0 ? `${quarantineWarnings.join("\n")}\n` : "";
-    writeOut(input.io, `\n  approval rules: ${askedAgain.length > 0 ? "none count now." : 'none saved — pick "always" on an approval to add one.'}\n${corruptNote}${askedAgainNote.map((text) => `${text}\n`).join("")}${quarantineNote}`);
+    writeOut(input.io, `\n  approval rules: ${askedAgain.length > 0 ? "none count now." : ofOtherFolder !== undefined ? `none saved for this folder · ${ofOtherFolder}; to save answers for this folder, ${wayToSaveRules(input.workspaceRoot)}.` : 'none saved — pick "always" on an approval to add one.'}\n${corruptNote}${askedAgainNote.map((text) => `${text}\n`).join("")}${quarantineNote}`);
     return;
   }
   const chainMark = snapshot.chainOk ? "chain ✓" : "chain ✗";
   const header = snapshot.chainOk
     ? `  approval rules: ${snapshot.rules.length} saved · ${chainMark} · store ${APPROVAL_RULES_STORE_RELATIVE_PATH}`
-    : `  approval rules: ${snapshot.rules.length} listed · ${chainMark} — hash-chain verification FAILED; none of these auto-run, and revoke is blocked (the next "always" quarantines this store and starts fresh)`;
+    : ofOtherFolder !== undefined
+    ? `  approval rules: ${snapshot.rules.length} listed, none count here · ${ofOtherFolder}; to save answers for this folder, ${wayToSaveRules(input.workspaceRoot)}`
+    : `  approval rules: ${snapshot.rules.length} listed · ${chainMark} — hash-chain verification FAILED; none of these auto-run, and revoke is blocked (the next "always" quarantines this store and starts fresh). A rule that another folder saved through a link looks the same here`;
   const rows = snapshot.rules.map((rule) => `    ${formatApprovalRuleRow(rule, chainMark)}`);
   writeOut(input.io, [
     "",
@@ -185,7 +190,7 @@ function runPermissionsRulesCommand(input: SafetyControlSlashCommandInput, line:
     ...askedAgainNote,
     ...quarantineWarnings,
     `  note: ${APPROVAL_RULES_SCOPE_NOTE}`,
-    "  revoke: /permissions revoke <id>",
+    ofOtherFolder === undefined ? "  revoke: /permissions revoke <id>" : `  revoke: in the folder they belong to; ${ofOtherFolder}`,
     ""
   ].join("\n"));
 }
@@ -227,9 +232,14 @@ function runPermissionsRevokeCommand(input: SafetyControlSlashCommandInput, line
         ...(result.removed !== undefined ? { pattern: result.removed.pattern } : {}),
         remaining: result.remaining,
         chainOk: result.chainOk,
-        ...(result.chainOk ? {} : { blocked: "chain-verification-failed" })
+        ...(result.chainOk ? {} : { blocked: "chain-verification-failed" }),
+        ...(result.ofOtherFolder !== undefined ? { blocked: "rules-of-another-folder" } : {})
       }
     })}\n`);
+    return;
+  }
+  if (result.ofOtherFolder !== undefined) {
+    writeOut(input.io, `\n  ✗ nothing was revoked: ${result.ofOtherFolder}; revoke them in the folder they belong to.\n`);
     return;
   }
   if (!result.chainOk) {

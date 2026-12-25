@@ -1,0 +1,8 @@
+---
+"@omega/core": patch
+"@omega/cli": patch
+---
+
+Fixed: a run that waits for a person goes on after the approval when an earlier step of the same model reply had failed. The run journal (`journal`) saved only good results, so a tool that returned a failure looked as if nobody knew how it ended, and the run stopped with `Durable tool step … is started; its external effect is indeterminate`. The journal now saves the failure too. In its error text the values of the keys Omega knows are masked; a text that only looks like a key is saved as the tool gave it, as in a good result. Data that the tool returns with the failure is saved unmasked, as a good result is. When the journal cannot save the failure, for example because the disk is full, the run ends at that step, as it already does when a good result cannot be saved. After an approval, an answer, a restart or a retry, the model reads exactly that failure again, and the tool is not run a second time. A step without a saved outcome, because the process died or the run was canceled in the middle, or the error ended the run (`toolErrors: "raise"`), is still never run again; the message now also names the tool and says what to do.
+
+Upgrade: nothing to do for a run that starts after the update. In a journal, the record of a tool call that returned a failure now has the status `failed` with the failure as its `result` and `toolReturnedFailure: true` in its `metadata`; it was left as `started`. A task that waits since an earlier version with such a step is still refused, because its saved state does not say how the step ended: check the step the message names, then start a new run. Code that compares the whole text of the refusal must allow for the sentences after `Omega will not execute it again.`

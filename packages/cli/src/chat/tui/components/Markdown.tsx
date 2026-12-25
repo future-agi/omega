@@ -2,6 +2,7 @@ import { Box, Text, useStdout } from "ink";
 import { Fragment, memo, type ReactNode } from "react";
 import type { WithTheme } from "../types.js";
 import { parseTableAt, renderTableLines, fenceBareJson, unwrapMarkdownFence, tintCodeLine, parseFenceOpen, isMatchingFenceClose, BOX_DRAWING_RE, codeBlockWidth, codeLinesWrap, type TintKind, type TableSegmentKind, diffLineKind, type DiffLineKind, annotateDiffLines, parseListItem, isThematicBreak, sanitizeLinkUrl, osc8Link, splitPictures } from "../markdown-format.js";
+import { linkCheck, matchesOf } from "../../../forward-match.js";
 import { guessLanguage, highlightLines, type SyntaxKind, type SyntaxToken } from "../syntax-highlight.js";
 import { splitInlineMath, parseBlockMathAt, hasInlineMath } from "../math-format.js";
 import { bidiLtrText, bidiVisualText } from "../bidi.js";
@@ -22,12 +23,18 @@ export interface MarkdownProps extends WithTheme {
 //   5  italic *italic*
 const INLINE_RE = /\[([^\]]+)\]\(([^)]+)\)|`([^`]+)`|\*\*([^*]+)\*\*|\*([^*]+)\*/g;
 
+/** Whether the marker at a place can begin a match: a bracket only when it opens a link. */
+function inlineCheck(text: string): (start: number) => boolean {
+  const link = linkCheck(text);
+  return (start) => text[start] !== "[" || link(start);
+}
+
 /** Parse one line of inline markdown into styled <Text> fragments (link/bold/italic/code). */
 function renderInline(theme: WithTheme["theme"], text: string): ReactNode {
   const parts: ReactNode[] = [];
   let last = 0;
 
-  for (const m of text.matchAll(INLINE_RE)) {
+  for (const m of matchesOf(text, INLINE_RE, /[[`*]/g, inlineCheck)) {
     const i = m.index ?? 0;
     if (i > last) {
       parts.push(<Text key={parts.length}>{bidiVisualText(text.slice(last, i))}</Text>);

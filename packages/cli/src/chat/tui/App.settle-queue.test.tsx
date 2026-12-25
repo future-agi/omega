@@ -220,6 +220,28 @@ describe("settle lane — a recurring schedule cannot pile up queued turns", () 
   });
 });
 
+describe("settle lane — several scheduled tasks due in the same tick", () => {
+  it("runs the first and queues the others, instead of submitting each over the one before", async () => {
+    const turnQueue = createTuiTurnQueue();
+    const { controller, submitted, emit } = createSettleController(turnQueue, "ready");
+    let fire: ((prompt: string) => void) | undefined;
+    (controller as unknown as { onScheduledFire: (cb: (prompt: string) => void) => void }).onScheduledFire = (cb) => { fire = cb; };
+    render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
+    await vi.waitFor(() => expect(fire).toBeDefined());
+
+    fire!("check the build");
+    fire!("summarize inbox");
+    fire!("check the build");
+
+    expect(submitted).toEqual(["check the build"]);
+    expect(turnQueue.snapshot().items.map((item) => item.input)).toEqual(["summarize inbox", "check the build"]);
+    emit({ busy: false, statusLabel: "ready", settledTurn: true });
+    await vi.waitFor(() => expect(submitted).toEqual(["check the build", "summarize inbox"]));
+    emit({ busy: false, statusLabel: "ready", settledTurn: true });
+    await vi.waitFor(() => expect(submitted).toEqual(["check the build", "summarize inbox", "check the build"]));
+  });
+});
+
 describe("settle lane — App + REAL controller: a queued follow-up waits out the 90% fold", () => {
   it("the follow-up reaches the model only after the fold's closing frame, never beside the fold", async () => {
     const { controller: real, provider } = await createPressureController({ autoFold: true });

@@ -1,6 +1,6 @@
 {
   "name": "@omega/agent-harness",
-  "version": "1.10.1",
+  "version": "1.11.0",
   "private": true,
   "type": "module",
   "description": "Configurable agent profiles, an agents application API and benchmark runners for Omega.",
@@ -35,7 +35,8 @@
   "dependencies": {
     "@omega/bench": "workspace:*",
     "@omega/browser-tools-provider": "workspace:*",
-    "@omega/core": "workspace:*"
+    "@omega/core": "workspace:*",
+    "@omega/memory": "workspace:*"
   },
   "devDependencies": {},
   "license": "Apache-2.0"

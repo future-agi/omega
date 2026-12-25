@@ -247,7 +247,7 @@ export class FileModelRoutePolicyDriftWorkerRunStore implements ModelRoutePolicy
   private async readRuns(): Promise<Map<string, ModelRoutePolicyDriftWorkerRunRecord>> {
     const records = new Map<string, ModelRoutePolicyDriftWorkerRunRecord>();
     try {
-      const parsed = JSON.parse(await readFile(this.filePath, "utf8")) as unknown;
+      const parsed = parseJsonOfFile(await readFile(this.filePath, "utf8"), this.filePath);
       const runs = isJsonObject(parsed) && Array.isArray(parsed.runs)
         ? parsed.runs
         : Array.isArray(parsed) ? parsed : [];
@@ -925,3 +925,6 @@ function modelRouteDriftDeliverySinkUnconfigured(
 ): boolean {
   return alertSinkUnconfigured({ kind: delivery.sinkKind, target: delivery.target, destination: delivery.destination, metadata: delivery.metadata }, undefined, senders);
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { parseJsonOfFile } from "@omega/memory/json-fault";

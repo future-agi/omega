@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { setManagedSettingsSystemPathForTests } from "../chat/managed-settings.js";
+import { isTransientChatError } from "../chat/retry-policy.js";
 import { copilotTokenUrl, createCopilotOAuthFetch, type CopilotGitHubTokenSource } from "./copilot-token-exchange.js";
 
 const GITHUB_TOKEN = "github-oauth-test-token-1";
@@ -106,6 +107,27 @@ describe("createCopilotOAuthFetch", () => {
     expect(source.refreshes).toBe(1);
     expect(exchangeAuth).toEqual([`token ${GITHUB_TOKEN}`, "token github-oauth-test-token-2"]);
     expect(chatCalls).toBe(0);
+  });
+
+  it.each([
+    [401, /no longer accepts this sign-in \(401 at .*Run `omega login github-copilot --oauth` again/u, {}],
+    [403, /no access to Copilot \(403 at .*Start a Copilot plan at .* or run `omega login github-copilot --oauth`/u, {}],
+    [500, /Failed to exchange the GitHub OAuth token/u, {}],
+    [403, /GitHub's rate limit is reached .* Wait a minute/u, { "retry-after": "60" }],
+    [403, /GitHub's rate limit is reached .* Wait a minute/u, { "x-ratelimit-remaining": "0" }]
+  ] as ReadonlyArray<readonly [number, RegExp, Record<string, string>]>)("says what an exchange answer of %i means, without GitHub's own words", async (status, words, headers) => {
+    const copilotFetch = createCopilotOAuthFetch({
+      tokenManager: tokenSource(),
+      compatBaseUrl: COMPAT,
+      env: {},
+      baseFetch: (async () => Response.json({ message: "words of the service" }, { status, headers })) as typeof fetch
+    });
+    const error = await copilotFetch(`${COMPAT}/chat/completions`).then(() => undefined, (thrown: Error) => thrown);
+    const failure = error?.message ?? "";
+    expect(failure).toMatch(words);
+    expect(isTransientChatError(error)).toBe(false); // asked once: the same answer comes a second later
+    expect(failure).not.toContain("words of the service");
+    expect(failure).not.toContain(GITHUB_TOKEN);
   });
 
   it("ignores an exchange answer without a token and an endpoints.api that is not https", async () => {

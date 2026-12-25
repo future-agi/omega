@@ -54,7 +54,7 @@ A `notifications/tools/list_changed` notification from the current connection in
 | `roots` | `McpRootsOptions` | No | — | Opt-in roots: the client declares `roots` with `listChanged` and answers the server's `roots/list` with `list()`. Each uri must be an absolute `file://` URI without a query or fragment; names are at most 256 characters; at most 64 roots. An invalid list or a throwing `list()` answers -32603 without its details. |
 | `onListChanged` | `(kind: "tools" \| "resources" \| "prompts") => void` | No | — | Called after a `notifications/tools/list_changed`, `resources/list_changed` or `prompts/list_changed` notification. Tools keep their cache invalidation beside it. A throwing callback is caught and dropped. |
 | `onResourceUpdated` | `(uri: string) => void` | No | — | Called for `notifications/resources/updated` about a URI this client subscribed to with `subscribeResource`; others are ignored. A throwing callback is caught and dropped. |
-| `onLog` | `McpLogHandler` | No | — | Receives the server's log messages. See `McpLogEntry`. |
+| `onLog` | `McpLogHandler` | No | — | Receives the server's log messages, and the text lines it writes to standard output (`logger: "stdout"`). See `McpLogEntry`. |
 | `logLevel` | `"debug"` \| `"info"` \| `"notice"` \| `"warning"` \| `"error"` \| `"critical"` \| `"alert"` \| `"emergency"` | No | — | Log level requested with `logging/setLevel` right after initialize, when the server declared `capabilities.logging`. |
 
 <!-- /fields -->
@@ -73,7 +73,7 @@ The declaration is `packages/core/src/mcp.ts:88-95`; capability advertisement is
 
 </details>
 
-`McpStdioClientOptions.onLog` and `McpHttpClientOptions.onLog` are off when omitted: the server's `notifications/message` log messages are then dropped. Set one to receive each message as `{ level, logger?, data }`; the HTTP client sees the messages a server sends inside an SSE reply. A message is dropped when its level is not one of the eight RFC 5424 levels (`debug` to `emergency`), its `logger` is longer than 128 characters, or its `data` is larger than 16 KiB of canonical JSON. Server log data is untrusted: the client masks its known credential values in `logger` and `data` first (stdio `env` grants; HTTP `authToken`, header values other than `nonSecretHeaders`, and `redact`; registered secrets), drops a message whose `data` holds one in an object key, does not write it to Omega's own logs or errors in any case, and drops a throw or rejection from the callback. `McpStdioClientOptions.logLevel` and `McpHttpClientOptions.logLevel` have no default; set one to send `logging/setLevel` right after initialize, but only when the server declared `capabilities.logging` (a refused level does not fail the connection). An unknown level throws `TypeError` from the constructor. `client.setLogLevel(level)` sends the same request later, and rejects with `MCP server did not declare the logging capability.` without sending anything when the server did not declare it.
+`McpStdioClientOptions.onLog` and `McpHttpClientOptions.onLog` are off when omitted: the server's `notifications/message` log messages are then dropped. Set one to receive each message as `{ level, logger?, data }`; the HTTP client sees the messages a server sends inside an SSE reply. The stdio client also hands over each line of text the server writes to standard output, as `{ level: "info", logger: "stdout", data: line }`: the first 200 lines between two messages and, if the server stops, the last one; none with a `logLevel` above `"info"`. A message is dropped when its level is not one of the eight RFC 5424 levels (`debug` to `emergency`), its `logger` is longer than 128 characters, or its `data` is larger than 16 KiB of canonical JSON. Server log data is untrusted: the client masks its known credential values in `logger` and `data` first (stdio `env` grants; HTTP `authToken`, header values other than `nonSecretHeaders`, and `redact`; registered secrets), drops a message whose `data` holds one in an object key, does not write it to Omega's own logs or errors in any case, and drops a throw or rejection from the callback. `McpStdioClientOptions.logLevel` and `McpHttpClientOptions.logLevel` have no default; set one to send `logging/setLevel` right after initialize, but only when the server declared `capabilities.logging` (a refused level does not fail the connection). An unknown level throws `TypeError` from the constructor. `client.setLogLevel(level)` sends the same request later, and rejects with `MCP server did not declare the logging capability.` without sending anything when the server did not declare it.
 
 #### `command`, `args`, `cwd` and `env`
 
@@ -81,7 +81,7 @@ The declaration is `packages/core/src/mcp.ts:88-95`; capability advertisement is
 
 The server does not inherit your environment. It gets `PATH`, `HOME`, the temp-directory variables (`TMPDIR`, `TMP`, `TEMP`), `LANG`, the proxy variables (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY`, in upper or lower case) and the Windows system, profile and program-folder variables when they are set, and then what `env` adds. A proxy variable whose URL has an `@` (a user name or password before the host) is left out, so the proxy's credentials do not reach the server; `NO_PROXY` always passes, and a server that needs an authenticated proxy is given it in `env`. When a credential-bearing proxy variable is left out, Omega prints one stderr line naming the variable and telling you to add it to this server's `env`; the proxy value is never printed or added to JSON output. The full-screen chat shows the text as a notice, and `onWarning` receives it in your own code, in place of the stderr line. No variable is passed by prefix: nvm's `NVM_*` variables stay out, since `PATH` already finds the `node` nvm selected. An API key the server needs must be in `env`; nothing else from your process reaches it. A command that cannot start fails the first request.
 
-A stdio server's JSON-RPC error text is masked and capped before it reaches you or the model, as `McpHttpClient` does for HTTP servers. Each `env` value of 8 or more characters becomes `[REDACTED]`, as do bearer and `token=` style credentials, and the message is cut at 512 characters followed by `...`; the same applies to the parse error of a stdout line that is not JSON. A granted value shorter than 8 characters is not masked in error text, so give a credential at least 8 characters or keep it out of the server's errors. The thrown error, the tool result the model reads and trace events all carry the masked text, and a short error with no granted value, credential pattern or line break arrives as the server sent it.
+A stdio server's JSON-RPC error text is masked and capped before it reaches you or the model, as `McpHttpClient` does for HTTP servers. Each `env` value of 8 or more characters becomes `[REDACTED]`, as do bearer and `token=` style credentials, and the message is cut at 512 characters followed by `...`. A line of text the server writes to standard output is left out; only `onLog` receives it, masked the same way. A granted value shorter than 8 characters is not masked in error text, so give a credential at least 8 characters or keep it out of the server's errors. The thrown error, the tool result the model reads and trace events all carry the masked text, and a short error with no granted value, credential pattern or line break arrives as the server sent it.
 
 <details><summary>Source</summary>
 
@@ -170,9 +170,9 @@ export async function main() {
 Two failures do not wait for the timeout:
 
 - A server that exits rejects every pending request with its exit code at once.
-- A server must write only JSON-RPC messages to standard output. Any other line, such as a start-up banner, fails every request in flight with `Invalid MCP JSON-RPC message: …`. Send logs to standard error instead.
+- A server must write only JSON-RPC messages to standard output. A line of text, such as a start-up banner, is left out and reaches only `onLog`. A message that is cut off, or more than 16 MB of text while a request waits, fails every request in flight with `Invalid MCP JSON-RPC message: …`. Send logs to standard error instead.
 
-<!-- include: examples/docs/integrations/tools/it1/mcp/options/mcp-stdio-client-options/failures.ts#L15-L40 -->
+<!-- include: examples/docs/integrations/tools/it1/mcp/options/mcp-stdio-client-options/failures.ts#L16-L44 -->
 ```ts
 export async function main() {
   const silent = new McpStdioClient({
@@ -188,16 +188,19 @@ export async function main() {
     stderr: (chunk) => stderr.push(chunk)
   });
 
+  const printed: string[] = [];
   const chatty = new McpStdioClient({
     command: process.execPath,
-    args: ["-e", "console.log('notes server ready'); setInterval(() => {}, 1000)"] // (3)
+    args: ["-e", `console.log("notes server ready"); ${RECORDING_SERVER}`], // (3)
+    onLog: ({ logger, data }) => { if (logger === "stdout") printed.push(String(data)); }
   });
 
   return {
     silent: await listOrError(silent),
     broken: await listOrError(broken),
     brokenStderr: stderr.join(""),
-    chatty: await listOrError(chatty)
+    chatty: await listOrError(chatty),
+    printed: printed.join("\n")
   };
 }
 ```
@@ -205,21 +208,21 @@ export async function main() {
 <!-- annotations -->
 1. A process that does not answer at all: `initialize` times out after 300 ms.
 2. A script that does not exist: Node exits with code 1, and `stderr` says why.
-3. A server that prints a line of text to standard output: `initialize` fails as soon as the line arrives.
+3. A server that prints a line of text to standard output: the line goes to `onLog`, and the server connects.
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/integrations/tools/it1/mcp/options/mcp-stdio-client-options/failures.ts -->
 ```text
 silent server: MCP request timed out: initialize
 broken server: MCP stdio server exited with code 1 signal null.
 its stderr: Error: Cannot find module
-chatty server: Invalid MCP JSON-RPC message
+chatty server: 0 tools, printed "notes server ready"
 ```
 
 `close()` stops the process and rejects any pending request with `MCP stdio client closed.` The next request after `close()` starts a new process, so call `close()` when you are done, or the child keeps your program running. `dispose`, when given, runs at the end of every `close()`, connected or not, so a launcher passed as `spawn` can release what it set up around the process; an error it throws rejects `close()`.
 
 <details><summary>Source</summary>
 
-The options and their defaults are `packages/core/src/mcp.ts:47-124` and `packages/core/src/mcp.ts:1441-1447`. The environment is built from a minimal allowlist of host variables plus `env` (`packages/core/src/mcp.ts:1088-1107`), leaving out a proxy URL with an `@` (`packages/core/src/mcp.ts:6895-6905`), and passed to `spawn` with `cwd` (`packages/core/src/mcp.ts:1728-1741`); `stderr` receives the child's error stream (`packages/core/src/mcp.ts:1756-1758`), and an exit rejects pending requests (`packages/core/src/mcp.ts:1770-1775`, `packages/core/src/mcp.ts:2076-2082`, `packages/core/src/mcp.ts:2097`), as does a line on standard output that is not JSON (`packages/core/src/mcp.ts:1937-1943`). `initialize` sends the version and client info (`packages/core/src/mcp.ts:1686-1697`), and every request carries `_meta.protocolVersion` (`packages/core/src/mcp.ts:4250-4258`). The per-request timer is `packages/core/src/mcp.ts:1828-1855`, and `close()` is `packages/core/src/mcp.ts:1649-1671`.
+The options and their defaults are `packages/core/src/mcp.ts:47-124` and `packages/core/src/mcp.ts:1441-1447`. The environment is built from a minimal allowlist of host variables plus `env` (`packages/core/src/mcp.ts:1088-1107`), leaving out a proxy URL with an `@` (`packages/core/src/mcp.ts:6895-6905`), and passed to `spawn` with `cwd` (`packages/core/src/mcp.ts:1728-1741`); `stderr` receives the child's error stream (`packages/core/src/mcp.ts:1756-1758`), and an exit rejects pending requests (`packages/core/src/mcp.ts:1770-1775`, `packages/core/src/mcp.ts:2076-2082`, `packages/core/src/mcp.ts:2097`), as does a message on standard output that is cut off, while a line of text is left out (`packages/core/src/mcp.ts:1937-1943`). `initialize` sends the version and client info (`packages/core/src/mcp.ts:1686-1697`), and every request carries `_meta.protocolVersion` (`packages/core/src/mcp.ts:4250-4258`). The per-request timer is `packages/core/src/mcp.ts:1828-1855`, and `close()` is `packages/core/src/mcp.ts:1649-1671`.
 
 </details>
 
@@ -437,7 +440,7 @@ You see `Added remote MCP server 'legacy' → https://legacy.example/sse (sse, u
 
 The library has no OAuth flow: pass a token you got yourself as `authToken`. The CLI signs in to servers `omega chat` loads.
 
-For a server that publishes its OAuth metadata, the URL is enough. `omega mcp login` asks the server without a token, reads the protected-resource metadata its `401` names (RFC 9728, or `/.well-known/oauth-protected-resource`), then the authorization server's metadata (RFC 8414 or OpenID Connect discovery). It registers a public client with a pinned loopback redirect (RFC 7591), saves the result as the server's `oauth` block and opens the consent page. Later logins reuse that client. Omega refuses metadata for another resource or issuer, endpoints that are not `https`, an authorization server without PKCE `S256` and a registration that returns a confidential client.
+For a server that publishes its OAuth metadata, the URL is enough. `omega mcp login` asks the server without a token, reads the protected-resource metadata its `401` names (RFC 9728, or `/.well-known/oauth-protected-resource`), then the authorization server's metadata (RFC 8414 or OpenID Connect discovery). It registers a client with a pinned loopback redirect (RFC 7591), saves the result as the server's `oauth` block and opens the consent page. Later logins reuse that client. Omega asks for a public client. When the server gives each registered client its own secret instead, Omega keeps that secret with the token, in the file only you can read, and sends it only to the token endpoint, as `client_secret_basic` or `client_secret_post`. The `oauth` block is then saved together with the sign-in, not before. It names the way in `clientAuth`, never the secret, and a login after `omega mcp logout` registers again. Omega refuses metadata for another resource or issuer, endpoints that are not `https`, an authorization server without PKCE `S256` and a registration that asks for any other proof, such as `private_key_jwt`.
 
 <!-- verified-by: packages/cli/src/mcp-command.test.ts -->
 ```bash
@@ -460,7 +463,7 @@ omega mcp logout airtable
 
 <details><summary>Source</summary>
 
-The options are `packages/core/src/mcp.ts:2179-2250`. The constructor checks the limits and headers and sets `authorization` only when none is given (`packages/core/src/mcp.ts:2505-2529`); the ranges are `packages/core/src/mcp.ts:2252-2254` and `packages/core/src/mcp.ts:3411-3417`. Each request refuses redirects, keeps the session id, and reads JSON or an event stream (`packages/core/src/mcp.ts:2999-3138`). An error status fails it at `packages/core/src/mcp.ts:3056-3067`; the error code is `packages/core/src/mcp.ts:2255-2349`. The error sanitizer masks configured authentication values and recognized credential patterns (`packages/core/src/mcp.ts:3436-3456`). `close()` is `packages/core/src/mcp.ts:2731-2773`. `omega mcp login` and `logout` are `packages/cli/src/mcp-command.ts:607-677`, and the token file is written with mode `0600` at `packages/cli/src/chat/private-file-write.ts:216-218` and `packages/cli/src/chat/mcp-token-store.ts:148-151`. Windows has no such modes: there Windows encrypts the file for your account (`packages/cli/src/chat/windows-encryption.ts:55-59`). Where it cannot, as in a remote login with a key, the folder and the file are used only when no account but yours, SYSTEM and the Administrators can open them (`packages/cli/src/chat/windows-access-rights.ts:68-99`).
+The options are `packages/core/src/mcp.ts:2179-2250`. The constructor checks the limits and headers and sets `authorization` only when none is given (`packages/core/src/mcp.ts:2505-2529`); the ranges are `packages/core/src/mcp.ts:2252-2254` and `packages/core/src/mcp.ts:3411-3417`. Each request refuses redirects, keeps the session id, and reads JSON or an event stream (`packages/core/src/mcp.ts:2999-3138`). An error status fails it at `packages/core/src/mcp.ts:3056-3067`; the error code is `packages/core/src/mcp.ts:2255-2349`. The error sanitizer masks configured authentication values and recognized credential patterns (`packages/core/src/mcp.ts:3436-3456`). `close()` is `packages/core/src/mcp.ts:2731-2773`. `omega mcp login` and `logout` are `packages/cli/src/mcp-command.ts:607-678`, and the token file is written with mode `0600` at `packages/cli/src/chat/private-file-write.ts:216-218` and `packages/cli/src/chat/mcp-token-store.ts:162-165`. Windows has no such modes: there Windows encrypts the file for your account (`packages/cli/src/chat/windows-encryption.ts:55-59`). Where it cannot, as in a remote login with a key, the folder and the file are used only when no account but yours, SYSTEM and the Administrators can open them (`packages/cli/src/chat/windows-access-rights.ts:68-99`).
 
 OAuth discovery and client registration for a URL-only server are `packages/cli/src/chat/mcp-oauth-discovery.ts`.
 

@@ -214,7 +214,33 @@ describe("Wave-11 Direct Future AGI Subscription + Multi-Provider OAuth 2.0 Keyr
     expect(authKeyringFileMode(env)).toBe(0o600);
   });
 
-  it("rejects OAuth PKCE callback with mismatched CSRF state", async () => {
+  it("never uses an OAuth PKCE callback with mismatched CSRF state: the old tab is turned away and the real one signs in", async () => {
+    const env = makeEnv();
+    const pages: string[] = [];
+    const signIn = (timeoutMs: number, andThen?: (redirectUri: string, state: string) => Promise<void>) =>
+      runStandardOAuthPkceFlow({
+        provider: "google",
+        authorizeUrl: `${oauthBaseUrl}/oauth/authorize`,
+        tokenUrl: `${oauthBaseUrl}/oauth/token`,
+        clientId: "test-google-client-id",
+        env,
+        timeoutMs,
+        onAuthorizeUrl: async ({ redirectUri, state }) => {
+          const forged = await fetch(`${redirectUri}?code=valid-auth-code&state=forged_state_xyz`);
+          expect(forged.status).toBe(400);
+          pages.push(await forged.text());
+          await andThen?.(redirectUri, state);
+        }
+      });
+    await expect(signIn(100)).rejects.toThrow(/timed out/i);
+    expect(pages[0]).toContain("This tab belongs to another sign-in");
+    const real = await signIn(5000, async (redirectUri, state) => {
+      await fetch(`${redirectUri}?code=valid-auth-code&state=${encodeURIComponent(state)}`);
+    });
+    expect(real.summary.connected).toBe(true);
+  });
+
+  it("says that a sign-in was cancelled in the browser", async () => {
     const env = makeEnv();
     await expect(
       runStandardOAuthPkceFlow({
@@ -224,10 +250,10 @@ describe("Wave-11 Direct Future AGI Subscription + Multi-Provider OAuth 2.0 Keyr
         clientId: "test-google-client-id",
         env,
         onAuthorizeUrl: async ({ redirectUri }) => {
-          await fetch(`${redirectUri}?code=valid-auth-code&state=forged_state_xyz`);
+          await fetch(`${redirectUri}?error=access_denied`);
         }
       })
-    ).rejects.toThrow(/state mismatch/i);
+    ).rejects.toThrow("the sign-in was cancelled or declined in the browser. Nothing was stored.");
   });
 
   it("completes RFC 8628 Device-Code flow (pending -> approved) with zero leaked tokens", async () => {

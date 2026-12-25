@@ -201,6 +201,7 @@ describe("omega run", { timeout: 60_000 }, () => {
       const secret = "sk-proj-R1clibRedactionProbe000000000000";
       const seen: unknown[] = [];
       const server = createServer(async (request, response) => {
+        if (request.method !== "POST") return void response.writeHead(404).end();
         const body = JSON.parse(await readBody(request)) as { stream?: boolean; messages: { role: string; content?: unknown }[] };
         seen.push(body);
         const toolTurn = body.messages.some((message) => message.role === "tool");

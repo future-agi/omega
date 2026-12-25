@@ -208,7 +208,7 @@ export class FileArchitectureGraphProposalQueueStore implements ArchitectureGrap
   private async readRecords(): Promise<Map<string, ArchitectureGraphProposalQueueRecord>> {
     const next = new Map<string, ArchitectureGraphProposalQueueRecord>();
     try {
-      const raw = JSON.parse(await readFile(this.filePath, "utf8")) as unknown;
+      const raw = parseJsonOfFile(await readFile(this.filePath, "utf8"), this.filePath);
       const records = Array.isArray(raw)
         ? raw
         : isJsonObject(raw) && Array.isArray(raw.records)
@@ -689,3 +689,6 @@ function isMissingFileError(error: unknown): boolean {
 function cleanObject<T extends Record<string, unknown>>(value: T): T {
   return Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined)) as T;
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { parseJsonOfFile } from "@omega/memory/json-fault";

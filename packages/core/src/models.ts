@@ -78,7 +78,7 @@ import {
   readOpenAIResponsesMcpServers, redactOpenAIResponsesMcpSecrets, sumModelUsage, withoutOpenAIResponsesMcpSecrets,
   type OpenAIResponsesMcpApprovalHandler, type OpenAIResponsesMcpConfig, type OpenAIResponsesMcpServer
 } from "./openai-responses-mcp.js";
-import { MODELS_DEV_PROVIDERS, MODELS_DEV_RESERVED_PREFIXES, findModelsDevProvider, modelsDevApiKey, modelsDevBaseUrl, modelsDevRoute, openAiApiSupportsOriginalImageDetail, registryBaseUrl, registryVendorRoute, type ModelsDevPrefixRoute, type ModelsDevProvider } from "./model-registry/index.js";
+import { MODELS_DEV_GONE_PROVIDERS, noRouteNextStep } from "./model-registry/models-dev-gone.js"; import { MODELS_DEV_PROVIDERS, MODELS_DEV_RESERVED_PREFIXES, findModelsDevProvider, modelsDevApiKey, modelsDevBaseUrl, modelsDevRoute, openAiApiSupportsOriginalImageDetail, registryBaseUrl, registryVendorRoute, type ModelsDevPrefixRoute, type ModelsDevProvider } from "./model-registry/index.js";
 import { modelProviderDeclaration } from "./model-provider-declaration.js";
 import type { ModelLimits } from "./model-registry/capabilities.js";
 import { routeModelLimits } from "./model-registry/route-limits.js";
@@ -10256,7 +10256,7 @@ function createProviderFromModelsDev(
   }
   const route = modelsDevRoute(entry);
   if (!route.ok) {
-    throw new Error(`Model vendor '${vendor}' (${entry.name}) in '${modelSpec}' has no route in Omega: ${route.reason}. Pass an explicit provider.`);
+    throw new Error(`Model vendor '${vendor}' (${entry.name}) in '${modelSpec}' has no route in Omega: ${route.reason}. ${noRouteNextStep(route.reason)}`);
   }
   const baseUrl = modelsDevBaseUrl(route, env, modelSpec);
   const apiKey = options.apiKey ?? modelsDevApiKey(route, env);
@@ -10439,7 +10439,7 @@ function oneKeyVendorKeyEnv(vendor: string): readonly string[] | undefined {
     if (registry?.kind === "catalog") entry = findModelsDevProvider(registry.catalogId);
   }
   if (entry === undefined) return undefined;
-  const route = modelsDevRoute(entry);
+  const route = modelsDevRoute(entry); if (Object.hasOwn(MODELS_DEV_GONE_PROVIDERS, entry.id)) return entry.keyEnv; // a gateway may still serve the name
   return route.ok && route.keyEnv.length > 0 && !isLoopbackBaseUrl(route.baseUrl) ? route.keyEnv : undefined;
 }
 

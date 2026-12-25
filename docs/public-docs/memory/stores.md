@@ -1062,7 +1062,7 @@ The kinds and the entry: `packages/memory/src/stores/memory.ts:1280-1324`. Redac
 | `put` gets a record that would not survive a reload | It throws `Refusing to store a memory record …` and stores nothing ([What put refuses](#what-put-refuses)) |
 | `put` gets a record whose tenancy id only a Proxy's `get` trap answers | It throws a `TypeError` that names the record and the field, and stores nothing ([What put refuses](#what-put-refuses)) |
 | `updateBlock`, `attachBlock` or `detachBlock` names an unknown block | It throws `Unknown memory block: <id>` |
-| A `FileMemoryStore` file is not valid JSON | Every call throws the parse error, except `isDurable`, which returns `false`, and `restoreSnapshot`, which replaces the document |
+| A `FileMemoryStore` file is not valid JSON | Every call throws an error that names the file, the line and the column, except `isDurable`, which returns `false`, and `restoreSnapshot`, which replaces the document |
 | A `FileMemoryStore` file is JSON but not a memory document | Every call throws `MemoryDocumentFormatError` with `kind: "foreign"` and leaves the file as it is, `restoreSnapshot` included; `{}` and `[]` open as an empty store |
 | A `FileMemoryStore` document's `records`, `blocks`, `links` or `operations` is not a list | Every call throws `MemoryDocumentFormatError` with `kind: "damaged"` and leaves the file as it is, except `isDurable`, which returns `false`, and `restoreSnapshot`, which replaces the document |
 | A `FileMemoryStore` file holds a record, block, link or operation it cannot read | The entry is left out of reads, `loadReport().unreadable` names it with the reason, and every write keeps it in the file |

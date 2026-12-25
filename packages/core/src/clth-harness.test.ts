@@ -513,6 +513,21 @@ describe("CLTH Pillar 3: Clean-Context Executable Contract Verifier (Contract-Ve
     expect(parseContractVerificationVerdict("CONTRACT_VERDICT: FAIL\nLooks sketchy.").verdict).toBe("abstain");
   });
 
+  it.each([
+    ["LF", "\n"],
+    ["CRLF", "\r\n"],
+    ["CR", "\r"],
+    ["the Unicode line separator", "\u2028"]
+  ])("keeps a FAIL and all its counterexamples when the lines of the reply end with %s", (_name, end) => {
+    const reply = (...lines: string[]) => parseContractVerificationVerdict(["CONTRACT_VERDICT: FAIL", ...lines, "The other cases pass."].join(end));
+    expect(reply("COUNTEREXAMPLE: add(2, 2) returns 5", "", "- COUNTEREXAMPLE: add(0, 0) returns 1")).toMatchObject({
+      verdict: "fail",
+      counterexamples: ["add(2, 2) returns 5", "add(0, 0) returns 1"]
+    });
+    expect(reply("FLAW: the file is empty")).toMatchObject({ verdict: "fail", counterexamples: ["the file is empty"] });
+    expect(reply("Looks sketchy.", "COUNTEREXAMPLE:").verdict).toBe("abstain");
+  });
+
   it("runs clean-context probe commands and drives one repair cycle inside OmegaRuntime.run", async () => {
     const ws = makeTempDir("omega-contract-rt-");
     const sandbox = new LocalSandbox(ws);

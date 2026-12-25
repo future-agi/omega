@@ -19,7 +19,7 @@
       "packages/core/src/subagents.ts:1210-1236": [{ "text": "}))", "sha": "74545af7a5d0" }],
       "packages/core/src/subagents.ts:1754-1969": [{ "text": "},", "sha": "6606f6225879" }],
       "packages/core/src/subagents.ts:2456-2493": [{ "text": "...(stringValue(object.error) !== undefined ? { error: stringValue(object.error)! } : {}),", "sha": "d7acdf8f5f36" }],
-      "packages/core/src/subagents.ts:642-798": [{ "text": "const pid = numberValue(object?.pid);", "sha": "6185a4f49dde" }],
+      "packages/core/src/subagents.ts:642-798": [{ "text": "const pid = numberValue(object?.pid);", "sha": "d4566f24d4c5" }],
       "packages/core/src/subagents.ts:735-737": [{ "text": "}", "sha": "9eea0b30acdf" }],
       "packages/core/src/subagents.ts:991-1009": [{ "text": "", "sha": "355654d93652" }],
       "packages/core/src/worker-recovery-plan.ts:26": [{ "text": "export const OMEGA_WORKER_RECOVERY_DEFAULT_STALE_AFTER_MS = 300_000;", "sha": "8ac426757e96" }]

@@ -152,9 +152,17 @@ it("without a rule, and with one that allows it, the sign-in answers as before",
   }
 }, 60_000);
 
-it("a gateway login that nobody named keeps changing models", async () => {
-  const { controller } = await chat({ allowedProviders: ["openai"] }, [], { gateway: true });
+it("a saved gateway login answers and changes models only where the company allows the gateway", async () => {
+  const { controller, rule } = await chat({ allowedProviders: ["future-agi"] }, [], {
+    gateway: true,
+  });
   expect(await controller.switchModel?.("gateway", "gpt-4o-mini")).toMatchObject({ ok: true });
+  rule({ allowedProviders: ["openai"] });
+  const switched = await controller.switchModel?.("gateway", "gpt-4o");
+  expect(switched).toMatchObject({ ok: false });
+  expect(switched).toHaveProperty("reason", expect.stringContaining('Provider "gateway"'));
+  const other = await chat({ allowedProviders: ["openai"] }, [], { gateway: true });
+  expect(await other.send()).toBe("chatgpt.com");
 }, 60_000);
 
 it("the automatic choice of a model takes only what the company allows", async () => {

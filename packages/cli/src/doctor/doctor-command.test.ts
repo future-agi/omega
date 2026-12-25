@@ -48,6 +48,18 @@ describe("collectDoctorChecks reads the config shape the chat loader prefers (fi
     expect(echoTrap.measured).not.toContain("(default)");
   });
 
+  it("finds the program of a local MCP server below its own cwd, and still one in the current folder", () => {
+    mkdirSync(path.join(home, "main.dist"));
+    writeFileSync(path.join(home, "main.dist", "run"), "");
+    const servers = (...mcpServers: unknown[]): void => writeFileSync(path.join(home, "config.json"), JSON.stringify({ mcpServers }), "utf8");
+    // This file: its path from the current folder leads nowhere from the folder of the server.
+    const here = path.relative(process.cwd(), new URL(import.meta.url).pathname);
+    servers({ name: "app", command: "main.dist/run", cwd: home }, { name: "here", command: here, cwd: home });
+    expect(check("mcp-command")).toMatchObject({ status: "ok", measured: "2 stdio command(s) on PATH" });
+    servers({ name: "app", command: "main.dist/gone", cwd: home }, { name: "bare", command: "main.dist/run" });
+    expect(check("mcp-command")).toMatchObject({ status: "fail", measured: '"app": command "main.dist/gone" not found on PATH · "bare": command "main.dist/run" not found on PATH' });
+  });
+
   it("mixed shape — the nested `chat` section wins over top-level keys, in the doctor as in the loader", () => {
     writeConfig({ backend: "anthropic", model: "claude-opus-4-8", chat: { backend: "echo", model: "echo" } });
     expect(loadChatConfig(workspace, env()).backend).toBe("echo"); // loader prefers the nested pin

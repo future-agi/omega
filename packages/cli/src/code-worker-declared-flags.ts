@@ -97,7 +97,7 @@ export const CODE_WORKER_DECLARED_FLAGS: ReadonlySet<string> = new Set(
 --terminal-bench-top5-priority-plan --terminal-bench-top5-priority-run-next-receipt --terminal-profile --thread-id
 --timeout-ms --timestamp --to --to-id --to-kind --token-budget --token-file --tool-concurrency --tool-timeout-ms
 --top5-priority-plan --top5-priority-run-next-receipt --trace-id --trace-out --trace-ref --ttl --updated-at
---verbose --watch --with-mailbox-context --work-item-id --worker --worker-capability --worker-control-answer
+--vendor --verbose --watch --with-mailbox-context --work-item-id --worker --worker-capability --worker-control-answer
 --worker-control-answer-arg --worker-control-answer-command --worker-control-answer-cwd --worker-control-answer-file
 --worker-control-answer-json --worker-control-answer-timeout-ms --worker-control-file --worker-control-poll
 --worker-control-poll-hosted --worker-control-poll-ms --worker-control-poll-server --worker-control-poll-timeout-ms

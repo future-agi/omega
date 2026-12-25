@@ -24,6 +24,7 @@ import {
   processAncestry,
   type ProcessEntry,
 } from "./chat/tool-call-ancestry.js";
+import { parseJsonOfFile, readJsonFileSync, readTextFile } from "./json-file.js";
 
 export interface HooksCommandIo {
   readonly workspace?: string;
@@ -99,8 +100,7 @@ function usageError(err: Pick<NodeJS.WriteStream, "write">, message: string): nu
 
 async function readConfig(configPath: string): Promise<Record<string, unknown>> {
   try {
-    const raw = await readFile(configPath, "utf8");
-    const parsed: unknown = JSON.parse(raw);
+    const parsed = parseJsonOfFile(await readTextFile(configPath), configPath);
     if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
       throw new Error(".omega/hooks.json must contain a JSON object");
     }
@@ -508,7 +508,7 @@ async function importHooks(
   const sourcePath = path.resolve(cwd, sourceArg);
   let raw: unknown;
   try {
-    raw = JSON.parse(readFileSync(sourcePath, "utf8")) as unknown;
+    raw = readJsonFileSync(sourcePath);
   } catch (error) {
     out(
       `Nothing was imported: cannot read ${sourcePath}: ${error instanceof Error ? error.message : String(error)}\n`,

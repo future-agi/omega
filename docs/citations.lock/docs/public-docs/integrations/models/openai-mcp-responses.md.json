@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/integrations/models/openai-mcp-responses.md": {
-      "packages/core/src/models.ts:10230-10276": [{ "text": "if (entry === undefined) {", "sha": "6e93365763f1" }],
+      "packages/core/src/models.ts:10230-10276": [{ "text": "if (entry === undefined) {", "sha": "e29cf6af0449" }],
       "packages/core/src/models.ts:1747-2058": [{ "text": "export interface StructuredResponsesOptions extends OmegaNativeStructuredOutputOptions {", "sha": "62a87426a861" }],
       "packages/core/src/models.ts:3044-3051": [{ "text": "const turnOutput = state.providerTurnOutput();", "sha": "5b47d8cd8051" }],
       "packages/core/src/models.ts:7184-7202": [{ "text": "}", "sha": "8e64ec36665c" }],

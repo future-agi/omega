@@ -516,6 +516,27 @@ describe("a model other than the one the chat started on", () => {
     }
   }, 60_000);
 
+  it("nor does it reach the address of a provider that the policy keeps out", async () => {
+    for (const [policy, address, words] of [
+      [deny("groq/*"), "https://api.groq.com/openai/v1", 'the rules for "groq" hold'],
+      [
+        { auth: { allowedProviders: ["corp"] } },
+        "https://gateway.futureagi.com/v1",
+        "The request would go to Future AGI",
+      ],
+    ] as const) {
+      const chat = world(policy, {
+        OMEGA_FUSION_MODEL: "side-model",
+        OMEGA_FUSION_BASE_URL: address,
+        OMEGA_FUSION_API_KEY: "side-stub",
+      });
+      const run = await chat.line(["--backend", "corp"]);
+      expect(run.code).toBe(0);
+      expect(run.out).toContain(words);
+      expect(new Set(chat.sent)).toEqual(new Set(["corp.test|corp-default"]));
+    }
+  }, 60_000);
+
   it("/model on a custom provider follows a rule for that provider", async () => {
     const chat = world(allow("corp/*"));
     const { controller, said } = await chat.tui(["--backend", "corp"]);

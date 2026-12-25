@@ -42,7 +42,8 @@ const sse = (events: readonly unknown[]): Response =>
   );
 
 /** How the subscription answers a message of the person: at its limit, silent, cut after a part, or whole. */
-type PlanAnswer = "limit" | "silent" | "cut" | "whole";
+/** `limit` is a plan that is used up, `brief` a limit that the provider says is over in a second. */
+type PlanAnswer = "limit" | "brief" | "silent" | "cut" | "whole";
 
 /** `answers`: what the subscription does with each request in turn, before `renewPlan` and its limit count. */
 /** A part of an answer, and then the connection is lost. */
@@ -117,10 +118,14 @@ async function planChat({
           });
         });
       if (answer === "cut") return cut();
-      if (answer === "limit")
+      if (answer === "limit" || answer === "brief")
         return new Response(
           JSON.stringify({
-            error: { type: "usage_limit_reached", message: "The usage limit has been reached" },
+            error: {
+              type: "usage_limit_reached",
+              message: "The usage limit has been reached",
+              ...(answer === "brief" ? { resets_in_seconds: 1 } : {}),
+            },
           }),
           {
             status: 429,
@@ -269,9 +274,9 @@ describe("a chat that moves from a subscription at its limit to a paid route", (
 
 describe("a subscription that was limited once and then breaks off", () => {
   it.each<[readonly PlanAnswer[], readonly string[], readonly string[]]>([
-    [["limit", "silent"], [], ["plan", "plan", "plan"]],
+    [["brief", "silent"], [], ["plan", "plan", "plan"]],
     [
-      ["limit", "silent"],
+      ["brief", "silent"],
       ["--max-retries", "3"],
       ["plan", "plan", "plan"],
     ],
@@ -288,9 +293,20 @@ describe("a subscription that was limited once and then breaks off", () => {
   );
 
   it("keeps the part of an answer that is cut: the ChatGPT route lets nobody send it again", async () => {
-    const chat = await planChat({ answers: ["limit", "cut", "whole"], retries: [] });
+    const chat = await planChat({ answers: ["brief", "cut", "whole"], retries: [] });
     expect(await chat.send("message one")).toEqual(["plan", "plan"]);
     expect(chat.shown()).toContain("a part");
     expect(chat.cards).toEqual([]);
+  }, 90_000);
+});
+
+describe("a subscription that is used up", () => {
+  it.each<["once" | "deny", readonly string[]]>([
+    ["deny", ["plan"]],
+    ["once", ["plan", "paid"]],
+  ])("is asked once, and only a yes to the one card is paid: %s", async (decision, vendors) => {
+    const chat = await planChat({ answers: ["limit"], decision, retries: [] });
+    expect(await chat.send("message one")).toEqual(vendors);
+    expect(chat.cards).toHaveLength(1);
   }, 90_000);
 });

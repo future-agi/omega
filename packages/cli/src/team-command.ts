@@ -49,7 +49,7 @@ async function list(context: StudioReadContext): Promise<string> {
   return agents.map((agent) => {
     const id = String(field(agent, "id")), name = String(field(agent, "name"));
     return context.line(field(agent, "team") === true ? `${id}  ${name}  on the team`
-      : `${id}  ${name}  not on the team · add it: omega team add ${id} --entry ${entryId}`, { cut: false });
+      : `${id}  ${name}  not on the team · add it: omega team add ${wordToCopy(id, "ID")} --entry ${wordToCopy(entryId, "ENTRY")}`, { cut: false });
   }).join("");
 }
 
@@ -248,3 +248,4 @@ function writeErr(io: TeamCommandIo | StudioReadIo, text: string): void {
   else (io.stderr ?? process.stderr).write(text);
 }
 
+import { wordToCopy } from "./copy-line.js";

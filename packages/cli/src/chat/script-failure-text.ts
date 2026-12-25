@@ -7,18 +7,24 @@
  * Only the masking of secrets is today's. script-failure-text.test.ts holds what 1.9.0 printed.
  */
 import { VENDOR_PROFILES } from "../connect/backend.js";
+import { copilotRefusalIn190 } from "../connect/copilot-token-exchange.js";
 import { ownField } from "../own-fields.js";
 import { waitInWords } from "./asked-wait.js";
-import { isAuthError } from "./auth-error-hint.js";
+import { accountFailureLines, isAuthError } from "./auth-error-hint.js";
 import { CONTEXT_WINDOW_FULL_FIX, isContextWindowFullError } from "./context-window-full.js";
 import { CUT_ANSWER_KEPT, cutAnswerHeadline } from "./cut-answer.js";
-import { buildOneShotTurnFailure, type OneShotTurnFailureInput } from "./one-shot-turn-failure.js";
+import {
+  buildOneShotTurnFailure,
+  type OneShotTurnFailure,
+  type OneShotTurnFailureInput,
+} from "./one-shot-turn-failure.js";
 import { chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
 import { type RefusedModelAdvice, withRefusedModel } from "./refused-model-advice.js";
 import { writeBesideAnswer } from "./terminal-io.js";
 import { safeTuiDetailText } from "./tui/error-safety.js";
 import type { ChatCommandIo } from "./types.js";
 import { oneLine, truncateText, writeOut } from "./utils.js";
+import { wordToCopy } from "../copy-line.js";
 
 /** A retry can not help a refused or expired credential, so that failure names the sign-in instead of /retry. */
 export const TURN_CREDENTIAL_REFUSED = "The provider refused your sign-in or key.";
@@ -129,7 +135,7 @@ function fixIn190(input: OneShotTurnFailureInput): string {
         : `${name} refused the credential. Fix it, ${again}.`;
     case "model-not-found":
       return backend === "ollama"
-        ? `Ollama has no model named "${input.model}". Download it with \`ollama pull ${input.model}\`, or pick one that \`ollama list\` shows, ${again}.`
+        ? `Ollama has no model named "${input.model}". Download it with \`ollama pull ${wordToCopy(input.model, "MODEL")}\`, or pick one that \`ollama list\` shows, ${again}.`
         : `${name} has no model named "${input.model}". \`omega models\` lists the model ids this install knows; run this command again with one of them.`;
     case "unreachable":
       return entry?.vendor !== undefined && VENDOR_PROFILES[entry.vendor].keyless === true
@@ -164,7 +170,7 @@ export function writeOneShotFailureForScript(
   notRunning?: string,
   refusedModel?: RefusedModelAdvice,
 ): void {
-  const before = failureIn190(input);
+  const before = failureIn190({ ...input, message: copilotRefusalIn190(input.message) });
   const now = withRefusedModel(buildOneShotTurnFailure(input), refusedModel);
   writeOut(io, before.text);
   if (now.cause.kind === "connection-dropped") {
@@ -174,6 +180,24 @@ export function writeOneShotFailureForScript(
   const cause = notRunning ?? now.cause.detail;
   if (cause !== before.detail) writeBesideAnswer(io, `  Cause: ${cause}\n`);
   if (now.fix !== before.fix) writeBesideAnswer(io, `  Fix: ${now.fix}\n`);
+}
+
+/** A failed `-p` run with `--json`: the record on stdout, in the words a script knows. */
+export function oneShotFailureRecord(input: OneShotTurnFailureInput): OneShotTurnFailure {
+  return buildOneShotTurnFailure({
+    ...input,
+    message: copilotRefusalIn190(input.message),
+    record: true,
+  });
+}
+
+/** What that record does not say better goes to stderr. */
+export function writeBesideRecord(io: ChatCommandIo, input: OneShotTurnFailureInput): void {
+  const now = buildOneShotTurnFailure(input);
+  const record = oneShotFailureRecord(input);
+  const stderr = io.stderr ?? process.stderr;
+  if (now.cause.detail !== record.cause.detail) stderr.write(`  Cause: ${now.cause.detail}\n`);
+  if (now.fix !== record.fix) stderr.write(`  Fix: ${now.fix}\n`);
 }
 
 /** A failed turn of a piped chat: what stderr adds to the lines on stdout. */
@@ -193,6 +217,10 @@ export function writeTurnFailureBesideOutput(
     writeBesideAnswer(io, `  ${refusedModel.what}\n  ${refusedModel.inChat}\n`);
   else if (isAuthError(input.message))
     writeBesideAnswer(io, `  ${TURN_CREDENTIAL_REFUSED}\n  ${TURN_SIGN_IN_AGAIN}\n`);
-  else if (input.askedWaitMs)
-    writeBesideAnswer(io, `  The provider asks to wait ${waitInWords(input.askedWaitMs)}.\n`);
+  else {
+    const account = accountFailureLines(input.message);
+    if (account !== undefined) writeBesideAnswer(io, `  ${account[0]}\n  ${account[1]}\n`);
+    if (input.askedWaitMs)
+      writeBesideAnswer(io, `  The provider asks to wait ${waitInWords(input.askedWaitMs)}.\n`);
+  }
 }

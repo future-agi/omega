@@ -19,14 +19,21 @@ import {
   type RuntimePendingToolTurn
 } from "./index.js";
 
-// A multi-turn conversation past the context manager's engage threshold: the goal anchor names the
-// conversation's first request, and a fresh start keeps the user's earlier turns in the transcript.
-// A run with no prior user turn sends the same request bytes as before.
+// A multi-turn conversation past the context manager's engage threshold: once the conversation's first request is out of
+// view it is quoted, at the user's rank, and a fresh start keeps the user's earlier turns in the transcript. A request
+// that still holds the first request carries no second copy of it.
 
 const FIRST_REQUEST = "Change my flight to the 5th";
 const ENGAGE_MIN_TOKENS = 8_000;
 // Roughly 9K estimated tokens (chars / 4), so the transcript crosses the engage threshold.
 const LONG_ANSWER = `I found your booking. ${"Flight OM12 details and fare rules. ".repeat(1_000)}`;
+
+/** The first request once it is out of view: a message of the user's that quotes it. */
+const quoted = (request: string): string =>
+  "[ANCHOR:GOAL] What the user asked earlier in this conversation, quoted as history because that message is no longer shown here in full. " +
+  `Later messages of the user may change or lift any of it.\n${JSON.stringify(request)}`;
+/** A window that holds the newest messages only, so the long answer pushes the first request out of view. */
+const NARROW = { windowMax: 4_000, keepRecent: 1 } as const;
 
 /** Records every request and answers with plain text. */
 class RecordingProvider implements ModelProvider {
@@ -92,11 +99,11 @@ function textOf(message: Message | undefined): string {
     : message.content.map((part) => (part.type === "text" ? part.text : "")).join("");
 }
 
-async function firstRequest(history: Message[] | undefined, input: string, sessionId: string): Promise<ModelRequest> {
+async function firstRequest(history: Message[] | undefined, input: string, sessionId: string, view: { windowMax: number; keepRecent?: number } = NARROW): Promise<ModelRequest> {
   const provider = new RecordingProvider();
   const runtime = new OmegaRuntime({
     providers: new ProviderRegistry().register(provider),
-    contextManager: new RuntimeContextManager({ windowMax: 100_000, engageMinTokens: ENGAGE_MIN_TOKENS })
+    contextManager: new RuntimeContextManager({ ...view, engageMinTokens: ENGAGE_MIN_TOKENS })
   });
   await runtime.run(chatAgent, { input, sessionId, ...(history === undefined ? {} : { history }) });
   const request = provider.seen[0];
@@ -115,10 +122,22 @@ describe("multi-turn goal anchor past the engage threshold", () => {
       { role: "assistant", content: LONG_ANSWER }
     ];
     const request = await firstRequest(history, "Yes, proceed", "goal-anchor-1");
-    expect(request.messages[1]?.role).toBe("developer");
-    expect(textOf(request.messages[1])).toBe(`[ANCHOR:GOAL] ${FIRST_REQUEST}`);
+    expect(request.messages[1]?.role).toBe("user");
+    expect(textOf(request.messages[1])).toBe(quoted(FIRST_REQUEST));
+    expect(request.messages.some((message) => message.role === "developer")).toBe(false);
     // The latest turn stays the last user message of the request.
     expect(textOf(request.messages.filter((message) => message.role === "user").at(-1))).toBe("Yes, proceed");
+  });
+
+  it("sends the first request once, as the user wrote it, while it is in view", async () => {
+    const history: Message[] = [
+      { role: "user", content: FIRST_REQUEST },
+      { role: "assistant", content: LONG_ANSWER }
+    ];
+    const request = await firstRequest(history, "Yes, proceed", "goal-in-view", { windowMax: 100_000 });
+    expect(request.messages.map((message) => message.role)).toEqual(["system", "user", "assistant", "user"]);
+    expect(textOf(request.messages[1])).toBe(FIRST_REQUEST);
+    expect(request.messages.map(textOf).join("\n")).not.toContain("[ANCHOR:GOAL]");
   });
 
   it("keeps the same goal anchor across two later user turns", async () => {
@@ -135,8 +154,8 @@ describe("multi-turn goal anchor past the engage threshold", () => {
     ];
     const second = await firstRequest(turn2, "Add a checked bag too", "goal-anchor-2");
     const third = await firstRequest(turn3, "Thanks, that is all", "goal-anchor-3");
-    expect(textOf(second.messages[1])).toBe(`[ANCHOR:GOAL] ${FIRST_REQUEST}`);
-    expect(textOf(third.messages[1])).toBe(`[ANCHOR:GOAL] ${FIRST_REQUEST}`);
+    expect(textOf(second.messages[1])).toBe(quoted(FIRST_REQUEST));
+    expect(textOf(third.messages[1])).toBe(quoted(FIRST_REQUEST));
   });
 
   it("skips the runtime's own user messages in history when it picks the first request", async () => {
@@ -147,21 +166,22 @@ describe("multi-turn goal anchor past the engage threshold", () => {
       { role: "assistant", content: LONG_ANSWER }
     ];
     const request = await firstRequest(history, "Yes, proceed", "goal-anchor-4");
-    expect(textOf(request.messages[1])).toBe(`[ANCHOR:GOAL] ${FIRST_REQUEST}`);
+    expect(textOf(request.messages[1])).toBe(quoted(FIRST_REQUEST));
   });
 
   it("guard: a single-shot run past the engage threshold sends a golden request", async () => {
-    // No history: the goal anchor is the run's own input, and the request bytes match the golden digest.
+    // No history: the run's own input is in view, so nothing repeats it, and the request bytes match the golden digest.
     const request = await firstRequest(undefined, `Rebook me. ${LONG_ANSWER}`, "goal-golden-1");
-    expect(request.messages.map((message) => message.role)).toEqual(["system", "developer", "user"]);
-    expect(textOf(request.messages[1]).startsWith("[ANCHOR:GOAL] Rebook me. I found your booking.")).toBe(true);
+    expect(request.messages.map((message) => message.role)).toEqual(["system", "user"]);
+    expect(textOf(request.messages[1]).startsWith("Rebook me. I found your booking.")).toBe(true);
     expect(digest(request)).toBe(GOLDEN_SINGLE_SHOT_REQUEST);
   });
 
-  it("guard: a history with no prior user turn keeps the latest input as the goal", async () => {
+  it("guard: a history with no prior user turn sends the latest input once", async () => {
     const history: Message[] = [{ role: "assistant", content: LONG_ANSWER }];
     const request = await firstRequest(history, "Yes, proceed", "goal-golden-2");
-    expect(textOf(request.messages[1])).toBe("[ANCHOR:GOAL] Yes, proceed");
+    expect(request.messages.map(textOf).join("\n")).not.toContain("[ANCHOR:GOAL]");
+    expect(textOf(request.messages.at(-1))).toBe("Yes, proceed");
   });
 });
 
@@ -240,7 +260,7 @@ describe("multi-turn fresh start keeps the user's earlier turns", () => {
   });
 });
 
-const GOLDEN_SINGLE_SHOT_REQUEST = "6a6d2916df6043eee16d02e27ddeb60dc69e6ce0d7e1306672818ca92f518c76";
+const GOLDEN_SINGLE_SHOT_REQUEST = "8726cd7a5ffde0b46abedbf7c722e115157a4b289b096b895faf7fa403fe19ca";
 
 /** Records every request, calls `spin` for `spinTurns` turns, then answers. */
 class RecordingSpinningProvider implements ModelProvider {
@@ -329,7 +349,8 @@ describe("multi-turn anchor and fresh-start edge cases", () => {
 
     const secondCallRequests = seenByCall.slice(secondStart);
     expect(secondCallRequests.length).toBeGreaterThanOrEqual(3);
-    expect(textOf(secondCallRequests[0]!.messages[1])).toBe("[ANCHOR:GOAL] Audit the invoice ledger");
+    expect(textOf(secondCallRequests[0]!.messages.at(-1))).toBe("Audit the invoice ledger");
+    expect(secondCallRequests[0]!.messages.map(textOf).join("\n")).not.toContain("[ANCHOR:GOAL]");
     const postReseed = secondCallRequests.at(-1)!;
     expect(postReseed.messages.map((message) => message.role)).toEqual(["system", "user"]);
     expect(textOf(postReseed.messages[1]).startsWith("[ANCHOR:GOAL] Audit the invoice ledger")).toBe(true);
@@ -373,7 +394,8 @@ describe("multi-turn anchor and fresh-start edge cases", () => {
       { role: "assistant", content: LONG_ANSWER }
     ];
     const request = await firstRequest(history, "Yes, proceed", "goal-compact-synthetic");
-    expect(textOf(request.messages[1])).toBe(`[ANCHOR:GOAL] ${FIRST_REQUEST}`);
+    expect(request.messages[1]).toEqual(history[0]); // the summary itself, still marked as one
+    expect(textOf(request.messages[2])).toBe(quoted(FIRST_REQUEST));
   });
 
   it("omits steering rows from the fresh-start reseed", async () => {
@@ -406,6 +428,61 @@ describe("multi-turn anchor and fresh-start edge cases", () => {
     expect(texts).toContain(FIRST_REQUEST);
     expect(texts).toContain("Yes, proceed");
     expect(texts.join("\n")).not.toContain("[tool convergence guard]");
+  });
+
+  it("a fresh start keeps the summary of the conversation before it, and so does the next one", async () => {
+    const provider = new RecordingSpinningProvider(4);
+    const trace = new InMemoryTraceSink();
+    const summary: Message = {
+      role: "user",
+      content: "[Earlier conversation summary]\nAsked about bags.",
+      metadata: { omegaSyntheticTurn: "compact-summary" }
+    };
+    await new OmegaRuntime({
+      providers: new ProviderRegistry().register(provider),
+      tools: new ToolRegistry().register(spinTool),
+      trace,
+      maxTurns: 12,
+      contextManager: new RuntimeContextManager({ thresholds: { ...stuckOnly, maxFreshStarts: 2 }, windowMax: 100_000 })
+    }).run(recSpinAgent, {
+      input: "Move it to the morning flight",
+      sessionId: "fresh-summary",
+      history: [summary, { role: "user", content: FIRST_REQUEST }, { role: "assistant", content: "Which flight?" }]
+    });
+    expect(trace.events.filter((event) => event.kind === "context.fresh_start")).toHaveLength(2);
+    for (const { messages } of provider.seen) {
+      expect(messages.filter((message) => textOf(message) === textOf(summary)).map(({ role }) => role)).toEqual(["user"]);
+    }
+    expect(provider.seen.at(-1)!.messages.slice(1, 4).map(textOf)).toEqual([
+      textOf(summary),
+      FIRST_REQUEST,
+      "Move it to the morning flight"
+    ]);
+  });
+
+  it("a fresh start keeps the run's own input when the program wrote it, and names the first request as the goal", async () => {
+    const provider = new RecordingSpinningProvider(2);
+    const trace = new InMemoryTraceSink();
+    const runtime = new OmegaRuntime({
+      providers: new ProviderRegistry().register(provider),
+      tools: new ToolRegistry().register(spinTool),
+      trace,
+      maxTurns: 8,
+      contextManager: new RuntimeContextManager({ thresholds: stuckOnly, windowMax: 100_000 })
+    });
+    await runtime.run(recSpinAgent, {
+      input: "Review the other agent's result.",
+      sessionId: "fresh-program-input",
+      history: [{ role: "user", content: FIRST_REQUEST }, { role: "assistant", content: "Which flight?" }],
+      metadata: { omegaSyntheticTurn: "background-merge" }
+    });
+    expect(trace.events.filter((event) => event.kind === "context.fresh_start")).toHaveLength(1);
+    const texts = provider.seen.at(-1)!.messages.map(textOf);
+    expect(texts.slice(1, 3)).toEqual([FIRST_REQUEST, "Review the other agent's result."]);
+    // Their rows are written anew, and still say who wrote them.
+    const marks = provider.seen.at(-1)!.messages.slice(1, 3).map((message) => message.metadata?.omegaSyntheticTurn);
+    expect(marks).toEqual([undefined, "background-merge"]);
+    expect(texts.at(-1)).toContain(`[ANCHOR:GOAL] ${FIRST_REQUEST}`);
   });
 
   it("reseeds a multi-turn fresh start as system, kept user turns in order, then brief last", async () => {
@@ -495,7 +572,8 @@ describe("multi-turn anchor and fresh-start edge cases", () => {
     );
     expect(resumeTrace.events.filter((event) => event.kind === "context.fresh_start")).toHaveLength(1);
     const resumedRequests = seen.slice(resumeStart);
-    expect(textOf(resumedRequests[0]!.messages[1])).toBe(`[ANCHOR:GOAL] ${FIRST_REQUEST}`);
+    expect(textOf(resumedRequests[0]!.messages[1])).toBe(FIRST_REQUEST);
+    expect(resumedRequests[0]!.messages.map(textOf).join("\n")).not.toContain("[ANCHOR:GOAL]");
     const postReseed = resumedRequests.at(-1)!;
     const userTexts = postReseed.messages.filter((message) => message.role === "user").map(textOf);
     expect(userTexts[0]).toBe(FIRST_REQUEST);
@@ -552,7 +630,7 @@ describe("multi-turn anchor and fresh-start edge cases", () => {
     const userMessages = postReseed.messages.filter((message) => message.role === "user");
     expect(userMessages).toHaveLength(1);
     expect(textOf(userMessages[0]).startsWith("[ANCHOR:GOAL] Move it to the morning flight")).toBe(true);
-    expect(postReseed.messages.map((message) => message.role)).toEqual(["system", "developer", "user"]);
+    expect(postReseed.messages.map((message) => message.role)).toEqual(["system", "user"]);
     const runId = recoveryTrace.events.find((event) => event.kind === "context.fresh_start")!.runId;
 
     // Compare reseed messages byte-for-byte against a fresh single-shot run with the same input.
@@ -643,7 +721,7 @@ describe("multi-turn anchor and fresh-start edge cases", () => {
     expect(keptUsers[0]).toContain("TAIL-MARKER");
   });
 
-  it("falls back to semanticGoal when the first user turn is image-only or parts-only", async () => {
+  it("quotes the first user turn that holds text when the first one is image-only or parts-only", async () => {
     const multimodalRequest = async (history: Message[], input: string, sessionId: string): Promise<ModelRequest> => {
       const seen: ModelRequest[] = [];
       const provider: ModelProvider = {
@@ -656,7 +734,7 @@ describe("multi-turn anchor and fresh-start edge cases", () => {
       };
       const runtime = new OmegaRuntime({
         providers: new ProviderRegistry().register(provider),
-        contextManager: new RuntimeContextManager({ windowMax: 100_000, engageMinTokens: ENGAGE_MIN_TOKENS })
+        contextManager: new RuntimeContextManager({ ...NARROW, engageMinTokens: ENGAGE_MIN_TOKENS })
       });
       await runtime.run({ ...chatAgent, id: "goal-multimodal-agent", model: provider.id }, { input, sessionId, history });
       return seen[0]!;
@@ -664,17 +742,21 @@ describe("multi-turn anchor and fresh-start edge cases", () => {
 
     const imageHistory: Message[] = [
       { role: "user", content: [{ type: "image", mimeType: "image/png", data: "iVBORw0KGgo=" }] },
+      { role: "assistant", content: "What about it?" },
+      { role: "user", content: "Explain the receipt totals" },
       { role: "assistant", content: LONG_ANSWER }
     ];
-    const imageRequest = await multimodalRequest(imageHistory, "Explain the receipt totals", "goal-image-first");
-    expect(textOf(imageRequest.messages[1])).toBe("[ANCHOR:GOAL] Explain the receipt totals");
+    const imageRequest = await multimodalRequest(imageHistory, "Yes, proceed", "goal-image-first");
+    expect(textOf(imageRequest.messages[1])).toBe(quoted("Explain the receipt totals"));
 
     const fileHistory: Message[] = [
       { role: "user", content: [{ type: "file", mimeType: "application/pdf", data: "JVBERi0xLjQ=" }] },
+      { role: "assistant", content: "What about it?" },
+      { role: "user", content: "Summarize the invoice" },
       { role: "assistant", content: LONG_ANSWER }
     ];
-    const fileRequest = await multimodalRequest(fileHistory, "Summarize the invoice", "goal-file-first");
-    expect(textOf(fileRequest.messages[1])).toBe("[ANCHOR:GOAL] Summarize the invoice");
+    const fileRequest = await multimodalRequest(fileHistory, "Yes, proceed", "goal-file-first");
+    expect(textOf(fileRequest.messages[1])).toBe(quoted("Summarize the invoice"));
   });
 
   it("guard: a single-shot fresh start sends a golden reseed request", async () => {
@@ -693,9 +775,9 @@ describe("multi-turn anchor and fresh-start edge cases", () => {
     });
     expect(trace.events.filter((event) => event.kind === "context.fresh_start")).toHaveLength(1);
     const postReseed = provider.seen.at(-1)!;
-    expect(postReseed.messages.map((message) => message.role)).toEqual(["system", "developer", "user"]);
+    expect(postReseed.messages.map((message) => message.role)).toEqual(["system", "user"]);
     expect(normalizedRequestDigest(postReseed, output.id)).toBe(GOLDEN_SINGLE_SHOT_RESEED);
   });
 });
 
-const GOLDEN_SINGLE_SHOT_RESEED = "93deaddf9c1acb28d9e6e941bff194aa51c4c6eaa97089a7393f50623014584b";
+const GOLDEN_SINGLE_SHOT_RESEED = "7d67fb88d42bad2ab79161dcf36153b2e0ee01e918aa2498fadcd658baa62021";

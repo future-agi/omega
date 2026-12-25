@@ -4,6 +4,7 @@ import {
   createChatActiveTurnActivity,
   queueActivityCounts
 } from "./active-turn-activity.js";
+import { noteLocalModelWait } from "../connect/local-model-wait.js";
 
 function capture(): { readonly stdout: { write(value: string): boolean }; readonly text: () => string } {
   const chunks: string[] = [];
@@ -98,6 +99,28 @@ describe("active turn activity helper", () => {
     expect(text).toContain("queue=2 local (1 next, 1 cmd)");
     expect(text).toContain("turn 1 thinking");
     expect(text).toContain("\r  \u001b[K");
+  });
+
+  it("says what a local server does while the call waits on it, not while a tool runs", () => {
+    const out = capture();
+    const activity = createChatActiveTurnActivity({
+      io: { stdout: out.stdout },
+      enabled: true,
+      turn: 3,
+      model: "fixture-local",
+      maxAttempts: 1,
+      getQueueSnapshot: () => queueSnapshot(),
+      interruptHint: "Ctrl-C"
+    });
+    const endNote = noteLocalModelWait("fixture-local", "the server is loading the model");
+    activity.start();
+    expect(out.text()).toContain("turn 3 the server is loading the model");
+    activity.set({ phase: "tool", toolName: "file_read", toolIndex: 1, toolCount: 1 });
+    expect(out.text()).toContain("turn 3 running tool: file_read");
+    endNote();
+    activity.set({ phase: "thinking", attempt: 1 });
+    expect(out.text()).toContain("turn 3 thinking");
+    activity.stop();
   });
 
   it("keeps tool and composing transitions on the same indicator", () => {

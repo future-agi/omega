@@ -116,7 +116,7 @@ async function checkOne(client: RegistryClient, report: Report, list: Blocklist,
   const current = await currentEntry(client, report, list);
   if (!current) return;
   const latest = current.entry.latestVersion;
-  if (latest && compareVersions(latest, report.ref.version) > 0) report.notes.push(`newer version ${latest} (not installed; omega hub add ${formatRef(current.ref, latest)})`);
+  if (latest && compareVersions(latest, report.ref.version) > 0) report.notes.push(`newer version ${latest} (not installed; omega hub add ${wordToCopy(formatRef(current.ref, latest), "REF")})`);
   try {
     const meta = await client.json<RegistryVersion>(versionPath(current.ref.publisher, current.ref.name, report.ref.version));
     if (meta.status === "yanked") {
@@ -143,7 +143,7 @@ export async function outdatedCommand(options: { fix: boolean }, io: OutdatedIo)
     out("No .omega/hub.lock.json here or above it, so there is nothing to check. omega hub add hub:<publisher>/<name> writes one.\n");
     return 0;
   }
-  const lock = JSON.parse(readFileSync(lockPath, "utf8")) as { schema?: string; entries?: Record<string, LockEntry & Record<string, unknown>> };
+  const lock = parseJsonOfFile(readFileSync(lockPath, "utf8"), lockPath) as { schema?: string; entries?: Record<string, LockEntry & Record<string, unknown>> };
   const entries = Object.entries(lock.entries ?? {}).filter(([, item]) => str(item.source)?.startsWith("hub:"));
   if (entries.length === 0) {
     out(`${path.relative(io.cwd, lockPath) || lockPath} has no hub: entries, so there is nothing to ask the registry.\n`);
@@ -228,3 +228,5 @@ import { cutShaped, DATE_SHAPE } from "../../display-cut.js";
 import { outsideLines } from "../../consent-text.js";
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { replaceFileSync } from "../../replace-file.js";
+import { parseJsonOfFile } from "../../json-file.js";
+import { wordToCopy } from "../../copy-line.js";

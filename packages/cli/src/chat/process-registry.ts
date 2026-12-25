@@ -44,6 +44,8 @@ export interface RunningProcess {
   readonly detail?: string;
   /** Shared operator-attention state for a background lane, when the seam has it. */
   readonly attention?: LaneAttention;
+  /** A `!` line that ended without a result, and how ("refused", "declined"). */
+  readonly noResult?: string;
 }
 
 /** A background task as it appears in a snapshot (decoupled from the runtime's `ChatBackgroundTask`). */
@@ -73,6 +75,8 @@ export interface SnapshotShellJob {
   readonly detail?: string;
   /** Redacted cumulative output; the aggregator keeps only its latest non-empty line for display. */
   readonly output?: string;
+  /** A `!` line that ended without a result, and how; its `state` is then "failed". */
+  readonly noResult?: string;
 }
 
 /** A scheduled / recurring job in a snapshot. */
@@ -269,7 +273,8 @@ export function aggregateProcesses(snapshot: ProcessSnapshot): RunningProcess[] 
       status: normalizeStatus(state),
       ...(job.startedAt !== undefined ? { startedAt: job.startedAt } : {}),
       ...(job.detail !== undefined ? { detail: job.detail } : {}),
-      ...(output.length > 0 ? { output } : {})
+      ...(output.length > 0 ? { output } : {}),
+      ...(job.noResult !== undefined ? { noResult: job.noResult } : {})
     });
   }
 

@@ -34,7 +34,7 @@
       "packages/core/src/bedrock-provider.ts:230": [{ "text": "private async generateOnce(request: ModelRequest): Promise<ModelResponse> {", "sha": "2242367623f9" }],
       "packages/core/src/bedrock-provider.ts:246-250": [{ "text": "const streamTools = this.options.streamingToolUse ?? this.traits.streamingToolUse;", "sha": "226a30305df4" }],
       "packages/core/src/bedrock-provider.ts:286-293": [{ "text": "private async *answerInOnePiece(request: ModelRequest): AsyncIterable<ModelStreamEvent> {", "sha": "a59dcd75899e" }],
-      "packages/core/src/bedrock-provider.ts:311-330": [{ "text": "private async send(operation: \"converse\" | \"converse-stream\", body: JsonObject, call: ModelCall): Promise<Response> {", "sha": "f475f14a60f3" }],
+      "packages/core/src/bedrock-provider.ts:311-330": [{ "text": "private async send(operation: \"converse\" | \"converse-stream\", body: JsonObject, call: ModelCall): Promise<Response> {", "sha": "1c8752496ca4" }],
       "packages/core/src/bedrock-provider.ts:32-33": [{ "text": "/** Same as `DEFAULT_MODEL_REQUEST_TIMEOUT_MS` in `models.ts` (a test keeps them equal). */", "sha": "11b172696ae5" }],
       "packages/core/src/bedrock-provider.ts:333-341": [{ "text": "if (!response.ok) {", "sha": "59bfe24820d8" }],
       "packages/core/src/bedrock-provider.ts:334": [{ "text": "if (response.status === 401 || response.status === 403) this.#resolvedAuth = undefined;", "sha": "880b2f26a03a" }],

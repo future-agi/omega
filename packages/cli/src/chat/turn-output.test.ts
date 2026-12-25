@@ -567,3 +567,39 @@ describe("line-mode output sanitization (QA #13)", () => {
     expect(out.text()).not.toContain(ESC); // the raw stream itself carries \u-escapes, not live ESC bytes
   });
 });
+
+describe("a refused account in line mode", () => {
+  const shown = (message: string, options: { json?: boolean; isTty?: boolean } = {}): { out: string; err: string } => {
+    const out = capture();
+    const err = capture();
+    renderFailedTurnOutput({ io: { stdout: out.stdout, stderr: err.stdout, isTty: options.isTty ?? false }, json: options.json ?? false, turn: 1, line: "hi", message, attempt: 1, maxAttempts: 4 });
+    return { out: out.text(), err: err.text() };
+  };
+  const flat = (text: string): string => text.replace(/\s+/gu, " ");
+
+  it.each([
+    ['Model provider m failed: 403 {"error":{"message":"Forbidden"}}', "The AI provider refused the key or the model, without a reason.", "check the key with /login"],
+    ["Model provider m failed: 400 bad request: Authorization header is badly formatted", "The provider refused your sign-in or key.", "/login shows how to sign in again"],
+    ["GitHub gives this account no access to Copilot (403 at /copilot_internal/v2/token).", "GitHub gives this account no access to Copilot.", "start a Copilot plan"],
+    ['Model provider m failed: 429 {"error":{"type":"usage_limit_reached"}}', "Your provider plan's usage limit has been reached.", "Wait for the provider's usage window to reset"],
+    ["Model provider m failed: 402 payment required", "Your provider account is out of credit.", "Add credit"]
+  ])("is named, with what to do: %s", (message, cause, fix) => {
+    const inTerminal = flat(shown(message, { isTty: true }).out);
+    expect(inTerminal).toContain(`Turn failed. ${cause} `);
+    expect(inTerminal).toContain(fix);
+    // A used-up plan and an empty balance have a line of their own in every chat (known-turn-cause.ts), without this one.
+    expect(inTerminal.includes("Details withheld.")).toBe(!/usage limit|out of credit/u.test(cause));
+    expect(inTerminal).not.toContain("/retry");
+    // A pipe gets the same lines on stderr; stdout stays as it is for every other failure.
+    const piped = shown(message);
+    expect(flat(piped.err)).toContain(cause);
+    expect(flat(piped.err)).toContain(fix);
+    expect(piped.out).toBe(shown("Model provider m failed: 418 no").out);
+  });
+
+  it("leaves the --json record as it was", () => {
+    const record = JSON.parse(shown("401 Unauthorized", { json: true }).out) as { error: string; recovery: { commands: { previewRetry: string } } };
+    expect(record.error).toBe("401 Unauthorized");
+    expect(record.recovery.commands.previewRetry).toBe("/retry --json");
+  });
+});

@@ -63,7 +63,7 @@
       "packages/core/src/runtime.ts:10019-10032": [{ "text": "continuations: completionContractReceipt.continuations,", "sha": "1a5cb565486a" }],
       "packages/core/src/runtime.ts:10814-10833": [{ "text": "private async screenMemoryWrite(", "sha": "a7e2fc017120" }],
       "packages/core/src/runtime.ts:10873-10887": [{ "text": "/** Applies `redactToolResultSecrets` to a model-bound value and traces `tool.result.redacted`; `noteForModel` (a tool's result) adds {@link maskedSecretModelNote} by the masked content. */", "sha": "bf564f1e2e60" }],
-      "packages/core/src/runtime.ts:14353-14379": [{ "text": "/** Each call's `isConcurrencySafe` answer, asked once: the dispatcher may ask whether one call is serial more than once. */", "sha": "8cff52a26a20" }],
+      "packages/core/src/runtime.ts:14278-14304": [{ "text": "/** Each call's `isConcurrencySafe` answer, asked once: the dispatcher may ask whether one call is serial more than once. */", "sha": "8cff52a26a20" }],
       "packages/core/src/runtime.ts:2367": [{ "text": "readonly preActionAuthorizer: OmegaPreActionAuthorizer | undefined;", "sha": "1709e6860b2c" }, { "text": "readonly preActionAuthorizer: OmegaPreActionAuthorizer | undefined;", "sha": "1709e6860b2c" }],
       "packages/core/src/runtime.ts:2498-2499": [{ "text": "// when the forge can repair (canRepair: selfHeal with a health ledger and a store). Guard duplicate registration", "sha": "e7a2b7f4093e" }],
       "packages/core/src/runtime.ts:2763": [{ "text": "...(subagentModel === undefined ? {} : { subagentModel: subagentModelJson(subagentModel) })", "sha": "e97f44f9a67d" }],

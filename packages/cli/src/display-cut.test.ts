@@ -2175,6 +2175,7 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ["auth/provider-backing.ts", "const raw = (explicitProvider ?? (modelId.includes(\"/\") ? modelId.slice(0, modelId.indexOf(\"/\")) : \"\")).toLowerCase();", "not-display", 1, ["BC-316"]],
 // census sync: auth-command.ts non-display/bounded cut.
 ["auth-command.ts", "const flag = eq > 0 ? arg.slice(0, eq) : arg;", "not-display", 2, ["BC-317"]],
+["auth-command.ts", "const shown = maskEchoedSpan(clean(used)).slice(0, 64);", "masked-before-cut", 1, ["BC-354"]],
 // census sync: chat-command/orchestration-chip-line.ts non-display/bounded cut.
 ["chat-command/orchestration-chip-line.ts", "const indent = \"  \".slice(0, Math.max(0, columns ?? 2));", "not-display", 1, ["BC-318"]],
 // census sync: chat-command/tui-routing.ts non-display/bounded cut.

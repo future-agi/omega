@@ -25,7 +25,7 @@
  *   (allow file-write* <writable roots> <devices>)    …except the workspace, scratch, stdio devices
  *   (deny file-write* <state + toolchain paths>)      `.git`, `.omega`, `.env`, `secrets` and the
  *                                                     policy's readOnlyPaths: readable, never written
- *   (deny file-read-data file-write* <secret paths>)  `.ssh`, any custom entry: contents unreadable
+ *   (deny file-read-data file-write* <secret paths>)  `.ssh`, any custom entry: contents unreadable; then `(deny network-outbound …)` for the Unix sockets in them
  *   (allow file-read-data <readable secrets>)         …except a git-tracked or operator-downgraded
  *                                                     secret: reads restored, the write deny stands
  *   (deny file-write-unlink <anchored dirs>)          the root (and any other writable ancestor of a
@@ -40,6 +40,10 @@
  * `ln`, `tar cf -`, `mv` and `python3 -c "open(…)"` of a secret all fail with EPERM. The kernel
  * matches the vnode's real path, so a case variant on a case-insensitive volume and a symlink to the
  * file are refused too.
+ *
+ * Connecting to a Unix socket is a network operation to seatbelt, so it has a rule of its own: a command cannot
+ * connect to a socket inside a secret path, whatever the network setting is. A secret path that the operator made
+ * readable is left out and keeps its sockets; a readable path deeper inside one is not.
  *
  * `.env` and `secrets` are toolchain config, not secrets, to the kernel: vite, vitest, dotenv and
  * `node --env-file` read `.env` at startup, and the standard setup keeps it untracked, so a read-deny
@@ -127,6 +131,8 @@ export function buildMacosSeatbeltProfile(
   const block = (head: string, entries: readonly string[]): string[] =>
     entries.length === 0 ? [] : [head, ...entries.map((entry) => `  ${entry}`), ")"];
   const subpaths = (paths: readonly string[]): string[] => paths.map((entry) => `(subpath "${entry}")`);
+  const unixSockets = (paths: readonly string[]): string[] => subpaths(paths).map((filter) => `(remote unix-socket ${filter})`);
+  const madeReadable = new Set(rules.readableSecrets.filter((entry) => entry.reason === "operator-downgrade").map((entry) => entry.path));
   return [
     "(version 1)",
     "(allow default)",
@@ -138,6 +144,9 @@ export function buildMacosSeatbeltProfile(
     // History/state, toolchain-config and read-only paths: readable, never written.
     ...block("(deny file-write*", subpaths([...rules.statePaths, ...rules.toolchainConfigPaths, ...rules.readOnlyPaths])),
     ...block("(deny file-read-data file-write*", subpaths(rules.secretPaths)),
+    // Connections to the Unix sockets inside secret paths, which are network use to seatbelt. A secret path
+    // the operator made readable keeps its sockets; the sandbox's own network rules come after this profile and win, so network "none" stays closed.
+    ...block("(deny network-outbound", unixSockets(rules.secretPaths.filter((entry) => !madeReadable.has(entry)))),
     // A read restored for a git-tracked or operator-downgraded secret: reads only — the write deny
     // above still stands, so the path stays unwritable. It must mirror the secret deny's exact
     // modifier: measured on macOS 26, `(allow file-read* …)` after `(deny file-read-data …)` does

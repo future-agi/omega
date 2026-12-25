@@ -131,10 +131,13 @@ export class DreamChanges implements DreamWrite {
     private readonly files?: DreamChangesFiles,
     /** The most the copies may add up to; without it a dream runs on and has no undo in the end. */
     private readonly maxBytes?: number,
+    /** Records whose digest is known already, with it. */
+    seen: Iterable<readonly [id: string, sha256: string]> = [],
   ) {
     this.folder =
       files === undefined ? undefined : path.join(files.dir, folderName(header.dreamId));
     for (const record of prior) this.seen.set(record.id, sha256(record));
+    for (const [id, digest] of seen) this.seen.set(id, digest);
   }
 
   /**

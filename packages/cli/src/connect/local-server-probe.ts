@@ -248,9 +248,9 @@ const START_HINT: Readonly<Record<LocalServerVendor, string>> = {
   lmstudio: "start it with `lms server start`"
 };
 
-/** How to install a model on each server. */
-function installHint(vendor: LocalServerVendor, model: string): string {
-  return vendor === "ollama" ? `run \`ollama pull ${model}\`` : "download a model in LM Studio";
+/** How to install a model on each server; `note` says why that one, when nobody asked for it. */
+function installHint(vendor: LocalServerVendor, model: string, note?: string): string {
+  return vendor === "ollama" ? `run \`ollama pull ${wordToCopy(model, "MODEL")}\`${note !== undefined ? ` (${note})` : ""}` : "download a model in LM Studio";
 }
 
 /** The vendor's display label (`Ollama (local)`). */
@@ -303,9 +303,10 @@ export function chooseLocalServerModel(
     return { ok: true, model: fallback };
   }
   if (probe.models.length === 0) {
+    const suggested = requested?.trim() ? { model: fallback, note: undefined } : suggestedOllamaModel(probe.origin);
     return {
       ok: false,
-      reason: `${label} is running at ${probe.origin} but has no models installed: ${installHint(probe.vendor, fallback)}, then ${again}.`
+      reason: `${label} is running at ${probe.origin} but has no models installed: ${installHint(probe.vendor, suggested.model, suggested.note)}, then ${again}.`
     };
   }
   if (requested !== undefined && requested.trim().length > 0) {
@@ -370,3 +371,5 @@ export async function installedLocalDefaultModel(vendor: ConnectVendor, options:
   const choice = probe.models.length > 0 ? chooseLocalServerModel(probe, undefined, "") : undefined;
   return choice?.ok === true ? choice.model : undefined;
 }
+import { suggestedOllamaModel } from "./ollama-model-suggestion.js";
+import { wordToCopy } from "../copy-line.js";

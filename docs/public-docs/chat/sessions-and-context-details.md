@@ -1,7 +1,7 @@
 # Project instructions, context files and restarts
 <!-- page: type=reference status=ready applies-to=cli,chat -->
 
-This page holds project instruction loading, context file conventions, several chats in one project, what a deleted chat leaves and restart context behavior for [Sessions and context](sessions-and-context.md).
+This page holds project instruction loading, context file conventions, several chats in one project, what a deleted chat leaves, what the model sees of messages left out and restart context behavior for [Sessions and context](sessions-and-context.md).
 
 ## Project instructions
 
@@ -77,7 +77,7 @@ The word "project" is a display label, not a separate scope. `scopes.visible` is
 
 <details><summary>Source</summary>
 
-`/add`, `@path` and `/learn` are registry commands ([Slash commands](slash-commands.md)); the `@` prefix is `packages/cli/src/chat/tui/keybindings.ts:75-81`. The memory store path is `packages/cli/src/chat-command.ts:1124-1152`. The `/memory` record states the scope and `"isolation": "fail-closed"` (`omega-chat-memory-transparency/v0`), which `context.test.ts` pins. The `workspace` to `project` label is `MemoryScopeStatus` and `scopeLabel` in `packages/cli/src/chat/memory-transparency-surface.ts:105-111`, `:938-942` and `:1928-1931`; the `scope` object is at `:1083-1090`.
+`/add`, `@path` and `/learn` are registry commands ([Slash commands](slash-commands.md)); the `@` prefix is `packages/cli/src/chat/tui/keybindings.ts:75-81`. The memory store path is `packages/cli/src/chat-command.ts:1129-1157`. The `/memory` record states the scope and `"isolation": "fail-closed"` (`omega-chat-memory-transparency/v0`), which `context.test.ts` pins. The `workspace` to `project` label is `MemoryScopeStatus` and `scopeLabel` in `packages/cli/src/chat/memory-transparency-surface.ts:106-112`, `:938-942` and `:1934-1937`; the `scope` object is at `:1083-1090`.
 
 </details>
 
@@ -129,6 +129,25 @@ The check is `packages/cli/src/chat/tui/operator-channel.ts`, and the refusal is
 - **The chat's title,** in the list of chats, until you change it with `/title`.
 
 To remove the first two, close every chat and delete that folder and that file.
+
+## What the model sees of the messages left out
+
+[When old messages drop](sessions-and-context.md#when-old-messages-drop) says when a request leaves messages out. When neither the provider route nor the model family names a context window, the context manager counts with 180,000 tokens, not the 128,000 of the chat percentage.
+
+In their place the model sees a user message that starts `[EARLIER IN THIS TASK] The oldest part of this conversation was dropped from view to fit the context window.` When that part held tool calls, each call follows with its main argument and outcome. Next comes how many messages were left out and how many were the user's, then the first line of each of the user's messages, up to 160 characters, for at most 20 messages. What the chat put in their place, such as a summary or a scheduled prompt, is listed there too, marked `(not the user's)`.
+
+When the first message you wrote is among those left out, it is quoted in front of that note, as a message of yours, so a short "Yes, proceed" does not lose the task. The quote says that your later messages may change or lift any of it. After a fold, the first message it kept is quoted instead. The message a turn answers is quoted the same way when a long turn leaves it out.
+
+What the chat added to that message, such as the content of an attached `@file` or the rules of a `/goal` round, is quoted by itself, with the words that you did not write it. So is the step of a plan or the scheduled prompt a turn works on. While such a message is in the request, nothing repeats it.
+
+Only what you typed counts as your message here and in the checks of an answer: the content of an attached `@file`, a scheduled prompt, the result of a background lane and a summary do not.
+
+A dropped summary stands in front of all that. If it fits, it comes back as it was; a longer one is quoted with its middle left out. All quotes of a request together take at most 12,000 characters. Your first message comes whole when it fits beside the message of the turn, for which at most 4,000 are held back. While that message is still in the request, a first message that fits into the 12,000 gets that room as well. The summary takes what is left. The quotes leave less room for the other messages.
+
+In a small context window the quotes are shorter, and when not all of them fit, your first message stays. Chat counts all its tools against the window, also those a request leaves out. So in a small window, such as 64,000 tokens, a long first message can be shortened although there was room for all of it.
+
+In the note the line of a dropped summary is `(not the user's) [Earlier conversation summary — reference only — the latest user message wins]`. Last comes `If you need something from that part that is not shown here, ask the user for it rather than guess.`
+
 
 ## What the model sees after a restart
 

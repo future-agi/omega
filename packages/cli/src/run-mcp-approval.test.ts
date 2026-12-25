@@ -66,6 +66,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 
     const tool = options.tool ?? "orders_cancel";
     const modelServer: Server = createServer(async (req, res) => {
+      if (req.method !== "POST") return void res.writeHead(404).end();
       const body = JSON.parse(await readBody(req)) as {
         stream?: boolean;
         messages: Array<{ role: string }>;

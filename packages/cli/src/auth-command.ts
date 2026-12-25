@@ -1,4 +1,4 @@
-import { lstatSync, readFileSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { resolveOneKeyGateway, type SandboxNetworkNoneHostInput } from "@omega/core";
 import { gatewayCompletionsBaseUrl, loadGatewayAuth, loadGatewayAuthStrict, resolveGatewayAuthPath, type StoredGatewayAuth } from "./gateway-auth-store.js";
 import { logoutGatewaySession } from "./gateway-client.js";
@@ -7,6 +7,7 @@ import { defaultOpenBrowser, openBrowserWithResult } from "./open-browser.js";
 import { RedactedSecret } from "./connect/redacted-secret.js";
 import {
   OmegaConnectStore,
+  canChatOn,
   connectHomeDir,
   isTosAcknowledgedForVendor,
   scrubConnectStoreBackup,
@@ -16,7 +17,7 @@ import {
 } from "./connect/store.js";
 import { scrubConnectBackups } from "./user-data-migration.js";
 import { CONNECT_VENDORS, defaultModelForVendor, resolveConnectBackend, vendorEnvApiKey, vendorForBackend } from "./connect/backend.js";
-import {
+import { loadChatConfig,
   persistDefaultUserChatBackend, chatConfigHome,
   pickChatConfig,
   projectChatConfigPath,
@@ -35,7 +36,7 @@ import {
   resolveOAuthProviderConfig,
   resolveOAuthProviderConfigAsync
 } from "./connect/providers.js";
-import { localServerLine, looksLikePastedCredential, resolveVendorArgument, UNKNOWN_VENDOR_EXIT_CODE, unknownVendorMessage, vendorListText, vendorNameFlag } from "./connect/vendor-argument.js";
+import { localServerLine, looksLikePastedCredential, resolveVendorArgument, twoVendorsRefusal, UNKNOWN_VENDOR_EXIT_CODE, unknownVendorMessage, vendorForEverydayName, vendorListText, vendorNameFlag, withVendorIds } from "./connect/vendor-argument.js";
 import { checkLoadedModelPolicy, checkManagedLoginPolicy, loadManagedSettings, type ManagedLoginMethod } from "./chat/managed-settings.js";
 import { getTelemetryClient, type LoginFailureReason } from "./telemetry/index.js"; import { ownField } from "./own-fields.js";
 import {
@@ -336,7 +337,7 @@ export function classifyLoginFailureReason(error: unknown): LoginFailureReason |
       oauthCode === "port_in_use" ||
       oauthCode === "browser_not_opened" ||
       oauthCode === "code_expired" ||
-      oauthCode === "refused_by_vendor"
+      oauthCode === "refused_by_vendor" || oauthCode === "network"
     ) {
       return oauthCode;
     }
@@ -378,8 +379,8 @@ export async function authCommand(args: readonly string[], io: AuthCommandIo): P
     return 0;
   }
   const sub = args[0];
-  const rest = args.slice(1);
   const env = io.env ?? process.env;
+  const rest = sub === "login" ? withVendorIds(args.slice(1), env) : args.slice(1);
   const store = io.store ?? (sub === "logout" ? await signOutStore(rest, env, io.isTty ?? Boolean(process.stdin.isTTY)) : savedKeyStore(env));
   const noteHome = (used?: readonly string[]): void => { if (io.store === undefined) noteSavedProfileHome(env, io.stderr ?? process.stderr, used); };
   let failureReason: LoginFailureReason | undefined;
@@ -575,7 +576,7 @@ function unknownLogoutFlags(args: readonly string[], env: NodeJS.ProcessEnv = pr
  * Omega never signs in to a Claude plan and never presents itself as Claude Code (F-L04-03, decision
  * D1); see `auth-claude-routes.ts`.
  */
-export async function loginCommand(args: readonly string[], io: AuthCommandIo): Promise<number> {
+export async function loginCommand(typed: readonly string[], io: AuthCommandIo): Promise<number> { const args = withVendorIds(typed, io.env ?? process.env);
   // W3-06: SSH-safe pairing login. Delegates the whole `--pair` surface to the pairing primitive
   // (no loopback browser, no local port). Kept as a dynamic import so `omega login` stays lean.
   if (hasFlag(args, "--pair")) {
@@ -599,7 +600,7 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
   }
 
   // Handle `omega login claude-code` (or `--claude-code` / `claude-sub` / `claude-subscription`) directly as the Claude Code subscription route.
-  if (targetsClaudeCodeBackend(args)) {
+  if (targetsClaudeCodeBackend(args)) { const another = twoVendorsRefusal(args, io.env ?? process.env); if (another !== undefined) { writeErr(io, another); return UNKNOWN_VENDOR_EXIT_CODE; }
     if (hasFlag(args, "--api-key") || valueAfter(args, "--key") !== undefined) {
       writeErr(
         io,
@@ -626,8 +627,20 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
   // used to arrive at `auth login --anthropic --api-key --key X` and overwrite the real credential.
   const vendorArgument = resolveVendorArgument(args, undefined, io.env ?? process.env);
   if (vendorArgument.kind === "unknown") {
+    const gatewayKey = valueAfter(args, "--api-key");
+    if (vendorArgument.token === gatewayKey) {
+      writeErr(io, "A provider's API key goes behind --key: `omega login <provider> --key <key>`. Nothing was sent or stored.\n");
+      return UNKNOWN_VENDOR_EXIT_CODE;
+    }
     writeErr(io, unknownVendorMessage(vendorArgument.token, "login", vendorNameFlag(args)));
+    if (gatewayKey !== undefined || hasFlag(args, "--device")) writeErr(io, "To sign in to the Future AGI AI Gateway, leave the name out.\n");
     return UNKNOWN_VENDOR_EXIT_CODE; // 2, a usage error naming the closest vendors
+  }
+
+  const twoVendors = twoVendorsRefusal(args, io.env ?? process.env);
+  if (twoVendors !== undefined) {
+    writeErr(io, twoVendors);
+    return UNKNOWN_VENDOR_EXIT_CODE;
   }
 
   // Explicit forms delegate straight to `auth login` (which auto-opens the browser or device flow for --oauth).
@@ -835,7 +848,7 @@ function loginHelp(): string {
     "",
     "  omega login [--device | --api-key <key>] [--gateway-url <url>]  sign in to Future AGI AI Gateway (stores in ~/.omega/auth.json; default: device-code)\n  omega login --provider <id> [--api-key <k> | --oauth | --device] [--base-url <url>]  multi-provider keyring login",
     "  omega login claude        open the Anthropic Console's API-keys page, then paste the key (hidden prompt)",
-    "  omega login claude --oauth",
+    "  omega login claude --oauth\n  omega login chatgpt       your ChatGPT account (the same as omega login openai --oauth); omega login openai --api-key stores an API key",
     "  omega login --reuse",
     "                            Claude subscription via your own local Claude Code (`claude auth status` / `claude auth login`);",
     "                            reads and stores no Claude token; ready for `omega chat --backend claude-code`",
@@ -870,7 +883,7 @@ async function authStatus(
   }
   if (json) {
     const { inspectFastAuthStatus } = await import("./startup-fast-path.js");
-    const report = inspectFastAuthStatus(env);
+    const report = inspectFastAuthStatus(env, undefined, [], keysForbidden(env));
     writeOut(io, `${JSON.stringify(report, null, 2)}\n`);
     return (report.credentialStoreErrors?.length ?? 0) > 0 ? 1 : 0;
   }
@@ -895,7 +908,7 @@ async function authStatus(
   // Use the same resolver that requests use for the effective source. The fast report supplies
   // display-safe previews and shadowing notes; the resolver is authoritative for precedence.
   const { inspectFastAuthStatus } = await import("./startup-fast-path.js");
-  const fastReport = inspectFastAuthStatus(io.store === undefined && savedProfileHomes(env) !== undefined ? env : { ...env, OMEGA_HOME: store.dir });
+  const fastReport = inspectFastAuthStatus(io.store === undefined && savedProfileHomes(env) !== undefined ? env : { ...env, OMEGA_HOME: store.dir }, undefined, [], keysForbidden(env));
   for (const storeError of fastReport.credentialStoreErrors ?? []) {
     if (storeError.path === store.file) continue; // connect.json failures already returned above
     writeErr(io, `omega auth · store: ${storeError.path}\n  ⚠ WARNING: unreadable credential store (${storeError.error}) — stored credentials could not be loaded.\n  Fix: repair or remove ${storeError.path}, then re-run \`omega login\`.\n`);
@@ -912,15 +925,18 @@ async function authStatus(
         : resolved.source === "key-file"
           ? `key file ${fastEntry.keyFile ?? `${store.dir}/${vendor}.key`}`
           : cred?.source ?? fastEntry.credentialSource ?? "stored";
-      const preview = cred?.secret.preview() ?? fastEntry.preview ?? "****";
+      // What is said about a saved sign-in is not said of the key that is used in its place.
+      const used = cred?.authMode === "oauth" && resolved.authMode === "apiKey" ? undefined : cred;
+      const preview = used?.secret.preview() ?? fastEntry.preview ?? "****";
       let expiry = "";
-      if (cred?.expiresAt !== undefined && Number.isFinite(cred.expiresAt)) {
-        const date = new Date(cred.expiresAt);
+      if (used?.expiresAt !== undefined && Number.isFinite(used.expiresAt)) {
+        const date = new Date(used.expiresAt);
         if (!Number.isNaN(date.getTime())) expiry = ` · expires ${date.toISOString()}`;
       }
-      const hostNote = cred?.meta?.enterpriseHost ? ` · host ${cred.meta.enterpriseHost}` : "";
-      const flowNote = cred?.meta?.oauthFlow ? ` · ${cred.meta.oauthFlow}` : "";
-      const overrideNote = fastEntry.overrideNote !== undefined ? ` — ${fastEntry.overrideNote}` : "";
+      const hostNote = used?.meta?.enterpriseHost ? ` · host ${used.meta.enterpriseHost}` : "";
+      const flowNote = used?.meta?.oauthFlow ? ` · ${used.meta.oauthFlow}` : "";
+      const overridden = resolved.source === "env" || resolved.source === "key-file";
+      const overrideNote = overridden && fastEntry.overrideNote !== undefined ? ` — ${fastEntry.overrideNote}` : "";
       writeOut(io, `  ${vendor}: ${resolved.authMode} (${source}) ${preview}${expiry}${hostNote}${flowNote}${overrideNote}\n`);
     } else if (cred !== undefined) {
       let expiry = "";
@@ -1736,7 +1752,7 @@ async function findFallbackLogoutVendor(
     for (const candidate of VENDORS) {
       if (candidate === removedVendor) continue;
       const cred = remaining.credentials[candidate];
-      if (cred !== undefined && consider(candidate, cred.authMode)) {
+      if (cred !== undefined && canChatOn(candidate, cred, env) && consider(candidate, cred.authMode)) {
         return { vendor: candidate, skippedByPolicy };
       }
     }
@@ -1744,10 +1760,11 @@ async function findFallbackLogoutVendor(
   for (const candidate of VENDORS) {
     if (candidate === removedVendor) continue;
     const hasProviderAccount = (await providerStore.accountsFor(candidate).catch(() => [])).some(
-      (a) => (Object.hasOwn(a, "provenance") ? a.provenance : undefined) !== "connect-v1"
+      (a) => (Object.hasOwn(a, "provenance") ? a.provenance : undefined) !== "connect-v1" && canChatOn(candidate, { authMode: a.authMethod }, env)
     );
     const candidateAuthId = normalizeProviderId(candidate);
-    const hasAuthKey = candidateAuthId !== undefined && getProviderCredential(candidateAuthId, env) !== undefined;
+    const authKey = candidateAuthId !== undefined ? getProviderCredential(candidateAuthId, env) : undefined;
+    const hasAuthKey = authKey !== undefined && canChatOn(candidate, { authMode: authKey.authMethod }, env);
     if ((hasProviderAccount || hasAuthKey) && consider(candidate, "apiKey")) {
       return { vendor: candidate, skippedByPolicy };
     }
@@ -1822,15 +1839,15 @@ async function authLogin(
   // Azure CLI is an official Entra sign-in, not a browser OAuth flow. Both `--oauth` and `--reuse`
   // select the read-only Azure CLI token importer so the shell and TUI use the same path.
   if (vendor === "azure" && (wantsOAuth || hasFlag(rest, "--reuse"))) {
-    return await reuseForeignCredential(io, store, env, vendor, {
+    return await afterAccountSignIn(io, store, env, vendor, rest, await reuseForeignCredential(io, store, env, vendor, {
       ...(valueAfter(rest, "--resource") !== undefined ? { resourceName: valueAfter(rest, "--resource") } : {})
-    });
+    }));
   }
   if (hasFlag(rest, "--reuse")) {
-    return await reuseForeignCredential(io, store, env, vendor, {
+    return await afterAccountSignIn(io, store, env, vendor, rest, await reuseForeignCredential(io, store, env, vendor, {
       acceptSubscriptionTerms: hasFlag(rest, "--accept-subscription-terms"),
       yesPassed: hasFlag(rest, "--yes")
-    });
+    }));
   }
 
   // --- Subscription / OAuth paths: vendor support is validated BEFORE any terms gate! ---
@@ -1851,22 +1868,22 @@ async function authLogin(
         silentIfMissing: true,
         ...(enterpriseUrl !== undefined ? { enterpriseHost: enterpriseUrl } : {})
       });
-      if (reused !== -1) return reused;
+      if (reused !== -1) return await afterAccountSignIn(io, store, env, vendor, rest, reused);
     }
     const account = valueAfter(rest, "--account");
-    return await oauthLogin(io, store, vendor, {
+    return await afterAccountSignIn(io, store, env, vendor, rest, await oauthLogin(io, store, vendor, {
       env,
       acceptSubscriptionTerms: hasFlag(rest, "--accept-subscription-terms"),
       yesPassed: hasFlag(rest, "--yes"),
       forceDevice: hasFlag(rest, "--device") || hasFlag(rest, "--headless"),
       forceBrowser: hasFlag(rest, "--browser"),
-      forceAdc: hasFlag(rest, "--adc"),
+      forceAdc: hasFlag(rest, "--adc") || vendor === "vertex", // its only account sign-in: gcloud's
       ...(enterpriseUrl !== undefined ? { enterpriseUrl } : {}),
       ...(clientId !== undefined ? { clientId } : {}),
       ...(account !== undefined ? { account } : {}),
       ...(attemptOrg !== undefined && attemptOrg.length > 0 ? { orgId: attemptOrg } : {}),
       ...(onFailureReason !== undefined ? { onFailureReason } : {})
-    });
+    }));
   }
 
   // Accept a key via --key-stdin (piped or hidden TTY prompt), inline (--key <v>), or interactive hidden prompt.
@@ -1891,6 +1908,7 @@ async function authLogin(
       return 1;
     }
   } else if (key === undefined) {
+    if (vendor === "vertex") writeErr(io, "Note: `omega chat --backend vertex` uses your Google Cloud sign-in, not an API key: run `gcloud auth application-default login`, then `omega login vertex --oauth`.\n");
     if (io.prompt === undefined && io.isTty === false) {
       writeErr(io, `No API key provided. Pass --key-stdin or --key <value>, or run interactively.\n`);
       return 1;
@@ -1988,6 +2006,7 @@ async function storeApiKey(
     return 1;
   }
   if (overToken === "none") {
+    await noteReplacedCredential(io, store, vendor, "API key");
     await store.setCredential(credential);
   }
   writeOut(
@@ -2023,6 +2042,7 @@ async function storeApiKey(
   if (!defaultUpdated && !setDefault) {
     writeOut(io, `Global default backend unchanged (pass --default to make ${vendor} the default).\n`);
   }
+  if (vendor !== "vertex") noteChatElsewhere(io, env, vendor, false); // the chat never uses a Vertex key
   return 0;
 }
 
@@ -2151,7 +2171,7 @@ export interface OAuthLoginInvocationOptions {
   readonly timeoutMs?: number;
   /**
    * Told why a login ended without a credential, before the failure line is written, so a caller that shows its
-   * own line (the chat TUI) can drop the generic one. Never carries the error text.
+   * own line (the chat TUI) can drop the generic one. Carries plain words at most, never the error text.
    */
   readonly onFailure?: (failure: OAuthLoginFailure) => void;
   readonly defaultModelOverride?: string;
@@ -2165,8 +2185,8 @@ export type OAuthLoginFailure =
   /** The browser callback or the device approval did not arrive in time (or the device code expired). */
   | { readonly kind: "timeout" }
   /** The provider or the user declined (an `error` callback, `access_denied`, or a 403). */
-  | { readonly kind: "denied" }
-  | { readonly kind: "error" };
+  | { readonly kind: "denied"; readonly words?: SignInFailureWords }
+  | { readonly kind: "error"; readonly words?: SignInFailureWords };
 
 /**
  * Run OAuth / subscription login for a vendor and persist the credential — the in-TUI / programmatic
@@ -2219,7 +2239,12 @@ async function oauthLogin(
   if (vendor === "vertex" && options.forceAdc === true) {
     const adc = await resolveGoogleAdcCredential({ env, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}), ...(io.now !== undefined ? { now: io.now } : {}), ...(io.execGcloud !== undefined ? { execGcloud: io.execGcloud } : {}) });
     if (!adc.ok) {
-      writeErr(io, `Google Vertex AI sign-in failed: ${adc.reason}\n`);
+      writeErr(
+        io,
+        `Google Vertex AI sign-in failed: ${adc.reason}\n` +
+          "Omega uses the sign-in of the Google Cloud CLI: run `gcloud auth application-default login`, then `omega login vertex --oauth` again. " +
+          "With a service-account key file no sign-in is needed: set GOOGLE_APPLICATION_CREDENTIALS to its path.\n"
+      );
       return 1;
     }
     const projectId = env.GOOGLE_CLOUD_PROJECT?.trim() || adc.projectId || adc.authorizedUser?.quotaProjectId;
@@ -2237,8 +2262,9 @@ async function oauthLogin(
         ...(projectId !== undefined ? { projectId } : {})
       }
     };
+    await noteReplacedCredential(io, store, vendor, "account sign-in");
     await store.setCredential(credential);
-    persistDefaultUserChatBackend(chatConfigHome(store.dir, env), vendor, defaultModelForVendor(vendor, "oauth"), { onlyIfUnset: true });
+    if (canChatOn(vendor, credential, env)) persistDefaultUserChatBackend(chatConfigHome(store.dir, env), vendor, defaultModelForVendor(vendor, "oauth"), { onlyIfUnset: true });
     writeOut(io, `Stored ${vendor} ADC OAuth credential (${credential.secret.preview()}) in ${store.file}.\n`);
     return 0;
   }
@@ -2306,6 +2332,7 @@ async function oauthLogin(
   if (provider.caveat) {
     writeOut(io, `Note: ${provider.caveat}\n`);
   }
+  await noteReplacedCredential(io, store, vendor, "account sign-in");
 
   const flowVariant = resolveOAuthFlowVariant(provider, {
     env,
@@ -2371,7 +2398,7 @@ async function oauthLogin(
       }
       result = await runCodePasteLogin({
         provider,
-        prompt: (q) => prompt(q),
+        prompt: (q, opts) => prompt(q, opts), ...(prompt === readLine ? { closePrompt: closeInteractivePrompt } : {}),
         log: (line) => writeOut(io, line),
         ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
         ...(io.now !== undefined ? { now: io.now } : {})
@@ -2439,7 +2466,7 @@ async function oauthLogin(
       meta.oauthTokenUrl = provider.tokenUrl;
       if (provider.deviceAuthorizationUrl !== undefined) meta.oauthDeviceAuthorizationUrl = provider.deviceAuthorizationUrl;
     }
-    const credential: ConnectCredential = {
+    const credential: ConnectCredential = asNewSignIn({
       vendor,
       authMode: storedAuthMode,
       secret: new RedactedSecret(result.accessToken.reveal(), `${vendor}-${storedAuthMode}`),
@@ -2447,7 +2474,7 @@ async function oauthLogin(
       ...(result.expiresAt !== undefined ? { expiresAt: result.expiresAt } : {}),
       source: "login",
       ...(Object.keys(meta).length > 0 ? { meta } : {})
-    };
+    });
     // Persist the completed login first so a slow/failing optional org lookup never loses the credential.
     await store.setCredential(credential);
     if (vendor === "opencode") {
@@ -2468,7 +2495,7 @@ async function oauthLogin(
     }
     const replaceQuarantinedAnthropic =
       vendor !== "anthropic" && await hasOnlyQuarantinedAnthropicCredential(store, env);
-    if (CONNECT_OAUTH_PROVIDERS[vendor] !== undefined) {
+    if (CONNECT_OAUTH_PROVIDERS[vendor] !== undefined && canChatOn(vendor, credential, env)) {
       persistDefaultUserChatBackend(chatConfigHome(store.dir, env), vendor, options.defaultModelOverride ?? defaultModelForVendor(vendor, storedAuthMode), {
         onlyIfUnset: true,
         ...(replaceQuarantinedAnthropic ? { replaceIfBackend: "anthropic" } : {})
@@ -2483,15 +2510,23 @@ async function oauthLogin(
       writeOut(io, "Login cancelled; nothing was stored.\n");
       return 1;
     }
+    if (error instanceof PromptInterruptedError) {
+      reportFailure({ kind: "cancelled" });
+      options.onFailureReason?.("cancelled");
+      writeErr(io, "Login cancelled; nothing was stored.\n");
+      return 1;
+    }
     const status = error instanceof OAuthError ? error.status : undefined;
-    reportFailure(oauthLoginFailureOf(error, status));
+    const words = signInFailureWords(error, provider.label ?? vendor);
+    reportFailure(oauthLoginFailureOf(error, status, words));
     const reason = classifyLoginFailureReason(error);
     if (reason !== undefined) options.onFailureReason?.(reason);
-    const hint =
-      status === 403
-        ? " — subscription login appears unavailable for this client/region; use `--api-key` instead."
+    const what = words !== undefined ? `${words.what} Nothing was stored.` : error instanceof Error ? error.message : String(error);
+    const next =
+      words !== undefined || status === 408
+        ? `Run \`omega login ${vendor} --oauth\` to try again${words?.tryKey === true ? `, or use an API key: \`omega login ${vendor} --api-key\`` : ""}.\n`
         : "";
-    writeErr(io, `OAuth login failed: ${maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))}${maskCaughtErrorText(error, hint)}\n${otherSignInLine(vendor)}`);
+    writeErr(io, `OAuth login failed: ${maskCaughtErrorText(error, what)}\n${next}${otherSignInLine(vendor)}`);
     return 1;
   }
 }
@@ -2521,6 +2556,7 @@ async function reuseForeignCredential(
       writeErr(io, `Could not reuse Azure CLI credentials: ${maskEchoedValue(result.reason ?? "unknown reason")}\n`);
       return 1;
     }
+    await noteReplacedCredential(io, store, vendor, "account sign-in");
     await store.setCredential(result.credential);
     persistDefaultUserChatBackend(chatConfigHome(store.dir, env), vendor, defaultModelForVendor(vendor, result.credential.authMode), { onlyIfUnset: true });
     writeOut(io, `Imported azure oauth credential from ${result.origin ?? "Azure CLI"} (${result.credential.secret.preview()}; read-only, the source was not modified).\n`);
@@ -2559,10 +2595,11 @@ async function reuseForeignCredential(
     writeErr(io, `Could not reuse ${maskEchoedSpan(vendor)} credentials: ${maskEchoedValue(result.reason ?? "unknown reason")}\n`);
     return 1;
   }
+  await noteReplacedCredential(io, store, vendor, "account sign-in");
   // Copy into Omega's OWN store; the foreign store was read-only and is never written/refreshed.
-  await store.setCredential(result.credential);
+  await store.setCredential(asNewSignIn(result.credential));
   const replaceQuarantinedAnthropic = await hasOnlyQuarantinedAnthropicCredential(store, env);
-  persistDefaultUserChatBackend(chatConfigHome(store.dir, env), vendor, defaultModelForVendor(vendor, result.credential.authMode), {
+  if (canChatOn(vendor, result.credential, env)) persistDefaultUserChatBackend(chatConfigHome(store.dir, env), vendor, defaultModelForVendor(vendor, result.credential.authMode), {
     onlyIfUnset: true,
     ...(replaceQuarantinedAnthropic ? { replaceIfBackend: "anthropic" } : {})
   });
@@ -2745,7 +2782,7 @@ async function runInteractiveLoginPicker(
     const chosenVendor: ConnectVendor | undefined =
       Number.isInteger(idx) && String(idx) === pick && idx >= 1 && idx <= oauthVendors.length
         ? oauthVendors[idx - 1]
-        : (oauthVendors.find((candidate) => candidate === pick) ?? vendorForBackend(pick));
+        : (oauthVendors.find((candidate) => candidate === pick) ?? vendorForBackend(pick) ?? vendorForEverydayName(pick));
     if (chosenVendor === undefined || (!oauthVendors.includes(chosenVendor) && CONNECT_OAUTH_PROVIDERS[chosenVendor] === undefined)) {
       writeErr(io, `Invalid OAuth provider. Supported: ${oauthVendors.join(", ")}.\n`);
       return 2;
@@ -2758,7 +2795,7 @@ async function runInteractiveLoginPicker(
       writeOut(io, "No choice made; nothing changed. Run `omega login` any time.\n");
       return 0;
     }
-    const pickedVendor = vendorForBackend(rawVendor);
+    const pickedVendor = vendorForBackend(rawVendor) ?? vendorForEverydayName(rawVendor);
     if (pickedVendor === undefined) {
       writeErr(io, unknownVendorMessage(rawVendor, "login"));
       return UNKNOWN_VENDOR_EXIT_CODE;
@@ -2800,7 +2837,7 @@ async function runInteractiveLoginPicker(
     );
   }
   if (choice.length > 0) {
-    const directVendor = vendorForBackend(choice);
+    const directVendor = vendorForBackend(choice) ?? vendorForEverydayName(choice);
     if (directVendor !== undefined) {
       const useOAuth = hasUsableOAuthClient(directVendor, { env: io.env ?? process.env });
       return await authCommand(["login", `--${directVendor}`, useOAuth ? "--oauth" : "--api-key"], { ...io, prompt });
@@ -2817,15 +2854,12 @@ import { maskCaughtErrorText, maskEchoedSpan, maskEchoedValue } from "./environm
 import { hasUsableOAuthClient, isPlaceholderOAuthClientId, OPENCODE_CONSOLE_ORGS_URL, placeholderOAuthClientIdRefusal } from "./connect/providers.js";
 import { isOAuthLoginCancelled } from "./connect/oauth-flow.js";
 
-/** Classify a failed OAuth login from its status (408 timeout, 403 denied) and the flow's own expiry message. */
-function oauthLoginFailureOf(error: unknown, status: number | undefined): OAuthLoginFailure {
-  if (status === 408 || (error instanceof OAuthError && /\bexpired\b/i.test(error.message))) {
+/** Classify a failed OAuth login from its status (408 timeout, 403 denied) and the flow's own expiry code. */
+function oauthLoginFailureOf(error: unknown, status: number | undefined, words: SignInFailureWords | undefined): OAuthLoginFailure {
+  if (status === 408 || (error instanceof OAuthError && error.code === "code_expired")) {
     return { kind: "timeout" };
   }
-  if (status === 403) {
-    return { kind: "denied" };
-  }
-  return { kind: "error" };
+  return { kind: status === 403 ? "denied" : "error", ...(words !== undefined ? { words } : {}) };
 }
 
 import { verifyVendorApiKey, type VendorApiKeyVerification } from "./providers/live-key-check.js";
@@ -2915,6 +2949,7 @@ import { takeBackEnvKeys, vendorsOfEnvKeys } from "./chat/unnamed-model.js";
 import { defaultAtStart } from "./chat/start-default-model.js";
 import { providerKeyFiles } from "./connect/key-file.js";
 import { VENDOR_PROFILES } from "./connect/vendor-metadata.js";
+import { keysForbidden } from "./connect/own-address.js";
 import { otherChatGptSignIn } from "./connect/chatgpt-token-sharing.js";
 
 /** One more line under a failed sign-in, when the vendor has another way. */
@@ -2922,3 +2957,83 @@ function otherSignInLine(vendor: ConnectVendor): string {
   const other = otherChatGptSignIn(vendor);
   return other.length > 0 ? `${other}\n` : "";
 }
+
+/**
+ * Omega keeps one credential per vendor. Before a sign-in or a key takes the place of an account, or an account that of a
+ * key, one line says so and how to keep both: a profile has its own credential store. A new API key over an old one is the
+ * usual way to change a key and says nothing.
+ */
+async function noteReplacedCredential(io: AuthCommandIo, store: OmegaConnectStore, vendor: ConnectVendor, incoming: "account sign-in" | "API key"): Promise<void> {
+  const stored = (await store.load().catch(() => undefined))?.credentials[vendor];
+  if (stored === undefined || (stored.authMode !== "oauth" && incoming === "API key")) return;
+  const what = stored.authMode === "oauth" ? "an account sign-in" : "an API key";
+  writeErr(
+    io,
+    `Note: ${what} is already stored for ${vendor}; this ${incoming} replaces it. ` +
+      "To keep both, run this login and the chats that use it with OMEGA_PROFILE=<name>, such as OMEGA_PROFILE=work: each profile has its own sign-ins.\n"
+  );
+}
+
+/**
+ * After an account sign-in or import that worked (`code` 0): `--default` makes the vendor the default provider, and when
+ * the next chat here would still run on another one, one line says so ({@link noteChatElsewhere}). The chat never runs on
+ * the sign-in of a provider that only providers.json declares, nor on one that {@link canChatOn} refuses: neither is
+ * saved as the default.
+ */
+async function afterAccountSignIn(
+  io: AuthCommandIo,
+  store: OmegaConnectStore,
+  env: NodeJS.ProcessEnv,
+  vendor: ConnectVendor,
+  rest: readonly string[],
+  code: number
+): Promise<number> {
+  if (code !== 0) return code;
+  const stored = (await store.load().catch(() => undefined))?.credentials[vendor];
+  if (stored === undefined || stored.source === "manual") return code; // Google's API-key fallback: storeApiKey said it
+  const setDefault = hasFlag(rest, "--default") || hasFlag(rest, "--set-default");
+  const chats = canChatOn(vendor, stored, env);
+  if (!chats || !VENDORS.includes(vendor)) {
+    if (!chats || setDefault) writeErr(io, signInWithoutChatNote(vendor, setDefault));
+    return code;
+  }
+  if (setDefault) persistDefaultUserChatBackend(chatConfigHome(store.dir, env), vendor, defaultModelForVendor(vendor, stored.authMode));
+  noteChatElsewhere(io, env, vendor, true);
+  return code;
+}
+
+/** The line after a sign-in that the chat cannot run on. */
+export function signInWithoutChatNote(vendor: ConnectVendor, setDefault: boolean): string {
+  const unchanged = setDefault ? ", so --default changes nothing" : "";
+  if (vendor === "vertex") return `Note: \`omega chat\` needs a Google Cloud project for vertex and none is set${unchanged}. Set GOOGLE_CLOUD_PROJECT to its id.\n`;
+  return `Note: \`omega chat\` cannot run on the ${vendor} sign-in${unchanged}.${vendor === "google" ? " To chat with Gemini, store an API key: `omega login google --api-key`." : ""}\n`;
+}
+
+/**
+ * One line when a chat in this folder does not use the credential just stored: who answers instead, why, and the command
+ * that uses the new one. Who pays is never switched here. `includeDefault` is false after an API key, whose own line
+ * already speaks of the default.
+ */
+function noteChatElsewhere(io: AuthCommandIo, env: NodeJS.ProcessEnv, vendor: ConnectVendor, includeDefault: boolean): void {
+  if (!VENDORS.includes(vendor)) return; // declared in providers.json: the chat cannot use what was stored
+  try {
+    const workspaceRoot = io.workspaceRoot ?? process.cwd();
+    const clean = (text: string): string => text.replace(/[\p{Cc}\p{Cf}]/gu, "");
+    const used = loadChatConfig(workspaceRoot, env).backend?.trim();
+    if (used === undefined || used.length === 0 || vendorForBackend(used) === vendor || used === vendor) return;
+    const shown = maskEchoedSpan(clean(used)).slice(0, 64);
+    const file = projectChatConfigPath(workspaceRoot);
+    const inFolder = existsSync(file)
+      ? pickChatConfig(JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>).backend?.trim()
+      : undefined;
+    if (inFolder === used) {
+      writeErr(io, `Note: the chat in this folder stays on ${shown}, which ${clean(file)} chooses. To use ${vendor} here: \`omega chat --backend ${vendor}\`, or change "backend" in that file.\n`);
+    } else if (includeDefault) {
+      writeErr(io, `Note: the chat stays on ${shown}, your default provider. To use ${vendor}: \`omega chat --backend ${vendor}\`. To make it the default, sign in with --default.\n`);
+    }
+  } catch {
+    // A best-effort hint: a config that cannot be read never fails a sign-in that worked.
+  }
+}
+import { signInFailureWords, type SignInFailureWords } from "./connect/sign-in-failure-words.js";
+import { asNewSignIn } from "./connect/shared-renewal.js";

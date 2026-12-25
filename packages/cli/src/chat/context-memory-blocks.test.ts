@@ -172,6 +172,18 @@ describe("(b): chat /context lists the project's memory blocks", () => {
     ]);
   }, 60_000);
 
+  it("counts the system prompt that line mode sends, in the text view and in --json", async () => {
+    const { store } = await danaStore();
+    const output = await runChat(store, ["/context", "/context --json"]);
+    const { context } = contextJsonLine(output) as {
+      context: { budget: { systemPromptChars: number; estimatedSystemPromptTokens: number } };
+    };
+    expect(context.budget.systemPromptChars).toBeGreaterThan(500);
+    expect(output).toContain(
+      ` · ~${context.budget.estimatedSystemPromptTokens} system prompt · `,
+    );
+  }, 60_000);
+
   it('(viii) opt-out: with --no-memory-blocks or "memoryBlocks": false, /context --json reads inPrompt false', async () => {
     for (const options of [
       { args: ["--no-memory-blocks"] },

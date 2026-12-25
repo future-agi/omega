@@ -187,7 +187,7 @@ It lists every vendor the CLI can sign in to. A stored key shows only its last 4
 
 <details><summary>Source</summary>
 
-The listing is `packages/cli/src/startup-fast-path.ts:579-629`, and the preview `packages/cli/src/connect/redacted-secret.ts:63-69`. The CLI resolves a backend's key from this store, the variable or a key file (`packages/cli/src/connect/backend.ts:1076-1112`). `createProviderFromModel` reads only `apiKey` or the variable (`packages/core/src/models.ts:7238-7239`).
+The listing is `packages/cli/src/startup-fast-path.ts:573-620`, and the preview `packages/cli/src/connect/redacted-secret.ts:63-69`. The CLI resolves a backend's key from this store, the variable or a key file (`packages/cli/src/connect/backend.ts:1087-1123`). `createProviderFromModel` reads only `apiKey` or the variable (`packages/core/src/models.ts:7238-7239`).
 
 </details>
 
@@ -209,7 +209,7 @@ It runs the same resolver as `omega chat --model <provider>/<model>`, without se
 
 <details><summary>Source</summary>
 
-`packages/cli/src/providers/providers-command.ts:678-769`, `packages/cli/src/providers/resolve-selection.ts:68`. `omega chat --model` calls the same `resolveModelSelection`: `packages/cli/src/chat/backend-resolution.ts:619-628`.
+`packages/cli/src/providers/providers-command.ts:678-773`, `packages/cli/src/providers/resolve-selection.ts:68`. `omega chat --model` calls the same `resolveModelSelection`: `packages/cli/src/chat/backend-resolution.ts:620-629`.
 
 </details>
 
@@ -461,7 +461,7 @@ Use the existing refusal rather than adding FI credentials: these errors concern
 
 [Web console setup and options](../../deploy/web-gui.md#options); backend resolution: `packages/cli/src/web-command.ts:172-207`; CLI validation and loopback refusal: `packages/cli/src/web-command.ts:1814-1871`; request origin checks: `packages/cli/src/web-command.ts:358-397`.
 
-Connect's vendor list: `packages/cli/src/connect/store.ts:53-91`; login vendor validation: `packages/cli/src/auth-command.ts:624-631`; native-only fallback and named configuration refusals: `packages/cli/src/backend-provider.ts:47-61`, `packages/cli/src/run-spec-file.ts:141-162`.
+Connect's vendor list: `packages/cli/src/connect/store.ts:53-91`; login vendor validation: `packages/cli/src/auth-command.ts:625-638`; native-only fallback and named configuration refusals: `packages/cli/src/backend-provider.ts:48-62`, `packages/cli/src/run-spec-file.ts:141-162`.
 
 </details>
 

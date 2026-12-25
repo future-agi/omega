@@ -28,6 +28,7 @@ import {
 import { rename as renameAsync } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { fileLinesSync, type FileLine } from "../../file-lines.js";
 import { withJsonlAppendBoundarySync } from "./jsonl-append-boundary.js";
 
 const PRIVATE_FILE_MODE = 0o600;
@@ -195,7 +196,7 @@ export function readJsonSync<T>(filePath: string): T | undefined {
   if (!existsSync(filePath)) {
     return undefined;
   }
-  return JSON.parse(readFileSync(filePath, "utf8")) as T;
+  return parseJsonOfFile(readFileSync(filePath, "utf8"), filePath) as T;
 }
 
 /**
@@ -239,21 +240,23 @@ export function repairJsonlTailSync(
   options: PersistenceWriteOptions = {}
 ): JsonlTailRepair {
   if (!existsSync(filePath)) return "none";
-  const data = readFileSync(filePath);
   let repair: JsonlTailRepair = "none";
   let fileSynced = false;
-
-  if (data.length > 0 && data[data.length - 1] !== 0x0a) {
-    const lastNewline = data.lastIndexOf(0x0a);
-    const tailStart = lastNewline + 1;
-    const tail = data.subarray(tailStart);
+  let tail: { readonly start: number; readonly complete: boolean } | undefined;
+  for (const line of jsonlLines(filePath)) {
+    if (line.terminated) continue;
     let complete = false;
     try {
-      JSON.parse(tail.toString("utf8"));
+      JSON.parse(line.bytes.toString("utf8"));
       complete = true;
     } catch {
       complete = false;
     }
+    tail = { start: line.start, complete };
+  }
+
+  if (tail !== undefined) {
+    const { start, complete } = tail;
 
     const io = persistenceSyncIo;
     if (complete) {
@@ -266,7 +269,7 @@ export function repairJsonlTailSync(
     } else {
       const fd = io.openSync(filePath, constants.O_RDWR);
       withDescriptor(io, fd, (opened) => {
-        io.ftruncateSync(opened, tailStart);
+        io.ftruncateSync(opened, start);
         if (options.durable === true) io.fsyncSync(opened);
       });
       repair = "truncated";
@@ -296,20 +299,35 @@ export function readJsonlSync<T>(filePath: string): JsonlLoadResult<T> {
   if (!existsSync(filePath)) {
     return { records: [], skipped: 0 };
   }
-  return parseJsonl<T>(readFileSync(filePath, "utf8"));
+  return parseJsonlLines<T>(jsonlLines(filePath));
+}
+
+/** The lines of a log, one at a time: a log can be larger than the longest text JavaScript can hold (about 512 MB). */
+function* jsonlLines(filePath: string): Generator<FileLine, void> {
+  const fd = openSync(filePath, "r");
+  try {
+    yield* fileLinesSync(fd);
+  } finally {
+    closeSync(fd);
+  }
 }
 
 /** Parse the text of a JSONL log as `readJsonlSync` does: a line that does not parse is counted, not fatal. */
 export function parseJsonl<T>(text: string): JsonlLoadResult<T> {
-  const lines = text.split("\n");
+  return parseJsonlLines<T>(text.split("\n"));
+}
+
+/** {@link parseJsonl} for lines that come one at a time. */
+export function parseJsonlLines<T>(lines: Iterable<string | FileLine>): JsonlLoadResult<T> {
   const records: T[] = [];
   let skipped = 0;
   for (const line of lines) {
-    if (line.trim().length === 0) {
-      continue;
-    }
     try {
-      records.push(JSON.parse(line) as T);
+      const text = typeof line === "string" ? line : line.bytes.toString("utf8");
+      if (text.trim().length === 0) {
+        continue;
+      }
+      records.push(JSON.parse(text) as T);
     } catch {
       skipped += 1;
     }
@@ -421,3 +439,6 @@ export function syncJsonlDurabilitySync(filePath: string): void {
   syncFile(filePath, persistenceSyncIo);
   syncParentDirectory(filePath, persistenceSyncIo);
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { parseJsonOfFile } from "@omega/memory/json-fault";

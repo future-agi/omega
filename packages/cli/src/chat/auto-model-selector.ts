@@ -4,7 +4,7 @@ import { codexOfferedModels } from "../connect/codex-models.js";
 import { canonicalizeModelAlias, modelAliasNames } from "../connect/model-aliases.js";
 import { catalogModelIdsForVendor } from "../connect/models-dev.js";
 import type { ConnectVendor } from "../connect/store.js";
-import { HARD_MODEL_OF_SIGN_IN_IN_192, hardModelOfSignIn, hasEnded, isDearer, newestOfLine } from "./auto-model-newest.js";
+import { HARD_MODEL_OF_SIGN_IN_IN_192, hardModelOfSignIn, cheapestOf, hasEnded, isDearer, newestOfLine } from "./auto-model-newest.js";
 import { asksOwnServer } from "./config.js";
 import type { PersonAutoChoice } from "./unnamed-model.js";
 
@@ -417,12 +417,17 @@ function scoreModelForTier(
  */
 export function selectAutoModelForTurn(input: {
   readonly prompt: string;
+  /** Pictures go along, and they decide the kind of the question. */
   readonly hasImages?: boolean;
+  /** Set when pictures go along: which models they can be sent to (`pictureReaders`). By itself it moves no question to another provider. */
+  readonly readsPictures?: (vendor: string, model: string) => boolean;
   readonly candidates: readonly AutoModelCandidate[];
   readonly currentVendor?: string;
   readonly currentModel: string;
   /** The provider in use, where a chat knows it better than `currentVendor` does. */
   readonly providerInUse?: string | undefined;
+  /** The chat only started at `currentVendor`: nobody named it, and no question has moved the chat yet. */
+  readonly onlyStarted?: boolean;
   readonly pinnedVendor?: string;
   /** Minimum tier requested by closed-loop feedback from the previous turn. */
   readonly minimumTier?: AutoModelTier;
@@ -475,6 +480,9 @@ export function selectAutoModelForTurn(input: {
   const inUse = (tier === "fast" ? [input.providerInUse, input.currentVendor] : [])
     .map((name) => pool.filter((candidate) => candidate.vendor.toLowerCase() === name?.toLowerCase()))
     .find((found) => found.length > 0);
+  /** Whether pictures go along that can not be sent to `model`. */
+  const isBlind = ({ vendor, ownServer }: AutoModelCandidate, model: string): boolean =>
+    ownServer !== true && input.readsPictures?.(vendor, model) === false;
   /** Whether this account can take `model`, and it is not the one that just failed. */
   const isUsable = ({ vendor }: AutoModelCandidate, model: string): boolean =>
     model !== input.excludeModel &&
@@ -493,6 +501,7 @@ export function selectAutoModelForTurn(input: {
     from: readonly AutoModelCandidate[],
     amongProviders: boolean,
     isOut: (candidate: AutoModelCandidate, model: string) => boolean = () => false,
+    prefersCurrent = true,
   ) => {
     let best: { candidate: AutoModelCandidate; vendor: string; model: string; score: number } | undefined;
     for (const candidate of from) {
@@ -500,6 +509,7 @@ export function selectAutoModelForTurn(input: {
       const earlier = !amongProviders && isRefused(candidate, candidate.defaultModel) ? olderDefault(candidate) : undefined;
       const preferred = amongProviders ? defaultAmongProviders(candidate) : (earlier ?? candidate.defaultModel);
       const isCurrentVendor =
+        prefersCurrent &&
         input.currentVendor !== undefined &&
         candidate.vendor.toLowerCase() === input.currentVendor.toLowerCase();
       for (const modelId of new Set([...candidateModels(candidate), ...(earlier !== undefined ? [earlier] : [])])) {
@@ -528,7 +538,14 @@ export function selectAutoModelForTurn(input: {
     return best;
   };
   // First the provider, by the default models of 1.9.2, then the model inside it.
-  const provider = choose(inUse ?? pool, inUse === undefined)?.candidate;
+  const chosen = choose(inUse ?? pool, inUse === undefined)?.candidate;
+  // Where the chat only started, a key takes no question from a sign-in that is first without it, if the sign-in can get the pictures.
+  const first =
+    input.onlyStarted === true && inUse === undefined && chosen?.authMode !== "oauth"
+      ? choose(pool, true, undefined, false)?.candidate
+      : undefined;
+  const isSignInFirst = first?.authMode === "oauth" && candidateModels(first).some((id) => !isBlind(first, id));
+  const provider = isSignInFirst ? first : chosen;
   let best = provider === undefined ? undefined : choose([provider], false);
   // Where the company's rules forbid today's default, the one before it has its place, as at a start.
   if (best !== undefined && best.model === best.candidate.defaultModel && input.isAllowed?.(best.vendor, best.model) === false) {
@@ -556,6 +573,29 @@ export function selectAutoModelForTurn(input: {
     noneLeft = other === undefined;
     best = other ?? best;
   }
+  // The chosen model takes no pictures. Another one of the same provider does, where there is one: one that costs no more, or else
+  // the cheapest. A sign-in has models of its own, so its choice stays; a ChatGPT sign-in has a list of them.
+  let blind = "";
+  if (best !== undefined && isBlind(best.candidate, best.model) && (best.candidate.authMode !== "oauth" || best.candidate === signIn)) {
+    const { candidate, model } = best;
+    const readers = new Set(
+      candidateModels(candidate).filter(
+        (id) =>
+          isUsable(candidate, id) && !NOT_FOR_CHAT_RE.test(id) && !PRO_EDITION_RE.test(id) && !isBlind(candidate, id),
+      ),
+    );
+    const among = (isIn: (id: string) => boolean) =>
+      choose([candidate], false, (_, id) => !readers.has(id) || !isIn(id));
+    const cheapest = cheapestOf(candidate.vendor, [...readers]);
+    const priced = cheapestOf(candidate.vendor, [model]) !== undefined;
+    const other =
+      among((id) => priced && !isDearer(candidate.vendor, id, [model])) ??
+      among((id) => cheapest === undefined || id === cheapest);
+    if (other !== undefined) {
+      best = other;
+      blind = `; ${model} takes no pictures`;
+    }
+  }
 
   // The names scored above grow old. The model goes on to the newest of its own line and size, at the same provider.
   let chosenModel = best?.model ?? input.currentModel;
@@ -568,8 +608,9 @@ export function selectAutoModelForTurn(input: {
     const allows = (id: string): boolean => input.isAllowed?.(vendor, id) !== false;
     const newest = newestOfLine(vendor, model, candidate.models ?? candidateModels(candidate));
     // The provider's default stands in for a model that the provider ends.
-    const older = hasEnded(vendor, model) && isUsable(candidate, candidate.defaultModel) ? candidate.defaultModel : model;
-    chosenModel = newest !== undefined && isUsable(candidate, newest) ? newest : older;
+    const takes = (id: string): boolean => isUsable(candidate, id) && !isBlind(candidate, id);
+    const older = hasEnded(vendor, model) && takes(candidate.defaultModel) ? candidate.defaultModel : model;
+    chosenModel = newest !== undefined && takes(newest) ? newest : older;
     if (older !== chosenModel && allows(older)) before = older;
   }
 
@@ -580,7 +621,7 @@ export function selectAutoModelForTurn(input: {
     vendor: chosenVendor,
     model: chosenModel,
     tier,
-    reason: `${classification.reason}${escalationReason}`,
+    reason: `${classification.reason}${escalationReason}${blind}`,
     switched,
     ...(before !== undefined ? { before } : {}),
     ...(noneLeft ? { noneLeft: true as const } : {}),
@@ -599,7 +640,7 @@ export function buildLineModeAutoModelCandidates(input: {
   readonly pinnedVendor?: string;
   /** What the person at this terminal saved and refused (`personAutoChoice`); absent for a script. */
   readonly own?: PersonAutoChoice;
-  readonly isUnusedClaudeToken: (vendor: ConnectVendor, authMode?: "oauth" | "apiKey") => boolean;
+  readonly canChatOn: (vendor: ConnectVendor, credential: { readonly authMode?: "oauth" | "apiKey" }) => boolean;
   readonly catalogModelsForVendor: (
     vendor: string,
     authMode?: "oauth" | "apiKey",
@@ -620,9 +661,11 @@ export function buildLineModeAutoModelCandidates(input: {
     const cred = Object.hasOwn(input.storeCreds, vendor) ? input.storeCreds[vendor] : undefined;
     const authMode = cred?.authMode ?? input.own?.saved.get(vendor);
     const hasCred =
-      (cred !== undefined && !input.isUnusedClaudeToken(vendor, cred.authMode)) ||
+      (cred !== undefined && input.canChatOn(vendor, cred)) ||
       input.own?.saved.has(vendor) === true;
+    // A stored account goes before the key in the environment, also an account the chat cannot run on.
     const hasEnv =
+      (cred === undefined || hasCred) &&
       (Boolean(profile.apiKeyEnv && input.env[profile.apiKeyEnv]?.trim()) || ((resolvedPinned ?? resolvedActive) === vendor && vendorEnvApiKey(vendor, input.env) !== undefined)) &&
       input.own?.refused.has(vendor) !== true;
     const probedLocalModels =

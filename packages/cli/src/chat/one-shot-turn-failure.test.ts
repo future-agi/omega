@@ -146,8 +146,8 @@ describe("one-shot turn failure", () => {
         google: { vendor: "google", ...stored("oauth", "reuse") },
         openai: { vendor: "openai", ...stored("apiKey", "login") }
       } }), { encoding: "utf8", mode: 0o600 });
-      const failure = (backend: string) => buildOneShotTurnFailure({
-        ...oneShotFailureContext(["--backend", backend], "m", "chat-1", "chat-1", { OMEGA_HOME: home }),
+      const failure = (backend: string, keys: NodeJS.ProcessEnv = {}) => buildOneShotTurnFailure({
+        ...oneShotFailureContext(["--backend", backend], "m", "chat-1", "chat-1", { OMEGA_HOME: home, ...keys }),
         message: "401 Provided authentication token is expired. Please try signing in again."
       });
       expect(failure("xai").fix).toBe("xai no longer accepts your sign-in. Sign in again with `omega login xai --oauth`, then run this command again.");
@@ -155,6 +155,10 @@ describe("one-shot turn failure", () => {
       expect(failure("google").next[0]).toBe("omega login google --reuse");
       expect(failure("openai").next[0]).toBe("omega login openai --api-key");
       expect(failure("mistral").next[0]).toBe("omega login mistral --api-key");
+      // The chat sends the Google key once the person said yes to it, not the account beside it: that key was refused.
+      writeFileSync(path.join(home, "chat-model-choice.json"), JSON.stringify({ envKeys: ["GEMINI_API_KEY"] }));
+      expect(failure("google").next[0]).toBe("omega login google --reuse");
+      expect(failure("google", { GEMINI_API_KEY: "asked-key" }).next[0]).toBe("omega login google --api-key");
     } finally {
       rmSync(home, { recursive: true, force: true });
     }
@@ -220,7 +224,7 @@ describe("one-shot turn failure", () => {
       "omega chat --session chat-2 --model openai/gpt-4o-mini"
     );
     expect(oneShotFailureContext(["--backend", "custom", "--model", "my model's"], "m", "chat-3", "chat-3").resume).toBe(
-      "omega chat --session chat-3 --backend custom --model 'my model'\\''s'"
+      `omega chat --session chat-3 --backend custom --model "my model's"`
     );
   });
 
@@ -261,3 +265,55 @@ describe("a reply that quotes the model or the person", () => {
     expect(classifyOneShotTurnFailure(reply)).toBe("quota");
   });
 });
+
+describe("a refused account without a 401", () => {
+  const noPlan = "GitHub gives this account no access to Copilot (403 at /copilot_internal/v2/token). Start a Copilot plan at https://github.com/settings/copilot, or run `omega login github-copilot --oauth` with an account that has one.";
+  const plainToken = "Model provider gpt-4o failed: 400 bad request: Authorization header is badly formatted";
+  const forbidden = 'Model provider openai/gpt-oss-20b failed: 403 {"error":{"message":"Forbidden","type":"invalid_request_error","param":null,"code":null}}';
+
+  it("sends an account without Copilot to a plan or another account", () => {
+    const failure = buildOneShotTurnFailure({ message: noPlan, backend: "github-copilot", model: "gpt-4o", signIn: "omega login github-copilot --oauth" });
+    expect(failure.cause.detail).toContain("no access to Copilot");
+    expect(failure.fix).toContain("Start a Copilot plan for this GitHub account");
+    expect(failure.next).toEqual(["omega login github-copilot --oauth"]);
+  });
+
+  it("names the token that Copilot refused, and the sign-in, for Copilot only", () => {
+    const failure = buildOneShotTurnFailure({ message: plainToken, backend: "github-copilot", model: "gpt-4o" });
+    expect(failure.cause.kind).toBe("credential");
+    expect(failure.fix).toContain("github-copilot refused this token (GITHUB_TOKEN, or a stored one)");
+    expect(failure.next).toEqual(["omega login github-copilot --oauth"]);
+  });
+
+  it("does not send another provider's person to Copilot", () => {
+    const failure = buildOneShotTurnFailure({ message: "Model provider m failed: 400 Authorization header is badly formatted", backend: "groq", model: "m" });
+    expect(failure.fix).toContain("groq refused the key");
+    expect(JSON.stringify(failure)).not.toContain("opilot");
+  });
+
+  it("names the key when the provider says only Forbidden", () => {
+    for (const message of [forbidden, "Model provider m failed: 403 Forbidden"]) {
+      const failure = buildOneShotTurnFailure({ message, backend: "doubleword", model: "openai/gpt-oss-20b" });
+      expect(failure.fix).toContain("The key may be wrong, or it may not use \"openai/gpt-oss-20b\"");
+      expect(failure.next).toEqual(["omega login doubleword --api-key"]);
+    }
+    // Another sentence beside it is the reason: the key is not blamed.
+    const region = 'Model provider m failed: 403 {"statusCode":403,"error":"Forbidden","message":"Your organization blocked this region"}';
+    expect(buildOneShotTurnFailure({ message: region, backend: "doubleword", model: "m" }).fix).not.toContain("The key may be wrong");
+    const noModel = 'Model provider m failed: 403 {"error":{"message":"You do not have access to this model","code":"forbidden"}}';
+    expect(buildOneShotTurnFailure({ message: noModel, backend: "doubleword", model: "m" }).fix).toContain("does not let this account use");
+  });
+});
+
+it("sends a plan that reached its limit to waiting or another provider, not to buying credit", () => {
+  const failure = buildOneShotTurnFailure({ message: 'Model provider m failed: 429 {"error":{"type":"usage_limit_reached","message":"The usage limit has been reached"}}', backend: "openai", model: "m" });
+  expect(failure.cause.kind).toBe("quota");
+  expect(failure.fix).toContain("The plan of the openai account has reached its usage limit. Wait until it resets");
+  expect(failure.fix).not.toContain("credit");
+});
+
+it("shows a large damaged reply at once", () => {
+  const started = performance.now();
+  expect(oneShotFailureDetail(`Model provider m failed: 403 ${"403 { ".repeat(40_000)}`)).toMatch(/^403 403 \{ 403 \{/u);
+  expect(performance.now() - started).toBeLessThan(5_000);
+}, 120_000);

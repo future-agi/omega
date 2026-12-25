@@ -308,7 +308,7 @@ export class FileOmegaAuditLogStore implements OmegaAuditLogStore {
   /** Read + validate the ledger entries directly from disk, bypassing the in-memory cache. */
   private async readFromDisk(): Promise<OmegaAuditLogEntry[]> {
     try {
-      const raw = JSON.parse(await readFile(this.filePath, "utf8")) as unknown;
+      const raw = parseJsonOfFile(await readFile(this.filePath, "utf8"), this.filePath);
       const records = Array.isArray(raw)
         ? raw
         : raw && typeof raw === "object" && Array.isArray((raw as { entries?: unknown }).entries)
@@ -421,3 +421,6 @@ function tallestAnchor(a?: OmegaAuditChainAnchor, b?: OmegaAuditChainAnchor): Om
 function isMissingFileError(error: unknown): boolean {
   return typeof error === "object" && error !== null && (error as { code?: string }).code === "ENOENT";
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { parseJsonOfFile } from "@omega/memory/json-fault";

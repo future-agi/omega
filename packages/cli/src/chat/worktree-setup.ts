@@ -254,9 +254,9 @@ async function loadWorktreeSetupConfig(
 
   let parsed: unknown;
   try {
-    parsed = JSON.parse(raw);
+    parsed = parseJsonText(raw);
   } catch (error) {
-    return { error: `${WORKTREE_SETUP_CONFIG_PATH} is invalid JSON: ${errorSummary(error)}` };
+    return { error: `${WORKTREE_SETUP_CONFIG_PATH} could not be read: ${errorSummary(error)}` };
   }
   if (!isPlainObject(parsed))
     return { error: `${WORKTREE_SETUP_CONFIG_PATH} must contain a JSON object` };
@@ -466,3 +466,4 @@ function errorSummary(error: unknown): string {
 
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
 import { GitProgramRefusal } from "./git-programs.js";
+import { parseJsonText } from "../json-file.js";

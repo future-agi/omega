@@ -281,7 +281,7 @@ export class DreamScheduler {
       // hide that change, and a schedule someone turned off would go on running and spending.
       const statKey = await scheduleFileKey(this.configPath);
       const raw = await readFile(this.configPath, "utf8");
-      const parsed = JSON.parse(raw) as Partial<DreamScheduleConfig>;
+      const parsed = parseJsonOfFile(raw, this.configPath) as Partial<DreamScheduleConfig>;
       if (typeof parsed.cron === "string") parseCronExpression(parsed.cron);
       this.config = {
         protocol: OMEGA_MEMORY_DREAMING_PROTOCOL,
@@ -567,3 +567,6 @@ async function scheduleFileKey(filePath: string): Promise<string | undefined> {
     return undefined;
   }
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { parseJsonOfFile } from "../json-fault.js";

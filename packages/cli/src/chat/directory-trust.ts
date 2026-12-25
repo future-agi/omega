@@ -1118,3 +1118,8 @@ import { regExpTest } from "../own-fields.js";
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { replaceFileSync } from "../replace-file.js";
 import { NO_GIT_PROGRAMS } from "./git-programs.js";
+
+/** The directories that a trust decision was ever recorded for, whatever it was. It allows nothing: ask {@link directoryTrustAllowsRelaxations}. */
+export function directoriesInTrustLog(env: NodeJS.ProcessEnv = process.env): readonly string[] {
+  return [...new Set(loadDirectoryTrustLog(env).entries.map((entry) => entry.dir))];
+}

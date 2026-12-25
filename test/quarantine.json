@@ -17,7 +17,6 @@
       "package": "packages/cli",
       "file": "src/chat/chat-user-id.test.ts",
       "tests": [
-        "chat --user: dana and lee in one project (line mode) (iii) a chat with no --user and --session <dana's session id> restores none of dana's transcript",
         "(iv) dedupe and erase-user on a sealed FileMemoryStore (iv) a dana turn \"My dog is Biscuit.\" whose model remembers the same sentence leaves ONE record; erasing ownerId dana verifies on the first pass"
       ],
       "reason": "Fails on main (2 of 41 tests fail). First failure: chat --user: dana and lee in one project (line mode) (iii) a chat with no --user and --session <dana's session id> restores none of dana's transcript: AssertionError: expected '[[{\"role\":\"system\",\"content\":\"# Who y…' not to cont...",

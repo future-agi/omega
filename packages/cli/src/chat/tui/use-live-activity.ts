@@ -29,6 +29,7 @@ export interface LiveActivityView {
   readonly tools: readonly TuiTool[];
   readonly streaming: string;
   readonly thinking?: TuiThinking | undefined;
+  readonly waitingFor?: string | undefined;
 }
 
 /** The settled summary the status bar shows until the next busy period starts. */
@@ -159,6 +160,7 @@ export function useLiveActivity(input: {
           ...(snap.statusNotice !== undefined ? { statusNotice: snap.statusNotice } : {}),
           quietAfterMs: thresholds.quietAfterMs,
           stallAfterMs: thresholds.stallAfterMs,
+          ...(view.waitingFor !== undefined ? { waitingFor: view.waitingFor } : {}),
         };
       },
       tick(now) {

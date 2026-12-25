@@ -1,7 +1,8 @@
 import type { WorkflowRunRecord } from "@omega/core";
-import { WORKFLOW_APPROVAL_EXACT_IDS_INSTRUCTION, quoteApprovalArgument, workflowApprovalDisplayText, workflowApprovalHasHiddenCharacters, workflowResumeCommand } from "./workflow-approval-display.js";
+import { WORKFLOW_APPROVAL_EXACT_IDS_INSTRUCTION, workflowApprovalDisplayText, workflowApprovalHasHiddenCharacters, workflowResumeCommand } from "./workflow-approval-display.js";
 import { DEFAULT_WORKFLOW_RUN_STORE_PATH } from "./workflow-run-store-path.js";
 import { workflowWaitStates } from "./workflow-resume-claim.js";
+import { quotedToCopy } from "./copy-line.js";
 
 const MAX_QUESTION_CHARACTERS = 600;
 
@@ -49,10 +50,11 @@ export function workflowWaitingLines(
   const sanitizedMissingAgents = missingAgents.map((name) => workflowApprovalDisplayText(name));
   const missingSpecFlags = missingAgents.map((rawName, index) => {
     const sanitized = sanitizedMissingAgents[index]!;
-    if (rawName.startsWith("(node ") || sanitized !== rawName || workflowApprovalHasHiddenCharacters([rawName])) {
+    const file = quotedToCopy(`${sanitized}.agent.json`);
+    if (file === undefined || rawName.startsWith("(node ") || sanitized !== rawName || workflowApprovalHasHiddenCharacters([rawName])) {
       return "--spec <agent.json>";
     }
-    return `--spec ${quoteApprovalArgument(`${sanitized}.agent.json`)}`;
+    return `--spec ${file}`;
   });
   return workflowWaitStates(record).flatMap((state) => {
     if (typeof state.resumeKey !== "string" || seen.has(state.resumeKey)) return [];

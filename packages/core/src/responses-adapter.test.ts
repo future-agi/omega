@@ -4,6 +4,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { isRetryingModelProvider } from "./model-retry.js";
+import { StructuredResponsesProvider } from "./models.js";
+import { toolWireAliasRouteDeclaration } from "./tool-wire-aliases.js";
+import { modelServerEndpoints, providerAppliedDefaults } from "./trace-context/embedding-telemetry-fields.js";
 import {
   HeadlessChildProcessReaper,
   InMemoryTraceSink,
@@ -365,6 +368,75 @@ describe("CLTH v3.5 Upgrade A: Native OpenAI /v1/responses + Sticky prompt_cache
     });
     await expect(strictProvider.generate(req)).rejects.toThrow(/404/);
     expect(strictProvider.didFallbackToChat).toBe(false);
+  });
+
+  describe("responsesFirst: a server whose model names do not tell which API it has", () => {
+    const request = {
+      agent: { id: "a", name: "A", instructions: "x", model: "my-model" },
+      messages: [{ role: "user" as const, content: "hi" }],
+      tools: [],
+      modalities: ["text" as const],
+    };
+    const chatAnswer = () =>
+      Response.json({
+        id: "c",
+        object: "chat.completion",
+        choices: [{ index: 0, message: { role: "assistant", content: "from chat" }, finish_reason: "stop" }],
+      });
+    /** A provider for "my-model", and the paths of its requests. `responses` answers on /responses. */
+    function server(responses: () => Response, more: { env?: Record<string, string> } = {}) {
+      const paths: string[] = [];
+      const send = (async (url: unknown) => {
+        const at = new URL(String(url)).pathname;
+        paths.push(at);
+        return at.endsWith("/responses") ? responses() : chatAnswer();
+      }) as unknown as typeof fetch;
+      const settings = { id: "my-model", model: "my-model", baseUrl: "http://127.0.0.1:9/v1", apiKey: "k", fetch: send };
+      return { paths, provider: createOpenAIAdaptiveProvider({ ...settings, ...more, responsesFirst: settings }) };
+    }
+    it.each([404, 405])("uses Chat Completions from the first %i on", async (status) => {
+      const { paths, provider } = server(() => Response.json({ detail: "Not Found" }, { status }));
+      expect((await provider.generate(request)).content).toBe("from chat");
+      expect((await provider.generate(request)).content).toBe("from chat");
+      expect(paths).toEqual(["/v1/responses", "/v1/chat/completions", "/v1/chat/completions"]);
+    });
+    it.each([400, 401, 403, 429, 500, 503])("shows a %i of the server and asks nothing else", async (status) => {
+      const { paths, provider } = server(() => Response.json({ error: { message: "said by the server" } }, { status }));
+      await expect(provider.generate(request)).rejects.toThrow(/said by the server/u);
+      expect(new Set(paths)).toEqual(new Set(["/v1/responses"]));
+    });
+    it("does not ask twice when an answer has begun and then breaks off", async () => {
+      const { paths, provider } = server(() =>
+        sseResponse(['data: {"type":"response.output_text.delta","delta":"half"}\n\n']),
+      );
+      const seen: ModelStreamEvent[] = [];
+      await (async () => {
+        for await (const event of provider.stream(request)) seen.push(event);
+      })().catch(() => undefined);
+      expect(JSON.stringify(seen)).toContain("half");
+      expect(paths).toEqual(["/v1/responses"]);
+    });
+    it("says of itself what the plain provider says, for a trace and for the names of tools", () => {
+      const settings = { id: "own", model: "my-model", baseUrl: "http://127.0.0.1:9/v1", apiKey: "k", keepsTurnHints: true };
+      const plain = new StructuredResponsesProvider(settings);
+      const adaptive = createOpenAIAdaptiveProvider({ ...settings, responsesFirst: settings });
+      const sayings = [plain, adaptive].map((provider) => ({
+        server: modelServerEndpoints.get(provider),
+        defaults: providerAppliedDefaults(provider, request, { hardBudget: false }),
+        names: Object.getOwnPropertySymbols(toolWireAliasRouteDeclaration(provider)).length,
+      }));
+      expect(sayings[0]).toMatchObject({ server: expect.anything(), defaults: expect.anything(), names: 1 });
+      expect(sayings[1]).toEqual(sayings[0]);
+    });
+    it("keeps to the API that OMEGA_OPENAI_API_MODE names", async () => {
+      const none = () => Response.json({ detail: "Not Found" }, { status: 404 });
+      const chat = server(none, { env: { OMEGA_OPENAI_API_MODE: "chat" } });
+      expect((await chat.provider.generate(request)).content).toBe("from chat");
+      expect(chat.paths).toEqual(["/v1/chat/completions"]);
+      const responses = server(none, { env: { OMEGA_OPENAI_API_MODE: "responses" } });
+      await expect(responses.provider.generate(request)).rejects.toThrow(/404/u);
+      expect(responses.paths).toEqual(["/v1/responses"]);
+    });
   });
 
   it("turns the reasoning of GPT-6 Luna off for tools on Chat Completions, where OpenAI takes them only so", async () => {

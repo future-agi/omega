@@ -212,9 +212,30 @@ describe("Omega CLI product login, credits, auto-gateway routing & 0600 auth.jso
     // `--device` is a vendor OAuth flag when a BYOK vendor or `--oauth` is given.
     expect(shouldRouteToGatewayLogin(["openai", "--oauth", "--device", "--accept-subscription-terms"])).toBe(false);
     expect(shouldRouteToGatewayLogin(["xai", "--device"])).toBe(false);
+    expect(shouldRouteToGatewayLogin(["chatgpt", "--device"])).toBe(false);
+    expect(shouldRouteToGatewayLogin(["--chatgpt", "--device"])).toBe(false);
     expect(shouldRouteToGatewayLogin(["--openai", "--oauth", "--device"])).toBe(false);
     expect(shouldRouteToGatewayLogin(["--openai", "--device"])).toBe(false);
     expect(shouldRouteToGatewayLogin(["future-agi", "--device"])).toBe(true);
+    // `--vendor` too: a provider's key never goes to the gateway, also when the name is unknown or mistyped.
+    for (const vendor of [["--vendor=openai"], ["--vendor", "openai"], ["--vendor=chatgpt"], ["--vendor=nosuch"], ["--vendor", "nosuch"], ["--vendor="], ["opneai"], ["claude-code"], ["--claude-code"]]) {
+      for (const way of [["--device"], ["--api-key", "test-placeholder"], ["--api-key=test-placeholder"]]) {
+        expect(shouldRouteToGatewayLogin([...vendor, ...way]), [...vendor, ...way].join(" ")).toBe(false);
+      }
+    }
+    // Wherever the name stands, and also when it is a mistyped everyday name.
+    for (const args of [["openai"], ["opneai"], ["--opneai"], ["--json", "openai"], ["--device", "openai"], ["--vendor", "opneai"], ["--vendor", "openai"], ["--yes", "opneai"], ["chatgtp"], ["snowflak"]]) {
+      expect(shouldRouteToGatewayLogin(["--api-key", "test-placeholder", ...args]), args.join(" ")).toBe(false);
+      expect(shouldRouteToGatewayLogin([...args, "--api-key", "test-placeholder"]), args.join(" ")).toBe(false);
+    }
+    // No flag of a login is taken for a mistyped name, and neither is a flag's value.
+    for (const flag of ["--json", "--device", "--yes", "--no-open", "--default", "--set-default", "--headless", "--browser", "--pair", "--adc", "--help"]) {
+      expect(shouldRouteToGatewayLogin([flag, "--api-key", "test-placeholder"]), flag).toBe(true);
+    }
+    expect(shouldRouteToGatewayLogin(["--org", "groq", "--api-key", "test-placeholder"])).toBe(true);
+    for (const gateway of [["--vendor=gateway"], ["--vendor", "FutureAGI"], ["my-team"]]) {
+      expect(shouldRouteToGatewayLogin([...gateway, "--api-key", "test-placeholder"]), gateway.join(" ")).toBe(true);
+    }
   });
 
   it("completes device login -> 0600 auth.json -> whoami -> credits -> auto-gateway turn -> 402 -> logout with 0 leaked secrets", async () => {

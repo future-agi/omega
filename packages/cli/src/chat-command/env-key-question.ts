@@ -3,6 +3,7 @@ import { augmentArgsWithConfig, loadChatConfig } from "../chat/config.js";
 import { startModel } from "../chat/start-default-model.js";
 import type { ChatCommandIo } from "../chat/types.js";
 import {
+  addedEndpointChoice,
   agreedEnvKey,
   chatRouteNamed,
   chatVendorName,
@@ -71,6 +72,8 @@ export async function envKeyToAsk(
     return undefined;
   if (chatRouteNamed(savedLaunchArgs(args, io), env) || (await storedChatVendors(env)).size > 0)
     return undefined;
+  // An endpoint the person added answers this chat: no other provider's key is needed for it.
+  if ((await addedEndpointChoice(savedLaunchArgs(args, io), env)) !== undefined) return undefined;
   return (await savedKeysCanBeRead(key.vendor, env)) ? key : undefined;
 }
 
@@ -198,10 +201,10 @@ export async function launchWithEnvKeyQuestion(
   });
   if (answer === "leave") return { exitCode: 130 };
   if (answer === "yes") {
+    if (rememberEnvKey(env, key.envVar)) return { args };
     // A home that can not be written costs the question again next time, not this chat.
-    return rememberEnvKey(env, key.envVar)
-      ? { args }
-      : { args: [...args, "--backend", key.vendor] };
+    agreeInThisRun(profileHome(env), key.envVar);
+    return { args: [...args, "--backend", key.vendor] };
   }
   refuseEnvKey(env, key.envVar);
   if (fullScreen) return { args: [...args, "--onboarding"] };
@@ -257,7 +260,11 @@ export async function setupForHeldMessage(
   await runTerminalSetup(args, io);
   const env = io.env ?? process.env;
   const saved = withoutAutoModel(savedLaunchArgs(args, io));
-  if (chatRouteNamed(saved, env) || (await personChatChoice(saved, env)) !== undefined) return true;
+  if (
+    chatRouteNamed(saved, env) ||
+    ((await personChatChoice(saved, env)) ?? (await addedEndpointChoice(saved, env))) !== undefined
+  )
+    return true;
   process.stdout.write(
     `\n  No model was connected, so this message was not sent:\n  ${message}\n  Connect one with \`omega setup\`, or try the offline demo with \`omega chat --backend echo\`.\n`,
   );
@@ -300,3 +307,5 @@ export async function noteClosedSavedKeys(io: ChatCommandIo): Promise<boolean> {
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import { keyStoreFor, savedKeyStore } from "../chat/key-stores.js";
 import { omegaHomePermissionLine } from "../omega-home-permission.js";
+import { profileHome } from "../chat/profiles.js";
+import { agreeInThisRun } from "../connect/agreed-key.js";

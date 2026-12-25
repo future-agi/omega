@@ -655,14 +655,14 @@ export function createGatewayChatProvider(
   const retryBudget = explicitMaxRetries !== undefined ? Math.max(0, Math.floor(explicitMaxRetries)) : 6;
   return createRetryingModelProvider(
     provider,
-    withRefusedRetry({
+    exceptUsedUpPlan(withRefusedRetry({
       ...(explicitMaxRetries === undefined ? { maxRetries: retryBudget } : namedModelRetries(retryBudget)),
       jitter: "full",
       resendStreamCutBeforeOutput: true,
       resendGatewayErrorStatus: true,
       resendInternalServerErrorStatus: true,
       connectionBackoff: { maxResends: retryBudget }
-    })
+    }))
   );
 }
 
@@ -674,6 +674,6 @@ export function gatewayCredential(stored: StoredGatewayAuth | undefined, env: No
 }
 
 // Imported last (imports are hoisted) so the line numbers above stay put.
-import { modelRetryOption } from "./retry-policy.js";
+import { exceptUsedUpPlan, modelRetryOption } from "./retry-policy.js";
 import type { ProviderCredential } from "../connect/provider-credential.js";
 import { loadGatewayAuthStrict, type StoredGatewayAuth } from "../gateway-auth-store.js";

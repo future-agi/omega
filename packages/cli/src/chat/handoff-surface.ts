@@ -16,6 +16,7 @@ import {
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 import type { ChatCommandIo } from "./types.js";
 import { truncateText, writeOut } from "./utils.js";
+import { quotedToCopy, wordToCopy } from "../copy-line.js";
 
 const HANDOFF_PROTOCOL = "omega-chat-handoff/v0";
 const HANDOFF_ALIASES = ["/handover"] as const;
@@ -421,7 +422,7 @@ export function buildHandoffReceipt(input: BuildHandoffReceiptInput): ChatHandof
       id: input.sessionId,
       project: input.projectId,
       workspace: input.workspaceRoot,
-      resumeCommand: `omega chat --workspace ${input.workspaceRoot} --session ${input.sessionId}`
+      resumeCommand: `omega chat --workspace ${quotedToCopy(input.workspaceRoot) ?? "FOLDER"} --session ${wordToCopy(input.sessionId, "ID")}`
     },
     runtime: {
       model: input.model,

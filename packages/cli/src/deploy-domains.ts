@@ -239,7 +239,7 @@ function listLines(name: string, domains: readonly DeploymentDomain[]): string[]
 function recordLines(domain: DeploymentDomain, name: string): string[] {
   if (domain.verification === null) return [];
   return [
-    `Create this DNS record, then run omega deploy domains verify ${domain.hostname} with the same --name ${name} and connection:`,
+    `Create this DNS record, then run omega deploy domains verify ${wordToCopy(domain.hostname, "HOSTNAME")} with the same --name ${name} and connection:`,
     `  Type   ${domain.verification.type}`,
     `  Name   ${domain.verification.name}`,
     `  Value  ${domain.verification.value}`
@@ -274,3 +274,4 @@ function domainFailure(error: unknown, parsed: DeployDomainsArgs, name: string, 
   }
   return managementFailure(error, parsed.connection);
 }
+import { wordToCopy } from "./copy-line.js";

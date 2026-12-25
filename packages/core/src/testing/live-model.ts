@@ -233,7 +233,7 @@ function createVertexGeminiModel(
   }
   let serviceAccount: Partial<ServiceAccount> & { readonly project_id?: string };
   try {
-    serviceAccount = JSON.parse(readFileSync(env[source]!.trim(), "utf8")) as typeof serviceAccount;
+    serviceAccount = parseJsonOfFile(readFileSync(env[source]!.trim(), "utf8"), env[source]!.trim()) as typeof serviceAccount;
   } catch (error) {
     throw new Error(`${source} could not be read as a service-account key (${(error as Error).message}).`);
   }
@@ -254,3 +254,6 @@ function createVertexGeminiModel(
     ...bridge
   });
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { parseJsonOfFile } from "@omega/memory/json-fault";

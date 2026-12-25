@@ -369,14 +369,14 @@ export async function benchDashboardCommand(args: string[]): Promise<number> {
   const gateFiles = valuesAfter(args, "--gate-result").concat(valuesAfter(args, "--eval-result"));
   const harborRepairProofFiles = valuesAfter(args, "--harbor-repair-proof").concat(valuesAfter(args, "--repair-proof"));
   const officialEvidence = await Promise.all(
-    officialEvidenceFiles.map(async (filePath) => parseOfficialEvidence(JSON.parse(await readFile(filePath, "utf8")) as unknown, filePath))
+    officialEvidenceFiles.map(async (filePath) => parseOfficialEvidence(parseJsonOfFile(await readFile(filePath, "utf8"), filePath), filePath))
   );
   const parsedGateFiles = await Promise.all(
-    gateFiles.map(async (filePath) => parseOfficialGateOrEvalResult(JSON.parse(await readFile(filePath, "utf8")) as unknown, filePath))
+    gateFiles.map(async (filePath) => parseOfficialGateOrEvalResult(parseJsonOfFile(await readFile(filePath, "utf8"), filePath), filePath))
   );
   const harborRepairProofs = await Promise.all(
     harborRepairProofFiles.map(async (filePath) =>
-      parseTerminalBenchHarborRepairProof(JSON.parse(await readFile(filePath, "utf8")) as unknown, filePath)
+      parseTerminalBenchHarborRepairProof(parseJsonOfFile(await readFile(filePath, "utf8"), filePath), filePath)
     )
   );
   const storePath = valueAfter(args, "--repair-store");
@@ -485,10 +485,10 @@ export async function benchAttemptFeedbackCommand(args: string[]): Promise<numbe
     ...optionalPositiveInt(args, "--limit", "limit")
   })) : [];
   const parsedOfficialFailureFeedbacks = await Promise.all(officialFeedbackFiles.map(async (filePath) =>
-    parseTerminalBenchOfficialFailureFeedback(JSON.parse(await readFile(filePath, "utf8")) as unknown, filePath)
+    parseTerminalBenchOfficialFailureFeedback(parseJsonOfFile(await readFile(filePath, "utf8"), filePath), filePath)
   ));
   const derivedOfficialFailureFeedbacks = await Promise.all(officialEvidenceFiles.map(async (filePath) => {
-    const evidence = parseOfficialEvidence(JSON.parse(await readFile(filePath, "utf8")) as unknown, filePath);
+    const evidence = parseOfficialEvidence(parseJsonOfFile(await readFile(filePath, "utf8"), filePath), filePath);
     return createTerminalBenchOfficialFailureFeedback({
       evidence,
       evidencePath: filePath,
@@ -574,12 +574,12 @@ export async function benchScoreLoopCommand(args: string[]): Promise<number> {
     throw new Error("Expected at least one --official-evidence <path> for score-loop.");
   }
   const officialEvidence = await Promise.all(
-    officialEvidenceFiles.map(async (filePath) => parseOfficialEvidence(JSON.parse(await readFile(filePath, "utf8")) as unknown, filePath))
+    officialEvidenceFiles.map(async (filePath) => parseOfficialEvidence(parseJsonOfFile(await readFile(filePath, "utf8"), filePath), filePath))
   );
   const officialFeedbackFiles = valuesAfter(args, "--official-feedback").concat(valuesAfter(args, "--failure-feedback"));
   const parsedOfficialFailureFeedbackEntries = await Promise.all(officialFeedbackFiles.map(async (filePath) => ({
     filePath,
-    feedback: parseTerminalBenchOfficialFailureFeedback(JSON.parse(await readFile(filePath, "utf8")) as unknown, filePath)
+    feedback: parseTerminalBenchOfficialFailureFeedback(parseJsonOfFile(await readFile(filePath, "utf8"), filePath), filePath)
   })
   ));
   const parsedOfficialFailureFeedbacks = parsedOfficialFailureFeedbackEntries.map((entry) => entry.feedback);
@@ -600,7 +600,7 @@ export async function benchScoreLoopCommand(args: string[]): Promise<number> {
   ];
   const attemptFeedbackPath = valueAfter(args, "--attempt-feedback") ?? valueAfter(args, "--omega-attempt-feedback");
   const parsedAttemptFeedback = attemptFeedbackPath !== undefined
-    ? parseTerminalBenchAttemptFeedbackArtifact(JSON.parse(await readFile(attemptFeedbackPath, "utf8")) as unknown, attemptFeedbackPath)
+    ? parseTerminalBenchAttemptFeedbackArtifact(parseJsonOfFile(await readFile(attemptFeedbackPath, "utf8"), attemptFeedbackPath), attemptFeedbackPath)
     : undefined;
   const presetId = valueAfter(args, "--preset") ?? "leaderboard-top5";
   const metric = valueAfter(args, "--metric") ?? defaultScoreLoopMetricForPreset(presetId);
@@ -793,7 +793,7 @@ export async function benchTop5PriorityPlanCommand(args: string[]): Promise<numb
   if (scoreLoopPath === undefined) {
     throw new Error("Usage: omega bench top5-priority-plan <score-loop.json> [--out priority-plan.json] [--max-items N] [--json]");
   }
-  const scoreLoopPlan = parseTerminalBenchScoreLoopPlan(JSON.parse(await readFile(scoreLoopPath, "utf8")) as unknown, scoreLoopPath);
+  const scoreLoopPlan = parseTerminalBenchScoreLoopPlan(parseJsonOfFile(await readFile(scoreLoopPath, "utf8"), scoreLoopPath), scoreLoopPath);
   const out = valueAfter(args, "--out") ?? valueAfter(args, "--priority-out");
   const maxItems = optionalInt(args, "--max-items");
   if (maxItems !== undefined && maxItems < 1) {
@@ -855,7 +855,7 @@ export async function benchTop5PriorityRunNextCommand(args: string[]): Promise<n
     throw new Error("Use either --execute or --dry-run for top5-priority-run-next, not both.");
   }
 
-  const priorityPlan = parseTerminalBenchTop5PriorityPlan(JSON.parse(await readFile(priorityPlanPath, "utf8")) as unknown, priorityPlanPath);
+  const priorityPlan = parseTerminalBenchTop5PriorityPlan(parseJsonOfFile(await readFile(priorityPlanPath, "utf8"), priorityPlanPath), priorityPlanPath);
   const selectedPriority = priorityPlan.selectedPriority;
   const requiredModule = valueAfter(args, "--require-module") ?? valueAfter(args, "--required-module");
   const requiredPriorityId = valueAfter(args, "--require-priority-id") ?? valueAfter(args, "--required-priority-id");
@@ -1004,7 +1004,7 @@ export async function benchScoreLadderPlanCommand(args: string[]): Promise<numbe
   if (scoreLoopPath === undefined) {
     throw new Error("Usage: omega bench score-ladder-plan <score-loop.json> [--out ladder-plan.json] [--model model] [--output-root dir] [--runner-launcher uvx] [--runner-env-file .env] [--omega-cli packages/cli/dist/index.js] [--json]");
   }
-  const scoreLoopPlan = parseTerminalBenchScoreLoopPlan(JSON.parse(await readFile(scoreLoopPath, "utf8")) as unknown, scoreLoopPath);
+  const scoreLoopPlan = parseTerminalBenchScoreLoopPlan(parseJsonOfFile(await readFile(scoreLoopPath, "utf8"), scoreLoopPath), scoreLoopPath);
   const out = valueAfter(args, "--out") ?? valueAfter(args, "--ladder-out");
   const targetScore = optionalNumber(args, "--target-score") ?? optionalNumber(args, "--required-score");
   const omegaCliPath = omegaCliPathFromArgs(args);
@@ -1089,7 +1089,7 @@ export async function benchScoreLadderRunChainCommand(args: string[]): Promise<n
     throw new Error("Use either --execute or --dry-run for score-ladder-run-chain, not both.");
   }
 
-  const ladderPlan = parseTerminalBenchScoreLadderPlan(JSON.parse(await readFile(ladderPlanPath, "utf8")) as unknown, ladderPlanPath);
+  const ladderPlan = parseTerminalBenchScoreLadderPlan(parseJsonOfFile(await readFile(ladderPlanPath, "utf8"), ladderPlanPath), ladderPlanPath);
   const requiredAction = valueAfter(args, "--require-ladder-action") ?? valueAfter(args, "--require-action");
   const requiredActionPassed = requiredAction === undefined || ladderPlan.decision.action === requiredAction;
   const execute = hasFlag(args, "--execute");
@@ -1250,7 +1250,7 @@ export async function benchScoreLadderCycleRunCommand(args: string[]): Promise<n
     throw new Error("Use either --execute or --dry-run for score-ladder-cycle-run, not both.");
   }
 
-  const ladderPlan = parseTerminalBenchScoreLadderPlan(JSON.parse(await readFile(ladderPlanPath, "utf8")) as unknown, ladderPlanPath);
+  const ladderPlan = parseTerminalBenchScoreLadderPlan(parseJsonOfFile(await readFile(ladderPlanPath, "utf8"), ladderPlanPath), ladderPlanPath);
   const execute = hasFlag(args, "--execute");
   const cwd = valueAfter(args, "--cwd");
   const envFilePath = benchRunnerEnvFilePath(args);
@@ -1429,7 +1429,7 @@ export async function benchScoreLadderCycleRunCommand(args: string[]): Promise<n
   if (execute && cycleStatus === "passed" && nextScoreLoopOut !== undefined && nextLadderOut !== undefined) {
     try {
       nextScoreLoopPlan = parseTerminalBenchScoreLoopPlan(
-        JSON.parse(await readFile(executionOutputReadPath(nextScoreLoopOut, cwd), "utf8")) as unknown,
+        parseJsonOfFile(await readFile(executionOutputReadPath(nextScoreLoopOut, cwd), "utf8"), executionOutputReadPath(nextScoreLoopOut, cwd)),
         nextScoreLoopOut
       );
       nextLadderPlan = createTerminalBenchScoreLadderPlan({
@@ -1681,7 +1681,7 @@ export async function benchScoreLoopNextCommand(args: string[]): Promise<number>
   if (scoreLoopPath === undefined) {
     throw new Error("Usage: omega bench score-loop-next <score-loop.json> [--require-decision-action repair] [--check] [--json]");
   }
-  const plan = parseTerminalBenchScoreLoopPlan(JSON.parse(await readFile(scoreLoopPath, "utf8")) as unknown, scoreLoopPath);
+  const plan = parseTerminalBenchScoreLoopPlan(parseJsonOfFile(await readFile(scoreLoopPath, "utf8"), scoreLoopPath), scoreLoopPath);
   const requiredAction = valueAfter(args, "--require-decision-action") ?? valueAfter(args, "--require-action");
   const decisionCommand = plan.commands.decisionCommand;
   const strategySnapshot = terminalBenchScoreLoopRunNextStrategySnapshot(plan);
@@ -1749,7 +1749,7 @@ export async function benchScoreLoopRunNextCommand(args: string[]): Promise<numb
     throw new Error("Use either --execute or --dry-run for score-loop-run-next, not both.");
   }
 
-  const plan = parseTerminalBenchScoreLoopPlan(JSON.parse(await readFile(scoreLoopPath, "utf8")) as unknown, scoreLoopPath);
+  const plan = parseTerminalBenchScoreLoopPlan(parseJsonOfFile(await readFile(scoreLoopPath, "utf8"), scoreLoopPath), scoreLoopPath);
   const requiredAction = valueAfter(args, "--require-decision-action") ?? valueAfter(args, "--require-action");
   const decisionCommand = plan.commands.decisionCommand;
   const requiredActionPassed = requiredAction === undefined || plan.decision.action === requiredAction;
@@ -1887,7 +1887,7 @@ export async function benchScoreLoopRunChainCommand(args: string[]): Promise<num
     throw new Error("Use either --execute or --dry-run for score-loop-run-chain, not both.");
   }
 
-  const plan = parseTerminalBenchScoreLoopPlan(JSON.parse(await readFile(scoreLoopPath, "utf8")) as unknown, scoreLoopPath);
+  const plan = parseTerminalBenchScoreLoopPlan(parseJsonOfFile(await readFile(scoreLoopPath, "utf8"), scoreLoopPath), scoreLoopPath);
   const requiredAction = valueAfter(args, "--require-decision-action") ?? valueAfter(args, "--require-action");
   const requiredActionPassed = requiredAction === undefined || plan.decision.action === requiredAction;
   const execute = hasFlag(args, "--execute");
@@ -2044,7 +2044,7 @@ export async function benchScoreLoopRepairChainCommand(args: string[]): Promise<
   }
 
   const dispatchPlan = parseOmegaDelegatedWorkDispatchPlan(
-    JSON.parse(await readFile(dispatchPlanPath, "utf8")) as unknown,
+    parseJsonOfFile(await readFile(dispatchPlanPath, "utf8"), dispatchPlanPath),
     { sourceRef: dispatchPlanPath }
   );
   const dispatchMetadata = dispatchPlan.metadata ?? {};
@@ -2054,7 +2054,7 @@ export async function benchScoreLoopRepairChainCommand(args: string[]): Promise<
   if (scoreLoopPath === undefined) {
     throw new Error("omega bench score-loop-repair-chain requires --score-loop or dispatch plan metadata.scoreLoopPath.");
   }
-  const scoreLoopPlan = parseTerminalBenchScoreLoopPlan(JSON.parse(await readFile(scoreLoopPath, "utf8")) as unknown, scoreLoopPath);
+  const scoreLoopPlan = parseTerminalBenchScoreLoopPlan(parseJsonOfFile(await readFile(scoreLoopPath, "utf8"), scoreLoopPath), scoreLoopPath);
   const requiredActionPassed = scoreLoopPlan.decision.action === "repair";
   const execute = hasFlag(args, "--execute");
   const cwd = valueAfter(args, "--cwd");
@@ -2292,7 +2292,7 @@ export async function benchScoreLoopRepairCycleRunCommand(args: string[]): Promi
     throw new Error("omega bench score-loop-repair-cycle-run requires --score-loop or repair receipt scoreLoop.path.");
   }
 
-  const scoreLoopPlan = parseTerminalBenchScoreLoopPlan(JSON.parse(await readFile(scoreLoopPath, "utf8")) as unknown, scoreLoopPath);
+  const scoreLoopPlan = parseTerminalBenchScoreLoopPlan(parseJsonOfFile(await readFile(scoreLoopPath, "utf8"), scoreLoopPath), scoreLoopPath);
   const execute = hasFlag(args, "--execute");
   const cwd = valueAfter(args, "--cwd");
   const envFilePath = benchRunnerEnvFilePath(args);
@@ -2528,8 +2528,8 @@ export async function benchScoreLoopRepairCycleCompareCommand(args: string[]): P
     throw new Error("omega bench score-loop-repair-cycle-compare requires --next-score-loop or repair-cycle receipt reentry.nextScoreLoopOut.");
   }
 
-  const previousPlan = parseTerminalBenchScoreLoopPlan(JSON.parse(await readFile(previousScoreLoopPath, "utf8")) as unknown, previousScoreLoopPath);
-  const nextPlan = parseTerminalBenchScoreLoopPlan(JSON.parse(await readFile(nextScoreLoopPath, "utf8")) as unknown, nextScoreLoopPath);
+  const previousPlan = parseTerminalBenchScoreLoopPlan(parseJsonOfFile(await readFile(previousScoreLoopPath, "utf8"), previousScoreLoopPath), previousScoreLoopPath);
+  const nextPlan = parseTerminalBenchScoreLoopPlan(parseJsonOfFile(await readFile(nextScoreLoopPath, "utf8"), nextScoreLoopPath), nextScoreLoopPath);
   const requiredScore = optionalNumber(args, "--target-score") ??
     optionalNumber(args, "--required-score") ??
     nextPlan.target.requiredScore ??
@@ -2702,7 +2702,7 @@ export async function benchScoreLoopCycleCommand(args: string[]): Promise<number
     throw new Error("Use either --execute or --dry-run for score-loop-cycle, not both.");
   }
 
-  const plan = parseTerminalBenchScoreLoopPlan(JSON.parse(await readFile(scoreLoopPath, "utf8")) as unknown, scoreLoopPath);
+  const plan = parseTerminalBenchScoreLoopPlan(parseJsonOfFile(await readFile(scoreLoopPath, "utf8"), scoreLoopPath), scoreLoopPath);
   const out = valueAfter(args, "--out") ?? valueAfter(args, "--cycle-out") ?? valueAfter(args, "--plan-out");
   const chainReceiptOut = valueAfter(args, "--chain-receipt-out")
     ?? valueAfter(args, "--run-chain-receipt-out")
@@ -2874,7 +2874,7 @@ export async function benchScoreLoopCycleRunCommand(args: string[]): Promise<num
     throw new Error("Use either --execute or --dry-run for score-loop-cycle-run, not both.");
   }
 
-  const plan = parseTerminalBenchScoreLoopPlan(JSON.parse(await readFile(scoreLoopPath, "utf8")) as unknown, scoreLoopPath);
+  const plan = parseTerminalBenchScoreLoopPlan(parseJsonOfFile(await readFile(scoreLoopPath, "utf8"), scoreLoopPath), scoreLoopPath);
   const execute = hasFlag(args, "--execute");
   const cwd = valueAfter(args, "--cwd");
   const envFilePath = benchRunnerEnvFilePath(args);
@@ -3207,7 +3207,7 @@ export async function benchScoreLoopDispatchCommand(args: string[]): Promise<num
   if (scoreLoopPath === undefined) {
     throw new Error("Usage: omega bench score-loop-dispatch <score-loop.json> [--worker agent:id] [--max-items N] [--out dispatch-plan.json] [--runner-env-file .env] [--omega-cli packages/cli/dist/index.js] [--json]");
   }
-  const scoreLoopPlan = parseTerminalBenchScoreLoopPlan(JSON.parse(await readFile(scoreLoopPath, "utf8")) as unknown, scoreLoopPath);
+  const scoreLoopPlan = parseTerminalBenchScoreLoopPlan(parseJsonOfFile(await readFile(scoreLoopPath, "utf8"), scoreLoopPath), scoreLoopPath);
   const out = valueAfter(args, "--out");
   const mailboxStorePath = valueAfter(args, "--mailbox-store") ?? ".omega/agent-mailboxes.json";
   const delegatedWorkStorePath = valueAfter(args, "--delegated-work-store") ?? valueAfter(args, "--store") ?? ".omega/delegated-work.json";
@@ -5496,7 +5496,7 @@ async function writeJsonFile(outputPath: string, value: unknown): Promise<void> 
 }
 
 async function readJsonObjectFile(filePath: string): Promise<JsonObject> {
-  const parsed = JSON.parse(await readFile(filePath, "utf8")) as unknown;
+  const parsed = parseJsonOfFile(await readFile(filePath, "utf8"), filePath);
   if (!isJsonObject(parsed)) {
     throw new Error(`${filePath} must contain a JSON object.`);
   }
@@ -5519,3 +5519,4 @@ import { maskCaughtErrorText, maskEchoedField, maskEchoedSpan, maskKnownSecretVa
 // Display cuts are masked as cut. Imported last (hoisted) so the lines above keep their numbers.
 import { maskCapturedCut } from "./environment-variable-name.js";
 import { StringDecoder } from "node:string_decoder";
+import { parseJsonOfFile } from "./json-file.js";

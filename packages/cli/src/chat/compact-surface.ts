@@ -4,7 +4,7 @@ import type { ChatProjectInstructionSource } from "./project-instructions.js";
 import type { ChatCommandIo } from "./types.js";
 import { truncateText, writeOut } from "./utils.js";
 import { ANTI_STALE_SUMMARY_FRAMING, COMPACT_SUMMARY_FENCE_HEADER, COMPACT_SUMMARY_HEADER } from "./auto-compaction.js";
-import { countTranscriptTurns, opensTranscriptTurn, turnsFoldedBy } from "./transcript-turns.js";
+import { countTranscriptTurns, opensTranscriptTurn, turnsFoldedBy } from "./transcript-turns.js"; import { noteFoldedRows } from "./folded-rows.js";
 import {
   buildWorkflowCockpitSummary,
   formatWorkflowCockpitSummaryForUser,
@@ -653,7 +653,7 @@ export function landCompactionOnLiveHistory(
   if (requireSavings && estTokensAfter >= estTokensBefore) return "no-savings";
   history.length = 0;
   history.push(...candidate);
-  onReplace?.(candidate);
+  onReplace?.(candidate); noteFoldedRows(snapshot, summary, candidate);
   return { estTokensBefore, estTokensAfter };
 }
 

@@ -345,6 +345,9 @@
       "@future-agi/omega-memory/ingest": [
         "../../packages/memory/dist/ingest/index.d.ts"
       ],
+      "@future-agi/omega-memory/json-fault": [
+        "../../packages/memory/dist/json-fault.d.ts"
+      ],
       "@future-agi/omega-memory/lexical": [
         "../../packages/memory/dist/lexical/index.d.ts"
       ],

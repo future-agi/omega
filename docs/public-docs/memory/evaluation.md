@@ -957,7 +957,7 @@ The input: `packages/memory/src/eval/jscore-arm.ts:255-284`. The report and its 
 
 <details><summary>Source</summary>
 
-The subpath is `"./eval"` in `packages/memory/package.json:30-33` and `"./harness-os-memory-eval"` in `packages/core/package.json:189-192`. The barrel is `packages/memory/src/eval/index.ts:38-140`, and the root barrel star-exports it at `packages/memory/src/index.ts:30`.
+The subpath is `"./eval"` in `packages/memory/package.json:30-33` and `"./harness-os-memory-eval"` in `packages/core/package.json:189-192`. The barrel is `packages/memory/src/eval/index.ts:38-140`, and the root barrel star-exports it at `packages/memory/src/index.ts:38`.
 
 </details>
 

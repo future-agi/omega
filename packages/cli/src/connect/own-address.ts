@@ -1,5 +1,33 @@
+import { readChatModelMemory } from "../chat/chat-model-memory.js";
+import { loadManagedSettings } from "../chat/managed-settings.js";
 import type { ConnectVendor } from "./store.js";
-import { anthropicBaseUrlFromEnv, VENDOR_PROFILES } from "./vendor-metadata.js";
+import { otherServerFor } from "./other-server.js";
+import { anthropicBaseUrlFromEnv, vendorEnvApiKey, VENDOR_PROFILES } from "./vendor-metadata.js";
+
+/**
+ * Whether a request to `vendor` carries the key in the environment and not the saved sign-in: a variable names another server,
+ * the sign-in (`meta`) was not made for it, and there is a key to send, which neither the person said no to nor the managed
+ * settings forbid. OpenAI has a rule of its own in `resolveConnectBackend`.
+ */
+export function keyGoesToOtherServer(
+  vendor: ConnectVendor,
+  env: NodeJS.ProcessEnv,
+  meta?: Readonly<Record<string, string>>,
+): boolean {
+  const key = vendorEnvApiKey(vendor, env);
+  if (key === undefined || key.shared === true || otherServerFor(vendor, env, meta) === undefined)
+    return false;
+  return !readChatModelMemory(env).refusedEnvKeys.includes(key.envVar) && !keysForbidden(env);
+}
+
+/** Whether the managed settings allow no key as a way to sign in, for no provider. */
+export function keysForbidden(env: NodeJS.ProcessEnv): boolean {
+  const { forceLoginMethod, allowedLoginMethods } = loadManagedSettings(env).settings.auth ?? {};
+  return (
+    (forceLoginMethod !== undefined && forceLoginMethod !== "api-key") ||
+    allowedLoginMethods?.includes("api-key") === false
+  );
+}
 
 /**
  * Whether the requests go to an address of the person's own (a proxy, a local server) and not to the vendor. Such a server has
@@ -38,7 +66,7 @@ function addressFor(vendor: ConnectVendor, env: NodeJS.ProcessEnv): string | und
 }
 
 const hostOf = (address: string): string =>
-  URL.canParse(address) ? new URL(address).hostname : "";
+  URL.canParse(address) ? new URL(address).hostname.replace(/\.$/u, "") : "";
 const GATEWAY = /(?:^|\.)futureagi\.com$/iu;
 
 /** Whether `address` is the Future AGI gateway's own. */

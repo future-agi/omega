@@ -38,8 +38,15 @@ export type LinuxLandlockProbe =
   | { readonly ok: true; readonly abi: number; readonly pythonPath: string }
   | { readonly ok: false; readonly reason: string };
 
+/** Its stderr is one line that a person reads in the reason why there is no confinement. */
 const PROBE_SCRIPT = [
-  "import ctypes, sys",
+  "import sys",
+  "sys.excepthook = lambda kind, error, _: sys.stderr.write(f'{kind.__name__}: {error}')",
+  "try:",
+  "    import ctypes",
+  "except ImportError:",
+  "    sys.stderr.write(f'{sys.executable} has no ctypes module: install the full python3 package, python3-minimal is not enough')",
+  "    sys.exit(1)",
   "libc = ctypes.CDLL(None, use_errno=True)",
   "abi = libc.syscall(444, 0, 0, 1)",
   "if abi <= 0:",
@@ -92,11 +99,45 @@ const UNIX_SOCKET_FILTER_LINES = [
 ] as const;
 
 /**
+ * The end of the activator: the command itself, or one line that says why it did not start and what to do. Exit 127 where there is
+ * no such program and 126 where it cannot start, as a shell does. The line never says "permission denied": that would read as a
+ * refused socket ({@link withUnixSocketsBlockedNote}).
+ */
+const START_LINES = [
+  "try:",
+  "    os.execvp(cmd[0], cmd)",
+  "except OSError as error:",
+  "    name, said = cmd[0], json.dumps(cmd[0][:200], ensure_ascii=False)",
+  "    if '/' in name:",
+  "        found = name if os.path.exists(name) else None",
+  "    else:",
+  "        found = next((p for p in (os.path.join(d, name) for d in os.get_exec_path()) if os.path.isfile(p)), None)",
+  "    shell_words = '. alias bg builtin cd declare dirs disown eval exec exit export fg getopts hash jobs let local popd pushd read readonly return set shift shopt source times trap type typeset ulimit umask unalias unset wait'",
+  "    if found is None and name in shell_words.split():",
+  "        why = f'{said} is a command of the shell itself, not a program. Write it and the commands that need it as one shell line, such as: cd DIR && COMMAND'",
+  "    elif found is None and '/' not in name:",
+  "        why = f'there is no program named {said} on the PATH. Install it, or give its full path.'",
+  "    elif found is None:",
+  "        why = f'no file {said} can be found. Check the path: without a / in front it starts in the folder the command runs in.'",
+  "    elif os.path.isdir(found):",
+  "        why = f'{said} is a folder, not a program. Name the program to run.'",
+  "    elif not os.access(found, os.X_OK):",
+  "        why = f'{said} is not marked as a program. Start it with the program that reads it, such as bash, or mark it with chmod +x first.'",
+  "    elif error.errno in (errno.ENOENT, errno.ENOEXEC):",
+  "        why = f'{said} cannot start by itself: the program its first line names is missing, it has no such line, or it was built for another system. Start it with the program that reads it, such as bash.'",
+  "    else:",
+  "        why = f'the system does not start {said} (error {error.errno}). Check the file, its folder and its arguments.'",
+  "    sys.stderr.write(f'omega: nothing ran, because {why}\\n')",
+  "    sys.exit(127 if found is None else 126)",
+] as const;
+
+/**
  * Self-contained Python Landlock activator. Fails closed (exit 126) on any syscall error
- * before executing the target command via os.execvp.
+ * before executing the target command via os.execvp. Any other error of its own ends it in one line, without the command.
  */
 export const LINUX_LANDLOCK_EXEC_SCRIPT = [
-  "import ctypes, json, os, struct, sys",
+  "import ctypes, errno, json, os, struct, sys",
+  "sys.excepthook = lambda kind, error, _: sys.stderr.write(f'omega-landlock: nothing ran: {kind.__name__}: {error}\\n')",
   "roots = json.loads(sys.argv[1])",
   "net_mode = sys.argv[2]",
   "proxy_port = int(sys.argv[3])",
@@ -173,7 +214,7 @@ export const LINUX_LANDLOCK_EXEC_SCRIPT = [
   "    sys.exit(126)",
   "os.close(rfd)",
   ...UNIX_SOCKET_FILTER_LINES,
-  "os.execvp(cmd[0], cmd)",
+  ...START_LINES,
 ].join("\n");
 
 

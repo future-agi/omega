@@ -20,7 +20,7 @@
       "packages/memory/src/stores/memory.ts:15506-15524": [{ "text": "await store[\"flush\"](() => {", "sha": "7bcbd48b8261" }],
       "packages/memory/src/stores/memory.ts:2929-2979": [{ "text": "...(options.label !== undefined ? { label: options.label } : {}),", "sha": "78e17f0dca1f" }],
       "packages/memory/src/stores/memory.ts:2954-2977": [{ "text": "}", "sha": "5ac0ebedb445" }],
-      "packages/memory/src/stores/memory.ts:4268-4692": [{ "text": "/** Read-only connector over cloned bundle entities and operations; mutation and restore methods reject. */", "sha": "9bc95e6efc25" }],
+      "packages/memory/src/stores/memory.ts:4268-4692": [{ "text": "/** Read-only connector over cloned bundle entities and operations; mutation and restore methods reject. */", "sha": "baca703f350d" }],
       "packages/memory/src/stores/memory.ts:5580-5621": [{ "text": "blocks,", "sha": "ea36b022f6d2" }],
       "packages/memory/src/stores/memory.ts:5651-5776": [{ "text": "", "sha": "06b9beb6bbe1" }],
       "packages/memory/src/stores/memory.ts:5883-7227": [{ "text": "export function createMemoryConsolidationPlanFromBundle(", "sha": "70f74b3a8cdc" }],

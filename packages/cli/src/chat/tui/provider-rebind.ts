@@ -1,4 +1,4 @@
-import { EchoModelProvider, createProviderFromModel, resolveOneKeyGateway } from "@omega/core";
+import { EchoModelProvider, createProviderFromModel, describeModelRoute, resolveOneKeyGateway } from "@omega/core";
 import type {
   ModelProvider,
   OmegaAgent,
@@ -180,7 +180,9 @@ export async function resolveTuiConnectProviderRebind(
             providerId: provider.id,
             provider,
             source: "connect",
-            loginMethod: "gateway",
+            // Core takes a key of the vendor's own before the one key.
+            loginMethod:
+              describeModelRoute(`${options.vendor}:${options.model}`, { env: oneKeyEnv }).billing === undefined ? "api-key" : "gateway",
           },
         };
       } catch {

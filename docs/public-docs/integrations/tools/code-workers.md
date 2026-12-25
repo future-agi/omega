@@ -303,7 +303,7 @@ Add `--out profile.json` to save it, then pass the file to `omega code-worker ch
 
 <details><summary>Source</summary>
 
-The `terminal-profile` subcommand and the files it writes (`packages/code-worker-adapter/src/cli.ts:95-118`, `packages/code-worker-adapter/src/cli.ts:214-237`); `omega code-worker chat` reads `--profile` (`packages/cli/src/code-worker-chat-setup.ts:28-34`), applies its command-approval policy (`packages/cli/src/code-worker-chat-runtime.ts:1595-1604`) and records its summary with the run (`packages/cli/src/code-worker-chat-run-receipt.ts:153-159`).
+The `terminal-profile` subcommand and the files it writes (`packages/code-worker-adapter/src/cli.ts:95-118`, `packages/code-worker-adapter/src/cli.ts:214-237`); `omega code-worker chat` reads `--profile` (`packages/cli/src/code-worker-chat-setup.ts:40-52`), applies its command-approval policy (`packages/cli/src/code-worker-chat-runtime.ts:1595-1604`) and records its summary with the run (`packages/cli/src/code-worker-chat-run-receipt.ts:153-159`).
 
 </details>
 

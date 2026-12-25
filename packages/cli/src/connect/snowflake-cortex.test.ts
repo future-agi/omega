@@ -4,6 +4,7 @@ import path from "node:path";
 import { Writable } from "node:stream";
 import { describe, expect, it } from "vitest";
 import { authCommand } from "../auth-command.js";
+import { resolveConnectBackend } from "./backend.js";
 import { RedactedSecret } from "./redacted-secret.js";
 import { OmegaConnectStore } from "./store.js";
 import {
@@ -139,6 +140,33 @@ describe("Snowflake Cortex OAuth", () => {
     ]);
   });
 
+  it("does not ask for the account again when --account names it", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-snowflake-login-"));
+    try {
+      const out: string[] = [];
+      const code = await authCommand(
+        ["login", "snowflake-cortex", "--oauth", "--account", "acme-org", "--accept-subscription-terms", "--browser"],
+        {
+          stdout: { write: (text: string) => (out.push(text), true) },
+          env: { OMEGA_HOME: home } as NodeJS.ProcessEnv,
+          workspaceRoot: home,
+          isTty: false,
+          openBrowser: () => undefined,
+          autoCallback: (authorizeUrl: string) => ({
+            code: "code",
+            state: new URL(authorizeUrl).searchParams.get("state") ?? "",
+          }),
+          fetch: (async () =>
+            jsonResponse({ access_token: ACCESS, refresh_token: REFRESH, expires_in: 600 })) as typeof fetch,
+        },
+      );
+      expect(code, out.join("")).toBe(0);
+      expect(out.join("")).not.toContain("SNOWFLAKE_ACCOUNT");
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
   it("logs out of snowflake-cortex cleanly without SNOWFLAKE_ACCOUNT in env (with or without stored meta)", async () => {
     const sink = () => {
       const chunks: string[] = [];
@@ -180,6 +208,42 @@ describe("Snowflake Cortex OAuth", () => {
       } finally {
         rmSync(home, { recursive: true, force: true });
       }
+    }
+  });
+
+  it("answers a chat with the account the sign-in stored, with no SNOWFLAKE_ACCOUNT in env", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-snowflake-chat-"));
+    try {
+      const store = new OmegaConnectStore({ dir: home });
+      await store.setCredential({
+        vendor: "snowflake-cortex",
+        authMode: "oauth",
+        secret: new RedactedSecret(ACCESS),
+        refreshToken: new RedactedSecret(REFRESH),
+        meta: { snowflakeAccount: "acme-org" },
+      });
+      const urls: string[] = [];
+      const resolution = await resolveConnectBackend({
+        vendor: "snowflake-cortex",
+        store,
+        env: {} as NodeJS.ProcessEnv,
+        fetch: (async (input: RequestInfo | URL) => {
+          urls.push(String(input));
+          return jsonResponse({
+            choices: [{ index: 0, message: { role: "assistant", content: "hello" }, finish_reason: "stop" }],
+          });
+        }) as typeof fetch,
+      });
+      if (!resolution.ok) throw new Error(resolution.reason);
+      await resolution.provider.generate({
+        agent: { id: "chat", name: "Chat", instructions: "Answer.", model: resolution.model },
+        messages: [{ role: "user", content: "hi" }],
+        tools: [],
+        modalities: ["text"],
+      });
+      expect(urls).toEqual(["https://acme-org.snowflakecomputing.com/api/v2/cortex/v1/chat/completions"]);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
     }
   });
 });

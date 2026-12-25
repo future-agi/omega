@@ -2086,7 +2086,7 @@ export class FileAgentReleaseA2ATrustRepairQualityPolicyStore implements AgentRe
 
   private async load(): Promise<void> {
     try {
-      const raw = JSON.parse(await readFile(this.filePath, "utf8")) as unknown;
+      const raw = parseJsonOfFile(await readFile(this.filePath, "utf8"), this.filePath);
       const applications: unknown[] = Array.isArray(raw)
         ? raw
         : isJsonObject(raw) && Array.isArray(raw.applications)
@@ -2459,7 +2459,7 @@ export class FileAgentReleaseRegistry implements AgentReleaseRegistry {
 
   private async load(): Promise<void> {
     try {
-      const raw = JSON.parse(await readFile(this.filePath, "utf8")) as unknown;
+      const raw = parseJsonOfFile(await readFile(this.filePath, "utf8"), this.filePath);
       const releases = Array.isArray(raw)
         ? raw
         : isJsonObject(raw) && Array.isArray(raw.releases)
@@ -4358,7 +4358,7 @@ export class FileAgentReleaseA2ATrustRemediationRecoveryStore implements AgentRe
 
   private async load(): Promise<void> {
     try {
-      const parsed = JSON.parse(await readFile(this.filePath, "utf8")) as unknown;
+      const parsed = parseJsonOfFile(await readFile(this.filePath, "utf8"), this.filePath);
       const recoveries = isJsonObject(parsed) && Array.isArray(parsed.recoveries)
         ? parsed.recoveries
         : Array.isArray(parsed) ? parsed : [];
@@ -17109,3 +17109,4 @@ function stableStringify(value: JsonValue): string {
   }
   return JSON.stringify(value);
 }
+import { parseJsonOfFile } from "@omega/memory/json-fault";

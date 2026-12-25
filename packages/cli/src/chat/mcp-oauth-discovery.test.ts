@@ -110,6 +110,51 @@ describe("discoverMcpOAuthConfig", () => {
     expect(JSON.stringify(probe.init?.headers ?? {})).not.toMatch(/authorization/i);
   });
 
+  it.each<[string, readonly string[] | undefined, Record<string, unknown>, string | undefined]>([
+    ["basic", undefined, { client_secret: "x", token_endpoint_auth_method: "client_secret_basic" }, "client_secret_basic"],
+    ["post", undefined, { client_secret: "x", token_endpoint_auth_method: "client_secret_post" }, "client_secret_post"],
+    ["a secret, no method, no list: the default of the standard", undefined, { client_secret: "x" }, "client_secret_basic"],
+    ["a secret, no method, a list with post", ["client_secret_post"], { client_secret: "x" }, "client_secret_post"],
+    ["a secret, no method, a list with none", ["none", "client_secret_post"], { client_secret: "x" }, undefined],
+    ["a secret for a public client", undefined, { client_secret: "x", token_endpoint_auth_method: "none" }, undefined],
+    ["no secret and no method", undefined, {}, undefined],
+  ])("reads the registered way to prove itself: %s", async (_name, methods, reply, expected) => {
+    const routes = linearRoutes(() => json({ client_id: "c", ...reply }, 201));
+    const metadata = "https://mcp.linear.app/.well-known/oauth-authorization-server";
+    const plain = await (await routes[metadata]!(undefined)).json();
+    routes[metadata] = () =>
+      json({ ...plain, ...(methods !== undefined ? { token_endpoint_auth_methods_supported: methods } : {}) });
+    const calls: { url: string; init?: RequestInit }[] = [];
+    const result = await discoverMcpOAuthConfig({
+      serverUrl: "https://mcp.linear.app/mcp",
+      fetch: fakeFetch(routes, calls),
+      pickRedirectUri,
+    });
+    expect(result.oauth.clientAuth).toBe(expected);
+    expect(result.clientSecret?.method).toBe(expected);
+    expect(result.clientSecret?.value.reveal()).toBe(expected === undefined ? undefined : "x");
+    expect(result.oauth).not.toHaveProperty("clientSecret");
+    expect(calls.filter((c) => c.url.endsWith("/register"))).toHaveLength(1);
+  });
+
+  it("asks for a client with a secret when the server refuses one without", async () => {
+    const asked: string[] = [];
+    const routes = linearRoutes((init) => {
+      const method = JSON.parse(String(init?.body)).token_endpoint_auth_method as string;
+      asked.push(method);
+      return method === "none"
+        ? json({ error: "invalid_client_metadata" }, 400)
+        : json({ client_id: "c", client_secret: "x", token_endpoint_auth_method: method, client_secret_expires_at: 2_000_000_000 }, 201);
+    });
+    const result = await discoverMcpOAuthConfig({
+      serverUrl: "https://mcp.linear.app/mcp",
+      fetch: fakeFetch(routes),
+      pickRedirectUri,
+    });
+    expect(asked).toEqual(["none", "client_secret_basic"]);
+    expect(result.clientSecret).toMatchObject({ method: "client_secret_basic", expiresAt: 2_000_000_000_000 });
+  });
+
   it("finds the AS on a path issuer and keeps a user's client id (GitHub shape, no DCR)", async () => {
     const routes: Record<string, Route> = {
       "https://api.githubcopilot.com/mcp/": () =>
@@ -259,19 +304,20 @@ describe("discoverMcpOAuthConfig", () => {
       /token_endpoint is not https/,
     ],
     [
-      "a confidential client registration",
+      "a registration that needs a signed proof",
       (r: Record<string, Route>) => {
         r["https://mcp.linear.app/register"] = () =>
-          json(
-            {
-              client_id: "c",
-              client_secret: "s3cret",
-              token_endpoint_auth_method: "client_secret_basic",
-            },
-            201,
-          );
+          json({ client_id: "c", token_endpoint_auth_method: "private_key_jwt" }, 201);
       },
-      /confidential client/,
+      /prove itself with private_key_jwt.*--oauth-client-id <ID>/,
+    ],
+    [
+      "a registration that needs a secret and brings none",
+      (r: Record<string, Route>) => {
+        r["https://mcp.linear.app/register"] = () =>
+          json({ client_id: "c", token_endpoint_auth_method: "client_secret_basic" }, 201);
+      },
+      /needs a secret \(client_secret_basic\) but sent none/,
     ],
     [
       "a refused registration",

@@ -1585,7 +1585,7 @@ export class FileOmegaRuntimeAdapterRegistry implements OmegaRuntimeAdapterRegis
    */
   private async readDisk(merge: boolean): Promise<void> {
     try {
-      const raw = JSON.parse(await readFile(this.filePath, "utf8")) as unknown;
+      const raw = parseJsonOfFile(await readFile(this.filePath, "utf8"), this.filePath);
       const section = (name: string): unknown[] => (isJsonObject(raw) && Array.isArray(raw[name]) ? raw[name] as unknown[] : []);
       const fold = <T extends { readonly id: string; readonly fingerprint: string }>(
         kind: string,
@@ -3125,3 +3125,4 @@ function runtimeAdapterRegistryPayload(
 // At the end so that no line above it moves (the docs cite this file by line number).
 import { pathSegment } from "./path-segment.js";
 import { sameHostFetch } from "./same-host-fetch.js";
+import { parseJsonOfFile } from "@omega/memory/json-fault";

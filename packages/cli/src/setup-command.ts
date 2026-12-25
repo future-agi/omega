@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { EchoModelProvider, LocalSandbox, probeSandboxDocker, resolveSandboxNetworkConfinement, type SandboxNetworkNoneHostInput } from "@omega/core";
 import { RedactedSecret } from "./connect/redacted-secret.js";
-import { type OmegaConnectStore, isUnusedClaudeToken, type ConnectVendor } from "./connect/store.js";
+import { type OmegaConnectStore, canChatOn, isUnusedClaudeToken, type ConnectVendor } from "./connect/store.js";
 import { OmegaProviderStore } from "./providers/provider-store.js";
 import { getProviderCredential, normalizeProviderId } from "./auth/keyring.js";
 import {
@@ -18,7 +18,7 @@ import {
 import { CONNECT_OAUTH_VENDORS, hasUsableOAuthClient } from "./connect/providers.js";
 import { API_KEY_VENDORS, LOCAL_SERVER_VENDORS, localServerLine, localServerVendorsText, looksLikePastedCredential } from "./connect/vendor-argument.js";
 import { localServerNextStep, setupProviderFlag, setupProviderRefusal, setupVendorWithoutTerminal, setupWordNotUsed, writeSetupProviderRefusal, type SetupProviderFlag } from "./connect/setup-provider-flag.js";
-import { authCommand, loginViaOAuth, readLine, closeInteractivePrompt, PromptInterruptedError, type AuthCommandIo } from "./auth-command.js";
+import { authCommand, loginViaOAuth, signInWithoutChatNote, readLine, closeInteractivePrompt, PromptInterruptedError, type AuthCommandIo } from "./auth-command.js";
 import { claudeCodeSubscriptionRoute, replaceUnusedClaudeTokenWithApiKey } from "./auth-claude-routes.js";
 import { CLAUDE_CODE_BACKEND, CLAUDE_CODE_DEFAULT_MODEL, claudeCodeBinaryPresent } from "./chat/claude-code-backend.js";
 import { detectReusableLoginEntries, reusableLoginDetectedNotice, type ReusableLoginEntry } from "./chat/reusable-login.js";
@@ -305,7 +305,7 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
     const savedVendor = savedBackend === undefined ? undefined : vendorForBackend(savedBackend);
     const first = ready.find((backend) => backend.backend === savedVendor) ?? ready[0];
     if (first !== undefined) {
-      writeOut(io, setupReadyLine(first.backend, workspaceRoot, env, first.source === "stored" ? config.credentials[first.backend]?.authMode : "apiKey"));
+      const stored = first.source === "stored" ? config.credentials[first.backend] : undefined; writeOut(io, setupReadyLine(first.backend, workspaceRoot, env, first.source === "stored" ? stored?.authMode : "apiKey", stored === undefined || canChatOn(first.backend, stored, env)));
     }
     if (verbose) writeOut(io, formatSetupChatOnboardingReceipt(receipt));
     // Detection of a usable backend is success; the wizard does not force changes.
@@ -559,7 +559,7 @@ async function saveLocalServerChoice(
     return 1;
   }
   if (!defaultUpdated) {
-    writeOut(io, `Global default backend unchanged (pass --default to make ${vendor} the default). Start with: omega chat --backend ${vendor} --model ${choice.model}\n`);
+    writeOut(io, `Global default backend unchanged (pass --default to make ${vendor} the default). Start with: omega chat --backend ${vendor} --model ${wordToCopy(choice.model, "MODEL")}\n`);
     return 0;
   }
   const effective = loadChatConfig(workspaceRoot, env);
@@ -568,7 +568,7 @@ async function saveLocalServerChoice(
   } else {
     writeOut(io, `Saved ${vendor}/${choice.model} in ${file}, but ${projectChatConfigPath(workspaceRoot)} chooses ` +
       `${effective.backend ?? "another backend"}${effective.model !== undefined ? `/${effective.model}` : ""} for this project: ` +
-      `\`omega chat --backend ${vendor} --model ${choice.model}\` uses ${vendor} here.\n`);
+      `\`omega chat --backend ${vendor} --model ${wordToCopy(choice.model, "MODEL")}\` uses ${vendor} here.\n`);
   }
   return 0;
 }
@@ -577,20 +577,20 @@ async function saveLocalServerChoice(
  * The closing line of a successful `omega setup`: the model the next chat uses, how to change it,
  * and the one command to run. A bare `omega chat` is named only when the chat config (project, then user)
  * already picks this vendor; otherwise `omega chat` would fall back to the offline echo model, so the
- * command names `--backend`. The saved model counts only while the saved backend is this vendor, as in
- * `augmentArgsWithConfig`.
+ * command names `--backend`, unless the chat cannot run on the stored account (`chats`): `omega chat` says what works.
+ * The saved model counts only while the saved backend is this vendor, as in `augmentArgsWithConfig`.
  */
 function setupReadyLine(
   vendor: ConnectVendor,
   workspaceRoot: string,
   env: NodeJS.ProcessEnv,
-  authMode: Parameters<typeof defaultModelForVendor>[1]
+  authMode: Parameters<typeof defaultModelForVendor>[1], chats = true
 ): string {
   const config = loadChatConfig(workspaceRoot, env);
   const configured = config.backend !== undefined && vendorForBackend(config.backend) === vendor;
   const model = (configured ? config.model?.trim() : undefined)
     || startModel(vendor, authMode, env);
-  const next = configured ? "omega chat" : `omega chat --backend ${vendor}`;
+  const next = configured || !chats ? "omega chat" : `omega chat --backend ${vendor}`;
   const ended = defaultModelNotice({ config, vendor, requested: undefined, used: model, standard: defaultModelForVendor(vendor, authMode), interactive: false, env });
   return `${ended !== undefined ? `${ended}\n` : ""}Ready. Model: ${model} (change with /model). Next: ${next}\n`;
 }
@@ -1215,7 +1215,7 @@ function readHeadlessSetupAnswers(
     const trimmed = raw.trim();
     const source = trimmed.startsWith("{") ? undefined : path.resolve(workspaceRoot, trimmed);
     const text = source === undefined ? trimmed : answersFileText(readFileSync(source));
-    const parsed = JSON.parse(text) as unknown;
+    const parsed = parseJsonText(text);
     if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
       return { ok: false, reason: "answers JSON must be an object" };
     }
@@ -1384,7 +1384,7 @@ function defaultSetupModel(backend: string): string {
     return CLAUDE_CODE_DEFAULT_MODEL;
   }
   const vendor = vendorForBackend(backend);
-  return vendor === undefined ? backend : DEFAULT_MODELS[vendor];
+  return vendor === undefined ? backend : VENDOR_PROFILES[vendor].defaultModel; // DEFAULT_MODELS has no Vertex
 }
 
 function valueAfter(args: readonly string[], flag: string): string | undefined {
@@ -1480,13 +1480,18 @@ async function runSetupOAuth(
     acceptSubscriptionTerms: args.includes("--accept-subscription-terms"),
     yesPassed: args.includes("--yes") || args.includes("-y"),
     forceDevice: args.includes("--device") || args.includes("--headless"),
-    forceBrowser: args.includes("--browser"),
+    forceBrowser: args.includes("--browser"), ...(vendor === "vertex" ? { forceAdc: true } : {}), // its only account sign-in: gcloud's
     ...(enterpriseUrl !== undefined ? { enterpriseUrl } : {}),
     ...(clientId !== undefined ? { clientId } : {}),
     ...(defaultModelOverride !== undefined ? { defaultModelOverride } : {})
   });
   if (code !== 0) return code;
-  const authMode = (await store.load()).credentials[vendor]?.authMode ?? "oauth";
+  const stored = (await store.load()).credentials[vendor];
+  const authMode = stored?.authMode ?? "oauth";
+  if (stored !== undefined && !canChatOn(vendor, stored, env)) {
+    (io.stderr ?? io.stdout).write(signInWithoutChatNote(vendor, makeDefault));
+    return 0;
+  }
   const userDefault = userDefaultModelForSetup(vendor, env, authMode);
   const defaultUpdated = userDefault !== undefined && persistDefaultUserChatBackend(chatConfigHome(store.dir, env), vendor, userDefault, { onlyIfUnset: !makeDefault });
   if (!defaultUpdated && !makeDefault) {
@@ -1746,3 +1751,5 @@ import { incompleteApiKeyReason, pastedApiKey } from "./auth/pasted-api-key.js";
 import { noteSavedProfileHome, savedKeyStore } from "./chat/key-stores.js"; // appended so no line above moves
 import { chatConfigHome } from "./chat/config.js";
 import { plainNamesNotice, withPlainNames } from "./chat-command/plain-names.js";
+import { parseJsonText } from "./json-file.js";
+import { wordToCopy } from "./copy-line.js";

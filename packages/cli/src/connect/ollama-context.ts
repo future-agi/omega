@@ -27,6 +27,26 @@ import { clientModelTotalTimeoutMs } from "../model-total-timeout.js";
 /** The window asked for, in tokens, when the model has that much. */
 export const OLLAMA_CHAT_CONTEXT_TOKENS = 32_768;
 
+/** What a chat's first long request settled for a model: the window each request now asks for, or 0 for the server's own. */
+const settledWindows = new Map<string, number>();
+
+/** The window every request of this process asks for, 0 when the server's own stays, undefined until the first long request. */
+export function settledOllamaWindow(baseUrl: string, model: string): number | undefined {
+  return settledWindows.get(`${ollamaRoot(baseUrl)} ${model}`);
+}
+
+/** The models a chat has loaded now with the window it wants, although Ollama may already hold them with less. */
+const loadingWindows = new Set<string>();
+
+/** Whether {@link withOllamaContextWindow} waits for Ollama to load `model` with the window of the chat. */
+export function isLoadingOllamaWindow(baseUrl: string, model: string): boolean {
+  return loadingWindows.has(`${ollamaRoot(baseUrl)} ${model}`);
+}
+
+function ollamaRoot(baseUrl: string): string {
+  return baseUrl.trim().replace(/\/+$/, "").replace(/\/v1$/, "");
+}
+
 /** About 2,000 tokens, half of the smallest window Ollama gives; it keeps no more of a prompt it cuts. */
 const SHORT_REQUEST_CHARACTERS = 8_000;
 
@@ -42,7 +62,8 @@ export interface OllamaContextOptions {
   /** The key a protected server asks for; `local` and blank, the stand-ins for no key, are not sent. */
   readonly apiKey?: string;
   readonly fetch?: typeof fetch;
-  readonly totalTimeoutMs?: number;
+  readonly totalTimeoutMs?: number /** The provider's idle limit; 0 turns it off. */;
+  readonly timeoutMs?: number;
   readonly firstByteTimeoutMs?: number;
   readonly streamIdleTimeoutMs?: number;
 }
@@ -54,7 +75,7 @@ export function withOllamaContextWindow(
 ): ModelProvider {
   const settings: OllamaContextOptions = Object.assign(Object.create(null), options);
   const { model, baseUrl, apiKey, ...rest } = settings;
-  const root = baseUrl.replace(/\/+$/, "").replace(/\/v1$/, "");
+  const root = ollamaRoot(baseUrl);
   if (/^https:\/\/(?:[^/]+\.)?ollama\.com(?:[:/]|$)/iu.test(root)) return provider;
   const key = apiKey === undefined || apiKey === "local" || apiKey === "" ? {} : { apiKey };
   const { firstByteMs } = resolveModelStreamStallLimits(rest, { local: true });
@@ -64,7 +85,11 @@ export function withOllamaContextWindow(
     MAX_TIMER_MS,
   );
   let settled: ModelProvider | undefined;
-  let looking: Promise<ModelProvider> | undefined;
+  let looking: Promise<Settled> | undefined;
+  const settle = ({ to, window }: Settled): void => {
+    settled = to;
+    settledWindows.set(`${root} ${model}`, window);
+  };
   const route = async (request: ModelRequest): Promise<Route> => {
     const asBefore: Route = { to: provider, request, end: () => undefined };
     // `/api/chat` has no field that makes the model call a tool.
@@ -115,21 +140,25 @@ export function withOllamaContextWindow(
     ).then(
       (window) =>
         window === undefined
-          ? provider
-          : createOllamaChatProvider({
-              ...rest,
-              ...key,
-              id: provider.id,
-              model,
-              baseUrl: root,
-              ...window,
-            }),
-      () => provider,
+          ? { to: provider, window: 0 }
+          : {
+              to: createOllamaChatProvider({
+                ...rest,
+                ...key,
+                id: provider.id,
+                model,
+                baseUrl: root,
+                ...window,
+              }),
+              window: window.numCtx,
+            },
+      () => ({ to: provider, window: 0 }),
     ));
+    loadingWindows.add(`${root} ${model}`);
     try {
-      const to = await Promise.race([asking, aborted(lookUpSignal)]);
-      if (looking === asking && !lookUpSignal.aborted) settled = to;
-      return { ...limited, to };
+      const found = await Promise.race([asking, aborted(lookUpSignal)]);
+      if (looking === asking && !lookUpSignal.aborted) settle(found);
+      return { ...limited, to: found.to };
     } catch {
       // A stopped turn cut the question short: ask again next time.
       if (request.signal?.aborted === true) {
@@ -137,10 +166,11 @@ export function withOllamaContextWindow(
         return limited;
       }
       // The server did not get the model ready in time. The next try and later messages are sent as before.
-      settled = provider;
+      settle({ to: provider, window: 0 });
       total.end();
       throw lookUpSignal.reason;
     } finally {
+      loadingWindows.delete(`${root} ${model}`);
       load.end();
     }
   };
@@ -171,6 +201,12 @@ export function withOllamaContextWindow(
   return keepInternalCallsOnGenerate(provider, wrapped);
 }
 
+/** Where the calls go from now on, and the window they ask for; 0 leaves it to the server. */
+interface Settled {
+  readonly to: ModelProvider;
+  readonly window: number;
+}
+
 /** Where a call goes, the request to send there, and what to do when it has ended. */
 interface Route {
   readonly to: ModelProvider;
@@ -196,6 +232,30 @@ function aborted(signal: AbortSignal): Promise<never> {
     if (signal.aborted) reject(signal.reason);
     else signal.addEventListener("abort", () => reject(signal.reason), { once: true });
   });
+}
+
+/**
+ * The window a chat asks for when Ollama holds the model with less, or undefined when the server's own window stays.
+ * `shown` is Ollama's answer about the model (`/api/show`).
+ */
+export function wantedOllamaWindow(shown: Record<string, unknown>): number | undefined {
+  // A model Ollama runs in its cloud has the window it has there.
+  if (shown.remote_host !== undefined || shown.remote_model !== undefined) return undefined;
+  // Without tools the chat's request is refused either way: the answer that says so need not wait for the model to load.
+  if (Array.isArray(shown.capabilities) && !shown.capabilities.includes("tools")) return undefined;
+  if (typeof shown.parameters === "string" && /^\s*num_ctx\s/mu.test(shown.parameters))
+    return undefined;
+  const longest = longestOllamaWindow(shown);
+  return longest === undefined ? undefined : Math.min(OLLAMA_CHAT_CONTEXT_TOKENS, longest);
+}
+
+/** The most tokens the model itself can take, by Ollama's answer about it. */
+export function longestOllamaWindow(shown: Record<string, unknown>): number | undefined {
+  return tokens(
+    Object.entries(record(shown.model_info) ?? {}).find(([key]) =>
+      key.endsWith(".context_length"),
+    )?.[1],
+  );
 }
 
 /**
@@ -239,20 +299,8 @@ async function ollamaContextWindow(
   };
 
   const shown = await ask("show", {});
-  // A model Ollama runs in its cloud has the window it has there.
-  if (shown === undefined || shown.remote_host !== undefined || shown.remote_model !== undefined)
-    return undefined;
-  // Without tools the chat's request is refused either way: the answer that says so need not wait for the model to load.
-  if (Array.isArray(shown.capabilities) && !shown.capabilities.includes("tools")) return undefined;
-  if (typeof shown.parameters === "string" && /^\s*num_ctx\s/mu.test(shown.parameters))
-    return undefined;
-  const longest = tokens(
-    Object.entries(record(shown.model_info) ?? {}).find(([key]) =>
-      key.endsWith(".context_length"),
-    )?.[1],
-  );
-  if (longest === undefined) return undefined;
-  const wanted = Math.min(OLLAMA_CHAT_CONTEXT_TOKENS, longest);
+  const wanted = shown === undefined ? undefined : wantedOllamaWindow(shown);
+  if (shown === undefined || wanted === undefined) return undefined;
   const toolResultImages =
     Array.isArray(shown.capabilities) && shown.capabilities.includes("vision");
 

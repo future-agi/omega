@@ -4721,7 +4721,7 @@ function readContextStoreFileIfChanged(filePath: string, previous: string | unde
   const signature = stat.changedAtMs !== undefined && !(Date.now() - stat.changedAtMs >= CONTEXT_STORE_RACY_MS) ? undefined : stat.signature;
   if (stat.signature === "missing") return { signature, raw: undefined };
   try {
-    return { signature, raw: JSON.parse(readFileSync(filePath, "utf8")) as unknown };
+    return { signature, raw: parseJsonOfFile(readFileSync(filePath, "utf8"), filePath) as unknown };
   } catch (error) {
     if (isMissingFileError(error)) return { signature: undefined, raw: undefined };
     throw error;
@@ -6940,3 +6940,4 @@ function shouldSkipOpenBookNoSupportContract(
 }
 
 export { listAlwaysKindRecords, listLearnedStandingRules, maybeRunMemoryConsolidation, STANDING_RULE_TAGS, type AutoConsolidateOptions } from "./standing-rules-consolidation.js";
+import { parseJsonOfFile } from "@omega/memory/json-fault";

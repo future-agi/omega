@@ -17,6 +17,7 @@ import path from "node:path";
 import type { McpServerEntry } from "../mcp-command.js";
 import { serverCarriesKey } from "./settings-secrets.js";
 import type { ImportedMcpServer } from "./types.js";
+import { variableToCopy, wordToCopy } from "../copy-line.js";
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === "object" && !Array.isArray(value)
@@ -295,9 +296,9 @@ export function importedServerNotes(servers: readonly ImportedMcpServer[], setti
     const variables = [...new Set(waiting.flatMap((server) => server.needs!))];
     const first = variables[0]!;
     notes.push(`Still without a key: ${list(named("needs"))}. ` +
-      (platform === "win32" ? `Set it with setx ${first} "your key", then open a new terminal.` : `Type /mcp key ${first} in the chat, or set it in your shell.`));
+      (platform === "win32" ? `Set it with setx ${variableToCopy(first)} "your key", then open a new terminal.` : `Type /mcp key ${first} in the chat, or set it in your shell.`));
   }
   const off = servers.filter((server) => server.enabled === false).map((server) => server.name);
-  if (off.length > 0) notes.push(`Switched off there, so off here too: ${list(off)}. Turn one on with: omega mcp enable ${/^[\w.-]+$/.test(off[0]!) ? off[0]! : `"${off[0]!}"`}`);
+  if (off.length > 0) notes.push(`Switched off there, so off here too: ${list(off)}. Turn one on with: omega mcp enable ${wordToCopy(off[0]!, "NAME")}`);
   return notes;
 }

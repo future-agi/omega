@@ -311,10 +311,10 @@ async function gatedServerRefusals(connection: OmegaMcpTools, env: NodeJS.Proces
   };
 }
 
-/** `value` with a leading home directory written as `~`, quoted for a POSIX shell when it needs quotes. */
+/** `value` with a leading home directory written as `~`, quoted when it needs quotes. */
 function shellWord(value: string, home: string | undefined): string {
-  const plain = (text: string) => /^[A-Za-z0-9_@%+=:,./-]+$/.test(text);
-  const quote = (text: string) => (plain(text) ? text : `'${text.replaceAll("'", "'\\''")}'`);
+  // The shell reads each word back as it is written.
+  const quote = (text: string) => argumentToCopy(text) ?? "VALUE";
   if (home !== undefined && home !== "" && home !== "/" && (value === home || value.startsWith(`${home}/`))) {
     const rest = value.slice(home.length + 1);
     return rest === "" ? "~" : `~/${quote(rest)}`;
@@ -329,7 +329,7 @@ function shellWord(value: string, home: string | undefined): string {
  */
 export function mcpTrustCommand(server: OmegaMcpServerConfig, home: string | undefined): string {
   const word = (value: string) => shellWord(value, home);
-  const head = ["omega mcp add", word(server.name)];
+  const head = ["omega mcp add", quotedToCopy(server.name) ?? "NAME"];
   if (server.url !== undefined) {
     const flags = ["--url", word(server.url)];
     if (server.transport === "sse" || server.transport === "auto") flags.push("--transport", server.transport);
@@ -339,8 +339,10 @@ export function mcpTrustCommand(server: OmegaMcpServerConfig, home: string | und
   }
   const flags = Object.entries(server.env ?? {}).flatMap(([key, value]) => ["--env", `${word(key)}=${value === "" ? "" : "<value>"}`]);
   const command = [server.command ?? "", ...(server.args ?? [])];
+  // PowerShell drops a bare one.
+  const dashes = process.platform === "win32" ? '"--"' : "--";
   return command.some((part) => part.startsWith("-"))
-    ? [...head, ...flags, "--trusted", "--", ...command.map(word)].join(" ")
+    ? [...head, ...flags, "--trusted", dashes, ...command.map(word)].join(" ")
     : [...head, ...command.map(word), ...flags, "--trusted"].join(" ");
 }
 
@@ -420,6 +422,8 @@ const MAX_APPROVAL_WAIT_MS = 300_000;
 export interface RunMcpApprovalOptions {
   readonly storePath: string;
   readonly waitMs: number;
+  /** The person named the store with `--permission-store`. */
+  readonly storeNamed?: boolean;
 }
 
 function permissionApprovalMetadata(data: TraceEvent["data"]): { readonly permissionRequestId?: string; readonly permissionStatus?: string } | undefined {
@@ -462,17 +466,17 @@ export function runMcpApprovalOptions(args: readonly string[]): RunMcpApprovalOp
       throw new Error(`--approval-wait must be a whole number of milliseconds from 0 to ${MAX_APPROVAL_WAIT_MS}.`);
     }
   }
-  return { storePath, waitMs };
+  return { storePath, waitMs, storeNamed: storeIndex >= 0 };
 }
 
-/** `store` showing only the grants `keep` admits, read afresh on every lookup; requests and writes pass straight through. */
-function grantsWhere(store: FilePermissionStore, keep: (grant: PermissionGrantRecord) => boolean): PermissionStore {
+/** `store` showing only the grants `keep` admits, read afresh on every lookup, and joining a call only to a pending request that `asksToo` admits; the rest passes straight through. */
+function grantsWhere(store: FilePermissionStore, keep: (grant: PermissionGrantRecord) => boolean, asksToo: (request: PermissionRequestRecord) => boolean = () => true): PermissionStore {
   return {
     createRequest: (input) => store.createRequest(input),
     getRequest: (id) => store.getRequest(id),
     listRequests: (filter) => store.listRequests(filter),
     updateRequest: (id, patch) => store.updateRequest(id, patch),
-    upsertPendingRequest: (choose) => store.upsertPendingRequest(choose),
+    upsertPendingRequest: (choose) => store.upsertPendingRequest((pending) => choose(pending.filter(asksToo))),
     createGrant: (input) => store.createGrant(input),
     listGrants: async (filter) => (await store.listGrants(filter)).filter(keep),
     updateGrant: (id, patch) => store.updateGrant(id, patch)
@@ -492,10 +496,13 @@ export function createRunMcpApprovalHandler(options: {
   readonly storePath: string;
   /**
    * `true` only when the run's directory is trusted: `directoryTrustAutoApprovalGate` over the run's cwd. Read on every
-   * call. A `per-call` grant still answers its one queued call, and the grant made for this run's own request while it
-   * waits (`--approval-wait`) still covers that call, whatever its duration: that is a person's answer, not a memory.
+   * call. A `per-call` grant still answers its one queued call when it was given in this folder on this computer, and the
+   * grant made for this run's own request while it waits (`--approval-wait`) still covers that call, whatever its duration:
+   * that is a person's answer, not a memory.
    */
   readonly trustAllowsAutoApprovals: () => boolean;
+  /** The person named the store: every grant in it is theirs to use, also one this computer did not sign. */
+  readonly storeNamed?: boolean;
   readonly waitMs?: number;
   readonly json?: boolean;
   readonly stderr?: (text: string) => void;
@@ -503,9 +510,18 @@ export function createRunMcpApprovalHandler(options: {
 }) {
   const store = new FilePermissionStore(options.storePath);
   const trusted = options.trustAllowsAutoApprovals;
-  // Every grant lookup sees only what the directory's trust admits; `standing` finds what it withholds, to say so.
-  const controller = new PermissionController(grantsWhere(store, (grant) => grant.duration === "per-call" || trusted()));
-  const standing = new PermissionController(grantsWhere(store, (grant) => grant.duration !== "per-call"));
+  // Asked anew for each gated call: a run without one does not load it.
+  let yesOf: ((grant: PermissionGrantRecord) => PermissionYes) | undefined;
+  // Whose yes it is: one given for another folder never counts here, one this computer did not sign only in a trusted folder.
+  const yes = (grant: PermissionGrantRecord): PermissionYes => (options.storeNamed === true ? "here" : yesOf?.(grant) ?? "elsewhere");
+  const given = (grant: PermissionGrantRecord): boolean => { const whose = yes(grant); return whose === "here" || (whose === "unknown" && trusted()); };
+  // Every grant lookup sees only what the directory's trust admits; `standing` and `notGiven` find what is withheld, to say so.
+  const counts = (grant: PermissionGrantRecord): boolean => (grant.duration === "per-call" || trusted()) && given(grant);
+  // A question of another folder in the same file is not this one's.
+  let note: { readonly folder: string | undefined; readonly of: (request: PermissionRequestRecord) => string | undefined } | undefined;
+  const controller = new PermissionController(grantsWhere(store, counts, (request) => note?.of(request) === note?.folder));
+  const standing = new PermissionController(grantsWhere(store, (grant) => grant.duration !== "per-call" && ["here", "unknown"].includes(yes(grant))));
+  const notGiven = new PermissionController(grantsWhere(store, (grant) => !given(grant)));
   const waitMs = options.waitMs ?? 0;
   const pollIntervalMs = Math.max(10, options.pollIntervalMs ?? 50);
   const stderr = options.stderr ?? ((text: string) => { process.stderr.write(text); });
@@ -515,7 +531,9 @@ export function createRunMcpApprovalHandler(options: {
   const consumeQueuedGrant = async (
     approval: ToolApprovalRequest,
     context: RuntimeContext,
-    requiredRequestId?: string
+    requiredRequestId?: string,
+    admits: (grant: PermissionGrantRecord) => boolean = given,
+    refused?: (grant: PermissionGrantRecord) => void
   ): Promise<ToolApprovalDecision | undefined> => {
     const userId = Object.hasOwn(context, "userId") ? context.userId : undefined;
     const workspaceId = Object.hasOwn(context, "workspaceId") ? context.workspaceId : undefined;
@@ -527,9 +545,12 @@ export function createRunMcpApprovalHandler(options: {
       ...(workspaceId !== undefined ? { workspaceId } : {}),
       reason: "Consumed by omega run CLI approval.",
       match: (grant, reqRecord) => {
-        if (requiredRequestId !== undefined) return grant.requestId === requiredRequestId;
         const metadata = reqRecord !== undefined && Object.hasOwn(reqRecord, "metadata") ? reqRecord.metadata : undefined;
-        return metadata !== undefined && Object.hasOwn(metadata, "omegaRunMcpReview") && metadata.omegaRunMcpReview === true;
+        const covers = requiredRequestId !== undefined
+          ? grant.requestId === requiredRequestId
+          : metadata !== undefined && Object.hasOwn(metadata, "omegaRunMcpReview") && metadata.omegaRunMcpReview === true;
+        if (covers && !admits(grant)) refused?.(grant);
+        return covers && admits(grant);
       }
     });
     if (consumed === undefined) return undefined;
@@ -548,6 +569,11 @@ export function createRunMcpApprovalHandler(options: {
   };
 
   return async (approval: ToolApprovalRequest, context: RuntimeContext): Promise<ToolApprovalDecision> => {
+    if (options.storeNamed !== true) {
+      const { askedIn, folderToNote, permissionYesIn } = await import("./permission-yes.js");
+      yesOf = permissionYesIn(options.storePath);
+      note = { folder: folderToNote(options.storePath), of: askedIn };
+    }
     const activeGrant = await controller.activeGrantForToolApproval(approval, context);
     if (activeGrant !== undefined) {
       if (activeGrant.duration !== "per-call") {
@@ -557,10 +583,14 @@ export function createRunMcpApprovalHandler(options: {
       if (consumedActive !== undefined) return consumedActive;
     }
 
-    const consumed = await consumeQueuedGrant(approval, context);
+    const unused: PermissionGrantRecord[] = [];
+    const consumed = await consumeQueuedGrant(approval, context, undefined, given, (grant) => { unused.push(grant); });
     if (consumed !== undefined) return consumed;
 
-    const decision = await controller.resolveToolApproval(approval, context, { metadata: { omegaRunMcpReview: true } });
+    // What is in the store now is not an answer to the question this run is about to ask.
+    const before = new Set((await store.listGrants()).map((grant) => grant.id));
+
+    const decision = await controller.resolveToolApproval(approval, context, { metadata: { omegaRunMcpReview: true, ...(note?.folder !== undefined ? { omegaAskedIn: note.folder } : {}) } });
     if (decision.approved) return decision;
 
     const requestId = typeof decision.metadata?.permissionRequestId === "string" ? decision.metadata.permissionRequestId : undefined;
@@ -572,7 +602,8 @@ export function createRunMcpApprovalHandler(options: {
     const withheldNote = withheld === undefined
       ? ""
       : ` A standing grant (${withheld.duration}) covers it, but this directory is running REDUCED (directory trust), which withholds remembered approvals; to use it, trust this directory: run \`${TRUST_DIRECTORY_COMMAND}\` in it.`;
-    const cause = `Tool ${toolLabel} requires approval (request ${requestId}).${withheldNote}`;
+    const other = withheld === undefined ? unused[0] ?? await notGiven.activeGrantForToolApproval(approval, context) : undefined;
+    const cause = `Tool ${toolLabel} requires approval (request ${requestId}).${withheldNote}${other === undefined ? "" : notGivenNote(yes(other), options.storePath)}`;
     if (json) {
       stderr(`${JSON.stringify({ code: MCP_APPROVAL_REQUESTED, requestId, toolName: toolLabel, cause, next: nextCmd })}\n`);
     } else {
@@ -587,17 +618,22 @@ export function createRunMcpApprovalHandler(options: {
       const current = await store.getRequest(requestId);
       if (current === undefined || current.status === "pending") continue;
       if (current.status === "approved") {
-        const consumedWaited = await consumeQueuedGrant(approval, context, requestId);
+        // The command marks the question first and writes the approval a moment later.
+        if (!(await store.listGrants()).some((grant) => grant.requestId === requestId)) continue;
+        const answers = (grant: PermissionGrantRecord): boolean => given(grant) || (grant.requestId === requestId && !before.has(grant.id) && yes(grant) !== "elsewhere");
+        const consumedWaited = await consumeQueuedGrant(approval, context, requestId, answers);
         if (consumedWaited !== undefined) return consumedWaited;
         // A reduced directory withholds remembered grants, not the answer to this run's own request.
-        const answered = trusted() ? controller : new PermissionController(grantsWhere(store, (grant) => grant.requestId === requestId));
+        const answered = new PermissionController(grantsWhere(store, (grant) => counts(grant) || (grant.requestId === requestId && answers(grant))));
         const covered = await answered.activeGrantForToolApproval(approval, context);
         if (covered !== undefined && covered.duration !== "per-call") {
           return answered.resolveToolApproval(approval, context);
         }
         return {
           approved: false,
-          reason: `Permission grant for request ${requestId} was already consumed or revoked.`,
+          reason: (await store.listGrants()).some((grant) => grant.requestId === requestId && yes(grant) === "elsewhere")
+            ? `Permission request ${requestId} was approved for another folder. Approve the call in this one, or name the file with --permission-store.`
+            : `Permission grant for request ${requestId} was already consumed or revoked.`,
           ...(current.reviewerId !== undefined ? { reviewerId: current.reviewerId } : {}),
           metadata: {
             permissionRequestId: requestId,
@@ -674,7 +710,7 @@ function answersInTime(server: OmegaMcpServerConfig & { readonly fromMap?: true 
   client.listTools = async (...args: Parameters<McpClient["listTools"]>) => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<never>((_resolve, reject) => {
-      timer = setTimeout(() => reject(new Error(`did not answer within ${waitMs / 1_000} seconds, so this run goes on without it (omega mcp test ${server.name} waits longer)`)), waitMs);
+      timer = setTimeout(() => reject(new Error(`did not answer within ${waitMs / 1_000} seconds, so this run goes on without it (omega mcp test ${wordToCopy(server.name, "NAME")} waits longer)`)), waitMs);
     });
     try {
       return await Promise.race([listTools(...args), late]);
@@ -686,3 +722,16 @@ function answersInTime(server: OmegaMcpServerConfig & { readonly fromMap?: true 
 }
 
 const blockedLine = (server: OmegaMcpServerConfig, reason: string): string => `mcp: ${maskEchoedSpan(server.name)} not started: ${reason}\n`;
+
+/** Why an approval that covers the call does not count, and the ways that also work without a terminal. */
+function notGivenNote(whose: PermissionYes, storePath: string): string {
+  const shown = shellWord(storePath, undefined);
+  const why = whose !== "unknown"
+    ? "belongs to another folder, or to this one before it was moved"
+    : "is not signed for this folder on this computer (one from an earlier release never is)";
+  const trust = whose !== "unknown" ? "" : ` trust this folder: run \`${TRUST_DIRECTORY_COMMAND}\` in it, at a terminal,`;
+  return ` An approval in ${shown} covers it, but it ${why}, so it is not used. Approve the call here,${trust} or name the file with \`--permission-store ${shown}\`.`;
+}
+import type { PermissionRequestRecord } from "@omega/core";
+import type { PermissionYes } from "./permission-yes.js";
+import { argumentToCopy, quotedToCopy, wordToCopy } from "./copy-line.js";

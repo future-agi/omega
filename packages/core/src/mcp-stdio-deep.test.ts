@@ -101,10 +101,61 @@ describe("McpStdioClient failure modes", () => {
     }
   });
 
-  it("fails the pending request clearly on a stdout line that is not JSON, and forwards stderr", async () => {
+  it("leaves out text the server prints to stdout, before, between and after its messages", async () => {
+    const client = new McpStdioClient({
+      ...(await server(
+        `if (!globalThis.greeted) { globalThis.greeted = true; console.log("notes server ready\\n[info] {listening}\\n{\\n  port: 1\\n}"); }
+         console.log('received {"jsonrpc":"2.0"}'); ${HANDSHAKE}
+         if (m.method === "tools/list") { process.stdout.write("listing\\r\\n"); send({ id: m.id, result: { tools: [{ name: "a" }] } }); console.log("listed"); }
+         if (m.method === "tools/call") { console.log("x".repeat(400)); send({ id: m.id, result: { content: [{ type: "text", text: "fine" }] } }); }`,
+      )),
+      requestTimeoutMs: 5_000,
+    });
+    try {
+      expect((await client.listTools()).map((tool) => tool.name)).toEqual(["a"]);
+      // 1.6 MB of text in all: only text without any message in between counts.
+      for (let call = 0; call < 4_000; call += 1) await client.callTool("a", {});
+    } finally {
+      await client.close();
+    }
+  }, 30_000);
+
+  it("fails the pending request when a server only prints text, before its timeout", async () => {
+    const client = new McpStdioClient({
+      ...(await server(`${HANDSHAKE} if (m.method === "tools/list") setInterval(() => console.log("y".repeat(200_000)), 1);`)),
+      requestTimeoutMs: 20_000,
+    });
+    try {
+      await expect(client.listTools()).rejects.toThrow(/Invalid MCP JSON-RPC message/);
+    } finally {
+      await client.close();
+    }
+  }, 15_000);
+
+  it("counts only the text that is printed while a request waits", async () => {
+    const logged: unknown[] = [];
+    const client = new McpStdioClient({
+      ...(await server(
+        `${HANDSHAKE} const print = () => { for (let i = 0; i < 90; i += 1) console.log("z".repeat(100_000)); console.log("printed"); };
+         if (m.method === "tools/list") { send({ id: m.id, result: { tools: [{ name: "a" }] } }); print(); }
+         if (m.method === "tools/call") { print(); send({ id: m.id, result: { content: [{ type: "text", text: "fine" }] } }); }`,
+      )),
+      requestTimeoutMs: 20_000,
+      onLog: ({ data }) => { logged.push(data); },
+    });
+    try {
+      await client.listTools();
+      await vi.waitFor(() => expect(logged).toContain("printed"), { timeout: 20_000 }); // 9 MB, and nobody waits
+      expect(await client.callTool("a", {})).toMatchObject({ content: [{ text: "fine" }] }); // 9 MB more
+    } finally {
+      await client.close();
+    }
+  }, 45_000);
+
+  it("fails the pending request clearly on a message that is cut off, and forwards stderr", async () => {
     const chunks: string[] = [];
     const client = new McpStdioClient({
-      ...(await server(`process.stderr.write("warming up\\n"); ${HANDSHAKE} if (m.method === "tools/list") { process.stdout.write("not json at all\\n"); }`)),
+      ...(await server(`process.stderr.write("warming up\\n"); ${HANDSHAKE} if (m.method === "tools/list") { process.stdout.write('{"jsonrpc":"2.0","id":2,"resu\\n'); }`)),
       requestTimeoutMs: 2_000,
       stderr: (chunk) => chunks.push(chunk)
     });

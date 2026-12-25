@@ -176,7 +176,7 @@ export async function main() {
 
 <!-- annotations -->
 1. Reads `process.stdin` and writes `process.stdout`; pass `input` and `output` to use other streams.
-2. Standard output carries only MCP messages, so log to standard error. A stray line on standard output breaks the client.
+2. Standard output carries only MCP messages, so log to standard error. Omega skips a stray text line; other clients may fail.
 3. Resolves when the client closes the input and every response is written.
 
 A client's `notifications/cancelled` aborts the call's `context.signal`, and no response is sent for it.

@@ -11,8 +11,8 @@
  * unset variable, `${X/a/b}`, `~user` become an `unknown` piece (any text, `/` included); `$?`, `$$`,
  * `$((…))` become a `digits` piece. The guard decides what an unknown means where it appears.
  */
-import type { ShellPart, ShellToken, ShellWord } from "./shell-line-lexer.js";
-import { evaluateComplexParam } from "./shell-line-params.js";
+import { lexShellLine, type ShellPart, type ShellSearch, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
+import { complexParamName, evaluateComplexParam } from "./shell-line-params.js";
 
 export type ShellPiece =
   | { readonly kind: "lit"; readonly text: string; readonly glob: boolean }
@@ -31,6 +31,9 @@ export type ShellParamValue =
   | { readonly kind: "digits" }
   | { readonly kind: "unknown" };
 
+/** What a value that is not known counts as: `empty`, or what the line gave it last, and with the word of each `${X:+word}` (`set`). */
+export type UnknownAs = "empty" | "set";
+
 export interface ShellExpansionScope {
   /** `$NAME` / `${NAME}` / `$1` / `$@` … */
   param(name: string): ShellParamValue;
@@ -41,6 +44,14 @@ export interface ShellExpansionScope {
   readonly ifsMayChange: boolean;
   /** Told what reading a word costs, in characters of a value; throws once the line has cost too much. */
   readonly spend?: (cost: number) => void;
+  /** Omitted: a value that is not known stays unknown. Otherwise {@link param} gives none that is. */
+  readonly unknownAs?: UnknownAs;
+  /** The count of the line for reading such a word, where {@link unknownAs} is given. */
+  readonly search?: ShellSearch;
+  /** Told what a `${X:=word}` sets, where {@link unknownAs} is given. */
+  readonly sets?: (name: string, text: string) => void;
+  /** Whether something gives `name` a value, as an assignment of the line does, where {@link unknownAs} is given. */
+  readonly isGiven?: (name: string) => boolean;
 }
 
 type Atom =
@@ -78,23 +89,26 @@ export function expandShellWord(word: ShellWord, scope: ShellExpansionScope, ass
 
 function toAtoms(parts: readonly ShellPart[], scope: ShellExpansionScope): Atom[] {
   const atoms: Atom[] = [];
-  for (const part of parts) {
+  const isFolder = scope.unknownAs === undefined ? [] : inFrontOfASlash(parts);
+  for (const [index, part] of parts.entries()) {
     switch (part.kind) {
       case "text":
         if (part.text.length === 0 && part.quoted) atoms.push({ value: { kind: "text", text: "" }, quoted: true });
         for (const ch of part.text) atoms.push({ ch, quoted: part.quoted });
         break;
       case "param":
-        atoms.push({ value: scope.param(part.name), quoted: part.quoted });
+        atoms.push(...asFolder([{ value: scope.param(part.name), quoted: part.quoted }], isFolder[index], scope, part.name));
         break;
       case "complex-param":
         part.nested.forEach((body) => scope.nested(body));
-        atoms.push({ value: evaluateComplexParam(part.text, (name) => scope.param(name), scope.spend), quoted: part.quoted });
+        if (scope.unknownAs !== undefined) atoms.push(...asFolder(withoutUnknown(part.text, part.quoted, scope), isFolder[index], scope, part.nested.length > 0 ? undefined : complexParamName(part.text)));
+        else atoms.push({ value: evaluateComplexParam(part.text, (name) => scope.param(name), scope.spend), quoted: part.quoted });
         break;
       case "command-sub":
         scope.nested(part.body);
         scope.unresolved("unresolvable_shell_construct", "command substitution");
-        atoms.push({ value: { kind: "unknown" }, quoted: part.quoted });
+        if (scope.unknownAs !== undefined) atoms.push(...asFolder([{ value: { kind: "text", text: "" }, quoted: part.quoted }], isFolder[index], scope));
+        else atoms.push({ value: { kind: "unknown" }, quoted: part.quoted });
         break;
       case "arith":
         part.nested.forEach((body) => scope.nested(body));
@@ -109,6 +123,56 @@ function toAtoms(parts: readonly ShellPart[], scope: ShellExpansionScope): Atom[
     }
   }
   return atoms;
+}
+
+/**
+ * What a part gives, where {@link ShellExpansionScope.unknownAs} is given. In front of a `/` it is a folder (`"$dir/etc"`): what
+ * has a value, or prints one, is no empty folder there, but one that is not known. `name`: the variable; omitted for what a command prints.
+ */
+function asFolder(atoms: Atom[], isFolder: boolean | undefined, scope: ShellExpansionScope, name?: string): Atom[] {
+  if (isFolder !== true || !atoms.every((atom) => "value" in atom && atom.value.kind === "text" && atom.value.text === "")) return atoms;
+  if (name !== undefined && scope.isGiven?.(name) !== true) return atoms;
+  return atoms.slice(0, 1).map((atom) => ({ value: { kind: "unknown" }, quoted: atom.quoted }));
+}
+
+/** For each part of a word: whether the next text behind it begins with a `/`. */
+function inFrontOfASlash(parts: readonly ShellPart[]): readonly boolean[] {
+  const found: boolean[] = [];
+  let isSlash = false;
+  for (let at = parts.length - 1; at >= 0; at -= 1) {
+    const part = parts[at]!;
+    found[at] = isSlash;
+    if (part.kind === "text" && part.text !== "") isSlash = part.text.startsWith("/");
+  }
+  return found;
+}
+
+/** `X:-word`, also for an element (`X[0]:-word`) and a special parameter (`@:-word`). */
+const WITH_A_WORD = /^!?([A-Za-z_][A-Za-z0-9_]*|[0-9]+|[@*#?$!-])(?:\[[^\]]*\])?:?([-=+])([\s\S]*)$/;
+
+/** A `${text}` for {@link ShellExpansionScope.unknownAs}: what is not known is empty, or the word that stands for it. */
+function withoutUnknown(text: string, quoted: boolean, scope: ShellExpansionScope): Atom[] {
+  const [, name = "", sign = "", word = ""] = WITH_A_WORD.exec(text) ?? [];
+  const value = evaluateComplexParam(text, (of) => scope.param(of), scope.spend);
+  if (sign === "+" ? scope.unknownAs === "set" : sign !== "" && value.kind === "unknown") {
+    const atoms = wordAtoms(word, quoted, scope);
+    if (sign === "=") scope.sets?.(name, atoms.map((atom) => ("ch" in atom ? atom.ch : atom.value.kind === "text" ? atom.value.text : "")).join(""));
+    return atoms;
+  }
+  const isKnown = value.kind === "text" ? value.text !== "" : value.kind !== "unknown";
+  if (isKnown || /^\w+:?\?/.test(text)) return [{ value: isKnown ? value : { kind: "unknown" }, quoted }]; // the shell stops at a `${X:?}` that is empty
+  // `"${X[@]}"` and `"$@"` without an element are no word, not an empty one.
+  return [{ value: /^@$|\[@\]$/.test(text) ? { kind: "fields", fields: [] } : { kind: "text", text: "" }, quoted }];
+}
+
+/** The word behind the sign of a `${X:-word}`, which can hold quotes and expansions of its own. */
+function wordAtoms(word: string, quoted: boolean, scope: ShellExpansionScope): Atom[] {
+  if (!/[$`\\'"]/.test(word)) return [{ value: { kind: "text", text: word }, quoted }];
+  scope.spend?.(LITERAL_CHARACTER_COST * word.length);
+  const own: ShellExpansionScope = { ...scope, nested: () => undefined }; // what its substitutions run is read with the line
+  const words = lexShellLine(word, false, false, undefined, scope.search).tokens.flatMap((token) => (token.kind === "word" ? [toAtoms(token.parts, own)] : []));
+  const atoms = words.flatMap((each, index) => (index === 0 ? each : [{ value: { kind: "text", text: " " }, quoted } as const, ...each]));
+  return quoted ? atoms.map((atom) => ({ ...atom, quoted })) : atoms;
 }
 
 /** Arithmetic that can assign, index an array or run a substitution — decided only at run time. */

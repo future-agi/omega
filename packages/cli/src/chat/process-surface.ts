@@ -1,7 +1,7 @@
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import { formatProcessStatus, type ChatStatusBackgroundTask } from "./status-formatters.js";
 import type { ChatCommandIo } from "./types.js";
-import { writeOut } from "./utils.js";
+import { writePlainOut as writeOut } from "./utils.js";
 import {
   buildWorkflowCockpitSummary,
   type ChatWorkflowCockpitSummary

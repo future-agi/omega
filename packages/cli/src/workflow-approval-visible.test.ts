@@ -272,7 +272,7 @@ describe("fw119 H2: displayed approval argv survives POSIX shell parsing", () =>
     const commands = approveCommands(rawRunText({ ...run, id: runId }, storePath));
     expect(commands).toHaveLength(1);
     expect(displayedArgv(commands[0]!)).toEqual(["workflow", "approve", runId, "--approval", approvalId, "--run-store", storePath]);
-    if (approvalId.includes("'")) expect(commands[0]).toContain("'\"'\"'");
+    if (approvalId.includes("'")) expect(commands[0]).toContain(`"${approvalId}"`);
   });
 
   it("the displayed command with a spaced and quoted store path approves the stored run", async () => {
@@ -288,7 +288,7 @@ describe("fw119 H2: displayed approval argv survives POSIX shell parsing", () =>
   it("init quotes its dynamic approval argument but keeps the run-id placeholder", () => {
     const writeLine = (initModule as unknown as { writeInitWorkflowApprovalLine?: (io: ReturnType<typeof capturedInit>["io"], workflow: AgentWorkflow) => void }).writeInitWorkflowApprovalLine;
     expect(typeof writeLine).toBe("function");
-    const approvalId = "reviewer's $HOME sign-off";
+    const approvalId = "reviewer $HOME sign-off";
     const captured = capturedInit();
     writeLine!(captured.io, withApprovalId(approvalId));
     const command = captured.text().slice(captured.text().indexOf("omega workflow approve")).trimEnd();

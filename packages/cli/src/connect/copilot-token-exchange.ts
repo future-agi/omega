@@ -26,6 +26,23 @@ const COPILOT_EDITOR_HEADERS: Readonly<Record<string, string>> = Object.freeze({
   "editor-plugin-version": "copilot-chat/0.26.7"
 });
 
+/** What the exchange's refusal means. GitHub's own reply is not repeated. */
+const COPILOT_SIGN_IN_ENDED =
+  "GitHub no longer accepts this sign-in (401 at /copilot_internal/v2/token). Run `omega login github-copilot --oauth` again.";
+const COPILOT_NO_PLAN =
+  "GitHub gives this account no access to Copilot (403 at /copilot_internal/v2/token). " +
+  "Start a Copilot plan at https://github.com/settings/copilot, or run `omega login github-copilot --oauth` with an account that has one.";
+
+const COPILOT_RATE_LIMIT = "GitHub's rate limit is reached for this account at /copilot_internal/v2/token. Wait a minute, then try again.";
+const COPILOT_EXCHANGE_FAILED =
+  "Failed to exchange the GitHub OAuth token for a GitHub Copilot API token at /copilot_internal/v2/token. " +
+  "Check that this GitHub account has a Copilot subscription, or run `omega login github-copilot --oauth` again.";
+
+/** `message` as 1.9.0 worded it: one sentence for every refusal. What a script reads on stdout keeps it. */
+export function copilotRefusalIn190(message: string): string {
+  return [COPILOT_SIGN_IN_ENDED, COPILOT_NO_PLAN, COPILOT_RATE_LIMIT].reduce((text, now) => text.replace(now, COPILOT_EXCHANGE_FAILED), message);
+}
+
 /** The GitHub API origin that serves `/copilot_internal/v2/token`: `api.github.com`, or `api.<host>` for GitHub Enterprise. */
 export function copilotTokenUrl(enterpriseHost: string | undefined, env: NodeJS.ProcessEnv): string {
   const enterpriseRaw = enterpriseHost?.trim() || env["GH_HOST"]?.trim();
@@ -79,6 +96,7 @@ export function createCopilotOAuthFetch(options: CopilotOAuthFetchOptions): type
   let copilotEndpointBase: string | undefined;
   let copilotInFlight: Promise<boolean> | undefined;
   const takenAs = new Map<string, string>();
+  let exchangeStatus: number | undefined;
 
   const exchangeCopilotToken = async (signal?: AbortSignal): Promise<boolean> => {
     const fetchOnce = async (githubToken: string): Promise<Response> => await baseFetch(tokenUrl, {
@@ -97,6 +115,9 @@ export function createCopilotOAuthFetch(options: CopilotOAuthFetchOptions): type
     if ((response.status === 401 || response.status === 403) && await tokenManager.refreshOnUnauthorized(attempted, signal)) {
       response = await fetchOnce(tokenManager.getToken());
     }
+    // GitHub also answers 403 when it limits requests, and then names a wait or an empty allowance.
+    const limited = response.headers.get("retry-after") !== null || response.headers.get("x-ratelimit-remaining") === "0";
+    exchangeStatus = response.status === 403 && limited ? 429 : response.status;
     if (!response.ok) return false;
     let raw: unknown;
     try {
@@ -131,10 +152,10 @@ export function createCopilotOAuthFetch(options: CopilotOAuthFetchOptions): type
     const ok = await copilotInFlight;
     const exchanged = copilotToken;
     if (!ok || exchanged === undefined) {
-      throw new Error(
-        "Failed to exchange the GitHub OAuth token for a GitHub Copilot API token at /copilot_internal/v2/token. " +
-          "Check that this GitHub account has a Copilot subscription, or run `omega login github-copilot --oauth` again."
-      );
+      if (exchangeStatus === 401) throw new Error(COPILOT_SIGN_IN_ENDED);
+      if (exchangeStatus === 403) throw new Error(COPILOT_NO_PLAN);
+      if (exchangeStatus === 429) throw Object.assign(new Error(COPILOT_RATE_LIMIT), { retryable: false }); // a try a second later is refused too
+      throw new Error(COPILOT_EXCHANGE_FAILED);
     }
     return exchanged;
   };

@@ -29,7 +29,7 @@ memory mem_1 stored (workspace) source=user gate=admitted at=<time>
 
 <details><summary>Source</summary>
 
-`packages/cli/src/memory-command.ts:2157-2163`.
+`packages/cli/src/memory-command.ts:2161-2167`.
 
 </details>
 
@@ -391,7 +391,30 @@ Then restore from a bundle cut before the break.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/event-log/hash-chain.ts:38-58` and the quarantine (`packages/memory/src/event-log/persistence.ts:162-172`).
+`packages/memory/src/event-log/hash-chain.ts:38-58` and the quarantine (`packages/memory/src/event-log/persistence.ts:159-172`).
+
+</details>
+
+## `The memory event log file could not be opened (<code>). No event was written.`
+
+**What you see** (not re-run by CI: it needs a file the process may not read, or a log larger than its memory):
+
+```text
+The memory event log file could not be opened (EACCES). No event was written. Omega may not use this file or its folder: check who owns them, then try again.
+The memory event log is too large for the memory this process may use (1072 MB): an open log takes about twice the size of its file. Nothing was changed. Give the process more, for example NODE_OPTIONS=--max-old-space-size=2144, and start it again.
+```
+
+Older versions say `could not be opened (UNKNOWN)` for a log larger than about 512 MB. On Node 24.13.1, 25.5 and later they open a larger one when it is valid UTF-8 with fewer than about 512 million letters.
+
+**Why.** The code is the one the system gave. In the second case the events do not fit in the memory limit of the process. The open changed nothing in the log.
+
+**Fix.** Do what the message says. The machine or container needs that much memory too. For `UNKNOWN` with such a large file, update Omega: the file needs no change.
+
+**Related:** [Where events live](../../memory/event-log.md#where-events-live-filepath-and-eventstore) · [When verification fails](../../deploy/memory-operations-recovery.md#when-verification-fails)
+
+<details><summary>Source</summary>
+
+`packages/memory/src/event-log/persistence.ts:446-462` and the memory check (`packages/memory/src/event-log/persistence.ts:614-648`).
 
 </details>
 

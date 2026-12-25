@@ -298,25 +298,23 @@ export function resolveMemoryVectorCache(
  */
 function loadVectorFile(filePath: string, maxEntries: number, own: StoreDirectoryPin | undefined): { readonly vectors: Map<string, number[]>; readonly lines: number } {
   const vectors = new Map<string, number[]>();
-  let raw: string;
-  try {
-    raw = readStoreFileNoFollowSync(filePath, own); // a link at the cache name, or another directory at its path, is refused (an empty cache), not read
-  } catch (error) {
-    // An unreadable cache is an empty cache; the read path recomputes. A file too large to read at
-    // all lands here too, which is why this must not throw.
-    void error;
-    return { vectors, lines: 0 };
-  }
   let lines = 0;
-  for (const line of raw.split("\n")) {
-    if (line.trim().length === 0) {
-      continue;
+  try {
+    for (const { bytes } of readStoreFileLinesSync(filePath, own)) { // a link at the cache name, or another directory at its path, is refused (an empty cache), not read
+      const line = bytes.toString("utf8");
+      if (line.trim().length === 0) {
+        continue;
+      }
+      lines += 1;
+      const entry = tryParseEntry(line);
+      if (entry !== undefined && !vectors.has(entry.key)) {
+        insertBounded(vectors, entry.key, entry.vector, maxEntries);
+      }
     }
-    lines += 1;
-    const entry = tryParseEntry(line);
-    if (entry !== undefined && !vectors.has(entry.key)) {
-      insertBounded(vectors, entry.key, entry.vector, maxEntries);
-    }
+  } catch (error) {
+    // An unreadable cache is an empty cache; the read path recomputes, which is why this must not throw.
+    void error;
+    return { vectors: new Map(), lines: 0 };
   }
   return { vectors, lines };
 }
@@ -346,4 +344,4 @@ function tryParseEntry(line: string): { readonly key: string; readonly vector: n
   }
   return { key, vector: numbers };
 }
-import { readStoreFileNoFollowSync } from "../store-file-read.js"; // R6 R5-P3: the cache read follows no link
+import { readStoreFileLinesSync } from "../store-file-read.js"; // R6 R5-P3: the cache read follows no link

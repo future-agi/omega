@@ -1,9 +1,15 @@
 import type { ModelProvider } from "@omega/core";
+import type { ConnectVendor } from "../connect/store.js";
+import { keysForbidden } from "../connect/own-address.js";
 import { providerCredential } from "../connect/provider-credential.js";
-import { vendorForBackend } from "../connect/vendor-metadata.js";
+import {
+  VENDOR_PROFILES,
+  vendorApiKeyEnvNames,
+  vendorForBackend,
+} from "../connect/vendor-metadata.js";
 import { inspectFastAuthStatus, type FastAuthVendorStatus } from "../startup-fast-path.js";
+import { readChatModelMemory, withoutRefusedEnvKeys } from "./chat-model-memory.js";
 import { chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
-import { withoutRefusedEnvKeys } from "./unnamed-model.js";
 
 /**
  * What pays for the chats saved for `vendor`: an address of the person's own in OPENAI_BASE_URL or ANTHROPIC_BASE_URL, a key of
@@ -14,7 +20,12 @@ export function savedPayer(
   vendor: string,
   env: NodeJS.ProcessEnv,
 ): "address" | "key" | "sign-in" | "gateway" | undefined {
-  const { vendors, oneKeyGateway } = inspectFastAuthStatus(env, undefined, [vendor]);
+  const { vendors, oneKeyGateway } = inspectFastAuthStatus(
+    env,
+    undefined,
+    [vendor],
+    keysForbidden(env),
+  );
   const own = vendors.find((entry) => entry.vendor === vendor && entry.configured);
   const signedIn = own?.authMode === "oauth";
   // As in `resolveConnectBackend`: a sign-in saved as `openai` gives way to an address only with OPENAI_API_KEY beside it, and
@@ -35,9 +46,40 @@ export function payingCredential(
   vendor: string,
   env: NodeJS.ProcessEnv,
 ): FastAuthVendorStatus | undefined {
-  return inspectFastAuthStatus(withoutRefusedEnvKeys(env), undefined, [vendor]).vendors.find(
-    (entry) => entry.vendor === vendor && entry.configured,
-  );
+  return inspectFastAuthStatus(
+    withoutRefusedEnvKeys(env),
+    undefined,
+    [vendor],
+    keysForbidden(env),
+  ).vendors.find((entry) => entry.vendor === vendor && entry.configured);
+}
+
+/**
+ * The line for a saved sign-in that `provider` sends to a server which a variable names: who gets it, and how to send a key
+ * instead. Undefined for every other request.
+ */
+export function signInElsewhereLine(
+  provider: ModelProvider | undefined,
+  env: NodeJS.ProcessEnv,
+): string | undefined {
+  const sent = providerCredential(provider);
+  if (sent?.elsewhere === undefined) return undefined;
+  const { host, variable } = sent.elsewhere;
+  const name = sent.vendor === "anthropic" ? "Claude" : providerName(sent.vendor);
+  const line = `Your saved ${name} sign-in goes to ${host}, the server in ${variable}.`;
+  const vendor = vendorForBackend(sent.vendor);
+  if (vendor === undefined || keysForbidden(env)) return line;
+  const { refusedEnvKeys } = readChatModelMemory(env);
+  const declined = vendorApiKeyEnvNames(vendor).find((key) => refusedEnvKeys.includes(key));
+  return declined === undefined
+    ? `${line} To send a key there instead, set ${VENDOR_PROFILES[vendor].apiKeyEnv}.`
+    : `${line} You said no to the key in ${declined}. To send a key there instead: omega login ${vendor} --api-key.`;
+}
+
+/** Says {@link signInElsewhereLine} on stderr, for a command that is no chat. */
+export function saySignInElsewhere(provider: ModelProvider, env: NodeJS.ProcessEnv): void {
+  const line = signInElsewhereLine(provider, env);
+  if (line !== undefined) process.stderr.write(`omega: ${line}\n`);
 }
 
 /** Whether `maker` takes no key from `omega login`: a server on this computer, the `claude` program, a gateway, Vertex AI. */

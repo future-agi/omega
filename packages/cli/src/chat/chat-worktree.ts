@@ -248,7 +248,7 @@ export async function prepareChatWorktree(input: {
 
 /** The one line a chat prints when it starts in a worktree. */
 export function formatChatWorktreeNotice(result: Extract<ChatWorktreeResult, { ok: true }>): string {
-  return `${result.created ? "Made" : "Reopened"} worktree ${result.name} at ${result.path} (branch ${result.branch}${result.baseRef !== undefined ? `, base ${result.baseRef}` : ""}). Remove it when done: git worktree remove ${path.relative(result.repo, result.path) || result.path}\n`;
+  return `${result.created ? "Made" : "Reopened"} worktree ${result.name} at ${result.path} (branch ${result.branch}${result.baseRef !== undefined ? `, base ${result.baseRef}` : ""}). Remove it when done: git worktree remove ${quotedToCopy(path.relative(result.repo, result.path) || result.path) ?? "FOLDER"}\n`;
 }
 
 /** argv without worktree-specific options and without `--workspace`, so a caller can set `--workspace` itself. */
@@ -403,3 +403,4 @@ function errorText(error: unknown): string {
 
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
 import { GitProgramRefusal } from "./git-programs.js";
+import { quotedToCopy } from "../copy-line.js";

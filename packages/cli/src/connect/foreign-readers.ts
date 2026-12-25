@@ -50,7 +50,7 @@ export async function readGeminiCredential(options: {
   try {
     rawJson = await readFile(file, "utf8");
   } catch {
-    return { ok: false, reason: `No Gemini CLI credentials at ${file}. Run Gemini CLI to sign in, or use \`omega login google --oauth\`.` };
+    return { ok: false, reason: `No Gemini CLI credentials at ${file}. Run Gemini CLI to sign in, or use an API key: \`omega login google --api-key\`.` };
   }
   let parsed: Record<string, unknown>;
   try {

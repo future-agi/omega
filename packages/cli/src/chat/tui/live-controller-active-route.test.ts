@@ -52,7 +52,7 @@ async function createController(args: readonly string[] = []): Promise<{ control
   })}\n`);
   const fetchImpl = (async () => Response.json({ choices: [{ message: { content: "ok" } }] })) as typeof fetch;
   const c = collector();
-  // No injected provider and no --backend: the session starts on the keyless echo route, as in the report.
+  // No injected provider: `args` name the route the session starts on.
   const controller = createLiveTuiController({
     io: {
       memory: new InMemoryMemoryStore(),
@@ -115,7 +115,7 @@ afterEach(async () => {
 
 describe("/config, /doctor and /status read the live route after a /model switch", () => {
   it("names the switched backend and provider without a restart, and keeps them after a failed switch", async () => {
-    const { controller, c } = await createController();
+    const { controller, c } = await createController(["--backend", "echo"]);
     await controller.start(c.handlers);
 
     expect(await configBackend(controller, c)).toMatch(/backend\s+:\s+echo(?: \[source: [^\]]+\])?$/u);

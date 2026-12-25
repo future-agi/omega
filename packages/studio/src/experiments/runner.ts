@@ -48,9 +48,9 @@ interface ActiveExperimentControl {
 const activeExperiments = new Map<string, ActiveExperimentControl>();
 
 /** Checks the request, writes the experiment (every row pending) and starts its rows in the background. */
-export function startStudioExperiment(
+export async function startStudioExperiment(
   state: StudioServerState, request: StudioExperimentCreateRequest, scope?: Readonly<Record<string, string>>, decisions?: readonly StudioPresetDecision[]
-): StudioExperiment {
+): Promise<StudioExperiment> {
   state.controls.deploymentStop.assertRunning();
   const execution = runnableEntry(state, request.entry);
   const datasets = studioDatasets(state.devStore);
@@ -83,7 +83,8 @@ export function startStudioExperiment(
   // Provenance belongs to the stored experiment, not core's judge spec.
   const judges = evaluators.map((evaluator) => { const judge = { ...evaluator }; delete judge.source; return judge; });
   const suite = experimentSuite(id, rows, judges);
-  checkEvaluators(judges, execution.fixture.workflow);
+  await checkEvaluators(judges, execution.fixture.workflow);
+  state.controls.deploymentStop.assertRunning();
   // The preset as it resolves now (named, the entry's default, or none), pinned to that version for every row.
   const probe = withStudioPreset(state, request.entry, { input: rows[0]!.input, ...(request.preset === undefined ? {} : { preset: request.preset }) }, undefined, scope, decisions);
   const preset = studioPresetRunOf(probe.metadata);
@@ -285,7 +286,7 @@ async function runRow(
         error: "Not scored: no reference output for this row, and a check compares the answer with it."
       };
     }
-    const scored = scoreRun(suite, execution.fixture.workflow, stored.run, [], reference === undefined ? undefined : rowJudges(judges, reference));
+    const scored = await scoreRun(suite, execution.fixture.workflow, stored.run, [], reference === undefined ? undefined : rowJudges(judges, reference));
     return {
       ...base, status: "scored", runId, runStatus: stored.status, score: scored.score, passed: scored.passed, judges: notes?.redact(scored.judges) ?? scored.judges, error: null, ...output
     };

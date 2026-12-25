@@ -457,11 +457,18 @@ export async function pollGatewayDeviceAuth(
 ): Promise<GatewayDevicePollResponse> {
   const fetchFn = options.fetchImpl ?? fetch;
   const base = normalizeGatewayUrl(options.gatewayUrl);
-  const res = await fetchFn(`${base}/v1/auth/device/poll`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ deviceCode: options.deviceCode })
-  });
+  const res = await askDeviceServer((signal) =>
+    fetchFn(`${base}/v1/auth/device/poll`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ deviceCode: options.deviceCode }),
+      signal
+    })
+  );
+  // No answer says nothing about the code: the caller asks again, as while the approval is pending.
+  if (res === undefined || isNoAnswer(res.status)) {
+    return { status: "authorization_pending", interval: 2 };
+  }
   if (res.status === 202) {
     const body = (await res.json().catch(() => ({}))) as { interval?: number };
     return { status: "authorization_pending", interval: body.interval ?? 2 };
@@ -472,8 +479,9 @@ export async function pollGatewayDeviceAuth(
   if (!res.ok) {
     return { status: "invalid", error: `http_${res.status}` };
   }
-  const body = (await res.json()) as GatewayDevicePollResponse;
-  return body;
+  // An answer cut short, or a page in its place (a hotel's own sign-in page), is no answer either.
+  const body = (await res.json().catch(() => undefined)) as GatewayDevicePollResponse | undefined;
+  return body ?? { status: "authorization_pending", interval: 2 };
 }
 
 export async function fetchGatewayWhoami(
@@ -697,3 +705,5 @@ export async function searchGatewayTools(
     tools
   };
 }
+
+import { askDeviceServer, isNoAnswer } from "./connect/device-poll.js";

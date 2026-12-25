@@ -551,7 +551,7 @@ describe("a rules store written before 1.10", () => {
       '✓ revoked rule #1 — "npm test" prompts again · 1 rule remains',
     );
     expect(out).toContain(
-      'Omega asks once more about 2 saved approvals from before 1.10: given while this folder was not trusted; save them again with "always" in a chat at a terminal; in a script, "/approve <command>" as the first line allows a command for that chat.\n    #1  "npm test"',
+      'Omega asks once more about 2 saved approvals from before 1.10: given while this folder was not trusted; save them again with "always" in a chat at a terminal; in a script, "/approve <command>" as the first line of what is piped into "omega chat" (not with -p) allows a command for that chat.\n    #1  "npm test"',
     );
     expect(out).not.toMatch(/FAILED|corrupt|verification/);
     expect(existsSync(approvalRulesPath(work))).toBe(true);

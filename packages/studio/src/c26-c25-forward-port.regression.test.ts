@@ -337,7 +337,7 @@ function launchCensus(rows: ReturnType<typeof productionSources>) {
   const builtinOwners = new Set<string>();
   const callers: string[] = [];
   const filtered: boolean[] = [];
-  const wrappers = new Set(["forkOwnScript", "execOwnShellScript", "spawnUserShellCommand", "spawnInCheckout", "runInCheckoutSync", "startInlineWorker"]);
+  const wrappers = new Set(["forkOwnScript", "execOwnShellScript", "spawnUserShellCommand", "spawnInCheckout", "runInCheckoutSync", "startInlineWorker", "startInlineProcess"]);
   for (const { name, parsed } of rows) {
     const aliases = new Map<string, string>();
     const variables = new Map<string, ts.Expression>();
@@ -368,7 +368,8 @@ function launchCensus(rows: ReturnType<typeof productionSources>) {
           callers.push(`${name}:${spelling}`);
           const options = node.arguments?.[3];
           const env = options === undefined ? undefined : property(options, "env");
-          filtered.push(env !== undefined && filteredEnv(env, variables));
+          // startInlineProcess takes no environment: it starts its process with none of this one's variables.
+          filtered.push(spelling === "startInlineProcess" || (env !== undefined && filteredEnv(env, variables)));
         }
       }
       ts.forEachChild(node, visit);
@@ -396,7 +397,7 @@ describe("C26 c25 Studio security forward-port", () => {
     const rows = productionSources();
     expect(rows.length).toBeGreaterThan(100);
     expect(rows.some((row) => row.name === "worker/spawn.ts")).toBe(true);
-    expect(launchCensus(rows)).toEqual({ builtinOwners: ["module-scope.ts"], callers: ["worker/spawn.ts:forkOwnScript"], filtered: [true] });
+    expect(launchCensus(rows)).toEqual({ builtinOwners: ["module-scope.ts"], callers: ["experiments/pattern-check.ts:startInlineProcess", "worker/spawn.ts:forkOwnScript"], filtered: [true, true] });
     // Populated negative controls: aliases and an unfiltered env must fail, not disappear from the census.
     const unfiltered = ts.createSourceFile("alternate.ts", 'import { forkOwnScript as launch } from "./module-scope.js"; launch(import.meta.url, "x", [], { env: process.env });', ts.ScriptTarget.Latest, true);
     expect(launchCensus([{ name: "alternate.ts", parsed: unfiltered }])).toEqual({ builtinOwners: [], callers: ["alternate.ts:forkOwnScript"], filtered: [false] });

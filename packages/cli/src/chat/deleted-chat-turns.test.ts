@@ -106,13 +106,32 @@ describe("the past turns of a deleted chat", () => {
   });
 
   it("are told by folder and user when a person chose the name of the chat", async () => {
+    const ada = () => chat({ userId: "ada" });
     await turn(chat(), "main", "Marigold");
     await turn(chat({ folder: "elsewhere" }), "main", "Tulip", "elsewhere");
-    await turn(chat({ userId: "ada" }), "main", "Rose");
+    await turn(ada(), "main", "Rose");
+    expect(await recalled(chat())).toEqual(["Marigold", "Tulip"]);
+    expect(await recalled(ada())).toEqual(["Rose"]);
     chat().markChatDeleted!("main");
-    expect(await recalled(chat())).toEqual(["Rose", "Tulip"]);
-    chat({ userId: "ada" }).markChatDeleted!("main");
     expect(await recalled(chat())).toEqual(["Tulip"]);
+    expect(await recalled(ada())).toEqual(["Rose"]);
+    await turn(chat(), "main", "Violet");
+    ada().markChatDeleted!("main");
+    expect(await recalled(ada())).toEqual([]);
+    expect(await recalled(chat())).toEqual(["Tulip", "Violet"]);
+  });
+
+  it("are told by the user also when the name is of one chat only", async () => {
+    const ada = () => chat({ userId: "ada" });
+    await turn(chat(), ONE, "Marigold");
+    await turn(ada(), ONE, "Rose");
+    chat().markChatDeleted!(ONE);
+    expect(await recalled(chat())).toEqual([]);
+    expect(await recalled(ada())).toEqual(["Rose"]);
+    await turn(chat(), ONE, "Violet");
+    ada().markChatDeleted!(ONE);
+    expect(await recalled(ada())).toEqual([]);
+    expect(await recalled(chat())).toEqual(["Violet"]);
   });
 
   it("are not copied into the file that a chat with a memory of its own begins", async () => {

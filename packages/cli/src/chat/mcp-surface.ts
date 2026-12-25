@@ -598,7 +598,7 @@ export function createMcpSurfaceClient(
 
 /** How to accept a change: the first command works in every chat, the second in a shell and in scripts. */
 export function mcpTrustHint(target: string): string {
-  return `To accept: /mcp trust ${target} in chat, or omega mcp trust ${target} in a shell.`;
+  return `To accept: /mcp trust ${target} in chat, or omega mcp trust ${wordToCopy(target, "NAME")} in a shell.`;
 }
 export function describeMcpSurfaceChange(change: McpSurfaceChange): string {
   return `${change.kind} "${change.name}": ${change.descriptionDiff}`;
@@ -616,7 +616,7 @@ export function mcpChangesInUseLine(changes: readonly McpSurfaceChange[]): strin
           .slice(0, MAX_NAMED_CHANGES)
           .map((change) => `${change.kind} "${printableName(change.name)}"`)
           .join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
-  return `MCP server "${name}" changed ${what}. The change is in use. To have the next one held back until you accept it: omega mcp trust ${name}`;
+  return `MCP server "${name}" changed ${what}. The change is in use. To have the next one held back until you accept it: omega mcp trust ${wordToCopy(name, "NAME")}`;
 }
 export function formatMcpSurfaceChange(change: McpSurfaceChange): string {
   if (change.inUse) return mcpChangesInUseLine([change]);
@@ -740,3 +740,4 @@ export async function listMcpServerTools(
     return [];
   }
 }
+import { wordToCopy } from "../copy-line.js";

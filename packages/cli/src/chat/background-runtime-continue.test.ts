@@ -71,6 +71,20 @@ describe("continueBackgroundTask", () => {
     expect(fixture.runtime.tasks).toHaveLength(1);
   });
 
+  it("a message of the main agent's is not passed to the lane as the user's word, a message of the operator's is", async () => {
+    const provider = new ScriptedProvider([reply("one"), reply("two"), reply("three")]);
+    const fixture = await createLaneFixture({ provider });
+    await fixture.runtime.startBackgroundTaskFromTool({ agentId: "researcher", task: "inspect the fixture" });
+    await settle(fixture.runtime);
+    await fixture.runtime.continueBackgroundTask({ id: "bg-1", message: "check the footer", source: "chat-agent" });
+    await settle(fixture.runtime);
+    const marks = () => provider.requests.at(-1)!.filter((message) => message.role === "user").map((message) => message.metadata?.omegaSyntheticTurn);
+    expect(marks()).toEqual([undefined, "agent-message"]);
+    await fixture.runtime.continueBackgroundTask({ id: "bg-1", message: "and the header", source: "operator" });
+    await settle(fixture.runtime);
+    expect(marks()).toEqual([undefined, "agent-message", undefined]);
+  });
+
   it("continueBackgroundTask reuses record.worktree and never prepares a new worktree", async () => {
     const repo = tempRepo();
     const prepared = await prepareBackgroundWorktree({ workspaceRoot: repo, sessionId: "lane-session", taskId: "bg-1" });

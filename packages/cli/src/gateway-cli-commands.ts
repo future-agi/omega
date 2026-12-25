@@ -1,7 +1,7 @@
 import { defaultOpenBrowser } from "./open-browser.js";
 import { CONNECT_VENDORS, vendorEnvApiKey, vendorForBackend } from "./connect/vendor-metadata.js";
 import { configuredOAuthProviderIds } from "./connect/providers.js";
-import { knownVendorTokens, looksLikePastedCredential, resolveVendorArgument } from "./connect/vendor-argument.js"; import { closestProviderNames } from "./provider-name-refusal.js";
+import { knownVendorTokens, loginTarget, looksLikePastedCredential, resolveVendorArgument, twoVendorsRefusal, UNKNOWN_VENDOR_EXIT_CODE } from "./connect/vendor-argument.js"; import { closestProviderNames } from "./provider-name-refusal.js";
 import { isUnusedClaudeToken } from "./connect/store.js";
 import { getProviderCredential, maskSecret, normalizeProviderId, removeGatewayCredentialOnly, scrubAuthKeyringBackup } from "./auth/keyring.js";
 import {
@@ -32,6 +32,8 @@ export interface GatewayCliIo {
   readonly fetchImpl?: typeof fetch;
   readonly openBrowser?: (url: string) => void | Promise<void>;
   readonly sleep?: (ms: number) => Promise<void>;
+  /** The processes above this one; read when absent. */
+  readonly ancestry?: CommandOrigin["ancestry"];
   readonly onDeviceCode?: (info: {
     readonly deviceCode: string;
     readonly userCode: string;
@@ -83,6 +85,13 @@ function resolveGatewayUrlFromArgs(args: readonly string[], env: NodeJS.ProcessE
   return DEFAULT_GATEWAY_URL;
 }
 
+/** Why the saved login is not sent to `address`: a tool call named it, and the login was saved for another one. */
+function loginRefusal(args: readonly string[], address: string, own: string, io: GatewayCliIo): string | undefined {
+  if (address === normalizeGatewayUrl(own)) return undefined;
+  const named = valueAfter(args, "--gateway-url") !== undefined ? "--gateway-url" : "OMEGA_GATEWAY_URL";
+  return addressRefusal("Future AGI login", named, io);
+}
+
 function resolveGatewayEnvToken(env: NodeJS.ProcessEnv): string | undefined {
   const candidate = env["AGENTCC_API_KEY"]?.trim() || env["OMEGA_GATEWAY_API_KEY"]?.trim();
   return candidate && candidate.length > 0 ? candidate : undefined;
@@ -96,20 +105,10 @@ export function shouldRouteToGatewayLogin(args: readonly string[], env: NodeJS.P
   if (hasFlag(args, "--gateway-url")) {
     return true;
   }
-  const firstPositional = args.find((arg) => !arg.startsWith("-"));
-  if (firstPositional !== undefined) {
-    const lower = firstPositional.toLowerCase();
-    if (normalizeProviderId(lower) === "future-agi") {
-      return true;
-    }
-    // `omega login <vendor> --oauth --device` is a vendor OAuth device-code login, not Gateway login.
-    if (vendorForBackend(lower) !== undefined) {
-      return false;
-    }
-  }
-  // A vendor named as a flag (`omega login --openai --device`) is a vendor login, not Gateway login.
-  if (args.some((arg) => vendorForBackend(/^--([^=]+)$/.exec(arg)?.[1]) !== undefined)) {
-    return false;
+  // `omega login openai --device`, `--api-key <key> --vendor openai`: a provider login, not the gateway's.
+  const target = loginTarget(args, env);
+  if (target !== undefined) {
+    return target === "gateway";
   }
   // `--device` alone is the Gateway device login; with `--oauth` it is a vendor OAuth flag.
   if (hasFlag(args, "--device") && !hasFlag(args, "--oauth")) {
@@ -154,8 +153,8 @@ export async function gatewayLoginCommand(args: readonly string[], io: GatewayCl
     return 0;
   }
 
-  const gatewayUrl = resolveGatewayUrlFromArgs(args, env);
-  const apiKey = valueAfter(args, "--api-key");
+  const gatewayUrl = resolveGatewayUrlFromArgs(args, env); const elsewhere = twoVendorsRefusal(["--provider", "future-agi", ...args], env)?.trimEnd();
+  const apiKey = valueAfter(args, "--api-key"); if (elsewhere !== undefined) { if (json) writeOut(io, `${JSON.stringify({ ok: false, error: elsewhere })}\n`); else writeErr(io, `${elsewhere}\n`); return UNKNOWN_VENDOR_EXIT_CODE; }
 
   if (apiKey !== undefined) {
     try {
@@ -538,7 +537,8 @@ export async function gatewayWhoamiCommand(args: readonly string[], io: GatewayC
     vendors: for (const vendor of CONNECT_VENDORS) {
       for (const { storedCreds, providerStore } of loaded) {
       const cred = Object.hasOwn(storedCreds, vendor) ? storedCreds[vendor] : undefined;
-      if (cred !== undefined && !isUnusedClaudeToken(vendor, cred.authMode)) {
+      // With another server in the environment and a key beside it, the key is used and not the sign-in.
+      if (cred !== undefined && !isUnusedClaudeToken(vendor, cred.authMode) && !(cred.authMode === "oauth" && keyGoesToOtherServer(vendor, env, cred.meta))) {
         localProviders.push({
           vendor,
           source: "store",
@@ -625,6 +625,12 @@ export async function gatewayWhoamiCommand(args: readonly string[], io: GatewayC
     : env["OMEGA_GATEWAY_URL"]?.trim()
       ? normalizeGatewayUrl(env["OMEGA_GATEWAY_URL"])
       : stored?.gatewayUrl ?? resolveGatewayUrlFromArgs(args, env);
+  const refusal = stored === undefined ? undefined : loginRefusal(args, gatewayUrl, stored.gatewayUrl, io);
+  if (refusal !== undefined) {
+    if (json) writeOut(io, `${JSON.stringify({ ok: false, error: refusal })}\n`);
+    else writeErr(io, `${refusal}\n`);
+    return 1;
+  }
 
   try {
     const live = await fetchGatewayWhoami({
@@ -714,6 +720,12 @@ export async function gatewayCreditsCommand(args: readonly string[], io: Gateway
     : env["OMEGA_GATEWAY_URL"]?.trim()
       ? normalizeGatewayUrl(env["OMEGA_GATEWAY_URL"])
       : stored?.gatewayUrl ?? resolveGatewayUrlFromArgs(args, env);
+  const refusal = stored === undefined ? undefined : loginRefusal(args, gatewayUrl, stored.gatewayUrl, io);
+  if (refusal !== undefined) {
+    if (json) writeOut(io, `${JSON.stringify({ ok: false, error: refusal })}\n`);
+    else writeErr(io, `${refusal}\n`);
+    return 1;
+  }
 
   try {
     const credits = await fetchGatewayCredits({
@@ -808,3 +820,6 @@ export async function runCliLogoutCommand(args: readonly string[], io: GatewayCl
 }
 import { keyStores, noteSavedProfileHome, savedKeyStore, savedProfileHomes } from "./chat/key-stores.js"; // appended so no line above moves
 import { ciEnvironment } from "./cli-headless-exit.js";
+import { keyGoesToOtherServer } from "./connect/own-address.js";
+import type { CommandOrigin } from "./connect/inside-omega.js";
+import { addressRefusal } from "./connect/saved-key-address.js";

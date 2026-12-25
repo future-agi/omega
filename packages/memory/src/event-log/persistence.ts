@@ -70,13 +70,13 @@ export interface MemoryEventLogRepair {
  * cut, or `undefined` when the file already ends cleanly.
  */
 export function repairTornTail(filePath: string, at: string, own?: StoreDirectoryPin): MemoryEventLogRepair | undefined {
-  const raw = readStoreFileNoFollowSync(filePath);
-  if (raw.length === 0 || raw.endsWith("\n")) return undefined;
-  const lastNewline = raw.lastIndexOf("\n");
-  const keepBytes = lastNewline < 0 ? 0 : Buffer.byteLength(raw.slice(0, lastNewline + 1), "utf8");
-  const droppedBytes = Buffer.byteLength(raw, "utf8") - keepBytes;
-  const line = raw.slice(0, lastNewline + 1).split("\n").length;
-  refuseLinkedStorePath(filePath); truncateEventLogSync(filePath, keepBytes, raw, own); // inside the pinned directory, and only the file that was read
+  const seen = createHash("sha256"); let line = 0, keepBytes = 0, droppedBytes = 0;
+  for (const next of readStoreFileLinesSync(filePath)) {
+    addLine(seen, next); line += 1;
+    if (!next.terminated) { keepBytes = next.start; droppedBytes = next.bytes.length; }
+  }
+  if (droppedBytes === 0) return undefined;
+  refuseLinkedStorePath(filePath); truncateEventLogSync(filePath, keepBytes, seen.digest("hex"), own); // inside the pinned directory, and only the file that was read
   const repair: MemoryEventLogRepair = { kind: "torn_tail_truncated", at, droppedBytes, line };
   try {
     appendEventLogRepairSync(filePath, `${JSON.stringify(repair)}\n`, own); // inside the pinned log directory (r8 P1-a)
@@ -124,60 +124,60 @@ export function hydrateMemoryLog(
   loadedCount: () => number,
   readOnly = true, own?: StoreDirectoryPin
 ): MemoryEventLogLoadReport {
-  const raw = readEventLogFileValueFree(filePath, own); // a link at the log name is refused, not read through (r9 P2-3b: an errno is value-free)
   const quarantined: QuarantinedLine[] = [];
-  let truncatedTornTail = false;
+  let totalLines = 0;
+  // Where an un-terminated last line starts, in bytes.
+  let tornAt: number | undefined;
+  // What was read, for the cut below: it cuts only a file that still holds just that.
+  const seen = readOnly ? undefined : createHash("sha256");
 
-  if (raw.length === 0) {
-    return { filePath, totalLines: 0, loadedEvents: 0, quarantined, truncatedTornTail, tornTail: false };
-  }
+  // One line at a time, and only the events are kept: a log can be larger than the longest text JavaScript can hold
+  // (about 512 MB), and a log that opened yesterday must open today.
+  //
+  // - A link at the log name is refused, not read through (r9 P2-3b: an errno is value-free).
+  // - The end after a last LF (a clean terminator) is not a line.
+  // - A read that fails half way, or a directory that was exchanged meanwhile, throws. The events committed until then
+  //   belong to a log that is never returned.
 
-  const endsWithNewline = raw.endsWith("\n");
-  const lines = raw.split("\n");
-  // A trailing "" appears when the file ends with "\n" (a clean terminator).
-  if (endsWithNewline) {
-    lines.pop();
-  }
-  const lastIndex = lines.length - 1;
-
-  for (let index = 0; index < lines.length; index += 1) {
-    const line = lines[index];
-    if (line === undefined) {
-      continue;
+  for (const line of eventLogLines(filePath, own)) {
+    totalLines += 1;
+    if (seen !== undefined) {
+      addLine(seen, line);
     }
     // LF is part of the record: even valid JSON or whitespace without it is a torn final write.
-    if (index === lastIndex && !endsWithNewline) {
+    if (!line.terminated) {
       quarantined.push({
-        line: index + 1,
+        line: totalLines,
         code: "torn_trailing",
         reason: "un-terminated trailing line (partial write)",
-        raw: truncateRaw(line)
+        raw: truncateRaw(line.bytes)
       });
-      truncatedTornTail = true;
+      tornAt = line.start;
       continue;
     }
-    if (line.trim().length === 0) {
-      continue;
-    }
+
     let parsed: unknown;
     try {
-      parsed = JSON.parse(line);
+      // A line longer than the longest text throws here. No event is that long, so it is damage like any other.
+      const text = line.bytes.toString("utf8");
+      if (text.trim().length === 0) continue;
+      parsed = JSON.parse(text);
     } catch {
       quarantined.push({
-        line: index + 1,
+        line: totalLines,
         code: "invalid_json",
         reason: "not valid JSON",
-        raw: truncateRaw(line)
+        raw: truncateRaw(line.bytes)
       });
       continue;
     }
     const event = tryReviveEvent(parsed);
     if (event === undefined) {
       quarantined.push({
-        line: index + 1,
+        line: totalLines,
         code: "invalid_event",
         reason: "not a well-formed MemoryEvent",
-        raw: truncateRaw(line)
+        raw: truncateRaw(line.bytes)
       });
       continue;
     }
@@ -192,20 +192,20 @@ export function hydrateMemoryLog(
     });
   }
 
-  if (truncatedTornTail && !readOnly) {
-    // WAL-style tail recovery: drop the un-terminated fragment so future appends stay clean.
-    const lastNewline = raw.lastIndexOf("\n");
-    const keepBytes = lastNewline < 0 ? 0 : Buffer.byteLength(raw.slice(0, lastNewline + 1), "utf8");
-    refuseLinkedStorePath(filePath); truncateEventLogSync(filePath, keepBytes, raw, own);
+  if (tornAt !== undefined && seen !== undefined) {
+    // WAL-style tail recovery: drop the un-terminated fragment so future appends stay clean. The file is read once more
+    // first, and one that holds anything else by now is not cut.
+    refuseLinkedStorePath(filePath);
+    truncateEventLogSync(filePath, tornAt, seen.digest("hex"), own);
   }
 
   return {
     filePath,
-    totalLines: lines.length,
+    totalLines,
     loadedEvents: loadedCount(),
     quarantined,
-    truncatedTornTail: truncatedTornTail && !readOnly,
-    tornTail: truncatedTornTail
+    truncatedTornTail: tornAt !== undefined && !readOnly,
+    tornTail: tornAt !== undefined
   };
 }
 
@@ -240,9 +240,9 @@ export function tryReviveEvent(value: unknown): MemoryEvent | undefined {
   return record as unknown as MemoryEvent;
 }
 
-function truncateRaw(line: string): string {
-  const max = 200;
-  return line.length > max ? `${line.slice(0, max)}...` : line;
+function truncateRaw(line: Buffer): string {
+  const max = 200, text = line.subarray(0, 4 * max).toString("utf8"); // no character takes more than four bytes
+  return text.length > max ? `${text.slice(0, max)}...` : text;
 }
 
 /**
@@ -326,7 +326,7 @@ function writeAllBytes(fd: number, bytes: Uint8Array, written: number): void {
 function refuseUnsafeEventLog(stat: { readonly isFile: () => boolean; readonly nlink: number }): void {
   if (!stat.isFile() || stat.nlink !== 1) fail("MEV_CORRUPT_PERSISTENCE", "Refusing to append to a memory event log that is not a regular file with one name; nothing was written.");
 }
-import { readStoreFileNoFollowSync } from "../store-file-read.js"; // R6 R5-P3: the log reads follow no link
+import { readStoreFileLinesSync } from "../store-file-read.js"; import { fileDigestSync, fileLinesSync, type FileLine } from "../internal/file-lines.js"; import type { StoreFileData } from "../store-file-write.js"; import { createHash, type Hash } from "node:crypto"; import { getHeapSpaceStatistics, getHeapStatistics } from "node:v8"; import { constants as bufferConstants, isUtf8 } from "node:buffer"; // R6 R5-P3: the log reads follow no link
 
 // ---- R6 R5-P3: the torn-tail and rollback cut refuses a log with more than one name ----
 import { constants as eventLogConstants } from "node:fs";
@@ -334,14 +334,14 @@ import { constants as eventLogConstants } from "node:fs";
 /**
  * Cut the log at `filePath` to `length` bytes through a descriptor opened `O_NOFOLLOW` (no create; read-write when it re-reads) inside the log directory pinned when the log
  * was constructed (r8 P1-a: a directory exchanged after the pin is refused before the cut), after `fstat` shows a regular file with one name: a hard
- * link to a file outside the store directory (one inode) is not cut. With `expected` (the text the caller read and measured `length` from), the file
- * the descriptor names must still hold exactly that text, or nothing is cut. Returns the size after the cut. Refusals are value-free.
+ * link to a file outside the store directory (one inode) is not cut. With `expected` (the SHA-256 of what the caller read and measured `length` from), the
+ * file the descriptor names must still hold exactly that, or nothing is cut. Returns the size after the cut. Refusals are value-free.
  */
 function truncateEventLogSync(filePath: string, length: number, expected?: string, own?: StoreDirectoryPin): number {
   const fd = openEventLogSync(filePath, (expected === undefined ? eventLogConstants.O_WRONLY : eventLogConstants.O_RDWR) | eventLogConstants.O_NOFOLLOW, undefined, own);
   try {
     refuseUnsafeEventLog(fstatSync(fd));
-    if (expected !== undefined && readDescriptorText(fd) !== expected) fail("MEV_CORRUPT_PERSISTENCE", "Refusing to cut a memory event log that changed since it was read; nothing was cut.");
+    if (expected !== undefined && fileDigestSync(fd) !== expected) fail("MEV_CORRUPT_PERSISTENCE", "Refusing to cut a memory event log that changed since it was read; nothing was cut.");
     ftruncateSync(fd, length);
     return fstatSync(fd).size;
   } finally { closeSync(fd); }
@@ -430,17 +430,10 @@ export function appendEventLogRepairSync(filePath: string, line: string, own?: S
   } finally { closeSync(fd); }
 }
 
-/** The whole content of `fd`, read by position from offset 0, as UTF-8 text. */
-function readDescriptorText(fd: number): string {
-  const size = fstatSync(fd).size;
-  const bytes = Buffer.alloc(size);
-  let read = 0;
-  while (read < size) {
-    const more = readSync(fd, bytes, read, size - read, read);
-    if (more <= 0) break;
-    read += more;
-  }
-  return bytes.subarray(0, read).toString("utf8");
+/** Add a line of a log, with its line feed when it has one, to the digest of what was read. */
+function addLine(seen: Hash, line: FileLine): void {
+  seen.update(line.bytes);
+  if (line.terminated) seen.update("\n");
 }
 
 // ---- r9 P2-3: an event-log open or directory create that fails with an errno is rethrown value-free ----
@@ -453,10 +446,20 @@ function readDescriptorText(fd: number): string {
 function valueFreeEventLogError(error: unknown): unknown {
   if (error instanceof StoreFileRefusedError || error instanceof EventLogTypedError) return error;
   const raw = error as { code?: unknown; syscall?: unknown } | null;
-  const errno = typeof raw?.code === "string" && /^E[A-Z0-9]{1,15}$/.test(raw.code) ? raw.code : "UNKNOWN";
+  const errno = typeof raw?.code === "string" && /^(?:E[A-Z0-9]{1,15}|ERR_[A-Z0-9_]{1,40})$/.test(raw.code) ? raw.code : "UNKNOWN";
   const syscall = typeof raw?.syscall === "string" && /^[a-z0-9_]{1,24}$/.test(raw.syscall) ? raw.syscall : undefined;
-  return new EventLogTypedError("MEV_INVALID_PERSISTENCE", `The memory event log file could not be opened (${errno}). No event was written.`, syscall === undefined ? { errno } : { errno, syscall });
+  return new EventLogTypedError("MEV_INVALID_PERSISTENCE", `The memory event log file could not be opened (${errno}). No event was written.${OPEN_ADVICE[errno] ?? ""}`, syscall === undefined ? { errno } : { errno, syscall });
 }
+
+/** What stood in the way of an open, and what helps, for the errors a person can do something about. */
+const OPEN_ADVICE: Readonly<Partial<Record<string, string>>> = {
+  EACCES: " Omega may not use this file or its folder: check who owns them, then try again.",
+  EPERM: " Omega may not use this file or its folder: check who owns them, then try again.",
+  EMFILE: " This process has too many files open: raise the limit (ulimit -n), then try again.",
+  ENFILE: " This machine has too many files open: close other programs, then try again.",
+  EIO: " The disk could not be read: check it, and put the log back from a backup if it is damaged.",
+  ENOSPC: " The disk is full: make room, then try again."
+};
 
 /** A new pin of `directory` for an open; an errno thrown while it reads the directory chain is rethrown value-free. */
 function pinForEventLogOpen(directory: string): StoreDirectoryPin {
@@ -467,14 +470,14 @@ function pinForEventLogOpen(directory: string): StoreDirectoryPin {
 // ---- r9 P1-3: the erase rewrite and the anchor replace read, create and rename only inside the pinned log directory ----
 
 /**
- * The text of the log file at `filePath`, read through a descriptor opened inside the log's pinned directory and verified against the pin before a
+ * The lines of the log file at `filePath`, read through a descriptor opened inside the log's pinned directory and verified against the pin before a
  * byte is read: a file of a swapped-in directory (another store's log) is refused, value-free, not read. A link at the name is refused.
  */
-export function readEventLogFilePinnedSync(filePath: string, own?: StoreDirectoryPin): string {
+export function* readEventLogLinesPinnedSync(filePath: string, own?: StoreDirectoryPin): Generator<FileLine, void> {
   const fd = openEventLogSync(filePath, eventLogConstants.O_RDONLY | eventLogConstants.O_NOFOLLOW, undefined, own);
   try {
     if (!fstatSync(fd).isFile()) throw new StoreFileRefusedError("target_is_not_a_file", "read");
-    return readDescriptorText(fd);
+    yield* fileLinesSync(fd);
   } finally { closeSync(fd); }
 }
 
@@ -488,9 +491,9 @@ export function readEventLogFilePinnedSync(filePath: string, own?: StoreDirector
  *
  * On every platform the landing is checked after the rename, the directory is flushed, and the path must still name the pinned directory; otherwise
  * `onCommittedRefusal` runs (when the file did land) and the call fails closed with a value-free error, so success is reported only for a replace the
- * pinned directory and the path confirm.
+ * pinned directory and the path confirm. A large file is handed over in pieces (`data` as a function), so that it is never whole in memory.
  */
-export function replaceEventLogFileSync(target: string, data: string | Uint8Array, doFsync: boolean, beforeCommit?: () => void, onCommittedRefusal?: () => void, own?: StoreDirectoryPin): void {
+export function replaceEventLogFileSync(target: string, data: StoreFileData, doFsync: boolean, beforeCommit?: () => void, onCommittedRefusal?: () => void, own?: StoreDirectoryPin): void {
   const held = holdEventLogDirectorySync(target, own);
   try { replaceInHeldLogDirectory(held, target, data, doFsync, beforeCommit, onCommittedRefusal); } finally { held.closeSync(); }
 }
@@ -501,7 +504,7 @@ export function holdEventLogDirectorySync(target: string, own?: StoreDirectoryPi
   try { return holdLogDirectory(target, pin); } catch (error) { throw valueFreeEventLogError(error); }
 }
 
-function replaceInHeldLogDirectory(held: HeldStoreDirectory, target: string, data: string | Uint8Array, doFsync: boolean, beforeCommit?: () => void, onCommittedRefusal?: () => void): void {
+function replaceInHeldLogDirectory(held: HeldStoreDirectory, target: string, data: StoreFileData, doFsync: boolean, beforeCommit?: () => void, onCommittedRefusal?: () => void): void {
   const directory = path.resolve(path.dirname(target));
   const name = path.basename(target);
   const tempName = `${name}.${eventLogRandomBytes(8).toString("hex")}`;
@@ -515,7 +518,7 @@ function replaceInHeldLogDirectory(held: HeldStoreDirectory, target: string, dat
   let identity: StoreEntryIdentity;
   try {
     identity = held.verifyOpenedSync(fd, tempName); // before a byte is written
-    if (typeof data === "string") writeAll(fd, data); else writeAllBytes(fd, data, 0);
+    if (typeof data === "string") writeAll(fd, data); else if (typeof data === "function") writePieces(fd, data); else writeAllBytes(fd, data, 0);
     if (doFsync) fsyncSync(fd);
   } catch (error) {
     try { closeSync(fd); } catch { /* closed */ }
@@ -550,6 +553,18 @@ function replaceInHeldLogDirectory(held: HeldStoreDirectory, target: string, dat
   }
 }
 
+/** Write what `produce` hands over. Small pieces are gathered: a log has millions of lines. */
+function writePieces(fd: number, produce: (write: (piece: string | Uint8Array) => void) => void): void {
+  let gathered: Buffer[] = [], size = 0;
+  const flush = (): void => { writeAllBytes(fd, Buffer.concat(gathered), 0); gathered = []; size = 0; };
+  produce((piece) => {
+    const bytes = typeof piece === "string" ? Buffer.from(piece, "utf8") : Buffer.from(piece); // a copy: the next line can take the place of this one
+    gathered.push(bytes); size += bytes.length;
+    if (size >= 1024 * 1024) flush();
+  });
+  flush();
+}
+
 /** Refuse a name in the pinned directory that holds anything but a regular file (a link, a directory); a missing name is fine. Value-free. */
 function refuseNonFileEntry(entry: string): void {
   let stats;
@@ -576,21 +591,60 @@ function refuseLinkedEventLogPath(filePath: string): void {
   try { refuseLinkedStorePath(filePath); } catch (error) { throw valueFreeEventLogError(error); }
 }
 
-/** `readStoreFileNoFollowSync(filePath)` for the hydrate: ENOENT passes through as before; any other errno names no path. */
-function readEventLogFileValueFree(filePath: string, own?: StoreDirectoryPin): ReturnType<typeof readStoreFileNoFollowSync> {
+/** `readStoreFileLinesSync(filePath)` for the hydrate. An error names no path; what the caller throws about a line stays as it is. */
+function* eventLogLines(filePath: string, own?: StoreDirectoryPin): Generator<FileLine, void> {
   const pin = own ?? EVENT_LOG_PINS.get(path.resolve(path.dirname(filePath)));
   let held: HeldStoreDirectory | undefined;
   try {
-    if (pin === undefined) return readStoreFileNoFollowSync(filePath);
-    held = holdLinkedLogDirectory(filePath, pin) ?? holdLogDirectory(filePath, pin); // the log of the pinned directory: a log that took its place is refused, not served
-    const text = readStoreFileNoFollowSync(held.entry(path.basename(filePath)));
-    held.refuseMovedReadSync();
-    return text;
+    if (pin !== undefined) held = holdLinkedLogDirectory(filePath, pin) ?? holdLogDirectory(filePath, pin); // the log of the pinned directory: a log that took its place is refused, not served
+    const name = held?.entry(path.basename(filePath)) ?? filePath;
+    let checkAt = HEAP_CHECK_BYTES;
+    for (const line of readStoreFileLinesSync(name)) {
+      if (line.start >= checkAt) checkAt = refuseFullHeap(name) ? line.start + HEAP_CHECK_BYTES : Infinity;
+      yield line;
+    }
+    held?.refuseMovedReadSync();
   } catch (error) {
     if (error instanceof StoreFileRefusedError) throw new StoreFileRefusedError(error.reason, "read");
     // r10 item 7: ENOENT (the log removed after the build saw it) is value-free too
     throw valueFreeEventLogError(error);
   } finally { held?.closeSync(); }
+}
+
+/** How much of a log is read between two looks at the heap: a list of empty lists takes 13 times its size in the file. */
+const HEAP_CHECK_BYTES = 1024 * 1024;
+/** What Node counts in its heap limit for new objects, at most: 48 MB in Node 22, 192 MB in Node 24, 96 MB in Node 26. */
+const NEW_OBJECTS_BYTES = 192 * 1024 * 1024;
+/**
+ * An open log keeps its events in memory. Node ends a process whose heap is full on the spot, so stop shortly before that and say why. Only for a log that no
+ * version could open on this Node: the size of the heap counts garbage too, so a full one may still have room. False for any other log: do not look again.
+ */
+function refuseFullHeap(log: string): boolean {
+  const { total_heap_size: taken, heap_size_limit: whole } = getHeapStatistics(); // what the heap takes, not what is in use: long texts leave up to a fifth of their pages empty, and the limit counts those
+  const newSpace = getHeapSpaceStatistics().find((space) => space.space_name === "new_space")?.space_size ?? 0; // two of its three parts, once it has grown; more than the above only when somebody asks for it (--max-semi-space-size)
+  if (taken < (whole - Math.max(NEW_OBJECTS_BYTES, 1.5 * newSpace)) * 0.9) return true; // what is left for objects that stay
+  if (!longerThanAnyText(log)) return false;
+  const megabytes = Math.round(whole / 1024 / 1024);
+  fail("MEV_INVALID_PERSISTENCE", `The memory event log is too large for the memory this process may use (${megabytes} MB): an open log takes about twice the size of its file. Nothing was changed. Give the process more, for example NODE_OPTIONS=--max-old-space-size=${megabytes * 2}, and start it again.`);
+}
+
+/** The Node versions that compare the length of a text with the bytes it is read from. Later ones compare it with its letters, so a file of 1 GB in Chinese is one text there, but only when all of it is valid UTF-8. */
+const TEXT_LIMIT_IN_BYTES = /^(?:2[23]\.|24\.(?:\d|1[0-2])\.|24\.13\.0$|25\.[0-4]\.)/;
+/** Whether the log is too long to be one text, which is how every version up to 1.9 read it. */
+function longerThanAnyText(log: string): boolean {
+  const { size } = eventLogLstatSync(log), longest = bufferConstants.MAX_STRING_LENGTH;
+  if (size <= longest) return false;
+  if (TEXT_LIMIT_IN_BYTES.test(process.versions.node)) return true;
+  let letters = 0;
+  for (const { bytes, terminated } of readStoreFileLinesSync(log)) {
+    if (!isUtf8(bytes)) return true; // a cut letter or another damaged byte: then these versions compare the bytes too
+    if (terminated) letters += 1;
+    for (let at = 0; at < bytes.length; at += 1) { // byte by byte: the heap is nearly full, so no text is made here
+      const byte = bytes[at]!;
+      if ((byte & 0xc0) !== 0x80) letters += byte >= 0xf0 ? 2 : 1; // the first byte of a letter; one of four bytes counts twice in a text
+    }
+  }
+  return letters > longest;
 }
 
 /**
@@ -628,4 +682,14 @@ function failUnconfirmedReplace(error: unknown): never {
   }
   const details = errnoDetails(error);
   fail("MEV_CORRUPT_PERSISTENCE", `The memory event log directory could not be flushed or checked after a replace (${details.errno}); the replace stayed inside the log's own directory, but it is not confirmed. Reopen the log and check it.`, details);
+}
+
+/** What changes when somebody writes to the log or puts another file in its place. An append always changes the size. */
+export function eventLogStateSync(filePath: string): string {
+  try {
+    const { dev, ino, size, mtimeNs } = eventLogLstatSync(filePath, { bigint: true });
+    return `${dev}:${ino}:${size}:${mtimeNs}`;
+  } catch {
+    return "gone"; // or not to be reached: the read of it says why
+  }
 }

@@ -232,16 +232,17 @@ describe("omega plugins add", () => {
     expect(h.out()).not.toContain("bridge into the next");
   });
 
-  it("points a Hub plugin folder at the nested plugin/ manifest and the hub install command", async () => {
+  it.each(["-", " with a space-"])("points a Hub plugin folder named omega-hub-folder%s at the nested plugin/ manifest and the hub install command", async (middle) => {
     const plugin = writePlugin();
-    const hubRoot = tmp("omega-hub-folder-");
+    const hubRoot = tmp(`omega-hub-folder${middle}`);
     const { renameSync } = await import("node:fs");
     renameSync(plugin, path.join(hubRoot, "plugin"));
     writeFileSync(path.join(hubRoot, "omega.hub.json"), JSON.stringify({ id: "notes-plugin", install: { plugin: "plugin" } }));
     const h = harness();
     const code = await pluginCommand(["add", hubRoot, "--yes"], h.io);
     expect(code).toBe(1);
-    expect(h.out()).toContain(`Did you mean: omega plugins add ${path.join(hubRoot, "plugin")}`);
+    const folder = path.join(hubRoot, "plugin");
+    expect(h.out()).toContain(`Did you mean: omega plugins add ${process.platform === "win32" || middle.includes(" ") ? `"${folder}"` : folder}\n`);
     expect(h.out()).toContain("omega hub add notes-plugin --install");
     expect(readPluginRegistry(h.env).plugins).toEqual([]);
   });
@@ -392,6 +393,38 @@ describe("omega plugins list / inspect / verify", () => {
     const code = await pluginCommand(["list"], h.io);
     expect(code).toBe(0);
     expect(h.out()).toContain("No plugins installed");
+  });
+
+  it("list and verify name a registry that cannot be used, and do not say that nothing is installed", async () => {
+    const h = harness();
+    writeFileSync(pluginRegistryPath(h.env), "{ broken");
+    expect(await pluginCommand(["list"], h.io)).toBe(0);
+    expect(await pluginCommand(["verify"], h.io)).toBe(0);
+    expect(h.out().split("The plugin registry has a problem: it is not valid JSON.")).toHaveLength(3);
+    expect(h.out()).toContain(pluginRegistryPath(h.env));
+    expect(h.out()).not.toContain("No plugins installed");
+    let json = "";
+    expect(await pluginCommand(["list", "--json"], { ...h.io, stdout: (c: string) => { json += c; } })).toBe(0);
+    expect(JSON.parse(json)).toMatchObject({ total: 0, plugins: [], registryProblem: "it is not valid JSON" });
+    json = "";
+    expect(await pluginCommand(["verify", "--json"], { ...h.io, stdout: (c: string) => { json += c; } })).toBe(0);
+    expect(JSON.parse(json)).toMatchObject({ total: 0, failed: 0, results: [], registryProblem: "it is not valid JSON" });
+  });
+
+  it("list and verify name entries that cannot be used beside the plugins that can", async () => {
+    const h = harness();
+    await pluginCommand(["add", writePlugin(), "--yes"], h.io);
+    const file = pluginRegistryPath(h.env);
+    const registry = JSON.parse(readFileSync(file, "utf8")) as { plugins: unknown[] };
+    writeFileSync(file, JSON.stringify({ ...registry, plugins: [...registry.plugins, { id: 7 }] }));
+    let text = "";
+    const io = { ...h.io, stdout: (c: string) => { text += c; } };
+    expect(await pluginCommand(["list"], io)).toBe(0);
+    expect(text).toContain("1 of 2 entries are invalid");
+    expect(text).toContain("Installed plugins (1)");
+    text = "";
+    expect(await pluginCommand(["verify"], io)).toBe(0);
+    expect(text).toContain("1 of 2 entries are invalid");
   });
 
   it("--json reports availability and the namespaced server names", async () => {

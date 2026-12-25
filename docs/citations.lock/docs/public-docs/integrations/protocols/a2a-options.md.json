@@ -61,7 +61,7 @@
       "packages/core/src/release-alerts.ts:2292-2350": [{ "text": "function filterA2ATrustRotationAlertDispatches(", "sha": "62e42c932585" }],
       "packages/core/src/release-alerts.ts:405-417": [{ "text": "export interface A2AAgentCardTrustProviderRotationAlertDispatchFilter {", "sha": "1ff72526e9b1" }],
       "packages/core/src/release-alerts.ts:425-434": [{ "text": "export interface A2AAgentCardTrustProviderRotationAlertDispatcherOptions {", "sha": "832d72b7170f" }],
-      "packages/core/src/release-alerts.ts:654-731": [{ "text": "export class InMemoryA2AAgentCardTrustProviderRotationAlertDispatchStore implements A2AAgentCardTrustProviderRotationAlertDispatchStore {", "sha": "3c05cb7aece7" }]
+      "packages/core/src/release-alerts.ts:654-731": [{ "text": "export class InMemoryA2AAgentCardTrustProviderRotationAlertDispatchStore implements A2AAgentCardTrustProviderRotationAlertDispatchStore {", "sha": "20fc90882019" }]
     }
   }
 }

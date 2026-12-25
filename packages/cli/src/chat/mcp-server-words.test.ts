@@ -47,6 +47,33 @@ describe("a local server that stops at start", () => {
     expect(chat.notes[0]).toContain("server said: Error: DATABASE_PATH is not set.");
   });
 
+  it("is shown with a reason it printed to its output, masked", async () => {
+    const value = ["given", "plain", "value"].join("-");
+    const target = server(
+      `console.log("db server 1.2\\nError: login refused for " + process.env.DB_LOGIN); process.exitCode = 1;`,
+      { DB_LOGIN: value },
+    );
+    const note = await noteOf(target);
+    expect(note).toMatch(
+      /exited with code 1.*\n {4}server said: Error: login refused for \[redacted\]$/i,
+    );
+    expect(note).not.toContain(value);
+  });
+
+  it("connects although it prints text to its output", async () => {
+    const script = `console.log("db server 1.2 ready");
+      require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
+        const { id, method } = JSON.parse(line);
+        console.log("got " + method);
+        const result = method === "initialize"
+          ? { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "db", version: "1" } }
+          : { tools: [{ name: "query", inputSchema: { type: "object" } }] };
+        if (id !== undefined) console.log(JSON.stringify({ jsonrpc: "2.0", id, result }));
+      });`;
+    const probe = await probeMcpServer(server(script), { env: { OMEGA_HOME: home } });
+    expect(probe).toMatchObject({ connected: true });
+  });
+
   it("never prints a value Omega gave the server, or a terminal code", async () => {
     const value = ["given", "plain", "value"].join("-");
     const target = server(

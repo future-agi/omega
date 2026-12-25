@@ -223,7 +223,7 @@ async function readProjectConfig(
 ): Promise<Record<string, unknown> | undefined> {
   const file = projectChatConfigPath(root);
   if (!(await exists(file))) return undefined;
-  const parsed = JSON.parse(await readFile(file, "utf8")) as unknown;
+  const parsed = parseJsonOfFile(await readTextFile(file), file);
   return projectConfig(parsed, sourceRoot);
 }
 
@@ -467,3 +467,6 @@ export async function projectArchiveCommand(
   }
   return 0;
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { parseJsonOfFile, readTextFile } from "./json-file.js";

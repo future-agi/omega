@@ -27,6 +27,14 @@
  * timers, no process access, no engine imports. The live controller owns the wiring.
  */
 
+/** How a `!` line ended that did not run: Omega refused it, or the person declined or cancelled it. */
+export const QUICK_SHELL_NOT_RUN = ["refused", "declined", "cancelled"] as const;
+/** The same, and a line whose run broke off with an error instead of an exit code. */
+export type QuickShellNoResult = (typeof QUICK_SHELL_NOT_RUN)[number] | "command failed";
+
+/** How long {@link QuickShellCancelRegistry.withoutResult} keeps such a line: as long as the tray shows an ended row. */
+const NO_RESULT_KEPT_MS = 8_000;
+
 /** One in-flight `!cmd`, from the caller's point of view. */
 export interface QuickShellTicket {
   /** Registration id (unique per registry). */
@@ -53,6 +61,8 @@ export interface QuickShellLiveRun {
   readonly command: string;
   /** Epoch ms the run was registered. */
   readonly startedAt: number;
+  /** Set once the line ended without a result. */
+  readonly noResult?: QuickShellNoResult;
 }
 
 /** The cancellable-lane registry for `!cmd` quick shells. */
@@ -63,8 +73,8 @@ export interface QuickShellCancelRegistry {
   attach(ticket: QuickShellTicket, settlement: Promise<void>): void;
   /** False once a cancel has disowned this run: its late settle must touch nothing. */
   owns(ticket: QuickShellTicket): boolean;
-  /** The run finished (or died); drop it. */
-  end(ticket: QuickShellTicket): void;
+  /** The run finished (or died); drop it. `noResult` says that there is no exit code, and why. */
+  end(ticket: QuickShellTicket, noResult?: QuickShellNoResult): void;
   /** The command lines currently in flight (empty ⇒ Esc has no quick shell to cancel). */
   liveCommands(): readonly string[];
   /**
@@ -73,6 +83,8 @@ export interface QuickShellCancelRegistry {
    * `sleep`, so provenance never claims them); this registry always knows the run is live.
    */
   liveRuns(): readonly QuickShellLiveRun[];
+  /** The lines that ended without a result a moment ago, so the tray can say so instead of "done". */
+  withoutResult(): readonly QuickShellLiveRun[];
   /**
    * Abort ONE run's signal (`k` on its `/processes` row). Unlike cancelAll it neither disowns the run
    * nor drops it: the run settles through its normal path — its own output says how it ended, and its
@@ -92,6 +104,7 @@ export function createQuickShellCancelRegistry(): QuickShellCancelRegistry {
     settlement?: Promise<void>;
   }
   const live = new Map<number, LiveRun>();
+  let noResults: (QuickShellLiveRun & { readonly endedAt: number })[] = [];
   let nextId = 1;
   let epoch = 0;
   return {
@@ -111,14 +124,23 @@ export function createQuickShellCancelRegistry(): QuickShellCancelRegistry {
     owns(ticket: QuickShellTicket): boolean {
       return ticket.epoch === epoch;
     },
-    end(ticket: QuickShellTicket): void {
+    end(ticket: QuickShellTicket, noResult?: QuickShellNoResult): void {
+      const run = live.get(ticket.id);
       live.delete(ticket.id);
+      if (run !== undefined && noResult !== undefined) {
+        noResults.push({ id: ticket.id, command: run.command, startedAt: run.startedAt, noResult, endedAt: Date.now() });
+      }
     },
     liveCommands(): readonly string[] {
       return [...live.values()].map((run) => run.command);
     },
     liveRuns(): readonly QuickShellLiveRun[] {
       return [...live.entries()].map(([id, run]) => ({ id, command: run.command, startedAt: run.startedAt }));
+    },
+    withoutResult(): readonly QuickShellLiveRun[] {
+      const oldest = Date.now() - NO_RESULT_KEPT_MS;
+      noResults = noResults.filter((run) => run.endedAt >= oldest);
+      return noResults.map(({ endedAt: _, ...run }) => run);
     },
     abort(id: number): string | undefined {
       const run = live.get(id);

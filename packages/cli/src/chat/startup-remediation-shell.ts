@@ -371,7 +371,7 @@ export async function runChatStartupRemediationShell(input: {
         const arg = line.trim().replace(/^\/models?\s*/u, "").trim();
         const detail =
           arg.length > 0
-            ? `Cannot switch directly to "${arg}" while startup is blocked — run /setup or restart with \`omega chat --model ${arg}\`.`
+            ? `Cannot switch directly to "${arg}" while startup is blocked — run /setup or restart with \`omega chat --model ${wordToCopy(arg, "MODEL")}\`.`
             : `Current model: ${currentModel} (backend: ${currentBackend}). Run /setup or /auth login to configure a provider, or restart with \`omega chat --model <provider:model>\`.`;
         writeOut(io, `${detail}\n`);
       }
@@ -1553,12 +1553,12 @@ function formatBlockedModelTurn(line: string, { json, liveTerminalUx }: ChatStar
 
 function startupCredentialFixCommands(context: ChatStartupFailureContext): readonly string[] {
   const credentialEnv = chatProviderCredentialEnv(context.backend);
-  if (context.model === CHAT_MODEL_PLACEHOLDER) return [`omega chat --backend ${context.backend} --model ${context.model}`];
+  if (context.model === CHAT_MODEL_PLACEHOLDER) return [`omega chat --backend ${wordToCopy(context.backend, "BACKEND")} --model ${context.model}`];
   return [
     "omega setup",
-    `omega login ${context.backend} --api-key`,
+    `omega login ${wordToCopy(context.backend, "BACKEND")} --api-key`,
     ...(credentialEnv !== undefined ? [`export ${credentialEnv}=...`] : []),
-    `omega chat --backend ${context.backend} --model ${context.model}`
+    `omega chat --backend ${wordToCopy(context.backend, "BACKEND")} --model ${wordToCopy(context.model, "MODEL")}`
   ];
 }
 
@@ -1584,3 +1584,4 @@ function withoutTrustCommand(reason: string): string {
 
 import { CONFIRM_PROVIDER_FIX, GATEWAY_ENDPOINT_FIX } from "./startup-runtime.js";
 import { CHAT_MODEL_PLACEHOLDER } from "./provider-catalog-data.js";
+import { wordToCopy } from "../copy-line.js";

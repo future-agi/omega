@@ -148,7 +148,8 @@ describe("runtime <-> context-manager wiring (actuation)", () => {
     const provider = new RecordingVisionProvider();
     const runtime = new OmegaRuntime({
       providers: new ProviderRegistry().register(provider),
-      contextManager: new RuntimeContextManager({ windowMax: 100_000 })
+      // The long answer pushes the first message out of view, so the request quotes it.
+      contextManager: new RuntimeContextManager({ windowMax: 4_000, keepRecent: 1 })
     });
     const binarySentinel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB";
     const urlSentinel = "https://media.example.test/private-diagram.png";
@@ -174,19 +175,27 @@ describe("runtime <-> context-manager wiring (actuation)", () => {
       },
       { input: multimodalInput, sessionId: "multimodal-goal-1" }
     );
+    await runtime.run(
+      { ...spinAgent, model: provider.id, tools: [], modalities: ["text", "image"] },
+      {
+        input: "Go on.",
+        sessionId: "multimodal-goal-2",
+        history: [{ role: "user", content: multimodalInput }, { role: "assistant", content: "It shows a flow. ".repeat(2_000) }]
+      }
+    );
 
     const requestMessages = provider.seen[0]!;
     const userMessage = requestMessages.find((message) => message.role === "user");
     expect(userMessage?.content).toEqual(multimodalInput);
 
-    const goalAnchor = requestMessages.find(
+    const goalAnchor = provider.seen[1]!.find(
       (message) =>
-        message.role === "developer" &&
+        message.role === "user" &&
         typeof message.content === "string" &&
         message.content.startsWith("[ANCHOR:GOAL]")
     );
     expect(goalAnchor?.content).toContain(goalText);
-    expect(goalAnchor?.content).toContain('[image mime="image/png" source=embedded+url]');
+    expect(goalAnchor?.content).toContain(JSON.stringify('[image mime="image/png" source=embedded+url]').slice(1, -1));
     for (const secret of [binarySentinel, urlSentinel, metadataSentinel]) {
       expect(goalAnchor?.content).not.toContain(secret);
     }
@@ -208,7 +217,7 @@ describe("runtime <-> context-manager wiring (actuation)", () => {
           return { audio: new Uint8Array(), format: "mp3", contentType: "audio/mpeg" };
         }
       },
-      contextManager: new RuntimeContextManager({ windowMax: 100_000 })
+      contextManager: new RuntimeContextManager({ windowMax: 1_000, keepRecent: 1 })
     });
 
     await runtime.run(
@@ -222,9 +231,14 @@ describe("runtime <-> context-manager wiring (actuation)", () => {
     const requestMessages = provider.seen[0]!;
     const userMessage = requestMessages.find((message) => message.role === "user");
     expect(userMessage?.content).toEqual([{ type: "text", text: transcript }]);
-    const goalAnchor = requestMessages.find(
+    // The next answer pushes the spoken request out of view, so the request after it quotes the transcript.
+    await runtime.run(
+      { ...spinAgent, model: provider.id, tools: [] },
+      { input: "Go on.", sessionId: "transcribed-goal-2", history: [userMessage!, { role: "assistant", content: "Noted. ".repeat(2_000) }] }
+    );
+    const goalAnchor = provider.seen[1]!.find(
       (message) =>
-        message.role === "developer" &&
+        message.role === "user" &&
         typeof message.content === "string" &&
         message.content.startsWith("[ANCHOR:GOAL]")
     );

@@ -432,7 +432,7 @@ async function runSavedWorkflowLane(lane: {
     await ctx.checkpoint();
     if (approvals.length === 0) {
       // A wait step (or a drained run): replies are given from the CLI in this release.
-      const next = `omega workflow resume ${record.id} --run-store ${ref.storePath} --value <reply>`;
+      const next = `omega workflow resume ${record.id} --run-store ${quotedToCopy(ref.storePath) ?? "FILE"} --value <reply>`;
       execution.settle();
       publish({ ...ref, executionReceipt: execution.snapshot() });
       ctx.notify(`${ctx.taskId} ${descriptor.command} is waiting for a reply — ${next}`);
@@ -791,7 +791,7 @@ async function workflowApproveReceipt(line: string, input: SavedWorkflowSlashInp
   // Not parked in this process (cancelled, or stale after a restart): the stored run is still waiting,
   // and the CLI resumes it from the same run store.
   const cli = ref.runId !== undefined
-    ? `omega workflow approve ${ref.runId} --run-store ${ref.storePath}${args.approvalId !== undefined ? ` --approval ${approvalId}` : ""}${args.reject ? ` --reject --reason "${args.reason ?? ""}"` : ""}`
+    ? `omega workflow approve ${ref.runId} --run-store ${quotedToCopy(ref.storePath) ?? "FILE"}${args.approvalId !== undefined ? ` --approval ${wordToCopy(approvalId, "ID")}` : ""}${args.reject ? ` --reject --reason ${quotedToCopy(args.reason ?? "") ?? "REASON"}` : ""}`
     : undefined;
   const approvalLabel = workflowLaneApprovalLabel(approval);
   return refuse(
@@ -897,3 +897,4 @@ function errorText(error: unknown): string {
 
 // Keep the source ranges above stable for the published citations.
 import { workflowLaneApprovalCommand, workflowLaneApprovalLabel as formatApprovalLabel } from "./workflow-lane-approval-label.js";
+import { quotedToCopy, wordToCopy } from "../copy-line.js";

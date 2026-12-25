@@ -66,8 +66,8 @@ function parseJsonl(text: string): readonly DatasetRow[] {
     let parsed: unknown;
     try {
       parsed = JSON.parse(line);
-    } catch (error) {
-      throw new DatasetParseError("unparseable", `JSONL line ${i + 1} is not valid JSON`, { line: i + 1, error: String(error) });
+    } catch {
+      throw new DatasetParseError("unparseable", `JSONL line ${i + 1} is not valid JSON`, { line: i + 1 });
     }
     if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
       throw new DatasetParseError("unparseable", `JSONL line ${i + 1} is not a JSON object`, { line: i + 1 });

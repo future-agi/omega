@@ -12,6 +12,7 @@ import {
   type OmegaCommandRiskLevel
 } from "@omega/core";
 import type { ChatConfirmRequest, ChatCommandIo } from "./types.js"; import { chatShellConfined, rateLineWhereItRuns } from "./shell-confinement-posture.js";
+import type { QuickShellNoResult } from "./tui/quick-shell-cancel.js";
 import { shellTerminationLabel } from "./tui/tool-result-summary.js";
 import { createChatActivityIndicator } from "./activity-indicator.js";
 import { writeOut } from "./utils.js";
@@ -64,6 +65,8 @@ export interface QuickShellInput {
    * completion regardless. Optional — line mode has no interrupt surface and passes none.
    */
   readonly signal?: AbortSignal;
+  /** Called when the line ends without an exit code: refused, declined, cancelled before it ran, or broken off. */
+  readonly onNoResult?: (how: QuickShellNoResult) => void;
 }
 
 export async function resolveFileMentions(
@@ -306,6 +309,7 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
   try {
     spawn = quickShellSpawn(cmd, input.sandbox);
   } catch (error) {
+    input.onNoResult?.("refused");
     writeQuickShellBlocked(input.io, cmd, error instanceof Error ? error.message : String(error), json);
     return;
   }
@@ -323,6 +327,7 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
     : undefined;
   const refusal = inspection?.refusal ?? unfinishedLineRefusal(inspection, input.io);
   if (refusal !== undefined) {
+    input.onNoResult?.("refused");
     writeQuickShellBlocked(input.io, cmd, refusal, json);
     return;
   }
@@ -347,6 +352,7 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
   if (!autoApprovable || escalation !== undefined) {
     // Esc while the line was being inspected: never put a cancelled line to the operator as a question.
     if (input.signal?.aborted === true) {
+      input.onNoResult?.("cancelled");
       writeOut(input.io, json ? `${JSON.stringify({ bash: cmd, cancelled: true })}\n` : "\n  \u26a0 cancelled: not run.\n");
       return;
     }
@@ -368,6 +374,7 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
       // Projection/snapshot/confirmation failures use the existing decline path, without raw diagnostics.
     }
     if (!approved) {
+      input.onNoResult?.("declined");
       if (!json) {
         writeOut(input.io, `\n  \u26a0 declined: ${level}-risk command not run.\n`);
       }
@@ -408,7 +415,10 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
     writeOut(input.io, `  \u2502 \u21b3 exit ${result.exitCode}${termination}\n  \u2514\u2500\n`);
   } catch (error) {
     activity.stop();
-    writeQuickShellBlocked(input.io, cmd, error instanceof Error ? error.message : String(error), json);
+    const detail = error instanceof Error ? error.message : String(error);
+    // The sandbox's own refusals begin with its name; anything else is a run that broke off.
+    input.onNoResult?.(detail.startsWith("Sandbox ") ? "refused" : "command failed");
+    writeQuickShellBlocked(input.io, cmd, detail, json);
   }
 }
 
@@ -575,6 +585,8 @@ export function shellCommandTypedInChatNotice(text: string): string | undefined 
   const [, command = "", rest = ""] = /^(?:npx\s+(?:-y\s+)?)?omega\s+([a-z]+)([^\n]*)$/u.exec(text.trim()) ?? [];
   if (!Object.hasOwn(CHAT_FORM_OF_SHELL_COMMAND, command)) return undefined;
   if (!(command === "mcp" ? /^(?:\s+(?:add|list|remove|get|enable|disable|test)\b.*)?$/u : /^(?:\s+-.*|\s+[a-z0-9-]+)?$/u).test(rest)) return undefined;
+  const shellOnly = command === "mcp" ? /^\s+(remove|test)\b/u.exec(rest)?.[1] : undefined;
+  if (shellOnly !== undefined) return `that is a command for your shell — leave the chat first, or run it in another terminal`;
   const mcpVerb = command === "mcp" ? /^\s+(add|list|get|enable|disable)\b/u.exec(rest)?.[1] : undefined;
   const chatForm = `${CHAT_FORM_OF_SHELL_COMMAND[command]}${mcpVerb === undefined ? "" : ` ${mcpVerb}${mcpVerb === "list" ? "" : " …"}`}`;
   return `that is a command for your shell — here, type ${chatForm}`;

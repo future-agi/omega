@@ -123,7 +123,7 @@ export async function codeWorkerAdapterKitCli(
     throw new Error("Usage: omega-code-worker-adapter-kit run <kit-module|manifest.json> [--json] [--out kit.json]");
   }
   const exportName = valueAfter(commandArgs, "--export") ?? "default";
-  const loaded = await loadKitExport(moduleRef, exportName, cwd);
+  const loaded = await loadKitExport(moduleRef, exportName, cwd).catch((error: unknown) => { throw kitFileError(moduleRef, error); });
   const result = await runCodeWorkerAdapterKitExport(loaded, { args: commandArgs, cwd, env });
   const files = await writeKitFiles(result, commandArgs, cwd);
   const exitCode = result.ready || hasFlag(commandArgs, "--allow-failed") ? 0 : 1;
@@ -482,4 +482,9 @@ if (process.argv[1] !== undefined && await realpath(process.argv[1]).catch(() =>
     process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
     process.exitCode = 1;
   });
+}
+
+/** The JSON parser's own error can repeat text from the kit file. */
+function kitFileError(moduleRef: string, error: unknown): unknown {
+  return moduleRef.endsWith(".json") && error instanceof SyntaxError ? new SyntaxError(`${moduleRef} is not valid JSON.`) : error;
 }

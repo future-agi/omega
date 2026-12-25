@@ -59,8 +59,8 @@ export function chunkJsonDocument(document: MemoryDocument, config: JsonChunkCon
   let parsed: unknown;
   try {
     parsed = JSON.parse(trimmed);
-  } catch (error) {
-    memIngFail("MEMING_MALFORMED_STRUCTURE", `Document "${document.id}" was detected as JSON but does not parse: ${String(error)}`, {
+  } catch {
+    memIngFail("MEMING_MALFORMED_STRUCTURE", `Document "${document.id}" was detected as JSON but does not parse${jsonFaultPlace(text.slice(0, offset).replace(/[^\n]/gu, " ") + trimmed)}`, {
       documentId: document.id
     });
   }
@@ -97,10 +97,10 @@ export function chunkJsonLinesDocument(document: MemoryDocument, config: JsonChu
     }
     try {
       JSON.parse(body);
-    } catch (error) {
+    } catch {
       memIngFail(
         "MEMING_MALFORMED_STRUCTURE",
-        `Document "${document.id}" was detected as JSONL but line ${lineNumber} does not parse: ${String(error)}`,
+        `Document "${document.id}" was detected as JSONL but line ${lineNumber} does not parse`,
         { documentId: document.id, line: lineNumber }
       );
     }
@@ -307,3 +307,6 @@ function pushMember(
     label
   });
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { jsonFaultPlace } from "../json-fault.js";

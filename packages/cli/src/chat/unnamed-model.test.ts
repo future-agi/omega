@@ -4,15 +4,21 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { InMemoryDurableRunStore, InMemoryMemoryStore } from "@omega/core";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { envKeyToAsk } from "../chat-command/env-key-question.js";
 import { chatCommand } from "../chat-command.js";
+import { saveProviderCredential } from "../auth/keyring.js";
 import { RedactedSecret } from "../connect/redacted-secret.js";
 import { OmegaConnectStore, type ConnectAuthMode, type ConnectVendor } from "../connect/store.js";
+import { OmegaProviderStore } from "../providers/provider-store.js";
 import { recordDirectoryTrustDecision } from "./directory-trust.js";
 import { setManagedSettingsSystemPathForTests } from "./managed-settings.js";
 import { createProfile, profileHome } from "./profiles.js";
+import { setModelRegistryProjectRoot } from "../connect/model-registry-overlay.js";
 import { resolveChatStartupRuntime } from "./startup-runtime.js";
 import {
+  addedEndpointChoice,
+  rememberEnvKey,
   chatRouteNamed,
   readChatModelMemory,
   rememberChatVendor,
@@ -243,6 +249,57 @@ describe("which saved provider a plain chat uses", () => {
     }
   }, 60_000);
 
+  it("a Google account is passed over, because the chat can not run on it; a Gemini key is not", async () => {
+    const both = await setup({ google: "oauth", groq: "apiKey" });
+    const choice = await storedChatChoice([], both.env);
+    expect(choice?.vendor).toBe("groq");
+    expect(choice?.other).toBeUndefined();
+    expect((await storedChatChoice([], (await setup({ google: "apiKey" })).env))?.vendor).toBe("google");
+    const alone = await setup({ google: "oauth" });
+    expect(await storedChatChoice([], alone.env)).toBeUndefined();
+    const run = await chat(alone, ["hello"]);
+    expect(run.code).toBe(1);
+    expect(run.err).toContain("No model is connected");
+    expect(run.err).not.toContain("--backend google");
+  });
+
+  it("a Vertex sign-in is used with a Google Cloud project; a Vertex API key never is, because no chat runs on it", async () => {
+    const project = { GOOGLE_CLOUD_PROJECT: "project" };
+    const chosen = async (kind: ConnectAuthMode, env: NodeJS.ProcessEnv) =>
+      (await storedChatChoice([], (await setup({ vertex: kind }, env)).env))?.vendor;
+    expect(await chosen("oauth", project)).toBe("vertex");
+    expect(await chosen("oauth", {})).toBeUndefined();
+    expect(await chosen("apiKey", project)).toBeUndefined();
+  });
+
+  it("passes over a Google account saved in providers.json as well, but not a key there", async () => {
+    const at = await setup({});
+    const saved = new OmegaProviderStore({ dir: at.home, env: at.env });
+    const access = new RedactedSecret("placeholder-token", "test");
+    await saved.addAccount({
+      providerId: "google",
+      label: "account",
+      authMethod: "oauth",
+      material: { kind: "oauth", access },
+    });
+    expect(await storedChatChoice([], at.env)).toBeUndefined();
+    await saved.addAccount({
+      providerId: "google",
+      label: "key",
+      authMethod: "api-key",
+      material: { kind: "api-key", secret: access },
+    });
+    expect((await storedChatChoice([], at.env))?.vendor).toBe("google");
+  });
+
+  it("passes over a Google account saved by omega login --provider as well", async () => {
+    const at = await setup({});
+    saveProviderCredential({ provider: "google", accessToken: "placeholder-token", authMethod: "oauth_device", setActive: true }, at.env);
+    expect(await storedChatChoice([], at.env)).toBeUndefined();
+    saveProviderCredential({ provider: "google", accessToken: "placeholder-key", authMethod: "api_key", setActive: true }, at.env);
+    expect((await storedChatChoice([], at.env))?.vendor).toBe("google");
+  });
+
   it("the memory holds names only, and only of a provider that is saved", async () => {
     const at = await setup({ groq: "apiKey" });
     await rememberChatVendor(at.env, "openai");
@@ -426,5 +483,189 @@ describe("a saved key answers on every line-mode surface without a flag", () => 
     expect(plain.ok && plain.runtime.storedChoiceLine).toMatch(/^Using OpenAI /u);
     expect(plain.ok && plain.runtime.requestedBackend).toBe("openai");
     expect(named.ok && named.runtime.storedChoiceLine).toBeUndefined();
+  });
+});
+
+describe("an endpoint the person added answers a plain chat when no provider is saved", () => {
+  afterEach(() => setManagedSettingsSystemPathForTests(undefined));
+
+  /** What `omega provider add --openai-compatible <address> --discover` writes, for each id. */
+  function add(
+    at: Setup,
+    ids: readonly string[],
+    auth: object = { none: true },
+    dir = at.home,
+  ): void {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      path.join(dir, "models.json"),
+      JSON.stringify({
+        version: 1,
+        providers: Object.fromEntries(
+          ids.map((id) => [id, { baseUrl, auth, defaultModel: "small.gguf" }]),
+        ),
+        models: ids.map((id) => ({ id: "small.gguf", provider: id })),
+      }),
+    );
+  }
+
+  it("answers a prompt and --json, and one line on stderr says which", async () => {
+    const at = await setup({});
+    add(at, ["local-4010"]);
+    for (const args of [["hello"], ["--json", "hello"]] as const) {
+      const run = await chat(at, args);
+      expect(run.code, run.err).toBe(0);
+      expect(run.out).toContain("a real answer");
+      expect(run.err).toContain("Using local-4010 (small.gguf), the endpoint you added.");
+    }
+    expect(asked.every((request) => request.includes('"model":"small.gguf"'))).toBe(true);
+  }, 60_000);
+
+  it("lines from a pipe stay on the offline echo, as in 1.9.0, and stderr names the endpoint", async () => {
+    const at = await setup({});
+    add(at, ["local-4010"]);
+    const run = await chat(at, [], { piped: "hello\n" });
+    expect(run.code, run.err).toBe(0);
+    expect(run.out).toContain("Echo: hello");
+    expect(run.out + run.err).toContain("omega chat --backend local-4010");
+    expect(asked).toEqual([]);
+    const named = await chat(at, ["--backend", "local-4010"], { piped: "hello\n" });
+    expect(named.out).toContain("a real answer");
+  }, 60_000);
+
+  it("an id Omega knows, a yes to a key and a key store that can not be read choose no endpoint", async () => {
+    const known = await setup({});
+    add(known, ["groq"]);
+    expect(await addedEndpointChoice([], known.env)).toBeUndefined();
+    const at = await setup({});
+    add(at, ["local-4010"]);
+    const env = { ...at.env, OPENAI_API_KEY: "fake-key" };
+    expect(await addedEndpointChoice([], env)).toMatchObject({ vendor: "local-4010" });
+    rememberEnvKey(env, "OPENAI_API_KEY");
+    expect(await addedEndpointChoice([], env)).toBeUndefined();
+    const closed = await setup({});
+    add(closed, ["local-4010"]);
+    writeFileSync(path.join(closed.home, "connect.json"), "{ not json", { mode: 0o600 });
+    expect(await addedEndpointChoice([], closed.env)).toBeUndefined();
+  });
+
+  it("a saved provider comes first, as before, and stays the one that is remembered", async () => {
+    const at = await setup({ groq: "apiKey", xai: "apiKey" });
+    add(at, ["local-4010"]);
+    await rememberChatVendor(at.env, "groq");
+    await rememberChatVendor(at.env, "local-4010");
+    expect(await storedChatChoice([], at.env)).toMatchObject({ vendor: "groq", usedLast: true });
+    expect(await addedEndpointChoice([], at.env)).toBeUndefined();
+  });
+
+  it("several: the first, then the one used last, and the line says how to change it", async () => {
+    const at = await setup({});
+    add(at, ["local-4010", "local-4020"]);
+    const first = (await addedEndpointChoice([], at.env))!;
+    expect(storedChatChoiceLine(first, "small.gguf")).toBe(
+      "Using local-4010 (small.gguf), the first endpoint you added. To change it: /model in the chat, or start with --backend local-4020.",
+    );
+    await rememberChatVendor(at.env, "local-4020");
+    expect(await addedEndpointChoice([], at.env)).toMatchObject({
+      vendor: "local-4020",
+      usedLast: true,
+      other: "local-4010",
+    });
+  });
+
+  it("the endpoint a one-line question named answers the next one that names none", async () => {
+    const at = await setup({});
+    add(at, ["local-4010", "local-4020"]);
+    expect((await chat(at, ["--backend", "local-4020", "hello"])).code).toBe(0);
+    const next = await chat(at, ["hello"]);
+    expect(next.code, next.err).toBe(0);
+    expect(next.err).toContain("Using local-4020 (small.gguf)");
+  }, 60_000);
+
+  it("an endpoint whose key is not set, and a named route, choose nothing", async () => {
+    const at = await setup({});
+    add(at, ["local-4010"], { env: "MY_ENDPOINT_KEY" });
+    expect(await addedEndpointChoice([], at.env)).toBeUndefined();
+    const withKey = { ...at.env, MY_ENDPOINT_KEY: "fake-key" };
+    expect(await addedEndpointChoice([], withKey)).toMatchObject({ vendor: "local-4010" });
+    expect(await addedEndpointChoice(["--backend=echo"], withKey)).toBeUndefined();
+    expect(await addedEndpointChoice(["--model", "echo"], withKey)).toBeUndefined();
+  });
+
+  it("an endpoint from a project's own file is never chosen, also in a trusted folder", async () => {
+    const at = await setup({});
+    add(at, ["from-the-repository"], { none: true }, path.join(at.workspace, ".omega"));
+    setModelRegistryProjectRoot(at.workspace);
+    try {
+      expect(await addedEndpointChoice([], at.env)).toBeUndefined();
+      recordDirectoryTrustDecision({
+        workspaceRoot: at.workspace,
+        decision: "trusted",
+        sessionId: "s1",
+        env: at.env,
+      });
+      expect(await addedEndpointChoice([], at.env)).toBeUndefined();
+    } finally {
+      setModelRegistryProjectRoot(undefined);
+    }
+  });
+
+  /** The rules of the company for this case. */
+  function rules(at: Setup, settings: object): void {
+    const policy = path.join(at.home, "managed.json");
+    writeFileSync(policy, JSON.stringify(settings));
+    setManagedSettingsSystemPathForTests(policy);
+  }
+
+  it.each([
+    ["other providers only", { auth: { allowedProviders: ["anthropic"] } }],
+    ["the endpoint", { auth: { allowedProviders: ["local-4010"] } }],
+    ["the gateway only", { auth: { allowedProviders: ["gateway"] } }],
+    ["a sign-in in the browser only", { auth: { allowedLoginMethods: ["oauth-browser"] } }],
+    ["keys only", { auth: { allowedLoginMethods: ["api-key"] } }],
+    ["custom endpoints only", { auth: { allowedLoginMethods: ["custom"] } }],
+    ["no model of that name", { models: { denylist: ["small*"] } }],
+    ["another model only", { models: { allowlist: ["gpt-*"] } }],
+  ])(
+    "rules that permit %s: it is chosen just when the start with its name is permitted",
+    async (_rule, settings) => {
+      for (const auth of [{ none: true }, { env: "MY_ENDPOINT_KEY" }]) {
+        const at = await setup({}, { MY_ENDPOINT_KEY: "fake-key" });
+        add(at, ["local-4010"], auth);
+        rules(at, settings);
+        const named = await chat(at, ["--backend", "local-4010", "hello"]);
+        const refused = (named.out + named.err).includes("Blocked by managed settings");
+        expect(named.code === 0, named.err).toBe(!refused);
+        const chosen = (await addedEndpointChoice([], at.env))?.vendor;
+        expect(chosen, JSON.stringify(auth)).toBe(refused ? undefined : "local-4010");
+      }
+    },
+    120_000,
+  );
+
+  it("rules that permit other providers only: a chat goes on as if no endpoint was added", async () => {
+    const at = await setup({}, { OPENAI_API_KEY: "fake-key" });
+    add(at, ["local-4010"]);
+    const question = () => envKeyToAsk(["--workspace", at.workspace], { env: at.env }, true);
+    expect(await question()).toBeUndefined(); // the endpoint answers, so no key is asked about
+    rules(at, { auth: { allowedProviders: ["openai"] } });
+    expect(await question()).toEqual({ vendor: "openai", envVar: "OPENAI_API_KEY" });
+    const piped = await chat(at, [], { piped: "hello\n" });
+    expect(piped.out + piped.err).not.toContain("--backend local-4010");
+    const run = await chat(at, ["hello"]);
+    expect(run.code).toBe(1);
+    expect(run.out + run.err).not.toContain("Blocked by managed settings");
+    expect(asked).toEqual([]);
+  }, 60_000);
+
+  it("several endpoints: the first permitted one answers, also when another was used last", async () => {
+    const at = await setup({});
+    add(at, ["local-4010", "local-4020"]);
+    await rememberChatVendor(at.env, "local-4020");
+    rules(at, { auth: { allowedProviders: ["local-4010"] } });
+    const only = { endpointModel: "small.gguf", usedLast: false };
+    expect(await addedEndpointChoice([], at.env)).toEqual({ vendor: "local-4010", ...only });
+    rules(at, { auth: { allowedProviders: ["local-4020"], forceOrgId: "org-1" } });
+    expect(await addedEndpointChoice([], at.env)).toEqual({ vendor: "local-4020", ...only });
   });
 });

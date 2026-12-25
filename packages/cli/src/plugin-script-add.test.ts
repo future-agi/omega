@@ -226,7 +226,7 @@ describe("omega plugins add --yes without a terminal", () => {
     hostSandbox(true);
     writePlugin();
     await script("--disabled");
-    const note = `acme.ci.srv runs without limits, because a script added the plugin with --yes. To turn the limits on: omega plugins add ${dir} --confine`;
+    const note = `acme.ci.srv runs without limits, because a script added the plugin with --yes. To turn the limits on: omega plugins add ${process.platform === "win32" ? `"${dir}"` : dir} --confine`;
     const enabled = await run(["enable", "acme.ci"], { isTty: true });
     expect(enabled.out.replace(/\s+/gu, " ")).toContain(note);
     const list = JSON.parse((await run(["list", "--json"])).out);

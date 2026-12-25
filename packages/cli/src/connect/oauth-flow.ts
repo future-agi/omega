@@ -195,6 +195,11 @@ export interface RunOAuthLoginOptions {
    * rejects with {@link OAuthLoginCancelledError}. The chat TUI's Esc and `/login cancel` use this.
    */
   readonly signal?: AbortSignal;
+  /**
+   * For a browser on another computer (an implicit sign-in over ssh): asks for the address it ended on, beside the
+   * listener that a forwarded port still reaches. The first answer counts, and the wait has no time limit.
+   */
+  readonly paste?: Pick<RunCodePasteLoginOptions, "prompt" | "closePrompt">;
 }
 
 export interface DevicePromptInfo {
@@ -219,7 +224,9 @@ export interface RunDeviceCodeLoginOptions {
 
 export interface RunCodePasteLoginOptions {
   readonly provider: ConnectOAuthProviderConfig;
-  readonly prompt: (question: string) => Promise<string>;
+  readonly prompt: (question: string, options?: { readonly masked?: boolean }) => Promise<string>;
+  /** Ends a prompt that waits for an answer nobody needs any more. */
+  readonly closePrompt?: () => void;
   readonly fetch?: typeof fetch;
   readonly now?: () => number;
   readonly log?: (line: string) => void;
@@ -301,8 +308,8 @@ export function safeStateEqual(a: string, b: string): boolean {
  *  - Anthropic's `code#state` paste format
  *  - a bare authorization code
  */
-export function parsePastedOAuthCode(raw: string): { readonly code: string; readonly state?: string; readonly clientId?: string } {
-  const trimmed = raw.trim();
+export function parsePastedOAuthCode(raw: string): { readonly code: string; readonly state?: string; readonly clientId?: string; readonly error?: string } {
+  const trimmed = withoutQuotes(raw);
   if (trimmed.length === 0) {
     return { code: "" };
   }
@@ -310,9 +317,12 @@ export function parsePastedOAuthCode(raw: string): { readonly code: string; read
     try {
       const parsed = new URL(trimmed);
       const code = parsed.searchParams.get("code")?.trim() ?? "";
-      const state = parsed.searchParams.get("state")?.trim() || undefined;
+      // A refusal can come back in the address's fragment as well as in its query.
+      const fragment = new URLSearchParams(parsed.hash.slice(1));
+      const state = (parsed.searchParams.get("state") ?? fragment.get("state"))?.trim() || undefined;
       const clientId = parsed.searchParams.get("client_id")?.trim() || undefined;
-      return { code, ...(state !== undefined ? { state } : {}), ...(clientId !== undefined ? { clientId } : {}) };
+      const error = (parsed.searchParams.get("error") ?? fragment.get("error"))?.trim() || undefined;
+      return { code, ...(state !== undefined ? { state } : {}), ...(clientId !== undefined ? { clientId } : {}), ...(error !== undefined ? { error } : {}) };
     } catch {
       // Fall through to delimiter / bare code parsing.
     }
@@ -403,7 +413,7 @@ export async function exchangeCodeForTokens(options: {
       ...(options.provider.clientSecret !== undefined ? [options.provider.clientSecret] : [])
     ];
     const detail = await safeText(response, secrets);
-    throw new OAuthError(`token exchange failed: ${response.status} ${detail}`, response.status);
+    throw new OAuthError(`token exchange failed: ${response.status} ${detail}`, response.status, undefined, vendorSays(detail));
   }
   const json = (await tokenResponseJson(
     response,
@@ -411,7 +421,7 @@ export async function exchangeCodeForTokens(options: {
   )) as Record<string, unknown>;
   if (typeof json.error === "string" && json.error.length > 0 && typeof json.access_token !== "string" && typeof json.key !== "string") {
     const desc = typeof json.error_description === "string" ? ` (${json.error_description})` : "";
-    throw new OAuthError(`token exchange failed: ${json.error}${desc}`, response.status);
+    throw new OAuthError(`token exchange failed: ${json.error}${desc}`, response.status, undefined, vendorSays(screenTokenErrorBody(JSON.stringify(json), [options.code, options.verifier, options.provider.clientSecret])));
   }
   return tokenResultFromResponse(
     json,
@@ -599,13 +609,20 @@ export async function runOAuthLogin(options: RunOAuthLoginOptions): Promise<OAut
       | undefined = options.autoCallback
       ? undefined
       : options.provider.browserFlow === "implicit"
-        ? waitForImplicitCallback(servers, options.timeoutMs ?? 300_000, callbackPath, pkce.state, options.signal)
-        : waitForCallback(servers, options.timeoutMs ?? 300_000, callbackPath, options.signal);
+        ? waitForImplicitCallback(servers, options.timeoutMs ?? (options.paste !== undefined ? 2 ** 31 - 1 : 300_000), callbackPath, pkce.state, options.signal)
+        : waitForCallback(servers, options.timeoutMs ?? 300_000, callbackPath, pkce.state, options.signal);
     callbackPromise?.catch(() => undefined);
 
     // Always open the browser + print the paste-fallback URL first (the smooth path). The
     // `autoCallback` test seam then drives the callback directly instead of waiting on a real browser.
-    log(`Opening your browser to authorize. If it doesn't open, paste this URL:\n  ${authorizeUrl}\n`);
+    log(
+      options.paste === undefined
+        ? `Opening your browser to authorize. If it doesn't open, paste this URL:\n  ${authorizeUrl}\n`
+        : `To sign in with ${options.provider.label ?? options.provider.vendor} from a browser on any computer:\n` +
+            `  1. Open this URL and sign in:\n  ${authorizeUrl}\n` +
+            `  2. The browser ends on an address that starts with ${redirectUri}. On another computer that page does not load.\n` +
+            "     Copy its whole address from the address bar and paste it below.\n"
+    );
     let browserNotOpened = false;
     try {
       const openResult = await options.openBrowser?.(authorizeUrl);
@@ -642,12 +659,14 @@ export async function runOAuthLogin(options: RunOAuthLoginOptions): Promise<OAut
     if (options.provider.browserFlow === "implicit") {
       const callback = options.autoCallback
         ? options.autoCallback(authorizeUrl, redirectUri)
-        : await awaitCallback(callbackPromise!);
+        : options.paste !== undefined
+          ? await Promise.race([callbackPromise!, pastedImplicitToken(options.paste, pkce.state, log)]).finally(options.paste.closePrompt)
+          : await awaitCallback(callbackPromise!);
       const accessToken = "accessToken" in callback ? callback.accessToken : undefined;
       const state = callback.state;
       const expiresIn = "expiresIn" in callback ? callback.expiresIn : undefined;
       if (!accessToken) {
-        throw new OAuthError("authorization was not completed (no access token).");
+        throw new OAuthError("authorization was not completed (no access token).", undefined, "not_completed");
       }
       if (!state || !safeStateEqual(state, pkce.state)) {
         throw new OAuthError("state mismatch — possible CSRF; aborting.");
@@ -668,7 +687,7 @@ export async function runOAuthLogin(options: RunOAuthLoginOptions): Promise<OAut
       throw new OAuthError("OpenAI ChatGPT sign-in did not return the issued client ID.");
     }
     if (!code) {
-      throw new OAuthError("authorization was not completed (no code).");
+      throw new OAuthError("authorization was not completed (no code).", undefined, "not_completed");
     }
     if (!state || !safeStateEqual(state, pkce.state)) {
       throw new OAuthError("state mismatch — possible CSRF; aborting.");
@@ -743,7 +762,7 @@ export async function runDeviceCodeLogin(options: RunDeviceCodeLoginOptions): Pr
   }));
   if (!startResp.ok) {
     const detail = await safeText(startResp, []);
-    throw new OAuthError(`device authorization failed: ${startResp.status} ${detail}`, startResp.status);
+    throw new OAuthError(`device authorization failed: ${startResp.status} ${detail}`, startResp.status, undefined, vendorSays(detail));
   }
   const started = (await tokenResponseJson(
     startResp,
@@ -809,6 +828,14 @@ export async function runDeviceCodeLogin(options: RunDeviceCodeLoginOptions): Pr
   const pollUrl = options.provider.deviceTokenUrl ?? options.provider.tokenUrl;
   const deviceRedirectUri = `${new URL(deviceUrl).origin}/deviceauth/callback`;
 
+  let unanswered = 0;
+  const askAgain = async (status?: number): Promise<void> => {
+    if (unanswered === 0) log(`${options.provider.label ?? options.provider.vendor} did not answer. Omega keeps asking until the code expires.\n`);
+    unanswered += 1;
+    if (status === 429) intervalMs += 5_000;
+    await untilCancelled(sleep(Math.max(0, Math.min(devicePollPause(intervalMs, unanswered), deadline - now()))));
+  };
+
   while (now() < deadline) {
     const pollBody = isOpenAiDeviceAuth
       ? JSON.stringify({ device_auth_id: deviceCode, user_code: userCode })
@@ -825,19 +852,23 @@ export async function runDeviceCodeLogin(options: RunDeviceCodeLoginOptions): Pr
             client_id: options.provider.clientId,
             ...(devicePkce !== undefined ? { code_verifier: devicePkce.verifier } : {})
           }).toString();
-    const pollResp = await untilCancelled(fetchImpl(pollUrl, {
-      method: "POST",
-      headers: requestHeaders,
-      body: pollBody,
-      ...fetchSignal
-    }));
+    const pollResp = await untilCancelled(
+      askDeviceServer((signal) => fetchImpl(pollUrl, { method: "POST", headers: requestHeaders, body: pollBody, signal }), options.signal)
+    );
+    if (pollResp === undefined) {
+      await askAgain();
+      continue;
+    }
 
     let data: Record<string, unknown> | undefined;
     if (pollResp.ok) {
-      data = (await tokenResponseJson(
-        pollResp,
-        () => new OAuthError("device token poll returned a response that is not JSON.", pollResp.status)
-      )) as Record<string, unknown>;
+      const answer = await untilCancelled(tokenResponseJson(pollResp).catch(() => undefined));
+      // An answer cut short, or a page in its place (a hotel's own sign-in page), says nothing about the code.
+      if (answer === null || typeof answer !== "object") {
+        await askAgain();
+        continue;
+      }
+      data = answer as Record<string, unknown>;
     } else {
       // RFC 8628 returns 400 JSON with `error: "authorization_pending"` or `"slow_down"`.
       // OpenAI's deviceauth endpoint uses 403/404 while the user is still authorizing.
@@ -847,10 +878,6 @@ export async function runDeviceCodeLogin(options: RunDeviceCodeLoginOptions): Pr
         ...(devicePkce !== undefined ? [devicePkce.verifier] : [])
       ];
       const rawText = await safeText(pollResp, pollSecrets);
-      if (isOpenAiDeviceAuth && (pollResp.status === 403 || pollResp.status === 404)) {
-        await untilCancelled(sleep(intervalMs));
-        continue;
-      }
       try {
         const parsed = JSON.parse(rawText) as unknown;
         if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
@@ -859,14 +886,25 @@ export async function runDeviceCodeLogin(options: RunDeviceCodeLoginOptions): Pr
       } catch {
         // Non-JSON HTTP failure
       }
+      const known = vendorSays(rawText).code;
+      if (isOpenAiDeviceAuth && (pollResp.status === 403 || pollResp.status === 404) && known !== "access_denied" && known !== "expired_token") {
+        unanswered = 0;
+        await untilCancelled(sleep(intervalMs));
+        continue;
+      }
+      if (rawText === TOKEN_ERROR_BODY_UNREADABLE || (isNoAnswer(pollResp.status) && (known === undefined || !DEVICE_POLL_CODES.has(known)))) {
+        await askAgain(pollResp.status);
+        continue;
+      }
       if (data === undefined) {
-        throw new OAuthError(`device token polling failed: ${pollResp.status} ${rawText}`, pollResp.status);
+        throw new OAuthError(`device token polling failed: ${pollResp.status} ${rawText}`, pollResp.status, undefined, {});
       }
     }
 
     if (data === undefined) {
       throw new OAuthError("device token polling returned no response data.");
     }
+    unanswered = 0;
 
     if (
       isOpenAiDeviceAuth &&
@@ -905,10 +943,10 @@ export async function runDeviceCodeLogin(options: RunDeviceCodeLoginOptions): Pr
       continue;
     }
     if (errCode === "expired_token") {
-      throw new OAuthError("device authorization code expired; restart login to get a fresh code.", 400);
+      throw new OAuthError("device authorization code expired; restart login to get a fresh code.", 400, "code_expired", { code: errCode });
     }
     if (errCode === "access_denied") {
-      throw new OAuthError("device authorization was declined by the user.", 403);
+      throw new OAuthError("device authorization was declined by the user.", 403, "refused_by_vendor", { code: errCode });
     }
     const desc =
       typeof data.error_description === "string"
@@ -916,10 +954,13 @@ export async function runDeviceCodeLogin(options: RunDeviceCodeLoginOptions): Pr
         : rawError !== null && typeof rawError === "object" && typeof (rawError as Record<string, unknown>).message === "string"
           ? ` (${String((rawError as Record<string, unknown>).message)})`
           : "";
-    throw new OAuthError(`device token polling failed: ${errCode || "unknown_error"}${desc}`, pollResp.status);
+    throw new OAuthError(`device token polling failed: ${errCode || "unknown_error"}${desc}`, pollResp.status, undefined, vendorSays(screenTokenErrorBody(JSON.stringify(data), [deviceCode, userCode, devicePkce?.verifier])));
   }
 
-  throw new OAuthError("timed out waiting for device authorization approval.", 408);
+  if (unanswered > 0) {
+    throw new OAuthError("the device code expired while the server did not answer.", undefined, "network");
+  }
+  throw new OAuthError("timed out waiting for device authorization approval.", 408, undefined, { code: "expired_token" });
 }
 
 /**
@@ -927,11 +968,12 @@ export async function runDeviceCodeLogin(options: RunDeviceCodeLoginOptions): Pr
  * when running over SSH, in CI, in a container, or when `--headless` / `--device` is requested).
  */
 export async function runCodePasteLogin(options: RunCodePasteLoginOptions): Promise<OAuthTokenResult> {
-  // Implicit providers cannot return a code for a user to paste. Keep the shared headless
-  // selection, but use the loopback fragment bridge instead of prompting for a nonexistent code.
+  // Implicit providers return a token in the address, not a code: the person pastes that address, or the
+  // loopback listener receives it when the port is forwarded.
   if (options.provider.browserFlow === "implicit") {
     return await runOAuthLogin({
       provider: options.provider,
+      paste: options,
       ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
       ...(options.now !== undefined ? { now: options.now } : {}),
       ...(options.log !== undefined ? { log: options.log } : {})
@@ -959,13 +1001,20 @@ export async function runCodePasteLogin(options: RunCodePasteLoginOptions): Prom
       `  2. Complete sign-in and paste the authorization code (or full redirect URL) below.\n`
   );
 
-  const pasted = await options.prompt("Paste the authorization code (or redirect URL): ");
-  const { code, state, clientId } = parsePastedOAuthCode(pasted);
-  if (!code) {
-    throw new OAuthError("authorization was not completed (no code pasted).");
+  let answer = parsePastedOAuthCode(await options.prompt("Paste the authorization code (or redirect URL): "));
+  for (let again = 0; again < 2 && answer.state !== undefined && !safeStateEqual(answer.state, pkce.state); again += 1) {
+    log(PASTED_OLD_SIGN_IN);
+    answer = parsePastedOAuthCode(await options.prompt("Paste the authorization code (or redirect URL): "));
   }
+  const { code, state, clientId } = answer;
   if (state !== undefined && !safeStateEqual(state, pkce.state)) {
-    throw new OAuthError("state mismatch — possible CSRF; aborting.");
+    throw new OAuthError("the pasted address belongs to another sign-in (state mismatch).", undefined, "not_completed");
+  }
+  if (answer.error !== undefined) {
+    throw new OAuthError(`authorization failed: ${answer.error}`, 403, "refused_by_vendor", { code: answer.error });
+  }
+  if (!code) {
+    throw new OAuthError("authorization was not completed (no code pasted).", undefined, "not_completed");
   }
   if (options.provider.vendor === "openai-chatgpt" && clientId === undefined) {
     throw new OAuthError("OpenAI ChatGPT sign-in did not return the issued client ID.");
@@ -989,13 +1038,16 @@ export type OAuthErrorCode =
   | "browser_not_opened"
   | "code_expired"
   | "refused_by_vendor"
-  | "network";
+  | "network"
+  | "not_completed";
 
 export class OAuthError extends Error {
   constructor(
     message: string,
     readonly status?: number,
-    readonly code?: OAuthErrorCode
+    readonly code?: OAuthErrorCode,
+    /** What the vendor answered, when it refused: its error code, and its own sentence with secrets screened out. */
+    readonly vendor?: { readonly code?: string; readonly message?: string }
   ) {
     super(message);
     this.name = "OAuthError";
@@ -1048,7 +1100,7 @@ function tokenResultFromResponse(
           ? json.api_key.trim()
           : undefined;
   if (accessToken === undefined) {
-    throw new OAuthError("token response had no access_token.");
+    throw new OAuthError("token response had no access_token.", undefined, "not_completed");
   }
   const refreshToken =
     typeof json.refresh_token === "string" && json.refresh_token.trim().length > 0
@@ -1156,9 +1208,10 @@ async function startCompanionIpv6LoopbackServer(
 
 /**
  * Resolve when the browser hits the callback path; reject on timeout, or with {@link OAuthLoginCancelledError} when
- * `signal` aborts (the caller's `finally` then closes the listener). Writes a "close this tab" page.
+ * `signal` aborts (the caller's `finally` then closes the listener). Writes a "close this tab" page. An answer that
+ * does not carry this sign-in's state (an old tab, another program) is turned away unused, and the wait goes on.
  */
-function waitForCallback(servers: readonly Server[], timeoutMs: number, callbackPath = "/callback", signal?: AbortSignal): Promise<{ code: string; state: string; clientId?: string }> {
+function waitForCallback(servers: readonly Server[], timeoutMs: number, callbackPath: string, expectedState: string, signal?: AbortSignal): Promise<{ code: string; state: string; clientId?: string }> {
   return new Promise((resolve, reject) => {
     let settled = false;
     const timer = setTimeout(() => {
@@ -1202,23 +1255,30 @@ function waitForCallback(servers: readonly Server[], timeoutMs: number, callback
         res.end(body, finish);
       };
       const errParam = url.searchParams.get("error");
+      const code = url.searchParams.get("code") ?? "";
+      const state = url.searchParams.get("state") ?? "";
+      // Some vendors leave the state out when the person cancels, so an error without one still ends the sign-in.
+      if (!safeStateEqual(state, expectedState) && !(errParam && state === "")) {
+        res.writeHead(400, { "content-type": "text/html", connection: "close" });
+        res.end(callbackPage(OLD_SIGN_IN_PAGE));
+        return;
+      }
       if (errParam) {
         res.writeHead(400, { "content-type": "text/html", connection: "close" });
-        const body = "<html><body><h3>Authorization cancelled.</h3><p>You can close this tab and return to your terminal.</p></body></html>";
+        const body = callbackPage(NOT_SIGNED_IN_PAGE);
         if (settled) {
           res.end(body);
           return;
         }
         settled = true;
         clearTimeout(timer);
-        settleAfterResponse(body, () => reject(new OAuthError(`authorization failed: ${errParam}`, 403, "refused_by_vendor")));
+        settleAfterResponse(body, () => reject(new OAuthError(`authorization failed: ${errParam}`, 403, "refused_by_vendor", { code: errParam })));
         return;
       }
-      const code = url.searchParams.get("code") ?? "";
-      const state = url.searchParams.get("state") ?? "";
       const clientId = url.searchParams.get("client_id")?.trim() || undefined;
       res.writeHead(200, { "content-type": "text/html", connection: "close" });
-      const body = "<html><body><h3>Omega is connected.</h3><p>You can close this tab and return to your terminal.</p></body></html>";
+      // The code is exchanged after this answer, so the page cannot know yet whether the sign-in works.
+      const body = callbackPage(ANSWER_RECEIVED_PAGE);
       if (settled) {
         res.end(body);
         return;
@@ -1227,7 +1287,7 @@ function waitForCallback(servers: readonly Server[], timeoutMs: number, callback
       clearTimeout(timer);
       settleAfterResponse(body, () => {
         if (!code) {
-          reject(new OAuthError("callback had no authorization code."));
+          reject(new OAuthError("callback had no authorization code.", undefined, "not_completed"));
           return;
         }
         resolve({ code, state, ...(clientId !== undefined ? { clientId } : {}) });
@@ -1276,12 +1336,13 @@ function waitForImplicitCallback(
       if (req.method === "GET" && url.pathname === callbackPath) {
         res.writeHead(200, { "content-type": "text/html", connection: "close" });
         res.end(
-          "<!doctype html><meta charset=\"utf-8\"><title>Omega sign-in</title>" +
+          "<!doctype html><meta charset=\"utf-8\"><title>Omega sign-in</title><body>" +
           "<p>Completing DigitalOcean sign-in…</p><script>" +
-          "const p=new URLSearchParams(location.hash.slice(1));" +
+          // A refusal can come back in the address's query as well as in its fragment.
+          "const p=new URLSearchParams(location.hash.slice(1)||location.search.slice(1));" +
           "fetch('/auth/token',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(Object.fromEntries(p))})" +
-          ".then(r=>document.body.innerHTML=r.ok?'<p>Omega is connected. You can close this tab.</p>':'<p>Sign-in failed. Return to the terminal.</p>')" +
-          ".catch(()=>document.body.innerHTML='<p>Sign-in failed. Return to the terminal.</p>');" +
+          ".then(r=>r.json()).then(r=>{document.body.textContent=r.page})" +
+          `.catch(()=>{document.body.textContent=${JSON.stringify(NOT_SIGNED_IN_PAGE)}});` +
           "</script>"
         );
         return;
@@ -1310,30 +1371,19 @@ function waitForImplicitCallback(
           res.end(JSON.stringify({ error: "invalid callback payload" }));
           return;
         }
-        const accessToken = typeof payload.access_token === "string" ? payload.access_token.trim() : "";
-        const state = typeof payload.state === "string" ? payload.state : "";
-        const error = typeof payload.error_description === "string" ? payload.error_description : typeof payload.error === "string" ? payload.error : "";
-        const rawExpires = typeof payload.expires_in === "number" ? payload.expires_in : typeof payload.expires_in === "string" ? Number(payload.expires_in) : undefined;
-        if (error || !accessToken || !state || !safeStateEqual(state, expectedState)) {
-          const message = error || (!state || !safeStateEqual(state, expectedState) ? "Invalid OAuth state" : "Missing access token");
-          res.writeHead(400, { "content-type": "application/json", connection: "close" });
-          res.end(JSON.stringify({ error: message }));
-          if (!settled) {
-            settled = true;
-            clearTimeout(timer);
-            reject(new OAuthError(message, 400));
-          }
+        const answer = readImplicitAnswer(payload, expectedState);
+        const status = answer.kind === "token" ? 200 : 400;
+        res.writeHead(status, { "content-type": "application/json", connection: "close" });
+        if (answer.kind === "other-sign-in") {
+          res.end(JSON.stringify({ error: "other sign-in", page: OLD_SIGN_IN_PAGE }));
           return;
         }
-        res.writeHead(200, { "content-type": "application/json", connection: "close" });
-        res.end(JSON.stringify({ ok: true }));
-        if (!settled) {
-          settled = true;
-          clearTimeout(timer);
-          const expiresIn = typeof rawExpires === "number" && Number.isFinite(rawExpires) && rawExpires > 0 ? rawExpires : undefined;
-          if (expiresIn === undefined) resolve({ accessToken, state });
-          else resolve({ accessToken, state, expiresIn });
-        }
+        res.end(JSON.stringify(answer.kind === "token" ? { ok: true, page: ANSWER_RECEIVED_PAGE } : { error: "not signed in", page: NOT_SIGNED_IN_PAGE }));
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (answer.kind === "token") resolve(answer.token);
+        else reject(answer.error);
       });
     };
     for (const server of servers) {
@@ -1409,5 +1459,73 @@ function validateOpenAiChatGptIdToken(idToken: string | undefined, expectedNonce
 }
 
 // Token endpoint error bodies are screened, then cut for display. Imported last (hoisted) so the lines above keep their numbers.
-import { screenedTokenErrorText, tokenResponseJson } from "./token-error-body.js";
 import { tokenRequestFetch } from "./token-request-fetch.js";
+import { screenedTokenErrorText, screenTokenErrorBody, TOKEN_ERROR_BODY_UNREADABLE, tokenResponseJson } from "./token-error-body.js";
+import { askDeviceServer, DEVICE_POLL_CODES, devicePollPause, isNoAnswer } from "./device-poll.js";
+import { ANSWER_RECEIVED_PAGE, callbackPage, NOT_SIGNED_IN_PAGE, OLD_SIGN_IN_PAGE } from "./callback-pages.js";
+
+const PASTED_OLD_SIGN_IN = "That address belongs to another sign-in, so it was not used. Open the address above, sign in there, and paste the address it ends on.\n";
+
+const PASTED_NOT_AN_ADDRESS = "That is not the whole address. Copy everything in the browser's address bar, from http:// to the end.\n";
+
+/** What was pasted, without the quotes or angle brackets a chat or a mail puts around an address. */
+function withoutQuotes(pasted: string): string {
+  return pasted.trim().replace(/^(["'<])(.*)["'>]$/su, "$2").trim();
+}
+
+/** The token in the address the browser ended on, asked for up to three times. It is a secret, so typing is hidden. */
+async function pastedImplicitToken(
+  paste: Pick<RunCodePasteLoginOptions, "prompt">,
+  expectedState: string,
+  log: (line: string) => void
+): Promise<{ accessToken: string; state: string; expiresIn?: number }> {
+  for (let left = 2; ; left -= 1) {
+    const pasted = withoutQuotes(await paste.prompt("Paste the address the browser ended on (input hidden): ", { masked: true }));
+    if (pasted.length === 0) throw new OAuthError("authorization was not completed (no address pasted).", undefined, "not_completed");
+    const parts = URL.canParse(pasted) ? new URL(pasted) : undefined;
+    const fields = Object.fromEntries(new URLSearchParams(parts?.hash.slice(1) || parts?.search.slice(1)));
+    const answer = readImplicitAnswer(fields, expectedState);
+    if (answer.kind === "token") return answer.token;
+    if (answer.kind === "refused") throw answer.error;
+    const old = ownField(fields, "state") !== undefined;
+    if (left === 0) throw new OAuthError(old ? "the pasted address belongs to another sign-in (state mismatch)." : "no whole address was pasted.", undefined, "not_completed");
+    log(old ? PASTED_OLD_SIGN_IN : PASTED_NOT_AN_ADDRESS);
+  }
+}
+
+/** What an implicit sign-in sent back: this sign-in's token, its refusal, or something that belongs to another sign-in. */
+function readImplicitAnswer(
+  answer: Record<string, unknown>,
+  expectedState: string
+):
+  | { readonly kind: "token"; readonly token: { accessToken: string; state: string; expiresIn?: number } }
+  | { readonly kind: "refused"; readonly error: OAuthError }
+  | { readonly kind: "other-sign-in" } {
+  const text = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
+  const state = text(ownField(answer, "state"));
+  const code = text(ownField(answer, "error"));
+  if (!safeStateEqual(state, expectedState) && !(code && state === "")) return { kind: "other-sign-in" };
+  if (code) return { kind: "refused", error: new OAuthError(`authorization failed: ${code}`, 403, "refused_by_vendor", { code }) };
+  const accessToken = text(ownField(answer, "access_token"));
+  if (!accessToken) return { kind: "refused", error: new OAuthError("authorization was not completed (no access token).", undefined, "not_completed") };
+  const expiresIn = Number(ownField(answer, "expires_in"));
+  return { kind: "token", token: { accessToken, state, ...(Number.isFinite(expiresIn) && expiresIn > 0 ? { expiresIn } : {}) } };
+}
+
+/** The error code and the sentence in a vendor's JSON refusal (`body` is already screened for secrets). */
+function vendorSays(body: string): { readonly code?: string; readonly message?: string } {
+  let answer: unknown;
+  try {
+    answer = JSON.parse(body);
+  } catch {
+    return {};
+  }
+  const own = (value: unknown, key: string): unknown => (value !== null && typeof value === "object" ? ownField(value, key) : undefined);
+  const error = own(answer, "error");
+  const code = typeof error === "string" ? error : own(error, "code");
+  const message = own(answer, "error_description") ?? own(error, "message") ?? own(answer, "message");
+  return {
+    ...(typeof code === "string" && code.length > 0 ? { code } : {}),
+    ...(typeof message === "string" && message.trim().length > 0 ? { message } : {})
+  };
+}

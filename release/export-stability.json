@@ -41,6 +41,10 @@
           "tier": "experimental",
           "note": "No ready docs page imports it yet."
         },
+        "./json-fault": {
+          "tier": "experimental",
+          "note": "For the Omega packages that read a JSON file of a person or a project."
+        },
         "./lexical": {
           "tier": "experimental",
           "note": "No ready docs page imports it yet."

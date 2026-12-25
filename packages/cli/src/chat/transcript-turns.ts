@@ -7,7 +7,7 @@
  * carries the number of turns it folded (`omegaCompactedTurns` in the message metadata, persisted with
  * the transcript), it is not a turn itself, and the turns after it are numbered from where it ends.
  */
-import type { JsonObject, Message } from "@omega/core";
+import type { JsonObject, Message, RunInput } from "@omega/core";
 import { COMPACT_SUMMARY_HEADER } from "./auto-compaction.js";
 import { isChatPlanContextMessage } from "./plan-file.js";
 import { ownField } from "../own-fields.js";
@@ -24,12 +24,89 @@ export function isCompactionSummaryMessage(message: Message): boolean {
   return message.role === "user" && typeof message.content === "string" && message.content.trimStart().startsWith(COMPACT_SUMMARY_HEADER);
 }
 
-/** Message-metadata key the controller tags its own user-role rows with (`steering`, `compact-summary`). */
+/** Message-metadata key the chat tags the user-role rows with that the user did not write (`steering`, `scheduled`, ...). */
 const SYNTHETIC_TURN_METADATA_KEY = "omegaSyntheticTurn";
 
-/** True for a user row the controller wrote itself and tagged as such. */
+/** Message-metadata key for the part of a row or of a run's input the user said, when the chat added more to it. */
+const USER_SPAN_METADATA_KEY = "omegaUserSpan";
+
+/** Tags of rows that open a turn all the same: the user, a schedule or a plan started it with a text of the chat's or of a model's. */
+const TURN_OPENING_TAGS: ReadonlySet<string> = new Set(["background-merge", "scheduled", "plan-step", "agent-message", "goal-round"]);
+
+/** The first words of the texts the chat sends or stores as a user row and that hold another agent's or a model's words. */
+const WRITTEN_BY_THE_CHAT: readonly (readonly [tag: string, opening: RegExp])[] = [
+  ["background-merge", /^Review this background-lane artifact and decide whether to apply it\.\n\nRules:\n/u],
+  ["plan-step", /^(?:\[plan step [^\]\n]+\] |Execute ONLY this step of the plan, then stop:\n)/u],
+  ["agent-message", /^(?:Continue background [^\n]+ lane [^\n]+\.\nFollow-up from the main chat agent:\n|\[steering → background lane [^\]\n]+\] A follow-up from the main chat agent )/u],
+  ["goal-round", /^Continue the standing objective: [\s\S]+\n\nThis is autonomous iteration \d+ of at most \d+\. /u],
+];
+
+/** The first round of a `/goal` (goal-loop.ts `goalIterationPrompt`): the objective is the user's, the rest is the loop's. */
+const GOAL_START = /^(Standing objective: )([\s\S]+)\n\nThis is autonomous iteration \d+ of at most \d+\. /u;
+
+/** The tag a user row was stored with, when it has one. */
+export function syntheticTurnTag(message: Message): string | undefined {
+  const tag = message.metadata === undefined ? undefined : ownField(message.metadata, SYNTHETIC_TURN_METADATA_KEY);
+  return typeof tag === "string" ? tag : undefined;
+}
+
+/** True for a note the controller wrote itself and tagged as such; it belongs to the turn before it. */
 function isTaggedSyntheticTurn(message: Message): boolean {
-  return message.metadata !== undefined && typeof ownField(message.metadata, SYNTHETIC_TURN_METADATA_KEY) === "string";
+  const tag = syntheticTurnTag(message);
+  return tag !== undefined && !TURN_OPENING_TAGS.has(tag);
+}
+
+/**
+ * Tags a user row the user did not write, so that the runtime does not take it for the user's word: with `tag` when the
+ * caller knows where it comes from (a scheduled prompt can hold any text), else by the exact words the chat opens such a
+ * row with. The latter also covers rows an older version saved without a tag. The first round of a `/goal` is the
+ * user's word as far as its objective goes.
+ */
+export function withTurnOrigin(message: Message, tag?: unknown): Message {
+  if (message.role !== "user" || typeof message.content !== "string" || syntheticTurnTag(message) !== undefined) return message;
+  const text = message.content;
+  const origin = typeof tag === "string" ? tag : (isCompactionSummaryMessage(message) ? "compact-summary" : isRuntimeSteeringText(text) ? "steering"
+    : WRITTEN_BY_THE_CHAT.find(([, opening]) => opening.test(text))?.[0]);
+  if (origin !== undefined) return { ...message, metadata: { ...(message.metadata ?? {}), [SYNTHETIC_TURN_METADATA_KEY]: origin } };
+  const goal = GOAL_START.exec(text);
+  return goal === null ? message : { ...message, metadata: { ...(message.metadata ?? {}), ...userSpanFields(text, goal[1]!.length, goal[2]!).metadata } };
+}
+
+/**
+ * The tag of the newest user row with this `content`, for a turn that a command sends again (`/continue`, `/retry`): who
+ * wrote it the first time wrote it.
+ */
+export function tagOfSentAgain(history: readonly Message[], content: string): string | undefined {
+  const row = [...history].reverse().find((message) => message.role === "user" && message.content === content);
+  return row === undefined ? undefined : syntheticTurnTag(row);
+}
+
+/**
+ * The run fields that tell the runtime the same about the run's own `input`, whose stored row is `row`. What the chat
+ * adds to the row for the model (the content of an `@file`, remembered facts, a frame) is not the user's word either,
+ * so the fields say which part of `input` is.
+ */
+export function turnOriginRunFields(row: Message, input: RunInput["input"]): Pick<RunInput, "metadata"> {
+  const tag = syntheticTurnTag(row);
+  if (tag !== undefined) return { metadata: { [SYNTHETIC_TURN_METADATA_KEY]: tag } };
+  if (typeof row.content !== "string") return {};
+  const text = typeof input === "string" ? input : input.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n");
+  const said = GOAL_START.exec(row.content)?.[2] ?? row.content;
+  // The chat shortens a long task when it goes on with it, and an image leaves a note in the row only: as much of the
+  // beginning of the user's words as `input` holds is theirs, and when it holds none of them, nothing is.
+  let length = 0;
+  for (let end = said.length; length < end; ) {
+    const middle = Math.ceil((length + end) / 2);
+    if (text.includes(said.slice(0, middle))) length = middle;
+    else end = middle - 1;
+  }
+  const words = said.slice(0, length);
+  return userSpanFields(text, text.indexOf(words), words);
+}
+
+function userSpanFields(text: string, start: number, said: string): { metadata?: JsonObject } {
+  if (said === text) return {};
+  return { metadata: { [USER_SPAN_METADATA_KEY]: [start, start + said.length, text.length] } };
 }
 
 /**

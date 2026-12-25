@@ -72,7 +72,7 @@ export function createVertexVectorSearchFetchTransport(
     options.tokenSource ??
     createServiceAccountTokenSource(
       options.serviceAccount ??
-        (JSON.parse(readFileSync(options.serviceAccountPath ?? requireVertexCredentialsPath(), "utf8")) as ServiceAccount),
+        serviceAccountIn(options.serviceAccountPath ?? requireVertexCredentialsPath()),
       options.fetch !== undefined ? { fetch: options.fetch } : {}
     ), options.tokenSource !== undefined ? "tokenSource" : "serviceAccount", "createVertexVectorSearchFetchTransport");
   return {
@@ -105,3 +105,8 @@ export function createVertexVectorSearchFetchTransport(
 }
 import { guardVertexTokenSource } from "./vertex-token-guard.js";
 import { sameHostFetch } from "./same-host-fetch.js";
+import { parseJsonOfFile } from "@omega/memory/json-fault";
+
+function serviceAccountIn(file: string): ServiceAccount {
+  return parseJsonOfFile(readFileSync(file, "utf8"), file) as ServiceAccount;
+}

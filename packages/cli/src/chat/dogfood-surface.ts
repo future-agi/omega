@@ -7,6 +7,7 @@ import {
   type ChatWorkflowCockpitSummary
 } from "./workflow-cockpit-summary.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
+import { quotedToCopy } from "../copy-line.js";
 
 const CHAT_DOGFOOD_PROTOCOL = "omega-chat-dogfood/v0";
 const DOGFOOD_TOKENS = new Set(["/dogfood", "/tty-check", "/dogfood-tty"]);
@@ -338,5 +339,5 @@ function formatDogfoodArgumentError(
 }
 
 function shellQuote(value: string): string {
-  return `'${value.replace(/'/g, "'\\''")}'`;
+  return quotedToCopy(value) ?? "VALUE";
 }

@@ -178,8 +178,8 @@ export async function loadMemoryPromotionQueueState(filePath: string): Promise<M
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
-  } catch (error) {
-    throw new MemoryPromotionStateError(`Promotion queue state in ${filePath} is not JSON: ${String(error)}`);
+  } catch {
+    throw new MemoryPromotionStateError(`Promotion queue state in ${filePath} is not JSON${jsonFaultPlace(text)}`);
   }
   assertMemoryPromotionQueueState(parsed);
   return parsed;
@@ -187,3 +187,4 @@ export async function loadMemoryPromotionQueueState(filePath: string): Promise<M
 
 // The own-property read (P-POLL B2). At the end so that no line above it moves (the docs cite these files by line number).
 import { ownField } from "./internal/own-fields.js";
+import { jsonFaultPlace } from "./json-fault.js";

@@ -1,6 +1,6 @@
 import path from "node:path";
 import { MASK_KEY_ENV, openPostgresRevisionLedger, revisionOverlapEnabled, StudioDevStore, type FloorAnchor, type ManagedStoreEvidence, type StudioDeploymentStop,
-  type StudioStoreExclusion } from "@omega/studio";
+  type StudioProject, type StudioStoreExclusion } from "@omega/studio";
 import { servingDeploymentStop, startAgentServer, type AgentServerHandle, type AgentServerOptions } from "./agent-server.js";
 import { configureDispatch } from "./dispatch-credential.js";
 import { deploymentStamp } from "./health.js";
@@ -30,6 +30,8 @@ export interface PreparedAgentServerRevision {
   writableStore?(): Pick<StudioDevStore, "revisionLedger"> | undefined;
   /** The activated boot's own Studio deployment stop (the one its /health reads); throws before activation succeeded and once closed. Never opens a Studio or store. */
   deploymentStop?(): StudioDeploymentStop;
+  /** The project the activated boot serves; undefined before activation succeeded. */
+  project?(): StudioProject | undefined;
 }
 
 // A channel mount's own fixed refusal (its fault()), and the admission CAS's own fixed refusals (the cause a deploy prints when a
@@ -264,5 +266,5 @@ export function prepareAgentServerRevision(options: AgentServerOptions): Prepare
     if (stop === undefined) throw new Error("Revision is not serving");
     return stop;
   };
-  return { ...(managed === undefined ? {} : { runtime: managed.identity }), ready, activate, compensate, standing, standingAsync, close, writableStore, deploymentStop };
+  return { ...(managed === undefined ? {} : { runtime: managed.identity }), ready, activate, compensate, standing, standingAsync, close, writableStore, deploymentStop, project: () => handle?.project };
 }

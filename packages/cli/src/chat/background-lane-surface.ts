@@ -28,7 +28,7 @@ import {
   type ChatSubAgentDescriptor,
 } from "./subagents.js";
 import type { ChatCommandIo } from "./types.js";
-import { writeOut } from "./utils.js";
+import { writePlainOut as writeOut } from "./utils.js";
 import { buildWorkflowCockpitSummary } from "./workflow-cockpit-summary.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 import { listChatTaskSources, type ChatTaskSource } from "./task-source.js";

@@ -3,6 +3,7 @@
  * unchanged and the URL parser then drops them, so the request would go to a parent route; an empty
  * value does the same.
  */
+import { regExpTest } from "./own-fields.js";
 export function isPathSegment(value: string): boolean {
   return value !== "" && value !== "." && value !== "..";
 }
@@ -27,4 +28,13 @@ export function vertexPath(project: string, location: string): string {
     String(value).replace(/[\t\n\r]/g, ""),
   ) as [string, string];
   return `projects/${pathSegment(projectId, "project").replaceAll("%3A", ":")}/locations/${pathSegment(place, "location")}`;
+}
+
+/** A region that becomes a part of a provider's host: letters, digits and hyphens only, so it never names another host. */
+export function hostRegion(region: string, what: string): string {
+  const name = String(region).replace(/[\t\n\r]/g, ""); // as in vertexPath
+  if (!regExpTest(/^[a-z0-9-]{1,63}$/iu, name)) {
+    throw new TypeError(`${what} must be the name of a region: letters, digits and hyphens only.`);
+  }
+  return name;
 }

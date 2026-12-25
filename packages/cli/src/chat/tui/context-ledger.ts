@@ -250,6 +250,11 @@ export function createContextLedger(): ContextLedger {
         if (warned95) { return undefined; }
         warned95 = true;
         warned80 = true; // 95 supersedes — never follow with the milder line
+        // A local server loaded with a small window: no shorter chat helps, a larger window does.
+        const fixed = snap.composition.system + snap.composition.toolSchemas;
+        if (fixed >= snap.max) {
+          return `■ this model holds ${snap.max.toLocaleString("en-US")} tokens, less than Omega's instructions and tools (about ${fixed.toLocaleString("en-US")}) — start its server with a context length of 16,384 or more`;
+        }
         return `■ context ${snap.pct}% — the next turn may hit the limit; /compact now is strongly advised`;
       }
       warned95 = false; // fell back below 95 → re-arm

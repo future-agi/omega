@@ -5,6 +5,10 @@ import path from "node:path";
 import { PassThrough } from "node:stream";
 import { afterEach, describe, expect, it } from "vitest";
 import { McpHttpClient, type JsonObject } from "@omega/core";
+import { saveProviderCredential } from "./auth/keyring.js";
+import { rememberEnvKey } from "./chat/unnamed-model.js";
+import { RedactedSecret } from "./connect/redacted-secret.js";
+import { OmegaConnectStore } from "./connect/store.js";
 import { mcpServeCommand } from "./mcp-serve-command.js";
 
 /**
@@ -40,6 +44,37 @@ async function until<T>(read: () => T | undefined): Promise<T> {
   }
   throw new Error("timed out");
 }
+
+describe("the credential line of omega mcp serve --backend", () => {
+  const line = async (keys: NodeJS.ProcessEnv, agreed?: string, inAuthJson = false): Promise<string | undefined> => {
+    const home = await mkdtemp(path.join(tmpdir(), "omega-mcp-serve-home-"));
+    dirs.push(home);
+    const env = { HOME: home, OMEGA_HOME: home, OMEGA_TELEMETRY: "0", ...keys };
+    if (inAuthJson) saveProviderCredential({ provider: "google", authMethod: "oauth_pkce", accessToken: "account-token" }, env);
+    else await new OmegaConnectStore({ dir: home }).setCredential({ vendor: "google", authMode: "oauth", secret: new RedactedSecret("account-token", "test"), expiresAt: Date.now() + 3_600_000, source: "reuse" });
+    if (agreed !== undefined) expect(rememberEnvKey(env, agreed)).toBe(true);
+    const stderr: string[] = [];
+    const stop = new AbortController();
+    const exit = mcpServeCommand(["--spec", await specFile(), "--backend", "google", "--http", "--port", "0"], {
+      env, stdout: () => undefined, stderr: (text) => stderr.push(text), signal: stop.signal
+    });
+    await until(() => (stderr.join("").includes("model:") ? true : undefined));
+    stop.abort();
+    await exit;
+    return /credential: .*/u.exec(stderr.join(""))?.[0];
+  };
+
+  it("names a Google account until the person said yes to the key beside it, then the key", async () => {
+    const keys = { GEMINI_API_KEY: "asked-key" };
+    expect(await line(keys)).toContain("credential: stored google subscription login. It outranks GEMINI_API_KEY");
+    expect(await line(keys, "GEMINI_API_KEY")).toBe("credential: GEMINI_API_KEY.");
+    expect(await line({ GOOGLE_API_KEY: "asked-key" }, "GOOGLE_API_KEY")).toBe("credential: GOOGLE_API_KEY.");
+    // `omega login --provider google --oauth` stores the account in auth.json. GEMINI_API_KEY is read before it, GOOGLE_API_KEY after it.
+    expect(await line(keys, undefined, true)).toBe("credential: GEMINI_API_KEY.");
+    expect(await line({ GOOGLE_API_KEY: "asked-key" }, undefined, true)).toContain("credential: stored google subscription login.");
+    expect(await line({ GOOGLE_API_KEY: "asked-key" }, "GOOGLE_API_KEY", true)).toBe("credential: GOOGLE_API_KEY.");
+  });
+});
 
 describe("omega mcp serve", () => {
   it("serves the agent as one tool over Streamable HTTP until stopped", async () => {

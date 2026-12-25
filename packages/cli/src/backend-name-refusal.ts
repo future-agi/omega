@@ -64,7 +64,7 @@ export function unknownBackendMessage(input: {
   readonly notShown?: string;
   readonly hint?: string;
 }): string {
-  return unknownProviderMessage({
+  return goneProviderMessage(input.typed, input.env) ?? unknownProviderMessage({
     lead: input.lead,
     flag: "--backend",
     ...(input.source !== undefined ? { source: input.source } : {}),
@@ -76,3 +76,4 @@ export function unknownBackendMessage(input: {
 }
 
 export { UNKNOWN_PROVIDER_EXIT_CODE };
+import { goneProviderMessage } from "./gone-provider.js"; // imported last (imports are hoisted) so the line numbers above are unchanged

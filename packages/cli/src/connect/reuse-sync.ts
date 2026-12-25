@@ -6,6 +6,7 @@ import {
   readCodexCredential,
   type ForeignCredentialResult
 } from "./foreign-readers.js";
+import { asNewSignIn } from "./shared-renewal.js";
 import type { ConnectConfig, ConnectCredential, ConnectVendor, OmegaConnectStore } from "./store.js";
 
 /** Non-secret marker for the last foreign credential Omega observed. */
@@ -81,7 +82,9 @@ export async function synchronizeReusedCredential(
     return withObservedSourceMetadata(stored, foreign, foreignFingerprint);
   }
 
-  const synchronized = withSourceMetadata(stored, foreign, foreignFingerprint);
+  // Nothing says that the other tool is still signed in to the same account, so this is a new sign-in: a window that
+  // is already open keeps its own and does not take this token for a renewal of it.
+  const synchronized = asNewSignIn(withSourceMetadata(stored, foreign, foreignFingerprint));
   try {
     const committed = await options.store.setCredential(synchronized, observedConfig); return !committed.tosAcknowledged && committed.credentials[options.vendor]?.authMode === "oauth" ? undefined : committed.credentials[options.vendor];
   } catch {

@@ -248,7 +248,7 @@ async function schemaSdkConformanceReport(args: string[], io: SchemaCommandIo): 
   // The manifest BYTES are the shared fact between this report and each runner:
   // whatever a runner hashed must be what is being reported on. (OMEGA-QA-049)
   const fixtureContent = await readFile(fixturePath, "utf8");
-  const fixtureIds = sdkConformanceFixtureIdsFromJson(JSON.parse(fixtureContent) as unknown, fixturePath);
+  const fixtureIds = sdkConformanceFixtureIdsFromJson(parseJsonOfFile(fixtureContent, fixturePath), fixturePath);
   const report = createOmegaSdkConformanceReport({
     plan,
     availableFilePaths: await listRelativeFiles(generatedDir),
@@ -302,7 +302,7 @@ async function sdkConformanceExecutionsFromResultFiles(
   const evidence: OmegaSdkConformanceExecutionEvidence[] = [];
   for (const resultsPath of valuesFromArgs(args, ["--results", "--conformance-results"])) {
     const content = await readFile(resultsPath, "utf8");
-    const results = parseOmegaSdkConformanceResults(JSON.parse(content) as unknown, resultsPath);
+    const results = parseOmegaSdkConformanceResults(parseJsonOfFile(content, resultsPath), resultsPath);
     if (results.kind !== "conformance") {
       throw new Error(`SDK conformance results file is a ${results.kind} document: ${resultsPath}`);
     }
@@ -330,7 +330,7 @@ async function sdkQuickstartExecutionsFromResultFiles(
   const evidence: OmegaSdkQuickstartExecutionEvidence[] = [];
   for (const resultsPath of valuesFromArgs(args, ["--quickstart-results"])) {
     const content = await readFile(resultsPath, "utf8");
-    const results = parseOmegaSdkConformanceResults(JSON.parse(content) as unknown, resultsPath);
+    const results = parseOmegaSdkConformanceResults(parseJsonOfFile(content, resultsPath), resultsPath);
     if (results.kind !== "quickstart") {
       throw new Error(`SDK quickstart results file is a ${results.kind} document: ${resultsPath}`);
     }
@@ -595,3 +595,6 @@ The python output is generated source for your own package and, with --openapi, 
 
 // Imported last (hoisted) so the lines above keep their numbers.
 import { readJsonInput } from "./run-spec-file.js";
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { parseJsonOfFile } from "./json-file.js";

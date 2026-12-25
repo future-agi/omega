@@ -711,7 +711,7 @@ export class FileDurableRunStore implements DurableRunStore {
     let records = new Map<string, DurableRunRecord>();
     let foreign: unknown[] = [];
     try {
-      const raw = JSON.parse(await readStoreText(this.filePath, "durable-runs")) as unknown;
+      const raw = parseJsonOfFile(await readStoreText(this.filePath, "durable-runs"), this.filePath);
       if (Array.isArray(raw)) {
         records = new Map(raw.filter(isDurableRunRecord).map(withoutDurableRunSignal).map((record) => [record.id, record]));
         foreign = raw.filter((entry) => !isDurableRunRecord(entry));
@@ -2043,7 +2043,7 @@ const TERMINAL_RUN_ERRORS = new Set(["AbortError", "OmegaModelRefusalError", "Om
 // The runtime journal's refusal to execute a started step again: its external effect is indeterminate, so a fresh
 // attempt (whose model may vary the call) could repeat the effect. The runtime throws it as a plain Error.
 const INDETERMINATE_JOURNAL_STEP =
-  /^Durable tool step .+ is [a-z_]+; its external effect is indeterminate, so Omega will not execute it again\.$/s;
+  /^Durable tool step .+ is [a-z_]+; its external effect is indeterminate, so Omega will not execute it again\.(?: .*)?$/s;
 
 function isIndeterminateJournalStep(message: unknown): boolean {
   return typeof message === "string" && INDETERMINATE_JOURNAL_STEP.test(message);
@@ -2386,3 +2386,6 @@ function formatDurableWorkerMissingProviderError(message: string, claimedMetadat
       `No provider is registered for model '${modelId}'. Pass --provider-id ${modelId} on omega worker, or queue the run with ${durableWorkerMissingProviderBackendFlags(modelId)}.`,
   );
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { parseJsonOfFile } from "@omega/memory/json-fault";

@@ -1,6 +1,7 @@
 import { accessSync, constants, existsSync, realpathSync } from "node:fs";
 import path from "node:path";
 import type { GitExecError, GitExecOptions } from "./git-exec.js";
+import { argumentToCopy } from "../copy-line.js";
 
 /**
  * Which programs Omega's own git calls may start: those of the person's own git settings, never one the project names.
@@ -521,17 +522,15 @@ export function createGitGuard(run: RunGit) {
           )))
       ) {
         const filter = key.slice("filter.".length, key.lastIndexOf("."));
-        const remedy = project
-          .filter(
-            (setting) =>
-              !setting.own &&
-              (setting.key.startsWith(`filter.${filter}.`) ||
-                (filter === "lfs" && setting.key.startsWith("lfs."))),
-          )
-          .map((setting) => `git config --global ${quoted(setting.key)} ${quoted(setting.value)}`);
+        const settings = project.filter(
+          (setting) =>
+            !setting.own &&
+            (setting.key.startsWith(`filter.${filter}.`) ||
+              (filter === "lfs" && setting.key.startsWith("lfs."))),
+        );
         throw new GitProgramRefusal(
           `Omega did not run git ${command}: without this project's own filter ${quoted(filter)} the files would get the wrong content.`,
-          ` Omega starts no program that only a project names. If you trust it, make it yours: ${remedy.join(" && ")}`,
+          ` Omega starts no program that only a project names. If you trust it, make it yours: ${settingsToCopy(settings)}`,
         );
       }
       if (key.startsWith("diff.") && value === undefined) {
@@ -662,6 +661,17 @@ function commandOf(
 }
 
 /** `text` as one word of a shell line, with nothing in it that a terminal acts on. */
+/** The commands that make these settings the person's own; in words when no quotes keep one of the values. */
+function settingsToCopy(settings: readonly { key: string; value: string }[]): string {
+  const lines = settings.flatMap(({ key, value }) => {
+    const words = [argumentToCopy(key), argumentToCopy(value)];
+    return words.includes(undefined) ? [] : [`git config --global ${words.join(" ")}`];
+  });
+  return lines.length === settings.length
+    ? lines.join(" && ")
+    : `set ${settings.map(({ key }) => quoted(key)).join(" and ")} with git config --global. git config --list --show-origin shows the values.`;
+}
+
 function quoted(text: string): string {
   return `'${text.replace(/[\p{Cc}\p{Cf}]/gu, "?").replaceAll("'", "'\\''")}'`;
 }

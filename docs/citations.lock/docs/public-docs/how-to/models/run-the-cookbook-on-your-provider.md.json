@@ -22,7 +22,7 @@
       "packages/core/src/testing/call-budget.ts:59-142": [{ "text": "export function withCallBudget(provider: ModelProvider, options: CallBudgetOptions = {}): CallBudgetedModel {", "sha": "b9d55533bf28" }],
       "packages/core/src/testing/live-model.ts:126-166": [{ "text": "export function createLiveModel(spec: string, options: CreateLiveModelOptions = {}): ModelProvider {", "sha": "abbb42ccdc3b" }],
       "packages/core/src/testing/live-model.ts:144-151": [{ "text": "if (vendor === \"openai-compatible\") {", "sha": "fb85f6f1a845" }],
-      "packages/core/src/testing/live-model.ts:217-256": [{ "text": "/** Gemini on Vertex AI from a service-account key file, with thinking off so each live call stays cheap. */", "sha": "cb18ff485724" }],
+      "packages/core/src/testing/live-model.ts:217-256": [{ "text": "/** Gemini on Vertex AI from a service-account key file, with thinking off so each live call stays cheap. */", "sha": "a65eb014a4e7" }],
       "packages/core/src/testing/live-model.ts:42-52": [{ "text": "/**", "sha": "76d33153be64" }],
       "packages/core/src/testing/live-model.ts:47-52": [{ "text": "export function liveModelSpec(env: TestingEnv = process.env): string | undefined {", "sha": "eee44b9441a4" }],
       "packages/core/src/vertex-auth.ts:281-285": [{ "text": "// Gemini 3.x 400s a replayed tool turn when any function call lacks a thought_signature — including the", "sha": "db93e85d8d2b" }]

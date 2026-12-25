@@ -41,6 +41,18 @@
       "reason": "speaks the protocol of @ai-sdk/azure, which Omega has no provider for"
     },
     {
+      "id": "clarifai",
+      "name": "Clarifai",
+      "npm": "@ai-sdk/openai-compatible",
+      "api": "https://api.clarifai.com/v2/ext/openai/v1",
+      "env": [
+        "CLARIFAI_PAT"
+      ],
+      "doc": "https://docs.clarifai.com/compute/inference/",
+      "protocol": "openai-compatible",
+      "reason": "the service has closed"
+    },
+    {
       "id": "cloudflare-ai-gateway",
       "name": "Cloudflare AI Gateway",
       "npm": "ai-gateway-provider",
@@ -52,6 +64,18 @@
       "doc": "https://developers.cloudflare.com/ai-gateway/",
       "protocol": "other",
       "reason": "speaks the protocol of ai-gateway-provider, which Omega has no provider for"
+    },
+    {
+      "id": "crof",
+      "name": "CrofAI",
+      "npm": "@ai-sdk/openai-compatible",
+      "api": "https://crof.ai/v1",
+      "env": [
+        "CROF_API_KEY"
+      ],
+      "doc": "https://crof.ai/docs",
+      "protocol": "openai-compatible",
+      "reason": "the service has closed"
     },
     {
       "id": "github-copilot",
@@ -101,6 +125,54 @@
       "doc": "https://cloud.google.com/vertex-ai/generative-ai/docs/partner-models/claude",
       "protocol": "other",
       "reason": "speaks the protocol of @ai-sdk/google-vertex/anthropic, which Omega has no provider for"
+    },
+    {
+      "id": "iflowcn",
+      "name": "iFlow",
+      "npm": "@ai-sdk/openai-compatible",
+      "api": "https://apis.iflow.cn/v1",
+      "env": [
+        "IFLOW_API_KEY"
+      ],
+      "doc": "https://platform.iflow.cn/en/docs",
+      "protocol": "openai-compatible",
+      "reason": "the service has closed"
+    },
+    {
+      "id": "inference",
+      "name": "Inference",
+      "npm": "@ai-sdk/openai-compatible",
+      "api": "https://inference.net/v1",
+      "env": [
+        "INFERENCE_API_KEY"
+      ],
+      "doc": "https://inference.net/models",
+      "protocol": "openai-compatible",
+      "reason": "its API moved to https://api.inference.net/v1"
+    },
+    {
+      "id": "lilac",
+      "name": "Lilac",
+      "npm": "@ai-sdk/openai-compatible",
+      "api": "https://api.getlilac.com/v1",
+      "env": [
+        "LILAC_API_KEY"
+      ],
+      "doc": "https://docs.getlilac.com/inference/models",
+      "protocol": "openai-compatible",
+      "reason": "the service has closed"
+    },
+    {
+      "id": "llmtech",
+      "name": "LLM Tech",
+      "npm": "@ai-sdk/openai-compatible",
+      "api": "https://api.llmtech.eu/v1",
+      "env": [
+        "LLMTECH_API_KEY"
+      ],
+      "doc": "https://llmtech.eu/models/qwen3.8-27b",
+      "protocol": "openai-compatible",
+      "reason": "the service has closed"
     },
     {
       "id": "merge-gateway",

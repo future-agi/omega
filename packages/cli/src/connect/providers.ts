@@ -383,8 +383,7 @@ export const CONNECT_OAUTH_PROVIDERS: Partial<Record<ConnectVendor, ConnectOAuth
     planLabel: "Snowflake Cortex (OAuth)",
     termsNotice:
       "Snowflake Cortex OAuth signs in to your Snowflake account and uses its Cortex service under Snowflake's subscription, account, and usage terms.",
-    confidence: "high",
-    caveat: "Set SNOWFLAKE_ACCOUNT or pass --account <account> so Omega can build the Snowflake account endpoint."
+    confidence: "high"
   },
   google: {
     vendor: "google",
@@ -1048,6 +1047,12 @@ export function hasUsableOAuthClient(
 /** The refusal for a sign-in that would send a placeholder client ID upstream. */
 export function placeholderOAuthClientIdRefusal(config: ConnectOAuthProviderConfig, vendor: string): string {
   const envHint = config.clientIdEnv !== undefined ? ` or set \`${config.clientIdEnv}\`` : "";
+  if (vendor === "google") {
+    return (
+      "Gemini works with an API key: create one at https://aistudio.google.com/apikey, then run `omega login google --api-key`. " +
+      `Signing in with a Google account needs your own registered public OAuth client ID: pass \`--client-id <id>\`${envHint}.\n`
+    );
+  }
   return (
     `OAuth sign-in for ${vendor} needs your own registered public OAuth client ID (Omega has no registered public client for it yet). ` +
     `Pass \`--client-id <id>\`${envHint}, or use \`omega login ${vendor} --api-key\`.\n`

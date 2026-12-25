@@ -22,6 +22,8 @@ import {
 } from "./models.js";
 import type { ModelLimits } from "./model-registry/capabilities.js";
 import { declareRequestServiceTier, modelRequestServiceTier, readRequestReasoning } from "./model-request-reasoning.js"; import { ownField } from "./own-fields.js";
+import { toolWireAliasRouteDeclaration } from "./tool-wire-aliases.js";
+import { modelServerEndpoints, providerAppliedDefaults, providerAppliedDefaultsReaders } from "./trace-context/embedding-telemetry-fields.js";
 import type {
   JsonObject,
   Modality,
@@ -133,6 +135,12 @@ export interface OpenAIAdaptiveProviderOptions {
   readonly firstByteTimeoutMs?: number;
   readonly streamIdleTimeoutMs?: number;
   readonly apiMode?: OpenAIApiMode;
+  /**
+   * In `auto`, ask the Responses API first for every model name, with exactly these settings, and use Chat Completions from the
+   * first 404 or 405 on. For a server whose model names do not tell which of the two APIs it has. Without it, only OpenAI's own
+   * newer model names ask the Responses API first.
+   */
+  readonly responsesFirst?: StructuredResponsesOptions;
   readonly env?: Readonly<Record<string, string | undefined>>;
   /** Deterministic sticky `prompt_cache_key` (e.g., `omega-sess-<sessionId>`). */
   readonly promptCacheKey?: string;
@@ -178,7 +186,7 @@ export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
   readonly requestModel: string;
   readonly apiMode: OpenAIApiMode;
   readonly stickyPromptCacheKey: string;
-  readonly honorsMaxOutputTokens = true;
+  readonly honorsMaxOutputTokens: boolean;
   readonly billing = "paid" as const;
   readonly billingSource = "caller" as const;
   readonly limits?: ModelLimits;
@@ -188,6 +196,7 @@ export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
   private readonly chatProvider: ChatCompletionsCompatibleProvider;
   private readonly preferResponses: boolean;
   private readonly ownEffort: boolean;
+  private readonly responsesFirst: boolean;
   private fellBackToChat = false;
 
   constructor(options: OpenAIAdaptiveProviderOptions) {
@@ -196,9 +205,11 @@ export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
     this.ownEffort = Boolean(options.reasoningEffort);
     this.normalizedBaseUrl = normalizeOpenAIBaseUrl(options.baseUrl);
     this.apiMode = options.apiMode ?? resolveOpenAIApiMode(options.env);
+    this.responsesFirst = options.responsesFirst !== undefined;
+    this.honorsMaxOutputTokens = options.responsesFirst?.honorsMaxOutputTokens ?? true;
     this.preferResponses =
       this.apiMode === "responses" ||
-      (this.apiMode === "auto" && isResponsesPreferredModel(options.model));
+      (this.apiMode === "auto" && (this.responsesFirst || isResponsesPreferredModel(options.model)));
     if (options.limits !== undefined) {
       this.limits = options.limits;
     }
@@ -271,9 +282,13 @@ export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
       ...(options.keepsTurnHints !== undefined ? { keepsTurnHints: options.keepsTurnHints } : {})
     };
 
-    this.responsesProvider = new StructuredResponsesProvider(responsesOptions);
+    this.responsesProvider = new StructuredResponsesProvider(options.responsesFirst ?? responsesOptions);
     this.chatProvider = new ChatCompletionsCompatibleProvider(chatOptions);
     declareRequestServiceTier(this, (request) => this.activeTransport === "responses" ? modelRequestServiceTier(this.responsesProvider, request) : undefined);
+    // What the provider in use says of itself, for a trace and for the names of tools. Both have the same address.
+    modelServerEndpoints.set(this, modelServerEndpoints.get(this.activeProvider()));
+    providerAppliedDefaultsReaders.set(this, (request, hint) => providerAppliedDefaults(this.activeProvider(), this.activeTransport === "chat" ? this.forChat(request) : request, hint));
+    Object.defineProperties(this, Object.getOwnPropertyDescriptors(toolWireAliasRouteDeclaration(this.activeProvider())));
 
     if (options.keepsTurnHints === true || (options.keepsTurnHints !== false && this.preferResponses)) {
       Object.defineProperty(this, "keepsTurnHints", { value: true, enumerable: true, configurable: true });
@@ -316,6 +331,7 @@ export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
   }
 
   private withStickyPromptCache(request: ModelRequest): ModelRequest {
+    if (this.responsesFirst) return request; // Its settings are exact: no key of this provider's own.
     const existingCache = Object.hasOwn(request, "promptCache") ? ownField(request, "promptCache") : undefined;
     const existingKey =
       existingCache !== null && typeof existingCache === "object" && !Array.isArray(existingCache)

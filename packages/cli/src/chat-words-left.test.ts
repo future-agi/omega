@@ -4,6 +4,7 @@
 import {
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -15,7 +16,7 @@ import path from "node:path";
 import type { ModelProvider, ModelResponse, ModelStreamEvent } from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { chatCommand } from "./chat-command.js";
-import { chatWordsLeftText, findChatWordsLeft } from "./chat-words-left.js";
+import { chatWordsLeftText, findChatWordsLeft, markErasedTurns } from "./chat-words-left.js";
 import { createTrajectDbBridge } from "./chat/trajectdb-bridge.js";
 import {
   fileComposerDraftStore,
@@ -29,7 +30,23 @@ const TYPED = "the blue pangolin sleeps in bay twelve";
 const BY_HAND =
   "To remove them, close every omega chat, then delete their lines from the file by hand: ";
 const OF_TURNS = 'a past turn has the "sessionId" and the "workspace" (folder) of its chat';
+const NOT_RECALLED =
+  "No chat recalls the past turns of these chats in these files any more. A chat with a --memory-store of its own has its past turns beside that file: erase again with --store for it.";
 const OF_PROMPTS = 'a typed prompt has its "text" and, mostly, its time ("at")';
+
+/** While `file` is set, a file whose name begins with it cannot be appended to, also not by root. */
+const readOnly = vi.hoisted(() => ({ file: "" }));
+vi.mock("node:fs", async (load) => {
+  const real = await load<typeof import("node:fs")>();
+  return {
+    ...real,
+    appendFileSync: (...args: Parameters<typeof real.appendFileSync>): void => {
+      if (readOnly.file !== "" && path.basename(String(args[0])).startsWith(readOnly.file))
+        throw Object.assign(new Error("read-only file system"), { code: "EROFS" });
+      real.appendFileSync(...args);
+    },
+  };
+});
 
 let root = "",
   shop = "",
@@ -58,6 +75,7 @@ beforeEach(() => {
     vi.stubEnv(name, value);
 });
 afterEach(() => {
+  readOnly.file = "";
   vi.unstubAllEnvs();
   rmSync(root, { recursive: true, force: true });
 });
@@ -95,8 +113,7 @@ async function erase(...args: string[]): Promise<{ code: number; lines: string[]
     [
       "erase",
       ...args,
-      "--store",
-      at("chat-memory.json"),
+      ...(args.includes("--store") ? [] : ["--store", at("chat-memory.json")]),
       "--receipt-dir",
       at("erase-receipts"),
       ...(args.includes("--transcripts") ? ["--session-store", at("chat-sessions.json")] : []),
@@ -122,8 +139,159 @@ const rewrite = (change: (row: Record<string, unknown>) => Record<string, unknow
       .join(""),
   );
 
+/** The past turns that a new chat in the project folder gets for the typed text, of this user or of nobody. */
+async function recalled(userId?: string): Promise<string[]> {
+  const bridge = createTrajectDbBridge({
+    ...{ workspaceRoot: shop, env: process.env, autoDetect: false },
+    ...(userId !== undefined ? { userId } : {}),
+  });
+  const { hits } = await bridge.recallForPrompt(TYPED);
+  return hits.map(({ record }) => record.goal).sort();
+}
+/** A past turn of a tool that ran, which a chat recalls. */
+async function past(sessionId: string, goal: string, userId?: string): Promise<void> {
+  const bridge = createTrajectDbBridge({
+    ...{ workspaceRoot: shop, env: process.env, autoDetect: false },
+    ...(userId !== undefined ? { userId } : {}),
+  });
+  const turn = { workspace: shop, goal: `${TYPED} ${goal}`, model: "fixture", sessionId };
+  await bridge.recordTurn({ ...turn, toolsUsed: ["shell"], status: "completed" });
+}
+const named = (...goals: string[]): string[] => goals.map((goal) => `${TYPED} ${goal}`);
+
+describe("the past turns of an erased chat", () => {
+  it("are not recalled after a project erase; those of another chat are", async () => {
+    await chat([TYPED], "--session", "s1");
+    await past("s1", "one");
+    await past("s2", "two");
+    expect(await recalled()).toEqual(expect.arrayContaining(named("one", "two")));
+    const { code, text } = await erase(...PROJECT, "--json");
+    const counts = { trajectoriesLeft: 2, pastTurnsMarked: 2 };
+    expect([code, JSON.parse(text)]).toEqual([0, expect.objectContaining(counts)]);
+    expect(text).not.toContain("pastTurnsNotMarked");
+    expect(await recalled()).toEqual(named("two"));
+  }, 60_000);
+
+  it("are all of the user with --user, also of chats without a saved session, and none of another user", async () => {
+    await chat(["/remember the door is blue"], "--session", "s1", "--user", "dana");
+    await past("s1", "one", "dana");
+    await past("s9", "nine", "dana");
+    await past("s1", "lee", "lee");
+    await past("s1", "nobody");
+    expect((await erase("--user", "dana")).code).toBe(0);
+    expect(await recalled("dana")).toEqual([]);
+    expect(await recalled("lee")).toEqual(named("lee"));
+    expect(await recalled()).toEqual(named("nobody"));
+    await past("s1", "later", "dana");
+    expect(await recalled("dana")).toEqual(named("later"));
+  }, 60_000);
+
+  it("are found by the same --user again when nothing else is left, and a dry run marks none", async () => {
+    await past("s1", "one", "dana");
+    const dry = await erase("--user", "dana", "--dry-run", "--json");
+    expect([dry.code, dry.text]).toEqual([1, expect.not.stringContaining("Not erased here")]);
+    expect(await recalled("dana")).toEqual(named("one"));
+    const { code, text } = await erase("--user", "dana", "--json");
+    const { cause } = (JSON.parse(text) as { refusal: { cause: string } }).refusal;
+    expect([code, cause]).toEqual([
+      1,
+      expect.stringMatching(
+        /^0 records erased: no record in .+ matches \(.*dana\)\. Not erased here: the records of past turns in .+dana-[0-9a-f]{8}\.jsonl\. To remove them, /u,
+      ),
+    ]);
+    expect(cause).toContain(
+      "No chat recalls the past turns of this user in these files any more, in any project. A chat with a --memory-store of its own has",
+    );
+    expect(await recalled("dana")).toEqual([]);
+    expect((await erase("--user", "lee", "--json")).text).not.toContain("Not erased here");
+  }, 60_000);
+
+  it("beside a memory file that was not erased stay, and the answer does not promise for them", async () => {
+    const own = path.join(root, "own", "memory.json");
+    const args = ["--session", "s1", "--user", "dana"];
+    await chat(["/remember the door is blue"], ...args);
+    await past("s1", "one", "dana");
+    await chat([TYPED], ...args, "--memory-store", own);
+    const beside = path.join(root, "own", "trajectories.jsonl");
+    const before = readFileSync(beside, "utf8");
+    const { text } = await erase("--user", "dana");
+    expect(await recalled("dana")).toEqual([]);
+    expect(readFileSync(beside, "utf8")).toBe(before);
+    expect(text).not.toContain(beside);
+    expect(text).toContain("in these files any more, in any project. A chat with a --memory-store");
+    await erase("--user", "dana", "--store", own);
+    expect(readFileSync(beside, "utf8")).toContain("deletedChat");
+  }, 60_000);
+
+  it("in a file that cannot be read are named, also when nothing else is left", async () => {
+    mkdirSync(turns, { recursive: true });
+    expect((await erase("--user", "dana", "--json")).text).toContain(
+      "Not erased here: any records of past turns in",
+    );
+  }, 60_000);
+
+  it("of a user with a long name are told from those of another one, and older ones may be of both", async () => {
+    const [anna, bert] = ["anna", "bert"].map((name) => `${"team-".repeat(23)}dept.${name}`);
+    await past("s1", "of anna", anna);
+    await past("s1", "of bert", bert);
+    const files = readdirSync(path.join(omega, "trajectories", "users"));
+    expect(files).toHaveLength(2);
+    const { text } = await erase("--user", anna!, "--json");
+    expect(text).toContain("Not erased here: the records of past turns in");
+    expect(await recalled(anna)).toEqual([]);
+    expect(await recalled(bert)).toEqual(named("of bert"));
+  }, 60_000);
+
+  it("are not told by a chosen name alone when the folder of the saved sessions is not known", async () => {
+    const one = "chat-11111111-2222-4333-8444-555555555555";
+    await past("main", "of the main chat here");
+    await past(one, "of the chat elsewhere");
+    const erased = (sessionId: string) => ({
+      ...{ sessions: [{ sessionId }], typed: [], env: process.env, files: [] },
+      workspaceRoot: undefined,
+    });
+    expect(markErasedTurns(erased("main"))).toEqual({ marked: 0 });
+    expect(findChatWordsLeft(erased("main"))).toMatchObject({ turns: 0, unclearTurns: 1 });
+    expect(markErasedTurns(erased(one))).toEqual({ marked: 1 });
+    expect(findChatWordsLeft(erased(one))).toMatchObject({ turns: 1, unclearTurns: 0 });
+    expect(await recalled()).toEqual(named("of the main chat here"));
+  }, 60_000);
+
+  it("are recalled as before after an erase that keeps to one org", async () => {
+    await past("s1", "one", "dana");
+    const { text } = await erase("--user", "dana", "--org-id", "acme", "--json");
+    expect(text).toContain("Not erased here: the records of past turns in");
+    expect(text).not.toContain("No chat recalls");
+    expect(await recalled("dana")).toEqual(named("one"));
+  }, 60_000);
+
+  it("are marked once, however often they are erased", async () => {
+    await past("s1", "one", "dana");
+    for (const _ of [1, 2, 3]) await erase("--user", "dana");
+    const folder = path.join(omega, "trajectories", "users");
+    const text = readFileSync(path.join(folder, readdirSync(folder)[0]!), "utf8");
+    expect(text.split("deletedChat")).toHaveLength(2);
+  }, 60_000);
+
+  it("are said to be recalled still when their file cannot be written", async () => {
+    await past("s1", "one", "dana");
+    await chat(["/remember the door is blue"], "--session", "s1", "--user", "dana");
+    readOnly.file = "dana-";
+    const answer = await erase("--user", "dana", "--json");
+    expect(JSON.parse(answer.text)).toEqual(
+      expect.objectContaining({ pastTurnsNotMarked: "EROFS" }),
+    );
+    expect((await erase("--user", "dana")).code).toBe(1); // the refusal goes to stderr
+    const { text } = await erase("--user", "dana", "--json");
+    expect(text).toContain(
+      "The records of past turns could not be marked (EROFS), so a new chat can still recall them until you delete them.",
+    );
+    expect(await recalled("dana")).toEqual(expect.arrayContaining(named("one")));
+  }, 60_000);
+});
+
 describe("the words of an erased chat that stay in local files", () => {
-  it("a project erase names the past turns and the typed prompts, says how to remove them, and leaves both files alone", async () => {
+  it("a project erase names the past turns and the typed prompts, says how to remove them, and removes nothing from both files", async () => {
     await chat([TYPED], "--session", "s1");
     const history = fileTuiInputHistoryStore(prompts);
     for (const text of ["!echo a shell line", TYPED]) history.append(text);
@@ -131,10 +299,15 @@ describe("the words of an erased chat that stay in local files", () => {
     const result = await erase(...PROJECT);
     expect(result.code).toBe(0);
     expect(result.lines.at(-1)).toBe(
-      `not erased here: the records of past turns in ${turns} and the typed prompts in ${prompts} (other lines there may be of these chats too: the file names no chat). ${BY_HAND}${OF_TURNS}; ${OF_PROMPTS}. ${DOCS}`,
+      `not erased here: the records of past turns in ${turns} and the typed prompts in ${prompts} (other lines there may be of these chats too: the file names no chat). ${BY_HAND}${OF_TURNS}; ${OF_PROMPTS}. ${NOT_RECALLED} ${DOCS}`,
     );
     expect(result.text).not.toContain("pangolin");
-    expect([turns, prompts].map((file) => readFileSync(file, "utf8"))).toEqual(before);
+    expect(readFileSync(prompts, "utf8")).toBe(before[1]);
+    const after = readFileSync(turns, "utf8");
+    expect(after.startsWith(before[0]!)).toBe(true);
+    expect(JSON.parse(after.slice(before[0]!.length))).toEqual({
+      deletedChat: { sessionId: "s1", workspace: shop, at: expect.any(String) },
+    });
   }, 60_000);
 
   it("--json has them in added fields", async () => {
@@ -266,7 +439,7 @@ describe("the words of an erased chat that stay in local files", () => {
         JSON.stringify({ trajectdb: { storePath: other, url: "http://127.0.0.1:8/b" } }),
       );
       expect((await erase(...PROJECT)).lines.at(-1)).toBe(
-        `not erased here: the records of past turns in ${own} and the TrajectDB server at http://127.0.0.1:9 (copies may be there). ${BY_HAND}${OF_TURNS}. Only whoever runs such a server can remove copies from it. ${DOCS}`,
+        `not erased here: the records of past turns in ${own} and the TrajectDB server at http://127.0.0.1:9 (copies may be there). ${BY_HAND}${OF_TURNS}. Only whoever runs such a server can remove copies from it. ${NOT_RECALLED} ${DOCS}`,
       );
     },
     60_000,
@@ -367,7 +540,7 @@ describe("the words of an erased chat that stay in local files", () => {
     );
     writeFileSync(prompts, aged);
     expect(await chat(["/delete confirm"], "--session", "s2")).not.toContain("Not deleted:"); // it began after that line
-    writeFileSync(prompts, '{"text":"/Users/alice/patients.csv"}\n'); // a path, and a line without its time
+    writeFileSync(prompts, '{"text":"/Users/ana/patients.csv"}\n'); // a path, and a line without its time
     expect(await chat(["/delete confirm"], "--session", "s3")).toContain(`  Not deleted: ${may}\n`);
     const json = JSON.parse((await erase(...PROJECT, "--json")).text) as object;
     expect(json).toEqual(expect.objectContaining({ promptsUnclear: 1, promptsLeftIn: prompts }));

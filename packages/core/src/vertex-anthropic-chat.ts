@@ -234,7 +234,7 @@ export function createVertexAnthropicProviderFromModelSpec(
     if (loaded !== undefined) return loaded;
     let parsed: Partial<ServiceAccount> & { readonly project_id?: string };
     try {
-      parsed = JSON.parse(readFileSync(path, "utf8")) as typeof parsed;
+      parsed = parseJsonOfFile(readFileSync(path, "utf8"), path) as typeof parsed;
     } catch (error) {
       throw new Error(`${modelSpec}: the Vertex service-account key could not be read (${(error as Error).message}).`);
     }
@@ -265,3 +265,4 @@ import { guardVertexTokenSource } from "./vertex-token-guard.js";
 import { keepModelFetchOnHost } from "./model-no-send.js";
 import { markKeepsToHost } from "./same-host-fetch.js";
 import { carrySentHeaders } from "./sent-key-mask.js";
+import { parseJsonOfFile } from "@omega/memory/json-fault";

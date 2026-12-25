@@ -484,4 +484,39 @@ describe("CLTH CLI integration: gateway economics, compound verify gate, and hea
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it("asks a second model whose plan is used up once", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-cli-fusion-plan-"));
+    try {
+      let calls = 0;
+      const result = await executeClthFusionPhase2({
+        oneShot: true,
+        env: {
+          OMEGA_FUSION_MODEL: "claude-fable-5-2",
+          OMEGA_FUSION_MODE: "skeptic",
+          OMEGA_FUSION_BASE_URL: "http://fusion.example/v1",
+          OMEGA_FUSION_API_KEY: "fusion-key"
+        } as NodeJS.ProcessEnv,
+        sessionId: "sess-cli-fusion-plan",
+        workspaceRoot: dir,
+        originalTask: "Task.",
+        primaryProviderId: "gateway",
+        agentSpec: { id: "omega-chat", name: "Omega Chat", instructions: "Solve.", model: "gateway" },
+        tools: [],
+        sandboxFactory: () => new LocalSandbox({ mode: "local", root: dir }),
+        fullAccess: true,
+        phase1Content: "Done.",
+        phase1ElapsedMs: 5_000,
+        fetch: (async () => {
+          calls += 1;
+          return Response.json({ error: { type: "usage_limit_reached", message: "The usage limit has been reached" } }, { status: 429 });
+        }) as typeof fetch
+      });
+      expect(result?.telemetry.fusionSucceeded).toBe(false);
+      expect(result?.telemetry.fusionError).toContain("usage limit");
+      expect(calls).toBe(1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
 });

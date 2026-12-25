@@ -27,8 +27,8 @@ export interface JsonReplyExtractionOptions {
 
 const WHOLE_FENCE = /^```(?:json)?\s*(?!\s)(|[\s\S]*?\S)\s*```$/i;
 const ANY_FENCE = /```(?:json)?[^\S\n]*(?![^\S\n])\n?([\s\S]*?)```/gi;
-// Bounds the span scan so a long reply full of braces cannot make extraction quadratic for long.
-const MAX_SPAN_STARTS = 64;
+// Bounds the span scan by its work in characters read, so that braces cannot make it quadratic, and by the values it offers to a check.
+const MAX_WHOLE_SCANS = 64, FAILED_PARSE = 500, MAX_VALUES = 10_000;
 
 export function extractJsonFromReply(reply: string, options: JsonReplyExtractionOptions = {}): JsonReplyExtraction {
   const trimmed = reply.trim();
@@ -54,18 +54,18 @@ function* fallbackCandidates(trimmed: string): Generator<JsonReplyCandidate> {
     if (fenced.ok) yield { ok: true, value: fenced.value, source: "fence" };
   }
 
-  let starts = 0;
-  for (let index = 0; index < trimmed.length && starts < MAX_SPAN_STARTS; index += 1) {
+  let budget = MAX_WHOLE_SCANS * (trimmed.length + FAILED_PARSE), values = 0; // no start takes more than one of each, so 64 are always tried
+  for (let index = 0; index < trimmed.length && budget > 0 && values < MAX_VALUES; index += 1) {
     const char = trimmed[index];
     if (char !== "{" && char !== "[") continue;
-    starts += 1;
-    const end = balancedEnd(trimmed, index);
-    if (end === -1) continue;
+    const { end, closed } = scanSpan(trimmed, index);
+    budget -= end - index + 1;
+    if (!closed) continue;
     const span = tryParse(trimmed.slice(index, end + 1));
-    if (!span.ok) continue;
+    if (!span.ok) { budget -= FAILED_PARSE; continue; }
     yield { ok: true, value: span.value, source: "span" };
     // Never start inside a span that parsed: its nested values are part of it, not candidates.
-    index = end;
+    index = end; values += 1;
   }
 }
 
@@ -77,8 +77,9 @@ function tryParse(text: string): { ok: true; value: JsonValue } | { ok: false; e
   }
 }
 
-// Index of the bracket that closes the one at `start`, or -1. Brackets inside JSON strings are skipped.
-function balancedEnd(text: string, start: number): number {
+// Reads from the bracket at `start` to the one that closes it, or to where it is clear that none does; `end` is the
+// last index read. Brackets inside JSON strings are skipped.
+function scanSpan(text: string, start: number): { end: number; closed: boolean } {
   const stack: string[] = [];
   let inString = false;
   for (let index = start; index < text.length; index += 1) {
@@ -92,9 +93,9 @@ function balancedEnd(text: string, start: number): number {
     else if (char === "{") stack.push("}");
     else if (char === "[") stack.push("]");
     else if (char === "}" || char === "]") {
-      if (stack.pop() !== char) return -1;
-      if (stack.length === 0) return index;
+      if (stack.pop() !== char) return { end: index, closed: false };
+      if (stack.length === 0) return { end: index, closed: true };
     }
   }
-  return -1;
+  return { end: text.length - 1, closed: false };
 }

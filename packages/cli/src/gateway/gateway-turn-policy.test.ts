@@ -81,6 +81,8 @@ const sharedFailureHeadlines = [
   { name: "rate", headline: "Message failed: the AI provider is rate-limiting or overloaded right now." },
   { name: "temporary", headline: "Message failed: the AI provider hit a temporary request error." },
   { name: "network", headline: "Message failed: couldn't reach the AI provider." },
+  { name: "copilot", headline: "Message failed: GitHub gives this account no access to Copilot." },
+  { name: "forbidden", headline: "Message failed: the AI provider refused the key or the model, without a reason." },
   { name: "host refusal", headline: "Message failed: omega did not accept the draft answer, so it was withheld." },
   { name: "script declined", headline: "Message stopped: you declined the script, so it did not run and no computed answer was given." },
   { name: "unknown model", headline: "Message failed: that model isn't available." },

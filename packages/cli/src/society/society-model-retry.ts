@@ -20,6 +20,7 @@ import {
 } from "@omega/core";
 
 import { wrapCliModelRetry } from "../backend-provider.js";
+import { exceptUsedUpPlan } from "../chat/retry-policy.js";
 
 /** How many times a society's refused call is sent again when the user set no count: nothing above it asks again. */
 export const SOCIETY_MODEL_RETRIES = 6;
@@ -50,8 +51,8 @@ export function societyCallProvider(
 /**
  * For a chat whose provider already sends a refused call again: `provider` itself, with its calls inside
  * `withSocietyModelRetry` sent again up to `maxRetries` times. What may be sent again stays the provider's own rule; only
- * the count and the callbacks differ, and the two never add up. A provider that does not retry (`--max-retries 0`) is
- * left as it is.
+ * the count and the callbacks differ, and the two never add up. An account whose plan is used up is asked once, as outside.
+ * A provider that does not retry (`--max-retries 0`) is left as it is.
  */
 export function retrySocietyCalls(
   provider: ModelProvider,
@@ -61,7 +62,8 @@ export function retrySocietyCalls(
 ): ModelProvider {
   if (!isRetryingModelProvider(provider)) return provider;
   const { maxRetries = SOCIETY_MODEL_RETRIES, ...callbacks } = options;
-  const society = createRetryingModelProvider(provider, { ...callbacks, maxRetries });
+  // The wrapper does not take over `isTransient` from the one it goes around, so the rule is given again.
+  const society = createRetryingModelProvider(provider, exceptUsedUpPlan({ ...callbacks, maxRetries }));
   const { generate, stream } = provider;
   provider.generate = (request) =>
     insideSociety.getStore() === true

@@ -34,7 +34,9 @@ describe("keyless fallback holds first task without Echo and sends it by itself 
     );
 
     const seenHistories: Message[][] = [];
-    const fakeFetch: typeof fetch = async (_input, init) => {
+    const fakeFetch: typeof fetch = async (input, init) => {
+      // The chat also asks a server on this computer for its context window; only chat calls count here.
+      if (!String(input).endsWith("/chat/completions")) return new Response("{}", { status: 404 });
       const parsed = JSON.parse(String(init?.body ?? "{}")) as {
         stream?: boolean;
         messages?: Array<{ role: string; content: string }>;

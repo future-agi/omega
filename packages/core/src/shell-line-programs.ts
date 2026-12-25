@@ -20,6 +20,7 @@ import type { GitRepositoryTarget } from "./shell-line-git-writes.js";
 import { fieldGlobSegments, matchGlobSegment } from "./shell-line-glob.js";
 import { EMPTY_QUOTES, type ShellWord } from "./shell-line-lexer.js";
 import type { ShellFieldInfo } from "./shell-line-paths.js";
+import { powerShellAsShellLine } from "./shell-line-powershell-text.js";
 import { COMMAND_WRAPPERS, GENERIC_LAUNCHERS, isPowerShell, isShellProgram, argsReadProgramFromStdin, scanShellInvocation, scanWrapper, shellProgramName, stdinProgramGrammar } from "./shell-line-wrappers.js";
 import { isCodeReadingInterpreterName } from "./sandbox-command-risk.js";
 import type { SandboxCommandUnresolved } from "./types.js";
@@ -283,6 +284,8 @@ async function shell(
   if (scan.command !== undefined) {
     const positional = knownWords(words.slice(scan.command + 1));
     await host.nestedText([words[scan.command]], positional, "a nested shell runs a command line", asWritten);
+    const text = asWritten ? words[scan.command] : undefined;
+    if (text !== undefined && !host.isDenied()) await host.nestedText([powerShellAsShellLine(text).line], positional, "a nested shell runs a command line", true);
     if (words[scan.command] === undefined) await host.filledScript(scriptText(fields[scan.command]!), positional, asWritten); // `bash -c -- "… $X"`
     return;
   }

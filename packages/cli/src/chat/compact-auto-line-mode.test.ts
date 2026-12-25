@@ -81,3 +81,29 @@ it.each([
     expect(output.text()).toContain(`\n  ${receipt}\n`);
   }
 }, 30_000);
+
+it("on a 32k window a third of a chat is not taken for a full one: tools that are not sent are not counted", async () => {
+  const root = mkdtempSync(path.join(tmpdir(), "omega-compact-auto-line-"));
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+    rmSync(root, { recursive: true, force: true });
+  });
+  const omegaHome = path.join(root, "omega-home");
+  vi.stubEnv("OMEGA_HOME", omegaHome);
+  const workspace = path.join(root, "workspace");
+  mkdirSync(workspace);
+  const output = captureOutput();
+  const code = await chatCommand(["--no-tui", "--model", "fixture-compact", "--session", "compact-small-window"], {
+    stdout: output.stdout,
+    stdin: scriptedLines([...Array.from({ length: 6 }, (_, turn) => `${turn}: ${"some words to read ".repeat(170)}`), "/exit"]),
+    isTty: false,
+    workspace,
+    env: { HOME: root, OMEGA_HOME: omegaHome, OMEGA_BRAIN_DIR: path.join(root, "brain") },
+    provider: { id: "fixture-compact", supports: ["text"], limits: { contextTokens: { value: 32_768, source: "probe" } }, generate: async () => ({ content: "fixture" }) },
+    memory: new InMemoryMemoryStore(),
+    sessionStore: new InMemoryDurableRunStore()
+  });
+  expect(code, output.text()).toBe(0);
+  expect(output.text()).toContain("fixture");
+  expect(output.text()).not.toMatch(/auto-compacting|context \d+% full/u);
+}, 60_000);

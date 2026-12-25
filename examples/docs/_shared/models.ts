@@ -61,18 +61,15 @@ export const README_PROVIDER_TABLE_MODELS: readonly string[] = Object.freeze(["x
 export const CLI_DEFAULT_MODEL_IDS: readonly string[] = Object.freeze(["claude-opus-5-6", "openai:gpt-6.2-sol"]);
 
 /**
- * Models the current release notes in CHANGELOG.md name: the ChatGPT sign-in fallbacks and the models OpenAI ended for it,
- * a newly priced Gemini model, an Ollama tag that starts with another provider's name, and the models of Studio's real-model
- * sample (packages/studio-ui/src/story/echo-model.ts). Older release sections are not checked.
+ * Models the current release notes in CHANGELOG.md name as examples: a model given as text to a stored OpenAI response,
+ * the name GitHub Copilot uses for Claude Opus 5.5, a full model name for a denylist, and an Ollama tag that starts with
+ * another provider's name. Older release sections are not checked.
  */
 export const RELEASE_NOTE_MODELS: readonly string[] = Object.freeze([
-  "gpt-6.1-terra",
-  "gpt-5.6-sol",
-  "gpt-5.6-terra",
-  "gemini-3.8-flash",
-  "mistral:7b",
-  "anthropic:claude-sonnet-5-6",
-  "anthropic:claude-opus-5-6"
+  "openai:gpt-4o",
+  "claude-opus-5.5",
+  "claude-opus-4-6",
+  "mistral:7b"
 ]);
 
 /** A key of `MODELS`: a `vendor:` prefix, an alias, or `vertex`. */

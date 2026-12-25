@@ -248,6 +248,8 @@ export async function startStudioDev(args: StudioDevArgs, options: StudioDevStar
     if (cleanupErrors.length > 0) throw new AggregateError([error, ...cleanupErrors], "Studio startup and store cleanup failed");
     throw error;
   }
+  const unlisted = options.print === undefined ? undefined : unlistedProviderLine("dev", worker.project.entries, process.env);
+  if (unlisted !== undefined) process.stderr.write(`${unlisted}\n`);
   const store = devStore;
   const stopRunEvents = runEvents!;
   const serving = server;
@@ -525,3 +527,5 @@ function insideDirectory(root: string, directory: string): (relative: string) =>
   if (relative === "" || relative.startsWith("..") || path.isAbsolute(relative)) return () => false;
   return (file) => file === relative || file.startsWith(`${relative}/`);
 }
+// Imported last (imports are hoisted) so the lines above keep their numbers.
+import { unlistedProviderLine } from "../unlisted-provider-line.js";
