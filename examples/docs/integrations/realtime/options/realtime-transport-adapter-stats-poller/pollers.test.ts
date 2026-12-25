@@ -6,7 +6,7 @@ import { createOmegaTelephonyStatsPoller } from "@omega/realtime-telephony-provi
 import { FakeRoom } from "../../fake-room.ts";
 import { pollOnce } from "./pollers.ts";
 
-const agent = { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-4o-mini" };
+const agent = { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-6-luna" };
 
 test("each poller records one event under its source; an undefined sample is skipped", async () => {
   const adapter = createRealtimeRoomDataChannelAdapter({ room: new FakeRoom(), allowedParticipantIdentities: ["caller"], agent });

@@ -95,7 +95,7 @@ import {
   outputStep
 } from "@omega/core";
 
-const model = "openai:gpt-4o-mini";
+const model = "openai:gpt-6-luna";
 const researcher = {
   id: "researcher",
   name: "Senior Data Researcher",
@@ -244,7 +244,7 @@ export const certify: NodeCertifier = async (node) => {
 };
 
 export async function main(
-  model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini",
+  model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna",
   capUsd = 0.25
 ) {
   // One ledger for every model call on the team. The rates are placeholders.
@@ -379,7 +379,7 @@ export const supportFlow = defineWorkflow({
       id: "triage",
       name: "Triage",
       instructions: "Reply with exactly one word: urgent or normal.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: []
     }, { input: "{{input.ticket}}" }),
     toolStep("urgent", escalate, { arguments: { ticket: "{{input.ticket}}" } }),
@@ -401,7 +401,7 @@ export const supportFlow = defineWorkflow({
 });
 
 export async function main() {
-  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-4o-mini")] });
+  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-6-luna")] });
   const runs = [];
   for (const ticket of ["Checkout is down for every customer.", "Typo on the pricing page."]) {
     const run = await app.runWorkflow(supportFlow, { ticket });
@@ -446,7 +446,7 @@ import { returnWithProof, runAgent, type Proof } from "@omega/core";
 const writer = {
   name: "Blog writer",
   instructions: "Write the blog summary you are asked for.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: []
 };
 

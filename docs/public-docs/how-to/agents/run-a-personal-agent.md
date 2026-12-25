@@ -29,7 +29,7 @@ Give an agent the built-in personal tools, with a permission prompt before each 
 
 <!-- include: examples/docs/gaps/gap-work/personal/tools.ts#L14-L42 -->
 ```ts
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const workspace = mkdtempSync(join(tmpdir(), "personal-"));
   const result = await runAgent(
     {

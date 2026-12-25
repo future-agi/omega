@@ -48,7 +48,7 @@ export const triage = agent({
   id: "support-triage",
   name: "Support triage",
   instructions: "Say which team should handle the ticket and why, in one sentence.",
-  model: "openai:gpt-4o-mini"
+  model: "openai:gpt-6-luna"
 });
 
 export async function captureCurrent(store = ".omega/prompts.json") {
@@ -63,7 +63,7 @@ export async function captureCurrent(store = ".omega/prompts.json") {
 1. `.omega/prompts.json` is also where `omega prompt` looks by default, so the CLI sees the same history.
 2. The agent's instructions become the template, with role `system`. The agent's model, tools and id are recorded too.
 
-Run it from the repository root. It writes `.omega/prompts.json` and prints `v1 promptv_1d213330e56ef2c6`:
+Run it from the repository root. It writes `.omega/prompts.json` and prints `v1 promptv_c7156af28c3cc632`:
 
 <!-- verified-by: examples/docs/how-to/models/hm2/version-prompts.test.ts -->
 ```bash
@@ -89,7 +89,7 @@ export async function publishEdit(store = ".omega/prompts.json") {
 1. The same input as version 1, so the two differ only where you change them.
 2. `diffPromptVersions(v1, v2)` reports exactly one change, `$.template`.
 
-Run it once. It prints `v2 promptv_176a91d63a855c44`; each run of either command adds a version.
+Run it once. It prints `v2 promptv_ffd67ba85029bc28`; each run of either command adds a version.
 
 <!-- verified-by: examples/docs/how-to/models/hm2/version-prompts.test.ts -->
 ```bash
@@ -139,12 +139,12 @@ List the versions and diff two, from the same directory. Then pin the old id: th
 <!-- verified-by: examples/docs/how-to/models/hm2/version-prompts.test.ts -->
 ```bash
 omega prompt list
-omega prompt diff --from promptv_1d213330e56ef2c6 --to promptv_176a91d63a855c44
+omega prompt diff --from promptv_c7156af28c3cc632 --to promptv_ffd67ba85029bc28
 ```
 
 <!-- verified-by: examples/docs/how-to/models/hm2/version-prompts.live.test.ts -->
 ```text title="Needs OPENAI_API_KEY: run by the key-gated live test, not by CI"
-PROMPT_VERSION=promptv_1d213330e56ef2c6 node --import tsx examples/docs/how-to/models/hm2/version-prompts.ts
+PROMPT_VERSION=promptv_c7156af28c3cc632 node --import tsx examples/docs/how-to/models/hm2/version-prompts.ts
 ```
 <!-- /steps -->
 
@@ -165,12 +165,12 @@ node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/how-
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/how-to/models/hm2/version-prompts-check.ts -->
 ```text
-v2 promptv_176a91d63a855c44: billing
-v1 promptv_1d213330e56ef2c6: Billing should take this one: the customer was charged twice.
+v2 promptv_ffd67ba85029bc28: billing
+v1 promptv_c7156af28c3cc632: Billing should take this one: the customer was charged twice.
 $ omega prompt list
-promptv_1d213330e56ef2c6 v1 support-triage Support triage instructions
-promptv_176a91d63a855c44 v2 support-triage Support triage instructions
-$ omega prompt diff --from promptv_1d213330e56ef2c6 --to promptv_176a91d63a855c44
+promptv_c7156af28c3cc632 v1 support-triage Support triage instructions
+promptv_ffd67ba85029bc28 v2 support-triage Support triage instructions
+$ omega prompt diff --from promptv_c7156af28c3cc632 --to promptv_ffd67ba85029bc28
 prompt diff changed (1 changes)
 changed $.template
 ```
@@ -186,7 +186,7 @@ Anyone with the store can publish a version with `omega prompt version`. Pass `-
 <!-- verified-by: examples/docs/how-to/models/hm2/version-prompts.test.ts -->
 ```bash
 omega prompt version --prompt-id support-triage --name "Support triage instructions" \
-  --model openai:gpt-4o-mini --template "Reply with one word: billing, bug, account or other."
+  --model openai:gpt-6-luna --template "Reply with one word: billing, bug, account or other."
 ```
 <!-- tab: Pin by tag -->
 Tag the version you release, for example `tags: ["prod"]` at `createVersion`, and pick it with `listVersions({ promptId, tag: "prod", limit: 1 })`. Tags are fixed when a version is created. See [Send a message template](../../components/prompts.md#send-a-message-template).
@@ -209,7 +209,7 @@ The version's model replaces the agent's, and the template is copied unrendered:
 ## If something goes wrong
 
 - `No prompt version <id>` comes from the example, when the pinned id is not in the store. Check it with `omega prompt get <id>`, and the store path with `--store`.
-- `Agent contract blocked:`, then `$.model: No provider is registered for model '<model>'. Register a provider matching the agent's model id: providers: [model] for createOmega/runAgent, or registry.register(model) on a ProviderRegistry for createAgentContract/OmegaRuntime. runAgent's providerFromModel is consulted only for vendor:model ids when no providers are given.`, after a rollback: the version recorded a model that none of your `providers` has as its id. See [No provider is registered for model](../../help/troubleshooting/models-and-keys.md#agent-contract-blocked-model-no-provider-is-registered-for-model-gpt-4o-mini).
+- `Agent contract blocked:`, then `$.model: No provider is registered for model '<model>'. Register a provider matching the agent's model id: providers: [model] for createOmega/runAgent, or registry.register(model) on a ProviderRegistry for createAgentContract/OmegaRuntime. runAgent's providerFromModel is consulted only for vendor:model ids when no providers are given.`, after a rollback: the version recorded a model that none of your `providers` has as its id. See [No provider is registered for model](../../help/troubleshooting/models-and-keys.md#agent-contract-blocked-model-no-provider-is-registered-for-model-gpt-6-luna).
 - Two histories where you expected one: a version went to another prompt id. `omega prompt list` shows each version's prompt id.
 
 <details><summary>Source</summary>

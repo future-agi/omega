@@ -268,6 +268,7 @@ import { TranscriptPager } from "./components/TranscriptPager.js";
 import { MOUSE_ENABLE, MOUSE_DISABLE, parseMouseEvent } from "./mouse.js";
 import { useTerminalInputGuard } from "./use-terminal-input-guard.js";
 import { resolveTypedModelTarget } from "./model-query.js";
+import { vendorForBackend } from "../../connect/vendor-metadata.js";
 import { focusMessages } from "./focus-view.js";
 import {
   buildTranscriptEntries,
@@ -1271,6 +1272,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const bridgeGenerationRef = useRef(0);
   const bridgeTicketsRef = useRef(new Set<AppBridgeTicket>());
   const bridgeBusyOwnerRef = useRef<AppBridgeTicket | undefined>(undefined);
+  // Where the person put this chat, the last one at the end. During a turn or `/model auto` Omega may pick another provider itself.
+  const usedRoutesRef = useRef<readonly { readonly vendor: string; readonly model: string }[]>([]);
+  const { vendor: routeVendor, model: routeModel } = state.status, lastRoute = usedRoutesRef.current.at(-1);
+  if (routeVendor !== undefined && (routeVendor !== "echo" || routeModel === "echo") && !state.status.busy && state.status.autoModel !== true && (lastRoute?.vendor !== routeVendor || lastRoute.model !== routeModel))
+    usedRoutesRef.current = [...usedRoutesRef.current, { vendor: routeVendor, model: routeModel }];
   busyRef.current = state.status.busy; sessionVendorRef.current = state.status.keylessFallback === true ? "echo" : (state.status.vendor ?? "echo"); // `/model edit <id>` edits this provider's model (on echo, gateway or vertex, --provider names one)
   // `/rewind` · `/checkpoint` · `/delete confirm` rewrite the live model history in place and settle
   // like any command. Armed when one is dispatched; the settle frame reloads the visible transcript
@@ -3053,7 +3059,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // the turn-owned state in refs so an Esc coalesced with that submit still interrupts the new turn.
   const pendingTurnSubmitRef = useRef(false);
   const pendingTurnSubmitSeqRef = useRef(0);
-  useEffect(() => () => { clearTimeout(busyCtrlCHintTimerRef.current); }, []);
+  useEffect(() => () => { clearTimeout(busyCtrlCHintTimerRef.current); }, []); useUpdateLine({ enabled: controller.dispatchSlash !== undefined && remoteIdentity === undefined, cwd: workspaceRoot ?? process.cwd(), env: env ?? process.env, busy: state.status.busy || pendingTurnSubmit || state.status.bgTasks > 0 || queuedCount > 0 || overlayActive || slashQuestion !== undefined, readDraft: liveInput, savedChat: () => savedChatId(currentLiveChatSessionRef(), state.messages), say: (text) => { dispatch({ type: "system", text }); } });
 
   // Esc on a running turn: interrupt it, and flush held work back into the composer (W2-02).
   const stopTurnAndFlushHeldWork = (queuedAtEsc?: ReadonlySet<number>): void => {
@@ -4116,7 +4122,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         // `/model <vendor>`, `/model <vendor> <id>`, `/model <known-id>` and a shorthand of the active vendor
         // switch; anything else opens the picker with a note saying why (model-query.ts). A typed id used to reopen
         // the picker every time, so the picker's own "type a custom model id" row was a loop.
-        const target = resolveTypedModelTarget(query, state.modelOptions, undefined, state.status.vendor, (vendor) => overlayBackendUnavailable(vendor, env));
+        const startBackend = initialStatus.providerId;
+        if (usedRoutesRef.current.length === 0 && startBackend !== undefined) {
+          // Typed while Omega still starts: no status has named a provider yet, but the launch did.
+          const vendor = vendorForBackend(startBackend) ?? startBackend;
+          if (state.modelOptions.some((option) => option.vendor === vendor && (option.configured || option.credential === "local-cli")))
+            usedRoutesRef.current = [{ vendor, model: initialStatus.model }];
+        }
+        const target = resolveTypedModelTarget(query, state.modelOptions, undefined, state.status.vendor, (vendor) => overlayBackendUnavailable(vendor, env), usedRoutesRef.current);
         if (target.kind === "switch") {
           dispatch({ type: "localEcho", text: line });
           pickModelOrAskForKey(target.vendor, target.modelId, typedModelName(query, target.modelId));
@@ -4704,7 +4717,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               type: "system",
               text: gone.length === 0
                 ? `◇  nothing remembered matched "${targetQuery}" — /memory to see what I remember.`
-                : `◇  forgot ${gone.length} thing${gone.length === 1 ? "" : "s"}:${confirmed.length > 0 ? `\n erased + re-read-confirmed absent:\n${confirmed.map(item).join("\n")}` : ""}${unconfirmed.length > 0 ? `\n erased, not confirmed:\n${unconfirmed.map(item).join("\n")}` : ""}${undoHint}`
+                : `◇  forgot ${gone.length} thing${gone.length === 1 ? "" : "s"}:${confirmed.length > 0 ? `\n erased + re-read-confirmed absent:\n${confirmed.map(item).join("\n")}` : ""}${unconfirmed.length > 0 ? `\n erased, not confirmed:\n${unconfirmed.map(item).join("\n")}` : ""}${(gone[0]?.files ?? []).map((line) => `\n ${line}`).join("")}${undoHint}`
             });
           }).catch((error: unknown) => dispatch({ type: "system", text: `◇  ${memoryFileProblem(error)?.text ?? "could not read memory; nothing was forgotten"}` }));
         };
@@ -6988,7 +7001,7 @@ import { createModelRegistrySlash, runModelRegistryArgv } from "./model-registry
 import { SocietyWaitLine } from "./components/SocietyWaitLine.js";
 import { useFoundLoginRows } from "./start-with-found-login.js";
 import { foundLoginRefusal } from "./found-login-rows.js";
-import { useFoundLogins } from "./use-found-logins.js";
+import { useFoundLogins } from "./use-found-logins.js"; import { savedChatId, useUpdateLine } from "./use-update-line.js";
 import { optionsWithoutRefusedKeys, takeBackEnvKeys, withoutRefusedEnvKeys } from "../unnamed-model.js";
 import { keyHomeNote, keyHomeOf, keyHomes, keyLeftNote, signOutHomes } from "../key-homes.js";
 

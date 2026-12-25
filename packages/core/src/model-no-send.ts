@@ -460,14 +460,16 @@ export function isModelResendVetoed(attempt: ModelResendVetoAttempt | undefined,
  * stays the same request to {@link trackModelFetch} and to the no-send proof; a redirect it follows is a second one.
  */
 export function keepModelFetchOnHost(fetchImpl: typeof fetch): typeof fetch {
-  const kept = sameHostFetch(fetchImpl, { onFirstSend: (asked, sent) => {
+  if (sameHostFetch(fetchImpl) === fetchImpl) return fetchImpl; // it keeps to its host already
+  const kept = markKeepsToHost(notingSentHeaders(sameHostFetch(fetchImpl, { onFirstSend: (asked, sent) => {
     const attempt = asked === undefined ? undefined : requestsInFlight.get(asked);
     if (attempt !== undefined) requestsInFlight.set(sent, attempt);
-  } });
-  keepDirectPost(fetchImpl, kept);
+  } })));
+  keepDirectPost(fetchImpl, kept, notingSentHeaders);
   return kept;
 }
-import { sameHostFetch } from "./same-host-fetch.js";
+import { markKeepsToHost, sameHostFetch } from "./same-host-fetch.js";
+import { notingSentHeaders } from "./sent-key-mask.js";
 
 /**
  * Anthropic's typed tools that run on this machine (`AnthropicClientToolType` in models.ts), with the names they are

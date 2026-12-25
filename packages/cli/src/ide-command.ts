@@ -414,10 +414,12 @@ function allowedDefault(
   env: Readonly<Record<string, string | undefined>>,
 ): string | undefined {
   if (namesModel(env) || chosen !== `openai:${OPENAI_SMALL_MODEL}`) return undefined;
-  const refusal = modelRefusal(env, OPENAI_SMALL_MODEL, "openai");
+  // Which default is taken. The provider built from it is asked again with the key it sends.
+  const byEnvironment = { oneKey: "environment" } as const;
+  const refusal = modelRefusal(env, OPENAI_SMALL_MODEL, "openai", byEnvironment);
   const previous = previousSmallOpenAiModel();
   const previousAllowed =
-    previous !== undefined && modelRefusal(env, previous, "openai") === undefined;
+    previous !== undefined && modelRefusal(env, previous, "openai", byEnvironment) === undefined;
   // Named, it is not followed by the previous one. That also leaves out what is only for a default, such as reasoning off.
   if (refusal === undefined) return previous === undefined || previousAllowed ? undefined : chosen;
   if (!previousAllowed) throw refusedDefault(refusal);

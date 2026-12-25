@@ -5,7 +5,7 @@ import { replyExchange, withReplay } from "@omega/core/testing";
 import { main as example } from "./signed-webhook.ts";
 
 export const RECORDED = [
-  replyExchange("openai:gpt-4o-mini", { id: "01", text: "Sorry about that: I have flagged INV-2207 for a refund." })
+  replyExchange("openai:gpt-6-luna", { id: "01", text: "Sorry about that: I have flagged INV-2207 for a refund." })
 ];
 
 export async function main() {

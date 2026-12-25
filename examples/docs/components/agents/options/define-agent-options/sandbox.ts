@@ -16,7 +16,7 @@ export async function main(workspace: string) {
   const base = {
     name: "Notes",
     instructions: "Save what the user asks you to remember.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [saveNote]
   };
 

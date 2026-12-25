@@ -42,7 +42,7 @@ export const TURN: Turn = {
 };
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   file = join(mkdtempSync(join(tmpdir(), "chatbot-")), "memory.json")
 ) {
   const store = new FileMemoryStore(file);

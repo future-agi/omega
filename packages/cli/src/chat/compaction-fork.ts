@@ -133,14 +133,14 @@ export function recordChatRequests(provider: ModelProvider): ModelProvider {
     ...(spendBinding !== undefined ? { [OMEGA_MODEL_PROVIDER_SPEND_BINDING]: spendBinding } : {}),
     [OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]: (map) => recordChatRequests(map(provider)),
     generate: async (request: ModelRequest): Promise<ModelResponse> => {
-      const response = await provider.generate(request);
+      const response = responseAcrossCut(request, await provider.generate(request));
       note(layer, request, response);
       return response;
     },
     ...(provider.stream !== undefined
       ? {
           stream: (request: ModelRequest): AsyncIterable<ModelStreamEvent> =>
-            recordedStream(layer, request, provider.stream!(request)),
+            recordedStream(layer, request, eventsAcrossCut(request, provider.stream!(request))),
         }
       : {}),
   };
@@ -495,3 +495,6 @@ function cutShort(response: ModelResponse): boolean {
     ),
   ].some((reason) => typeof reason === "string" && CUT_SHORT_REASONS.has(reason.toLowerCase()));
 }
+
+// Declared last so the lines above keep their numbers (docs cite them). Imports are hoisted.
+import { eventsAcrossCut, responseAcrossCut } from "./value-across-cut.js";

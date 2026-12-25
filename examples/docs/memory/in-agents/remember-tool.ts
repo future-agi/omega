@@ -29,7 +29,7 @@ export async function main(storePath = ".omega/memory.json") {
   const concierge = agent({
     name: "Concierge",
     instructions: "Save lasting preferences with the remember tool. Answer from memory.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [remember],
     memory: { enabled: true, scopes: ["user"] }
   });

@@ -393,7 +393,7 @@ export interface TuiApprovalRequest extends K1DisplayCarrier {
   /** Explicit capabilities for this approval; omitted for the local once/session/always/deny flow. */
   readonly allowedDecisions?: readonly TuiApprovalDecision[];
   /** When false, the "always" option is hidden (no durable store for this gate). */
-  readonly allowPermanent?: boolean;
+  readonly allowPermanent?: boolean; /** The folder is not trusted: no answer is remembered, and the card says so. */ readonly askedForLackOfTrust?: boolean;
   /** The folder is not trusted: an "always" answer is saved, but Omega can ask again until it is. */
   readonly permanentNeedsTrust?: boolean;
   /** Present only when a managed browser login has paused the agent for the operator. */
@@ -739,7 +739,7 @@ export interface ChatTuiController {
    *  a SHA-256 proof per record (re-read-confirmed absent). Capped; only deletes deliberate user-facts. Rejects with the
    *  fixed value-free note "could not read memory; nothing was forgotten" when the memory cannot be read. */
   previewForgetUserFact?(query: string): Promise<readonly { readonly content: string; readonly derived: boolean }[]>;
-  forgetUserFact?(query: string): Promise<readonly { readonly content: string; readonly proofSha256: string; readonly verified: boolean }[]>;
+  forgetUserFact?(query: string): Promise<readonly { readonly content: string; readonly proofSha256: string; readonly verified: boolean; readonly files?: readonly string[] }[]>;
   undoForgetUserFact?(): Promise<readonly { readonly content: string; readonly id: string }[]>;
   /** Durably persist a deliberate user-fact (D4, `/remember <fact>`) and read it back before reporting success;
    *  returns the stored content and optional masking notice; `ok` requires confirmed presence. */

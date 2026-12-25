@@ -143,7 +143,7 @@ const tools = [
   arithmetic("divide", "Divide two numbers", (a, b) => a / b)
 ];
 const toolsByName = Object.fromEntries(tools.map((t) => [t.name, t]));
-const model = new ChatOpenAI({ model: "gpt-4o-mini", temperature: 0 }).bindTools(tools);
+const model = new ChatOpenAI({ model: "gpt-6-luna" }).bindTools(tools);
 
 const State = new StateSchema({
   messages: MessagesValue,
@@ -211,7 +211,7 @@ export async function main() {
       name: "Calculator",
       instructions:
         "You are a helpful assistant tasked with performing arithmetic on a set of inputs.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [add, multiply, divide] // (2)
     },
     "Add 3 and 4.",
@@ -324,7 +324,7 @@ export const certify: NodeCertifier = async (node) => {
 };
 
 export async function main(
-  model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini",
+  model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna",
   capUsd = 0.25
 ) {
   // One ledger for every model call on the team. The rates are placeholders.
@@ -448,7 +448,7 @@ import { END, START, StateGraph, StateSchema, type GraphNode } from "@langchain/
 import { ChatOpenAI } from "@langchain/openai";
 import * as z from "zod";
 
-const model = new ChatOpenAI({ model: "gpt-4o-mini" });
+const model = new ChatOpenAI({ model: "gpt-6-luna" });
 
 const State = new StateSchema({
   subject: z.string(),
@@ -499,7 +499,7 @@ import {
   outputStep
 } from "@omega/core";
 
-const model = "openai:gpt-4o-mini";
+const model = "openai:gpt-6-luna";
 
 export const jokeGraph = defineWorkflow({
   name: "Joke",
@@ -843,7 +843,7 @@ import { jokeGraph } from "./joke-graph.ts";
 
 export async function main() {
   const updates: string[] = [];
-  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-4o-mini")] });
+  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-6-luna")] });
   const run = await app.runWorkflow(jokeGraph, { subject: "ice cream", style: "pun" }, {
     onEvent: (event) => { // (1)
       if (event.kind === "workflow.step.finished" && event.step !== undefined) {
@@ -888,7 +888,7 @@ import { createSupervisor } from "@langchain/langgraph-supervisor";
 import { ChatOpenAI } from "@langchain/openai";
 import * as z from "zod";
 
-const model = new ChatOpenAI({ model: "gpt-4o-mini" });
+const model = new ChatOpenAI({ model: "gpt-6-luna" });
 
 const webSearch = tool(
   () =>
@@ -939,7 +939,7 @@ export async function main() {
 ```ts
 import { agent, createOmega, createProviderFromModel, tool } from "@omega/core";
 
-const model = "openai:gpt-4o-mini";
+const model = "openai:gpt-6-luna";
 
 const webSearch = tool({
   name: "web_search",

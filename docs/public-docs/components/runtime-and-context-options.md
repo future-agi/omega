@@ -359,7 +359,7 @@ Both refusals throw `OmegaSpendBudgetExceededError`. `mode: "warn"` does not ref
 <!-- include: examples/docs/components/runtime-and-context/options/omega-runtime-options/spend-budget-interactions.ts#L5-L41 -->
 ```ts
 export async function main() {
-  const agent = { name: "Desk", instructions: "Answer the customer.", model: "openai:gpt-4o-mini" };
+  const agent = { name: "Desk", instructions: "Answer the customer.", model: "openai:gpt-6-luna" };
   const verifier = createModelAdversarialVerifier({ generate: async () => "VERDICT: CORRECT" });
   const cases: Record<string, RunAgentOptions> = {
     "block + dualProcess": {
@@ -424,7 +424,7 @@ The two refusals, before the provider is wrapped for the run (`packages/core/src
 <!-- include: examples/docs/components/runtime-and-context/options/omega-runtime-options/route-policy-store.ts#L12-L40 -->
 ```ts
 export async function main() {
-  const openai = createProviderFromModel("openai:gpt-4o-mini");
+  const openai = createProviderFromModel("openai:gpt-6-luna");
   const anthropic = createProviderFromModel("anthropic:claude-sonnet-4-6");
   const router = modelRouter({ id: "support-model", providers: [openai, anthropic] });
   const providers = [router, openai, anthropic];
@@ -484,7 +484,7 @@ export async function main(voiceNote: Uint8Array = new Uint8Array([82, 73, 70, 7
     apiKey: process.env.OPENAI_API_KEY ?? ""
   });
   const result = await runAgent(
-    { name: "Voice desk", instructions: "Answer the caller.", model: "openai:gpt-4o-mini" },
+    { name: "Voice desk", instructions: "Answer the caller.", model: "openai:gpt-6-luna" },
     [
       {
         type: "audio",
@@ -654,14 +654,14 @@ export async function main() {
   const verifier = createModelAdversarialVerifier({ // (1)
     generate: async (prompt) => {
       const skeptic = await runAgent(
-        { name: "Skeptic", instructions: "Find what is wrong.", model: "openai:gpt-4o-mini" },
+        { name: "Skeptic", instructions: "Find what is wrong.", model: "openai:gpt-6-luna" },
         prompt
       );
       return String(skeptic.content);
     }
   });
   const result = await runAgent(
-    { name: "Calculator", instructions: "Reply with the number.", model: "openai:gpt-4o-mini" },
+    { name: "Calculator", instructions: "Reply with the number.", model: "openai:gpt-6-luna" },
     "What is 17 * 23?",
     { adversarialVerify: { verifier, maxRetries: 1 } } // (2)
   );
@@ -723,7 +723,7 @@ export async function main() {
   const agent = {
     name: "Checkout",
     instructions: "Give the order total.",
-    model: "openai:gpt-4o-mini"
+    model: "openai:gpt-6-luna"
   };
   const question = "Two books at $17.50 each. What is the total?";
   const failClosed = await runAgent(agent, question, {
@@ -801,7 +801,7 @@ export async function main(label: keyof typeof CASES) {
       {
         name: "Builder",
         instructions: "Do the task in the workspace.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         sandbox: { mode: "local", root } // (4)
       },
       label === "task not eligible" ? "What does hello.txt hold?" : "Create hello.txt holding hi.",
@@ -1006,7 +1006,7 @@ export async function main(helper: keyof typeof HELPERS = "curiosity") {
     {
       name: "Ops",
       instructions: "Check the status.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [fetchStatus]
     },
     "Is the status service up?",
@@ -2238,7 +2238,7 @@ The engine's `maxForgesPerRun` budget starts again at each run, except a run tha
 <!-- include: examples/docs/components/runtime-and-context/options/omega-runtime-options/tool-forge-engine.ts#L18-L33 -->
 ```ts
 export async function main() {
-  const codegenModel = createProviderFromModel("openai:gpt-4o-mini");
+  const codegenModel = createProviderFromModel("openai:gpt-6-luna");
   const forge = new RuntimeToolForge({
     codegen: createIterativeCodegenFromProvider(codegenModel, { // (1)
       id: "codegen",
@@ -2409,7 +2409,7 @@ export async function main() {
     answeredBy.push(path);
     return { content };
   };
-  const desk = { name: "Desk", instructions: "Answer the customer.", model: "openai:gpt-4o-mini" };
+  const desk = { name: "Desk", instructions: "Answer the customer.", model: "openai:gpt-6-luna" };
   for (const question of ["Where is my order?", "Can you refund a gift card bought abroad?"]) {
     await runAgent(desk, question, {
       dualProcess: {
@@ -2505,7 +2505,7 @@ export async function main() {
   for (const [label, { signal, ...options }] of Object.entries(CASES)) {
     const trace = new InMemoryTraceSink();
     await runAgent(
-      { name: "Desk", instructions: "Answer the customer.", model: "openai:gpt-4o-mini" },
+      { name: "Desk", instructions: "Answer the customer.", model: "openai:gpt-6-luna" },
       "Where is my order?",
       {
         trace,
@@ -2802,7 +2802,7 @@ export async function main() {
       return { charged: amount };
     }
   });
-  const provider = createProviderFromModel("openai:gpt-4o-mini");
+  const provider = createProviderFromModel("openai:gpt-6-luna");
   const runtime = new OmegaRuntime({ // (1)
     providers: new ProviderRegistry().register(provider),
     tools: new ToolRegistry({ validateInput: true }).register(charge)
@@ -2877,7 +2877,7 @@ export async function main() {
       return { query, hits: 1 };
     }
   });
-  const provider = createProviderFromModel("openai:gpt-4o-mini");
+  const provider = createProviderFromModel("openai:gpt-6-luna");
   const runtime = new OmegaRuntime({
     providers: new ProviderRegistry().register(provider),
     tools: new ToolRegistry({ validateInput: true }).register(search)
@@ -2938,7 +2938,7 @@ export async function main() {
     inputSchema: {},
     execute: () => ({ status: "shipped" })
   });
-  const provider = createProviderFromModel("openai:gpt-4o-mini");
+  const provider = createProviderFromModel("openai:gpt-6-luna");
   const agent = {
     id: "orders",
     name: "Orders",
@@ -3008,7 +3008,7 @@ export async function main() {
       return { charged: amountUsd };
     }
   });
-  const provider = createProviderFromModel("openai:gpt-4o-mini");
+  const provider = createProviderFromModel("openai:gpt-6-luna");
   const trace = new InMemoryTraceSink();
   const runtime = new OmegaRuntime({
     providers: new ProviderRegistry().register(provider),
@@ -3083,7 +3083,7 @@ export async function main() {
     inputSchema: { orderId: "string" },
     execute: ({ orderId }: { orderId: string }) => ({ orderId, status: "shipped" })
   });
-  const provider = createProviderFromModel("openai:gpt-4o-mini");
+  const provider = createProviderFromModel("openai:gpt-6-luna");
   const runtime = new OmegaRuntime({
     providers: new ProviderRegistry().register(provider),
     tools: new ToolRegistry().register(lookupOrder)
@@ -3152,7 +3152,7 @@ export async function main() {
     inputSchema: {},
     execute: () => ({ up: true })
   });
-  const provider = createProviderFromModel("openai:gpt-4o-mini");
+  const provider = createProviderFromModel("openai:gpt-6-luna");
   const trace = new InMemoryTraceSink();
   const runtime = new OmegaRuntime({
     providers: new ProviderRegistry().register(provider),

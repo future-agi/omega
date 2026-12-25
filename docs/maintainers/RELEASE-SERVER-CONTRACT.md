@@ -107,6 +107,7 @@ which is the only layout `omega update --yes` replaces in place:
 <install dir>/node_modules/.bin/omega -> ../@omega/cli/omega-launch.cjs
 <install dir>/.omega-install-owner        ownership receipt: omega-cli-install-owner-v1, id=, install=, command=, target=
 <install dir>/.omega-release-source       the curl | sh installer only: omega-release-source-v1, base=, channel=
+<install dir>/.omega-daily-check          the curl | sh installer, or the user: omega-daily-check-v1, then on or off
 <bin dir>/omega -> <install dir>/node_modules/.bin/omega
 <bin dir>/.omega-install-link-owner       the same five lines as omega-cli-link-owner-v1
 ```
@@ -159,12 +160,29 @@ On launch Omega prints an **instant, cached** notice if the last refresh saw a n
 24h refresh is due and `OMEGA_NO_UPDATE_CHECK` is unset) spawns a **detached** `omega update --check` so
 the cache is fresh next launch. Startup never blocks on the network. Opt out with `OMEGA_NO_UPDATE_CHECK=1`.
 The refresh only ever asks a server the user named (`OMEGA_RELEASE_BASE_URL` or `releaseBaseUrl` in
-`~/.omega/config.json`); with none named, a bundle install spawns nothing at launch. That holds for a copy
-the `curl | sh` installer made too: launching it never contacts the server the installer recorded
-(section 5). The recorded server is used when the user runs `omega update --check` or `omega update --yes`
-(`maybeShowUpdateNotice` in `packages/cli/src/update/update-command.ts`; both paths are tested in
-`update.test.ts` and `installer-release-source.test.ts`). Whether an installer copy should also refresh
-from its recorded server at launch, which would contact it once a day, is a product decision still open.
+`~/.omega/config.json`); with none named, a bundle install spawns nothing at launch, with one exception:
+
+**The daily check of a `curl | sh` copy.** Launching such a copy contacts the server the installer recorded
+(section 5) only when its daily check is on, or when the user turned automatic updates on
+(`OMEGA_AUTO_UPDATE=1`, or `"autoUpdate": true` in `~/.omega/config.json`).
+- The installer turns the check on for a new copy, prints that it did, and prints the command that turns it
+  off. It leaves it off with `--no-daily-check`, when the copy it replaces had it off, and when one of the
+  switches below is set while it runs.
+- A copy that an earlier installer made has no choice recorded. It stays silent. `omega update` on it prints
+  one line that offers the check.
+- `omega update --daily-check on` and `omega update --daily-check off` change it. Off also stops the refresh
+  from a server the user named.
+- The check is one request for the version (`latest.json`, or `SHA256SUMS.txt` on GitHub; with
+  `OMEGA_RELEASE_PUBLIC_KEY` also its signature), at most once in 24 hours for one Omega home, however many
+  windows are open. A check that fails does not use up the day: the next one may start after one hour. It
+  downloads nothing and installs nothing; the chat names the command that does.
+- It never runs without a terminal, in CI, or with `OMEGA_NO_UPDATE_CHECK`, `OMEGA_OFFLINE=1`,
+  `OMEGA_NO_AUTO_UPDATE=1`, `OMEGA_AUTO_UPDATE=0` or `"autoUpdate": false`.
+
+The recorded server is also used when the user runs `omega update --check` or `omega update --yes`
+(`maybeShowUpdateNotice` in `packages/cli/src/update/update-command.ts` and
+`packages/cli/src/update/daily-check.ts`; tested in `update.test.ts`, `daily-check.test.ts` and
+`installer-release-source.test.ts`).
 
 ### `curl | sh` install
 [`scripts/install-remote.sh`](../../scripts/install-remote.sh) — detects OS/arch, resolves the base URL,

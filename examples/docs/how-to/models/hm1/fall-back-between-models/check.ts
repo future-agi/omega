@@ -9,7 +9,7 @@ import { main as task } from "./fallback.ts";
 
 /** An error reply from OpenAI's Responses API with the given status. */
 export function openaiFailure(status: number): ReplayExchange {
-  const message = status === 429 ? "Rate limit reached for gpt-4o-mini." : "Service unavailable.";
+  const message = status === 429 ? "Rate limit reached for gpt-6-luna." : "Service unavailable.";
   return {
     request: { method: "POST", url: "https://api.openai.com/v1/responses" },
     response: { status, json: { error: { message } } }

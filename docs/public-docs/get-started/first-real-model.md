@@ -46,7 +46,7 @@ The agent's `model` is a `vendor:model` string. `runAgent` builds that vendor's 
 
 | Vendor | `model` | Key variable | Wire format |
 | --- | --- | --- | --- |
-| OpenAI | `openai:gpt-4o-mini` | `OPENAI_API_KEY` | Responses API |
+| OpenAI | `openai:gpt-6-luna` | `OPENAI_API_KEY` | Responses API |
 | Anthropic | `anthropic:claude-sonnet-4-6` (also `claude:`) | `ANTHROPIC_API_KEY` | Messages API |
 | Google Gemini | `google:gemini-3.5-flash` (also `gemini:`) | `GEMINI_API_KEY` | OpenAI-compatible Chat Completions |
 | Groq | `groq:openai/gpt-oss-120b` | `GROQ_API_KEY` | OpenAI-compatible Chat Completions |
@@ -84,7 +84,7 @@ import { runExample } from "./run-example.ts";
 // budget on any other vendor needs this entry. A price above the real one makes the cap stricter.
 const PRICE = { inputPerMillionUsd: 5, outputPerMillionUsd: 20 };
 
-export async function main(model = "openai:gpt-4o-mini") {
+export async function main(model = "openai:gpt-6-luna") {
   const result = await runAgent(
     {
       name: "Weather helper",
@@ -128,7 +128,7 @@ A budget acts before each call, not after the invoice. The script below runs the
 
 <!-- include: examples/docs/get-started/options/omega-spend-budget-policy/what-happens.ts#L13-L28 -->
 ```ts
-const priceTable = { "openai:gpt-4o-mini": { inputPerMillionUsd: 5, outputPerMillionUsd: 20 } };
+const priceTable = { "openai:gpt-6-luna": { inputPerMillionUsd: 5, outputPerMillionUsd: 20 } };
 
 export const CASES: readonly (readonly [string, OmegaSpendBudgetPolicy])[] = [
   ["maxRunUsd: 0.05, priceTable", { maxRunUsd: 0.05, priceTable }],
@@ -162,11 +162,11 @@ node --import tsx examples/docs/get-started/options/omega-spend-budget-policy/wh
 { maxRunUsd: 0.004, priceTable }
   refused before call 2 (usd)
 { maxRunUsd: 0.05 }
-  answered in 2 calls; output caps 1024, 1024; cost $0.000027
+  answered in 2 calls; output caps 1024, 1024; cost $0.000020
 { maxRunTokens: 5000 }
-  answered in 2 calls; output caps 1024, 1024; cost $0.000027
+  answered in 2 calls; output caps 1024, 1024; cost $0.000020
 { maxRunTokens: 1300, priceTable }
-  answered in 2 calls; output caps 782, 452; cost $0.000900
+  answered in 2 calls; output caps 783, 453; cost $0.000900
 { maxRunTokens: 800, priceTable }
   refused before call 2 (tokens)
 { maxRunUsd: 0.05, reserveOutputTokens: 256, priceTable }
@@ -340,7 +340,7 @@ To keep every default off for a provider you build and register yourself, pass `
 <!-- include: examples/docs/get-started/options/provider-defaults/registered-provider.ts#L6-L11 -->
 ```ts
 export async function main() {
-  const provider = createProviderFromModel("openai:gpt-4o-mini", { providerDefaults: false }); // (1)
+  const provider = createProviderFromModel("openai:gpt-6-luna", { providerDefaults: false }); // (1)
   const weather = agent({ name: "Weather helper", instructions: "Call get_weather, then answer in one sentence.", model: provider.id, tools: [getWeather] }); // (2)
   const app = createOmega({ providers: [provider], agents: [weather] }); // (3)
   return app.run("What's the weather in Lisbon today?");
@@ -360,7 +360,7 @@ Set `oneKey: false` to keep vendor routing, or `true` to use the gateway despite
 
 <details><summary>Source</summary>
 
-Option contract: `packages/core/src/models.ts:10283-10296`. Default, forced and explicit routing: `packages/core/src/one-key-gateway.ts:518-579`. Catalogue admission before chat dispatch: `packages/core/src/one-key-gateway.ts:1006-1030`.
+Option contract: `packages/core/src/models.ts:10275-10288`. Default, forced and explicit routing: `packages/core/src/one-key-gateway.ts:518-579`. Catalogue admission before chat dispatch: `packages/core/src/one-key-gateway.ts:1006-1030`.
 
 </details>
 
@@ -368,21 +368,21 @@ Option contract: `packages/core/src/models.ts:10283-10296`. Default, forced and 
 
 <details><summary>Source</summary>
 
-Option shapes and unit-price meaning: `packages/core/src/models.ts:741-778`, `packages/core/src/models.ts:7024-7025`; direct-route forwarding and gateway rejection: `packages/core/src/models.ts:7260-7265`, `packages/core/src/models.ts:10306-10312`. Omission, wire fields and validation: `packages/core/src/open-router-options.ts:162-380`; hard-budget fallback refusal: `packages/core/src/models.ts:1201-1203`.
+Option shapes and unit-price meaning: `packages/core/src/models.ts:741-778`, `packages/core/src/models.ts:7024-7025`; direct-route forwarding and gateway rejection: `packages/core/src/models.ts:7260-7265`, `packages/core/src/models.ts:10298-10304`. Omission, wire fields and validation: `packages/core/src/open-router-options.ts:162-380`; hard-budget fallback refusal: `packages/core/src/models.ts:1201-1203`.
 
 </details>
 
 <!-- include: examples/docs/get-started/options/create-provider-from-model-options/key-and-fetch.ts#L19-L36 -->
 ```ts
 export async function main(keyFromYourVault: string, fetchThroughProxy: typeof fetch) {
-  const fromEnvironment = createProviderFromModel("openai:gpt-4o-mini"); // (1)
-  const withKey = createProviderFromModel("openai:gpt-4o-mini", {
+  const fromEnvironment = createProviderFromModel("openai:gpt-6-luna"); // (1)
+  const withKey = createProviderFromModel("openai:gpt-6-luna", {
     apiKey: keyFromYourVault // (2)
   });
-  const fromYourMap = createProviderFromModel("openai:gpt-4o-mini", {
+  const fromYourMap = createProviderFromModel("openai:gpt-6-luna", {
     env: { OPENAI_API_KEY: keyFromYourVault } // (3)
   });
-  const proxied = createProviderFromModel("openai:gpt-4o-mini", {
+  const proxied = createProviderFromModel("openai:gpt-6-luna", {
     fetch: fetchThroughProxy // (4)
   });
 
@@ -405,7 +405,7 @@ An `env` map without the vendor's variable refuses the call and sends no request
 <!-- include: examples/docs/get-started/options/create-provider-from-model-options/key-and-fetch.ts#L38-L49 -->
 ```ts
 export async function emptyMap(fetchThroughProxy: typeof fetch) {
-  const noKey = createProviderFromModel("openai:gpt-4o-mini", {
+  const noKey = createProviderFromModel("openai:gpt-6-luna", {
     env: {}, // (1)
     fetch: fetchThroughProxy
   });

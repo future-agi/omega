@@ -27,7 +27,7 @@
       "packages/cli/src/code-worker-chat-runtime.ts:541-564": [{ "text": "// pinned to the unbounded value: the property is inert whenever `unboundedTurns` is set", "sha": "a199163bb024" }],
       "packages/cli/src/code-worker-forged-tool-approval.ts:62-212": [{ "text": "/** The worker profile's `commandApprovalPolicy.forgedToolCalls`; unset (or no profile) is `ask`, never allow. */", "sha": "4d1d2ea2e8e9" }],
       "packages/cli/src/code-worker-tool-forge.ts:79-130": [{ "text": "export function createCodeWorkerToolForge(input: CodeWorkerToolForgeInput): RuntimeToolForge {", "sha": "278645eb60c8" }],
-      "packages/cli/src/forge-embedder-consent.ts:53-66": [{ "text": "export function resolveForgeEmbedder(input: ForgeEmbedderInput): BatchMemoryEmbedder | undefined {", "sha": "642f545a229d" }],
+      "packages/cli/src/forge-embedder-consent.ts:54-69": [{ "text": "export function resolveForgeEmbedder(input: ForgeEmbedderInput): BatchMemoryEmbedder | undefined {", "sha": "7f2de6c2b221" }],
       "packages/core/src/agent-toolkit.ts:168-169": [{ "text": "const code = typeof declaredField(input, \"code\") === \"string\" ? declaredField(input, \"code\") as string : \"\"; // never Object.prototype.code", "sha": "b728e920f18f" }],
       "packages/core/src/attached-tool-annotations.ts:52-101": [{ "text": "export function attachedToolAnnotations(origin: Extract<AttachedToolOrigin, { kind: \"composite\" }>): ToolAnnotations;", "sha": "e101f5add19c" }],
       "packages/core/src/attached-tool-annotations.ts:55-63": [{ "text": "export function attachedToolAnnotations(origin: AttachedToolOrigin): ToolAnnotations | undefined {", "sha": "329a91e8c7e3" }],

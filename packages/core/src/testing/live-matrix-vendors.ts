@@ -170,7 +170,7 @@ export const LIVE_MATRIX_VENDORS: readonly LiveVendorProfile[] = Object.freeze([
   routed("clova", "clova", "HCX-005", [["CLOVASTUDIO_API_KEY"]], { aliases: ["naver"] }),
   routed("featherless", "featherless", "meta-llama/Meta-Llama-3.1-8B-Instruct", [["FEATHERLESS_API_KEY"]]),
   routed("telnyx", "telnyx", "zai-org/GLM-5.3-Flash", [["TELNYX_API_KEY"]]),
-  routed("apertis", "apertis", "gpt-4o-mini", [["APERTIS_API_KEY"]]),
+  routed("apertis", "apertis", "gpt-6-luna", [["APERTIS_API_KEY"]]),
   routed("doubleword", "doubleword", "deepseek-ai/DeepSeek-V4-Flash-0731", [["DOUBLEWORD_API_KEY"]]),
   routed("azure-foundry", "azure-foundry", "gpt-4.1-mini", [["AZURE_AI_API_KEY", "AZURE_AI_PROJECT_ENDPOINT"], ["AZURE_OPENAI_API_KEY", "AZURE_AI_PROJECT_ENDPOINT"]], {
     modelEnv: "AZURE_AI_DEPLOYMENT"

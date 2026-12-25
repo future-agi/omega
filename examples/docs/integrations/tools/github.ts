@@ -12,7 +12,7 @@ export async function main(baseUrl = process.env.GITHUB_API_URL ?? "https://api.
   const triage = agent({
     name: "Triage",
     instructions: "Triage GitHub issues. Ask the reporter for what is missing.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: github
   });
 

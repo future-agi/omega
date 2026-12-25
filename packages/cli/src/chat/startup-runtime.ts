@@ -169,7 +169,7 @@ export interface ChatStartupRuntime {
    */
   readonly requestedModel?: string; /** With `--json`: the line of `projectModelLine`. */ readonly projectModelLine?: string;
   readonly activeProviderId: string;
-  readonly chatVendor: ConnectVendor | undefined;
+  readonly chatVendor: ConnectVendor | undefined; /** Where the messages go, however the chat was started ({@link boundChatRoute}); absent on the offline echo and on an injected provider. */ readonly boundRoute?: string;
   /** Underlying vendor or gateway identifier whose credentials back `provider` (set even when no `--backend` flag was passed). */
   readonly resolvedCredentialVendor?: string; /** The home where its saved key was looked for. */ readonly credentialHome?: string; /** The route that `--model <provider>/<model>` named. */ readonly modelRoute?: ChatModelRoute; readonly loginMethod?: ManagedLoginMethod;
   readonly liveTerminalUx: ChatStartupLiveTerminalUx;
@@ -179,7 +179,7 @@ export interface ChatStartupRuntime {
    * Benchmark route witnesses attest THIS name: a campaign declares the requested route, while the
    * resolved provider identity travels in the witness's provider fields.
    */
-  readonly requestedBackend: string | undefined; /** See `ChatBackendResolution.impliedBackend`. */ readonly impliedBackend?: string; /** Which saved provider answers, when nothing named one (`unnamed-model.ts`). */ readonly storedChoiceLine?: string;
+  readonly requestedBackend: string | undefined; /** See `ChatBackendResolution.impliedBackend`. */ readonly impliedBackend?: string; /** Which saved provider answers, when nothing named one (`unnamed-model.ts`). */ readonly storedChoiceLine?: string; /** Who pays, when `--model` takes a chat off its saved provider. */ readonly payerLine?: string;
   /** True only when no backend was configured and the implicit echo fallback answered resolution. */
   readonly keylessFallback: boolean;
 }
@@ -354,7 +354,7 @@ export function buildChatStartupActionableFailure(input: {
   // the operator never asked for; the problem is the missing backend, and the fix is to name one.
   const modelWithoutBackend = MODEL_WITHOUT_BACKEND_DETAIL.exec(detail);
   if (modelWithoutBackend !== null) {
-    const model = modelWithoutBackend[1]!, named = backendNamedIn(model);
+    const model = modelWithoutBackend[1]!, named = backendNamedIn(model), listed = /\. Listed by: (.+)\. Pass --backend (.+) --model \S+\.(?: (.+)\.)?$/u.exec(detail); if (listed !== null) return { summary: `--model ${model} names no backend, and none is selected`, fixes: [{ label: "next", text: `start again with --backend ${listed[2]!} --model ${model}` }, { label: "listed by", text: listed[1]! }, ...(listed[3] === undefined ? [] : [{ label: "key", text: listed[3] }])] };
     return {
       summary: `--model ${model} names no backend, and none is configured`,
       fixes: named !== undefined ? [{ label: "next", text: `start again with --backend ${named.backend} --model ${named.model}` }] : [
@@ -462,7 +462,7 @@ export async function resolveChatStartupRuntime(
   };
   const configLoad = loadChatConfigWithDiagnostics(workspaceRoot, profileResolution.env);
   const config = configLoad.config;
-  const cfgArgs = augmentArgsWithConfig(args, config); const storedChoice = io.provider === undefined ? await personChatChoice(cfgArgs, profileResolution.env) : undefined; if (storedChoice !== undefined) cfgArgs.push("--backend", storedChoice.vendor); // a saved provider answers without a flag
+  const cfgArgs = augmentArgsWithConfig(startedWithArgs(argsWithNamedProvider(args, config.backend, { env: profileResolution.env })), config); const storedChoice = io.provider === undefined ? await personChatChoice(cfgArgs, profileResolution.env) : undefined; if (storedChoice !== undefined) cfgArgs.push("--backend", storedChoice.vendor); // a saved provider answers without a flag
   const rich = !hasFlag(cfgArgs, "--plain") && isRichChatMode(sessionIo, json);
   const usingReadline = sessionIo.stdin === undefined && Boolean(process.stdin.isTTY);
   const backend = await resolveChatBackend(sessionIo, cfgArgs, { config, chatTurns: true, ...(options.keylessScriptRefusal === true ? { keylessScriptRefusal: true } : {}), ...(options.onNotice !== undefined ? { onNotice: options.onNotice } : {}) });
@@ -540,7 +540,7 @@ export async function resolveChatStartupRuntime(
   const effectiveTypedModel = autoModel ? undefined : typedModel;
   const requested = backend.model !== undefined ? chatRequestedModel(effectiveTypedModel, backend.model) : undefined;
   const model = requested?.model ?? effectiveTypedModel ?? backend.model ?? provider.id;
-  const activeProviderId = provider.id; const choiceLine = storedChoice !== undefined ? storedChatChoiceLine(storedChoice, model) : io.provider === undefined ? refusedKeyInUseLine(requestedChatBackend(cfgArgs), model, io.env ?? process.env) : undefined;
+  const activeProviderId = provider.id; const payerLine = savedSignInLine(args, config.backend, { env: profileResolution.env }) ?? leftSavedProviderLine(savedProviderLeft(args, config.backend), provider, profileResolution.env); const choiceLine = storedChoice !== undefined ? storedChatChoiceLine(storedChoice, model) : io.provider === undefined ? refusedKeyInUseLine(provider, model, io.env ?? process.env) : undefined;
   const requestedBackend = valueAfter(cfgArgs, "--backend")?.trim() || undefined;
   const backendId = chatProviderBackendId(valueAfter(cfgArgs, "--backend"));
   const chatVendor = chatProviderVendor(valueAfter(cfgArgs, "--backend"));
@@ -568,10 +568,10 @@ export async function resolveChatStartupRuntime(
       ...(autoModel ? { autoModel: true } : {}),
       ...(requested !== undefined ? { requestedModel: requested.name } : {}), ...(projectModel !== undefined ? { projectModelLine: projectModel } : {}),
       activeProviderId,
-      chatVendor,
+      chatVendor, ...(io.provider === undefined ? boundChatRoute(backend.route, backendId, activeProviderId) : {}),
       ...(backend.resolvedCredentialVendor !== undefined ? { resolvedCredentialVendor: backend.resolvedCredentialVendor } : {}), ...(backend.credentialHome !== undefined ? { credentialHome: backend.credentialHome } : {}), ...(backend.modelRoute !== undefined ? { modelRoute: backend.modelRoute } : {}), ...(backend.loginMethod !== undefined ? { loginMethod: backend.loginMethod } : {}),
       liveTerminalUx,
-      requestedBackend, ...(backend.impliedBackend !== undefined ? { impliedBackend: backend.impliedBackend } : {}), ...(choiceLine !== undefined ? { storedChoiceLine: choiceLine } : {}),
+      requestedBackend, ...(backend.impliedBackend !== undefined ? { impliedBackend: backend.impliedBackend } : {}), ...(choiceLine !== undefined ? { storedChoiceLine: choiceLine } : {}), ...(io.provider === undefined && payerLine !== undefined ? { payerLine } : {}),
       keylessFallback: backend.keylessFallback === true
     }
   };
@@ -825,3 +825,16 @@ const MISSING_MODEL_DETAIL = /^provider \S+ is not in use: no models yet\b/u;
 function missingModelRefusal(guidance: ChatSetupRequiredGuidance, actionable: ChatStartupActionableFailure): object {
   return guidance.cause === "startup-missing-model" ? { ok: false, cause: guidance.cause, error: actionable.summary } : {};
 }
+
+/**
+ * The route a chat runs on. The launch names it with `--backend` or a saved backend; every other start (a gateway sign-in,
+ * OMEGA_CHAT_LIVE, `--model <provider>/<model>`, a Vertex key, `--model auto`) reports its own. A provider nobody named here
+ * is not the echo demo either: it gets a route `/model` stays on.
+ */
+function boundChatRoute(route: string | undefined, backendId: string, providerId: string): { readonly boundRoute?: string } {
+  if (route !== undefined) return { boundRoute: route };
+  if (backendId !== "echo") return { boundRoute: backendId };
+  return providerId === "echo" ? {} : { boundRoute: `${providerId}/unnamed` };
+}
+import { startedWithArgs } from "./kept-backend.js"; import { argsWithNamedProvider, savedProviderLeft, savedSignInLine } from "./line-model-target.js";
+import { leftSavedProviderLine } from "./saved-payer.js";

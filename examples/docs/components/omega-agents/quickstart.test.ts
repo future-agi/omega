@@ -28,7 +28,7 @@ test("the agent reads notes.md, writes only the approved artifact, and keeps its
     // The model sees workspace tools, default local memory tools and the default browser tools, then the file it asked to read.
     assert.ok(requests[0]!.view.tools.includes("browser_open"));
     assert.deepEqual([...requests[0]!.view.tools].filter((name) => !name.startsWith("browser_")).sort(), ["file_list", "file_read", "file_write", "memory_recall", "memory_remember", "omega_todo", "workspace_edit", "workspace_search"]);
-    assert.equal(requests[0]!.view.model, "gpt-4o-mini");
+    assert.equal(requests[0]!.view.model, "gpt-6-luna");
     assert.ok(requests[1]!.view.toolResults[0]!.output.includes("Two blockers remain"));
     assert.equal(requests.length, 3);
   });
@@ -38,7 +38,7 @@ test("the agent reads notes.md, writes only the approved artifact, and keeps its
     // Create the provider inside the replay so it captures the recorded transport.
     const { result, requests } = await withReplay(QUICKSTART_REPLAY, async () => {
       const agent = await createOmegaAgent({
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         env: { OPENAI_API_KEY: process.env.OPENAI_API_KEY },
         workspaceRoot: root,
         memory: false,

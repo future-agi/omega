@@ -51,10 +51,10 @@ export const refusedKeyFixture: ReplayFixture = {
 export const CASES = {
   typo: "olama:llama3.2",
   vertex: "vertex:gemini-3.5-flash",
-  "bare-model": "gpt-4o-mini",
+  "bare-model": "gpt-6-luna",
   "empty-model": "openai:",
-  "missing-key": "openai:gpt-4o-mini",
-  "refused-key": "openai:gpt-4o-mini"
+  "missing-key": "openai:gpt-6-luna",
+  "refused-key": "openai:gpt-6-luna"
 } as const;
 
 /** The message the run rejects with, exactly. */

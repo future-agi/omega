@@ -28,7 +28,7 @@ export async function main() {
   const concierge = agent({
     name: "Concierge",
     instructions: "Look up the user's preferences with search_memory before you answer.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [searchMemory] // (3)
   });
 

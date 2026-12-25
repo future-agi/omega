@@ -26,7 +26,7 @@ export async function main() {
   const adapter = createRealtimeRoomDataChannelAdapter({
     room: quietRoom(),
     allowedParticipantIdentities: ["caller-ana"],
-    agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-4o-mini" }
+    agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-6-luna" }
   });
   async function* recording() {
     yield { data: bytes("hi, it's Ana"), sequence: 1 };

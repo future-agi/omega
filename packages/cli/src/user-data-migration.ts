@@ -32,7 +32,7 @@ import { FileMemoryStore, isSealedMemoryFile, MemoryFileCipher } from "@omega/co
 import { connectBaseHomeDir, connectHomeDir } from "./connect/store.js";
 import { applyConfigMigrations } from "./chat/config-migrations.js";
 import { appendConfigHistory } from "./chat/config-forensics.js";
-import { cliVersion, isNewerRelease } from "./cli-version.js"; import { closedMemoryNotice, foreignMemoryHold, foreignMemoryNotice, memoryEncryptionHold, memoryEncryptionHoldNotice, projectConfigHold, type HeldMemoryUse, type ProjectDataHold } from "./project-data-gate.js"; import { noteOwnMemoryKey, projectCannotBeOpened } from "./own-memory-keys.js";
+import { cliVersion, isNewerRelease } from "./cli-version.js"; import { closedMemoryNotice, foreignMemoryHold, foreignMemoryNotice, memoryEncryptionHold, memoryEncryptionHoldNotice, projectConfigHold, type HeldMemoryUse, type ProjectDataHold } from "./project-data-gate.js"; import { isInUnusableWorkspace, noteOwnMemoryKey, projectCannotBeOpened } from "./own-memory-keys.js";
 
 /** Current `~/.omega/` state schema version. */
 export const OMEGA_USER_DATA_SCHEMA_VERSION = 2;
@@ -565,17 +565,16 @@ export function noteChatMemoryOpened(filePath: string, hold: ProjectDataHold | u
 const withoutProjectMemory = new Map<string, string | undefined>();
 
 /**
- * Whether a chat goes without its project's memory, because the project folder is none or may not be opened (own-memory-keys.ts), which the chat has
- * said by then, or because the memory in it cannot be opened, which `say` gets once. Decided once: a yes holds until the process ends, so nothing is
- * read or written there later either, also when it opens: no key is made beside one that could not be read.
+ * Whether a chat goes without its project's memory, because the project folder is none or may not be opened (own-memory-keys.ts), or because the memory
+ * in it cannot be opened. `say` gets that once, unless the folder is the chat's own workspace, which the chat has named by then. Decided once: a yes
+ * holds until the process ends, so nothing is read or written there later either, also when it opens: no key is made beside one that could not be read.
  */
 export function chatHasNoProjectMemory(filePath: string, env: NodeJS.ProcessEnv = process.env, say?: (line: string) => void): boolean {
   const file = path.resolve(filePath);
   if (!withoutProjectMemory.has(file)) {
-    const noProject = projectCannotBeOpened(file);
-    const line = noProject ? undefined : closedMemoryNotice(file, env);
-    if (!noProject && line === undefined) return false;
-    withoutProjectMemory.set(file, line);
+    const line = closedMemoryNotice(file, env);
+    if (line === undefined && !projectCannotBeOpened(file)) return false;
+    withoutProjectMemory.set(file, isInUnusableWorkspace(file) ? undefined : line);
   }
   const line = withoutProjectMemory.get(file);
   if (line !== undefined && say !== undefined) {

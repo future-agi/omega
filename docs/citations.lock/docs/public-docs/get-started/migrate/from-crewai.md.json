@@ -18,7 +18,7 @@
       "packages/core/src/framework.ts:3739-3746": [{ "text": "requestedSimulations: result.summary.requestedSimulations", "sha": "8a827519c7ba" }],
       "packages/core/src/framework.ts:4924-4931": [{ "text": "return {", "sha": "0c08e15625c8" }],
       "packages/core/src/models.ts:6969-6979": [{ "text": "modelProviderChallengeGate(smoke),", "sha": "ebe012667d7b" }],
-      "packages/core/src/models.ts:7198-7221": [{ "text": "/** Throws a value-free `TypeError` naming the first Responses-only option set, for a route that is not the OpenAI Responses route. */", "sha": "683f7741f422" }],
+      "packages/core/src/models.ts:7198-7221": [{ "text": "/** Throws a value-free `TypeError` naming the first Responses-only option set, for a route that is not the OpenAI Responses route. */", "sha": "99eea28c0b24" }],
       "packages/core/src/runs.ts:1182-1228": [{ "text": "return written.record;", "sha": "eac8998aef98" }],
       "packages/core/src/runs.ts:1325-1379": [{ "text": "return claim === undefined ? this.fence.terminalWrite(id, write) : this.fence.dispatchWrite(id, lease, write);", "sha": "a5c8d9a3bf12" }],
       "packages/core/src/runs.ts:932-1149": [{ "text": "private async dispatchClaimed(", "sha": "2e77b48fddff" }],

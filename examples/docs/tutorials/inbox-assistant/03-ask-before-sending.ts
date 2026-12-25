@@ -167,7 +167,7 @@ export async function waitingSends(dir: string) {
 }
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   dir = ".omega/inbox-assistant",
   command: string | undefined = process.argv.slice(2).find((arg) => arg === "resume")
 ) {

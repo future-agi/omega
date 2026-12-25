@@ -36,10 +36,10 @@ export function society(options: SocietyRuntimeOptions = {}) {
   });
 }
 
-/** The society with members on openai:gpt-4o-mini, while the vendor refuses the key (a replayed 401). */
+/** The society with members on openai:gpt-6-luna, while the vendor refuses the key (a replayed 401). */
 export async function refusedSociety() {
   const { result, requests } = await withReplay("openai/unauthorized", () =>
-    society({ workerProvider: createProviderFromModel("openai:gpt-4o-mini") })
+    society({ workerProvider: createProviderFromModel("openai:gpt-6-luna") })
   );
   return { result, requests };
 }
@@ -98,7 +98,7 @@ export const CASES: Readonly<Record<string, () => Promise<string>>> = {
     return `status: ${result.status}, terminatedBy: ${result.terminatedBy}`;
   },
   "delegate-depth": async () => {
-    createDelegateSocietyTool({ workerProvider: createProviderFromModel("openai:gpt-4o-mini"), defaultDepth: 5 });
+    createDelegateSocietyTool({ workerProvider: createProviderFromModel("openai:gpt-6-luna"), defaultDepth: 5 });
     return "built";
   },
   "subagent-exit": () => subagent(process.execPath, ["-e", "console.error('lint failed: 3 errors'); process.exit(3)"]),

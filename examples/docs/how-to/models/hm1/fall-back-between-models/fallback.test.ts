@@ -58,7 +58,7 @@ test("check that it works: OpenAI fails with 503, Anthropic answers the same que
   assert.deepEqual(log.mock.calls.map((call) => call.arguments[0]), [
     `answer: ${ANSWER}`,
     "answered by: anthropic:claude-sonnet-4-6 (route 2 of 2)",
-    'fell back from: openai:gpt-4o-mini: Model provider openai:gpt-4o-mini failed: 503 {"error":{"message":"Service unavailable."}}'
+    'fell back from: openai:gpt-6-luna: Model provider openai:gpt-6-luna failed: 503 {"error":{"message":"Service unavailable."}}'
   ]);
 });
 
@@ -67,7 +67,7 @@ test("the primary answers when it can: route 1, and Anthropic is never called", 
   const openaiAnswers = replyExchange(MODELS.openai, { text: ANSWER });
   const { requests } = await withReplay({ exchanges: [openaiAnswers] }, main);
   assert.equal(requests.length, 1);
-  assert.equal(log.mock.calls[1]!.arguments[0], "answered by: openai:gpt-4o-mini (route 1 of 2)");
+  assert.equal(log.mock.calls[1]!.arguments[0], "answered by: openai:gpt-6-luna (route 1 of 2)");
 });
 
 test("a 429 is retried on the primary before the router falls back", async (t) => {
@@ -89,7 +89,7 @@ test("when every route fails, the run throws and names each failure", async (t) 
   t.mock.method(console, "log", () => {});
   await assert.rejects(
     withReplay({ exchanges: [openaiFailure(503), anthropicOverloaded] }, main),
-    /^Error: Model router support-model exhausted 2 route\(s\): openai:gpt-4o-mini: Model provider openai:gpt-4o-mini failed: 503 .*; anthropic:claude-sonnet-4-6: Model provider anthropic:claude-sonnet-4-6 failed: 529 /
+    /^Error: Model router support-model exhausted 2 route\(s\): openai:gpt-6-luna: Model provider openai:gpt-6-luna failed: 503 .*; anthropic:claude-sonnet-4-6: Model provider anthropic:claude-sonnet-4-6 failed: 529 /
   );
 });
 
@@ -112,7 +112,7 @@ test("variation: with fallbackOnError false, the first failure ends the call and
   const lines: string[] = [];
   await assert.rejects(withReplay({ exchanges: [openaiFailure(503)] }, () => runOn(primaryOnly(), lines)), {
     message:
-      'Model router support-model failed through openai:gpt-4o-mini: Model provider openai:gpt-4o-mini failed: 503 {"error":{"message":"Service unavailable."}}.'
+      'Model router support-model failed through openai:gpt-6-luna: Model provider openai:gpt-6-luna failed: 503 {"error":{"message":"Service unavailable."}}.'
   });
   assert.deepEqual(lines, []);
 });

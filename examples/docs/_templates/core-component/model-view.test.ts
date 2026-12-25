@@ -6,12 +6,12 @@ import { main } from "./model-view.ts";
 
 test("the model sees the instructions, the add tool and, on the second request, its result", async () => {
   assert.deepEqual(await main(), [
-    "request 1: gpt-4o-mini",
+    "request 1: gpt-6-luna",
     "system: Use the add tool.",
     "tools: add",
     "user: What is 27 + 15?",
     "",
-    "request 2: gpt-4o-mini",
+    "request 2: gpt-6-luna",
     "system: Use the add tool.",
     "tools: add",
     "user: What is 27 + 15?",

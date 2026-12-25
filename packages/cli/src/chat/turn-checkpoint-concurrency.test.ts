@@ -160,6 +160,7 @@ describe("checkpointCompletedTurn concurrency and busy-project resilience", () =
     let sessionAttempts = 0;
     const flakySessionStore = {
       ...baseStore,
+      get: (id: string) => baseStore.get(id),
       update: async (id: string, patch: Parameters<typeof baseStore.update>[1]) => {
         sessionAttempts += 1;
         if (sessionAttempts < 3) {
@@ -193,6 +194,7 @@ describe("checkpointCompletedTurn concurrency and busy-project resilience", () =
 
     const busySessionStore = {
       ...baseStore,
+      get: (id: string) => baseStore.get(id),
       update: async () => {
         throw new Error("Timed out acquiring chat session store v2 lock");
       }

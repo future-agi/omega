@@ -10,7 +10,7 @@ import {
 } from "@omega/core";
 
 export async function main(failOn?: string) {
-  const model = "openai:gpt-4o-mini";
+  const model = "openai:gpt-6-luna";
   const writer = { id: "writer", name: "Writer", instructions: "Reply in one sentence.", model };
   const flow = defineWorkflow({
     name: "Reply to a ticket",

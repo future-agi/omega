@@ -18,7 +18,7 @@ const isRateLimited = (error: unknown) => {
 
 // Step 1: build the routes, the one you prefer first.
 export function supportRoutes() {
-  const primary = createRetryingModelProvider(createProviderFromModel("openai:gpt-4o-mini"), {
+  const primary = createRetryingModelProvider(createProviderFromModel("openai:gpt-6-luna"), {
     isAdditionalReplaySafe: isRateLimited // (1)
   });
   const backup = createProviderFromModel("anthropic:claude-sonnet-4-6"); // (2)
@@ -71,7 +71,7 @@ export function selfHostedBackup() {
   });
   return modelRouter({
     id: "support-model",
-    providers: [createProviderFromModel("openai:gpt-4o-mini"), backup]
+    providers: [createProviderFromModel("openai:gpt-6-luna"), backup]
   });
 }
 
@@ -85,7 +85,7 @@ export function cheapestFirst() {
   return modelRouter({
     id: "support-model",
     providers: [
-      { provider: createProviderFromModel("openai:gpt-4o-mini"), cost: 3 }, // (1)
+      { provider: createProviderFromModel("openai:gpt-6-luna"), cost: 3 }, // (1)
       { provider: createProviderFromModel("anthropic:claude-sonnet-4-6"), cost: 1 }
     ],
     policy: "prefer-low-cost" // (2)

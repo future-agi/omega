@@ -23,7 +23,7 @@ The live test runs the page's `main()` on a real provider, so a real vendor take
 ## Before you start
 
 - A built checkout: [Installation](../../get-started/installation.md).
-- Read [Models and providers](../../components/models-and-providers.md) first. The temperature belongs to the agent; the output limit, the reasoning effort and the deadline belong to the [provider](../../reference/glossary.md#provider).
+- Read [Models and providers](../../components/models-and-providers.md) first. The temperature belongs to the agent, the other parameters to the [provider](../../reference/glossary.md#provider).
 - For a real run, the vendor's key, such as `OPENAI_API_KEY`. The steps and the check below run without one.
 
 ## Steps
@@ -58,27 +58,29 @@ export function namer(model: string) {
 
 A `vendor:model` string builds a provider with the vendor's defaults. To set an output limit or a reasoning effort, build the provider yourself, with the options of that vendor's provider:
 
-<!-- include: examples/docs/how-to/models/hm1/set-model-parameters/parameters.ts#L19-L28 -->
+<!-- include: examples/docs/how-to/models/hm1/set-model-parameters/parameters.ts#L19-L29 -->
 ```ts
 // Step 2: set the output limit on the provider.
 export function openai() {
   return structuredResponsesModel({
-    id: "openai:gpt-4o-mini", // (1)
+    id: "openai:gpt-6-luna", // (1)
     baseUrl: "https://api.openai.com/v1",
-    model: "gpt-4o-mini",
+    model: "gpt-6-luna",
     apiKey: process.env.OPENAI_API_KEY ?? "",
-    maxOutputTokens: 300 // (2)
+    maxOutputTokens: 300, // (2)
+    supportsTemperature: false // (3)
   });
 }
 ```
 
 <!-- annotations -->
-1. The id the `openai:gpt-4o-mini` string would give it, so an agent that names that model still does.
+1. The id the `openai:gpt-6-luna` string would give it, so an agent that names that model still does.
 2. Sent as `max_output_tokens`. For an OpenAI reasoning model, `reasoningEffort: "low"` is sent as `reasoning: { effort: "low" }`.
+3. GPT-6 refuses a temperature.
 
 ### Run the agent on that provider
 
-<!-- include: examples/docs/how-to/models/hm1/set-model-parameters/parameters.ts#L30-L37 -->
+<!-- include: examples/docs/how-to/models/hm1/set-model-parameters/parameters.ts#L31-L38 -->
 ```ts
 // Step 3: run the agent on that provider.
 export async function main(provider = openai()) {
@@ -109,7 +111,7 @@ node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/how-
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/how-to/models/hm1/set-model-parameters/check.ts -->
 ```text
 answer: Forno da Graça
-sent to api.openai.com: temperature 0.2, max_output_tokens 300
+sent to api.openai.com: max_output_tokens 300
 ```
 
 ## Variations
@@ -118,7 +120,7 @@ Each vendor's provider names these parameters its own way:
 
 <!-- tabs -->
 <!-- tab: Anthropic -->
-<!-- include: examples/docs/how-to/models/hm1/set-model-parameters/parameters.ts#L39-L49 -->
+<!-- include: examples/docs/how-to/models/hm1/set-model-parameters/parameters.ts#L40-L50 -->
 ```ts
 // Variation: Anthropic. `maxTokens` limits the output; `thinkingEffort` turns on thinking.
 export function anthropic(thinkingEffort?: "low" | "medium" | "high") {
@@ -137,7 +139,7 @@ export function anthropic(thinkingEffort?: "low" | "medium" | "high") {
 1. Sent as `max_tokens`, which Anthropic requires: 4,096 when unset, or 32,000 for a model that thinks by default (Claude 5 and later).
 2. Turns on thinking: no temperature is sent, and `max_tokens` is raised to at least 32,000 so the answer has room.
 <!-- tab: Gemini and other Chat Completions routes -->
-<!-- include: examples/docs/how-to/models/hm1/set-model-parameters/parameters.ts#L51-L60 -->
+<!-- include: examples/docs/how-to/models/hm1/set-model-parameters/parameters.ts#L52-L61 -->
 ```ts
 // Variation: Gemini, and the other Chat Completions routes, take a reasoning effort.
 export function gemini() {
@@ -154,7 +156,7 @@ export function gemini() {
 <!-- annotations -->
 1. Sent as `reasoning_effort`. `max_tokens` is the call's own limit (from a spend budget, a run's `modelSettings.maxOutputTokens` or `pidBudgetController`), else the provider's `defaultMaxOutputTokens`, else not sent.
 <!-- tab: Gemini on Vertex AI -->
-<!-- include: examples/docs/how-to/models/hm1/set-model-parameters/parameters.ts#L62-L71 -->
+<!-- include: examples/docs/how-to/models/hm1/set-model-parameters/parameters.ts#L63-L72 -->
 ```ts
 // Variation: Gemini on Vertex AI thinks at "high" unless you set another level.
 export function vertexGemini(tokenSource: () => Promise<string>, reasoningEffort?: string) {
@@ -172,14 +174,14 @@ export function vertexGemini(tokenSource: () => Promise<string>, reasoningEffort
 1. Returns an access token for each request. To mint tokens from a service-account key, pass `serviceAccount` instead, as in [Use Vertex AI](use-vertex-ai.md).
 2. Sent as `reasoning_effort`, which is `"high"` when you set none. `""` turns thinking off: it sends a zero thinking budget in `extra_body`, and no `reasoning_effort`.
 <!-- tab: A deadline -->
-<!-- include: examples/docs/how-to/models/hm1/set-model-parameters/parameters.ts#L73-L82 -->
+<!-- include: examples/docs/how-to/models/hm1/set-model-parameters/parameters.ts#L74-L83 -->
 ```ts
 // Variation: an idle limit on each call to the vendor.
 export function openaiWithDeadline(timeoutMs = 30_000) {
   return structuredResponsesModel({
-    id: "openai:gpt-4o-mini",
+    id: "openai:gpt-6-luna",
     baseUrl: "https://api.openai.com/v1",
-    model: "gpt-4o-mini",
+    model: "gpt-6-luna",
     apiKey: process.env.OPENAI_API_KEY ?? "",
     timeoutMs // (1)
   });
@@ -201,7 +203,7 @@ node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/how-
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/how-to/models/hm1/set-model-parameters/vendors.ts -->
 ```text
-openai()                                             temperature 0.2, max_output_tokens 300
+openai()                                             max_output_tokens 300
 anthropic()                                          temperature 0.2, max_tokens 300
 anthropic("low")                                     max_tokens 32000, thinking {"type":"adaptive"}, output_config {"effort":"low"}
 gemini()                                             temperature 0.2, reasoning_effort low
@@ -234,14 +236,14 @@ The spec schema allows no properties beyond its list, and `temperature` is not i
 
 ## If something goes wrong
 
-- **The vendor answers `400` about `temperature`.** Some Responses-compatible endpoints reject the field. Build the provider with `supportsTemperature: false`, and the temperature is left out.
+- **The vendor answers `400` about `temperature`.** GPT-6 and some Responses-compatible endpoints reject it. Build the provider with `supportsTemperature: false`, and the temperature is left out.
 - **`Model provider <id> cannot send max_tokens <n> with Anthropic thinking.budget_tokens <b>: …`** The output limit is at or below `thinkingBudget`. Raise the limit, or lower the budget.
 - **`TimeoutError: The operation was aborted due to timeout: …`.** The vendor sent nothing for `timeoutMs`, or the call ran past `totalTimeoutMs`. Raise it for a model that thinks for minutes: see [the timeout entry](../../help/troubleshooting/model-provider-errors.md#timeouterror-the-operation-was-aborted-due-to-timeout).
 - **Other `Model provider <id> failed: 400 …` errors.** The text after the status is the vendor's own reply, which names the field it refused. Remove that parameter from the provider for this model. See [Model provider errors](../../help/troubleshooting/model-provider-errors.md).
 
 <details><summary>Source</summary>
 
-`supportsTemperature` (`packages/core/src/models.ts:1800-1811`, `packages/core/src/models.ts:3279-3283`). The thinking-budget refusal (`packages/core/src/models.ts:5452-5461`). An HTTP failure's message ends with the vendor's response body (`packages/core/src/model-provider-http-error.ts:148-153`), shortened when it is over 16,384 characters (`packages/core/src/provider-error-body.ts:20-97`).
+`supportsTemperature` (`packages/core/src/models.ts:1800-1811`, `packages/core/src/models.ts:3279-3283`). The thinking-budget refusal (`packages/core/src/models.ts:5452-5461`). An HTTP failure's message ends with the vendor's response body (`packages/core/src/model-provider-http-error.ts:151-156`), shortened when it is over 16,384 characters (`packages/core/src/provider-error-body.ts:20-97`).
 
 </details>
 

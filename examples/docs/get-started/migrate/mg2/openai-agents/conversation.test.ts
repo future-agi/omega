@@ -6,7 +6,7 @@ import { agent, createOmega, createProviderFromModel } from "@omega/core";
 import { replyExchange, withReplay } from "@omega/core/testing";
 import { main } from "./conversation.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 
 test("history carries the first turn into the second request", async (t) => {
   const log = t.mock.method(console, "log", () => {});

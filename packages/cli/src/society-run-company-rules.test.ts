@@ -1,12 +1,13 @@
 /**
- * The company's sign-in rules for a run that names no model: `omega society run` takes the provider a plain `omega chat`
- * takes, so the rules that chat applies at its launch hold for it too. Each refusal stands next to a rule that allows
+ * The company's sign-in rules in `omega society run`. Without --model it takes the provider a plain `omega chat` takes, so
+ * the rules that chat applies at its launch hold for it too, and so they do for the provider that --model names. Each refusal stands next to a rule that allows
  * the same saved choice. The real resolver runs in a fresh home with fake credentials; nothing is sent.
  */
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { GATEWAY_TEST_KEY } from "./chat/gateway-key.test-helper.js";
 import { setManagedSettingsSystemPathForTests } from "./chat/managed-settings.js";
 import { rememberEnvKey } from "./chat/unnamed-model.js";
 import { RedactedSecret } from "./connect/redacted-secret.js";
@@ -50,11 +51,14 @@ async function project(config: Record<string, unknown>): Promise<void> {
 }
 
 /** What the run says under `auth`, or `undefined` when it has a model to run on. */
-async function refusal(auth?: Record<string, unknown>): Promise<string | undefined> {
+async function refusal(
+  auth?: Record<string, unknown>,
+  model?: string,
+): Promise<string | undefined> {
   const rules = path.join(base, "rules.json");
   await writeFile(rules, JSON.stringify(auth === undefined ? {} : { auth }));
   setManagedSettingsSystemPathForTests(rules);
-  const resolved = await resolveSocietyModel(undefined, env, workspace);
+  const resolved = await resolveSocietyModel(model, env, workspace);
   return resolved.ok ? undefined : resolved.message;
 }
 
@@ -116,12 +120,6 @@ describe("the company's sign-in rules in a society run without --model", () => {
   it.each([
     ["alone", async () => {}],
     ["with the backend saved in the project", () => project({ backend: "openai" })],
-    [
-      "next to a key in the environment, which it wins over",
-      async () => {
-        env["OPENAI_API_KEY"] = FAKE_KEY;
-      },
-    ],
   ])("a saved sign-in, %s", async (_name, more) => {
     await save("openai", "oauth");
     await more();
@@ -136,6 +134,19 @@ describe("the company's sign-in rules in a society run without --model", () => {
     expect(await refusal({ allowedLoginMethods: ["oauth-device"] })).toBeUndefined();
     expect(await refusal({ forceLoginMethod: "api-key" })).toBe(forced("oauth-browser", "api-key"));
     expect(await refusal({ forceLoginMethod: "oauth-browser" })).toBeUndefined();
+  });
+
+  it("a saved sign-in wins over a key in the environment, unless only the key is allowed", async () => {
+    await save("openai", "oauth");
+    env["OPENAI_API_KEY"] = FAKE_KEY;
+    for (const model of [undefined, "openai"]) {
+      expect(await refusal({ allowedLoginMethods: ["api-key"] }, model)).toBeUndefined();
+      expect(await refusal({ forceLoginMethod: "api-key" }, model)).toBeUndefined();
+      expect(await refusal({ forceLoginMethod: "oauth-browser" }, model)).toBeUndefined();
+      expect(await refusal({ allowedLoginMethods: ["gateway"] }, model)).toBe(
+        method("oauth-browser", "gateway"),
+      );
+    }
   });
 
   it("a saved gateway login, whatever keys are in the environment", async () => {
@@ -191,5 +202,80 @@ describe("the company's sign-in rules in a society run without --model", () => {
     });
     expect(code).toBe(2);
     expect(err).toContain(PROVIDER);
+  });
+});
+
+describe("the company's sign-in rules in a society run with --model", () => {
+  it("a saved key and a saved sign-in", async () => {
+    for (const [mode, used, other] of [
+      ["apiKey", "api-key", "oauth-browser"],
+      ["oauth", "oauth-browser", "api-key"],
+    ] as const) {
+      await save("openai", mode);
+      expect(await refusal(undefined, "openai")).toBeUndefined();
+      expect(await refusal({ allowedProviders: ["anthropic"] }, "openai")).toBe(PROVIDER);
+      expect(await refusal({ allowedProviders: ["openai"] }, "openai")).toBeUndefined();
+      expect(await refusal({ allowedLoginMethods: [other] }, "openai")).toBe(method(used, other));
+      expect(await refusal({ allowedLoginMethods: [used] }, "openai")).toBeUndefined();
+      expect(await refusal({ forceLoginMethod: other }, "openai")).toBe(forced(used, other));
+      expect(await refusal({ forceLoginMethod: used }, "openai")).toBeUndefined();
+    }
+  });
+
+  it("a key in the environment", async () => {
+    env["OPENAI_API_KEY"] = FAKE_KEY;
+    const model = "openai:gpt-4o";
+    expect(await refusal({ allowedProviders: ["anthropic"] }, model)).toBe(PROVIDER);
+    expect(await refusal({ allowedProviders: ["openai"] }, model)).toBeUndefined();
+    expect(await refusal({ allowedLoginMethods: ["api-key"] }, model)).toBeUndefined();
+    expect(await refusal({ forceLoginMethod: "oauth-browser" }, model)).toBe(
+      forced("api-key", "oauth-browser"),
+    );
+  });
+
+  it("a vendor that only the core routes, and a cloud account: signed in with the key in the environment", async () => {
+    Object.assign(env, { COHERE_API_KEY: FAKE_KEY, AWS_ACCESS_KEY_ID: "id" });
+    Object.assign(env, { AWS_SECRET_ACCESS_KEY: FAKE_KEY, AWS_REGION: "us-east-1" });
+    for (const [name, model] of [
+      ["cohere", "cohere:command-r"],
+      ["bedrock", "bedrock:anthropic.claude-3-haiku-20240307-v1:0"],
+    ] as const) {
+      expect(await refusal(undefined, model)).toBeUndefined();
+      expect(await refusal({ allowedProviders: ["anthropic"] }, model)).toContain(`"${name}"`);
+      expect(await refusal({ allowedProviders: [name] }, model)).toBeUndefined();
+      expect(await refusal({ allowedLoginMethods: ["api-key"] }, model)).toBeUndefined();
+      expect(await refusal({ allowedLoginMethods: ["oauth-browser"] }, model)).toBe(
+        method("api-key", "oauth-browser"),
+      );
+      expect(await refusal({ forceLoginMethod: "gateway" }, model)).toBe(
+        forced("api-key", "gateway"),
+      );
+    }
+  });
+
+  it("the gateway's one key, which stands in for a vendor without a key", async () => {
+    env["AGENTCC_API_KEY"] = GATEWAY_TEST_KEY;
+    env["AGENTCC_BASE_URL"] = "https://gateway.example/v1";
+    const model = "openai:gpt-4o";
+    expect(await refusal({ allowedLoginMethods: ["gateway"] }, model)).toBeUndefined();
+    expect(await refusal({ allowedLoginMethods: ["api-key"] }, model)).toBe(
+      method("gateway", "api-key"),
+    );
+    expect(await refusal({ forceLoginMethod: "oauth-browser" }, model)).toBe(
+      forced("gateway", "oauth-browser"),
+    );
+    env["OPENAI_API_KEY"] = FAKE_KEY; // the vendor's own key is the one sent
+    expect(await refusal({ allowedLoginMethods: ["api-key"] }, model)).toBeUndefined();
+    expect(await refusal({ allowedLoginMethods: ["gateway"] }, model)).toBe(
+      `${method("api-key", "gateway")} Your AGENTCC_API_KEY is a gateway key: name the gateway instead, with --backend gateway.`,
+    );
+  });
+
+  it("a local server, and the offline echo", async () => {
+    expect(await refusal({ allowedLoginMethods: ["custom"] }, "ollama:llama3")).toBeUndefined();
+    expect(await refusal({ allowedLoginMethods: ["api-key"] }, "ollama:llama3")).toBe(
+      method("custom", "api-key"),
+    );
+    expect(await refusal({ allowedProviders: ["anthropic"] }, "echo")).toBeUndefined();
   });
 });

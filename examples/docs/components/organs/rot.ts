@@ -4,7 +4,7 @@ import { createContextRotDetector, runAgent, tool, type RotDetector } from "@ome
 
 export async function main(
   rotDetector: RotDetector = createContextRotDetector(), // (1)
-  model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini"
+  model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna"
 ) {
   const salesReport = tool({
     name: "sales_report",

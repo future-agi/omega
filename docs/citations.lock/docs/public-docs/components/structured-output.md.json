@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/components/structured-output.md": {
-      "examples/docs/components/structured-output/zod.test.ts:33-60": [{ "text": "test(\"Zod 4.6 gives a Standard JSON Schema, so straight to output works; a schema without one is refused, as the page says\", async () => {", "sha": "19e12022e625" }],
+      "examples/docs/components/structured-output/zod.test.ts:33-60": [{ "text": "test(\"Zod 4.6 gives a Standard JSON Schema, so straight to output works; a schema without one is refused, as the page says\", async () => {", "sha": "41a33e72ce36" }],
       "packages/core/src/bedrock-converse.ts:171": [{ "text": "rejectParallelToolCalls(request, options.providerId);", "sha": "0ea79f1311cd" }],
       "packages/core/src/contexts.ts:4961-4989": [{ "text": "/** A run's `currentDate` is neither a calendar day nor an ISO 8601 timestamp. The message does not carry the value. */", "sha": "3ac1e3766395" }],
       "packages/core/src/framework-handoff-pending.ts:26-43": [{ "text": "/** `record` with its `digest`, and its `signature` when a key is given. */", "sha": "548a18111350" }],
@@ -102,7 +102,7 @@
       "packages/core/src/standard-schema.ts:104-117": [{ "text": "/**", "sha": "62402ce02978" }],
       "packages/core/src/standard-schema.ts:53-77": [{ "text": "/**", "sha": "08d3c0c65b80" }],
       "packages/core/src/standard-schema.ts:79-102": [{ "text": "/**", "sha": "25486cc89b80" }],
-      "packages/core/src/structured-output-native-fallback.ts:13-55": [{ "text": "/**", "sha": "439a4257eb50" }],
+      "packages/core/src/structured-output-native-fallback.ts:13-55": [{ "text": "/**", "sha": "7acc8642b227" }],
       "packages/core/src/structured-output-native.ts:17-35": [{ "text": "export function modelResponseFormatForAgent(agent: AgentSpec): ModelResponseFormat | undefined {", "sha": "b57cbeb1dbb0" }],
       "packages/core/src/structured-output-native.ts:188-227": [{ "text": "/** The Responses API `text` field: the configured `verbosity` and, when on, `format`; `{}` when neither applies. */", "sha": "6836597fab65" }],
       "packages/core/src/structured-output-native.ts:273-329": [{ "text": "/** The wire copy of `schema` under `rules`, or `undefined` when the schema cannot be expressed. */", "sha": "ab64267481cb" }],

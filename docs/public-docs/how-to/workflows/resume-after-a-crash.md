@@ -89,7 +89,7 @@ export const bookCourier = tool({
 export const writer = agent({
   name: "Confirmation writer",
   instructions: "Write a one-sentence order confirmation from the facts you are given.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: []
 });
 
@@ -145,7 +145,7 @@ Build the runner the same way in the process that starts a run and in the one th
 // Step 4: build the runner the same way in every process, and start an order.
 export function orderRunner(checkpointFile: string) {
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     tools: [reserveStock, chargeCard, bookCourier]
   });
   return new AgentWorkflowRunner({

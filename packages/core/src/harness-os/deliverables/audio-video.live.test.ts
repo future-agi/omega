@@ -40,7 +40,7 @@ describe.skipIf(!live)("Vertex audio deliverable (real Gemini plan + real Cloud 
 describe.skipIf(!live || process.env.OMEGA_VERTEX_VEO_LIVE !== "1")("Vertex video deliverable (real Veo)", () => {
   it("renders the first shot as a real MP4 (ftyp box)", async () => {
     const gemini = buildDeliverableGemini({ serviceAccount: sa!, project: sa!.project_id, model: "gemini-3.5-flash" });
-    const video = createVertexVeoProvider({ serviceAccount: sa!, project: sa!.project_id, location: "us-central1", model: process.env.OMEGA_VERTEX_VEO_MODEL ?? "veo-3.0-fast-generate-001" });
+    const video = createVertexVeoProvider({ serviceAccount: sa!, project: sa!.project_id, location: "us-central1", model: process.env.OMEGA_VERTEX_VEO_MODEL ?? "veo-3.1-fast-generate-001" });
     const { spec } = await videoGenerator.generate({ prompt: "A four second shot of waves on a beach." } as never, { gemini, video } as never);
     expect(spec.metadata?.mediaUnavailable, JSON.stringify({ ...spec, clip: undefined })).toBeUndefined();
     const exported = await videoGenerator.export(spec, "mp4");

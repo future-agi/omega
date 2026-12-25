@@ -62,7 +62,7 @@ export async function main() {
   const store = createDeliverableStore({
     artifactFs: createArtifactFs({ root: mkdtempSync(join(tmpdir(), "deliverables-")) }), // (2)
     registry,
-    gemini: createProviderFromModel("openai:gpt-4o-mini"), // (3)
+    gemini: createProviderFromModel("openai:gpt-6-luna"), // (3)
     now: () => "2026-09-27T00:00:00.000Z"
   });
 
@@ -165,7 +165,7 @@ The `doc` engine sends one request with its JSON contract as the system message 
 
 <!-- include: examples/docs/gaps/gap-work/deliverables/engine.ts#L14-L38 -->
 ```ts
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const registry = createDeliverableRegistry();
   registry.register(docGenerator);
   const store = createDeliverableStore({
@@ -201,7 +201,7 @@ export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4
 ```text
 title:  From cron to durable runs
 blocks: heading, paragraph, heading, list, callout
-model:  openai:gpt-4o-mini
+model:  openai:gpt-6-luna
 export: from-cron-to-durable-runs.md, text/markdown; charset=utf-8
 # From cron to durable runs
 ```

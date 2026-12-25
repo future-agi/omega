@@ -167,12 +167,12 @@ omega workflow optimize --plan ab.optimize.json --selected-workflow-out .omega/s
 
 It scores every candidate on every suite. The winner is the highest-scoring candidate that meets the constraints and scores at least `minImprovement` above the first; on a tie, the one listed first wins. Here `production` and `shorter` both score 1, so production stays and `accepted` is false. [Optimize a prompt or workflow](optimize-a-prompt-or-workflow.md) covers plans in depth.
 <!-- tab: Your own model -->
-Set each agent's `model` in the workflow to a provider id, such as `openai:gpt-4o-mini`. Then set `OMEGA_MODEL_BASE_URL`, `OMEGA_MODEL` and `OMEGA_MODEL_API_KEY` for an OpenAI-compatible endpoint, and run each `omega workflow eval` with the provider flags:
+Set each agent's `model` in the workflow to a provider id, such as `openai:gpt-6-luna`. Then set `OMEGA_MODEL_BASE_URL`, `OMEGA_MODEL` and `OMEGA_MODEL_API_KEY` for an OpenAI-compatible endpoint, and run each `omega workflow eval` with the provider flags:
 
 <!-- verified-by: examples/docs/how-to/production/hp1/ab-test-a-workflow/check.test.ts -->
 ```bash
 omega workflow eval workflows/production.workflow.json --suite reply.eval.json --record-run \
-  --provider chat-completions --provider-id openai:gpt-4o-mini --json
+  --provider chat-completions --provider-id openai:gpt-6-luna --json
 ```
 
 Without `--provider-id`, the agents name a provider the CLI did not register, and the command exits 1 before any model call.

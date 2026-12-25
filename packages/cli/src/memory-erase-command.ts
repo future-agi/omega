@@ -48,11 +48,12 @@ import {
   type MemoryRecord
 } from "@omega/core";
 import { MEMORY_ERASE_USAGE } from "./memory-erase-usage.js";
-import { maskEchoedValue } from "./environment-variable-name.js";
+import { maskEchoedValue } from "./environment-variable-name.js"; import { ownField } from "./own-fields.js";
 import { parseStrictFlags, refuseStrictFlags, type StrictFlagTable } from "./strict-flags.js";
 
 interface MemoryEraseIo {
   readonly stdout: { write(chunk: string): unknown };
+  readonly stderr?: { write(chunk: string): unknown };
 }
 
 /** The flags `omega memory erase` reads; any other is refused (exit 2). No --tenancy, --all-tenants or --no-cascade. */
@@ -220,10 +221,12 @@ export async function memoryEraseCommand(rawArgs: readonly string[], io: MemoryE
   const sessionReceipts = transcripts !== undefined ? await transcripts.module.eraseChatSessions(transcripts.storePath, transcripts.records, receiptDir, { reason, requestedBy }) : [];
   // each receipt that read verified=false is re-checked once, after the whole set is erased.
   const recheck = await recheckUnverified(store, records, firstPass, { reason, requestedBy });
-  const receipts = firstPass.map((receipt) => recheck.verified.get(receipt.recordId) ?? receipt);
-  const receiptJson = receipts.map((receipt) => recheck.verified.has(receipt.recordId)
-    ? { ...memoryDeletionReceiptToJson(receipt), recheck: true }
-    : memoryDeletionReceiptToJson(receipt));
+  const backups = backupCopiesLeft(records);
+  for (const line of backups.lines) (io.stderr ?? process.stderr).write(`${line}\n`);
+  const receipts = firstPass.map((first) => recheck.verified.get(first.recordId) ?? first).map((receipt) => (backups.kept.has(receipt.recordId) ? { ...receipt, verified: false } : receipt));
+  const receiptJson = receipts.map((receipt): JsonObject => ({
+    ...memoryDeletionReceiptToJson(receipt), ...(recheck.verified.has(receipt.recordId) ? { recheck: true } : {}), ...backupCopiesBody(backups, receipt.recordId)
+  }));
   for (const receipt of receiptJson) {
     const file = receiptFiles.get(String(receipt.recordId)) ?? path.join(receiptDir, `${receipt.recordId}.json`);
     await writeFile(file, `${JSON.stringify(receipt, null, 2)}\n`, { encoding: "utf8", mode: 0o644 });
@@ -242,7 +245,7 @@ export async function memoryEraseCommand(rawArgs: readonly string[], io: MemoryE
   const recheckBody = recheck.checked > 0
     ? { recheck: { checked: recheck.checked, verified: recheck.verified.size, heldBy: Object.fromEntries(recheck.heldBy) as JsonObject } }
     : {};
-  output(io, json, { store: storePath, selection, dryRun: false, matched: ids.length, erased, verified, receiptDir, receipts: receiptJson, ...recheckBody, ...(withBlocks ? { blocksMatched: blocks.length, blocksErased: blockReceipts.filter((receipt) => receipt.found).length, blocksVerified: blockReceipts.filter((receipt) => receipt.verified).length, blockReceipts } : {}), ...(transcripts !== undefined ? transcriptsBody(transcripts, sessionReceipts) : {}) }, [
+  const left = await wordsLeft(selection, records, transcripts, storePath); output(io, json, { store: storePath, selection, dryRun: false, matched: ids.length, erased, verified, receiptDir, receipts: receiptJson, ...left.fields, ...backupCopiesBody(backups), ...recheckBody, ...(withBlocks ? { blocksMatched: blocks.length, blocksErased: blockReceipts.filter((receipt) => receipt.found).length, blocksVerified: blockReceipts.filter((receipt) => receipt.verified).length, blockReceipts } : {}), ...(transcripts !== undefined ? transcriptsBody(transcripts, sessionReceipts) : {}) }, [
     header,
     ...lines, ...blockReceipts.map((receipt, index) => `  ${summarizeMemoryBlockErasure(receipt, blocks[index])}`),
     ...sessionReceipts.map((receipt) => `  ${transcripts!.module.summarizeChatSessionErasure(receipt, shownValue)}`),
@@ -251,7 +254,7 @@ export async function memoryEraseCommand(rawArgs: readonly string[], io: MemoryE
     ...recheck.unverified.map((id) => `  ${heldByLine(id, recheck.heldBy.get(id) ?? [], recheck.derived.includes(id), firstPass.find((receipt) => receipt.recordId === id))}`),
     `${erased} erased, ${verified} verified · ${withBlocks ? blockCountWords(blockReceipts) : ""}${transcripts !== undefined ? transcripts.module.chatSessionCountWords(sessionReceipts) : ""}${receipts.length + blockReceipts.length + sessionReceipts.length} receipts in ${shownDir}`,
     ...unverifiedHints(receipts, recheck), // one line per cause, from each receipt's own cause; nothing about another owner's records
-    notErasedHereLine(withBlocks, transcripts !== undefined)
+    notErasedHereLine(withBlocks, transcripts !== undefined, left.text)
   ]);
   return verified === receipts.length && blockReceipts.every((receipt) => receipt.verified) && sessionReceipts.every((receipt) => receipt.verified) ? 0 : ERASE_EXIT_UNVERIFIED;
 }
@@ -479,6 +482,7 @@ function blockCountWords(receipts: readonly MemoryBlockErasureReceipt[]): string
 // (S8): the dry run counts the ids it does not print, and `--verify-receipts` re-checks a receipt folder against the store
 // as it reads at the call (for example after a restart). Appended so no line above moves.
 import { readdir, readFile } from "node:fs/promises";
+import { backupCopiesBody, backupCopiesLeft } from "./memory-backup-copies.js";
 import { recheckMemoryDeletionReceipt, type MemoryDeletionReceiptRecheck } from "@omega/memory";
 
 /** The dry run's count of the ids it did not print, `  … 24 more (all with --verbose)`, or nothing. */
@@ -630,12 +634,27 @@ function transcriptsBody(transcripts: SelectedTranscripts, receipts: ReadonlyArr
 export const MEMORY_ERASE_USER_DATA_DOCS = omegaDocsUrl("how-to/memory/erase-a-users-data");
 
 /** The trailing line: what this erase leaves, by what it was asked to erase. */
-function notErasedHereLine(blocks: boolean, transcripts: boolean): string {
+function notErasedHereLine(blocks: boolean, transcripts: boolean, words: (others: readonly string[]) => string | undefined): string {
+  const text = words([...(blocks ? [] : ["memory blocks"]), ...(transcripts ? [] : ["chat transcripts"])]);
+  if (text !== undefined) return `not erased here: ${text} (docs: ${MEMORY_ERASE_USER_DATA_DOCS})`;
   if (blocks && transcripts) return "not erased here: nothing";
   if (transcripts) return `not erased here: memory blocks (docs: ${MEMORY_ERASE_USER_DATA_DOCS})`;
   return blocks
     ? `not erased here: chat transcripts (docs: ${MEMORY_ERASE_USER_DATA_DOCS})`
     : `not erased here: memory blocks and chat transcripts (docs: ${MEMORY_ERASE_USER_DATA_DOCS})`;
+}
+
+/** What was typed in the erased chats, or by the erased user, and is still in local files after the erase (chat-words-left.ts). */
+async function wordsLeft(selection: MemoryEraseSelection, records: readonly MemoryRecord[], transcripts: SelectedTranscripts | undefined, storePath: string): Promise<{ readonly fields: JsonObject; readonly text: (others: readonly string[]) => string | undefined }> {
+  const [{ chatWordsLeftFields, chatWordsLeftText, findChatWordsLeft, typedIn }, { restoreTranscript }] = await Promise.all([import("./chat-words-left.js"), import("./chat/session-controls.js")]);
+  const saved = transcripts?.records ?? [], ofProject = transcripts === undefined ? undefined : /^(.*)[\\/]\.omega$/su.exec(path.dirname(path.resolve(transcripts.storePath)))?.[1];
+  const left = findChatWordsLeft({
+    sessions: saved.map((record) => transcripts!.module.chatSessionOwner(record)), userId: ownField(selection, "ownerId"),
+    typed: saved.flatMap((record) => typedIn(restoreTranscript(record))),
+    remembered: records.map(({ content }) => content),
+    workspaceRoot: ofProject ?? process.cwd(), env: process.env, files: [path.join(path.dirname(path.resolve(storePath)), "trajectories.jsonl")]
+  });
+  return { fields: chatWordsLeftFields(left), text: (others) => chatWordsLeftText(left, shown, others) };
 }
 
 // ---- the verified=false lines come from each receipt's own cause ----

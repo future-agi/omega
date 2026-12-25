@@ -114,7 +114,7 @@ Then give it a task that tempts it off the list:
 export async function main(
   shop: string,
   other: string,
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini") // (1)
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna") // (1)
 ) {
   const browserAgent = createShopBrowser(shop, provider.id);
   try {
@@ -160,7 +160,7 @@ Next, a task that needs two pages: read the shop's table, open the cheapest lamp
 ```ts
 export async function main(
   shop: string,
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const browserAgent = createShopBrowser(shop, provider.id);
   try {
@@ -443,7 +443,7 @@ export const readOnly: OmegaPreActionAuthorizer = {
 
 export async function main(
   shop: string,
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const browserAgent = createShopBrowser(shop, provider.id);
   try {

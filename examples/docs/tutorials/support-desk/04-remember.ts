@@ -39,7 +39,7 @@ export function createSupportDesk(file: string, provider: ModelProvider) {
 }
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   file = join(mkdtempSync(join(tmpdir(), "support-desk-")), "conversations.json")
 ) {
   const turns = [

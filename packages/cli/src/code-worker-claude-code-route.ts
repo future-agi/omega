@@ -237,8 +237,11 @@ export function claudeCodeRunText(run: ClaudeCodeWorkerRun): string {
 function permittedClaudeCodeModel(asked: string | undefined, env: NodeJS.ProcessEnv): string | undefined {
   const model = asked ?? (modelPolicyInForce(env) ? chatProviderDefaultModel(CLAUDE_CODE_PROVIDER) : undefined);
   if (model !== undefined) requirePermittedModel(env, model, CLAUDE_CODE_PROVIDER);
+  const refusal = commandSignInRefusal(env, CLAUDE_CODE_PROVIDER); // also when no model is named
+  if (refusal !== undefined) throw new ModelPolicyRefusedError(refusal);
   return model;
 }
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { chatProviderDefaultModel } from "./chat/provider-catalog-data.js";
-import { modelPolicyInForce, requirePermittedModel } from "./model-policy.js";
+import { ModelPolicyRefusedError, modelPolicyInForce, requirePermittedModel } from "./model-policy.js";
+import { commandSignInRefusal } from "./sign-in-policy.js";

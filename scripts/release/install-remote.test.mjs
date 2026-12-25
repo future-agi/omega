@@ -29,11 +29,12 @@ async function withTemp(body) {
 const isolated = (dir, extra = {}) => ({ PATH: process.env.PATH, HOME: path.join(dir, "home"), OMEGA_BIN_DIR: path.join(dir, "bin"), OMEGA_INSTALL_DIR: path.join(dir, "share", "omega"), ...extra });
 
 /** A loopback release server offering a tiny bundle at `version`; `url` overrides the manifest's tarball URL. */
-async function releaseServer(dir, version, { url } = {}) {
+async function releaseServer(dir, version, { url, hasDailyCheck = false } = {}) {
   const pkg = path.join(dir, "bundle", "package");
   await mkdir(pkg, { recursive: true });
   await writeFile(path.join(pkg, "package.json"), JSON.stringify({ name: "@omega/cli", version }));
   await writeFile(path.join(pkg, "omega-launch.cjs"), `#!/usr/bin/env node\nprocess.stdout.write(${JSON.stringify(`${version}\n`)});\n`, { mode: 0o755 });
+  if (hasDailyCheck) await writeFile(path.join(pkg, "omega.mjs"), 'const version = "omega-daily-check-v1";\n');
   const tarball = path.join(dir, "bundle", "b.tgz");
   await runChecked("tar", ["-czf", tarball, "-C", path.join(dir, "bundle"), "package"], { env: { ...process.env, COPYFILE_DISABLE: "1" } });
   const bytes = await readFile(tarball);
@@ -671,3 +672,56 @@ for (const oldNode of ["18.19.0", "22.17.0"]) {
     });
   });
 }
+
+test("a new copy has the daily check on and says how to turn it off; a no is respected and survives a reinstall", async () => {
+  await withTemp(async (dir) => {
+    const file = path.join(dir, "share", "omega", ".omega-daily-check");
+    const ON = /when a chat opens, omega asks http:\/\/127\.0\.0\.1:\d+ at most once a day for a newer version\. Turn it off: omega update --daily-check off/;
+    const OFF = /the daily check for a newer version is off\. Turn it on: omega update --daily-check on/;
+    const server = await releaseServer(dir, "0.0.7", { hasDailyCheck: true });
+    const install = async (shell, args = [], env = {}, fresh = true) => {
+      if (fresh) await rm(path.join(dir, "share"), { recursive: true, force: true });
+      const result = await run(shell, [INSTALLER, "--base-url", server.url, ...args], { cwd: dir, env: isolated(dir, env) });
+      assert.equal(result.code, 0, result.stderr);
+      return [result.stdout, await readFile(file, "utf8")];
+    };
+    const isOn = ([text, choice]) => (assert.equal(choice, "omega-daily-check-v1\non\n"), assert.match(text, ON));
+    const isOff = ([text, choice], why) => (assert.equal(choice, "omega-daily-check-v1\noff\n", why), assert.match(text, OFF));
+    try {
+      for (const shell of SHELLS) {
+        isOn(await install(shell));
+        isOff(await install(shell, ["--no-daily-check"]), "the flag");
+        isOff(await install(shell, [], {}, false), "the copy before it was off");
+      }
+      for (const env of [{ OMEGA_NO_UPDATE_CHECK: "1" }, { OMEGA_NO_AUTO_UPDATE: "yes" }, { OMEGA_AUTO_UPDATE: "off" }, { OMEGA_OFFLINE: "1" }]) {
+        isOff(await install("sh", [], env), JSON.stringify(env));
+      }
+      isOn(await install("sh", [], { OMEGA_NO_AUTO_UPDATE: "0", OMEGA_OFFLINE: "0" }));
+      const home = path.join(dir, "omega-home");
+      await mkdir(home);
+      await writeFile(path.join(home, "config.json"), '{"autoUpdate": false}');
+      isOff(await install("sh", [], { OMEGA_HOME: home }), "the config file");
+      isOn(await install("sh", [], { OMEGA_HOME: home, OMEGA_AUTO_UPDATE: "1" }));
+      await writeFile(path.join(home, "config.json"), "{ not json");
+      isOn(await install("sh", [], { OMEGA_HOME: home }));
+      await rm(file);
+      isOn(await install("sh", [], {}, false));
+    } finally {
+      await server.close();
+    }
+  });
+});
+
+test("a version without the daily check gets no file for it and no line about it", async () => {
+  await withTemp(async (dir) => {
+    const server = await releaseServer(dir, "0.0.7");
+    try {
+      const result = await run("sh", [INSTALLER, "--base-url", server.url], { cwd: dir, env: isolated(dir) });
+      assert.equal(result.code, 0, result.stderr);
+      assert.doesNotMatch(result.stdout, /daily|once a day/);
+      assert.equal(existsSync(path.join(dir, "share", "omega", ".omega-daily-check")), false);
+    } finally {
+      await server.close();
+    }
+  });
+});

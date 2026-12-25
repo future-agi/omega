@@ -38,7 +38,7 @@ export async function main() {
       {
         name: "Handbook helper",
         instructions: "Search the handbook, then answer in one sentence.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         tools: [webSearch]
       },
       "How long do I have to submit receipts?"

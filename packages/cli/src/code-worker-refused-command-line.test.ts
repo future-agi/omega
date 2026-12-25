@@ -175,6 +175,13 @@ describe("omega code-worker chat after a refused command", () => {
     );
   });
 
+  it("says that a script in a command was not read to its end", async () => {
+    const { stderr } = await chat(['bash -c "echo \'$HOME --password=swordfish"']);
+    expect(stderr).toBe(
+      `Refused: a command (a script in the line could not be read to its end). ${NOBODY} ${SWITCH}\n`,
+    );
+  });
+
   it("prints the line for a very long command", async () => {
     const { stderr } = await chat([`${"env ".repeat(4_000)}git clean -fd`]);
     expect(stderr).toMatch(

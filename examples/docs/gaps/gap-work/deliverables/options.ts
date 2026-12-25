@@ -29,7 +29,7 @@ function base(): DeliverableStoreOptions {
   return {
     artifactFs: createArtifactFs({ root: mkdtempSync(join(tmpdir(), "deliverable-options-")) }),
     registry: createDeliverableRegistry(),
-    gemini: createProviderFromModel("openai:gpt-4o-mini"),
+    gemini: createProviderFromModel("openai:gpt-6-luna"),
     now: () => "2026-09-27T00:00:00.000Z"
   };
 }

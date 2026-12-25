@@ -7,7 +7,7 @@ export async function main() {
   const instructions = "Answer order questions in one sentence.";
 
   const onOpenAI = await runAgent(
-    { name: "Support", instructions, model: "openai:gpt-4o-mini" }, // (1)
+    { name: "Support", instructions, model: "openai:gpt-6-luna" }, // (1)
     question
   );
   const onAnthropic = await runAgent(

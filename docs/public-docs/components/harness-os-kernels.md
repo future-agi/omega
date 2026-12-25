@@ -262,7 +262,7 @@ Only a `running` process can be stale; `paused` and `hibernating` are quiet on p
 <!-- include: examples/docs/gaps/gap-os/kernels/failover.ts#L13-L60 -->
 ```ts
 export async function main() {
-  const primary = createProviderFromModel("openai:gpt-4o-mini");
+  const primary = createProviderFromModel("openai:gpt-6-luna");
   const backup = createProviderFromModel("anthropic:claude-sonnet-4-6");
   const registry = createDeviceRegistry({
     seed: [primary, backup].map((provider, priority) => ({
@@ -322,19 +322,19 @@ export async function main() {
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/gaps/gap-os/kernels/failover-output.ts -->
 ```text
 call 1, OpenAI returns 503:
-  device openai:gpt-4o-mini: up -> down
-  failover openai:gpt-4o-mini -> anthropic:claude-sonnet-4-6
+  device openai:gpt-6-luna: up -> down
+  failover openai:gpt-6-luna -> anthropic:claude-sonnet-4-6
   answer: Yes, billing is up.
-  models, healthiest first: anthropic:claude-sonnet-4-6, openai:gpt-4o-mini
+  models, healthiest first: anthropic:claude-sonnet-4-6, openai:gpt-6-luna
 call 2, breaker open:
   answer: Yes, search is up.
-  models, healthiest first: anthropic:claude-sonnet-4-6, openai:gpt-4o-mini
+  models, healthiest first: anthropic:claude-sonnet-4-6, openai:gpt-6-luna
 call 3, after the cool-down:
-  device openai:gpt-4o-mini: down -> degraded
-  device openai:gpt-4o-mini: degraded -> up
+  device openai:gpt-6-luna: down -> degraded
+  device openai:gpt-6-luna: degraded -> up
   answer: Yes, login is up.
-  models, healthiest first: openai:gpt-4o-mini, anthropic:claude-sonnet-4-6
-breakers: openai:gpt-4o-mini=closed, anthropic:claude-sonnet-4-6=closed
+  models, healthiest first: openai:gpt-6-luna, anthropic:claude-sonnet-4-6
+breakers: openai:gpt-6-luna=closed, anthropic:claude-sonnet-4-6=closed
 ```
 
 A 5xx, 408, 409, 429, a timeout or a network error is an outage: it trips the breaker and the same call moves to the next provider. A 400, 401, 403, 404 or 422 would fail the same way everywhere, so it is thrown at once.

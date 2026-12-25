@@ -96,7 +96,7 @@ On Linux the first of these runs the namespace probe and, where it fails, `docke
 
 <details><summary>Source</summary>
 
-The denied programs and protected paths: `packages/cli/src/chat/sandbox-policy.ts:19-76`. The launch line and the project check: `packages/cli/src/chat/sandbox-start-line.ts`; `omega doctor sandbox`: `packages/cli/src/doctor/sandbox-command.ts`. The network-"none" report and the earlier first-run note (`chatNetworkNoneNotice`, which only its test calls): `packages/cli/src/chat/sandbox-policy.ts:250-360` and, for the note without the kernel setting, `packages/cli/src/chat/sandbox-policy.ts:334-346`, with Docker's check, `userns-remap` and rootless included, at `packages/core/src/sandbox-network-host.ts:154-209` and the fix at `packages/core/src/sandbox-network-fix.ts:213-224`, and the launch check at `packages/cli/src/chat-command.ts:1844-1848` and, in the full-screen interface, at `packages/cli/src/chat/tui/live-controller.ts:10238-10243`. Confinement and `rm`: `packages/cli/src/chat/sandbox-policy.ts:393-410`; the platform check, `packages/core/src/sandbox-shell-confinement.ts:447-458`. `/sandbox off` is refused at `packages/cli/src/chat/config-surface.ts:1052-1061`, which `trust.test.ts` pins.
+The denied programs and protected paths: `packages/cli/src/chat/sandbox-policy.ts:19-76`. The launch line and the project check: `packages/cli/src/chat/sandbox-start-line.ts`; `omega doctor sandbox`: `packages/cli/src/doctor/sandbox-command.ts`. The network-"none" report and the earlier first-run note (`chatNetworkNoneNotice`, which only its test calls): `packages/cli/src/chat/sandbox-policy.ts:250-360` and, for the note without the kernel setting, `packages/cli/src/chat/sandbox-policy.ts:334-346`, with Docker's check, `userns-remap` and rootless included, at `packages/core/src/sandbox-network-host.ts:154-209` and the fix at `packages/core/src/sandbox-network-fix.ts:213-224`, and the launch check at `packages/cli/src/chat-command.ts:1866-1870` and, in the full-screen interface, at `packages/cli/src/chat/tui/live-controller.ts:10253-10258`. Confinement and `rm`: `packages/cli/src/chat/sandbox-policy.ts:393-410`; the platform check, `packages/core/src/sandbox-shell-confinement.ts:447-458`. `/sandbox off` is refused at `packages/cli/src/chat/config-surface.ts:1052-1061`, which `trust.test.ts` pins.
 
 The wording of the earlier first-run note, which `chatNetworkNoneNotice` builds and a test calls, and a launch does not print. It names code scripts and, with Docker:
 
@@ -144,21 +144,21 @@ With `FI_API_KEY` and `FI_SECRET_KEY` set, each chat turn's trace also goes to [
 
 <details><summary>Source</summary>
 
-The spend refusal: `packages/cli/src/chat/spend-cap-guard.ts:1-32` and `:74-83`, called at `packages/cli/src/chat-command.ts:574-586`. The network requests and their opt-outs: `packages/cli/src/chat/privacy-surface.ts:17-54`; the Future AGI line in `/privacy` (`packages/cli/src/chat/privacy-surface.ts:150-160`).
+The spend refusal: `packages/cli/src/chat/spend-cap-guard.ts:1-32` and `:74-83`, called at `packages/cli/src/chat-command.ts:577-589`. The network requests and their opt-outs: `packages/cli/src/chat/privacy-surface.ts:17-54`; the Future AGI line in `/privacy` (`packages/cli/src/chat/privacy-surface.ts:150-160`).
 
 </details>
 
 ## How it behaves under failure
 
 - **Nobody to ask in a reduced directory.** A command, network tool or forge tool stops the run, and refusals are listed ([Directory trust](sandbox-and-safety-trust.md#directory-trust)). For other approval failures, see [Approvals and safety](approvals-and-safety.md#how-it-behaves-under-failure).
-- **A protected path** is refused by the sandbox in every mode, `full-access` included, and no approval can let it through. A search or a `/review` over the project leaves it out and says so. A line that is too long or nested too deeply to check to its end is the exception. Its card says that deny rules and protected paths were not applied, and a yes runs that line once. Omega refuses it when nobody can answer, when a managed policy is set, and when the permission profile has a deny rule for commands.
+- **A protected path** is refused by the sandbox in every mode, `full-access` included, and no approval can let it through. Project searches and `/review` leave it out and say so. The exception is a line too long or nested too deeply to check fully, or with a file name pattern like `!(a)` that may find a protected path. Its card says deny rules and protected paths were not applied; a yes runs it once. Omega refuses it when nobody can answer, under a managed policy, or when the permission profile has a command deny rule.
 - **A refused prompt or message:** [why](sessions-and-context-details.md#send-a-prompt-to-an-open-chat).
 - **A tampered rules file or trust log** fails keyed verification and is not honored. The next save moves it aside to `*.corrupt-<time>`.
-- **A full-screen card left open** waits for you. An unattended run sets an auto-deny timeout with `OMEGA_TUI_APPROVAL_TIMEOUT_MS`, and a card that times out denies.
+- **A full-screen card left open** waits for you. An unattended run sets an auto-deny timeout with `OMEGA_TUI_APPROVAL_TIMEOUT_MS`; a card that times out denies.
 
 <details><summary>Source</summary>
 
-Headless decisions: `packages/cli/src/chat/reduced-run-stop.ts:113-133` and `:267-276`. Policy refusals before a prompt: `packages/cli/src/chat/approval-gate.ts:1169-1177`. Fail-closed stores: `packages/cli/src/chat/approval-rules.ts:20-25` and `packages/cli/src/chat/directory-trust.ts:21-31`. The unattended auto-deny: `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:133-186`.
+Headless decisions: `packages/cli/src/chat/reduced-run-stop.ts:113-133` and `:267-276`. Policy refusals before a prompt: `packages/cli/src/chat/approval-gate.ts:1169-1177`. Fail-closed stores: `packages/cli/src/chat/approval-rules.ts:20-25` and `packages/cli/src/chat/directory-trust.ts:21-31`. The unattended auto-deny: `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:136-189`.
 
 </details>
 

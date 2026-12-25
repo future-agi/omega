@@ -14,7 +14,7 @@ export async function main() {
   const base = agent({
     name: "Checkout",
     instructions: "Charge the card, then confirm.",
-    model: "openai:gpt-4o-mini",
+    model: "anthropic:claude-sonnet-4-6",
     tools: [chargeCard]
   });
 

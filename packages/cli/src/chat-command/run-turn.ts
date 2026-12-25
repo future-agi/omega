@@ -1,4 +1,4 @@
-import { AsyncLocalStorage } from "node:async_hooks";
+import { AsyncScope } from "../async-scope.js";
 import {
   modelStreamEventToJson,
   type InMemoryTraceSink,
@@ -17,7 +17,7 @@ import {
   toolCallRecordsFromModelStreamEvent,
   toolResultForStdout,
 } from "../chat/stream-records.js";
-import { isInteractiveChatIo } from "../chat/terminal-io.js";
+import { isInteractiveChatIo, writeBesideAnswer } from "../chat/terminal-io.js";
 import { replacedChangeNotice } from "../chat/tui/tool-output-preview.js";
 import type { ChatCommandIo, ChatToolCallRecord } from "../chat/types.js";
 import { contentToText, writeOut } from "../chat/utils.js";
@@ -40,7 +40,7 @@ export interface ChatCommandTurnRuntimeHooks {
  * The original sink still owns storage and reads, and observer failures never fail execution.
  */
 export function createChatCommandTurnTrace(sink: Pick<InMemoryTraceSink, "record" | "list">, summariesOnly = false) {
-  const scope = new AsyncLocalStorage<{
+  const scope = new AsyncScope<{
     observe: (event: TraceEvent) => void;
     runId?: string;
     active: boolean;
@@ -409,12 +409,17 @@ function trackResends(input: ChatCommandTurnRuntimeInput, attempt: number, print
   let waiting = false;
   const stop = input.resends?.listen({
     printed,
-    waiting(retry, error) {
+    waiting(retry, error, delayMs) {
       waiting = true;
       ofRequest = retry;
       input.activity.stop();
       const detail = retryDetail(input.io, error);
-      if (!input.json) writeOut(input.io, `\n  ↻ transient error (${detail}); retrying ${retry}/${input.maxRetries}…\n  `);
+      // The wait is told when the provider named one. A script's stdout keeps its line, and stderr has the time.
+      const asked = namedWaitMs(error);
+      const wait = asked > 0 ? waitInWords(delayMs) : undefined;
+      const terminal = isInteractiveChatIo(input.io);
+      if (!input.json) writeOut(input.io, `\n  ↻ transient error (${detail}); retrying ${retry}/${retry > input.maxRetries ? EMPTY_ANSWER_RESENDS : input.maxRetries}${terminal && wait !== undefined ? `, waiting ${wait}` : ""}…\n  `);
+      if (!input.json && !terminal && wait !== undefined) writeBesideAnswer(input.io, `omega chat: waiting ${wait}${delayMs > asked ? "" : ", as the provider asked"}.\n`);
       input.activity.set({ phase: "retrying", attempt: attempt + retry, detail });
     },
     resumed(retry) {
@@ -462,7 +467,7 @@ function trackCutAnswer(events: JsonObject[], toolCalls: ChatToolCallRecord[]) {
   };
 }
 const CUT_ANSWER_ASKED_AGAIN = "omega chat: the answer was cut off and is asked for again; the new answer replaces the part already printed.\n";
-import { isCutAnswerWithdrawn, type TurnResends } from "../chat/chat-model-retry.js";
+import { EMPTY_ANSWER_RESENDS, isCutAnswerWithdrawn, type TurnResends } from "../chat/chat-model-retry.js";
 import { restoreCutAnswer, type WithdrawnCutAnswer } from "../chat/cut-answer.js";
 import { oneShotFailureDetail } from "../chat/one-shot-turn-failure.js";
 import type { HeldAnswer } from "../chat/held-answer.js";
@@ -485,3 +490,4 @@ function clearFromCall(events: JsonObject[], from: number): void {
   events.length = from;
   if (started !== undefined) events.push(started);
 }
+import { namedWaitMs, waitInWords } from "../chat/asked-wait.js";

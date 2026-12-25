@@ -57,7 +57,7 @@ Name the model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's
 Not run by CI:
 
 ```text
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/11-byo-provider-adapter/index.mjs
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/11-byo-provider-adapter/index.mjs
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/11-byo-provider-adapter/index.mjs
 ```
 
@@ -353,7 +353,7 @@ Any failed gate makes the status `failed`. Otherwise any `warning` or `skipped` 
 
 <details><summary>Source</summary>
 
-The adapter's kit: `packages/model-provider-adapter/src/index.ts:206`. The core kit and its gates: `packages/core/src/models.ts:6860-6962`. The single smoke call: `packages/core/src/models.ts:6606`. The challenge: `packages/core/src/models.ts:9921-9951`. The exact match: `packages/core/src/models.ts:9913-9919`. The status rule: `packages/core/src/models.ts:7657-7667`. The redaction: `packages/core/src/models.ts:7679-7696`.
+The adapter's kit: `packages/model-provider-adapter/src/index.ts:206`. The core kit and its gates: `packages/core/src/models.ts:6860-6962`. The single smoke call: `packages/core/src/models.ts:6606`. The challenge: `packages/core/src/models.ts:9922-9952`. The exact match: `packages/core/src/models.ts:9917-9920`. The status rule: `packages/core/src/models.ts:7657-7667`. The redaction: `packages/core/src/models.ts:7679-7696`.
 
 </details>
 

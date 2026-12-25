@@ -12,7 +12,7 @@ export async function main() {
   const base = agent({
     name: "Assistant",
     instructions: "Answer briefly.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     memory: "session"
   });
   const spec: AgentSpec = { ...base.spec, memoryConflictPolicy: { mode: "strict" } }; // (1)
@@ -30,7 +30,7 @@ export async function contradicted() {
     id: "assistant",
     name: "Assistant",
     instructions: "Answer briefly.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     memory: "session"
   });
   const spec: AgentSpec = { ...base.spec, memoryConflictPolicy: { mode: "strict" } };

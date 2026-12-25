@@ -19,7 +19,7 @@ export interface VertexVeoProviderOptions {
   readonly project: string;
   /** A Veo-serving REGION (e.g. "us-central1"). Veo is NOT served on "global". */
   readonly location: string;
-  /** e.g. "veo-3.0-fast-generate-001" (GA, fast/cheaper) or "veo-3.0-generate-001" (GA, native audio). */
+  /** e.g. "veo-3.1-fast-generate-001" (fast/cheaper) or "veo-3.1-generate-001". The veo-3.0 models ended on 2026-06-30. */
   readonly model: string;
   readonly apiVersion?: string;
   readonly fetch?: typeof fetch;

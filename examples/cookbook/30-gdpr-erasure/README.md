@@ -59,7 +59,7 @@ Name the model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's
 Not run by CI:
 
 ```text
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/30-gdpr-erasure/index.mjs
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/30-gdpr-erasure/index.mjs
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/30-gdpr-erasure/index.mjs
 ```
 
@@ -295,7 +295,7 @@ The recipe clears the Google credential variables: a delete never embeds, so the
 
 <details><summary>Source</summary>
 
-The command, its flags and its JSON output: `packages/cli/src/memory-command.ts:736-781`. The default store path and `--store`: `packages/cli/src/memory-command.ts:2168-2174`.
+The command, its flags and its JSON output: `packages/cli/src/memory-command.ts:738-783`. The default store path and `--store`: `packages/cli/src/memory-command.ts:2173-2179`.
 
 </details>
 

@@ -6,7 +6,7 @@ import {
   type EvolutionaryModelPoolOptions
 } from "@omega/core";
 
-const A = "openai:gpt-4o-mini";
+const A = "openai:gpt-6-luna";
 const B = "mistral:mistral-large-latest";
 
 export async function main() {

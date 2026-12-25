@@ -11,7 +11,7 @@ Queue an agent run from a request handler or a script and return at once, then l
 
 <details><summary>Source</summary>
 
-The live test queues the page's two tickets in a SQLite store and drains them with a worker on a real model: `OMEGA_DOCS_LIVE=1 OMEGA_VERTEX_CREDS=<key file> node --import tsx --test examples/docs/how-to/workflows/hw2/run-background-jobs.live.test.ts`. CI does not run it. On Gemini 3.5 Flash the worker ran 2 jobs and stopped `idle`; both runs `succeeded`, one triaged as a double charge and one as a missing delivery. The triage agent names `openai:gpt-4o-mini`, so the test registers the real model under that id.
+The live test queues the page's two tickets in a SQLite store and drains them with a worker on a real model: `OMEGA_DOCS_LIVE=1 OMEGA_VERTEX_CREDS=<key file> node --import tsx --test examples/docs/how-to/workflows/hw2/run-background-jobs.live.test.ts`. CI does not run it. On Gemini 3.5 Flash the worker ran 2 jobs and stopped `idle`; both runs `succeeded`, one triaged as a double charge and one as a missing delivery. The triage agent names `openai:gpt-6-luna`, so the test registers the real model under that id.
 
 </details>
 
@@ -58,7 +58,7 @@ export const triage = {
   id: "order-triage",
   name: "Order triage",
   instructions: "Use lookup_order, then give the ticket's category, urgency and next step.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: ["lookup_order"]
 };
 ```
@@ -73,7 +73,7 @@ Producers and workers open the same run store. `DurableRunController` pairs it w
 export async function openJobs(storePath: string) {
   const store = await SqliteDurableRunStore.open(storePath); // (1)
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     tools: [lookupOrder] // (2)
   });
   const controller = new DurableRunController({ runtime: app.runtime, store });

@@ -16,7 +16,7 @@ export function wrote(n: number, pkg: string): ReplayExchange {
   });
 }
 
-export const RATE_LIMIT_MESSAGE = "Rate limit reached for gpt-4o-mini. Please try again in 20s.";
+export const RATE_LIMIT_MESSAGE = "Rate limit reached for gpt-6-luna. Please try again in 20s.";
 
 /** The vendor refuses the call with 429. */
 export function rateLimited(pkg: string): ReplayExchange {

@@ -30,7 +30,7 @@ export async function main() {
     {
       name: "Analyst",
       instructions: "Use the tools you have.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [viewChart, playClip]
     },
     "Summarise this week."

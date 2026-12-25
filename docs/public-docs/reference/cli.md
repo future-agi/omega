@@ -342,6 +342,7 @@ Aliases: `omega upgrade`.
 
 ```text
 omega update [--check] [--yes]                  update this CLI in place (also: omega upgrade)
+omega update --daily-check on|off               look for a newer version once a day (install-remote.sh copies)
 omega update rollback                           put back the version the last update replaced
 ```
 

@@ -4,7 +4,7 @@
 import { replyExchange, withReplay } from "@omega/core/testing";
 import { main as example } from "./crew.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 const BULLETS = "- Agents call tools\n- Agents keep memory\n- Agents hand off work";
 
 export const RECORDED = [

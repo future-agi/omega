@@ -15,7 +15,7 @@ export async function main(write: (text: string) => void = (text) => process.std
     {
       name: "Weather agent",
       instructions: "Answer weather questions. Use get_weather.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [getWeather]
     },
     "What's the weather in San Francisco?",

@@ -7,7 +7,7 @@ import { InMemoryMemoryStore } from "@omega/memory";
 import { replyExchange, withReplay } from "@omega/core/testing";
 import { main, setPreference } from "./change-a-preference.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 const WINDOW = "Seat preference: a window seat on every flight.";
 const AISLE = "Seat preference: an aisle seat on every flight.";
 const QUERY = { text: "Book me a seat on Friday's flight to Oslo.", scopes: ["user" as const] };

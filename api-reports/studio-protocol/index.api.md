@@ -2210,7 +2210,6 @@ export interface SocietyBoardMember {
     readonly role: string | null;
     // (undocumented)
     readonly spend: SocietyBoardSpend;
-    // (undocumented)
     readonly startedAt: string | null;
     // (undocumented)
     readonly status: SocietyBoardStatus;
@@ -2232,6 +2231,7 @@ export class SocietyBoardModel {
     get countsByNodeStatus(): ReadonlyMap<string, number>;
     // (undocumented)
     get countsByRoleStatus(): ReadonlyMap<string, number>;
+    end(): this;
     ensureMember(id: string, nodeId: string, metadata?: SocietyBoardEventMetadata | null | undefined, at?: string): this;
     // (undocumented)
     get members(): ReadonlyMap<string, SocietyBoardMember>;

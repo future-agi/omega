@@ -45,7 +45,7 @@ export function nativeFormatFallbackFetch(
     if (isOneKeyResendForbidden(response)) return response;
     const text = await response.text().catch(() => "");
     if (!NAMES_THE_FORMAT.test(text)) {
-      return new Response(text, { status: response.status, statusText: response.statusText, headers: response.headers });
+      return carrySentHeaders(response, new Response(text, { status: response.status, statusText: response.statusText, headers: response.headers }));
     }
     const retried = await fetchImpl(input, { ...init, body: stripped.body });
     if (retried.status !== 400 && retried.status !== 422) remember(refused, stripped.format);
@@ -123,7 +123,7 @@ export function strictToolsFallbackFetch(
     if (isOneKeyResendForbidden(response)) return response;
     const text = await response.text().catch(() => "");
     if (!NAMES_STRICT.test(text)) {
-      return new Response(text, { status: response.status, statusText: response.statusText, headers: response.headers });
+      return carrySentHeaders(response, new Response(text, { status: response.status, statusText: response.statusText, headers: response.headers }));
     }
     const retried = await fetchImpl(input, { ...init, body: stripped });
     if (retried.status !== 400) refused = true;
@@ -196,7 +196,7 @@ export function promptCacheKeyFallbackFetch(
       : await response.text().catch(() => "");
     if (!regExpTest(NAMES_PROMPT_CACHE_KEY, text)) {
       if (canClone) return response;
-      const rebuilt = new Response(text, { status: response.status, statusText: response.statusText, headers: response.headers });
+      const rebuilt = carrySentHeaders(response, new Response(text, { status: response.status, statusText: response.statusText, headers: response.headers }));
       const evidence = oneKeyGatewayEvidenceOf(response);
       return evidence !== undefined ? withOneKeyGatewayEvidence(rebuilt, evidence) : rebuilt;
     }
@@ -257,3 +257,4 @@ function statedOutputLimit(text: string, sent: number): number {
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { isDefaultModelOutputAllowance } from "./default-output-allowance.js";
 import type { ModelRequest } from "./types.js";
+import { carrySentHeaders } from "./sent-key-mask.js";

@@ -78,7 +78,7 @@ export async function main() {
   const result = await runSociety(goal, candidates, { societyId: "sqlite-research" }, {
     roles,
     decompositionProvider: createMockDecompositionProvider(plan), // (3)
-    workerProvider: createProviderFromModel("openai:gpt-4o-mini"), // (4)
+    workerProvider: createProviderFromModel("openai:gpt-6-luna"), // (4)
     maxPeerRounds: 0, askMember: false
   });
   for (const run of result.subtaskExecution ?? []) {

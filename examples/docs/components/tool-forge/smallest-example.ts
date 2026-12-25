@@ -8,7 +8,7 @@ import {
 } from "@omega/core";
 
 export async function main() {
-  const writer = createProviderFromModel("openai:gpt-4o-mini");
+  const writer = createProviderFromModel("openai:gpt-6-luna");
   const forge = new RuntimeToolForge({
     codegen: createIterativeCodegenFromProvider(writer, { // (1)
       id: "tool-writer",
@@ -21,7 +21,7 @@ export async function main() {
     {
       name: "Latency analyst",
       instructions: "Answer with numbers you computed. If no tool computes them, call forge_tool.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [] // (2)
     },
     "Latency samples in ms: 120, 95, 310, 101, 99, 250, 102, 97, 400, 110. What is the p95?",

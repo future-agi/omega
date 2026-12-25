@@ -17,7 +17,7 @@ a time. The front end and its UI hooks stay as they are.
 2. Pick one route that works today and has an input whose good output you know.
 3. Port its tools first: each key of the tools object becomes the tool's name; rewrite each Zod
    schema as JSON Schema. Then port the call: the model object becomes a vendor:model string such
-   as openai:gpt-4o-mini, and the stop condition becomes maxTurns. The AI SDK retries twice by
+   as openai:gpt-6-luna, and the stop condition becomes maxTurns. The AI SDK retries twice by
    default; Omega's vendor:model factory retries refused requests three times. Use
    createRetryingModelProvider to replace that policy, or retry: false for one attempt.
 4. Write a keyless test with wire replay (withReplay from @omega/core/testing) that asserts the
@@ -67,7 +67,7 @@ Each row links the Omega page that documents the feature, and the AI SDK page it
 | --- | --- | --- | --- |
 | `generateText` or `streamText` with `tools` | `runAgent`: one call runs the whole tool loop | [Agents](../../components/agents.md) | [2026-09-25](https://ai-sdk.dev/docs/ai-sdk-core/generating-text) |
 | `instructions` (`system` in AI SDK 6), `prompt` | `instructions` on the agent, and the run's input | [Agents](../../components/agents.md#instructions-and-model) | [2026-09-25](https://ai-sdk.dev/docs/migration-guides/migration-guide-7-0) |
-| A provider model such as `openai("gpt-4o-mini")`, or a gateway string | A `vendor:model` string such as `openai:gpt-4o-mini` | [Models and providers](../../components/models-and-providers.md) | [2026-09-25](https://ai-sdk.dev/docs/ai-sdk-core/generating-text) |
+| A provider model such as `openai("gpt-6-luna")`, or a gateway string | A `vendor:model` string such as `openai:gpt-6-luna` | [Models and providers](../../components/models-and-providers.md) | [2026-09-25](https://ai-sdk.dev/docs/ai-sdk-core/generating-text) |
 | `tool` with `description`, `inputSchema` and `execute`, keyed in `tools` | `tool` with a `name`, in a list | [Tools](../../components/tools.md) | [2026-09-25](https://ai-sdk.dev/docs/ai-sdk-core/tools-and-tool-calling) |
 | `stopWhen` with `isStepCount` (`stepCountIs` in AI SDK 6) | `maxTurns`, 8 by default | [Agents](../../components/agents.md#limit-turns) | [2026-09-25](https://ai-sdk.dev/docs/agents/loop-control) |
 | `result.text`, `result.steps`, `result.usage` | `result.content`, `result.toolResults` and `result.messages`, `result.usage` | [Agents](../../components/agents.md#read-the-result) | [2026-09-25](https://ai-sdk.dev/docs/ai-sdk-core/generating-text) |
@@ -90,7 +90,7 @@ Each row links the Omega page that documents the feature, and the AI SDK page it
 | `createMCPClient` | MCP servers mounted as tools | [MCP](../../integrations/tools/mcp.md) | [2026-09-25](https://ai-sdk.dev/docs/ai-sdk-core/mcp-tools) |
 | `embed`, `embedMany` | The memory store's `embedder` option: the store embeds records and queries itself | [Embeddings](../../memory/embeddings.md) | [2026-09-25](https://ai-sdk.dev/docs/ai-sdk-core/embeddings) |
 | `transcribe`, `generateSpeech` | A speech provider's `transcribe` and `synthesize`, such as `createOmegaOpenAISpeechProvider` for any OpenAI-compatible audio API. `runOmegaVoiceTurn` chains them around a run | [Voice](../../integrations/realtime/voice.md) | [2026-09-26](https://ai-sdk.dev/docs/ai-sdk-core/transcription), [2026-09-26](https://ai-sdk.dev/docs/ai-sdk-core/speech) |
-| `generateImage` | `createVertexImagenProvider`, for Vertex AI Imagen only | [What has no equivalent](#what-has-no-equivalent) | [2026-09-26](https://ai-sdk.dev/docs/ai-sdk-core/image-generation) |
+| `generateImage` | `createVertexImagenProvider`, for Imagen on Vertex AI only, which Google ended on 30 June 2026 | [What has no equivalent](#what-has-no-equivalent) | [2026-09-26](https://ai-sdk.dev/docs/ai-sdk-core/image-generation) |
 | Telemetry | Trace sinks and OTLP export | [Observability](../../production/observability.md) | [2026-09-25](https://ai-sdk.dev/docs/ai-sdk-core/telemetry) |
 | `useChat`, `createUIMessageStreamResponse` | No equivalent | [What has no equivalent](#what-has-no-equivalent) | [2026-09-25](https://ai-sdk.dev/docs/ai-sdk-ui/overview) |
 | `hasToolCall` | No equivalent | [What has no equivalent](#what-has-no-equivalent) | [2026-09-25](https://ai-sdk.dev/docs/agents/loop-control) |
@@ -125,7 +125,7 @@ const weather = tool({
 
 export async function main() {
   const result = await generateText({
-    model: openai("gpt-4o-mini"),
+    model: openai("gpt-6-luna"),
     instructions: "Answer in one sentence.",
     tools: { weather },
     stopWhen: isStepCount(5),
@@ -161,7 +161,7 @@ export async function main() {
     {
       name: "Weather",
       instructions: "Answer in one sentence.", // (2)
-      model: "openai:gpt-4o-mini", // (3)
+      model: "openai:gpt-6-luna", // (3)
       tools: [weather]
     },
     "What is the weather in San Francisco?",
@@ -276,7 +276,7 @@ export const certify: NodeCertifier = async (node) => {
 };
 
 export async function main(
-  model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini",
+  model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna",
   capUsd = 0.25
 ) {
   // One ledger for every model call on the team. The rates are placeholders.
@@ -408,7 +408,7 @@ const getWeather = tool({
 
 export async function main(write = (text: string) => process.stdout.write(text)) {
   const result = streamText({
-    model: openai("gpt-4o-mini"),
+    model: openai("gpt-6-luna"),
     instructions: "Answer weather questions. Use get_weather.",
     tools: { get_weather: getWeather },
     stopWhen: isStepCount(5),
@@ -439,7 +439,7 @@ export async function main(write: (text: string) => void = (text) => process.std
     {
       name: "Weather agent",
       instructions: "Answer weather questions. Use get_weather.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [getWeather]
     },
     "What's the weather in San Francisco?",
@@ -489,7 +489,7 @@ const contactInfo = z.object({
 
 export async function main() {
   const { output } = await generateText({
-    model: openai("gpt-4o-mini"),
+    model: openai("gpt-6-luna"),
     instructions: "Extract the contact details from the text.",
     output: Output.object({ schema: contactInfo }),
     prompt: "Extract contact info from: John Doe, john@example.com, (555) 123-4567"
@@ -511,12 +511,12 @@ export async function main() {
   });
 
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [
       agent({
         name: "Contact extractor",
         instructions: "Extract the contact details from the text.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         output: contactInfo // (2)
       })
     ]
@@ -576,7 +576,7 @@ export async function main() {
   ];
   for (;;) {
     const result = await generateText({
-      model: openai("gpt-4o-mini"),
+      model: openai("gpt-6-luna"),
       instructions: "Answer questions about orders with execute_sql.",
       tools: { execute_sql: executeSql },
       toolApproval: { execute_sql: "user-approval" },
@@ -628,7 +628,7 @@ export async function main() {
     {
       name: "Orders assistant",
       instructions: "Answer questions about orders with execute_sql.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [executeSql]
     },
     "How many orders are open? Then delete the cancelled ones.",
@@ -679,7 +679,7 @@ const weather = tool({
 });
 
 export const weatherAgent = new ToolLoopAgent({
-  model: openai("gpt-4o-mini"),
+  model: openai("gpt-6-luna"),
   instructions: "Answer in one sentence.",
   tools: { weather }
 });
@@ -708,13 +708,13 @@ export const weatherAgent = agent({ // (1)
   id: "weather-agent",
   name: "Weather agent",
   instructions: "Answer in one sentence.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: [weather]
 });
 
 export async function main() {
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [weatherAgent],
     maxTurns: 20 // (2)
   });
@@ -763,7 +763,7 @@ export async function main() {
       { role: "user", content: question }
     ];
     const result = await generateText({
-      model: openai("gpt-4o-mini"),
+      model: openai("gpt-6-luna"),
       instructions: "Be brief.",
       messages
     });
@@ -787,8 +787,8 @@ import { agent, createOmega, createProviderFromModel, type Message } from "@omeg
 
 export async function main() {
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
-    agents: [agent({ name: "Assistant", instructions: "Be brief.", model: "openai:gpt-4o-mini" })]
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
+    agents: [agent({ name: "Assistant", instructions: "Be brief.", model: "openai:gpt-6-luna" })]
   });
   const threads = new Map<string, Message[]>(); // (1)
 
@@ -826,12 +826,12 @@ Not run by Omega's CI; shown for comparison. The API follows [Language model mid
 
 <!-- include: examples/docs/migrate/vercel-ai-sdk/before/default-settings.ts#L6-L21 -->
 ```ts
-import { openai } from "@ai-sdk/openai";
+import { anthropic } from "@ai-sdk/anthropic";
 import { defaultSettingsMiddleware, generateText, wrapLanguageModel } from "ai";
 
 export async function main() {
   const model = wrapLanguageModel({
-    model: openai("gpt-4o-mini"),
+    model: anthropic("claude-sonnet-4-6"),
     middleware: defaultSettingsMiddleware({ settings: { temperature: 0.2 } })
   });
   const { text } = await generateText({
@@ -868,7 +868,7 @@ export function withDefaultTemperature(inner: ModelProvider, temperature: number
 }
 
 export async function main() {
-  const model = withDefaultTemperature(createProviderFromModel("openai:gpt-4o-mini"), 0.2);
+  const model = withDefaultTemperature(createProviderFromModel("anthropic:claude-sonnet-4-6"), 0.2);
   const result = await runAgent(
     { name: "Namer", instructions: "Answer with one name.", model: model.id },
     "Name a bakery.",
@@ -902,7 +902,7 @@ import { generateText } from "ai";
 
 export async function main() {
   const { text } = await generateText({
-    model: openai("gpt-4o-mini"),
+    model: openai("gpt-6-luna"),
     instructions: "Answer with one name.",
     prompt: "Name a bakery.",
     maxRetries: 2
@@ -920,7 +920,7 @@ const isOverloaded = (error: unknown) =>
   [429, 503].includes(modelErrorHttpStatus(error) ?? 0); // (1)
 
 export async function main() {
-  const model = createRetryingModelProvider(createProviderFromModel("openai:gpt-4o-mini"), {
+  const model = createRetryingModelProvider(createProviderFromModel("openai:gpt-6-luna"), {
     maxRetries: 2, // (2)
     isAdditionalReplaySafe: isOverloaded
   });
@@ -940,7 +940,7 @@ export async function main() {
 3. Register the wrapper in place of the provider it wraps.
 <!-- /tabs -->
 
-The tests check two retried 503s, then success, and no retry for a 400. Their no-wrapper case fails on the first 503 because the docs preload sets `OMEGA_MODEL_RETRY=off`; that is not the application default. The explicit wrapper replaces, rather than stacks with, the factory's policy. For exactly one attempt, use `createProviderFromModel("openai:gpt-4o-mini", { retry: false })` without another retry wrapper. [Retry failed calls](../../components/models-and-providers.md#retry-failed-calls) covers the options.
+The tests check two retried 503s, then success, and no retry for a 400. Their no-wrapper case fails on the first 503 because the docs preload sets `OMEGA_MODEL_RETRY=off`; that is not the application default. The explicit wrapper replaces, rather than stacks with, the factory's policy. For exactly one attempt, use `createProviderFromModel("openai:gpt-6-luna", { retry: false })` without another retry wrapper. [Retry failed calls](../../components/models-and-providers.md#retry-failed-calls) covers the options.
 
 <details><summary>Source</summary>
 
@@ -973,7 +973,7 @@ const attractions = tool({
 
 export async function main() {
   const result = await generateText({
-    model: openai("gpt-4o-mini"),
+    model: openai("gpt-6-luna"),
     instructions: "Answer in one sentence.",
     tools: { weather, attractions },
     prepareStep: ({ stepNumber }) =>
@@ -1027,7 +1027,7 @@ export const attractions = tool({
 });
 
 export async function main() {
-  const model = forceFirstTool(createProviderFromModel("openai:gpt-4o-mini"), "weather");
+  const model = forceFirstTool(createProviderFromModel("openai:gpt-6-luna"), "weather");
   const result = await runAgent(
     {
       name: "Trip planner",
@@ -1095,7 +1095,7 @@ A tool choice is `auto`, `none` or `required` (`packages/core/src/types.ts:360-3
 >
 > - `generateImage` with any vendor but Vertex AI: model providers return text and tool calls.
 >
->   `createVertexImagenProvider` generates images with Imagen through `generateImages(prompt)`.
+>   `createVertexImagenProvider` asks for Imagen through `generateImages(prompt)`; Google ended those models on 30 June 2026.
 >
 > - Stopping right after a tool call, as `hasToolCall` does: after the last tool turn, the runtime asks the model for a final answer.
 >

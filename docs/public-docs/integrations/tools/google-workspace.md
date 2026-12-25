@@ -79,7 +79,7 @@ The agent gets the two Gmail read tools and answers from a search. `googleFetch`
   const result = await runAgent({
     name: "Inbox",
     instructions: "Find the user's mail with gmail_search_messages, then answer in one sentence.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools,
   }, "What unread mail do I have from Alice?");
   console.log(result.content);
@@ -111,7 +111,7 @@ export async function draftReply(
   return runAgent({
     name: "Assistant",
     instructions: "Draft replies with gmail_create_draft. Never send mail.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools,
   }, "Draft a reply to alice@example.com saying the plan looks good.", { approveTool }); // (3)
 }

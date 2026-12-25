@@ -10,7 +10,7 @@ import { keySkip, runCommand } from "../../../_shared/live-command.ts";
 
 test("the stuck-loop example runs on a real OpenAI model and ends", { skip: keySkip("OPENAI_API_KEY") }, () => {
   const run = runCommand("node", ["--import", "tsx", "--experimental-loader", "./examples/docs/_shared/workspace-resolve.mjs", "examples/docs/gaps/gap-verify/stuck-loop.ts"], {
-    env: { OMEGA_LIVE_MODEL: "openai:gpt-4o-mini" }
+    env: { OMEGA_LIVE_MODEL: "openai:gpt-6-luna" }
   });
   assert.equal(run.code, 0, run.stderr);
   assert.match(run.stdout, /^run_tests {7}\d+ failing/m, "the model ran the tests");

@@ -17,7 +17,7 @@ export async function withReturnsModel<T>(
 ): Promise<T> {
   const model = await startChatModel(returnsModel);
   const project = scratchProject(PROJECT, "omega-experiment-");
-  const env = { OMEGA_MODEL_BASE_URL: model.baseUrl, OMEGA_MODEL: "gpt-4o-mini", OMEGA_MODEL_API_KEY: "from-a-secret" };
+  const env = { OMEGA_MODEL_BASE_URL: model.baseUrl, OMEGA_MODEL: "gpt-6-luna", OMEGA_MODEL_API_KEY: "from-a-secret" };
   try {
     return await fn(project, env, model.requests);
   } finally {

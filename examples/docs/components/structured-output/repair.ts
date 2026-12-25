@@ -4,12 +4,12 @@ import { agent, createOmega, createProviderFromModel, jsonObjectOutput, OmegaStr
 
 export async function main(ticket = "The export button does nothing.", maxRepairs = 1) {
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [
       agent({
         name: "Triage",
         instructions: "Classify the ticket.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         output: jsonObjectOutput({
           category: { type: "string", enum: ["billing", "bug", "other"] }
         })

@@ -60,7 +60,7 @@ async function drive(ctx: ManagedTaskExecutionContext, settings: Settings) {
     });
   const observed: ManagedRuntimeObservation[] = [];
   const executor = createAgentLoopExecutor({
-    provider: createProviderFromModel("openai:gpt-4o-mini"),
+    provider: createProviderFromModel("openai:gpt-6-luna"),
     buildTools: (_provider, _spec, _context, nested) => [lookupOrder, askTeam(nested)],
     observations: { sink: { record: (observation) => observed.push(observation) } },
     ...settings

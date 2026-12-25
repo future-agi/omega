@@ -63,17 +63,21 @@ function browsersFolder(options: PlaywrightChromiumOptions): string | undefined 
     : undefined;
 }
 
-/** The list beside the installed Playwright: read as a file where npm and pnpm put it, never resolved as a package. */
-function installedBrowsersJson(): string | undefined {
+/** The folders of the installed Playwright and its core, where npm and pnpm put them; never resolved as a package. */
+export function installedPlaywrightFolders():
+  | readonly [playwright: string, core: string]
+  | undefined {
   const folder = path.dirname(createRequire(import.meta.url).resolve("playwright"));
-  for (const core of [
+  const core = [
     path.join(folder, "node_modules", "playwright-core"),
     path.join(folder, "..", "playwright-core"),
-  ]) {
-    const list = path.join(core, "browsers.json");
-    if (existsSync(list)) return readFileSync(list, "utf8");
-  }
-  return undefined;
+  ].find((place) => existsSync(path.join(place, "browsers.json")));
+  return core === undefined ? undefined : [folder, core];
+}
+
+function installedBrowsersJson(): string | undefined {
+  const folders = installedPlaywrightFolders();
+  return folders && readFileSync(path.join(folders[1], "browsers.json"), "utf8");
 }
 
 function chromiumRevision(json: string | undefined): string | undefined {
@@ -91,6 +95,14 @@ function chromiumRevision(json: string | undefined): string | undefined {
 export function playwrightChromiumInstalled(
   options: PlaywrightChromiumOptions = {},
 ): boolean | undefined {
+  const program = playwrightChromiumProgram(options);
+  return typeof program === "string" ? true : program;
+}
+
+/** The installed program itself, `false` when there is none, `undefined` when only Playwright can say. Never throws. */
+export function playwrightChromiumProgram(
+  options: PlaywrightChromiumOptions = {},
+): string | false | undefined {
   try {
     const env = options.env ?? process.env;
     if (setting(env, "PLAYWRIGHT_HOST_PLATFORM_OVERRIDE")) return undefined;
@@ -111,7 +123,8 @@ export function playwrightChromiumInstalled(
     const own = path.join(folder, `chromium-${revision}`);
     // Only browsers of other Playwright versions: the pinned one starts none of them.
     if (!existsSync(own)) return false;
-    return existsSync(path.join(own, ...program)) ? true : undefined;
+    const file = path.join(own, ...program);
+    return existsSync(file) ? file : undefined;
   } catch {
     return undefined;
   }

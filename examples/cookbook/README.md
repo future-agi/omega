@@ -194,9 +194,9 @@ Most recipes get their model from [`liveOrScripted()`](../../docs/public-docs/re
 Not run by CI:
 
 ```text
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/02-tool-calling-agent/index.mjs
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/02-tool-calling-agent/index.mjs
 OMEGA_LIVE_MODEL=openai-compatible:qwen2.5:7b-instruct OMEGA_LIVE_BASE_URL=http://localhost:11434/v1 node examples/cookbook/02-tool-calling-agent/index.mjs
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini OMEGA_LIVE_SPEND_LOG=live-spend.jsonl node examples/cookbook/run-all.mjs --live
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna OMEGA_LIVE_SPEND_LOG=live-spend.jsonl node examples/cookbook/run-all.mjs --live
 OMEGA_VERTEX_CREDS=/path/to/key.json OMEGA_LIVE_SPEND_LOG=live-spend.jsonl node examples/cookbook/run-all.mjs --live
 ```
 

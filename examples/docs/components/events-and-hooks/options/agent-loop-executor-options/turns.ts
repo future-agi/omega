@@ -22,7 +22,7 @@ export async function main(ctx: ManagedTaskExecutionContext) {
   const trace = new InMemoryTraceSink();
   const receipts: CanonicalAgentControllerReceipt[] = [];
   const executor = createAgentLoopExecutor({
-    provider: createProviderFromModel("openai:gpt-4o-mini"),
+    provider: createProviderFromModel("openai:gpt-6-luna"),
     buildTools: () => [checkStatus],
     maxTurns: 2, // (1)
     trace, // (2)

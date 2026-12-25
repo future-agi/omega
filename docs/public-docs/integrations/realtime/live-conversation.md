@@ -120,7 +120,7 @@ The agent is a [realtime session](realtime-rooms.md) with a tool, and the speech
 ```ts
 export async function main(options: { clock?: () => number; model?: string } = {}) {
   const clock = options.clock ?? Date.now;
-  const model = options.model ?? process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini";
+  const model = options.model ?? process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna";
   const desk = new OmegaRealtimeSession({ // (1)
     agent: {
       id: "desk",
@@ -383,7 +383,7 @@ export async function main(options: { clock?: () => number } = {}) {
       apiKey: process.env.OPENAI_API_KEY ?? ""
     }),
     run: async (transcript, { signal, degraded, recommendedModel }) => { // (2)
-      const model = degraded && recommendedModel ? recommendedModel : "openai:gpt-4o-mini";
+      const model = degraded && recommendedModel ? recommendedModel : "openai:gpt-6-luna";
       models.push(model);
       const agent = { name: "Store", instructions: "Answer in one short sentence.", model };
       const result = await runAgent(agent, transcript, signal ? { run: { signal } } : {});
@@ -437,7 +437,7 @@ export async function main(options: { clock?: () => number } = {}) {
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/gaps/gap-rt/live-conversation/deep-voice-output.ts -->
 ```text
-turn 1 on openai:gpt-4o-mini: committed, effective latency -700 ms
+turn 1 on openai:gpt-6-luna: committed, effective latency -700 ms
   said: We close at eight tonight. to caller, partner
   latency: DEGRADE (llm took 600 ms); next turn degraded: true
 turn 2 on groq:openai/gpt-oss-120b: rolled_back

@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { replyExchange, withReplay } from "@omega/core/testing";
 import { main, viewChart } from "./result-media.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 
 test("only the image tool is offered; its image goes back to the model; the audio tool is denied", async () => {
   const { result, requests } = await withReplay(

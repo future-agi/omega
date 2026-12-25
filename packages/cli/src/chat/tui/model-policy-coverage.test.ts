@@ -1296,12 +1296,21 @@ describe("each way to a model reads the policy at that moment", () => {
     60_000,
   );
 
-  it("/model in line mode never switches a custom provider, whatever the policy", async () => {
+  it("/model in line mode switches a provider of your own when the policy allows it", async () => {
     const { out, models } = await lineSwitch("corp", "corp-other");
-    expect(out).toMatch(/not-switchable/u);
-    expect(models).toContain("corp-default");
-    expect(models).not.toContain("corp-other");
+    expect(models, out).toEqual(expect.arrayContaining(["corp-default", "corp-other"]));
   }, 60_000);
+
+  it.each(cases)(
+    "/model in line mode refuses %s on a provider of your own",
+    async (_name, policy) => {
+      const { out, models } = await lineSwitch("corp", "corp-other", policy);
+      expect(out).toMatch(blocked);
+      expect(models).toContain("corp-default");
+      expect(models).not.toContain("corp-other");
+    },
+    60_000,
+  );
 
   it.each(cases)(
     "--model at launch refuses %s",
@@ -1358,6 +1367,23 @@ describe("each way to a model reads the policy at that moment", () => {
     const { said, other } = await failOver();
     expect(other.join(), said()).toContain("openrouter.ai|");
     expect(said()).toContain("switched to OpenRouter");
+  }, 60_000);
+
+  it.each([
+    ["is the last way", {}, true],
+    ["is not asked when the policy refuses it", deny(defaultModelForVendor("openai")), false],
+  ])("the default model of the provider named with --model %s", async (_name, policy, asked) => {
+    const keys = { OPENAI_API_KEY: "openai-stub", TOGETHER_API_KEY: "", CORP_KEY: "" };
+    const chat = world({}, { ...keys, OLLAMA_HOST: "http://127.0.0.1:9" });
+    const { controller, said, settled } = await chat.tui(["--model", "openai/gpt-4o-mini"]);
+    controller.setWorkflowMode?.("direct");
+    chat.setPolicy(policy);
+    chat.down.host = "api.openai.com";
+    controller.submit("hello");
+    await vi.waitFor(() => expect(settled(), said()).toBe(true), { timeout: 40_000 });
+    const models = new Set(chat.sent.map((call) => call.split("|")[1]));
+    expect(models.has("gpt-4o-mini"), said()).toBe(true);
+    expect(models.has(defaultModelForVendor("openai")), said()).toBe(asked);
   }, 60_000);
 
   it.each(cases)(

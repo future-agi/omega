@@ -119,7 +119,7 @@ export async function main(env: Record<string, string | undefined> = process.env
       id: "order-desk",
       name: "Order desk",
       instructions: "Call lookup_order, then answer in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [lookupOrder]
     },
     "Where is order A-1042?",
@@ -196,7 +196,7 @@ Port 62318 is the OTLP receiver, 62686 the UI and query API. Run the test; `OMEG
 OMEGA_TEST_JAEGER_REQUIRED=1 node --import tsx --import ./examples/docs/_shared/preload.ts --test examples/docs/integrations/ix2/otlp/live/jaeger.docker.test.ts
 ```
 
-What the test read back on 2026-11-25, ids left out (the live check is opt-in and compares a new run with this capture):
+What the test read back on 2026-11-25, ids left out (the live check is opt-in and compares a new run with this capture, which the example made on `gpt-4o-mini`):
 
 <!-- output-of: cat examples/docs/integrations/ix2/otlp/live/captured/jaeger.txt -->
 ```text

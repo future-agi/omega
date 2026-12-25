@@ -49,15 +49,15 @@ Start with `omega doctor`, which checks Node.js, keys, MCP servers and configura
 | If you see | Read | Tested example |
 | --- | --- | --- |
 | `Unknown model vendor 'olama'` | [Models and keys](models-and-keys.md#unknown-model-vendor-olama) | [local-model.test.ts](../../../../examples/docs/help/troubleshooting/hl1/models-and-keys/local-model.test.ts) |
-| `Model provider … failed: 401` | [Model provider errors](model-provider-errors.md#model-provider-openaigpt-4o-mini-failed-401) | [what-you-see.test.ts](../../../../examples/docs/help/troubleshooting/hl1/model-provider-errors/what-you-see.test.ts) |
-| `context_length_exceeded` or `prompt is too long` | [Model provider errors](model-provider-errors.md#model-provider-openaigpt-4o-mini-failed-400-context_length_exceeded) | [what-you-see.test.ts](../../../../examples/docs/help/troubleshooting/hl1/model-provider-errors/what-you-see.test.ts) |
-| `Model provider … failed: 429` | [Model provider errors](model-provider-errors.md#model-provider-openaigpt-4o-mini-failed-429-rate_limit_exceeded) | [retry.test.ts](../../../../examples/docs/help/troubleshooting/hl1/model-provider-errors/retry.test.ts) |
+| `Model provider … failed: 401` | [Model provider errors](model-provider-errors.md#model-provider-openaigpt-6-luna-failed-401) | [what-you-see.test.ts](../../../../examples/docs/help/troubleshooting/hl1/model-provider-errors/what-you-see.test.ts) |
+| `context_length_exceeded` or `prompt is too long` | [Model provider errors](model-provider-errors.md#model-provider-openaigpt-6-luna-failed-400-context_length_exceeded) | [what-you-see.test.ts](../../../../examples/docs/help/troubleshooting/hl1/model-provider-errors/what-you-see.test.ts) |
+| `Model provider … failed: 429` | [Model provider errors](model-provider-errors.md#model-provider-openaigpt-6-luna-failed-429-rate_limit_exceeded) | [retry.test.ts](../../../../examples/docs/help/troubleshooting/hl1/model-provider-errors/retry.test.ts) |
 | `TimeoutError: The operation was aborted due to timeout` | [Model provider errors](model-provider-errors.md#timeouterror-the-operation-was-aborted-due-to-timeout) | [timeout.test.ts](../../../../examples/docs/help/troubleshooting/hl1/model-provider-errors/timeout.test.ts) |
 | `The connection dropped before the answer was complete.` | [Model provider errors](model-provider-errors.md#the-connection-dropped-before-the-answer-was-complete) | [CLI regression](../../../../packages/cli/src/chat/chat-model-retry.test.ts) |
 | `TypeError: fetch failed` | [Model provider errors](model-provider-errors.md#typeerror-fetch-failed) | [what-you-see.test.ts](../../../../examples/docs/help/troubleshooting/hl1/model-provider-errors/what-you-see.test.ts) |
 | `OmegaFinalResponseRequiredError` | [Running agents](running-agents.md#omegafinalresponserequirederror-the-model-returned-no-user-visible-content-during-turn-1) | [turns.test.ts](../../../../examples/docs/help/troubleshooting/hl1/running-agents/turns.test.ts) |
 | `Structured output failed validation` or `Structured output expected JSON` | [Running agents](running-agents.md#structured-output-failed-validation-capital-is-required) | [typed-reply.test.ts](../../../../examples/docs/help/troubleshooting/hl1/running-agents/typed-reply.test.ts) |
-| `OmegaSpendBudgetExceededError` | [Running agents](running-agents.md#omegaspendbudgetexceedederror-paid-model-provider-openaigpt-4o-mini-has-no-valid-positive-price-table-entry) | [budget.test.ts](../../../../examples/docs/help/troubleshooting/hl1/running-agents/budget.test.ts) |
+| `OmegaSpendBudgetExceededError` | [Running agents](running-agents.md#omegaspendbudgetexceedederror-paid-model-provider-openaigpt-6-luna-has-no-valid-positive-price-table-entry) | [budget.test.ts](../../../../examples/docs/help/troubleshooting/hl1/running-agents/budget.test.ts) |
 
 ## Tools and MCP
 

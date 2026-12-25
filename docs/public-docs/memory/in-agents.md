@@ -40,7 +40,7 @@ import { agent, InMemoryMemoryStore, runAgent } from "@omega/core";
 const tripAssistant = agent({
   name: "Trip assistant",
   instructions: "Confirm travel details in one sentence. Answer questions from memory.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   memory: {
     enabled: true, // (1)
     scopes: ["session"],
@@ -348,7 +348,7 @@ A `remember` fact that holds a span the secret screen masked adds `memory: store
     agent({
       name: "Trip helper",
       instructions: "Answer in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       memory: {
         enabled: true,
         scopes: ["session"],
@@ -498,12 +498,12 @@ For write-time contradiction checks (`MemoryWriteConflictPolicy`), see [Working 
 <!-- model-view -->
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/memory/in-agents/trip-assistant-model-view.ts -->
 ```text
-request 1: gpt-4o-mini
+request 1: gpt-6-luna
 system: Confirm travel details in one sentence. Answer questions from memory.
 tools: update_working_memory
 user: My flight to Lisbon leaves at 07:40 from gate B12.
 
-request 2: gpt-4o-mini
+request 2: gpt-6-luna
 system: Confirm travel details in one sentence. Answer questions from memory.
 
 Memory context:
@@ -638,7 +638,7 @@ The recall search runs once, before the first answer call. For a lookup the mode
   const concierge = agent({
     name: "Concierge",
     instructions: "Look up the user's preferences with search_memory before you answer.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [searchMemory] // (3)
   });
 ```
@@ -667,7 +667,7 @@ export async function main(storePath = ".omega/memory.json") {
   const concierge = agent({
     name: "Concierge",
     instructions: "Save lasting preferences with memory_remember. Look them up with memory_search.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: memoryTools({ store: memory }) // (1)
   });
 
@@ -710,7 +710,7 @@ A failed tool call is worth remembering, so the agent does not repeat it. Record
     id: "deployer",
     name: "Deployer",
     instructions: "Deploy what you are asked to. Follow the lessons in memory.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [deploy],
     memory: { enabled: true, scopes: ["agent"] } // (1)
   });
@@ -764,7 +764,7 @@ export async function main(databasePath = ".omega/memory.db") {
     const helper = agent({
       name: "Trip helper",
       instructions: "Answer in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       memory: {
         enabled: true,
         scopes: ["session"],

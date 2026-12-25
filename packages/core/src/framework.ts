@@ -320,7 +320,7 @@ export interface DefineAgentOptions extends DefineAgentToolAccessOption {
   /** System instructions. When `output` is set, its contract is appended to them. */
   readonly instructions: string;
   /**
-   * Id of the model provider that serves the agent, for example `"openai:gpt-4o-mini"`. `runAgent`
+   * Id of the model provider that serves the agent, for example `"openai:gpt-6-luna"`. `runAgent`
    * builds the provider from a `vendor:model` id when no `providers` are given; `createOmega` needs the
    * provider registered.
    *
@@ -2945,11 +2945,11 @@ function defaultProviderFromModel(modelSpec: string, providerDefaults?: Provider
  * semantics, fewer concepts.
  *
  * Zero-config models: if no `providers` are given and the agent's model is a `vendor:model` string
- * (e.g. `"openai:gpt-4o-mini"`), the provider is inferred via {@link createProviderFromModel} (key
+ * (e.g. `"openai:gpt-6-luna"`), the provider is inferred via {@link createProviderFromModel} (key
  * from the vendor's env var). So the smallest working idiom is just `tool` + `runAgent`:
  *
  * ```ts
- * await runAgent({ name: "Math", instructions: "Use the add tool.", model: "openai:gpt-4o-mini", tools: [add] }, "27 + 15?");
+ * await runAgent({ name: "Math", instructions: "Use the add tool.", model: "openai:gpt-6-luna", tools: [add] }, "27 + 15?");
  * ```
  *
  * For multi-agent apps, handoff routing, or reuse, use `createOmega`.

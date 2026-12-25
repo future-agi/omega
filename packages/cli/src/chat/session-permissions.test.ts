@@ -131,7 +131,7 @@ describe("what a line does to the permissions", () => {
     // A new command that sets a permission belongs in `permissionCommands` (session-permissions.ts):
     // only then does it cover the right messages when it is sent while the chat starts.
     expect(found).toEqual({
-      "chat-command.ts": 7,
+      "chat-command.ts": 8,
       "chat/config.ts": 1,
       "chat/operator-state.ts": 1,
       "chat/safety-controls-surface.ts": 8,

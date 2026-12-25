@@ -21,7 +21,10 @@ const speech = createOmegaOpenAISpeechProvider({
   transcribeModel: "gpt-4o-mini-transcribe",
   voice: "alloy"
 });
-const provider = createOmegaChatModelProvider({ id: "openai-chat", model: process.env.OMEGA_MODEL ?? "gpt-4o-mini", baseUrl, apiKey: process.env.OPENAI_API_KEY });
+const model = process.env.OMEGA_MODEL ?? "gpt-6-luna";
+// On Chat Completions, OpenAI takes tools from a GPT-6 model only with its reasoning off.
+const reasoning = model.startsWith("gpt-6") ? { reasoningEffort: "none" } : {};
+const provider = createOmegaChatModelProvider({ id: "openai-chat", model, baseUrl, apiKey: process.env.OPENAI_API_KEY, ...reasoning });
 const add = tool({
   name: "add",
   description: "Add two integers and return their sum.",

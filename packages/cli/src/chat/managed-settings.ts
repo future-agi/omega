@@ -22,7 +22,7 @@
 import { existsSync, lstatSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import type { SandboxNetworkPolicy, SandboxShellConfinementMode } from "@omega/core";
-import { canonicalizeModelAlias } from "../connect/model-aliases.js";
+import { canonicalizeModelAlias, modelAliasNames } from "../connect/model-aliases.js";
 import { ownField } from "../own-fields.js";
 import type { ChatMcpServerConfig } from "./config.js";
 import type { ChatPermissionMode } from "./operator-state.js";
@@ -486,7 +486,7 @@ function intersectStrings(
   return [...new Set([...fromA, ...fromB])];
 }
 
-function stricterNetwork(
+export function stricterNetwork(
   a?: SandboxNetworkPolicy,
   b?: SandboxNetworkPolicy,
 ): SandboxNetworkPolicy | undefined {
@@ -1233,6 +1233,21 @@ function ownShortName(typed: string, modelId: string, providerId: string): strin
   return name.toLowerCase() !== modelId.toLowerCase() && canonicalizeModelAlias(vendor, name) === modelId ? name : undefined;
 }
 
+/** Names Claude Code has for a model it picks itself, by its version and the account: nobody can check that model first. */
+const CLAUDE_CODE_PICKS = ["best", "default", "opusplan"];
+
+/**
+ * The short names of the families a name stands for at Claude Code: `sonnet` for `sonnet[1m]`, and for an id with it in, such as
+ * `claude-sonnet-5-5`. All of them for a name whose model Claude Code picks itself.
+ */
+function claudeFamilies(modelId: string): readonly string[] {
+  const families = modelAliasNames("anthropic");
+  const bare = withoutProviderName(withoutProviderName(modelId, "claude-code"), "anthropic").trim().toLowerCase().replace(/(?:\[\dm\])+$/u, "");
+  if (CLAUDE_CODE_PICKS.includes(bare)) return families;
+  const parts = [...modelId.toLowerCase().matchAll(/(?<![a-z\d])claude-[\w.-]+/gu)].flatMap(([id]) => id.split(/[^a-z]+/u));
+  return families.filter((name) => name === bare || parts.includes(name));
+}
+
 /**
  * Enforce managed model allowlist and denylist. With `providerId`, a rule can also name the model as
  * `provider/model` or `provider:model`, whatever the model id holds: `together/*` covers `meta-llama/Llama-3.3-70B`.
@@ -1263,6 +1278,12 @@ export function checkManagedModelPolicy(
   for (const name of [...sent, ...named]) {
     const rule = denylist.find((each) => covers([each], name, false));
     if (rule !== undefined) return { allowed: false, reason: `${deniedModelReason(name[0])}${wholeVendorNote(rule, ...name)}` };
+  }
+  // A rule with a short name written out (`opus`, `opus*`) is about every model of that family there, whichever way the
+  // model is named. A pattern that only happens to match the short name (`o*`) can be meant for another vendor's models.
+  for (const family of claudeCode ? claudeFamilies(modelId) : []) {
+    const rule = denylist.find((each) => each.toLowerCase().includes(family) && [vendor, providerId].some((by) => covers([each], [family, by], false)));
+    if (rule !== undefined) return { allowed: false, reason: `Model "${modelId}" is blocked by managed policy (models.denylist): the rule "${rule}" covers every Claude model of the family "${family}". Name a permitted model with \`--model\`.` };
   }
   // A rule for the name as it was typed (`claude-code/*` for `claude-code/sonnet`) permits it, as in 1.9.0.
   if (claudeCode && allowlist?.some((rule) => matchesPolicyPattern(rule, modelId)) === true) return { allowed: true };
@@ -1343,20 +1364,6 @@ export function checkLoadedModelPolicy(
     : checkManagedModelPolicy(managed.settings, modelId, providerId, typed);
 }
 
-/** A resolved backend, or the policy's refusal when its model is not permitted. `typed` is the name it was chosen by. */
-export function permittedBackend<
-  T extends { readonly ok: true; readonly model: string } | { readonly ok: false },
->(
-  resolution: T,
-  env: NodeJS.ProcessEnv,
-  providerId: string,
-  typed?: string,
-): T | { readonly ok: false; readonly reason: string } {
-  if (!resolution.ok) return resolution;
-  const check = checkCurrentModelPolicy(env, resolution.model, providerId, undefined, typed);
-  return check.allowed ? resolution : { ok: false, reason: check.reason };
-}
-
 /** Enforce managed permission mode locks (e.g. disableBypassMode / disableAutoMode / allowedModes). */
 export function checkManagedModePolicy(
   settings: ManagedSettings,
@@ -1413,6 +1420,18 @@ export function managedModelRefusal(
 ): string | undefined {
   const check = checkCurrentModelPolicy(env, modelId, providerId, action, typed);
   return check.allowed ? undefined : check.reason;
+}
+
+/**
+ * {@link managedModelRefusal} for a model as a setting names it. The rules are asked about the model that a short name
+ * (`gpt-5`) stands for, as they are when Omega changes to it.
+ */
+export function namedModelRefusal(
+  env: NodeJS.ProcessEnv,
+  name: string,
+  vendor: string,
+): string | undefined {
+  return managedModelRefusal(env, canonicalizeModelAlias(vendor as ConnectVendor, name), vendor);
 }
 
 const VENDOR_DENY_PROBE_MODEL = "__omega_managed_vendor_probe__";

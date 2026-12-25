@@ -6,7 +6,7 @@ import { createRealtimeRoomDataChannelAdapter, type RealtimeEvent } from "@omega
 import { FakeRoom, words } from "../../fake-room.ts";
 import { playVoicemail } from "./voicemail.ts";
 
-const agent = { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-4o-mini" };
+const agent = { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-6-luna" };
 const newAdapter = () => createRealtimeRoomDataChannelAdapter({ room: new FakeRoom(), allowedParticipantIdentities: ["caller", "caller-ana"], agent });
 const events = async (adapter: ReturnType<typeof newAdapter>, kind: string): Promise<RealtimeEvent[]> =>
   (await adapter.bridge.session.events()).filter((event) => event.kind === kind);

@@ -60,7 +60,7 @@ export async function verifyFromTrustedSites(log: MemoryEventLog, pages: WebFetc
   return outcomes;
 }
 
-export async function main(model = "openai:gpt-4o-mini", web = liveWeb()) {
+export async function main(model = "openai:gpt-6-luna", web = liveWeb()) {
   const log = createMemoryEventLog();
   const tools = [...researchTools(web), claimTool(log)];
   const researchers = Object.entries(PARTS).map(([id, part]) =>

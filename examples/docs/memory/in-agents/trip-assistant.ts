@@ -5,7 +5,7 @@ import { agent, InMemoryMemoryStore, runAgent } from "@omega/core";
 const tripAssistant = agent({
   name: "Trip assistant",
   instructions: "Confirm travel details in one sentence. Answer questions from memory.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   memory: {
     enabled: true, // (1)
     scopes: ["session"],

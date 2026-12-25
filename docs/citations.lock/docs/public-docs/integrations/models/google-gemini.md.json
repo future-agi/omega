@@ -3,12 +3,12 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/integrations/models/google-gemini.md": {
-      "packages/core/src/models.ts:10283-10329": [{ "text": "// A catalog model that reads images gets a tool's screenshot through the user-message bridge.", "sha": "6ab3073846f8" }],
+      "packages/core/src/models.ts:10275-10321": [{ "text": "// A catalog model that reads images gets a tool's screenshot through the user-message bridge.", "sha": "6ab3073846f8" }],
       "packages/core/src/models.ts:1345-1347": [{ "text": "const fn = toolCall.function as JsonObject | undefined;", "sha": "0c3b15058f8f" }],
       "packages/core/src/models.ts:1654-1722": [{ "text": "// `reasoning_effort` field is omitted below — which on Vertex leaves Gemini's default thinking on.", "sha": "6aab5f228799" }],
-      "packages/core/src/models.ts:696-959": [{ "text": "export interface ChatCompletionsCompatibleOptions extends OmegaNativeStructuredOutputOptions, ChatCompletionsRouteOptions {", "sha": "457435714e8b" }],
+      "packages/core/src/models.ts:696-959": [{ "text": "export interface ChatCompletionsCompatibleOptions extends OmegaNativeStructuredOutputOptions, ChatCompletionsRouteOptions {", "sha": "04fbb03904ef" }],
       "packages/core/src/models.ts:6971-6972": [{ "text": "];", "sha": "4ad06d554d5e" }],
-      "packages/core/src/models.ts:7222-7239": [{ "text": "* only for a model string with a colon, so `runAgent` with `model: \"gpt-4o-mini\"` and no `providers`", "sha": "e9b975495e8a" }],
+      "packages/core/src/models.ts:7222-7239": [{ "text": "* only for a model string with a colon, so `runAgent` with `model: \"gpt-6-luna\"` and no `providers`", "sha": "29b32bf2255c" }],
       "packages/core/src/models.ts:7238-7239": [{ "text": "const wrapped = retryDisabled(options, modelSpec) ? provider : createRetryingModelProvider(provider, withRefusedRetry(typeof options.retry === \"object\" ? options.retry : {}));", "sha": "9e9785737ef7" }],
       "packages/core/src/models.ts:7260-7276": [{ "text": "", "sha": "359aa9f34825" }],
       "packages/core/src/models.ts:7264-7270": [{ "text": "*/", "sha": "2f99a9fa26f5" }],

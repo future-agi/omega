@@ -1,7 +1,7 @@
 import { resolveOneKeyGateway, resolveVertexCredentialsPath, VERTEX_CREDENTIAL_ENV_KEYS } from "@omega/core";
 import { findClaudeCodeBinary } from "@omega/code-worker-adapter";
 import { gatewayCompletionsBaseUrl } from "../gateway-auth-store.js";
-import { CONNECT_VENDORS, VENDOR_PROFILES, vendorEnvApiKey } from "../connect/backend.js";
+import { CONNECT_VENDORS, VENDOR_PROFILES, vendorEnvApiKey } from "../connect/vendor-metadata.js";
 import type { ConnectVendor } from "../connect/store.js";
 import { VERTEX_CREDENTIALS_ENV, VERTEX_DEFAULT_MODEL, VERTEX_MODEL_ENV } from "./vertex-backend.js";
 export {

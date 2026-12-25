@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/memory/erase-a-users-data.md": {
-      "packages/cli/src/memory-command.ts:737-781": [{ "text": "]", "sha": "15b2b9f0ed16" }],
+      "packages/cli/src/memory-command.ts:739-783": [{ "text": "]", "sha": "15b2b9f0ed16" }],
       "packages/core/src/runtime.ts:9764-9777": [{ "text": "}", "sha": "93013242c919" }],
       "packages/memory/src/memory-deletion.ts:125-177": [{ "text": "allVerified: failures.length === 0,", "sha": "9c33a4e218dd" }],
       "packages/memory/src/memory-deletion.ts:148-195": [{ "text": "readonly redactAuditContent?: boolean;", "sha": "a8d06d3d1370" }, { "text": "readonly redactAuditContent?: boolean;", "sha": "a8d06d3d1370" }],
@@ -20,7 +20,7 @@
       "packages/memory/src/stores/memory.ts:3521-3531": [{ "text": "}, signal === undefined ? {} : { signal }), pickQuery === query ? undefined : query.limit);", "sha": "e8aef464035f" }],
       "packages/memory/src/stores/memory.ts:3591-3598": [{ "text": "return false;", "sha": "f44acead4c1a" }],
       "packages/memory/src/stores/memory.ts:3605-3617": [{ "text": "await this.load(); if (!memoryDeleteCallMayDelete(call, this.records.get(id)) || (dreamOfThisWrite() !== undefined && !this.records.has(id))) return false; // an identity-scoped call stops here alike for an absent id and another tenant's, with no lock taken", "sha": "53aff2a63ad4" }],
-      "packages/memory/src/stores/memory.ts:4086-4096": [{ "text": "/** Publish and reconcile while holding the outer dispatch -> publication lease. */", "sha": "c7b811c12516" }]
+      "packages/memory/src/stores/memory.ts:4086-4096": [{ "text": "/** Publish and reconcile while holding the outer dispatch -> publication lease. */", "sha": "39ebd703b4b2" }]
     }
   }
 }

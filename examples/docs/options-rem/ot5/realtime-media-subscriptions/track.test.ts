@@ -9,7 +9,7 @@ import { SdkTrack, bytes, quietRoom } from "./sdk.ts";
 import { main as output } from "./track-output.ts";
 import { listen, main } from "./track.ts";
 
-const agent = { id: "desk", name: "Desk", instructions: "x", model: "openai:gpt-4o-mini" };
+const agent = { id: "desk", name: "Desk", instructions: "x", model: "openai:gpt-6-luna" };
 const kinds = async (adapter: { bridge: { session: { events(): Promise<{ kind: string }[]> } } }) =>
   (await adapter.bridge.session.events()).map((event) => event.kind);
 

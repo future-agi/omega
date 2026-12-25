@@ -36,7 +36,7 @@ export const lookupPrice = tool({
 export const pricing = agent({
   name: "Pricing",
   instructions: "Use lookup_price, then reply with the price.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: [lookupPrice]
 });
 ```

@@ -9,7 +9,7 @@ import {
 import { FakeRoom } from "../../fake-room.ts";
 import { main } from "./signals.ts";
 
-const agent = { id: "desk", name: "Desk", instructions: "x", model: "openai:gpt-4o-mini" };
+const agent = { id: "desk", name: "Desk", instructions: "x", model: "openai:gpt-6-luna" };
 
 test("only the final transcript is appended; partials, custom signals and speech in manual mode do nothing", async (t) => {
   const log = t.mock.method(console, "log", () => {});

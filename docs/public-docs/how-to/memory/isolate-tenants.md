@@ -74,7 +74,7 @@ The memory policy says which scopes the agent searches. It names no tenant: the 
 export const helpdesk = agent({
   name: "Helpdesk",
   instructions: "Answer the customer's question from the memory context in two sentences.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   memory: { enabled: true, scopes: ["global", "org", "user"], topK: 5 } // (1)
 });
 ```

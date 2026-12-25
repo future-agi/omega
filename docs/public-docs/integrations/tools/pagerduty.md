@@ -70,7 +70,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Responder",
       instructions: "List the triggered incidents, then acknowledge the newest one and leave a note saying you are looking into it.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: pagerduty
     },
     "Acknowledge the newest triggered incident and add a note.",

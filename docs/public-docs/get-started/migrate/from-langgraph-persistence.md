@@ -220,7 +220,7 @@ import { AgentWorkflowRunner, createOmega, createProviderFromModel } from "@omeg
 import { jokeGraph } from "./joke-graph.ts";
 
 export async function main() {
-  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-4o-mini")] });
+  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-6-luna")] });
   const original = await app.runWorkflow(jokeGraph, { subject: "ice cream", style: "pun" });
 
   const history = original.checkpoints; // (1)

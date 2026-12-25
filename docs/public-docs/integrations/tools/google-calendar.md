@@ -81,7 +81,7 @@ The agent gets two read tools and answers from a listing. `googleFetch` is the `
   const result = await runAgent({
     name: "Scheduler",
     instructions: "Find the user's events with calendar_list_events, then answer in one sentence.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools,
   }, "What is on my calendar on 20 November 2026?");
   console.log(result.content);
@@ -132,7 +132,7 @@ export async function bookMeeting(
   return runAgent({
     name: "Scheduler",
     instructions: "Book meetings with calendar_create_event.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools,
   }, "Book a 30 minute sync with team@example.com on 20 November 2026 at 10:00 UTC.", { approveTool }); // (4)
 }

@@ -8,14 +8,14 @@ export const billing = agent({
   id: "billing",
   name: "Billing",
   instructions: "Refund a duplicate charge in full. Answer in one sentence.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: [] // (1)
 });
 export const security = agent({
   id: "security",
   name: "Security",
   instructions: "Lock a taken-over account and say so in one sentence.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: []
 });
 
@@ -24,7 +24,7 @@ export const triage = agent({
   id: "triage",
   name: "Triage desk",
   instructions: "Hand billing questions to billing and account takeovers to security.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: [],
   handoffs: ["billing", "security"], // (1)
   handoffPolicies: [{ toAgentId: "security", requireApproval: true }] // (2)
@@ -41,7 +41,7 @@ export type Approver = (blocked: BlockedHandoff) => boolean | Promise<boolean>;
 
 export async function main(question: string, approve: Approver): Promise<RunOutput> {
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [triage, billing, security] // (1)
   });
   const first = await app.run("triage", question, { maxHandoffs: 1 }); // (2)

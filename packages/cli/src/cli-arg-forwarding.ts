@@ -10,10 +10,16 @@ export function forwardedText(flag: string, value: string | undefined): string[]
 
 /** An id a worker cannot do without: refused when it begins with `--`. */
 export function forwardedId(id: string): string {
-  if (id.startsWith("--")) {
-    throw new Error(`The id ${JSON.stringify(id)} begins with "--", as an option does, so no worker was started for it.`);
-  }
+  const refusal = idRefusal(id);
+  if (refusal !== undefined) throw new Error(refusal);
   return id;
+}
+
+/** Why no worker can be started for `id`, or undefined when one can. */
+export function idRefusal(id: string): string | undefined {
+  return id.startsWith("--")
+    ? `The id ${JSON.stringify(id)} begins with "--", as an option does, so no worker was started for it.`
+    : undefined;
 }
 
 export function appendSingleValueFlags(target: string[], source: readonly string[], flags: readonly string[]): void {

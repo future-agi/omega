@@ -6,7 +6,7 @@ import { installNetworkGuard, replyExchange, withReplay } from "@omega/core/test
 installNetworkGuard();
 import { main as hello } from "./hello.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 
 /** What OpenAI answers on each of the agent's two model calls. */
 export const RECORDED = [

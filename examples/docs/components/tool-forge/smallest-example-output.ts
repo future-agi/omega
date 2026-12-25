@@ -5,7 +5,7 @@ import { replyExchange, withReplay, type RecordedRequest } from "@omega/core/tes
 import { RuntimeToolForge, type ForgeLoopResult, type ToolForgeResult } from "@omega/core";
 import { main as example } from "./smallest-example.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 
 export const SAMPLES = [120, 95, 310, 101, 99, 250, 102, 97, 400, 110];
 

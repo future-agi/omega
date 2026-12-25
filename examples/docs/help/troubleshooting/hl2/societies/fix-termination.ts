@@ -9,7 +9,7 @@ export async function main() {
   }, {
     roles: ROLES,
     decompositionProvider: createMockDecompositionProvider(PLAN),
-    workerProvider: createProviderFromModel("openai:gpt-4o-mini"),
+    workerProvider: createProviderFromModel("openai:gpt-6-luna"),
     maxPeerRounds: 0,
     termination: { maxWallClockMs: 10 * 60_000, perSubtaskMs: 3 * 60_000 } // (1)
   });

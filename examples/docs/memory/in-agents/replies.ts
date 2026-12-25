@@ -3,7 +3,7 @@
 // replay itself.
 import { replyExchange } from "@omega/core/testing";
 
-export const MODEL = "openai:gpt-4o-mini";
+export const MODEL = "openai:gpt-6-luna";
 
 /** One plain answer, with what its request must show. */
 export function answer(id: string, text: string, expect?: Parameters<typeof replyExchange>[2]) {

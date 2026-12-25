@@ -167,7 +167,7 @@ A handoff needs every agent on one app, so register all three with `createOmega`
 <!-- include: examples/docs/tutorials/supervisor-team/01-route-to-a-specialist.ts#L72-L87 -->
 ```ts
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const app = createOmega({
     providers: [provider],
@@ -274,7 +274,7 @@ export function laneLog() {
 }
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const delegate = delegateTool(provider, laneLog()); // (1)
   const app = createOmega({
@@ -423,7 +423,7 @@ A team multiplies model calls, so a budget on the lead alone says little. Bind o
 <!-- include: examples/docs/tutorials/supervisor-team/04-one-budget.ts#L15-L50 -->
 ```ts
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   capUsd = 0.25
 ) {
   const policy = { maxRunUsd: capUsd, priceTable: { [provider.id]: PRICE } };
@@ -526,7 +526,7 @@ const charter = (goal: string, depthRemaining: number): Charter => ({
 <!-- include: examples/docs/tutorials/supervisor-team/05-teams-of-teams.ts#L46-L62 -->
 ```ts
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const teams = Object.keys(QUOTES).map((name) => charter(`Quote supplier ${name}`, 1));
   let nextId = 0;
@@ -618,7 +618,7 @@ export function supervisorTeam(model: string) {
 export const QUESTION = "Which supplier, Acme or Bolt, can deliver 500 widgets within 14 days, and at what cost?";
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   maxHandoffs = 4
 ) {
   const app = createOmega({ providers: [provider], agents: supervisorTeam(provider.id) });
@@ -741,7 +741,7 @@ export function approveDelegations(askPerson: AskPerson): ToolApprovalHandler {
 
 export async function main(
   askPerson: AskPerson,
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const app = createOmega({
     providers: [provider],
@@ -773,7 +773,7 @@ export function objectiveLog() {
 }
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const delegate = delegateTool(provider, objectiveLog());
   const app = createOmega({

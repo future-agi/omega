@@ -5,7 +5,7 @@ import { replyExchange, withReplay } from "@omega/core/testing";
 import { main } from "./tool-results.ts";
 
 test("the model is sent the projection, the run keeps the full result", async () => {
-  const model = "openai:gpt-4o-mini";
+  const model = "openai:gpt-6-luna";
   const exchanges = [
     replyExchange(model, {
       id: "01",

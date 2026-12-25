@@ -285,7 +285,7 @@ test("each Checkpoint block prints exactly what the page shows", async (t) => {
       "spans exported: 6, failed posts: 0",
       "collector: 1 POST to /v1/traces",
       "service: service.name=support-desk, service.version=1.4.0",
-      "spans: invoke_agent support-desk, agent.contract.evaluated, run.checkpointed, chat gpt-4o-mini, execute_tool lookup_order, chat gpt-4o-mini"
+      "spans: invoke_agent support-desk, agent.contract.evaluated, run.checkpointed, chat gpt-6-luna, execute_tool lookup_order, chat gpt-6-luna"
     ],
     "5": [
       'GET /health -> 200 {"status":"ok"}',

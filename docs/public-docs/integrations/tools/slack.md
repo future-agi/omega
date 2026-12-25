@@ -61,7 +61,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Ops digest",
       instructions: "Read the channel, then post a one-line digest of it to the same channel.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: slack
     },
     "Post a digest of today's messages in channel C0OPS.",

@@ -12,7 +12,7 @@ import { approveWithAPerson, askOnTheTerminal, type AskPerson } from "../04-appr
 export async function main(
   shop: string,
   askPerson: AskPerson = askOnTheTerminal,
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const trace = new InMemoryTraceSink(); // (1)
   // As in step 4: the person decides each click and keystroke, so the consequence check is off.

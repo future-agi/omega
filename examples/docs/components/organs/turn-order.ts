@@ -49,7 +49,7 @@ export function organs(): RunAgentOptions { // (1)
   };
 }
 
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   let calls = 0;
   const rolloutStatus = tool({
     name: "rollout_status",

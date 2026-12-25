@@ -52114,7 +52114,7 @@ export class ModelProviderHttpError extends Error {
 }
 
 // @public
-export function modelProviderHttpError(providerId: string, response: Response, detail?: string): Promise<ModelProviderHttpError>;
+export function modelProviderHttpError(providerId: string, response: Response, detail?: string, mask?: (text: string) => string): Promise<ModelProviderHttpError>;
 
 // @public (undocumented)
 export type ModelProviderOperation = "generate" | "stream";
@@ -94617,6 +94617,7 @@ export class SqliteBrainMemoryBackend implements OmegaMemoryBackend {
     decay(elapsedMs?: number): Promise<string[]>;
     forget(target: string | ((record: MemoryRecord) => boolean)): Promise<boolean>;
     static open(databasePath: string, options?: SqliteBrainMemoryOptions): Promise<SqliteBrainMemoryBackend>;
+    physicalErasureResidual(): boolean;
     // (undocumented)
     reinforce(id: string): Promise<boolean>;
     // (undocumented)
@@ -95439,7 +95440,6 @@ export interface SqlToolsOptions {
 export interface SseStreamContext {
     // (undocumented)
     readonly api: string;
-    // (undocumented)
     readonly expected?: string;
     // (undocumented)
     readonly providerId: string;

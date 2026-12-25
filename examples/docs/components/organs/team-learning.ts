@@ -18,7 +18,7 @@ import {
 
 const AT = "2026-09-27T00:00:00.000Z";
 
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const ledger = createCollectiveKnowledgeLedger({ // (1)
     evidenceGate: (lesson) => ({ endorse: lesson.provenance.sourceExperience.startsWith("case-") }),
     biasGuard: createBiasGuard()

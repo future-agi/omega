@@ -69,7 +69,7 @@ export async function main() {
     {
       name: "Release bot",
       instructions: "Deploy what you are asked to, then report what happened.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [deploy]
     },
     "Deploy 2.4.0 to staging and to prod.",
@@ -212,7 +212,7 @@ export async function main(queue: ReturnType<typeof createReviewQueue>, signal?:
     {
       name: "Payables agent",
       instructions: "Pay suppliers when asked.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [wireMoney]
     },
     "Pay Acme $1,200.",
@@ -284,7 +284,7 @@ export async function main(approveTool: ToolApprovalHandler = freezeProd) {
     {
       name: "Release bot",
       instructions: "Deploy what you are asked to, then report what happened.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [deploy]
     },
     "Deploy 2.4.0 to prod.",
@@ -366,7 +366,7 @@ One approval card is not covered: the card for a tool that is not a shell tool (
 
 <details><summary>Source</summary>
 
-The terminal card's cut, notice, Ctrl-O and labels (`packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:954-957`, `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:800-811`, `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:423-425`) and its preview budget (`packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:94`). The line-mode card's `command` row (`packages/cli/src/chat/approval-gate.ts:2522`, `packages/cli/src/chat/approval-gate.ts:2514-2517`, `packages/cli/src/chat/approval-gate.ts:2538-2539`, `packages/cli/src/chat/approval-gate.ts:2546-2561`). A background lane's card text (`packages/cli/src/chat/tui/live-controller.ts:7428-7431`). `omega web`'s auto-approval and refusal (`packages/cli/src/web-approval-gate.ts:117-122`). The non-shell tool card's preview (`packages/cli/src/chat/approval-gate.ts:1379-1385`, `packages/cli/src/chat/approval-gate.ts:2683-2697`, `packages/cli/src/chat/approval-gate.ts:2524`, `packages/cli/src/chat/tui/components/approval-card-layout.ts:262-265`, `packages/cli/src/chat/tui/components/approval-card-layout.ts:295-323`, `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:993-1023`, `packages/cli/src/chat/approval-gate.ts:1522-1577`, `packages/cli/src/chat/approval-gate.ts:1592-1602`). A managed agent's approval request (`packages/core/src/harness-os/managed/agent-loop/approval-bridge.ts:51-57`, `packages/core/src/harness-os/managed/approval-action.ts:43-53`, `packages/core/src/harness-os/managed/types.ts:962-975`) and the terminal card a workspace's approval opens (`packages/cli/src/chat/tui/managed-controller.ts:778-789`, `packages/cli/src/chat/tui/workspace-events.ts:145-159`). The managed run's approval event (`packages/core/src/runtime.ts:11838-11848`). The notice and label (`packages/core/src/worker-command-approval.ts:838-859`).
+The terminal card's cut, notice, Ctrl-O and labels (`packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:959-962`, `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:805-816`, `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:426-428`) and its preview budget (`packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:97`). The line-mode card's `command` row (`packages/cli/src/chat/approval-gate.ts:2522`, `packages/cli/src/chat/approval-gate.ts:2514-2517`, `packages/cli/src/chat/approval-gate.ts:2538-2539`, `packages/cli/src/chat/approval-gate.ts:2546-2561`). A background lane's card text (`packages/cli/src/chat/tui/live-controller.ts:7441-7444`). `omega web`'s auto-approval and refusal (`packages/cli/src/web-approval-gate.ts:117-122`). The non-shell tool card's preview (`packages/cli/src/chat/approval-gate.ts:1379-1385`, `packages/cli/src/chat/approval-gate.ts:2683-2697`, `packages/cli/src/chat/approval-gate.ts:2524`, `packages/cli/src/chat/tui/components/approval-card-layout.ts:262-265`, `packages/cli/src/chat/tui/components/approval-card-layout.ts:295-323`, `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:998-1028`, `packages/cli/src/chat/approval-gate.ts:1522-1577`, `packages/cli/src/chat/approval-gate.ts:1592-1602`). A managed agent's approval request (`packages/core/src/harness-os/managed/agent-loop/approval-bridge.ts:51-57`, `packages/core/src/harness-os/managed/approval-action.ts:43-53`, `packages/core/src/harness-os/managed/types.ts:962-975`) and the terminal card a workspace's approval opens (`packages/cli/src/chat/tui/managed-controller.ts:778-789`, `packages/cli/src/chat/tui/workspace-events.ts:145-159`). The managed run's approval event (`packages/core/src/runtime.ts:11838-11848`). The notice and label (`packages/core/src/worker-command-approval.ts:841-862`).
 
 </details>
 

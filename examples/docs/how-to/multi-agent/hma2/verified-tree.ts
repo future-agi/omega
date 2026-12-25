@@ -28,7 +28,7 @@ const priceOf = (qty: string, sku: string) => cents(Number(qty) * CATALOG_USD[sk
 const estimator = {
   name: "Estimator",
   instructions: "Answer with the order total in USD only, for example $12.34.",
-  model: "openai:gpt-4o-mini"
+  model: "openai:gpt-6-luna"
 };
 
 export const solve: NodeSolver = async (node, { feedback }) => {

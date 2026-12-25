@@ -33,7 +33,7 @@ export async function main() {
     {
       name: "Release bot",
       instructions: "Deploy what you are asked to, then report what happened.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [deploy]
     },
     "Deploy 2.4.0 to staging and to prod.",

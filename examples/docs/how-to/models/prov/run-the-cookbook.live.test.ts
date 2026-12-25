@@ -17,7 +17,7 @@ const TOOL = /^tool get_weather ok=true/m;
 const LIVE = /^usage: \{"inputTokens":\d+/m;
 
 test("recipe 01 on OpenAI", { skip: keySkip("OPENAI_API_KEY") }, () => {
-  const run = runCommand("node", ["examples/cookbook/01-first-agent/index.mjs"], { env: { OMEGA_LIVE_MODEL: "openai:gpt-4o-mini" } });
+  const run = runCommand("node", ["examples/cookbook/01-first-agent/index.mjs"], { env: { OMEGA_LIVE_MODEL: "openai:gpt-6-luna" } });
   assert.equal(run.code, 0, run.stderr);
   assert.match(run.stdout, WEATHER);
   assert.match(run.stdout, TOOL);
@@ -46,11 +46,11 @@ function assertSessionMemoryRun(run: CommandRun): void {
 }
 
 test("recipe 23 on OpenAI", { skip: keySkip("OPENAI_API_KEY") }, () => {
-  assertSessionMemoryRun(runCommand("node", [SESSION_MEMORY], { env: { OMEGA_LIVE_MODEL: "openai:gpt-4o-mini" } }));
+  assertSessionMemoryRun(runCommand("node", [SESSION_MEMORY], { env: { OMEGA_LIVE_MODEL: "openai:gpt-6-luna" } }));
 });
 
 test("recipe 23 on OpenRouter", { skip: keySkip("OPENROUTER_API_KEY") }, () => {
-  assertSessionMemoryRun(runCommand("node", [SESSION_MEMORY], { env: { OMEGA_LIVE_MODEL: "openrouter:openai/gpt-4o-mini" } }));
+  assertSessionMemoryRun(runCommand("node", [SESSION_MEMORY], { env: { OMEGA_LIVE_MODEL: "openrouter:openai/gpt-6-luna" } }));
 });
 
 test("recipe 01 on a local OpenAI-compatible server (Ollama)", { skip: await ollamaSkip() }, () => {

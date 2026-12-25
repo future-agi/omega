@@ -16,7 +16,7 @@ export const executeSql = tool(({ query }) => JSON.stringify({ query, rows: 42 }
 
 export async function main() {
   const agent = createAgent({
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     systemPrompt: "Answer questions about orders with execute_sql.",
     tools: [executeSql],
     middleware: [

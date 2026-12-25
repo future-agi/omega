@@ -110,7 +110,7 @@ export interface RenderChatSessionStartOptions {
   readonly durableRunId: string;
   readonly restoredTurns: number;
   /** The full count behind `restoredTurns`; the resume line names `/compact` summaries beside the restored turns. */
-  readonly restoredTurnCount?: TranscriptTurnCount;
+  readonly restoredTurnCount?: TranscriptTurnCount; /** Some saved messages cannot be read (session-controls.ts `unreadMessagesNote`). */ readonly unreadNote?: string | undefined;
   readonly mcpNotes: readonly string[];
   readonly setupConfigured?: boolean;
   /** True only for the implicit keyless echo fallback; the welcome model chip then says "no model yet". */
@@ -379,7 +379,7 @@ export function renderChatSessionStart(options: RenderChatSessionStartOptions): 
     );
     for (const note of options.mcpNotes) {
       writeOut(options.io, `${note}\n`);
-    }
+    } if (options.unreadNote !== undefined) writeOut(options.io, `  ${options.unreadNote}\n`);
     if (resumedSomething(options)) {
       writeOut(options.io, renderResumeMarker(options.sessionId, resumeTurnCount(options), options.durableRunId));
     }

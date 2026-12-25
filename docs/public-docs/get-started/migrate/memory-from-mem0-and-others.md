@@ -426,7 +426,7 @@ const privacyDesk: ToolApprovalHandler = (request) =>
 
 export async function main(
   dir = ".",
-  model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini"
+  model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna"
 ) {
   const assistant = (store: MemoryStore) =>
     agent({
@@ -511,7 +511,7 @@ CI runs this file on the OpenAI, Anthropic and Chat Completions wire formats ([t
 Not run by CI:
 
 ```text
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node --import tsx \
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node --import tsx \
   --experimental-loader ./examples/docs/_shared/workspace-resolve.mjs \
   examples/docs/migrate/why/memory-move.ts
 

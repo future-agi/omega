@@ -61,7 +61,7 @@ export async function main() {
   const triage = agent({
     name: "Triage",
     instructions: "Classify tickets.",
-    model: "openai:gpt-4o-mini"
+    model: "openai:gpt-6-luna"
   });
   const spec = applyPromptVersionToAgentSpec(triage.spec, latest);
   const result = await runAgent({ spec, tools: [] }, "I was charged twice for order A-1042.");
@@ -307,7 +307,7 @@ export async function main() {
     id: "triage",
     name: "Triage",
     instructions: "Classify the ticket as billing, bug or other.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     version: "2026-09",
     tools: ["lookup_order"]
   });
@@ -394,7 +394,7 @@ export async function main() {
   const triage = agent({
     name: "Triage",
     instructions: "Classify tickets.",
-    model: "openai:gpt-4o-mini"
+    model: "openai:gpt-6-luna"
   });
   const spec = applyPromptVersionToAgentSpec(triage.spec, version); // (4)
   const result = await runAgent({ spec, tools: [] }, "I was charged twice for order A-1042.");
@@ -449,7 +449,7 @@ export async function main() {
   const triage = agent({
     name: "Triage",
     instructions: "Classify the ticket. Reply with one word: billing, bug or other.",
-    model: "openai:gpt-4o-mini"
+    model: "openai:gpt-6-luna"
   });
   const result = await runAgent(triage, message.rendered); // (4)
   return { pinned, message, result };
@@ -630,9 +630,9 @@ prompt promptv_c3ba122ad12af183 v2 stored (support-triage)
 $ omega prompt version --prompt-id ticket-message --name "Ticket message" --role user --template "Ticket from a {{plan}} customer: {{ticket}}" --variable plan:string=free --store prompts.json
 prompt promptv_f989ac71b83e65b3 v1 stored (ticket-message)
 $ omega prompt from-spec --spec examples/docs/components/agents/order-support.agent.json --store prompts.json
-prompt promptv_f2a92a0a4712a4cb v1 captured from examples/docs/components/agents/order-support.agent.json (agent:order-support:instructions)
+prompt promptv_e050897265bd7683 v1 captured from examples/docs/components/agents/order-support.agent.json (agent:order-support:instructions)
 $ omega prompt list --store prompts.json
-promptv_f2a92a0a4712a4cb v1 agent:order-support:instructions Order support instructions
+promptv_e050897265bd7683 v1 agent:order-support:instructions Order support instructions
 promptv_53613fd7c9bc94fb v1 support-triage Support triage
 promptv_c3ba122ad12af183 v2 support-triage Support triage
 promptv_f989ac71b83e65b3 v1 ticket-message Ticket message

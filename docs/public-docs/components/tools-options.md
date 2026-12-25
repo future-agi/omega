@@ -148,7 +148,7 @@ Without a usable offer list, resume falls back to tool names in the saved assist
 
 A tool's registered `name` is its SDK name. The **wire name** is the name sent to the model. Each assigned wire name is bound to one registered name for that provider route in the run. This applies to OpenAI Responses, Chat Completions-compatible routes, Anthropic Messages, Bedrock Converse, Vertex Gemini, Cohere Chat and Ollama Chat.
 
-If two names normalize to the same wire name, the later assignment gets a suffix such as `_2`. On the OpenAI Responses route (`openai:gpt-4o-mini`), offering `notes.read` first assigns it `notes_read`; a registered tool named `notes_read` then gets `notes_read_2`. Native Vertex Gemini accepts dots, so that pair does not collide there. Withdrawing `notes.read` does not free its alias. A stale call to `notes_read` is refused as `tool withdrawn`; a call to the offered suffix still maps to its own tool. Use registered names in agent configuration, SDK results and [trace queries](../reference/events.md#tool-availability-trace-events).
+If two names normalize to the same wire name, the later assignment gets a suffix such as `_2`. On the OpenAI Responses route (`openai:gpt-6-luna`), offering `notes.read` first assigns it `notes_read`; a registered tool named `notes_read` then gets `notes_read_2`. Native Vertex Gemini accepts dots, so that pair does not collide there. Withdrawing `notes.read` does not free its alias. A stale call to `notes_read` is refused as `tool withdrawn`; a call to the offered suffix still maps to its own tool. Use registered names in agent configuration, SDK results and [trace queries](../reference/events.md#tool-availability-trace-events).
 
 **Continue on the same provider route.** Preserve whole messages, including assistant metadata. Within a run, aliases survive changes to the offered list. Omega recovers bindings from the run's own saved assistant metadata. For a run that used aliases, a saved snapshot can carry both used and offered-but-unused bindings through JSON history replay, full-history handoff, or approval resume, even without an `isAvailable` predicate.
 
@@ -215,7 +215,7 @@ export async function main() {
   const helper = {
     name: "Notes helper",
     instructions: "Use notes.search to find notes.",
-    model: "openai:gpt-4o-mini"
+    model: "openai:gpt-6-luna"
   };
   const result = await runAgent({ ...helper, tools: [searchNotes] }, "Find my Q3 notes.");
 
@@ -260,7 +260,7 @@ Agents can bring different tools under existing names. The app registry retains 
 
 <details><summary>Source</summary>
 
-The app registers each tool once and throws on a different tool under a taken name (`packages/core/src/framework-tool-registration.ts:17-30`); `registerAgent` throws only for a name from the app's `tools` or a clash inside the agent, otherwise keeps the first in the registry, and records the tools the agent brought (`packages/core/src/framework.ts:1785-1824`), which its app runs and the workflow steps that name it scope over the registry (`packages/core/src/framework.ts:8398-8400`, `packages/core/src/framework.ts:8408-8435`). A workflow run scopes the tools it brings onto the app's registry for that run (`packages/core/src/framework-tool-registration.ts:58-95`, `packages/core/src/tool-scope.ts:34-48`). `ToolRegistry.register` throws on a duplicate (`packages/core/src/tools.ts:528-531`). The OpenAI Responses provider sends a tool's `name`, `description` and `parameters` (`format` in place of `parameters` for a tool that sets it), with the name sanitized, plus its own flags such as `strict` (`packages/core/src/models.ts:3146`, `packages/core/src/models.ts:3252-3266`); the Chat Completions and Anthropic providers send the same fields, Anthropic with the schema as `input_schema`, plus their own flags such as `strict` and `cache_control`, and Anthropic sends a typed client tool (`clientTools`, such as `shell` as `bash_20250124`) with only its type and name (`packages/core/src/models.ts:1675-1687`, `packages/core/src/models.ts:5330-5338`, `packages/core/src/models.ts:10437-10442`).
+The app registers each tool once and throws on a different tool under a taken name (`packages/core/src/framework-tool-registration.ts:17-30`); `registerAgent` throws only for a name from the app's `tools` or a clash inside the agent, otherwise keeps the first in the registry, and records the tools the agent brought (`packages/core/src/framework.ts:1785-1824`), which its app runs and the workflow steps that name it scope over the registry (`packages/core/src/framework.ts:8398-8400`, `packages/core/src/framework.ts:8408-8435`). A workflow run scopes the tools it brings onto the app's registry for that run (`packages/core/src/framework-tool-registration.ts:58-95`, `packages/core/src/tool-scope.ts:34-48`). `ToolRegistry.register` throws on a duplicate (`packages/core/src/tools.ts:528-531`). The OpenAI Responses provider sends a tool's `name`, `description` and `parameters` (`format` in place of `parameters` for a tool that sets it), with the name sanitized, plus its own flags such as `strict` (`packages/core/src/models.ts:3146`, `packages/core/src/models.ts:3252-3266`); the Chat Completions and Anthropic providers send the same fields, Anthropic with the schema as `input_schema`, plus their own flags such as `strict` and `cache_control`, and Anthropic sends a typed client tool (`clientTools`, such as `shell` as `bash_20250124`) with only its type and name (`packages/core/src/models.ts:1675-1687`, `packages/core/src/models.ts:5330-5338`, `packages/core/src/models.ts:10430-10435`).
 
 </details>
 
@@ -350,7 +350,7 @@ export async function main({ validateToolInput = true } = {}) {
     {
       name: "Sales assistant",
       instructions: "Apply the discount the customer asks for.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [createDiscountTool(applied)]
     },
     "Give me 80% off, or the most you can.",
@@ -404,7 +404,7 @@ export async function main(signal = new AbortController().signal) {
     {
       name: "Account helper",
       instructions: "Answer from lookup_account.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [lookupAccount]
     },
     "What plan am I on?",
@@ -583,7 +583,7 @@ export async function main(learning?: "off") {
     {
       name: "Assistant",
       instructions: "Save the preferences the user states.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [savePreference],
       ...(learning !== undefined ? { learning } : {}) // (4)
     },
@@ -702,7 +702,7 @@ export async function main(toolConcurrency = 4) {
     {
       name: "Pricing helper",
       instructions: "Use the tools.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools
     },
     "Price SKU-1 and SKU-2, read the page, then note it.",
@@ -773,7 +773,7 @@ export async function main(contractPolicy: AgentContractPolicy) {
     {
       name: "Billing agent",
       instructions: "Charge the card when asked.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [chargeCard]
     },
     "Charge $20.",
@@ -917,7 +917,7 @@ export async function main() {
     {
       name: "Billing helper",
       instructions: "Report invoice totals.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [getInvoice]
     },
     "What is the total of INV-7?",
@@ -1059,13 +1059,13 @@ Policy and option declarations (`packages/core/src/tools.ts:27-32`, `packages/co
 ```ts
 async function runWith(tools: ToolRegistry) {
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     tools, // (1)
     agents: [
       agent({
         name: "Math",
         instructions: "Use the add tool.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         tools: ["add"]
       })
     ]

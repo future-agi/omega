@@ -2,7 +2,7 @@
 import { agent, InMemoryMemoryStore, runAgent } from "@omega/core";
 
 const memory = new InMemoryMemoryStore();
-const desk = agent({ name: "Desk", instructions: "Answer from memory.", model: "openai:gpt-4o-mini", tools: [], memory: true });
+const desk = agent({ name: "Desk", instructions: "Answer from memory.", model: "openai:gpt-6-luna", tools: [], memory: true });
 
 await runAgent(desk, "What did Ana start last week?", {
   memory,

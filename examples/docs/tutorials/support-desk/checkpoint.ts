@@ -39,7 +39,7 @@ export async function slackCheckpoint() {
       botToken: "xoxb-your-bot-token",
       customers: ["U0CUSTOMER"],
       file,
-      provider: createProviderFromModel("openai:gpt-4o-mini"),
+      provider: createProviderFromModel("openai:gpt-6-luna"),
       onEvent: (event) => events.push(`${event.kind} ${event.source.userId}`)
     });
     const server = createSlackServer(registry).listen(0, "127.0.0.1");

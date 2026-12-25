@@ -6,7 +6,7 @@ import { InMemoryMemoryStore } from "@omega/memory";
 import { replyExchange, withReplay } from "@omega/core/testing";
 import { askAboutLunch, main, topics } from "./recall-by-meaning.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 const FACT = "Meal preference: vegetarian meals only.";
 
 test("keyword recall misses a fact that shares no word with the question", async () => {

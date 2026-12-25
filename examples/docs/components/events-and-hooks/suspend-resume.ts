@@ -21,7 +21,7 @@ export async function main() {
       return { orderId, refunded: true };
     }
   });
-  const provider = createProviderFromModel("openai:gpt-4o-mini");
+  const provider = createProviderFromModel("openai:gpt-6-luna");
   const agent = {
     id: "refunds",
     name: "Refund desk",

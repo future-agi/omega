@@ -28,12 +28,12 @@
       "packages/core/src/sandbox-shell-confinement.ts:40-47": [{ "text": "* ## Mechanisms", "sha": "6a09f61402dd" }],
       "packages/core/src/sandbox-shell-confinement.ts:511-515": [{ "text": "const writableRoots = dedupeSorted([", "sha": "dfdef7d41150" }],
       "packages/core/src/sandbox-shell-confinement.ts:63-71": [{ "text": "/**", "sha": "541caf6cc055" }],
-      "packages/core/src/sandbox.ts:1123-1126": [{ "text": "const cwd = this.resolveInsideRoot(command.cwd ?? \".\");", "sha": "66d96ed5d89a" }],
-      "packages/core/src/sandbox.ts:1817-1858": [{ "text": "}", "sha": "d3507fdc0a6e" }],
-      "packages/core/src/sandbox.ts:1917-1945": [{ "text": "* Returns the whole line it graded, and whether `commandApprover` approved it; `undefined` without a policy.", "sha": "5e6a38984e97" }],
-      "packages/core/src/sandbox.ts:7079-7105": [{ "text": "}", "sha": "dfef8ad30d6a" }],
-      "packages/core/src/sandbox.ts:7107-7115": [{ "text": "* (its script or input is code the guard never reads); a spawned shell that runs a script or its", "sha": "4b87261bb67e" }],
-      "packages/core/src/worker-command-approval.ts:719-759": [{ "text": "*/", "sha": "23b25d4aa87e" }]
+      "packages/core/src/sandbox.ts:1124-1127": [{ "text": "const cwd = this.resolveInsideRoot(command.cwd ?? \".\");", "sha": "66d96ed5d89a" }],
+      "packages/core/src/sandbox.ts:1825-1866": [{ "text": "}", "sha": "d3507fdc0a6e" }],
+      "packages/core/src/sandbox.ts:1925-1957": [{ "text": "* Returns the whole line it graded, and whether `commandApprover` approved it; `undefined` without a policy. `unread`: the", "sha": "4f6021069103" }],
+      "packages/core/src/sandbox.ts:7095-7121": [{ "text": "}", "sha": "dfef8ad30d6a" }],
+      "packages/core/src/sandbox.ts:7123-7131": [{ "text": "* (its script or input is code the guard never reads); a spawned shell that runs a script or its", "sha": "4b87261bb67e" }],
+      "packages/core/src/worker-command-approval.ts:722-762": [{ "text": "*/", "sha": "23b25d4aa87e" }]
     }
   }
 }

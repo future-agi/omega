@@ -14,7 +14,7 @@ export const deskRoom = createOmegaRoomRealtimeProvider({
   id: "desk-room",
   credentials: [{ id: "apiKey", use: "api_key", reference: { name: "ROOM_API_KEY" } }]
 });
-const agent = { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-4o-mini" };
+const agent = { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-6-luna" };
 
 export function certifyFromSecrets(room: RealtimeRoomLike, env: Record<string, string>) {
   return runOmegaRealtimeProviderConformanceKit({

@@ -146,7 +146,7 @@ export async function main(db = createShop()) {
     {
       name: "SQL analyst",
       instructions: "You answer questions about the shop database. Look at its tables first.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [describeDatabase(db)]
     },
     "What data is in the shop database?"
@@ -211,7 +211,7 @@ export async function main(db = createShop()) {
       name: "SQL analyst",
       instructions: "You answer questions about the shop database with SQL. " +
         "Look at its tables first. Revenue counts pending and shipped orders only.", // (2)
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [describeDatabase(db), runQuery(db)]
     },
     "Who are our top three customers by revenue?"
@@ -368,7 +368,7 @@ export async function main(db = createShop(), approveTool = terminalApproval()) 
       name: "SQL analyst",
       instructions: "You answer questions about the shop database with SQL, and change it " +
         "with run_write when asked. Revenue counts pending and shipped orders only.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [describeDatabase(db), runQuery(db), runWrite(db)]
     },
     "Order 1003 came back. Mark it refunded.",
@@ -417,7 +417,7 @@ The finished analyst puts the three tools together. It keeps its database betwee
 ```ts
 export async function main(
   question = "Which product earns the most?",
-  model = "openai:gpt-4o-mini",
+  model = "openai:gpt-6-luna",
   { db = openShop(".omega/shop.sqlite"), approveTool = terminalApproval() }: AnalystOptions = {}
 ) {
   const result = await runAgent(
@@ -533,7 +533,7 @@ export async function main(
   options: AnalystOptions = {}
 ) {
   const approveTool = protectCustomers(options.approveTool ?? terminalApproval());
-  return analyst(question, "openai:gpt-4o-mini", { ...options, approveTool });
+  return analyst(question, "openai:gpt-6-luna", { ...options, approveTool });
 }
 ```
 
@@ -563,7 +563,7 @@ export async function main(db = createShop()) {
       name: "SQL analyst",
       instructions: "You answer questions about this SQLite database with SQL. " +
         `Revenue counts pending and shipped orders only.\n\n${schemaOf(db)}`,
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [runQuery(db)]
     },
     "Which product earns the most?"

@@ -32,14 +32,14 @@ test("openai: the output script prints what OpenAI received", async () => {
   assert.deepEqual(await output(), [
     "request 1: POST https://api.openai.com/v1/responses",
     "  headers: authorization: Bearer <OPENAI_API_KEY>",
-    "  body: model gpt-4o-mini, stream true",
+    "  body: model gpt-6-luna, stream true",
     "  instructions: Use the add tool.",
     "  tools: add",
     "  input:",
     "    user: What is 27 + 15?",
     "request 2: POST https://api.openai.com/v1/responses",
     "  headers: authorization: Bearer <OPENAI_API_KEY>",
-    "  body: model gpt-4o-mini, stream true",
+    "  body: model gpt-6-luna, stream true",
     "  instructions: Use the add tool.",
     "  tools: add",
     "  input:",
@@ -66,10 +66,10 @@ test("openai: detail original is kept only for models the registry says accept i
     { type: "image", mimeType: "image/png", data: PIXEL, imageDetail: "original" }
   ]);
   const { requests } = await withReplay({
-    exchanges: [replyExchange(MODELS.openai, { id: "1", text: "A dot." }), replyExchange("openai:gpt-5.5", { id: "2", text: "A dot." })]
-  }, async () => [await image(MODELS.openai), await image("openai:gpt-5.5")]);
+    exchanges: [replyExchange("openai:gpt-4.1", { id: "1", text: "A dot." }), replyExchange("openai:gpt-5.5", { id: "2", text: "A dot." })]
+  }, async () => [await image("openai:gpt-4.1"), await image("openai:gpt-5.5")]);
   const detail = (index: number) => ((requests[index]!.body.input as Json[])[0]!.content as Json[])[1]!.detail;
-  assert.equal(detail(0), "auto", "gpt-4o-mini: the registry has no fact, so original becomes auto");
+  assert.equal(detail(0), "auto", "gpt-4.1: the registry has no fact, so original becomes auto");
   assert.equal(detail(1), "original");
 });
 

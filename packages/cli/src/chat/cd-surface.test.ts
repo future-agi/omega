@@ -6,12 +6,14 @@ import { afterEach, describe, expect, it } from "vitest";
 import { confirmProjectProviders, projectProviderEntries, unconfirmedProjectProviders } from "../connect/project-provider-boundary.js";
 import { resolveProjectId } from "./agent-runtime.js";
 import type { CdRoute } from "./cd-provider.js";
+import { carriedSettings, startedWithCarriedSettings } from "./carried-settings.js";
+import type { ChatSettingsNow } from "./cd-settings.js";
 import { cdRelaunchArgs, createCdSlashCommand, resolveCdTarget } from "./cd-surface.js";
 import { chatRelaunchArgv, pendingChatRelaunch, runChatRelaunchSync, takeChatRelaunch } from "./chat-relaunch.js";
 import { noteConnectedAddress } from "./custom-providers/connected-address.js";
 import { recordDirectoryTrustDecision, savedDirectoryTrustDecision } from "./directory-trust.js";
 import { setManagedSettingsSystemPathForTests } from "./managed-settings.js";
-import { findChatSessionRecord, openChatSessionStore, restoreTranscript, restoreTuiTurnQueue } from "./session-controls.js";
+import { findChatSessionRecord, openChatSessionStore, restoreChatUsageAccounting, restoreTranscript, restoreTuiTurnQueue, zeroChatUsageAccounting, type ChatUsageAccounting } from "./session-controls.js";
 import { createTuiTurnQueue, createTuiTurnQueuePersistence } from "./tui/turn-queue.js";
 import { resolveChatProfileEnvironment } from "./config.js";
 import { createProfile } from "./profiles.js";
@@ -41,7 +43,7 @@ const history: Message[] = [
   { role: "assistant", content: "two files" }
 ];
 
-function run(input: { from: string; env: NodeJS.ProcessEnv; confirm?: (request: { command: string }) => Promise<boolean>; launchArgs?: readonly string[]; json?: boolean; route?: CdRoute; handOverWaiting?: Parameters<typeof createCdSlashCommand>[0]["handOverWaiting"]; profile?: ChatProfileSelection }) {
+function run(input: { from: string; env: NodeJS.ProcessEnv; confirm?: (request: { command: string }) => Promise<boolean>; launchArgs?: readonly string[]; settings?: ChatSettingsNow; usage?: ChatUsageAccounting; json?: boolean; route?: CdRoute; handOverWaiting?: Parameters<typeof createCdSlashCommand>[0]["handOverWaiting"]; profile?: ChatProfileSelection }) {
   let out = "";
   const io: ChatCommandIo = { env: input.env, ...(input.profile !== undefined ? { profile: input.profile } : {}), stdout: { write: (text: string) => { out += text; return true; } } } as ChatCommandIo;
   const promptIo: ChatCommandIo = { ...io, ...(input.confirm !== undefined ? { confirm: input.confirm as ChatCommandIo["confirm"] } : {}) } as ChatCommandIo;
@@ -54,6 +56,8 @@ function run(input: { from: string; env: NodeJS.ProcessEnv; confirm?: (request: 
     workspaceRoot: input.from,
     launchArgs: input.launchArgs ?? ["--backend", "echo", "--workspace", input.from, "--session", "chat-1"],
     ...(input.route !== undefined ? { getRoute: () => input.route } : {}),
+    ...(input.settings !== undefined ? { getSettings: () => input.settings! } : {}),
+    ...(input.usage !== undefined ? { getUsage: () => input.usage } : {}),
     getSessionId: () => "chat-1",
     getHistory: () => history,
     getAgentSpec: () => agent,
@@ -65,6 +69,18 @@ function run(input: { from: string; env: NodeJS.ProcessEnv; confirm?: (request: 
 }
 
 describe("/cd", () => {
+  it("tells the chat there when the person did not name its provider", async () => {
+    const { from, to, env } = fixture();
+    const marks: (string | undefined)[] = [];
+    const spawn = ((_command: string, _args: readonly string[], options: { env: NodeJS.ProcessEnv }) => { marks.push(options.env.OMEGA_CHAT_KEPT_BACKEND); return { status: 0 }; }) as never;
+    for (const route of [undefined, { backend: "anthropic", model: "m" }]) {
+      const input = { from, env, launchArgs: ["--backend", "openai", "--model", "m"], confirm: async () => true };
+      await run({ ...input, ...(route !== undefined ? { route } : {}) }).command.run(`/cd ${to}`, {} as never);
+      runChatRelaunchSync(takeChatRelaunch()!, { env: { ...env }, spawn });
+    }
+    expect(marks).toEqual([undefined, "1"]);
+  });
+
   it("asks for trust in the new folder, carries the history there and restarts the chat on it", async () => {
     const { from, to, env } = fixture();
     const asked: string[] = [];
@@ -516,5 +532,102 @@ describe("/cd with messages that still wait", () => {
     await cd.command.run(`/cd ${to}`, {} as never);
     expect(waiting()).toEqual(["second message", "/status", "third message"]);
     expect(pendingChatRelaunch()?.note).toContain("The messages that still waited were not sent. They are kept in the chat of");
+  });
+});
+
+describe("/cd and what the person set in the chat", () => {
+  afterEach(() => startedWithCarriedSettings({}));
+
+  /** One `/cd`, up to the start of the next chat: its arguments, what it takes over, and what the terminal shows before it. */
+  async function move(at: ReturnType<typeof fixture>, launchArgs: readonly string[], settings: ChatSettingsNow, from = at.from, to = at.to) {
+    recordDirectoryTrustDecision({ workspaceRoot: to, decision: "trusted", sessionId: "test", env: at.env });
+    const cd = run({ from, env: at.env, launchArgs, settings });
+    await cd.command.run(`/cd ${to}`, {} as never);
+    const request = takeChatRelaunch();
+    if (request === undefined) return { output: cd.output() };
+    const spawn = ((_command: string, _args: readonly string[], options: { env: NodeJS.ProcessEnv }) => { startedWithCarriedSettings(options.env); return { status: 0 }; }) as never;
+    const { note, ...quiet } = request;
+    runChatRelaunchSync(quiet, { env: {}, spawn });
+    return { output: cd.output(), args: request.args, note, carried: carriedSettings() };
+  }
+  const NOW: ChatSettingsNow = { mode: "default", launchMode: "default", browser: "auto" };
+  const kept = (args: readonly string[] | undefined) => args?.slice(0, args.indexOf("--workspace")).concat(args.slice(args.indexOf("--session") + 2));
+
+  it("full access that the person took away does not come back, in two moves", async () => {
+    const at = fixture();
+    const first = await move(at, ["--full-access", "--max-budget-usd", "2"], { ...NOW, launchMode: "full-access", spentUsd: 0.5 });
+    expect(kept(first.args)).toEqual(["--max-budget-usd", "2"]);
+    expect(first.carried).toEqual({ mode: "default", spentUsd: 0.5 });
+    const second = await move(at, first.args!, { ...NOW, spentUsd: 0.75 }, at.to, at.from);
+    expect(kept(second.args)).toEqual(["--max-budget-usd", "2"]);
+    expect(second.carried).toEqual({ mode: "default", spentUsd: 0.75 });
+  });
+
+  it("plan mode stays, with what else was set", async () => {
+    const at = fixture();
+    const there = await move(at, ["--effort", "max"], { ...NOW, mode: "plan", browser: "approve", effort: "low", verify: "deep" });
+    expect(kept(there.args)).toEqual(["--browser-approve", "--effort", "low", "--verify-tree=deep"]);
+    expect(there).toMatchObject({ carried: { mode: "plan" }, note: undefined });
+  });
+
+  it("the settings of the new folder can only make it stricter, and one line says so", async () => {
+    const at = fixture();
+    mkdirSync(path.join(at.to, ".omega"), { recursive: true });
+    const folder = (permissionMode: string) => writeFileSync(path.join(at.to, ".omega", "chat.config.json"), JSON.stringify({ permissionMode }));
+    folder("plan");
+    const stricter = await move(at, ["--yolo"], { ...NOW, mode: "full-access", launchMode: "full-access" });
+    expect(kept(stricter.args)).toEqual([]);
+    expect(stricter.carried).toEqual({ mode: "plan" });
+    expect(stricter.note).toContain("permission mode plan");
+    folder("full-access");
+    expect(await move(at, [], NOW)).toMatchObject({ carried: { mode: "default" }, note: undefined });
+  });
+
+  it("does not move without the permission profile of the chat", async () => {
+    const at = fixture();
+    const there = await move(at, [], { ...NOW, profile: "only-here" });
+    expect(there.output).toContain("Not moved: the permission profile of this chat does not work there");
+    expect(there.args).toBeUndefined();
+  });
+
+  it("a profile goes along only when it has the same rules there", async () => {
+    const at = fixture();
+    mkdirSync(path.join(at.to, ".omega"), { recursive: true });
+    const there = (readonly: object) => writeFileSync(path.join(at.to, ".omega", "permission-profiles.json"), JSON.stringify({ profiles: { readonly } }));
+    const settings: ChatSettingsNow = { ...NOW, mode: "plan", profile: "readonly" };
+    expect(kept((await move(at, [], settings)).args)).toEqual(["--permission-profile", "readonly"]);
+    for (const looser of [{ mode: "full-access" }, { mode: "plan", sandboxNetwork: "full" }, { mode: "plan", tools: { allow: ["*"] } }]) {
+      there(looser);
+      const moved = await move(at, ["--permission-profile", "readonly"], settings);
+      expect(moved.args, JSON.stringify(looser)).toBeUndefined();
+      expect(moved.output).toContain("the permission profile readonly has other rules in that folder than here");
+    }
+  });
+
+  it("full access from the profile of the start stays with that profile, and one chosen in the chat ends", async () => {
+    const at = fixture();
+    const full: ChatSettingsNow = { ...NOW, mode: "full-access", profile: "full-access" };
+    expect(await move(at, [], { ...full, launchMode: "full-access" })).toMatchObject({ carried: {}, note: undefined });
+    expect(await move(at, [], full)).toMatchObject({ carried: { mode: "default" }, note: expect.stringContaining("turned on inside the chat") });
+  });
+
+  it("the saved chat there goes on from the tokens and money counted here", async () => {
+    const at = fixture();
+    recordDirectoryTrustDecision({ workspaceRoot: at.to, decision: "trusted", sessionId: "test", env: at.env });
+    const usage: ChatUsageAccounting = { ...zeroChatUsageAccounting(), inputTokens: 1200, outputTokens: 34, billedTotalTokens: 1234, usd: 0.5, billedTotalCostUsd: 0.5, priced: true };
+    await run({ from: at.from, env: at.env, usage }).command.run(`/cd ${at.to}`, {} as never);
+    const { args } = takeChatRelaunch()!;
+    const record = findChatSessionRecord(await openChatSessionStore(args, at.to).list(), args[args.indexOf("--session") + 1]!, resolveProjectId(args, at.to));
+    expect(restoreChatUsageAccounting(record!)).toEqual(usage);
+  });
+
+  it("a session store named by a relative path stays the one it was", async () => {
+    const at = fixture();
+    const there = await move(at, ["--session-store", "sessions.json"], NOW);
+    const store = path.join(at.from, "sessions.json");
+    expect(kept(there.args)).toEqual(["--session-store", store]);
+    const sessionId = there.args![there.args!.indexOf("--session") + 1]!;
+    const opened = openChatSessionStore(there.args!, at.to);
+    expect(findChatSessionRecord(await opened.list(), sessionId, resolveProjectId(there.args!, at.to))).toBeDefined();
   });
 });

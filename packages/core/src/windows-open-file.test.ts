@@ -25,6 +25,7 @@ vi.mock("node:fs/promises", async (load) => {
 
 import { withFileStoreLock } from "./file-store-lock.js";
 import { FileTraceSink } from "./file-trace-sink.js";
+import { FilePermissionStore } from "./permissions.js";
 import { onceFileIsFree } from "./windows-open-file.js";
 
 const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
@@ -72,6 +73,33 @@ describe("a store that another process looks at on Windows", () => {
     ).rejects.toMatchObject({ code: "EPERM" });
     expect(ran).toBe(false);
     expect(await readFile(path.join(lock, "owner.json"), "utf8")).toContain("new holder");
+  });
+
+  it("saves the permission request whose file was being read", async () => {
+    refuse.target = "store.json";
+    refuse.times = 2;
+    const at = new Date().toISOString();
+    const saved = await new FilePermissionStore(file).createRequest({
+      id: "request-1",
+      status: "pending",
+      toolName: "send",
+      callId: "call",
+      runId: "run",
+      traceId: "trace",
+      agentId: "agent",
+      sessionId: "session",
+      reason: "test",
+      arguments: {},
+      argumentKeys: [],
+      permissions: [],
+      requestedAt: at,
+      updatedAt: at,
+    });
+    expect(refuse.times).toBe(0);
+    expect((await new FilePermissionStore(file).listRequests()).map((each) => each.id)).toEqual([
+      saved.id,
+    ]);
+    expect((await readdir(dir)).filter((name) => name.endsWith(".tmp"))).toEqual([]);
   });
 
   it("keeps the trace event whose file was being read", async () => {

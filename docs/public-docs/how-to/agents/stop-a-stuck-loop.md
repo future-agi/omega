@@ -159,7 +159,7 @@ The command above: a scripted model plays the build fixer, and the tools, the th
 
 <!-- verified-by: examples/docs/how-to/agents/ha/stop-a-stuck-loop.live.test.ts -->
 ```text title="Needs OPENAI_API_KEY: run by the key-gated live test, not by CI"
-OMEGA_LIVE_MODEL=openai:gpt-4o-mini OPENAI_API_KEY=... \
+OMEGA_LIVE_MODEL=openai:gpt-6-luna OPENAI_API_KEY=... \
   node --import tsx --experimental-loader ./examples/docs/_shared/workspace-resolve.mjs \
   examples/docs/gaps/gap-verify/stuck-loop.ts
 ```

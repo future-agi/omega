@@ -83,7 +83,7 @@ import { modelProviderDeclaration } from "./model-provider-declaration.js";
 import type { ModelLimits } from "./model-registry/capabilities.js";
 import { routeModelLimits } from "./model-registry/route-limits.js";
 import { vendorChatCompletionsOptions, withPdfFileParts, withVendorToolChoiceNoneRecovery, type ChatCompletionsRouteOptions } from "./chat-completions-vendor-options.js";
-import { ModelProviderHttpError, isRefusedModelRequest, modelProviderHttpError, retryAfterMsFromHeaders } from "./model-provider-http-error.js";
+import { ModelProviderHttpError, isRefusedModelRequest, retryAfterMsFromHeaders } from "./model-provider-http-error.js";
 import { forwardedCountTokens, type ModelTokenCount, type ModelTokenCountOmitted } from "./model-token-count.js";
 import { globalModelFetch } from "./model-http-fetch.js";
 import { isMarkedNonIdempotentRequest, keepModelFetchOnHost, singlePostModelFetch } from "./model-no-send.js";
@@ -91,7 +91,7 @@ import { createOneKeyGatewayReplayScope, isOneKeyResendForbidden, oneKeyGatewayE
 import { modelCall, modelCallDeadlineOptions, type ModelCall } from "./model-call-deadline.js";
 import { isLocalModelBaseUrl } from "./model-stream-stall.js";
 import { registerAnthropicBatchRoute } from "./anthropic-batch-route.js";
-import { ModelStreamInterruptedError, anthropicStreamError, isModelStreamInterruptedError, isStreamTransportCutError, responsesStreamError, streamErrorChunk } from "./model-stream-integrity.js";
+import { ModelStreamInterruptedError, anthropicStreamError, isModelStreamInterruptedError, isStreamTransportCutError, responsesStreamError, sentInsteadOfEvents, streamErrorChunk } from "./model-stream-integrity.js";
 import { modelProviderStreamIntegrityGate, type ModelProviderStreamIntegrityOptions } from "./model-stream-integrity-kit.js";
 export type { ModelProviderStreamIntegrityOptions, ModelProviderStreamIntegrityWire } from "./model-stream-integrity-kit.js";
 import { createRetryingModelProvider, modelErrorHttpStatus, type ModelRetryOptions } from "./model-retry.js";
@@ -808,7 +808,7 @@ export interface ChatCompletionsCompatibleOptions extends OmegaNativeStructuredO
   readonly firstByteTimeoutMs?: number;
   /** The silence limit between streamed answer bytes, in milliseconds; local endpoints default to 300 seconds. */
   readonly streamIdleTimeoutMs?: number;
-  /** The model name sent as the request's `model` field, such as `"gpt-4o-mini"`. */
+  /** The model name sent as the request's `model` field, such as `"gpt-6-luna"`. */
   readonly model: string;
   /** The API base URL; requests go to `<baseUrl>/chat/completions`. */
   readonly baseUrl: string;
@@ -1316,10 +1316,10 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
     if (gatewayEvidence !== undefined && response.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase() === "text/event-stream") {
       return await collectModelStream(this.chatCompletionEvents(response, call.signal, toolNames.reverse, maskDiagnostic, withoutOutputByteLimit(providerRequest)));
     }
-    const parsed = parseChatCompletionJson(await response.text(), gatewayEvidence, maskDiagnostic) as JsonObject;
+    const parsed = parseChatCompletionJson(await response.text(), gatewayEvidence) as JsonObject;
     if (gatewayEvidence !== undefined && isObject(parsed) && isObject(parsed.error)) {
       // Classify the original typed fields; mask only the diagnostic assembled by the existing guard.
-      throw withOneKeyGatewayEvidence(streamErrorChunk(this.id, parsed, (text) => maskDiagnostic(text, gatewayEvidence)), gatewayEvidence);
+      throw withOneKeyGatewayEvidence(streamErrorChunk(this.id, parsed, (text) => maskSentHeaders(response, maskDiagnostic(text, gatewayEvidence))), gatewayEvidence);
     }
     const raw = maskModelFailureDiagnostics(parsed, (text) => maskDiagnostic(text, gatewayEvidence));
     assertNoDeniedProviderSearch(providerRequest.agent, this.id, raw);
@@ -1448,12 +1448,12 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
         break;
       }
 
-      const chunk = parseSseJson(data, gatewayEvidence, maskDiagnostic);
+      const chunk = parseSseJson(data, gatewayEvidence);
       // A vendor may fail mid-stream with an `error` payload (Groq: `event: error`; OpenRouter: an `error` beside
       // `choices` whose `finish_reason` is "error"). It is an error, not an answer, whatever `choices` holds: throw
       // it with the status the payload names (`status_code` or `code`), so a refusal is sent again.
       if (isObject(chunk) && isObject(chunk.error)) {
-        throw withOneKeyGatewayEvidence(this.openRouterFailure(streamErrorChunk(this.id, chunk, (text) => maskDiagnostic(text, gatewayEvidence)), chunk), gatewayEvidence);
+        throw withOneKeyGatewayEvidence(this.openRouterFailure(streamErrorChunk(this.id, chunk, (text) => maskSentHeaders(response, maskDiagnostic(text, gatewayEvidence))), chunk), gatewayEvidence);
       }
       // A chunk that shows a search the agent denied fails the stream before the chunk or its text reaches the caller.
       assertNoDeniedProviderSearch(request?.agent, this.id, chunk);
@@ -2598,7 +2598,7 @@ export class StructuredResponsesProvider implements ModelProvider {
       resendForbidden = isOneKeyResendForbidden(response);
       roundForbidden = settledGatewaySuccess(oneKeyGatewayEvidenceOf(response)) ? false : resendForbidden;
       const parsed = maskModelFailureDiagnostics(
-        parseChatCompletionJson(await response.text(), oneKeyGatewayEvidenceOf(response), maskDiagnostic) as JsonObject,
+        parseChatCompletionJson(await response.text(), oneKeyGatewayEvidenceOf(response)) as JsonObject,
         (text) => maskDiagnostic(text, oneKeyGatewayEvidenceOf(response)));
       if (!this.bodyOptions.background) {
         assertNoDeniedProviderSearch(providerRequest.agent, this.id, parsed);
@@ -2674,7 +2674,7 @@ export class StructuredResponsesProvider implements ModelProvider {
       if (report !== undefined) report.polls += 1;
       if (!poll.ok) throw withKeyErrorMessage(this, await promptCacheHttpError(this.id, poll, maskDiagnostic), maskDiagnostic);
       const raw = maskModelFailureDiagnostics(
-        parseChatCompletionJson(await poll.text(), evidence, maskDiagnostic) as JsonObject,
+        parseChatCompletionJson(await poll.text(), evidence) as JsonObject,
         (text) => maskDiagnostic(text, evidence));
       if (!active(ownField(raw, "status"))) return this.backgroundOutcome(raw);
     }
@@ -3000,7 +3000,7 @@ export class StructuredResponsesProvider implements ModelProvider {
         throw new Error(`Model provider ${this.id} Responses stream emitted data after [DONE].`);
       }
 
-      const event = maskModelFailureDiagnostics(parseSseJson(data, oneKeyGatewayEvidenceOf(response), maskDiagnostic),
+      const event = maskModelFailureDiagnostics(parseSseJson(data, oneKeyGatewayEvidenceOf(response)),
         (text) => maskDiagnostic(text, oneKeyGatewayEvidenceOf(response)));
       assertNoDeniedProviderSearch(providerRequest.agent, this.id, event);
       yield {
@@ -3068,7 +3068,7 @@ export class StructuredResponsesProvider implements ModelProvider {
         const resendForbidden = isOneKeyResendForbidden(posted.response);
         roundForbidden = settledGatewaySuccess(oneKeyGatewayEvidenceOf(posted.response)) ? false : resendForbidden;
         const parsed = maskModelFailureDiagnostics(
-          parseChatCompletionJson(await posted.response.text(), oneKeyGatewayEvidenceOf(posted.response), mask) as JsonObject,
+          parseChatCompletionJson(await posted.response.text(), oneKeyGatewayEvidenceOf(posted.response)) as JsonObject,
           (text) => mask(text, oneKeyGatewayEvidenceOf(posted.response)));
         assertNoDeniedProviderSearch(providerRequest.agent, this.id, parsed);
         return parsed;
@@ -3257,9 +3257,9 @@ export class StructuredResponsesProvider implements ModelProvider {
           }
         : undefined
     );
-    const split = chained === undefined
-      ? splitAll(request.messages)
-      : { instructions: splitAll(request.messages).instructions, input: splitAll(request.messages.slice(chained.newMessagesFrom)).input };
+    const split = splitAll(request.messages);
+    // A chained call leaves out what the stored response has. The rest is cut from the whole: how a message is sent depends on those before it.
+    if (chained !== undefined) split.input.splice(0, splitAll(request.messages.slice(0, chained.newMessagesFrom)).input.length);
     // The Responses API enforces tool names match ^[a-zA-Z0-9_-]+$ — Omega tools use dotted names
     // (e.g. terminal.exec), so sanitize on the way out (and restore on the way back in generate()).
     // Replayed `function_call` items in the input must use the SAME sanitized name as the tools array.
@@ -4791,7 +4791,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
         false,
         modelCall(this.fetchImpl, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS)
       );
-      const raw = (await response.json()) as JsonObject;
+      const mask = anthropicFailureMask(response); const raw = maskModelFailureDiagnostics((await readModelJson(response)) as JsonObject, mask);
       assertNoDeniedProviderSearch(providerRequest.agent, this.id, raw, this.vendorQualifiedId);
       assertNoDeniedMcpToolUse(providerRequest.agent, this.id, raw);
       const parsed = withUnmetToolChoice(this.parseMessage(raw, providerRequest.tools, this.continuesCompaction(response)), providerRequest, this.options.model);
@@ -4869,7 +4869,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
       // Anthropic's documented mid-stream failure (`event: error`, e.g. `overloaded_error`, which "would normally
       // correspond to an HTTP 529"): an error with the status its type maps to, never the text so far as an answer.
       if (event.type === "error") {
-        throw anthropicStreamError(this.id, event);
+        throw anthropicStreamError(this.id, event, anthropicFailureMask(response));
       }
       assertNoDeniedProviderSearch(providerRequest.agent, this.id, event, this.vendorQualifiedId);
       assertNoDeniedMcpToolUse(providerRequest.agent, this.id, event);
@@ -5013,7 +5013,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
     let defaultsRetried = false;
     while (true) {
       if (attempt > 0) request = refreshProviderRequestMask(request);
-      const { response, tokens, token, headers, body } = await this.sendOnce(request, stream, call, count);
+      const { response, tokens, token, headers, mask, body } = await this.sendOnce(request, stream, call, count);
       if (response.ok) {
         return response;
       }
@@ -5027,7 +5027,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
         request = refreshProviderRequestMask(request);
         continue;
       }
-      if (count !== undefined) throw withKeyErrorMessage(this, await anthropicCountTokensError(this.id, response), (text) => modelFailureDiagnosticMask(request, headers, token)(text));
+      if (count !== undefined) throw withKeyErrorMessage(this, await anthropicCountTokensError(this.id, response), mask);
       // A 400 that names a feature this provider turned on by default is retried once without it; the provider then stops
       // sending it. A feature the caller set is kept, and a second failure is the error as it came.
       if (response.status === 400 && !thinkingRefused && !defaultsRetried && !isOneKeyResendForbidden(response)) {
@@ -5037,16 +5037,16 @@ export class AnthropicMessagesProvider implements ModelProvider {
           const retried = await this.sendOnce(request, stream, call, undefined);
           if (retried.response.ok) return retried.response;
           if (retried.response.status === 400) undo();
-          throw redactAnthropicMcpTokens(await modelProviderHttpError(this.id, maskErrorBody(retried.response, [...retried.tokens, ...sentCredentialSpellings(retried.headers, retried.token)])), [...retried.tokens, ...sentCredentialSpellings(retried.headers, retried.token)]);
+          throw redactAnthropicMcpTokens(await promptCacheHttpError(this.id, maskErrorBody(retried.response, [...retried.tokens, ...sentCredentialSpellings(retried.headers, retried.token)]), retried.mask), [...retried.tokens, ...sentCredentialSpellings(retried.headers, retried.token)]);
         }
       }
-      // An error body can echo the request, MCP tokens included: they are replaced before the error leaves. A key error's vendor reply is masked as other routes mask it.
-      throw withKeyErrorMessage(this, redactAnthropicMcpTokens(await modelProviderHttpError(this.id, maskErrorBody(maskErrorBody(response, [...tokens, ...sentCredentialSpellings(headers, token)]), (text) => modelFailureDiagnosticMask(request, headers, token)(text))), [...tokens, ...sentCredentialSpellings(headers, token)]), (text) => modelFailureDiagnosticMask(request, headers, token)(text));
+      // An error body can echo the request, its key and MCP tokens included: they are replaced before the error leaves, as other routes do.
+      throw withKeyErrorMessage(this, redactAnthropicMcpTokens(await promptCacheHttpError(this.id, maskErrorBody(response, [...tokens, ...sentCredentialSpellings(headers, token)]), mask), [...tokens, ...sentCredentialSpellings(headers, token)]), mask);
     }
   }
 
   /** One POST of `/v1/messages`, with the token resolved fresh. */
-  private async sendOnce(request: ModelRequest, stream: boolean, call: ModelCall, count?: AnthropicCountSink): Promise<{ readonly response: Response; readonly tokens: readonly string[]; readonly token: string; readonly headers: Readonly<Record<string, string>>; readonly body: JsonObject }> {
+  private async sendOnce(request: ModelRequest, stream: boolean, call: ModelCall, count?: AnthropicCountSink): Promise<{ readonly response: Response; readonly tokens: readonly string[]; readonly token: string; readonly headers: Readonly<Record<string, string>>; readonly mask: (text: string) => string; readonly body: JsonObject }> {
     const { body: withTokens, tokens } = await this.withMcpTokens(count === undefined ? this.body(request, stream, false, true) : this.countBody(request, count));
     const body = JSON.stringify(withTokens);
     const { headers: builtHeaders, token } = await this.buildHeaders(stream);
@@ -5063,7 +5063,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
       body,
       ...signalInit(call.signal)
     });
-    return { response, tokens, token, headers, body: withTokens };
+    return { response, tokens, token, headers, mask: keepAnthropicFailureMask(response, modelFailureDiagnosticMask(request, headers, token), tokens, token), body: withTokens };
   }
 
   /** The body with each MCP server's token resolved for this request; the token is in the outgoing body only. */
@@ -7216,11 +7216,11 @@ function modelProviderConformanceSummary(providerId: string, status: OmegaProofR
 }
 
 /**
- * Build a {@link ModelProvider} from a `vendor:model` string (e.g. `openai:gpt-4o-mini`,
+ * Build a {@link ModelProvider} from a `vendor:model` string (e.g. `openai:gpt-6-luna`,
  * `anthropic:claude-sonnet-4-6`, `groq:openai/gpt-oss-120b`), reading the key from the vendor's
  * env var. Called directly, a bare `model` (no `vendor:`) means OpenAI. `runAgent` infers a provider
- * only for a model string with a colon, so `runAgent` with `model: "gpt-4o-mini"` and no `providers`
- * fails with `Agent contract blocked: $.model: No provider is registered for model 'gpt-4o-mini'.`
+ * only for a model string with a colon, so `runAgent` with `model: "gpt-6-luna"` and no `providers`
+ * fails with `Agent contract blocked: $.model: No provider is registered for model 'gpt-6-luna'.`
  * The provider id is the FULL spec, so it routes from `agent.spec.model`; the bare model is sent on the wire.
  */
 export function createProviderFromModel(modelSpec: string, options: CreateProviderFromModelOptions = {}): ModelProvider {
@@ -7276,7 +7276,7 @@ function buildProviderFromModel(modelSpec: string, options: CreateProviderFromMo
   const vendor = (sep > 0 ? modelSpec.slice(0, sep) : "openai").toLowerCase();
   const model = sep > 0 ? modelSpec.slice(sep + 1) : modelSpec;
   if (model.length === 0) {
-    throw new Error(`Invalid model spec '${modelSpec}'. Use 'vendor:model' (e.g. 'openai:gpt-4o-mini').`);
+    throw new Error(`Invalid model spec '${modelSpec}'. Use 'vendor:model' (e.g. 'openai:gpt-6-luna').`);
   }
   const env = options.env ?? (typeof process !== "undefined" ? process.env : {});
   const native = routeNativeDefault(options);
@@ -9736,6 +9736,7 @@ class ResponsesStreamState {
 export interface SseStreamContext {
   readonly providerId: string;
   readonly api: string;
+  /** What ends a whole answer. With it, a body that ends with no event in it is an error that says what came instead. */
   readonly expected?: string;
 }
 
@@ -9756,6 +9757,7 @@ export async function* readServerSentEventData(
   let reachedEof = false;
   let bytesReceived = 0;
   let eventsReceived = 0;
+  let opening = "";
 
   try {
     while (true) {
@@ -9767,7 +9769,9 @@ export async function* readServerSentEventData(
       if (value !== undefined) {
         bytesReceived += value.byteLength;
       }
-      buffer += decoder.decode(value, { stream: true });
+      const text = decoder.decode(value, { stream: true });
+      if (eventsReceived === 0 && opening.length < 2_048) opening += text.slice(0, 2_048);
+      buffer += text;
       buffer = buffer.replace(/\r\n/g, "\n");
       for (const data of drainSseData(buffer, (remaining) => {
         buffer = remaining;
@@ -9784,6 +9788,15 @@ export async function* readServerSentEventData(
     })) {
       eventsReceived += 1;
       yield data;
+    }
+    if (context?.expected !== undefined && eventsReceived === 0 && signal?.aborted !== true) {
+      throw new ModelStreamInterruptedError(
+        context.providerId,
+        context.api,
+        context.expected,
+        `Model provider ${context.providerId} stream ended before ${context.expected} (${context.api}): the answer is incomplete. ${sentInsteadOfEvents(opening)}`,
+        { eventsReceived, bytesReceived }
+      );
     }
   } catch (caught) {
     if (context !== undefined && eventsReceived > 0 && signal?.aborted !== true && isStreamTransportCutError(caught)) {
@@ -9894,28 +9907,16 @@ function maskChatCompletionRawDiagnostic(raw: JsonObject, evidence?: OneKeyGatew
   }
 }
 
-function parseChatCompletionJson(
-  data: string, evidence?: OneKeyGatewayEvidence,
-  maskDiagnostic?: (text: string, evidence?: OneKeyGatewayEvidence) => string
-): unknown {
+function parseChatCompletionJson(data: string, evidence?: OneKeyGatewayEvidence): unknown {
   try {
-    return JSON.parse(data) as unknown;
+    return parseModelJson(data);
   } catch (error) {
-    if (evidence === undefined && maskDiagnostic === undefined) throw error;
-    // Native syntax errors can quote input bytes; never retain the original as a cause.
-    const mask = (text: string) => maskDiagnostic !== undefined ? maskDiagnostic(text, evidence)
-      : evidence !== undefined ? maskOneKeyGatewayDiagnostic(text, evidence) : text;
-    const masked = new SyntaxError(mask(error instanceof Error ? error.message : "Invalid provider JSON."));
-    if (masked.stack !== undefined) masked.stack = mask(masked.stack);
-    throw withOneKeyGatewayEvidence(masked, evidence);
+    throw withOneKeyGatewayEvidence(error as Error, evidence);
   }
 }
 
-function parseSseJson(
-  data: string, evidence?: OneKeyGatewayEvidence,
-  maskDiagnostic?: (text: string, evidence?: OneKeyGatewayEvidence) => string
-): JsonObject {
-  const parsed = parseChatCompletionJson(data, evidence, maskDiagnostic);
+function parseSseJson(data: string, evidence?: OneKeyGatewayEvidence): JsonObject {
+  const parsed = parseChatCompletionJson(data, evidence);
   if (!isObject(parsed)) {
     throw new Error("Expected streamed chat completion chunk to be a JSON object.");
   }
@@ -10135,16 +10136,7 @@ function modelFailureDiagnosticMask(
   const maskCache = promptCacheDiagnosticMask(request);
   const values: string[] = [];
   if (apiKey !== undefined) values.push(apiKey, ...sentCredentialParts("authorization", apiKey));
-  for (const [name, value] of Object.entries(headers)) {
-    // These two framing constants are not route credentials. Explicit route/header values are known,
-    // not guessed from their shape; authorization additionally identifies its sent credential component.
-    if (name.toLowerCase() === "content-type" || name.toLowerCase() === "accept") continue;
-    values.push(...sentCredentialValues(name, value)); // a server may repeat one part alone
-    if (name.toLowerCase() === "authorization" || name.toLowerCase() === "proxy-authorization") {
-      const credential = /^(?:Bearer|Basic)\s+(.+)$/i.exec(value)?.[1];
-      if (credential !== undefined) values.push(credential);
-    }
-  }
+  values.push(...sentHeaderValues(Object.entries(headers)));
   const spellings = secretValueSpellings(values);
   return (text, evidence) => {
     // Only dispatch entry and retry/recovery refresh collect registered values. Composition reads
@@ -10370,7 +10362,8 @@ function declineFromResponsesIncomplete(raw: JsonObject): ModelDecline | undefin
 // Provider masking imports are kept with the other value imports above.
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { carryProviderRequestMask, refreshProviderRequestMask, isProtectedProviderMessageOrigin } from "./provider-secret-mask.js";
+import { maskSentHeaders, parseModelJson, readModelJson, sentHeaderValues } from "./sent-key-mask.js";
+import { carryProviderRequestMask, maskKnownCredentialValues, refreshProviderRequestMask, isProtectedProviderMessageOrigin } from "./provider-secret-mask.js";
 
 // One Gateway API key (ONE-KEY, mock-first): a `vendor:model` call with no key of its own, and every
 // `futureagi:<catalogue-id>` call, goes through the Future AGI gateway with the key in AGENTCC_API_KEY (the rule is in
@@ -10713,4 +10706,27 @@ function withToolProperties(schema: JsonObject): JsonObject {
   if (properties !== null && typeof properties === "object" && !Array.isArray(properties)) return schema;
   if (type !== "object" && (type !== undefined || ["anyOf", "oneOf", "allOf", "$ref"].some((key) => Object.hasOwn(schema, key)))) return schema;
   return { ...schema, type: "object", properties: {} };
+}
+
+/** The failure mask of each Anthropic Messages answer: the values its request was sent with, the MCP tokens in its body included. */
+const anthropicFailureMasks = new WeakMap<Response, (text: string) => string>();
+
+function keepAnthropicFailureMask(
+  response: Response,
+  mask: (text: string, evidence?: OneKeyGatewayEvidence) => string,
+  tokens: readonly string[],
+  key: string
+): (text: string) => string {
+  // Longest first, so no part of a longer value is left behind: a token that is a part of the key comes after the key.
+  const longestFirst = tokens.filter((token) => token !== "").sort((a, b) => b.length - a.length);
+  const without = (text: string, inKey: boolean): string =>
+    longestFirst.filter((token) => key.includes(token) === inKey).reduce((out, token) => out.split(token).join("[redacted]"), text);
+  const masked = (text: string): string => without(mask(without(text, false), oneKeyGatewayEvidenceOf(response)), true);
+  anthropicFailureMasks.set(response, masked);
+  return masked;
+}
+
+function anthropicFailureMask(response: Response): (text: string) => string {
+  const mask = anthropicFailureMasks.get(response) ?? maskKnownCredentialValues;
+  return (text) => maskSentHeaders(response, mask(text));
 }

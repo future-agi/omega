@@ -5,7 +5,7 @@ const helper = {
   id: "helper",
   name: "Helper",
   instructions: "Answer briefly.",
-  model: "openai:gpt-4o-mini"
+  model: "openai:gpt-6-luna"
 };
 
 export async function main(collector = "http://localhost:4318", sampleRatio = 0.1) {

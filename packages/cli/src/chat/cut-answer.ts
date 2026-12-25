@@ -6,6 +6,11 @@ import {
 } from "@omega/core";
 /** What a chat says when an answer it was showing was cut off. The part shown is kept in the session, so both ways on work. */
 export const CUT_ANSWER_HEADLINE = "The connection dropped before the answer was complete.";
+/** The headline for the failure `message`: an answer that went silent twice did not end with a dropped connection. */
+export const cutAnswerHeadline = (message: string): string =>
+  / attempts, each stalled\)/u.test(message)
+    ? "The provider stopped answering twice, so the answer is not complete."
+    : CUT_ANSWER_HEADLINE;
 export const CUT_ANSWER_NEXT = 'Type "continue" to go on from there, or /retry to ask again.';
 export const CUT_ANSWER_KEPT = `The part shown above is kept. ${CUT_ANSWER_NEXT}`;
 const DROPPED: ReadonlySet<string> = new Set([

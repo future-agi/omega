@@ -1,5 +1,5 @@
 // A stand-in for Google's endpoints, for the Vertex media example's test: a throwaway service
-// account key, a token endpoint, and the Imagen, Veo and Text-to-Speech answers, recorded as they
+// account key, a token endpoint, and the Veo and Text-to-Speech answers, recorded as they
 // are called. Nothing leaves the machine.
 import { generateKeyPairSync } from "node:crypto";
 import { mkdtempSync, writeFileSync } from "node:fs";
@@ -39,9 +39,6 @@ export async function withFakeGoogle<T>(run: () => Promise<T>): Promise<{ result
     const json = (value: unknown) =>
       new Response(JSON.stringify(value), { status: 200, headers: { "content-type": "application/json" } });
     if (url === "https://oauth2.googleapis.com/token") return json({ access_token: "ya29.test", expires_in: 3600 });
-    if (url.endsWith(":predict") && url.includes("imagen")) {
-      return json({ predictions: [{ bytesBase64Encoded: bytes("png-bytes"), mimeType: "image/png" }] });
-    }
     if (url.endsWith(":predictLongRunning")) return json({ name: "projects/docs-project/operations/op-1" });
     if (url.endsWith(":fetchPredictOperation")) {
       polls += 1;

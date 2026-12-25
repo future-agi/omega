@@ -1,7 +1,7 @@
 # Approvals and safety
 <!-- page: type=core-component status=ready evidence=ci applies-to=cli,chat -->
 
-Four layers decide what `omega chat` may do without asking you: a permission mode, an approval gate that rates each risky tool call, a sandbox around files and the shell, and a trust decision for each directory. [Sandbox and safety](sandbox-and-safety.md) covers the sandbox, directory trust, spend and privacy. Read this after [The terminal agent](index.md).
+Four layers decide what `omega chat` may do without asking you: a permission mode, an approval gate that rates each risky tool call, a sandbox around files and the shell, and a trust decision per directory. [Sandbox and safety](sandbox-and-safety.md) covers the sandbox, directory trust, spend and privacy. Read this after [The terminal agent](index.md).
 
 <!-- glance -->
 - **Commands:** `/mode`, `/approve`, `/permissions`, `/sandbox`, `/privacy`; launch flags `--trust-directory` and `--dangerously-allow-all-tools`
@@ -41,14 +41,14 @@ The live test runs the release session on Gemini 3.5 Flash through Vertex AI in 
 
 ## Smallest working example
 
-A scripted model asks for the risky actions under each of the four modes. The session is piped: nobody approves. `--backend gateway` takes its endpoint from `OMEGA_MODEL_BASE_URL`, `OMEGA_MODEL` and `OMEGA_MODEL_API_KEY` ([Configuration](setup-and-login.md#configuration)). From the repository root, this launcher serves it, prints those as an `export` line and keeps running; Ctrl-C stops it:
+A scripted model asks for the risky actions under each of the four modes. The session is piped: nobody approves. `--backend gateway` takes its endpoint from `OMEGA_MODEL_BASE_URL`, `OMEGA_MODEL` and `OMEGA_MODEL_API_KEY` ([Configuration](setup-and-login.md#configuration)). From the repository root, this launcher serves it, prints those as an `export` line and runs until Ctrl-C:
 
 <!-- verified-by: examples/docs/chat/ch1/approvals-model.test.ts -->
 ```bash
 node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/chat/ch1/approvals-model.ts
 ```
 
-In another shell, run that export line and create a fresh scratch project. The piped chat below trusts this directory so it can demonstrate the permission modes; individual tool calls still go through the approval gate and sandbox.
+In another shell, run that export line and create a scratch project. The piped chat below trusts this directory to demonstrate the permission modes; tool calls still go through the approval gate and sandbox.
 
 <!-- verified-by: examples/docs/chat/ch1/approvals-model.test.ts -->
 ```bash
@@ -94,7 +94,7 @@ NOTES.md written: true
 build/ still there: true
 ```
 
-In the default mode the listing and the saved fact ran; the `chmod`, the write and the delete were declined, and the sandbox refused `cat .env` before any prompt. `auto-edit` let the write through, `plan` refused it, and `full-access` ran the `chmod` the others held but still refused `.env`. The files on disk agree.
+In the default mode the listing and the saved fact ran; the `chmod`, the write and the delete were declined, and the sandbox refused `cat .env` before any prompt. `auto-edit` let the write through, `plan` refused it, and `full-access` ran the `chmod` the others held but still refused `.env`.
 
 ## Options
 
@@ -117,13 +117,13 @@ In the default mode the listing and the saved fact ran; the `chmod`, the write a
 | `/privacy diagnostics on\|off` | command | off | The local diagnostics ledger. It records the timing of each full-screen chat turn, which `/doctor perf` reads, with no prompt or answer text; nothing in it leaves your machine |
 | `OMEGA_NO_UPDATE_CHECK=1`, `OMEGA_OFFLINE=1`, `OMEGA_TRAJECTDB_AUTODETECT=0` | environment | unset | Turn off the three automatic network requests the CLI makes (update check, model catalog refresh, and local TrajectDB loopback health probe) |
 
-The mode and `--dangerously-allow-all-tools` set the baseline for the session. `/approve` and the `always` choice on an approval card add narrow exceptions to it, and `/permissions` lists every exception in force.
+The mode and `--dangerously-allow-all-tools` set the session's baseline. `/approve` and the `always` choice on an approval card add narrow exceptions to it, and `/permissions` lists every exception in force.
 
 `--trust-directory` decides whether this directory gets those exceptions at all, and whether its instruction files reach the model. The confinement variables change what the shell may touch. The budgets and `--max-turns` bound how much one session or one turn may spend; only `--max-turns` stops anything.
 
 <details><summary>Source</summary>
 
-The modes and their descriptions: `packages/cli/src/chat/operator-state.ts:27-104`; the ⇧⇥ cycle leaves out `full-access`, `packages/cli/src/chat/operator-state.ts:60-62` and `packages/cli/src/chat/tui/App.tsx:3372-3384`. Command usage lines are the chat's registry (`/commands --all --json`, [Slash commands](slash-commands.md)). Confinement variables: `packages/cli/src/chat/sandbox-policy.ts:88-131`. Browser autonomy: `packages/cli/src/chat/browser-approval-posture.ts:84-114`. `--max-turns` is read by `resolveChatMaxTurns`, `packages/cli/src/chat/omega-runtime.ts:457-477`. `--preaction-deny` builds a default-deny authorizer that trusts only tools whose read-only claim counts: `packages/cli/src/chat/omega-runtime.ts:479-491`.
+The modes and their descriptions: `packages/cli/src/chat/operator-state.ts:27-104`; the ⇧⇥ cycle leaves out `full-access`, `packages/cli/src/chat/operator-state.ts:60-62` and `packages/cli/src/chat/tui/App.tsx:3378-3390`. Command usage lines are the chat's registry (`/commands --all --json`, [Slash commands](slash-commands.md)). Confinement variables: `packages/cli/src/chat/sandbox-policy.ts:88-131`. Browser autonomy: `packages/cli/src/chat/browser-approval-posture.ts:84-114`. `--max-turns` is read by `resolveChatMaxTurns`, `packages/cli/src/chat/omega-runtime.ts:457-477`. `--preaction-deny` builds a default-deny authorizer that trusts only tools whose read-only claim counts: `packages/cli/src/chat/omega-runtime.ts:479-491`.
 
 </details>
 
@@ -134,13 +134,13 @@ The modes and their descriptions: `packages/cli/src/chat/operator-state.ts:27-10
 | `default` | High-risk actions ask, except read-only browser steps and approvals you already granted | Every new session |
 | `auto-edit` | File edits in the workspace run; deletes and shell commands still ask | `/mode auto-edit`, ⇧⇥, or allow edits this session on an edit card |
 | `plan` | Read-only: only tools that declare themselves read-only run, and an MCP, forged or team-written tool's own claim does not count, so the agent reads, searches and proposes | `/mode plan`, or ⇧⇥ |
-| `full-access` | Everything runs without a card, except `rm` in a confined shell, which asks when someone can answer (a headless run deletes without asking), and a line too long to check, which asks and is refused when nobody can answer | `/mode full-access`, or `--dangerously-allow-all-tools`, which prints a warning at launch |
+| `full-access` | Everything runs without a card, except `rm` in a confined shell, which asks when someone can answer (a headless run deletes without asking), and a line that cannot be fully checked, which asks and is refused when nobody can answer | `/mode full-access`, or `--dangerously-allow-all-tools`, which prints a warning at launch |
 
 ⇧⇥ does not land on `full-access`, and `/mode yolo`, `bypass` or `all` are refused rather than read as full access. `/yolo` explains how to reach it.
 
 <details><summary>Source</summary>
 
-`describePermissionMode` and the refused aliases: `packages/cli/src/chat/operator-state.ts:83-119`. Plan mode keeps only tools that declare `readOnly: true`, from a source whose own hints count: `planModeRefuses`, `packages/cli/src/chat/approval-gate.ts:565-576`, and the sources, `packages/core/src/tool-source.ts:1-49`. The launch warning: `packages/cli/src/chat-command.ts:827-834`.
+`describePermissionMode` and the refused aliases: `packages/cli/src/chat/operator-state.ts:83-119`. Plan mode keeps only tools that declare `readOnly: true`, from a source whose own hints count: `planModeRefuses`, `packages/cli/src/chat/approval-gate.ts:565-576`, and the sources, `packages/core/src/tool-source.ts:1-49`. The launch warning: `packages/cli/src/chat-command.ts:830-842`.
 
 </details>
 
@@ -165,7 +165,7 @@ Any other tool, whatever its name, is decided by the mode and where it comes fro
 
 An MCP tool, a forged, team-written or composite tool, or a tool with no known source does not get a more permissive answer than Omega's own tool gets for the same call, whatever it declares. When its call reaches the gate (a trusted MCP server's read-only tools are not sent there outside plan mode):
 
-- `full-access` approves its call, but asks about a `command` argument that runs `rm` in a confined shell or is too long to check;
+- `full-access` approves its call, but asks about a `command` argument that runs `rm` in a confined shell or cannot be fully checked;
 - `plan` refuses it;
 - the default and auto-edit modes ask about it, rated high risk or higher;
 - `omega web` refuses it.
@@ -174,7 +174,7 @@ In the default and auto-edit modes, a `command` argument of any tool that is not
 
 In the full-screen interface, a command card offers once (`1`), this session (`2`), `always` in this project (`3`), or deny. A delete and a confined `rm` offer once or deny only. Pressing Enter on a card takes its default: an edit card approves once, but a command card and an MCP-tool card deny.
 
-A card for an edit or a write offers once, allow edits this session, or deny; an edit at a line-mode prompt offers once or deny only. Allow edits this session makes the change and turns on `auto-edit` for the rest of the session, the same switch as ⇧⇥ and `/mode auto-edit`; `/mode default` turns it off again. On an edit card, `2` or ⇧⇥ chooses it.
+A card for an edit or a write offers once, allow edits this session, or deny; an edit at a line-mode prompt offers once or deny only. Allow edits this session makes the change and turns on `auto-edit` for the rest of the session, the same switch as ⇧⇥ and `/mode auto-edit`; `/mode default` turns it off. On an edit card, `2` or ⇧⇥ chooses it.
 
 A card fits the terminal and keeps your scrollback; on a terminal too short for its smallest layout it overflows, says so and opens on deny. No terminal cuts its rows, and characters you cannot see appear as codes such as `\u200b`. An edit card drops context before changes. When changed lines do not all fit, it shows `+N changed lines hidden — v to view` and opens on deny.
 
@@ -186,7 +186,7 @@ A refused call does not run; the model gets the reason as the tool's result and 
 
 <details><summary>Source</summary>
 
-The gate: `packages/cli/src/chat/approval-gate.ts:624-938`; the identity it keys on: `packages/core/src/built-in-tool-identity.ts:20-46`; a tool that is not Omega's own: `packages/cli/src/chat/approval-gate.ts:2600-2624`, with its source, `packages/core/src/tool-source.ts:1-49`. The source reads the call's annotations, their provenance and its kind only where the call holds them, itself or through its own class or base object (`packages/core/src/own-fields.ts:76-85`). One that only `Object.prototype` holds is absent, so the call has no known source. Shell lines: only `low` auto-runs, `packages/cli/src/chat/approval-gate.ts:1202-1223`; the risk patterns are `classifyOmegaCommandRisk`, `packages/core/src/worker-command-approval.ts:46-632`, and the shapes that escalate a low-risk line are `terminalCommandEscalation`, `packages/cli/src/chat/approval-gate.ts:1034-1063`, with its patterns at `:1586-1639`. Which calls reach the gate at all: the runtime's approval policy, `packages/core/src/runtime.ts:10902-10921`, and in a reduced directory every tool that declares `openWorld` or a network permission, `packages/cli/src/chat/unattended-trust-gate.ts:104-111` and `packages/cli/src/chat/unattended-trust-gate.ts:57-64`. The card's four answers: `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:69-87`. An edit and a write offer the session answer to a card only: `packages/cli/src/chat/approval-gate.ts:162-191` and `packages/cli/src/chat/approval-gate.ts:263`; its label and gloss are `packages/cli/src/chat/tui/components/approval-card-text.ts:402-418`, and choosing it turns on `auto-edit`, `packages/cli/src/chat/tui/live-controller.ts:15045-15050`. ⇧⇥ answers it like `2`: `packages/cli/src/chat/tui/components/approval-keys.ts:275-287`. The card's height budget and layout: `packages/cli/src/chat/tui/components/approval-card-layout.ts:25-33` and `packages/cli/src/chat/tui/components/approval-card-layout.ts:165-296`; changed lines first: `packages/cli/src/chat/tui/components/approval-card-text.ts:280-351`. The preview's 80-line cap and its closing line are `packages/cli/src/chat/approval-edit-preview.ts:27` and `packages/cli/src/chat/approval-edit-preview.ts:37-43`, and the card keeps that line at `packages/cli/src/chat/tui/components/approval-card-text.ts:248-256`. Opening on deny: `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:465-478`; `v`: `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:703-773`. Not every call reaches the gate: core exempts a trusted MCP server's read-only, non-destructive tool from approval (`packages/core/src/mcp.ts:4182-4225`), though plan mode sends its call there (`planModeApprovalRequirement`, `packages/cli/src/chat/approval-gate.ts:591-598`). Omega's other chat tools with `local` provenance also carry the identity, except the tools the terminal-UI benchmark harness loads from a fixture file. `schedule_task` (full-screen terminal), and `forge_tool` and `improve_tool` (added by `--forge-tools`), carry the identity and no provenance, and none of them declares itself read-only. `packages/cli/src/chat/cli-tool-identity.test.ts` lists the read-only tools defined in `packages/cli/src` that carry the identity with `local` provenance and checks that the identity changes no gate's decision for them; it also lists the tools that carry only `local` provenance, and for the three it checks that the identity changes only `omega web`'s answer, which mounts none of them.
+The gate: `packages/cli/src/chat/approval-gate.ts:624-938`; the identity it keys on: `packages/core/src/built-in-tool-identity.ts:20-46`; a tool that is not Omega's own: `packages/cli/src/chat/approval-gate.ts:2600-2624`, with its source, `packages/core/src/tool-source.ts:1-49`. The source reads the call's annotations, their provenance and its kind only where the call holds them, itself or through its own class or base object (`packages/core/src/own-fields.ts:76-85`). One that only `Object.prototype` holds is absent, so the call has no known source. Shell lines: only `low` auto-runs, `packages/cli/src/chat/approval-gate.ts:1202-1223`; the risk patterns are `classifyOmegaCommandRisk`, `packages/core/src/worker-command-approval.ts:46-635`, and the shapes that escalate a low-risk line are `terminalCommandEscalation`, `packages/cli/src/chat/approval-gate.ts:1034-1063`, with its patterns at `:1586-1639`. Which calls reach the gate at all: the runtime's approval policy, `packages/core/src/runtime.ts:10902-10921`, and in a reduced directory every tool that declares `openWorld` or a network permission, `packages/cli/src/chat/unattended-trust-gate.ts:104-111` and `packages/cli/src/chat/unattended-trust-gate.ts:57-64`. The card's four answers: `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:69-87`. An edit and a write offer the session answer to a card only: `packages/cli/src/chat/approval-gate.ts:162-191` and `packages/cli/src/chat/approval-gate.ts:263`; its label and gloss are `packages/cli/src/chat/tui/components/approval-card-text.ts:402-418`, and choosing it turns on `auto-edit`, `packages/cli/src/chat/tui/live-controller.ts:15089-15094`. ⇧⇥ answers it like `2`: `packages/cli/src/chat/tui/components/approval-keys.ts:275-287`. The card's height budget and layout: `packages/cli/src/chat/tui/components/approval-card-layout.ts:25-33` and `packages/cli/src/chat/tui/components/approval-card-layout.ts:165-296`; changed lines first: `packages/cli/src/chat/tui/components/approval-card-text.ts:280-351`. The preview's 80-line cap and its closing line are `packages/cli/src/chat/approval-edit-preview.ts:27` and `packages/cli/src/chat/approval-edit-preview.ts:37-43`, and the card keeps that line at `packages/cli/src/chat/tui/components/approval-card-text.ts:248-256`. Opening on deny: `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:468-483`; `v`: `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:708-778`. Not every call reaches the gate: core exempts a trusted MCP server's read-only, non-destructive tool from approval (`packages/core/src/mcp.ts:4182-4225`), though plan mode sends its call there (`planModeApprovalRequirement`, `packages/cli/src/chat/approval-gate.ts:591-598`). Omega's other chat tools with `local` provenance also carry the identity, except the tools the terminal-UI benchmark harness loads from a fixture file. `schedule_task` (full-screen terminal), and `forge_tool` and `improve_tool` (added by `--forge-tools`), carry the identity and no provenance, and none of them declares itself read-only. `packages/cli/src/chat/cli-tool-identity.test.ts` lists the read-only tools defined in `packages/cli/src` that carry the identity with `local` provenance and checks that the identity changes no gate's decision for them; it also lists the tools that carry only `local` provenance, and for the three it checks that the identity changes only `omega web`'s answer, which mounts none of them.
 
 </details>
 
@@ -206,15 +206,15 @@ These sets do not change what the gate decides for a call.
 
 <details><summary>Source</summary>
 
-The rule, which reuses the gate's sources and reads a tool's annotations the same way: `countsAsReadOnlyTool`, `packages/core/src/tool-source.ts:51-91`, which the CLI re-exports (`packages/cli/src/chat/approval-tool-source.ts:1-19`). A trusted server is an entry with `trusted: true`, which the chat's MCP bridge passes to `importMcpTools` (`packages/cli/src/chat/mcp-bridge.ts:628-632`); core records that trust on each tool it imports (`packages/core/src/mcp.ts:4182-4225`). The read-only sub-agent scope: `packages/cli/src/chat/subagents.ts:80-82`. The team's tools: `memberSafeTools`, `packages/cli/src/society/tool-member-runner.ts:198-200`. `--preaction-deny`: `packages/cli/src/chat/omega-runtime.ts:479-491`. The review turn: when `decideOrganismWorkflowChoice` keeps a broad read-only review of the repository direct (`packages/cli/src/chat/organism-workflow-choice/decision.ts:60-77`) and the turn's route mode is not `organism`, `society` or `elastic`, the full-screen terminal offers that turn only the tools whose `readOnly: true` counts, less its coordination tools (`packages/cli/src/chat/tui/live-controller.ts:10517-10526`). The agent harness: `buildGovernance`, `packages/agent-harness/src/agent/governance.ts:89-93`. The approval gate still decides each call.
+The rule, which reuses the gate's sources and reads a tool's annotations the same way: `countsAsReadOnlyTool`, `packages/core/src/tool-source.ts:51-91`, which the CLI re-exports (`packages/cli/src/chat/approval-tool-source.ts:1-19`). A trusted server is an entry with `trusted: true`, which the chat's MCP bridge passes to `importMcpTools` (`packages/cli/src/chat/mcp-bridge.ts:628-632`); core records that trust on each tool it imports (`packages/core/src/mcp.ts:4182-4225`). The read-only sub-agent scope: `packages/cli/src/chat/subagents.ts:80-82`. The team's tools: `memberSafeTools`, `packages/cli/src/society/tool-member-runner.ts:198-200`. `--preaction-deny`: `packages/cli/src/chat/omega-runtime.ts:479-491`. The review turn: when `decideOrganismWorkflowChoice` keeps a broad read-only review of the repository direct (`packages/cli/src/chat/organism-workflow-choice/decision.ts:60-77`) and the turn's route mode is not `organism`, `society` or `elastic`, the full-screen terminal offers that turn only the tools whose `readOnly: true` counts, less its coordination tools (`packages/cli/src/chat/tui/live-controller.ts:10532-10541`). The agent harness: `buildGovernance`, `packages/agent-harness/src/agent/governance.ts:89-93`. The approval gate still decides each call.
 
-The task-tree question, skipped for the turn's request or after a `session` answer, outside a reduced directory: `packages/cli/src/chat/approval-gate.ts:470-519`; line mode passes no turn request (`packages/cli/src/chat-command.ts:1476-1499`).
+The task-tree question, skipped for the turn's request or after a `session` answer, outside a reduced directory: `packages/cli/src/chat/approval-gate.ts:470-519`; line mode passes no turn request (`packages/cli/src/chat-command.ts:1498-1521`).
 
 </details>
 
 ## Remember an approval
 
-Two kinds of approval outlive one card. `/approve <prefix>`, or "for this session" on a card, expires when you close the chat. For non-command tools, `/clear`, `/new`, `/resume` and a reconnect of the MCP server end it too. `always` on a card saves a rule to `.omega/approval-rules.json`, and later sessions in the project skip its card. Allow edits this session on an edit or write card is neither: it switches to `auto-edit`, which `/mode default` undoes.
+Two kinds of approval outlive one card. `/approve <prefix>`, or "for this session" on a card, expires when you close the chat. For non-command tools, `/clear`, `/new`, `/resume` and a reconnect of the MCP server end it too. `always` on a card saves a rule to `.omega/approval-rules.json`, and later sessions in the project skip its card. In a [directory that is not trusted](sandbox-and-safety-trust.md) neither one counts. Allow edits this session on an edit or write card is neither: it switches to `auto-edit`, which `/mode default` undoes.
 
 
 
@@ -312,7 +312,7 @@ On Linux without unprivileged user namespaces (Ubuntu 23.10+ by default), every 
 With a key, the same session runs on any backend from [Set up and log in](setup-and-login.md). `OMEGA_LIVE_MODEL=<vendor>:<model>` becomes `--backend <vendor> --model <model>`:
 
 > [!CAUTION]
-> This calls the vendor and bills your account. The model decides its tool calls, so the digest differs from run to run; the gate and the sandbox apply the same way.
+> This calls the vendor and bills your account. The model decides its tool calls, so the digest differs between runs; the gate and the sandbox apply the same way.
 
 <!-- verified-by: examples/docs/chat/ch1/chat.live.test.ts -->
 ```text title="Run by the live test in a scratch git repository, not by CI: calls Vertex AI"
@@ -343,13 +343,13 @@ The scripted model's plan and the checks on what it was sent are in `examples/do
 
 
   In a reduced directory a command, network tool or forge tool stops the run, and refusals are listed ([Directory trust](sandbox-and-safety-trust.md#directory-trust)).
-- **A protected path** is refused by the sandbox in every mode, `full-access` included, and no approval can let it through, except on a line too long to check ([when](sandbox-and-safety.md#how-it-behaves-under-failure)).
+- **A protected path** is refused by the sandbox in every mode, `full-access` included, and no approval can let it through, except on a line that cannot be fully checked ([when](sandbox-and-safety.md#how-it-behaves-under-failure)).
 - **A tampered rules file or trust log** fails keyed verification and is not honored. The next save moves it aside to `*.corrupt-<time>`.
 - **A full-screen card left open** waits for you. An unattended run sets an auto-deny bound with `OMEGA_TUI_APPROVAL_TIMEOUT_MS`, in milliseconds (`600000` is ten minutes); a card that times out denies. Unset, a card waits; `0` turns the bound off. `OMEGA_TUI_UNATTENDED=1` with no value sets 120000.
 
 <details><summary>Source</summary>
 
-Headless decisions: `packages/cli/src/chat/approval-gate.ts:96-124`, `:775-793`, `:486-515` and `:2409-2411`. Line mode builds its gate with no orchestration request (`packages/cli/src/chat-command.ts:1476-1499`), which a task-tree call needs to skip its question (`packages/cli/src/chat/approval-gate.ts:658-663`, `packages/cli/src/chat/approval-gate.ts:859`). Policy refusals before a prompt: `packages/cli/src/chat/approval-gate.ts:1169-1177`. Fail-closed stores: `packages/cli/src/chat/approval-rules.ts:20-25` and `packages/cli/src/chat/directory-trust.ts:21-31`. The unattended auto-deny, its unit, default and markers: `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:134-186`.
+Headless decisions: `packages/cli/src/chat/approval-gate.ts:96-124`, `:775-793`, `:486-515` and `:2409-2411`. Line mode builds its gate with no orchestration request (`packages/cli/src/chat-command.ts:1498-1521`), which a task-tree call needs to skip its question (`packages/cli/src/chat/approval-gate.ts:658-663`, `packages/cli/src/chat/approval-gate.ts:859`). Policy refusals before a prompt: `packages/cli/src/chat/approval-gate.ts:1169-1177`. Fail-closed stores: `packages/cli/src/chat/approval-rules.ts:20-25` and `packages/cli/src/chat/directory-trust.ts:21-31`. The unattended auto-deny, its unit, default and markers: `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:137-189`.
 
 </details>
 

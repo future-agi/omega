@@ -43,7 +43,7 @@ export function translator(model: string) {
 }
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const skills = await loadSkills();
   console.log(`skills: ${skills.list().map((skill) => skill.name).join(", ")}`);

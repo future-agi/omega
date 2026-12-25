@@ -147,7 +147,7 @@ function vertexTransport(
     const hint = hintFor(response.status, project, target.location, target.model);
     if (hint === undefined) return response;
     const text = await response.text();
-    return new Response(`${text}\n${hint}`, { status: response.status, statusText: response.statusText, headers: response.headers });
+    return carrySentHeaders(response, new Response(`${text}\n${hint}`, { status: response.status, statusText: response.statusText, headers: response.headers }));
   }) as typeof fetch;
 }
 
@@ -264,3 +264,4 @@ import { markProviderWithoutFilesApi } from "./provider-file-reference.js";
 import { guardVertexTokenSource } from "./vertex-token-guard.js";
 import { keepModelFetchOnHost } from "./model-no-send.js";
 import { markKeepsToHost } from "./same-host-fetch.js";
+import { carrySentHeaders } from "./sent-key-mask.js";

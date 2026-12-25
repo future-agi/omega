@@ -41,6 +41,9 @@ const hostOf = (address: string): string =>
   URL.canParse(address) ? new URL(address).hostname : "";
 const GATEWAY = /(?:^|\.)futureagi\.com$/iu;
 
+/** Whether `address` is the Future AGI gateway's own. */
+export const isFutureAgiAddress = (address: string): boolean => GATEWAY.test(hostOf(address));
+
 /** Whether `address` is OpenAI's, Anthropic's or the Future AGI gateway's own. */
 export function isVendorAddress(address: string): boolean {
   const host = hostOf(address);

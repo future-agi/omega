@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { replyExchange, withReplay } from "@omega/core/testing";
 import { main as example } from "./let-an-agent-edit-code-safely.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 
 export const TEST_SOURCE = [
   'import { add } from "./src/math.mjs";',

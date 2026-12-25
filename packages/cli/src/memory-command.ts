@@ -177,7 +177,9 @@ export async function memoryCommand(args: string[], io: MemoryCommandIo = { stdo
   if (!["key", "keys", "mcp", "proxy"].includes(command)) io = { ...io, stdout: terminalSafeStdout(io.stdout, commandArgs.includes("--json")) }; // a memory's text may come from someone else's project
   if (command !== "key" && command !== "keys" && !commandArgs.includes("--help") && !commandArgs.includes("-h")) {
     const targetStore = storePathFromArgs(commandArgs);
-    if (needsPlaintextMemoryMigration(targetStore, process.env)) {
+    refuseMemoryBehindProjectLink(command, commandArgs, targetStore);
+    // One behind a project's link is opened as it is, and said once there (`openMemoryFile`).
+    if (needsPlaintextMemoryMigration(targetStore, process.env) && memoryFileHold(targetStore) !== "came-with-project") {
       await ensureMemoryStoreMigrated(targetStore, {
         env: process.env, heldUse: () => "read-only",
         notice: (line) => {
@@ -795,12 +797,15 @@ async function memoryDelete(args: string[], io: MemoryCommandIo): Promise<number
   if (args.includes("--verify") || args.includes("--erase")) {
     const reason = valueAfter(args, "--reason");
     const requestedBy = valueAfter(args, "--requested-by");
+    const before = await textForBackups(rawStore, id);
     const receipt = await verifiablyDeleteMemory(store, id, {
       cascadeLinks: !args.includes("--no-cascade"), ...(store === rawStore ? {} : { verifyAttempts: 1 }),
       ...(reason !== undefined ? { reason } : {}),
       ...(requestedBy !== undefined ? { requestedBy } : {})
     });
-    const receiptJson = memoryDeletionReceiptToJson(receipt);
+    const backups = backupCopiesLeft(store === rawStore && (receipt.deleted || before === undefined) ? [before ?? { id }] : []), kept = backups.kept.size > 0;
+    const shownReceipt = kept ? { ...receipt, verified: false } : receipt, receiptJson = { ...memoryDeletionReceiptToJson(shownReceipt), ...backupCopiesBody(backups) };
+    for (const line of backups.lines) (io.stderr ?? process.stderr).write(`${line}\n`);
     // `--receipt-out` keeps the erasure proof as a file an auditor can archive, instead of only printing it.
     const receiptOut = valueAfter(args, "--receipt-out");
     if (receiptOut !== undefined) {
@@ -810,11 +815,11 @@ async function memoryDelete(args: string[], io: MemoryCommandIo): Promise<number
       store: storePathFromArgs(args),
       receipt: receiptJson,
       ...(receiptOut !== undefined ? { receiptOut } : {})
-    }, [summarizeMemoryDeletionReceipt(receipt), ...(receiptOut !== undefined ? [`receipt written to ${receiptOut}`] : [])]);
-    return memoryDeleteEraseExitCode(receipt);
+    }, [summarizeMemoryDeletionReceipt(shownReceipt), ...(receiptOut !== undefined ? [`receipt written to ${receiptOut}`] : [])]);
+    return kept ? 3 : memoryDeleteEraseExitCode(receipt);
   }
-  const deleted = await store.delete(id);
-  output(io, args, { store: storePathFromArgs(args), id, deleted }, [`memory ${id} ${deleted ? "deleted" : store !== rawStore && seen !== undefined ? memoryDeleteKeptReason(seen, tenancy) : "not found"}`]); return 0; // a plain delete exits 0, an unknown id included
+  const text = await textForBackups(rawStore, id), deleted = await store.delete(id), backups = tellBackupCopies(deleted, id, text, io);
+  output(io, args, { store: storePathFromArgs(args), id, deleted, ...backups }, [`memory ${id} ${deleted ? "deleted" : store !== rawStore && seen !== undefined ? memoryDeleteKeptReason(seen, tenancy) : "not found"}`]); return 0; // a plain delete exits 0, an unknown id included
 }
 
 async function memoryBlock(args: string[], io: MemoryCommandIo): Promise<number> {
@@ -3492,10 +3497,11 @@ async function memoryDeleteAcrossTenants(
   io: MemoryCommandIo
 ): Promise<void> {
   const actor = { userId: valueAfter(args, "--requested-by")! };
-  const deleted = await store.delete(id, { ...(Object.keys(tenant).length > 0 ? { identity: tenant } : {}), allTenants: true, actor });
+  const text = await textForBackups(store, id), deleted = await store.delete(id, { ...(Object.keys(tenant).length > 0 ? { identity: tenant } : {}), allTenants: true, actor });
+  const backups = tellBackupCopies(deleted, id, text, io);
   const found = deleted || (await store.list()).some((record) => record.id === id);
   const outcome = deleted ? "deleted across tenants" : found ? "not deleted: it is not the named tenant's in any organization" : "not found";
-  output(io, args, { store: storePathFromArgs(args), id, deleted, allTenants: true }, [`memory ${id} ${outcome}`]);
+  output(io, args, { store: storePathFromArgs(args), id, deleted, allTenants: true, ...backups }, [`memory ${id} ${outcome}`]);
 }
 
 /**
@@ -3879,6 +3885,19 @@ function memoryDeleteEraseExitCode(receipt: Pick<Awaited<ReturnType<typeof verif
   return receipt.deleted ? 3 : 1;
 }
 
+/** The record as it is before a plain delete, read only when a copy from before an upgrade has to be searched for its text. */
+async function textForBackups(store: FileMemoryStore, id: string): Promise<MemoryRecord | undefined> {
+  return hasMemoryBackups() ? (await store.list(undefined, { allTenants: true })).find((record) => record.id === id) : undefined;
+}
+
+/** Names on stderr the copies that still hold a deleted memory, and answers the field for `--json`. The exit status stays a delete's. */
+function tellBackupCopies(deleted: boolean, id: string, before: MemoryRecord | undefined, io: MemoryCommandIo): ReturnType<typeof backupCopiesBody> {
+  const left = backupCopiesLeft(deleted ? [before ?? { id }] : []);
+  for (const line of left.lines) (io.stderr ?? process.stderr).write(`${line}\n`);
+  return backupCopiesBody(left);
+}
+
+import { backupCopiesBody, backupCopiesLeft, hasMemoryBackups } from "./memory-backup-copies.js";
 import { ownField } from "./own-fields.js";
 import { memoryEraseRecordKind } from "./memory-erase-command.js";
 
@@ -3914,7 +3933,7 @@ function ownDataFields(value: object): Readonly<Record<string, unknown>> {
 }
 
 // (Console memory step 10): `omega memory list` marks a corrected fact with the record that replaces it. Appended so no line above moves.
-import { memorySupersessionMarks, type MemorySupersessionMark } from "@omega/memory/machinery"; import { openMemoryFile } from "./project-memory-store.js";
+import { memorySupersessionMarks, type MemorySupersessionMark } from "@omega/memory/machinery"; import { memoryFileHold, openMemoryFile, refuseMemoryBehindProjectLink } from "./project-memory-store.js";
 /** ` (replaced by <id>)` after a record a later record of its tenant corrects (memorySupersessionMarks); empty otherwise. */
 function replacedByText(mark: MemorySupersessionMark | undefined): string {
   return mark?.supersededBy === undefined ? "" : ` (replaced by ${maskEchoedValue(mark.supersededBy)})`;

@@ -2,7 +2,7 @@
 // reply depends on its team, its role and whether a lesson or a ledger entry reached its input.
 import { lastUserText, type ModelRequestView, type ReplyOptions } from "@omega/core/testing";
 
-export const MODEL = "openai:gpt-4o-mini";
+export const MODEL = "openai:gpt-6-luna";
 
 export const LESSON = "the tax API rejects lowercase country codes; send ISO codes in upper case";
 

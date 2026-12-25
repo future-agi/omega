@@ -34,23 +34,17 @@ export function nodeStatusWord(node: StudioSocietyNodeFold): string {
 
 /** What a member is doing now (`ended`: the society has finished, so a member no roster named was not chosen). */
 export function memberStateWord(member: StudioSocietyMemberFold, ended: boolean): string {
-  if (member.holding.length > 0) return "Working";
+  if (member.holding.length > 0) return ended ? "Stopped with its task open" : "Working";
   if (member.tasks.given === 0) return member.role === null ? (ended ? "Not chosen" : "Waiting") : "No task yet";
   return `${member.tasks.completed} done${member.tasks.failed > 0 ? `, ${member.tasks.failed} failed` : ""}`;
 }
 
 /**
- * Whether a member never had a task. The board starts every member it knows as running, and calls a silent one stalled, so
- * these take their word from the society and need nobody.
+ * The board's word for a member. The board starts every member it knows as running, so one that never had work takes its word
+ * from the society: waiting, seated without a task or not chosen.
  */
-export function neverHadTask(member: SocietyBoardMember, folded: StudioSocietyMemberFold | undefined): folded is StudioSocietyMemberFold {
-  return folded !== undefined && folded.tasks.given === 0 && member.task === null && member.lines.length === 0
-    && (member.status === "running" || member.status === "stalled");
-}
-
-/** The board's word for a member: waiting, seated without a task or not chosen when it never had one. */
 export function boardMemberWord(member: SocietyBoardMember, folded: StudioSocietyMemberFold | undefined, ended: boolean): string {
-  return neverHadTask(member, folded) ? memberStateWord(folded, ended) : member.status;
+  return folded !== undefined && member.startedAt === null && member.status === "running" ? memberStateWord(folded, ended) : member.status;
 }
 
 export function bidWords(bid: StudioSocietyBid): string {

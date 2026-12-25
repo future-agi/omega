@@ -119,7 +119,7 @@ Give the tools to an agent and ask for a reply:
 <!-- include: examples/docs/tutorials/inbox-assistant/01-read-and-draft.ts#L46-L66 -->
 ```ts
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   file = ".omega/inbox-assistant/mailbox.json"
 ) {
   const mailbox = openMailbox(file);
@@ -215,7 +215,7 @@ The step's `main` runs the triage agent once over the inbox and prints each emai
 <!-- include: examples/docs/tutorials/inbox-assistant/02-triage.ts#L40-L58 -->
 ```ts
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   file = ".omega/inbox-assistant/mailbox.json"
 ) {
   const mailbox = openMailbox(file);

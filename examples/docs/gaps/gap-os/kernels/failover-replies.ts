@@ -3,7 +3,7 @@
 // cool-down. Every reply is in the vendor's own wire format, so the real provider code parses it.
 import { type ReplayFixture, replyExchange, vendorEndpoint } from "@omega/core/testing";
 
-export const PRIMARY = "openai:gpt-4o-mini";
+export const PRIMARY = "openai:gpt-6-luna";
 export const BACKUP = "anthropic:claude-sonnet-4-6";
 
 export const OUTAGE: ReplayFixture = {

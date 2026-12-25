@@ -97,7 +97,7 @@ export async function main() {
   const travelDesk = agent({
     name: "Travel desk",
     instructions: "Book travel. Use what you remember about the traveller.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     memory: { enabled: true, scopes: ["user", "session"], writeUserMessages: true } // (3)
   });
   const question = "Which seat should I book on my Oslo flight?";
@@ -204,7 +204,7 @@ The record store's operation log: its kinds and fields (`packages/memory/src/sto
 
 <details><summary>Source</summary>
 
-The automatic writes set `scope: "session"` (`packages/core/src/runtime.ts:11881-11892`). `put` screens the record with the store's write gate, which is on by default, before storing it (`packages/memory/src/stores/memory-store-write-gate.ts:36-47`, `packages/memory/src/stores/memory.ts:10163-10172`), and `list` and `delete` check a tenant only with an `identity`, and a `"multi-tenant"` store refuses them without one (`packages/memory/src/stores/memory.ts:337-346`). The test beside the example checks that `seat` recalls a record that says `seats`. The CLI installs its default embedder at start-up, behind `OMEGA_SEMANTIC_RECALL=1` (`packages/cli/src/cli-main.ts:853`, `packages/cli/src/model-resolver.ts:170-187`), and picks the provider in `packages/cli/src/memory-embedder-selection.ts:141-182`.
+The automatic writes set `scope: "session"` (`packages/core/src/runtime.ts:11881-11892`). `put` screens the record with the store's write gate, which is on by default, before storing it (`packages/memory/src/stores/memory-store-write-gate.ts:36-47`, `packages/memory/src/stores/memory.ts:10163-10172`), and `list` and `delete` check a tenant only with an `identity`, and a `"multi-tenant"` store refuses them without one (`packages/memory/src/stores/memory.ts:337-346`). The test beside the example checks that `seat` recalls a record that says `seats`. The CLI installs its default embedder at start-up, behind `OMEGA_SEMANTIC_RECALL=1` (`packages/cli/src/cli-main.ts:853`, `packages/cli/src/model-resolver.ts:173-190`), and picks the provider in `packages/cli/src/memory-embedder-selection.ts:152-200`.
 
 </details>
 

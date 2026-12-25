@@ -63,7 +63,7 @@ test("checkpoint 1: the team splits by language, the check sends the bad draft b
   assert.deepEqual(lines(log), [...VERDICTS, ...TRANSLATIONS]);
   assert.equal(requests.length, 3, "fr twice, de once");
   for (const request of requests) {
-    assert.equal(request.view.model, "gpt-4o-mini");
+    assert.equal(request.view.model, "gpt-6-luna");
     assert.equal(request.view.system, `${INSTRUCTIONS} Keep every {placeholder} exactly as written.`);
     assert.deepEqual(request.view.tools, []);
   }

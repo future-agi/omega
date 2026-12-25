@@ -20,7 +20,7 @@
  * experimental Packet 7 flag injects a fresh stack explicitly.
  */
 
-import { AsyncLocalStorage } from "node:async_hooks";
+import { AsyncScope } from "../../../async-scope.js";
 import path from "node:path";
 
 import {
@@ -862,7 +862,7 @@ function createTaskBoundModelProvider(
 function createScopedToolModelProvider(
   root: ModelProvider,
   member: ModelProvider,
-  memberCallScope: AsyncLocalStorage<string>
+  memberCallScope: AsyncScope<string>
 ): ModelProvider {
   const currentProvider = () => memberCallScope.getStore() === undefined ? root : member;
   // Inherit the route declarations and spend binding, but hide the root's physical map so a
@@ -1851,7 +1851,7 @@ async function runAgentGoal(
   // The nested agent id of the member whose run is in progress on this async path; unset for the root's own calls.
   // Members on the task's provider (inherit, or no subagent fields) share its route, so their calls are told
   // apart by this scope alone.
-  const memberCallScope = new AsyncLocalStorage<string>();
+  const memberCallScope = new AsyncScope<string>();
   // Replay supplies prior attribution without recording a fresh provider response or trace event.
   const priorMemberModelAttribution = cfg.subagent === undefined ? undefined : checkpointState?.memberModelAttribution;
   let memberServedModel = priorMemberModelAttribution?.served;

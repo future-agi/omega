@@ -26,7 +26,7 @@ export async function main() {
   const triage = agent({
     name: "Triage",
     instructions: "Classify tickets.",
-    model: "openai:gpt-4o-mini"
+    model: "openai:gpt-6-luna"
   });
   const spec = applyPromptVersionToAgentSpec(triage.spec, latest);
   const result = await runAgent({ spec, tools: [] }, "I was charged twice for order A-1042.");

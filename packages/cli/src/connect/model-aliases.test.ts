@@ -119,6 +119,10 @@ describe("canonicalizeModelAlias (M7 model-name shorthand)", () => {
     expect(canonicalizeModelAlias("google", "google/gemini-3.5-flash")).toBe("google/gemini-3.5-flash");
   });
 
+  it("reads a name every object has as an id like any other", () => {
+    for (const name of ["__proto__", "constructor", "toString"]) expect(canonicalizeModelAlias("google", name)).toBe(name);
+  });
+
   it("has no shorthands for fast-moving catalog vendors (pass-through)", () => {
     expect(canonicalizeModelAlias("groq", "opus")).toBe("opus");
     expect(modelAliasNames("groq")).toEqual([]);

@@ -3,7 +3,7 @@
 // writes through bash and reports.
 import { lastUserText, type ModelRequestView, type ReplyOptions } from "@omega/core/testing";
 
-export const MODEL = "openai:gpt-4o-mini";
+export const MODEL = "openai:gpt-6-luna";
 export const NOTES = "Release 2.5: faster search, fewer timeouts.";
 export const REDIRECT = `echo '${NOTES}' > notes.txt`;
 

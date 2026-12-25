@@ -34,7 +34,7 @@ export async function connectRoom(url: string, token: string, room: Room = new R
 
 export function startDeskAgent(room: ConnectedRoom, callers: string[]) {
   const runtime = new OmegaRuntime({
-    providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-4o-mini"))
+    providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-6-luna"))
   });
   return createRealtimeRoomDataChannelAdapter({
     room, // (1)
@@ -43,7 +43,7 @@ export function startDeskAgent(room: ConnectedRoom, callers: string[]) {
       id: "support-desk",
       name: "Support desk",
       instructions: "You answer callers in one short sentence.",
-      model: "openai:gpt-4o-mini"
+      model: "openai:gpt-6-luna"
     },
     runtime,
     sessionId: "call-1",

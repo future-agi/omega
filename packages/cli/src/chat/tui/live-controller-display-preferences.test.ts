@@ -46,7 +46,7 @@ function collector(): { handlers: TuiEventHandlers; messages: TuiMessage[]; stat
 
 const started: { controller: ChatTuiController; root: string }[] = [];
 
-async function createController(): Promise<{ controller: ChatTuiController; c: ReturnType<typeof collector> }> {
+async function createController(launchArgs: readonly string[] = [], env: NodeJS.ProcessEnv = {}): Promise<{ controller: ChatTuiController; c: ReturnType<typeof collector> }> {
   const root = await mkdtemp(path.join(tmpdir(), "omega-tui-display-prefs-"));
   const workspaceRoot = path.join(root, "ws");
   execFileSync("mkdir", ["-p", workspaceRoot]);
@@ -58,9 +58,9 @@ async function createController(): Promise<{ controller: ChatTuiController; c: R
       memory: new InMemoryMemoryStore(),
       workspace: workspaceRoot,
       // Never the developer's real ~/.omega: a fresh home per test.
-      env: { ...process.env, OMEGA_HOME: path.join(root, "omega-home") }
+      env: { ...process.env, ...env, OMEGA_HOME: path.join(root, "omega-home") }
     },
-    args: ["--model", "gemini-3.5-flash", "--no-society-auto"],
+    args: ["--model", "gemini-3.5-flash", "--no-society-auto", ...launchArgs],
     workspaceRoot
   });
   started.push({ controller, root });
@@ -127,5 +127,17 @@ describe("/status reports the display settings the TUI uses (F30)", () => {
     const ready = c.status.find((s) => s.sessionReady === true);
     expect(ready?.vendor).toBeDefined();
     expect(typeof ready?.vendor).toBe("string");
+  }, 90_000);
+});
+
+describe("the reasoning effort given at launch", () => {
+  it.each([
+    ["--effort high", ["--effort", "high"], {}],
+    ["--reasoning-effort high", ["--reasoning-effort", "high"], {}],
+    ["OMEGA_REASONING_EFFORT=high", [], { OMEGA_REASONING_EFFORT: "high" }],
+  ] as const)("%s is the effort the chat starts with", async (_name, args, env) => {
+    const { controller, c } = await createController(args, env);
+    await controller.start(c.handlers);
+    expect(await statusOperatorLine(controller, c)).toContain("effort=high");
   }, 90_000);
 });

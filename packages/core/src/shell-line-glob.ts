@@ -17,6 +17,9 @@ import { cannotBeResolved, type PathLookup } from "./path-lookups.js";
 import { ownField } from "./own-fields.js";
 import type { ShellPiece } from "./shell-line-expand.js";
 
+/** What stands between the names of a path: on Windows the host's own separator, or the `/` of a path of a container. */
+const SEPARATOR = path.sep === "/" ? "/" : /[\\/]/;
+
 type GlobToken =
   | { readonly kind: "char"; readonly ch: string }
   | { readonly kind: "star" }
@@ -212,7 +215,7 @@ export function matchGlobSegment(segment: GlobSegment, name: string, leadingDot:
 
 /** Normalise `.` / `..` segments of an absolute pattern (`..` removes the segment before it). */
 export function normalizeGlobSegments(base: string, segments: readonly GlobSegment[]): GlobSegment[] {
-  const out: GlobSegment[] = base.split(path.sep).filter(Boolean).map((part) => [...part].map((ch) => ({ kind: "char" as const, ch })));
+  const out: GlobSegment[] = base.split(SEPARATOR).filter(Boolean).map((part) => [...part].map((ch) => ({ kind: "char" as const, ch })));
   for (const segment of segments) {
     const text = segmentHasWildcard(segment) ? undefined : segment.map((token) => (token.kind === "char" ? token.ch : "")).join("");
     if (text === ".") continue;
@@ -224,7 +227,7 @@ export function normalizeGlobSegments(base: string, segments: readonly GlobSegme
 
 /** Could the (absolute, normalised) pattern name `target` or something under it? */
 export function patternCouldReference(pattern: readonly GlobSegment[], target: string, leadingDot: boolean): boolean {
-  const parts = target.split(path.sep).filter(Boolean);
+  const parts = target.split(SEPARATOR).filter(Boolean);
   if (pattern.length < parts.length) return false;
   return parts.every((part, index) => matchGlobSegment(pattern[index]!, part, leadingDot, true));
 }
@@ -333,5 +336,8 @@ export const PROC_LINK_STEPS = 4096;
 export function procLinkPaths(absolute: string, cwds: readonly string[]): string[] | "overflow" {
   const text = (segment: GlobSegment): string => segment.map((token) => (token.kind === "char" ? token.ch : "")).join("");
   const patterns = procLinkPatterns(literalSegments(absolute), cwds);
-  return patterns === "overflow" ? patterns : patterns.map((segments) => `/${segments.map(text).join("/")}`);
+  return patterns === "overflow" ? patterns : patterns.map((segments) => {
+    const named = segments.map(text).join("/");
+    return path.isAbsolute(named) ? named : `/${named}`; // the folder a `cwd` link names has a drive or a share on Windows
+  });
 }

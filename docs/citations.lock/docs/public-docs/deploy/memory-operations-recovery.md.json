@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/deploy/memory-operations-recovery.md": {
       "packages/cli/src/chat/agent-runtime.ts:1005": [{ "text": "memberInstructionRenderers.set(leanInstructions, renderMember);", "sha": "8ce9d8522747" }],
-      "packages/cli/src/memory-command.ts:1208-1220": [{ "text": "throw new Error(", "sha": "c647a68ab042" }],
+      "packages/cli/src/memory-command.ts:1213-1225": [{ "text": "throw new Error(", "sha": "c647a68ab042" }],
       "packages/cli/src/memory-command.ts:148-150": [{ "text": "/**", "sha": "c35fd13a1e40" }],
       "packages/core/src/sqlite.ts:2554-2556": [{ "text": "if (databasePath !== \":memory:\") {", "sha": "fbceb059b83a" }],
       "packages/memory/src/event-log/event-log.ts:251-277": [{ "text": "this.doFsync = options.fsync ?? true;", "sha": "8267a22ef6e5" }],
@@ -31,9 +31,9 @@
       "packages/memory/src/stores/memory-file-document.ts:56-123": [{ "text": "export function parseMemoryFileDocument<R, B, L, O>(", "sha": "833a8a12273e" }],
       "packages/memory/src/stores/memory-file-encryption.ts:241-248": [{ "text": "/** The document in `raw` as parsed JSON: an empty file is a new store (`{}`), anything else goes through {@link open}. */", "sha": "979b56392aec" }],
       "packages/memory/src/stores/memory.ts:3949": [{ "text": "}, { replaceDocument: true, readFirst: options.expectedStateFingerprint !== undefined || !priorDocumentUnreadable });", "sha": "ae05aabbe748" }],
-      "packages/memory/src/stores/memory.ts:4026": [{ "text": "this.adoptFileState(documentState(document));", "sha": "6f67a7ffc97a" }],
-      "packages/memory/src/stores/memory.ts:4083-4096": [{ "text": "if (this.adoptions === adoptions) this.writtenStamp = stamp !== undefined && stamp === publishedStamp ? stamp : undefined;", "sha": "4081a6e349fc" }],
-      "packages/memory/src/stores/memory.ts:4086-4099": [{ "text": "/** Publish and reconcile while holding the outer dispatch -> publication lease. */", "sha": "dbce677d244e" }],
+      "packages/memory/src/stores/memory.ts:4026": [{ "text": "this.adoptFileState(documentState(document)); this.checked.holdRead(text, this.records);", "sha": "06c388b7d3df" }],
+      "packages/memory/src/stores/memory.ts:4083-4096": [{ "text": "if (this.adoptions === adoptions) this.writtenStamp = stamp !== undefined && stamp === publishedStamp ? stamp : undefined;", "sha": "7651d899cb1b" }],
+      "packages/memory/src/stores/memory.ts:4086-4099": [{ "text": "/** Publish and reconcile while holding the outer dispatch -> publication lease. */", "sha": "ee99171b18b8" }],
       "packages/memory/src/stores/memory.ts:4333-4349": [{ "text": "throw new Error(\"Memory snapshot bundle store is read-only: updateBlock\");", "sha": "26f49b5318d6" }],
       "packages/memory/src/stores/memory.ts:7297": [{ "text": "if (filter.reviewStatus !== undefined) {", "sha": "799389247227" }],
       "packages/memory/src/stores/memory.ts:7412-7533": [{ "text": "planFingerprint: plan.fingerprint,", "sha": "2698cfcbd9ac" }]

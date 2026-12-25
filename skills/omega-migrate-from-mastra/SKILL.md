@@ -26,7 +26,7 @@ Search the project for these names and list every entry point that runs an agent
 | Mastra | Omega | Read |
 | --- | --- | --- |
 | `new Agent({ name, instructions, model, tools })` | an agent object `{ name, instructions, model, tools }` (or `agent({ ... })`) | [omega-core](../omega-core/SKILL.md#pick-one-way-to-run-an-agent) |
-| a `provider/model` string | a `vendor:model` string: `openai/gpt-4o-mini` becomes `openai:gpt-4o-mini` | [providers](../omega-core/references/providers.md) |
+| a `provider/model` string | a `vendor:model` string: `openai/gpt-6-luna` becomes `openai:gpt-6-luna` | [providers](../omega-core/references/providers.md) |
 | `createTool({ id, description, inputSchema, execute })` | `tool({ name, description, inputSchema, execute })`. `id` becomes `name`; Omega takes JSON Schema or its shorthand, not Zod | [Defining a tool](../../docs/public-docs/components/tools.md) |
 | `agent.generate(prompt)` | `runAgent(agent, prompt)`; the text is `result.content` | [cookbook 01](../../examples/cookbook/01-first-agent/README.md) |
 | `maxSteps` | `maxTurns` in the run options (the default is 8) | the example below |
@@ -61,7 +61,7 @@ export async function main() {
     {
       name: "Weather assistant",
       instructions: "Call get_weather before you answer, then reply in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [getWeather]
     },
     "What is the weather in Lisbon?",

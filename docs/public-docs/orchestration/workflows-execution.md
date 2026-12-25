@@ -592,7 +592,7 @@ Checkpoint phases and fields: `packages/core/src/workflow.ts:452-471`. The `fini
     if (detail === "model.stream.raw") return; // (2)
     log.push([json.kind, json.nodeId ?? json.superstep ?? "", detail ?? ""].join(" ").trim());
   };
-  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-4o-mini")] });
+  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-6-luna")] });
   const run = await app.runWorkflow(flow, "The export button does nothing on Safari.", { onEvent });
 ```
 

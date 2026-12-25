@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { nowIso } from "./id.js";
 import type { JsonObject, JsonValue } from "./types.js";
-import { formatOmegaShellArgv, omegaShellCommandWordDetails, readShellSegments, type OmegaShellCommandWordDetails } from "./worker-command-segments.js";
+import { formatOmegaShellArgv, omegaShellCommandWordDetails, readShellSegments, type MadeNames, type OmegaShellCommandWordDetails } from "./worker-command-segments.js";
 
 export { formatOmegaShellArgv, omegaShellCommandSegments, splitOmegaShellCommandSegments } from "./worker-command-segments.js";
 export type { OmegaShellCommandSegments } from "./worker-command-segments.js";
@@ -443,11 +443,13 @@ function readsAsDeployment(command: string, depth: number, found?: LineFindings,
     const spellsDeploy = (): boolean => spells ??= spelled(lexed)?.some(mayDeploy) !== false;
     const program = literals[0] === undefined ? "" : baseName(literals[0]);
     const runs = !TEXT_PROGRAMS.has(program) || givesNewMeaning(program, command); if (found !== undefined && movesProgramSearch(words, command, assigned)) found.programSearch = true;
-    const firstRuntime = literals.findIndex((word) => word !== undefined && RUNTIMES.has(baseName(word)));
+    const runner = INPUT_RUNNERS.has(program) || lexed.made?.get(0)?.names.has("runner") === true;
+    const firstRuntime = literals.findIndex((word, index) => (word !== undefined && RUNTIMES.has(baseName(word))) || lexed.made?.get(index)?.names.has("runtime") === true);
     // `export PATH=$PATH:./bin` runs none of its words, unless the line gives `export` another meaning or sets PATH in another place too.
     const exported = (index: number): boolean => literals[0] === "export" && index > 0 && regExpTest(APPENDS_TO_PATH, texts[index]!) && !REDEFINES.test(command) && !regExpTest(SETS_PATH_OTHERWISE, command);
     for (let i = 0; i < literals.length; i += 1) {
       const runtime = firstRuntime >= 0 && firstRuntime < i;
+      if (runs && !exported(i) && madeToDeploy(lexed.made?.get(i), runtime, runner)) return true;
       // Only a word that may name the launcher has a subcommand.
       if (literals[i] === undefined ? !runs || exported(i) || !mayBeLauncher(texts[i]!, runtime) : !isOmegaLauncher(literals[i], runtime)) continue;
       spendShellReading(literals.length - i); // each launcher word reads the rest of its command
@@ -467,7 +469,7 @@ function readsAsDeployment(command: string, depth: number, found?: LineFindings,
             || (unknownSub && (glob(i) || glob(sub) || fromLine(texts[i]) || fromLine(texts[sub])))) && spellsDeploy()) return true;
           continue;
         }
-        if (unknownSub || INPUT_RUNNERS.has(program)) return true;
+        if (unknownSub || runner) return true;
         if (literals[sub]?.toLowerCase() !== "deploy") continue;
         const rest = literals.slice(sub + 1);
         // Help is read from known words only: an unknown one may be `import` (`i{m..m}port`, `imp?rt`).
@@ -480,7 +482,7 @@ function readsAsDeployment(command: string, depth: number, found?: LineFindings,
       }
     }
     if (literals[0] === "eval" && script(texts.slice(1).join(" "))) return true;
-    if (texts.some((text) => spellsDeploymentChange(text) || script(text))) return true;
+    if ([...texts, ...scriptsMade(lexed)].some((text) => spellsDeploymentChange(text) || script(text))) return true;
   }
   if (!spellsDeploymentChange(command)) return false;
   // On a plain line every `omega deploy` in the text is one of the commands read above.
@@ -598,7 +600,8 @@ export function stripQuotedDataHeredocBodies(command: string): string {
  * the line as written (with quoted data-only heredoc bodies stripped so file contents don't masquerade
  * as shell commands); `createOmegaWorkerCommandApproval` also classifies each simple command of it.
  */
-export function classifyOmegaCommandRisk(rawCommand: string): OmegaCommandRiskAssessment { const plain = withPlainProgramNames(rawCommand); return plain === rawCommand ? classifyAsWritten(rawCommand) : higherRisk(classifyAsWritten(rawCommand), classifyAsWritten(plain), RISK_ORDER); } function classifyAsWritten(rawCommand: string): OmegaCommandRiskAssessment { return readOnce(`risk ${ratesStartedNames()}`, rawCommand, () => riskAsWritten(rawCommand)); } function riskAsWritten(rawCommand: string): OmegaCommandRiskAssessment {
+export function classifyOmegaCommandRisk(rawCommand: string): OmegaCommandRiskAssessment { return withOneSearch(() => classifyInBothSpellings(rawCommand), (risk) => higherRisk(risk, { level: "high", factors: [TOO_LARGE_TO_GRADE] }, RISK_ORDER)); }
+function classifyInBothSpellings(rawCommand: string): OmegaCommandRiskAssessment { const plain = withPlainProgramNames(rawCommand); return plain === rawCommand ? classifyAsWritten(rawCommand) : higherRisk(classifyAsWritten(rawCommand), classifyAsWritten(plain), RISK_ORDER); } function classifyAsWritten(rawCommand: string): OmegaCommandRiskAssessment { return readOnce(`risk ${ratesStartedNames()}`, rawCommand, () => riskAsWritten(rawCommand)); } function riskAsWritten(rawCommand: string): OmegaCommandRiskAssessment {
   const command = stripQuotedDataHeredocBodies(rawCommand);
   const factors: string[] = [];
   let level: OmegaCommandRiskLevel = "low";
@@ -759,7 +762,7 @@ export function createOmegaWorkerCommandApproval(
   } else {
     decision = "allowed";
     reasons.push("no deny/approval/allow constraint; risk within limit");
-  }
+  } const script = gradeFilledScripts(command, policy, decision); if (script !== undefined) { ({ decision, matchedRule } = script); reasons.splice(0, reasons.length, script.reason); } // only stricter
   if (risk.factors.length > 0) {
     reasons.push(`risk factors: ${risk.factors.join(", ")}`);
   }
@@ -1065,7 +1068,7 @@ interface LineRules {
 }
 
 /** The reason given for a line too large, or too deeply chained, to grade within its budget. */
-const TOO_LARGE_TO_GRADE_REASON = "the command is too large or too deeply chained to grade against the rules";
+const TOO_LARGE_TO_GRADE_REASON = "the command is too large or too deeply chained to grade against the rules; save it as a script file and run that file";
 
 /** The reason given for a line that may hold more than was read of it ({@link LineRules.notRead}). */
 const NOT_READ_REASON = "the command is nested too deeply, or has a part whose end is not certain, so it was not checked against the rules to its end: "
@@ -1330,6 +1333,19 @@ function globLongerThanAll(text: string, words: readonly string[]): boolean {
   return words.every((word) => word.length < least);
 }
 
+/** Whether the words that the braces of one word make may be a launcher and its subcommand. At least one of them stands there as written. `runtime`: the word follows a runtime; `runner`: words that the line does not show follow it. */
+function madeToDeploy(made: MadeNames | undefined, runtime: boolean, runner: boolean): boolean {
+  if (made === undefined) return false;
+  if (runner && made.names.get("launcher") === true) return true;
+  const [launcher, entry, deploy] = [made.names.get("launcher"), runtime || made.names.has("runtime") ? made.names.get("entry") : undefined, made.names.get("deploy")];
+  return deploy !== undefined && (launcher !== undefined || entry !== undefined) && (deploy || launcher === true || entry === true);
+}
+
+/** The scripts among the words that the braces of a command make. */
+function scriptsMade({ made }: OmegaShellCommandWordDetails): readonly string[] {
+  return made === undefined ? [] : [...made.values()].flatMap(({ scripts }) => scripts);
+}
+
 /** What the reading of a line finds beside a deployment. */
 interface LineFindings {
   /** The line may put a folder in front of the ones programs are looked up in, so a known name may run another program. */
@@ -1405,4 +1421,41 @@ function mayBeAllowed(rules: readonly string[] | undefined, line: string): boole
   const oneCommand = !/[;&|<>()`$\n]/.test(line);
   return rules?.some((rule) => rule.trim() !== "" && (rule.trim() === line
     || (oneCommand ? matchesCommandRule(rule, line, true) : EVERY_LINE_RULE.test(rule.trim()) && !/\/dev\/(?:tcp|udp)\//.test(line)))) === true;
+}
+
+import { readFilledScripts, withinSecondShellReadBudget, withOneSearch } from "./worker-command-segments.js";
+
+/** The reason given where a rule may name a command of a script that was not read to its end. */
+const SCRIPT_NOT_READ_REASON = "a script in the line could not be read to its end, so a rule may name a command in it; save the script as a file and run that file";
+
+/**
+ * What the deny and require-approval rules say of the scripts that the line gives to `eval` or `trap`, or to a shell with expansions in them:
+ * what they say of the same text on the line itself. It can only make the line's own `decision` stricter; undefined leaves that as it is.
+ */
+function gradeFilledScripts(command: string, policy: OmegaWorkerCommandApprovalPolicy, decision: OmegaWorkerCommandDecision): {
+  readonly decision: OmegaWorkerCommandDecision; readonly matchedRule: OmegaWorkerCommandApproval["matchedRule"]; readonly reason: string;
+} | undefined {
+  const rulesOf = (name: "deny" | "requireApprovalFor"): readonly string[] => ownField(policy, name)?.filter((rule) => rule.trim() !== "") ?? [];
+  const deny = decision === "denied" ? [] : rulesOf("deny");
+  const ask = decision === "allowed" ? rulesOf("requireApprovalFor") : [];
+  if (deny.length === 0 && ask.length === 0) return undefined;
+  const commands: string[] = [];
+  let unread = false;
+  try {
+    withinSecondShellReadBudget(new ShellReadBudget(command.length), () => {
+      const scripts = readFilledScripts(command);
+      unread = scripts.unread;
+      for (const text of scripts.commands) commands.push(text, withPlainProgramNames(text));
+      spendShellReading(commands.reduce((sum, text) => sum + text.length, 0));
+    });
+  } catch (error) {
+    if (!(error instanceof ShellReadingTooLarge || error instanceof RangeError)) throw error; // RangeError: nested too deep
+    unread = true;
+  }
+  const denied = firstRuleMatchingAny(deny, commands);
+  if (denied !== undefined) return { decision: "denied", matchedRule: { kind: "deny", rule: denied }, reason: `matched deny rule "${denied}"` };
+  if (unread && deny.length > 0) return { decision: "denied", matchedRule: undefined, reason: SCRIPT_NOT_READ_REASON };
+  const asked = firstRuleMatchingAny(ask, commands);
+  if (asked !== undefined) return { decision: "requires_approval", matchedRule: { kind: "require_approval", rule: asked }, reason: `matched require-approval rule "${asked}"` };
+  return unread && ask.length > 0 ? { decision: "requires_approval", matchedRule: undefined, reason: SCRIPT_NOT_READ_REASON } : undefined;
 }

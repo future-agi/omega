@@ -6,7 +6,7 @@ import { InMemoryTraceSink } from "@omega/core";
 export async function main(site = "http://127.0.0.1:8080/") {
   const trace = new InMemoryTraceSink();
   const browserAgent = createGovernedBrowserAgent({
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     allowedDomains: [new URL(site).hostname],
     browser: { allowedOrigins: [new URL(site).origin], screenshot: false }
   });

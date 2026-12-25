@@ -13,7 +13,7 @@
  * lists, a `case` subject, `[[ … ]]` operands — are reported as `data` (still expanded and
  * path-checked); `case` patterns are reported as `pattern` (expanded for substitutions only).
  */
-import { plainText, type ShellRedirect, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
+import { OPENS_A_FILE, plainText, type ShellRedirect, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
 
 export type ShellEvent =
   | {
@@ -393,4 +393,18 @@ const partText = (word: ShellWord): string => (word.parts[0]?.kind === "text" ? 
 function isAssignmentWord(word: ShellWord, plainSh: boolean): boolean {
   const first = word.parts[0];
   return first?.kind === "text" && !first.quoted && (plainSh ? /^[A-Za-z_]\w*=/ : ASSIGNMENT).test(first.text);
+}
+
+/**
+ * For the scripts that a line gives to a shell or to `eval`, and the line around them: a process substitution behind a redirect (`< <(ls) wc`) is
+ * the file of that redirect, not the next word.
+ */
+export function withFilesOfRedirects(tokens: readonly ShellToken[]): readonly ShellToken[] {
+  const out: ShellToken[] = [];
+  for (const token of tokens) {
+    const last = out[out.length - 1];
+    if (last?.kind === "redirect" && last.target === undefined && OPENS_A_FILE.has(last.op) && token.kind === "word" && token.parts[0]?.kind === "process-sub") out[out.length - 1] = { ...last, target: token };
+    else out.push(token);
+  }
+  return out;
 }

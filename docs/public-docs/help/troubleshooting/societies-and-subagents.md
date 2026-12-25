@@ -78,7 +78,7 @@ export async function main() {
   }, {
     roles: ROLES,
     decompositionProvider: createMockDecompositionProvider(PLAN),
-    workerProvider: createProviderFromModel("openai:gpt-4o-mini"), // (1)
+    workerProvider: createProviderFromModel("openai:gpt-6-luna"), // (1)
     maxPeerRounds: 0
   });
   return { status: result.status, artifact: result.mergedArtifact };
@@ -156,7 +156,7 @@ export async function main() {
   }, {
     roles: ROLES,
     decompositionProvider: createMockDecompositionProvider(PLAN),
-    workerProvider: createProviderFromModel("openai:gpt-4o-mini"),
+    workerProvider: createProviderFromModel("openai:gpt-6-luna"),
     maxPeerRounds: 0,
     termination: { maxWallClockMs: 10 * 60_000, perSubtaskMs: 3 * 60_000 } // (1)
   });
@@ -194,7 +194,7 @@ import { createDelegateSocietyTool, createProviderFromModel } from "@omega/core"
 
 export function main() {
   const delegate = createDelegateSocietyTool({
-    workerProvider: createProviderFromModel("openai:gpt-4o-mini"),
+    workerProvider: createProviderFromModel("openai:gpt-6-luna"),
     defaultDepth: 1, // (1)
     maxConcurrentSubtasks: 4
   });

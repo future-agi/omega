@@ -13,7 +13,7 @@ import { bindGuarded } from "./frame-errors.ts";
 
 const repo = fileURLToPath(new URL("../../../../../../", import.meta.url));
 const unguarded = fileURLToPath(new URL("./unguarded-track.ts", import.meta.url));
-const agent = { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-4o-mini" };
+const agent = { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-6-luna" };
 
 function runUnguarded(mode: string) {
   const env = { ...process.env };

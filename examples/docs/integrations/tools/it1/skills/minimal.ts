@@ -30,7 +30,7 @@ export async function main(root: string) {
     {
       name: "Support desk",
       instructions: "Answer customers in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       skills: ["local.refunds"] // (5)
     },
     "Order A-17 arrived 40 days ago. Can I get my money back?",

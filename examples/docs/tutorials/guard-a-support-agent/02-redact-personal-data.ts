@@ -23,7 +23,7 @@ export const WITH_CARD =
   "Refund it and confirm to ana@example.com.";
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const trace = new InMemoryTraceSink(); // (1)
   const result = await runAgent(refundAgent(provider.id, { guardrails: [redactPersonalData] }), WITH_CARD, {

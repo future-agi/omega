@@ -13,7 +13,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Support",
       instructions: "Read the newest active conversation, note what you found, then reply and set the status to pending.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: helpScout
     },
     `List the active conversations in mailbox ${mailboxId}, read the newest one, note it internally and reply to the customer.`,

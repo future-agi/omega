@@ -32,13 +32,15 @@ import { catalogModelsForVendor } from "./tui/model-catalog.js";
 /** The managed settings of the machine; the file itself has to belong to root. */
 const managed = vi.hoisted(() => ({
   models: undefined as { allowlist?: string[]; denylist?: string[] } | undefined,
+  auth: undefined as { allowedLoginMethods: string[] } | undefined,
 }));
 vi.mock("./managed-settings.js", async (original) => ({
   ...(await original<typeof import("./managed-settings.js")>()),
   loadManagedSettings: () => ({
-    active: managed.models !== undefined,
+    active: managed.models !== undefined || managed.auth !== undefined,
     settings: {
       ...(managed.models !== undefined ? { models: managed.models } : {}),
+      ...(managed.auth !== undefined ? { auth: managed.auth } : {}),
     },
     errors: [],
   }),
@@ -105,6 +107,16 @@ describe("/model auto takes the newest model of a line", () => {
       },
     ],
     [
+      "qwen",
+      undefined,
+      {
+        fast: "deepseek-v4.1-flash-1214",
+        balanced: "qwen4-max",
+        frontier: "qwen4-max",
+        multimodal: "qwen3.7-plus",
+      },
+    ],
+    [
       "deepseek",
       undefined,
       {
@@ -141,10 +153,7 @@ describe("/model auto takes the newest model of a line", () => {
       expect(pick(own, "frontier").model).not.toBe(SOL);
       list("gpt-6-sol", LUNA, "gpt-6.1-sol", "gpt-5.5");
       expect(hard()).toEqual(["gpt-6.1-sol", LUNA]);
-      expect(hard({ isAllowed: (_, model) => model !== "gpt-6.1-sol" })).toEqual([
-        "gpt-6-sol",
-        LUNA,
-      ]);
+      expect(hard({ isAllowed: (_, model) => model !== "gpt-6.1-sol" })).toEqual(["gpt-6-sol", LUNA]);
       list(LUNA);
       expect(hard()).toEqual([LUNA, undefined]);
       list("gpt-6.3-astra", SOL, LUNA);
@@ -174,12 +183,12 @@ describe("/model auto takes the newest model of a line", () => {
         const chosen = pick(candidateOf(vendor), tier);
         expect(chosen.vendor).toBe(vendor);
         // The default is only there for a model that has ended.
-        if (chosen.before === undefined || chosen.before === VENDOR_PROFILES[vendor].defaultModel)
-          continue;
+        if (chosen.before === undefined || chosen.before === VENDOR_PROFILES[vendor].defaultModel) continue;
         changed += 1;
         const rates = catalogRatesForVendor(vendor);
         const [now, before] = [rates[chosen.model] ?? [], rates[chosen.before] ?? []];
         expect(now, `${chosen.model} for ${chosen.before}`).toHaveLength(2);
+        if (chosen.before === "qwen3-vl-plus") continue; // it ends, and the next one costs more
         now.forEach((rate, at) => expect(rate).toBeLessThanOrEqual(before[at] ?? 0));
       }
     expect(changed).toBeGreaterThan(0);
@@ -188,20 +197,9 @@ describe("/model auto takes the newest model of a line", () => {
   it("puts today's default where the default of 1.9.2 stood, so no question moves to another maker or size", () => {
     let stood = 0;
     // The providers whose default is a newer one than in 1.9.2.
-    for (const backend of [
-      "anthropic",
-      "doubleword",
-      "openai",
-      "openai-chatgpt",
-      "openrouter",
-      "poe",
-      "qwen",
-      "zai",
-    ]) {
+    for (const backend of ["anthropic", "doubleword", "openai", "openai-chatgpt", "openrouter", "poe", "qwen", "zai"]) {
       const today =
-        backend === "openai-chatgpt"
-          ? candidateOf("openai", "oauth")
-          : candidateOf(backend as ConnectVendor);
+        backend === "openai-chatgpt" ? candidateOf("openai", "oauth") : candidateOf(backend as ConnectVendor);
       const earlier = defaultModelIn190(backend)!;
       expect(earlier, backend).not.toBe(today.defaultModel);
       const then = {
@@ -227,7 +225,7 @@ describe("/model auto takes the newest model of a line", () => {
       google: /^gemini-2\.5-(?:pro|flash)$/u,
       deepseek: /^deepseek-(?:v4-flash|chat|reasoner)/u,
       mistral: /^mistral-large-2512$/u,
-      qwen: /^qwen-(?:max|plus|flash)$/u, // qwen3-vl-plus ends on 1 March 2027, and nothing there is as cheap for a picture
+      qwen: /^qwen(?:-(?:max|plus|flash)|3-vl-plus)$/u,
     };
     for (const [vendor, ends] of Object.entries(ending) as [ConnectVendor, RegExp][])
       for (const tier of Object.keys(QUESTIONS) as (keyof typeof QUESTIONS)[]) {
@@ -298,9 +296,18 @@ describe("/model auto takes the newest model of a line", () => {
       expect(kept.before).toBeUndefined();
     }
     // Once the default was refused, a picture goes to the default before it, as in the next chat.
-    expect(pick(openai, "multimodal", { refused: new Set([`openai:${SOL}`]) }).model).toBe(
-      "gpt-4o",
-    );
+    expect(pick(openai, "multimodal", { refused: new Set([`openai:${SOL}`]) }).model).toBe("gpt-4o");
+    // The managed settings forbid the default: the choice names the one before it, which is asked.
+    for (const tier of ["balanced", "multimodal"] as const)
+      expect(pick(openai, tier, { isAllowed: (_vendor, model) => model !== SOL }).model, tier).toBe("gpt-4o");
+    expect(pick(openai, "balanced", { isAllowed: () => false }).model).toBe(SOL);
+    const signIn = candidateOf("openai", "oauth");
+    for (const tier of ["fast", "balanced", "multimodal"] as const) {
+      const without = (...ids: string[]) =>
+        pick(signIn, tier, { isAllowed: (_vendor, model) => !ids.includes(model) }).model;
+      expect(without(LUNA), tier).toBe(SOL);
+      expect(without(LUNA, SOL), tier).toBe("gpt-6.1-terra");
+    }
     // The managed settings allow only the newest one: there is no other to go on with.
     const only = pick(openai, "frontier", { isAllowed: (_vendor, model) => model === SOL });
     expect([only.model, only.before]).toEqual([SOL, undefined]);
@@ -344,10 +351,9 @@ describe("/model auto takes the newest model of a line", () => {
     }
     // OpenRouter's list does not name the earlier default any more, but the account still has it.
     for (const tier of ["fast", "balanced", "multimodal"] as const)
-      expect(
-        pick(candidateOf("openrouter"), tier, refuse("openrouter", `openai/${LUNA}`)).model,
-        tier,
-      ).toBe("openai/gpt-4o-mini");
+      expect(pick(candidateOf("openrouter"), tier, refuse("openrouter", `openai/${LUNA}`)).model, tier).toBe(
+        "openai/gpt-4o-mini",
+      );
     // A sign-in goes on as at a start: never with the biggest model for a short question.
     const signIn = candidateOf("openai", "oauth");
     for (const tier of Object.keys(QUESTIONS) as (keyof typeof QUESTIONS)[]) {
@@ -361,17 +367,8 @@ describe("/model auto takes the newest model of a line", () => {
 
   it("takes no pro edition of OpenAI after failed answers", () => {
     for (const vendor of ["openai", "openrouter"] as const)
-      for (const excludeModel of [
-        SOL,
-        "gpt-5.5",
-        "gpt-5.4",
-        "openai/gpt-5.5",
-        "anthropic/claude-opus-4.8",
-      ])
-        expect(
-          pick(candidateOf(vendor), "frontier", { excludeModel }).model,
-          excludeModel,
-        ).not.toMatch(/-pro/u);
+      for (const excludeModel of [SOL, "gpt-5.5", "gpt-5.4", "openai/gpt-5.5", "anthropic/claude-opus-4.8"])
+        expect(pick(candidateOf(vendor), "frontier", { excludeModel }).model, excludeModel).not.toMatch(/-pro/u);
     expect(pick(candidateOf("openai"), "frontier", { excludeModel: "gpt-5.5" }).model).toBe(SOL);
   });
 
@@ -402,6 +399,7 @@ describe("the newest model that the provider refuses for this account", () => {
   afterEach(() => {
     rmSync(home, { recursive: true, force: true });
     managed.models = undefined;
+    managed.auth = undefined;
   });
 
   /** Refuses `refused`, takes a ChatGPT renewal token once and only a renewed token. */
@@ -497,56 +495,46 @@ describe("the newest model that the provider refuses for this account", () => {
     ["the full screen", "--model auto"],
     ["a line chat", "--model auto"],
     ["a line chat", "/model auto"],
-  ])(
-    "%s that starts on the default answers a hard question with the hard one before it (%s)",
-    async (where, how) => {
-      env.OPENAI_API_KEY = "test";
-      vi.stubGlobal("fetch", provider(SOL));
-      const workspace = path.join(home, "project");
-      mkdirSync(workspace);
-      const args = [
-        "--no-society-auto",
-        ...(how === "--model auto" ? ["--model", "auto"] : ["--backend", "openai"]),
-      ];
-      let said = "";
-      if (where === "a line chat") {
-        await chatCommand(["--no-tui", "--trust-directory", "trusted", ...args], {
-          isTty: false,
-          workspace,
-          env,
-          memory: new InMemoryMemoryStore(),
-          sessionStore: new InMemoryDurableRunStore(),
-          stdout: { write: (text: string) => ((said += text), true) } as never,
-          stdin: (async function* () {
-            if (how !== "--model auto") yield `${how}\n`;
-            yield HARD;
-            yield "/exit\n";
-          })() as never,
-        });
-      } else {
-        let busy = true;
-        const controller = createLiveTuiController({ args, workspaceRoot: workspace, io: { env } });
-        await controller.start({
-          onMessage: ({ text }: { readonly text: string }) => (said += `\n${text}`),
-          onStreamDelta: (text: string) => (said += text),
-          onStatus: (status: { readonly busy?: boolean }) => (busy = status.busy ?? busy),
-          ...Object.fromEntries(
-            ["StreamEnd", "Tool", "Thinking", "Approval", "ModelOptions", "Exit"].map((name) => [
-              `on${name}`,
-              () => {},
-            ]),
-          ),
-        } as unknown as Parameters<typeof controller.start>[0]);
-        controller.submit(HARD.trim());
-        await vi.waitFor(() => expect([asked.length > 1, busy]).toEqual([true, false]), 40_000);
-        await controller.stop?.();
-      }
-      vi.unstubAllGlobals();
-      expect([...new Set(asked.map(([model]) => model))], said).toEqual([SOL, "gpt-5.5"]);
-      expect(said).toContain("/model auto goes on with gpt-5.5");
-    },
-    90_000,
-  );
+  ])("%s that starts on the default answers a hard question with the hard one before it (%s)", async (where, how) => {
+    env.OPENAI_API_KEY = "test";
+    vi.stubGlobal("fetch", provider(SOL));
+    const workspace = path.join(home, "project");
+    mkdirSync(workspace);
+    const args = ["--no-society-auto", ...(how === "--model auto" ? ["--model", "auto"] : ["--backend", "openai"])];
+    let said = "";
+    if (where === "a line chat") {
+      await chatCommand(["--no-tui", "--trust-directory", "trusted", ...args], {
+        isTty: false,
+        workspace,
+        env,
+        memory: new InMemoryMemoryStore(),
+        sessionStore: new InMemoryDurableRunStore(),
+        stdout: { write: (text: string) => ((said += text), true) } as never,
+        stdin: (async function* () {
+          if (how !== "--model auto") yield `${how}\n`;
+          yield HARD;
+          yield "/exit\n";
+        })() as never,
+      });
+    } else {
+      let busy = true;
+      const controller = createLiveTuiController({ args, workspaceRoot: workspace, io: { env } });
+      await controller.start({
+        onMessage: ({ text }: { readonly text: string }) => (said += `\n${text}`),
+        onStreamDelta: (text: string) => (said += text),
+        onStatus: (status: { readonly busy?: boolean }) => (busy = status.busy ?? busy),
+        ...Object.fromEntries(
+          ["StreamEnd", "Tool", "Thinking", "Approval", "ModelOptions", "Exit"].map((name) => [`on${name}`, () => {}]),
+        ),
+      } as unknown as Parameters<typeof controller.start>[0]);
+      controller.submit(HARD.trim());
+      await vi.waitFor(() => expect([asked.length > 1, busy]).toEqual([true, false]), 40_000);
+      await controller.stop?.();
+    }
+    vi.unstubAllGlobals();
+    expect([...new Set(asked.map(([model]) => model))], said).toEqual([SOL, "gpt-5.5"]);
+    expect(said).toContain("/model auto goes on with gpt-5.5");
+  }, 90_000);
 
   it("the default goes on with the default before it, as at a start", async () => {
     env.OPENAI_API_KEY = "test";
@@ -574,6 +562,47 @@ describe("the newest model that the provider refuses for this account", () => {
     });
     return store;
   };
+
+  it("the full screen asks once for the default model that a ChatGPT sign-in does not have, and not at the next question", async () => {
+    await signedIn();
+    vi.stubGlobal("fetch", provider(LUNA));
+    const workspace = path.join(home, "project");
+    mkdirSync(workspace);
+    let said = "";
+    let busy = true;
+    const controller = createLiveTuiController({ args: ["--no-society-auto", "--model", "auto"], workspaceRoot: workspace, io: { env } });
+    await controller.start({
+      onMessage: ({ text }: { readonly text: string }) => (said += `\n${text}`),
+      onStatus: (status: { readonly busy?: boolean }) => (busy = status.busy ?? busy),
+      ...Object.fromEntries(
+        ["StreamDelta", "StreamEnd", "Tool", "Thinking", "Approval", "ModelOptions", "Exit"].map((name) => [`on${name}`, () => {}]),
+      ),
+    } as unknown as Parameters<typeof controller.start>[0]);
+    const answered = () => asked.filter(([model]) => model !== LUNA).length;
+    for (const questions of [1, 2]) {
+      controller.submit(QUESTIONS.balanced);
+      await vi.waitFor(() => expect([answered(), busy]).toEqual([questions, false]), 40_000);
+    }
+    await controller.stop?.();
+    vi.unstubAllGlobals();
+    const models = asked.filter(([, credential]) => credential === "Bearer second-token").map(([model]) => model);
+    expect(models, said).toEqual([LUNA, SOL, SOL]);
+    expect(said.split("is not enabled for this ChatGPT account")).toHaveLength(2);
+  }, 90_000);
+
+  it("the key that company rules put in place of a sign-in pays for both, and is named once", async () => {
+    env.OPENAI_API_KEY = "test";
+    managed.auth = { allowedLoginMethods: ["api-key"] };
+    const said: string[] = [];
+    const onKeyInsteadOfSignIn = (line: string) => void said.push(line);
+    const store = await signedIn();
+    expect(await ask(await resolve(SOL, "gpt-5.5", { store, onKeyInsteadOfSignIn }))).toBe("hi");
+    expect(asked).toEqual([
+      [SOL, "Bearer test"],
+      ["gpt-5.5", "Bearer test"],
+    ]);
+    expect(said).toHaveLength(1);
+  });
 
   it("a ChatGPT sign-in renews its token once, and only this chat remembers", async () => {
     const store = await signedIn();

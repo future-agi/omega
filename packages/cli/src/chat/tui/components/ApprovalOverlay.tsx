@@ -90,6 +90,9 @@ export const APPROVAL_OPTION_GLOSS: Record<TuiApprovalDecision, string> = {
 /** The "always" gloss in a folder that is not trusted, where a saved answer does not stop the next question. */
 export const APPROVAL_ALWAYS_NEEDS_TRUST_GLOSS = "run it, and save this answer; this folder is not trusted, so Omega can ask again, in this chat too, and \"/trust\" makes it last — takes two Enters, because this grant is saved (/permissions rules to revoke · sandbox still applies)";
 
+/** The "session" gloss of a command there. */
+export const APPROVAL_SESSION_NEEDS_TRUST_GLOSS = "run it; this folder is not trusted, so Omega can ask again in this chat, and \"/trust\" makes this answer hold until you close Omega";
+
 /** Max command preview rows before we collapse the tail into a "+N more" line. */
 const PREVIEW_LINES = 12;
 
@@ -418,7 +421,7 @@ export function ApprovalOverlay({
   const executionTargetLine = request.executionTarget === undefined
     ? undefined
     : `on remote workspace ${drawnApprovalText(sanitizeApprovalText(request.executionTarget))}`;
-  const queueBits = [originLine, executionTargetLine, kindBit, queueLabel, transactionLabel].filter((value): value is string => typeof value === "string" && value.length > 0);
+  const queueBits = [originLine, request.askedForLackOfTrust === true ? ASKED_FOR_LACK_OF_TRUST : undefined, executionTargetLine, kindBit, queueLabel, transactionLabel].filter((value): value is string => typeof value === "string" && value.length > 0);
   let truncation: ReturnType<typeof omegaCommandTruncation>;
   const labelOf = (option: TuiApprovalDecision): string => browserLoginTakeover && option === "once"
     ? "resume"
@@ -464,9 +467,11 @@ export function ApprovalOverlay({
     const optionKey = approvalOptionKey(opt, shown);
     return optionKey !== undefined ? ` ${optionKey} ${labelOf(opt)} ` : ` ${labelOf(opt)} `;
   };
+  const needsTrustGloss = (option: TuiApprovalDecision): string | undefined => request.permanentNeedsTrust !== true ? undefined
+    : option === "always" ? APPROVAL_ALWAYS_NEEDS_TRUST_GLOSS : option === "session" && cardKind === "command" ? APPROVAL_SESSION_NEEDS_TRUST_GLOSS : undefined;
   const glossOf = (option: TuiApprovalDecision): string => browserLoginTakeover && option === "once"
     ? "resume: continue only after you completed the browser sign-in"
-    : `${labelOf(option)}: ${truncation !== undefined && option !== SAFE_DECISION ? `runs the full ${truncation.totalBytes.toLocaleString("en-US")}-byte command, the ${truncation.hiddenBytes.toLocaleString("en-US")} bytes not shown included · ` : ""}${option === "always" && request.permanentNeedsTrust === true ? APPROVAL_ALWAYS_NEEDS_TRUST_GLOSS : approvalKindGloss(cardKind, option) ?? APPROVAL_OPTION_GLOSS[option]}`;
+    : `${labelOf(option)}: ${truncation !== undefined && option !== SAFE_DECISION ? `runs the full ${truncation.totalBytes.toLocaleString("en-US")}-byte command, the ${truncation.hiddenBytes.toLocaleString("en-US")} bytes not shown included · ` : ""}${needsTrustGloss(option) ?? approvalKindGloss(cardKind, option) ?? APPROVAL_OPTION_GLOSS[option]}`;
   /**
    * Open on the tiered default: `once` for an edit inside the workspace, `deny` for everything else. The
    * destructive options always cost a deliberate navigation gesture. X06 — and an edit card that cannot
@@ -1156,3 +1161,6 @@ export function browserLoginDestination(value: string | undefined): string | und
 import { approvalScriptFooterHint } from "./approval-script-compact.js";
 import { asAnswerKey } from "../terminal-input-guard.js";
 import { usePaintAtOnce, usePromptClock } from "./use-shown-ms.js";
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { ASKED_FOR_LACK_OF_TRUST } from "../../approval-decline-copy.js";

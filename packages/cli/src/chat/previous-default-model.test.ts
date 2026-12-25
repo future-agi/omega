@@ -225,6 +225,35 @@ describe("a default model that the provider refuses for this account", () => {
     },
   );
 
+  it("Apertis: asks for the new model over the Responses API, with tools and reasoning, and for the one before it as ever", async () => {
+    const more = {
+      agent: { id: "a", name: "a", instructions: "x", model: "gpt-6-luna", temperature: 0.2 },
+      tools: [{ name: "look", description: "Look.", inputSchema: { type: "object", properties: {} } }],
+      maxOutputTokens: 500,
+      reasoningEffort: "high",
+    };
+    // https://docs.apertis.ai/help/error-codes#model_not_found
+    const refusal = { status: 404, body: openAiError("model_not_found", "The model 'gpt-6-luna' does not exist") };
+    expect((await ask(await connect("apertis", refusal, { refused: [] }), more)).content).toBe("hi");
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ model: "gpt-6-luna", reasoning: { effort: "high" }, max_output_tokens: 500 });
+    expect(sent[0]!.tools).toHaveLength(1);
+    expect(sent[0]).not.toHaveProperty("temperature");
+
+    sent.length = 0;
+    const provider = await connect("apertis", refusal);
+    expect((await ask(provider, { ...more, reasoningEffort: undefined })).content).toBe("hi");
+    await ask(provider, more);
+    const [, overChat, earlier] = sent as Record<string, unknown>[];
+    expect(models()).toEqual(["gpt-6-luna", "gpt-6-luna", "gpt-4o-mini", "gpt-4o-mini"]);
+    expect(overChat).toMatchObject({ reasoning_effort: "none" }); // it cannot tell a missing model from a missing API
+    expect(earlier).toMatchObject({ max_tokens: 500 });
+    expect(earlier).not.toHaveProperty("reasoning_effort");
+    expect(lines).toEqual([expect.stringContaining("gpt-6-luna is not available to this Apertis account; using gpt-4o-mini")]);
+    await ask(await connect("apertis", refusal)); // the next start
+    expect(models().slice(4)).toEqual(["gpt-4o-mini"]);
+  });
+
   it.each([
     [400, anthropicError("invalid_request_error", "max_tokens: must be at least 1")],
     [401, anthropicError("authentication_error", "invalid x-api-key")],

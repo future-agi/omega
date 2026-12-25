@@ -7,7 +7,7 @@ import {
   type HandoffApprovalHandler
 } from "@omega/core";
 
-const model = "openai:gpt-4o-mini";
+const model = "openai:gpt-6-luna";
 
 export const agents = [
   agent({

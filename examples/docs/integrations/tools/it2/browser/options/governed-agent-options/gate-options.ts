@@ -15,7 +15,7 @@ export async function main(site = "http://127.0.0.1:8080/") {
     id: "order-reader", // (2)
     name: "Order reader",
     instructions: "Read the order page and answer in one sentence. Do not change anything.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     allowedDomains: [new URL(site).hostname],
     trustedTools: [], // (3)
     browser: { allowedOrigins: [new URL(site).origin], screenshot: false }

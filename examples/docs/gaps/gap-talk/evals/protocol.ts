@@ -10,7 +10,7 @@ import {
 } from "@omega/core";
 import { runTeams } from "../lessons/lessons.ts";
 
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const { tree, traceEvents } = await runTeams(model); // (1)
   const at = "2026-09-27T12:00:00.000Z";
   const scored = evaluateRuntimeSessionCommunication({

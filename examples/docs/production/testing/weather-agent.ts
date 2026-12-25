@@ -16,7 +16,7 @@ export const getWeather = tool({
 export const weatherAgent = agent({
   name: "Weather helper",
   instructions: "Call get_weather, then answer in one sentence.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: [getWeather]
 });
 

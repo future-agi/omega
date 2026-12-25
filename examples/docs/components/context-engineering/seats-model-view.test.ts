@@ -32,11 +32,11 @@ const MESSAGES = [
 
 test("both requests carry instructions, memory, history and tools; the second adds the result", async () => {
   assert.deepEqual((await main()).join("\n").split("\n"), [
-    "request 1: gpt-4o-mini",
+    "request 1: gpt-6-luna",
     ...SYSTEM,
     ...MESSAGES,
     "",
-    "request 2: gpt-4o-mini",
+    "request 2: gpt-6-luna",
     ...SYSTEM,
     ...MESSAGES,
     'tool result call_01: {"free":["14A","14B","22C"]}'

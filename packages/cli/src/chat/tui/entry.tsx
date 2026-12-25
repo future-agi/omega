@@ -670,7 +670,7 @@ export async function prepareChatTuiLaunch(
   // this again internally; doing it here keeps the very first status frame honest. Demo stays offline.
   const config = demo ? undefined : loadChatConfig(workspaceRoot, io.env);
   if (config !== undefined) io = withConfiguredChatStateDirectory(io, workspaceRoot, config.stateDir);
-  const cfgArgs = config !== undefined ? [...augmentArgsWithConfig(args, config)] : [...args];
+  const cfgArgs = config !== undefined ? [...augmentArgsWithConfig(startedWithArgs(argsWithNamedProvider(args, config.backend, io.env !== undefined ? { env: io.env } : {})), config)] : [...args]; const payerLine = config !== undefined ? savedSignInLine(args, config.backend, { env: io.env ?? process.env }) : undefined;
   const remoteWorkspace = demo ? undefined : resolveWorkspaceTuiControllerSelection(args, io.env ?? process.env, io.fetch);
   let model = remoteWorkspace !== undefined ? "workspace" : valueAfter(cfgArgs, "--model") ?? "echo";
   let backend = remoteWorkspace !== undefined ? "workspace" : valueAfter(cfgArgs, "--backend");
@@ -828,7 +828,7 @@ export async function prepareChatTuiLaunch(
           )
     : createLiveTuiController({
         io: controllerIo,
-        args: cfgArgs, labelsDemo: true, showsUnsavedSignIn: true, ...(storedChoice !== undefined ? { storedChoice } : {}),
+        args: cfgArgs, labelsDemo: true, showsUnsavedSignIn: true, ...(storedChoice !== undefined ? { storedChoice } : {}), ...(payerLine !== undefined ? { payerLine } : {}), ...(config !== undefined ? { leftProvider: savedProviderLeft(args, config.backend) } : {}),
         workspaceRoot: path.resolve(workspaceRoot),
         ...(lifecycleObservers.length > 0
           ? { onLifecycleEvent: (event: LiveControllerLifecycleEvent) => {
@@ -1030,7 +1030,7 @@ export function trackTuiLiveSession(controller: ChatTuiController, workspaceRoot
     : createOperatorChannel({
         env,
         sessionId: () => controller.currentSessionId?.(),
-        submit: (text) => controller.submitExternal!(text), refusal: () => { const why = controller.externalRefusal?.(); return why === null ? "the TUI session is still starting" : why; }
+        submit: (text) => controller.submitExternal!(text), refusal: () => { const why = controller.externalRefusal?.(); return why === null ? "the chat is not ready for a prompt: it is starting, waits for its setup, or has no working model. Look at its window" : why; }
       });
   const pending = new Set<string>();
   const sessionId = (): { readonly sessionId?: string } => {
@@ -1157,3 +1157,4 @@ function whenTerminalIsGone(input: TuiLifecycleInput, hangUp: () => void): () =>
 }
 import { agreedEnvKey, chatRouteNamed, personChatChoice, storedChatVendors, withoutProviderKeys, type StoredChatChoice } from "../unnamed-model.js";
 import { startModel } from "../start-default-model.js";
+import { startedWithArgs } from "../kept-backend.js"; import { argsWithNamedProvider, savedProviderLeft, savedSignInLine } from "../line-model-target.js";

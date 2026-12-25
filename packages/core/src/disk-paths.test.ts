@@ -239,6 +239,8 @@ describe("a name as Windows programs open it", () => {
       ["C:/project/src::$INDEX_ALLOCATION/a.txt::$DATA", "C:\\project\\src\\a.txt"],
       ["C:\\project\\a.txt:12", "C:\\project\\a.txt:12"],
       ["C:src::$INDEX_ALLOCATION\\a.", "C:src\\a"],
+      ["C:\\project\\k::$INDEX_ALLOCATION\\a.txt", "C:\\project\\k\\a.txt"],
+      [".\\k::$DATA", ".\\k"],
       ["C:.", "C:."],
       ["::$DATA", "::$DATA"],
       [`C:\\${".".repeat(200_000)}a`, `C:\\${".".repeat(200_000)}a`],

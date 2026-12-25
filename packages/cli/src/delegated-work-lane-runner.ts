@@ -8,6 +8,7 @@ export interface DelegatedWorkDispatchRunWorkerJob {
   readonly runArgs: readonly string[];
   readonly executor: DelegatedWorkLaneExecutor;
   readonly workerAdapterRecordId?: string;
+  readonly refusal?: string;
 }
 
 export interface DelegatedWorkWorkerPoolJob {
@@ -22,12 +23,15 @@ export interface DelegatedWorkWorkerPoolJob {
   readonly workerRuntimeId?: string;
   readonly workerRuntimeEvalId?: string;
   readonly workerRuntimeAdmissionSelection?: "auto" | "explicit";
+  readonly refusal?: string;
 }
 
 interface DelegatedWorkLaneJob {
   readonly workerId: string;
   readonly runArgs: readonly string[];
   readonly executor: DelegatedWorkLaneExecutor;
+  /** Why this worker cannot be started. Its run is a failed one and stops no other worker. */
+  readonly refusal?: string;
 }
 
 interface DelegatedWorkLaneRunOptions<TJob extends DelegatedWorkLaneJob> {
@@ -106,6 +110,12 @@ async function runBoundedDelegatedWorkLaneJobs<TJob extends DelegatedWorkLaneJob
         return;
       }
       const job = jobs[index]!;
+      if (job.refusal !== undefined) {
+        workerRuns[index] = { ...options.toWorkerRun(job, 1), error: job.refusal };
+        failure = true;
+        failedWorkers.push(job.workerId);
+        continue;
+      }
       // A worker whose run throws (a crash, a corrupt mailbox) is a failed run with its error, not the end of
       // the whole dispatch: the other lanes' runs are kept and the failure policy decides what runs next.
       let exitCode: number;

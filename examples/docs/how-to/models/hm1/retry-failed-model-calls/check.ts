@@ -10,7 +10,7 @@ import { main as task } from "./retry.ts";
 /** An OpenAI rate-limit reply, as the Responses API sends it. */
 export function rateLimited(url = "https://api.openai.com/v1/responses"): ReplayExchange {
   const error = {
-    message: "Rate limit reached for gpt-4o-mini.",
+    message: "Rate limit reached for gpt-6-luna.",
     type: "requests",
     code: "rate_limit_exceeded"
   };

@@ -28,7 +28,7 @@ export async function main(newContext: NewContext) {
       return { status: "approved" };
     });
     const executor = createAgentLoopExecutor({
-      provider: createProviderFromModel("openai:gpt-4o-mini"),
+      provider: createProviderFromModel("openai:gpt-6-luna"),
       buildTools: () => [refundOrder]
     });
     const outcome = await executor.executeTask(ctx);

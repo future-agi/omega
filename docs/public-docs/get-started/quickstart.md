@@ -114,7 +114,7 @@ export const getWeather = tool({
   })
 });
 
-export async function main(model = "openai:gpt-4o-mini") {
+export async function main(model = "openai:gpt-6-luna") {
   const result = await runAgent(
     {
       name: "Weather helper",
@@ -184,7 +184,7 @@ model.responded           answers
 run.finished              1 tool result(s)
 ```
 
-Two model calls with one tool call between them: the loop from step 2, as the runtime recorded it. `openai:gpt-4o-mini` carries no provider defaults. For a model that does, an indented line under each model call names the defaults the provider turned on and the option that turns them off; on Anthropic the count reads `1 tool + 2 server tools`, the web search and fetch tools counted apart from yours. [See your run](see-your-run.md) reads the same events in more depth, and opens the local web console.
+Two model calls with one tool call between them: the loop from step 2, as the runtime recorded it. `openai:gpt-6-luna` carries no provider defaults. For a model that does, an indented line under each model call names the defaults the provider turned on and the option that turns them off; on Anthropic the count reads `1 tool + 2 server tools`, the web search and fetch tools counted apart from yours. [See your run](see-your-run.md) reads the same events in more depth, and opens the local web console.
 
 ## Run it on a real model
 
@@ -198,7 +198,7 @@ The agent stays the same. Only the command changes: set the vendor's key, and pa
 > - OpenAI: a reasoning summary on a reasoning model with an effort set. Calls run at the standard service tier; the faster, higher-priced one is sent only when you ask for it.
 > - Anthropic: the web search and fetch tools, one-hour cache writes, and context management (clearing old tool results, and a compaction pass on long prompts).
 >
-> The keyless trace in step 3 shows what a real call would carry: it replays `openai:gpt-4o-mini`, which carries no default, so it has no `Provider defaults` lines; other models carry some. To turn them all off, add `providerDefaults: false` to the agent object `hello.ts` passes to `runAgent`. [First real model](first-real-model.md#billed-defaults) lists each default, what it costs and how to turn it off, and shows how to cap what a run may spend.
+> The keyless trace in step 3 shows what a real call would carry: it replays `openai:gpt-6-luna`, which carries no default, so it has no `Provider defaults` lines; other models carry some. To turn them all off, add `providerDefaults: false` to the agent object `hello.ts` passes to `runAgent`. [First real model](first-real-model.md#billed-defaults) lists each default, what it costs and how to turn it off, and shows how to cap what a run may spend.
 
 <!-- tabs sync=provider -->
 <!-- tab: OpenAI -->

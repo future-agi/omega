@@ -321,28 +321,9 @@ export function createTenantScopedMemoryStore(store: MemoryStore, identity: Memo
   noteErasureViewOrg(view, ownField(identity, "orgId"), store); return registerMemoryErasedDigestBacking(exposeTenantFindLive(exposeTenantTombstones(registerMemoryErasedDigestBacking(view, store), store, identity, deletable), store, identity, tenancy, visible), store); // a receipt of the view is digested under the wrapped store's key; v3.7 (C1): the verify places an org-less erased record by the view's own organization
 }
 
-/**
- * A view's tenancy, read once when it is created: `options.tenancy`, else the wrapped store's own `tenancy` (every shipped
- * store keeps the one it was created with), else `"single-org"`. The view decides `redactMemoryOperations` and `put`'s
- * supersedes links by itself, so it may not be looser than its store: `"single-org"` over a `"multi-tenant"` store throws
- * a `TypeError`, as does a value that is not a tenancy. A `"multi-tenant"` view over a `"single-org"` store is stricter, and allowed.
- */
-function tenantViewTenancy(store: MemoryStore, options: MemoryTenancyOptions | undefined): MemoryTenancy {
-  const given: unknown = options !== null && typeof options === "object" ? ownField(options, "tenancy") : undefined; // own (P-POLL B2)
-  const kept: unknown = (store as { readonly tenancy?: unknown }).tenancy;
-  const storeTenancy = kept === undefined ? undefined : resolveMemoryTenancy(kept);
-  const tenancy = given === undefined ? (storeTenancy ?? "single-org") : resolveMemoryTenancy(given);
-  if (tenancy === "single-org" && storeTenancy === "multi-tenant") {
-    throw new TypeError(
-      'A tenant view cannot be "single-org" over a "multi-tenant" store: it would let an identity that names no orgId ' +
-        "redact or supersede what the store keeps from it. Leave tenancy out to take the store's."
-    );
-  }
-  return tenancy;
-}
-
 // The own-property reads (P-POLL B2). At the end so that no line above it moves (the docs cite this file by line number).
 import { ownCopy, ownField } from "./internal/own-fields.js";
+import { tenantViewTenancy } from "./internal/tenant-view-tenancy.js";
 
 /**
  * A record the store hands out as a Proxy (an ORM-style record) is not plain data, and a view returns copies of plain

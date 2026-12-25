@@ -54,7 +54,7 @@ Stored credentials go to `~/.omega/connect.json`, readable only by you. The CLI'
 
 <details><summary>Source</summary>
 
-Credentials are written with mode `0600` in a `0700` directory (`packages/cli/src/connect/store.ts:132-135`). The ChatGPT subscription paths go through one acknowledgment gate, which refuses when there is no terminal to ask on (`packages/cli/src/auth-command.ts:2089-2118`, `packages/cli/src/auth-command.ts:2061-2065`). The Claude routes need no acknowledgment: `omega login claude` reads a key (`packages/cli/src/auth-claude-routes.ts:69-90`), and `omega login --reuse` stores nothing (`packages/cli/src/auth-claude-routes.ts:97-128`).
+Credentials are written with mode `0600` in a `0700` directory (`packages/cli/src/connect/store.ts:132-135`). The ChatGPT subscription paths go through one acknowledgment gate, which refuses when there is no terminal to ask on (`packages/cli/src/auth-command.ts:2091-2120`, `packages/cli/src/auth-command.ts:2063-2067`). The Claude routes need no acknowledgment: `omega login claude` reads a key (`packages/cli/src/auth-claude-routes.ts:69-90`), and `omega login --reuse` stores nothing (`packages/cli/src/auth-claude-routes.ts:97-128`).
 
 </details>
 
@@ -78,7 +78,7 @@ If a `greeter` folder from [Project structure](project-structure.md) is still th
 
 - `omega init` scaffolds a project; `--sandbox local|docker|none|auto` chooses the sandbox its spec asks for.
 - `omega validate` checks the spec against the schema, `omega run` runs it once, and `omega eval` scores it against a suite. Each exits 1 on a failure, so a CI job can gate on it.
-- `omega run` runs on the built-in `echo` model, which answers with its input and needs no key. A spec that names another model is refused (`omega run: no provider for model openai:gpt-4o-mini; pass --backend openai --model gpt-4o-mini, or set the spec's model to echo for a local check.`) unless you pass `--backend <vendor>`, which resolves the vendor the way `omega chat --backend` does.
+- `omega run` runs on the built-in `echo` model, which answers with its input and needs no key. A spec that names another model is refused (`omega run: no provider for model openai:gpt-6-luna; pass --backend openai --model gpt-6-luna, or set the spec's model to echo for a local check.`) unless you pass `--backend <vendor>`, which resolves the vendor the way `omega chat --backend` does.
 - `omega run` refuses a flag it does not read with exit code 2, and reads `--policy=release` as `--policy release`. When a flag it reads is within two edits of the one you typed (three if you typed more than eight characters, dashes included), the message names the nearest: `--polcy` gets "did you mean --policy?".
 - A flag that takes a value needs one. Given last, followed by a token that starts with `--` (another flag, or `--`), or written `--policy=` with nothing after the `=`, it exits 2 with `omega run: --policy needs a value.` and nothing runs. An empty value, `--flag ""` or `--flag=`, is refused the same way. Write a value that starts with `--` as `--input=--value`. `omega release` and `omega memory list` check their flags the same way.
 - `omega run` resolves a relative sandbox `root` against the spec file's folder.

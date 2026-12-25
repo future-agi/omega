@@ -146,8 +146,6 @@ describe.runIf(LINUX && ROOT_USER)("another person's link in a folder like /tmp"
       await sandbox.dispose();
     }
   }
-  const connect = (socket: string): string =>
-    `${process.execPath} -e 'require("node:net").connect(${JSON.stringify(socket)}).on("error", (error) => console.log(error.code)).on("connect", function () { console.log("reached"); this.destroy(); })'`;
 
   it("has the real path of what it leads to, first, last or in the middle", () => {
     const file = path.join(home, ".docker/config.json");
@@ -165,31 +163,46 @@ describe.runIf(LINUX && ROOT_USER)("another person's link in a folder like /tmp"
     expect(lookUpLinuxPath(link(path.join(shared, "none"), path.join(base, "none")))).toEqual({});
   });
 
-  it.runIf(LIVE)("never leaves a credential store open that is reached through it", async () => {
-    const real = path.join(base, "real");
-    renameSync(path.join(home, ".docker"), real);
-    symlinkSync(link(path.join(shared, "store"), real), path.join(home, ".docker"));
-    expect(
-      await answers(`cat ${home}/.docker/config.json 2>&1`, `cat ${real}/config.json 2>&1; echo ran`),
-    ).toEqual([
-      expect.not.stringContaining("KEPT-APART"),
-      expect.stringMatching(/^(?![^]*KEPT-APART)[^]*ran$/),
-    ]);
+  /** What the plan says when the person's own socket, runtime folder or home is reached through `at`. */
+  const refusals = (at: string): (string | undefined)[] => [
+    ...[{ SSH_AUTH_SOCK: path.join(at, "own.sock") }, { XDG_RUNTIME_DIR: at }].map(
+      (environment) => plan({ runtimeSockets: { environments: [environment], uid: 0 } }).refusal,
+    ),
+    plan({ homeDirectories: [at] }).refusal,
+  ];
+
+  it("gives the way out where the person's own socket, runtime folder or store leads through it, wherever it leads now", () => {
+    const at = path.join(shared, "turned");
+    for (const target of [home, path.join(base, "none"), "/"]) {
+      link(at, target);
+      expect(refusals(at), target).toEqual([
+        `Sandbox command is refused: the socket in SSH_AUTH_SOCK is reached through a link that another user has in a shared folder. What is behind it is that user's choice, so it cannot be hidden from the command. Start Omega again with the real path in SSH_AUTH_SOCK, or without it: env -u SSH_AUTH_SOCK omega chat. Cause: '${at}' on the way to '${at}/own.sock'.`,
+        expect.stringMatching(/a socket in your XDG_RUNTIME_DIR .* Put the real path of your own/),
+        expect.stringMatching(/a credential store of yours .* Lead there by its real path/),
+      ]);
+      rmSync(at);
+      expect(refusals(at), "once met, also when it is gone").not.toContain(undefined);
+    }
+    expect(refusals(path.join(shared, "never"))).toEqual([undefined, undefined, undefined]);
   });
 
-  it.runIf(LIVE)("never leaves a socket of the host open that is reached through it", async () => {
-    const folder = path.join(base, "agent"),
-      socket = path.join(folder, "own.sock");
-    mkdirSync(folder);
-    const server = createServer().listen(socket);
-    await once(server, "listening");
-    try {
-      process.env.SSH_AUTH_SOCK = path.join(link(path.join(shared, "agent"), folder), "own.sock");
-      const [byLink, byName] = await answers(connect(process.env.SSH_AUTH_SOCK), connect(socket));
-      expect([byLink, byName]).toEqual(["ECONNREFUSED", "ECONNREFUSED"]);
-    } finally {
-      server.close();
-    }
+  it("keeps nobody from a link of their own there, or from one of the folder's owner", () => {
+    const at = path.join(shared, "still");
+    symlinkSync(home, at);
+    expect(refusals(at)).toEqual([undefined, undefined, undefined]);
+    rmSync(at);
+    chownSync(shared, OTHER, OTHER);
+    expect(refusals(link(at, home))).toEqual([undefined, undefined, undefined]);
+  });
+
+  it.runIf(LIVE)("starts no command while the person's own socket or store leads through it", async () => {
+    process.env.SSH_AUTH_SOCK = path.join(link(path.join(shared, "agent"), base), "own.sock");
+    await expect(answers("echo ran")).rejects.toThrow("env -u SSH_AUTH_SOCK");
+    delete process.env.SSH_AUTH_SOCK;
+    expect(await answers("echo ran")).toEqual(["ran"]);
+    renameSync(path.join(home, ".docker"), path.join(base, "real"));
+    symlinkSync(link(path.join(shared, "store"), path.join(base, "real")), path.join(home, ".docker"));
+    await expect(answers("echo ran")).rejects.toThrow("a credential store of yours");
   });
 
   it.runIf(LIVE).each(["/tmp", "/run/lock", "/run/screen"].filter((folder) => existsSync(folder)))(
@@ -612,6 +625,155 @@ describe.runIf(LIVE && ROOT_USER)(
     });
   },
 );
+
+/** The mount layer alone with the real tools, as on a system without Landlock. */
+function mountLayer(
+  made: LinuxMountPlan,
+  cwd: string,
+  line: string,
+): { status: number | null; text: string } {
+  const probe = probeLinuxMountConfinement();
+  if (!probe.ok) throw new Error(probe.reason);
+  const { command, args } = linuxMountCommand(undefined, made, probe, "/bin/sh", ["-c", line], {
+    unshare: probe.unshare,
+  });
+  const ran = spawnSync(command, [...args], {
+    cwd,
+    encoding: "utf8",
+    env: { PATH: "/usr/bin:/bin" },
+  });
+  return { status: ran.status, text: `${ran.stdout}${ran.stderr}` };
+}
+
+describe.runIf(LIVE && ROOT_USER)(
+  "root, below another user's closed folder, with the mounts alone (real namespaces)",
+  () => {
+    let app: string;
+    beforeEach(() => {
+      const other = path.join(base, "other");
+      app = path.join(other, "app");
+      mkdirSync(app, { recursive: true });
+      chmodSync(base, 0o755);
+      chmodSync(app, 0o755);
+      chownSync(other, 65_533, 65_533);
+      chmodSync(other, 0o750);
+    });
+    /** A project that many folders below `app`, with one file to protect, and the plan for it. */
+    function project(
+      depth: number,
+      name = ".env",
+    ): { cwd: string; file: string; made: LinuxMountPlan } {
+      const cwd = path.join(app, "d/".repeat(depth)).replace(/\/$/, "");
+      mkdirSync(cwd, { recursive: true });
+      const file = path.join(cwd, name);
+      writeFileSync(file, "AS BEFORE\n");
+      const made = planLinuxMountConfinement({
+        root: cwd,
+        hideHomeSecrets: false,
+        homeDirectories: [],
+      });
+      return { cwd, file, made: { ...made, readOnly: [file], hidden: [], heldFolders: [] } };
+    }
+    it("a protected file is read-only also when no folder is held in place", () => {
+      const { cwd, file, made } = project(1);
+      const ran = mountLayer(made, cwd, "echo CHANGED >> .env; echo went on");
+      expect(ran).toMatchObject({
+        status: 0,
+        text: expect.stringContaining("Read-only file system"),
+      });
+      expect(readFileSync(file, "utf8")).toBe("AS BEFORE\n");
+    });
+    it("a command is refused when the way to a protected file is too long", () => {
+      const { cwd, file, made } = project(830);
+      expect(mountLayer(made, cwd, "echo CHANGED >> .env")).toMatchObject({
+        status: 125,
+        text: expect.stringContaining("cannot reach a protected path"),
+      });
+      expect(readFileSync(file, "utf8")).toBe("AS BEFORE\n");
+    });
+    it("a protected file stays as it is on both sides of the longest path", () => {
+      // From 817 folders below, the way up and down again is 4,087 bytes and the name.
+      for (const length of [6, 7, 8, 9, 10, 11]) {
+        const name = "n".repeat(length);
+        const { cwd, file, made } = project(817, name);
+        const ran = mountLayer(made, cwd, `echo CHANGED >> ${name}`);
+        expect([length, readFileSync(file, "utf8")]).toEqual([length, "AS BEFORE\n"]);
+        expect(ran.status, `${length}: ${ran.text}`).not.toBe(0);
+      }
+    });
+    it("a command is refused when a host socket above the project cannot be hidden", async () => {
+      const { cwd, made } = project(1);
+      const socket = path.join(app, "s");
+      const server = createServer().listen(socket);
+      await once(server, "listening");
+      try {
+        const planned = { ...made, readOnly: [], hidden: [socket], sockets: [socket] };
+        expect(mountLayer(planned, cwd, "echo went on")).toMatchObject({
+          status: 125,
+          text: expect.stringContaining("cannot be hidden"),
+        });
+      } finally {
+        server.close();
+      }
+    });
+    it("a protected file that is gone since the plan stops nothing", () => {
+      for (const depth of [1, 830]) {
+        const { cwd, file, made } = project(depth);
+        rmSync(file);
+        expect(mountLayer(made, cwd, "echo went on")).toEqual({ status: 0, text: "went on\n" });
+      }
+    });
+  },
+);
+
+describe.runIf(LIVE)("a workspace that is the temporary folder itself (real namespaces)", () => {
+  const tmpBefore = process.env.TMPDIR;
+  beforeEach(() => {
+    process.env.TMPDIR = "/tmp";
+  });
+  afterEach(() => {
+    if (tmpBefore === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = tmpBefore;
+  });
+  it.each(["/tmp", "/"])("runs a command that starts in /tmp of the workspace %s", async (root) => {
+    process.env.HOME = home;
+    const sandbox = new LocalSandbox({ mode: "local", root, confineShell: "auto" });
+    try {
+      const cwd = root === "/" ? "tmp" : ".";
+      const ran = await sandbox.run({ command: "/bin/sh", args: ["-c", "pwd"], cwd });
+      expect(ran, ran.stderr).toMatchObject({ exitCode: 0, stdout: "/tmp\n" });
+    } finally {
+      await sandbox.dispose();
+    }
+  });
+});
+
+describe.runIf(LIVE)("a project whose name ends with a line break (real namespaces)", () => {
+  it("runs a command there, not in the folder beside it, when a folder in /tmp is kept", () => {
+    const beside = path.join(base, "project"),
+      own = `${beside}\n`,
+      kept = realpathSync(mkdtempSync("/tmp/omega-kept-"));
+    mkdirSync(beside);
+    mkdirSync(own);
+    try {
+      const made = planLinuxMountConfinement({
+        root: own,
+        hideHomeSecrets: false,
+        homeDirectories: [],
+      });
+      const ran = mountLayer(
+        { ...made, tmpIsolation: { root: "/tmp", keep: [kept] } },
+        own,
+        "echo here > made",
+      );
+      expect(ran).toEqual({ status: 0, text: "" });
+      expect(existsSync(path.join(own, "made"))).toBe(true);
+      expect(existsSync(path.join(beside, "made"))).toBe(false);
+    } finally {
+      rmSync(kept, { recursive: true, force: true });
+    }
+  });
+});
 
 describe.runIf(LIVE)("two commands, one after the other (real namespaces)", () => {
   async function twice(

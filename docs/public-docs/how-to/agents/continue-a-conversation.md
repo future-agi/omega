@@ -47,12 +47,12 @@ import {
 
 export function createChatApp() {
   return createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [
       agent({
         name: "Order desk",
         instructions: "Answer in one sentence.",
-        model: "openai:gpt-4o-mini"
+        model: "openai:gpt-6-luna"
       })
     ]
   });
@@ -170,13 +170,13 @@ With the `"session"` memory preset, the runtime stores each question and answer,
 ```ts
 export function createRecallingApp(memoryFile: string) {
   return createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     memory: new FileMemoryStore(memoryFile), // (1)
     agents: [
       agent({
         name: "Order desk",
         instructions: "Answer in one sentence.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         memory: "session" // (2)
       })
     ]

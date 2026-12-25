@@ -8,7 +8,7 @@
  */
 import path from "node:path";
 import { regExpTest } from "./own-fields.js";
-import { COMMAND_WRAPPERS, GENERIC_LAUNCHERS, isShellProgram } from "./shell-line-wrappers.js";
+import { COMMAND_WRAPPERS, GENERIC_LAUNCHERS, isShellProgram, shellProgramName } from "./shell-line-wrappers.js";
 
 /**
  * Builtins that start no program and have no evaluation path: a line may use them under any
@@ -164,9 +164,21 @@ export function allowlistValueHazard(value: string): string | undefined {
   return undefined;
 }
 
-/** Why the text of a line (or argv) evaluates something the guard cannot read, or undefined when it does not. */
-export function allowlistLineHazard(text: string): string | undefined {
-  if (regExpTest(NAME_ASSIGNMENT, text) || regExpTest(NAME_DECLARATION, text)) {
+/** Programs that name, read or copy files and never run what their words say, whichever options they get. */
+const STARTS_NOTHING: ReadonlySet<string> = new Set(["cat", "chmod", "cp", "du", "grep", "head", "ln", "ls", "mkdir", "mv", "stat", "tail", "touch", "wc"]);
+/** A word without a quote, an escape, a blank or a sign that a shell acts on, apart from `$NAME` and `${NAME}`. */
+const PLAIN_WORD = /^(?:[\w/.+=:,~@%-]|\$(?=[A-Za-z_])|\$\{[A-Za-z_]\w*\})+$/;
+
+/** Whether `argv` is one plain command of such a program, by itself or as the whole line of a `sh -c`: its words name files, so none of them declares a variable. */
+export function onlyNamesFiles(argv: readonly string[]): boolean {
+  const [shell, option, line] = argv;
+  const words = argv.length === 3 && isShellProgram(shellProgramName(shell!)) && option === "-c" ? line!.split(" ").filter((word) => word !== "") : argv;
+  return STARTS_NOTHING.has(words[0] ?? "") && words.every((word) => regExpTest(PLAIN_WORD, word));
+}
+
+/** Why the text of a line (or argv) evaluates something the guard cannot read, or undefined when it does not. `namesFiles`: see {@link onlyNamesFiles}. */
+export function allowlistLineHazard(text: string, namesFiles = false): string | undefined {
+  if (regExpTest(NAME_ASSIGNMENT, text) || (!namesFiles && regExpTest(NAME_DECLARATION, text))) {
     return "the line sets a variable that runs code or changes which program or startup file runs (LD_*, BASH_ENV, ENV, PS4, HOME, ZDOTDIR, PATH…)";
   }
   if (regExpTest(PROMPT_EXPANSION, text)) return "`${…@P}` expands prompt escapes, which run command substitutions";

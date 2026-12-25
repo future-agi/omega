@@ -14,7 +14,7 @@ export interface AnalystOptions {
 
 export async function main(
   question = "Which product earns the most?",
-  model = "openai:gpt-4o-mini",
+  model = "openai:gpt-6-luna",
   { db = openShop(".omega/shop.sqlite"), approveTool = terminalApproval() }: AnalystOptions = {}
 ) {
   const result = await runAgent(

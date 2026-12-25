@@ -23,7 +23,7 @@ export async function copyMemory(from: FileMemoryStore, to: MemoryStore) {
 export const FRIDAY: Turn = { sessionId: "maya-friday", userId: "maya", text: BOOK };
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   dir = mkdtempSync(join(tmpdir(), "chatbot-"))
 ) {
   const file = new FileMemoryStore(join(dir, "memory.json"));

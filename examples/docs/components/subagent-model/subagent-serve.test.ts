@@ -25,7 +25,7 @@ test("the HTTP example reports a failed run instead of printing its model choice
   const log = t.mock.method(console, "log", () => {});
   await assert.rejects(
     withReplay({ exchanges: [] }, () => main({ registerChildModel: false })),
-    /Run failed: Unknown model "openai:gpt-4o-mini".*child run has no provider/
+    /Run failed: Unknown model "openai:gpt-6-luna".*child run has no provider/
   );
   assert.equal(log.mock.callCount(), 0);
 });

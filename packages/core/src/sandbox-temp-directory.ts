@@ -74,12 +74,12 @@ export const SANDBOX_TEMP_DIRECTORY_PREFIX = "omega-tmp-";
 
 /** Stated in every `private` report: literal `/tmp` paths are not redirected. */
 export const SANDBOX_TEMP_LITERAL_PATHS_WARNING =
-  "Only programs that read TMPDIR, TMP or TEMP use this sandbox's temp directory. A command that names " +
-  "/tmp or /var/tmp itself (`echo x > /tmp/notes.txt`) still uses the host's shared directory, where " +
-  "other sandboxes and other processes of this OS user can read and replace the file; so does macOS's " +
-  "mktemp without -p \"$TMPDIR\" or a template, which uses the per-user temp directory. Under shell " +
-  "confinement those shared directories are not writable. Giving a local command its own /tmp takes a " +
-  "mount namespace, which macOS lacks and which an unprivileged process cannot create where user " +
+  "Only programs that read TMPDIR, TMP or TEMP use this sandbox's temp directory. A command that names /tmp " +
+  "itself does not: with a Linux mount namespace, /tmp is empty for it and what it writes there is gone when it " +
+  "ends, unless the workspace is or holds /tmp or extraWritablePaths names it. Elsewhere, and in /var/tmp, it " +
+  "uses the host's shared directory, where other processes of this OS user can read and replace the file; under " +
+  "shell confinement it cannot write there. macOS's mktemp without -p \"$TMPDIR\" or a template uses the per-user " +
+  "temp directory. macOS has no mount namespace; an unprivileged process cannot create one where user " +
   "namespaces are restricted, as on Ubuntu 24.04 by default. A DockerSandbox command has its own /tmp.";
 
 /** Stated in every `private` report: the directory keeps accidents apart, not attackers. */

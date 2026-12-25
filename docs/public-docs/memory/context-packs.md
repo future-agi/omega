@@ -641,7 +641,7 @@ export async function main() {
     {
       name: "Refund desk",
       instructions: "Answer in one sentence, from memory.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       memory: {
         enabled: true,
         scopes: ["workspace"], // (1)
@@ -671,7 +671,7 @@ The request the model received, captured from the recorded reply in CI, with rec
 <!-- model-view -->
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/memory/context-packs/agent-context-model-view.ts -->
 ```text
-request 1: gpt-4o-mini
+request 1: gpt-6-luna
 system:
 Answer in one sentence, from memory.
 

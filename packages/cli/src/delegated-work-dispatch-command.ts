@@ -27,7 +27,9 @@ import {
   type DelegatedWorkLaneExecutor
 } from "./delegated-work-lane-runner.js";
 import { withDelegatedWorkArtifactStore } from "./delegated-work-artifact-store.js";
+import { assertDelegatedWorkDispatchPlanRuns, delegatedWorkDispatchRunRefusedWorkers } from "./delegated-work-dispatch-helpers.js";
 import { createDelegatedWorkDispatchNativeCodeWorkerMailboxArgs } from "./delegated-work-native-code-worker.js";
+import { setAsideRefusedWorkers } from "./delegated-work-refused-worker.js";
 
 interface DelegatedWorkDispatchServerAuth {
   readonly enabled: boolean;
@@ -517,13 +519,18 @@ export async function delegatedWorkDispatchRunCommand(
   }) as Parameters<typeof parseOmegaDelegatedWorkDispatchPlan>[1]);
   const startedAt = new Date().toISOString();
 
+  const delegatedWorkStorePathValue = delegatedWorkStorePath(args);
+  const nativeCodeWorker = delegatedWorkArgsUseNativeCodeWorker(args);
+  const learnedDispatchPolicy = await delegatedWorkDispatchRunLearnedPolicyFromArgs(args, delegatedWorkStorePathValue);
+  const explicitWorkerAdapterRoutes = delegatedWorkWorkerAdapterRoutesFromArgs(args);
+  const workerAdapterRoutes = delegatedWorkMergeWorkerAdapterRoutes(explicitWorkerAdapterRoutes, learnedDispatchPolicy?.workerAdapterRoutes);
+  assertDelegatedWorkDispatchPlanRuns(dispatchPlan, workerAdapterRoutes, nativeCodeWorker);
   const dispatchExit = await delegatedWorkDispatchPlanCommand([...args, "--quiet"], deps);
   if (dispatchExit !== 0) {
     return dispatchExit;
   }
 
   const mailboxStorePath = delegatedWorkMailboxStorePath(args);
-  const delegatedWorkStorePathValue = delegatedWorkStorePath(args);
   const subagentSessionStorePath = valueAfter(args, "--subagent-session-store") ??
     valueAfter(args, "--session-store") ??
     ".omega/subagent-sessions.json";
@@ -533,13 +540,9 @@ export async function delegatedWorkDispatchRunCommand(
     status: "queued"
   });
   const dispatchDeliveryIds = pendingDeliveries.map((delivery) => delivery.id);
-  const nativeCodeWorker = delegatedWorkArgsUseNativeCodeWorker(args);
   const workerIds = uniqueCliStrings(pendingDeliveries.map((delivery) => delivery.message.to.id));
   const workerRuntimeAdmissions = delegatedWorkWorkerRuntimeAdmissionSummariesFromDeliveries(pendingDeliveries);
   const workerRuntimeAdmissionMetadata = delegatedWorkWorkerRuntimeAdmissionMetadataByWorker(workerRuntimeAdmissions);
-  const learnedDispatchPolicy = await delegatedWorkDispatchRunLearnedPolicyFromArgs(args, delegatedWorkStorePathValue);
-  const explicitWorkerAdapterRoutes = delegatedWorkWorkerAdapterRoutesFromArgs(args);
-  const workerAdapterRoutes = delegatedWorkMergeWorkerAdapterRoutes(explicitWorkerAdapterRoutes, learnedDispatchPolicy?.workerAdapterRoutes);
   const learnedPolicyApplication = learnedDispatchPolicy !== undefined
     ? delegatedWorkLearnedDispatchPolicyApplication(learnedDispatchPolicy, workerIds, explicitWorkerAdapterRoutes)
     : undefined;
@@ -548,9 +551,16 @@ export async function delegatedWorkDispatchRunCommand(
     throw new Error(`Worker adapter route targets missing from dispatch plan: ${routedUnknownWorkers.join(", ")}`);
   }
   const workerJobs: DelegatedWorkDispatchRunWorkerJob[] = [];
+  const refusedWorkers = delegatedWorkDispatchRunRefusedWorkers(pendingDeliveries, workerAdapterRoutes, nativeCodeWorker);
   for (const workerId of workerIds) {
     const workerDeliveries = pendingDeliveries.filter((delivery) => delivery.message.to.id === workerId);
     const deliveryCount = workerDeliveries.length;
+    const refused = refusedWorkers.get(workerId);
+    if (refused !== undefined) {
+      const executor = nativeCodeWorker ? "native_code_worker" : "delegated_work_mailbox";
+      workerJobs.unshift({ workerId, deliveryCount, runArgs: [], executor, refusal: refused.refusal });
+      continue;
+    }
     const workerAdapterRecordId = delegatedWorkDispatchRunWorkerAdapterId(workerId, workerDeliveries, workerAdapterRoutes);
     const runArgs = nativeCodeWorker
       ? createDelegatedWorkDispatchNativeCodeWorkerMailboxArgs(args, {
@@ -587,6 +597,7 @@ export async function delegatedWorkDispatchRunCommand(
   }
   const workerConcurrency = delegatedWorkDispatchRunWorkerConcurrency(args, workerJobs.length, learnedDispatchPolicy);
   const workerExecutionMode = workerConcurrency > 1 ? "parallel" : "sequential";
+  await setAsideRefusedWorkers("dispatch-run", { kind: "file", mailboxStorePath }, [...refusedWorkers.values()]);
   const { workerRuns, failedWorkers } = await runDelegatedWorkDispatchRunWorkerJobs(workerJobs, {
     concurrency: workerConcurrency,
     continueOnFailure: hasFlag(args, "--continue-on-failure"),

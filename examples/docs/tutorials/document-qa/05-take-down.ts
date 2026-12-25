@@ -30,7 +30,7 @@ export async function takeDown(
 export const QUESTION = "Who do I call about a password reset out of hours?";
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   file = join(mkdtempSync(join(tmpdir(), "document-qa-")), "memory.json")
 ) {
   const store = openStore(file);

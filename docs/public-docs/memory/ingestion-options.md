@@ -1302,7 +1302,7 @@ export async function main(): Promise<unknown> {
 
 <details><summary>Source</summary>
 
-The options and defaults are at `packages/memory/src/ingest/connector-crawl.ts:62-115`, the scope type at `packages/memory/src/ingest/crawl-policy.ts:234-262`. `crawlSite` applies them at `packages/memory/src/ingest/connector-crawl.ts:188-322`: seeds at `:166-172`, `robots.txt` at `:189-213`, scope at `:230-239`, the delay at `:241-243` and the cap at `:221` and `:295-299`. `crawlPuller` passes `boilerplate` at `packages/memory/src/ingest/connector-crawl.ts:384`.
+The options and defaults are at `packages/memory/src/ingest/connector-crawl.ts:73-126`, the scope type at `packages/memory/src/ingest/crawl-policy.ts:285-313`. `crawlSite` applies them at `packages/memory/src/ingest/connector-crawl.ts:199-356`: seeds at `:177-183`, `robots.txt` at `:200-224`, scope at `:244-253`, the delay at `:255-257` and the cap at `:232` and `:315-319`. `crawlPuller` passes `boilerplate` at `packages/memory/src/ingest/connector-crawl.ts:423`.
 
 </details>
 
@@ -1394,7 +1394,7 @@ The [robots example above](#being-a-good-citizen-respectrobots-and-useragent) pr
 
 <details><summary>Source</summary>
 
-`RobotsPolicy`, `parseRobots` and `robotsAllows` are at `packages/memory/src/ingest/crawl-policy.ts:96-231`.
+`RobotsPolicy`, `parseRobots` and `robotsAllows` are at `packages/memory/src/ingest/crawl-policy.ts:112-282`.
 
 </details>
 
@@ -1445,7 +1445,7 @@ export async function main(site: string) {
 
 <details><summary>Source</summary>
 
-`httpCrawlFetch` and its defaults are at `packages/memory/src/ingest/connector-crawl.ts:481-545`.
+`httpCrawlFetch` and its defaults are at `packages/memory/src/ingest/connector-crawl.ts:520-584`.
 
 </details>
 

@@ -30,7 +30,7 @@ export const lookupOrder = tool({
 export const writer = agent({
   name: "Reply writer",
   instructions: "Write a one-sentence reply to the customer, in the tone you are given.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: []
 });
 
@@ -51,7 +51,7 @@ export type Ticket = { orderId: string; tone: string };
 // Step 2: run it, and keep the run in a store.
 export function replyRunner() {
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     tools: [lookupOrder]
   });
   return new AgentWorkflowRunner({ runtime: app.runtime, agents: [writer.spec] });

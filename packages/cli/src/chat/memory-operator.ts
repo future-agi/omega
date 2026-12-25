@@ -5,6 +5,7 @@
  */
 import type { MemoryRecord, MemoryStore } from "@omega/core";
 import { checkMemoryDurability, maskedMemoryWrite, verifiablyDeleteMemory } from "@omega/core";
+import { backupCopiesLeft } from "../memory-backup-copies.js";
 import { formatLivingMemoryStatusLine, type LivingMemoryTelemetry } from "./living-memory-bridge.js";
 import { ownField } from "../own-fields.js"; import { memoryFileProblem } from "../memory-file-problem.js";
 
@@ -160,6 +161,8 @@ export interface ForgetReport {
   readonly failed: readonly ForgetFailure[];
   /** Full erased records captured immediately before deletion so `/forget undo` can restore them. */
   readonly snapshots?: readonly MemoryRecord[];
+  /** One line per copy from before an upgrade that still holds a forgotten fact. */
+  readonly fileLines?: readonly string[];
 }
 
 export interface ForgetRestoreReport {
@@ -258,7 +261,11 @@ export async function forgetUserFactsReport(
       failed.push({ content: record.content, id: record.id, reason: error instanceof Error ? error.message : String(error) });
     }
   }
-  return { erased, failed, snapshots };
+  const backups = backupCopiesLeft(snapshots);
+  return {
+    erased: erased.map((item, index) => ({ ...item, verified: item.verified && !backups.kept.has(snapshots[index]!.id) })),
+    failed, snapshots, ...(backups.lines.length > 0 ? { fileLines: backups.lines } : {})
+  };
 }
 
 /** Share of an erased fact's content terms a derived record must repeat to count as a paraphrase of it. */

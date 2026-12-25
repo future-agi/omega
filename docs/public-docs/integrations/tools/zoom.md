@@ -71,7 +71,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Scheduler",
       instructions: "Look at the upcoming meetings before you schedule one. Do not double-book.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: zoom
     },
     "Schedule a 30 minute follow-up called Roadmap review on May 3 at 09:00 UTC.",

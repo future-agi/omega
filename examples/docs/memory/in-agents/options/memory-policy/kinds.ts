@@ -21,7 +21,7 @@ export async function main() {
     agent({
       name: "Seat helper",
       instructions: "Answer in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       memory: { enabled: true, scopes: ["user"], ...(kinds ? { kinds } : {}) }
     });
   const run = { userId: "ada" };

@@ -33,7 +33,7 @@ export async function main(ctx: ManagedTaskExecutionContext) {
     });
 
   const executor = createAgentLoopExecutor({
-    provider: createProviderFromModel("openai:gpt-4o-mini"),
+    provider: createProviderFromModel("openai:gpt-6-luna"),
     buildTools: () => [lookupOrder, cancelOrder], // (1)
     dynamicTools: (_spec, context) => [accountReport(context.task.ownerAccountId!)], // (2)
     toolPolicy: (tools) => tools.filter((each) => each.annotations?.readOnly === true), // (3)

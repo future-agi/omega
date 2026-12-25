@@ -9,7 +9,7 @@ import { ANALYST, RECORDED } from "./team-builds-tools-output.ts";
 import { forgePolicy, main } from "./team-builds-tools.ts";
 
 async function run() {
-  return withReplay({ exchanges: RECORDED }, () => main("openai:gpt-4o-mini"));
+  return withReplay({ exchanges: RECORDED }, () => main("openai:gpt-6-luna"));
 }
 
 test("the analyst forges an approved tool, is refused a paging tool, and answers", async (t) => {

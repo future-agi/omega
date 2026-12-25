@@ -37,7 +37,7 @@ Let an agent use a real browser driven through Playwright, with every action dec
 | A person taking over the live page | partial | The provider's options for it are in [Human take-over](browser-options.md#human-take-over); the session layer that runs one is on [Browser sessions](browser-sessions.md) |
 
 - **Import:** `import { createGovernedBrowserAgent } from "@omega/browser-tools-provider"`. The package is open source (Apache-2.0), depends on Playwright, and is published as `@future-agi/omega-browser-tools-provider`.
-- **Environment:** the browser tools need no key. The model does: the examples' `openai:gpt-4o-mini` reads `OPENAI_API_KEY` ([OpenAI](../models/openai.md)).
+- **Environment:** the browser tools need no key. The model does: the examples' `openai:gpt-6-luna` reads `OPENAI_API_KEY` ([OpenAI](../models/openai.md)).
 - **Tested:** CI runs the examples in a real Chromium on loopback with recorded model replies; a live test uses a real model (Source).
 - **Reference:** [`@omega/browser-tools-provider`](../../reference/packages/browser-tools-provider.md); [Browser options](browser-options.md) documents every option and argument.
 
@@ -102,7 +102,7 @@ import { createGovernedBrowserAgent } from "@omega/browser-tools-provider";
 
 export async function main(site = "http://127.0.0.1:8080/") {
   const browserAgent = createGovernedBrowserAgent({
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     allowedDomains: [new URL(site).hostname], // (1)
     browser: { allowedOrigins: [new URL(site).origin], screenshot: false } // (2)
   });
@@ -468,7 +468,7 @@ export async function main(site = "http://127.0.0.1:8080/") {
     const agent = {
       name: "Order links",
       instructions: "Open the page you are given and list its links.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: ["browser_open", "browser_links", "browser_fill_form"] // (3)
     };
     const result = await runAgent(agent, `Open ${site} and list its links.`, {
@@ -521,7 +521,7 @@ import { createGovernedBrowserAgent } from "@omega/browser-tools-provider";
 
 export async function main(cdpEndpoint: string, site = "http://127.0.0.1:8080/") {
   const browserAgent = createGovernedBrowserAgent({
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     allowedDomains: [new URL(site).hostname],
     browser: {
       cdpEndpoint, // (1)
@@ -827,7 +827,7 @@ export async function main(site = "http://127.0.0.1:8080/") {
     id: "order-reader", // (2)
     name: "Order reader",
     instructions: "Read the order page and answer in one sentence. Do not change anything.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     allowedDomains: [new URL(site).hostname],
     trustedTools: [], // (3)
     browser: { allowedOrigins: [new URL(site).origin], screenshot: false }
@@ -901,7 +901,7 @@ import { InMemoryTraceSink } from "@omega/core";
 export async function main(site = "http://127.0.0.1:8080/") {
   const trace = new InMemoryTraceSink();
   const browserAgent = createGovernedBrowserAgent({
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     allowedDomains: [new URL(site).hostname],
     browser: { allowedOrigins: [new URL(site).origin], screenshot: false }
   });
@@ -956,7 +956,7 @@ import { InMemoryTraceSink } from "@omega/core";
 export async function main(site = "http://127.0.0.1:8080/") {
   const trace = new InMemoryTraceSink();
   const browserAgent = createGovernedBrowserAgent({
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     allowedDomains: [new URL(site).hostname],
     browser: { allowedOrigins: [new URL(site).origin], screenshot: false }
   });
@@ -1013,7 +1013,7 @@ export async function main(site = "http://127.0.0.1:8080/") {
     grantsFor: () => capabilitySet([{ surface: "browser", grants: ["read"] }]) // (1)
   });
   const browserAgent = createGovernedBrowserAgent({
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     allowedDomains: [new URL(site).hostname],
     browser: { allowedOrigins: [new URL(site).origin], screenshot: false }
   });
@@ -1064,7 +1064,7 @@ import { InMemoryTraceSink } from "@omega/core";
 export async function main(site = "http://127.0.0.1:8080/") {
   const trace = new InMemoryTraceSink();
   const browserAgent = createGovernedBrowserAgent({
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     allowedDomains: [new URL(site).hostname],
     browser: { allowedOrigins: [new URL(site).origin], screenshot: false }
   });

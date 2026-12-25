@@ -1,7 +1,7 @@
 {
   "allowManagedHooksOnly": true,
   "tools": {
-    "deny": ["terminal_exec:curl*", "terminal_exec:wget*"],
+    "deny": ["shell:*curl*", "shell:*wget*", "terminal_exec:*curl*", "terminal_exec:*wget*"],
     "ask": ["web_fetch"]
   },
   "mcp": {
@@ -15,7 +15,7 @@
   },
   "models": {
     "allowlist": ["anthropic:claude-sonnet-4-6"],
-    "denylist": ["openai:gpt-4o-mini"]
+    "denylist": ["openai:gpt-6-luna"]
   },
   "modes": {
     "disableBypassMode": true,
@@ -31,7 +31,7 @@
       "description": "Read-only code review with network disabled",
       "mode": "plan",
       "sandboxNetwork": "none",
-      "tools": { "deny": ["terminal_exec"] }
+      "tools": { "deny": ["shell", "terminal_exec"] }
     }
   },
   "telemetry": {

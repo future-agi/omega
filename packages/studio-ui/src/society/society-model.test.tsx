@@ -164,7 +164,7 @@ describe("SocietyScreenModel", () => {
   it("judges a settled run at its last event even at the end position", () => {
     frame = 0;
     sequence = -1;
-    // The run ended with a member still running (it was stopped from outside): opened a week later, nothing stalls.
+    // The run ended with a member still at work (it was stopped from outside): opened a week later, it reads stopped.
     const frames: StudioSocietyFrame[] = [
       event("agent.task.delegated", "root", { memberId: "ada", objective: "Build" }),
       event("agent.task.progress", "root", { memberId: "ada", text: "working" }),
@@ -182,12 +182,70 @@ describe("SocietyScreenModel", () => {
     const model = new SocietyScreenModel({ clock: () => weekLater });
     model.setItems(frames);
     const end = model.at(frames.length);
-    expect(end.board.rows[0]?.status).toBe("running");
+    expect(end.board.rows[0]?.status).toBe("stopped");
     expect(end.board.needsYou).toEqual([]);
     expect(end.board.swarmAlarm).toBeNull();
+    // One event earlier it was at work, in a society that is over by now.
+    expect(model.at(frames.length - 1)).toMatchObject({ over: true, cutOff: false });
+    expect(model.at(frames.length - 1).board.rows[0]?.status).toBe("running");
     // A live run with no end frame is still judged at the wall clock.
     const live = new SocietyScreenModel({ clock: () => weekLater });
     live.setItems(frames.slice(0, 2));
     expect(live.at(2).board.needsYou).toEqual(["ada"]);
+    expect(live.at(2)).toMatchObject({ over: false, cutOff: false });
+
+    // The same log once the run is over: it was cut off before it could write its end.
+    live.setItems(frames.slice(0, 2), true);
+    expect(live.at(2)).toMatchObject({ over: true, cutOff: true, fold: { ended: true } });
+    expect(live.at(2).board.rows[0]?.status).toBe("stopped");
+    expect(live.at(2).board.needsYou).toEqual([]);
+    expect(live.at(1)).toMatchObject({ over: true, cutOff: false, fold: { ended: false } });
+    // Continued, it is live again.
+    live.setItems(frames.slice(0, 2), false);
+    expect(live.at(2).board.rows[0]?.status).toBe("stalled");
+  });
+
+  it("measures a member's time by the events, when the page opens later too", () => {
+    frame = 0;
+    sequence = -1;
+    const roster = (): StudioSocietyFrame => ({
+      ...base,
+      type: "formed",
+      frame: ++frame,
+      after: sequence,
+      nodeId: "root",
+      members: [{ memberId: "ada", role: "builder" }],
+    });
+    const at = (item: StudioSocietyFrame, seconds: number): StudioSocietyFrame =>
+      ({ ...item, timestamp: new Date(seconds * 1_000).toISOString() }) as StudioSocietyFrame;
+    const model = new SocietyScreenModel();
+    model.setItems([
+      {
+        ...base,
+        type: "start",
+        frame: ++frame,
+        after: -1,
+        goal: "Ship",
+        rootNodeId: "root",
+        candidates: [
+          { id: "ada", name: "Ada" },
+          { id: "dee", name: "Dee" },
+        ],
+      },
+      roster(),
+      at(event("agent.task.delegated", "root", { memberId: "ada", objective: "Build" }), 100),
+      at(event("agent.task.completed", "root", { memberId: "ada", ok: true }), 142),
+      roster(),
+    ]);
+    const state = model.at(5);
+    const markup = renderToStaticMarkup(
+      <SocietyMemberTable
+        board={state.board}
+        selectedMemberId={undefined}
+        onSelect={() => undefined}
+      />,
+    );
+    expect(markup).toContain("<td>42s</td>");
+    expect(markup.match(/<td>\d+s<\/td>/gu)).toHaveLength(1);
   });
 });

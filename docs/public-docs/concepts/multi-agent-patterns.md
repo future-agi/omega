@@ -153,7 +153,7 @@ import {
 const PLACEHOLDER_PRICE = { inputPerMillionUsd: 5, outputPerMillionUsd: 20 };
 type Finding = { charges: string[]; refund_usd: number; refund_charge: string };
 
-export async function main(model = "openai:gpt-4o-mini", maxRunUsd = 0.5) {
+export async function main(model = "openai:gpt-6-luna", maxRunUsd = 0.5) {
   const ledger = createSpendBudgetLedger({ // (1)
     id: "ticket-T-42",
     policy: { maxRunUsd, priceTable: { [model]: PLACEHOLDER_PRICE } }

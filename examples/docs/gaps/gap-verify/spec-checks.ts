@@ -17,7 +17,7 @@ export const TASK =
 export const BROKEN = "console.log(`total=${[20, 21].reduce((a, b) => a + b)}`);\n";
 export const FIXED = "console.log(`total=${[20, 22].reduce((a, b) => a + b)}`);\n";
 
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const workspace = mkdtempSync(join(tmpdir(), "spec-app-"));
   writeFileSync(join(workspace, "summarize.mjs"), BROKEN);
   const opened: string[] = [];

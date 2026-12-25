@@ -88,7 +88,7 @@ export async function main() {
       id: "order-desk",
       name: "Order desk",
       instructions: "Call lookup_order, then answer in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [lookupOrder]
     },
     "Where is order A-1042?"
@@ -122,9 +122,9 @@ spans:
   AGENT  invoke_agent order-desk
   CHAIN  agent.contract.evaluated
   CHAIN  run.checkpointed
-  LLM    chat gpt-4o-mini, 60 tokens
+  LLM    chat gpt-6-luna, 60 tokens
   TOOL   execute_tool lookup_order
-  LLM    chat gpt-4o-mini, 60 tokens
+  LLM    chat gpt-6-luna, 60 tokens
 ```
 
 The first line is the example's. The rest is what the stand-in received: one POST to `/tracer/v1/traces` with both keys as headers, a resource naming the project, and one span per step of the run with its traceAI kind. 
@@ -158,7 +158,7 @@ The spans use the attribute names of Future AGI's traceAI SDKs:
 | Span | `fi.span.kind` | Attributes |
 | --- | --- | --- |
 | The run (`invoke_agent <agent id>`) | `AGENT` | `gen_ai.agent.id`, `gen_ai.agent.name`, `session.id`, `user.id` (with content on), `input.value` (the user turn), `output.value` (the answer) |
-| A model call (`chat <model>`) | `LLM` | `llm.model_name` and `llm.provider` of the provider that answered, the route a model router took or else the provider the run called (from `openai:gpt-4o-mini`: `gpt-4o-mini` and `openai`; an id with no `vendor:` prefix gives the model name only), `llm.token_count.prompt`, `.completion` and `.total`, `llm.invocation_parameters`, `llm.input_messages.N.message.role` / `.content` / `.tool_calls.M.tool_call.*` (the system messages and the newest messages, [up to a limit](#content-and-redaction)), `llm.output_messages.0.message.*`, `input.value` (the same messages as JSON), `output.value` |
+| A model call (`chat <model>`) | `LLM` | `llm.model_name` and `llm.provider` of the provider that answered, the route a model router took or else the provider the run called (from `openai:gpt-6-luna`: `gpt-6-luna` and `openai`; an id with no `vendor:` prefix gives the model name only), `llm.token_count.prompt`, `.completion` and `.total`, `llm.invocation_parameters`, `llm.input_messages.N.message.role` / `.content` / `.tool_calls.M.tool_call.*` (the system messages and the newest messages, [up to a limit](#content-and-redaction)), `llm.output_messages.0.message.*`, `input.value` (the same messages as JSON), `output.value` |
 | A tool call (`execute_tool <name>`) | `TOOL` | `tool.name`, `tool.description` (with content on), `input.value` (the arguments), `output.value` (the result, or the error) |
 | A memory recall | `RETRIEVER` | `output.value` (the event's data) |
 | An eval event | `EVALUATOR` | `output.value` |
@@ -312,7 +312,7 @@ export async function main(endpoint: string, apiKey: string, secretKey: string) 
       id: "order-desk",
       name: "Order desk",
       instructions: "Call lookup_order, then answer in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [lookupOrder]
     },
     "Where is order A-1042?",
@@ -350,9 +350,9 @@ spans:
   AGENT  invoke_agent order-desk
   CHAIN  agent.contract.evaluated
   CHAIN  run.checkpointed
-  LLM    chat gpt-4o-mini
+  LLM    chat gpt-6-luna
   TOOL   execute_tool lookup_order
-  LLM    chat gpt-4o-mini
+  LLM    chat gpt-6-luna
 ```
 
 With the keys also in the environment, the same run is traced twice: once by the automatic sink and once by this export. Use one or the other: the second to send a run sends it without its content.

@@ -94,7 +94,7 @@ import { rewindCheckpointStoreForApp, type RewindCheckpointStore } from "./rewin
 import { createHistoryCharCount, type HistoryCharCount } from "./tui/history-char-count.js";
 import { CHECKPOINT_SOURCE_METADATA_KEY, CHECKPOINT_SOURCE_METADATA_VALUE } from "./turn-checkpoint.js";
 import { createRetrySlashCommand } from "./retry-surface.js";
-import { createSessionLifecycleSlashCommands } from "./session-lifecycle-surface.js";
+import { createSessionLifecycleSlashCommands } from "./session-lifecycle-surface.js"; import { findChatWordsLeft } from "../chat-words-left.js";
 import { createFreshStartSlashCommand } from "./fresh-start-surface.js";
 import { createEditHistorySlashCommands, noteFileLeft } from "./edit-history-surface.js";
 import path from "node:path";
@@ -186,7 +186,7 @@ import type { ChatCommandIo, ChatEditDelta, ChatOutputStream } from "./types.js"
 import { contentToText, valueAfter, writeOut } from "./utils.js";
 import { hasInteractiveApprovalInput, quickShellEscalation, requestChatConfirmation } from "./approval-gate.js";
 import { createDirectoryTrustLineCommand } from "./directory-trust-line-command.js";
-import { createCdSlashCommand, type CdSlashCommandInput } from "./cd-surface.js";
+import { hardBudgetSpentUsd, type ChatHardBudgetController } from "./hard-budget.js"; import { CHAT_VERIFY_TREE_ENV } from "./verify-tree.js"; import { createCdSlashCommand, type CdSlashCommandInput } from "./cd-surface.js";
 import { createShareSlashCommand } from "./share-surface.js";
 import { confirmAddressed, withControlPrompt } from "./terminal-io.js";
 import { chatEffortRouteFor, isEchoEffortRoute, type ChatEffortRoute } from "./model-effort-profile.js";
@@ -238,6 +238,10 @@ export interface ChatSlashCompositionInput {
    * read it. Absent ⇒ the startup `--backend` (line mode, whose vendor never changes mid-session).
    */
   readonly getActiveRoute?: () => ChatActiveRoute;
+  /** Whether a turn may go to a team by itself (`--society-auto`, `/society auto`), in the full screen. */
+  readonly getSocietyAuto?: () => boolean;
+  /** The `--max-budget-usd` cap of this chat; undefined without one. `/cd` takes along what it has counted. */
+  readonly getHardBudget?: () => ChatHardBudgetController | undefined;
   readonly getShellReadinessFailure?: () => ChatShellReadinessFailure | undefined;
   readonly chatVendor: ConnectVendor | undefined;
   readonly app: OmegaApp;
@@ -342,6 +346,8 @@ export interface ChatSlashCompositionInput {
   readonly setProvider?: (provider: ModelProvider) => void;
   /** Live controllers route model mutation through their revision-owned provider binder. */
   readonly switchModel?: (target: string) => Promise<ChatModelSwitchResult>;
+  /** Line mode: the provider the session is on (`undefined`: the echo demo), moved by a `/model` switch. Absent: switches stay on `chatVendor`. */
+  readonly activeVendor?: { readonly get: () => string | undefined; readonly set: (vendor: string) => void };
   readonly getAgent: () => OmegaAgent; readonly getMemoryBlockSend?: () => ChatMemoryBlockSendSetting; // whether each turn sends the project blocks, and the cap
   readonly setAgent: (agent: OmegaAgent) => void;
   readonly getProjectInstructionText: () => string | undefined;
@@ -561,6 +567,13 @@ export function createChatSlashComposition(
     },
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   });
+  const usedRoutes: LineModelTarget[] = []; // where a line-mode chat was before each `/model`, so that an id brings it back there
+  const otherRoute = (target: string): LineModelTarget | undefined => {
+    if (input.activeVendor === undefined) return undefined;
+    const from = input.activeVendor.get();
+    if (from !== undefined && !canLeaveRoute(from)) return undefined;
+    return lineModelTarget(target, from, { ...(io.env !== undefined ? { env: io.env } : {}), used: usedRoutes });
+  };
   const onBuiltInBedrock = (): boolean => io.provider === undefined && chatProviderBackendId(valueAfter(input.cfgArgs, "--backend")) === "bedrock" && isBuiltInBedrockProvider({ id: input.getActiveProviderId() });
   const modelSlashCommands = createModelSlashCommands<ChatSlashContext>({
     io: io,
@@ -569,23 +582,31 @@ export function createChatSlashComposition(
     ...(input.autoModel !== undefined ? { autoModel: input.autoModel } : {}),
     getProviderId: input.getActiveProviderId,
     getContextWindow: () => modelContextWindow(input.getProvider?.() ?? input.provider),
-    getBackend: () => liveRouteBackend() ?? chatProviderBackendId(valueAfter(input.cfgArgs, "--backend")),
-    isSwitchable: () => input.switchModel !== undefined || input.chatVendor !== undefined || onBuiltInBedrock(),
+    getBackend: () => input.activeVendor?.get() ?? liveRouteBackend() ?? chatProviderBackendId(valueAfter(input.cfgArgs, "--backend")),
+    isSwitchable: () => input.switchModel !== undefined || (input.activeVendor !== undefined ? canLeaveRoute(input.activeVendor.get()) : input.chatVendor !== undefined) || onBuiltInBedrock(),
+    otherRoute,
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
     switchModel: async (target): Promise<ChatModelSwitchResult> => {
       if (input.switchModel !== undefined) return await input.switchModel(target);
-      if (input.chatVendor === undefined && !onBuiltInBedrock()) {
+      const onBedrock = onBuiltInBedrock(), other = otherRoute(target), left = input.activeVendor?.get(), vendor = other?.vendor ?? left ?? input.chatVendor;
+      if (vendor === undefined && !onBedrock) {
         return { ok: false, reason: "This chat process was not started with a Connect backend." };
       }
       await dropRefusedEnvKeys(io.env ?? process.env);
-      const switched = permittedBackend(input.chatVendor === undefined ? await resolveTypedBedrockModel({ model: target, io, config: input.config, args: input.cfgArgs }) : await resolveConnectBackend({
+      const moves = other !== undefined || (vendor !== input.chatVendor && !onBedrock);
+      const switched = moves ? await rebindLineProvider({ vendor: vendor!, model: other?.model ?? target, typed: target, workspaceRoot: input.workspaceRoot, org: launchArgValue(input.cfgArgs, "--org"), io }) : permittedBackend(input.chatVendor === undefined ? await resolveTypedBedrockModel({ model: target, io, config: input.config, args: input.cfgArgs }) : await resolveConnectBackend({
         vendor: input.chatVendor,
         model: target,
-        ...(io.env !== undefined ? { env: io.env } : {}), ...(io.fetch !== undefined ? { fetch: io.fetch } : {}), totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env),
+        ...(io.env !== undefined ? { env: io.env } : {}), ...(io.fetch !== undefined ? { fetch: io.fetch } : {}), totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env), onKeyInsteadOfSignIn: () => undefined, // said when the chat started
       }), io.env ?? process.env, input.chatVendor ?? "bedrock", target);
       if (!switched.ok) {
         return { ok: false, reason: switched.reason };
       }
+      // The id that was sent, not `openrouter/openai/gpt-4o` as typed at the start: a way back is looked for by the id.
+      if (left !== undefined) usedRoutes.push({ vendor: left, model: input.autoModel?.get() === true ? "" : input.getProvider?.().route?.modelId ?? input.getModel() }); // `/model auto` may be on another provider's model
+      if (other !== undefined && other.vendor !== left) input.activeVendor?.set(other.vendor);
+      const keyInstead = other !== undefined && other.vendor !== left && "keyInsteadOfSignIn" in switched ? (switched as { readonly keyInsteadOfSignIn?: string }).keyInsteadOfSignIn : undefined;
+      if (other !== undefined) sayWhoPays(io, keyInstead ?? leftSignInLine(left, other.vendor, other.model, io.env ?? process.env));
       const provider = input.prepareProvider?.(switched.provider) ?? switched.provider;
       registerChatWorkflowRuntimeProvider(input.app.runtime.providers, provider);
       input.setProvider?.(provider);
@@ -601,7 +622,7 @@ export function createChatSlashComposition(
           : undefined,
       );
       input.setAgent(nextAgent);
-      return { ok: true, model: input.getModel(), providerId: input.getActiveProviderId(), ...saveSwitchedModel(io, input.workspaceRoot, valueAfter(input.cfgArgs, "--backend"), input.getModel()) };
+      return { ok: true, model: input.getModel(), providerId: input.getActiveProviderId(), ...saveSwitchedModel(io, input.workspaceRoot, moves ? vendor : valueAfter(input.cfgArgs, "--backend"), input.getModel()) };
     }
   });
 
@@ -659,6 +680,8 @@ export function createChatSlashComposition(
     ...(io.env !== undefined ? { env: io.env } : {})
   });
   // `/cd <dir>` (trust check, carry the session, relaunch there) and `/share` (redacted local page + link).
+  /** As the chat started: only what is another now was changed by the person. */
+  const atStart = { mode: input.operatorState.permissionMode, verify: input.verifyTree?.getMode(), companyProfile: launchArgValue(input.args, "--permission-profile") === undefined ? input.operatorState.permissionProfile : undefined };
   const cdSlashCommand = createCdSlashCommand<ChatSlashContext>({
     io,
     promptIo: input.promptIo,
@@ -667,6 +690,18 @@ export function createChatSlashComposition(
     ...(input.inputLayer !== undefined ? { inputLayer: input.inputLayer } : {}),
     workspaceRoot: input.workspaceRoot,
     launchArgs: input.args, getRoute: () => { const backend = liveRouteBackend(); return backend === undefined ? undefined : { backend, provider: liveRouteProvider(), model: input.getModel() }; },
+    getUsage: () => input.getChatUsageAccounting?.(),
+    getSettings: () => ({
+      mode: input.operatorState.permissionMode,
+      launchMode: atStart.mode,
+      browser: input.operatorState.browserAutonomy,
+      profile: input.operatorState.permissionProfile, companyProfile: atStart.companyProfile !== undefined && atStart.companyProfile === input.operatorState.permissionProfile,
+      teams: input.getSocietyAuto?.(),
+      effort: input.operatorState.effortChosen === true ? input.operatorState.effort : undefined,
+      verify: input.verifyTree !== undefined && (io.env?.[CHAT_VERIFY_TREE_ENV] !== undefined || input.verifyTree.getMode() !== atStart.verify) ? input.verifyTree.getMode() : undefined,
+      spentUsd: hardBudgetSpentUsd(input.getHardBudget?.()),
+      grants: input.operatorState.approvedCommandPrefixes.length + input.operatorState.approvedToolCalls.tools.length + input.operatorState.extraReadDirs.length + (input.operatorState.extraWritableDirs ?? []).length > 0
+    }),
     getSessionId: liveSessionId,
     getHistory: () => input.history,
     getAgentSpec: () => input.getAgent().spec,
@@ -1197,7 +1232,7 @@ export function createChatSlashComposition(
     getChatUsageAccounting: input.getChatUsageAccounting,
     resetChatUsageAccounting: input.resetChatUsageAccounting,
     restoreChatUsageAccounting: input.restoreChatUsageAccounting,
-    getLastWorkflowReceipt: input.getLastWorkflowReceipt,
+    getLastWorkflowReceipt: input.getLastWorkflowReceipt, markTurnsDeleted: (sessionId) => trajectDbBridge.markChatDeleted?.(sessionId), wordsLeft: (sessionId, typed, since) => findChatWordsLeft({ sessions: [{ sessionId, userId: ownField(input, "userId"), since }], typed, workspaceRoot: input.workspaceRoot, env: io.env ?? process.env, files: [trajectDbBridge.storePath], servers: () => trajectDbBridge.servers?.() ?? [] }),
     applySessionTitle: (title) => {
       input.operatorState.title = title;
     },
@@ -2898,7 +2933,7 @@ import { OmegaSpendBudgetExceededError } from "@omega/core";
 import { isHeldSecretAdmissionRefused } from "../connect/known-secret-values.js";
 import { findChatHardBudgetExceededError } from "./hard-budget.js";
 import { redactSensitiveText } from "./local-diagnostics.js";
-import { permittedBackend } from "./managed-settings.js";
+import { permittedBackend } from "../model-policy.js";
 import { pluginDirectoriesFromChatArgs } from "../chat-command/launch-args.js";
 
 /** The user's stop, a spent budget and a refused held secret end a fold; no second model is asked after one. */
@@ -2915,3 +2950,14 @@ import { dropRefusedEnvKeys } from "./unnamed-model.js";
 // Declared last so the lines above keep their numbers (docs cite them). Imports are hoisted.
 import { compactionCacheFork } from "./compaction-fork.js";
 import { modelNamedFor } from "./named-setup-model.js";
+import { canLeaveRoute, lineModelTarget, rebindLineProvider, type LineModelTarget } from "./line-model-target.js";
+import { launchArgValue } from "./managed-launch-policy.js";
+import { leftSignInLine } from "./saved-payer.js";
+import { isInteractiveChatIo } from "./terminal-io.js";
+
+/** A line about the account that pays now: in the chat for a person, on stderr for a script. */
+function sayWhoPays(io: ChatCommandIo, line: string | undefined): void {
+  if (line === undefined) return;
+  if (isInteractiveChatIo(io)) writeOut(io, `  ${line}\n`);
+  else (io.stderr ?? process.stderr).write(`omega: ${line}\n`);
+}

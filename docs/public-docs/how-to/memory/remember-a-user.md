@@ -223,7 +223,7 @@ export async function askAboutLunch(memory: MemoryStore) {
   const concierge = agent({
     name: "Travel concierge",
     instructions: "Apply the traveller's preferences in the memory context. Reply in one sentence.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     memory: { enabled: true, scopes: ["user"] }
   });
   const question = "What should I order for lunch on the train?"; // (1)
@@ -237,7 +237,7 @@ export async function main() {
 
 <!-- annotations -->
 1. The test asserts no recall with `embedder: null`; this question shares no word with the stored fact.
-2. `topics` needs no embedding account. This variation's `openai:gpt-4o-mini` needs provider setup; CI uses keyless `withReplay`. See [Embeddings](../../memory/embeddings.md).
+2. `topics` needs no embedding account. This variation's `openai:gpt-6-luna` needs provider setup; CI uses keyless `withReplay`. See [Embeddings](../../memory/embeddings.md).
 
 The embedder changes the ranking, not which records a run may see. See [The embedding leg](../../memory/retrieval.md#the-embedding-leg).
 

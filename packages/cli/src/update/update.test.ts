@@ -652,7 +652,8 @@ describe("F-123 — no default release server: a bundle install makes no network
 });
 
 // RELEASE-SERVER-CONTRACT.md "Startup notice": the daily refresh at launch never contacts the server a
-// `curl | sh` installer recorded on its own; only a server the user configured. `omega update` and
+// `curl | sh` installer recorded unless the daily check is on for that copy (daily-check.test.ts); otherwise
+// only a server the user configured. `omega update` and
 // `omega update --check`, which the user runs, do use the recorded server (installer-release-source.test.ts).
 describe("the startup refresh and the installer's recorded server", () => {
   it("a curl | sh copy with a recorded server and nothing configured spawns no refresh; one configured server does", () => {

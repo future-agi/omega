@@ -861,7 +861,7 @@ export async function runTeams(model: string) {
   return { tree, board, ledger, timeline, traceEvents };
 }
 
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const { tree, board, ledger, timeline, traceEvents } = await runTeams(model);
   for (const line of timeline) console.log(line);
   console.log(`tree: ${tree.metrics.totalNodes} nodes, succeeded=${tree.rootResult.succeeded}`);
@@ -918,7 +918,7 @@ To run it on a real model, set `OMEGA_LIVE_MODEL` and the vendor's key:
 
 ```text title="Not run by CI: calls OpenAI"
 export OPENAI_API_KEY="<your OpenAI API key>"
-OMEGA_LIVE_MODEL=openai:gpt-4o-mini node --import tsx examples/docs/gaps/gap-talk/lessons/lessons.ts
+OMEGA_LIVE_MODEL=openai:gpt-6-luna node --import tsx examples/docs/gaps/gap-talk/lessons/lessons.ts
 ```
 
 Supported `vendor:model` routes work here, including `ollama:<model>` and `vertex:<model>[@region]`. [Native route configuration](../get-started/first-real-model.md#1-choose-a-vendor-and-set-its-key) covers `OLLAMA_HOST`, optional `OLLAMA_API_KEY`, Vertex's service-account file and project, and the explicit `@region` suffix required for regional routing. A live model decides whether to write a `LESSON:` line.

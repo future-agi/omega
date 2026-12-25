@@ -57,7 +57,7 @@ export async function syncWebsite(store: MemoryStore, seed: string) {
 
 <details><summary>Source</summary>
 
-Scope, `robots.txt` and content-type decisions: `packages/memory/src/ingest/connector-crawl.ts:248-285`. With no `allowHosts`, the scope is the seeds' hosts: `packages/memory/src/ingest/crawl-policy.ts:251-254`. The defaults: `packages/memory/src/ingest/connector-crawl.ts:117-120`. Cross-page template removal: `packages/memory/src/ingest/connector-crawl.ts:359-385`, `packages/memory/src/ingest/crawl-boilerplate.ts:128-158`. The binding check before the pull: `packages/memory/src/ingest/source-pull.ts:199-218`.
+Scope, `robots.txt` and content-type decisions: `packages/memory/src/ingest/connector-crawl.ts:268-305`. With no `allowHosts`, the scope is the seeds' hosts: `packages/memory/src/ingest/crawl-policy.ts:302-305`. The defaults: `packages/memory/src/ingest/connector-crawl.ts:128-131`. Cross-page template removal: `packages/memory/src/ingest/connector-crawl.ts:393-424`, `packages/memory/src/ingest/crawl-boilerplate.ts:128-158`. The binding check before the pull: `packages/memory/src/ingest/source-pull.ts:199-218`.
 
 </details>
 
@@ -156,7 +156,7 @@ The document id: `packages/memory/src/ingest/source-pull.ts:176-178`. Replacemen
 
 <details><summary>Source</summary>
 
-`crawlPuller` runs `crawlSite` and then parses the pages it kept: `packages/memory/src/ingest/connector-crawl.ts:359-370`. `ingestMemoryDocument` chunks text it is handed: `packages/memory/src/ingest/pipeline.ts:184-196`. `chunkMemoryDocument` detects the format and routes to its chunker: `packages/memory/src/ingest/chunk-dispatch.ts:85-88`. The prose chunker takes plain text and Markdown: `packages/memory/src/ingest/chunk.ts:75-83`.
+`crawlPuller` runs `crawlSite` and then parses the pages it kept: `packages/memory/src/ingest/connector-crawl.ts:393-404`. `ingestMemoryDocument` chunks text it is handed: `packages/memory/src/ingest/pipeline.ts:184-196`. `chunkMemoryDocument` detects the format and routes to its chunker: `packages/memory/src/ingest/chunk-dispatch.ts:85-88`. The prose chunker takes plain text and Markdown: `packages/memory/src/ingest/chunk.ts:75-83`.
 
 </details>
 
@@ -171,7 +171,7 @@ The document id: `packages/memory/src/ingest/source-pull.ts:176-178`. Replacemen
 
 <details><summary>Source</summary>
 
-`packages/memory/src/ingest/connector-crawl.ts:19-22`, `packages/memory/src/ingest/connector-crawl.ts:117-118`, `packages/memory/src/ingest/source-pull.ts:128`, `packages/memory/src/ingest/source-pull.ts:218-222`, `packages/memory/src/ingest/source-pull.ts:280-285`.
+`packages/memory/src/ingest/connector-crawl.ts:19-22`, `packages/memory/src/ingest/connector-crawl.ts:128-129`, `packages/memory/src/ingest/source-pull.ts:128`, `packages/memory/src/ingest/source-pull.ts:218-222`, `packages/memory/src/ingest/source-pull.ts:280-285`.
 
 </details>
 

@@ -25,18 +25,73 @@ function withoutDrive(resolved: string, host: PathRules): string {
   return regExpTest(/^[A-Za-z]:[\\/]/, resolved) ? resolved.slice(2) : resolved;
 }
 
+/** Whether `resolved` is the host's spelling of a path in the workspace. */
+function liesInRoot(resolved: string, root: string, host: PathRules): boolean {
+  return (
+    resolved === root || resolved.startsWith(root.endsWith(host.sep) ? root : `${root}${host.sep}`)
+  );
+}
+
 /**
  * The host place of what the container opens at `resolved` (a container path, or the host spelling of a workspace path),
  * each workspace symlink on the way followed as the container follows it: a relative target from the link's directory,
  * an absolute one (`/workspace/...`, `/proc/self/root/...`) from the container's `/`. Undefined outside the workspace mount.
  * `host`: the path rules of the host.
  */
-export async function containerPathOnHost(
+export function containerPathOnHost(
   resolved: string,
   root: string,
   containerRoot: string,
   linkTarget: PathLookup<string>,
   host: PathRules = path,
+): Promise<string | undefined> {
+  // Spelled from the container's `/` with every `..` kept (`wb/..`, `/workspace/..`): the walk reads each where the container does.
+  const spelling = liesInRoot(resolved, root, host)
+    ? `${containerRoot}/${resolved.slice(root.length)}`
+    : withoutDrive(resolved, host);
+  return placeOnHost(spelling, root, containerRoot, linkTarget, host);
+}
+
+/**
+ * The same for a `resolved` that {@link containerPathOnHost} takes for the host's spelling, though it may be the container's: with
+ * `D:\` as the workspace, the container's `/workspace/notes` is `D:\workspace\notes` too. Undefined when it is the host's alone.
+ */
+export async function otherContainerPathOnHost(
+  resolved: string,
+  root: string,
+  containerRoot: string,
+  linkTarget: PathLookup<string>,
+  host: PathRules = path,
+): Promise<string | undefined> {
+  if (!liesInRoot(resolved, root, host)) return undefined;
+  const spelling = withoutDrive(resolved, host);
+  const named = `/${namesIn(spelling, host).filter(Boolean).join("/")}/`;
+  return named.startsWith(`${path.posix.resolve(containerRoot)}/`)
+    ? placeOnHost(spelling, root, containerRoot, linkTarget, host)
+    : undefined;
+}
+
+/**
+ * Whether the workspace on the host is a folder above the container's own path, or a whole drive: then a path in it may be either
+ * one's. In a workspace elsewhere, `/workspace/app` too, a relative word gives a path that only the host has.
+ */
+export function holdsContainerPath(
+  root: string,
+  containerRoot: string,
+  host: PathRules = path,
+): boolean {
+  const above = namesIn(withoutDrive(root, host), host).filter(Boolean),
+    own = containerRoot.split("/").filter(Boolean);
+  return above.length < own.length && above.every((name, index) => name === own[index]);
+}
+
+/** Follows `spelling`, a path from the container's `/`, to its host place. */
+async function placeOnHost(
+  spelling: string,
+  root: string,
+  containerRoot: string,
+  linkTarget: PathLookup<string>,
+  host: PathRules,
 ): Promise<string | undefined> {
   const mount = path.posix.resolve(containerRoot),
     inside = mount === "/" ? mount : `${mount}/`;
@@ -46,12 +101,6 @@ export async function containerPathOnHost(
       ? host.join(root, containerPath.slice(inside.length))
       : undefined;
   };
-  // Spelled from the container's `/` with every `..` kept (`wb/..`, `/workspace/..`): the walk reads each where the container does.
-  const inRoot =
-    resolved === root || resolved.startsWith(root.endsWith(host.sep) ? root : `${root}${host.sep}`);
-  const spelling = inRoot
-    ? `${containerRoot}/${resolved.slice(root.length)}`
-    : withoutDrive(resolved, host);
   const pending = namesIn(spelling, host).reverse();
   let current = "/";
   let hops = 0;

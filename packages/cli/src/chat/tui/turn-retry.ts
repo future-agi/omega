@@ -242,7 +242,7 @@ function errorCauseChain(error: unknown): unknown[] {
   return chain;
 }
 
-function transportReplayForbidden(error: unknown): boolean {
+export function transportReplayForbidden(error: unknown): boolean {
   return errorCauseChain(error).some((entry) => {
     if (typeof entry !== "object" || entry === null) return false;
     const metadata = entry as ReplaySafetyShape;

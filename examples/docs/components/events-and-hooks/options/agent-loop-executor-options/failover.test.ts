@@ -17,11 +17,11 @@ test("each call fails over, and the primary's device goes down", async (t) => {
   const { requests } = await main();
   assert.equal(requests.filter((request) => request.url.includes("openai")).length, 3, "no retry on the failing provider");
   assert.deepEqual(log.mock.calls.map((call) => call.arguments[0]), [
-    "failover: openai:gpt-4o-mini -> anthropic:claude-sonnet-4-6 (breaker closed)",
-    "failover: openai:gpt-4o-mini -> anthropic:claude-sonnet-4-6 (breaker closed)",
-    "failover: openai:gpt-4o-mini -> anthropic:claude-sonnet-4-6 (breaker open)",
+    "failover: openai:gpt-6-luna -> anthropic:claude-sonnet-4-6 (breaker closed)",
+    "failover: openai:gpt-6-luna -> anthropic:claude-sonnet-4-6 (breaker closed)",
+    "failover: openai:gpt-6-luna -> anthropic:claude-sonnet-4-6 (breaker open)",
     'outcome: completed, "Order A-1042 is packed."',
-    "device openai:gpt-4o-mini: down",
+    "device openai:gpt-6-luna: down",
     "device anthropic:claude-sonnet-4-6: up"
   ]);
 });
@@ -35,7 +35,7 @@ async function run(status: number, fallback: boolean) {
   const ctx = await managedTaskContext("Is order A-1042 ready?");
   try {
     const executor = () => createAgentLoopExecutor({
-      provider: createProviderFromModel("openai:gpt-4o-mini"),
+      provider: createProviderFromModel("openai:gpt-6-luna"),
       ...(fallback ? { fallbackProviders: [createProviderFromModel("anthropic:claude-sonnet-4-6")] } : {}),
       buildTools: () => []
     });

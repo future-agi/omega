@@ -28,7 +28,7 @@ export async function main(learning?: "off") {
     {
       name: "Assistant",
       instructions: "Save the preferences the user states.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [savePreference],
       ...(learning !== undefined ? { learning } : {}) // (4)
     },

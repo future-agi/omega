@@ -49,6 +49,7 @@ type Refusal = {
   readonly message: string;
   readonly code?: string;
   readonly wait?: string;
+  readonly headers?: Readonly<Record<string, string>>;
 };
 type Frames = Record<"start" | "stop", readonly Uint8Array[]> & {
   readonly thinking?: readonly Uint8Array[];
@@ -172,8 +173,8 @@ function respond(vendor: Vendor, reply: Reply, signal: AbortSignal | null | unde
     return Response.json(body, { status: reply });
   }
   if (typeof reply === "object") {
-    const { status, message, code = "error", wait } = reply;
-    const headers: Record<string, string> = wait === undefined ? {} : { "retry-after": wait };
+    const { status, message, code = "error", wait, headers: more } = reply;
+    const headers = { ...more, ...(wait === undefined ? {} : { "retry-after": wait }) };
     return Response.json({ message, error: { type: code, code, message } }, { status, headers });
   }
   if (reply === "reset") {
@@ -384,6 +385,12 @@ describe("a script asks again for an answer that broke off part-way", { timeout:
           }
           const chat = world(vendor, [cut, cut, cut, "whole"]);
           const { code, out, err } = await ask(chat, []);
+          // Without a number, an answer that goes silent twice in a row ends the message.
+          if (cut === "stall after text") {
+            expect([chat.sent(), code, out.includes(WHOLE)]).toEqual([2, 1, false]);
+            expect(chat.waits.map(Math.round)).toEqual([500]);
+            return;
+          }
           expect(chat.sent()).toBe(4);
           expect(code).toBe(0);
           expect(out).toContain(WHOLE);
@@ -396,12 +403,15 @@ describe("a script asks again for an answer that broke off part-way", { timeout:
           for (const replies of [
             [503, cut, 500],
             [cut, 503],
-            ["end after headers", cut, cut, 429],
+            ["end after headers", ...(cut === "stall after text" ? [cut] : [cut, cut]), 429],
           ] as const) {
             const chat = world(vendor, replies);
             expect((await ask(chat, [])).code).toBe(1);
             // An answer that went silent comes on top of the default count.
-            expect(chat.sent(), replies.join(", then ")).toBe(cut === "stall after text" ? 5 : 4);
+            // So does an empty answer, as in 1.9.0.
+            const free =
+              Number(cut === "stall after text") + Number(replies[0] === "end after headers");
+            expect(chat.sent(), replies.join(", then ")).toBe(4 + free);
             expect(chat.waits.slice(0, 3).map(Math.round)).toEqual([500, 1_000, 2_000]);
           }
         });
@@ -488,10 +498,23 @@ describe("a script asks again for an answer that broke off part-way", { timeout:
         await counted.line(["--max-retries", "3"]);
         expect(counted.sent()).toBe(4);
       }
-      // It is no endless chain.
+    }
+  });
+  it("an answer that goes silent twice in a row ends the message, as a silence of minutes each time", async () => {
+    const stall = "stall after text";
+    for (const vendor of ["openrouter", "anthropic"] as const) {
       const silent = world(vendor, [stall]);
-      await silent.line([]);
-      expect(silent.sent()).toBeLessThanOrEqual(5);
+      const { err } = await silent.line([]);
+      expect(silent.sent(), vendor).toBe(2);
+      expect(err).toContain("The provider stopped answering twice");
+      const counted = world(vendor, [stall]);
+      await counted.line(["--max-retries", "3"]);
+      expect(counted.sent(), `${vendor}, a number`).toBe(4);
+      for (const between of [503, 429, "drop after text"] as const) {
+        const chat = world(vendor, [stall, between, stall, "whole"]);
+        expect((await chat.line([])).out, `${vendor}: ${between} in between`).toContain(WHOLE);
+        expect(chat.sent()).toBe(4);
+      }
     }
   });
 
@@ -735,6 +758,52 @@ describe("--max-retries is the most one request is sent again", { timeout: 60_00
     await chat.fullScreen(["--max-retries", "2"]);
     expect(chat.sent()).toBe(3);
   });
+  // 1.9.0 sent such a request 16 times, over 22 to 44 s.
+  for (const vendor of ["openrouter", "anthropic"] as const)
+    for (const [surface, ask] of Object.entries(LINE_SURFACES))
+      for (const reply of ["end after headers", "end after start"] as const)
+        it(`${vendor}, ${surface}: without a number, ${reply} is sent again for 44 seconds`, async () => {
+          const chat = world(vendor, [reply]);
+          const { out } = await ask(chat, []);
+          expect(chat.sent()).toBe(16);
+          expect(chat.waits.slice(0, 3).map(Math.round)).toEqual([500, 1000, 2000]);
+          expect(chat.waits).toHaveLength(15);
+          expect(Math.round(chat.waits.reduce((sum, ms) => sum + ms, 0))).toBe(44_000);
+          if (surface === "line mode") expect(out).toContain("retrying 4/15…");
+          const late = world(vendor, [...Array<Reply>(14).fill(reply), 503, "whole"]);
+          expect((await ask(late, [])).out).toContain(WHOLE);
+          expect(late.sent()).toBe(16);
+        });
+  it("OMEGA_MODEL_RETRY=off: an empty answer is sent again 3 times and no more, as in 1.9.0", async () => {
+    for (const ask of Object.values(LINE_SURFACES)) {
+      const chat = world("openrouter", ["end after headers"]);
+      chat.env.OMEGA_MODEL_RETRY = "off";
+      await ask(chat, []);
+      expect(chat.sent()).toBe(4);
+    }
+  });
+  // The numbers in brackets are what 1.9.0 sent, measured with its built CLI.
+  for (const vendor of ["openrouter", "anthropic"] as const)
+    it(`${vendor}: without a number, an empty answer uses up none of the tries for other failures`, async () => {
+      const [no, half] = ["end after headers", "end after text"] as const;
+      for (const [sent, replies] of [
+        [5, [no, 503]], // (5)
+        [5, [no, "drop after headers"]], // (5)
+        [16, [503, no]], // (13)
+        [16, [503, 503, 503, no]], // (7)
+        [8, [no, no, no, no, half]], // (7)
+        [9, [no, no, no, no, no, 503]], // (8)
+        [12, [...Array<Reply>(8).fill(no), 429]], // (10)
+        [4, [503, 429, 500]], // (4)
+      ] as const) {
+        const chat = world(vendor, replies);
+        expect((await LINE_SURFACES["--json"](chat, [])).code).toBe(1);
+        expect(chat.sent(), replies.join(", then ")).toBe(sent);
+        const named = world(vendor, replies);
+        await LINE_SURFACES["--json"](named, ["--max-retries", "2"]);
+        expect(named.sent(), replies.join(", then ")).toBe(3);
+      }
+    });
   it("line mode shows each wait and says how often the request was sent", async () => {
     const recovering = await world("openrouter", [500, 503, "whole"]).line([]);
     expect(recovering.out).toMatch(/↻ transient error \(.*500.*\); retrying 1\/3…/u);
@@ -999,5 +1068,112 @@ describe("an answer cut after some text", { timeout: 60_000 }, () => {
     await chat.line([], ["hello\n", "continue\n", "/exit\n"], true);
     expect(chat.sent()).toBe(2);
     expect(chat.lastBody()).toContain(PART);
+  });
+});
+describe("the wait a provider asks for", { timeout: 60_000 }, () => {
+  const refused = (wait?: string) => ({
+    status: 429,
+    message: "Too many requests",
+    ...(wait === undefined ? {} : { wait }),
+  });
+  const FIX = "The provider asks to wait 1 hour. Wait that long, then run this command again.";
+  const OLD = "Wait a minute, then run this command again.";
+  it("a script: stdout keeps its text, and stderr names the time", async () => {
+    const { code, out, err } = await world("openrouter", [refused("3600")]).line([]);
+    expect(code).toBe(1);
+    expect(out).toContain(OLD);
+    expect(out).not.toContain("1 hour");
+    expect(err).toContain(FIX);
+    const plain = await world("openrouter", [refused()]).line(["--max-retries", "0"]);
+    const noId = (text: string) => text.replace(/chat-[0-9a-f-]{36}/gu, "chat");
+    expect(noId(out)).toBe(noId(plain.out));
+    expect(plain.err).not.toContain("asks to wait");
+  });
+
+  it("--json: only the fix names it", async () => {
+    const recovery = async (wait?: string) => {
+      const { out } = await world("openrouter", [refused(wait)]).line(["--json", "--max-retries", "0"]);
+      const row = out.split("\n").find((text) => text.includes('"recovery"')) ?? "{}";
+      return (JSON.parse(row) as { recovery: Record<string, unknown> }).recovery;
+    };
+    const [named, none] = [await recovery("3600"), await recovery()];
+    expect(named.fix).toContain(FIX);
+    expect(none.fix).toContain(OLD);
+    expect(Object.keys(named)).toEqual(Object.keys(none));
+  });
+
+  it("a wait of the next try is told: in the line at a terminal, on stderr for a script", async () => {
+    const replies = [refused("20"), "whole"] as const;
+    const script = await world("openrouter", replies).line([]);
+    expect(script.out).toMatch(/retrying 1\/\d+…\n/u);
+    expect(script.out).not.toContain("waiting");
+    expect(script.err).toContain("omega chat: waiting 20 s, as the provider asked.\n");
+    const terminal = await world("openrouter", replies).line([], ["one\n"], true, true);
+    expect(terminal.out).toMatch(/retrying 1\/\d+, waiting 20 s…/u);
+    const unnamed = await world("openrouter", [refused(), "whole"]).line([]);
+    expect(unnamed.err).not.toContain("waiting");
+    // The own step is longer than what the provider asked for.
+    const short = await world("openrouter", [refused("0.1"), "whole"]).line([]);
+    expect(short.err).toContain("omega chat: waiting 1 s.\n");
+  });
+
+  it("a time from the reset of a limit is a guess: it is waited for and not told", async () => {
+    const limits = { "x-ratelimit-reset-requests": "120ms", "x-ratelimit-reset-tokens": "6m0s" };
+    const reply = { status: 429, message: "Rate limit reached on tokens per min", headers: limits };
+    for (const args of [["--max-retries", "0"], [], ["--json", "--max-retries", "0"]]) {
+      const { out, err } = await world("openrouter", [reply]).line(args);
+      expect(`${out}${err}`).toContain(OLD);
+      expect(`${out}${err}`).not.toMatch(/asks to wait|waiting|provider asked/u);
+    }
+  });
+});
+describe("full screen: a vendor that answered 429 or a server error and then breaks off", { timeout: 60_000 }, () => {
+  // Anthropic runs its web tools inside the answer; such a request is not sent again.
+  const own = (replies: readonly Reply[]) => {
+    vi.stubEnv("OMEGA_ANTHROPIC_SERVER_TOOLS", "off");
+    return world("anthropic", replies);
+  };
+  const two = (replies: readonly Reply[]) => {
+    const chat = own(replies);
+    chat.env.OPENROUTER_API_KEY = ["stand", "in", "key"].join("-");
+    chat.env.OMEGA_BENCH_FAILOVER = "openrouter:openai/gpt-5.5";
+    return chat;
+  };
+  const stall = "stall after text";
+  it.each([
+    [[stall, 429, stall], []],
+    [[429, stall], []],
+    [[429, "stall after headers"], []],
+    [[503, "drop after text"], []],
+    [[stall, 429, stall], ["--max-retries", "3"]],
+  ] as const)("%j, then the other vendor answers (%j)", async (replies, args) => {
+    const chat = two([...replies, "whole"]);
+    const { out } = await chat.fullScreen([...args]);
+    expect(chat.sent()).toBe(replies.length);
+    expect(out).toContain("switched to openrouter (openai/gpt-5.5)");
+    expect(times(out, WHOLE)).toBe(1);
+    expect(out).not.toContain(PART);
+  });
+  it("stays when there is no other vendor, or none may be asked any more", async () => {
+    const alone = own([429, stall, "whole"]);
+    expect((await alone.fullScreen([])).out).toContain(WHOLE);
+    expect(alone.sent()).toBe(3);
+    const spent = two([429, stall, "whole"]);
+    const { out } = await spent.fullScreen(["--max-retries", "0"]);
+    expect(spent.sent()).toBe(1);
+    expect(out).not.toContain("switched to");
+    // The last request that a number allows goes to the other vendor already after the 429.
+    const last = two([stall, 429, "whole"]);
+    expect((await last.fullScreen(["--max-retries", "2"])).out).toContain(WHOLE);
+    expect(last.sent()).toBe(2);
+  });
+  it("stays when the vendor only went silent, or did once after a 502 or 503", async () => {
+    for (const replies of [[stall], [503, stall], [502, "stall after headers"]] as const) {
+      const chat = two([...replies, "whole"]);
+      const { out } = await chat.fullScreen([]);
+      expect(chat.sent()).toBe(replies.length + 1);
+      expect(out).not.toContain("switched to");
+      expect(times(out, WHOLE)).toBe(1);
+    }
   });
 });

@@ -139,6 +139,120 @@ async function submitSlashLine(stdin: { write: (s: string) => void }, lastFrame:
   stdin.write("\r");
 }
 
+describe("a /model id alone goes back to the provider the chat came from", () => {
+  const BOTH: readonly TuiModelOption[] = [
+    { vendor: "openai", label: "OpenAI", defaultModel: "gpt-5.5", configured: true, via: "env" },
+    { vendor: "openai-chatgpt", label: "ChatGPT", defaultModel: "gpt-5.5", configured: true, via: "connect" },
+    { vendor: "google", label: "Google", defaultModel: "gemini-3-pro", configured: true, via: "env" },
+  ];
+  const onKey: TuiStatus = { ...STATUS, model: "gpt-5.5", vendor: "openai", keylessFallback: false };
+
+  /** The provider `/model gpt-5.5` binds after the chat went from the OpenAI key to Google; `inTurn` is what Omega did itself before. */
+  async function wayBack(inTurn: readonly Partial<TuiStatus>[] = []): Promise<unknown> {
+    const base = scriptedController(BOTH);
+    let handlers: TuiEventHandlers | undefined;
+    const controller = { ...base, start: (next: TuiEventHandlers) => { handlers = next; next.onModelOptions(BOTH); next.onStatus(onKey); } };
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={onKey} columns={100} detectReusableLogins={NO_SAVED_LOGIN} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    for (const status of inTurn) { handlers!.onStatus(status); await settle(); await pause(); }
+    base.start(handlers!); // its switches report to the same screen
+    handlers!.onStatus({ model: "gemini-3-pro", vendor: "google", busy: false, autoModel: false, keylessFallback: false });
+    await settle();
+    await pause();
+    await submitSlashLine(stdin, lastFrame, "/model gpt-5.5");
+    await vi.waitFor(() => expect(controller.switchModel).toHaveBeenCalled());
+    return controller.switchModel.mock.calls[0]![0];
+  }
+
+  it("a chat on the OpenAI key does not come back on the ChatGPT account", async () => {
+    expect(await wayBack()).toBe("openai");
+  });
+
+  it("a resumed chat, now on Google, is not moved to the ChatGPT account", async () => {
+    const google: TuiStatus = { ...STATUS, model: "gemini-3-pro", vendor: "google", keylessFallback: false };
+    const base = scriptedController(BOTH);
+    const controller = { ...base, start: (next: TuiEventHandlers) => { next.onModelOptions(BOTH); next.onStatus(google); } };
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={google} columns={100} detectReusableLogins={NO_SAVED_LOGIN} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await submitSlashLine(stdin, lastFrame, "/model gpt-5.5");
+    await vi.waitFor(() => expect(controller.switchModel).toHaveBeenCalled());
+    expect(controller.switchModel.mock.calls[0]![0]).toBe("openai");
+  });
+
+  it("a /model typed while Omega still starts keeps the provider the chat was started on", async () => {
+    const back = async (backend: string, rows = BOTH, model = "gpt-5.5"): Promise<unknown> => {
+      const starting: TuiStatus = { ...STATUS, model, providerId: backend, keylessFallback: false };
+      const base = scriptedController(rows);
+      let handlers: TuiEventHandlers | undefined;
+      const controller = { ...base, start: (next: TuiEventHandlers) => { base.start(next); handlers = next; next.onModelOptions(rows); } };
+      const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={starting} columns={100} detectReusableLogins={NO_SAVED_LOGIN} />);
+      await vi.waitFor(() => expect(handlers).toBeDefined());
+      await settle();
+      await submitSlashLine(stdin, lastFrame, "/model google gemini-3-pro");
+      await vi.waitFor(() => expect(controller.switchModel).toHaveBeenCalledTimes(1));
+      handlers!.onStatus({ busy: false, model: "gemini-3-pro", vendor: "google" });
+      await settle();
+      await pause();
+      await submitSlashLine(stdin, lastFrame, `/model ${model}`);
+      await vi.waitFor(() => expect(controller.switchModel).toHaveBeenCalledTimes(2));
+      return controller.switchModel.mock.calls[1]![0];
+    };
+    expect(await back("openai")).toBe("openai");
+    expect(await back("chatgpt-subscription")).toBe("openai-chatgpt");
+    expect(await back("openai-chatgpt")).toBe("openai-chatgpt");
+    // A provider that could not start without a key is not a way back.
+    expect(await back("openai", BOTH.map((row) => ({ ...row, configured: row.vendor !== "openai" })))).toBe("openai-chatgpt");
+    // Claude Code signs in by itself and is no configured provider: it is a way back all the same.
+    const claude = [
+      { vendor: "anthropic", label: "Anthropic", defaultModel: "claude-opus-5-5", configured: true, via: "env" },
+      { vendor: "claude-code", label: "Claude Code", defaultModel: "claude-opus-5-5", configured: false, via: "local", credential: "local-cli" },
+    ] as const satisfies readonly TuiModelOption[];
+    expect(await back("claude-code", [...BOTH, ...claude], "claude-opus-5-5")).toBe("claude-code");
+  });
+
+  it("the provider a status named counts, not the one the launch asked for", async () => {
+    const account: TuiStatus = { ...STATUS, providerId: "openai", model: "gpt-5.5", vendor: "openai-chatgpt", keylessFallback: false };
+    const controller = scriptedController(BOTH);
+    let handlers: TuiEventHandlers | undefined;
+    const start = controller.start.bind(controller);
+    controller.start = (next: TuiEventHandlers) => { start(next); handlers = next; next.onModelOptions(BOTH); next.onStatus(account); };
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={account} columns={100} detectReusableLogins={NO_SAVED_LOGIN} />);
+    await vi.waitFor(() => expect(handlers).toBeDefined());
+    handlers!.onStatus({ busy: false, model: "gemini-3-pro", vendor: "google" });
+    await settle();
+    await pause();
+    await submitSlashLine(stdin, lastFrame, "/model gpt-5.5");
+    await vi.waitFor(() => expect(controller.switchModel).toHaveBeenCalled());
+    expect(controller.switchModel.mock.calls[0]![0]).toBe("openai-chatgpt");
+  });
+
+  it("a status that names no provider for a model that answers is no way back to the offline echo", async () => {
+    const GROQ: readonly TuiModelOption[] = [
+      ...BOTH,
+      { vendor: "groq", label: "Groq", defaultModel: "openai/gpt-oss-120b", configured: true, via: "env" },
+      { vendor: "echo", label: "echo", defaultModel: "echo", configured: true, via: "local" },
+    ];
+    const unnamed: TuiStatus = { ...STATUS, model: "groq/openai/gpt-oss-120b", vendor: "echo", keylessFallback: false };
+    const base = scriptedController(GROQ);
+    let handlers: TuiEventHandlers | undefined;
+    const controller = { ...base, start: (next: TuiEventHandlers) => { handlers = next; base.start(next); next.onModelOptions(GROQ); next.onStatus(unnamed); } };
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={unnamed} columns={100} detectReusableLogins={NO_SAVED_LOGIN} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    handlers!.onStatus({ model: "gemini-3-pro", vendor: "google", busy: false });
+    await settle();
+    await pause();
+    await submitSlashLine(stdin, lastFrame, "/model groq/openai/gpt-oss-120b");
+    await vi.waitFor(() => expect(controller.switchModel).toHaveBeenCalled());
+    expect(controller.switchModel.mock.calls[0]!.slice(0, 2)).toEqual(["groq", "openai/gpt-oss-120b"]);
+  });
+
+  it("a provider Omega picked itself, in a turn or with /model auto, is not where the person put the chat", async () => {
+    const account = { model: "gpt-5.5", vendor: "openai-chatgpt" };
+    expect(await wayBack([{ ...account, busy: true }])).toBe("openai");
+    expect(await wayBack([{ ...account, autoModel: true }])).toBe("openai");
+  });
+});
+
 describe("a /model pick of a provider with no key opens that provider's key field (FR-03, PWR-19)", () => {
   it("typed `/model together <model>`: the key field for Together AI, then the key is stored and the switch completes", async () => {
     const controller = scriptedController();

@@ -9,6 +9,7 @@ Run and configure `omega update` from the CLI. See [Full CLI help](../cli.md#ome
 ```text
 omega update
   omega update [--check] [--yes]                  update this CLI in place (also: omega upgrade)
+  omega update --daily-check on|off               look for a newer version once a day (install-remote.sh copies)
   omega update rollback                           put back the version the last update replaced
 ```
 
@@ -18,7 +19,7 @@ Subcommands documented in `omega update --help`:
 
 - `rollback`
 
-Accepted flags: `--check`, `--yes`, `--all`.
+Accepted flags: `--check`, `--yes`, `--daily-check`, `--all`.
 
 Run `omega update --help` for interactive option descriptions and defaults without performing writes or network calls.
 

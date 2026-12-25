@@ -19,7 +19,7 @@ import {
 import { z } from "zod/v4";
 
 /** The model every step uses: a `vendor:model` string, from the environment. */
-export const MODEL = process.env.FEEDBACK_MODEL ?? "openai:gpt-4o-mini";
+export const MODEL = process.env.FEEDBACK_MODEL ?? "openai:gpt-6-luna";
 /** The provider that serves MODEL, for every app the steps build. */
 export const modelProvider = () => createProviderFromModel(MODEL);
 

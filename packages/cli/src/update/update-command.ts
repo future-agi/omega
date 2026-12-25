@@ -260,10 +260,15 @@ export async function runUpdateCommand(
   if (args[0] === "rollback") {
     return runRollbackCommand({ args, io, env, method, seams });
   }
+  if (args[0] === DAILY_CHECK_FLAG) {
+    const [text, code] = switchDailyCheck(args, env, method.kind === "npm-bundle" ? (seams.installDir ?? bundleInstallDir()) : undefined);
+    writeOut(io, text);
+    return code;
+  }
   const ALLOWED_UPDATE_FLAGS = new Set(["--check", "--yes", "-y", BACKGROUND_REFRESH_FLAG, AUTO_UPDATE_FLAG]);
   const unknownArg = args.find((arg) => !ALLOWED_UPDATE_FLAGS.has(arg));
   if (unknownArg !== undefined) {
-    writeOut(io, `omega update — unknown option: ${unknownArg} (supported: --check, --yes, rollback)\n`);
+    writeOut(io, `omega update — unknown option: ${unknownArg} (supported: --check, --yes, --daily-check on|off, rollback)\n`);
     return 2;
   }
   if (method.kind === "npm-registry" || method.kind === "homebrew") {
@@ -457,6 +462,12 @@ async function runBundleUpdate(input: {
     return 0;
   }
 
+  // A copy that only its installer gave a server is asked for, and nothing more (daily-check.ts).
+  if (background && !autoUpdate && resolveReleaseSource(input.env).baseUrl.length === 0) {
+    await runDailyCheck({ currentVersion, env, ...(seams.bundleSeams !== undefined ? { seams: seams.bundleSeams } : {}) });
+    return 0;
+  }
+
   // Automatic background self-update: runs for explicit `--auto` (when not opted out) AND for owned
   // standalone bundles during the detached `--check --background` launch refresh (unless opted out via
   // OMEGA_NO_AUTO_UPDATE=1 / OMEGA_AUTO_UPDATE=0 / OMEGA_NO_UPDATE_CHECK=1 / config autoUpdate:false).
@@ -503,6 +514,7 @@ async function runBundleUpdate(input: {
     );
     if (!background) {
       writeOut(io, renderBundleCheckLine(result.plan, result.remoteVersion, currentVersion, source.baseUrl));
+      writeOut(io, dailyCheckOffer(input.env, resolvedInstallDir));
       printReleaseProofVerdict(io);
     }
     return result.plan.kind === "node-too-old" ? (background ? 0 : 1) : 0;
@@ -529,6 +541,7 @@ async function runBundleUpdate(input: {
     writeOut(io, renderKeptLine(outcome, previousInstallDir(installDir)));
     printReleaseProofVerdict(io);
   }
+  if (code === 0) writeOut(io, dailyCheckOffer(input.env, installDir));
   return code;
 }
 
@@ -785,12 +798,12 @@ export function maybeShowUpdateNotice(
     /** A person at a terminal (default: stdin and stdout are TTYs). Homebrew and npm installs refresh only then. */
     readonly interactive?: boolean;
   } = {}
-): void {
+): string | undefined {
   if ((env.OMEGA_NO_UPDATE_CHECK ?? "").length > 0) {
-    return;
+    return undefined;
   }
   const state = readUpdateCheckState(env);
-  const notice = cachedUpdateNotice(state);
+  const notice = alreadyInstalled(state) ? undefined : cachedUpdateNotice(state);
   if (notice !== undefined) {
     writeOut(io, `${notice}\n`);
     if (state?.sessionsUnclear === "new" || (state?.installedBy !== undefined && state.autoUpdatedTo !== undefined)) {
@@ -799,7 +812,31 @@ export function maybeShowUpdateNotice(
       persistUpdateCheckState({ ...rest, ...(state.sessionsUnclear === undefined ? {} : { sessionsUnclear: "told" }) }, env);
     }
   }
-  if (updateCheckDue(state, Date.now())) {
+  startUpdateCheck(cwd, env, seams);
+  return notice !== undefined && state?.updateAvailable === true ? state.latestVersion : undefined;
+}
+
+/** Is this install.sh copy at the version the last check found? The installer, run again by hand, writes no check. */
+function alreadyInstalled(state: UpdateCheckState | undefined): boolean {
+  const dir = state?.updateAvailable === true && state.installedBy === undefined ? bundleInstallDir() : undefined;
+  if (dir === undefined || !installOwnerVerdict(dir).ok) return false;
+  const version = readNearestPackageJson(dir)?.version;
+  return version !== undefined && state?.latestVersion !== undefined && !isNewerVersion(version, state.latestVersion);
+}
+
+/**
+ * Whether a chat that stays open has the daily check run again. Not for a copy that updates itself: that updater looks
+ * only after its window is closed, and a second one would stop it.
+ */
+export function openChatChecks(method: InstallMethod, env: NodeJS.ProcessEnv): boolean {
+  if (method.kind !== "npm-bundle") return method.kind === "npm-registry" || method.kind === "homebrew";
+  const dir = bundleInstallDir();
+  return dir !== undefined && dailyCheckRuns(env, dir, true);
+}
+
+/** Starts the daily check in the background when it is due: at a launch, and from a chat that stays open. */
+export function startUpdateCheck(cwd: string, env: NodeJS.ProcessEnv, seams: NonNullable<Parameters<typeof maybeShowUpdateNotice>[3]> = {}): void {
+  if (updateCheckDue(readUpdateCheckState(env), Date.now())) {
     const entry = process.argv[1];
     let detected: InstallMethod | undefined;
     const detectMethod = (): InstallMethod => (detected ??= (seams.detectMethod ?? (() => detectInstallMethod(entry)))());
@@ -815,7 +852,7 @@ export function maybeShowUpdateNotice(
           // This same program again (module-scope.ts), never a script found anywhere else.
           const again = currentProcessCommand(childCommand);
           const child = spawnChild(again.command, again.args, { cwd, env });
-          // The folder or this Node can be gone. Node tells that a moment later, as an event.
+          // In a chat that is open for days, its folder or this Node can be gone. That is told later, as an event.
           child.on?.("error", () => undefined);
           child.unref();
         } catch {
@@ -828,9 +865,9 @@ export function maybeShowUpdateNotice(
 
 /**
  * Decide which detached background update command to spawn on `omega chat` launch, or undefined when
- * nothing should be spawned. Preserves the contract that an unconfigured bundle install never contacts
- * an installer-recorded host unless the user configured a release server or explicitly opted into
- * automatic updates (`OMEGA_AUTO_UPDATE=1` / `config.json` `autoUpdate: true`).
+ * nothing should be spawned. A bundle install contacts the host its installer recorded only when the daily check
+ * is on for it (daily-check.ts), or when the user explicitly opted into automatic updates (`OMEGA_AUTO_UPDATE=1` /
+ * `config.json` `autoUpdate: true`). With the check off, a configured release server is not asked either.
  */
 function selectBackgroundUpdateArgs(env: NodeJS.ProcessEnv, detectMethod: () => InstallMethod, interactive: boolean): readonly string[] | undefined {
   if (ownedByPackageManager(detectMethod)) {
@@ -838,22 +875,18 @@ function selectBackgroundUpdateArgs(env: NodeJS.ProcessEnv, detectMethod: () => 
     // terminal, never in CI or a script, and it never reaches the network under OMEGA_OFFLINE.
     return interactive && !isCiEnvironment(env) && !isOfflineMode(env) ? ["update", "--check", BACKGROUND_REFRESH_FLAG] : undefined;
   }
-  if (!bundleRefreshWithoutServer(env, detectMethod)) {
-    return ["update", "--check", BACKGROUND_REFRESH_FLAG];
-  }
   try {
-    if (!isAutoUpdateExplicitlyEnabled(env, readAutoUpdateConfig(env))) {
-      return undefined;
+    const checkArgs = ["update", "--check", BACKGROUND_REFRESH_FLAG];
+    const auto = isAutoUpdateExplicitlyEnabled(env, readAutoUpdateConfig(env));
+    const installDir = detectMethod().kind === "npm-bundle" ? bundleInstallDir() : undefined;
+    if (!bundleRefreshWithoutServer(env, detectMethod)) {
+      return !auto && installDir !== undefined && dailyCheckOf(installDir) === "off" ? undefined : checkArgs;
     }
-    const method = detectMethod();
-    if (method.kind !== "npm-bundle") {
-      return undefined;
-    }
-    const installDir = bundleInstallDir();
     if (installDir === undefined || readInstallerReleaseSource(installDir) === undefined) {
       return undefined;
     }
-    return ["update", AUTO_UPDATE_FLAG, BACKGROUND_REFRESH_FLAG];
+    if (auto) return ["update", AUTO_UPDATE_FLAG, BACKGROUND_REFRESH_FLAG];
+    return dailyCheckRuns(env, installDir, interactive) ? checkArgs : undefined;
   } catch {
     return undefined;
   }
@@ -982,6 +1015,7 @@ function bundleRefreshWithoutServer(env: NodeJS.ProcessEnv, detectMethod: () => 
 import { maskEchoedSpan } from "../environment-variable-name.js";
 import { installOwnerVerdict } from "./install-owner.js";
 import { isAutoUpdateDisabled, isAutoUpdateExplicitlyEnabled, isOfflineMode, readAutoUpdateConfig, withAutoUpdateLock } from "./auto-update.js";
+import { DAILY_CHECK_FLAG, dailyCheckOf, dailyCheckOffer, dailyCheckRuns, runDailyCheck, switchDailyCheck } from "./daily-check.js";
 
 import { HOMEBREW_FORMULA, homebrewTapFormulaUrl, parseHomebrewFormulaVersion } from "./homebrew-formula.js";
 import {

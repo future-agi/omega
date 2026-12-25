@@ -93,14 +93,14 @@ export const CHAT: readonly ReplayExchange[] = [
 );
 
 /** The request fields model-settings.ts sets on every request that offers tools. */
-export const SETTINGS_BODY = { temperature: 0, max_output_tokens: 512, parallel_tool_calls: false } as const;
+export const SETTINGS_BODY = { max_output_tokens: 512, parallel_tool_calls: false } as const;
 
 /** model-settings.ts: one tool call, then the answer; both requests carry the ported settings. */
 export const SETTINGS: readonly ReplayExchange[] = [
   replyExchange(
     MODELS.openai,
     { id: "01", toolCalls: [{ id: "call_01", name: "get_weather", arguments: { city: "San Francisco" } }] },
-    { model: "gpt-4o-mini", tools: ["get_weather"], body: SETTINGS_BODY }
+    { model: "gpt-6-luna", tools: ["get_weather"], body: SETTINGS_BODY }
   ),
   replyExchange(
     MODELS.openai,

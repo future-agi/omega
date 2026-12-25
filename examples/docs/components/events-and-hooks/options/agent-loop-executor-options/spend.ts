@@ -14,9 +14,9 @@ type Limits = Pick<
   "maxUnreservedTaskTokens" | "modelPriceTable" | "routing"
 >;
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 const UNPRICED_MODEL = "mistral:mistral-large-latest";
-const price = { inputPerMillionUsd: 0.15, outputPerMillionUsd: 0.6 };
+const price = { inputPerMillionUsd: 0.1, outputPerMillionUsd: 0.5 };
 const perTask = { maxTokens: 20_000, maxCostUsd: 0.05, maxWallMs: 60_000 };
 
 async function drive(ctx: ManagedTaskExecutionContext, limits: Limits, model = MODEL) {
@@ -48,7 +48,7 @@ export async function main(newContext: NewContext) {
   const routing = {
     backend: "openai-responses",
     provider: "openai",
-    model: "gpt-4o-mini",
+    model: "gpt-6-luna",
     providerId: MODEL,
     priceTable: priced
   };
@@ -58,7 +58,7 @@ export async function main(newContext: NewContext) {
     ["budget, modelPriceTable", { budget }, { modelPriceTable: priced }], // (3)
     [
       "modelRoute, routing",
-      { budget, metadata: { modelRoute: "gpt-4o-mini" } }, // (4)
+      { budget, metadata: { modelRoute: "gpt-6-luna" } }, // (4)
       { modelPriceTable: priced, routing }
     ]
   ];

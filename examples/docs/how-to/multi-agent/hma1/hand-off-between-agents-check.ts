@@ -6,7 +6,7 @@ import type { RunOutput } from "@omega/core";
 import { type RecordedRequest, type ReplayExchange, replyExchange, withReplay } from "@omega/core/testing";
 import { billing, main as desk, security, triage, type BlockedHandoff } from "./hand-off-between-agents.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 
 /** Triage's turn: a short line to the customer and one omega_handoff call. */
 function handoffTo(id: string, target: string, reason: string): ReplayExchange {

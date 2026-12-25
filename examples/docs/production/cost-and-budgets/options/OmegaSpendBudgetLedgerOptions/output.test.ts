@@ -13,7 +13,7 @@ test("hooks prints the journal of a working run, then of a run whose journal is 
   const log = t.mock.method(console, "log", () => {});
   await main("hooks");
   assert.deepEqual(log.mock.calls.map((call) => call.arguments[0]), [
-    "reserve tenant-acme:attempt:1 $0.009995",
+    "reserve tenant-acme:attempt:1 $0.009990",
     "settle tenant-acme:attempt:1 completed $0.000540",
     "run failed: spend journal unavailable"
   ]);
