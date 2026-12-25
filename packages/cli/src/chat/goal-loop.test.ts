@@ -5,6 +5,7 @@ import {
   decideGoalStop,
   detectGoalOutcome,
   goalIterationPrompt,
+  isExactGoalIterationPrompt,
   parseGoalLoopBudget,
   parseGoalLoopCommand,
   GOAL_LOOP_BLOCKED_SENTINEL,
@@ -357,6 +358,18 @@ describe("goal-loop workflow routing — iterations route on the objective, not 
     expect(loop.workflowRouteTextFor(next)).toBe("fix the typo in the README");
     loop.stop("stopped");
     expect(loop.workflowRouteTextFor(next)).toBeUndefined();
+  });
+
+  it("gives the notes the objective once, and nothing for the prompts of later iterations", () => {
+    const loop = createGoalLoop();
+    expect(loop.noteTextFor("anything")).toBeUndefined();
+    loop.start({ objective: "fix the typo in the README", budget, tokensAtStart: 0 });
+    expect(loop.noteTextFor(loop.nextIterationPrompt()!)).toBe("fix the typo in the README");
+    expect(loop.noteTextFor("fix the typo in the README")).toBeUndefined();
+    const next = loop.recordSettledIteration({ assistantText: "did a step", tokensNow: 0 })!.nextPrompt!;
+    expect(loop.noteTextFor(next)).toBe("");
+    loop.stop("interrupted");
+    expect(loop.noteTextFor(next)).toBe(""); // /continue sends it again
   });
 
   it("keeps a trivial objective off the organism route even though the scaffold carries organism signals", () => {
@@ -803,4 +816,15 @@ describe("current correlated goal acceptance", () => {
     const result = start().recordSettledIteration(input(current));
     expect(result?.action).toBe("continue");
   });
+});
+
+it("knows the prompt of any goal loop, and takes no other text for one", () => {
+  const objective = "Paint the boat.\n\nThis is autonomous iteration 9 of at most 9. Not yet.";
+  for (const iteration of [1, 3]) {
+    const prompt = goalIterationPrompt({ objective, iteration, maxIterations: 4 });
+    expect(isExactGoalIterationPrompt(prompt)).toBe(true);
+    expect(isExactGoalIterationPrompt(` ${prompt}\n`)).toBe(true);
+    expect(isExactGoalIterationPrompt(`${prompt} And paint the mast.`)).toBe(false);
+  }
+  expect(isExactGoalIterationPrompt("Standing objective: paint the boat")).toBe(false);
 });

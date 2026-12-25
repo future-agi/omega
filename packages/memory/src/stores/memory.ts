@@ -7,7 +7,7 @@ import path from "node:path";
 import { types as nodeTypes } from "node:util";
 import { setTimeout as waitForMemoryDispatchTurn } from "node:timers/promises";
 import { isDeadMemoryDispatchOwner, readMemoryDispatchOwner, reapLockDirectory, releaseMemoryDispatchTurn, removedUnlessRefused, removeMemoryDispatchLease, takeBackMemoryDispatchLease, takeMemoryDispatchLease, takeMemoryDispatchLock } from "../memory-dispatch-lock.js";
-import { MEMORY_FILE_LOCK_TIMEOUT_MS, MemoryFileLockError, writeFileExclusively } from "../memory-file-lock.js";
+import { MEMORY_FILE_LOCK_TIMEOUT_MS, MemoryFileLockError, writeFileExclusively } from "../memory-file-lock.js"; import { dispatchLeaseOwner, heldDispatchLease } from "../memory-dispatch-holder.js";
 import { pinStoreFilePath, refuseLinkedDocument, resolveStoreTarget } from "../memory-file-durability.js"; import { CheckedMemoryFile } from "./memory-file-checked.js";
 import { indexableText, reconcileMemoryLexicalIndex } from "../memory-lexical-recall.js"; import { QUERY_MORPHOLOGY_FACTOR, queryMorphologyVariants, type QueryMorphologyVariant } from "../lexical/query-morphology.js";
 import { applyMemorySelectionRerank } from "../memory-selection-rerank.js"; import { demoteMemoryEchoCandidates, keepMemoryEchoesBelow } from "../memory-echo-demotion.js"; import { createMemorySearchTokens, type MemorySearchTokens } from "../lexical/search-tokens.js";
@@ -867,16 +867,16 @@ async function withMemoryFileDispatchTurn<T>(filePath: string, call: (remainingM
   const target = await resolveStoreTarget(filePath), held = HeldStoreDirectory.openSync(path.dirname(target)), lock = held.entry(`${path.basename(target)}.selection-dispatch.lock`); try { // the lease is taken, reaped and released in the directory held here, whatever its path names later
   const domain = await memoryDispatchDomain();
   const named = path.join(path.dirname(target), path.basename(lock)); let owner = memoryDispatchOwner(domain), takenBack: string | undefined;
-  let delayMs = 1;
+  let delayMs = 1, waitedFor: string | undefined;
   for (;;) {
     if (signal?.aborted) throw aborted();
     try { await (process.platform === "win32" ? takeMemoryDispatchLease : takeMemoryDispatchLock)(owner, lock); break; }
     catch (cause) {
       if ((cause as NodeJS.ErrnoException).code !== "EEXIST") throw cause; takenBack = await takeBackMemoryDispatchLease(lock, named); if (takenBack !== undefined) { owner = takenBack; break; }
-      const released = await reapDeadMemoryDispatchOwner(lock, domain);
+      waitedFor ||= await dispatchLeaseOwner(lock); const released = await reapDeadMemoryDispatchOwner(lock, domain);
       const remaining = deadline - performance.now();
-      if (remaining <= 0) throw new MemoryFileLockError(
-        "Timed out waiting for the memory dispatch lease; refusing to dispatch or write without it.", filePath, "MEMORY_LOCK_TIMEOUT");
+      if (remaining <= 0) throw Object.assign(new MemoryFileLockError(
+        "Timed out waiting for the memory dispatch lease; refusing to dispatch or write without it.", filePath, "MEMORY_LOCK_TIMEOUT"), { details: { heldLease: await heldDispatchLease(lock, named, domain, waitedFor) } });
       if (released) continue;
       const jitteredDelay = Math.max(1, Math.floor(delayMs * (0.5 + Math.random())));
       try { await waitForMemoryDispatchTurn(Math.min(jitteredDelay, remaining), undefined, ownCopy({ signal })); }
@@ -10075,7 +10075,7 @@ function numericJsonStat(value: JsonValue | undefined): number {
 
 function memoryRecordDiffLabel(record: MemoryRecord): string {
   const content = record.content.trim().replace(/\s+/g, " ");
-  return content.length > 72 ? `${content.slice(0, 69)}...` : content || record.id;
+  return content.length > 72 ? `${textStart(content, 69)}...` : content || record.id;
 }
 
 function sortedById<T extends { readonly id: string }>(items: readonly T[]): T[] {
@@ -10574,7 +10574,7 @@ function describeMemoryLinkDefects(link: MemoryLink): string {
 export function createMemoryBlock(block: MemoryBlockCreateInput): MemoryBlock {
   block = memoryAdministratorBlock(block, "createBlock"); const timestamp = nowIso(); // S4c round 2: its scope, owner, workspace and agents through the one boundary first
   const limit = block.limit;
-  const content = block.limit === undefined ? block.content : block.content.slice(0, block.limit);
+  const content = block.limit === undefined ? block.content : textStart(block.content, block.limit);
   return assertPersistableMemoryBlock({
     id: createId("memblock"),
     label: block.label,
@@ -10605,7 +10605,7 @@ export function updateMemoryBlock(block: MemoryBlock, patch: MemoryBlockUpdateIn
   return assertPersistableMemoryBlock({ // S4c round 2: the updated block is checked as a created one is
     ...block,
     ...(patch.label !== undefined ? { label: patch.label } : {}),
-    content: limit === undefined ? content : content.slice(0, limit),
+    content: limit === undefined ? content : textStart(content, limit),
     ...(patch.description !== undefined ? { description: patch.description } : {}),
     ...(ownField(patch, "namespace") !== undefined ? { namespace: ownField(patch, "namespace")! } : {}), // the patch's own fields only
     ...(ownField(patch, "ownerId") !== undefined ? { ownerId: ownField(patch, "ownerId")! } : {}),
@@ -13392,7 +13392,7 @@ function previewMemoryText(value: string, limit = 160): string {
   if (normalized.length <= limit) {
     return normalized;
   }
-  return `${normalized.slice(0, Math.max(0, limit - 3))}...`;
+  return `${textStart(normalized, Math.max(0, limit - 3))}...`;
 }
 
 function countBy(values: readonly string[]): JsonObject {
@@ -13700,7 +13700,7 @@ function sharedMemoryLeaseIdIssues(
 
 function sharedMemoryLeaseRecordLabel(record: MemoryRecord): string {
   const kind = record.kind ?? "memory";
-  return `${kind}: ${record.content.slice(0, 80)}`;
+  return `${kind}: ${textStart(record.content, 80)}`;
 }
 
 function sharedMemoryLeaseSummary(
@@ -18625,6 +18625,7 @@ export function memoryRestoredSnapshotToJson(bundle: MemorySnapshotBundle): Json
 
 /** The fields of a record that name it and say whose it is: what a restore's log entry keeps of each record. */
 const MEMORY_PLACE_FIELDS = ["id", "scope", "orgId", "ownerId", "workspaceId", "agentId", "sessionId"] as const;
+import { textStart } from "../internal/whole-text.js";
 
 // Several records erased in one write of the file (eraseFileMemoryRecords).
 import { CallsForRecords } from "../internal/calls-for-records.js";

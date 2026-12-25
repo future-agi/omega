@@ -28,7 +28,8 @@
   display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr);
 }
 .preset-sheet-head { display: flex; align-items: flex-start; gap: 12px; }
-.preset-sheet-head .icon-button { margin-left: auto; }
+/* Close keeps its own width beside a long title or about line. */
+.preset-sheet-head .icon-button { flex: none; margin-left: auto; }
 .preset-sheet-head .sheet-title:focus { outline: none; }
 .preset-sheet-body {
   display: grid; grid-template-columns: 200px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 16px; min-height: 0; overflow: hidden;

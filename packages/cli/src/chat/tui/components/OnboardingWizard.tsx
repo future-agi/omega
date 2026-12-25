@@ -414,6 +414,8 @@ export interface OnboardingWizardProps extends WithTheme {
   readonly onQuickStart: (pick: QuickStartPick) => void;
   /** The model and provider the session already names; quick setup keeps them when it can. */
   readonly session?: Partial<Pick<TuiStatus, "model" | "vendor" | "providerId">>;
+  /** What a chat that did not start was asked for: the first row offers it, or the screen says what is missing. */
+  readonly asked?: StartAsked | undefined;
   /** Sign-ins of other tools found on this machine: rows below the two of the first screen. */
   readonly foundLogins?: readonly ReusableLoginVendor[];
   readonly onStartWithLogin?: (login: ReusableLoginVendor) => void;
@@ -477,7 +479,7 @@ export function onboardingModelStepWindow(
  * every screen; the model step reuses `ModelPickerRow` purely for display so no
  * second handler competes for keys.
  */
-export function OnboardingWizard({ theme, options, connectors = [], readProgress, remoteOrigin, onPickModel, onAddConnector, onInit, onFinish, onQuickStart, session, onSkip, onLogin, notice, onStepChange, columns, rows, onStrayInput, onStrayErase, onCommand, initialState, onStateChange, openedItself = false, foundLogins = [], onStartWithLogin, messageWaits }: OnboardingWizardProps) {
+export function OnboardingWizard({ theme, options, connectors = [], readProgress, remoteOrigin, onPickModel, onAddConnector, onInit, onFinish, onQuickStart, session, asked, onSkip, onLogin, notice, onStepChange, columns, rows, onStrayInput, onStrayErase, onCommand, initialState, onStateChange, openedItself = false, foundLogins = [], onStartWithLogin, messageWaits }: OnboardingWizardProps) {
   const [state, setRenderedState] = useState<WizardState>(initialState !== undefined ? { ...initialState, modeSel: ownRow(initialState) } : { mode: "choose", modeSel: 0, step: 0, modelSel: 0, connectorSel: 0 });
   // The key handler reads the LIVE state from a ref. `useInput` re-subscribes in a passive effect, so a
   // key arriving before that effect flushes (fast typing, a loaded machine) ran against the previous
@@ -499,7 +501,7 @@ export function OnboardingWizard({ theme, options, connectors = [], readProgress
   // user's cursor. Non-local credentials (stored/env) always update immediately; local servers only
   // drive Option 1 if they were already detected before the chooser mounted.
   const initialLocalConfiguredRef = useRef(options.some((o) => o.configured && o.via === "local"));
-  const quickPick = resolveQuickStartPick(options, session, initialLocalConfiguredRef.current);
+  const quickPick = resolveQuickStartPick(options, session, initialLocalConfiguredRef.current, asked);
   const asyncLocalDetected = quickPick === undefined
     ? options.find((o) => o.configured && o.via === "local" && o.vendor !== "echo")
     : undefined;
@@ -645,7 +647,7 @@ export function OnboardingWizard({ theme, options, connectors = [], readProgress
       <ChooseModeScreen
         theme={theme}
         sel={state.modeSel ?? 0}
-        pick={quickPick}
+        pick={quickPick} options={options} asked={asked}
         foundLogins={loginRowsRef.current}
         {...(asyncLocalDetected !== undefined ? { asyncLocalDetected } : {})}
         columns={cols}
@@ -675,7 +677,7 @@ export function OnboardingWizard({ theme, options, connectors = [], readProgress
         <Box marginTop={1} flexDirection="column">
           {stepName === "welcome" ? <WelcomeStep theme={theme} /> : null}
           {stepName === "login" ? <LoginStep theme={theme} options={options} /> : null}
-          {stepName === "model" ? <ModelStep theme={theme} options={options} sel={state.modelSel} rows={effectiveRows} /> : null}
+          {stepName === "model" ? <ModelStep theme={theme} options={withAskedModels(options)} sel={state.modelSel} rows={effectiveRows} /> : null}
           {stepName === "connectors" ? <ConnectorsStep theme={theme} connectors={connectors} sel={state.connectorSel ?? 0} rows={effectiveRows} /> : null}
           {stepName === "index" ? <IndexStep theme={theme} /> : null}
           {stepName === "ready" ? <ReadyStep theme={theme} options={options} readProgress={readProgress} /> : null}
@@ -727,21 +729,12 @@ const QUICK_ROW_CHROME = 26;
  * promises "use <provider> · <model>" when that pair is ready; otherwise the first option is
  * the one real action — connect a model (opens login). Sign-ins found on this machine stand below, one line each.
  */
-function ChooseModeScreen({ theme, sel, pick, foundLogins, asyncLocalDetected, columns = 80, barrier }: WithTheme & { readonly sel: number; readonly pick: QuickStartPick | undefined; readonly foundLogins: readonly ReusableLoginVendor[]; readonly asyncLocalDetected?: TuiModelOption; readonly columns?: number; readonly barrier?: string }) {
+function ChooseModeScreen({ theme, sel, pick, options, asked, foundLogins, asyncLocalDetected, columns = 80, barrier }: WithTheme & { readonly sel: number; readonly pick: QuickStartPick | undefined; readonly options: readonly TuiModelOption[]; readonly asked: StartAsked | undefined; readonly foundLogins: readonly ReusableLoginVendor[]; readonly asyncLocalDetected?: TuiModelOption; readonly columns?: number; readonly barrier?: string }) {
   // QA #19 / BUG-019 — Option 2 ("▸ 2. complete setup  — full tour: ... index your project") is 92
   // chars wide inside a 6-col padded border (98 cols total); below 98 cols (including 80x24), stack
   // the description cleanly on its own indented line so columns never wrap and collide.
-  const quickDesc = pick !== undefined ? `use ${pick.option.label} · ${pick.modelId} and jump straight into chat` : "";
-  const narrow = columns < 98 || quickDesc.length > columns - QUICK_ROW_CHROME;
-  const paths: ReadonlyArray<{ readonly key: string; readonly title: string; readonly desc: string }> = pick !== undefined
-    ? [
-        { key: "quick", title: "quick setup", desc: quickDesc },
-        { key: "guided", title: "complete setup", desc: "full tour: log in · pick a model · connect tools · index your project" }
-      ]
-    : [
-        { key: "quick", title: "connect a model", desc: "log in or paste an API key — about a minute (recommended)" },
-        { key: "guided", title: "look around first", desc: "take the setup tour — you can connect a model on the way" }
-      ];
+  const paths = startRows(options, pick, asked), note = askedNote(options, asked, pick);
+  const narrow = columns < 98 || paths[0].desc.length > columns - QUICK_ROW_CHROME;
   return (
     <Box flexDirection="column">
       <Box>
@@ -760,6 +753,7 @@ function ChooseModeScreen({ theme, sel, pick, foundLogins, asyncLocalDetected, c
               : <Text color={theme.muted}>{`  — ${p.desc}`}</Text>}
           </Box>
         ))}
+        {note !== undefined ? <Box marginTop={1}><Text color={theme.warn} wrap="wrap">{note}</Text></Box> : null}
         {foundLogins.length > 0 ? (
           <Box marginTop={1} flexDirection="column">
             <Text color={theme.muted} wrap="wrap">{"  found on this machine — used only if you pick it"}</Text>
@@ -994,3 +988,6 @@ function ReadyStep({ theme, options, readProgress }: WithTheme & Pick<Onboarding
     </Box>
   );
 }
+
+import { askedNote, startRows, withAskedModels } from "../setup-pick.js";
+import type { StartAsked } from "../types.js";

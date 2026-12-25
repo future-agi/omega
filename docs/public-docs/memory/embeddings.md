@@ -179,7 +179,7 @@ concept-v1:
 
 <details><summary>Source</summary>
 
-The store adds `max(0, cosine) x weight` to the lexical score (`packages/memory/src/embedding.ts:286-297`), with `DEFAULT_EMBEDDING_WEIGHT` at 120 (`packages/memory/src/embedding.ts:245`).
+The store adds `max(0, cosine) x weight` to the lexical score (`packages/memory/src/embedding.ts:317-328`), with `DEFAULT_EMBEDDING_WEIGHT` at 120 (`packages/memory/src/embedding.ts:276`).
 
 </details>
 
@@ -485,7 +485,7 @@ The store embeds each record as its content followed by its tags.
 
 <details><summary>Source</summary>
 
-The interface is `MemoryEmbedder` and the result type `MemoryEmbedding` (`packages/memory/src/embedding.ts:23-35`, `packages/memory/src/embedding.ts:71-110`). The record text is `memoryRecordEmbeddingText` (`packages/memory/src/embedding.ts:277-279`).
+The interface is `MemoryEmbedder` and the result type `MemoryEmbedding` (`packages/memory/src/embedding.ts:23-35`, `packages/memory/src/embedding.ts:71-110`). The record text is `memoryRecordEmbeddingText` (`packages/memory/src/embedding.ts:308-310`).
 
 </details>
 
@@ -554,7 +554,7 @@ Its test runs it against an injected `fetch` that answers out of order. Three re
 
 <details><summary>Source</summary>
 
-The obligations are stated on the interface (`packages/memory/src/embedding.ts:71-110`) and enforced where they can be: a batch of the wrong length is discarded (`packages/memory/src/embedding.ts:367-392`) and a degraded vector is not indexed (`packages/memory/src/embedding.ts:415-440`).
+The obligations are stated on the interface (`packages/memory/src/embedding.ts:71-110`) and enforced where they can be: a batch of the wrong length is discarded (`packages/memory/src/embedding.ts:398-423`) and a degraded vector is not indexed (`packages/memory/src/embedding.ts:415-440`).
 
 </details>
 
@@ -602,7 +602,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`search` passes the admitted records to the embedding leg (`packages/memory/src/stores/memory.ts:2416-2426`). The leg returns early for `exact` mode, sends the two sides concurrently, and caches only non-degraded vectors (`packages/memory/src/stores/memory.ts:496-544`). The side index is a private map (`packages/memory/src/stores/memory.ts:2209`).
+`search` passes the admitted records to the embedding leg (`packages/memory/src/stores/memory.ts:2581-2586`). The leg returns early for `exact` mode, sends the two sides concurrently, and caches only non-degraded vectors (`packages/memory/src/stores/memory.ts:496-544`). The side index is a private map (`packages/memory/src/stores/memory.ts:2359`).
 
 </details>
 
@@ -643,7 +643,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The preference order and the length checks are in `embedTextsBatched` (`packages/memory/src/embedding.ts:367-392`).
+The preference order and the length checks are in `embedTextsBatched` (`packages/memory/src/embedding.ts:398-423`).
 
 </details>
 
@@ -683,7 +683,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`buildMemoryEmbeddingIndex` skips degraded results (`packages/memory/src/embedding.ts:415-440`). `cosineSimilarity` returns 0 for empty, mismatched or zero vectors (`packages/memory/src/embedding.ts:252-274`).
+`buildMemoryEmbeddingIndex` skips degraded results (`packages/memory/src/embedding.ts:446-471`). `cosineSimilarity` returns 0 for empty, mismatched or zero vectors (`packages/memory/src/embedding.ts:283-305`).
 
 </details>
 
@@ -758,7 +758,7 @@ The `omega` CLI installs a default when it starts, and the default is off unless
 
 <details><summary>Source</summary>
 
-The resolution rules are `resolveStoreEmbedder` and `resolveDefaultMemoryEmbedder` (`packages/memory/src/memory-embedding-default.ts:89-134`). The CLI installs its source at start-up (`packages/cli/src/cli-main.ts:813`). The source builds an embedder only under `OMEGA_SEMANTIC_RECALL=1` (`packages/cli/src/model-resolver.ts:170-187`).
+The resolution rules are `resolveStoreEmbedder` and `resolveDefaultMemoryEmbedder` (`packages/memory/src/memory-embedding-default.ts:89-134`). The CLI installs its source at start-up (`packages/cli/src/cli-main.ts:810`). The source builds an embedder only under `OMEGA_SEMANTIC_RECALL=1` (`packages/cli/src/model-resolver.ts:170-187`).
 
 </details>
 
@@ -906,7 +906,7 @@ Each test skips, and prints how to run it, when its server or key is missing.
 
 <details><summary>Source</summary>
 
-`packages/core/src/cohere-embedder.ts:105-148`, `packages/core/src/bedrock-embedder.ts:133-249`, and the fallback loop they share, `packages/core/src/fail-soft-embedder.ts:65-151`.
+`packages/core/src/cohere-embedder.ts:105-148`, `packages/core/src/bedrock-embedder.ts:133-250`, and the fallback loop they share, `packages/core/src/fail-soft-embedder.ts:65-151`.
 
 </details>
 

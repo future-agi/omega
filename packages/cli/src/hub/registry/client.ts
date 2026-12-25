@@ -139,7 +139,7 @@ export class RegistryClient {
     const response = await this.call(url, { method: "GET", headers: { ...headers, ...this.readHeaders() }, redirect: "manual" });
     if (response.status !== 404 || this.identified || !this.canIdentify) return response;
     const body = (await response.clone().json().catch(() => ({}))) as { error?: { code?: unknown } };
-    if (body.error?.code !== NOT_ADMITTED) return response;
+    if (body?.error?.code !== NOT_ADMITTED) return response;
     this.identified = true;
     return this.call(url, { method: "GET", headers: { ...headers, ...this.readHeaders() }, redirect: "manual" });
   }
@@ -151,7 +151,7 @@ export class RegistryClient {
     return `${this.registry}${pathOrNext}`;
   }
 
-  private async send(pathOrNext: string, init: { method?: string; body?: FormData; auth?: boolean } = {}): Promise<Response> {
+  private async send(pathOrNext: string, init: { method?: string; body?: FormData; auth?: boolean; fix?: string } = {}): Promise<Response> {
     const headers: Record<string, string> = { Accept: "application/json" };
     let response: Response;
     if (init.auth) {
@@ -160,17 +160,17 @@ export class RegistryClient {
       response = await this.call(this.url(pathOrNext), { method: init.method ?? "GET", headers, redirect: "manual", ...(init.body ? { body: init.body } : {}) });
     } else response = await this.read(this.url(pathOrNext), headers);
     if (response.status === 301 || response.status === 308) {
-      const body = (await response.json().catch(() => ({}))) as { movedTo?: unknown };
-      if (typeof body.movedTo === "string") throw new RegistryMoved(body.movedTo);
+      const body = this.shown((await response.json().catch(() => ({}))) as { movedTo?: unknown });
+      if (typeof body?.movedTo === "string") throw new RegistryMoved(body.movedTo);
       throw new RegistryError(response.status, "OMEGA_HUB_MOVED", `the registry redirected ${pathOrNext} without saying where it moved`);
     }
-    if (!response.ok) throw await errorOf(response);
+    if (!response.ok) throw await errorOf(response, this.registry, this.shown, init.fix);
     return response;
   }
 
-  async json<T>(pathOrNext: string, options: { auth?: boolean } = {}): Promise<T> {
+  async json<T>(pathOrNext: string, shape: Shape, options: { auth?: boolean } = {}): Promise<T> {
     const response = await this.send(pathOrNext, options);
-    return (await response.json()) as T;
+    return this.shown(await checkedAnswer<T>(response, this.registry, shape));
   }
 
   /**
@@ -196,7 +196,9 @@ export class RegistryClient {
       }
       chunks.push(Buffer.from(part.value));
     }
-    return { data: Buffer.concat(chunks), headers: response.headers };
+    const headers = new Headers();
+    response.headers.forEach((value, name) => headers.append(name, this.shown(value)));
+    return { data: Buffer.concat(chunks), headers };
   }
 
   /**
@@ -207,25 +209,70 @@ export class RegistryClient {
     const headers: Record<string, string> = { Accept: "application/json", ...(etag ? { "If-None-Match": etag } : {}) };
     const response = await this.read(this.url(pathOrNext), headers);
     if (response.status === 304) return { notModified: true };
-    if (!response.ok) throw await errorOf(response);
-    return { notModified: false, text: await response.text(), etag: response.headers.get("etag") };
+    if (!response.ok) throw await errorOf(response, this.registry, this.shown);
+    return { notModified: false, text: this.shownText(await response.text()), etag: this.shown(response.headers.get("etag")) };
   }
 
-  async post<T>(pathOrNext: string, body: FormData): Promise<T> {
-    const response = await this.send(pathOrNext, { method: "POST", body, auth: true });
-    return (await response.json()) as T;
+  async post<T>(pathOrNext: string, body: FormData, shape: Shape, fix: string): Promise<T> {
+    const response = await this.send(pathOrNext, { method: "POST", body, auth: true, fix });
+    return this.shown(await checkedAnswer<T>(response, this.registry, shape, fix));
+  }
+
+  /**
+   * What the registry sent, without the token it was sent: it can repeat it, and the commands print its texts. Masked as
+   * JSON text, where a name is covered as a value is; a token has only letters, digits and `_`, so it stays JSON.
+   */
+  private readonly shown = <T>(answer: T): T =>
+    JSON.parse(maskKnownSecretSpellings(JSON.stringify(answer), secretValueSpellings([this.token, this.readToken].filter((token) => token !== undefined)))) as T;
+
+  /** {@link shown} for a JSON text: as it was sent, or written again when it held the token, escaped or not. */
+  private shownText(text: string): string {
+    let sent: unknown;
+    try {
+      sent = JSON.parse(text);
+    } catch {
+      return this.shown(text);
+    }
+    const masked = JSON.stringify(this.shown(sent));
+    return masked === JSON.stringify(sent) ? text : masked;
   }
 }
 
-async function errorOf(response: Response): Promise<RegistryError> {
+async function errorOf(response: Response, registry: string, shown: <T>(answer: T) => T, unexpectedFix?: string): Promise<RegistryError> {
   let body: Record<string, unknown> = {};
   try {
-    body = (await response.json()) as Record<string, unknown>;
+    body = shown(Object((await response.json()) ?? {})) as Record<string, unknown>;
   } catch {
     // not JSON: fall back to the status line
   }
   const error = (body.error ?? {}) as { code?: unknown; message?: unknown; fix?: unknown };
   const code = typeof error.code === "string" ? error.code : `HTTP_${response.status}`;
   const message = typeof error.message === "string" ? error.message : `HTTP ${response.status}`;
+  if (![401, 403].includes(response.status) && typeof error.code !== "string" && typeof error.message !== "string") return unexpectedAnswer(response.status, registry, unexpectedFix, body);
   return new RegistryError(response.status, code, message, typeof error.fix === "string" ? error.fix : "", body, response.headers.get("retry-after"));
 }
+
+/** Something answered, but not as a Hub registry does. */
+export const UNEXPECTED = "OMEGA_HUB_UNEXPECTED_ANSWER";
+
+/** Names the host and the status only: the body can be any page, and it may hold what is private. */
+function unexpectedAnswer(status: number, registry: string, fix = "Check the address (--registry or OMEGA_HUB_REGISTRY), or try again later.", body: Record<string, unknown> = {}): RegistryError {
+  return new RegistryError(status, UNEXPECTED, `the registry at ${new URL(registry).host} gave an unexpected answer (HTTP ${status}).`, fix, body);
+}
+
+/** The body of a good answer, when it is JSON of the shape the command reads. */
+async function checkedAnswer<T>(response: Response, registry: string, shape: Shape, fix?: string): Promise<T> {
+  const text = await response.text();
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    throw unexpectedAnswer(response.status, registry, fix);
+  }
+  if (!shape(body)) throw unexpectedAnswer(response.status, registry, fix);
+  return body as T;
+}
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import type { Shape } from "./answers.js";
+import { maskKnownSecretSpellings, secretValueSpellings } from "@omega/core";

@@ -552,7 +552,11 @@ export function createAgentMailboxPostgresStore(
 /** Who sent what to whom, where: equal for a resend, different for another message under the same id. */
 function deliveryDigest({ sessionId, message }: AgentMailboxDelivery): string {
   return createHash("sha256")
-    .update(canonicalJson([sessionId, message.from.id, message.to.id, message.content]))
+    .update(
+      wellFormedJsonText(
+        canonicalJson([sessionId, message.from.id, message.to.id, message.content]),
+      ),
+    )
     .digest("hex");
 }
 
@@ -577,3 +581,4 @@ function isStoredDelivery(value: unknown): value is AgentMailboxDelivery {
 function isAppendConflict(error: unknown): boolean {
   return error instanceof WorkQueueError && error.code === "append_conflict";
 }
+import { wellFormedJsonText } from "./well-formed-json.js";

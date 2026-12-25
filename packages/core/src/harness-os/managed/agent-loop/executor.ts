@@ -1480,7 +1480,7 @@ function recordModelRetry(trace: TraceSink, ctx: ManagedTaskExecutionContext, pr
         providerId,
         attempt,
         delayMs,
-        reason: String((error as { message?: string })?.message ?? error).slice(0, 200), ...(cutCause !== undefined ? { resent_after_cut: true, cut_cause: cutCause } : {})
+        reason: textStart(String((error as { message?: string })?.message ?? error), 200), ...(cutCause !== undefined ? { resent_after_cut: true, cut_cause: cutCause } : {})
       }
     };
     const recorded = trace.record(traceEvent);
@@ -2191,7 +2191,7 @@ async function runAgentGoal(
     surfacedReasoningByTurn.set(
       turn,
       next.length > LIVE_NARRATION_CAP_CHARS
-        ? next.slice(next.length - LIVE_NARRATION_CAP_CHARS)
+        ? textEnd(next, LIVE_NARRATION_CAP_CHARS)
         : next
     );
   };
@@ -2757,7 +2757,7 @@ async function runAgentGoal(
       // `failureKind`, not `failureCode` — see `observationErrorChain`: the shared redactor replaces any
       // `*code` key, so the diagnostic must not be named one.
       failureKind,
-      failureReason: reason.slice(0, 1_000),
+      failureReason: textStart(reason, 1_000),
       committedSteps: committedResults.length,
       ...observationErrorChain(error),
       ...(admissionRefusal !== undefined ? { admissionRefusal: { ...admissionRefusal } } : {})
@@ -3363,3 +3363,4 @@ function withFailedCheckSentence(out: RunOutput): RunOutput {
       : [...out.content, { type: "text", text: `\n\n${receipt.claim}` }]
   };
 }
+import { textEnd, textStart } from "../../../society-text-cut.js";

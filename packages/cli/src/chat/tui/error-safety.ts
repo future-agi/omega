@@ -80,7 +80,8 @@ export function safeTuiError(code: string, action: string, cause?: unknown): str
   // A STRING cause is an already-rendered failure message (a `ToolResult.error`); a thrown value gets the
   // `name: message` labelling. Both take the identical redaction, collapse, and cap.
   const detail = typeof cause === "string" ? safeTuiDetailText(cause) : safeTuiErrorDetail(cause);
-  return `${head} ${detail}\n${managedRefusalAdvice(cause instanceof Error ? cause.message : String(cause)) ?? tail}`;
+  const message = cause instanceof Error ? cause.message : String(cause); // a local-only refusal ends with its own next step
+  return `${head} ${detail}${message.includes("OMEGA_LOCAL_ONLY") ? "" : `\n${managedRefusalAdvice(message) ?? tail}`}`;
 }
 
 /** Whether a text is what a person or the model wrote, and then whether a {@link knownValueStream} has hidden the known values in it already. */

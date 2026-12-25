@@ -211,7 +211,7 @@ export function continuationGoal(from: SocietyContinuation): string {
 
 const line = (text: string, max: number): string => {
   const flat = text.replace(/\s+/gu, " ").trim();
-  return flat.length <= max ? flat : `${flat.slice(0, max - 3)}...`;
+  return flat.length <= max ? flat : `${textStart(flat, max - 3)}...`;
 };
 
 /** What the planner is asked: other parts for those that could not be done, and nothing else. */
@@ -346,3 +346,4 @@ export function withFinishedDependencies(
     return { ...part, dependsOn: [...new Set([...kept, ...part.dependsOn])] };
   });
 }
+import { textStart } from "./society-text-cut.js";

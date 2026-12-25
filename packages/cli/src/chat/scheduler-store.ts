@@ -31,7 +31,10 @@ export function workspaceOmegaWithheldNotice(workspaceRoot: string): string | un
   return "This folder has scheduled tasks or forged tools under .omega. Omega does not load them in a folder you have not trusted; trust it (/trust, or omega chat --trust-directory trusted) to load them.";
 }
 
-/** Session-only schedules for workspaces that are not trusted, by resolved root: not read from or written to `.omega`. */
+/**
+ * Schedules that only this process knows, by resolved root: all of a folder that is not trusted (not read from or
+ * written to `.omega`), and the new ones that the file of a trusted folder did not take (`keep`).
+ */
 const untrustedSessionSchedules = new Map<string, InMemoryScheduledTaskStore>();
 
 /**
@@ -96,7 +99,8 @@ export function userScheduledTaskStore(inner: ScheduledTaskStore, userId: string
     update,
     get problem() { return inner.problem ?? ""; },
     get skipped() { return inner.skipped ?? 0; },
-    onlyHere: (id) => inner.onlyHere?.(id) === true
+    onlyHere: (id) => inner.onlyHere?.(id) === true,
+    keep: (task) => inner.keep?.(userId === undefined || ownerOf(task) !== undefined ? task : { ...task, userId }) === true
   };
 }
 
@@ -229,12 +233,12 @@ const CARRY_RETRY_MS = 30_000;
 const carryFailed = new Map<string, { readonly at: number; readonly problem: string }>();
 
 /**
- * The file of a trusted folder, with the tasks this process made before the folder was trusted. They go into the file
- * with the first write that works. Until then only this window lists and runs them; a task of the file is not changed
- * without being written.
+ * The file of a trusted folder, with the tasks this process made before the folder was trusted or while the file could
+ * not be written. They go into the file with the first write that works. Until then only this window lists and runs
+ * them; a task of the file is not changed without being written.
  */
 class TrustedFolderScheduledTaskStore extends FileScheduledTaskStore {
-  private readonly session: InMemoryScheduledTaskStore | undefined;
+  private session: InMemoryScheduledTaskStore | undefined;
   constructor(private readonly folder: string, private readonly env: NodeJS.ProcessEnv) {
     super(resolveScheduledTaskStorePath(folder));
     this.session = untrustedSessionSchedules.get(folder);
@@ -261,6 +265,13 @@ class TrustedFolderScheduledTaskStore extends FileScheduledTaskStore {
 
   onlyHere(id: string): boolean {
     return this.held().some((task) => task.id === id);
+  }
+
+  keep(task: ScheduledTask): boolean {
+    if (this.session === undefined) untrustedSessionSchedules.set(this.folder, this.session = new InMemoryScheduledTaskStore());
+    this.session.update((tasks) => [...tasks, task]);
+    carryFailed.set(this.folder, { at: Date.now(), problem: this.problem });
+    return true;
   }
 
   private write(change: (tasks: readonly ScheduledTask[]) => readonly ScheduledTask[]): readonly ScheduledTask[] | undefined {

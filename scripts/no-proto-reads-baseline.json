@@ -19086,24 +19086,6 @@
       "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): a callable Object.prototype.toJSON (code execution, not data) can rewrite this key or hash input, the PP-36 class (LOW); open"
     },
     {
-      "file": "packages/core/src/harness-os/deliverables/sheet/repair.ts",
-      "fn": "sanitizeFormula",
-      "category": "regexp-decision",
-      "field": "redaction",
-      "site": "body.replace(/\\$/g, \"\").replace(/;/g, \",\")",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): R57-1 a redaction or sanitizing replace that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
-    },
-    {
-      "file": "packages/core/src/harness-os/deliverables/sheet/repair.ts",
-      "fn": "sanitizeFormula",
-      "category": "regexp-decision",
-      "field": "redaction",
-      "site": "body.replace(/\\$/g, \"\")",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): R57-1 a redaction or sanitizing replace that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
-    },
-    {
       "file": "packages/core/src/harness-os/deliverables/site/content-id.ts",
       "fn": "canonicalizeSiteSpec",
       "category": "json-key",
@@ -30838,15 +30820,6 @@
       "site": "rec[\"url\"]",
       "inventory": null,
       "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
-    },
-    {
-      "file": "packages/core/src/worker-command-approval.ts",
-      "fn": "classifyOmegaCommandRisk",
-      "category": "regexp-decision",
-      "field": "option",
-      "site": "rule.pattern.test(command)",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): R57-1 a pattern read from an option or rule object, then called that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
     },
     {
       "file": "packages/core/src/worker-patch-capture.ts",

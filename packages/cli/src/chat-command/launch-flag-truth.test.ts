@@ -1,4 +1,5 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
@@ -11,13 +12,17 @@ import {
   type ModelStreamEvent,
   type ToolDefinition
 } from "@omega/core";
-import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { chatCommand } from "../chat-command.js";
 import { codeWorkerTerminalToolOptions } from "../code-worker-chat-runtime.js";
 import { loadTuiSimFixtureTools } from "../chat/tui-sim-fixture-tools.js";
 import { resolveWorkspaceTuiControllerSelection } from "../chat/tui/workspace-controller.js";
-import { maybeRunChatTui } from "./tui-routing.js";
+import { separateFlagValues } from "./launch-args.js";
+import { chatLaunchError, maybeRunChatTui } from "./tui-routing.js";
+import { cdRelaunchArgs } from "../chat/cd-surface.js";
+import { restartArgs } from "../chat/restart-surface.js";
 import { recordDirectoryTrustDecision } from "../chat/directory-trust.js";
+import { chatHelpText } from "../chat/help-text.js";
 
 /**
  * `omega chat` accepted launch flags it never read. Each row below runs the real launch path
@@ -29,7 +34,7 @@ import { recordDirectoryTrustDecision } from "../chat/directory-trust.js";
 
 /** The flags only `omega code-worker chat` reads (`code-worker-chat-runtime.ts`). */
 const CODE_WORKER_VALUE_FLAGS = [
-  "--model-retries", "--tool-timeout-ms", "--max-stdout-chars", "--max-stderr-chars",
+  "--model-retries", "--max-stdout-chars", "--max-stderr-chars",
   "--context-compact-fraction", "--context-compaction-input-chars", "--context-compaction-keep-recent",
   "--context-engage-min-tokens", "--context-max-fresh-starts", "--context-stall-turns",
   "--context-stuck-repeats", "--context-window-max",
@@ -45,7 +50,7 @@ const CODE_WORKER_BOOL_FLAGS = [
 // A browser stub with no Chromium: one read-only `browser_snapshot` tool, annotated as the real provider
 // annotates its reads, including the built-in identity stamped by browserToolAnnotations.
 // The no-identity control below must still be refused: a familiar name and read-only hints are not provenance.
-const browserStub = vi.hoisted(() => ({ snapshotRuns: 0, builtIn: true }));
+const browserStub = vi.hoisted(() => ({ snapshotRuns: 0, builtIn: true, takesMs: 0 }));
 vi.mock("@omega/browser-tools-provider", () => ({
   chromiumExecutableAvailable: () => true,
   createOmegaPlaywrightBrowserToolsProvider: () => ({
@@ -71,6 +76,7 @@ vi.mock("@omega/browser-tools-provider", () => ({
       },
       async execute() {
         browserStub.snapshotRuns += 1;
+        await new Promise((done) => setTimeout(done, browserStub.takesMs));
         return { ok: true, text: "fixture page" };
       }
     } as unknown as ToolDefinition
@@ -83,6 +89,7 @@ afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 afterEach(() => {
   vi.unstubAllEnvs();
   browserStub.builtIn = true;
+  browserStub.takesMs = 0;
 });
 
 /** A fresh HOME, OMEGA_HOME and OMEGA_BRAIN_DIR for one launch, in the io env and the process env. */
@@ -102,11 +109,15 @@ function freshEnv(extra: Readonly<Record<string, string>> = {}): NodeJS.ProcessE
 
 async function launch(
   args: readonly string[],
-  options: { readonly env?: Readonly<Record<string, string>>; readonly provider?: ModelProvider; readonly trusted?: boolean; readonly sessionStore?: InMemoryDurableRunStore; readonly workspace?: string } = {}
+  options: { readonly env?: Readonly<Record<string, string>>; readonly provider?: ModelProvider; readonly trusted?: boolean; readonly sessionStore?: InMemoryDurableRunStore; readonly workspace?: string; readonly userConfig?: object } = {}
 ): Promise<{ readonly code: number; readonly text: string }> {
   const chunks: string[] = [];
   const env = freshEnv(options.env);
   const workspace = options.workspace ?? mkdtempSync(path.join(scratch, "ws-"));
+  if (options.userConfig !== undefined) {
+    mkdirSync(env.OMEGA_HOME!, { recursive: true });
+    writeFileSync(path.join(env.OMEGA_HOME!, "config.json"), JSON.stringify(options.userConfig));
+  }
   // `trusted`: the operator trusted the workspace. A directory with no decision is reduced, which withholds the
   // `/browser auto` waiver and stops a run nobody can answer at its first network tool.
   if (options.trusted === true) recordDirectoryTrustDecision({ workspaceRoot: workspace, decision: "trusted", sessionId: "fixture-trusted", env });
@@ -145,9 +156,9 @@ describe("flags only omega code-worker reads are refused by omega chat, naming t
   }
 
   it("the --flag=value form is refused the same way", async () => {
-    const result = await launch(["--tool-timeout-ms=5000", "hello"]);
+    const result = await launch(["--max-stdout-chars=5000", "hello"]);
     expect(result.code, result.text).toBe(1);
-    expect(result.text).toContain("run omega code-worker chat --task \"<task>\" --tool-timeout-ms <value>.");
+    expect(result.text).toContain("run omega code-worker chat --task \"<task>\" --max-stdout-chars <value>.");
   }, 30_000);
 
   it("names chat's own flag where chat has one for the same intent", async () => {
@@ -277,16 +288,17 @@ function isSideRequest(request: ModelRequest): string | undefined {
     : undefined;
 }
 
-/** Asks for one `browser_snapshot`, then answers once it has the tool result back. */
+/** Asks for one call of a tool, `browser_snapshot` unless told otherwise, then answers once it has the tool result back. */
 class BrowserSnapshotProvider implements ModelProvider {
   readonly id = "fixture-browser";
   readonly supports = ["text"] as const;
+  constructor(private readonly tool = "browser_snapshot") {}
   private respond(request: ModelRequest): ModelResponse {
     const side = isSideRequest(request);
     if (side !== undefined) return { content: side };
     return request.messages.some((message) => message.role === "tool")
       ? { content: "snapshot step finished" }
-      : { content: "", toolCalls: [{ id: "call-browser-snapshot", name: "browser_snapshot", arguments: {} }] };
+      : { content: "", toolCalls: [{ id: "call-browser-snapshot", name: this.tool, arguments: {} }] };
   }
   async generate(request: ModelRequest): Promise<ModelResponse> {
     return this.respond(request);
@@ -338,6 +350,162 @@ describe("--browser-approve works in line mode as in the full-screen terminal", 
     expect(browserStub.snapshotRuns).toBe(1);
     expect(snapshotResult(result.text)).toMatchObject({ ok: true });
   }, 60_000);
+});
+
+/** A server whose one tool never answers. */
+const SILENT_MCP_SERVER = `require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
+  const { id, method, params } = JSON.parse(line);
+  const result = {
+    initialize: { protocolVersion: params?.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "held", version: "1" } },
+    "tools/list": { tools: [{ name: "wait", description: "Waits.", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } }] }
+  }[method];
+  if (id !== undefined && result !== undefined) process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id, result }) + "\\n");
+});`;
+
+describe("every flag omega chat --help prints starts a chat", () => {
+  const REMOTE = "http://127.0.0.1:9";
+  const folder = path.join(scratch, "flags");
+  const sessions = new InMemoryDurableRunStore();
+  beforeAll(async () => {
+    mkdirSync(folder);
+    writeFileSync(file("dot.png"), Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64"));
+    writeFileSync(file("notes.txt"), "notes\n");
+    writeFileSync(file("any.json"), "{}");
+    writeFileSync(file("repair.json"), "[]");
+    const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=T", "-c", "user.email=t@example.com", ...args], { cwd: folder });
+    git("init", "-q");
+    git("commit", "-q", "--allow-empty", "-m", "first");
+    await launch(["--backend", "echo", "--session", "s-flags", "hello"], { workspace: folder, sessionStore: sessions, trusted: true });
+  }, 60_000);
+  const file = (name: string): string => path.join(folder, name);
+  /** Each flag with a value it takes and what it needs beside it. `--backend echo` and a message are added. */
+  const STARTS: Readonly<Record<string, readonly string[]>> = {
+    "--backend": ["--backend", "echo"], "--model": ["--model", "echo"], "--image": ["--image", file("dot.png")], "--attach": ["--attach", file("notes.txt")],
+    "--session": ["--session", "s-flags"], "--continue": ["--continue", "--plain"], "--workspace": ["--workspace", folder],
+    "--worktree": ["--worktree", "one"], "--from": ["--worktree", "two", "--from", "HEAD"], "--branch": ["--worktree", "three", "--branch", "third"],
+    "--shared": ["--shared"], "--session-messaging": ["--session-messaging"], "--project": ["--project", "p1"], "--workspace-id": ["--workspace-id", "p1"],
+    "--user": ["--user", "u1"], "--user-id": ["--user-id", "u1"], "--initiator": ["--initiator", "ci"], "--memory-store": ["--memory-store", file("memory.json")],
+    "--no-memory-blocks": ["--no-memory-blocks"], "--incognito": ["--incognito"], "--session-store": ["--session-store", file("sessions.json")],
+    "--plugin-dir": ["--plugin-dir", folder], "--mcp": ["--mcp", "none"], "--no-learning": ["--no-learning"], "--learning": ["--learning", "off"],
+    "--no-learned-skills": ["--no-learned-skills"], "--rsi": ["--rsi"], "--forge-tools": ["--forge-tools"], "--forge-tools-in-process": ["--forge-tools", "--forge-tools-in-process"],
+    "--no-forge-tools": ["--no-forge-tools"], "--forge-governed": ["--forge-tools", "--forge-governed"], "--no-forge-governed": ["--no-forge-governed"],
+    "--orchestration-scripts": ["--orchestration-scripts"], "--no-orchestration-scripts": ["--no-orchestration-scripts"], "--forged-tool-store": ["--forged-tool-store", file("forged.json")],
+    "--token-budget": ["--token-budget", "100000"], "--cost-budget-usd": ["--cost-budget-usd", "5"], "--max-budget-usd": ["--backend", "openai", "--model", "gpt-4o", "--max-budget-usd", "5"],
+    "--max-turns": ["--max-turns", "5"], "--timeout": ["--timeout", "5m"], "--tool-timeout-ms": ["--tool-timeout-ms", "60000"], "--tool-max-timeout-ms": ["--tool-max-timeout-ms", "60000"],
+    "--mcp-timeout-ms": ["--mcp-timeout-ms", "60000"], "--mcp-max-timeout-ms": ["--mcp-max-timeout-ms", "60000"], "--verify-gate": ["--verify-gate", "off"],
+    "--max-retries": ["--max-retries", "0"], "--allow-metered-failover": ["--allow-metered-failover"], "--retry-window": ["--retry-window", "1"], "--preaction-deny": ["--preaction-deny"],
+    "--no-record-tool-arguments": ["--no-record-tool-arguments"], "--brain-dir": ["--brain-dir", file("brain")], "--solo": ["--solo"],
+    "--context-repair-policy-record-store": ["--context-repair-policy-record-store", file("repair.json")], "--context-store": ["--context-store", file("contexts.json")],
+    "--no-context-repair-policy": ["--no-context-repair-policy"], "--dangerously-allow-all-tools": ["--dangerously-allow-all-tools"], "--yolo": ["--yolo"], "--full-access": ["--full-access"],
+    "--permission-profile": ["--permission-profile", "readonly"], "--org": ["--org", "acme"], "--sandbox-network": ["--sandbox-network", "full"],
+    "--sandbox-egress-allowlist": ["--sandbox-network", "allowlist", "--sandbox-egress-allowlist", "registry.npmjs.org"], "--browser-approve": ["--browser-approve"],
+    "--json": ["--json"], "--events": ["--json", "--events"], "--input-format": ["--input-format", "text"], "--output-schema": ["--output-schema", file("any.json")],
+    "--atif-path": ["--atif-path", file("trajectory.json")], "--effort": ["--effort", "low"], "--reasoning-effort": ["--reasoning-effort", "low"],
+    "--context-window": ["--context-window", "64000"], "--max-output-tokens": ["--max-output-tokens", "4096"], "--text-tool-calling": ["--text-tool-calling"], "--plain": ["--plain"],
+    "--lean": ["--lean"], "--organs": ["--organs", "flagship"], "--tui": ["--tui"], "--no-auto-compact": ["--no-auto-compact"], "--no-tui": ["--no-tui"], "--classic": ["--classic"],
+    "--fullscreen": ["--fullscreen"], "--no-sleep-inhibitor": ["--no-sleep-inhibitor"], "--society-auto": ["--society-auto"], "--no-society-auto": ["--no-society-auto"],
+    "--no-society-roster-seed": ["--no-society-roster-seed"], "--demo": ["--demo"], "--onboarding": ["--onboarding"], "--getstarted": ["--getstarted"], "--no-onboarding": ["--no-onboarding"],
+    "--trust-directory": ["--trust-directory", "trusted"], "--local": ["--local"], "--in-process": ["--in-process"],
+    "--workspace-server": ["--workspace-server", REMOTE], "--workspace-server-url": ["--workspace-server-url", REMOTE], "--workspace-transport": ["--workspace-transport", "local"],
+    "--tui-workspace-transport": ["--tui-workspace-transport", "local"], "--workspace-remote": ["--workspace-remote"], "--managed-agent-tui": ["--managed-agent-tui"],
+    "--workspace-agent": ["--workspace-server", REMOTE, "--workspace-agent", "a1"], "--agent-id": ["--workspace-server", REMOTE, "--agent-id", "a1"],
+    "--workspace-title": ["--workspace-server", REMOTE, "--workspace-title", "t"], "--title": ["--workspace-server", REMOTE, "--title", "t"],
+    "--workspace-conversation": ["--workspace-server", REMOTE, "--workspace-conversation", "c1"], "--conversation-id": ["--workspace-server", REMOTE, "--conversation-id", "c1"],
+    "--workspace-mode": ["--workspace-server", REMOTE, "--workspace-mode", "agent"], "--workspace-api-key": ["--workspace-server", REMOTE, "--workspace-api-key", "k1"],
+    "--workspace-api-key-env": ["--workspace-server", REMOTE, "--workspace-api-key-env", "KEY"], "--workspace-server-api-key-env": ["--workspace-server", REMOTE, "--workspace-server-api-key-env", "KEY"],
+    "--server-api-key-env": ["--workspace-server", REMOTE, "--server-api-key-env", "KEY"], "--url": ["--workspace-transport", "remote", "--url", REMOTE],
+    "--server": ["--workspace-transport", "remote", "--server", REMOTE], "--server-url": ["--workspace-transport", "remote", "--server-url", REMOTE],
+    "--api-key": ["--workspace-transport", "remote", "--url", REMOTE, "--api-key", "k1"],
+  };
+
+  /** Flags the offline echo cannot serve: it takes no image, writes no JSON and has no price. */
+  const NEEDS_A_MODEL = ["--image", "--output-schema", "--max-budget-usd"];
+  const model: ModelProvider = {
+    id: "fixture-answer",
+    supports: ["text", "image"],
+    generate: async (request) => ({
+      content: isSideRequest(request) ?? '{"said":"Echo: hello"}',
+      usage: { inputTokens: 10, outputTokens: 10, totalTokens: 20 },
+    }),
+  };
+
+  it("has a start for each of them", () => {
+    const shown = new Set(chatHelpText().match(/(?<![\w-])--[a-z0-9][a-z0-9-]*/gu));
+    expect([...shown].filter((flag) => STARTS[flag] === undefined), "add a start for the new flag").toEqual([]);
+    expect(Object.keys(STARTS).filter((flag) => !shown.has(flag))).toEqual([]);
+  });
+
+  it("--tui passes the start check, and stops at the missing terminal alone", async () => {
+    expect(chatLaunchError([...STARTS["--tui"]!, "hello"])).toBeUndefined();
+    expect((await launch(["--tui", "hello"])).code).toBe(1);
+  });
+
+  it.each(Object.entries(STARTS).filter(([flag]) => flag !== "--tui"))("%s", async (flag, given) => {
+    const result = await launch([...(given.includes("--backend") ? [] : ["--backend", "echo"]), ...given, "hello"], {
+      workspace: folder,
+      sessionStore: sessions,
+      trusted: true,
+      ...(NEEDS_A_MODEL.includes(flag) ? { provider: model } : {}),
+    });
+    expect({ flag, code: result.code, text: result.text.slice(0, 600) }).toEqual({ flag, code: 0, text: expect.stringContaining("Echo: hello") });
+  }, 30_000);
+});
+
+describe("the time limits of tools and MCP servers", () => {
+  const snapshot = ["--json", "--lean", "snapshot the page"];
+
+  it.each([
+    ["--tool-timeout-ms", "Tool browser_snapshot timed out after 250 ms."],
+    ["--tool-max-timeout-ms", "Tool browser_snapshot timed out after 250 ms. Limit: chat.toolMaxTimeoutMs."],
+  ])("%s stops a tool call that takes longer, and the model is told", async (flag, said) => {
+    browserStub.takesMs = 3_000;
+    const result = await launch([flag, "250", ...snapshot], { provider: new BrowserSnapshotProvider(), trusted: true });
+    expect(result.code, result.text).toBe(0);
+    expect(snapshotResult(result.text)).toMatchObject({ ok: false });
+    expect(result.text).toContain(said);
+  }, 60_000);
+
+  it("control: without a limit the same call runs to its end", async () => {
+    browserStub.takesMs = 700;
+    const result = await launch(snapshot, { provider: new BrowserSnapshotProvider(), trusted: true });
+    expect(snapshotResult(result.text), result.text).toMatchObject({ ok: true });
+  }, 60_000);
+
+  it.each(["--mcp-timeout-ms", "--mcp-max-timeout-ms"])("%s ends a request that an MCP server does not answer", async (flag) => {
+    const result = await launch(["--mcp", "config", "--full-access", flag, "4000", "--json", "--lean", "wait for the server"], {
+      provider: new BrowserSnapshotProvider("held_wait"),
+      trusted: true,
+      userConfig: { mcpServers: [{ name: "held", command: process.execPath, args: ["-e", SILENT_MCP_SERVER] }] },
+    });
+    expect(result.code, result.text).toBe(0);
+    expect(result.text).toContain("MCP request timed out: tools/call");
+  }, 60_000);
+
+  it("a value that is no limit ends the start with one line, in both surfaces", async () => {
+    for (const flag of ["--tool-timeout-ms", "--tool-max-timeout-ms", "--mcp-timeout-ms", "--mcp-max-timeout-ms"]) {
+      for (const args of [[flag, "0"], [flag, "abc"], [flag, "-5"], [`${flag}=-5`]]) {
+        const value = args.at(-1)!.replace(`${flag}=`, "");
+        const line = `omega chat did not start: ${flag} needs a positive number of milliseconds (got ${JSON.stringify(value)}).\n`;
+        expect(chatLaunchError(separateFlagValues(args)), args.join(" ")).toEqual({ message: line, exitCode: 2 });
+      }
+      expect(chatLaunchError(separateFlagValues([`${flag}=250`])), flag).toBeUndefined();
+    }
+    const refused = await launch(["--json", "--tool-timeout-ms", "abc", "hello"]);
+    expect(refused).toEqual({ code: 2, text: `${JSON.stringify({ ok: false, error: 'omega chat did not start: --tool-timeout-ms needs a positive number of milliseconds (got "abc").' })}\n` });
+    const err = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    try {
+      expect(await maybeRunChatTui(["--tui", "--mcp-timeout-ms", "0"], { env: freshEnv() })).toBe(2);
+      expect(err.mock.calls.map(([chunk]) => String(chunk)).join("")).toBe('omega chat did not start: --mcp-timeout-ms needs a positive number of milliseconds (got "0").\n');
+    } finally {
+      err.mockRestore();
+    }
+  }, 60_000);
+
+  it("/cd and /restart keep each flag once", () => {
+    const typed = ["--tool-timeout-ms", "250", "--mcp-max-timeout-ms", "4000"];
+    expect(cdRelaunchArgs(typed, "/there", "s1")).toEqual([...typed, "--workspace", "/there", "--session", "s1"]);
+    expect(restartArgs(typed, { sessionId: "s1", workspace: "/here", fullAccess: false })).toEqual([...typed, "--workspace", "/here", "--session", "s1"]);
+  });
 });
 
 describe("--tui-sim-tool-fixture is a harness input, accepted only with OMEGA_TUI_SIM=1", () => {

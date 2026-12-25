@@ -500,8 +500,8 @@
     ]
   },
   "counts": {
-    "types": 1738,
-    "fields": 14077
+    "types": 1747,
+    "fields": 14136
   },
   "types": [
     {
@@ -4970,6 +4970,19 @@
           "from": "WorkQueueTimeOptions",
           "in": "packages/core/src/harness-os/process-queue/types.ts"
         }
+      ]
+    },
+    {
+      "id": "CompletionGateInput",
+      "name": "CompletionGateInput",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/policy-prewrite-verifier.ts",
+      "reachedFrom": "new PolicyPreMutationVerifier().evaluateCompletionGate(input) (PUBLIC_SDK_VALUE_EXPORTS)",
+      "fields": [
+        "containsCompletionCall",
+        "verifiedOnce",
+        "currentStep",
+        "maxSteps"
       ]
     },
     {
@@ -10159,6 +10172,25 @@
       ]
     },
     {
+      "id": "DualFamilyTribunalOptions",
+      "name": "DualFamilyTribunalOptions",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/dual-family-tribunal.ts",
+      "reachedFrom": "DualFamilyTribunalOrchestrator(options) (PUBLIC_SDK_VALUE_EXPORTS)",
+      "fields": [
+        "leadA",
+        "leadB",
+        "leadC",
+        "primaryTribunal",
+        "fallbackTribunal",
+        "answersEqual",
+        "isAbstentionAnswer",
+        "tribunalSystemPrompt",
+        "maxDerivationChars",
+        "invokeTribunalOnSingleLeadError"
+      ]
+    },
+    {
       "id": "DualProcessPolicy",
       "name": "DualProcessPolicy",
       "module": "@omega/core",
@@ -11382,6 +11414,17 @@
       ]
     },
     {
+      "id": "FactsInInput",
+      "name": "FactsInInput",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/runtime.ts",
+      "reachedFrom": "OmegaRuntimeRunOptions.factsInInput",
+      "fields": [
+        "heading",
+        "facts"
+      ]
+    },
+    {
       "id": "FailWorkOptions",
       "name": "FailWorkOptions",
       "module": "@omega/core",
@@ -11791,6 +11834,19 @@
         "maxTerminalRecords",
         "minTerminalRecordAgeMs",
         "autoCompactDeadLines"
+      ]
+    },
+    {
+      "id": "FileRegionLeaseCoordinatorOptions",
+      "name": "FileRegionLeaseCoordinatorOptions",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/society-region-lease.ts",
+      "reachedFrom": "FileRegionLeaseCoordinator(options) (PUBLIC_SDK_VALUE_EXPORTS)",
+      "fields": [
+        "defaultTtlMs",
+        "contextMarginLines",
+        "now",
+        "idFactory"
       ]
     },
     {
@@ -13883,6 +13939,26 @@
         },
         {
           "name": "askAgents",
+          "from": "OmegaAppOptions",
+          "in": "packages/core/src/framework.ts"
+        },
+        {
+          "name": "fallbackModel",
+          "from": "OmegaAppOptions",
+          "in": "packages/core/src/framework.ts"
+        },
+        {
+          "name": "tribunal",
+          "from": "OmegaAppOptions",
+          "in": "packages/core/src/framework.ts"
+        },
+        {
+          "name": "preMutationVerifier",
+          "from": "OmegaAppOptions",
+          "in": "packages/core/src/framework.ts"
+        },
+        {
+          "name": "apex",
           "from": "OmegaAppOptions",
           "in": "packages/core/src/framework.ts"
         },
@@ -22637,6 +22713,26 @@
           "name": "askAgents",
           "from": "OmegaAppOptions",
           "in": "packages/core/src/framework.ts"
+        },
+        {
+          "name": "fallbackModel",
+          "from": "OmegaAppOptions",
+          "in": "packages/core/src/framework.ts"
+        },
+        {
+          "name": "tribunal",
+          "from": "OmegaAppOptions",
+          "in": "packages/core/src/framework.ts"
+        },
+        {
+          "name": "preMutationVerifier",
+          "from": "OmegaAppOptions",
+          "in": "packages/core/src/framework.ts"
+        },
+        {
+          "name": "apex",
+          "from": "OmegaAppOptions",
+          "in": "packages/core/src/framework.ts"
         }
       ]
     },
@@ -22657,6 +22753,10 @@
         "threadMutations",
         "controller",
         "askAgents",
+        "fallbackModel",
+        "tribunal",
+        "preMutationVerifier",
+        "apex",
         {
           "name": "streaming",
           "from": "OmegaRuntimeOptions",
@@ -29613,6 +29713,26 @@
           "name": "turnContext",
           "from": "OmegaRuntimeRunOptions",
           "in": "packages/core/src/runtime.ts"
+        },
+        {
+          "name": "typedInput",
+          "from": "OmegaRuntimeRunOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
+          "name": "goalInput",
+          "from": "OmegaRuntimeRunOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
+          "name": "factsInInput",
+          "from": "OmegaRuntimeRunOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
+          "name": "saveTurnNotes",
+          "from": "OmegaRuntimeRunOptions",
+          "in": "packages/core/src/runtime.ts"
         }
       ]
     },
@@ -30926,6 +31046,18 @@
         "security",
         "interop",
         "soak"
+      ]
+    },
+    {
+      "id": "OmegaTribunalConfig",
+      "name": "OmegaTribunalConfig",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/framework.ts",
+      "reachedFrom": "GovernedBrowserRunOptions.tribunal",
+      "fields": [
+        "models",
+        "adjudicator",
+        "equivalence"
       ]
     },
     {
@@ -33139,6 +33271,21 @@
       ]
     },
     {
+      "id": "PolicyPreMutationVerifierOptions",
+      "name": "PolicyPreMutationVerifierOptions",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/policy-prewrite-verifier.ts",
+      "reachedFrom": "PolicyPreMutationVerifier(options) (PUBLIC_SDK_VALUE_EXPORTS)",
+      "fields": [
+        "invariantRules",
+        "preWriteAuditor",
+        "preReplyAuditor",
+        "requireGroundedEvidence",
+        "minEvidenceLength",
+        "minRemainingStepsForCompletionGate"
+      ]
+    },
+    {
       "id": "PostHogToolsOptions",
       "name": "PostHogToolsOptions",
       "module": "@omega/core",
@@ -34422,6 +34569,18 @@
       ]
     },
     {
+      "id": "ReasoningEffortDropInput",
+      "name": "ReasoningEffortDropInput",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/dual-family-tribunal.ts",
+      "reachedFrom": "detectReasoningEffortDrop(input) (PUBLIC_SDK_VALUE_EXPORTS)",
+      "fields": [
+        "requestedEffort",
+        "reasoningTokens",
+        "outputTokens"
+      ]
+    },
+    {
       "id": "RecallOptions",
       "name": "RecallOptions",
       "module": "@omega/core",
@@ -35169,6 +35328,19 @@
           "from": "OmegaDurableTaskEpochTenancyInput",
           "in": "packages/core/src/durable-task.ts"
         }
+      ]
+    },
+    {
+      "id": "ReplyAuditInput",
+      "name": "ReplyAuditInput",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/policy-prewrite-verifier.ts",
+      "reachedFrom": "new PolicyPreMutationVerifier().auditReply(input) (PUBLIC_SDK_VALUE_EXPORTS)",
+      "fields": [
+        "proposedReply",
+        "hasMutatingCallsThisTurn",
+        "hasToolEvidence",
+        "evidenceCorpus"
       ]
     },
     {
@@ -36008,6 +36180,26 @@
         },
         {
           "name": "askAgents",
+          "from": "OmegaAppOptions",
+          "in": "packages/core/src/framework.ts"
+        },
+        {
+          "name": "fallbackModel",
+          "from": "OmegaAppOptions",
+          "in": "packages/core/src/framework.ts"
+        },
+        {
+          "name": "tribunal",
+          "from": "OmegaAppOptions",
+          "in": "packages/core/src/framework.ts"
+        },
+        {
+          "name": "preMutationVerifier",
+          "from": "OmegaAppOptions",
+          "in": "packages/core/src/framework.ts"
+        },
+        {
+          "name": "apex",
           "from": "OmegaAppOptions",
           "in": "packages/core/src/framework.ts"
         }
@@ -41003,6 +41195,18 @@
         "maxPages",
         "readOnly",
         "allowDelete"
+      ]
+    },
+    {
+      "id": "TribunalTaskInput",
+      "name": "TribunalTaskInput",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/dual-family-tribunal.ts",
+      "reachedFrom": "new DualFamilyTribunalOrchestrator().solve(task) (PUBLIC_SDK_VALUE_EXPORTS)",
+      "fields": [
+        "prompt",
+        "systemPrompt",
+        "metadata"
       ]
     },
     {

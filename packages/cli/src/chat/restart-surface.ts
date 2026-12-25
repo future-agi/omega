@@ -13,6 +13,7 @@ import { CHAT_TUI_VALUE_FLAGS } from "../chat-command/tui-routing.js";
 import { chatPromptArgument, splitAtPromptText } from "../chat-command/launch-args.js";
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
 import { cliVersion } from "../cli-version.js";
+import type { CarriedAutoModel } from "./auto-model-carried.js";
 import { requestChatRelaunch } from "./chat-relaunch.js";
 import { FULL_ACCESS_LAUNCH_FLAGS, type ChatPermissionMode } from "./operator-state.js";
 import { restartValue, writeRestartNote, type RestartMode } from "./restart-note.js";
@@ -107,6 +108,8 @@ export interface RestartSlashCommandInput {
   readonly getProfile?: () => string | undefined;
   /** The provider and model in use. */
   readonly getRoute: () => { readonly backend: string; readonly model: string } | undefined;
+  /** Set while Omega picks the model of each turn. */
+  readonly autoModel?: () => CarriedAutoModel | undefined;
   readonly runningTasks: () => number;
   /** What the hard spend cap has counted so far; undefined without a cap. */
   readonly spentUsd?: () => number | undefined;
@@ -144,10 +147,19 @@ async function installedCommand(): Promise<string | undefined> {
   return newStartCommand(detectInstallMethod());
 }
 
+/** Told when the chat opens, before a quick `/model` can move it. A chat that opens with automatic choice has no launch model. */
+export function rememberLaunchRoute(route: ChatRoute | undefined, automatic = false): void {
+  launchRoute ??= route !== undefined && automatic ? { ...route, model: "auto" } : route;
+}
+
+/** Whether the chat moved off the route this process started with. A model that automatic choice took for a turn is no move. */
+export const leftLaunchRoute = (route: ChatRoute, automatic = false): boolean =>
+  route.backend !== launchRoute?.backend || (!automatic && route.model !== launchRoute.model);
+
 export function createRestartSlashCommand<Ctx>(
   input: RestartSlashCommandInput,
 ): ChatSlashCommand<Ctx> {
-  launchRoute ??= input.getRoute();
+  rememberLaunchRoute(input.getRoute(), input.autoModel?.() !== undefined);
   launchMode ??= input.getMode();
   return {
     name: "/restart",
@@ -245,11 +257,9 @@ async function runRestart(input: RestartSlashCommandInput): Promise<void> {
     );
   }
   const active = input.getRoute();
-  const route =
-    active === undefined ||
-    (active.backend === launchRoute?.backend && active.model === launchRoute.model)
-      ? undefined
-      : active;
+  const autoModel = input.autoModel?.();
+  const left = active !== undefined && leftLaunchRoute(active, autoModel !== undefined);
+  const route = left ? active : undefined;
   requestChatRelaunch({
     args: restartArgs(typed, {
       sessionId,
@@ -259,6 +269,7 @@ async function runRestart(input: RestartSlashCommandInput): Promise<void> {
       ...(route === undefined ? {} : { route }),
     }),
     cwd: process.cwd(),
+    autoModel,
     restart: { command, note: restartValue(name, mode, input.spentUsd?.()) },
   });
   writeOut(input.io, "  Restarting Omega…\n");

@@ -1,14 +1,14 @@
 /**
  * Command approval read the way the shell reads the line: an allow rule names whole words and never covers a redirect
- * it did not show, and recursive removal is rated by `rm`'s grammar, not by one spelling of its options.
+ * it did not show, except a rule for every line (`*`) for a write to a file, and recursive removal is rated by `rm`'s grammar, not by one spelling of its options.
  */
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { importMcpTools, type McpClient } from "./index.js";
-import { LocalSandbox } from "./sandbox.js";
+import { DockerSandbox, LocalSandbox } from "./sandbox.js";
 import { gradeSandboxCommandApproval } from "./sandbox-command-risk.js";
 import {
   classifyOmegaCommandRisk,
@@ -101,7 +101,235 @@ describe("allow rules cover whole words and only what they show", () => {
   });
 });
 
+describe("a line that writes to a file", () => {
+  const writes = [
+    "echo a > out.txt",
+    "cat a > out.txt",
+    "cat a >> out.txt",
+    "cat a>out.txt",
+    "cat > out.txt <<X\nhi\nX",
+    "bash -c 'cat a > out.txt'",
+    "ls; cat a > out.txt",
+    "echo $(cat a > out.txt)",
+    "> out.txt",
+  ];
+
+  it.each(writes)("the rule * covers %j", (command) => {
+    for (const judge of [grade, gradeCommand])
+      for (const allow of [["*"], ["git status", " * "], ["**", "ls"], ["re:.*"], ["re:^.*$"]])
+        expect([allow, judge(command, { allow }).decision]).toEqual([allow, "allowed"]);
+  });
+
+  it.each(writes)("the rule * takes nothing from the other checks of %j", (command) => {
+    for (const judge of [grade, gradeCommand]) {
+      expect(judge(command, { allow: ["*"], deny: ["re:out\\.txt|cat"] }).decision).toBe("denied");
+      expect(judge(command, { allow: ["*"], requireApprovalFor: ["re:."] }).decision).toBe(
+        "requires_approval",
+      );
+      expect(judge(`${command}\nsudo ls`, { allow: ["*"] }).decision).toBe("requires_approval");
+      expect(judge(command, { allow: [] }).decision).toBe("denied");
+      expect(judge(command, { defaultDecision: "denied" }).decision).toBe("denied");
+    }
+  });
+
+  it.each(["cat*", "* *", "*a*", "re:.+", "re:cat|.*", "re:^", "re:"])(
+    "a rule that is not written for every line does not cover a write: %j",
+    (rule) => {
+      expect(grade("cat a", { allow: [rule] }).decision).toBe("allowed");
+      expect(grade("cat a > out.txt", { allow: [rule] }).decision).toBe("denied");
+    },
+  );
+
+  it("the refusal says that the line writes to a file, and both ways out", () => {
+    const why = (allow: string[], command: string) => grade(command, { allow }).reasons[0];
+    const ways = (command: string) =>
+      `add the rule ${JSON.stringify(command)} to \`allow\`, or set \`defaultDecision: "allowed"\``;
+    expect(why(["git", "cat"], "cat a > out.txt")).toBe(
+      `no allow rule matched; default denied; the line writes to a file, which an allow rule such as "cat" does not cover: ${ways("cat a > out.txt")}`,
+    );
+    for (const allow of [["cat"], ["*"]])
+      expect(why(allow, "cat < /dev/tcp/127.0.0.1/1")).toBe(
+        `no allow rule matched; default denied; the line opens a network connection with a redirect, which an allow rule such as "${allow[0]}" does not cover: ${ways("cat < /dev/tcp/127.0.0.1/1")}`,
+      );
+    const long = `cat ${"a".repeat(2_000)} > out.txt`;
+    expect(why(["cat"], long)).toContain(
+      "add the whole line, exactly as it was judged, to `allow` as one rule, or",
+    );
+    expect(grade(long, { allow: ["cat", long] }).decision).toBe("allowed");
+    for (const command of ["ls > out.txt", "ls", "cat a > out.txt; ls"])
+      expect(why(["cat"], command)).toBe("no allow rule matched; default denied");
+    for (const command of ["cat a > out.txt", "cat < /dev/tcp/127.0.0.1/1"]) {
+      expect(grade(command, { allow: [command] }).decision).toBe("allowed");
+      const open = grade(command, { allow: ["cat"], defaultDecision: "allowed" });
+      expect([open.decision, open.reasons[0]]).toEqual([
+        "allowed",
+        "no allow rule matched; default allowed",
+      ]);
+    }
+  });
+});
+
+describe("a program written with .cmd, .exe or .bat", () => {
+  const why = (command: string, policy: OmegaWorkerCommandApprovalPolicy) =>
+    grade(command, policy).reasons[0];
+  const plain = "no allow rule matched; default denied";
+  const added = (text: string) =>
+    `${plain}; an allow rule covers a program only under the name it is written with: add the ${text} to \`allow\``;
+
+  it.each([
+    [["npm"], "npm.cmd test", ["npm.cmd"]],
+    [["npm test"], "npm.cmd test", ["npm.cmd test"]],
+    [["npm *"], "npm.cmd test", ["npm.cmd *"]],
+    [["re:^npm( |$)"], "npm.cmd test", ["npm.cmd test"]],
+    [["ls", "npm"], "ls; npm.cmd test", ["npm.cmd"]],
+    [["npm", "node"], "npm.cmd test && node.exe a.js", ["npm.cmd", "node.exe"]],
+    [["tool"], "tool.BAT", ["tool.BAT"]],
+  ])("under %j the refusal of %j names the rules that let it run", (allow, command, rules) => {
+    for (const line of [command, `bash -c '${command}'`, `bash -lc '${command}'`]) {
+      const shown = rules.map((rule) => JSON.stringify(rule)).join(" and ");
+      expect(why(line, { allow })).toBe(added(`${rules.length > 1 ? "rules" : "rule"} ${shown}`));
+      expect(grade(line, { allow }).decision).toBe("denied");
+      expect(grade(line, { allow: [...allow, ...rules] }).decision).toBe("allowed");
+    }
+  });
+
+  it("every other refusal keeps its text", () => {
+    for (const [allow, command] of [
+      [["npm"], "pnpm.cmd test"],
+      [["npm"], "gitx status"],
+      [["git"], "gitx status"],
+      [["npm"], "npm.ps1 test"],
+      [["npm"], "npm.cmdx test"],
+      [["npm test"], "npm.cmd run build"],
+      [["npm"], "npm.cmd test; ls"],
+      [["npm"], "npm.cmd test > out.txt"],
+      [["npm"], "npm.cmd test < /dev/tcp/127.0.0.1/1"],
+      [[], "npm.cmd test"],
+    ] as const)
+      expect([command, why(command, { allow })]).toEqual([command, plain]);
+    expect(why("npm.cmd test", { defaultDecision: "denied" })).toBe(plain);
+    expect(why("npm.cmd test", { allow: ["npm"], defaultDecision: "requires_approval" })).toBe(
+      "no allow rule matched; default requires_approval",
+    );
+    expect(why("npm.cmd test", { allow: ["npm"], defaultDecision: "allowed" })).toBe(
+      "no allow rule matched; default allowed",
+    );
+  });
+
+  it("a deny rule still refuses, also beside the rule to add", () => {
+    for (const allow of [["npm"], ["npm", "npm.cmd"]]) {
+      const refused = grade("npm.cmd test", { allow, deny: ["npm"] });
+      expect([refused.decision, refused.reasons[0]]).toEqual(["denied", 'matched deny rule "npm"']);
+    }
+  });
+});
+
 describe("an allow rule in a sandbox", () => {
+  it("runs a write with the rule *", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "omega-allow-write-"));
+    try {
+      const sandbox = new LocalSandbox({
+        mode: "local",
+        root,
+        inheritEnv: false,
+        env: { HOME: root },
+        commandApproval: { allow: ["*"] },
+      });
+      const line = "echo 1 > star.txt; echo 2 >> star.txt";
+      expect((await sandbox.run({ command: "bash", args: ["-lc", line] })).exitCode).toBe(0);
+      expect(await readFile(path.join(root, "star.txt"), "utf8")).toBe("1\n2\n");
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  const pasted = [
+    "echo 3 > line.txt",
+    "echo '3' >line.txt",
+    'echo "3" >> line.txt',
+    "cat > line.txt <<X\n3\nX",
+    "echo $(echo 3 > line.txt; cat line.txt)",
+    "bash -c 'echo 3 > line.txt'",
+    "env A='b c' bash -c 'echo 3 > line.txt'",
+    " echo 3 > line.txt ",
+    'echo 3 > line.txt # \\ \t \u00e9 "\'"',
+  ];
+
+  it.each(pasted)(
+    "the rule that the refusal writes out lets the same call run: %j",
+    async (line) => {
+      const root = await mkdtemp(path.join(tmpdir(), "omega-allow-pasted-"));
+      try {
+        const names = ["echo", "cat", "env"];
+        const command = { command: "bash", args: ["-c", line] };
+        const local = (allow: string[]) =>
+          new LocalSandbox({
+            mode: "local",
+            root,
+            inheritEnv: false,
+            env: { HOME: root },
+            commandApproval: { allow },
+          });
+        const docker = (allow: string[]) =>
+          new DockerSandbox({
+            mode: "docker",
+            image: "unused:test",
+            root,
+            dockerExecutable: path.join(root, "no-docker"),
+            commandApproval: { allow },
+          });
+        const refusal = await local(names)
+          .run(command)
+          .then(
+            () => "",
+            (error: Error) => error.message,
+          );
+        expect(existsSync(path.join(root, "line.txt"))).toBe(false);
+        expect((await docker(names).inspectCommand(command)).refusal).toBe(refusal);
+        const ruleOf = (text = "") =>
+          JSON.parse(/ add the rule (".*") to `allow`, or /.exec(text)?.[1] ?? '""') as string;
+        const rules = [...names, ruleOf(refusal)];
+        expect((await local(rules).run(command)).exitCode).toBe(0);
+        expect((await docker(rules).inspectCommand(command)).refusal).toBeUndefined();
+        expect((await readFile(path.join(root, "line.txt"), "utf8")).trim()).toBe("3");
+      } finally {
+        await rm(root, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it("reads no redirect in the quoted words of a program that Docker's rules meet one by one", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "omega-allow-quoted-"));
+    const refusal = async (allow: string[], line: string) => {
+      const sandbox = new DockerSandbox({
+        mode: "docker",
+        image: "unused:test",
+        root,
+        dockerExecutable: path.join(root, "no-docker"),
+        commandApproval: { allow },
+      });
+      return (await sandbox.inspectCommand({ command: "bash", args: ["-c", line] })).refusal;
+    };
+    try {
+      for (const line of [
+        'grep -n "=>" a.ts',
+        "awk '$1 > 3' a.txt",
+        'git log --format="%h -> %s"',
+        'env A=1 grep "x > y" a.txt',
+      ])
+        for (const allow of [["grep", "awk", "git", "env"], ["*"]])
+          expect([line, await refusal(allow, line)]).toEqual([line, undefined]);
+      expect(await refusal(["grep"], "grep a a.txt > b.txt")).toContain(
+        "the line writes to a file",
+      );
+      expect(await refusal(["grep", "env"], "env A=1 grep 'x > y' a.txt | tee b")).toContain(
+        "no allow rule matched",
+      );
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it("does not run a redirect the rule never showed, and the rule still runs what it names", async () => {
     const root = await mkdtemp(path.join(tmpdir(), "omega-allow-redirect-"));
     try {

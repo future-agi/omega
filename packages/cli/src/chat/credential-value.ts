@@ -92,12 +92,23 @@ const ENV_LOOKUP_EXPRESSION_RE =
 
 /** Strip the quoting a scrubber's capture may have carried along with the value. */
 function bareValue(value: string): string {
-  return value.trim().replace(/^\\?["']|\\?["']$/gu, "").trim();
+  const opened = value.trim().replace(/^\\?["']/u, "");
+  const closing = /\\?["']$/u.exec(opened.slice(-2)); // only the end: a value can be a very long text
+  return (closing === null ? opened : opened.slice(0, -closing[0].length)).trim();
 }
 
 /** True when `key` names something that is presumed to hold a credential. */
 export function isCredentialKeyName(key: string): boolean {
   return SENSITIVE_KEY_NAMES.has(key.toLowerCase().replace(/[^a-z0-9]/gu, ""));
+}
+
+/** A vendor prefix, a JWT or a long hex blob: the part of {@link looksLikeSecretValue} that a value's first characters mostly settle. */
+export function hasSecretShape(value: string): boolean {
+  return isShaped(bareValue(value));
+}
+
+function isShaped(v: string): boolean {
+  return KNOWN_SECRET_SHAPE_RE.test(v) || (v.length >= MIN_HEX_LENGTH && /^[A-Fa-f0-9]+$/u.test(v));
 }
 
 /**
@@ -106,10 +117,7 @@ export function isCredentialKeyName(key: string): boolean {
  */
 export function looksLikeSecretValue(value: string): boolean {
   const v = bareValue(value);
-  if (v.length === 0 || /\s/u.test(v)) return false;
-  if (KNOWN_SECRET_SHAPE_RE.test(v)) return true;
-  if (v.length >= MIN_HEX_LENGTH && /^[A-Fa-f0-9]+$/u.test(v)) return true;
-  return (
+  return isShaped(v) || ( // no pattern in here lets a blank in
     v.length >= MIN_OPAQUE_LENGTH
     && /^[A-Za-z0-9+/=_.~-]+$/u.test(v)
     && /[a-z]/u.test(v) && /[A-Z]/u.test(v) && /\d/u.test(v)

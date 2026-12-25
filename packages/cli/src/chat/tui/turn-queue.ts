@@ -544,6 +544,11 @@ export interface TuiTurnQueuePersistence<Store> {
   /** The live session changed to one with its own saved queue. Returns the held items. */
   readonly switchTo: (saved: unknown) => number;
   readonly saveNow: () => void;
+  /**
+   * `/cd` moves the chat to a session of another folder: give what waits to `save`, and let go of it here only when that
+   * worked, so the same text is never offered twice and never lost. Commands stay: they are not saved. Returns the count.
+   */
+  readonly handOver: (save: (state: TuiTurnQueuePersistedState) => Promise<void>) => Promise<number>;
   /** Settles when the newest save landed. */
   readonly written: () => Promise<void>;
 }
@@ -607,6 +612,17 @@ export function createTuiTurnQueuePersistence<Store>(
       return follow(heldItems) ? adopt(saved) : heldItems.length;
     },
     saveNow,
+    async handOver(saveThere) {
+      const state = queue.persistedState();
+      if (state.items.length === 0) {
+        return 0;
+      }
+      await saveThere(state);
+      for (const item of state.items) {
+        queue.remove(item.id);
+      }
+      return state.items.length;
+    },
     written: () => written
   };
 }

@@ -18,8 +18,14 @@ import {
 import { isOmegaAgentWorkflow } from "../chat/omega-agent-admission.js";
 import type { StudioWorkflowFixture } from "../server.js";
 
-/** A model as its provider is registered: the id agents name, and what its requests name when the provider says so. */
-export type StudioServedModel = Pick<ModelProvider, "id" | "requestModel" | "route">;
+/**
+ * A model as its provider is registered: the id agents name, and what its requests name and who pays for them when the
+ * provider says so.
+ */
+export type StudioServedModel = Pick<
+  ModelProvider,
+  "id" | "requestModel" | "route" | "billingSource"
+>;
 /** Why the host refuses a model, or undefined when it may be used. */
 export interface StudioModelRefusal {
   (model: StudioServedModel): string | undefined;
@@ -169,13 +175,14 @@ function servedModel(registry: Registry, id: string): Served {
   const look = (model: ModelProvider, name: string): ModelProvider => {
     if (seen.has(model)) return model;
     seen.add(model);
-    const { requestModel, route } = model;
+    const { requestModel, route, billingSource } = model;
     if (typeof name !== "string" && requestModel === undefined && route === undefined)
       throw new Error("a provider without an id or a requested model");
     found.push({
       id: name,
       ...(requestModel === undefined ? {} : { requestModel }),
       ...(route === undefined ? {} : { route }),
+      ...(billingSource === undefined ? {} : { billingSource }),
     });
     model[OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]?.((inner) => look(inner, inner.id));
     // A budget over a layer with its own `generate` lists nothing; Omega's wrappers record what they wrap.

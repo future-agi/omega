@@ -8,6 +8,7 @@
  */
 
 import { carryOneKeyGatewayEvidence } from "./one-key-gateway-evidence.js";
+import { askedHeadersMask } from "./sent-key-mask.js";
 
 /** The most causes read below an error; a cycle also stops the walk. */
 const MAX_CAUSES = 8;
@@ -31,20 +32,22 @@ export async function withAddressMasked(
 }
 
 /**
- * `send()`, for a fetch that may be the caller's own: an error that quotes the name and password of `input` is replaced
- * by a copy without them, and the caller's error object is not changed. The copy keeps the class, code and other
- * fields. Any other error is passed on as it is.
+ * `send()`, for a fetch that may be the caller's own: an error that quotes the name and password of `input`, or a
+ * header value of `init`, is replaced by a copy without them, and the caller's error object is not changed. The copy
+ * keeps the class, code and other fields. Any other error is passed on as it is.
  */
 export async function withAddressMaskedInCopy(
   input: FetchInput,
   send: () => Promise<Response>,
+  init?: RequestInit,
 ): Promise<Response> {
   try {
     return await send();
   } catch (error) {
     throw orAsItIs(error, () => {
-      const mask = addressMask(input);
-      return mask === undefined ? error : maskedCopy(error, mask, 0);
+      const address = addressMask(input);
+      const headers = askedHeadersMask(input, init);
+      return maskedCopy(error, (text) => headers(address?.(text) ?? text), 0);
     });
   }
 }
@@ -52,7 +55,7 @@ export async function withAddressMaskedInCopy(
 /** `fetchImpl`, called as it is, with its errors as {@link withAddressMaskedInCopy} gives them. */
 export function withAddressMaskedInErrors(fetchImpl: typeof fetch): typeof fetch {
   return ((input: FetchInput, init?: RequestInit) =>
-    withAddressMaskedInCopy(input, () => fetchImpl(input, init))) as typeof fetch;
+    withAddressMaskedInCopy(input, () => fetchImpl(input, init), init)) as typeof fetch;
 }
 
 /** `masked()`, or `error` when reading it throws (a getter of its own), so that failure never replaces the one that happened. */
@@ -81,6 +84,11 @@ function maskInPlace(error: unknown, input: FetchInput): void {
   }
 }
 
+/** A code such as `ECONNREFUSED` or `UND_ERR_SOCKET` names a kind of failure, and decides whether a call is sent again. */
+function isSystemCode(key: PropertyKey, value: string): boolean {
+  return key === "code" && /^(?:E[A-Z_]+|UND_ERR_[A-Z_]+)$/.test(value);
+}
+
 /** `error` itself when neither it nor a cause quotes the address; otherwise a copy with every text of its own masked. */
 function maskedCopy(error: unknown, mask: Mask, depth: number): unknown {
   if (typeof error === "string") return mask(error);
@@ -99,7 +107,8 @@ function maskedCopy(error: unknown, mask: Mask, depth: number): unknown {
     if (key === "message" || key === "stack") continue;
     const own = Object.getOwnPropertyDescriptor(error, key)!;
     if (key === "cause") own.value = cause;
-    else if (typeof own.value === "string") own.value = mask(own.value);
+    else if (typeof own.value === "string" && !isSystemCode(key, own.value))
+      own.value = mask(own.value);
     Object.defineProperty(copy, key, own);
   }
   copyGetters(error, copy, mask);

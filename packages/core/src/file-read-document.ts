@@ -61,7 +61,7 @@ export function documentFileReadResult(filePath: string, bytes: Uint8Array, requ
     ...(document.warnings.length > 0 ? { warnings: [...document.warnings] } : {}),
     evidence: {
       path: filePath,
-      contentPreview: window.text.length <= PREVIEW_CHARS ? window.text : window.text.slice(0, PREVIEW_CHARS),
+      contentPreview: window.text.length <= PREVIEW_CHARS ? window.text : textStart(window.text, PREVIEW_CHARS),
       contentBytes: Buffer.byteLength(document.text, "utf8"),
       sourceBytes: bytes.byteLength,
       documentFormat: document.format,
@@ -107,3 +107,4 @@ function cachedDocumentText(bytes: Uint8Array, filePath: string): DocumentText {
   }
   return document;
 }
+import { textStart } from "./society-text-cut.js";

@@ -4,8 +4,8 @@
   "docs": {
     "docs/public-docs/orchestration/workflows.md": {
       "packages/core/src/agent-tool-allowlist.ts:16-22": [{ "text": "export function explicitNoToolsRunOptions(", "sha": "c5fdb38d4efe" }],
-      "packages/core/src/framework.ts:2338-2354": [{ "text": "result = await runStructuredWithRepairs(async (current) => {", "sha": "adec7a8ffdb1" }],
-      "packages/core/src/framework.ts:2419-2425": [{ "text": "* `workflowRunTools`), and the carried guardrail checks attached. Validate breakpoints and compiled", "sha": "891dc1bcd96c" }],
+      "packages/core/src/framework.ts:2348-2364": [{ "text": "return recordStructuredOutputStrategy(result, strategy.chosen);", "sha": "519206ece28e" }],
+      "packages/core/src/framework.ts:2429-2435": [{ "text": "const carried = normalizeAgentLikes([...normalized.agents, ...(extraAgents ?? [])]);", "sha": "6d43a257aa0f" }],
       "packages/core/src/framework.ts:3881-3909": [{ "text": "): JsonObject {", "sha": "5e0159735c0b" }],
       "packages/core/src/framework.ts:5747-5784": [{ "text": "}", "sha": "1e4c24b0e1fb" }],
       "packages/core/src/framework.ts:6900-6917": [{ "text": "return {", "sha": "74f494faa732" }],

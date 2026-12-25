@@ -72,6 +72,15 @@ describe("worktree setup", () => {
     ]);
   });
 
+  it("keeps local-only mode for an omega command in the setup command", () => {
+    const env = { PATH: "/usr/bin", OMEGA_LOCAL_ONLY: "1", OMEGA_TOKEN: "fixture" };
+    expect(buildWorktreeSetupEnv(env, "/tmp/workspace")).toEqual({
+      PATH: "/usr/bin",
+      OMEGA_LOCAL_ONLY: "1",
+      OMEGA_WORKSPACE_ROOT: "/tmp/workspace",
+    });
+  });
+
   it("runs the setup command without the host's provider credentials", async () => {
     const { source, worktree } = project();
     const marker = path.join(worktree, "env-marker");

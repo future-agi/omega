@@ -419,7 +419,7 @@ The test checks that the run made two model calls before it stopped and one afte
 
 <details><summary>Source</summary>
 
-The runtime builds the approval request with the model's call id and arguments (`packages/core/src/runtime.ts:11030-11038`), and with no handler the decision is a refusal (`packages/core/src/runtime.ts:11108-11124`). When the handler throws, the turn goes to `onToolApprovalPending` before the error propagates (`packages/core/src/runtime.ts:7791-7797`). A resumed run starts from the saved messages (`packages/core/src/runtime.ts:3920-3922`) and skips the model call for the saved turn (`packages/core/src/runtime.ts:5670-5685`). `requestFromToolApproval` queues the request (`packages/core/src/permissions.ts:649-670`). The CLI's list prints no argument values (`packages/cli/src/permissions-command.ts:250-259`), and `--json` adds only their names (`packages/core/src/permissions.ts:948-979`). The tests: `examples/docs/tutorials/inbox-assistant/checkpoints.test.ts`.
+The runtime builds the approval request with the model's call id and arguments (`packages/core/src/runtime.ts:11030-11038`), and with no handler the decision is a refusal (`packages/core/src/runtime.ts:11108-11124`). When the handler throws, the turn goes to `onToolApprovalPending` before the error propagates (`packages/core/src/runtime.ts:7791-7797`). A resumed run starts from the saved messages (`packages/core/src/runtime.ts:3920-3922`) and skips the model call for the saved turn (`packages/core/src/runtime.ts:5670-5685`). `requestFromToolApproval` queues the request (`packages/core/src/permissions.ts:649-670`). The CLI's list prints no argument values (`packages/cli/src/permissions-command.ts:252-261`), and `--json` adds only their names (`packages/core/src/permissions.ts:948-979`). The tests: `examples/docs/tutorials/inbox-assistant/checkpoints.test.ts`.
 
 </details>
 
@@ -620,7 +620,7 @@ The `omega durable-task due-run` and `omega worker` commands do the same for an 
 
 <details><summary>Source</summary>
 
-Due or not, one night per plan: `packages/core/src/durable-task.ts:1232-1248`. The attempt limit and default: `packages/core/src/runs.ts:495-503`; the duplicate and failed-attempt check: `packages/core/src/runs.ts:1764-1774`; the key it checks: `packages/core/src/durable-task.ts:1346-1352`. What a queued run carries: `packages/core/src/runs.ts:2186-2213`.
+Due or not, one night per plan: `packages/core/src/durable-task.ts:1232-1248`. The attempt limit and default: `packages/core/src/runs.ts:495-503`; the duplicate and failed-attempt check: `packages/core/src/runs.ts:1764-1774`; the key it checks: `packages/core/src/durable-task.ts:1346-1352`. What a queued run carries: `packages/core/src/runs.ts:2204-2231`.
 
 </details>
 
@@ -655,7 +655,7 @@ The CLI bridge starts only servers that could provide a tool the spec names, and
 
 <details><summary>Source</summary>
 
-Why the catalog has no Gmail recipe: `packages/cli/src/chat/connectors.ts:252-261`; the test checks that the command writes exactly the entry above and that the catalog lists none. `omega mcp add`: `packages/cli/src/mcp-command.ts:196-283`. The chat imports a server with its trust setting (`packages/cli/src/chat/mcp-bridge.ts:711-715`), and an untrusted server's tools get risk `high`, `destructive` and `openWorld` (`packages/core/src/mcp.ts:4612-4655`). The chat grades a tool that is not a shell command from those annotations (`packages/cli/src/chat/approval-gate.ts:1464-1510`) and asks before a high-risk call (`packages/cli/src/chat/approval-gate.ts:1332-1448`). `full-access` approves them before that (`packages/cli/src/chat/approval-gate.ts:728-745`), and `/mode full-access` switches to it (`packages/cli/src/chat/command-palette.ts:211`).
+Why the catalog has no Gmail recipe: `packages/cli/src/chat/connectors.ts:281-290`; the test checks that the command writes exactly the entry above and that the catalog lists none. `omega mcp add`: `packages/cli/src/mcp-command.ts:196-283`. The chat imports a server with its trust setting (`packages/cli/src/chat/mcp-bridge.ts:711-715`), and an untrusted server's tools get risk `high`, `destructive` and `openWorld` (`packages/core/src/mcp.ts:4612-4655`). The chat grades a tool that is not a shell command from those annotations (`packages/cli/src/chat/approval-gate.ts:1448-1494`) and asks before a high-risk call (`packages/cli/src/chat/approval-gate.ts:1316-1432`). `full-access` approves them before that (`packages/cli/src/chat/approval-gate.ts:728-745`), and `/mode full-access` switches to it (`packages/cli/src/chat/command-palette.ts:212`).
 
 </details>
 

@@ -128,7 +128,7 @@ For an unattended assistant, run `omega gateway` [under a supervisor](gateway-bo
 
 <details><summary>Source</summary>
 
-`examples/docs/deploy/self-hosting/host-check.test.ts` runs every refusal in the second table. The `omega personal` refusals are `packages/cli/src/cli-main.ts:746-749`; `omega serve`'s token check is `packages/agent-server/src/serve/token.ts:97`.
+`examples/docs/deploy/self-hosting/host-check.test.ts` runs every refusal in the second table. The `omega personal` refusals are `packages/cli/src/cli-main.ts:745-748`; `omega serve`'s token check is `packages/agent-server/src/serve/token.ts:97`.
 
 </details>
 
@@ -167,7 +167,7 @@ On servers, log in with an API key or its environment variable. Without a termin
 
 <details><summary>Source</summary>
 
-Credential file modes: `packages/cli/src/connect/store.ts:134-135`; the gateway files and their mode: `packages/gateway/src/fs-stores.ts:6-22`. `OMEGA_HOME` and `OMEGA_PROFILE`: `packages/cli/src/connect/store.ts:172-203`. The refusal without a terminal: `packages/cli/src/auth-command.ts:2049-2053`.
+Credential file modes: `packages/cli/src/connect/store.ts:134-135`; the gateway files and their mode: `packages/gateway/src/fs-stores.ts:6-22`. `OMEGA_HOME` and `OMEGA_PROFILE`: `packages/cli/src/connect/store.ts:172-203`. The refusal without a terminal: `packages/cli/src/auth-command.ts:2051-2055`.
 
 </details>
 

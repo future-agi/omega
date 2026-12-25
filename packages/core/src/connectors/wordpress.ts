@@ -804,7 +804,7 @@ function field(value: unknown, key: string): unknown {
 }
 
 function clip(value: string, max: number): string {
-  return value.length > max ? value.slice(0, max) : value;
+  return value.length > max ? textStart(value, max) : value;
 }
 
 function put(out: Record<string, JsonValue>, key: string, value: unknown, max?: number): void {
@@ -851,7 +851,7 @@ function decodeEntity(name: string): string | undefined {
  */
 function plainText(value: unknown, max: number): string | undefined {
   if (typeof value !== "string") return undefined;
-  const source = value.length > MAX_HTML_SCAN ? value.slice(0, MAX_HTML_SCAN) : value;
+  const source = value.length > MAX_HTML_SCAN ? textStart(value, MAX_HTML_SCAN) : value;
   let out = "";
   let pendingSpace = false;
   const emit = (piece: string): void => {
@@ -946,3 +946,4 @@ function projectCategory(value: unknown): JsonObject {
   put(out, "parent", field(value, "parent"));
   return out;
 }
+import { textStart } from "../society-text-cut.js";

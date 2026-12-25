@@ -59,7 +59,7 @@ export function describeApprovalFactor(factor: string): string | undefined {
     case "file_edit":
       return "a file edit — review the diff before it lands";
     case "file_delete":
-      return "deleting a file is irreversible";
+      return "deletes it from the disk";
     case "orchestration":
       // Deliberately NOT "each lane asks": what a lane's gated call does depends on how that lane's
       // approval handler is wired (see the shell lane's background-runtime hazard). What is true on every
@@ -101,6 +101,10 @@ export function describeApprovalFactor(factor: string): string | undefined {
       return undefined;
   }
 }
+
+/** What the card of a `file_delete` says about /undo. */
+export const DELETE_CAN_BE_UNDONE = "/undo can bring this file back while this chat is open";
+export const DELETE_IS_FINAL = "/undo cannot bring it back";
 
 /**
  * The suffix an approval card puts after its headline. A known factor becomes its sentence; an

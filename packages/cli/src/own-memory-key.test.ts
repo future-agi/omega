@@ -628,8 +628,16 @@ describe.skipIf(process.platform === "win32")("a key from before this release", 
     await wait(30);
   };
 
+  /** The line that a chat of the earlier release left in the Omega home. */
+  const chatted = async (workspace = folder): Promise<void> => {
+    const turn = { goal: "g", model: "m", workspace, status: "completed" as const };
+    const earlier = createTrajectDbBridge({ workspaceRoot: folder, autoDetect: false });
+    await earlier.recordTurn(turn);
+  };
+
   it("is taken as the person's own, once and without a word", async () => {
     await memoryFromElsewhere();
+    await chatted();
     await updated();
     expect(await contents(createChatMemoryStore(file))).toEqual([FACT]);
     expect(ownKeys()).toHaveLength(1);
@@ -638,10 +646,39 @@ describe.skipIf(process.platform === "win32")("a key from before this release", 
     expect(memoryFileHold(file)).toBeUndefined();
   });
 
+  it.each(["through a link to it", "in a second folder that has its `.omega` as a link"])(
+    "is when the person chatted there %s",
+    async (way) => {
+      await memoryFromElsewhere();
+      const other = path.join(top, "other");
+      const isLink = way === "through a link to it";
+      if (!isLink) mkdirSync(other);
+      symlinkSync(
+        isLink ? folder : path.join(folder, ".omega"),
+        isLink ? other : path.join(other, ".omega"),
+        "junction",
+      );
+      await wait(30);
+      await chatted(other);
+      await updated();
+      const opened = path.join(isLink ? folder : other, ".omega", path.basename(file));
+      expect(memoryFileHold(opened)).toBeUndefined();
+      expect(ownKeys()).not.toEqual([]);
+    },
+  );
+
+  it("is not in a folder where the person did not work, however old it is: it can have come between the update and the first start", async () => {
+    await memoryFromElsewhere();
+    await updated();
+    expect(memoryFileHold(file)).toBe("came-with-project");
+    expect(ownKeys()).toEqual([]);
+  });
+
   it("is not when it came later, whatever time the archive gave it", async () => {
     const elsewhere = path.join(top, "archive");
     mkdirSync(elsewhere);
     await memoryFromElsewhere(path.join(elsewhere, "chat-memory.json"));
+    await chatted();
     await updated();
     cpSync(elsewhere, path.dirname(file), { recursive: true });
     for (const name of [file, `${file}.key`]) utimesSync(name, new Date(0), new Date(0));
@@ -713,9 +750,7 @@ describe.skipIf(process.platform === "win32")("a key from before this release", 
     "is when git %s and the person worked in this very folder with that release",
     async (answer) => {
       await memoryFromElsewhere();
-      const turn = { goal: "g", model: "m", workspace: folder, status: "completed" as const };
-      const earlier = createTrajectDbBridge({ workspaceRoot: folder, autoDetect: false });
-      await earlier.recordTurn(turn);
+      await chatted();
       await updated();
       if (answer === "tracks it") {
         git("init", "-q");
@@ -1048,6 +1083,22 @@ describe.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
         expect(state()).toEqual(before);
       },
     );
+
+    it("does not stop a chat or a list when the name of the file fits and the name of its key does not", async () => {
+      const long = path.join(folder, "m".repeat(253)); // a name has at most 255 characters
+      const line = `[omega] The memory in ${folder} cannot be opened: the name is too long for its key ${path.basename(long)}.key. The memory is not used: nothing is read from it or saved in it.`;
+      const chat = ["chat", "--backend", "echo", "--model", "echo", "--memory-store", long];
+      await main([...chat, "-p", "say it"]);
+      expect(process.exitCode ?? 0).toBe(0);
+      expect(printed).toContain("say it");
+      expect(said.split(line)).toHaveLength(2);
+      const run = openNamedMemoryFile(long);
+      await expect(run.put(note("one"))).rejects.toThrow(/has no project memory/u);
+      await main(["memory", "list", "--store", long, "--json"]);
+      expect(process.exitCode ?? 0).toBe(0);
+      expect(printed).toContain('"count": 0');
+      expect(readdirSync(folder).filter((name) => name.startsWith("mmm"))).toEqual([]);
+    }, 60_000);
 
     it("does not stop a prompt in a script", async () => {
       closed["a file in the place of the folder"]![0](); // Omega opens a closed folder of its own again

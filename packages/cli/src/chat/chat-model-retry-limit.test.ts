@@ -1,6 +1,12 @@
 /** `--max-retries` is the most one request is sent again: line mode, `--json` and a command with `--backend`. */
-import { describe, expect, it } from "vitest";
-import { LINE_SURFACES, VENDOR_NAMES, WHOLE, world } from "./chat-model-retry.test-helper.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  LINE_SURFACES,
+  type Reply,
+  VENDOR_NAMES,
+  WHOLE,
+  world,
+} from "./chat-model-retry.test-helper.js";
 
 /** The full screen has the same replies in chat-model-retry-full-screen-refused.test.ts and -early-end.test.ts. */
 const BEFORE_TEXT = [
@@ -11,6 +17,7 @@ const BEFORE_TEXT = [
   "drop after start",
 ] as const;
 describe("--max-retries is the most one request is sent again", { timeout: 60_000 }, () => {
+  afterEach(() => vi.restoreAllMocks());
   for (const vendor of VENDOR_NAMES)
     for (const [surface, ask] of Object.entries(LINE_SURFACES))
       for (const reply of [500, ...BEFORE_TEXT] as const)
@@ -55,6 +62,59 @@ describe("--max-retries is the most one request is sent again", { timeout: 60_00
           expect(chat.waits.map(Math.round), String(status)).toEqual([500, 1_000, 2_000]);
         }
       });
+  // 1.9.0 sent such a request 16 times, with these waits: in groups of four, and by chance up to 2, 4 and 8 s in a group.
+  for (const vendor of ["openrouter", "anthropic"] as const)
+    for (const [surface, ask] of Object.entries(LINE_SURFACES))
+      for (const reply of ["end after headers", "end after start"] as const)
+        it(`${vendor}, ${surface}: without a number, ${reply} is sent again for half a minute`, async () => {
+          for (const share of [0, 0.5, 1 - Number.EPSILON]) {
+            vi.spyOn(Math, "random").mockReturnValue(share);
+            const chat = world(vendor, [reply]);
+            const { out } = await ask(chat, []);
+            expect(chat.sent()).toBe(16);
+            const group = [2_000, 4_000, 8_000].map((ms) => Math.round(ms * share));
+            expect(chat.waits.map(Math.round)).toEqual([
+              ...group,
+              500,
+              ...group,
+              1_000,
+              ...group,
+              2_000,
+              ...group,
+            ]);
+            if (surface === "line mode") expect(out).toContain("retrying 4/15…");
+          }
+          const late = world(vendor, [...Array<Reply>(14).fill(reply), 503, "whole"]);
+          expect((await ask(late, [])).out).toContain(WHOLE);
+          expect(late.sent()).toBe(16);
+        });
+  // The numbers in brackets are what 1.9.0 sent, measured with its built CLI.
+  for (const vendor of ["openrouter", "anthropic"] as const)
+    it(`${vendor}: without a number, an empty answer uses up none of the tries for other failures`, async () => {
+      const [no, half] = ["end after headers", "end after text"] as const;
+      for (const [sent, replies] of [
+        [5, [no, 503]], // (5)
+        [5, [no, "drop after headers"]], // (5)
+        [16, [503, no]], // (13)
+        [16, [503, 503, 503, no]], // (7)
+        [8, [no, no, no, no, half]], // (7)
+        [9, [no, no, no, no, no, 503]], // (8)
+        [12, [...Array<Reply>(8).fill(no), 429]], // (10)
+        [4, [503, 429, 500]], // (4)
+      ] as const) {
+        const chat = world(vendor, replies);
+        expect((await LINE_SURFACES["--json"](chat, [])).code).toBe(1);
+        expect(chat.sent(), replies.join(", then ")).toBe(sent);
+        const named = world(vendor, replies);
+        await LINE_SURFACES["--json"](named, ["--max-retries", "2"]);
+        expect(named.sent(), replies.join(", then ")).toBe(3);
+      }
+    });
+  it("without a number, a usual failure after empty answers waits as it does by itself", async () => {
+    const chat = world("openrouter", [...Array<Reply>(4).fill("end after headers"), 503]);
+    await LINE_SURFACES["--json"](chat, []);
+    expect(chat.waits.slice(4).map(Math.round)).toEqual([500, 1_000, 2_000]);
+  });
   it("line mode shows each wait and says how often the request was sent", async () => {
     const recovering = await world("openrouter", [500, 503, "whole"]).line([]);
     expect(recovering.out).toMatch(/↻ transient error \(.*500.*\); retrying 1\/3…/u);

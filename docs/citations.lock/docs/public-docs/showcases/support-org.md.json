@@ -9,7 +9,7 @@
       "packages/core/src/framework.ts:2007-2025": [{ "text": "break;", "sha": "747cd7cf1387" }],
       "packages/core/src/framework.ts:2471-2483": [{ "text": "const own: unknown = ownField(options, \"nodeCache\");", "sha": "40d04d8755c0" }],
       "packages/core/src/framework.ts:5135-5163": [{ "text": "/**", "sha": "36eb6dbdac9a" }],
-      "packages/core/src/framework.ts:8102-8115": [{ "text": "*", "sha": "0ad8ff85caaf" }],
+      "packages/core/src/framework.ts:8131-8144": [{ "text": "function workflowRunInput(input: AgentWorkflowRunInput[\"input\"], options: OmegaWorkflowRunOptions): AgentWorkflowRunInput {", "sha": "1c14fb07ab85" }],
       "packages/core/src/models.ts:7260-7276": [{ "text": "", "sha": "359aa9f34825" }],
       "packages/core/src/models.ts:8266-8276": [{ "text": "const toolContent = bridgeToolResultImages && Array.isArray(message.content)", "sha": "0d6b8c6b3834" }],
       "packages/core/src/models.ts:865-875": [{ "text": "/**", "sha": "abbe937a2746" }],

@@ -675,7 +675,7 @@ function field(value: unknown, key: string): unknown {
 }
 
 function cap(value: string, max: number): string {
-  return value.length > max ? value.slice(0, max) : value;
+  return value.length > max ? textStart(value, max) : value;
 }
 
 function projectTemplate(value: unknown, tool: string): JsonObject {
@@ -736,3 +736,4 @@ function capRecords(key: string, records: JsonObject[], more: boolean): JsonObje
   }
   return { [key]: kept, truncated };
 }
+import { textStart } from "../society-text-cut.js";

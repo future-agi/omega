@@ -177,13 +177,14 @@ export async function resolveOsServeProvider(
     // the `openai` UX alias. API-key OpenAI routes are unaffected by this OAuth-only check.
     ...(vendor === "openai" ? { requireChatGptAccountBinding: true } : {}),
     includeCredentialPrincipal: true,
+    ...(backend !== "codex" ? { onKeyInsteadOfSignIn: (line: string) => void process.stderr.write(`${line}\n`) } : {}),
     ...(requestedModel !== undefined ? { model: requestedModel } : {}),
     ...(options.fetch !== undefined ? { fetch: options.fetch } : {})
   }, (line) => process.stderr.write(`${line}\n`));
   if (!resolved.ok) {
     return resolved;
   }
-  const refusal = modelRefusal(env, resolved.model, backend);
+  const refusal = namedBackendRefusal(env, resolved, { backend, model: resolved.model });
   if (refusal !== undefined) return { ok: false, reason: refusal };
   if (backend === "codex" && resolved.authMode !== "oauth") {
     return {
@@ -349,4 +350,4 @@ function modelPrice(rate: readonly number[] | undefined): OmegaModelPrice | unde
   }
   return { inputPerMillionUsd, outputPerMillionUsd };
 }
-import { modelRefusal } from "./model-policy.js";
+import { modelRefusal, namedBackendRefusal } from "./model-policy.js";

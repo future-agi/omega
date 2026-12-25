@@ -13,7 +13,7 @@
       "packages/core/src/capability-packs.ts:1690-1714": [{ "text": "async function findCapabilitySkillFiles(root: string, maxDepth: number, maxFiles: number): Promise<string[]> {", "sha": "956cda504966" }],
       "packages/core/src/capability-packs.ts:1690-1730": [{ "text": "async function findCapabilitySkillFiles(root: string, maxDepth: number, maxFiles: number): Promise<string[]> {", "sha": "5c24bad2de1f" }],
       "packages/core/src/capability-packs.ts:1716-1729": [{ "text": "async function findFallbackSkillFiles(root: string): Promise<string[]> {", "sha": "e6940c659ba4" }],
-      "packages/core/src/capability-packs.ts:1732-1786": [{ "text": "function normalizeSkillMarkdown(input: {", "sha": "9374b8136d23" }, { "text": "function normalizeSkillMarkdown(input: {", "sha": "9374b8136d23" }],
+      "packages/core/src/capability-packs.ts:1732-1786": [{ "text": "function normalizeSkillMarkdown(input: {", "sha": "ada4e600e822" }, { "text": "function normalizeSkillMarkdown(input: {", "sha": "ada4e600e822" }],
       "packages/core/src/capability-packs.ts:1747": [{ "text": "const triggers = uniqueStrings(stringArray(frontmatter.triggers));", "sha": "f2c0a64503e3" }],
       "packages/core/src/capability-packs.ts:1788-1831": [{ "text": "function createCapabilityPackPermissionDiff(", "sha": "3f0336300a95" }],
       "packages/core/src/capability-packs.ts:1857-1875": [{ "text": "function capabilityPackCommandReportPassed(", "sha": "75fc8195bb84" }],

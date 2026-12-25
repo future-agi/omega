@@ -6,7 +6,7 @@
       "packages/cli/src/context-command.ts:164-199": [{ "text": "async function contextCapture(args: string[], io: ContextCommandIo): Promise<void> {", "sha": "14d9ad7d5fbc" }],
       "packages/cli/src/context-command.ts:201-212": [{ "text": "async function contextList(args: string[], io: ContextCommandIo): Promise<void> {", "sha": "0a42bd7d7f22" }],
       "packages/core/src/context-admission.ts:1350-1354": [{ "text": "export function admissionKey(tool: string, args: unknown): string {", "sha": "78a9dab492c8" }],
-      "packages/core/src/context-admission.ts:1413-1502": [{ "text": "admit(input: AdmitInput): AdmissionDecision {", "sha": "81ecffeef8da" }],
+      "packages/core/src/context-admission.ts:1413-1502": [{ "text": "admit(input: AdmitInput): AdmissionDecision {", "sha": "d4462404a65b" }],
       "packages/core/src/context-admission.ts:1486": [{ "text": "this.store.set(id, { id, key, tool: input.tool, content, turn: input.turn });", "sha": "0987199fa4f5" }],
       "packages/core/src/context-admission.ts:175-184": [{ "text": "export interface AdmitInput {", "sha": "ca012392dd00" }],
       "packages/core/src/context-effect-executor.ts:236-258": [{ "text": "async applyForgetting(input: ForgettingInput): Promise<ForgettingReceipt> {", "sha": "27a2cc4b2dd2" }],

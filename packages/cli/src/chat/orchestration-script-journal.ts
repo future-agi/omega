@@ -322,7 +322,7 @@ export function orchestrationAgentTerminalRecord(input: {
     const capped = truncateUtf8(input.settlement.text, ORCHESTRATION_SCRIPT_BOUNDS.resultTextBytes);
     return { ...base, status: "succeeded", result: { text: capped.text, truncated: capped.truncated, ...(laneTaskId !== undefined ? { laneTaskId } : {}) }, metadata };
   }
-  return { ...base, status: "failed", error: input.settlement.error.slice(0, 4000), metadata };
+  return { ...base, status: "failed", error: textStart(input.settlement.error, 4000), metadata };
 }
 
 export function orchestrationRunFinalRecord(input: {
@@ -1046,3 +1046,4 @@ export async function readOrchestrationRelaunchScriptHash(
     return { kind: "unreadable" };
   }
 }
+import { textStart } from "../society/text-start.js";

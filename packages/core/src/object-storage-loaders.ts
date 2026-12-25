@@ -168,7 +168,7 @@ function isTokenText(value: unknown, max: number): value is string {
 function fetchOption(options: object, provider: ObjectStorageProvider): ObjectStorageFetch {
   const injected = field(options, "fetch");
   if (injected !== undefined && typeof injected !== "function") invalid(provider);
-  return sameHostFetch((injected ?? globalThis.fetch) as ObjectStorageFetch, { download: { allowed: staysPublic } });
+  return sameHostFetch((injected ?? globalThis.fetch) as ObjectStorageFetch, { download: { allowed: staysPublic }, unchecked: "a read of storage the person named" });
 }
 type TokenSource = (signal: AbortSignal, stage: "list" | "get") => Promise<string>;
 /** Exactly one of `accessToken` and `getAccessToken`, or neither when `optional`. */

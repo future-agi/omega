@@ -124,7 +124,7 @@ function readSettings(options: SerpOptions, provider: "serper" | "serpapi", defa
     hl,
     location,
     includeAnswerBox: answerBox ?? true,
-    fetchImpl: sameHostFetch((fetchOption as SerpFetch | undefined) ?? (globalThis.fetch as unknown as SerpFetch)),
+    fetchImpl: sameHostFetch((fetchOption as SerpFetch | undefined) ?? (globalThis.fetch as unknown as SerpFetch), { what: "Web search" }),
     endpoint: typeof endpoint === "string" ? endpoint.trim() : defaultEndpoint,
     timeoutMs: typeof timeout === "number" ? timeout : WEB_REQUEST_TIMEOUT_MS
   };
@@ -153,7 +153,7 @@ async function readJson(settings: Settings, url: string, init: { method: string;
     if (!ok) throw new SerpSearchError(provider, "http_status", status);
     text = await response.text();
   } catch (error) {
-    if (error instanceof SerpSearchError) throw error;
+    if (error instanceof SerpSearchError || error instanceof LocalOnlyError) throw error;
     // A transport failure's own message can name the URL, which for SerpApi holds the key.
     throw withRedirectReason(new SerpSearchError(provider, "provider_error"), error);
   }
@@ -258,3 +258,4 @@ export function createSerpApiSearchPort(options: SerpOptions): WebSearchPort {
   };
 }
 import { sameHostFetch, withRedirectReason } from "./same-host-fetch.js";
+import { LocalOnlyError } from "./local-only.js";

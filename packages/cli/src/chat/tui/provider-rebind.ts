@@ -45,6 +45,8 @@ export interface TuiResolvedProviderRebind {
   readonly provider: ModelProvider;
   readonly source: "connect" | "custom" | "vertex" | "claude-code" | "builtin";
   readonly loginMethod?: ManagedLoginMethod;
+  /** What to say when a key answers because the managed settings forbid the saved sign-in. */
+  readonly keyInsteadOfSignIn?: string;
   /** The `--model <provider>/<model>` this route was built from; absent for every other route. */
   readonly modelRoute?: ChatModelRoute | undefined;
 }
@@ -140,8 +142,12 @@ export async function resolveTuiConnectProviderRebind(
       reason: `provider is not a built-in Connect provider: ${options.vendor}`,
     };
   }
+  let keyInstead: string | undefined;
   const request: ResolveConnectBackendOptions = {
     vendor: options.vendor,
+    onKeyInsteadOfSignIn: (line) => {
+      keyInstead = line;
+    },
     ...(options.env !== undefined ? { env: options.env } : {}),
     ...(options.keyHome !== undefined ? { store: new OmegaConnectStore({ dir: options.keyHome }) } : {}),
     ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
@@ -193,6 +199,7 @@ export async function resolveTuiConnectProviderRebind(
       provider: resolved.provider,
       source: "connect",
       loginMethod: connectLoginMethod,
+      ...(keyInstead !== undefined ? { keyInsteadOfSignIn: keyInstead } : {}),
     },
   };
 }

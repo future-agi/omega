@@ -47,7 +47,7 @@ function spanLines(text: string, span: { readonly start: number; readonly end: n
 }
 
 function bound(text: string, max: number): string {
-  return text.length <= max ? text : `${text.slice(0, max)}… [${text.length - max} more characters]`;
+  return text.length <= max ? text : `${textStart(text, max)}… [${text.length - max} more characters]`;
 }
 
 /**
@@ -461,3 +461,4 @@ export async function traceUntrustedScreen(
   }
   return projection.value;
 }
+import { textStart } from "./society-text-cut.js";

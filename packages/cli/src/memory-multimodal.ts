@@ -10,6 +10,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { ownField } from "./own-fields.js";
 import {
+  localOnlyFetch,
   DEFAULT_GEMINI_MULTIMODAL_MODEL,
   DEFAULT_OPENROUTER_MULTIMODAL_MODEL,
   FileSystemMediaVault,
@@ -127,10 +128,10 @@ function parseTenantFromArgs(args: readonly string[]): MediaVaultTenant {
 
 /** `fetch`, once the managed policy permits the model. Asked per call: a text file is ingested without one. */
 function permittedFetch(env: NodeJS.ProcessEnv, model: string, provider: string): (input: string, init?: RequestInit) => Promise<Response> {
-  return async (input, init) => {
+  return localOnlyFetch(async (input: string, init?: RequestInit) => {
     requirePermittedModel(env, model, provider);
     return globalThis.fetch(input, init);
-  };
+  }, "A hosted model", env);
 }
 
 function resolveAdaptersFromEnv(

@@ -351,7 +351,7 @@ export function createComposeTool(options: ComposeToolOptions2): ToolDefinition 
       const steps = proposal.dataflow.length;
       const blocksUsed = [...proposal.componentToolIds];
       const summary =
-        `Composed "${proposal.composedName}" for "${need.slice(0, 80)}" by ` +
+        `Composed "${proposal.composedName}" for "${textStart(need, 80)}" by ` +
         `chaining ${blocksUsed.length} building block(s): ${blocksUsed.join(" → ")} ` +
         `(${steps} dataflow step(s)). Proposal only — verified:${proposal.verified}, ` +
         `trusted:${proposal.trusted}; must pass sandbox + skill-artifact verification before use.`;
@@ -367,3 +367,4 @@ export function createComposeTool(options: ComposeToolOptions2): ToolDefinition 
     },
   };
 }
+import { textStart } from "./society-text-cut.js";

@@ -1,7 +1,8 @@
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Box, Text } from "ink";
 import type { WithTheme } from "../types.js";
 import { TUI_SPINNER_FRAMES } from "../theme.js";
+import { sendChangedRows } from "../changed-rows-stdout.js";
 import { DEFAULT_MOTION_LEVEL, subscribeMotion, type MotionLevel } from "../motion.js";
 import {
   ACTIVITY_SPINNER_MS,
@@ -45,11 +46,12 @@ interface Clock {
  *   ⠼ thinking · Planning the migration  8s · esc to interrupt
  *   ⠦ waiting for provider — no data for 18s  18s · esc to interrupt
  *   ↻ retrying in 4s · rate limited · attempt 1 of 2  21s · esc to cancel
+ *   ● paused — 1 background agent goes on  1m 02s · /resume to continue
  *   ! writing — no data for 34s  1m 02s · esc to stop · ↑ to resend
  *
  * The glyph animates at {@link ACTIVITY_SPINNER_MS} (10 fps) through motion.ts; a retry wait shows a
  * still `↻` (it is waiting on a clock, not working), a stall a still `!` (a spinner over a dead stream
- * would be a lie), and motion `off` a still `●`. The elapsed clock is information, so it keeps
+ * would be a lie), and a paused turn or motion `off` a still `●`. The elapsed clock is information, so it keeps
  * counting with motion off (calmly, an `essential` clock). Frame 0 and the mount time on the first
  * synchronous render keep it deterministic for tests.
  */
@@ -78,13 +80,17 @@ export const WorkingIndicator = memo(function WorkingIndicator({ theme, label = 
       };
   const view = describeLiveActivity({ ...source, now: Math.max(clock.now, source.busySince) });
   const segments = fitLiveActivity(view, columns);
-  const glyph = view.tone === "stalled"
+  const stillGlyph = view.tone === "stalled"
     ? "!"
     : view.tone === "retry" && /^(?:retrying|reconnecting)/u.test(view.phase)
       ? "↻"
-      : motion === "off"
+      : motion === "off" || view.tone === "paused"
         ? STILL_ACTIVITY_GLYPH
-        : cels[clock.frame % cels.length] ?? "";
+        : undefined;
+  const glyph = stillGlyph ?? cels[clock.frame % cels.length] ?? "";
+  // A spinner that turns draws the next frame by itself, soon. It ends before the frame without it is written.
+  const turning = stillGlyph === undefined && cels.length > 1;
+  useLayoutEffect(() => (turning ? sendChangedRows() : undefined), [turning]);
   return (
     <Box marginTop={1}>
       <Text wrap="truncate-end">

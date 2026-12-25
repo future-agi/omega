@@ -13,6 +13,7 @@ import { assertHeldSecretAdmission } from "../connect/known-secret-values.js";
 import { toToolResultRecord } from "./stream-records.js";
 import type { ChatToolCallRecord, ChatToolResultRecord } from "./types.js"; import { unfinishedTurnSteps } from "./unfinished-turn-steps.js";
 import { withAnswerCaveat } from "./answer-caveat.js";
+import { isForgottenTextRefusal } from "./forgotten-text.js";
 import { isQuestionOnlyUserInput } from "./question-only.js";
 import { saveFailureReason } from "./save-failure.js";
 import { maskExternalText } from "../environment-variable-name.js";
@@ -110,6 +111,8 @@ export interface CompletedTurnCheckpointInput {
    * not written as a workspace project note. In a shared project such copies outrank the facts that answer them.
    */
   readonly skipQuestionOnlyWorkspaceMemory?: boolean;
+  /** Saves the turn in the transcript only: something was erased in it, and its text may repeat what. */
+  readonly skipWorkspaceMemory?: boolean;
 }
 
 export interface CompletedTurnCheckpointResult {
@@ -220,7 +223,7 @@ async function failedTurnRecord(input: Pick<FailedTurnCheckpointInput, "assistan
         return screened;
       }
     })();
-    return redacted.length <= max ? redacted : `${redacted.slice(0, Math.max(0, max - 1))}…`;
+    return redacted.length <= max ? redacted : `${textStart(redacted, Math.max(0, max - 1))}…`;
   };
   const objection = openObjection(ownField(input, "traceEvents") ?? []);
   const rawError = input.error instanceof Error ? input.error.message : String(input.error);
@@ -332,6 +335,7 @@ export async function checkpointCompletedTurn(input: CompletedTurnCheckpointInpu
 
   if (
     input.correction !== undefined
+    || input.skipWorkspaceMemory === true
     || input.userId !== undefined
     || (input.skipQuestionOnlyWorkspaceMemory === true && isQuestionOnlyUserInput(input.userInputForMemory))
   ) {
@@ -376,10 +380,11 @@ export async function checkpointCompletedTurn(input: CompletedTurnCheckpointInpu
     await deleteOlderCheckpointCopies(input.memory, record).catch(() => undefined);
     return { memoryRecorded: true, memorySkipped: false, record, ...sessionFields };
   } catch (error) {
+    if (isForgottenTextRefusal(error)) return { memoryRecorded: false, memorySkipped: true, ...sessionFields };
     const code = error && typeof error === "object" ? Object.getOwnPropertyDescriptor(error, "code")?.value : undefined;
-    const memoryWarning = code === "MEMORY_LOCK_TIMEOUT"
-      ? "not saved to project memory: the project is busy"
-      : `not saved to project memory: ${saveFailureReason(error)}`;
+    const reason = saveFailureReason(error);
+    const memoryWarning = `not saved to project memory: ${
+      code === "MEMORY_LOCK_TIMEOUT" && reason === "write failed" ? "the project is busy" : reason}`;
     return { memoryRecorded: false, memorySkipped: false, memoryWarning, ...sessionFields };
   }
 }
@@ -463,3 +468,4 @@ async function deleteOlderCheckpointCopies(memory: MemoryStore, record: MemoryRe
 import { ownField } from "../own-fields.js";
 import { withChatTurnAuthor } from "./session-controls.js";
 import { hiddenInNames } from "../json-field-kinds.js";
+import { textStart } from "../society/text-start.js";

@@ -1,7 +1,9 @@
-import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import type { DurableRunStore } from "@omega/core";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { MemoryFileHeldError } from "../memory-file-problem.js";
 import { foreignMemoryRefusal } from "../project-data-gate.js";
 import {
@@ -18,6 +20,7 @@ import {
   ScriptedModel,
   sessionWorkspace,
 } from "./session-save-fixture.test-helper.js";
+import { ChatSessionStoreV2 } from "./session-store-v2.js";
 
 afterEach(cleanSessionSaveFixtures);
 
@@ -68,6 +71,35 @@ describe("a folder the chat cannot save in", () => {
     expect(notice(error)).toContain(
       `${outputs} is a symbolic link that may have come with this project. Remove the link and start again.`,
     );
+  });
+
+  it.skipIf(process.platform === "win32")("names an older chat file that is a link", async () => {
+    const top = mkdtempSync(path.join(tmpdir(), "omega-linked-chat-file-"));
+    const folder = path.join(top, "project");
+    mkdirSync(folder);
+    vi.stubEnv("OMEGA_HOME", path.join(top, "home"));
+    try {
+      const git = (...args: string[]) =>
+        execFileSync("git", args, { cwd: folder, stdio: "ignore" });
+      git("init");
+      mkdirSync(path.join(folder, ".omega"));
+      writeFileSync(path.join(top, "older.json"), "[]");
+      const file = path.join(folder, ".omega", "chat-sessions.json");
+      symlinkSync(path.join(top, "older.json"), file);
+      git("add", "-A");
+      const refused = await new ChatSessionStoreV2(file, { notify: () => undefined }).list().then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+      const store = {} as DurableRunStore;
+      noteSessionStoreUnavailable(store, "record", refused);
+      expect(sessionNotSavedNotice(store)).toBe(
+        "This chat will not be saved and cannot be resumed: the chat file chat-sessions.json is a symbolic link that may have come with this project. Remove the link, or trust the folder with `omega permissions trust-directory trusted`, and start again.",
+      );
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(top, { recursive: true, force: true });
+    }
   });
 
   it("the name of a folder does not make a held memory a busy project", () => {

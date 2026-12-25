@@ -21,7 +21,7 @@ omega doctor --json
 ```
 
 ```text title="Example output of omega doctor --json, shortened (yours will differ)"
-{"protocol":"omega-doctor-report/v1","ok":true,"summary":{"ok":10,"warn":1,"fail":0},
+{"protocol":"omega-doctor-report/v1","ok":true,"summary":{"ok":12,"warn":1,"fail":0},
  "checks":[{"id":"node","group":"core","label":"Node.js","expected":"≥ v22.18.0, the installer's floor",
  "status":"ok","measured":"Node v22.23.3"},{"id":"credentials","group":"model",
  "label":"AI connection","expected":"at least one vendor connected","status":"warn",
@@ -36,7 +36,7 @@ In these docs `omega` is the CLI built in your checkout ([Installation](../get-s
 
 <details><summary>Source</summary>
 
-The checks and what each one measures: `packages/cli/src/doctor/checks.ts:76-364`. The report and its exit code: `packages/cli/src/doctor/doctor-command.ts:166-174` and `packages/cli/src/doctor/doctor-command.ts:203-271`. The repair and its conditional `.bak` copy: `packages/cli/src/doctor/fixes.ts:31-51`.
+The checks and what each one measures: `packages/cli/src/doctor/checks.ts:78-399`. The report and its exit code: `packages/cli/src/doctor/doctor-command.ts:167-175` and `packages/cli/src/doctor/doctor-command.ts:204-272`. The repair and its conditional `.bak` copy: `packages/cli/src/doctor/fixes.ts:31-51`.
 
 </details>
 

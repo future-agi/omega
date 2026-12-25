@@ -160,6 +160,12 @@ export interface GoalLoop {
    * organism task tree (whose approval card an unattended loop would auto-deny every iteration).
    */
   readonly workflowRouteTextFor: (text: string) => string | undefined;
+  /**
+   * What a saved note may hold of a submitted turn: the objective, as the operator typed it, when `text` is the prompt
+   * of this loop's first iteration, and nothing ("") for a later one, whose prompt only repeats it. Undefined when
+   * `text` is not the loop's. An iteration that was stopped and is sent again counts as well.
+   */
+  readonly noteTextFor: (text: string) => string | undefined;
   /** Feed a settled iteration back: record it, decide continue/stop, return the receipt + next step. */
   readonly recordSettledIteration: (input: GoalLoopSettleInput) => GoalLoopSettleResult | undefined;
   /** Manual/Esc stop; the receipt when a loop was running, else undefined (a no-op stop). */
@@ -368,6 +374,9 @@ export function createGoalLoop(): GoalLoop {
           ...(state.stopReason !== undefined ? { stopReason: state.stopReason } : {})
         };
 
+  const pendingPrompt = (s: MutableGoalState): string =>
+    goalIterationPrompt({ objective: s.objective, iteration: s.iterationsCompleted + 1, maxIterations: s.budget.maxIterations });
+
   const stopReceipt = (s: MutableGoalState, reason: GoalLoopStopReason): GoalLoopStopReceipt => ({
     protocol: GOAL_LOOP_PROTOCOL,
     kind: "stop",
@@ -396,14 +405,14 @@ export function createGoalLoop(): GoalLoop {
       if (state === undefined || state.stopReason !== undefined) {
         return undefined;
       }
-      return goalIterationPrompt({ objective: state.objective, iteration: state.iterationsCompleted + 1, maxIterations: state.budget.maxIterations });
+      return pendingPrompt(state);
     },
     workflowRouteTextFor(text) {
-      if (state === undefined || state.stopReason !== undefined) {
-        return undefined;
-      }
-      const pending = goalIterationPrompt({ objective: state.objective, iteration: state.iterationsCompleted + 1, maxIterations: state.budget.maxIterations });
-      return text === pending ? state.objective : undefined;
+      return state !== undefined && state.stopReason === undefined && text === pendingPrompt(state) ? state.objective : undefined;
+    },
+    noteTextFor(text) {
+      if (state === undefined || text !== pendingPrompt(state)) return undefined;
+      return state.iterationsCompleted === 0 ? state.objective : "";
     },
     recordSettledIteration(input) {
       if (state === undefined || state.stopReason !== undefined) {
@@ -504,6 +513,13 @@ export function decideGoalStop(input: {
 /** True for the prompt of one loop iteration (`goalIterationPrompt`), which Omega writes and the user does not. */
 export function isGoalIterationPrompt(text: string): boolean {
   return /^(?:Standing objective|Continue the standing objective): [\s\S]*\n\nThis is autonomous iteration \d+ of at most \d+\. Take the single most useful next step /u.test(text);
+}
+
+/** Whether a text is such a prompt and nothing more, also of a loop that has ended: `/retry` can wait in the queue until then. */
+export function isExactGoalIterationPrompt(text: string): boolean {
+  const parts = /^(?:Standing objective|Continue the standing objective): ([\s\S]*)\n\nThis is autonomous iteration (\d+) of at most (\d+)\. /u.exec(text.trim());
+  return parts !== null
+    && goalIterationPrompt({ objective: parts[1]!, iteration: Number(parts[2]), maxIterations: Number(parts[3]) }).trim() === text.trim();
 }
 
 // The prompt for one iteration — a real user turn toward the objective. Restates the objective

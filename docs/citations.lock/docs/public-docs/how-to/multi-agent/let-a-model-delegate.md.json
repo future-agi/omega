@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/how-to/multi-agent/let-a-model-delegate.md": {
       "packages/core/src/delegate-society-tool.ts:1041-1071": [{ "text": "const executionSucceeded = rootResult.succeeded &&", "sha": "92236684d97b" }],
-      "packages/core/src/delegate-society-tool.ts:1089-1144": [{ "text": "...(executionSucceeded ? {} : {", "sha": "978312e1ba1e" }],
+      "packages/core/src/delegate-society-tool.ts:1089-1144": [{ "text": "...(executionSucceeded ? {} : {", "sha": "82c3326f659e" }],
       "packages/core/src/delegate-society-tool.ts:125": [{ "text": "export const DELEGATE_SOCIETY_MAX_DEPTH = 3;", "sha": "3b097094dc16" }],
       "packages/core/src/delegate-society-tool.ts:1314-1387": [{ "text": "function delegateSocietyInputSchema(admission: DelegateSocietyAdmissionMode, bounds: DelegateSocietyBounds, hostVerifies: boolean): JsonObject {", "sha": "840a63cea53c" }],
       "packages/core/src/delegate-society-tool.ts:1542-1552": [{ "text": "if (decision.kind === \"solve\") {", "sha": "e7853a426d6d" }],

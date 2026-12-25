@@ -38,7 +38,7 @@ The table records locations measured on 2026-07-29 in the earlier `packages/core
 
 <details><summary>Source</summary>
 
-Current locations: `memoryAdmissionVerdict` at `packages/memory/src/stores/memory.ts:11718`, `matchesScopedIdentity` at `packages/memory/src/stores/memory.ts:11986`.
+Current locations: `memoryAdmissionVerdict` at `packages/memory/src/stores/memory.ts:11977`, `matchesScopedIdentity` at `packages/memory/src/stores/memory.ts:12247`.
 
 </details>
 
@@ -189,9 +189,9 @@ run or its historical measurements.
 
 ```
 caller
-  → put(record)                                  ``packages/memory/src/stores/memory.ts:2359-2374`` (in-memory) / packages/memory/src/stores/memory.ts:3056-3072 (file)
+  → put(record)                                  ``packages/memory/src/stores/memory.ts:2362-2377`` (in-memory) / packages/memory/src/stores/memory.ts:3059-3075 (file)
   → createMemoryRecord                           ````````````packages/memory/src/stores/memory.ts:10197````````````      id + createdAt + updatedAt
-  → assertPersistableMemoryRecord                ```````````packages/memory/src/stores/memory.ts:10235```````````      the write/read symmetry gate
+  → assertPersistableMemoryRecord                ```````````packages/memory/src/stores/memory.ts:10238```````````      the write/read symmetry gate
 ```
 
 Fenced citations were the last species added, and adding them was the single
@@ -432,7 +432,7 @@ has, seen from the other side.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:10766`.
+`packages/memory/src/stores/memory.ts:11025`.
 
 </details>
 
@@ -573,7 +573,7 @@ and described as "a real, reproducible regression on a governance axis".
 
 <details><summary>Source</summary>
 
-`agent` branch and its comment: `packages/memory/src/stores/memory.ts:12232-12240`; `queryIdMatches`: `packages/memory/src/stores/memory.ts:15111-15114`; `MEMORY_RECENCY_QUANTUM_MS`: `packages/memory/src/stores/memory.ts:14138`; the recency comment on the published instability and the pinned reference time: `packages/memory/src/stores/memory.ts:13817-13835`; `memoryRecencyScore`: `packages/memory/src/stores/memory.ts:14194-14212`; the scoring reference taken from the query (`memoryRecencyReferenceMs = memoryQueryNowMs(query)`): `packages/memory/src/stores/memory.ts:10680`.
+`agent` branch and its comment: `packages/memory/src/stores/memory.ts:12270-12278`; `queryIdMatches`: `packages/memory/src/stores/memory.ts:15111-15114`; `MEMORY_RECENCY_QUANTUM_MS`: `packages/memory/src/stores/memory.ts:14138`; the recency comment on the published instability and the pinned reference time: `packages/memory/src/stores/memory.ts:14141-14161`; `memoryRecencyScore`: `packages/memory/src/stores/memory.ts:14194-14212`; the scoring reference taken from the query (`memoryRecencyReferenceMs = memoryQueryNowMs(query)`): `packages/memory/src/stores/memory.ts:10910`.
 
 </details>
 
@@ -625,7 +625,7 @@ can be trusted to still point at the code that implements them.
 
 <details><summary>Source</summary>
 
-Induced-drift example: the input field of `memoryConsolidationRollbackApplyChecks` named `driftDiff` (`packages/memory/src/stores/memory.ts:9078`) and the `"blocked"` result of `memoryConsolidationUndoRehearsalStatus` (`packages/memory/src/stores/memory.ts:9038`).
+Induced-drift example: the input field of `memoryConsolidationRollbackApplyChecks` named `driftDiff` (`packages/memory/src/stores/memory.ts:9085`) and the `"blocked"` result of `memoryConsolidationUndoRehearsalStatus` (`packages/memory/src/stores/memory.ts:9038`).
 
 </details>
 
@@ -641,7 +641,7 @@ already do:
    <a id="source-anchor-vs-range"></a>
    <details><summary>Source</summary>
 
-   Named-symbol example: `` `matchesScopedIdentity` (`packages/memory/src/stores/memory.ts:11986-12038`) ``; path-and-range-only example: `` (`packages/memory/src/stores/memory.ts:11986-12038`) ``.
+   Named-symbol example: `` `matchesScopedIdentity` (`packages/memory/src/stores/memory.ts:12247-12299`) ``; path-and-range-only example: `` (`packages/memory/src/stores/memory.ts:12247-12299`) ``.
 
    </details>
 
@@ -650,7 +650,7 @@ already do:
    function's name and will fall back to a range check.
 3. **When you cite something outside this repository, make it obviously
    outside.** A path under `cognee/` or `graphiti_core/` is classified as
-   external automatically. A bare `README.md:50` belonging to someone else is
+   external automatically. A bare `README.md:52` belonging to someone else is
    not, and it will resolve against ours.
 
 And run it before you commit:

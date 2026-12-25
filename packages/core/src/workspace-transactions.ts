@@ -266,7 +266,7 @@ export class WorkspaceTransactionManager {
     if (this.disposed) {
       throw new Error("WorkspaceTransactionManager has already been disposed.");
     }
-    const cleanLabel = label.trim().slice(0, 64) || "checkpoint";
+    const cleanLabel = textStart(label.trim(), 64) || "checkpoint";
     const { files, skippedPaths, skippedDirs, truncated } = this.scanWorkspaceFiles();
     const entries = new Map<string, SnapshotEntry>();
     let totalBytes = 0;
@@ -555,3 +555,4 @@ export function createWorkspaceSnapshotTool(manager: WorkspaceTransactionManager
     }
   });
 }
+import { textStart } from "./society-text-cut.js";

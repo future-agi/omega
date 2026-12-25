@@ -158,6 +158,9 @@ function renderPosture(input: PrivacySlashCommandInput, snapshot: LocalDiagnosti
             : "                       off: OMEGA_FI_TRACING=off · content opt-in: OMEGA_FI_CAPTURE_CONTENT=true",
           ""
         ]),
+    `  Local-only mode: ${localOnlyEnabled(input.env ?? process.env) ? "ON" : "off"} (OMEGA_LOCAL_ONLY)`,
+    "    When on, prompts, files, chat text and speech go to this machine and its private network only.",
+    "",
     "  Automatic network checks (they send none of your sessions, files or prompts):",
     ...AUTOMATIC_NETWORK_CHECKS.flatMap((check) => [
       `    · ${check.label.padEnd(15)} ${check.when}`,
@@ -221,6 +224,7 @@ function renderJson(input: PrivacySlashCommandInput, snapshot: LocalDiagnosticsS
       phoneHome: false,
       telemetry: resolveTelemetryConfig(input.env ?? process.env, { workspaceRoot: input.workspaceRoot }).enabled,
       uploaded: false,
+      localOnly: { env: "OMEGA_LOCAL_ONLY", on: localOnlyEnabled(input.env ?? process.env) },
       networkChecks: AUTOMATIC_NETWORK_CHECKS.map((check) => ({
         what: check.what,
         when: check.when,
@@ -267,3 +271,4 @@ function traceExportJson(tracing: FutureAgiTracingConfig | undefined): { readonl
     ]
   };
 }
+import { localOnlyEnabled } from "@omega/core";

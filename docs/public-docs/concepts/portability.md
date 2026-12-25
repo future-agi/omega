@@ -98,7 +98,7 @@ api.groq.com  chat-completions  model=openai/gpt-oss-120b  tools=lookup_order
 
 <details><summary>Source</summary>
 
-The routes, key variables and the error for an unknown prefix: `packages/core/src/models.ts:6969-6979`, `packages/core/src/models.ts:7184-7277`, `packages/core/src/models.ts:10195-10199`. `runAgent` builds the provider when no `providers` are passed: `packages/core/src/framework.ts:2989-2995`. The three transports: `packages/core/src/models.ts:1118`, `packages/core/src/models.ts:2380`, `packages/core/src/models.ts:4409`. Explicit providers: `packages/core/src/framework.ts:4358`, `packages/core/src/vertex-auth.ts:249`. Thought signatures on replayed calls: `packages/core/src/models.ts:866-875`. Prices keyed by provider id: `packages/core/src/spend-budget.ts:125-139`.
+The routes, key variables and the error for an unknown prefix: `packages/core/src/models.ts:6969-6979`, `packages/core/src/models.ts:7184-7277`, `packages/core/src/models.ts:10187-10191`. `runAgent` builds the provider when no `providers` are passed: `packages/core/src/framework.ts:2989-2995`. The three transports: `packages/core/src/models.ts:1118`, `packages/core/src/models.ts:2380`, `packages/core/src/models.ts:4409`. Explicit providers: `packages/core/src/framework.ts:4358`, `packages/core/src/vertex-auth.ts:249`. Thought signatures on replayed calls: `packages/core/src/models.ts:866-875`. Prices keyed by provider id: `packages/core/src/spend-budget.ts:125-139`.
 
 </details>
 
@@ -131,7 +131,7 @@ The kit and its gates: `packages/core/src/models.ts:6860-6962`, `packages/core/s
 
 <details><summary>Source</summary>
 
-`packages/cli/src/model-command.ts:1000`, `packages/cli/src/model-command.ts:1028`, `packages/core/src/spend-budget.ts:110-128`, `packages/core/src/spend-budget.ts:156-160`, `packages/core/src/models.ts:7222-7237`, `packages/core/src/models.ts:10200-10204`, `packages/core/src/model-registry/models-dev-providers.ts:121`.
+`packages/cli/src/model-command.ts:1000`, `packages/cli/src/model-command.ts:1028`, `packages/core/src/spend-budget.ts:110-128`, `packages/core/src/spend-budget.ts:156-160`, `packages/core/src/models.ts:7222-7237`, `packages/core/src/models.ts:10192-10196`, `packages/core/src/model-registry/models-dev-providers.ts:121`.
 
 </details>
 

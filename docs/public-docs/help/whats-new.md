@@ -163,7 +163,7 @@ The Anthropic provider sends `strict: true` on each function tool whose schema t
 Source:
 
 - `packages/core/src/models.ts:5329-5338`
-- `packages/core/src/models.ts:10470-10475`
+- `packages/core/src/models.ts:10463-10468`
 - `packages/core/src/structured-output-native.ts:137-158`
 
 </details>
@@ -313,8 +313,8 @@ A local sandbox gives its commands a private temp directory by default and point
 
 Source:
 
-- `packages/core/src/sandbox.ts:602-619`
-- `packages/core/src/sandbox.ts:769-779`
+- `packages/core/src/sandbox.ts:604-621`
+- `packages/core/src/sandbox.ts:771-781`
 - `packages/core/src/sandbox-temp-directory.ts:20-29`
 
 </details>
@@ -339,7 +339,7 @@ In local and Docker sandboxes, `commandAllowlist` is checked against every progr
 
 Source:
 
-- `packages/core/src/sandbox.ts:7117-7191`
+- `packages/core/src/sandbox.ts:773-783`
 
 </details>
 

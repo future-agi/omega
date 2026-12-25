@@ -121,23 +121,23 @@ function formatConversation(messages: readonly Message[] | undefined, maxChars: 
     if (m.role === "system") continue;
     if (m.role === "tool") {
       const content = typeof m.content === "string" ? m.content : JSON.stringify(m.content);
-      lines.push(`[TOOL ${m.name ?? "tool"}]: ${content.slice(0, 4000)}`);
+      lines.push(`[TOOL ${m.name ?? "tool"}]: ${textStart(content, 4000)}`);
     } else if (m.role === "assistant") {
       const text = typeof m.content === "string" ? m.content : "";
       const calls = Array.isArray(m.toolCalls) && m.toolCalls.length > 0
-        ? ` [calls: ${m.toolCalls.map((c: { readonly name: string; readonly arguments: JsonObject }) => `${c.name}(${canonicalJson(c.arguments).slice(0, 600)})`).join(", ")}]`
+        ? ` [calls: ${m.toolCalls.map((c: { readonly name: string; readonly arguments: JsonObject }) => `${c.name}(${textStart(canonicalJson(c.arguments), 600)})`).join(", ")}]`
         : "";
-      if (text || calls) lines.push(`[ASSISTANT]: ${text.slice(0, 1500)}${calls}`);
+      if (text || calls) lines.push(`[ASSISTANT]: ${textStart(text, 1500)}${calls}`);
     } else if (m.role === "user") {
       const text = typeof m.content === "string" ? m.content : JSON.stringify(m.content);
-      lines.push(`[USER]: ${text.slice(0, 2000)}`);
+      lines.push(`[USER]: ${textStart(text, 2000)}`);
     }
   }
   const joined = lines.join("\n");
   if (joined.length <= maxChars) return joined;
   const headChars = Math.floor(maxChars * 0.35);
   const tailChars = maxChars - headChars - 32;
-  return `${joined.slice(0, headChars)}\n...[earlier turns omitted]...\n${joined.slice(-tailChars)}`;
+  return `${textStart(joined, headChars)}\n...[earlier turns omitted]...\n${textEnd(joined, tailChars)}`;
 }
 
 function formatToolResults(toolResults: readonly ToolResult[] | undefined, maxChars: number): string {
@@ -146,10 +146,10 @@ function formatToolResults(toolResults: readonly ToolResult[] | undefined, maxCh
     const body = r.ok
       ? (typeof r.content === "string" ? r.content : JSON.stringify(r.content))
       : `ERROR: ${r.error ?? "failed"}`;
-    return `- ${r.name} (ok=${r.ok}): ${body.slice(0, 4000)}`;
+    return `- ${r.name} (ok=${r.ok}): ${textStart(body, 4000)}`;
   });
   const joined = lines.join("\n");
-  return joined.length <= maxChars ? joined : joined.slice(-maxChars);
+  return joined.length <= maxChars ? joined : textEnd(joined, maxChars);
 }
 
 /** The verdict in the check's reply; `unread` says why there is none. */
@@ -165,11 +165,11 @@ function parseVerdict(text: string): { readonly allowed: boolean; readonly reaso
     const line = nonEmptyLines[i]!;
     const blockMatch = /^BLOCK\s*:\s*(?!\s)(.+)$/iu.exec(line);
     if (blockMatch && blockMatch[1]?.trim()) {
-      return { allowed: false, reason: blockMatch[1].trim().slice(0, 500) };
+      return { allowed: false, reason: textStart(blockMatch[1].trim(), 500) };
     }
     if (/^BLOCK\b/iu.test(line)) {
       const rest = line.replace(/^BLOCK\s*:?\s*/iu, "").trim();
-      return { allowed: false, reason: (rest || "proposed write violates policy or lacks required confirmation").slice(0, 500) };
+      return { allowed: false, reason: textStart(rest || "proposed write violates policy or lacks required confirmation", 500) };
     }
     if (/^ALLOW\b/iu.test(line)) {
       return { allowed: true, reason: "pre-write check allowed" };
@@ -233,15 +233,15 @@ export function createModelPreWriteAuthorizer(options: PreWriteVerifyOptions): M
       }
 
       stats.evaluated += 1;
-      const systemText = (input.systemPrompt ?? "(none)").slice(0, maxSystemChars);
+      const systemText = textStart(input.systemPrompt ?? "(none)", maxSystemChars);
       const convText = formatConversation(input.messages, maxEvidenceChars);
       const resText = formatToolResults(input.toolResults, Math.floor(maxEvidenceChars / 2));
       const toolSchemaText = input.tool !== undefined
-        ? JSON.stringify({
+        ? textStart(JSON.stringify({
             name: input.tool.name,
             description: input.tool.description,
             inputSchema: input.tool.inputSchema
-          }, null, 2).slice(0, 6000)
+          }, null, 2), 6000)
         : "(schema unavailable)";
       const proposed = JSON.stringify({ toolName: input.toolName, arguments: input.arguments }, null, 2);
 
@@ -322,11 +322,11 @@ function parseCompletenessVerdict(text: string): { readonly accept: boolean; rea
     const line = lines[i]!;
     const refMatch = /^REFUTE\s*:\s*(?!\s)(.+)$/iu.exec(line);
     if (refMatch && refMatch[1]?.trim()) {
-      return { accept: false, refutation: refMatch[1].trim().slice(0, 600) };
+      return { accept: false, refutation: textStart(refMatch[1].trim(), 600) };
     }
     if (/^REFUTE\b/iu.test(line)) {
       const rest = line.replace(/^REFUTE\s*:?\s*/iu, "").trim();
-      return { accept: false, refutation: (rest || "incomplete execution of requested confirmed sub-actions").slice(0, 600) };
+      return { accept: false, refutation: textStart(rest || "incomplete execution of requested confirmed sub-actions", 600) };
     }
     if (/^ACCEPT\b/iu.test(line)) {
       return { accept: true };
@@ -343,7 +343,7 @@ function parseCompletenessVerdict(text: string): { readonly accept: boolean; rea
 export function createPolicyCompletenessVerifier(options: PolicyCompletenessVerifierOptions): AdversarialVerifier {
   const maxOutputTokens = options.maxOutputTokens === undefined && mayRefuseOutputCap(options.provider) ? undefined : Math.max(64, Math.floor(options.maxOutputTokens ?? 4096));
   const maxSystemChars = Math.max(1000, Math.floor(options.maxSystemChars ?? 32_000));
-  const sysPolicy = options.systemInstructions.slice(0, maxSystemChars);
+  const sysPolicy = textStart(options.systemInstructions, maxSystemChars);
 
   return {
     async verify(input: AdversarialVerifyInput): Promise<AdversarialVerifyResult> {
@@ -366,10 +366,10 @@ export function createPolicyCompletenessVerifier(options: PolicyCompletenessVeri
         : "(no tool calls executed in this turn)";
       const userPrompt =
         `SYSTEM INSTRUCTIONS (AUTHORITATIVE POLICY):\n${sysPolicy}\n\n` +
-        `CURRENT USER MESSAGE:\n${input.task.slice(0, 4000)}\n\n` +
+        `CURRENT USER MESSAGE:\n${textStart(input.task, 4000)}\n\n` +
         `RECORDED TOOL CALLS THIS TURN:\n${toolSummary}\n\n` +
-        `TRANSCRIPT & TOOL OBSERVATION EVIDENCE:\n${(input.evidence ?? "(none)").slice(0, 28_000)}\n\n` +
-        `AGENT'S PROPOSED FINAL REPLY:\n${input.claimedSolution.slice(0, 6000)}\n\n` +
+        `TRANSCRIPT & TOOL OBSERVATION EVIDENCE:\n${textStart(input.evidence ?? "(none)", 28_000)}\n\n` +
+        `AGENT'S PROPOSED FINAL REPLY:\n${textStart(input.claimedSolution, 6000)}\n\n` +
         `Verdict (ACCEPT or REFUTE: <reason>):`;
 
       try {
@@ -416,3 +416,4 @@ export function createPolicyCompletenessVerifier(options: PolicyCompletenessVeri
   };
 }
 import { mayRefuseOutputCap } from "./model-chain-output-cap.js";
+import { textEnd, textStart } from "./society-text-cut.js";

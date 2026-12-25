@@ -198,6 +198,21 @@ describe("permissions CLI command", () => {
       }
     }
   });
+
+  it("watches a prompt whose CRLF line end arrives in two reads", async () => {
+    const [head, tail] = ["event: permission.prompt\r", "\ndata: {\"id\":\"event_1\",\"kind\":\"permission.prompt\",\"message\":\"Approval needed\"}\r\n\r\n"];
+    const server = createServer((_request, response) => {
+      response.writeHead(200, { "content-type": "text/event-stream" });
+      response.write(head);
+      setTimeout(() => response.end(tail), 100);
+    });
+    try {
+      const watched = await runPermissionsCommandJson(["watch", "--server", await listenTestServer(server), "--once", "--json"]);
+      expect(watched).toMatchObject({ event: { id: "event_1", kind: "permission.prompt", message: "Approval needed" } });
+    } finally {
+      await closeTestServer(server);
+    }
+  });
 });
 
 describe("a request that later calls were folded into", () => {

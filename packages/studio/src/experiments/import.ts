@@ -135,7 +135,7 @@ export function importLocalStudioExperiment(
     }
     name = nameRaw.trim();
   } else {
-    name = goal.slice(0, MAX_NAME_LEN);
+    name = textStart(goal, MAX_NAME_LEN);
   }
 
   const variantResultsRaw = own(outcomeRaw, "variantResults");
@@ -290,7 +290,7 @@ export function importLocalStudioExperiment(
     // No datasetVersion: a local run read no Studio dataset version, and the field, when present, names one (1 or more).
     entryId,
     name,
-    preset: { id: LOCAL_CLI_PRESET_ID, name: goal.slice(0, 120), version: 1 },
+    preset: { id: LOCAL_CLI_PRESET_ID, name: textStart(goal, 120), version: 1 },
     status: "completed",
     total: results.length,
     done: results.length,
@@ -310,3 +310,4 @@ export function importLocalStudioExperiment(
   experiments.save(stored);
   return { experiment: publicExperiment(stored), created: true };
 }
+import { textStart } from "../whole-text.js";

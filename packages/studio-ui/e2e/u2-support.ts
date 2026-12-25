@@ -72,7 +72,8 @@ export async function axeSerious(page: Page): Promise<string[]> {
   const found: string[] = [];
   for (const theme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: theme });
-    await page.waitForTimeout(100);
+    // The longest colour transition of the page takes 150 ms: measured sooner, a colour is still on its way.
+    await page.waitForTimeout(300);
     await page.evaluate(AXE);
     found.push(...await page.evaluate(async (scheme) => {
       const axe = (window as unknown as { axe: { run(context: Document, options: object): Promise<{ violations: any[] }> } }).axe;

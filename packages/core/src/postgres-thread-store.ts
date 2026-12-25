@@ -89,7 +89,7 @@ export class PostgresThreadStore implements ThreadStore {
   async append(sessionId: string, messages: readonly Message[]): Promise<void> {
     validateSessionId(sessionId);
     if (messages.length === 0) return;
-    const values: unknown[] = [sessionId, ...messages.map((message) => JSON.stringify(message))];
+    const values: unknown[] = [sessionId, ...messages.map((message) => wellFormedJson(message))];
     const rows = messages.map((_, index) => `(${index + 1}, $${index + 2}::jsonb)`).join(", ");
     await this.ensureTable();
     await this.query("append",
@@ -168,3 +168,4 @@ function decodeMessages(rows: Record<string, unknown>[], operation: "load" | "po
     throw new PostgresThreadStoreError(operation, "corrupt_message");
   }
 }
+import { wellFormedJson } from "./well-formed-json.js";

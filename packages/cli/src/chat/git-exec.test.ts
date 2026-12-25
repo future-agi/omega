@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -7,6 +8,21 @@ import { execGit } from "./git-exec.js";
 vi.mock("./windows-access-rights.js", () => ({
   windowsSystemDirectory: () => process.env.TEST_SYSTEM_DIRECTORY,
 }));
+
+it("a call that is stopped does not fail another one in the same folder at the same moment", async () => {
+  const repo = mkdtempSync(path.join(tmpdir(), "omega-git-exec-two-"));
+  try {
+    execFileSync("git", ["init", "-q"], { cwd: repo });
+    const stop = new AbortController();
+    const stopped = execGit(["diff"], { cwd: repo, timeoutMs: 30_000, signal: stop.signal });
+    const other = execGit(["diff"], { cwd: repo, timeoutMs: 30_000 });
+    stop.abort();
+    await expect(stopped).rejects.toThrow("stopped");
+    await expect(other).resolves.toBe("");
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
 
 describe("execGit", () => {
   const platform = process.platform;

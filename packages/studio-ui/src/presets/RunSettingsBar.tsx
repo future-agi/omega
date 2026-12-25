@@ -58,7 +58,7 @@ export function RunSettingsBar({ entryId, entryName, threadId, project, onProjec
       <div className="run-settings-controls" id={controlsId} onKeyDown={onKeyDown}>
         <div className="run-settings-sheet-head">
           <span className="run-settings-sheet-title">Run settings</span>
-          <button type="button" className="link-button" data-testid="run-settings-close" onClick={close}>Done</button>
+          <button type="button" className="link-button run-settings-close" data-testid="run-settings-close" onClick={close}>Done</button>
         </div>
         <PresetPicker entryId={entryId} entryName={entryName} />
         <ModelPicker entryId={entryId} threadId={threadId} visibleLabel />

@@ -250,9 +250,9 @@ A store without `redactMemoryOperations` never reads `verified: true`, and a ten
 
 The deletion flow is `packages/memory/src/memory-deletion.ts:125-218`. On a store with a data key, a live record that holds the erased text keeps the receipt at `verified: false` when it has the erased record's owner, has no owner and is in the erased record's workspace or session, has no readable place, or has metadata that links it to the erased record or to another record of that owner; a record of another owner with no such link is not compared: `packages/memory/src/memory-deletion.ts:194`, `packages/memory/src/memory-deletion.ts:723-740`, `packages/memory/src/stores/memory-audit-erasure-copy.ts:1099-1104`. The plain SHA-256 is at `packages/memory/src/memory-deletion.ts:112-117`, the receipt's keyed digest at `packages/memory/src/memory-deletion.ts:281-291` and the receipt field at `packages/memory/src/memory-deletion.ts:207`. The JSON form is `packages/memory/src/memory-deletion.ts:221-241`.
 
-A missing record sets `found: false`; `verified` still requires the record and its links to be absent, with no retained or unverifiable audit content and no reported physical residue. A store without `redactMemoryOperations` cannot verify erasure (`packages/memory/src/memory-deletion.ts:169-178`, `packages/memory/src/memory-deletion.ts:198`). A tenant view over the file store does not verify an id it may not delete: `packages/memory/src/internal/tenant-erasure-check.ts:18`, `packages/memory/src/internal/tenant-erasure-check.ts:36-61` and `packages/memory/src/memory-tenant-scoped-store.ts:316-320`.
+A missing record sets `found: false`; `verified` still requires the record and its links to be absent, with no retained or unverifiable audit content and no reported physical residue. A store without `redactMemoryOperations` cannot verify erasure (`packages/memory/src/memory-deletion.ts:288-305`, `packages/memory/src/memory-deletion.ts:198`). A tenant view over the file store does not verify an id it may not delete: `packages/memory/src/internal/tenant-erasure-check.ts:18`, `packages/memory/src/internal/tenant-erasure-check.ts:36-61` and `packages/memory/src/memory-tenant-scoped-store.ts:316-320`.
 
-The operation-log scrub keeps only structural fields and digests (`packages/memory/src/stores/memory.ts:2140-2150`), with the file-store rewrite at `packages/memory/src/stores/memory.ts:3608-3620`. A `snapshot.*` entry counts once for each scrubbed copy of the record (`packages/memory/src/stores/memory.ts:2156-2160`).
+The operation-log scrub keeps only structural fields and digests (`packages/memory/src/stores/memory.ts:2140-2150`), with the file-store rewrite at `packages/memory/src/stores/memory.ts:3637-3650`. A `snapshot.*` entry counts once for each scrubbed copy of the record (`packages/memory/src/stores/memory.ts:2156-2160`).
 
 With the file cipher on, the file store keeps keyed digests. The rewrite resolves the data key and passes it to the digester (`packages/memory/src/stores/memory.ts:3469-3475`), and the key is resolved only for an enabled cipher (`packages/memory/src/stores/memory.ts:16333-16335`). Each kept digest is an HMAC-SHA256 under a subkey of that key (`packages/memory/src/stores/memory-audit-digests.ts:85-101`).
 
@@ -295,7 +295,7 @@ The recipe clears the Google credential variables: a delete never embeds, so the
 
 <details><summary>Source</summary>
 
-The command, its flags and its JSON output: `packages/cli/src/memory-command.ts:761-806`. The default store path and `--store`: `packages/cli/src/memory-command.ts:2196-2202`.
+The command, its flags and its JSON output: `packages/cli/src/memory-command.ts:763-808`. The default store path and `--store`: `packages/cli/src/memory-command.ts:2198-2204`.
 
 </details>
 

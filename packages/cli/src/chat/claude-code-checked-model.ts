@@ -70,7 +70,7 @@ export function rulesOnClaude(settings: ManagedSettings): boolean {
 /**
  * Whether the rules hold only when Claude Code runs exactly the model that was checked for `name`: a denylist rule can be
  * about Anthropic's models, or the allowlist permits no more than some of their versions. A rule for the name itself
- * (`sonnet`) or for all of them (`anthropic/*`) permits whichever model Claude Code has for it.
+ * (`sonnet`) or for all of them (`claude-code/*`) permits whichever model Claude Code has for it.
  */
 function mustRunChecked(settings: ManagedSettings, name: string): boolean {
   const { allowlist, denylist = [] } = settings.models ?? {};

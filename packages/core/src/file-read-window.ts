@@ -125,9 +125,9 @@ export function windowFileContent(content: string, request: FileReadWindowReques
     }
     if (used + cost > budget) {
       if (characterPaging) {
-        const nextCharOffset = charOffset + budget;
+        const text = textStart(rendered, budget) || rendered.slice(0, budget), nextCharOffset = charOffset + text.length; // a window of one gives an emoji in two halves
         return {
-          text: rendered.slice(0, budget), startLine, endLine: startLine, totalLines,
+          text, startLine, endLine: startLine, totalLines,
           truncated: true, nextOffset: startLine, nextCharOffset,
           notice: `Line ${startLine} continues beyond the ${budget}-character window. ` +
             `Use file_read with offset=${startLine} and charOffset=${nextCharOffset} to continue; keep lineNumbers unchanged.`
@@ -135,7 +135,7 @@ export function windowFileContent(content: string, request: FileReadWindowReques
       }
       // A single line larger than the entire budget: hand back a prefix AND the exact shell command
       // that retrieves the rest, so "the tool cannot show me this" is never a dead end.
-      const slice = rendered.slice(0, budget);
+      const slice = textStart(rendered, budget);
       const target = request.path === undefined ? "<file>" : request.path;
       return {
         text: slice,
@@ -147,7 +147,7 @@ export function windowFileContent(content: string, request: FileReadWindowReques
         notice:
           `Line ${startLine} is ${rendered.length} characters — larger than the ${budget}-character window, so it was cut. ` +
           (request.oversizedLineHint ??
-            `For the remainder run: shell { command: "sed -n '${startLine}p' '${target}' | cut -c${budget + 1}-${rendered.length}" }`)
+            `For the remainder run: shell { command: "sed -n '${startLine}p' '${target}' | cut -c${slice.length + 1}-${rendered.length}" }`)
       };
     }
     collected.push(rendered);
@@ -177,3 +177,4 @@ export function windowFileContent(content: string, request: FileReadWindowReques
     notice: `Showing lines ${startLine}-${lastLine} of ${totalLines} (${reason}). Use offset=${lastLine + 1} to continue.`
   };
 }
+import { textStart } from "./society-text-cut.js";

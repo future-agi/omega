@@ -394,7 +394,7 @@ function extractSalientErrorLine(result: ToolResult): string {
     /\b(?:error|failed|fail|exception|traceback|assertion|cannot|denied|not found|syntax|undefined|segfault|panic|refused|timeout)\b/iu.test(l)
   );
   const picked = salient ?? lines[lines.length - 1] ?? lines[0]!;
-  return picked.slice(0, 120);
+  return textStart(picked, 120);
 }
 
 /**
@@ -599,3 +599,4 @@ export class HeadlessChildProcessReaper {
     };
   }
 }
+import { textStart } from "./society-text-cut.js";

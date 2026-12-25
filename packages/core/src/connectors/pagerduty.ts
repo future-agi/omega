@@ -678,7 +678,7 @@ function pick(value: unknown, keys: ReadonlyArray<readonly [string, string]>): R
 
 function capText(value: unknown, max: number): string | undefined {
   if (typeof value !== "string") return undefined;
-  return value.length <= max ? value : `${value.slice(0, max - 1)}…`;
+  return value.length <= max ? value : `${textStart(value, max - 1)}…`;
 }
 
 /** The `summary` of a reference object such as a service, user or schedule. */
@@ -746,3 +746,4 @@ function projectNote(value: unknown): JsonObject {
   put(out, "user", summaryOf(field(value, "user")));
   return out;
 }
+import { textStart } from "../society-text-cut.js";

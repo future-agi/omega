@@ -180,14 +180,14 @@ describe.each(e2eEngines())("U1 reconnect page in %s (built omega dev)", (engine
     expect(home.cards).toBeGreaterThan(0);
     expect(home.recent).toEqual([expect.stringMatching(/^DIV .*Where is my parcel A-1001 today\?/)]);
     expect([home.faded, home.inert, home.hidden]).toEqual([[], 0, false]);
-    // Header: places are words, not links; the theme still works.
+    // Header: places are words, not links; Help and the theme stay (header-deploy-menu.spec.ts).
     expect(await page.locator('[data-testid="header"] a[href]').count()).toBe(0);
-    expect(await page.locator(S.header).locator("button").count()).toBe(1);
+    expect(await page.locator(S.header).locator("button").count()).toBe(2);
     expect((await countControls(page)).count).toBeLessThanOrEqual(14);
     expect(await axeFindings(page), "axe on Home while omega dev is stopped").toEqual([]);
     const shot = await shoot(page, engine, "server-stopped", watched);
     expect(shot.narrowScroll, "scrollWidth at 390").toBeLessThanOrEqual(390);
-    // The workspace tab: not shown (its parts have no stopped mode), one quiet line in its place, no control but the theme and Try again now.
+    // The workspace tab: not shown (its parts have no stopped mode), one quiet line in its place, no control but Help, the theme and Try again now.
     expect(await other.locator('[data-testid="entry-view"]').isVisible()).toBe(false);
     expect(await text(other, '[data-testid="away-view"] p')).toBe("This view shows again once the page is connected to omega dev.");
     // The page still has its one heading (read by screen readers: where this is).
@@ -195,13 +195,13 @@ describe.each(e2eEngines())("U1 reconnect page in %s (built omega dev)", (engine
       .toEqual(["Router"]);
     const visible = await other.evaluate(() => [...document.querySelectorAll("a[href], button, input, select, textarea, summary")]
       .filter((element) => element.getClientRects().length > 0).map((element) => (element.getAttribute("aria-label") ?? element.textContent ?? "").trim()));
-    expect(visible).toEqual(["Theme: System. Change theme", "Try again now"]);
+    expect(visible).toEqual(["Help and keyboard shortcuts (?)", "Theme: System. Change theme", "Try again now"]);
     expect(await axeFindings(other), "axe on a workspace while omega dev is stopped").toEqual([]);
     const away = await shoot(other, engine, "server-stopped-workspace", watched);
     expect(away.narrowScroll, "scrollWidth at 390").toBeLessThanOrEqual(390);
     // At 390 the header is one row beside "Not following changes": it keeps the project's crumb (cut with an ellipsis if it must,
-    // its whole name its title, without the framework word) and, on a workspace, the agent's beside it, whole.
-    for (const [tab, crumbs] of [[other, ["studio-fixture", "Router"]], [page, ["studio-fixture"]]] as const) {
+    // its whole name its title, without the framework word) or, on a workspace, the agent's alone, whole.
+    for (const [tab, crumbs] of [[other, ["Router"]], [page, ["studio-fixture"]]] as const) {
       await tab.setViewportSize({ width: 390, height: 844 });
       const shown = await tab.evaluate(() => [...document.querySelectorAll('nav[aria-label="Breadcrumb"] > :not([aria-hidden="true"])')]
         .filter((element) => element.getClientRects().length > 0)

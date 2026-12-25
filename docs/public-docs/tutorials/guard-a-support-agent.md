@@ -731,7 +731,7 @@ Approving with `arguments` runs the reviewer's amount for every covered call whi
 
 <details><summary>Source</summary>
 
-The decision is settled and an edit checked against the schema by `settleApprovalDecision` (`packages/core/src/approval-arguments.ts:55-88`), and the model reads `editedCallMessage` (`packages/core/src/approval-arguments.ts:133-144`). The controller approves a covered call, with a grant's edited arguments, and queues the rest (`packages/core/src/permissions.ts:766-799`). A grant covers a call by tool, agent, user, expiry, permissions, arguments and duration, and a `session` grant by its `sessionId` alone (`packages/core/src/permissions.ts:1166-1196`); `revokeGrant` marks it revoked (`packages/core/src/permissions.ts:736-742`). The CLI reads `--arguments` and `--any-arguments` before it decides anything (`packages/cli/src/permissions-command.ts:321-386`).
+The decision is settled and an edit checked against the schema by `settleApprovalDecision` (`packages/core/src/approval-arguments.ts:55-88`), and the model reads `editedCallMessage` (`packages/core/src/approval-arguments.ts:133-144`). The controller approves a covered call, with a grant's edited arguments, and queues the rest (`packages/core/src/permissions.ts:766-799`). A grant covers a call by tool, agent, user, expiry, permissions, arguments and duration, and a `session` grant by its `sessionId` alone (`packages/core/src/permissions.ts:1166-1196`); `revokeGrant` marks it revoked (`packages/core/src/permissions.ts:736-742`). The CLI reads `--arguments` and `--any-arguments` before it decides anything (`packages/cli/src/permissions-command.ts:323-388`).
 
 </details>
 

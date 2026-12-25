@@ -780,3 +780,8 @@ export function chatEffortStartNotice(
   if (profile.fast?.defaultOn !== true || settings.fastTier !== undefined) return undefined;
   return `${profile.fast.label} is on by default on this route (${profile.fast.tradeoff}); /fast off uses the standard tier.`;
 }
+
+/** True for a Claude model on Anthropic's own API that refuses an effort level (Claude 4.5 and earlier take a thinking budget). */
+export function claudeTakesNoEffort(route: ChatEffortRoute): boolean {
+  return firstPartyRoute(route, "anthropic") && claudeVersion(routeLabel(route)) !== undefined && chatModelEffortProfile(route).levels.length === 0;
+}

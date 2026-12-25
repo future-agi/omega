@@ -8,6 +8,7 @@ import {
   CHAT_MANUAL_HANDOFF_COMMANDS,
   CHAT_MESSAGING_HANDOFF_VERIFY_COMMANDS
 } from "./handoff-command-paths.js";
+import { connectorById, listConnectors, savedConnectorState, type ConnectorCatalogEntry } from "./connectors.js";
 import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
 import {
@@ -311,6 +312,12 @@ export function createConnectionSlashCommand<Ctx>(
     source: "builtin",
     run: (line) => {
       const parsed = parseConnectionCommand(input, line);
+      // The full-screen chat takes `/connect <id>` before it gets here, so only a chat that cannot save a connector does this.
+      const connector = !parsed.json && slashToken(line.trim())?.toLowerCase() === "/connect" ? connectorById(parsed.target.toLowerCase()) : undefined;
+      if (connector !== undefined) {
+        writeOut(input.io, connectorNotSavedHere(connector, input.io.env));
+        return;
+      }
       const receipt = buildChatConnectionGuideReceipt({
         invokedAs: slashToken(line.trim()) ?? "/connect",
         target: parsed.target,
@@ -322,6 +329,20 @@ export function createConnectionSlashCommand<Ctx>(
       writeOut(input.io, formatChatConnectionGuideReceipt(receipt, parsed.json));
     }
   };
+}
+
+/** The answer to `/connect <id>` in a line-mode chat: what is saved, and where the command works. */
+function connectorNotSavedHere(connector: ConnectorCatalogEntry, env: NodeJS.ProcessEnv = process.env): string {
+  const saved = listConnectors("user", { env }).some(({ id, connected }) => id === connector.id && connected);
+  return [
+    "",
+    `  ${connector.label} (${connector.id}): ${saved ? savedConnectorState(connector, env) : "not saved yet"}`,
+    ...(saved
+      ? ["    See its state: /mcp list"]
+      : [`    This chat cannot save a connector. Type /connect ${connector.id} in the full-screen chat: omega chat without --no-tui.`]),
+    "    Nothing was changed by this command.",
+    ""
+  ].join("\n");
 }
 
 export function buildChatConnectionGuideReceipt(input: {

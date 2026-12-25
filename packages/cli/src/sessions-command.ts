@@ -16,7 +16,7 @@ import { formatLiveSessions, listLiveSessions, liveSessionListing, sendLiveSessi
 import { omegaToolCallContext, processAncestry, type ProcessEntry } from "./chat/tool-call-ancestry.js";
 import { chatSessionPromptLines, chatSessionsFullyErased, listChatSessionRecords, eraseChatSessions, unreadableChatSessionFiles } from "./chat-session-erasure.js"; import { deletionLeftovers, stillThereLines } from "./chat/deletion-leftovers.js"; import { resolveMemoryStorePath } from "./chat/memory-store-path.js";
 import { storableSessionName } from "./chat/session-name.js"; import { sessionIsOfProject, sessionProjectRef } from "./chat/session-project.js"; import { openChatSessionStore, restoreTranscript, resolveSessionStorePath } from "./chat/session-controls.js";
-import { withConfiguredChatStateDirectory } from "./chat/state-directory.js";
+import { withConfiguredChatStateDirectory } from "./chat/state-directory.js"; import { foldersWithChat } from "./chat/state-copies.js"; import { chatSessionStoreV2Root } from "./chat/session-store-v2.js";
 import { tuiInputHistoryFilePath } from "./chat/tui/input-history-store.js";
 import {
   SESSION_IMPORT_SOURCES,
@@ -317,21 +317,24 @@ async function runRemove(
   await mkdir(receiptDir, { recursive: true });
   const receipts = await eraseChatSessions(storePath, records, receiptDir, { reason: "session deletion", requestedBy: "omega sessions rm", env: ctx.env });
   const memoryFile = resolveMemoryStorePath([], workspaceRoot, chatStateEnv(workspaceRoot, ctx.env));
+  const recordsDir = path.join(chatSessionStoreV2Root(storePath), "records"), chatCopies = foldersWithChat(records.map(({ id }) => id), recordsDir, workspaceRoot, chatStateEnv(workspaceRoot, ctx.env));
   // Of the person whose session it was, also when no `--user` named one.
-  const leftovers = [...new Set([...new Set(records.map(userOf))].flatMap((user) => deletionLeftovers({ sessionNames: [sessionId], workspaceRoot, env: ctx.env, memoryFile, ...(typeof user === "string" ? { userId: user } : {}) })))];
+  const leftovers = [...new Set([...new Set(records.map(userOf))].flatMap((user) => deletionLeftovers({ sessionNames: [sessionId], workspaceRoot, env: ctx.env, memoryFile, chatCopies, recordsDir, ...(typeof user === "string" ? { userId: user } : {}) })))];
   const keptForUsers = nameless.length === 0 ? [] : [...new Set(inProject.map(userOf).filter((user) => typeof user === "string"))].sort();
   const { promptsKept, promptsUnattributed } = receipts[0]!;
+  const heldBy = [...new Set(receipts.flatMap((row) => row.heldBy))];
   const receipt = {
     ok: chatSessionsFullyErased(receipts),
     sessionId,
     removed: receipts.length,
     verified: receipts.filter((row) => row.verified).length,
+    ...(heldBy.length > 0 ? { heldBy } : {}),
     ...(promptsKept === true ? { promptsKept } : {}),
     ...(promptsUnattributed !== undefined ? { promptsUnattributed } : {}),
     ...(leftovers.length > 0 ? { stillThere: leftovers } : {}),
     ...(keptForUsers.length > 0 ? { keptForUsers } : {})
   };
-  ctx.out.write(ctx.json ? `${JSON.stringify({ sessionDelete: receipt })}\n` : `deleted session ${sessionId} · ${receipt.verified}/${receipt.removed} verified\n${[...chatSessionPromptLines(receipts, tuiInputHistoryFilePath(ctx.env)), ...stillThereLines(leftovers).map((line) => line.trim()), ...(keptForUsers.length > 0 ? [`Kept the session of that name of: ${keptForUsers.join(", ")}. --user <name> erases one.`] : [])].map((line) => `${line}\n`).join("")}`);
+  ctx.out.write(ctx.json ? `${JSON.stringify({ sessionDelete: receipt })}\n` : `deleted session ${sessionId} · ${receipt.verified}/${receipt.removed} verified\n${[...(heldBy.length > 0 ? [`Held by ${heldBy.slice(0, 3).join(", ")}${heldBy.length > 3 ? ` and ${heldBy.length - 3} more` : ""}.`] : []), ...chatSessionPromptLines(receipts, tuiInputHistoryFilePath(ctx.env)), ...stillThereLines(leftovers).map((line) => line.trim()), ...(keptForUsers.length > 0 ? [`Kept the session of that name of: ${keptForUsers.join(", ")}. --user <name> erases one.`] : [])].map((line) => `${line}\n`).join("")}`);
   return receipt.ok ? 0 : 1;
 }
 

@@ -1087,6 +1087,7 @@ describe.skipIf(!existsSync(bin) || process.platform === "win32")(
       const marks = path.join(scratch, "marks.jsonl");
       writeFileSync(marks, "");
       let stdout = "";
+      let stderr = "";
       const child: ChildProcess = spawn(
         process.execPath,
         [
@@ -1118,8 +1119,9 @@ describe.skipIf(!existsSync(bin) || process.platform === "win32")(
         },
       );
       child.stdout?.on("data", (chunk: Buffer) => (stdout += chunk.toString("utf8")));
+      child.stderr?.on("data", (chunk: Buffer) => (stderr += chunk.toString("utf8")));
       const exited = new Promise<number | null>((resolve) =>
-        child.once("exit", (code) => resolve(code)),
+        child.once("close", (code) => resolve(code)),
       );
       cleanups.push(() => {
         try {
@@ -1133,6 +1135,7 @@ describe.skipIf(!existsSync(bin) || process.platform === "win32")(
         child,
         exited,
         stdout: () => stdout,
+        stderr: () => stderr,
         marks: () =>
           readFileSync(marks, "utf8")
             .trim()
@@ -1251,6 +1254,19 @@ describe.skipIf(!existsSync(bin) || process.platform === "win32")(
       const [mark] = worker.marks();
       expect(Object.keys(without).filter((name) => mark!.env.includes(name))).toEqual([]);
       expect(mark!.env).toEqual(expect.arrayContaining(["PATH", "HOME", ...Object.keys(kept)]));
+    }, 60_000);
+
+    it("starts no Claude Code in local-only mode, and takes no member from a hub on this machine", async () => {
+      const local = await localHub();
+      enqueueMembers(local, 1);
+      const worker = startWorker(local, [], 0, { OMEGA_LOCAL_ONLY: "1" });
+      expect(await worker.exited).toBe(1);
+      expect(worker.stdout() + worker.stderr()).toMatch(
+        /Claude Code is off in local-only mode \(OMEGA_LOCAL_ONLY=1\).*Nothing was sent\./u,
+      );
+      expect(worker.marks()).toEqual([]);
+      expect(local.hub.results("alpha")).toEqual([]);
+      expect(local.hub.progressOf("alpha")).toEqual([]);
     }, 60_000);
 
     it("runs four members at once with --slots 4 and completes all four", async () => {

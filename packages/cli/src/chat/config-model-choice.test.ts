@@ -79,6 +79,27 @@ describe("a config file's backend and model hold no terminal control characters"
     expect(diagnostics).toMatchObject([{ source: "project", path: "fetchProvider" }]);
   });
 
+  it("leaves out a `backend` or `fetchProvider` longer than any id, and names the key, not the text", () => {
+    const [longest, tooLong] = ["z".repeat(200), "z".repeat(201)];
+    saveUser({ backend: "anthropic", model: "claude-opus-4-8" });
+    saveProject({ backend: tooLong, model: "gpt-4o", fetchProvider: tooLong });
+    const { config, diagnostics } = loadChatConfigWithDiagnostics(workspace, env);
+    expect(config).toMatchObject({ backend: "anthropic", model: "claude-opus-4-8" });
+    expect(config.fetchProvider).toBeUndefined();
+    expect(diagnostics.map(({ message }) => message)).toEqual([
+      'project chat config "backend" ignored because it has more than 200 characters. Its "model" is not used either.',
+      'project chat config "fetchProvider" ignored because it has more than 200 characters.',
+    ]);
+    saveProject({ backend: longest, model: "gpt-4o", fetchProvider: longest });
+    const kept = loadChatConfigWithDiagnostics(workspace, env);
+    expect(kept.config).toMatchObject({
+      backend: longest,
+      model: "gpt-4o",
+      fetchProvider: longest,
+    });
+    expect(kept.diagnostics).toEqual([]);
+  });
+
   it("keeps ordinary names, with slashes, colons and other scripts", () => {
     for (const model of ["accounts/fireworks/models/kimi-k3", "qwen2.5:3b", "modèle-é", "模型"]) {
       saveProject({ backend: "my-proxy", model });

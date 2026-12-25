@@ -3,7 +3,19 @@
 // names the copies on a TrajectDB server. Evidence class: deterministic fixtures through the public CLI entry (memoryCommand),
 // with trajectories and sessions written by the chat's own bridge and session store in temp folders. No model, no network: the
 // server is a stub transport. Synthetic data only.
-import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { FileMemoryStore, type AgentSpec } from "@omega/core";
@@ -21,9 +33,12 @@ import { storableSessionName } from "./chat/session-name.js";
 import { anotherChatNotice, registerLiveSession } from "./chat/live-sessions.js";
 import { ChatSessionStoreV2 } from "./chat/session-store-v2.js";
 import { createChatShare } from "./chat/share-surface.js";
+import { tuiComposerDraftFilePath } from "./chat/tui/composer-draft-store.js";
+import { eraseTurnRecords } from "./chat/trajectory-erasure.js";
 import {
   createTrajectDbBridge,
   defaultTrajectDbStorePath,
+  trajectoryUserId,
   type TrajectDbRemoteTransport,
 } from "./chat/trajectdb-bridge.js";
 
@@ -119,13 +134,13 @@ async function session(sessionId: string, userId?: string, project = "shop"): Pr
   ]);
 }
 
-/** Every trajectory left in the home, as `goal`. */
+/** Every trajectory left in the home, as `goal`, also in a file that a replacement left. */
 async function left(): Promise<string[]> {
   const root = path.join(home, "trajectories"),
     names = await readdir(root, { recursive: true }).catch(() => [] as string[]);
   const texts = await Promise.all(
     names
-      .filter((name) => name.endsWith(".jsonl"))
+      .filter((name) => /\.jsonl(?:\.|$)/u.test(name))
       .map((name) => readFile(path.join(root, name), "utf8").catch(() => "")),
   );
   return texts
@@ -653,6 +668,412 @@ describe("omega memory erase and the records of past turns", () => {
     expect((await erase("--user", "dana", "--blocks", "--transcripts")).last).toContain(
       "index.json cannot be read",
     );
+  });
+});
+
+const OF_ERASED = "(records of past turns) of the erased chat sessions";
+
+describe.runIf(process.getuid?.() !== 0 && process.platform !== "win32")(
+  "the past turns that a refused omega memory erase leaves",
+  () => {
+    const note = (): string => path.join(omega, "deleted-turn-records.json");
+    const project = ["--workspace-id", "shop", "--transcripts", "--blocks"];
+    /** Whether the files of past turns can be changed: a folder that is only read takes no new file. */
+    async function changeable(isSo: boolean): Promise<void> {
+      const root = path.join(home, "trajectories");
+      for (const folder of [root, path.join(root, "users")])
+        if (existsSync(folder)) await chmod(folder, isSo ? 0o700 : 0o500);
+    }
+    /** A project erase while they cannot: the sessions go, their turns stay. */
+    async function refused(): Promise<void> {
+      await changeable(false);
+      const result = await erase(...project);
+      await changeable(true);
+      expect(result.code).toBe(3);
+      expect(result.stdout).toMatch(/could not be erased \(EACCES\): run this erase again when/u);
+      expect(result.last).toContain(OF_ERASED);
+    }
+    const open = (sessionId: string) =>
+      registerLiveSession({
+        sessionId,
+        workspace: folder,
+        surface: "line",
+        env: process.env,
+        pid: process.ppid,
+      });
+    const mine = { project: "shop" };
+
+    it.each([undefined, "lee"])(
+      "the same erase names them until it can take them (user %s)",
+      async (user) => {
+        await session("s1", user);
+        await turn("mine", "s1", user, mine);
+        await turn("mine, names no project", "s1", user);
+        await turn("other session", "s2", user, mine);
+        await turn("other project", "s1", user, { project: "bakery" });
+        await turn("other user", "s1", "dana", mine);
+        await refused();
+        expect((await readFile(note(), "utf8")).includes("lee")).toBe(false);
+        await changeable(false);
+        const again = await erase(...project);
+        const json = await erase(...project, "--json");
+        await changeable(true);
+        expect([again.code, again.last]).toEqual([
+          3,
+          expect.stringContaining(`2 trajectories ${OF_ERASED}`),
+        ]);
+        expect([json.code, JSON.parse(json.stdout)]).toEqual([
+          3,
+          expect.objectContaining({ trajectoriesErased: 0, trajectoriesLeft: 2 }),
+        ]);
+        const preview = await erase(...project, "--dry-run");
+        expect([preview.code, preview.stdout]).toEqual([
+          0,
+          expect.stringContaining("  2 trajectories (records of past turns)\n"),
+        ]);
+        expect(existsSync(note())).toBe(true);
+        const done = await erase(...project);
+        expect([done.code, done.stdout]).toEqual([
+          0,
+          expect.stringContaining("  2 trajectories (records of past turns) erased\n"),
+        ]);
+        expect(await left()).toEqual(["other project", "other session", "other user"]);
+        expect(existsSync(note())).toBe(false);
+        expect((await erase(...project)).code).toBe(1);
+      },
+    );
+
+    it("a later erase of other sessions of the project takes them too", async () => {
+      await session("s1", "lee");
+      await turn("mine", "s1", "lee", mine);
+      await refused();
+      await session("s2");
+      await turn("later", "s2", undefined, mine);
+      const result = await erase(...project);
+      expect([result.code, result.last]).toEqual([0, "not erased here: nothing"]);
+      expect(await left()).toEqual([]);
+    });
+
+    it("only an erase that would take the session takes them", async () => {
+      await session("s1");
+      await session("s1", "lee", "bakery");
+      await session("s2");
+      await turn("mine", "s1", undefined, mine);
+      await turn("of s2", "s2", undefined, mine);
+      await turn("of lee", "s1", "lee", { project: "bakery" });
+      await refused();
+      await changeable(false);
+      expect((await erase("--workspace-id", "bakery", "--transcripts")).code).toBe(3);
+      await changeable(true);
+      const all = await left();
+      for (const other of [
+        ["--workspace-id", "garden"],
+        ["--sessions", "s3"],
+        ["--sessions", "s2", "--user", "dana", "--workspace-id", "garden"],
+        ["--user", "dana"],
+      ])
+        expect([other, (await erase(...other, "--transcripts")).code]).toEqual([other, 1]);
+      expect(await left()).toEqual(all);
+      // --sessions takes the sessions of no user, and with --user those of that user.
+      expect((await erase("--sessions", "s1", "--transcripts")).code).toBe(0);
+      expect(await left()).toEqual(["of lee", "of s2"]);
+      expect((await erase("--user", "lee", "--transcripts")).code).toBe(0);
+      expect(await left()).toEqual(["of s2"]);
+      expect(await readFile(note(), "utf8")).not.toContain("s1");
+      expect((await erase(...project)).code).toBe(0);
+      expect([await left(), existsSync(note())]).toEqual([[], false]);
+    });
+
+    it("they stay, and are named, while a chat of that name is open in the folder", async () => {
+      await session("s1");
+      await turn("mine", "s1", undefined, mine);
+      await refused();
+      const window = open("s1");
+      const kept = await erase(...project);
+      window.close();
+      expect(kept.code).toBe(1);
+      expect(kept.stdout + kept.stderr).toContain(`Not erased: 1 trajectory ${OF_ERASED}.`);
+      expect(await left()).toEqual(["mine"]);
+      expect((await erase(...project)).code).toBe(0);
+      expect(await left()).toEqual([]);
+    });
+
+    it("they stay when the list of open chats cannot be read, exit 3", async () => {
+      await session("s1");
+      await turn("mine", "s1", undefined, mine);
+      await refused();
+      await session("s2");
+      await writeFile(path.join(home, "live-sessions"), "SYNTH");
+      const result = await erase(...project);
+      expect([result.code, await left()]).toEqual([3, ["mine"]]);
+      expect(result.stdout).toContain("1 trajectory (records of past turns), which may be an open");
+      expect(existsSync(note())).toBe(true);
+    });
+
+    it("they stay when a chat store that the erase leaves has a session of that name", async () => {
+      await session("s1");
+      await turn("mine", "s1", undefined, mine);
+      await refused();
+      const store = new ChatSessionStoreV2(path.join(omega, "own.json"), {
+        notify: () => undefined,
+      });
+      await resolveSessionRecord(store, AGENT, "s1", "shop", undefined);
+      expect((await erase(...project)).code).toBe(1);
+      expect(await left()).toEqual(["mine"]);
+    });
+
+    it("a file that cannot be read stops an erase of them alone, and is named", async () => {
+      await session("s1", "lee");
+      await turn("mine", "s1", "lee", mine);
+      await refused();
+      const users = path.join(home, "trajectories", "users"),
+        file = path.join(users, (await readdir(users)).find((name) => name.endsWith(".jsonl"))!);
+      await chmod(file, 0o000);
+      const alone = await erase(...project);
+      await session("s2");
+      const withOther = await erase(...project);
+      await chmod(file, 0o600);
+      expect(alone.code).toBe(1);
+      expect(alone.stdout + alone.stderr).toContain(`cannot be read (EACCES). Nothing was erased.`);
+      expect([withOther.code, withOther.stdout]).toEqual([
+        3,
+        expect.stringContaining(`${file} could not be erased (EACCES)`),
+      ]);
+      expect((await erase(...project)).code).toBe(0);
+      expect(await left()).toEqual([]);
+    });
+
+    it("/delete --all and the erase find what the other one left", async () => {
+      const deleted = (sessionIds: string[], all: boolean) =>
+        eraseTurnRecords(sessionIds, {
+          file: path.join(home, "trajectories", "trajectories.jsonl"),
+          workspaceRoot: folder,
+          userId: "lee",
+          projectId: "shop",
+          env: process.env,
+          all,
+          otherSessions: new Set(),
+        });
+      await session("s1", "lee");
+      await turn("mine", "s1", "lee", mine);
+      await refused();
+      expect(deleted([], true)).toEqual({ turnRecordsErased: 1 });
+      expect([await left(), existsSync(note())]).toEqual([[], false]);
+
+      await turn("by delete", "s1", "lee", mine);
+      await changeable(false);
+      expect(deleted(["s1"], false)).toMatchObject({
+        turnRecordsErased: 0,
+        turnRecordsKept: "EACCES",
+      });
+      await changeable(true);
+      expect((await erase(...project)).code).toBe(0);
+      expect([await left(), existsSync(note())]).toEqual([[], false]);
+    });
+
+    it("counts them, and takes none, for a session whose long name rows have cut", async () => {
+      const long = `s-${"long name ".repeat(20)}end`;
+      await session(long);
+      await turn("mine", long, undefined, mine);
+      await turn("of a name with the same start", `${long} too`, undefined, mine);
+      const first = await erase(...project);
+      expect([first.code, first.last]).toEqual([
+        0,
+        expect.stringContaining(`2 trajectories ${OF_ERASED}`),
+      ]);
+      for (const selection of [project, ["--sessions", long, "--transcripts"]]) {
+        const again = await erase(...selection);
+        expect(again.code).toBe(1);
+        expect(again.stdout + again.stderr).toContain(`Not erased: 2 trajectories ${OF_ERASED}.`);
+      }
+      expect(await left()).toHaveLength(2);
+    });
+  },
+);
+
+describe("omega memory erase and what a replacement that did not end left beside a file of past turns", () => {
+  const LEFT = ".0f8fad5b-d9cb-469f-a165-70867728950e.old";
+  const project = ["--workspace-id", "shop", "--transcripts", "--blocks"];
+  /** The file of a user's past turns gets the name of a leftover, as when the new one never got the name. */
+  async function moveAside(userId: string): Promise<string> {
+    const file = defaultTrajectDbStorePath(process.env, userId);
+    await rename(file, `${file}${LEFT}`);
+    return `${file}${LEFT}`;
+  }
+
+  it("--user takes the rows there too and counts each once; another user's stay", async () => {
+    await remember("dana");
+    await turn("dana one", "s1", "dana");
+    await turn("lee one", "s1", "lee");
+    await writeFile(
+      path.join(omega, "trajectories.jsonl"),
+      await readFile(defaultTrajectDbStorePath(process.env, "lee"), "utf8"),
+    );
+    await writeFile(
+      path.join(omega, `trajectories.jsonl${LEFT}`),
+      `${await readFile(defaultTrajectDbStorePath(process.env, "lee"), "utf8")}${await readFile(defaultTrajectDbStorePath(process.env, "dana"), "utf8")}`,
+    );
+    const file = await moveAside("dana");
+    await writeFile(`${file}.new`, await readFile(file, "utf8"));
+    const preview = await erase("--user", "dana", "--dry-run");
+    expect(preview.stdout).toContain("  2 trajectories (records of past turns)\n");
+    const result = await erase("--user", "dana");
+    expect([result.code, result.stdout]).toEqual([
+      0,
+      expect.stringContaining("  2 trajectories (records of past turns) erased\n"),
+    ]);
+    expect(await left()).toEqual(["lee one"]);
+    expect((await readdir(omega)).filter((name) => name.startsWith("trajectories"))).toEqual([
+      "trajectories.jsonl",
+    ]);
+  });
+
+  it.runIf(process.getuid?.() !== 0 && process.platform !== "win32")(
+    "a leftover that cannot be read is named, exit 3, and a later erase takes its rows",
+    async () => {
+      await session("s1", "lee");
+      await turn("mine", "s1", "lee", { project: "shop" });
+      await turn("other project", "s1", "lee", { project: "bakery" });
+      const file = await moveAside("lee");
+      await chmod(file, 0o000);
+      const refused = await erase(...project);
+      expect([refused.code, refused.stdout]).toEqual([
+        3,
+        expect.stringContaining(`${file} could not be erased (EACCES)`),
+      ]);
+      expect(refused.last).toContain(`the records of past turns in ${file}`);
+      await session("s2");
+      const json = await erase(...project, "--json");
+      expect([json.code, JSON.parse(json.stdout)]).toEqual([
+        3,
+        expect.objectContaining({ trajectoryFilesFailed: [{ file, code: "EACCES" }] }),
+      ]);
+      await chmod(file, 0o600);
+      const done = await erase(...project);
+      expect([done.code, done.stdout]).toEqual([
+        0,
+        expect.stringContaining("  1 trajectory (records of past turns) erased\n"),
+      ]);
+      expect(await left()).toEqual(["other project"]);
+    },
+  );
+});
+
+describe("omega memory erase and what it cannot tell or does not take", () => {
+  const project = ["--workspace-id", "shop", "--transcripts", "--blocks"];
+  const typed = (): string => path.join(home, "chat-input-history.jsonl");
+  const type = (text: string): Promise<void> =>
+    writeFile(typed(), `${JSON.stringify({ at: new Date().toISOString(), text })}\n`, {
+      flag: "a",
+    });
+
+  it.each([
+    ["the erased chat", '{"sessionId":"s1",', 3, "is damaged and still names what was erased"],
+    ["another chat", '{"sessionId":"s2",', 0, "is damaged, and nobody can tell whose it is"],
+    ["no chat", "{", 0, "is damaged, and nobody can tell whose it is"],
+  ])(
+    "names a damaged line of past turns by its number: one that names %s",
+    async (_, start, code, words) => {
+      await turn("stays", "s9", undefined, { workspace: path.join(home, "elsewhere") });
+      await session("s1");
+      await turn("mine", "s1");
+      const file = defaultTrajectDbStorePath(process.env),
+        line = `${start}"goal":"SYNTH the end of this line is lo`;
+      await writeFile(file, `${line}\n`, { flag: "a" });
+      const result = await erase(...project);
+      expect([result.code, result.stdout]).toEqual([
+        code,
+        expect.stringContaining(`  past turns: line 2 of ${file} ${words}: look at it`),
+      ]);
+      expect(result.last).toContain("not erased here: a damaged line in the records of past turns");
+      const text = await readFile(file, "utf8");
+      expect(text.split("\n")[1]).toBe(line);
+      expect(text).not.toContain("mine");
+    },
+  );
+
+  it("does not fail the erase of one user for a damaged line that names another", async () => {
+    await remember("dana");
+    await remember("rosa");
+    const file = defaultTrajectDbStorePath(process.env);
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(
+      file,
+      `{"goal":"SYNTH lo\n{"userId":"${trajectoryUserId("dana")}","goal":"lo\n`,
+    );
+    const failed = { file, code: "damaged line", lines: [1, 2] };
+    for (const [user, code, found] of [
+      ["rosa", 0, failed],
+      ["dana", 3, { ...failed, mayBeErased: [2] }],
+    ] as const) {
+      const result = await erase("--user", user, "--json");
+      expect([result.code, JSON.parse(result.stdout)]).toEqual([
+        code,
+        expect.objectContaining({ erased: 1, verified: 1, trajectoryFilesFailed: [found] }),
+      ]);
+    }
+  });
+
+  it("leaves no damaged line in the prompt history when it erases a chat", async () => {
+    await session("s1");
+    await writeFile(typed(), '{"text":"SYNTH the end of this line is lo\n');
+    const result = await erase(...project);
+    expect([result.code, result.last]).toEqual([0, "not erased here: nothing"]);
+    expect(await readFile(typed(), "utf8")).toBe("");
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "ends when the project brings links to something that is no file, and names them",
+    async () => {
+      await session("s1");
+      await symlink("/dev/null", path.join(omega, "trajectories.jsonl"));
+      for (const name of ["deleted-turn-records.json", "trajectory-servers.json"])
+        await symlink("/dev/null", path.join(omega, name));
+      const result = await erase(...project);
+      expect([result.code, result.stdout]).toEqual([
+        3,
+        expect.stringContaining("past turns in /dev/null could not be erased (not a file)"),
+      ]);
+    },
+  );
+
+  it("names the prompt history when a line there holds an erased record, or names no chat", async () => {
+    await remember("dana");
+    await type("/remember SYNTH record of dana, please");
+    const alone = await erase("--user", "dana");
+    expect([alone.code, alone.last]).toEqual([
+      0,
+      expect.stringContaining(
+        `typed prompts in ${typed()} that hold erased text (/history prompts`,
+      ),
+    ]);
+    await session("s1");
+    await rm(typed());
+    await type("!echo SYNTH a shell line");
+    const may = await erase(...project);
+    expect([may.code, may.last]).toEqual([
+      0,
+      expect.stringContaining(`typed prompts in ${typed()} that may be from what was erased`),
+    ]);
+    await session("s2");
+    await type("!echo SYNTH another one");
+    const json = JSON.parse((await erase(...project, "--json")).stdout) as object;
+    expect(json).toMatchObject({ promptsUnclear: 1, promptsLeftIn: typed() }); // the first one is older than s2
+    expect(json).not.toHaveProperty("promptsLeft");
+  });
+
+  it("names an unsent message that is kept under the name of an erased session", async () => {
+    await session("s1");
+    const file = tuiComposerDraftFilePath("s1", process.env);
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, '{"text":"SYNTH not sent","pastes":[]}');
+    const result = await erase(...project);
+    expect([result.code, result.last]).toEqual([
+      0,
+      expect.stringContaining(
+        `an unsent message of a session of this name, maybe of another chat (delete ${file})`,
+      ),
+    ]);
   });
 });
 

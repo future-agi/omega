@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { tmpdir } from "node:os";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -138,6 +138,120 @@ async function submitSlashLine(stdin: { write: (s: string) => void }, lastFrame:
   await pause(COMPOSER_ALT_ENTER_MS + 10);
   stdin.write("\r");
 }
+
+describe("a /model id alone goes back to the provider the chat came from", () => {
+  const BOTH: readonly TuiModelOption[] = [
+    { vendor: "openai", label: "OpenAI", defaultModel: "gpt-5.5", configured: true, via: "env" },
+    { vendor: "openai-chatgpt", label: "ChatGPT", defaultModel: "gpt-5.5", configured: true, via: "connect" },
+    { vendor: "google", label: "Google", defaultModel: "gemini-3-pro", configured: true, via: "env" },
+  ];
+  const onKey: TuiStatus = { ...STATUS, model: "gpt-5.5", vendor: "openai", keylessFallback: false };
+
+  /** The provider `/model gpt-5.5` binds after the chat went from the OpenAI key to Google; `inTurn` is what Omega did itself before. */
+  async function wayBack(inTurn: readonly Partial<TuiStatus>[] = []): Promise<unknown> {
+    const base = scriptedController(BOTH);
+    let handlers: TuiEventHandlers | undefined;
+    const controller = { ...base, start: (next: TuiEventHandlers) => { handlers = next; next.onModelOptions(BOTH); next.onStatus(onKey); } };
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={onKey} columns={100} detectReusableLogins={NO_SAVED_LOGIN} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    for (const status of inTurn) { handlers!.onStatus(status); await settle(); await pause(); }
+    base.start(handlers!); // its switches report to the same screen
+    handlers!.onStatus({ model: "gemini-3-pro", vendor: "google", busy: false, autoModel: false, keylessFallback: false });
+    await settle();
+    await pause();
+    await submitSlashLine(stdin, lastFrame, "/model gpt-5.5");
+    await vi.waitFor(() => expect(controller.switchModel).toHaveBeenCalled());
+    return controller.switchModel.mock.calls[0]![0];
+  }
+
+  it("a chat on the OpenAI key does not come back on the ChatGPT account", async () => {
+    expect(await wayBack()).toBe("openai");
+  });
+
+  it("a resumed chat, now on Google, is not moved to the ChatGPT account", async () => {
+    const google: TuiStatus = { ...STATUS, model: "gemini-3-pro", vendor: "google", keylessFallback: false };
+    const base = scriptedController(BOTH);
+    const controller = { ...base, start: (next: TuiEventHandlers) => { next.onModelOptions(BOTH); next.onStatus(google); } };
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={google} columns={100} detectReusableLogins={NO_SAVED_LOGIN} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await submitSlashLine(stdin, lastFrame, "/model gpt-5.5");
+    await vi.waitFor(() => expect(controller.switchModel).toHaveBeenCalled());
+    expect(controller.switchModel.mock.calls[0]![0]).toBe("openai");
+  });
+
+  it("a /model typed while Omega still starts keeps the provider the chat was started on", async () => {
+    const back = async (backend: string, rows = BOTH, model = "gpt-5.5"): Promise<unknown> => {
+      const starting: TuiStatus = { ...STATUS, model, providerId: backend, keylessFallback: false };
+      const base = scriptedController(rows);
+      let handlers: TuiEventHandlers | undefined;
+      const controller = { ...base, start: (next: TuiEventHandlers) => { base.start(next); handlers = next; next.onModelOptions(rows); } };
+      const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={starting} columns={100} detectReusableLogins={NO_SAVED_LOGIN} />);
+      await vi.waitFor(() => expect(handlers).toBeDefined());
+      await settle();
+      await submitSlashLine(stdin, lastFrame, "/model google gemini-3-pro");
+      await vi.waitFor(() => expect(controller.switchModel).toHaveBeenCalledTimes(1));
+      handlers!.onStatus({ busy: false, model: "gemini-3-pro", vendor: "google" });
+      await settle();
+      await pause();
+      await submitSlashLine(stdin, lastFrame, `/model ${model}`);
+      await vi.waitFor(() => expect(controller.switchModel).toHaveBeenCalledTimes(2));
+      return controller.switchModel.mock.calls[1]![0];
+    };
+    expect(await back("openai")).toBe("openai");
+    expect(await back("chatgpt-subscription")).toBe("openai-chatgpt");
+    expect(await back("openai-chatgpt")).toBe("openai-chatgpt");
+    // A provider that could not start without a key is not a way back.
+    expect(await back("openai", BOTH.map((row) => ({ ...row, configured: row.vendor !== "openai" })))).toBe("openai-chatgpt");
+    // Claude Code signs in by itself and is no configured provider: it is a way back all the same.
+    const claude = [
+      { vendor: "anthropic", label: "Anthropic", defaultModel: "claude-opus-5-5", configured: true, via: "env" },
+      { vendor: "claude-code", label: "Claude Code", defaultModel: "claude-opus-5-5", configured: false, via: "local", credential: "local-cli" },
+    ] as const satisfies readonly TuiModelOption[];
+    expect(await back("claude-code", [...BOTH, ...claude], "claude-opus-5-5")).toBe("claude-code");
+  });
+
+  it("the provider a status named counts, not the one the launch asked for", async () => {
+    const account: TuiStatus = { ...STATUS, providerId: "openai", model: "gpt-5.5", vendor: "openai-chatgpt", keylessFallback: false };
+    const controller = scriptedController(BOTH);
+    let handlers: TuiEventHandlers | undefined;
+    const start = controller.start.bind(controller);
+    controller.start = (next: TuiEventHandlers) => { start(next); handlers = next; next.onModelOptions(BOTH); next.onStatus(account); };
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={account} columns={100} detectReusableLogins={NO_SAVED_LOGIN} />);
+    await vi.waitFor(() => expect(handlers).toBeDefined());
+    handlers!.onStatus({ busy: false, model: "gemini-3-pro", vendor: "google" });
+    await settle();
+    await pause();
+    await submitSlashLine(stdin, lastFrame, "/model gpt-5.5");
+    await vi.waitFor(() => expect(controller.switchModel).toHaveBeenCalled());
+    expect(controller.switchModel.mock.calls[0]![0]).toBe("openai-chatgpt");
+  });
+
+  it("a status that names no provider for a model that answers is no way back to the offline echo", async () => {
+    const GROQ: readonly TuiModelOption[] = [
+      ...BOTH,
+      { vendor: "groq", label: "Groq", defaultModel: "openai/gpt-oss-120b", configured: true, via: "env" },
+      { vendor: "echo", label: "echo", defaultModel: "echo", configured: true, via: "local" },
+    ];
+    const unnamed: TuiStatus = { ...STATUS, model: "groq/openai/gpt-oss-120b", vendor: "echo", keylessFallback: false };
+    const base = scriptedController(GROQ);
+    let handlers: TuiEventHandlers | undefined;
+    const controller = { ...base, start: (next: TuiEventHandlers) => { handlers = next; base.start(next); next.onModelOptions(GROQ); next.onStatus(unnamed); } };
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={unnamed} columns={100} detectReusableLogins={NO_SAVED_LOGIN} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    handlers!.onStatus({ model: "gemini-3-pro", vendor: "google", busy: false });
+    await settle();
+    await pause();
+    await submitSlashLine(stdin, lastFrame, "/model groq/openai/gpt-oss-120b");
+    await vi.waitFor(() => expect(controller.switchModel).toHaveBeenCalled());
+    expect(controller.switchModel.mock.calls[0]!.slice(0, 2)).toEqual(["groq", "openai/gpt-oss-120b"]);
+  });
+
+  it("a provider Omega picked itself, in a turn or with /model auto, is not where the person put the chat", async () => {
+    const account = { model: "gpt-5.5", vendor: "openai-chatgpt" };
+    expect(await wayBack([{ ...account, busy: true }])).toBe("openai");
+    expect(await wayBack([{ ...account, autoModel: true }])).toBe("openai");
+  });
+});
 
 describe("a /model pick of a provider with no key opens that provider's key field (FR-03, PWR-19)", () => {
   it("typed `/model together <model>`: the key field for Together AI, then the key is stored and the switch completes", async () => {
@@ -300,6 +414,41 @@ describe("a /model pick of a provider with no key opens that provider's key fiel
     });
   });
 
+  it.each([
+    ["/model mybox/small", "small"],
+    ["/model mybox mybox/small", "mybox/small"],
+    ["/model mybox", undefined],
+  ])("typed `%s` starts a refused session there and saves the choice", async (line, model) => {
+    const options: readonly TuiModelOption[] = [
+      ...OPTIONS,
+      { vendor: "mybox", label: "My box", defaultModel: "large", configured: true, via: "local" },
+    ];
+    const retryStart = vi.fn(async () => ({ ok: true, vendor: "mybox", model: model ?? "large" }));
+    const controller = Object.assign(scriptedController(options), { hasStartupFailure: () => true, retryStart });
+    const root = mkdtempSync(path.join(tmpdir(), "omega-refused-start-"));
+    try {
+      const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} workspaceRoot={root} env={{ OMEGA_HOME: path.join(root, "home") }} detectReusableLogins={NO_SAVED_LOGIN} />);
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+      await submitSlashLine(stdin, lastFrame, line);
+      await vi.waitFor(() => expect(flat(lastFrame())).toContain(`✓ model → ${model?.startsWith("mybox/") ? model : `mybox/${model ?? "large"}`}`));
+      expect(retryStart).toHaveBeenCalledWith("mybox", model);
+      expect(controller.switchModel).not.toHaveBeenCalled();
+      expect(JSON.parse(readFileSync(path.join(root, ".omega", "chat.config.json"), "utf8"))).toMatchObject({ backend: "mybox" });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("a refused session that still cannot start says why", async () => {
+    const options: readonly TuiModelOption[] = [{ vendor: "mybox", label: "My box", defaultModel: "large", configured: true, via: "local" }];
+    const retryStart = vi.fn(async () => ({ ok: false, reason: "mybox could not start" }));
+    const controller = Object.assign(scriptedController(options), { hasStartupFailure: () => true, retryStart });
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} detectReusableLogins={NO_SAVED_LOGIN} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await submitSlashLine(stdin, lastFrame, "/model mybox small");
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("mybox could not start"));
+  });
+
   it("typed `/model openai gpt-4o` (p21): the OpenAI key field, not the refusal", async () => {
     const controller = scriptedController();
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={80} detectReusableLogins={NO_SAVED_LOGIN} />);
@@ -308,6 +457,16 @@ describe("a /model pick of a provider with no key opens that provider's key fiel
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("OpenAI needs an API key"));
     expect(lastFrame() ?? "").toContain("paste it to switch to gpt-4o");
     expect(lastFrame() ?? "").not.toContain("not configured");
+  });
+
+  it("a key that another window saved since the list was made is used, and not asked for", async () => {
+    const controller = scriptedController();
+    controller.modelOptionsNow = () => OPTIONS.map((o) => (o.vendor === "openai" ? { ...o, configured: true, via: "connect" as const } : o));
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} detectReusableLogins={NO_SAVED_LOGIN} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await submitSlashLine(stdin, lastFrame, "/model openai gpt-4o");
+    await vi.waitFor(() => expect(controller.switchModel).toHaveBeenCalledWith("openai", "gpt-4o"));
+    expect(lastFrame() ?? "").not.toContain("needs an API key");
   });
 
   it("a local server row is not asked for a key: the pick goes to the controller, which asks the server", async () => {

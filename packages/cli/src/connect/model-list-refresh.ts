@@ -52,7 +52,7 @@ import {
 import { ollamaHostBaseUrl } from "./ollama-host.js";
 import {
   OmegaConnectStore,
-  connectHomeDir, savedProfileHomeDir,
+  connectHomeDir,
   type ConnectConfig,
   type ConnectVendor,
 } from "./store.js";
@@ -404,17 +404,16 @@ async function planProviderListings(
   dir: string,
   trigger: "startup" | "manual",
 ): Promise<readonly { readonly vendor: ProviderListVendor; readonly plan: ListingPlan }[]> {
-  let config: ConnectConfig | undefined;
-  try {
-    config = await new OmegaConnectStore({ env, dir }).load();
-    const own = dir === connectHomeDir(env) ? savedProfileHomeDir(env) : undefined; // a chat reads the keys there first
-    if (own !== undefined) config = { ...config, credentials: { ...config.credentials, ...(await new OmegaConnectStore({ dir: own }).load()).credentials } };
-  } catch {
+  const homes = dir === connectHomeDir(env) ? keyHomes(env) : { own: dir, base: dir, profile: "" };
+  const configs = new Map<string, ConnectConfig | undefined>();
+  for (const home of new Set([homes.own, homes.base])) {
     // An unreadable store (loose permissions, malformed) lists nothing from it; env keys and key files still count.
+    configs.set(home, await new OmegaConnectStore({ env, dir: home }).load().catch(() => undefined));
   }
   const out: { vendor: ProviderListVendor; plan: ListingPlan }[] = [];
   for (const vendor of PROVIDER_LIST_VENDORS) {
-    const plan = await planProviderListing(vendor, env, dir, config, trigger);
+    const home = keyHomeOf(vendor, homes); // the key that a chat sends to this provider asks for its list too
+    const plan = await planProviderListing(vendor, env, home, configs.get(home), trigger);
     if (plan.kind !== "absent") out.push({ vendor, plan });
   }
   return out;
@@ -854,3 +853,4 @@ export async function modelsRefreshCommand(
   );
   return result.status === "failed" ? 1 : 0;
 }
+import { keyHomeOf, keyHomes } from "../chat/key-homes.js";

@@ -392,6 +392,7 @@ describe("lifecycle-hooks security gates", () => {
       PATH: process.env.PATH ?? "",
       HOME: process.env.HOME ?? workspace,
       TMPDIR: tmpdir(),
+      OMEGA_LOCAL_ONLY: "1",
       OPENAI_API_KEY: fakeOpenAi,
       ANTHROPIC_API_KEY: fakeAnthropic,
       FI_API_KEY: fakeFiKey,
@@ -414,6 +415,9 @@ describe("lifecycle-hooks security gates", () => {
     expect(scrubbed.CUSTOM_PRIVATE_VAR).toBeUndefined();
     expect(scrubbed.OMEGA_HOOK_EVENT).toBe("PreToolUse");
     expect(scrubbed.OMEGA_WORKSPACE_ROOT).toBeDefined();
+    // An omega command in the hook keeps local-only mode; without the setting its name does not appear.
+    expect(scrubbed.OMEGA_LOCAL_ONLY).toBe("1");
+    expect(buildScrubbedHookEnv({ PATH: "/usr/bin" }, { event: "PreToolUse", workspaceRoot: workspace })).not.toHaveProperty("OMEGA_LOCAL_ONLY");
 
     // Real subprocess verification: dump observed process.env keys & stdin JSON.
     const hookScript = [
@@ -462,6 +466,7 @@ describe("lifecycle-hooks security gates", () => {
       expect(observed.env[varName]).toBeUndefined();
     }
     expect(observed.env.OMEGA_HOOK_EVENT).toBe("PreToolUse");
+    expect(observed.env.OMEGA_LOCAL_ONLY).toBe("1");
     expect(observed.stdin.event).toBe("PreToolUse");
     expect(observed.stdin.toolName).toBe("write_file");
     expect(observed.stdin.toolInput.apiKey).toBe("[REDACTED]");

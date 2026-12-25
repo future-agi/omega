@@ -6,7 +6,7 @@
       "packages/core/src/final-message-content-blocks.test.ts:87-321": [{ "text": "describe(\"typed reasoning and citations on the final message\", () => {", "sha": "8e139f0abcff" }],
       "packages/core/src/framework.ts:1734-1783": [{ "text": "private defaultAgentId: AgentId | undefined;", "sha": "81a0b4d2407e" }],
       "packages/core/src/framework.ts:2725-2761": [{ "text": "const gate = this.runtime.memoryWriteGate;", "sha": "d526cef84404" }],
-      "packages/core/src/framework.ts:2834-2852": [{ "text": "}", "sha": "75a3db7d221a" }],
+      "packages/core/src/framework.ts:2844-2862": [{ "text": "private runOptions<TOptions extends OmegaAppRunOptions>(options?: TOptions): TOptions & OmegaAppRunOptions {", "sha": "c810bfe329fd" }],
       "packages/core/src/framework.ts:4688-4718": [{ "text": "id: options.id ?? \"structured-responses\",", "sha": "9d5c0ddda33a" }],
       "packages/core/src/framework.ts:5501-5513": [{ "text": "instructions: appendOutputContract(agent.instructions, output),", "sha": "f7395ae86a5d" }],
       "packages/core/src/learning.ts:1561-1576": [{ "text": "async captureSignal(agent: AgentSpec, signal: LearningSignal): Promise<LearningItem | undefined> {", "sha": "614bcfbc8153" }],

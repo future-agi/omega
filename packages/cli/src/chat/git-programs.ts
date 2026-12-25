@@ -156,6 +156,14 @@ const INDEX_MAX_BYTES = 256 * 1024 * 1024;
 export function createGitGuard(run: RunGit) {
   /** What calls made at the same moment ask alike, such as one `git diff` per new file. */
   const beingRead = new Map<string, Promise<unknown>>();
+  /** The same for calls that one signal stops: what is stopped with them must not fail another call. */
+  const beingReadUntil = new WeakMap<AbortSignal, Map<string, Promise<unknown>>>();
+  const readingsOf = ({ readings, signal }: GitExecOptions) => {
+    if (readings !== undefined || signal === undefined) return readings ?? beingRead;
+    const own = beingReadUntil.get(signal) ?? new Map<string, Promise<unknown>>();
+    beingReadUntil.set(signal, own);
+    return own;
+  };
 
   function once<T>(
     what: string,
@@ -169,10 +177,10 @@ export function createGitGuard(run: RunGit) {
         ? options.env
         : Object.entries(options.env ?? {}).filter(([name]) => !/INDEX|OBJECT/u.test(name));
     const key = JSON.stringify([what, directory, env]);
-    const { readings = beingRead } = options;
+    const readings = readingsOf(options);
     const reading =
       (readings.get(key) as Promise<T> | undefined) ??
-      readIt().finally(() => options.readings ?? beingRead.delete(key));
+      readIt().finally(() => options.readings ?? readings.delete(key));
     readings.set(key, reading);
     return reading;
   }

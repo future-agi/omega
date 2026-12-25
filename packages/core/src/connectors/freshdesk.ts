@@ -712,7 +712,7 @@ function pick(value: unknown, keys: readonly string[]): JsonObject {
   for (const key of keys) {
     const v = field(value, key);
     if (v === null || typeof v === "number" || typeof v === "boolean") out[camel(key)] = v;
-    else if (typeof v === "string") out[camel(key)] = v.length > MAX_TEXT_CHARS ? v.slice(0, MAX_TEXT_CHARS) : v;
+    else if (typeof v === "string") out[camel(key)] = v.length > MAX_TEXT_CHARS ? textStart(v, MAX_TEXT_CHARS) : v;
   }
   return out;
 }
@@ -724,7 +724,7 @@ function projectTicket(value: unknown, withConversations = true): JsonObject {
     ])
   };
   const tags = field(value, "tags");
-  if (Array.isArray(tags)) out.tags = tags.filter((tag): tag is string => typeof tag === "string").slice(0, 50).map((tag) => tag.slice(0, 256));
+  if (Array.isArray(tags)) out.tags = tags.filter((tag): tag is string => typeof tag === "string").slice(0, 50).map((tag) => textStart(tag, 256));
   const conversations = field(value, "conversations");
   if (withConversations && Array.isArray(conversations)) {
     out.conversations = conversations.slice(0, MAX_CONVERSATIONS).map((entry) => pick(entry, ["id", "body_text", "incoming", "private", "user_id", "created_at"]));
@@ -765,3 +765,4 @@ function listResult(key: string, records: JsonObject[], maxResults: number, trun
   }
   return { [key]: kept, truncated };
 }
+import { textStart } from "../society-text-cut.js";

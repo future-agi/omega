@@ -761,7 +761,7 @@ function pick(value: unknown, keys: readonly string[]): JsonObject {
   const out: Record<string, JsonValue> = {};
   for (const key of keys) {
     const v = field(value, key);
-    if (typeof v === "string") setOwn(out, key, v.length > MAX_TEXT ? v.slice(0, MAX_TEXT) : v);
+    if (typeof v === "string") setOwn(out, key, v.length > MAX_TEXT ? textStart(v, MAX_TEXT) : v);
     else if (typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v))) setOwn(out, key, v);
   }
   return out;
@@ -777,3 +777,4 @@ function projectPost(value: unknown): JsonObject {
 function projectComment(value: unknown): JsonObject {
   return pick(value, ["id", "name", "author", "body", "score", "created_utc", "parent_id", "link_id", "subreddit", "permalink"]);
 }
+import { textStart } from "../society-text-cut.js";

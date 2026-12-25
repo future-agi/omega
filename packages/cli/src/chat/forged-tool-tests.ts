@@ -57,7 +57,7 @@ export interface ForgedToolTestGate {
 /** A value as the reason shows it: its JSON, cut at 200 characters with "…" when longer. */
 function shown(value: unknown): string {
   const text = JSON.stringify(value ?? null) ?? String(value);
-  return text.length > 200 ? `${text.slice(0, 200)}…` : text;
+  return text.length > 200 ? `${textStart(text, 200)}…` : text;
 }
 
 const seconds = (ms: number): string => `${ms / 1000} s`;
@@ -151,3 +151,4 @@ function budgetShortfall(gate: ForgedToolTestGate, tests: number): string | unde
     ? `the turn's tool-call budget has ${left} call(s) left and its ${tests} test(s) need ${tests}, so they did not run; offer it again next turn`
     : undefined;
 }
+import { textStart } from "../society/text-start.js";

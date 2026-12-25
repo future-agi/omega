@@ -169,7 +169,7 @@ export interface ChatConfirmRequest extends K1DisplayCarrier {
    * "the operator chose deny" and "nobody answered" need different next steps. A surface that never
    * calls it leaves the gate's neutral wording ("did not confirm").
    */
-  readonly reportDecline?: (cause: ChatConfirmDeclineCause) => void; readonly ruleKey?: string; /** Set when the command runs in the background: how long it may run (background-shell-approval.ts). */ readonly backgroundLimitMs?: number;
+  readonly reportDecline?: (cause: ChatConfirmDeclineCause) => void; readonly ruleKey?: string; /** The folder is not trusted, so the card offers only "once" and says so (`ASKED_FOR_LACK_OF_TRUST`). */ readonly askedForLackOfTrust?: boolean; /** Set when the command runs in the background: how long it may run (background-shell-approval.ts). */ readonly backgroundLimitMs?: number;
 }
 
 /** Why a confirmation came back "no" (see {@link ChatConfirmRequest.reportDecline}). */
@@ -368,13 +368,33 @@ export interface ChatTurnRecord {
   readonly sessionWarning?: string;
 }
 
-export interface ChatEditDelta {
+/** One file of a change /undo can take back. Null is no file. */
+export interface ChatEditSide {
+  /** As the tool was given it. */
   readonly path: string;
+  /** The file it stood for then, with links followed. A link can lead elsewhere by the time of /undo. */
+  readonly real?: string;
   readonly before: string | null;
-  readonly after: string; /** The file_write call that asked for it: its entry is dropped when the tool refuses the write. */ readonly callId?: string;
-  /** `before` is null because the file could not be read, not because it was new: /undo leaves it alone. */
-  readonly beforeUnknown?: true;
-  /** The bytes /undo and /redo write, for a side whose bytes its text does not give back (not UTF-8, or sent as base64). */
+  readonly after: string | null;
+  /** The bytes /undo and /redo write, for a side whose bytes its text does not give back (not UTF-8). */
   readonly beforeBytes?: Uint8Array;
   readonly afterBytes?: Uint8Array;
+  readonly beforeMode?: number;
+  readonly afterMode?: number;
+}
+
+/** A change one of Omega's file tools, or a command such as /save, made (edit-history-recorder.ts). */
+export interface ChatEditDelta extends ChatEditSide {
+  /** The place a moved file went to. */
+  readonly also?: ChatEditSide;
+  /** Why /undo cannot take it back. `before` and `after` are null then and say nothing. */
+  readonly cannotUndo?: string;
+  /** Why something else may have a part in it. /undo then changes nothing without --force. */
+  readonly doubt?: string;
+  readonly reply?: ChatEditReply;
+}
+
+/** The answer of the chat a change belongs to: one object for each. `turn` counts from 1, for /rewind. */
+export interface ChatEditReply {
+  readonly turn: number;
 }

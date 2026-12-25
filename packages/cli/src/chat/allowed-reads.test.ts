@@ -1,9 +1,9 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
-import { createBaselineBashTools, type JsonObject, type Sandbox } from "@omega/core";
+import { createBaselineBashTools, type JsonObject, LocalSandbox, type Sandbox } from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { envFileNotice } from "./allowed-reads.js";
+import { commandWayOut, envFileNotice } from "./allowed-reads.js";
 import { loadChatConfigWithDiagnostics, projectChatConfigPath } from "./config.js";
 import { setManagedSettingsSystemPathForTests } from "./managed-settings.js";
 import { createReadRootSandbox } from "./read-root-sandbox.js";
@@ -242,6 +242,33 @@ describe("a refused read", () => {
       expect(await refusal(file)).toContain("protected path");
       expect(await refusal(file)).not.toContain("allowRead");
     }
+  });
+
+  it("checks the command again only for files that can be listed", async () => {
+    write(path.join(root, ".git/config"), "x");
+    write(path.join(root, ".omega/state.json"), "x");
+    const sandbox = new LocalSandbox(chatSandboxPolicy(root));
+    const checks = vi.spyOn(sandbox, "inspectCommand");
+    const wayOut = async (line: string) => {
+      const inspection = await sandbox.inspectCommand(sh(line));
+      expect(inspection.refusal, line).toContain("protected path");
+      checks.mockClear();
+      const way = await commandWayOut(sandbox, sh(line), inspection);
+      return [way?.whenListed, checks.mock.calls.filter(([, listed]) => listed?.length).length];
+    };
+    expect(await wayOut("cat .omega/state.json")).toEqual([undefined, 0]);
+    expect(await wayOut("cat .git/config")).toEqual([undefined, 0]);
+    expect(await wayOut("cat .env.local")).toEqual([true, 1]);
+    const policy = path.join(scratch, "managed.json");
+    setManagedSettingsSystemPathForTests(policy);
+    write(
+      policy,
+      JSON.stringify({
+        protocol: "omega-managed-settings/v1",
+        sandbox: { disableAllowRead: true },
+      }),
+    );
+    expect(await wayOut("cat .env.local")).toEqual([undefined, 0]);
   });
 });
 

@@ -367,7 +367,7 @@ export function resolveSocietyTurnMaxWallClockMs(
   return value;
 }
 
-export async function runSocietyChatTurn(input: SocietyChatTurnInput): Promise<SocietyChatTurnResult> { return withSocietyModelRetry(() => runRetriedSocietyChatTurn(input), input.spend?.limited); } async function runRetriedSocietyChatTurn(input: SocietyChatTurnInput): Promise<SocietyChatTurnResult> {
+export async function runSocietyChatTurn(input: SocietyChatTurnInput): Promise<SocietyChatTurnResult> { return runTurnTeam(() => withSocietyModelRetry(() => runRetriedSocietyChatTurn(input), input.spend?.limited), input.signal); } async function runRetriedSocietyChatTurn(input: SocietyChatTurnInput): Promise<SocietyChatTurnResult> {
   // One total for roster preparation, recursive member work and final synthesis: the caller's setting, else
   // the user's OMEGA_SOCIETY_MAX_WALL_CLOCK_MS, else the society default for a run with a worker (a 60 s
   // total could never give one member its own limit).
@@ -747,7 +747,7 @@ export interface SocietyChatTurnInput {
   readonly memberCopiesLimits?: SocietyMemberCopiesLimits;
 }
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { withSocietyModelRetry } from "./society-model-retry.js";
+import { withSocietyModelRetry } from "./society-model-retry.js"; import { runTurnTeam } from "../chat/turn-pause.js";
 /** How long a turn stopped at its time limit waits for its societies to report what they had finished. */
 const PLAN_LOG_SETTLE_MS = 500;
 /** `text` with the undone parts named under it, when there are any. */

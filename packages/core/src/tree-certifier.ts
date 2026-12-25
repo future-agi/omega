@@ -118,7 +118,7 @@ export interface TreeCertifierOptions {
 
 export type TreeCertifier = (node: TreeCertifierNode) => Promise<TreeCertificate>;
 
-const clip = (s: unknown, n: number): string => String(s ?? "").slice(0, n);
+const clip = (s: unknown, n: number): string => textStart(String(s ?? ""), n);
 const AUTHORED_CHECK_PROGRESS_CHARS = 4000;
 
 /** Build the composed tree certifier. The returned fn is a NodeCertifier for runVerifiedTaskTree. */
@@ -167,8 +167,9 @@ export function createTreeCertifier(options: TreeCertifierOptions): TreeCertifie
     }
     return {
       verdict: "fail",
-      evidence: `${v.reason ?? "check failed"}\nObserved:\n${v.observed ?? "(none)"}`.slice(0, 1000),
+      evidence: textStart(`${v.reason ?? "check failed"}\nObserved:\n${v.observed ?? "(none)"}`, 1000),
       certificateKind: "anchor",
     };
   };
 }
+import { textStart } from "./society-text-cut.js";

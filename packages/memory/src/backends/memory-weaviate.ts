@@ -89,7 +89,7 @@ export interface WeaviateFetchClientOptions {
  */
 export function createWeaviateFetchClient(options: WeaviateFetchClientOptions = {}): WeaviateHttpClient {
   const base = `${(ownField(options, "url") ?? "http://127.0.0.1:8080").replace(/\/$/, "")}/v1`;
-  const doFetch = sameHostFetch(ownField(options, "fetch") ?? fetch);
+  const doFetch = sameHostFetch(ownField(options, "fetch") ?? fetch, { what: "A remote memory store" });
   return {
     async request(method: string, path: string, body?: unknown): Promise<unknown> {
       const response = await doFetch(`${base}${path}`, {

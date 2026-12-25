@@ -50,9 +50,12 @@ describe("a script asks again for an answer that broke off part-way", { timeout:
           ] as const) {
             const chat = world(vendor, replies);
             expect((await ask(chat, [])).code).toBe(1);
-            // An answer that went silent comes on top of the default count.
-            expect(chat.sent(), replies.join(", then ")).toBe(cut === "stall after text" ? 5 : 4);
-            expect(chat.waits.slice(0, 3).map(Math.round)).toEqual([500, 1_000, 2_000]);
+            // An answer that went silent comes on top of the default count, and so does one with nothing in it.
+            const empty = replies[0] === "end after headers" ? 1 : 0;
+            const silent = cut === "stall after text" ? 1 : 0;
+            expect(chat.sent(), replies.join(", then ")).toBe(4 + empty + silent);
+            const waits = chat.waits.slice(empty, empty + 3);
+            expect(waits.map(Math.round), replies.join(", then ")).toEqual([500, 1_000, 2_000]);
           }
         });
       }

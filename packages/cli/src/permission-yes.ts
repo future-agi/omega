@@ -9,7 +9,7 @@ import type { FilePermissionStore, JsonObject, PermissionGrantRecord } from "@om
 import { approvalKey } from "./chat/approval-rules.js";
 import { resolveDirectoryKey } from "./chat/directory-trust.js";
 import { ownField } from "./own-fields.js";
-import { projectOfFile } from "./project-data-gate.js";
+import { namedProjectOf, projectOfFile } from "./project-data-gate.js";
 
 /** `here`: given in this folder on this computer. `elsewhere`: on this computer for another folder. `unknown`: not signed by this computer. */
 export type PermissionYes = "here" | "elsewhere" | "unknown";
@@ -44,13 +44,8 @@ function covered(grant: PermissionGrantRecord): string {
   ]);
 }
 
-function signature(
-  key: Buffer,
-  storePath: string,
-  env: NodeJS.ProcessEnv,
-  grant: PermissionGrantRecord,
-): string {
-  const folder = hmac(key, "folder", resolveDirectoryKey(projectOfFile(storePath, env)));
+function signature(key: Buffer, project: string, grant: PermissionGrantRecord): string {
+  const folder = hmac(key, "folder", resolveDirectoryKey(project));
   return `${folder}${hmac(key, "grant", folder, covered(grant))}`;
 }
 
@@ -70,7 +65,11 @@ export function permissionYes(
   if (key === undefined) return "unknown";
   const folder = signed.slice(0, 64);
   if (!same(signed.slice(64), hmac(key, "grant", folder, covered(grant)))) return "unknown";
-  return same(signed, signature(key, storePath, env, grant)) ? "here" : "elsewhere";
+  // Given in this very folder it counts here, also when the folder's link came to share another project's approvals only later (by trust).
+  const isGivenIn = (project: string): boolean => same(signed, signature(key, project, grant));
+  return isGivenIn(namedProjectOf(storePath)) || isGivenIn(projectOfFile(storePath, env))
+    ? "here"
+    : "elsewhere";
 }
 
 /** Signs `grants`, which a person has just given with the store at `storePath`, for the folder of that store. */
@@ -87,6 +86,6 @@ export async function signPermissionYes(
   const key = approvalKey(env, "make")!;
   for (const grant of saved)
     await store.updateGrant(grant.id, {
-      metadata: { [FIELD]: signature(key, storePath, env, grant) },
+      metadata: { [FIELD]: signature(key, projectOfFile(storePath, env), grant) },
     });
 }

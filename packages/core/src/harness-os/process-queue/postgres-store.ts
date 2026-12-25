@@ -356,7 +356,7 @@ function insertParams(event: WorkQueueLogEvent, streamId: string): unknown[] {
     event.type === "checkpoint" ? null : event.leaseId ?? null,
     event.type === "checkpoint" ? null : event.reason ?? null,
     event.type === "checkpoint" ? null : event.error ?? null,
-    JSON.stringify(event),
+    wellFormedJson(event),
     streamId
   ];
 }
@@ -460,3 +460,4 @@ function errorSummary(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 import { ownField } from "../../own-fields.js";
+import { wellFormedJson } from "../../well-formed-json.js";

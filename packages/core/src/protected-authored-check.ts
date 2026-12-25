@@ -26,7 +26,7 @@ const uniquePaths = (paths: readonly string[] | undefined): readonly string[] =>
   Array.from(new Set((paths || []).map((p) => String(p || "")).filter(Boolean)));
 
 const b64Json = (value: unknown): string => Buffer.from(JSON.stringify(value), "utf8").toString("base64");
-const clip = (value: unknown, n: number): string => String(value ?? "").slice(0, n);
+const clip = (value: unknown, n: number): string => textStart(String(value ?? ""), n);
 
 function runShell(port: ShellCommandPort, command: string, cwd: string | undefined, timeoutMs: number): Promise<ExecuteResult> {
   return cwd === undefined ? port({ command, timeoutMs }) : port({ command, cwd, timeoutMs });
@@ -266,3 +266,4 @@ export function createProtectedAuthoredCheckExecutor(options: ProtectedAuthoredC
     return result;
   };
 }
+import { textStart } from "./society-text-cut.js";

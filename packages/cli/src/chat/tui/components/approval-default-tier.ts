@@ -25,7 +25,7 @@ import type { TuiApprovalDecision, TuiApprovalRequest } from "../types.js";
  *
  *   browser sign-in takeover                          → deny  (resume only after you signed in)
  *   `once` not offered                                → deny
- *   file delete                                       → deny  (/undo cannot revert a delete)
+ *   file delete                                       → deny  (/undo brings back only what it could keep)
  *   a deny-tier factor (destructive, egress/opaque,
  *     unresolvable_*, network/fetch, shell file write,
  *     an irreversible or other `/plan` step)           → deny  (checked BEFORE the edit row: a factor
@@ -158,7 +158,7 @@ export function approvalEnterDefaultReason(request: ApprovalTierInput): string {
   if (request.takeover !== undefined) return "browser sign-in: resume only after you finished signing in";
   if (request.allowedDecisions !== undefined && !request.allowedDecisions.includes("once")) return "this card does not offer once";
   const factor = request.factor?.trim().toLowerCase();
-  if (factor === "file_delete") return "a delete cannot be undone with /undo";
+  if (factor === "file_delete") return "a delete is never the default: /undo can bring back only a file it could keep";
   if (isDenyTierFactor(factor)) return `a ${factor} action is never the default`;
   if (request.fromLocalGate !== true) return "an approval relayed from a remote agent — nothing here can check or undo it";
   if (request.kind === "file_edit" || factor === "file_edit") {

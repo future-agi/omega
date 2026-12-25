@@ -318,7 +318,7 @@ export async function verifiablyDeleteMemory(
     const exempt = await memoryTombstoneAuditEntryIds(connector); const logged = await connector.listOperations(); opLogResidual = logged.some((operation) => memoryOperationHasErasureResidual(operation, recordId, exempt, copy)); const opLogText = logged.some((operation) => memoryOperationHoldsErasedText(operation, recordId, target?.content ?? parkedTarget?.[0]?.content, copy)); keyedCopy = opLogResidual ? undefined : erasureKeyedCopyHeld(copy, recordId, await store.list()) ?? (target === undefined && copy?.mac === undefined ? erasureKeyedCopyHeld(await captureErasureCopyScope(store, recordId), recordId, await store.list()) : undefined); /* after a plain delete the digest of the text is kept only by the redaction above, so it is read again for the first erase of an id that is gone */ /* a live copy names the cause before its own write's entry does */ heldTextResidual = !opLogResidual && (opLogText || keyedCopy !== undefined); /* v3.8 fold (f3235d83 ruling 4): another record's entry in the erased place that the erase left holding the erased text counts; a keyed copy counts only in a record the erasure could own or one derived from the subject, and gives its own reason */ auditContentResidual ||= opLogResidual || heldTextResidual; // the store's own tombstone entries keep their audit fields
   }
   const damaged = hidden?.damaged ?? await damagedSidecarResidual(store, recordId); // a file moved aside that is not provably free of the erased id and text keeps the erase unverified (a tenant view asks its own store about its own id)
-  const physicalResidual = (reportsPhysicalErasureResidual(store) && store.physicalErasureResidual()) || damaged.count > 0;
+  const storeKeepsBytes = reportsPhysicalErasureResidual(store) && store.physicalErasureResidual(), physicalResidual = storeKeepsBytes || damaged.count > 0;
   const tombstoneGone = tombstoned !== true || !canListTombstones(store) || (await store.listTombstones({ allTenants: true })).every((t) => t.id !== recordId); const parked = await verifyParkedCopiesHeld(store, recordId, target, copy, listed, parkedTarget?.[0], (hidden !== undefined && Object.hasOwn(hidden, "notOwned")) || (checkHiddenLinks !== undefined && !deleted && tombstoned !== true)); /* v3.7 (C1, review #18081): the view's backing store is read only after the view owned and deleted the id */ /* v3.4: parked records too, and a parked target's text */ const tagCopy = verifyTagCopyHeld(recordId, target, copy, listed) || parked.tag || (target === undefined && tombstoned === true && parkedTarget === undefined); /* P1-8: own scope by ids; v3.2: also from the erased place when the record is not live; v3.6 item6-F1: a parked target whose text cannot be read in-store (a proxy of a tenant view) fails closed */ const factHeld = verifyDerivedFactHeld(recordId, target, copy, listed) || parked.fact; /* P1-10 */
 
   // Propagate GDPR Art. 17 erasure to any bound remote mirrors (e.g. remote Rust TrajectDB).
@@ -356,10 +356,10 @@ export async function verifiablyDeleteMemory(
     }
   }
 
-  const verified = recordGone && tombstoneGone && referencesGone && !auditContentResidual && !physicalResidual && !tagCopy && !factHeld && !remoteResidual;
+  const goneWhereRead = recordGone && tombstoneGone && referencesGone && !auditContentResidual && !tagCopy && !factHeld && !remoteResidual, verified = goneWhereRead && !physicalResidual;
 
   const provenance = target !== undefined ? receiptProvenance(readMemoryProvenance(target), await receiptIdPseudonym(store, target)) : undefined; const erased = target !== undefined ? await erasedContentDigest(store, target.content) : undefined; const erasedDigest = erased?.digest; const ownerMark = target !== undefined && erasedDigest !== undefined ? await ownerMarkOf(store, target, erasedDigest) : undefined; const digestUnresolved = erased?.unresolved === true;
-  return markTenantRefusal(hidden, {
+  return await noteFileUse(store, goneWhereRead && !digestUnresolved && !storeKeepsBytes ? damaged.reasons : undefined, markTenantRefusal(hidden, {
     protocol: OMEGA_MEMORY_DELETION_PROTOCOL,
     recordId,
     deletedAt: now(),
@@ -378,7 +378,7 @@ export async function verifiablyDeleteMemory(
     verified: verified && !digestUnresolved,
     ...(options.reason !== undefined ? { reason: options.reason } : {}),
     ...(options.requestedBy !== undefined ? { requestedBy: options.requestedBy } : {})
-  });
+  }));
 }))); }
 
 /** Projects a deletion receipt into a JSON object, copying its arrays and omitting absent optional fields; does not verify or redact it. */
@@ -421,7 +421,7 @@ export function summarizeMemoryDeletionReceipt(receipt: MemoryDeletionReceipt): 
     return refused.join(" · ");
   }
   const parts = [
-    `memory ${receipt.recordId} ${receipt.deleted ? "erased" : "NOT erased"}`,
+    `memory ${receipt.recordId} ${receipt.deleted ? "erased" : memoryFileUseDuringErase(receipt) !== undefined ? "not in this file" : "NOT erased"}`,
     ...(receipt.contentSha256 !== undefined ? [`sha256=${receipt.contentSha256.slice(0, 12)}…`] : []),
     `links cascaded=${receipt.cascadedLinkIds.length}`
   ];
@@ -1182,4 +1182,29 @@ import { memoryStoreOwnerMarker } from "./stores/memory-audit-digests.js";
 /** How many remote mirrors an erase in `store` also asks. @internal */
 export function remoteMemoryMirrorCount(store: MemoryStore): number {
   return collectRemoteMirrors(store).length;
+}
+
+/** What another program did with the memory file during an erase: it replaced the file, or a temporary file of its save lies beside it. @internal */
+export type MemoryFileUse = "replaced" | "saving";
+// The receipts that are open for this alone. Held here, not on the receipt, so the receipt and its JSON keep their fields.
+const fileUseOfReceipts = new WeakMap<object, MemoryFileUse>();
+
+/** Note `receipt` when `reasons` names no more than another program's use of the file. `reasons` is undefined when something else is against the receipt too. */
+async function noteFileUse<T extends { readonly recordId: string }>(store: MemoryStore, reasons: readonly StoreResidualReason[] | undefined, receipt: T): Promise<T> {
+  if (reasons === undefined || !reasons.every((reason) => reason === "document_identity_changed" || reason === "store_temp_present")) return receipt;
+  // The erase may have looked for the record before the other program saved: look in the file that is there now. The erase is over, so a
+  // file that cannot be read at this moment costs the note, not the receipt.
+  const records = await store.list().catch(() => undefined);
+  if (records === undefined || records.some((record) => record.id === receipt.recordId)) return receipt;
+  if (reasons.includes("document_identity_changed")) fileUseOfReceipts.set(receipt, "replaced");
+  else if (reasons.includes("store_temp_present")) fileUseOfReceipts.set(receipt, "saving");
+  return receipt;
+}
+
+/**
+ * Set when the record of this receipt is gone from the file that is there now, and the receipt is open only for what another program did
+ * with the file during the erase: a file it replaced or was saving may still hold the record. For what a person reads only. @internal
+ */
+export function memoryFileUseDuringErase(receipt: object): MemoryFileUse | undefined {
+  return fileUseOfReceipts.get(receipt);
 }

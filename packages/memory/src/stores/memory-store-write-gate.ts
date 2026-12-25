@@ -21,7 +21,7 @@
  */
 
 import { OMEGA_MEMORY_SCOPE_REF_PROTOCOL } from "../contracts.js";
-import { createMemoryWriteGate, type MemoryWriteGate, type MemoryWriteGateOptions } from "../guards/gate.js";
+import { createMemoryWriteGate, type MemoryWriteGate, type MemoryWriteGateOptions, type MemoryWriteScreenResult } from "../guards/gate.js";
 import { maskedMemoryKinds, mergeMemoryGuardMetadata, withoutStoredValuePreviews } from "./memory-write-masking.js";
 import type { JsonObject, JsonValue, MemoryRecord } from "../types.js";
 import { memoryWriteSnapshot } from "./memory-write-snapshot.js";
@@ -168,7 +168,7 @@ export function maskedMemoryWrite(
 
 // The own-property read (P-POLL B2): an id only a prototype holds names no scope. At the end so that no line above it
 // moves (the docs cite this file by line number).
-import { ownField } from "../internal/own-fields.js";
+import { ownField } from "../internal/own-fields.js"; import { isProgramId } from "../guards/program-ids.js"; import { creditCardDetector, redactFindings } from "../guards/secret-scan.js";
 
 /** The own data value of `options.writeGate`: an accessor or an inherited value is never invoked or taken. */
 function ownDataWriteGate(options: unknown): MemoryStoreWriteGateOption | undefined {
@@ -244,8 +244,8 @@ function screenLearningMetadataValue(
 ): { readonly keep: boolean; readonly value: JsonValue } {
   if (typeof value === "string") {
     if (value.length === 0) return { keep: true, value };
-    const screened = gate.screen({ scope, content: { text: value } });
-    if (screened.blocked) return { keep: false, value };
+    const screened = gate.screen({ scope, content: { text: value } }); // always as text: a caller's own gate may read nothing else
+    if (screened.blocked) return { keep: false, value }; if (onlyIdDigitsMasked(value, screened)) return { keep: true, value };
     if (place === "link" && onlyDigitShapes(screened.findings)) return { keep: true, value }; if (screened.findings.length > 0) guardUpdates.push(screened.guardMetadata);
     return { keep: true, value: screened.findings.length === 0 ? value : (screened.content.text ?? value) };
   }
@@ -728,3 +728,18 @@ function refuseBlockedFactFields(
 
 // The fields that hold ids, and which findings on them are only the shape of digits. At the end for the same reason.
 import { RECORD_LINK_FIELDS, onlyDigitShapes, onlyFactIdDigits } from "../guards/record-id-fields.js";
+
+/**
+ * Whether the gate did nothing to an id or a digest a program made but mask digits in it as a card number, exactly as
+ * Omega's own card check does. Only then is the id kept: whatever else a gate finds or changes, a caller's own gate
+ * too, is stored as the gate returned it.
+ */
+function onlyIdDigitsMasked(value: string, screened: MemoryWriteScreenResult): boolean {
+  if (screened.findings.length === 0 || !isProgramId(value)) return false;
+  const cards = creditCardDetector.scan(value);
+  return (
+    screened.findings.length === cards.length &&
+    screened.findings.every((finding) => finding.detector === creditCardDetector.id) &&
+    screened.content.text === redactFindings(value, cards)
+  );
+}

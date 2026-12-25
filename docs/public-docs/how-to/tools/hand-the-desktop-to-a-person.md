@@ -132,7 +132,7 @@ Events #6 and #8 are the two screenshots taken after hand-back. Between #2 and #
 
 <details><summary>Source</summary>
 
-`agent.close()` calls the controller's `stop` (`packages/computer-use-provider/src/agent.ts:134`), and `stop` ends any take-over before it stops the desktop (`packages/computer-use-provider/src/controller.ts:443-459`); `openViewer` is optional on a desktop (`packages/computer-use-provider/src/desktop.ts:118-119`).
+`agent.close()` calls the controller's `stop` (`packages/computer-use-provider/src/agent.ts:134`), and `stop` ends any take-over before it stops the desktop (`packages/computer-use-provider/src/controller.ts:443-459`); `openViewer` is optional on a desktop (`packages/computer-use-provider/src/desktop.ts:126-127`).
 
 </details>
 

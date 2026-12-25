@@ -70,11 +70,11 @@ describe("keybindings reference (K1a)", () => {
     expect(card).toMatch(/global[\s\S]*⌃T\s+transcript pager[\s\S]*prefixes/u);
   });
 
-  // flow-keymap-rebind (f0000.0): after `/keymap set palette ctrl+o` the card still said "⌃P command
+  // flow-keymap-rebind (f0000.0): after `/keymap set palette ctrl+n` the card still said "⌃P command
   // palette" — it rendered the static table and never read the active keymap.
   it("shows the ACTIVE chord for every rebindable action", () => {
-    const card = renderKeybindings(keymapWith({ palette: "ctrl+o", "history-search": "meta+h", sessions: "ctrl+b" }));
-    expect(card).toMatch(/⌃O\s+command palette/u);
+    const card = renderKeybindings(keymapWith({ palette: "ctrl+n", "history-search": "meta+h", sessions: "ctrl+b" }));
+    expect(card).toMatch(/⌃N\s+command palette/u);
     expect(card).not.toMatch(/⌃P\s+command palette/u);
     expect(card).toMatch(/⌥H\s+reverse history search/u);
     expect(card).toMatch(/⌃B\s+switch session/u);

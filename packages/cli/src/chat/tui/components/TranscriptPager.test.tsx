@@ -182,7 +182,14 @@ describe("TranscriptPager (Ctrl-T overlay)", () => {
   it("a search typed in one read, with a corrected typo and its Enter, finds the match", async () => {
     const source = sourceOf([msg("assistant", ["needle one", "filler", "needle two"].join("\n"))]);
     const { lastFrame, stdin } = render(
-      <TranscriptPager theme={defaultTuiTheme} source={source} raw={true} rows={5} onClose={noop} onToggleRaw={noop} />
+      <TranscriptPager
+        theme={defaultTuiTheme}
+        source={source}
+        raw={true}
+        rows={5}
+        onClose={noop}
+        onToggleRaw={noop}
+      />,
     );
     stdin.write("/needlx\x7fe\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("2 matches · 1/2"));
@@ -460,5 +467,179 @@ describe("TranscriptPager (Ctrl-T overlay)", () => {
       />,
     );
     expect(lastFrame() ?? "").toContain("nothing here yet — say something first.");
+  });
+
+  it("the second file of a diff is not part of the hunk above it in the split view", () => {
+    const diff = ["a", "b"]
+      .map(
+        (name) =>
+          `diff --git a/${name} b/${name}\n--- /dev/null\n+++ b/${name}\n@@ -0,0 +1 @@\n+x\n`,
+      )
+      .join("");
+    const { lastFrame, unmount } = render(
+      <TranscriptPager
+        theme={defaultTuiTheme}
+        source={sourceOf([msg("tool", "", { name: "diff", state: "ok", output: diff })])}
+        raw={true}
+        rows={40}
+        columns={120}
+        onClose={noop}
+        onToggleRaw={noop}
+      />,
+    );
+    expect(lastFrame()).toContain("SPLIT");
+    expect(lastFrame()).toContain("│ --- /dev/null");
+    expect(lastFrame()).toContain("│ +++ b/b ");
+    unmount();
+  });
+});
+
+describe("TranscriptPager: quote an answer", () => {
+  const answers = ["alpha one", "beta two", "gamma three", "delta four", "epsilon five"];
+  const chat = answers.flatMap((text) => [msg("user", `ask ${text}`), msg("assistant", text)]);
+  const SHIFT_TAB = "\u001b[Z";
+
+  function open(
+    live: readonly TuiMessage[],
+    size: { rows: number; columns?: number; raw?: boolean },
+  ) {
+    const copied: string[] = [];
+    const view = render(
+      <TranscriptPager
+        theme={defaultTuiTheme}
+        source={sourceOf(live)}
+        raw={size.raw ?? false}
+        rows={size.rows}
+        columns={size.columns ?? 80}
+        onClose={noop}
+        onToggleRaw={noop}
+        onCopyQuote={(entry) => {
+          copied.push(entry.rawText);
+          return `copied ${entry.n}`;
+        }}
+      />,
+    );
+    const frame = (): string => view.lastFrame() ?? "";
+    const press = async (key: string, seen: string): Promise<void> => {
+      await new Promise((resolve) => setImmediate(resolve));
+      view.stdin.write(key);
+      await vi.waitFor(() => expect(frame()).toContain(seen));
+    };
+    return { ...view, copied, frame, press };
+  }
+
+  it.each([
+    ["all of them fit on the screen", { rows: 40 }],
+    ["a small window", { rows: 6, columns: 60 }],
+    ["raw source", { rows: 8, raw: true }],
+  ])("Tab and Shift-Tab reach every answer: %s", async (_, size) => {
+    const { copied, frame, press, unmount } = open(chat, size);
+    await press("G", "▸─ 10 · assistant");
+    for (const n of [8, 6, 4, 2]) {
+      await press(SHIFT_TAB, `▸─ ${n} · assistant`);
+      expect(frame()).toContain(`tab/c quote ${n} ·`);
+      await press("c", `copied ${n}`);
+    }
+    await press(SHIFT_TAB, "▸─ 10 · assistant"); // past the first one: the last one
+    await press("\t", "▸─ 2 · assistant");
+    await press("\t", "▸─ 4 · assistant");
+    await press("c", "copied 4");
+    expect(copied).toEqual(["delta four", "gamma three", "beta two", "alpha one", "beta two"]);
+    expect(frame().match(/▸/gu)).toHaveLength(1);
+    unmount();
+  });
+
+  it("never copies an answer that is not on the screen: scrolling and a search choose what is", async () => {
+    const { copied, press, unmount } = open(chat, { rows: 6 });
+    await press("c", "copied 2");
+    await press("G", "▸─ 10 · assistant");
+    await press("c", "copied 10");
+    await press("g", "▸─ 2 · assistant");
+    await press("/", "enter jumps");
+    await press("gamma", "/gamma");
+    await press("\r", "2 matches");
+    await press("n", "▸─ 6 · assistant");
+    await press("c", "copied 6");
+    expect(copied).toEqual(["alpha one", "epsilon five", "gamma three"]);
+    unmount();
+  });
+
+  it("shows a chosen answer below its question, not on the first row, which a low window cuts off", async () => {
+    const { frame, press, unmount } = open(chat, { rows: 6 });
+    await press("G", "▸─ 10 · assistant");
+    await press(SHIFT_TAB, "▸─ 8 · assistant");
+    expect(frame()).toContain("ask delta four");
+    unmount();
+  });
+
+  it("a search hit in an answer chooses that one, also with a later answer on the screen", async () => {
+    const { press, unmount } = open(chat, { rows: 40 });
+    await press("/", "enter jumps");
+    await press("beta", "/beta");
+    await press("\r", "2 matches");
+    await press("n", "▸─ 4 · assistant");
+    unmount();
+  });
+
+  it("keys that arrive in one read act on what the keys before them chose", async () => {
+    const { stdin, copied, unmount } = open(chat, { rows: 6 });
+    await new Promise((resolve) => setImmediate(resolve));
+    stdin.write("G");
+    stdin.write("c");
+    stdin.write(SHIFT_TAB);
+    stdin.write("c");
+    await vi.waitFor(() => expect(copied).toEqual(["epsilon five", "delta four"]));
+    unmount();
+  });
+
+  it("chooses by what the split view shows", async () => {
+    const diff = `@@ -1,30 +1,30 @@\n${"-old\n".repeat(30)}${"+new\n".repeat(30)}`;
+    const tool = msg("tool", "", { name: "diff", state: "ok", output: diff });
+    const { press, frame, unmount } = open([tool, ...chat], { rows: 6, columns: 120 });
+    await press("G", "▸─ 11 · assistant");
+    expect(frame()).toContain("SPLIT");
+    await press("c", "copied 11");
+    await press(SHIFT_TAB, "▸─ 9 · assistant");
+    await press("c", "copied 9");
+    unmount();
+  });
+
+  it.each([30, 40, 60, 80, 100, 120])(
+    "is as high as without the quote keys in %i columns, down to the last line",
+    async (columns) => {
+      const { frame, press, unmount } = open(chat, { rows: 8, columns });
+      const plain = render(
+        <TranscriptPager
+          theme={defaultTuiTheme}
+          source={sourceOf(chat)}
+          raw={false}
+          rows={8}
+          columns={columns}
+          onClose={noop}
+          onToggleRaw={noop}
+        />,
+      );
+      await press("G", "▸─ 10 · assistant");
+      expect(frame()).toContain("epsilon five");
+      expect(frame().replace(/[│\s]+/gu, " ")).toContain("tab/c quote 10 ·");
+      plain.stdin.write("G");
+      await vi.waitFor(() => expect(plain.lastFrame()).toContain("epsilon five"));
+      expect(frame().split("\n")).toHaveLength(plain.lastFrame()!.split("\n").length);
+      unmount();
+      plain.unmount();
+    },
+  );
+
+  it("says what to do when no answer is on the screen, and when there is none", async () => {
+    const long = msg("user", "word\n".repeat(30));
+    const { copied, press, unmount } = open([long, msg("assistant", "answer")], { rows: 6 });
+    await press("c", "no answer on this screen to quote · tab goes to the next one");
+    await press("\t", "▸─ 2 · assistant");
+    unmount();
+    const none = open([long, msg("assistant", " ")], { rows: 40 });
+    expect(none.frame()).not.toContain("tab/c");
+    await none.press("c", "there is no answer to quote yet");
+    expect([...copied, ...none.copied]).toEqual([]);
+    none.unmount();
   });
 });

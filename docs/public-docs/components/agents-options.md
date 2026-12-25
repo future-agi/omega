@@ -111,9 +111,22 @@ Read this page to look up an option. The use cases, each with a tested example, 
 | `threadMutations` | `boolean` | No | — | Set false (an own data property; a getter or an inherited false is ignored) to disable session.rewind and session.clear without disabling transcript replay. An edit reaches only this app's threadStore entry for the session id, not memory records, journals, traces or other sessions; that key holds no userId or orgId, so an app gives each principal session ids of its own. While edits are enabled, an edit waits for in-flight transcript-loading runs on its session (each holds its place from load to append) and then runs alone. A run that arrives during an edit's store call waits with the reader batch, after the active edit and edits already queued when that batch started. A top-level run rejects edits still queued behind it with an error when it is admitted. At most 32 edits queue per session; a further edit rejects. Runs do not wait for each other, and an edit from inside a transcript-loading run rejects. A run that awaits an edit of its own session issued from another async context hangs, because the edit waits for that run; abort the run, pass explicit history or set false. A timer or detached task created by a run counts as inside it only while that run is in progress; after the run returns, its edits and runs are ordered like top-level calls. Runs with explicit history or the `tool` strategy take no part. The ordering is per process and store object; set false to remove it. |
 | `controller` | [`OmegaAppControllerOptions`](#controller) | No | — | Stable receipt semantics for the canonical runtime controller. These settings do not change how runs execute. |
 | `askAgents` | `false` \| [`AskAgentAppOptions`](#askagentappoptions) | No | — | Agents asking agents. On by default: every registered agent with another agent that takes its asks is offered the `ask_agent` and `ask_agent_result` tools, and an asked agent answers in a run of its own (its own memory, tools, sandbox and approvals) under the asking run's user, org and workspace. `false` offers no ask tools; an object sets the limits (`timeoutMs`, `maxRunMs`, `maxDepth`, `maxConcurrent`, `maxPerRun`) and `handles`, the store that keeps asks for `ask_agent_result`. See `ask-agent.ts`. |
+| `fallbackModel` | `string` \| [`ModelProvider`](models-and-providers-options.md#modelprovider) | No | — | — |
+| `tribunal` | `OmegaTribunalConfig` | No | — | — |
+| `preMutationVerifier` | `PolicyPreMutationVerifier` \| `PolicyPreMutationVerifierOptions` | No | — | — |
+| `apex` | `boolean` | No | — | — |
 
 <!-- /fields -->
 
+- `OmegaAppOptions.fallbackModel`: optional fallback model string or `ModelProvider` used when the primary provider fails with a refusal or transient service error (default unset; set when you want automatic cross-provider rescue; propagates the fallback error if it also fails).
+- `OmegaAppOptions.tribunal`: optional `OmegaTribunalConfig` enabling multi-family lead consensus with adversarial adjudication on disagreement or abstention (default unset; set on high-stakes apps; fails if every lead fails).
+- `OmegaAppOptions.preMutationVerifier`: optional `PolicyPreMutationVerifier` or `PolicyPreMutationVerifierOptions` enforcing pre-mutation policy invariants and pending-confirmation framing (default unset; enable for policy-governed writes; blocks violating mutations).
+- `OmegaAppOptions.apex`: optional boolean enabling Apex verification defaults for app runs (default `false`; set to `true` to opt in; no effect when `false` or unset).
+
+- `fallbackModel`: optional fallback model string or `ModelProvider` invoked when the primary provider returns an HTTP 403/400/503/429 refusal or service error (default unset; change when running behind providers that may refuse benign prompts; if the fallback also fails, its error surfaces).
+- `tribunal`: optional `OmegaTribunalConfig` enabling multi-family consensus (2 or 3 orthogonal leads) with an adversarial adjudicator when leads disagree or abstain (default unset; enable on high-stakes verification runs; fails if all leads fail or throw).
+- `preMutationVerifier`: optional `PolicyPreMutationVerifier` or `PolicyPreMutationVerifierOptions` that enforces pre-mutation policy invariants and pending-confirmation framing on mutating tool calls (default unset; enable for governed write workflows; blocks or rejects non-compliant mutations).
+- `apex`: optional boolean enabling Apex verification defaults on the app or run (default `false`; set to `true` for falsifier-first execution; ignored when `false` or unset).
 - `modelRetry`: configures bounded runtime transient model-call retries (default off unless enabled; `false` disables per-run retry; invalid options fail closed).
 - `preFinishCheck`: enables a one-shot pre-finish verification prompt before concluding (default off; `false` disables; non-matching values are ignored).
 - `toolRateLimits`: caps the tool calls in flight at once to each MCP server (`perServer`, by server name) and on each API key (`perApiKey`, by a name for the key, never the key itself), and retries a call a server refuses with HTTP 429. Unset by default: no cap and no retry. Set it when parallel calls (`toolConcurrency` above 1, or several runs at once) make a server answer 429. A refused call waits the server's `Retry-After`, or an exponential backoff, and is sent again at most `rateLimitRetries` times (2 by default); after the last refusal, or when `Retry-After` is longer than `maxRetryDelayMs` (30 s by default), the call fails with the 429 as a failed tool result. Only calls with a server or a key are limited: a tool of your own must name its key in `annotations.metadata.rateLimitKey`, or a 429 it marks with `markToolCallRateLimited` is not retried. With `toolRetry` set too, `toolRetry` leaves a limited call's 429 to these limits, so the call is sent at most `rateLimitRetries` more times. A limit that is not a positive whole number throws when the runtime is built.
@@ -178,7 +191,7 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:534-540`, `packages/core/src/framework.ts:2888-2901`, `packages/core/src/framework.ts:2986-3006`, `packages/core/src/framework.ts:1722`, `packages/core/src/framework.ts:1762`, `packages/core/src/framework.ts:1880-1902`.
+`packages/core/src/framework.ts:534-540`, `packages/core/src/framework.ts:2888-2901`, `packages/core/src/framework.ts:2986-3006`, `packages/core/src/framework.ts:1722`, `packages/core/src/framework.ts:1762`, `packages/core/src/framework.ts:1890-1912`.
 
 </details>
 
@@ -260,6 +273,10 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 | `threadMutations` | `boolean` | No | — | Set false (an own data property; a getter or an inherited false is ignored) to disable session.rewind and session.clear without disabling transcript replay. An edit reaches only this app's threadStore entry for the session id, not memory records, journals, traces or other sessions; that key holds no userId or orgId, so an app gives each principal session ids of its own. While edits are enabled, an edit waits for in-flight transcript-loading runs on its session (each holds its place from load to append) and then runs alone. A run that arrives during an edit's store call waits with the reader batch, after the active edit and edits already queued when that batch started. A top-level run rejects edits still queued behind it with an error when it is admitted. At most 32 edits queue per session; a further edit rejects. Runs do not wait for each other, and an edit from inside a transcript-loading run rejects. A run that awaits an edit of its own session issued from another async context hangs, because the edit waits for that run; abort the run, pass explicit history or set false. A timer or detached task created by a run counts as inside it only while that run is in progress; after the run returns, its edits and runs are ordered like top-level calls. Runs with explicit history or the `tool` strategy take no part. The ordering is per process and store object; set false to remove it. |
 | `controller` | [`OmegaAppControllerOptions`](#controller) | No | — | Stable receipt semantics for the canonical runtime controller. These settings do not change how runs execute. |
 | `askAgents` | `false` \| [`AskAgentAppOptions`](#askagentappoptions) | No | — | Agents asking agents. On by default: every registered agent with another agent that takes its asks is offered the `ask_agent` and `ask_agent_result` tools, and an asked agent answers in a run of its own (its own memory, tools, sandbox and approvals) under the asking run's user, org and workspace. `false` offers no ask tools; an object sets the limits (`timeoutMs`, `maxRunMs`, `maxDepth`, `maxConcurrent`, `maxPerRun`) and `handles`, the store that keeps asks for `ask_agent_result`. See `ask-agent.ts`. |
+| `fallbackModel` | `string` \| [`ModelProvider`](models-and-providers-options.md#modelprovider) | No | — | — |
+| `tribunal` | `OmegaTribunalConfig` | No | — | — |
+| `preMutationVerifier` | `PolicyPreMutationVerifier` \| `PolicyPreMutationVerifierOptions` | No | — | — |
+| `apex` | `boolean` | No | — | — |
 | `streaming` | `"off"` \| `"auto"` \| `"required"` | No | `"auto"` | How model calls are made. `"auto"` streams whenever the provider has `stream()` and otherwise calls `generate()`. `"off"` uses `generate()` for every call, so stream callbacks receive nothing. `"required"` refuses a provider without `stream()` before calling it. |
 | `proceduralInstructionApprovals` | `Pick<…>` | No | — | Host-owned, read-only human review authority. Tool or agent JSON and record metadata are not valid sources. |
 | `store` | `WorkflowStore` | No | — | Cross-thread JSON store injected into agent tools. Each run requires a valid orgId and workspaceId; the tools receive a view bound to those checked ids, not the unpartitioned host store. Independent of ranked memory and the tool journal. Absent by default. |
@@ -1612,7 +1629,7 @@ The last seven share one example, [Adaptive helpers](runtime-and-context-options
 
 <details><summary>Source</summary>
 
-The runtime options and their defaults are declared on `OmegaRuntimeOptions` (`packages/core/src/runtime.ts:1654-2163`), and `middleware`, `maxModelCalls` and `toolCallLimits` on the `RuntimeMiddlewareOptions` it extends (`packages/core/src/runtime-middleware.ts:259-302`). `createOmega` splits the app fields from the runtime fields (`packages/core/src/framework.ts:1738-1743`), builds the provider registry with `echo` first and the tool registry with validation on (`packages/core/src/framework.ts:5501-5527`), and refuses a plain spec that lists a tool object (`packages/core/src/framework.ts:5626-5635`). `getAgent` throws for an unknown id or a missing default (`packages/core/src/framework.ts:1830-1840`). `runAgent` uses `providerFromModel` only when no providers are given (`packages/core/src/framework.ts:2989-2995`). The turn limit, the budget notice and the final-response retry are at `packages/core/src/runtime.ts:2368`, `packages/core/src/runtime.ts:4963-4977` and `packages/core/src/runtime.ts:5701-5712`, and both notices are added to one request only (`packages/core/src/runtime.ts:5165-5243`). The check order is at `packages/core/src/runtime.ts:7323-7342`, `packages/core/src/runtime.ts:7785-7789`, `packages/core/src/runtime.ts:7893-7902` and `packages/core/src/runtime.ts:7955-7957`, and the approval rule is `toolApprovalReason` (`packages/core/src/runtime.ts:11866-11899`). The syscall check and its blocked result are at `packages/core/src/runtime.ts:7955-8003`; the table allows a tool that declares nothing without a record unless `recordUnprivileged` is set, and denies a call when any requirement is not granted, naming the first in its reason (`packages/core/src/harness-os/syscall/table.ts:82-173`); the policy's `defaultDecision` falls back to `deny` (`packages/core/src/harness-os/syscall/table.ts:224-233`). The executed-spec verifier's sandbox is built at `packages/core/src/runtime.ts:4167-4175`, a sandbox without isolated attempts gives the verdict at `packages/core/src/runtime.ts:4202-4210`, and `DockerSandbox` provides the attempts (`packages/core/src/sandbox.ts:2867-2877`). `"required"` streaming refuses a provider without `stream()` at `packages/core/src/runtime.ts:10642-10644`. An explicit empty `tools` list runs with a strict allowlist through the app (`packages/core/src/framework.ts:5235-5256`). The serial-call rule for tool concurrency is at `packages/core/src/runtime.ts:8820-8841`. The controller's defaults and checks are at `packages/core/src/framework.ts:1759-1776` and `packages/core/src/canonical-agent-controller.ts:239-257`, and the organs it lists are at `packages/core/src/canonical-agent-controller.ts:195-207`.
+The runtime options and their defaults are declared on `OmegaRuntimeOptions` (`packages/core/src/runtime.ts:1654-2163`), and `middleware`, `maxModelCalls` and `toolCallLimits` on the `RuntimeMiddlewareOptions` it extends (`packages/core/src/runtime-middleware.ts:259-302`). `createOmega` splits the app fields from the runtime fields (`packages/core/src/framework.ts:1738-1743`), builds the provider registry with `echo` first and the tool registry with validation on (`packages/core/src/framework.ts:5501-5527`), and refuses a plain spec that lists a tool object (`packages/core/src/framework.ts:5626-5635`). `getAgent` throws for an unknown id or a missing default (`packages/core/src/framework.ts:1830-1840`). `runAgent` uses `providerFromModel` only when no providers are given (`packages/core/src/framework.ts:2989-2995`). The turn limit, the budget notice and the final-response retry are at `packages/core/src/runtime.ts:2368`, `packages/core/src/runtime.ts:4963-4977` and `packages/core/src/runtime.ts:5701-5712`, and both notices are added to one request only (`packages/core/src/runtime.ts:5165-5243`). The check order is at `packages/core/src/runtime.ts:7323-7342`, `packages/core/src/runtime.ts:7785-7789`, `packages/core/src/runtime.ts:7893-7902` and `packages/core/src/runtime.ts:7955-7957`, and the approval rule is `toolApprovalReason` (`packages/core/src/runtime.ts:11866-11899`). The syscall check and its blocked result are at `packages/core/src/runtime.ts:7955-8003`; the table allows a tool that declares nothing without a record unless `recordUnprivileged` is set, and denies a call when any requirement is not granted, naming the first in its reason (`packages/core/src/harness-os/syscall/table.ts:82-173`); the policy's `defaultDecision` falls back to `deny` (`packages/core/src/harness-os/syscall/table.ts:224-233`). The executed-spec verifier's sandbox is built at `packages/core/src/runtime.ts:4167-4175`, a sandbox without isolated attempts gives the verdict at `packages/core/src/runtime.ts:4202-4210`, and `DockerSandbox` provides the attempts (`packages/core/src/sandbox.ts:2869-2879`). `"required"` streaming refuses a provider without `stream()` at `packages/core/src/runtime.ts:10642-10644`. An explicit empty `tools` list runs with a strict allowlist through the app (`packages/core/src/framework.ts:5235-5256`). The serial-call rule for tool concurrency is at `packages/core/src/runtime.ts:8820-8841`. The controller's defaults and checks are at `packages/core/src/framework.ts:1759-1776` and `packages/core/src/canonical-agent-controller.ts:239-257`, and the organs it lists are at `packages/core/src/canonical-agent-controller.ts:195-207`.
 
 </details>
 
@@ -1846,7 +1863,7 @@ Pass a nonempty secret as `handoffPendingKey` when you save a gated handoff for 
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:658-664`, `packages/core/src/framework.ts:2015-2017`, `packages/core/src/framework.ts:2030-2051`, `packages/core/src/framework.ts:5173-5200`.
+`packages/core/src/framework.ts:664-670`, `packages/core/src/framework.ts:2015-2017`, `packages/core/src/framework.ts:2030-2051`, `packages/core/src/framework.ts:5173-5200`.
 
 </details>
 
@@ -1984,7 +2001,7 @@ The run checks the choice before any model call. A malformed policy or id, an id
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:2748-2761`, `packages/core/src/framework.ts:2787-2794`, `packages/core/src/framework.ts:2834-2852`, `packages/core/src/framework-handoff-pending.ts:26-42`.
+`packages/core/src/framework.ts:2748-2761`, `packages/core/src/framework.ts:2789-2804`, `packages/core/src/framework.ts:2844-2862`, `packages/core/src/framework-handoff-pending.ts:26-42`.
 
 </details>
 
@@ -2008,7 +2025,7 @@ The run checks the choice before any model call. A malformed policy or id, an id
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:683-685`, `packages/core/src/framework.ts:2294-2297`, `packages/core/src/framework.ts:2280-2291`, `packages/core/src/framework.ts:2012-2029`, `packages/core/src/framework.ts:5173-5200`, `packages/core/src/framework.ts:2748-2761`.
+`packages/core/src/framework.ts:690-691`, `packages/core/src/framework.ts:2294-2297`, `packages/core/src/framework.ts:2280-2291`, `packages/core/src/framework.ts:2012-2029`, `packages/core/src/framework.ts:5173-5200`, `packages/core/src/framework.ts:2748-2761`.
 
 </details>
 
@@ -2032,7 +2049,7 @@ The run checks the choice before any model call. A malformed policy or id, an id
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:631-649`, `packages/core/src/framework.ts:2748-2761`, `packages/core/src/framework.ts:2834-2852`, `packages/core/src/tools.ts:691-698`, `packages/core/src/tool-retry.ts:8-71`, `packages/core/src/tool-retry.ts:93-101`.
+`packages/core/src/framework.ts:637-655`, `packages/core/src/framework.ts:2748-2761`, `packages/core/src/framework.ts:2844-2862`, `packages/core/src/tools.ts:691-698`, `packages/core/src/tool-retry.ts:8-71`, `packages/core/src/tool-retry.ts:93-101`.
 
 </details>
 
@@ -2071,7 +2088,7 @@ Three more inherited fields are absent by default and apply only to an individua
 
 <details><summary>Source</summary>
 
-Inherited options: `packages/core/src/framework.ts:612-629`. The constructor stores identity only, and per-call options reach the app: `packages/core/src/framework.ts:2748-2761`, `packages/core/src/framework.ts:2780-2824`. Option behavior and failures are cited under `OmegaAppRunOptions` above.
+Inherited options: `packages/core/src/framework.ts:618-635`. The constructor stores identity only, and per-call options reach the app: `packages/core/src/framework.ts:2748-2761`, `packages/core/src/framework.ts:2790-2834`. Option behavior and failures are cited under `OmegaAppRunOptions` above.
 
 </details>
 

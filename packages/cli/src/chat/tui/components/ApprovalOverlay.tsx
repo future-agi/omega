@@ -308,6 +308,8 @@ export interface ApprovalOverlayProps extends WithTheme {
    * over the composer is unchanged.
    */
   readonly preempted?: boolean;
+  /** `/pause` holds the turn: what is approved now starts only after `/resume`, and the card says so. */
+  readonly turnPaused?: boolean;
   /**
    * The Ctrl-T transcript pager is open UNDER this card. Its keys are letters, so while it is there the
    * person's printable input is a pager key, never draft text or a decision — see
@@ -315,6 +317,8 @@ export interface ApprovalOverlayProps extends WithTheme {
    * underneath, and the next `q` is still aimed at it). Default false.
    */
   readonly coversPager?: boolean;
+  /** What the card calls that pager, when it is not the transcript pager. */
+  readonly pagerName?: string;
   /** The pager's `q` reached this card: close the pager underneath (the card stays). */
   readonly onClosePager?: () => void;
   /** Is a message the person was writing kept on screen under this card? Read at the keypress. */
@@ -364,7 +368,9 @@ export function ApprovalOverlay({
   onSteer,
   onAbandonSubmit,
   preempted = false,
+  turnPaused = false,
   coversPager = false,
+  pagerName,
   onClosePager,
   draftKept
 }: ApprovalOverlayProps) {
@@ -434,7 +440,9 @@ export function ApprovalOverlay({
   const executionTargetLine = request.executionTarget === undefined
     ? undefined
     : `on remote workspace ${drawnApprovalText(sanitizeApprovalText(request.executionTarget))}`;
-  const queueBits = [originLine, executionTargetLine, request.background, kindBit, queueLabel, transactionLabel].filter((value): value is string => typeof value === "string" && value.length > 0);
+  // The pause holds neither a command the person typed nor a background lane, so their cards do not say it.
+  const pausedLine = turnPaused && request.ofRunningTurn === true ? "turn paused · what you approve starts after /resume" : undefined;
+  const queueBits = [pausedLine, originLine, request.askedForLackOfTrust === true ? ASKED_FOR_LACK_OF_TRUST : undefined, executionTargetLine, request.background, kindBit, queueLabel, transactionLabel].filter((value): value is string => typeof value === "string" && value.length > 0);
   let truncation: ReturnType<typeof omegaCommandTruncation>;
   const labelOf = (option: TuiApprovalDecision): string => browserLoginTakeover && option === "once"
     ? "resume"
@@ -641,14 +649,14 @@ export function ApprovalOverlay({
 
   useEffect(() => {
     if (arrivalHint || strayHint) return;
-    const remaining = Math.min(CONSENT_SHORTCUT_ARM_MS, Math.max(1, CONSENT_SHORTCUT_ARM_MS - clock.shownMs()));
     // A single repaint is needed when the input affordance becomes live, even with motion off.
-    const cancel = subscribeMotion({ level: "full", baseMs: remaining, onTick: () => {
-      if (clock.shownMs() < CONSENT_SHORTCUT_ARM_MS) return; // the app was busy: look again
+    let cancel = (): void => {};
+    const waitForKeys = (): void => { cancel = subscribeMotion({ level: "full", baseMs: Math.min(CONSENT_SHORTCUT_ARM_MS, Math.max(1, CONSENT_SHORTCUT_ARM_MS - clock.shownMs())), onTick: () => {
       cancel();
-      refreshShortcutHints((revision) => revision + 1);
-    } });
-    return cancel;
+      if (clock.shownMs() < CONSENT_SHORTCUT_ARM_MS) waitForKeys(); // the timer was early or the app busy: look again after the time that is left
+      else refreshShortcutHints((revision) => revision + 1);
+    } }); }; waitForKeys();
+    return () => cancel();
   }, [question, arrivalHint, strayHint, panelWidth, rows, viewTop]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useApprovalAutoDeny({
@@ -993,7 +1001,7 @@ export function ApprovalOverlay({
         // flow-pager-approval-race — a letter at a card over the pager is a PAGER key: not the draft,
         // not a decision, and proof the person is still aiming at the pager, so the card goes back
         // behind its arrival barrier with a fresh window (approval-covered-pager.ts).
-        const routed = coveredPagerKey(spoken);
+        const routed = coveredPagerKey(spoken, pagerName);
         arrivalBarrierRef.current = true;
         setArrivalHint(true);
         clock.restart();
@@ -1271,3 +1279,6 @@ import { isDraftEditKey } from "../consent-gesture.js";
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { approvalTextWithCount } from "../../external-text.js";
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { ASKED_FOR_LACK_OF_TRUST } from "../../approval-decline-copy.js";

@@ -8,12 +8,15 @@ import {
   loadModelRegistry,
   overlayModelsForVendor,
 } from "../connect/model-registry-overlay.js";
+import { currentRegistryFileProblem } from "../connect/model-registry-problem.js";
 import {
   projectProviderEntries,
   unconfirmedProjectProviders,
   type ProjectProviderEntry,
 } from "../connect/project-provider-boundary.js";
-import { modelRefusal } from "../model-policy.js";
+import { isOwnProviderInUse } from "../connect/own-provider-in-use.js";
+import { modelRuleRefusal } from "../model-policy.js";
+import { isAddedBackend } from "./added-provider-model.js";
 import { connectedAddresses } from "./custom-providers/connected-address.js";
 import { loadCustomProviders } from "./custom-providers/load.js";
 import type { CustomProviderDef } from "./custom-providers/types.js";
@@ -28,6 +31,8 @@ export interface CdRoute {
   /** The provider's name for the managed policy, where it is not the backend's. */
   readonly provider?: string;
   readonly model: string;
+  /** `/model` chose it: the launch arguments do not name it. */
+  readonly chosen?: boolean;
 }
 
 /** The route the relaunch has to name, because the launch arguments name another backend or none for a provider of a file. */
@@ -38,13 +43,14 @@ export function routeToCarry(
   env: NodeJS.ProcessEnv,
 ): CdRoute | undefined {
   if (route === undefined || route.backend === "echo") return undefined;
+  // No file may list it any more: checkCdProvider says so, and the chat does not start on another one.
   const fromFile =
+    chatProviderCatalogEntryForBackend(route.backend) === undefined ||
     ownProvider(route.backend, env) !== undefined ||
     loadModelRegistry({ env, projectRoot: current }).providers.some(
       ({ id }) => id === route.backend,
     );
-  if (!fromFile && chatProviderCatalogEntryForBackend(route.backend) === undefined)
-    return undefined;
+  if (route.chosen === true || isOwnProviderInUse(route.backend)) return route;
   const launched = requestedChatBackend(launchArgs);
   if (launched === undefined) return fromFile ? route : undefined;
   return chatProviderBackendId(launched) === route.backend ? undefined : route;
@@ -83,7 +89,14 @@ export function checkCdProvider(input: {
   const there = connection(id, target, env);
   const now = connection(id, current, input.envHere ?? env);
   if (there.address === undefined) {
-    if (now.address === undefined) return {};
+    if (now.address === undefined) {
+      const mistake = currentRegistryFileProblem(id, { env: input.envHere ?? env });
+      const why =
+        mistake !== undefined
+          ? `this chat runs on provider ${id}, which cannot be used now. ${mistake} Then /cd again, or switch to another one with /model first.`
+          : `this chat runs on provider ${id}, which is no longer set up. Add it again (omega providers add) or switch to another one with /model, then /cd again.`;
+      return { refusal: { reason: "provider-not-set-up", why } };
+    }
     const why =
       there.fileErrors !== undefined
         ? `this chat runs on provider ${id}, and the .omega/models.json of ${target} has errors: ${there.fileErrors}. Fix that file first (omega models validate), then /cd again.`
@@ -203,8 +216,10 @@ function policyRefusal(
   { backend, provider, model }: CdRoute,
   env: NodeJS.ProcessEnv,
 ): string | undefined {
-  const refusal = modelRefusal(env, model, provider ?? backend);
-  return refusal !== undefined && modelRefusal(env, model, backend) !== undefined
+  const added = isAddedBackend(backend, env) || undefined;
+  const refusal = modelRuleRefusal(env, model, provider ?? backend, undefined, added);
+  return refusal !== undefined &&
+    modelRuleRefusal(env, model, backend, undefined, added) !== undefined
     ? refusal
     : undefined;
 }

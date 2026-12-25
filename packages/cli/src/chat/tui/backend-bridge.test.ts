@@ -36,6 +36,7 @@ describe("dispatchBackendSlashCommand", () => {
         }
       }
       io.stdout?.write("▌ omega    echo · main · sandbox on\n");   // chrome (should be stripped)
+      io.stdout?.write("  What do you want done?\n");              // document-folder chrome (should be stripped)
       io.stdout?.write("  real receipt line\n");
       io.stdout?.write("session abc ended (0 turns).\n");           // chrome (should be stripped)
       return 0;
@@ -45,6 +46,7 @@ describe("dispatchBackendSlashCommand", () => {
     expect(seenArgs).toContain("--backend");
     expect(out).toContain("real receipt line");
     expect(out).not.toContain("▌ omega");
+    expect(out).not.toContain("What do you want done?");
     expect(out).not.toContain("session abc ended");
   });
 

@@ -34,6 +34,8 @@ export interface ChatActivityIndicatorInput {
 
 export interface ChatActivityIndicator {
   setLabel(label: string, hint?: string, state?: ChatActivityState): void;
+  /** Changes only the words after the elapsed time; the time runs on. */
+  setHint(hint: string | undefined): void;
   start(): void;
   stop(): void;
 }
@@ -157,6 +159,10 @@ export function createChatActivityIndicator(input: ChatActivityIndicatorInput): 
       hint = nextHint;
       state = nextState;
       startedAt = now();
+      render();
+    },
+    setHint(nextHint: string | undefined): void {
+      hint = nextHint;
       render();
     },
     start(): void {
@@ -350,7 +356,7 @@ function activityAttemptHint(input: Pick<ChatActivityDescriptorInput, "attempt" 
     return undefined;
   }
   if (input.maxAttempts !== undefined) {
-    return `attempt=${input.attempt}/${input.maxAttempts}`;
+    return `attempt=${input.attempt}/${Math.max(input.attempt ?? 1, input.maxAttempts)}`;
   }
   return `attempt=${input.attempt}`;
 }

@@ -69,7 +69,8 @@ export const HOOK_ENV_ALLOWLIST: readonly string[] = Object.freeze([
   "TERM",
   "SHELL",
   "USER",
-  "PWD"
+  "PWD",
+  "OMEGA_LOCAL_ONLY" // an omega command in a hook must keep local-only mode
 ]);
 
 const WINDOWS_EXTRA_ENV_ALLOWLIST: readonly string[] = Object.freeze([
@@ -1147,7 +1148,7 @@ function hookStringField(value: unknown, maxChars = MAX_HOOK_CONTEXT_CHARS): str
   if (typeof value !== "string") return undefined;
   const trimmed = value.trim();
   if (trimmed.length === 0) return undefined;
-  return trimmed.length <= maxChars ? trimmed : `${trimmed.slice(0, maxChars - 1)}…`;
+  return trimmed.length <= maxChars ? trimmed : `${textStart(trimmed, maxChars - 1)}…`;
 }
 
 function parseHookStdoutDecision(stdout: string, event: LifecycleHookEvent): ParsedHookStdoutDecision | undefined {
@@ -1623,7 +1624,7 @@ const HOOK_REFUSAL_MESSAGE_MAX_CHARS = 200;
 /** A hook's own reason on one line, cut to the length a message shows. */
 function clampHookReason(reason: string | undefined): string {
   const said = regExpReplace(reason ?? "", WHITESPACE_COLLAPSE_PATTERN, " ").trim();
-  return said.length <= HOOK_REFUSAL_MESSAGE_MAX_CHARS ? said : `${said.slice(0, HOOK_REFUSAL_MESSAGE_MAX_CHARS - 3)}...`;
+  return said.length <= HOOK_REFUSAL_MESSAGE_MAX_CHARS ? said : `${textStart(said, HOOK_REFUSAL_MESSAGE_MAX_CHARS - 3)}...`;
 }
 
 /** The refusal of a tool call, which names where the hook that made it is defined. */
@@ -1895,3 +1896,4 @@ import { maskKnownValues, shapesAcrossHidden } from "../environment-variable-nam
 
 // Imported last (hoisted) so the lines above keep their numbers.
 import { parseJsonText, readTextFileSync } from "../json-file.js";
+import { textStart } from "../society/text-start.js";

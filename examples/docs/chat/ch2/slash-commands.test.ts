@@ -202,10 +202,10 @@ test("every command that only prints guidance is unlisted, named in the page's n
       assert.equal(at(record, "externalPlatform.boundary.modelTurn"), false, `${name} starts no model turn`);
     });
 
-    // Only /voice is listed, since its guidance is how to set up voice input; the rest are exactly the retired
-    // names, and the page's note names each of them once.
+    // Two of them are listed: /voice, whose guidance is how to set up voice input, and /team-onboarding, which lists
+    // the folder's skills. The rest are exactly the retired names, and the page's note names each of them once.
     const listed = new Set(rows.map((row) => row.name));
-    assert.deepEqual(guidance.map((command) => command.command).filter((name) => listed.has(name)), ["/voice"], "only /voice is listed");
+    assert.deepEqual(guidance.map((command) => command.command).filter((name) => listed.has(name)), ["/voice", "/team-onboarding"], "only these two are listed");
     const names = guidance.map((command) => command.command).filter((name) => !listed.has(name));
     assert.deepEqual([...names].sort(), Object.keys(retired).sort(), "the guidance-only commands are the retired names");
     const noted = guidanceNote(page);

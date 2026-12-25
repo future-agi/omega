@@ -43,7 +43,7 @@ const LIMITS = {
 export function clipForMonitor(text: string, max: number): string {
   const flat = text.replace(/\s+/g, " ").trim();
   if (flat.length <= max) return flat;
-  return `${flat.slice(0, Math.max(0, max - 1))}…`;
+  return `${textStart(flat, Math.max(0, max - 1))}…`;
 }
 
 function messageBody(message: Message): string {
@@ -189,7 +189,7 @@ export function renderMetacognitionRequest(
   const system =
     instructions.length <= LIMITS.instructions
       ? instructions
-      : `${instructions.slice(0, LIMITS.instructions - 1)}…`;
+      : `${textStart(instructions, LIMITS.instructions - 1)}…`;
   const clippedGoal = clipForMonitor(goal, LIMITS.goal);
   const anchor =
     context.anchor !== undefined && context.anchor.trim().length > 0
@@ -211,3 +211,4 @@ export function renderMetacognitionRequest(
   }
   return { system, prompt };
 }
+import { textStart } from "./society-text-cut.js";

@@ -8,6 +8,7 @@
 import { access, constants, readdir } from "node:fs/promises";
 import path from "node:path";
 import {
+  CHAT_SESSION_COPY_REASON,
   CHAT_SESSION_DERIVED_HOLDER_REASON,
   CHAT_SESSION_ERASURE_PROTOCOL,
   type ChatSessionErasureReceipt,
@@ -81,7 +82,8 @@ export function chatSessionReceiptIn(body: unknown): ChatSessionErasureReceipt |
     Array.isArray(heldBy) &&
     heldBy.every((holder) => typeof holder === "string") &&
     (!fields.has("heldReason") ||
-      fields.get("heldReason") === CHAT_SESSION_DERIVED_HOLDER_REASON) &&
+      fields.get("heldReason") === CHAT_SESSION_DERIVED_HOLDER_REASON ||
+      fields.get("heldReason") === CHAT_SESSION_COPY_REASON) &&
     typeof erasedAt === "string" &&
     !Number.isNaN(Date.parse(erasedAt)) &&
     new Date(erasedAt).toISOString() === erasedAt;

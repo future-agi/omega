@@ -305,7 +305,7 @@ export async function spawnStudioWorker(options: CancellableStudioWorkerSpawnOpt
   child.stdout?.on("data", (chunk: Buffer) => { process.stdout.write(chunk); });
   child.stderr?.on("data", (chunk: Buffer) => {
     process.stderr.write(chunk);
-    stderr = (stderr + chunk.toString("utf8")).slice(-2_000);
+    stderr = textEnd(stderr + chunk.toString("utf8"), 2_000);
   });
   let onAbort: (() => void) | undefined;
   const aborted = new Promise<never>((_, reject) => {
@@ -378,3 +378,4 @@ function lastLine(text: string): string {
   const line = text.trim().split("\n").filter((item) => item.trim() !== "").at(-1);
   return line === undefined ? "" : `: ${line.trim()}`;
 }
+import { textEnd } from "../whole-text.js";

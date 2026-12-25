@@ -297,7 +297,7 @@ export async function runExecutedRealityGate(input: ExecutedRealityGateInput): P
 
   // STEP 3 — parse the RAW verdict; keep the raw evidence (facts only — the caller decides how to teach it).
   const combined = `${result.stdout}\n${result.stderr}`;
-  const evidence = combined.slice(-2000);
+  const evidence = textEnd(combined, 2000);
   if (result.timedOut === true || /REALITY_VERDICT:/i.test(result.stderr)) {
     return {
       verdict: "insufficient",
@@ -346,3 +346,4 @@ export function executedRealityProof<T>(
 // Imported last (imports are hoisted) so the cited line numbers above are unchanged.
 import { spendBudgetLedgerForProvider } from "./spend-budget.js";
 import { generateViaStream } from "./streaming.js";
+import { textEnd } from "./society-text-cut.js";

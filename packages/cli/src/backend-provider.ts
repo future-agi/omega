@@ -38,7 +38,7 @@ export async function resolveBackendProvider(
   if (!cap.ok) return { ok: false, message: cap.message };
   const resolution = await resolveUncapped(args, env, options);
   if (!resolution.ok) return resolution;
-  const refusal = resolvedModelRefusal(env, resolution, { backend: valueAfter(args, "--backend"), model: valueAfter(args, "--model") });
+  const refusal = namedBackendRefusal(env, resolution, { backend: valueAfter(args, "--backend"), model: valueAfter(args, "--model") });
   if (refusal !== undefined) return { ok: false, message: refusal, exitCode: UNKNOWN_PROVIDER_EXIT_CODE };
   const retrying = wrapCliModelRetry(resolution.provider, env, namedRetries(args)); // under the cap, which hides that a provider retries
   return { ...resolution, provider: cap.tokens !== undefined ? wrapEachDefault(retrying, (each) => withMaxOutputTokens(each, cap.tokens!)) : retrying };
@@ -56,7 +56,7 @@ async function resolveUncapped(args: readonly string[], env: NodeJS.ProcessEnv, 
       return { ok: false, message, exitCode: UNKNOWN_PROVIDER_EXIT_CODE };
     }
     const core = coreRouteProvider(backend, valueAfter(args, "--model"), env, { maxRetries: resolveExplicitMaxRetries(args) });
-    return "provider" in core ? { ok: true, provider: core.provider } : { ok: false, message: core.reason };
+    return "provider" in core ? { ok: true, provider: withCoreVendorKey(core.provider, backend, env) } : { ok: false, message: core.reason };
   }
   return { ok: false, message: resolved.message };
 }
@@ -117,4 +117,17 @@ function builtInVendorStandsIn(backend: string | undefined, refusal: string, env
 }
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { isOmegaCliUsageError } from "./cli-strict-flags.js";
-import { resolvedModelRefusal } from "./model-policy.js";
+import { namedBackendRefusal } from "./model-policy.js";
+import { withProviderCredential } from "./connect/provider-credential.js";
+import { namedLoginMethods, oneKeyAnswersFor } from "./sign-in-policy.js";
+
+/**
+ * Says how a vendor that only @omega/core routes is signed in: with the key in its variable, or with the gateway's one key
+ * where it has none. A cloud account (bedrock) says it itself.
+ */
+function withCoreVendorKey(provider: ModelProvider, backend: string | undefined, env: NodeJS.ProcessEnv): ModelProvider {
+  const vendor = backend?.trim().toLowerCase();
+  if (vendor === undefined || namedLoginMethods(env, vendor) !== undefined) return provider;
+  const own = !oneKeyAnswersFor(env, vendor);
+  return withProviderCredential(provider, { ...(own ? { vendor, authMode: "apiKey" } : { vendor: "gateway" }), source: "env", place: "env", held: async () => true });
+}

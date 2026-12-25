@@ -50,7 +50,14 @@ export function trackSessionRoute(
     const now = live();
     return now.provider === atStart.provider && now.model === atStart.model
       ? route
-      : { provider: chatProviderBackendId(now.provider), model: now.model };
+      : {
+          // On the provider it started on, the chat keeps that one's own name: a provider you added calls itself by its model.
+          provider:
+            now.provider === atStart.provider
+              ? route.provider
+              : chatProviderBackendId(now.provider),
+          model: now.model,
+        };
   };
 }
 export function sessionRouteMetadata(route: ChatSessionRoute | undefined): JsonObject {

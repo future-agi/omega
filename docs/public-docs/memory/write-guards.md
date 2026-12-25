@@ -802,7 +802,7 @@ second: verdict flagged, conflicts with the first: true (content-key)
 
 ## Contradiction detection and resolution
 
-Detection and resolution are separate. The write guards only detect: they report a `conflicts_with` candidate with its basis (`content-key` or `token-fingerprint`) and do not drop, merge or overwrite either side. Detection uses words, not meaning: a paraphrased conflict ("deploys are slow" and "deploys are fine") shares too few words and is missed, and a long elaboration near the overlap threshold can be flagged. It cannot tell a change over time from a disagreement, so both are reported.
+Detection and resolution are separate. The write guards only detect: they report a `conflicts_with` candidate with its basis (`content-key` or `token-fingerprint`) and do not drop, merge or overwrite either side. Detection uses words, not meaning: a paraphrased conflict ("deploys are slow" and "deploys are fine") shares too few words and is missed, and a long elaboration near the overlap threshold can be flagged. It cannot tell a change over time from a disagreement, so both are reported. The notes that a managed agent run saves after each step (`tool grep (step 5): passed`) are not compared with the notes of other steps, because each step has its own result.
 
 Resolving a conflict is a decision with an author and a reason. On a record store, the contradiction review queue lists conflicts for a person to settle ([Truth and promotion](truth-and-promotion.md#contradiction-review)). For facts with a validity period, a contradiction decision keeps both facts visible and marked contested while the conflict is still unresolved ([Time and expiry](time-and-expiry.md#supersession-and-contested-facts)).
 
@@ -932,7 +932,7 @@ A quarantined record's importance should be at most `MEMORY_QUARANTINE_MAX_IMPOR
 
 <details><summary>Source</summary>
 
-`packages/memory/src/memory-quarantine.ts:1-46`, `packages/memory/src/stores/memory.ts:11955-11966`.
+`packages/memory/src/memory-quarantine.ts:1-46`, `packages/memory/src/stores/memory.ts:11984-11995`.
 
 </details>
 

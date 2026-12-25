@@ -76,8 +76,10 @@ it("shows which of two network rules is used, once", async () => {
 }, 45_000);
 
 it("shows the way out of a network the sandbox refuses", async () => {
-  const told = await start({ mode: "default", sandboxNetwork: "allowlist" });
+  const told = await start({ mode: "default", sandboxNetwork: "allowlist", colour: "red" });
+  expect(told).toContain('has a part without effect: \\"colour\\" is not read');
   expect(told).toContain("needs a non-empty egressAllowlist");
+  expect(told).toContain("Correct it as the message says");
   expect(told).toContain(
     "Add --sandbox-egress-allowlist <host,host>, or use --sandbox-network off",
   );

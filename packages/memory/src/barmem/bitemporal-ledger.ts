@@ -286,7 +286,7 @@ export function buildBitemporalChronologyTable(input: {
     }
     if (primaryIso === undefined) continue;
 
-    const summary = item.text.replace(/\s+/gu, " ").trim().slice(0, 200);
+    const summary = textStart(item.text.replace(/\s+/gu, " ").trim(), 200);
     const dedupKey = `${primaryIso}|${item.sourceId}|${summary.slice(0, 60).toLowerCase()}`;
     if (seen.has(dedupKey)) continue;
     seen.add(dedupKey);
@@ -402,7 +402,7 @@ export function buildVerifiedBitemporalTable(input: {
   for (let i = 0; i < input.datedEvents.length; i += 1) {
     const ev = input.datedEvents[i]!;
     if (isoToUtcDayNumber(ev.validDate) === undefined) continue;
-    const summary = ev.label.replace(/\s+/gu, " ").trim().slice(0, 180);
+    const summary = textStart(ev.label.replace(/\s+/gu, " ").trim(), 180);
     if (summary.length === 0) continue;
     const dedup = `${ev.validDate}|${summary.toLowerCase().slice(0, 60)}`;
     if (seen.has(dedup)) continue;
@@ -490,3 +490,4 @@ export function buildVerifiedBitemporalTable(input: {
     text: lines.join("\n")
   };
 }
+import { textStart } from "../internal/whole-text.js";

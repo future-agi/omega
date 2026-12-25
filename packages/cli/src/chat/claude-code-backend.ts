@@ -1,14 +1,16 @@
 import { execFile, spawn, type ChildProcess, type SpawnOptions } from "node:child_process";
 import { createHash } from "node:crypto";
-import type {
-  ContentPart,
-  JsonObject,
-  Message,
-  ModelProvider,
-  ModelRequest,
-  ModelResponse,
-  ModelStreamEvent,
-  ModelUsage,
+import {
+  LocalOnlyError,
+  localOnlyEnabled,
+  type ContentPart,
+  type JsonObject,
+  type Message,
+  type ModelProvider,
+  type ModelRequest,
+  type ModelResponse,
+  type ModelStreamEvent,
+  type ModelUsage,
 } from "@omega/core";
 import {
   CLAUDE_CODE_DEFAULT_PERMISSION_MODE,
@@ -641,7 +643,7 @@ export function buildClaudeCodeTurnPrompt(
   const systemPrompt =
     rawSystem.length > 0
       ? rawSystem.length > MAX_SYSTEM_PROMPT_CHARS
-        ? rawSystem.slice(0, MAX_SYSTEM_PROMPT_CHARS)
+        ? textStart(rawSystem, MAX_SYSTEM_PROMPT_CHARS)
         : rawSystem
       : undefined;
 
@@ -802,6 +804,7 @@ export function createClaudeCodeChatProvider(
     if (request.signal?.aborted) {
       throw new Error("Claude Code turn aborted before start.");
     }
+    if (localOnlyEnabled(options.env)) throw new LocalOnlyError();
 
     const agentId =
       typeof request.agent?.id === "string" && request.agent.id.trim().length > 0
@@ -959,7 +962,7 @@ export function createClaudeCodeChatProvider(
         needsBlockSeparator = false;
         if (chunkText.length === 0) return;
         if (streamedText.length < MAX_ACCUMULATED_TEXT_CHARS) {
-          streamedText += chunkText.slice(0, MAX_ACCUMULATED_TEXT_CHARS - streamedText.length);
+          streamedText += textStart(chunkText, MAX_ACCUMULATED_TEXT_CHARS - streamedText.length);
         }
         enqueue({
           kind: "model.stream.delta",
@@ -1100,7 +1103,7 @@ export function createClaudeCodeChatProvider(
           const tail = toolMarkup.flush();
           if (tail.length > 0) {
             if (streamedText.length < MAX_ACCUMULATED_TEXT_CHARS) {
-                streamedText += tail.slice(0, MAX_ACCUMULATED_TEXT_CHARS - streamedText.length);
+                streamedText += textStart(tail, MAX_ACCUMULATED_TEXT_CHARS - streamedText.length);
             }
             enqueue({
               kind: "model.stream.delta",
@@ -1340,3 +1343,4 @@ export function claudeCodeBinaryPresent(env: NodeJS.ProcessEnv = process.env): b
 }
 
 export { claudeCodeNotFoundMessage };
+import { textStart } from "../society/text-start.js";

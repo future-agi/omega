@@ -1,7 +1,7 @@
 import { childCostFromNow, runAsSessionSpend } from "./turn-cost.js";
 import { emptyTurnOutcomes } from "./turn-outcomes.js";
 import { randomUUID } from "node:crypto"; import { fencedJsonString } from "@omega/memory";
-import { ownField } from "../own-fields.js";
+import { ownField } from "../own-fields.js"; import type { WhileErasing } from "./forgotten-text.js";
 import { APPROVAL_HIDDEN_TEXT_WARNING, hasHiddenApprovalText, sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 import {
   estimateContextTokens, generateViaStream, modelContextWindow, ORGANIZED_COMPACTION_PINNED_METADATA_KEY,
@@ -100,7 +100,8 @@ import { createRetrySlashCommand } from "./retry-surface.js";
 import { createSessionLifecycleSlashCommands } from "./session-lifecycle-surface.js"; import type { ChatSessionRoute } from "./session-route.js";
 import { createIncognitoSlashCommand } from "./incognito-surface.js";
 import { createFreshStartSlashCommand } from "./fresh-start-surface.js";
-import { createEditHistorySlashCommands, noteFileLeft } from "./edit-history-surface.js";
+import { recordSavedFile } from "./edit-history-recorder.js";
+import { createEditHistorySlashCommands } from "./edit-history-surface.js";
 import path from "node:path";
 import { chatScopeMemoryBlockReader, createMemoryTransparencySlashCommand } from "./memory-transparency-surface.js";
 import { createMemoryIngestSlashCommand } from "./memory-ingest-surface.js";
@@ -112,7 +113,7 @@ import {
   createTrajectDbBridge,
   createTrajectDbSlashCommand,
   type TrajectDbBridge
-} from "./trajectdb-bridge.js"; import { eraseTurnRecords, otherSessionNames } from "./trajectory-erasure.js";
+} from "./trajectdb-bridge.js"; import { eraseTurnRecords, otherSessionNames } from "./trajectory-erasure.js"; import { ONE_CHAT } from "./deleted-chat-turns.js";
 import type { VerifyTreeController } from "./verify-tree.js";
 import { createTeamSlashCommands } from "./team-surface.js";
 import { createBackgroundLaneSlashCommands } from "./background-lane-surface.js";
@@ -126,7 +127,7 @@ import { adoptChatPlanFile, ensureChatPlanContext } from "./plan-file.js";
 import { createWhySlashCommand } from "./why-surface.js";
 import { COMPACT_HELPER_INSTRUCTIONS, COMPACT_KEPT_TURNS, COMPACT_TOO_SHORT_REASON, COMPACT_TRANSCRIPT_HEADER, type ChatCompactReceipt, buildCompactPrompt, buildCompactReceipt, compactArgsForModel, compactFoldedTurnsText, compactKeepRecentMessages, compactSpanTooShort, compactTooShortReceipt, estimateCompactionOnLiveHistory, landCompactionOnLiveHistory, splitCompactionTurns } from "./compact-surface.js";
 // W2-01 — anti-stale summary framing + the persisted auto-compaction opt-in behind `/compact --auto`.
-import { COMPACT_SUMMARY_FENCE_HEADER, COMPACT_SUMMARY_HEADER, autoCompactOptInFilePath, autoCompactPreferencesUnreadable, autoCompactSavedOptIn, autoCompactionThresholdsFor, loadAutoCompactOptIn, saveAutoCompactOptIn } from "./auto-compaction.js"; import { compactionSummaryMetadata, opensTranscriptTurn, turnsFoldedBy } from "./transcript-turns.js"; import { isUnfinishedTurnNote, withNotesInPlace } from "./unfinished-turn-steps.js";
+import { COMPACT_SUMMARY_FENCE_HEADER, COMPACT_SUMMARY_HEADER, autoCompactOptInFilePath, autoCompactPreferencesUnreadable, autoCompactSavedOptIn, autoCompactionThresholdsFor, loadAutoCompactOptIn, saveAutoCompactOptIn } from "./auto-compaction.js"; import { compactionSummaryMetadata, opensTranscriptTurn, turnsFoldedBy } from "./transcript-turns.js"; import { asReplacedTurn, isUnfinishedTurnNote, withNotesInPlace } from "./unfinished-turn-steps.js";
 import {
   CHAT_AGENT_ID,
   chatAgent,
@@ -166,6 +167,7 @@ import { emptyChatActiveTurnQueueSnapshot } from "./active-turn-command-queue.js
 import { chatSubagentsFor } from "./workspace-subagents.js";
 import { CHAT_DENIED_COMMANDS, CHAT_FORBIDDEN_PATHS, type ChatSandboxPolicyOptions } from "./sandbox-policy.js";
 import type { ChatConfig, ChatMcpServerConfig } from "./config.js";
+import { credentialOverrideNotice } from "./credential-override-notice.js"; import type { ProviderCredential } from "../connect/provider-credential.js";
 import type { ChatPinnedContext } from "./context-files.js";
 import { handleListCommand } from "./context-files.js";
 import { handleQuickShell } from "./input-workflow.js";
@@ -196,8 +198,9 @@ import { contentToText, valueAfter, writeOut } from "./utils.js";
 import { canAsk, hasInteractiveApprovalInput, quickShellEscalation, requestChatConfirmation, UNCONFINED_SHELL_COMMAND_FACTOR } from "./approval-gate.js";
 import { chatShellRefusesCommands, chatShellUnconfined } from "./shell-confinement-posture.js";
 import { createDirectoryTrustLineCommand } from "./directory-trust-line-command.js";
-import { createCdSlashCommand } from "./cd-surface.js";
-import { createRestartSlashCommand } from "./restart-surface.js";
+import { createCdSlashCommand, type CdSlashCommandInput } from "./cd-surface.js";
+import { createRestartSlashCommand, leftLaunchRoute } from "./restart-surface.js";
+import { autoModelPin, type CarriedAutoModel } from "./auto-model-carried.js";
 import { createShareSlashCommand } from "./share-surface.js";
 import { confirmAddressed, withControlPrompt } from "./terminal-io.js";
 import { chatEffortRouteFor, isEchoEffortRoute, type ChatEffortRoute } from "./model-effort-profile.js";
@@ -255,6 +258,10 @@ export interface ChatSlashCompositionInput {
   readonly getActiveRoute?: () => ChatActiveRoute;
   readonly getShellReadinessFailure?: () => ChatShellReadinessFailure | undefined;
   readonly chatVendor: ConnectVendor | undefined;
+  /** The credential the route in use sends; undefined when the code that built it recorded none. */
+  readonly getCredential?: () => ProviderCredential | undefined;
+  /** The provider the models.json lookups key on, from the surface that owns the route (undefined: none named). */
+  readonly overlayVendor: () => string | undefined;
   readonly app: OmegaApp;
   readonly tools: readonly ToolDefinition[];
   readonly mcpToolNames: ReadonlySet<string>;
@@ -276,6 +283,19 @@ export interface ChatSlashCompositionInput {
   readonly trajectDb?: TrajectDbBridge;
   /** Living Memory coordinator for `/memory`, `/dream` synergy, and `/status`. */
   readonly livingMemory?: LivingMemoryCoordinator;
+  /** The same memory for what the person saves by a command: `/remember`, `/forget undo`, `/import` and `/ingest`. What was forgotten does not hold these back. */
+  readonly memoryOfPerson?: MemoryStore;
+  /** Told when `/forget` has erased something; see `MemoryTransparencySlashCommandInput.onErased`. */
+  readonly onMemoryErased?: (facts: readonly { readonly content: string }[], query?: string) => void;
+  readonly whileErasing?: WhileErasing; /** Runs the delete of `/delete --all confirm`; see `ForgottenText.deletingAll`. */ readonly whileDeletingAll?: (erase: () => Promise<boolean>) => Promise<void>;
+  /** Told what the person says again; see `MemoryTransparencySlashCommandInput.onStated`. */
+  readonly onMemoryStated?: (facts: readonly { readonly content: string }[]) => void;
+  /** Told when the person typed the goal of `/plan`: a new statement, as a typed message is. */
+  readonly onGoalTyped?: (goal: string) => void;
+  /** The goal of a running `/goal run`; see `MemoryTransparencySlashCommandInput.getRunningGoal`. */
+  readonly getRunningGoal?: () => string | undefined;
+  /** How often something was erased from memory in this chat, by a command or by the model; `/plan` compares it. */
+  readonly getMemoryErasures?: () => number;
   /** DEFECT C — the live browser take-over handle, when this surface owns a browser provider. */
   readonly getBrowserTakeover?: () => ChatBrowserTakeover | undefined;
   /** The browser upload store also owns the project-scoped `/artifacts` library. */
@@ -311,6 +331,8 @@ export interface ChatSlashCompositionInput {
   readonly moveActiveTurnQueueItem?: (id: number, position: number) => ChatActiveTurnQueueMutationReceipt;
   readonly clearActiveTurnQueue?: () => ChatActiveTurnQueueMutationReceipt;
   readonly restoreActiveTurnQueue?: (value: unknown) => number;
+  /** The waiting messages move to the session `/cd` makes in the other folder. */
+  readonly handOverActiveTurnQueue?: CdSlashCommandInput["handOverWaiting"];
   readonly learningEnabled: boolean; /** SW-TOOLS-11: the learned skills and runbooks this session loaded, as line-mode `/skills` lists them. */ readonly learnedSkillRows?: () => readonly string[];
   readonly rsiEnabled: boolean;
   readonly flagshipOrgans: boolean;
@@ -362,10 +384,12 @@ export interface ChatSlashCompositionInput {
   readonly setModel: (model: string) => void;
   readonly getActiveProviderId: () => string;
   readonly setActiveProviderId: (providerId: string) => void;
-  readonly prepareProvider?: (provider: ModelProvider) => ModelProvider;
+  readonly prepareProvider?: (provider: ModelProvider) => ModelProvider; /** The provider in use as it was built, with its credential. */ readonly getInnerProvider?: () => ModelProvider | undefined;
   readonly setProvider?: (provider: ModelProvider) => void;
   /** Live controllers route model mutation through their revision-owned provider binder. */
   readonly switchModel?: (target: string) => Promise<ChatModelSwitchResult>;
+  /** Line mode: the provider the session is on (`undefined`: the echo demo), moved by a `/model` switch. Absent: switches stay on `chatVendor`. */
+  readonly activeVendor?: { readonly get: () => string | undefined; readonly set: (vendor: string) => void };
   readonly getAgent: () => OmegaAgent; readonly getMemoryBlockSend?: () => ChatMemoryBlockSendSetting; // whether each turn sends the project blocks, and the cap
   readonly setAgent: (agent: OmegaAgent) => void;
   /** What the prompt says of the session (folder, approval mode, tools), for the prompt a `/model` composes. */
@@ -475,7 +499,7 @@ export function createChatSlashComposition(
     }
     return liveRouteBackend() ?? providerId;
   };
-  const overlayVendor = (): string | undefined => { const route = input.getActiveRoute?.(); return route !== undefined ? overlaySessionVendor(route.provider, route.backend) : overlaySessionVendor(input.chatVendor ?? chatProviderBackendId(valueAfter(input.cfgArgs, "--backend"))); }; // the provider the model registry overlay's lookups key on (undefined: none named)
+  const { overlayVendor } = input;
   // The model-aware `/effort` and `/fast` describe the model the session is on; the offline echo route has none,
   // so there they keep their model-agnostic receipts.
   const liveEffortRoute = (): ChatEffortRoute | undefined => {
@@ -587,6 +611,13 @@ export function createChatSlashComposition(
     },
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   });
+  const usedRoutes: LineModelTarget[] = []; // where a line-mode chat was before each `/model`, so that an id brings it back there
+  const otherRoute = (target: string): LineModelTarget | undefined => {
+    if (input.activeVendor === undefined) return undefined;
+    const from = input.activeVendor.get();
+    if (from !== undefined && !canLeaveRoute(from)) return undefined;
+    return lineModelTarget(target, from, { ...(io.env !== undefined ? { env: io.env } : {}), used: usedRoutes });
+  };
   const onBuiltInBedrock = (): boolean => io.provider === undefined && chatProviderBackendId(valueAfter(input.cfgArgs, "--backend")) === "bedrock" && isBuiltInBedrockProvider({ id: input.getActiveProviderId() });
   const modelSlashCommands = createModelSlashCommands<ChatSlashContext>({
     io: io,
@@ -594,24 +625,34 @@ export function createChatSlashComposition(
     getModel: input.getModel, ...(input.requestedModel !== undefined ? { requestedModel: input.requestedModel } : {}),
     ...(input.autoModel !== undefined ? { autoModel: input.autoModel } : {}),
     getProviderId: input.getActiveProviderId,
-    getContextWindow: () => modelContextWindow(input.getProvider?.() ?? input.provider),
-    getBackend: () => liveRouteBackend() ?? chatProviderBackendId(valueAfter(input.cfgArgs, "--backend")),
-    isSwitchable: () => input.switchModel !== undefined || input.chatVendor !== undefined || onBuiltInBedrock(),
+    getContextWindow: () => chatContextWindow(input.getModel(), input.getProvider?.() ?? input.provider, overlayVendor()),
+    getBackend: () => input.activeVendor?.get() ?? liveRouteBackend() ?? chatProviderBackendId(valueAfter(input.cfgArgs, "--backend")),
+    isSwitchable: () => input.switchModel !== undefined || (input.activeVendor !== undefined ? canLeaveRoute(input.activeVendor.get()) : input.chatVendor !== undefined) || onBuiltInBedrock(),
+    otherRoute,
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
     switchModel: async (target): Promise<ChatModelSwitchResult> => {
       if (input.switchModel !== undefined) return await input.switchModel(target);
-      if (input.chatVendor === undefined && !onBuiltInBedrock()) {
+      const onBedrock = onBuiltInBedrock(), other = otherRoute(target), left = input.activeVendor?.get(), vendor = other?.vendor ?? left ?? input.chatVendor;
+      if (vendor === undefined && !onBedrock) {
         return { ok: false, reason: "This chat process was not started with a Connect backend." };
       }
-      await dropRefusedEnvKeys(io.env ?? process.env);
-      const switched = permittedBackend(input.chatVendor === undefined ? await resolveTypedBedrockModel({ model: target, io, config: input.config, args: input.cfgArgs }) : await resolveConnectBackend({
+      const elsewhere = other === undefined ? addedProviderNeedsNewChat(target, io.env ?? process.env, vendor) : undefined; if (elsewhere !== undefined && (vendor === undefined || !onAddressFromEnv(vendor, io.env ?? process.env))) return { ok: false, reason: elsewhere }; /* such an address may serve any name */ await dropRefusedEnvKeys(io.env ?? process.env);
+      const moves = other !== undefined || (vendor !== input.chatVendor && !onBedrock);
+      const switched = moves ? await rebindLineProvider({ vendor: vendor!, model: other?.model ?? target, typed: target, workspaceRoot: input.workspaceRoot, org: launchArgValue(input.cfgArgs, "--org"), io }) : permittedBackend(input.chatVendor === undefined ? await resolveTypedBedrockModel({ model: target, io, config: input.config, args: input.cfgArgs }) : await resolveConnectBackend({
         vendor: input.chatVendor,
         model: target,
-        ...(io.env !== undefined ? { env: io.env } : {}), ...(io.fetch !== undefined ? { fetch: io.fetch } : {}), totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env),
-      }), io.env ?? process.env, input.chatVendor ?? "bedrock");
+        ...(io.env !== undefined ? { env: io.env } : {}), ...(io.fetch !== undefined ? { fetch: io.fetch } : {}), totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env), onKeyInsteadOfSignIn: () => undefined, // said when the chat started
+      }), io.env ?? process.env, input.chatVendor ?? "bedrock", target);
       if (!switched.ok) {
         return { ok: false, reason: switched.reason };
       }
+      // The id that was sent, not `openrouter/openai/gpt-4o` as typed at the start: a way back is looked for by the id.
+      if (left !== undefined) usedRoutes.push({ vendor: left, model: input.autoModel?.get() === true ? "" : input.getProvider?.().route?.modelId ?? input.getModel() }); // `/model auto` may be on another provider's model
+      if (other !== undefined && other.vendor !== left) input.activeVendor?.set(other.vendor);
+      const keyInstead = other !== undefined && other.vendor !== left && "keyInsteadOfSignIn" in switched ? (switched as { readonly keyInsteadOfSignIn?: string }).keyInsteadOfSignIn : undefined;
+      const payerLine = other === undefined ? elsewhere : keyInstead ?? leftPayerLine(left, other.vendor, other.model, switched.provider, io.env ?? process.env, input.getInnerProvider?.());
+      if (payerLine !== undefined && isInteractiveChatIo(io)) writeOut(io, `  ${payerLine}\n`);
+      else if (payerLine !== undefined) (io.stderr ?? process.stderr).write(`omega: ${payerLine}\n`);
       const provider = input.prepareProvider?.(switched.provider) ?? switched.provider;
       registerChatWorkflowRuntimeProvider(input.app.runtime.providers, provider);
       input.setProvider?.(provider);
@@ -629,7 +670,7 @@ export function createChatSlashComposition(
           : undefined,
       );
       input.setAgent(nextAgent);
-      return { ok: true, model: input.getModel(), providerId: input.getActiveProviderId(), ...saveSwitchedModel(io, input.workspaceRoot, valueAfter(input.cfgArgs, "--backend"), input.getModel()) };
+      return { ok: true, model: input.getModel(), providerId: input.getActiveProviderId(), ...saveSwitchedModel(io, input.workspaceRoot, moves ? vendor : valueAfter(input.cfgArgs, "--backend"), input.getModel()) };
     }
   });
 
@@ -702,6 +743,7 @@ export function createChatSlashComposition(
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
     ...(io.env !== undefined ? { env: io.env } : {})
   });
+  const autoModelToCarry = (): CarriedAutoModel | undefined => input.autoModel?.get() !== true ? undefined : autoModelPin(valueAfter(input.args, "--backend")) === undefined ? "free" : "pinned";
   // `/cd <dir>` (trust check, carry the session, relaunch there) and `/share` (redacted local page + link).
   const cdSlashCommand = createCdSlashCommand<ChatSlashContext>({
     io,
@@ -710,12 +752,13 @@ export function createChatSlashComposition(
     isTty: input.isTty,
     ...(input.inputLayer !== undefined ? { inputLayer: input.inputLayer } : {}),
     workspaceRoot: input.workspaceRoot,
-    launchArgs: input.args, getRoute: () => { const backend = liveRouteBackend(); return backend === undefined ? undefined : { backend, provider: liveRouteProvider(), model: input.getModel() }; },
+    launchArgs: input.args, getRoute: () => { const backend = liveRouteBackend(), model = input.getModel(); return backend === undefined ? undefined : { backend, provider: liveRouteProvider(), model, chosen: leftLaunchRoute({ backend: input.getActiveRoute!().backend, model }, input.autoModel?.get()) }; }, autoModel: autoModelToCarry,
     getSessionId: liveSessionId,
     getHistory: () => input.history,
     getAgentSpec: () => input.getAgent().spec,
     persistCurrent: () => persistTranscript(input.sessionStore, input.sessionRecord.id, input.history),
     ...(input.isIncognito !== undefined ? { isIncognito: input.isIncognito } : {}),
+    ...(input.handOverActiveTurnQueue !== undefined ? { handOverWaiting: input.handOverActiveTurnQueue } : {}),
     ...(io.env !== undefined ? { env: io.env } : {}),
     ...(input.getSignal !== undefined ? { getSignal: input.getSignal } : {})
   });
@@ -728,6 +771,7 @@ export function createChatSlashComposition(
     getMode: () => input.operatorState.permissionMode,
     getProfile: () => input.operatorState.permissionProfile,
     getRoute: () => { const route = input.getActiveRoute?.(); return route === undefined ? undefined : { backend: route.backend, model: input.getModel() }; },
+    autoModel: autoModelToCarry,
     runningTasks: () => input.backgroundRuntime.tasks.filter((task) => task.status === "running").length,
     spentUsd: () => hardBudgetSpentUsd(input.getHardBudget?.()), persistCurrent: () => persistTranscriptForRestart(input.sessionStore, input.sessionRecord.id, input.history, input.getChatUsageAccounting?.()),
     ...(io.env !== undefined ? { env: io.env } : {})
@@ -952,8 +996,7 @@ export function createChatSlashComposition(
     getCdpEndpoint: () => input.config.browser?.cdpEndpoint
   });
   const recordFileUndo = (delta: ChatEditDelta): void => {
-    input.editUndoStack.push(noteFileLeft(delta, input.workspaceRoot));
-    input.editRedoStack.length = 0;
+    recordSavedFile({ undoStack: input.editUndoStack, redoStack: input.editRedoStack }, input.workspaceRoot, delta, input.getTurn());
   };
   const contextSlashCommands = createContextSlashCommands<ChatSlashContext>({
     recordFileUndo,
@@ -962,7 +1005,7 @@ export function createChatSlashComposition(
     sandbox: input.mentionSandbox,
     workspaceRoot: input.workspaceRoot,
     projectId: input.projectId,
-    memory: input.memory,
+    memory: input.memoryOfPerson ?? input.memory,
     pinnedContexts: input.pinnedContexts,
     ...(input.persistPinnedContexts !== undefined ? { persistPinnedContexts: input.persistPinnedContexts } : {}),
     getSnapshot: buildContextSnapshotForChat,
@@ -1187,8 +1230,9 @@ export function createChatSlashComposition(
     getHistory: () => input.history,
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
     afterFilesRestored: ({ turns, mode }) => {
-      // Clear stale line-mode undo/redo entries whenever disk files are restored by rewind (SC-001).
-      input.editUndoStack.length = 0;
+      // The files are as before the removed turns (SC-001): only the changes of earlier turns can still be undone.
+      const remaining = Math.max(0, input.getTurn() - turns);
+      while ((input.editUndoStack.at(-1)?.reply?.turn ?? 0) > remaining) input.editUndoStack.pop();
       input.editRedoStack.length = 0;
       if (mode === "files") {
         input.onRewind?.({ remainingTurns: Math.max(0, input.getTurn() - turns), removedTurns: 0, filesRestored: true });
@@ -1201,10 +1245,6 @@ export function createChatSlashComposition(
       const filesRestored = rewindRestoredFilesThisCall;
       rewindRestoredFilesThisCall = false;
       const nextTurn = Math.max(0, input.getTurn() - result.removedTurns);
-      if (result.removedTurns > 0) {
-        input.editUndoStack.length = 0;
-        input.editRedoStack.length = 0;
-      }
       input.setLastAssistantMessage(latestAssistantMessageText(input.history));
       input.setLastRunOutput(undefined);
       input.setLastTraceSink(undefined);
@@ -1234,10 +1274,8 @@ export function createChatSlashComposition(
       }
       const removedMessages = input.history.length - userIndex - 1;
       // A turn stopped before any text left its prompt with no row under it: there is nothing to take away, only a turn to run again.
-      input.history.splice(userIndex, 0, ...input.history.splice(userIndex + 1, removedMessages).filter(isUnfinishedTurnNote)); // the finished steps of a stopped turn stay done
+      input.history.splice(userIndex, 0, ...input.history.splice(userIndex + 1, removedMessages).filter(isUnfinishedTurnNote).map(asReplacedTurn)); // the finished steps of a stopped turn stay done
       historyCharCount.replace(input.history);
-      input.editUndoStack.length = 0;
-      input.editRedoStack.length = 0;
       input.setLastAssistantMessage(latestAssistantMessageText(input.history));
       input.setLastRunOutput(undefined);
       input.setLastTraceSink(undefined);
@@ -1265,7 +1303,7 @@ export function createChatSlashComposition(
     projectId: input.projectId,
     ...(input.userId !== undefined ? { userId: input.userId } : {}),
     workspaceRoot: input.workspaceRoot, args: input.args, recordedRuns: () => { const status = input.trajectDb?.getStatus(); const url = status?.connected === true ? ownField(status, "url") : undefined; return status === undefined ? undefined : { storePath: status.storePath, ...(url !== undefined ? { url } : {}) }; },
-    sessionRecordId: input.sessionRecord.id,
+    sessionRecordId: input.sessionRecord.id, ...(input.whileDeletingAll !== undefined ? { whileDeletingAll: input.whileDeletingAll } : {}),
     history: input.history,
     getChatUsageAccounting: input.getChatUsageAccounting,
     resetChatUsageAccounting: input.resetChatUsageAccounting,
@@ -1293,7 +1331,7 @@ export function createChatSlashComposition(
       const deletedRecordId = liveSessionRecordId();
       let notRemoved: string | undefined; const deleted = await deleteChatSessionRecord(input.sessionStore, deletedRecordId).catch((error: unknown) => { notRemoved = saveFailureReason(error); return false; });
       const turnRecords = eraseTurnRecords(event.sessions.map(({ id }) => id), { file: trajectDbBridge.storePath, workspaceRoot: input.workspaceRoot, userId: ownField(input, "userId"), env: io.env ?? process.env, projectId: input.projectId, all: event.all === true, otherSessions: await otherSessionNames({ store: input.sessionStore, projectId: input.projectId, userId: ownField(input, "userId"), workspaceRoot: input.workspaceRoot, env: io.env ?? process.env }), ...(event.openSessions !== undefined ? { openSessions: event.openSessions } : {}) });
-      const { removed, ...prompts } = removeSessionPrompts(event.sessions, io.env ?? process.env);
+      if (turnRecords.turnRecordsUnclear !== undefined || turnRecords.turnRecordsElsewhere !== undefined || turnRecords.turnRecordsKept !== undefined) for (const { id } of event.sessions) if (turnRecords.turnRecordsKept !== undefined || ONE_CHAT.test(id)) { try { trajectDbBridge.markChatDeleted?.(id); } catch { /* the receipt says that they stay */ } } const { removed, ...prompts } = removeSessionPrompts(event.sessions, io.env ?? process.env);
       input.onSessionDeleted?.({ sessionId: event.sessionId, prompts: [...event.sessions.flatMap((session) => session.prompts), ...removed] });
       if (deleted || (notRemoved === undefined && sessionRecordWasDeleted(input.sessionStore, deletedRecordId))) { // an id noted as deleted takes no turns, also when it had no record
         const startup = { sessionId: input.sessionId, recordId: input.sessionRecord.id };
@@ -1395,7 +1433,6 @@ export function createChatSlashComposition(
   const editHistorySlashCommands = createEditHistorySlashCommands<ChatSlashContext>({
     io: io,
     json: input.json, workspaceRoot: input.workspaceRoot,
-    sandbox: input.mentionSandbox,
     undoStack: input.editUndoStack,
     redoStack: input.editRedoStack,
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
@@ -1420,7 +1457,7 @@ export function createChatSlashComposition(
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   });
   const memoryTransparencySlashCommand = createMemoryTransparencySlashCommand<ChatSlashContext>({
-    memory: input.memory,
+    memory: input.memory, ...(input.memoryOfPerson !== undefined ? { memoryOfPerson: input.memoryOfPerson } : {}),
     projectId: input.projectId,
     get sessionId() { return liveSessionId(); },
     agentId: input.getAgent().spec.id,
@@ -1429,10 +1466,16 @@ export function createChatSlashComposition(
     json: input.json,
     io: io, ...(input.sayMemoryUnusable !== undefined ? { sayMemoryUnusable: input.sayMemoryUnusable } : {}),
     getLastWorkflowReceipt: input.getLastWorkflowReceipt, files: { workspaceRoot: input.workspaceRoot, args: input.args, env: io.env ?? process.env },
-    ...(input.livingMemory !== undefined ? { getLivingMemoryTelemetry: () => input.livingMemory!.telemetry() } : {})
+    ...(input.livingMemory !== undefined ? { getLivingMemoryTelemetry: () => input.livingMemory!.telemetry() } : {}),
+    ...(input.onMemoryErased !== undefined ? { onErased: input.onMemoryErased } : {}),
+    ...(input.whileErasing !== undefined ? { whileErasing: input.whileErasing } : {}),
+    ...(input.onMemoryStated !== undefined ? { onStated: input.onMemoryStated } : {}),
+    getActiveGoal: () => input.operatorState.goal,
+    ...(input.getRunningGoal !== undefined ? { getRunningGoal: input.getRunningGoal } : {}),
+    workspaceRoot: input.workspaceRoot
   });
   const memoryIngestSlashCommand = createMemoryIngestSlashCommand<ChatSlashContext>({
-    memory: input.memory, isIncognito: input.isIncognito ?? (() => false),
+    memory: input.memoryOfPerson ?? input.memory, isIncognito: input.isIncognito ?? (() => false),
     workspaceRoot: input.workspaceRoot,
     projectId: input.projectId,
     json: input.json,
@@ -1548,7 +1591,9 @@ export function createChatSlashComposition(
       historyCharCount.appendMany(messages);
     },
     ...(input.getSignal !== undefined ? { getSignal: input.getSignal } : {}),
-    runModel: async (modelInput, carriedHistory) => {
+    ...(input.getMemoryErasures !== undefined ? { getMemoryErasures: input.getMemoryErasures } : {}),
+    runModel: async (modelInput, carriedHistory, notes) => {
+      if (notes?.typedInput) input.onGoalTyped?.(notes.typedInput);
       const signal = input.getSignal?.();
       return runAsSessionSpend(input.getSessionSpend?.(), "side", { id: "plan", model: input.getModel() }, () => input.app.runtime.run(input.getAgent().spec, {
         input: modelInput,
@@ -1557,7 +1602,7 @@ export function createChatSlashComposition(
         ...(compositionUserId !== undefined ? { userId: compositionUserId } : {}),
         ...(carriedHistory.length > 0 ? { history: withUnansweredNotes(withNotesInPlace(carriedHistory)) } : {}),
         ...(signal !== undefined ? { signal } : {})
-      }), (run) => run.usage);
+      }, notes), (run) => run.usage);
     },
     confirmStep: async (request, planJson) => {
       const signal = input.getSignal?.();
@@ -2306,11 +2351,13 @@ export function createChatSlashComposition(
         const lmTelemetry = input.livingMemory?.telemetry();
         const monthlyQuota = input.getGatewayMonthlyQuota?.();
         const smartRouting = input.getMcpSmartRouting?.();
+        const credentialNotice = credentialOverrideNotice(input.getCredential?.(), io.env ?? process.env);
         return {
           sessionId: liveSessionId(),
           agentId: input.getAgent().spec.id,
           model: input.getModel(), requestedModel: input.requestedModel?.get(),
           provider: liveRouteProvider(),
+          ...(credentialNotice !== undefined ? { credentialNotice } : {}),
           projectId: input.projectId,
           workspaceRoot: input.workspaceRoot,
           ...(io.profile !== undefined ? { profile: io.profile } : {}),
@@ -3020,12 +3067,12 @@ function foldedTurnsLine(toSummarize: readonly Message[]): string {
 }
 
 // Imported last (imports are hoisted) so the line numbers above stay put for the docs that cite them.
-import { compactionStrategyInstruction, effectiveCompactionSettings, overlaySessionContextWindow, overlaySessionVendor } from "../connect/model-registry-overlay.js";
-import { modelRegistryConfigView } from "./model-registry-config.js"; import { compactSummaryFailure } from "./compact-summary-failure.js"; import { summaryOutputCap } from "./summary-output-cap.js";
+import { compactionStrategyInstruction, effectiveCompactionSettings, overlaySessionContextWindow } from "../connect/model-registry-overlay.js";
+import { chatContextWindow, modelRegistryConfigView } from "./model-registry-config.js"; import { compactSummaryFailure } from "./compact-summary-failure.js"; import { summaryOutputCap } from "./summary-output-cap.js";
 import { OmegaSpendBudgetExceededError } from "@omega/core";
 import { isHeldSecretAdmissionRefused } from "../connect/known-secret-values.js";
 import { findChatHardBudgetExceededError, hardBudgetSpentUsd, type ChatHardBudgetController } from "./hard-budget.js";
-import { permittedBackend } from "./managed-settings.js";
+import { permittedBackend } from "../model-policy.js";
 import { pluginDirectoriesFromChatArgs } from "../chat-command/launch-args.js";
 import { cleanExternalText } from "./external-text.js";
 
@@ -3043,3 +3090,8 @@ import { dropRefusedEnvKeys } from "./unnamed-model.js";
 // Declared last so the lines above keep their numbers (docs cite them). Imports are hoisted.
 import { askForSummary, compactionCacheFork, foldSkipsFastModel, forkEndedFold } from "./compaction-fork.js";
 import { modelNamedFor } from "./named-setup-model.js";
+import { canLeaveRoute, lineModelTarget, onAddressFromEnv, rebindLineProvider, type LineModelTarget } from "./line-model-target.js";
+import { leftPayerLine } from "./saved-payer.js";
+import { isInteractiveChatIo } from "./terminal-io.js";
+import { launchArgValue } from "./managed-launch-policy.js";
+import { addedProviderNeedsNewChat } from "./added-provider-model.js";

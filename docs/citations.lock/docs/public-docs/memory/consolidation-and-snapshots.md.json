@@ -15,17 +15,17 @@
       "packages/memory/src/mgmt/types.ts:112-129": [{ "text": "export function memoryScopeAuthorityKey(scope: OmegaMemoryScopeRef): string {", "sha": "3e4b335005dd" }],
       "packages/memory/src/mgmt/types.ts:325-337": [{ "text": "export interface MemoryExportBundle {", "sha": "addab6e2230c" }],
       "packages/memory/src/mgmt/types.ts:49-56": [{ "text": "export type MemoryMgmtErrorCode =", "sha": "08da0ea5261a" }],
-      "packages/memory/src/stores/memory.ts:14698-14700": [{ "text": "}", "sha": "71eafc671d7d" }],
-      "packages/memory/src/stores/memory.ts:14833-14903": [{ "text": "}", "sha": "b5940d1fb70e" }],
+      "packages/memory/src/stores/memory.ts:14729-14731": [{ "text": "function memorySnapshotRecordToJson(record: MemoryRecord): JsonObject {", "sha": "54d038808a77" }],
+      "packages/memory/src/stores/memory.ts:14864-14934": [{ "text": "export function assertMemorySnapshotRestoreAllowed(", "sha": "fa697e0e2e42" }],
       "packages/memory/src/stores/memory.ts:15509-15527": [{ "text": "await store[\"flush\"](() => {", "sha": "7bcbd48b8261" }],
       "packages/memory/src/stores/memory.ts:2932-2982": [{ "text": "...(options.label !== undefined ? { label: options.label } : {}),", "sha": "78e17f0dca1f" }],
-      "packages/memory/src/stores/memory.ts:2957-2980": [{ "text": "}", "sha": "5ac0ebedb445" }],
+      "packages/memory/src/stores/memory.ts:2959-2980": [{ "text": "async restoreSnapshot(given: MemorySnapshotBundle, options: MemorySnapshotRestoreOptions = {}): Promise<MemoryVersionSnapshot> {", "sha": "4d6fa21e05e4" }],
       "packages/memory/src/stores/memory.ts:4271-4695": [{ "text": "/** Read-only connector over cloned bundle entities and operations; mutation and restore methods reject. */", "sha": "9bc95e6efc25" }],
       "packages/memory/src/stores/memory.ts:5583-5624": [{ "text": "blocks,", "sha": "ea36b022f6d2" }],
-      "packages/memory/src/stores/memory.ts:5654-5779": [{ "text": "", "sha": "06b9beb6bbe1" }],
+      "packages/memory/src/stores/memory.ts:5683-5808": [{ "text": "/** Diffs record, block and link fingerprints by ID; operation differences are reported as counts, not entry-level diffs. */", "sha": "2ca86c759469" }],
       "packages/memory/src/stores/memory.ts:5886-7230": [{ "text": "export function createMemoryConsolidationPlanFromBundle(", "sha": "70f74b3a8cdc" }],
       "packages/memory/src/stores/memory.ts:7444-7565": [{ "text": "/** Skips when not due; otherwise exports a snapshot, plans consolidation and optionally saves a receipt without applying the plan. */", "sha": "96b817aa01c7" }],
-      "packages/memory/src/stores/memory.ts:9682-9688": [{ "text": "", "sha": "1e615292d1b6" }]
+      "packages/memory/src/stores/memory.ts:9711-9717": [{ "text": "function validateMemoryConsolidationNow(now: string | undefined): string {", "sha": "66687026e4cd" }]
     }
   }
 }

@@ -119,8 +119,12 @@ describe("where a part of a line ends", () => {
   });
 
   it("does not take a line for read when shells may end a here-document in it elsewhere", async () => {
-    for (const line of ["cat <<EOF\nE\\\nOF\nls", 'cat <<"$(a)"\na\n$(a)\nls'])
+    for (const line of [
+      "cat <<EOF\nE\\\nOF\nls",
+      'cat <<"$(a)"\na\n$(a)\nls',
+      "cat <<EOF\na \\\nEOF\nls",
+    ])
       expect(lexShellLine(line).unread).toBe(true);
-    expect(lexShellLine("cat <<EOF\na \\\nEOF\nls").unread).toBe(false);
+    expect(lexShellLine("cat <<EOF\na \\\\\nEOF\nls").unread).toBe(false);
   });
 });

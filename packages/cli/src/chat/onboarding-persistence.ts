@@ -8,6 +8,7 @@ import {
   withChatConfigFileLock,
   writeChatConfigFileAtomicallyWhileLocked,
 } from "./config.js";
+import { modelTypedFor } from "./named-setup-model.js";
 import { chatProviderBackendId } from "./provider-catalog.js";
 import { oldDefaultModel } from "./old-default-models.js";
 
@@ -73,7 +74,7 @@ export function persistOnboardingProviderChoice(
     const before = pickChatConfig(raw);
     const target = chatSectionOf(raw);
     const currentSetup = setupSectionOf(target);
-    const otherProvider = typeof target.backend === "string" && chatProviderBackendId(target.backend) !== chatProviderBackendId(backend);
+    const saved = typeof target.backend === "string" ? target.backend : undefined;
     const save = (): void => {
       writeChatConfigFileAtomicallyWhileLocked(file, raw);
       // The pick replaces what the project ran on, so the config history says so, as for a `/model` pick.
@@ -81,7 +82,12 @@ export function persistOnboardingProviderChoice(
     };
     target.backend = backend;
     if (input.modelNamed === true) {
-      if (otherProvider) delete target.model;
+      if (saved === undefined || chatProviderBackendId(saved) !== chatProviderBackendId(backend)) {
+        // The saved model stays only when it is one of `backend`: without a saved provider its own name says so.
+        const model = saved === undefined && typeof target.model === "string" ? modelTypedFor(backend, target.model) : undefined;
+        if (model === undefined) delete target.model;
+        else target.model = model;
+      }
     } // Nobody chose an earlier default: it is used at an address of one's own, or because the provider refused the one of now.
     else if (input.modelPicked !== true && oldDefaultModel(backend, input.model) !== undefined) delete target.model;
     else setModelUnlessDefault(target, backend, input.model);

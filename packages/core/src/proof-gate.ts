@@ -133,7 +133,7 @@ export function commandProof<T>(options: {
       return { proven: false, failure: "error", evidence: `verification command failed to run: ${err instanceof Error ? err.message : String(err)}`, provenance: { command, durationMs: now() - started, ...(authoredBy !== undefined ? { authoredBy } : {}) } };
     }
     const durationMs = now() - started;
-    const out = `${r.stdout}\n${r.stderr}`.slice(-maxChars);
+    const out = textEnd(`${r.stdout}\n${r.stderr}`, maxChars || Infinity);
     const provenance: ProofProvenance = { command, exitCode: r.exitCode, durationMs, timedOut: r.timedOut === true, ...(authoredBy !== undefined ? { authoredBy } : {}) };
     if (r.timedOut === true) return { proven: false, failure: "timeout", evidence: `verification command timed out:\n${out}`, provenance };
     if (r.exitCode !== 0) return { proven: false, failure: "nonzero_exit", evidence: `verification command exit ${r.exitCode}:\n${out}`, provenance };
@@ -251,3 +251,4 @@ export async function returnWithProof<T>(options: {
     ...(lastOutcome?.provenance !== undefined ? { provenance: lastOutcome.provenance } : {}),
   };
 }
+import { textEnd } from "./society-text-cut.js";

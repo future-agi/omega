@@ -3954,7 +3954,7 @@ function normalizeAttributionText(value: string): string {
 
 function trimAttributionEvidence(value: string): string {
   const normalized = normalizeAttributionText(value);
-  return normalized.length > 160 ? `${normalized.slice(0, 157)}...` : normalized;
+  return normalized.length > 160 ? `${textStart(normalized, 157)}...` : normalized;
 }
 
 function workflowOutcomeContributorId(contributor: WorkflowOutcomeAttributionContributor): string {
@@ -8401,3 +8401,4 @@ function repeatSessionId(sessionId: string, repeat: number | undefined): string 
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { aggregateRepeatedRuns, repeatStatsToJson, resolveEvalRunOptions, type EvalCaseRepeatStats } from "./eval-repeats.js";
+import { textStart } from "./society-text-cut.js";

@@ -12,6 +12,14 @@ export interface ChatToolTimeoutPolicy {
   readonly mcpMaxTimeoutMsByServer?: Readonly<Record<string, number>>;
 }
 
+/** The start flags of the policy. Each takes a number of milliseconds. */
+export const CHAT_TIMEOUT_FLAGS: readonly string[] = [
+  "--tool-timeout-ms",
+  "--tool-max-timeout-ms",
+  "--mcp-timeout-ms",
+  "--mcp-max-timeout-ms",
+];
+
 function positiveTimeoutFlag(args: readonly string[], flag: string): number | undefined {
   const raw = valueAfter(args, flag);
   if (raw === undefined) return undefined;
@@ -22,6 +30,16 @@ function positiveTimeoutFlag(args: readonly string[], flag: string): number | un
     );
   }
   return parsed;
+}
+
+/** Why a start is refused when one of {@link CHAT_TIMEOUT_FLAGS} has a value that is no limit, or `undefined`. */
+export function chatTimeoutFlagRefusal(args: readonly string[]): string | undefined {
+  try {
+    for (const flag of CHAT_TIMEOUT_FLAGS) positiveTimeoutFlag(args, flag);
+    return undefined;
+  } catch (error) {
+    return `omega chat did not start: ${(error as Error).message}\n`;
+  }
 }
 
 /**

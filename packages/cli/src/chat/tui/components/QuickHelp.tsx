@@ -45,8 +45,8 @@ export interface QuickHelpSheet {
 
 /**
  * IDLE keys, written with their DEFAULT chords. A row `/keymap` can rebind names its action, and
- * {@link resolveQuickHelpKeys} swaps in the ACTIVE chord, so after `/keymap set palette ctrl+o` the
- * sheet says ⌃O, as `/keys` does.
+ * {@link resolveQuickHelpKeys} swaps in the ACTIVE chord, so after `/keymap set palette ctrl+n` the
+ * sheet says ⌃N, as `/keys` does.
  */
 export const QUICK_HELP_IDLE_KEYS: readonly QuickHelpKeyRow[] = [
   { keys: "⏎", label: "send  ·  ⌥⏎ · ⇧⏎ for a newline" },

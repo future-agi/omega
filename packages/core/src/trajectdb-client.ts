@@ -373,6 +373,7 @@ export class TrajectClient {
             agent: this.url.protocol === "https:" ? this.httpsAgent : this.httpAgent
           };
           const transport = this.url.protocol === "https:" ? https : http;
+          assertLocalOnlyUrl(this.url, "A remote TrajectDB");
           let activeSocket: import("node:net").Socket | undefined;
           const req = transport.request(reqOpts, (resp) => {
             const chunks: Buffer[] = [];
@@ -420,7 +421,7 @@ export class TrajectClient {
         }
         return res;
       } catch (err) {
-        if (this.closed || err instanceof TrajectHttpError || attempt >= this.maxRetries) {
+        if (this.closed || err instanceof TrajectHttpError || err instanceof LocalOnlyError || attempt >= this.maxRetries) {
           throw err;
         }
         const delayMs = Math.min(10_000, this.backoffBaseMs * 2 ** attempt) * (0.5 + Math.random() * 0.5);
@@ -667,3 +668,4 @@ export function createTrajectClientFromEnv(env: NodeJS.ProcessEnv = process.env)
     ...(apiKey !== undefined && apiKey.length > 0 ? { apiKey } : {})
   });
 }
+import { LocalOnlyError, assertLocalOnlyUrl } from "./local-only.js";

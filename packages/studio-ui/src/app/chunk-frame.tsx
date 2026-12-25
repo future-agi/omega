@@ -240,18 +240,28 @@ export function ChunkRetry({ retry }: RetryProps): ReactElement | null {
     {retry && <button type="button" className="button" data-variant="primary" data-testid="chunk-retry" aria-describedby={note ? id : undefined} onClick={retry}>Try again</button>}</>;
 }
 
-/** The centered sheet shown while a header panel loads or if its chunk fails. */
-export function ModalPanelShell({ title, titleId, close, failed }: {
-  readonly title: string; readonly titleId: string; readonly close: () => void; readonly failed: boolean;
+/** The frame a small sheet (Deploy, Stop or resume, Help, Switch to a real model) shows while its chunk loads, or when it did not load: its title, a line and the cross. */
+export function HeaderSheetShell({ close, failed, retry, titleId, title, label, loading }: { readonly close: () => void } & ChunkShellState & {
+  readonly titleId: string; readonly title: string; readonly label: string; readonly loading: string;
 }): ReactElement {
-  const root = useRef<HTMLDivElement>(null), closeButton = useRef<HTMLButtonElement>(null);
-  useModalFocus(root, close);
-  useEffect(() => { closeButton.current?.focus(); }, []);
+  const root = useRef<HTMLDivElement>(null);
+  useModalFocus(root, close, retry ? '[data-testid="chunk-retry"]' : "header button");
   return <div className="sheet-backdrop" onClick={close}>
-    <div ref={root} className="sheet" role="dialog" aria-modal="true" aria-labelledby={titleId} aria-busy={!failed} onClick={(event) => event.stopPropagation()}>
-      <h2 id={titleId} className="panel-title">{title}</h2>
-      <p role="status">{failed ? `${title} panel did not load. Reload Studio to try again.` : `Loading ${title.toLowerCase()} panel…`}</p>
-      <button ref={closeButton} type="button" className="button" data-variant="secondary" onClick={close}>Close</button>
+    <div ref={root} className="sheet" role="dialog" aria-modal="true" aria-labelledby={titleId} aria-busy={!failed}
+      onClick={(event) => event.stopPropagation()}>
+      <header className="sheet-head"><h2 id={titleId} className="panel-title">{title}</h2>
+        <SheetClose label="Close" close={close} /></header>
+      <p role="status">{chunkLine(label, loading, failed, retry)}</p>
+      <ChunkRetry retry={retry} />
     </div>
   </div>;
+}
+
+/** What a page whose code is its own chunk (Runs, Projects) shows while the chunk is held, or when it did not load: the header stays, and the page says why and tries again. */
+export function PageChunkShell({ label, failed, retry }: { readonly label: string } & ChunkShellState): ReactElement {
+  return <main className="home-page" aria-busy={!failed}><div className="home-column">
+    {failed && <h1 className="sr-only">{label}</h1>}
+    <p className="muted" role="status">{chunkLine(label, "Loading…", failed, retry)}</p>
+    <ChunkRetry retry={retry} />
+  </div></main>;
 }

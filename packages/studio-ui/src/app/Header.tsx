@@ -64,6 +64,7 @@ export function Header({ project, entry, thread, turn, run, waiting, live, theme
   const brand = <><StudioMark /><span className="brand-name">{STUDIO_HEADER_NAME}</span></>;
   // A crumb cut to fit keeps its full text one hover away (calm rule 15). On a narrow screen the header is one row: the
   // project's name stays, cut to fit, beside the nearest crumb (on a conversation the agent's gives way to the conversation's).
+  // `dir="auto"`: a right-to-left name is cut at its end, on the left, never at its first letters.
   const deeper = entry?.label !== undefined;
   const projectWords = entry === undefined ? `${project} · ${STUDIO_FRAMEWORK}` : project;
   const framedHome = isEmbedded() && live && entry !== undefined;
@@ -73,9 +74,9 @@ export function Header({ project, entry, thread, turn, run, waiting, live, theme
       {project !== undefined && (
         <nav className="crumbs" aria-label="Breadcrumb">
           {framedHome
-            ? <a className="crumb-project" href="#/" data-testid="header-home" data-deeper={deeper} title={projectWords}>{project}</a>
+            ? <a className="crumb-project" href="#/" data-testid="header-home" data-deeper={deeper} title={projectWords} dir="auto">{project}</a>
             : (
-              <span className="crumb-project" data-testid="header-project" data-deeper={deeper} title={projectWords}>
+              <span className="crumb-project" data-testid="header-project" data-deeper={deeper} title={projectWords} dir="auto">
                 {project}{entry === undefined && <span className="crumb-framework"> · {STUDIO_FRAMEWORK}</span>}
               </span>
             )}
@@ -83,18 +84,18 @@ export function Header({ project, entry, thread, turn, run, waiting, live, theme
             <>
               <span className="crumb-sep crumb-sep-project" aria-hidden="true">/</span>
               {thread === undefined || !live
-                ? <span className="crumb-entry" aria-current={thread === undefined ? "page" : undefined} data-deeper={thread !== undefined} title={entry.label}>
+                ? <span className="crumb-entry" aria-current={thread === undefined ? "page" : undefined} data-deeper={thread !== undefined} title={entry.label} dir="auto">
                   {entry.label}
                 </span>
                 : (
-                  <a className="crumb-entry" href={`#/e/${encodeURIComponent(entry.id)}`} data-testid="header-entry" data-deeper="true" title={entry.label}>
+                  <a className="crumb-entry" href={`#/e/${encodeURIComponent(entry.id)}`} data-testid="header-entry" data-deeper="true" title={entry.label} dir="auto">
                     {entry.label}
                   </a>
                 )}
             </>
           )}
           {entry?.label !== undefined && thread !== undefined && (
-            <><span className="crumb-sep crumb-sep-entry" aria-hidden="true">/</span><span className="crumb-thread" aria-current="page" title={[thread, turn, run].filter((part) => part !== undefined).join(" · ")}>
+            <><span className="crumb-sep crumb-sep-entry" aria-hidden="true">/</span><span className="crumb-thread" aria-current="page" title={[thread, turn, run].filter((part) => part !== undefined).join(" · ")} dir="auto">
               {thread}{turn !== undefined && <span className="crumb-turn" data-testid="header-turn"> · {turn}</span>}
               {run !== undefined && <span className="crumb-run" data-testid="header-run"> · {run}</span>}</span></>
           )}

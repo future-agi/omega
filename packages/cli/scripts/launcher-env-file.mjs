@@ -240,7 +240,10 @@ ${compileCache === undefined ? '' : `  restartEnv.OMEGA_HOME_AT_START = compileC
 // The import names the file beside this one literally, so nothing is looked up by name
 // (scripts/release/load-sites.mjs).
 process.argv[1] = path.join(__dirname, 'omega.mjs');
-${compileCache === undefined ? '' : `if (process.argv[2] === undefined || process.argv[2] === 'chat') {
+${compileCache === undefined ? '' : `if ([undefined, 'chat', 'doctor'].includes(process.argv[2])) {
+  compileCache.exports.useInstallCache(startEnv, __dirname);
+}
+if (process.argv[2] === undefined || process.argv[2] === 'chat') {
   compileCache.exports.useCompileCache(startEnv, ${JSON.stringify(compileCache.version)}, process.argv.slice(2));
 } else {
   compileCache.exports.clearCompileCacheAfterCommands(startEnv, process.argv.slice(2));

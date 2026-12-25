@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import { createInterface } from "node:readline/promises";
+import { readTypedAnswer } from "../pasted-input.js";
 import { createOmegaAgent } from "./create.js";
 import { wrapAgentText } from "./terminal-layout.js";
 import { createOmegaAgentMemoryGate } from "./memory.js";
@@ -105,12 +105,10 @@ async function promptWrite(request: Parameters<OmegaAgentApprovalHandler>[0], co
     process.stderr.write(`omega-agents: Denied ${JSON.stringify(request.toolName)}.\nRun in an interactive terminal to answer the prompt.\n`);
     return false;
   }
-  const terminal = createInterface({ input: process.stdin, output: process.stderr });
-  try {
-    // JSON escapes control characters before showing untrusted model-supplied arguments; terminalJson escapes what JSON leaves raw.
-    const answer = await terminal.question(`Approve ${terminalJson(request.toolName).slice(1, -1)} ${terminalJson(request.arguments)}? [y/N] `, { signal: context.signal });
-    return answer.trim().toLowerCase() === "y";
-  } finally { terminal.close(); }
+  // JSON escapes control characters before showing untrusted model-supplied arguments; terminalJson escapes what JSON leaves raw.
+  const answer = await readTypedAnswer(`Approve ${terminalJson(request.toolName).slice(1, -1)} ${terminalJson(request.arguments)}? [y/N] `,
+    { output: process.stderr, ...(context.signal !== undefined ? { signal: context.signal } : {}) });
+  return answer.trim().toLowerCase() === "y";
 }
 
 async function runPurgeCli(argv: readonly string[]): Promise<number> {

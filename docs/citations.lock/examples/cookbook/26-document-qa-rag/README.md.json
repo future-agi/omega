@@ -16,7 +16,7 @@
       "packages/memory/src/memory-lexical-default.ts:136": [{ "text": "export const DEFAULT_MEMORY_LEXICAL_LEG = false;", "sha": "124a065e9911" }],
       "packages/memory/src/stores/memory.ts:10600-10605": [{ "text": "* This helper checks persistability but does not enforce readOnly; store update methods enforce that restriction.", "sha": "c98d4fb58b5c" }],
       "packages/memory/src/stores/memory.ts:387-398": [{ "text": "* similarity to the lexical score.", "sha": "03b6310f8543" }],
-      "packages/memory/src/stores/memory.ts:3983-4000": [{ "text": "before: memoryVersionSnapshotToJson(before),", "sha": "9ad6c60468ad" }]
+      "packages/memory/src/stores/memory.ts:5148-5165": [{ "text": "export function buildContextPack(results: MemorySearchResult[], options: ContextPackOptions = {}): ContextPack {", "sha": "370e85ed8ed1" }]
     }
   }
 }

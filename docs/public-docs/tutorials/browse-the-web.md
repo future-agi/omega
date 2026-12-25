@@ -209,7 +209,7 @@ Each `browser_open` and `browser_click` result describes the page as text. It ho
 
 <details><summary>Source</summary>
 
-The result fields (`packages/browser-tools-provider/src/index.ts:956-976`) and its accessibility tree (`packages/browser-tools-provider/src/index.ts:1040`); `browser_click`'s description (`packages/browser-tools-provider/src/index.ts:6936-6941`). The test checks the rows and the link the model read (`examples/docs/tutorials/browse-the-web/checkpoints.test.ts:68-101`).
+The result fields (`packages/browser-tools-provider/src/index.ts:956-976`) and its accessibility tree (`packages/browser-tools-provider/src/index.ts:1040`); `browser_click`'s description (`packages/browser-tools-provider/src/index.ts:6963-6968`). The test checks the rows and the link the model read (`examples/docs/tutorials/browse-the-web/checkpoints.test.ts:68-101`).
 
 </details>
 
@@ -283,7 +283,7 @@ Keep both lists. The host gate decides what the model may ask for, before each c
 
 <details><summary>Source</summary>
 
-A click or a keystroke is decided against the live page's URL, read when the call is decided (`packages/browser-tools-provider/src/governed-agent.ts:220-225`, `packages/browser-tools-provider/src/governed-agent.ts:234-254`). The boundary routes every request of the browser and denies other origins (`packages/browser-tools-provider/src/index.ts:1860-1874`). A browser the provider launches also sends every request through an egress proxy that refuses a redirect hop to another origin (`packages/browser-tools-provider/src/index.ts:5955-5988`, `packages/browser-tools-provider/src/origin-policy-proxy.ts:362-365`), and Chromium pauses each hop over CDP as well (`packages/browser-tools-provider/src/index.ts:1889-1891`, `packages/browser-tools-provider/src/index.ts:2067-2112`); either stops this step's redirect. It raises `BrowserOriginPolicyError` (`packages/browser-tools-provider/src/index.ts:1092-1116`). The package's own test aborts a denied redirect, and one that passes through an allowed origin first, before the other origin receives a request (`packages/browser-tools-provider/src/origin-policy-live.test.ts:185-200`). This tutorial's tests (`examples/docs/tutorials/browse-the-web/checkpoints.test.ts:103-144`).
+A click or a keystroke is decided against the live page's URL, read when the call is decided (`packages/browser-tools-provider/src/governed-agent.ts:220-225`, `packages/browser-tools-provider/src/governed-agent.ts:234-254`). The boundary routes every request of the browser and denies other origins (`packages/browser-tools-provider/src/index.ts:1860-1874`). A browser the provider launches also sends every request through an egress proxy that refuses a redirect hop to another origin (`packages/browser-tools-provider/src/index.ts:5955-5988`, `packages/browser-tools-provider/src/origin-policy-proxy.ts:362-365`), and Chromium pauses each hop over CDP as well (`packages/browser-tools-provider/src/index.ts:1889-1891`, `packages/browser-tools-provider/src/index.ts:2067-2112`); either stops this step's redirect. It raises `BrowserOriginPolicyError` (`packages/browser-tools-provider/src/index.ts:1119-1143`). The package's own test aborts a denied redirect, and one that passes through an allowed origin first, before the other origin receives a request (`packages/browser-tools-provider/src/origin-policy-live.test.ts:185-200`). This tutorial's tests (`examples/docs/tutorials/browse-the-web/checkpoints.test.ts:103-144`).
 
 </details>
 

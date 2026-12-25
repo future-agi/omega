@@ -15,13 +15,17 @@ const ts = require(process.argv[1]);
 const root = process.argv[2];
 const scenario = process.argv[3];
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'omega-import-order-'));
-// The one package entry a graph may import besides node: built-ins, matched exactly. Its sources are emitted and walked
+// The package entries a graph may import besides node: built-ins, matched exactly. Their sources are emitted and walked
 // under the same rules as the rest of the graph, and a file in the scratch node_modules points the specifier at the
-// emitted entry, so it loads in place like any other module. It is here because @omega/core declares @omega/memory as
-// a dependency, and secret-redaction.ts (reached from spend-budget.ts through provider-secret-mask.ts) uses the
-// @omega/memory secret scan, which the guards entry exports. The package root is not listed: it also exports the SQLite
+// emitted entry, so it loads in place like any other module. Both are here because @omega/core declares @omega/memory as
+// a dependency. The guards entry: secret-redaction.ts (reached from spend-budget.ts through provider-secret-mask.ts) uses the
+// @omega/memory secret scan, which the guards entry exports. The local-only entry, which imports only its rule and its sender: model-stream-stall.ts takes the rule for a
+// local model server from it. The package root is not listed: it also exports the SQLite
 // event store, which reads import.meta and cannot load as CommonJS.
-const workspaceSources = { '@omega/memory/guards': 'packages/memory/src/guards/index.ts' };
+const workspaceSources = {
+  '@omega/memory/guards': 'packages/memory/src/guards/index.ts',
+  '@omega/memory/local-only': 'packages/memory/src/local-only.ts',
+};
 const seen = new Set();
 function emit(relative) {
   if (seen.has(relative)) return;

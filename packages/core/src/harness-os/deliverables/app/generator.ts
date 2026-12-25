@@ -26,6 +26,7 @@ import { normalizeAppSpec } from "./normalize.js";
 import { appSystemPrompt, appUserPrompt } from "./prompt.js";
 import { renderAppHtml } from "./render.js";
 import type { AppGenerationInput, AppSpec } from "./types.js";
+import { fileSlug } from "../file-name.js";
 
 // --- spec generation --------------------------------------------------------
 
@@ -124,7 +125,7 @@ export const appGenerator: DeliverableGenerator<AppSpec> = {
     return {
       bytes: new TextEncoder().encode(html),
       mime: "text/html; charset=utf-8",
-      filename: `${slugify(spec.title)}.html`
+      filename: `${fileSlug(spec.title, "app", 200)}.html`
     };
   }
 };
@@ -149,10 +150,6 @@ function contentToText(content: unknown): string {
   return "";
 }
 
-function slugify(title: string): string {
-  const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
-  return slug.length > 0 ? slug : "app";
-}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);

@@ -34,7 +34,7 @@ import {
   requirePermittedProvider,
   resolvedModelRefusal,
 } from "../model-policy.js";
-import { localOnlyCheckRefusal } from "./local-only-check.js";
+import { localOnlyBlockReason, localOnlyEnabled } from "../local-only-rule.js";
 import { refusedParameterLines } from "./provider-check-setting.js";
 
 /** The most output tokens a request asks for. */
@@ -82,6 +82,25 @@ async function openAsChat(input: CustomProviderCheckInput, wire: RecordingFetch)
   return undefined;
 }
 
+/**
+ * Whether local-only mode lets `omega provider check --live` ask `url`, by the rule every request follows. With the
+ * setting on it also says which address is asked: the private network counts as local, so that may be another machine.
+ */
+export function mayCheckLive(
+  url: unknown,
+  env: NodeJS.ProcessEnv,
+  warn: (line: string) => void,
+): boolean {
+  if (!localOnlyEnabled(env)) return true;
+  const refusal = localOnlyBlockReason(String(url), "A live provider check", env);
+  if (refusal !== undefined) {
+    warn(`${refusal} Nothing was sent.`);
+    return false;
+  }
+  warn(`Local-only mode is on (OMEGA_LOCAL_ONLY=1). Asking ${new URL(String(url)).origin}.`);
+  return true;
+}
+
 /** Sends a small request and says what came back. Gives the exit code. */
 export async function tryCustomProvider(input: CustomProviderCheckInput): Promise<number> {
   const { definition, model, subject, env, write, warn } = input;
@@ -96,11 +115,7 @@ export async function tryCustomProvider(input: CustomProviderCheckInput): Promis
   const refusal = resolvedModelRefusal(env, resolution, { backend: definition.id, model });
   if (refusal !== undefined) throw new ModelPolicyRefusedError(refusal);
   requirePermittedProvider(env, definition.id);
-  const blocked = localOnlyCheckRefusal(definition.baseUrl ?? "https://api.anthropic.com", env);
-  if (blocked !== undefined) {
-    warn(blocked);
-    return 1;
-  }
+  if (!mayCheckLive(definition.baseUrl ?? "https://api.anthropic.com", env, warn)) return 1;
   const limit = input.timeLimitMs ?? TIME_LIMIT_MS;
   warn(
     `Sending a small request to ${name} (at most ${OUTPUT_TOKENS} output tokens). Your provider may charge for it.`,

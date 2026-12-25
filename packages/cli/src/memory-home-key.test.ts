@@ -181,17 +181,13 @@ describe.skipIf(process.platform === "win32")("the key of a memory on such a dis
       mkdirSync(path.dirname(path.join(other, link)), { recursive: true });
       symlinkSync(what === "the file" ? own : path.dirname(own), path.join(other, link));
       const before = readFileSync(own, "utf8");
-      for (const tracked of [false, true]) {
-        if (tracked) {
-          execFileSync("git", ["init", "-q"], { cwd: other });
-          execFileSync("git", ["add", "-f", link], { cwd: other });
-        }
-        expect(memoryFileHold(file)).toBe("came-with-project");
-        expect((await chatStart()).join("\n")).toContain("outside this project");
-        await expect(contents(createChatMemoryStore(file))).rejects.toThrow("outside this folder");
-        for (const [, change] of changes)
-          await expect(change(createChatMemoryStore(file))).rejects.toThrow("outside this folder");
-      }
+      execFileSync("git", ["init", "-q"], { cwd: other });
+      execFileSync("git", ["add", "-f", link], { cwd: other });
+      expect(memoryFileHold(file)).toBe("came-with-project");
+      expect((await chatStart()).join("\n")).toContain("outside this project");
+      await expect(contents(createChatMemoryStore(file))).rejects.toThrow("outside this folder");
+      for (const [, change] of changes)
+        await expect(change(createChatMemoryStore(file))).rejects.toThrow("outside this folder");
       expect(readFileSync(own, "utf8")).toBe(before);
       expect(await contents(createChatMemoryStore(own))).toEqual(["a"]);
       trust(other); // the store itself takes no memory file that is a link

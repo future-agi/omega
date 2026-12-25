@@ -93,7 +93,7 @@ export async function hostedRequest(config: HostedHttpConfig, request: HostedReq
     }
     throw httpFailure(config.service, config.keyVariable, response.status, await readDetail(response), request.what);
   } catch (error) {
-    if (error instanceof HostedSandboxError) throw error;
+    if (error instanceof HostedSandboxError || error instanceof LocalOnlyError) throw error;
     if (signal?.aborted === true) throw error;
     if (controller.signal.aborted) {
       throw new HostedSandboxError("spawn_failed", "timeout", config.service, `${config.service} ${request.what} timed out after ${request.timeoutMs}ms.`);
@@ -153,3 +153,4 @@ function safeNetworkErrorCode(error: unknown): string | undefined {
   return undefined;
 }
 import { withRedirectReason } from "./same-host-fetch.js";
+import { LocalOnlyError } from "@omega/core";

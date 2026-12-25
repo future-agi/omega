@@ -2054,6 +2054,15 @@ interface Experiment {
     readonly targetRegionKey: string;
 }
 
+// @public
+interface FactsInInput {
+    readonly facts: readonly {
+        readonly id: string;
+        readonly text: string;
+    }[];
+    readonly heading: string;
+}
+
 // @public (undocumented)
 interface ForageFinding {
     readonly scent: number;
@@ -3865,6 +3874,14 @@ interface OmegaRuntimeRunOptions {
 // @public (undocumented)
 interface OmegaRuntimeRunOptions {
     readonly turnContext?: string;
+}
+
+// @public (undocumented)
+interface OmegaRuntimeRunOptions {
+    readonly factsInInput?: FactsInInput;
+    readonly goalInput?: string;
+    readonly saveTurnNotes?: () => boolean;
+    readonly typedInput?: string;
 }
 
 // @public

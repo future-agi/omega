@@ -17,6 +17,7 @@ import {
 } from "../facts.js";
 import type { DeliverableGenerator, GeminiPort, ImagePort } from "../types.js";
 import { DeliverableError } from "../errors.js";
+import { fileSlug } from "../file-name.js";
 
 export const IMAGE_SPEC_VERSION = "omega-image-spec/v1" as const;
 
@@ -93,10 +94,10 @@ export const imageGenerator: DeliverableGenerator<ImageSpec> = {
         throw new DeliverableError("unsupported_format", "No rendered image to export (this deliverable has no generated media).");
       }
       const base64 = spec.image.dataUri.slice(spec.image.dataUri.indexOf(",") + 1);
-      return { bytes: new Uint8Array(Buffer.from(base64, "base64")), mime: spec.image.mime, filename: `${slug(spec.title)}.${extensionFor(spec.image.mime)}` };
+      return { bytes: new Uint8Array(Buffer.from(base64, "base64")), mime: spec.image.mime, filename: `${fileSlug(spec.title, "image")}.${extensionFor(spec.image.mime)}` };
     }
     if (format === "html") {
-      return { bytes: new TextEncoder().encode(renderImageHtml(spec)), mime: "text/html", filename: `${slug(spec.title)}.html` };
+      return { bytes: new TextEncoder().encode(renderImageHtml(spec)), mime: "text/html", filename: `${fileSlug(spec.title, "image")}.html` };
     }
     throw new DeliverableError("unsupported_format", `Image export supports "image", "png", "jpg", "webp", and "html", not "${format}".`);
   }
@@ -185,12 +186,9 @@ function cleanAspectRatio(value: unknown): string | undefined {
 
 function deriveTitle(brief: string): string {
   const trimmed = brief.trim().replace(/\s+/g, " ");
-  return trimmed.length > 60 ? `${trimmed.slice(0, 57)}...` : trimmed || "Image";
+  return trimmed.length > 60 ? `${textStart(trimmed, 57)}...` : trimmed || "Image";
 }
 
-function slug(title: string): string {
-  return title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "image";
-}
 
 function extensionFor(mime: string): string {
   if (mime.includes("jpeg")) return "jpg";
@@ -210,3 +208,4 @@ function escapeHtml(s: string): string {
 function escapeAttr(s: string): string {
   return escapeHtml(s).replace(/"/g, "&quot;");
 }
+import { textStart } from "../../../society-text-cut.js";

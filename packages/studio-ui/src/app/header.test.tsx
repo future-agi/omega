@@ -25,6 +25,11 @@ describe("the header", () => {
     expect(html).toContain('data-deeper="true"');
   });
 
+  it("lets every name it shows run in its own direction, so a right-to-left one is cut at its end", () => {
+    const html = header({ entry: { id: "support", label: "Support" }, thread: "Where is parcel B-77?" });
+    for (const crumb of ["crumb-project", "crumb-entry", "crumb-thread"]) expect(html, crumb).toMatch(new RegExp(`class="${crumb}"[^>]* dir="auto"`));
+  });
+
   it("on a narrow screen keeps only the nearest crumb: on a conversation the agent's gives way too (live or stopped)", () => {
     for (const live of [true, false]) {
       const html = header({ entry: { id: "support", label: "Support" }, thread: "Where is parcel B-77?", live });

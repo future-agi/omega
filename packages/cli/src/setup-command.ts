@@ -1323,7 +1323,7 @@ async function standaloneLiveModelSmokeCheck(input: {
     model: input.model,
     env: input.env,
     ...(input.io.store !== undefined ? { store: input.io.store } : {}),
-    ...(input.io.fetch !== undefined ? { fetch: input.io.fetch } : {})
+    ...(input.io.fetch !== undefined ? { fetch: input.io.fetch } : {}), onKeyInsteadOfSignIn: (line) => void process.stderr.write(`${line}\n`)
   }), input.env, input.backend, input.model);
   if (!resolved.ok) {
     return async () => ({
@@ -1362,7 +1362,12 @@ async function confirmHeadlessSetupApply(args: readonly string[], io: AuthComman
   }
   const prompt = io.prompt ?? readLine;
   try {
-    const answer = await prompt(`Write project chat config to ${file}? [y/N]: `);
+    const question = `Write project chat config to ${file}? [y/N]: `;
+    const answer = io.prompt === undefined && process.stdin.isTTY === true
+      ? await readTypedAnswer(question, { ownEditor: true }).catch((error: Error) => {
+          throw new PromptInterruptedError(error.message.endsWith("Ctrl+C") ? "SIGINT" : "EOF");
+        })
+      : await prompt(question);
     return /^(y|yes)$/i.test(answer.trim());
   } finally {
     if (io.prompt === undefined) {
@@ -1510,7 +1515,7 @@ export { authCommand };
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskCaughtErrorText, maskEchoedField, maskEchoedSpan } from "./environment-variable-name.js";
-import { permittedBackend } from "./chat/managed-settings.js";
+import { permittedBackend } from "./model-policy.js";
 import { SETUP_ANSWER_LIMIT, SETUP_FIRST_QUESTION_NOTE, SETUP_OUTPUT_REDIRECTED_NOTE, answersFileText, inlineAnswersHint, isClaudeCodeAnswer, noSetupKeyEntered, setupKeyNote, setupAnswerVendor, setupKeyRefused, unknownSetupAnswer } from "./connect/setup-answers.js";
 
 import { verifyVendorApiKey } from "./providers/live-key-check.js";
@@ -1635,7 +1640,7 @@ function checkSetupModelPolicy(
   const sent = resolved.backend === CLAUDE_CODE_BACKEND ? typed : resolved.model;
   // `gpt` means another model with a key than with a ChatGPT sign-in: refused here when neither is allowed, and by chat for the one it sends.
   const models = namesTheDefault(resolved.backend, typed) ? shortNameModels("openai", typed) : [sent];
-  const checks = models.map((each) => checkCurrentModelPolicy(env, each, resolved.backend, undefined, typed));
+  const checks = models.map((each) => checkCurrentModelPolicy(env, each, resolved.backend, undefined, typed, isAddedBackend(resolved.backend, env)));
   return checks.find((check) => check.allowed) ?? checks[0]!;
 }
 
@@ -1747,7 +1752,9 @@ function writeHeadlessModelPolicyBlock(
 }
 import { exitFor, noteExitReason, verdictCode } from "./telemetry/exit-reason.js";
 import { startModel } from "./chat/start-default-model.js";
+import { isAddedBackend } from "./chat/added-provider-model.js";
 import { incompleteApiKeyReason, pastedApiKey } from "./auth/pasted-api-key.js";
 import { noteSavedProfileHome, savedKeyStore } from "./chat/key-stores.js"; // appended so no line above moves
 import { chatConfigHome } from "./chat/config.js";
 import { plainNamesNotice, withPlainNames } from "./chat-command/plain-names.js";
+import { readTypedAnswer } from "@omega/agent-harness/pasted-input";

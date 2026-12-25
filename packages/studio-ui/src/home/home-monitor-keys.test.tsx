@@ -35,6 +35,21 @@ it("reaches the header Monitor in one shortcut from the initially focused ask bo
     expect(document.activeElement).toBe(container.querySelector('[data-testid="monitor-open"]'));
     expect(container.querySelector('[data-testid="monitor-sheet"]')).toBeNull();
 
+    // With the focus on nothing, as Home leaves it at a phone's width, the shortcut works the same.
+    act(() => (document.activeElement as HTMLElement).blur());
+    expect(document.activeElement).toBe(document.body);
+    press({ key: "M", code: "KeyM", altKey: true, shiftKey: true });
+    expect(document.activeElement).toBe(container.querySelector('[data-testid="monitor-open"]'));
+
+    // With a sheet open over Home and the focus on nothing in it, the page behind keeps its hands off.
+    act(() => (document.activeElement as HTMLElement).blur());
+    const sheet = document.body.appendChild(document.createElement("div"));
+    sheet.setAttribute("aria-modal", "true");
+    sheet.getClientRects = () => ({ length: 1 }) as unknown as DOMRectList;
+    press({ key: "M", code: "KeyM", altKey: true, shiftKey: true });
+    expect(document.activeElement).toBe(document.body);
+    sheet.remove();
+
     act(() => router.focus());
     press({ key: "ArrowDown" });
     expect(document.activeElement).toBe(container.querySelectorAll("article")[1]);

@@ -127,7 +127,7 @@ const ORIGIN_BOUND = ["traceparent", "tracestate", "authorization", "proxy-autho
  */
 export async function fetchKeepingTraceOnOrigin(fetchImpl: typeof fetch, url: string | URL, init: RequestInit, options: SameHostFetchOptions = {}): Promise<Response> {
   if (mayCarryKey(url, init) || !showsEveryKey(fetchImpl) || options.download !== undefined) return sameHostFetch(fetchImpl, options)(url, init);
-  if (activeTraceHeaders().traceparent === undefined || (init.redirect !== undefined && init.redirect !== "follow")) return sameHostFetch(fetchImpl)(url, init);
+  if (activeTraceHeaders().traceparent === undefined || (init.redirect !== undefined && init.redirect !== "follow")) return sameHostFetch(fetchImpl, options)(url, init);
   let current = new URL(String(url));
   let request: RequestInit = { ...init, redirect: "manual" };
   for (let hop = 0; hop <= 20; hop += 1) {

@@ -666,9 +666,14 @@ describe("what stops the check before a request", () => {
     const { code, err } = await check("far", "--live");
     expect(code).toBe(1);
     expect(err).toBe(
-      "OMEGA_LOCAL_ONLY is set and this address is not on this computer, so nothing was sent. Unset OMEGA_LOCAL_ONLY to check it.\n",
+      "A live provider check is off in local-only mode (OMEGA_LOCAL_ONLY=1) because it would send your text or files to another machine; unset OMEGA_LOCAL_ONLY to use it. Nothing was sent.\n",
     );
-    expect((await check("own", "--live")).code).toBe(0);
+    const own = await check("own", "--live");
+    expect(own.code).toBe(0);
+    // The private network counts as local, so the command says which address it asks.
+    expect(own.err).toMatch(
+      /^Local-only mode is on \(OMEGA_LOCAL_ONLY=1\)\. Asking http:\/\/127\.0\.0\.1:\d+\.\n/u,
+    );
   });
 
   it("sends nothing to a project's own provider before the person confirmed it, in a trusted folder too", async () => {

@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { createServer, request, type IncomingHttpHeaders, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { startBridgeProcess, type BridgeProcess } from "./process.js";
 
 type Counts = { accepted: number; forwarded: number; dropped: number };
@@ -229,6 +229,26 @@ describe("trusted-parent trace relay", () => {
       expect(peer.received).toHaveLength(0);
     },
   );
+
+  it("forwards no trace to another machine in local-only mode", async () => {
+    const forward = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () => new Response(null, { status: 200 }));
+    cleanups.push(() => {
+      forward.mockRestore();
+      vi.unstubAllEnvs();
+    });
+    vi.stubEnv("OMEGA_LOCAL_ONLY", "1");
+    const relay = await enabled("https://collector.example");
+    expect((await send(relay)).status).toBe(202);
+    await until(() => relay.stats().dropped === 1);
+    expect(forward).not.toHaveBeenCalled();
+    expect(relay.stats()).toEqual({ accepted: 1, forwarded: 0, dropped: 1 });
+    vi.stubEnv("OMEGA_LOCAL_ONLY", undefined);
+    expect((await send(relay)).status).toBe(202);
+    await until(() => relay.stats().forwarded === 1);
+    expect(forward).toHaveBeenCalledTimes(1);
+  });
 
   it("injects only loopback standard OTEL settings and a fresh hidden capability", async () => {
     const peer = await collector();

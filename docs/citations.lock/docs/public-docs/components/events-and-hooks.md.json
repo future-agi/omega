@@ -21,7 +21,7 @@
       "packages/core/src/harness-os/managed/agent-loop/executor.ts:2268-2278": [{ "text": "const restricted = allowlist.length > 0;", "sha": "db379280627d" }],
       "packages/core/src/harness-os/managed/agent-loop/executor.ts:2550-2557": [{ "text": "const requestedTools = [...new Set(nestedInput.toolNames)].filter((name) => nestedToolNames.has(name));", "sha": "a5d5c3c4f638" }],
       "packages/core/src/harness-os/managed/agent-loop/executor.ts:422": [{ "text": "* How many nested agent runs may share the provider route at the same time. Set it to 1 when the", "sha": "90ba44cc9a85" }],
-      "packages/core/src/harness-os/managed/agent-loop/nested-observation.ts:56-118": [{ "text": "export function createNestedRunObservationObserver(", "sha": "71876f05f45c" }],
+      "packages/core/src/harness-os/managed/agent-loop/nested-observation.ts:56-118": [{ "text": "export function createNestedRunObservationObserver(", "sha": "d935805f256a" }],
       "packages/core/src/harness-os/managed/agent-loop/observation-kinds.ts:138-143": [{ "text": "export const MANAGED_OBSERVATION_BULK_KINDS: readonly TraceEventKind[] = Object.freeze([", "sha": "249727cd1b2c" }],
       "packages/core/src/harness-os/managed/agent-loop/observation-kinds.ts:155-160": [{ "text": "export function classifyManagedObservationKind(kind: TraceEventKind): ManagedObservationClass {", "sha": "582b6bad3542" }],
       "packages/core/src/harness-os/managed/agent-loop/observation-kinds.ts:38": [{ "text": "export type ManagedObservationClass = \"show\" | \"show-degraded\" | \"internal\" | \"sensitive\";", "sha": "96695b065259" }],

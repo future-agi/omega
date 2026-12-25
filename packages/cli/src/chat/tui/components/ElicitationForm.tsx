@@ -55,6 +55,8 @@ export type ElicitationFormAction =
   | { readonly kind: "moveField"; readonly delta: -1 | 1 }
   | { readonly kind: "append"; readonly ch: string }
   | { readonly kind: "backspace" }
+  | { readonly kind: "backspaceWord" }
+  | { readonly kind: "clear" }
   | { readonly kind: "toggleBool" }
   | { readonly kind: "cycleEnum"; readonly delta: -1 | 1 }
   | { readonly kind: "submit" }
@@ -112,6 +114,8 @@ export function elicitationFormAction(
   }
   if (activeKind === undefined) return { kind: "noop" }; // zero-field confirm: nothing to type
   if (key.backspace || key.delete) return { kind: "backspace" };
+  if (key.ctrl && ch.toLowerCase() === "w") return { kind: "backspaceWord" };
+  if (key.ctrl && ch.toLowerCase() === "u") return { kind: "clear" };
   if (!key.ctrl && !key.meta && ch.length > 0) {
     // A paste arrives with its bracketed-paste markers as separate printable chunks and may carry
     // line breaks; neither belongs in a one-line field.
@@ -182,6 +186,11 @@ function displayValue(field: ElicitationField, value: string | boolean): string 
     return str.length > 0 ? `‹ ${printableName(label)} ›` : "‹ choose ›";
   }
   return str.length > 0 ? laidOutLine(str) : "(empty)";
+}
+
+function withoutLastWord(value: string): string {
+  const text = value.trimEnd();
+  return text.slice(0, text.lastIndexOf(" ") + 1);
 }
 
 /** The MCP elicitation form. Thin shell: all keystroke/validation logic is the pure exports above. */
@@ -260,6 +269,12 @@ export function ElicitationForm({ theme, request, onSubmit, onDecline, onCancel,
         return;
       case "backspace":
         if (field !== undefined) edit((v) => ({ ...v, [field.name]: String(v[field.name] ?? "").slice(0, -1) }));
+        return;
+      case "backspaceWord":
+        if (field !== undefined) edit((v) => ({ ...v, [field.name]: withoutLastWord(String(v[field.name] ?? "")) }));
+        return;
+      case "clear":
+        if (field !== undefined) edit((v) => ({ ...v, [field.name]: "" }));
         return;
       default:
         return;

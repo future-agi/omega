@@ -222,7 +222,7 @@ The gates a record can be withheld by are `scope_not_requested`, `expired`, `qua
 
 <details><summary>Source</summary>
 
-The result types are `MemoryRecallExplanation`, `MemorySurfacedExplanation` and `MemoryWithheldExplanation` (`packages/memory/src/memory-explain.ts:72-127`). The gate union is `MemoryAdmissionGate` (`packages/memory/src/stores/memory.ts:11922-11933`).
+The result types are `MemoryRecallExplanation`, `MemorySurfacedExplanation` and `MemoryWithheldExplanation` (`packages/memory/src/memory-explain.ts:72-127`). The gate union is `MemoryAdmissionGate` (`packages/memory/src/stores/memory.ts:11951-11962`).
 
 </details>
 
@@ -558,7 +558,7 @@ Admission uses `memoryAdmissionVerdict`, and `matchesMemoryQuery` (recall's filt
 
 <details><summary>Source</summary>
 
-The keyword row reads `keywordMass`, the mass the ranker echoes when it pays a stem-only match at 0.75 or weighs tokens by `termSpecificity`, and `keywordOverlap` otherwise (`packages/memory/src/memory-explain-arithmetic.ts:62`, `packages/memory/src/memory-explain-arithmetic.ts:74`, `packages/memory/src/memory-explain-arithmetic.ts:190-195`, `packages/memory/src/stores/memory.ts:14066`). A `termSpecificity` ranking therefore reconciles, which `examples/docs/memory/explain-recall/term-specificity-limit.test.ts` pins.
+The keyword row reads `keywordMass`, the mass the ranker echoes when it pays a stem-only match at 0.75 or weighs tokens by `termSpecificity`, and `keywordOverlap` otherwise (`packages/memory/src/memory-explain-arithmetic.ts:62`, `packages/memory/src/memory-explain-arithmetic.ts:74`, `packages/memory/src/memory-explain-arithmetic.ts:190-195`, `packages/memory/src/stores/memory.ts:14097`). A `termSpecificity` ranking therefore reconciles, which `examples/docs/memory/explain-recall/term-specificity-limit.test.ts` pins.
 
 </details>
 

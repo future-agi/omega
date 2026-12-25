@@ -18,7 +18,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 //   when it holds the property or identifier token of a cut call:
 //   - `.slice(…)`, `.substring(…)`, `.substr(…)`, `.subarray(…)` with at least one argument (head cuts, tail cuts such
 //     as slice(-n), and slice(a, b); `.split(…).slice(…)` is a slice);
-//   - a `capUtf8(…)` call or any call whose name starts with `truncate`;
+//   - a `capUtf8(…)`, `textStart(…)` or `textEnd(…)` call, or any call whose name starts with `truncate`;
 //   - `.toString(enc, start, end)` (a toString call with two or more arguments, the Buffer byte cut);
 //   - a regex cut: `.match`, `.matchAll`, `.replace` or `.replaceAll` whose first argument, or `.exec` whose
 //     receiver, is a regex with a length bound `{m,n}` (a regex literal, `new RegExp(…)` with a literal pattern, or a
@@ -43,7 +43,7 @@ const LINE_CUT = /\.(?:slice|substring|substr)\(\s*0\s*,|\bcapUtf8\(|\.split\([^
 const LINE_DISPLAY = /Error\(|\bthrow\b|[mM]essage|[rR]eason|stderr|stdout|console\.|[sS]ummary|[dD]etail|[pP]review|[dD]isplay|\.write\(|`/;
 const DEFINITION = /^\s*(?:export\s+)?(?:async\s+)?function\s/;
 // Mirrors of display-cut.test.ts's bare-cut census (CANDIDATE and ELLIPSIS there); checked by a test below.
-const BARE_CANDIDATE = /\.(slice|substring|substr)\(\s*0\s*,/;
+const BARE_CANDIDATE = /\.(slice|substring|substr)\(\s*0\s*,|(?<!function )\btextStart\(/;
 const BARE_ELLIPSIS = /…|\.\.\./;
 const SKIP = /(\.test\.|\.spec\.|\/test\/|\/tests\/|\/__tests__\/|\/fixtures?\/|\.d\.ts$|\/dist\/)/;
 const CLASSES: readonly CensusClass[] = ["cutForDisplay", "masked-before-cut", "not-display"];
@@ -112,6 +112,8 @@ export function cutCallLines(file: string, text: string): Set<number> {
         const cut =
           (isMember && SLICE_NAMES.has(name) && args.length >= 1) ||
           name === "capUtf8" ||
+          name === "textStart" ||
+          name === "textEnd" ||
           name.startsWith("truncate") ||
           (isMember && name === "toString" && args.length >= 2) ||
           (isMember && REGEX_ARG_NAMES.has(name) && isBounded(args[0])) ||
@@ -1418,7 +1420,7 @@ describe("the display-cut census rule (cli + core)", () => {
       ["core", "model-key-hint.ts", "vendorReply = capUtf8(redactKeyShapes(masked), KEY_ERROR_CAUSE_LIMIT_BYTES);"],
       ["core", "model-key-hint.ts", "return text.slice(0, end);"],
       ["core", "model-key-hint.ts", "const kept = text.slice(0, end).replace(/[\\s,;:]+$/, \"\");"],
-      ["core", "proof-gate.ts", "const out = `${r.stdout}\\n${r.stderr}`.slice(-maxChars);"]
+      ["core", "proof-gate.ts", "const out = textEnd(`${r.stdout}\\n${r.stderr}`, maxChars || Infinity);"]
     ];
     const sites = found();
     expect(named.filter(([pkg, file, code]) => !sites.has(`${pkg}\t${file}\t${code}`))).toEqual([]);

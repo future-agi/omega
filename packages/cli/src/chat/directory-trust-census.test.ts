@@ -80,6 +80,7 @@ export const REPLACED_SITES: Readonly<Record<string, string>> = {
 /** Readers of the predicate added after the core-20261127 snapshot, and what each gates. */
 export const ADDED_GATED_SITES: readonly { readonly file: string; readonly gates: string }[] = [
   { file: "chat/config.ts", gates: "the project config's setup.projectInstructions, setup.sandboxRoots and setup.commands at every config load" },
+  { file: "chat/approval-rules.ts", gates: "readEarlierStore: whether any answer saved before 1.10 counts; directoryFirstTrustedAt and directoryTrustRecordedBefore only say when the trust was given, which leaves out the ones not given here" },
   { file: "chat/tool-runtime.ts", gates: "the project config's setup.sandboxRoots read roots, re-read when trust is withdrawn mid-session" },
   { file: "chat/tui/first-run-login.ts", gates: "dotenvKeyLine: the first screen's offer of `omega --env-file .env chat`, which loads the folder's .env" },
   { file: "chat/startup-remediation-shell.ts", gates: "/instructions in the startup remediation shell: repo instruction files" },

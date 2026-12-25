@@ -692,7 +692,7 @@ function capBytes(text: string, max: number): { content: string; truncated: bool
 // Projections: whitelisted fields, own properties only, no links, uuids or avatars.
 
 function scalar(value: unknown, max = MAX_TEXT_FIELD_CHARS): JsonValue | undefined {
-  if (typeof value === "string") return value.length > max ? value.slice(0, max) : value;
+  if (typeof value === "string") return value.length > max ? textStart(value, max) : value;
   if (typeof value === "number" || typeof value === "boolean" || value === null) return value;
   return undefined;
 }
@@ -774,3 +774,4 @@ function projectIssue(value: unknown): JsonObject {
   textField(out, "content", "contentTruncated", field(field(value, "content"), "raw"), MAX_TEXT_FIELD_CHARS);
   return out;
 }
+import { textStart } from "../society-text-cut.js";

@@ -377,7 +377,7 @@ interface AgentProcessSqliteModule {
 }
 
 class AgentProcessKernelSqliteSnapshotStore implements AgentProcessKernelSnapshotStore {
-  private readonly texts = new ProcessTableTexts();
+  private readonly texts = new ProcessTableTexts(wellFormedJson);
   /** The text behind the rows of the two `_current` tables, and the database's change counter when they were written. */
   private written: { readonly dataVersion: number; readonly texts: ReadonlyMap<string, ProcessRecordText> } | undefined;
 
@@ -531,7 +531,7 @@ class AgentProcessKernelPostgresSnapshotStore implements AgentProcessKernelSnaps
   private readonly snapshotsRef: string;
   private readonly processesRef: string;
   private readonly eventsRef: string;
-  private readonly texts = new ProcessTableTexts();
+  private readonly texts = new ProcessTableTexts(wellFormedJson);
   private readonly lastPersistedProcesses = new Map<string, ProcessRecordText>();
 
   private constructor(input: {
@@ -614,7 +614,7 @@ class AgentProcessKernelPostgresSnapshotStore implements AgentProcessKernelSnaps
       capturedAt: snapshot.capturedAt,
       processIds: table.records.map((record) => record.ref.id)
     };
-    params.push(snapshot.capturedAt, table.records.length, JSON.stringify(header));
+    params.push(snapshot.capturedAt, table.records.length, wellFormedJson(header));
     // Keep snapshot history bounded so omega_process_kernel_snapshots never grows without limit.
     parts.push(`
       DELETE FROM ${this.snapshotsRef}
@@ -1102,3 +1102,4 @@ function errorSummary(error: unknown): string {
 
 // Imported last (imports are hoisted): docs and pins name lines of this file by number.
 import { switchToWal } from "../../sqlite-wal.js";
+import { wellFormedJson } from "../../well-formed-json.js";

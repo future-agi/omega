@@ -60,7 +60,7 @@ export function studioRunStarter(
   const senderChannel = sender !== null && typeof sender === "object" && !Array.isArray(sender) ? ownField(sender, "channel") : undefined;
   const senderUserId = sender !== null && typeof sender === "object" && !Array.isArray(sender) ? ownField(sender, "userId") : undefined;
   if (typeof senderChannel === "string" && typeof senderUserId === "string") {
-    return { kind: "api", name: senderUserId.slice(0, 64), channel: senderChannel.slice(0, 16) };
+    return { kind: "api", name: textStart(senderUserId, 64), channel: senderChannel.slice(0, 16) };
   }
   // A deployment token, the platform's service or a delegated key is a client of the API, whatever page sent it.
   if (caller !== null && caller.kind !== "user") return { kind: "api", name: caller.name, ...(via === undefined ? {} : { via }), ...asked };
@@ -125,3 +125,4 @@ export async function startedBySchedule(state: StudioServerState, runs: readonly
   const kept = await Promise.all(runs.map(async (run) => (policies === undefined ? state.devStore.policies.get(run.id) : await policies.get(run.id))?.startedBy?.schedule?.id === cronId));
   return runs.filter((_run, index) => kept[index]);
 }
+import { textStart } from "../whole-text.js";

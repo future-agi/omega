@@ -22,7 +22,7 @@ omega run: cannot read the agent spec omega.agent.json: no such file. Pass --spe
 
 <details><summary>Source</summary>
 
-`packages/cli/src/json-file.ts:41-52` and the `runSpec` call in `packages/cli/src/cli-main.ts:885-887`.
+`packages/cli/src/json-file.ts:44-55` and the `runSpec` call in `packages/cli/src/cli-main.ts:885-887`.
 
 </details>
 
@@ -221,7 +221,7 @@ export async function main(question = "What is the capital of Portugal?") {
 
 <details><summary>Source</summary>
 
-The checks and their messages: `packages/core/src/framework.ts:5272-5306`, `packages/core/src/framework.ts:7926-7938`. The repair turns: `packages/core/src/framework.ts:7836-7867`. The schema goes into the instructions as text: `packages/core/src/framework.ts:5444-5466`, `packages/core/src/framework.ts:5468-5475`.
+The checks and their messages: `packages/core/src/framework.ts:5272-5306`, `packages/core/src/framework.ts:7926-7938`. The repair turns: `packages/core/src/framework.ts:7836-7867`. The schema goes into the instructions as text: `packages/core/src/framework.ts:5444-5466`, `packages/core/src/framework.ts:5497-5504`.
 
 </details>
 

@@ -1,0 +1,7 @@
+---
+"@omega/core": patch
+---
+
+Fixed: a sheet reads amounts written as text in the way of their country: `1.234,56`, `1,234.56`, `1 234,56`, `1'234.50` and `12,34,567.89`, also with the name of the currency of their column, as in `7 EUR` under "€" or `Rs 500` under "₹". Before, `1.234,56` became 1.23 and `10,5` became 105. An amount that is certainly in another currency than its column, such as `£6` under "€", stays text, sums leave it out, and the preview, a "Notes" tab in the XLSX file and the end of the CSV file say so. Before, it counted as €6. Where Omega is not certain of the unit or the text, the cell is read as before.
+
+Upgrade: look at columns with texts such as "1.234". Beside a decimal comma such as "10,5", or beside a number with two points such as "1.234.567", it is 1234 now; before, it was 1.234. Alone it is 1.234 as before, and the preview and the "Notes" tab say that it can also mean 1234. "1,234" is 1234 as before; only beside a decimal comma does a note say that it can also mean 1.234. An amount with the name of its currency was no number before. With one point, such as "2.500 EUR" in a column of euros, it stays text with a note until another cell of its column shows which mark stands before the decimals. With one comma, such as "2,500 EUR", it is 2500 now, without a note, and sums count it; only beside a decimal comma such as "10,5" does it stay text, with a note. "12,3456" is 12.3456, with a note that it can also mean 123456, which it was before. Give each currency its own column to count all amounts.

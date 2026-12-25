@@ -219,6 +219,7 @@ export function bidiVisualText(
   text: string,
   options: { readonly direction?: BidiDirection; readonly mode?: TuiBidiMode } = {},
 ): string {
+  if (!bidiEnabled(options.mode)) return text;
   return text
     .split("\n")
     .map((line) => bidiLayout(line, options).text)

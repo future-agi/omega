@@ -90,7 +90,7 @@ Otherwise Omega tries Chrome/Edge (`launchOptions.executablePath`/`channel`). On
 
 <details><summary>Source</summary>
 
-The browser the provider launches (`packages/browser-tools-provider/src/index.ts:5936-5967`, `packages/browser-tools-provider/src/index.ts:6446-6464`).
+The browser the provider launches (`packages/browser-tools-provider/src/index.ts:5936-5967`, `packages/browser-tools-provider/src/index.ts:6473-6491`).
 
 </details>
 
@@ -505,7 +505,7 @@ browser_open: refused (navigation blocked: 'tracking.example.net' is not on the 
 
 <details><summary>Source</summary>
 
-The tools and their builders (`packages/browser-tools-provider/src/index.ts:6588-6598`, `packages/browser-tools-provider/src/index.ts:6617-6626`); the annotations (`packages/browser-tools-provider/src/index.ts:7578-7614`); `browser_open`'s description (`packages/browser-tools-provider/src/index.ts:6931-6945`), and the descriptions the task table follows (`packages/browser-tools-provider/src/index.ts:6799-6900`, `packages/browser-tools-provider/src/index.ts:6902-7534`); the two gate builders and their options (`packages/browser-tools-provider/src/governed-agent.ts:229-279`); the governed agent builds both from one options object (`packages/browser-tools-provider/src/governed-agent.ts:292-298`).
+The tools and their builders (`packages/browser-tools-provider/src/index.ts:6588-6598`, `packages/browser-tools-provider/src/index.ts:6644-6653`); the annotations (`packages/browser-tools-provider/src/index.ts:7605-7641`); `browser_open`'s description (`packages/browser-tools-provider/src/index.ts:6931-6945`), and the descriptions the task table follows (`packages/browser-tools-provider/src/index.ts:6799-6900`, `packages/browser-tools-provider/src/index.ts:6902-7534`); the two gate builders and their options (`packages/browser-tools-provider/src/governed-agent.ts:229-279`); the governed agent builds both from one options object (`packages/browser-tools-provider/src/governed-agent.ts:292-298`).
 
 </details>
 
@@ -565,7 +565,7 @@ The provider adopts the remote browser's first context, with its cookies and sig
 
 <details><summary>Source</summary>
 
-Attaching over `cdpEndpoint` adopts the first context, then installs the origin boundary on it (`packages/browser-tools-provider/src/index.ts:5768-5784`); `close()` only disconnects an attached browser (`packages/browser-tools-provider/src/index.ts:4610-4618`); the governed agent passes `browser` to the provider as it is (`packages/browser-tools-provider/src/governed-agent.ts:286-287`).
+Attaching over `cdpEndpoint` adopts the first context, then installs the origin boundary on it (`packages/browser-tools-provider/src/index.ts:5793-5809`); `close()` only disconnects an attached browser (`packages/browser-tools-provider/src/index.ts:4635-4643`); the governed agent passes `browser` to the provider as it is (`packages/browser-tools-provider/src/governed-agent.ts:286-287`).
 
 </details>
 
@@ -687,6 +687,10 @@ Attaching over `cdpEndpoint` adopts the first context, then installs the origin 
 | `threadMutations` | `boolean` | No | — | Set false (an own data property; a getter or an inherited false is ignored) to disable session.rewind and session.clear without disabling transcript replay. An edit reaches only this app's threadStore entry for the session id, not memory records, journals, traces or other sessions; that key holds no userId or orgId, so an app gives each principal session ids of its own. While edits are enabled, an edit waits for in-flight transcript-loading runs on its session (each holds its place from load to append) and then runs alone. A run that arrives during an edit's store call waits with the reader batch, after the active edit and edits already queued when that batch started. A top-level run rejects edits still queued behind it with an error when it is admitted. At most 32 edits queue per session; a further edit rejects. Runs do not wait for each other, and an edit from inside a transcript-loading run rejects. A run that awaits an edit of its own session issued from another async context hangs, because the edit waits for that run; abort the run, pass explicit history or set false. A timer or detached task created by a run counts as inside it only while that run is in progress; after the run returns, its edits and runs are ordered like top-level calls. Runs with explicit history or the `tool` strategy take no part. The ordering is per process and store object; set false to remove it. |
 | `controller` | [`OmegaAppControllerOptions`](../../components/agents-options.md#controller) | No | — | Stable receipt semantics for the canonical runtime controller. These settings do not change how runs execute. |
 | `askAgents` | `false` \| [`AskAgentAppOptions`](../../components/agents-options.md#askagentappoptions) | No | — | Agents asking agents. On by default: every registered agent with another agent that takes its asks is offered the `ask_agent` and `ask_agent_result` tools, and an asked agent answers in a run of its own (its own memory, tools, sandbox and approvals) under the asking run's user, org and workspace. `false` offers no ask tools; an object sets the limits (`timeoutMs`, `maxRunMs`, `maxDepth`, `maxConcurrent`, `maxPerRun`) and `handles`, the store that keeps asks for `ask_agent_result`. See `ask-agent.ts`. |
+| `fallbackModel` | `string` \| [`ModelProvider`](../../components/models-and-providers-options.md#modelprovider) | No | — | — |
+| `tribunal` | `OmegaTribunalConfig` | No | — | — |
+| `preMutationVerifier` | `PolicyPreMutationVerifier` \| `PolicyPreMutationVerifierOptions` | No | — | — |
+| `apex` | `boolean` | No | — | — |
 | `providerFromModel` | `(model: string) => ModelProvider` | No | — | Builds the provider for a `vendor:model` string when no `providers` are given. When absent, `createProviderFromModel`. Override it in tests, or to build providers your own way. |
 | `providerDefaults` | `ProviderDefaultsOptOut` \| `false` | No | — | Opts out of the defaults the provider `runAgent` builds from a model string turns on: `{ serverTools: false, promptCacheTtl: false, contextManagement: false, reasoningSummary: false }`. `false` turns every one of them off; `serviceTier: "priority"` asks for OpenAI's faster, higher-priced tier. It is passed to `createProviderFromModel`, takes the place of the agent's own `providerDefaults`, and is ignored when `providers` or `providerFromModel` is given. |
 | `extraAuthorizer` | `OmegaPreActionAuthorizer` | No | — | Extra authorizer(s) AND-composed with the built-in domain gate (defense in depth). Cannot loosen it. |
@@ -719,6 +723,14 @@ Governed agent and run options (`packages/browser-tools-provider/src/governed-ag
 `GovernedBrowserRunOptions.onContextWindowExceeded` sets what a run does when the provider stops a reply because the context window filled (Anthropic `stop_reason: "model_context_window_exceeded"`). The default, `"error"`, ends the run with `ContextWindowExceededError` (`code` `OMEGA_CONTEXT_WINDOW_EXCEEDED`), whose message points at `contextManager`, and records `model.context_window_exceeded` with the turn, the provider's reason and the action, without the text. `"continue"` ends the run with the partial text, `truncated: true` and `truncation` on the result; none of the cut turn's tool calls runs, because the stop can cut a call anywhere. Any other value is a TypeError. Details: [Context window](../../components/runtime-and-context-options.md#context-window-oncontextwindowexceeded).
 
 `GovernedBrowserRunOptions.workflowNodeCache` sets the cache that `runWorkflow` and `resumeWorkflow` use for a step that sets `cache`. By default the app keeps one in-memory cache that no other app shares and that holds each entry apart per `orgId`, `userId`, `workspaceId` and explicit `sessionId`, so a step output cached for one caller is not served to another. Pass your own cache to replace it (it keys by workflow id, step id and input only, so share it only across runs that may see each other's outputs), or `false` to turn caching off; a run's `nodeCache` takes precedence. Any other value is a TypeError. Details: [Workflow options](../../orchestration/workflows-options.md#omegaworkflowrunoptions).
+
+`GovernedBrowserRunOptions.fallbackModel` names a fallback model string or `ModelProvider` used when the primary provider returns a refusal or service error. Unset by default; set it when browser runs need automatic cross-provider rescue. If the fallback also fails, that error is thrown.
+
+`GovernedBrowserRunOptions.tribunal` accepts an `OmegaTribunalConfig` to run 2 or 3 orthogonal lead models with adversarial adjudication on disagreement or abstention. Unset by default; enable for high-stakes verification tasks. Fails if all leads fail.
+
+`GovernedBrowserRunOptions.preMutationVerifier` accepts a `PolicyPreMutationVerifier` or `PolicyPreMutationVerifierOptions` to audit mutating tool calls against policy invariants and enforce pending-confirmation framing. Unset by default; enable for policy-governed mutations. Violating mutations are blocked.
+
+`GovernedBrowserRunOptions.apex` enables Apex verification defaults for the governed browser run. Defaults to `false`; set to `true` to opt in. Has no effect when `false` or unset.
 
 <details><summary>Source</summary>
 
@@ -1146,7 +1158,7 @@ For `acceptDownloadAttachment`, `browser_wait_for_download`, download outcomes a
 
 The governed agent builds the provider's tools (`packages/browser-tools-provider/src/governed-agent.ts:286-291`). The default screen, flagged results and approval check (`packages/browser-tools-provider/src/index.ts:10316-10321`, `packages/browser-tools-provider/src/index.ts:10692-10709`, `packages/browser-tools-provider/src/index.ts:10853-10870`).
 
-`browser_open`'s description (`packages/browser-tools-provider/src/index.ts:6931-6945`); the tools `createOmegaBrowserTools` returns (`packages/browser-tools-provider/src/index.ts:6588-6598`); only the two tool builders apply a permission controller (`packages/browser-tools-provider/src/index.ts:6617-6626`, `packages/browser-tools-provider/src/index.ts:7556-7566`).
+`browser_open`'s description (`packages/browser-tools-provider/src/index.ts:6931-6945`); the tools `createOmegaBrowserTools` returns (`packages/browser-tools-provider/src/index.ts:6615-6625`); only the two tool builders apply a permission controller (`packages/browser-tools-provider/src/index.ts:6644-6653`, `packages/browser-tools-provider/src/index.ts:7556-7566`).
 
 </details>
 

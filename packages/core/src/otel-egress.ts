@@ -495,7 +495,7 @@ export class OtelEgressSink implements TraceSink {
     this.maxQueue = options.maxQueue ?? DEFAULT_MAX_QUEUE;
     this.sampleRatio = options.sampleRatio ?? 1;
     this.excludeKinds = new Set(options.excludeKinds ?? DEFAULT_OTEL_EXCLUDED_KINDS);
-    this.doFetch = options.fetch ?? globalThis.fetch;
+    this.doFetch = localOnlyFetch(options.fetch ?? globalThis.fetch, "Trace export");
     this.now = options.now ?? ((): number => Date.now());
     this.serviceName = options.serviceName ?? DEFAULT_OTEL_SERVICE_NAME;
     this.serviceVersion = options.serviceVersion ?? omegaVersion();
@@ -1146,3 +1146,4 @@ function digitsPositiveInt(raw: string | undefined, fallback: number): number {
 
 import { sendPiece, type PieceBuffer } from "./otel-egress-pieces.js";
 import { otlpWireId } from "./otlp-wire-id.js";
+import { localOnlyFetch } from "./local-only.js";

@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/memory/retrieval-legs-and-strategies.md": {
-      "packages/memory/src/embedding.ts:277-279": [{ "text": "", "sha": "7807d5f115f2" }],
+      "packages/memory/src/embedding.ts:308-310": [{ "text": "export function memoryRecordEmbeddingText(record: MemoryRecord): string {", "sha": "a5fee542cd10" }],
       "packages/memory/src/graph/extract.ts:326-334": [{ "text": "// Authored tags are admitted verbatim: the user said these are what the memory is about, which is", "sha": "fb90704d3039" }],
       "packages/memory/src/graph/graph.ts:375-385": [{ "text": "const isAssociative = (record: EntityRecord): boolean => {", "sha": "de2799d139bc" }],
       "packages/memory/src/graph/graph.ts:56-62": [{ "text": "const EXACT_SEED_WEIGHT = 1;", "sha": "e7f844468805" }],

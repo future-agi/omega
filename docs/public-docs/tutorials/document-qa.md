@@ -453,7 +453,7 @@ after: The documents I was given do not answer that.
 
 <details><summary>Source</summary>
 
-`ingestDocumentIdOf` reads `metadata.ingest.documentId` (`packages/memory/src/ingest/pipeline.ts:1078-1086`). `FileMemoryStore.list()` filters by nothing but the scope you pass when the call names no `identity`, in a `"single-org"` store (`packages/memory/src/stores/memory.ts:3524-3534`). `verifiablyDeleteMemory` deletes, scrubs the operation log and re-reads the store (`packages/memory/src/memory-deletion.ts:161-177`, `packages/memory/src/memory-deletion.ts:184-190`), and its report carries the hash, `reason` and `requestedBy` (`packages/memory/src/memory-deletion.ts:207`, `packages/memory/src/memory-deletion.ts:215-216`). A plain `delete` keeps the record's text in the operation log (`packages/memory/src/stores/memory.ts:3572-3606`).
+`ingestDocumentIdOf` reads `metadata.ingest.documentId` (`packages/memory/src/ingest/pipeline.ts:1080-1088`). `FileMemoryStore.list()` filters by nothing but the scope you pass when the call names no `identity`, in a `"single-org"` store (`packages/memory/src/stores/memory.ts:3553-3563`). `verifiablyDeleteMemory` deletes, scrubs the operation log and re-reads the store (`packages/memory/src/memory-deletion.ts:161-177`, `packages/memory/src/memory-deletion.ts:184-190`), and its report carries the hash, `reason` and `requestedBy` (`packages/memory/src/memory-deletion.ts:406-407`, `packages/memory/src/memory-deletion.ts:507-508`). A plain `delete` keeps the record's text in the operation log (`packages/memory/src/stores/memory.ts:3601-3635`).
 
 </details>
 
@@ -533,7 +533,7 @@ The test checks what `createOpenAIEmbedder` sent: every request to `/v1/embeddin
 
 <details><summary>Source</summary>
 
-`indexVectors` embeds the records with no vector for the store's embedder and does not store a fallback vector (`packages/memory/src/backends/memory-sqlite-vector.ts:345-382`); `delete` removes a record's vectors too (`packages/memory/src/backends/memory-sqlite-vector.ts:260-280`). The embedding term adds cosine times the weight, plus the importance and recency of a record no word matched (`packages/memory/src/stores/memory.ts:11727-11753`), at `importanceWeight` 1 and `recencyWeight` 0.5 unless the search or its strategy sets them (`packages/memory/src/stores/memory.ts:11826-11832`). The default weight is `DEFAULT_EMBEDDING_WEIGHT` (`packages/memory/src/embedding.ts:245`). The explanation's `embedding` and `readmissionDecay` terms (`packages/memory/src/memory-explain-arithmetic.ts:83-85`, `packages/memory/src/memory-explain-arithmetic.ts:106`).
+`indexVectors` embeds the records with no vector for the store's embedder and does not store a fallback vector (`packages/memory/src/backends/memory-sqlite-vector.ts:345-382`); `delete` removes a record's vectors too (`packages/memory/src/backends/memory-sqlite-vector.ts:260-280`). The embedding term adds cosine times the weight, plus the importance and recency of a record no word matched (`packages/memory/src/stores/memory.ts:11756-11782`), at `importanceWeight` 1 and `recencyWeight` 0.5 unless the search or its strategy sets them (`packages/memory/src/stores/memory.ts:11826-11832`). The default weight is `DEFAULT_EMBEDDING_WEIGHT` (`packages/memory/src/embedding.ts:276`). The explanation's `embedding` and `readmissionDecay` terms (`packages/memory/src/memory-explain-arithmetic.ts:83-85`, `packages/memory/src/memory-explain-arithmetic.ts:106`).
 
 </details>
 

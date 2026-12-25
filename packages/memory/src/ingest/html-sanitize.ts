@@ -267,7 +267,7 @@ function removeChrome(html: string): { html: string; drops: SanitizeDrop[] } {
       }
       skip.depth -= 1;
       if (skip.depth === 0) {
-        drops.push({ reason: skip.reason, sample: textOf(html.slice(skip.start, tagEnd)).slice(0, 160) });
+        drops.push({ reason: skip.reason, sample: textStart(textOf(html.slice(skip.start, tagEnd)), 160) });
         cursor = tagEnd;
         skip = undefined;
       }
@@ -287,7 +287,7 @@ function removeChrome(html: string): { html: string; drops: SanitizeDrop[] } {
   // An unclosed chrome element swallows the rest of the document. That is the SAFE direction: losing
   // trailing content is recoverable by fixing the page; storing a nav as memory is not.
   if (skip !== undefined) {
-    drops.push({ reason: `${skip.reason} (unclosed)`, sample: textOf(html.slice(skip.start)).slice(0, 160) });
+    drops.push({ reason: `${skip.reason} (unclosed)`, sample: textStart(textOf(html.slice(skip.start)), 160) });
     return { html: kept.join(""), drops };
   }
   kept.push(html.slice(cursor));
@@ -346,3 +346,4 @@ export function sanitizeHtml(html: string): SanitizeResult {
     usedContentRoot: root !== undefined
   };
 }
+import { textStart } from "../internal/whole-text.js";

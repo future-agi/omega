@@ -319,6 +319,13 @@ describe("a mistake in the permission profile a start asks for", () => {
       expect(typed, JSON.stringify(part)).toMatchObject({ code: 0, calls: 1 });
       expect(typed.notes).toEqual([expect.stringContaining("has a part without effect: ")]);
     }
+    const both = { mode: "default", sandboxNetwork: "allowlist", egressAllowlist: hosts, hosts };
+    profiles({ mine: both });
+    const same = await start(args, other, work);
+    expect(same).toMatchObject({ code: 0, calls: 1 });
+    expect(same.notes).toEqual([expect.stringContaining('without effect: "hosts" is not read')]);
+    profiles({ mine: { ...both, egressAllowlist: [...hosts, "b.example"] } });
+    expect(await start(args, other, work)).toMatchObject({ code: 2, calls: 0 });
     for (const part of [{ hosts }, { allowHosts: hosts }]) {
       profiles({ mine: { mode: "default", sandboxNetwork: "allowlist", ...part } });
       const lost = await start(args, other, work);
@@ -553,6 +560,35 @@ describe("a mistake in the permission profile a start asks for", () => {
     expect(await start(args, more)).toMatchObject({ code: 2, calls: 0 });
     const typed = [...args, "--sandbox-egress-allowlist", "b.example"];
     expect(await start(typed)).toMatchObject({ code: 0, calls: 1 });
+    // Without the option the network would be open.
+    profiles({ "auto-edit": { egressAllowlist: ["a.example"] } });
+    const plain = args.slice(0, 2);
+    expect(await start(plain)).toMatchObject({ code: 2, calls: 0 });
+    profiles({ "auto-edit": { sandboxNetwork: "egress", sandbox: { hosts: ["a.example"] } } });
+    expect(await start(plain, { OMEGA_SANDBOX_NETWORK: "off" })).toMatchObject({ code: 0 });
+  });
+
+  it("counts the network that is in force with the profile in the place of a project's entry", async () => {
+    const work = path.join(dir, "work");
+    mkdirSync(path.join(work, ".omega"), { recursive: true });
+    recordDirectoryTrustDecision({ workspaceRoot: work, decision: "trusted", sessionId: "p", env });
+    const ofProject = path.join(work, ".omega", "permission-profiles.json");
+    const listed = { sandboxNetwork: "allowlist", egressAllowlist: ["a.example"] };
+    const allowlist = ["--sandbox-network", "allowlist", "--sandbox-egress-allowlist", "b.example"];
+    const [off, full] = ["off", "full"].map((sandboxNetwork) => ({ sandboxNetwork }));
+    for (const [asks, own, args, says] of [
+      [off!, off!, ["--sandbox-network", "full"], '"mine" is NOT in force: '],
+      [listed, listed, [], "without effect: "],
+      [listed, listed, allowlist, '"mine" is NOT in force: '],
+      [listed, listed, ["--sandbox-network", "full"], '"mine" is NOT in force: '],
+      [{ sandboxNetwork: "allowlist" }, full!, allowlist, "without effect: "],
+    ] as const) {
+      writeFileSync(ofProject, JSON.stringify({ mine: asks }));
+      profiles({ mine: { mode: "plan", ...own } });
+      const { code, notes } = await start(["--permission-profile", "mine", ...args], {}, work);
+      expect(code).toBe(0);
+      expect(notes[0], JSON.stringify([asks, own, args])).toContain(says);
+    }
   });
 
   it("looks at the project's entry that is passed over for the person's own", async () => {

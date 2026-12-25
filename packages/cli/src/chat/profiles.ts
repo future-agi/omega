@@ -220,7 +220,7 @@ export function createProfile(input: CreateProfileInput): ProfileRecord {
   const budget = normalizeBudget(input.budget);
   const record: ProfileRecord = {
     name: slug,
-    ...(input.label !== undefined && input.label.trim().length > 0 ? { label: input.label.trim().slice(0, 120) } : {}),
+    ...(input.label !== undefined && input.label.trim().length > 0 ? { label: textStart(input.label.trim(), 120) } : {}),
     role: input.role ?? "tenant",
     createdAt: (input.now ?? (() => new Date()))().toISOString(),
     ...(budget !== undefined ? { budget } : {}),
@@ -571,3 +571,4 @@ function writeFileAtomic(file: string, content: string): void {
 import { ownField, regExpReplace, regExpTest } from "../own-fields.js";
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { replaceFileSync } from "../replace-file.js";
+import { textStart } from "../society/text-start.js";

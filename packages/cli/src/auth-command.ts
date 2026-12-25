@@ -1238,7 +1238,8 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
           loggedOut: true,
           revokedRemote,
           removedLocal: true,
-          removed: removedVendors
+          removed: [...new Set([...removedVendors, ...vendorsOfEnvKeys(yes.names ?? [])])],
+          ...(yes.names !== undefined ? { envKeysNoLongerUsed: yes.names } : {})
         });
       } else {
         writeJson({
@@ -1610,7 +1611,7 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
       storeErrors.push(formatStoreError("update", "auth store backup", `${resolveGatewayAuthPath(env)}.bak`, error));
     }
   }
-  const yes = takeBackEnvKeys(env, vendor);
+  const yes = takeBackEnvKeys(env, vendor, store.dir);
   if (yes.error !== undefined) storeErrors.push(yes.error);
   const removedAny = removedFromConnect || removedProviderAccounts > 0 || removedFromKeyring;
   if (removedAny) {
@@ -1669,7 +1670,8 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
         revokedRemote,
         removedLocal: true,
         vendor,
-        removed: [vendor]
+        removed: [vendor],
+        ...(yes.names !== undefined ? { envKeysNoLongerUsed: yes.names } : {})
       });
     } else {
       writeJson({
@@ -2914,7 +2916,7 @@ function backupsHome(store: OmegaConnectStore, env: NodeJS.ProcessEnv): string {
 }
 import { keyStoreFor, keyStores, noteSavedProfileHome, savedKeyStore, savedProfileHomes } from "./chat/key-stores.js";
 import { holdsKeyFor, keyFileLeftNote } from "./chat/key-homes.js";
-import { takeBackEnvKeys } from "./chat/unnamed-model.js";
+import { takeBackEnvKeys, vendorsOfEnvKeys } from "./chat/unnamed-model.js";
 import { defaultAtStart } from "./chat/start-default-model.js";
 import { providerKeyFiles } from "./connect/key-file.js";
 import { VENDOR_PROFILES } from "./connect/vendor-metadata.js";

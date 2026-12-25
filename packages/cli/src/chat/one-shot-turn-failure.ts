@@ -13,7 +13,7 @@
 import { VENDOR_PROFILES } from "../connect/backend.js"; import { inspectFastAuthStatus } from "../startup-fast-path.js";
 import { TOOL_CALLS_ON_FIX, isAuthError, isModelUnavailableError, isNetworkError, isQuotaError, isRateLimitError, toolsRefusal, withoutQuotedText } from "./auth-error-hint.js";
 import { isContextWindowFullError } from "./context-window-full.js"; import { chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
-import { requestedChatBackend } from "./requested-backend.js";
+import { requestedChatBackend } from "./requested-backend.js"; import { waitInWords } from "./asked-wait.js";
 import { safeTuiDetailText } from "./tui/error-safety.js"; import type { TurnWithoutAnswer } from "./turn-without-answer.js";
 import { oneLine, truncateText, valueAfter } from "./utils.js";
 
@@ -25,6 +25,8 @@ export interface OneShotTurnFailureInput {
   /** The backend the launch asked for (`--backend`, or the vendor prefix of `--model`); undefined when none was named. */
   readonly backend?: string;
   readonly model: string;
+  /** The wait the provider asked for, in milliseconds; 0 when it named none. */
+  readonly askedWaitMs?: number;
   /** The session that holds the failed message; undefined when nothing was saved. */
   readonly sessionId?: string;
   /** The shell command that reopens that session on the launch's backend and model (see {@link oneShotFailureContext}). */
@@ -135,7 +137,7 @@ export function buildOneShotTurnFailure(input: OneShotTurnFailureInput): OneShot
           ? { fix: `Omega could not reach the ${name} server. Start it${backend === "ollama" ? " (`ollama serve`), or point OLLAMA_HOST at it" : ""}, ${again}.`, next: backend === "ollama" ? ["ollama serve"] : [] }
           : { fix: `Omega could not reach ${name}. Check the network connection, ${again}.`, next: [] };
       case "rate-limit":
-        return { fix: `${name} is rate-limiting or overloaded. Wait a minute, ${again}.`, next: [] };
+        return { fix: `${name} is rate-limiting or overloaded. ${input.askedWaitMs ? `The provider asks to wait ${waitInWords(input.askedWaitMs)}. Wait that long` : "Wait a minute"}, ${again}.`, next: [] };
       case "quota":
         return { fix: `The ${name} account is out of credit or quota. Add credit with the provider, ${again}.`, next: [] };
       case "connection-dropped":
@@ -146,7 +148,8 @@ export function buildOneShotTurnFailure(input: OneShotTurnFailureInput): OneShot
         if (input.noAnswer !== undefined) return { fix: input.noAnswer.fix, next: [] };
         const message = withoutQuotedText(input.message);
         if (isContextWindowFullError(message)) return { fix: "The chat, or this message, is longer than the model can read at once. Reopen the chat and type /compact, or /rewind until the long message is gone. Or send a shorter message in a new chat.", next: [] };
-        const tools = toolsRefusal(message);
+        const refusedTools = toolsRefusal(message); // Scripts read these words: the other wordings of "no tools" are named beside them (known-turn-cause.ts).
+        const tools = refusedTools === "model" && !/\bdoes not support tools\b/iu.test(message) ? undefined : refusedTools;
         if (tools === "server") return { fix: `S${TOOL_CALLS_ON_FIX.slice(1)}, ${again}.`, next: [] };
         if (tools === "model" && backend === "ollama") {
           return { fix: "Omega works with tools, and this model has none. Download one that has (`ollama pull qwen3:4b`), then run this command again with --model qwen3:4b.", next: ["ollama pull qwen3:4b"] };

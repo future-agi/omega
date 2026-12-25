@@ -1,17 +1,22 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { InMemoryDurableRunStore, InMemoryMemoryStore } from "@omega/core";
+import { setManagedSettingsSystemPathForTests } from "./chat/managed-settings.js";
 import { chatCommand } from "./chat-command.js";
+import { RedactedSecret } from "./connect/redacted-secret.js";
+import { OmegaConnectStore } from "./connect/store.js";
 
 describe("chat line mode auto-model routing", () => {
   let server: Server | undefined;
   const dirs: string[] = [];
 
   afterEach(async () => {
+    setManagedSettingsSystemPathForTests(undefined);
+    vi.unstubAllGlobals();
     await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()));
     server = undefined;
     while (dirs.length > 0) {
@@ -122,6 +127,47 @@ describe("chat line mode auto-model routing", () => {
     expect(stdoutText).toContain("stub-ok");
     expect(stdoutText).not.toContain("(ollama)");
     expect(stdoutText).not.toContain("(lmstudio)");
+  }, 60_000);
+
+  it("chooses only among the providers the managed settings allow", async () => {
+    const asked = async (auth: Record<string, unknown>): Promise<string[]> => {
+      const dir = mkdtempSync(path.join(tmpdir(), "omega-line-auto-rules-"));
+      dirs.push(dir);
+      writeFileSync(path.join(dir, "rules.json"), JSON.stringify({ auth }));
+      setManagedSettingsSystemPathForTests(path.join(dir, "rules.json"));
+      await new OmegaConnectStore({ dir: path.join(dir, ".omega") }).setCredential({
+        vendor: "openai",
+        authMode: "apiKey",
+        secret: new RedactedSecret("test-openai", "test"),
+        source: "manual",
+      });
+      const sent: string[] = [];
+      vi.stubGlobal("fetch", (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const { hostname } = new URL(String(input instanceof Request ? input.url : input));
+        if (typeof init?.body !== "string") throw new Error(`blocked in this test: ${hostname}`);
+        sent.push(hostname);
+        return Response.json({ error: { message: "stub" } }, { status: 400 });
+      }) as typeof fetch);
+      await chatCommand(["--no-tui", "--model", "auto", "--trust-directory", "trusted"], {
+        isTty: false,
+        workspace: dir,
+        memory: new InMemoryMemoryStore(),
+        sessionStore: new InMemoryDurableRunStore(),
+        env: makeIsolatedEnv(dir, {
+          GEMINI_API_KEY: "test-gemini",
+          OMEGA_MODELS_DEV_REFRESH: "0",
+        }),
+        sleep: async () => {},
+        stdout: { write: () => true } as never,
+        stdin: (async function* () {
+          yield "what is 2+2\n";
+          yield "/exit\n";
+        })() as never,
+      });
+      return [...new Set(sent)];
+    };
+    expect(await asked({})).toContain("generativelanguage.googleapis.com");
+    expect(await asked({ allowedProviders: ["openai"] })).toEqual(["api.openai.com"]);
   }, 60_000);
 
   it("stays on echo when /model auto is enabled in line mode with no configured vendors", async () => {

@@ -2,6 +2,7 @@ import { mkdir, readdir, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import type { ChatBackgroundTask } from "./background-tasks.js";
+import { sidesOf } from "./edit-history-recorder.js";
 import type { ChatEditDelta, ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
 import {
@@ -104,7 +105,12 @@ export function createRunSummarySlashCommand<Ctx>(
 }
 
 export async function buildRunSummary(input: RunSummarySlashCommandInput): Promise<ChatRunSummary> {
-  const edited = unique(input.getDeltas().map((delta) => delta.path));
+  const edited = unique(
+    input
+      .getDeltas()
+      .flatMap(sidesOf)
+      .map((side) => side.path),
+  );
   const startedAt = input.getSessionStartedAt?.();
   const git = await readGitSnapshot(input.workspaceRoot, startedAt);
   const generated = await readGeneratedFiles(input.workspaceRoot, startedAt);

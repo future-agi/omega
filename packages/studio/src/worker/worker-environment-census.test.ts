@@ -11,6 +11,8 @@ const SOURCE = /\.(?:[cm]?[jt]sx?)$/u;
 const ENV_WORD = /[A-Za-z_][A-Za-z0-9_]*/gu;
 const CENSUS_MAX_FILES = 64;
 const CENSUS_MAX_BYTES = 1024 * 1024;
+/** One source above the bound of a shard is a shard of its own, up to this size. */
+const CENSUS_MAX_SOURCE_BYTES = 2 * 1024 * 1024;
 type CensusShard = { index: number; files: string[]; bytes: number };
 
 // Reflection lets the regression compile on the base without the new module-only
@@ -80,12 +82,16 @@ function sourceFiles(): string[] {
   return files.sort();
 }
 
+function shardBound(shard: CensusShard): number {
+  return shard.files.length === 1 ? CENSUS_MAX_SOURCE_BYTES : CENSUS_MAX_BYTES;
+}
+
 function censusShards(files: readonly string[], fileBytes = (file: string): number => statSync(file).size): CensusShard[] {
   const shards: CensusShard[] = [];
   for (const file of files) {
     const bytes = fileBytes(file);
-    if (bytes > CENSUS_MAX_BYTES) {
-      throw new Error(`Environment census source exceeds ${CENSUS_MAX_BYTES} bytes: ${file}`);
+    if (bytes > CENSUS_MAX_SOURCE_BYTES) {
+      throw new Error(`Environment census source exceeds ${CENSUS_MAX_SOURCE_BYTES} bytes: ${file}`);
     }
     let shard = shards[shards.length - 1];
     if (!shard || shard.files.length >= CENSUS_MAX_FILES || shard.bytes + bytes > CENSUS_MAX_BYTES) {
@@ -158,8 +164,14 @@ describe("Studio worker environment policy census (KI-09 U2 W2)", () => {
       { index: 2, files: files.slice(CENSUS_MAX_FILES), bytes: 0 }
     ]);
     expect(censusShards([], () => 0)).toEqual([]);
-    expect(() => censusShards(["oversized.ts"], () => CENSUS_MAX_BYTES + 1)).toThrowError(
-      new Error(`Environment census source exceeds ${CENSUS_MAX_BYTES} bytes: oversized.ts`)
+    const large = CENSUS_MAX_BYTES + 1;
+    expect(censusShards(["a.ts", "large.ts", "b.ts"], (file) => file === "large.ts" ? large : 1)).toEqual([
+      { index: 1, files: ["a.ts"], bytes: 1 },
+      { index: 2, files: ["large.ts"], bytes: large },
+      { index: 3, files: ["b.ts"], bytes: 1 }
+    ]);
+    expect(() => censusShards(["oversized.ts"], () => CENSUS_MAX_SOURCE_BYTES + 1)).toThrowError(
+      new Error(`Environment census source exceeds ${CENSUS_MAX_SOURCE_BYTES} bytes: oversized.ts`)
     );
   });
 
@@ -177,7 +189,7 @@ describe("Studio worker environment policy census (KI-09 U2 W2)", () => {
     for (const shard of shards) {
       expect(shard.files.length).toBeGreaterThan(0);
       expect(shard.files.length).toBeLessThanOrEqual(CENSUS_MAX_FILES);
-      expect(shard.bytes).toBeLessThanOrEqual(CENSUS_MAX_BYTES);
+      expect(shard.bytes).toBeLessThanOrEqual(shardBound(shard));
     }
     expect(files.includes(admission) && files.includes(tui), "the census must include real production consumers").toBe(true);
   });
@@ -190,7 +202,7 @@ describe("Studio worker environment policy census (KI-09 U2 W2)", () => {
       await new Promise<void>((resolve) => { setImmediate(resolve); });
       const source = readFileSync(file, "utf8");
       bytes += Buffer.byteLength(source, "utf8");
-      expect(bytes, "source growth after collection must not exceed the shard byte bound").toBeLessThanOrEqual(CENSUS_MAX_BYTES);
+      expect(bytes, "source growth after collection must not exceed the shard byte bound").toBeLessThanOrEqual(shardBound(shard));
       const found = environmentNameCandidates(file, source);
       for (const name of found) names.add(name);
       if (file === admission) {
