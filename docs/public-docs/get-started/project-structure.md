@@ -74,7 +74,7 @@ greeter/tsconfig.json
 | File | What it is |
 | --- | --- |
 | `omega.agent.json` | The agent spec: id, instructions, model, tools, memory, sandbox. `omega validate` checks it against the schema |
-| `omega.capabilities.json` | The tools and skills the spec names, so `omega run` can execute the project. The generated tools are stubs that do no real work |
+| `omega.capabilities.json` | The tools and skills the spec names, so `omega run` can execute the project. The generated tools are stubs that do no real work. A tool that will change something, such as `create_ticket`, asks before each call; `omega run` cannot ask, so it refuses the call and names the ways to run it: `--review`, or `approval.mode` `never` here |
 | `omega.eval.json` | A first eval suite: cases and the judges that score them |
 | `omega.workflow.json`, `omega.simulation.json`, `omega.blueprint.json` | A workflow graph, a rehearsal conversation and the builder's graph of the project |
 | `tools.ts`, `skills.ts`, `quickstart.ts` | The same agent from TypeScript: tool stubs, skill manifests and an entry point |

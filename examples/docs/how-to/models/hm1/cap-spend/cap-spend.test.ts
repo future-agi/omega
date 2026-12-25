@@ -34,7 +34,7 @@ test("step 3: a cap the next call could pass refuses that call before it is sent
   assert.equal(result.limit, 0.003);
   assert.ok(result.projected > 0.003, "projected is the spend so far plus the refused call's smallest worst case");
   assert.equal(requests.length, 1, "the tool turn went out; the answer turn never did");
-  assert.match(String(log.mock.calls[0]!.arguments[0]), /^refused \(usd\): No output token fits the remaining USD budget \$0\.003000 /);
+  assert.match(String(log.mock.calls[0]!.arguments[0]), /^refused \(usd\): Cost limit reached \(\$0\.00045 of \$0\.003 used\)\. /);
 });
 
 test("a cap below the first call's worst case refuses the run before any request", async (t) => {

@@ -136,6 +136,40 @@ describe("a projection that throws", () => {
   });
 });
 
+describe("a projection whose value JSON cannot write", () => {
+  const circular: Record<string, JsonValue> = {};
+  circular["self"] = circular;
+
+  it.each([
+    ["a BigInt", { balance: 5n } as unknown as JsonValue, "Do not know how to serialize a BigInt."],
+    ["an object that contains itself", circular, "Converting circular structure to JSON."]
+  ])("%s withholds the result and the run goes on", async (_name, projected, why) => {
+    const { provider, trace, runtime } = runtimeWith(lookupTool(() => ({ name: "Ada" }), {
+      annotations: { readOnly: true }, projectResultForModel: () => projected
+    }));
+
+    const output = await runtime.run(agent, { input: "go" });
+
+    const error = `its value cannot be written as JSON: ${why}`;
+    expect(JSON.parse(provider.toolMessage())).toMatchObject({
+      projectionFailed: true, error: `The tool's result projection failed, so the result is withheld: ${error}`
+    });
+    expect(output.toolResults[0]).toMatchObject({ ok: true, content: { name: "Ada" } });
+    expect(trace.events.find((event) => event.kind === "tool.projection_failed")?.data).toMatchObject({ error });
+  });
+
+  it("nothing is null", async () => {
+    const { provider, runtime } = runtimeWith(lookupTool(() => ({ name: "Ada" }), {
+      annotations: { readOnly: true }, projectResultForModel: () => undefined as unknown as JsonValue
+    }));
+
+    const output = await runtime.run(agent, { input: "go" });
+
+    expect(provider.toolMessage()).toBe("null");
+    expect(output.toolResults[0]?.content).toEqual({ name: "Ada" });
+  });
+});
+
 describe("redactToolResultSecrets", () => {
   const leaky = () => lookupTool(() => ({ apiKey: FAKE_OPENAI_KEY, note: `rotate ${FAKE_AWS_KEY_ID} today`, city: "Paris" }), {
     annotations: { readOnly: true }

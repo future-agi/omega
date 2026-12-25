@@ -25,6 +25,8 @@ export interface StudioWorkerStartup {
 export interface StudioWorkerLoadStartup {
   /** Set by the host for `omega serve`; a person's own omega dev leaves it out. */
   readonly served?: true;
+  /** Set by the host for `omega dev` in a person's own terminal, and by nobody else. */
+  readonly dev?: true;
   readonly startup?: StudioWorkerStartup;
 }
 

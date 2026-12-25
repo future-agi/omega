@@ -1,3 +1,4 @@
+import wrapAnsi from "wrap-ansi";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -28,6 +29,7 @@ import {
   type TranscriptEntry,
   wrapPagerLines,
 } from "./transcript-source.js";
+import { cellWidth, widthMayVary } from "../cell-width.js";
 import type { TuiMessage } from "./types.js";
 import { previewToolResult } from "./tool-output-preview.js";
 import type { ToolResult } from "@omega/core";
@@ -645,4 +647,32 @@ describe("DX8-CORE-04 pager source", () => {
       expect(copy.ok && copy.entry.rawText).toContain("TAIL_DX8_COPY");
     },
   );
+});
+
+describe("the rows of the wrapping pager", () => {
+  it("are the ones of wrap-ansi, and by our own measure where terminals differ about the width", () => {
+    const pieces = ["a", "word ", " ", "    ", "{};", "x".repeat(17), "世界", "—", "👩‍👩‍👧", "e\u0301"];
+    let state = 3;
+    const next = (below: number): number => (state = (state * 48_271) % 2_147_483_647) % below;
+    for (let round = 0; round < 2_000; round += 1) {
+      const text = Array.from({ length: next(25) }, () => pieces[next(next(3) > 0 ? 6 : pieces.length)]!).join("");
+      const width = [1, 2, 9, 40, 110][next(5)]!;
+      const rows = wrapPagerLines([{ text, kind: "body" }], width).map((row) => row.text);
+      const shown = JSON.stringify([text, width]);
+      if (!widthMayVary(text)) {
+        expect(rows, shown).toEqual(wrapAnsi(text, width, { hard: true, trim: false, wordWrap: false }).split("\n"));
+        continue;
+      }
+      expect(rows.join(""), shown).toBe(text); // nothing is left out
+      if (width >= 9) for (const row of rows) expect(cellWidth(row), shown).toBeLessThanOrEqual(width);
+    }
+  });
+
+  it("are made at once for an answer of 5,000 lines and for one line of 200 KB", () => {
+    const answer = Array.from({ length: 5_000 }, (_, i) => ({ text: `${i}. The quick brown fox jumps over the lazy dog, again and again.`, kind: "body" as const }));
+    const from = performance.now();
+    expect(wrapPagerLines(answer, 110)).toHaveLength(5_000);
+    expect(wrapPagerLines([{ text: "word ".repeat(40_000), kind: "body" }], 100)).toHaveLength(2_000);
+    expect(performance.now() - from).toBeLessThan(250); // more than two seconds before
+  });
 });

@@ -10,6 +10,7 @@ import {
   chatFastTierOn,
   chatModelEffortProfile,
   chatRequestSpeed,
+  effortKeptWords,
   fitEffortToProfile,
   formatChatEffortCard,
   openAiAuthModeFromProvider,
@@ -452,6 +453,7 @@ describe("what the operator reads", () => {
     const card = formatChatEffortCard(
       settings({ effort: "xhigh", effortChosen: true }),
       chatModelEffortProfile({ model: "claude-opus-5-5", vendor: "anthropic" }),
+      effortKeptWords(true),
     );
     expect(card).toContain("effort · claude-opus-5-5");
     expect(card).toContain("low · medium · high · [xhigh] · max");
@@ -463,7 +465,11 @@ describe("what the operator reads", () => {
   });
 
   it("the card for a model with no levels says why and what to do", () => {
-    const card = formatChatEffortCard(settings(), chatModelEffortProfile({ model: "gpt-4o" }));
+    const card = formatChatEffortCard(
+      settings(),
+      chatModelEffortProfile({ model: "gpt-4o" }),
+      effortKeptWords(true),
+    );
     expect(card).toContain("gpt-4o takes no reasoning-effort setting.");
     expect(card).toContain("Pick a reasoning model with /model to use /effort.");
   });
@@ -472,9 +478,13 @@ describe("what the operator reads", () => {
     const profile = chatModelEffortProfile({ model: "claude-opus-5-5", vendor: "anthropic" });
     const resolved = resolveChatEffort(settings({ effort: "off", effortChosen: true }), profile);
     expect(resolved).toMatchObject({ requested: "off", level: undefined, modelDecides: false });
-    expect(formatChatEffortCard(settings({ effort: "off", effortChosen: true }), profile)).toContain(
-      "reasoning off: no effort is sent to claude-opus-5-5",
-    );
+    expect(
+      formatChatEffortCard(
+        settings({ effort: "off", effortChosen: true }),
+        profile,
+        effortKeptWords(true),
+      ),
+    ).toContain("reasoning off: no effort is sent to claude-opus-5-5");
   });
 
   it("the menu lists only the model's levels, marks the one in use and the model default, then the fast row", () => {

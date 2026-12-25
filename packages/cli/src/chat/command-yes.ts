@@ -36,6 +36,8 @@ export interface CommandQuestion {
   /** The line as the shell reads it; a program with arguments is written with quotes where they are needed. */
   readonly line: string;
   readonly cwd: string | undefined;
+  /** The git commands of the line that write the repository; they stand in it by their name alone. */
+  readonly writes?: readonly string[] | undefined;
   readonly callId: string;
   /** The key and the text of exactly this command. */
   readonly key: string;
@@ -85,8 +87,12 @@ export function answerToCommand(question: CommandQuestion): CommandAnswer {
   const kinds =
     folder === undefined
       ? undefined
-      : kindsOfLine(folder, question.line, question.cwd ?? ".", (file) =>
-          facts.isOutputOf(question.key, file),
+      : kindsOfLine(
+          folder,
+          question.line,
+          question.cwd ?? ".",
+          (file) => facts.isOutputOf(question.key, file),
+          question.writes,
         );
   const outputs = (kinds?.steps ?? []).flatMap((step) =>
     step.kind === "makes" && step.output === true ? step.files : [],

@@ -190,7 +190,7 @@ These are implementation bounds, not load measurements. CPU, memory, replica cou
 
 <details><summary>Source</summary>
 
-Read bounds: `packages/agent-server/src/serve/mounts/metrics.ts:9-12`; `packages/agent-server/src/serve/mounts/metrics.ts:45-74`; retained and runtime branches: `packages/agent-server/src/serve/mounts/metrics.ts:138-160`. Private stats contract and route: `packages/studio-protocol/src/run-stats.ts:10-69`; `packages/studio/src/routes/runs.ts:209-216`.
+Read bounds: `packages/agent-server/src/serve/mounts/metrics.ts:9-12`; `packages/agent-server/src/serve/mounts/metrics.ts:45-74`; retained and runtime branches: `packages/agent-server/src/serve/mounts/metrics.ts:138-160`. Private stats contract and route: `packages/studio-protocol/src/run-stats.ts:10-69`; `packages/studio/src/routes/runs.ts:210-217`.
 
 </details>
 
@@ -616,7 +616,7 @@ Studio reads per-run totals newest first, eight runs at a time, and starts no fu
 
 <details><summary>Source</summary>
 
-Route: `packages/studio/src/routes/runs.ts:192-197`. Both decisions and the filter intersection: `packages/agent-server/src/serve/auth/actions.ts:241-272`; `packages/agent-server/src/serve/front-server.ts:1409-1424`; filter bounds: `packages/agent-server/src/serve/auth/actions.ts:404-414`; the `getRunAnalytics` key, which tables hold a handler, and the refusal without a filter: `packages/agent-server/src/serve/auth/actions.ts:522-530`; `packages/agent-server/src/serve/auth/actions.ts:585-645`; `packages/agent-server/src/serve/front-server.ts:1562-1578`. Query parsing and the bound format: `packages/studio-protocol/src/run-analytics.ts:105-175`; `packages/studio-protocol/src/run-analytics.ts:200-212`. Read cut, concurrency, time budget and abort: `packages/studio/src/runs/run-stats.ts:27-66`. Slices, group keys, buckets and the cut: `packages/studio-protocol/src/run-analytics-aggregate.ts:72-112`; `packages/studio-protocol/src/run-analytics-aggregate.ts:114-141`; `packages/studio-protocol/src/run-analytics-aggregate.ts:143-168`. Per-model shares: `packages/studio/src/summary/run-totals.ts:146-152`; `packages/studio/src/summary/run-totals.ts:195`.
+Route: `packages/studio/src/routes/runs.ts:193-198`. Both decisions and the filter intersection: `packages/agent-server/src/serve/auth/actions.ts:241-272`; `packages/agent-server/src/serve/front-server.ts:1409-1424`; filter bounds: `packages/agent-server/src/serve/auth/actions.ts:404-414`; the `getRunAnalytics` key, which tables hold a handler, and the refusal without a filter: `packages/agent-server/src/serve/auth/actions.ts:522-530`; `packages/agent-server/src/serve/auth/actions.ts:585-645`; `packages/agent-server/src/serve/front-server.ts:1562-1578`. Query parsing and the bound format: `packages/studio-protocol/src/run-analytics.ts:105-175`; `packages/studio-protocol/src/run-analytics.ts:200-212`. Read cut, concurrency, time budget and abort: `packages/studio/src/runs/run-stats.ts:27-66`. Slices, group keys, buckets and the cut: `packages/studio-protocol/src/run-analytics-aggregate.ts:72-112`; `packages/studio-protocol/src/run-analytics-aggregate.ts:114-141`; `packages/studio-protocol/src/run-analytics-aggregate.ts:143-168`. Per-model shares: `packages/studio/src/summary/run-totals.ts:146-152`; `packages/studio/src/summary/run-totals.ts:195`.
 
 </details>
 

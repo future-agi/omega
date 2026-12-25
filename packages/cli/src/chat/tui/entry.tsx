@@ -859,7 +859,7 @@ export async function prepareChatTuiLaunch(
       ...(preferences.backgrounds !== undefined ? { profiles: preferences.backgrounds } : {}),
       ...(wantsOsc11 ? { io: nodeTerminalBackgroundIo(process.stdin, process.stdout) } : {}),
     });
-    setAutoThemeBackground(registeredTerminalBackground(resolved), resolved.colour);
+    setAutoThemeBackground(registeredTerminalBackground(resolved), resolved.colour, resolved.source === "profile");
     if (resolved.source === "osc11") {
       // Only a REAL measurement is worth caching. Fail-soft: a failed save costs the next launch's
       // instant seed, never this session.
@@ -941,7 +941,7 @@ export async function prepareChatTuiLaunch(
       ...(launchAutoOpensLoginMenu({ onboarding, args, env: io.env ?? process.env, savedRoute: config })
         ? { autoOpenLoginMenu: true }
         : {}),
-      ...(trustCeremony !== undefined ? { trustCeremony } : {}),
+      ...(trustCeremony !== undefined ? { trustCeremony } : {}), ...(io.firstMessage !== undefined ? { initialSubmits: [{ text: io.firstMessage }] } : {}),
       workspaceRoot: path.resolve(workspaceRoot),
       speechArgs: cfgArgs,
       ...(io.fetch !== undefined ? { speechFetch: io.fetch } : {}),

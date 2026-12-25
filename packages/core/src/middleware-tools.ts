@@ -14,6 +14,7 @@
 
 import { ownField } from "./own-fields.js";
 import type { DefineAgentOptions, OmegaAgentTool } from "./framework.js";
+import { givenTool } from "./framework-tool-registration.js";
 import type { RuntimeMiddleware } from "./runtime-middleware.js";
 import { isSuspendableTool, suspendableTool } from "./tool-suspension.js";
 import { ToolRegistry } from "./tools.js";
@@ -177,7 +178,9 @@ function approvalCopy(original: ToolDefinition): ToolDefinition {
 }
 
 function sameTool(registered: ToolDefinition | undefined, original: ToolDefinition): boolean {
-  return registered !== undefined && (registered === original || originals.get(registered) === original);
+  if (registered === undefined) return false;
+  const given = givenTool(registered);
+  return given === givenTool(original) || originals.get(given) === original;
 }
 
 interface Planned {

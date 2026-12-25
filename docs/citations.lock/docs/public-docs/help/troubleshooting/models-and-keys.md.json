@@ -23,7 +23,7 @@
       "packages/cli/src/model-resolver.ts:202-212": [{ "text": "/**", "sha": "7669b32a0a2e" }],
       "packages/cli/src/model-resolver.ts:274-296": [{ "text": "// OMEGA_OFFLINE=1 keeps recall lexical: no text leaves the machine, whatever credentials are set.", "sha": "b4ce501fbc44" }],
       "packages/cli/src/run-spec-file.ts:147-149": [{ "text": "", "sha": "c8b9952870d2" }],
-      "packages/core/src/agent-contract.ts:1007-1013": [{ "text": "} catch {", "sha": "a35f77153c50" }],
+      "packages/core/src/agent-contract.ts:1007-1013": [{ "text": "} catch {", "sha": "0f8730c8e0a4" }],
       "packages/core/src/framework.ts:2989-2995": [{ "text": "* ```", "sha": "9914e2282ce9" }],
       "packages/core/src/models.ts:10154-10158": [{ "text": "if (!isObject(raw)) return raw;", "sha": "63f2997b3d9f" }],
       "packages/core/src/models.ts:1263-1266": [{ "text": "? CHAT_COMPLETIONS_BRIDGED_TOOL_RESULT_MEDIA", "sha": "ba7ceb73ec80" }],

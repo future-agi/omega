@@ -116,7 +116,7 @@ describe("omega web — dependency-free web chat GUI", () => {
     expect(resp.headers.get("content-type")).toMatch(/text\/html/);
     const html = await resp.text();
     expect(html).toContain("<title>Omega Chat</title>");
-    expect(html).toContain("/api/chat"); // the client posts here
+    expect(html).toContain("/api/conversation"); // the client posts here, and follows the conversation here
     expect(html).toContain('rel="manifest"'); // installable app metadata
     expect(html).toContain("navigator.clipboard"); // copy responses on mobile
     expect(html).toContain("Notification"); // completion notifications

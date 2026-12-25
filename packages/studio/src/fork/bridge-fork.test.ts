@@ -331,7 +331,7 @@ describe("bridge checkpoint forks over /studio/v1", () => {
     for (const { body } of forked.sent) expect(body).toMatchObject(metadata);
     const waiting = await setup({ metadata, schemaless: true, waiting: true, capable: false });
     expect(waiting.parent.status).toBe("waiting");
-    const resumed = await waiting.client.resume(waiting.parent.id, { checkpointId: waiting.parent.checkpoints.at(-1)!.id, input: { note: "start" } });
+    const resumed = await waiting.client.resume(waiting.parent.id, { checkpointId: waiting.parent.checkpoints.at(-1)!.id, command: { resume: "yes" } });
     expect(resumed).toMatchObject({ id: waiting.parent.id, status: "succeeded" });
     expect(waiting.sent).toHaveLength(2);
     for (const { body } of waiting.sent) expect(body).toMatchObject(metadata);
@@ -445,13 +445,13 @@ describe("bridge checkpoint forks over /studio/v1", () => {
       status: 422, code: "breakpoint_unknown_node", details: { reason: "breakpoint_unknown_node", nodeId: "agent" }
     });
     expect((await getRunBreakpoints(client, parent.id)).breakpoints).toEqual(cleared.breakpoints);
-    // Resume without a corrective PUT. Studio preserves the run input; check what the adapter actually received.
-    const input = { note: "start" };
-    const resumed = await client.resume(parent.id, { checkpointId: parent.checkpoints.at(-1)!.id, input });
+    // Resume without a corrective PUT. Check what the adapter actually received: the answer, and not the run's input.
+    const resumed = await client.resume(parent.id, { checkpointId: parent.checkpoints.at(-1)!.id, command: { resume: "yes" } });
     expect(resumed).toMatchObject({ id: parent.id, status: "succeeded" });
-    expect(sent.map(({ route, body }) => [route, body.resume])).toEqual([
-      ["/omega-bridge/v1/runs", null], ["/omega-bridge/v1/runs", input]
-    ]);
+    expect(sent.map(({ route }) => route)).toEqual(["/omega-bridge/v1/runs", "/omega-bridge/v1/runs"]);
+    expect(sent[0]!.body.resume).toBeNull();
+    expect(JSON.stringify(sent[1]!.body.resume)).toContain("yes");
+    expect(JSON.stringify(sent[1]!.body.resume)).not.toContain("start");
   });
 
   it("interrupted bridge: Continue rejects an explicit after-agent breakpoint before claim or attachment", async () => {
@@ -508,7 +508,7 @@ describe("bridge checkpoint forks over /studio/v1", () => {
     const { storedIds, reports, atDispatch, restore } = staleBreakpoints(h);
     try {
       const completed = operation === "Resume"
-        ? await h.client.resume(id, { checkpointId: h.parent.checkpoints.at(-1)!.id, input: { note: "start" } })
+        ? await h.client.resume(id, { checkpointId: h.parent.checkpoints.at(-1)!.id, command: { resume: "yes" } })
         : await h.client.continueRun(id);
       expect(completed).toMatchObject({ id, status: "succeeded" });
       expect(atDispatch).toEqual([{ droppedReports: 1, remainingIds: [] }]);
@@ -542,7 +542,7 @@ describe("bridge checkpoint forks over /studio/v1", () => {
     await recordBeforeCapability(h);
     expect((await h.devStore.runs.get(h.parent.id))!.workflow.metadata).not.toHaveProperty("bridgeCheckpointReplay");
     expect(h.devStore.index.get(h.parent.id)!.workflow.metadata).not.toHaveProperty("bridgeCheckpointReplay");
-    const resumed = await h.client.resume(h.parent.id, { checkpointId: h.parent.checkpoints.at(-1)!.id });
+    const resumed = await h.client.resume(h.parent.id, { checkpointId: h.parent.checkpoints.at(-1)!.id, command: { resume: "yes" } });
     expect([resumed.id, resumed.status]).toEqual([h.parent.id, "succeeded"]);
     expect(h.sent).toHaveLength(2);
     expect(h.sent[1]!.route).toBe("/omega-bridge/v1/runs");

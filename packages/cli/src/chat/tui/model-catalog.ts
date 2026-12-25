@@ -15,7 +15,7 @@ import { canonicalizeModelAlias, modelAliasNames } from "../../connect/model-ali
 import {
   catalogModelIdsForVendor,
   catalogRatesForVendor,
-  isNewCatalogModel,
+  isDeprecatedModel, isNewCatalogModel,
   providerModelAvailability,
 } from "../../connect/models-dev.js";
 import { rememberedLocalServerModels } from "../../connect/local-server-probe.js";
@@ -154,7 +154,7 @@ export interface ModelCatalogRow {
   readonly custom: boolean;
   readonly cost?: ModelCostEstimate;
   /** A model refresh added this id recently (connect/model-list-refresh.ts); the picker marks it "new". */
-  readonly isNew?: true;
+  readonly isNew?: true; /** models.dev marks the model as deprecated; the row stays, with that word. */ readonly isDeprecated?: true;
   /**
    * No rate is known for this id, so the picker says "price unknown" wherever it would show a price (a
    * new row, or any row when costs are shown) instead of a figure. Never set for a priced model.
@@ -204,7 +204,7 @@ export function modelRowsForVendor(
       id,
       custom: false,
       ...(cost !== undefined ? { cost } : {}),
-      ...(isNewCatalogModel(vendor, id, now) ? { isNew: true as const } : {}),
+      ...(isNewCatalogModel(vendor, id, now) ? { isNew: true as const } : {}), ...(isDeprecatedModel(vendor, id) ? { isDeprecated: true as const } : {}),
       ...(priced ? {} : { priceUnknown: true as const }),
       ...(policyReason !== undefined ? { managedPolicyReason: policyReason } : {}),
       ...(availability === false ? { unavailableReason: "not listed for this account" } : {})

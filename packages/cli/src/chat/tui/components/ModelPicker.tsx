@@ -529,7 +529,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
                   {`${i + 1}. ${row.id}`}
                 </Text>
                 {row.cost !== undefined ? <Text color={theme.muted}>{`  ${row.cost.label}`}</Text> : null}
-                {row.isNew === true ? <Text color={theme.accent}>{"  new"}</Text> : null}
+                {row.isNew === true ? <Text color={theme.accent}>{"  new"}</Text> : null}{row.isDeprecated === true ? <Text color={theme.warn}>{"  deprecated"}</Text> : null}
                 {row.priceUnknown === true && (row.isNew === true || usageVolume !== undefined) ? <Text color={theme.dim}>{"  price unknown"}</Text> : null}
                 {row.managedPolicyReason !== undefined ? <Text color={theme.warn}>{`  blocked: ${row.managedPolicyReason}`}</Text> : null}
                 {row.unavailableReason !== undefined ? <Text color={theme.warn}>{`  ${row.unavailableReason}`}</Text> : null}
@@ -624,6 +624,6 @@ export function connectProviderRowLabel(options: readonly TuiModelOption[]): str
  * "price unknown" when no rate is known and a price would otherwise be expected (a new row, or any row while
  * costs are shown). Never a guessed figure.
  */
-export function modelRowNote(row: { readonly isNew?: boolean; readonly priceUnknown?: boolean; readonly managedPolicyReason?: string; readonly unavailableReason?: string }, showingCosts: boolean): string {
-  return `${row.isNew === true ? "  new" : ""}${row.priceUnknown === true && (row.isNew === true || showingCosts) ? "  price unknown" : ""}${row.managedPolicyReason !== undefined ? `  blocked: ${row.managedPolicyReason}` : ""}${row.unavailableReason !== undefined ? `  ${row.unavailableReason}` : ""}`;
+export function modelRowNote(row: { readonly isNew?: boolean; readonly isDeprecated?: boolean; readonly priceUnknown?: boolean; readonly managedPolicyReason?: string; readonly unavailableReason?: string }, showingCosts: boolean): string {
+  return `${row.isNew === true ? "  new" : ""}${row.isDeprecated === true ? "  deprecated" : ""}${row.priceUnknown === true && (row.isNew === true || showingCosts) ? "  price unknown" : ""}${row.managedPolicyReason !== undefined ? `  blocked: ${row.managedPolicyReason}` : ""}${row.unavailableReason !== undefined ? `  ${row.unavailableReason}` : ""}`;
 }

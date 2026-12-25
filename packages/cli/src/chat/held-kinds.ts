@@ -21,7 +21,7 @@ export interface HeldKinds {
 export const HELD: HeldKinds = {
   edits: true,
   scripts: true,
-  git: false,
+  git: true,
   sameLine: true,
   looking: true,
   pages: true,

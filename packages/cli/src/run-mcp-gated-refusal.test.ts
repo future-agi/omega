@@ -177,6 +177,23 @@ describe("omega run: a gated MCP server's refused calls", { timeout: 60_000 }, (
     expect(finished.map((record) => [record.ok, record.reason])).toEqual([[true, undefined]]);
     expect(gatedLines(r.stderr)).toEqual([]);
   });
+
+  it("a trusted server's tool that is not read-only: the line names --review, and no file that does not hold the tool", async () => {
+    await setUp({ trusted: true, calls: ["orders_cancel"] });
+    const r = await runCli(["run", "--spec", "omega.agent.json", "--backend", "localfake", "--input", "go"]);
+    expect(r.code ?? 0).toBe(0);
+    expect(r.stderr.split("\n").filter((line) => line.startsWith("omega run:"))).toEqual([
+      "omega run: [TOOL_NEEDS_APPROVAL] omega run did not run orders_cancel: it needs approval, and omega run has no approval prompt. Next: Run it again with --review and approve the call."
+    ]);
+  });
+
+  it("a tool that the project declares and that asks: the line names --review and the project's file", async () => {
+    await setUp({ calls: ["create_ticket"] });
+    await writeFile(path.join(tmp, "omega.capabilities.json"), JSON.stringify({ protocol: "omega-project-capabilities/v0", tools: [{ name: "create_ticket", annotations: { approval: { mode: "always" } } }], skills: [] }));
+    const r = await runCli(["run", "--spec", "omega.agent.json", "--backend", "localfake", "--input", "go"]);
+    expect(r.code ?? 0).toBe(0);
+    expect(r.stderr).toContain("Next: Run it again with --review and approve the call, or let create_ticket run without asking: set its annotations.approval.mode to \"never\" in omega.capabilities.json.\n");
+  });
 });
 
 describe("the trust command a refusal line names", () => {

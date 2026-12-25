@@ -10,9 +10,11 @@ import { StudioReviewerNotes } from "../content-lane/reviewer-notes.js";
 
 import {
   agentWorkflowStreamEventToJson, runWithContextRepairPolicies, SqliteWorkflowChildCheckpointStore,
-  type AgentWorkflowRunOutput, type WorkflowBreakpoints, type WorkflowBreakpointsSource
+  type AgentWorkflowCheckpoint, type AgentWorkflowRunOutput, type JsonObject, type WorkflowBreakpoints, type WorkflowBreakpointsSource
 } from "@omega/core";
+import { createHash } from "node:crypto";
 import { contextRepairPolicyScopeFromEnv } from "./context-repair-policies.js";
+import { checkpointsFromTexts } from "../runs/checkpoint-rows.js";
 import { runStudioAttempt } from "../runs/executor.js";
 import { openStudioSqlite } from "../store/sqlite.js";
 import { StudioProtocolError } from "@omega/studio-protocol";
@@ -20,7 +22,7 @@ import { StudioWorkerChildStore, type StudioWorkerChildStoreCall } from "./child
 import type { StudioWorkflowFixture } from "../server.js";
 import type { StudioToolAnswer } from "../tool-approvals/attempt-scope.js";
 import type {
-  StudioWorkerAbort, StudioWorkerCalls, StudioWorkerEventAck, StudioWorkerEventMessage, StudioWorkerRunRequest, StudioWorkerToolAsk
+  StudioWorkerAbort, StudioWorkerCalls, StudioWorkerEventAck, StudioWorkerEventMessage, StudioWorkerResumePoint, StudioWorkerRunRequest, StudioWorkerToolAsk
 } from "./messages.js";
 
 export interface StudioWorkerExecContext {
@@ -68,6 +70,8 @@ export async function executeWorkerAttempt(ctx: StudioWorkerExecContext, request
   // What this attempt has sent the parent, as JSON: its events, then its result, share one budget.
   const budget = ctx.runResultMaxBytes ?? STUDIO_WORKER_RUN_RESULT_MAX_BYTES;
   let sent = 0;
+  const from = request.from === undefined ? undefined : receivedResumePoint(request.from);
+  const sentCheckpoints = new SentCheckpoints(from?.previousCheckpoints);
   let refused: StudioRunResultTooLargeError | undefined;
   let head: Pick<AgentWorkflowRunOutput, "id" | "workflowId" | "traceId" | "startedAt"> | undefined;
   const breakpoints: WorkflowBreakpointsSource | undefined = request.liveBreakpoints ? () => current ?? {} : request.breakpoints;
@@ -76,7 +80,7 @@ export async function executeWorkerAttempt(ctx: StudioWorkerExecContext, request
   try {
     if (request.childCheckpointsLocation !== undefined) childDatabase = await openStudioSqlite(request.childCheckpointsLocation);
     const reviewerNotes = request.contentLane !== false || request.reviewerNoteForms === undefined ? undefined
-      : new StudioReviewerNotes(request.context.metadata, request.from?.previousSteps, request.from?.checkpoint);
+      : new StudioReviewerNotes(request.context.metadata, from?.previousSteps, from?.checkpoint);
     if (reviewerNotes !== undefined) reviewerNotes.includeForms(request.reviewerNoteForms!);
     const attempt = () => runStudioAttempt(fixture, {
       input: { ...request.context, input: request.input, signal: controller.signal },
@@ -87,7 +91,7 @@ export async function executeWorkerAttempt(ctx: StudioWorkerExecContext, request
           head = { id: event.workflowRunId, workflowId: event.workflowId, traceId: event.traceId, startedAt: event.timestamp };
         }
         // The parent keeps every event of the run in its record: past the budget, the event is refused and the run fails.
-        const bytes = jsonLength(json);
+        const bytes = sentCheckpoints.lengthOf(json);
         if (bytes === undefined || sent + bytes > budget) throw refused = new StudioRunResultTooLargeError(bytes === undefined ? undefined : sent + bytes, budget);
         sent += bytes;
         const ack = await ctx.sendEvent({ attempt: request.attempt, event: json });
@@ -108,7 +112,7 @@ export async function executeWorkerAttempt(ctx: StudioWorkerExecContext, request
       },
       ...(childDatabase !== undefined ? { childCheckpoints: new SqliteWorkflowChildCheckpointStore(childDatabase) } : viaParent !== undefined ? { childCheckpoints: viaParent } : {}),
       ...((childDatabase === undefined && viaParent === undefined) || request.childCheckpointsRunId === undefined ? {} : { childCheckpointsRunId: request.childCheckpointsRunId })
-    }, request.from);
+    }, from);
     // The policies the worker environment names (`omega serve --context-repair-policy-record-store`, or the
     // project's `.omega/context-repair-policy-records.json` by default): the project's runs consult them.
     const scope = contextRepairPolicyScopeFromEnv();
@@ -121,11 +125,16 @@ export async function executeWorkerAttempt(ctx: StudioWorkerExecContext, request
     }
     // The run crosses the channel as JSON; a copy here keeps what arrives equal to what was returned. A run whose JSON
     // is over the limit (or over the engine's longest string) is returned failed, with its size and the limit as the reason.
-    return returnableRun(run, budget, sent);
+    return returnableRun(run, budget, sent, sentCheckpoints);
   } finally {
     attempts.delete(request.attempt);
     childDatabase?.close();
   }
+}
+
+/** The resume point with the previous checkpoints a long run's was sent without (worker/attempts.ts). */
+function receivedResumePoint({ previousCheckpointTexts: texts, ...from }: StudioWorkerResumePoint): StudioWorkerResumePoint {
+  return texts === undefined ? from : { ...from, previousCheckpoints: checkpointsFromTexts(texts) };
 }
 
 /** The largest run result, as JSON, a worker returns to the parent (256 MiB). */
@@ -148,23 +157,69 @@ export class StudioRunResultTooLargeError extends Error {
   }
 }
 
-/** A value's JSON length, or undefined when it is past the engine's longest string. */
-function jsonLength(value: unknown): number | undefined {
-  try { return JSON.stringify(value)?.length ?? 0; }
+/** The reason a run came back failed because its result was too large to return; undefined for any other run. */
+export function isRunResultTooLarge(run: AgentWorkflowRunOutput): string | undefined {
+  if (run.status !== "failed" || run.steps.length > 0 || run.checkpoints.length > 0) return undefined;
+  const output: unknown = run.output;
+  const error = typeof output === "object" && output !== null && Object.hasOwn(output, "error") ? (output as { readonly error: unknown }).error : undefined;
+  return typeof error === "string" && /^run result too large to return \((?:over \d+|\d+\.\d) MB; the limit is \d+ MB\)$/.test(error) ? error : undefined;
+}
+
+/** A value's JSON, or undefined when it is past the engine's longest string. */
+function jsonText(value: unknown): string | undefined {
+  try { return JSON.stringify(value) ?? ""; }
   catch (error) { if (error instanceof RangeError) return undefined; throw error; }
+}
+
+/**
+ * The run's checkpoints the parent holds already: those it sent with the attempt, and those this attempt's events carried. A
+ * result that is too large only because it holds them once more names them by id, and the parent puts them back
+ * (worker/attempts.ts).
+ */
+class SentCheckpoints {
+  private readonly given: ReadonlySet<AgentWorkflowCheckpoint>;
+  private readonly digests = new Map<string, string>();
+
+  constructor(given: readonly AgentWorkflowCheckpoint[] = []) { this.given = new Set(given); }
+
+  /** An event's JSON length, or undefined past the engine's longest string; its own run's checkpoint counts as sent. */
+  lengthOf(event: JsonObject): number | undefined {
+    const checkpoint = Array.isArray(event.path) && event.path.length > 0 ? undefined : event.checkpoint;
+    if (typeof checkpoint !== "object" || checkpoint === null || Array.isArray(checkpoint) || typeof checkpoint.id !== "string") return jsonText(event)?.length;
+    const own = jsonText(checkpoint), rest = jsonText({ ...event, checkpoint: 0 });
+    if (own === undefined || rest === undefined) return undefined;
+    this.digests.set(checkpoint.id, digest(own));
+    return rest.length - 1 + own.length;
+  }
+
+  has(checkpoint: AgentWorkflowCheckpoint): boolean {
+    if (this.given.has(checkpoint)) return true;
+    const sent = this.digests.get(checkpoint.id), own = sent === undefined ? undefined : jsonText(checkpoint);
+    return own !== undefined && digest(own) === sent;
+  }
+}
+
+function digest(text: string): string {
+  return createHash("sha256").update(text).digest("base64");
 }
 
 /**
  * The run as it crosses the channel: a JSON copy, or, when that copy and the `sent` event bytes before it are over `limit`
  * (or the copy is past the engine's longest string), the same run failed with no steps or checkpoints and `output.error`
- * naming the size and the limit.
+ * naming the size and the limit. Before it fails, a checkpoint the parent holds (`held`) is left out of the copy but for its id.
  */
-export function returnableRun(run: AgentWorkflowRunOutput, limit: number = STUDIO_WORKER_RUN_RESULT_MAX_BYTES, sent = 0): AgentWorkflowRunOutput {
+export function returnableRun(
+  run: AgentWorkflowRunOutput, limit: number = STUDIO_WORKER_RUN_RESULT_MAX_BYTES, sent = 0, held?: { has(checkpoint: AgentWorkflowCheckpoint): boolean }
+): AgentWorkflowRunOutput {
   let json: string | undefined;
   try { json = JSON.stringify(run); }
   catch (error) { if (!(error instanceof RangeError)) throw error; }
   // Length in UTF-16 units: equal to the bytes for ASCII JSON (base64 files), and a lower bound otherwise.
   if (json !== undefined && sent + json.length <= limit) return JSON.parse(json) as AgentWorkflowRunOutput;
+  if (held !== undefined) {
+    const named = jsonText({ ...run, checkpoints: run.checkpoints.map((checkpoint) => held.has(checkpoint) ? { id: checkpoint.id } : checkpoint) });
+    if (named !== undefined && sent + named.length <= limit) return JSON.parse(named) as AgentWorkflowRunOutput;
+  }
   return {
     id: run.id, workflowId: run.workflowId, traceId: run.traceId, status: "failed", startedAt: run.startedAt, endedAt: run.endedAt,
     supersteps: run.supersteps, output: { error: runResultTooLargeMessage(json === undefined ? undefined : sent + json.length, limit) }, steps: [], checkpoints: []

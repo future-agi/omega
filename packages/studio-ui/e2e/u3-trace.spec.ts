@@ -154,8 +154,8 @@ describe.each(e2eEngines())("S2-TRACE the trace, LLM calls and Try this call in 
     await details.waitFor();
     expect(await details.getAttribute("data-kind")).toBe("model");
     expect(await details.locator('[data-testid="trace-tokens"] dd').innerText()).toBe("32 in · 9 out tokens");
-    expect(await details.locator('[data-testid="trace-cost"] dd').innerText()).toBe("not priced (No price for support-tools-function-deterministic on this machine)");
-    expect(await details.locator('[data-testid="trace-unpriced"]').count()).toBe(1);
+    expect(await details.locator('[data-testid="trace-cost"] dd').innerText()).toBe("No price set for support-tools-function-deterministic");
+    expect(await details.locator('[data-testid="trace-unpriced"]').count(), "the reason is not said a second time").toBe(0);
     expect(await details.locator('[data-testid="trace-runs-here"]').count()).toBe(0);
     expect(await details.locator('[data-testid="trace-offset"] dd').innerText()).toMatch(/^\+[\d.]+ s after the turn started$/);
     expect(await details.locator('[data-testid="trace-took"] dd').innerText()).toMatch(/^[\d.]+ s$/);
@@ -237,6 +237,14 @@ describe.each(e2eEngines())("S2-TRACE the trace, LLM calls and Try this call in 
     expect(await calls.nth(1).innerText()).toContain('write_file(path: "ticket-42.txt"');
     await measure(page, "story-nested-open");
     await shots(page, watched, "story-nested-open");
+    // The first question for the step's calls is answered a second late: the call opens all the same.
+    let late = 1_000;
+    await page.route(/\/calls\?nodeId=assist$/, async (route) => {
+      const wait = late;
+      late = 0;
+      await new Promise((resolve) => setTimeout(resolve, wait));
+      await route.continue();
+    });
     await calls.nth(2).locator("button").click();
     await page.waitForSelector(`${S.stepView}[data-node-id="assist"] [data-testid="call"][data-asked="true"]`);
     await finish(watched, page);

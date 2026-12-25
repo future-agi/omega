@@ -81,7 +81,7 @@ import { useModelChoice } from "../presets/useModelChoice.js";
 import { usePresets } from "../presets/usePresets.js";
 import { isGraphRoute, parseRoute, routeHash, type GraphRoute, type PanelTab } from "../router/routes.js";
 import { relativeTime } from "../home/home-model.js";
-import { panelFor, withNode, withNodeAt, withoutPanel, stepNodeId } from "../router/selection.js";
+import { panelFor, withNode, withNodeAt, withoutPanel, withStepPanel, stepNodeId } from "../router/selection.js";
 import { agentNodeIds, withToolCalls } from "../graph/map-tool-calls.js";
 import { useStepCalls } from "../story/useStepCalls.js";
 import type { Navigate } from "../router/useRoute.js";
@@ -136,11 +136,17 @@ import { useWorkspaceActions } from "./workspace-actions.js";
 import { lazyChunk } from "./lazy-chunk.js";
 import type { CanvasProps } from "../graph/Canvas.js";
 
-// The map's code (React Flow and the layout) is a chunk of its own, fetched once the page has started (lazy-chunk.ts).
-// If that chunk does not load (the page outlived a rebuilt omega dev, or the network dropped), the pane says so.
+// The map's code (React Flow and the layout) is a chunk of its own (lazy-chunk.ts). This view asks for it as it opens, beside
+// the graph's own read; a page without a map (Chat, a task tree, a society) never asks for it. If that chunk does not load
+// (the page outlived a rebuilt omega dev, or the network dropped), the pane says so.
 export const Canvas = lazyChunk<CanvasProps>(
   () => import("../graph/Canvas.js").then((module) => module.Canvas),
-  () => <div className="canvas map-problem"><p role="status" className="quiet">The map could not load. Reload the page to try again.</p></div>
+  {
+    label: "Map", whenShown: true,
+    Shell: ({ failed }) => failed
+      ? <div className="canvas map-problem"><p role="status" className="quiet">The map could not load. Reload the page to try again.</p></div>
+      : <div className="canvas canvas-loading" aria-busy="true"><p className="muted">Loading the map…</p></div>
+  }
 );
 // The timing drawer loads the first time it opens, so its code stays out of the first page.
 export const TimingView = lazy(async () => ({ default: (await import("../calls/TimingView.js")).TimingView }));
@@ -322,6 +328,7 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
   // The header, the turns and the model check call it by this: never its id once a good read named it.
   const label = keptEntryLabel(connection, epoch, entryId, read);
   useEffect(() => { if (label !== undefined) onEntry?.(entryId, label); }, [entryId, label, onEntry]);
+  useEffect(() => { void Canvas.load(); }, []);
   const graph = useLoad(`graph:${entryId}:${xray}:${generation}`, async (api) => {
     const stamp = `${epoch}:${generation}`;
     const viewRead = api.entryGraph(entryId, xray);
@@ -633,7 +640,24 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
   };
 
   const order = focused === undefined ? [] : readingOrder(focused.graph).map((node) => node.id);
-  const closePanel = () => go(withoutPanel(route));
+  // State and Diff (the step view's ⋯) take the step view's place; closing them brings that step back, with the focus.
+  const stateFrom = useRef<{ readonly runId: string | undefined; readonly nodeId: string; readonly step: number | undefined }>();
+  const openState = (index: number) => {
+    if (route.nodeId !== undefined) stateFrom.current = { runId: route.runId, nodeId: route.nodeId, step: route.step };
+    go(withStepPanel(route, index));
+  };
+  const closePanel = () => {
+    const from = stateFrom.current;
+    stateFrom.current = undefined;
+    if (selection?.kind !== "step" || from === undefined || from.runId !== route.runId) { go(withoutPanel(route)); return; }
+    go(withNodeAt(route, from.nodeId, from.step));
+    if (!wide) setMapOpen(false);
+  };
+  const stateShown = selection?.kind === "step";
+  useEffect(() => {
+    // The panel shows beside the map: a narrow window has to show that one.
+    if (stateShown && !wide) setMapOpen(true);
+  }, [stateShown, wide, setMapOpen]);
   const story = useRef<HTMLDivElement>(null);
   const storyHeading = useRef<HTMLHeadingElement>(null);
   // The story's step rows answer [ ] Home End (it knows the selected turn's rows).
@@ -647,9 +671,14 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
       else story.current?.querySelector<HTMLElement>(".composer textarea, .composer input")?.focus();
     },
     cancel: () => { if (model !== undefined && isRunStoppable(model.status)) run.cancel(); },
-    step: (move) => stepper.current?.(move),
+    step: (move) => {
+      if (selection?.kind !== "step") { stepper.current?.(move); return; }
+      const last = steps.length - 1;
+      const index = { previous: selection.index - 1, next: selection.index + 1, first: 0, last }[move];
+      if (index >= 0 && index <= last) go(withStepPanel(route, index));
+    },
     node: (move) => { const id = stepNodeId(order, route.nodeId, move); if (id !== undefined) selectNode(id); },
-    openNode: () => undefined,
+    openNode: selectNode,
     fit: () => setFitRequest((count) => count + 1),
     escape: () => {
       if (help) setHelp(false);
@@ -661,10 +690,10 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
     help: () => { if (onHelp !== undefined) onHelp(); else setHelp(true); },
     // Alt+S: the shown turn's subagents (its run's ⋯ > Subagents), from the message box too.
     ...(runId === undefined ? {} : { subagents: () => drawers.openDrawer(SUBAGENTS_DRAWER) }),
-    // `m`: story or map below 1280 px; with both on screen, the map takes focus (its arrows move between nodes).
+    // `m`: story or map below 1280 px; with both on screen, the map takes focus (Tab then goes from node to node).
     view: () => {
       if (!wide) { setMapOpen((open) => !open); return; }
-      document.querySelector<HTMLElement>('[data-testid="map-pane"] .react-flow')?.focus();
+      document.querySelector<HTMLElement>('[data-testid="map-pane"] [data-testid="canvas"]')?.focus();
     }
   });
 
@@ -674,6 +703,11 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
   // On a phone the map is behind "Map": the story's top says which step the shown run is at, and a tap opens the map.
   const phoneNowAt = !wide && !segmented && !mapOpen && route.focusId === undefined ? nowAt(doc, turnOverlay.statuses) : undefined;
   const showMap = wide || mapOpen || narrowDrawers.sheet;
+  // Opened from a step, State has the focus: on a narrow window it is drawn only once the map is.
+  const stateDrawn = stateShown && showMap;
+  useEffect(() => {
+    if (stateDrawn && stateFrom.current !== undefined) document.querySelector<HTMLElement>('[data-testid="step-panel"] [role="tab"][aria-selected="true"]')?.focus();
+  }, [stateDrawn]);
   // Story | Map (| History) in the header, the one switch at every width below 1280 px.
   const headerViews = !wide && live && slot !== null;
   // Below 1024 px, focus a drawer only once its previously hidden map pane is visible; keep the normal way back otherwise.
@@ -784,6 +818,7 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
   });
   const panelProps = {
     entryId, graph: doc, runId, run: model, stepIndex: selectedStep, tab: route.tab, selectTab: (tab: PanelTab) => go({ ...route, tab }),
+    selectStep: (index: number) => go(withStepPanel(route, index)),
     readOnly: cannotRun !== undefined, onRun: (input: unknown) => send(input as Json), runNote: undefined, close: closePanel, onRunChanged: run.refresh,
     openFork, openRun: (id: string, thread: string | null, at?: { readonly nodeId: string; readonly tab: PanelTab }) => showRun(id, thread ?? undefined, at)
   };
@@ -800,7 +835,7 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
       runAgain={runsHere && !run.busy && model !== undefined && !["starting", "running", "queued"].includes(model.status) ? runTurnAgain : undefined}
       where={stepWhere(where, nodeStepPlace(model, selection.nodeId, selectedStep))} close={closePanel} openFork={runsHere ? openFork : undefined}
       time={cardTime(turnOverlay.cards?.get(selection.nodeId))}
-      callsOpen={route.tab === "calls"}
+      callsOpen={route.tab === "calls"} openState={openState}
       openRunCalls={(id) => showRun(id, model?.view?.threadId ?? threadId, { nodeId: selection.nodeId, tab: "calls" })}
       agent={agent} openRun={(id, thread) => showRun(id, thread ?? threadId)} timingShown={timing} moreMenu={editors.menu(selection.nodeId)} />
   ) : undefined);

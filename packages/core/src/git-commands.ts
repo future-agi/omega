@@ -21,6 +21,8 @@ export interface GitWord {
 export interface GitAct {
   /** It would put another version of files into the folder, which could write over what git ignores there. */
   readonly brings: boolean;
+  /** The one word behind `git switch` or `git checkout`, where nothing else stands there: a branch, or `-`. */
+  readonly branch?: string;
   /** `git commit`; undefined for one that only reads. */
   readonly name?: string;
   /** What a person should know before a yes: what can be lost, and where it goes. Sentences without a full stop. */
@@ -39,6 +41,8 @@ export interface GitAct {
   readonly files: readonly GitWord[];
   /** It takes the changes of every file that git knows, protected ones too. */
   readonly takesKnown: boolean;
+  /** The files its message is read from. */
+  readonly texts: readonly string[];
   /** The remote or the address that a push names. */
   readonly to?: string;
   /** The remote that it makes or changes, and its address from then on. */
@@ -229,6 +233,7 @@ const lose = (...what: readonly string[]): string => `this can lose ${what.join(
 
 export const REPLACES = lose("commits on the other side that this push replaces or deletes");
 export const OVER = lose("commits that are only on the branch it writes over");
+export const LEFT = lose("commits that no branch holds");
 
 export const TAGS = lose("the place that a tag stood for");
 /** Whether tags of this repository are moved or deleted. */
@@ -280,7 +285,15 @@ const DOES: Readonly<Record<string, Does>> = {
     if (hasOne(given, "force", "D", "M", "C")) return { says: [lose(THERE)] };
     const changes = hasOne(given, "delete", "move", "copy", "set-upstream-to", "unset-upstream");
     const lists = hasOne(given, "list", "contains", "no-contains", "merged", "no-merged");
-    return (plain.length === 0 || lists) && !changes ? READS : { says: [] };
+    if (!changes) return plain.length === 0 || lists ? READS : { says: [] };
+    const what = given.has("delete")
+      ? "deletes a branch whose commits another one has too"
+      : given.has("move")
+        ? "gives a branch another name"
+        : given.has("copy")
+          ? "copies a branch"
+          : "changes which branch of the other side a branch follows";
+    return { says: [`this ${what}`] };
   },
   // A new branch from here, or files as the index has them.
   checkout: ({ given, plain, hasEnd, before }, place) => {
@@ -318,6 +331,9 @@ const DOES: Readonly<Record<string, Does>> = {
       ),
       ...overwrites(found),
       ...movesTags(found),
+      ...(hasOne(found.given, "depth", "shallow-since", "shallow-exclude")
+        ? ["this can cut off the older history that is known here"]
+        : []),
     ],
   }),
   init: ({ plain }) => (plain.every(({ text }) => text === ".") ? { says: [] } : undefined),
@@ -358,7 +374,9 @@ const DOES: Readonly<Record<string, Does>> = {
           }
         : undefined;
     if (action === "rename")
-      return regExpTest(REMOTE_NAME, address) ? { says: [], ...order } : undefined;
+      return regExpTest(REMOTE_NAME, address)
+        ? { says: [`"${name}" is called "${address}" in this project from now on`], ...order }
+        : undefined;
     return (action === "remove" || action === "rm") && address === ""
       ? { says: [lose("what is known here of the branches of that remote")], ...order }
       : undefined;
@@ -412,8 +430,10 @@ export function gitActOf(words: readonly GitWord[], place: GitPlace): GitAct | u
     if (option === "-C") target = path.resolve(target, value);
     else if (option !== "-c" || !regExpTest(PLAIN_SETTING, value.split("=")[0]!)) return undefined;
   }
-  const verb = words[at]?.text;
-  if (verb === undefined) return undefined;
+  const word = words[at]?.text;
+  if (word === undefined) return undefined;
+  // `git stage` is another name for it.
+  const verb = word === "stage" ? "add" : word;
   const rest = words.slice(at + 1);
   const texts = rest.map(({ text }) => text);
   const reading = {
@@ -426,6 +446,7 @@ export function gitActOf(words: readonly GitWord[], place: GitPlace): GitAct | u
     takesAll: false,
     files: [],
     takesKnown: false,
+    texts: [],
   };
   const writes = gitSubcommandWritesRepository(verb, texts);
   if (regExpTest(ONLY_READS, verb)) {
@@ -443,9 +464,11 @@ export function gitActOf(words: readonly GitWord[], place: GitPlace): GitAct | u
   const takesAll = done.takesAll === true;
   const files = done.plain ?? found.plain;
   const isFiles = takesAll || done.asFiles === true;
+  const isBranch = done.brings === true && /^(?:checkout|switch)$/.test(verb) && words.length === 3;
   const before = isFiles ? 0 : Math.max(0, found.before - (found.plain.length - files.length));
   const bare = [
-    ...words.slice(0, at + 1),
+    ...words.slice(0, at),
+    gitWord(verb),
     ...(done.first ?? []).map(gitWord),
     ...found.options,
     ...files.slice(0, before),
@@ -458,9 +481,11 @@ export function gitActOf(words: readonly GitWord[], place: GitPlace): GitAct | u
     says: done.says,
     makes: verb === "init",
     brings: done.brings === true,
+    ...(isBranch && /^(?:-$|[^-])/.test(texts[0]!) ? { branch: texts[0]! } : {}),
     takesAll,
     files,
     takesKnown: done.takesKnown === true,
+    texts: found.given.get("file") ?? [],
     ...(done.to === undefined ? {} : { to: done.to }),
     ...(done.remote === undefined ? {} : { remote: done.remote }),
     words: takesAll ? [...bare, ...withoutProtected(place)] : bare,

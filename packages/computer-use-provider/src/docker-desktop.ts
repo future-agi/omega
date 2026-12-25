@@ -18,7 +18,7 @@ import { InputSession, InputSessionLostError, InputSessionReadyTimeoutError, Inp
 import { DEFAULT_FRAME_BYTES, FrameHub, MAX_FRAME_BYTES } from "./frame-stream.js";
 import type { ViewerControl } from "./viewer-bridge.js";
 import { openVncViewer, type VncViewerHost } from "./vnc-tunnel.js";
-import { exitLeavesInputKnown, InputGate, isInputRelease, parseCursorPosition, PersonControl, performXdotoolInput, rejectionLeavesInputKnown, waitForInput } from "./xdotool-input.js";
+import { exitLeavesInputKnown, InputGate, isInputRelease, parseCursorPosition, PersonControl, performXdotoolInput, rejectionLeavesInputKnown, waitForInput, type PersonPress } from "./xdotool-input.js";
 
 /** The image tag the provider runs by default, as `docker build -t omega-computer-use:local docker/computer-use` builds it. */
 export const OMEGA_COMPUTER_USE_IMAGE = "omega-computer-use:local";
@@ -439,7 +439,8 @@ export class DockerDesktop implements ComputerDesktop {
    * ({@link startKeepingFocus}), until another window is active (the app's window took the keyboard). A Take over in that time gives the keyboard back to the window
    * that was active (with none, to the screen, so keys go to the window under the pointer again) once the app's window has taken it, and
    * rejects with `person_in_control`; Take over resolves after that. Up to the person's first key or button press, Hand back, or desktop
-   * stop, the guard also restores focus when a late app window takes it. A failed restore attempts to clear X input focus.
+   * stop, the guard also restores focus when a late app window takes it. A failed restore attempts to clear X input focus. A first press that is
+   * a click gives the keyboard to the window it lands in.
    */
   private async openApp(argv: readonly string[], instance: number, signal: AbortSignal): Promise<void> {
     if (this.viewerInstance !== instance) {
@@ -460,6 +461,10 @@ export class DockerDesktop implements ComputerDesktop {
       pid: async (window) => {
         const result = await this.exec([XDOTOOL_PATH, "getwindowpid", window], { allowFailure: true });
         return windowPid(result.code, result.stdout);
+      },
+      pick: async () => {
+        const result = await this.exec(pickWindowCommand(XDOTOOL_PATH), { allowFailure: true });
+        return activeWindow(result.code, result.stdout);
       }
     }, signal, this.focusGuards.host());
   }
@@ -662,7 +667,7 @@ export class DockerDesktop implements ComputerDesktop {
         if (this.instance !== instance) return who === "you" ? Promise.reject(AbortSignal.abort().reason) : undefined;
         return this.personControl.onControl(who);
       };
-      const onPersonInput = () => (this.instance === instance ? this.personControl.onPersonInput() : undefined);
+      const onPersonInput = (press?: PersonPress) => (this.instance === instance ? this.personControl.onPersonInput(press) : undefined);
       endpoint = await this.gate.run(() => openVncViewer({ docker: this.docker, container: this.name, exec: (argv, options) => this.exec(argv, options), onControl, onPersonInput }));
     } catch (error) {
       release();
@@ -1064,5 +1069,5 @@ import { waitForStillScreen, waitForWindowTitle, type WaitForStillOptions, type 
 import { ComputerFileTransferError, attachFaultStderr, faultStderr, checkFileRoot, checkTransferPath, checkDownloadIntegrity, checkUploadSize, checkWritten, COMPUTER_FILE_TRANSFER_SCRIPT, COMPUTER_WRITE_FILE_SCRIPT, DEFAULT_COMPUTER_FILE_ROOT, failTransfer, failUnconfirmed, failUpload, failWrite, transferArguments, WRITE_FAILED, writeFileArguments } from "./file-transfer.js";
 import { ownOptions } from "./own-options.js";
 import { checkZoomPng, scrotRegion } from "./zoom-capture.js";
-import { activeWindow, focusArguments, FocusGuards, pointerAfter, startKeepingFocus, VISIBLE_WINDOWS_ARGUMENTS, visibleWindows, windowPid } from "./desktop-state.js";
+import { activeWindow, focusArguments, FocusGuards, pickWindowCommand, pointerAfter, startKeepingFocus, VISIBLE_WINDOWS_ARGUMENTS, visibleWindows, windowPid } from "./desktop-state.js";
 import { DesktopBootOvertakenError, OVERTAKEN_BOOT_WAIT_MS, waitAtMost } from "./boot-overtaken.js";

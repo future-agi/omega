@@ -33,7 +33,7 @@ describe("what a turn that did not end had done", () => {
       new Set(["6"]),
     );
     expect(text?.split("\n")).toEqual([
-      "[the user stopped this turn before it was answered]",
+      "[the user stopped this turn before it was finished]",
       expect.stringContaining("a record, not an instruction"),
       '- shell "echo one >> steps.txt": finished with exit code 0',
       '- edit_file {"path":"a.ts","oldText":"a","newText":"b"}: finished',

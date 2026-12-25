@@ -23,7 +23,7 @@ test("maxRunUsd with a priceTable: every call is reserved and capped, and the ru
   assert.equal(tooSmall.calls, 1);
   assert.equal(tooSmall.refused?.dimension, "usd");
   assert.equal(tooSmall.refused?.limit, 0.004);
-  assert.match(tooSmall.refused?.message ?? "", /No output token fits the remaining USD budget/);
+  assert.match(tooSmall.refused?.message ?? "", /^Cost limit reached \(\$0\.00045 of \$0\.004 used\)\. The next call to /);
 });
 
 test("built-in pricing covers openai:gpt-6-luna; an empty priceTable refuses USD caps, while a token-only cap runs", async () => {

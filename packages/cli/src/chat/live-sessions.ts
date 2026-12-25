@@ -57,7 +57,7 @@ export interface LiveSessionEntry {
   /** False when this surface asks its approvals inline and does not count them (line mode). */
   readonly approvalsTracked?: false;
   /** True only when this chat explicitly opted in to local cross-session messaging. */
-  readonly messaging?: true; readonly messagingRefused?: string; // why it takes no message all the same
+  readonly messaging?: true; /** Its saves add to what others saved in the session. An older version writes over it. */ readonly mergesSaves?: true; readonly messagingRefused?: string; // why it takes no message all the same
   /** The latest user input, bounded before it is written to disk. */
   readonly lastPrompt?: string;
   /** The latest settled assistant output, bounded before it is written to disk. */
@@ -182,7 +182,7 @@ export function registerLiveSession(input: RegisterLiveSessionInput): LiveSessio
     ...(input.model !== undefined ? { model: input.model } : {}),
     ...(worktree !== undefined ? { worktree } : {}),
     ...(input.approvalsTracked === false ? { approvalsTracked: false as const } : {}),
-    ...(input.messaging === true ? { messaging: true as const } : {})
+    ...(input.messaging === true ? { messaging: true as const } : {}), mergesSaves: true
   };
   let closed = false;
   let open = false;
@@ -359,14 +359,15 @@ export function anotherChatNotice(
     readonly pid?: number;
     readonly isAlive?: (pid: number) => boolean;
     readonly processStartedAt?: (pid: number) => number | undefined;
+    /** The session this chat opened: a window that has it open too is named by `sessionOpenElsewhereNote`. */ readonly ownSession?: string | undefined;
   } = {}
 ): string | undefined {
-  const { pid = process.pid, processStartedAt = processStartTime, ...listOptions } = options;
+  const { pid = process.pid, processStartedAt = processStartTime, ownSession, ...listOptions } = options;
   const folder = realFolder(workspace);
   const checkout = checkoutRoot(folder);
   let above = false;
   const other = listLiveSessions(listOptions).find((entry) => {
-    if (entry.pid === pid) return false;
+    if (entry.pid === pid || entry.sessionId === ownSession) return false;
     const theirs = realFolder(entry.workspace);
     above = !isWithin(folder, theirs);
     return (!above || isWithin(theirs, folder)) && checkoutRoot(theirs) === checkout && !pidWasReused(entry, processStartedAt);
@@ -434,9 +435,9 @@ function processStartTime(pid: number): number | undefined {
   return undefined;
 }
 
-function readEntry(file: string): LiveSessionEntry | undefined {
+function readEntry(file: string, text?: string): LiveSessionEntry | undefined {
   try {
-    const raw: unknown = JSON.parse(readFileSync(file, "utf8"));
+    const raw: unknown = JSON.parse(text ?? readFileSync(file, "utf8"));
     if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return undefined;
     // Own fields only: a file under the Omega home is data, never a prototype to inherit from.
     const parsed = Object.assign(Object.create(null), raw) as Partial<LiveSessionEntry>;
@@ -459,7 +460,7 @@ function readEntry(file: string): LiveSessionEntry | undefined {
       ...(typeof parsed.model === "string" ? { model: parsed.model } : {}),
       ...(typeof parsed.worktree === "string" ? { worktree: parsed.worktree } : {}),
       ...(parsed.approvalsTracked === false ? { approvalsTracked: false as const } : {}),
-      ...(parsed.messaging === true ? { messaging: true as const } : {}),
+      ...(parsed.messaging === true ? { messaging: true as const } : {}), ...(parsed.mergesSaves === true ? { mergesSaves: true as const } : {}),
       ...(typeof parsed.messagingRefused === "string" ? { messagingRefused: parsed.messagingRefused.replace(/\p{Cc}/gu, " ").slice(0, 500) } : {}),
       ...(typeof parsed.lastPrompt === "string" ? { lastPrompt: boundedLiveText(parsed.lastPrompt) } : {}),
       ...(typeof parsed.lastReply === "string" ? { lastReply: boundedLiveText(parsed.lastReply) } : {})
@@ -509,4 +510,41 @@ function since(iso: string, now: Date): string {
   const minutes = Math.round(seconds / 60);
   if (minutes < 60) return `${minutes}m`;
   return `${Math.floor(minutes / 60)}h${String(minutes % 60).padStart(2, "0")}m`;
+}
+
+/** Whether another running chat of this Omega home has a conversation open that `wanted` names. Never holds the chat for the disk. */
+export async function isOpenInAnotherChat(wanted: (sessionId: string) => boolean, env: NodeJS.ProcessEnv = process.env): Promise<boolean> {
+  const dir = liveSessionsDir(env);
+  const names = await readdir(dir).catch((error: NodeJS.ErrnoException) => { if (error.code === "ENOENT") return []; throw error; });
+  const entries = await Promise.all(names.filter((name) => /^\d+\.json$/u.test(name) && name !== `${process.pid}.json`).map(async (name) => {
+    const file = path.join(dir, name);
+    const text = await readFile(file, "utf8").catch((error: NodeJS.ErrnoException) => { if (error.code === "ENOENT") return ""; throw error; });
+    return readEntry(file, text);
+  }));
+  return entries.some((entry) => entry !== undefined && wanted(entry.sessionId) && !processIsGone(entry));
+}
+
+// Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
+import { readdir, readFile } from "node:fs/promises";
+
+const otherWindowsOf = (sessionId: string, env: NodeJS.ProcessEnv): readonly LiveSessionEntry[] =>
+  listLiveSessions({ env, prune: false }).filter((entry) => entry.sessionId === sessionId && entry.pid !== process.pid && !processIsGone(entry));
+
+/** Said when a chat opens a session that another running chat has open; undefined when none has. */
+export function sessionOpenElsewhereNote(sessionId: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const others = otherWindowsOf(sessionId, env);
+  const older = others.find((entry) => entry.mergesSaves !== true);
+  if (older !== undefined)
+    return `An older version of Omega has this session open too (process ${older.pid}). When it saves last, messages of this window disappear. Type /restart in that window now, while this one is open. A /rewind or /compact there does not hold while this window is open.`;
+  return others[0] === undefined
+    ? undefined
+    : `This session is also open in another window (process ${others[0].pid}). Turns from both are saved, but neither chat sees the other's until it reopens the session. /fork <name> continues here on its own.`;
+}
+
+/** The line under "session saved" while a window that can still write over the session is open. */
+export function olderWindowExitNote(sessionId: string, env: NodeJS.ProcessEnv = process.env): string {
+  const older = otherWindowsOf(sessionId, env).find((entry) => entry.mergesSaves !== true);
+  return older === undefined
+    ? ""
+    : `An older version of Omega still has this session open (process ${older.pid}). Close it without sending a message there and without /restart: both remove messages of this window.\n`;
 }

@@ -266,3 +266,54 @@ describe("reviewer result", () => {
     expect(settled.resolved.reason).not.toContain("yes");
   });
 });
+
+describe("approval answers that are not booleans", () => {
+  const original: JsonObject = { version: "1.0" };
+  const settle = (approved: unknown, rest: object = {}) =>
+    settleApprovalDecision(tool, original, { approved, ...rest } as unknown as ToolApprovalDecision).resolved;
+
+  it("a no in words refuses the call and keeps the reviewer's own reason", () => {
+    for (const no of ["false", "FALSE", " no ", "n", "0", "off", "denied", "rejected", "null", "undefined", "", " "]) {
+      expect(settle(no).approved, JSON.stringify(no)).toBeFalsy();
+      expect(settle(no, { reason: "Too much." }).reason).toBe("Too much.");
+    }
+    for (const no of [false, 0, null, undefined]) expect(settle(no).approved, String(no)).toBeFalsy();
+  });
+
+  it("a yes in words still approves, as it did", () => {
+    for (const yes of [true, 1, "true", "True", "1", "yes", "y", "on", "ok", "approve", "approved", "allow", "accepted"]) {
+      expect(settle(yes).approved, JSON.stringify(yes)).toBe(true);
+    }
+  });
+
+  it("anything else refuses the call and says what to return, without repeating the value", () => {
+    for (const unclear of ["later-9x", 2, {}, [], { yes: true }]) {
+      const settled = settle(unclear, { reason: "See the note." });
+      expect(settled.approved, JSON.stringify(unclear)).toBe(false);
+      expect(settled.reason).toBe(
+        "The approval handler answered neither yes nor no, so the call does not run. Return approved: true or approved: false. The handler's reason: See the note."
+      );
+    }
+  });
+
+  it("an edit that comes with a yes in words is the call that runs, never the model's arguments", () => {
+    expect(settle("true", { arguments: { version: "2" } })).toMatchObject({ approved: true, arguments: { version: "2" } });
+    expect(settle("yes", { arguments: { version: 2 } })).toMatchObject({ approved: false, reason: expect.stringContaining("do not match the tool's input schema") });
+    expect(settle("no", { arguments: { version: "2" } }).arguments).toBeUndefined();
+  });
+
+  it("a yes in words does not run the call when only a Proxy's get trap answers the edit", () => {
+    const decision = new Proxy({ approved: "yes" }, { get: (target, key, receiver) => key === "arguments" ? { version: "2" } : Reflect.get(target, key, receiver) as unknown });
+    const settled = settleApprovalDecision(tool, original, decision as unknown as ToolApprovalDecision).resolved;
+    expect(settled.approved).toBe(false);
+    expect(settled.reason).toMatch(/arguments.*get trap/i);
+  });
+
+  it("a handler that returned no decision object stops with what to return", () => {
+    for (const [returned, words] of [[true, "a boolean"], ["yes", "a string"], [undefined, "nothing"], [null, "null"]] as const) {
+      expect(() => settleApprovalDecision(tool, original, returned as never)).toThrow(new TypeError(
+        `The approval handler returned ${words} for deploy, so the tool did not run. Return an object: { approved: true } or { approved: false }, with an optional reason.`
+      ));
+    }
+  });
+});

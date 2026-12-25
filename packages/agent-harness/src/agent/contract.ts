@@ -142,7 +142,7 @@ export interface AgentTaskResult {
   readonly error?: string;
   /**
    * Value-free, stable cause code present with `error`: `no_terminal_answer`, `provider_declined`, `turn_budget`,
-   * `spend_budget`, `model_call_limit`, `aborted`, `task_check_failed`, `attempts_integrity_refused` (workdir identity
+   * `spend_budget`, `model_call_limit`, `output_limit_repeated`, `aborted`, `task_check_failed`, `attempts_integrity_refused` (workdir identity
    * mismatch or private-copy integrity validation failure), `attempts_not_applied` (private-copy attempts applied no copy),
    * `attempts_partially_applied` (apply wrote some changes and skipped others),
    * or `runtime_error:<constructor name>`. No message text.

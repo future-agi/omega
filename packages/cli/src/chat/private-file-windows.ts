@@ -18,9 +18,9 @@ import {
 import { homedir } from "node:os";
 import path from "node:path";
 import {
+  belongsToPersonOnWindows,
   isPrivateOnWindows,
   makePrivateOnWindows,
-  takeOwnershipOnWindows,
 } from "./windows-access-rights.js";
 import { isSealed, openSealedOnWindows, sealOnWindows } from "./windows-encryption.js";
 
@@ -57,6 +57,7 @@ export function asWindowsPrivateFileError(error: unknown): WindowsPrivateFileErr
 const CHOOSE_A_FOLDER =
   "Set OMEGA_HOME to a folder on this computer that only you can open, or unset it.";
 const FOLDER_SHARED = `other people may be able to open Omega's home folder, so Omega does not keep credentials there. ${CHOOSE_A_FOLDER}`;
+const FOLDER_OF_ANOTHER = `Omega's home folder belongs to another account, so Omega does not keep credentials there. ${CHOOSE_A_FOLDER}`;
 const FOLDER_NETWORK = `Omega's home folder is on a network drive, so Omega does not keep credentials there. ${CHOOSE_A_FOLDER}`;
 const FOLDER_LINK = `Omega's home folder is a link to another folder, so Omega does not keep credentials there. ${CHOOSE_A_FOLDER}`;
 const START_AGAIN =
@@ -199,7 +200,9 @@ function privateFolder(requested: string, create: boolean): string | undefined {
     if (!own || !isPrivateOnWindows(real)) throw new WindowsFolderRightsError(FOLDER_SHARED);
   }
   // A folder that is private now but belongs to somebody else could be opened again by its owner.
-  if (create && !own && !(takeOwnershipOnWindows(real) && isPrivateOnWindows(real))) {
+  if (create && !own && !belongsToPersonOnWindows(real))
+    throw new WindowsFolderRightsError(FOLDER_OF_ANOTHER);
+  if (create && !own && !isPrivateOnWindows(real)) {
     throw new WindowsFolderRightsError(FOLDER_SHARED);
   }
   const after = info(directory);

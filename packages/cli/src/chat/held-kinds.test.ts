@@ -29,6 +29,7 @@ import type { ChatConfirmRequest } from "./types.js";
 type Kind = keyof typeof held;
 let root = "";
 let cards: ChatConfirmRequest[] = [];
+let refusals: string[] = [];
 let answers = new SessionToolApprovals();
 
 beforeEach(() => {
@@ -44,6 +45,7 @@ beforeEach(() => {
   execFileSync("git", ["init", "-q", root]);
   vi.stubEnv("OMEGA_HOME", path.join(root, "omega-home"));
   cards = [];
+  refusals = [];
   answers = new SessionToolApprovals();
 });
 afterEach(() => {
@@ -56,6 +58,7 @@ async function cardOf(
   tool: string,
   args: JsonObject,
   trusted = false,
+  mode?: "full-access",
 ): Promise<ChatConfirmRequest | undefined> {
   const before = cards.length;
   const approve = makeChatApproveTool(
@@ -74,12 +77,15 @@ async function cardOf(
     () => [],
     undefined,
     true,
-    undefined,
+    () => mode ?? "default",
     () => [],
     () => trusted,
   );
   const request = { id: "r", callId: "c", toolName: tool, arguments: args, reason: "asks" };
-  await approve(asBuiltInCall(request as unknown as ToolApprovalRequest));
+  const { approved, reason } = await approve(
+    asBuiltInCall(request as unknown as ToolApprovalRequest),
+  );
+  if (!approved) refusals.push(reason ?? "");
   return cards[before];
 }
 
@@ -144,6 +150,76 @@ describe("the switch of each kind of yes", () => {
       expect((await line(command))?.yes?.always, command).toBe("this takes prod.env into git");
     for (const command of ["git add notes.txt && cat prod.env", "git add notes.txt && git push"])
       expect(await line(command), command).toBeDefined();
+  });
+
+  it("git: names what lies in a folder of secrets, wherever that is, but not the program text there", async () => {
+    await line("git add notes.txt");
+    for (const file of ["app/secrets/token.txt", "app/secrets/index.ts"]) {
+      mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+      writeFileSync(path.join(root, file), "made up\n");
+    }
+    expect(await line("git add app/secrets/index.ts && git commit -m x")).toBeUndefined();
+    for (const command of ["git add app", "git add app/secrets/token.txt", "git add -A"])
+      expect((await line(command))?.yes?.always, command).toBe(
+        "this takes app/secrets/token.txt into git",
+      );
+  });
+
+  it("git: names a secret that a commit finds in the index, or that its text comes from", async () => {
+    await line("git add notes.txt");
+    writeFileSync(path.join(root, "prod.env"), "made up\n");
+    const always = "this takes prod.env into git";
+    for (const command of ["git commit -F prod.env", "git tag -a v1 -F prod.env", "git stage -A"])
+      expect((await line(command))?.yes?.always, command).toBe(always);
+    execFileSync("git", ["-C", root, "add", "prod.env"]);
+    for (const command of ["git commit -m x", "git switch -c next && git commit -m x"])
+      expect((await line(command))?.yes?.always, command).toBe(always);
+    execFileSync("git", ["-C", root, "rm", "-q", "--cached", "prod.env"]);
+    expect(await line("git commit -m x")).toBeUndefined();
+  });
+
+  it("git: going to another branch asks each time, and is refused where Omega would read other files", async () => {
+    const git = (...args: string[]) =>
+      execFileSync("git", ["-C", root, "-c", "user.name=n", "-c", "user.email=a@b.c", ...args]);
+    git("add", "notes.txt", "package.json");
+    git("commit", "-qm", "one");
+    for (const [branch, file] of [
+      ["next", "more.txt"],
+      ["agents", "AGENTS.md"],
+    ] as const) {
+      git("switch", "-qc", branch);
+      writeFileSync(path.join(root, file), "x\n");
+      git("add", file);
+      git("commit", "-qm", branch);
+      git("switch", "-q", "-");
+    }
+    await line("git tag v1");
+    for (const command of ["git switch next", "git checkout next"])
+      expect((await line(command))?.yes?.always, command).toBe(
+        "this puts the files of the branch next into this folder",
+      );
+    expect(await line("git switch agents")).toBeUndefined();
+    expect(refusals.at(-1)).toContain("the branch agents has another version of AGENTS.md");
+  });
+
+  it("git: a new branch is one of them, and what can lose commits is not", async () => {
+    expect((await line("git branch next"))?.yes?.again).toContain("git commands that lose nothing");
+    expect(await line("git branch other")).toBeUndefined();
+    for (const [command, always] of [
+      ["git branch -m other third && git tag v1", "this gives a branch another name"],
+      ["git branch -d other", "this deletes a branch whose commits another one has too"],
+    ] as const)
+      expect((await line(command))?.yes?.always, command).toBe(always);
+    expect((await line("git branch -D next"))?.yes?.always).toContain("this can lose commits");
+  });
+
+  it("git: under full access the card says what can be lost as well", async () => {
+    const card = (command: string) => cardOf("shell", { command }, false, "full-access");
+    expect((await card("git clean -fd"))?.yes?.always).toBe(
+      "this can lose files that are in no commit",
+    );
+    expect((await card("git branch -D other"))?.yes?.always).toContain("this can lose commits");
+    expect(await card("git add notes.txt")).toBeUndefined();
   });
 
   it("off, one kind takes nothing from the others", async () => {

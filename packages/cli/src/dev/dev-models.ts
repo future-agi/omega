@@ -179,7 +179,7 @@ export function projectUsesEcho(project: Pick<StudioProject, "entries">): boolea
 export function modelsLine(models: readonly ProjectModel[], asks: boolean, usesEcho = false): string {
   if (models.length === 0) {
     return usesEcho
-      ? "Models: echo (offline stub — repeats your message); connect a real model in Studio or run omega login <vendor>"
+      ? "Models: echo (offline stub — repeats your message); connect a real model in Studio, or set its API key before omega dev"
       : "Models: none needed";
   }
   const label = (item: ProjectModel) => `${item.model} (${item.vendor}${item.routeDetail === undefined ? "" : `; ${item.routeDetail}`})`;

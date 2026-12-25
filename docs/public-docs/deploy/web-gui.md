@@ -39,9 +39,12 @@ npx @future-agi/omega web --workspace scratch
 
 ```text title="Example output (your port will differ)"
 Omega Chat web GUI running at http://127.0.0.1:51992/?token=3q2-7Rk…  (Ctrl-C to stop)
+  It opens once. Press Enter here for a new address.
 ```
 
-Open the printed address, token and all: it works once, in one browser ([Security](#security)). With no `--backend`, the offline `echo` model answers each message with `Echo:` and the message. The port is one the system picks; pass `--port 8919` for a fixed one.
+Open the printed address, token included: it works once ([Security](#security)). With no `--backend`, the offline `echo` model answers each message with `Echo:` and the message.
+
+A reload, a second tab or a restarted browser shows the same conversation, as long as the server runs.
 
 ### Point it at your model
 
@@ -55,12 +58,12 @@ npx @future-agi/omega web --backend gateway --port 8919 --workspace scratch
 
 ### Send a turn from a script
 
-A script signs in first: the printed address's token makes a session cookie, which `curl` keeps in a jar.
+A script signs in first: the printed address redirects to one that holds the session.
 
 <!-- verified-by: examples/docs/deploy/web-gui/serve.test.ts -->
 ```bash
-curl -s -c jar.txt -o /dev/null 'http://127.0.0.1:8919/?token=<token>'
-curl -s -b jar.txt http://127.0.0.1:8919/api/chat -H 'content-type: application/json' \
+session=$(curl -s -o /dev/null -D - 'http://127.0.0.1:8919/?token=<token>' | tr -d '\r' | sed -n 's/^[Ll]ocation: \/#s=//p')
+curl -s -H "x-omega-web-session: $session" http://127.0.0.1:8919/api/chat -H 'content-type: application/json' \
   -d '{"message": "Can I return a gift?", "sessionId": "demo"}'
 ```
 
@@ -73,7 +76,7 @@ Press Ctrl-C or send `SIGTERM`: running turns get 5 seconds, then callers get an
 
 <details><summary>Source</summary>
 
-The backends: `packages/cli/src/web-command.ts:172-207`. The bind address, workspace and port defaults: `packages/cli/src/web-command.ts:405`, `packages/cli/src/web-command.ts:416`, `packages/cli/src/web-command.ts:652`. The chat route and its per-session history: `packages/cli/src/web-command.ts:669-740`. The signal handlers: `packages/cli/src/web-command.ts:1929-1945`.
+The backends: `packages/cli/src/web-command.ts:172-207`. The bind address, workspace and port defaults: `packages/cli/src/web-command.ts:405`, `packages/cli/src/web-command.ts:416`, `packages/cli/src/web-command.ts:652`. The chat route and its per-session history: `packages/cli/src/web-command.ts:669-740`. The signal handlers: `packages/cli/src/web-command.ts:1933-1949`.
 
 </details>
 
@@ -100,18 +103,18 @@ The second answer counts two questions, so the model was shown the first turn. T
 
 ## Security
 
-Each start makes a new session. Its printed address carries a one-time token: the first visit redirects (`303`) to `/#s=<session>` with no `Set-Cookie` header (preventing sibling `127.0.0.1` port cookie leaks), and the page clears the fragment via `history.replaceState`. The token works once for 10 minutes; reuse gets `403`, wrong tokens `401`. Every `/api/` request sends `x-omega-web-session` (`credentials: "omit"`), or gets `401`. No error repeats a token.
+Each start prints an address with a one-time token: the first visit redirects (`303`) to `/#s=<session>` with no `Set-Cookie` header, and the page takes the session out of the address. The token works once for 10 minutes; reuse gets `403`, a wrong token `401`, a browser the page, which says so. Every `/api/` request sends `x-omega-web-session` (`credentials: "omit"`), or gets `401`. No error repeats a token.
 
-Every request also passes two checks first, and one that fails gets `403` with a reason:
+Two checks come first; a request that fails one gets `403` with a reason:
 
-- **Other websites.** A request with an `Origin` header must come from the server's own page. A browser sends `Origin` on every cross-site request, including a form post that needs no preflight. `curl` and other programs send none, so they pass this check but still need the session.
+- **Other websites.** A request with an `Origin` header must come from the server's own page, and a browser sends one on every cross-site request. `curl` sends none, and still needs the session.
 - **DNS rebinding.** On a loopback bind, the `Host` header must name `127.0.0.1`, `localhost`, `[::1]` or the bind address.
 
-The session is what stops another program or user on the same machine: without the printed address, they get `401`. Anyone who can read that terminal can open the address once. A non-loopback `--host` exits 1 unless you add `--allow-remote`. With `--tls-cert` and `--tls-key` (PEM files) it serves HTTPS; without them it serves plain HTTP, so put a TLS-terminating proxy in front of it or forward the port over SSH.
+The session stops other programs and users on the same machine; whoever can read that terminal can open the address once. A non-loopback `--host` needs `--allow-remote`. With `--tls-cert` and `--tls-key` it serves HTTPS; without them it serves plain HTTP, so put a TLS-terminating proxy in front of it or forward the port over SSH.
 
 <details><summary>Source</summary>
 
-`packages/cli/src/web-command.ts:358-397` and `packages/cli/src/web-command.ts:514-529`. The refusal without `--allow-remote` and the warning with it: `packages/cli/src/web-command.ts:1863-1871`, `packages/cli/src/web-command.ts:1872-1877`. `--spec`: `packages/cli/src/web-command.ts:142-158`, `packages/cli/src/web-command.ts:1833-1847`. `--backend vertex`: `packages/cli/src/web-agent-spec.ts:37-46`.
+`packages/cli/src/web-command.ts:358-397` and `packages/cli/src/web-command.ts:514-529`. The refusal without `--allow-remote` and the warning with it: `packages/cli/src/web-command.ts:1867-1875`, `packages/cli/src/web-command.ts:1876-1881`. `--spec`: `packages/cli/src/web-command.ts:142-158`, `packages/cli/src/web-command.ts:1837-1851`. `--backend vertex`: `packages/cli/src/web-agent-spec.ts:37-46`.
 
 </details>
 
@@ -134,6 +137,7 @@ The session is what stops another program or user on the same machine: without t
 | `--tls-key <file>` | unset | PEM private key for direct HTTPS; must be paired with `--tls-cert` |
 | `--workspace <dir>` | the current directory | The sandbox root for the agent's file and shell tools |
 | `--mind-dir <dir>` | `OMEGA_CODE_WORKER_MIND_DIR`, else none | A memory store on disk, instead of memory in the process |
+| `--token-file <file>` | | Write the one-time token to this file (mode 0600). Without a terminal the printed address leaves the token out, so a service needs it. The file stays on disk when the server stops. `SIGUSR2` makes the server write a new token to it |
 
 **The model: `--backend` and `OMEGA_CHAT_LIVE`.** With no `--backend`, the GUI serves `echo`, unless `OMEGA_CHAT_LIVE` holds any non-empty value, which selects `gateway`.
 
@@ -157,17 +161,19 @@ The `--backend=<name>` spelling is refused too: write `--backend <name>`.
 
 **Which agent: `--spec`.** `--spec <file>` serves your agent spec on the GUI's model and toolkit, as above. A missing or invalid spec exits 1 before the server binds.
 
-**What it acts on and remembers: `--workspace` and `--mind-dir`.** The sandbox is rooted at `--workspace`, so point it at a directory you are willing to let the model change. With `--mind-dir`, or `OMEGA_CODE_WORKER_MIND_DIR`, a store on disk replaces the in-process memory store and feeds the Memory and Capabilities views. Sessions and traces stay in the process either way.
+**Signing in: Enter, `--token-file` and the browser's storage.** Enter in the server's terminal prints a new address. Without a terminal, start the server with `--token-file <file>` and send it `SIGUSR2` (`kill -USR2 <pid>`, not on Windows): it writes a new token there. A new address replaces the last one, and opening it ends the login before it, so one person at a time uses the page. A login holds for 8 hours. The page keeps its session in the browser's storage for this address and port, which no other site or port can read; whoever uses that browser profile, or can read its files, has the session too. After a new address the same browser goes on where it was, whoever sits at it. Another browser starts empty: nothing of the one before is in its Traces and Memory views or in what the model is sent, and a copied conversation link opens an empty one. What Omega learned for the folder is there for both. Whoever puts `omega web` behind a proxy of their own gives everybody with the start link the whole chat, with the rights of the person who started it. An answer is only ever drawn as text, and the page's Content-Security-Policy runs no script but its own.
+
+**What it acts on and remembers: `--workspace` and `--mind-dir`.** The sandbox is rooted at `--workspace`, so point it at a directory you are willing to let the model change. With `--mind-dir`, or `OMEGA_CODE_WORKER_MIND_DIR`, a store on disk replaces the in-process memory store and feeds the Memory and Capabilities views. What another browser said after a new address is saved there too, but after a restart the Memory view leaves it out. Sessions and traces stay in the process either way.
 
 <details><summary>Source</summary>
 
-`packages/cli/src/web-command.ts:172-207`, `packages/cli/src/web-agent-spec.ts:37-46` and `packages/cli/src/web-command.ts:1757-1943`. A `--backend` name no command knows exits 2: `packages/cli/src/backend-provider.ts:54-58`.
+`packages/cli/src/web-command.ts:172-207`, `packages/cli/src/web-agent-spec.ts:37-46` and `packages/cli/src/web-command.ts:1761-1947`. A `--backend` name no command knows exits 2: `packages/cli/src/backend-provider.ts:54-58`.
 
 </details>
 
 ### What the agent may do
 
-By default `omega web` serves one built-in agent, `omega-web-chat`, with session memory and automatic learning that promotes a correction at once (`promoteAfter: 1`). `--spec <file>` serves your agent spec instead, on the model `--backend` picked; its `tools` list can only narrow the web toolkit, and its `sandbox` and `handoffs` are dropped. The toolkit offers the model file, shell, search and web tools, and browser tools when this machine has a Playwright Chromium or a supported system Chrome, Chromium or Edge; without one, `GET /api/tools` lists the browser as unavailable in its notes. Nobody is at the page to answer an approval, so the server decides each call:
+By default `omega web` serves one built-in agent, `omega-web-chat`, with session memory and automatic learning that promotes a correction at once (`promoteAfter: 1`). `--spec <file>` serves your agent spec instead, on the model `--backend` picked; its `tools` list can only narrow the web toolkit, and its `sandbox` and `handoffs` are dropped. The toolkit offers the model file, shell, search and web tools, and browser tools when this machine has a Playwright Chromium or a supported system Chrome, Chromium or Edge; without one, `GET /api/tools` lists the browser as unavailable in its notes. The page cannot ask for a yes yet, so the server decides each call, and the page names what did not run for want of one:
 
 - File writes and edits run, inside the sandbox rooted at `--workspace`. The name `.ssh` in any folder, and `.git`, `.env`, `.omega` and `secrets` at the root, are off-limits, a `.git` further down can be read and not written, and so are the credential stores under your home (`~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.config/gcloud`, `~/.kube`, `~/.docker/config.json`, `~/.netrc`, `~/.git-credentials`, `~/.config/gh`, `~/.npmrc`, `~/.pypirc`, `~/.cargo/credentials`, `~/.cargo/credentials.toml`, `~/.azure`, `~/.terraform.d`, `~/.config/op` and `~/Library/Keychains`); the commands `rm`, `sudo`, `shutdown`, `reboot`, `mkfs` and `dd` are denied.
 - Shell commands are risk-classified: low and moderate risk run, high and critical risk are refused.
@@ -180,7 +186,7 @@ A turn that reads as a task and changes something, such as a file write, also ge
 
 <details><summary>Source</summary>
 
-The agent: `packages/cli/src/web-command.ts:139-151`; browser tools only with a usable Chromium-family browser: `packages/cli/src/agent-platform-tools.ts:213-218`; `--spec`: `packages/cli/src/web-agent-spec.ts:16-35`. The sandbox and its restrictions: `packages/cli/src/web-command.ts:67-109`. The approval decisions: `packages/cli/src/web-approval-gate.ts:88-208`. In a reduced directory, a read runs only when it does not reach the network (`packages/cli/src/chat/unattended-trust-gate.ts:55-88`), and every network call goes to the gate whatever the tool's own approval policy (`packages/cli/src/chat/unattended-trust-gate.ts:97-104`, set at `packages/cli/src/web-command.ts:451`). The line at start: `packages/cli/src/web-approval-gate.ts:224-233`, printed at `packages/cli/src/web-command.ts:418`. The verifier call on a writing task: `examples/cookbook/72-local-web-gui/index.test.mjs:113-154`.
+The agent: `packages/cli/src/web-command.ts:139-151`; browser tools only with a usable Chromium-family browser: `packages/cli/src/agent-platform-tools.ts:213-218`; `--spec`: `packages/cli/src/web-agent-spec.ts:16-35`. The sandbox and its restrictions: `packages/cli/src/web-command.ts:67-109`. The approval decisions: `packages/cli/src/web-approval-gate.ts:88-208`. In a reduced directory, a read runs only when it does not reach the network (`packages/cli/src/chat/unattended-trust-gate.ts:55-88`), and every network call goes to the gate whatever the tool's own approval policy (`packages/cli/src/chat/unattended-trust-gate.ts:97-104`, set at `packages/cli/src/web-command.ts:451`). The line at start: `packages/cli/src/web-approval-gate.ts:224-233`, printed at `packages/cli/src/web-command.ts:418`. The verifier call on a writing task: `examples/cookbook/72-local-web-gui/index.test.mjs:116-157`.
 
 </details>
 
@@ -191,18 +197,19 @@ The agent: `packages/cli/src/web-command.ts:139-151`; browser tools only with a 
 | `GET /` | The chat page |
 | `POST /api/chat` | One turn: `{ message, sessionId?, image? }` in, `{ reply, verificationCaveat?, runId, usage?, recalled? }` out. `verificationCaveat` is set when the verifier could not confirm the answer. With no `sessionId` the turn joins the session `web`. An empty message or bad JSON gets `400`; a failed turn gets `500 { error }`, cut to 300 characters; a turn cancelled by a stop gets `503 { error }` |
 | `POST /api/chat/stream` | The same turn as server-sent events: `{ delta }` frames, then `{ done: true, reply, verificationCaveat?, runId, usage?, recalled? }`, or `{ error }`. A caveat also arrives as a last `{ delta }` before `done` |
+| `GET /api/conversation?id=<id>`, `POST /api/conversation`, `POST /api/conversation/stop` | The page's own conversations: follow one, write to it (`{ id, message, image? }`) and stop its answer. For the page only, so they can change. A caller that hangs up on `/api/chat` still stops that turn |
 | `GET /api/traces` | `200 { traces }`: the last 100 turns, newest first. Each entry has `runId`, `sessionId`, `input`, `reply` (cut to 240 characters), `tools` (`[{ name, ok }]`), `at` (milliseconds since the epoch), and, when present, `totalTokens` and `contextRot` |
 | `GET /api/tools`, `GET /api/posture` | The tools offered to the model, and the sandbox and approval rules |
 | `GET /api/memory` | `200 { memory, total }`: what the agent remembers, newest first. Each item has `id`, `scope`, `content` (cut to 280 characters), `tags`, `createdAt` and `provenance` (`null`, or `{ source, writerAgentId?, gateStatus? }`). A store failure gets `500 { error }` |
 | `/api/learning`, `/api/overview`, `/api/organs`, `/api/capabilities`, `/api/ship`, `/api/surface-parity`; `POST /api/eval` | The page's other views; `/api/eval` runs eval cases |
 
-`image` is a `data:` URL or an `http(s)` URL, sent to the model with the message.
+`image` is a `data:` or `http(s)` URL, sent to the model with the message. The page sends one picture for each message, at most 2,000 pixels long and without the place where a photo was taken. A body of `/api/chat` can have 200,000 characters.
 
 ### Eval
 
 <!-- verified-by: examples/docs/deploy/web-gui/serve.test.ts -->
 ```bash
-curl -s -b jar.txt http://127.0.0.1:8919/api/eval -H 'content-type: application/json' \
+curl -s -H "x-omega-web-session: $session" http://127.0.0.1:8919/api/eval -H 'content-type: application/json' \
   -d '{"cases": [{"input": "hello world", "expectContains": "HELLO"}, {"input": "xyz", "expectContains": "absent"}]}'
 ```
 

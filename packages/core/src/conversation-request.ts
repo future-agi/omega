@@ -1,4 +1,5 @@
 import { fencedJsonString } from "@omega/memory/stores";
+import { approvalFollowUpsOf } from "./approval-follow-up.js";
 import { isPinnedSummaryMessage } from "./context-budget.js";
 import {
   COMPACT_SUMMARY_TURN,
@@ -181,23 +182,29 @@ export function rememberConversationUserTurns(
   startingTranscript: boolean,
 ): void {
   let turns: Message[];
+  // What came during a run about one call: Omega's note and a reviewer's answer are no turn of the user's, and no answer is the run's input.
+  const followUps = approvalFollowUpsOf(messages);
+  const isTurn = (message: Message): boolean => {
+    const about = followUps.get(message);
+    return isConversationTurn(message) && about?.another !== true && about?.decision !== "changed";
+  };
   if (startingTranscript) {
     const last = messages.at(-1);
-    const lastIsTurn = last !== undefined && isConversationTurn(last);
+    const lastIsTurn = last !== undefined && isTurn(last);
     const currentText = lastIsTurn ? conversationTurnText(userWords(last)) : "";
     const prior = messages
       .slice(1, -1)
       .filter(
         (message) =>
-          isConversationTurn(message) &&
+          isTurn(message) &&
           (currentText.length === 0 || conversationTurnText(userWords(message)) !== currentText),
       );
     turns = lastIsTurn ? [...prior, last] : prior;
   } else {
-    turns = messages.slice(1).filter(isConversationTurn);
+    turns = messages.slice(1).filter(isTurn);
   }
   userTurnsByTranscript.set(messages, turns);
-  const input = startingTranscript ? messages.at(-1) : messages.slice(1).reverse().find(isRunInput);
+  const input = startingTranscript ? messages.at(-1) : messages.slice(1).reverse().find((message) => !followUps.has(message) && isRunInput(message));
   if (input !== undefined) runInputByTranscript.set(messages, input);
   const start = input === undefined ? 0 : messages.lastIndexOf(input) + 1;
   startByTranscript.set(messages, new Set(messages.slice(0, start)));

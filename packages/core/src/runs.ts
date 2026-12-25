@@ -2039,7 +2039,7 @@ function retryDeferred(record: DurableRunRecord): boolean {
 // Runtime policy denials, run limits and operator/caller aborts are terminal, independent of the retry budget.
 const TERMINAL_RUN_ERRORS = new Set(["AbortError", "OmegaModelRefusalError", "OmegaGuardrailBlockedError",
   "OmegaGuardrailUnenforcedError", "OmegaSpendBudgetExceededError", "OmegaRunLimitExceededError", "ToolPermissionRequiredError",
-  "CallLimitExceededError", "OmegaPauseTurnLimitError", "OmegaFinalResponseRequiredError"]);
+  "CallLimitExceededError", "OmegaPauseTurnLimitError", "OmegaOutputLimitRepeatedError", "OmegaFinalResponseRequiredError"]);
 // The runtime journal's refusal to execute a started step again: its external effect is indeterminate, so a fresh
 // attempt (whose model may vary the call) could repeat the effect. The runtime throws it as a plain Error.
 const INDETERMINATE_JOURNAL_STEP =

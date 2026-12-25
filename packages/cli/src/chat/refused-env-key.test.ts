@@ -8,11 +8,19 @@ import { RedactedSecret } from "../connect/redacted-secret.js";
 import { OmegaConnectStore, type ConnectVendor } from "../connect/store.js";
 import { saveGatewayAuth } from "../gateway-auth-store.js";
 import { OmegaProviderStore } from "../providers/provider-store.js";
+import { envKeyToAsk } from "../chat-command/env-key-question.js";
+import { resolveConnectBackend } from "../connect/backend.js";
+import { keyGoesToOtherServer } from "../connect/own-address.js";
+import { inspectFastAuthStatus } from "../startup-fast-path.js";
 import { resolveSocietyModel } from "../society-run-command.js";
 import { resolveChatBackend } from "./backend-resolution.js";
+import { readChatModelMemory } from "./chat-model-memory.js";
+import { argsWithNamedProvider } from "./line-model-target.js";
 import { mcpServerAuthState } from "./mcp-auth-state.js";
 import { resolveMcpHttpAuthToken, resolvePlaceholderEnv } from "./mcp-bridge.js";
 import { describeMcpProbeAuth } from "./mcp-probe.js";
+import { createProfile, profileHome } from "./profiles.js";
+import { signInElsewhereLine } from "./saved-payer.js";
 import { resolveChatStartupRuntime } from "./startup-runtime.js";
 import { envBeforeTaking } from "./taken-env-keys.js";
 import { createLiveTuiController } from "./tui/live-controller.js";
@@ -21,6 +29,7 @@ import {
   dropRefusedEnvKeys,
   personAutoChoice,
   refuseEnvKey,
+  refusedKeyInUseLine,
   rememberEnvKey,
   storedChatChoice,
   storedChatChoiceLine,
@@ -104,6 +113,13 @@ async function keySent(env: NodeJS.ProcessEnv, args: readonly string[]): Promise
 }
 
 describe("a key variable the person said no to", () => {
+  it("gives way to a key in a file, also where Omega chooses the provider", async () => {
+    const env = launch();
+    refuseEnvKey(env, "OPENAI_API_KEY");
+    writeFileSync(path.join(env["OMEGA_HOME"]!, "openai.key"), "fake-file", { mode: 0o600 });
+    expect(await keySent(env, ["--model", "auto"])).toBe("Bearer fake-file");
+  });
+
   it("gives way to the key saved for that provider, however the chat names it", async () => {
     for (const args of [
       ["--backend", "openai"],
@@ -286,7 +302,9 @@ describe("a chat that still runs on a refused key variable", () => {
     if (!started.ok) throw new Error(started.message);
     await ask(started.runtime.provider);
     expect(sent.at(-1)).toBe("Bearer fake-refused");
-    expect(started.runtime.storedChoiceLine).toContain("with the key in CLOVA_API_KEY. You said no");
+    expect(started.runtime.storedChoiceLine).toContain(
+      "with the key in CLOVA_API_KEY. You said no",
+    );
   });
 
   it("says so in the full screen by the same rule", async () => {
@@ -381,7 +399,9 @@ describe("--model auto for a person who said no to a key variable", () => {
     expect([own.saved.size, own.refused.size]).toEqual([0, 0]);
     const bare = launch();
     delete bare["OPENAI_API_KEY"];
-    expect(await resolveChatBackend({ env: bare, fetch: answer }, ["--model", "auto"])).toMatchObject({
+    expect(
+      await resolveChatBackend({ env: bare, fetch: answer }, ["--model", "auto"]),
+    ).toMatchObject({
       ok: false,
       message: expect.stringContaining("none is connected"),
     });
@@ -445,6 +465,133 @@ function customProvider(env: NodeJS.ProcessEnv): void {
   writeFileSync(file, JSON.stringify({ providers: [provider] }), { mode: 0o600 });
   env["OMEGA_PROVIDERS_FILE"] = file;
 }
+
+describe("a no in the default home, for a chat in another profile", () => {
+  /** Someone who said no to OPENAI_API_KEY in the default home and has a Groq variable; the chat is in the profile `work`. */
+  function inProfile(): { env: NodeJS.ProcessEnv; home: NodeJS.ProcessEnv } {
+    const home = launch({ GROQ_API_KEY: "fake-other" });
+    refuseEnvKey(home, "OPENAI_API_KEY");
+    createProfile({ name: "work", env: home });
+    return { home, env: { ...home, OMEGA_PROFILE: "work" } };
+  }
+
+  it("counts where Omega chooses the provider, not where the person names it", async () => {
+    const { env } = inProfile();
+    expect((await personAutoChoice(env)).refused.has("openai")).toBe(true);
+    expect(await keySent(env, ["--model", "auto"])).toBe("Bearer fake-other");
+    expect(await keySent(env, ["--backend", "openai"])).toBe("Bearer fake-refused");
+    const named = await resolveChatBackend({ env, fetch: answer }, ["--backend", "openai"]);
+    if (!named.ok) throw new Error(named.message);
+    expect(refusedKeyInUseLine(named.provider, "gpt-4o", env)).toContain(
+      "You said no to this key before",
+    );
+    terminal(false, false);
+    expect(await keySent(env, ["--model", "auto"])).toBe("Bearer fake-refused");
+  });
+
+  it("leaves the variable aside for the key saved in the profile, or in a file there", async () => {
+    const saved = inProfile().env;
+    await save({ ...saved, OMEGA_HOME: profileHome(saved) });
+    for (const args of [
+      ["--model", "auto"],
+      ["--backend", "openai"],
+    ])
+      expect(await keySent({ ...saved }, args), args.join(" ")).toBe("Bearer fake-saved");
+    const inFile = inProfile().env;
+    writeFileSync(path.join(profileHome(inFile), "openai.key"), "fake-file", { mode: 0o600 });
+    expect(await keySent({ ...inFile }, ["--backend", "openai"])).toBe("Bearer fake-file");
+  });
+
+  it("gives way to a yes in the profile, and each home keeps only its own answers", async () => {
+    const { env, home } = inProfile();
+    expect((await envKeyToAsk([], { env }))?.envVar).toBe("OPENAI_API_KEY");
+    refuseEnvKey(env, "GROQ_API_KEY");
+    expect(readChatModelMemory(env)).toEqual({ envKeys: [], refusedEnvKeys: ["GROQ_API_KEY"] });
+    expect((await personAutoChoice(home)).refused.has("groq")).toBe(false);
+    rememberEnvKey(env, "OPENAI_API_KEY");
+    expect(readChatModelMemory(env).envKeys).toEqual(["OPENAI_API_KEY"]);
+    expect(await keySent(env, ["--model", "auto"])).toBe("Bearer fake-refused");
+    expect(readChatModelMemory(home)).toEqual({ envKeys: [], refusedEnvKeys: ["OPENAI_API_KEY"] });
+  });
+});
+
+describe("a no in the default home, where a variable sends the requests to another server", () => {
+  /** A Claude sign-in stands beside ANTHROPIC_API_KEY, which the person said no to in the default home. */
+  async function signedIn(profile?: string): Promise<NodeJS.ProcessEnv> {
+    const home = launch({
+      ANTHROPIC_API_KEY: "fake-refused",
+      ANTHROPIC_BASE_URL: "http://127.0.0.1:9",
+    });
+    refuseEnvKey(home, "ANTHROPIC_API_KEY");
+    if (profile !== undefined) createProfile({ name: profile, env: home });
+    const env = profile === undefined ? home : { ...home, OMEGA_PROFILE: profile };
+    await new OmegaConnectStore({ dir: profileHome(env) }).setCredential({
+      vendor: "anthropic",
+      authMode: "oauth",
+      secret: new RedactedSecret("fake-signed-in", "refused-key-test"),
+      source: "manual",
+    });
+    return env;
+  }
+
+  it.each([undefined, "work"])(
+    "the sign-in goes there in a chat, a script and omega run (profile %s)",
+    async (profile) => {
+      const env = await signedIn(profile);
+      for (const person of [true, false]) {
+        terminal(person, person);
+        for (const args of [
+          ["--backend", "anthropic"],
+          ["--model", "auto"],
+        ]) {
+          const backend = await resolveChatBackend({ env: { ...env }, fetch: answer }, args);
+          if (!backend.ok) throw new Error(backend.message);
+          await ask(backend.provider).catch(() => undefined); // the answer is not in the form of this provider
+          expect(sent.at(-1), `${args.join(" ")}, person ${person}`).toBe("Bearer fake-signed-in");
+        }
+        const run = await resolveConnectBackend({
+          vendor: "anthropic",
+          env: { ...env },
+          fetch: answer,
+        });
+        if (!run.ok) throw new Error(run.reason);
+        await ask(run.provider).catch(() => undefined);
+        expect(sent.at(-1), `omega run, person ${person}`).toBe("Bearer fake-signed-in");
+      }
+      const status = () =>
+        inspectFastAuthStatus(env, undefined, ["anthropic"]).vendors.find(
+          ({ vendor }) => vendor === "anthropic",
+        );
+      expect(status()?.envVar).toBeUndefined();
+      const signedInRun = await resolveConnectBackend({ vendor: "anthropic", env });
+      const line = signedInRun.ok
+        ? signInElsewhereLine(signedInRun.provider, env)
+        : signedInRun.reason;
+      expect(line).toContain("You said no to the key in ANTHROPIC_API_KEY.");
+      if (profile === undefined) return;
+      rememberEnvKey(env, "ANTHROPIC_API_KEY");
+      expect(keyGoesToOtherServer("anthropic", env)).toBe(true);
+      expect(status()?.envVar).toBe("ANTHROPIC_API_KEY");
+    },
+  );
+
+  it.each([undefined, "work"])(
+    "a model's name alone does not choose the provider of that key (profile %s)",
+    async (profile) => {
+      const home = launch();
+      customProvider(home);
+      refuseEnvKey(home, "OPENAI_API_KEY");
+      if (profile !== undefined) createProfile({ name: profile, env: home });
+      const env = profile === undefined ? home : { ...home, OMEGA_PROFILE: profile };
+      expect(argsWithNamedProvider(["--model", "model-a"], undefined, { env })).toEqual([
+        "--model",
+        "model-a",
+      ]);
+      const backend = await resolveChatBackend({ env, fetch: answer }, ["--model", "model-a"]);
+      expect(backend.ok ? "went on" : backend.message).toMatch(/OPENAI_API_KEY/u);
+    },
+  );
+});
 
 describe("a tool server that names a refused key variable", () => {
   it("still gets it, from the environment and as a bearer, while the chat uses the saved key", async () => {

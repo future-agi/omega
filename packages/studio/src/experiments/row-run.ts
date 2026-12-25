@@ -6,6 +6,7 @@
 
 import { createId } from "@omega/core";
 import type { StudioRunRequest, StudioRunStatus } from "@omega/studio-protocol";
+import { runRow } from "../runs/run-row.js";
 import { assertServerChatTurn } from "../chat/server-turns.js";
 import { startStudioExecution, type StudioExecutionContext } from "../run-execution.js";
 import type { StudioServerState } from "../routes/route.js";
@@ -75,7 +76,7 @@ export async function runExperimentRow(
   state.devStore.policies.set({ runId, queuedBy: { pid: process.pid, server: execution.server, ...(execution.incarnation === undefined ? {} : { incarnation: execution.incarnation }) }, createdAt });
   await scheduler.enqueue({ runId, threadId, createdAt, execution, request, afterThread: false });
   for (;;) {
-    const status = (await state.devStore.runStore.index.get(runId))?.status;
+    const status = (await runRow(state.devStore.runStore.index, runId))?.status;
     if (!EXECUTING.has(status)) return options.signal?.aborted ? "cancelled" : "stopped";
     if (options.signal?.aborted) return "cancelled";
     if (status === "queued" && state.reads.registry.closing) return "closed-before-start";

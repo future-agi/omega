@@ -1,4 +1,5 @@
 import { Box, Text, useStdout } from "ink";
+import { cutToCells, padToCells } from "../../cell-width.js";
 import type { WithTheme } from "../types.js";
 import type { TuiSlashCommandInfo } from "../slash.js";
 import { searchCommands } from "../command-search.js";
@@ -50,17 +51,6 @@ export function commandPaletteLayout(
     return { resultRows: Math.min(PALETTE_MAX_RESULTS, available - PALETTE_PREVIEW_MAX_LINES), showPreview: true };
   }
   return { resultRows: Math.max(1, Math.min(PALETTE_MAX_RESULTS, available)), showPreview: false };
-}
-
-/** Hard one-line truncation with an ellipsis — the same rule SlashMenu applies to its own rows. */
-function truncatePaletteText(text: string, max: number): string {
-  if (max <= 0) {
-    return "";
-  }
-  if (text.length <= max) {
-    return text;
-  }
-  return max <= 1 ? "…" : `${text.slice(0, max - 1)}…`;
 }
 
 export interface CommandPaletteProps extends WithTheme {
@@ -150,8 +140,8 @@ export function CommandPalette({ theme, commands, onSelect, onCancel, columns, r
       ) : (
         visibleResults.map((r, offset) => {
           const i = windowStart + offset;
-          const name = r.name.length > nameWidth ? `${r.name.slice(0, nameWidth - 1)}…` : r.name.padEnd(nameWidth);
-          const summary = truncatePaletteText(slashMenuText(r), summaryWidth);
+          const name = padToCells(cutToCells(r.name, nameWidth), nameWidth);
+          const summary = cutToCells(slashMenuText(r), summaryWidth);
           return (
             <Box key={r.name}>
               <Text wrap="truncate" color={i === clamped ? theme.accent : theme.muted}>{i === clamped ? "▸ " : "  "}</Text>

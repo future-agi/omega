@@ -10,7 +10,7 @@ import { agentStep, defineWorkflow, type AgentSpec, type OmegaAgentLike, type Om
 import { jsonEntryChatApp } from "../project/init-capabilities.js";
 import { agentEntryKind } from "../project/kinds/agent.js";
 import { isRecord, StudioEntryLoadFailure, type StudioEntryKind, type StudioEntryKindContext } from "../project/kinds/kind.js";
-import { selectApp } from "../project/kinds/workflow.js";
+import { selectApp } from "../project/kinds/workflow.js"; import { reasonOf } from "../project/module-errors.js";
 import type { StudioEntryBody } from "../project/types.js";
 import { studioChatApp } from "./chat-app.js";
 
@@ -29,9 +29,9 @@ export function loadChatAgentEntry(value: unknown, context: StudioEntryKindConte
   let definition: OmegaWorkflow;
   try { definition = chatWorkflow(spec, isRecord(value) && isRecord(value.spec) ? value as unknown as OmegaAgentLike : spec); }
   catch (error) {
-    throw new StudioEntryLoadFailure("invalid_entry", `${context.where} cannot be chatted with: ${error instanceof Error ? error.message : String(error)}`);
+    const { said, hint } = reasonOf(error, context.baseDir); throw new StudioEntryLoadFailure("invalid_entry", `${context.where} cannot be chatted with: ${said}`, hint);
   }
-  const app = selectApp(context.module.app ?? jsonEntryChatApp(context.module), context.where);
+  const app = selectApp(context.module.app ?? jsonEntryChatApp(context.module), context.where, context.baseDir);
   if (app === undefined) return { ...declared, workflow: definition.workflow };
   if (!isOmegaApp(app)) {
     throw new StudioEntryLoadFailure("invalid_entry",

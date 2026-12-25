@@ -18,7 +18,7 @@ test("the page's output block is what the output command prints", async (t) => {
   await printed();
   assert.deepEqual(log.mock.calls.map((call) => call.arguments[0]), [
     "185 frames of 20 ms in, 2 utterances out",
-    'audio API transcriptions {"file":"<audio/wav utterance.wav>","language":"en"}',
-    'audio API transcriptions {"file":"<audio/wav utterance.wav>","language":"en"}'
+    'audio API transcriptions {"file":"<audio/wav utterance.wav>","languages[]":"en"}',
+    'audio API transcriptions {"file":"<audio/wav utterance.wav>","languages[]":"en"}'
   ]);
 });

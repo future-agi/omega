@@ -29,7 +29,7 @@
       "packages/core/src/runtime.ts:7273-7297": [{ "text": "})", "sha": "299ed257fce0" }],
       "packages/core/src/runtime.ts:7301": [{ "text": "name: result.name,", "sha": "fcd9db328d32" }],
       "packages/core/src/runtime.ts:8907-8921": [{ "text": "options.onToolExecutionSettled === undefined", "sha": "a18fa10479ad" }],
-      "packages/core/src/runtime.ts:8930-8967": [{ "text": "// A retry that suspends is journaled and checkpointed like the first execution (re-lens #4992 C-4), and the", "sha": "f8480610341c" }],
+      "packages/core/src/runtime.ts:8930-8967": [{ "text": "// A retry that suspends is journaled and checkpointed like the first execution (re-lens #4992 C-4), and the", "sha": "7b50bbf595d5" }],
       "packages/core/src/runtime.ts:9024-9027": [{ "text": "// When the tool returns a repairable failure (ok:false), surface the error in the", "sha": "ae2b05d3aafa" }],
       "packages/core/src/runtime.ts:9889-9928": [{ "text": "if (prsToolSig.length > 0) prsPrevToolSig = prsToolSig;", "sha": "6d4a76a533a1" }],
       "packages/core/src/runtime.ts:9939-9945": [{ "text": "", "sha": "24c127864b40" }],

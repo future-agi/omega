@@ -32,7 +32,7 @@ import { isHostedOllamaBaseUrl } from "./model-stream-stall.js";
 import { toolResultMessageToSafeText } from "./model-provider-media.js";
 import { ollamaFormatField } from "./structured-output-native.js";
 import { OLLAMA_TOOL_RESULT_MEDIA, bridgeOllamaToolResultImages } from "./ollama-tool-images.js";
-import { estimateSerializedInputTokensUpperBound } from "./spend-budget.js";
+import { estimateSerializedInputTokensUpperBound } from "./spend-budget.js"; import { withoutBodyImages } from "./request-image-tokens.js";
 import {
   isJsonObject,
   mergeHeaders,
@@ -178,8 +178,8 @@ export class OllamaChatProvider implements ModelProvider {
     this.fetchImpl = keepModelFetchOnHost(options.fetch ?? globalModelFetch());
     this.billing = options.billing ?? (options.apiKey !== undefined || options.token !== undefined ? "paid" : "free");
     this.hardBudget = {
-      estimateInputTokens: (request: ModelRequest) =>
-        estimateSerializedInputTokensUpperBound(this.body(request, true, nativeToolNames(request.tools, `ollama:${this.id}`)), nativeFramingAllowance(request))
+      estimateInputTokens: (request: ModelRequest) => { const images = withoutBodyImages(this.body(request, true, nativeToolNames(request.tools, `ollama:${this.id}`)), [options.model], this.hardBudget, request);
+        return estimateSerializedInputTokensUpperBound(images.body, nativeFramingAllowance(request)) + images.tokens; }
     };
   }
 

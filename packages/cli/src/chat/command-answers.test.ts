@@ -227,6 +227,26 @@ describe("the lists", () => {
       expect(chat.approvedCommandPrefixes).toEqual(["cargo build"]);
     });
 
+    it("ends the yes for one file outside the folder, by its path or its name", () => {
+      const chat = yesTo("npm test");
+      for (const words of ["/srv/notes/todo.txt", '"/srv/notes/todo.txt"', "todo.txt"]) {
+        answers.outside.allowForChat("/srv/notes/todo.txt");
+        expect(typed(`/approve revoke ${words}`, chat)).toContain(
+          'Your yes to "/srv/notes/todo.txt" no longer counts.',
+        );
+        expect(answers.outside.files).toEqual([]);
+      }
+      expect(answers.commands).toEqual(["npm test"]);
+      // Two files of that name: it ends none of them and names both.
+      answers.outside.allowForChat("/srv/notes/todo.txt");
+      answers.outside.allowForChat("/srv/other/todo.txt");
+      const said = typed("/approve revoke todo.txt", chat);
+      expect(said).toContain("Nothing was taken back");
+      expect(said).toContain("the one file /srv/notes/todo.txt; changes to the one file /srv/other");
+      typed("/approve revoke other/todo.txt", chat);
+      expect(answers.outside.files).toEqual(["/srv/notes/todo.txt"]);
+    });
+
     it("says it when no yes covers the words, and takes nothing back", () => {
       const chat = yesTo("npm test");
       const said = typed("/approve revoke npm run build", chat);

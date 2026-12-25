@@ -1,5 +1,9 @@
 {
   "name": "omega-hub-slack-and-whatsapp",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "dependencies": {
+    "@omega/core": "npm:@future-agi/omega-core@^1",
+    "@omega/gateway": "npm:@future-agi/omega-gateway@^1"
+  }
 }

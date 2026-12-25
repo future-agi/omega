@@ -14,6 +14,7 @@ import { COMPOUND_FILE_FORMAT, detectBinaryBytes, findNulCharacter, type BinaryF
 import { detectShellNetworkIsolation } from "./network-isolation.js";
 import { readFileBytesWithCancellation } from "./wsl-mounts.js";
 import { detectScratchWriteRefusal } from "./scratch-write-refusal.js";
+import { checkWrittenDocument, checkWrittenDocuments } from "./written-document-check.js";
 import { FILE_READ_DEFAULT_LINE_LIMIT, FILE_READ_HARD_CHAR_CAP } from "./file-read-window.js";
 import { readFileWindow } from "./file-read-outline.js";
 import { documentSourceMaxBytes, isDocumentTextSource } from "./document-text.js";
@@ -1147,8 +1148,10 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
             const refusal = overwrite || before === undefined ? undefined : shrinkRefusal(filePath, before, bytes);
             if (refusal !== undefined) return { path: filePath, ok: false, error: refusal, evidence: { path: filePath } };
             await writeBytes.call(context.sandbox, filePath, bytes);
+            const brokenDocument = checkWrittenDocument(filePath, bytes);
             return {
               path: filePath, bytes: bytes.byteLength, encoding: "base64", ...(await unseenChangeFields(context.sandbox, filePath, before, bytes, "")),
+              ...(brokenDocument !== undefined ? { brokenDocument } : {}),
               evidence: { path: filePath, bytes: bytes.byteLength, encoding: "base64" }
             };
           }, context.signal);
@@ -1180,6 +1183,7 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
             ? before.text + content
             : content;
           await context.sandbox.writeFile(filePath, nextContent);
+          const brokenDocument = checkWrittenDocument(filePath, nextContent);
           const diff = before.state === "unreadable"
             ? ""
             : unifiedDiff(filePath, before.state === "read" ? before.text : "", nextContent);
@@ -1189,6 +1193,7 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
             ...(mode === "append" ? { mode, totalBytes: Buffer.byteLength(nextContent, "utf8") } : {}),
             // From the bytes read before the write, not the diff, which is "" for a file pair too large to diff.
             ...replacedFields(before, nextContent), ...(mode === "append" ? (await rememberFileContent(context.sandbox, filePath, nextContent, before.state === "read" ? before.text : undefined), {}) : await unseenChangeFields(context.sandbox, filePath, before, nextContent, diff)),
+            ...(brokenDocument !== undefined ? { brokenDocument } : {}),
             evidence: {
               path: filePath,
               contentPreview: truncate(content, 2_000),
@@ -1358,10 +1363,12 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
         const command = argv[0] ?? requested;
         const args = argv.slice(1);
         const stdin = optionalString(input, "stdin");
+        const cwd = optionalString(input, "cwd") ?? ".";
+        const startedAtMs = Date.now();
         const result = await context.sandbox.run({
           command,
           args,
-          cwd: optionalString(input, "cwd") ?? ".",
+          cwd,
           timeoutMs: optionalNumber(input, "timeoutMs") ?? defaultTimeoutMs, maxOutputBytes: COMMAND_OUTPUT_SANDBOX_KEEP_BYTES,
           ...(stdin !== undefined ? { stdin } : {}),
           ...(context.signal !== undefined ? { signal: context.signal } : {})
@@ -1370,6 +1377,9 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
         // SAY so (with the web-tool routing advice) instead of leaving a bare resolver error.
         const networkIsolation = detectShellNetworkIsolation(result);
         const scratchWriteRefused = detectScratchWriteRefusal(result);
+        const brokenDocument = result.timedOut || result.cancelled === true
+          ? undefined
+          : await checkWrittenDocuments(context.sandbox, { command: argv.join(" "), output: result.stdout, cwd, startedAtMs });
         // Nothing the command printed is lost: an over-budget stream is saved whole and shown as head + tail.
         const spill = {
           tool: "terminal_exec",
@@ -1398,6 +1408,7 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
           stderr: stderr.text,
           ...(networkIsolation !== undefined ? { networkIsolation } : {}),
           ...(scratchWriteRefused !== undefined ? { scratchWriteRefused } : {}),
+          ...(brokenDocument !== undefined ? { brokenDocument } : {}),
           evidence: {
             commandLine: [command, ...args],
             stdoutPreview: truncate(result.stdout, Math.min(maxStdoutChars, 2_000)),

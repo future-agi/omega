@@ -61,6 +61,7 @@ export function taskTreeDriveResult(
     initialStatus: statusSummary(run.initialStatus, capabilities),
     finalStatus: statusDetail(run.finalStatus, capabilities),
     steps: run.steps.map((step) => stepReceipt(step, capabilities)) as unknown as JsonValue,
+    ...(run.earlierResults !== undefined ? { earlierResults: run.earlierResults as unknown as JsonValue } : {}),
     ...(taskTreeNeedsBackgroundContinuationHint(run.stopReason)
       ? {
           continuationHint: continuationHintForRun(run) as JsonValue,
@@ -193,6 +194,9 @@ function nextActionsForStopReason(run: TaskTreeDriveRun): readonly string[] {
   switch (run.stopReason) {
     case "complete":
       return [
+        ...(run.earlierResults !== undefined && run.earlierResults.length > 0
+          ? ["This task was done before in this chat, so nobody was started now. earlierResults holds what was found then, each with its time. To have it done again, start it with a task that says what is new."]
+          : []),
         "All task-tree nodes have done evidence; inspect final artifacts before composing the final answer.",
         "Do not claim coder work is merged unless merge receipts prove it.",
       ];

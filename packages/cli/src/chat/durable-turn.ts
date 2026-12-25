@@ -269,9 +269,18 @@ function envFlag(env: NodeJS.ProcessEnv, name: string): boolean {
   return value === "1" || value === "true" || value === "yes" || value === "on";
 }
 
-/** `via: local` means no remote credential is involved, except for the local Claude CLI adapter. */
-export function isLocalChatProvider(option: TuiModelOption | undefined): boolean {
-  return option?.via === "local" && option.credential !== "local-cli";
+/**
+ * Whether a chat's messages stay with a server of the person's own: Ollama and LM Studio by their name, with or without a
+ * key variable, while no variable names another computer; and a provider they added that needs no key. The Claude CLI
+ * sends them on.
+ */
+export function isLocalChatProvider(
+  option: Pick<TuiModelOption, "vendor" | "via" | "credential"> | undefined,
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  if (option === undefined || option.credential === "local-cli") return false;
+  if (option.via === "local") return true;
+  return isLocalServerVendor(option.vendor) && ownServerHost(option.vendor, false, env) === undefined;
 }
 
 /** Automatic failover stays local under OMEGA_OFFLINE (no new network route) and under OMEGA_LOCAL_ONLY. */
@@ -298,7 +307,7 @@ export function remoteChatRouteBlockReason(input: {
 }): string | undefined {
   // OMEGA_OFFLINE only stops Omega's own background requests; a route the user chose still runs.
   if (!envFlag(input.env ?? process.env, OMEGA_LOCAL_ONLY_ENV)) return undefined;
-  if (isLocalChatProvider(input.option)) return undefined;
+  if (isLocalChatProvider(input.option, input.env)) return undefined;
   return "Remote chat is disabled by local-only mode (OMEGA_LOCAL_ONLY=1). Choose Ollama/LM Studio or unset OMEGA_LOCAL_ONLY.";
 }
 
@@ -316,11 +325,11 @@ function failoverCandidateAllowed(
     || input.isProviderAllowed?.(vendor) === false
   ) return false;
   const env = input.env ?? {};
-  if (localOnlyChatEnabled(env)) return isLocalChatProvider(option);
-  return !isLocalChatProvider(input.currentOption)
+  if (localOnlyChatEnabled(env)) return isLocalChatProvider(option, env);
+  return !isLocalChatProvider(input.currentOption, env)
     || input.allowRemoteFailover === true
     || remoteFailoverAllowed(env)
-    || isLocalChatProvider(option);
+    || isLocalChatProvider(option, env);
 }
 
 /** The next configured alternate that cannot violate local-only or managed-provider policy, never one whose key may be for another service. */
@@ -653,3 +662,5 @@ export function usableUnasked(
   return option.configured && (option.sharedKey !== true || chose.includes(option.vendor));
 }
 import { catalogRatesForVendor } from "../connect/models-dev.js";
+import { isLocalServerVendor } from "../connect/local-server-probe.js";
+import { ownServerHost } from "../connect/own-server-host.js";

@@ -79,7 +79,7 @@ export function ratingBesideGit(
 export const yesToGit = (place: string): Pick<CardYes, "again" | "brief" | "note"> => ({
   again: `don't ask again for git commands that lose nothing in ${place}, in this chat`,
   brief: "git commands that lose nothing",
-  note: "Covered: add, commit, a new branch, tag and fetch. A push, files that hold secrets, and whatever can lose work still ask each time.",
+  note: "Covered: add and taking it back, commit, mv, a new branch, tag and fetch. A push, another branch, files that hold secrets, and whatever can lose work still ask each time.",
 });
 
 /** `answer` for a line of git commands: when there is something to read, it is asked about each time, and a no is about this line only. */

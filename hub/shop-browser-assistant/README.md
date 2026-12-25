@@ -10,7 +10,15 @@ A browser agent that shops for lamps, with a leash. It may use only the shop's o
 omega hub run shop-browser-assistant
 ```
 
-A scripted model plays the shopper; the browser (Playwright with Chromium), both sites, the allow-list and the refusal are real. It needs Playwright's Chromium: run `pnpm --filter @omega/browser-tools-provider exec playwright install chromium` once.
+Without the Omega command line, in this folder:
+
+```bash
+npm install
+npx playwright install chromium
+node main.ts
+```
+
+A scripted model plays the shopper; the browser (Playwright with Chromium), both sites, the allow-list and the refusal are real. It needs Playwright's Chromium: in an Omega checkout run `pnpm --dir packages/browser-tools-provider exec playwright install chromium` once.
 
 It prints:
 

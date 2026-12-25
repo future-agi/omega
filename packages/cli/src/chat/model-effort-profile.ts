@@ -692,6 +692,7 @@ export function formatEffortLadder(
 export function formatChatEffortCard(
   settings: ChatEffortSettings,
   profile: ChatModelEffortProfile,
+  kept: string,
 ): string {
   const resolved = resolveChatEffort(settings, profile);
   const lines = [`  effort · ${profile.model}`];
@@ -699,12 +700,12 @@ export function formatChatEffortCard(
     lines.push(
       `    ${profile.noLevelsReason ?? `${profile.model} takes no reasoning-effort setting`}.`,
     );
-    lines.push(`    ${describeResolvedEffort(resolved)}`);
+    lines.push(`    ${describeResolvedEffort(resolved, kept)}`);
     lines.push("    Pick a reasoning model with /model to use /effort.");
     lines.push("    /effort off disables reasoning on this route.");
   } else {
     lines.push(`    ${formatEffortLadder(profile, resolved.level)}`);
-    lines.push(`    ${describeResolvedEffort(resolved)}`);
+    lines.push(`    ${describeResolvedEffort(resolved, kept)}`);
   }
   if (profile.fast !== undefined) {
     const on = chatFastTierOn(settings, profile);
@@ -720,7 +721,7 @@ export function formatChatEffortCard(
 }
 
 /** One line on what is sent: the level, why (remembered, fallback), or that the model decides. */
-export function describeResolvedEffort(resolved: ResolvedChatEffort): string {
+export function describeResolvedEffort(resolved: ResolvedChatEffort, kept: string): string {
   if (resolved.requested === "off") {
     return `reasoning off: no effort is sent to ${resolved.profile.model}`;
   }
@@ -733,7 +734,7 @@ export function describeResolvedEffort(resolved: ResolvedChatEffort): string {
   if (resolved.fellBack) {
     return `${resolved.level} in use: ${resolved.profile.model} has no ${resolved.requested}, so its closest lower level is sent`;
   }
-  return `${resolved.level} in use${resolved.remembered ? " · remembered for this model" : ""}`;
+  return `${resolved.level} in use${resolved.remembered ? ` · ${kept}` : ""}`;
 }
 
 /**
@@ -795,4 +796,12 @@ export function takesNoEffort(route: ChatEffortRoute): boolean {
     (firstPartyRoute(route, "anthropic") && claudeVersion(routeLabel(route)) !== undefined) ||
     FAMILIES_WITHOUT_EFFORT.test(bareModel(route.model))
   );
+}
+
+/**
+ * How long a chosen level lasts. A model has its own only while the chat is open: a chat opened later, also with
+ * `--continue`, starts with the default again. A script reads the words of 1.9.0 on its stdout.
+ */
+export function effortKeptWords(personTypes: boolean): string {
+  return personTypes ? "for this model, until you close this chat" : "remembered for this model";
 }

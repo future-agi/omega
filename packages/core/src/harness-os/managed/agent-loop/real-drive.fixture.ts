@@ -66,7 +66,13 @@ export function realFileAndTerminalTools(): ToolDefinition[] {
     .filter((tool) => TOOL_NAMES.has(tool.name));
 }
 
-export async function realLocalDrive(input: { readonly tenant: string; readonly goal: string; readonly store?: ArtifactFS }): Promise<RealDrive> {
+export async function realLocalDrive(input: {
+  readonly tenant: string;
+  readonly goal: string;
+  readonly store?: ArtifactFS;
+  /** Who answers a call that needs approval. Without it the drive has nobody to ask. */
+  readonly requestApproval?: ManagedTaskExecutionContext["requestApproval"];
+}): Promise<RealDrive> {
   const provider = new LocalSandboxProvider({ baseDir: await scratchDir(`omega-drive-${input.tenant}-`) });
   const workspace = await provider.createWorkspace();
   const hostStateDir = await scratchDir(`omega-drive-state-${input.tenant}-`);
@@ -106,7 +112,7 @@ export async function realLocalDrive(input: { readonly tenant: string; readonly 
     accountId: task.ownerAccountId,
     memoryScope: { protocol: "omega-memory-scope-ref/v0", id: `scope-${input.tenant}`, scope: "process", agentId: task.agentId },
     sandboxPolicy: { kind: "local" },
-    approvalPolicy: { riskyActions: "deny" }
+    approvalPolicy: { riskyActions: input.requestApproval === undefined ? "deny" : "require_approval" }
   });
   let memorySequence = 0;
   let receiptSequence = 0;
@@ -141,7 +147,7 @@ export async function realLocalDrive(input: { readonly tenant: string; readonly 
       }
     },
     promoteWork: () => undefined,
-    requestApproval: async () => ({ status: "approved" }),
+    requestApproval: input.requestApproval ?? (async () => ({ status: "approved" })),
     commitStep: async (step: TaskStepResult) => {
       if (step.index !== committed.length) throw new Error(`non-contiguous step index ${step.index} after ${committed.length}`);
       committed.push(step);

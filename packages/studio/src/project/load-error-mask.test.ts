@@ -71,21 +71,17 @@ it("leaves no part of a value, wherever a long list of reasons ends", () => {
   expect(whole).toBeLessThan(111);
 });
 
-it("leaves no line of a value that has several, where a message is cut at its first line break", () => {
+it("leaves no line of a value that has several, where a reason is cut at its first line break", () => {
   const key = "-----BEGIN MADE UP-----\n  bWFkZS11cC1saW5lLW9uZQ==\r\nbWFkZS11cC1saW5lLXR3bw==\n";
-  for (const message of [
-    `no such key: ${key} in this account`,
-    `Invalid AgentSpec:\n$.model: key "${key}" is wrong`,
-  ]) {
-    const said = shownFor(message, [key]);
+  const second = key.split("\n")[1]!.trim();
+  for (const part of [key, second]) {
+    const said = shownFor(`Invalid AgentSpec:\n$.model: key "${part}" is wrong`, [key]);
     expect(said).toContain(REDACTED_PLACEHOLDER);
     expect(said).not.toMatch(/MADE UP|bWFk/);
   }
-  const second = key.split("\n")[1]!.trim();
-  expect(shownFor(`no such key: ${second}`, [key])).toMatch(/no such key: \S*redacted/);
 });
 
-it("holds for a project loaded in this process: an entry's own error that names a value of its env", async () => {
+it("holds for a project loaded in this process: a wrong definition that names a value of its env", async () => {
   writeFileSync(path.join(root, "package.json"), '{ "type": "module" }');
   writeFileSync(
     path.join(root, "desk.mjs"),
@@ -103,12 +99,12 @@ it("holds for a project loaded in this process: an entry's own error that names 
   const { project } = await loadStudioProject(discoverStudioProject(root), {
     env,
     importModule: async () => {
-      throw new Error(`no such account: ${env.DESK_ACCOUNT}`);
+      throw new Error(`Invalid AgentSpec:\n$.name: "${env.DESK_ACCOUNT}" is too long`);
     },
   });
   expect(env.DESK_ACCOUNT).toBe(VALUE);
   expect(project.entries[0]!.loadError!.message).toMatch(
-    /^Entry "desk": importing .* failed: Error: no such account: /,
+    /^Entry "desk": importing .* failed: Error: Invalid AgentSpec: \$\.name: ".*" is too long$/,
   );
   expect(JSON.stringify(project.entries)).not.toContain(VALUE);
 });

@@ -9,9 +9,12 @@ import {
 import {
   parseStudioCheckpoint, publishedRequestMetadata, publicRunMetadata, runFromRecord, StudioProtocolError, type StudioRun, type StudioRunListItem, type StudioRunStatus, type StudioRunSummary
 } from "@omega/studio-protocol";
+import { readRun, runRow, runRowSync, type StudioRunRead, type StudioRunRow } from "./run-row.js";
 import type { ActiveStudioRun, StudioRunRegistry } from "../active-runs.js";
 import { recoverInterruptedRun, recoverInterruptedRuns, studioRunOwnerAlive, studioRunOwnerLeaseSync } from "./interrupted-recovery.js";
 import type { LegacyStudioRuns } from "./legacy-runs.js";
+import { withIndexedCheckpoints } from "./completed-checkpoints.js";
+import { withRecordedEvents } from "./recorded-events.js";
 import type { StudioRunIndex, StudioRunIndexEntry } from "./run-index.js";
 import type { StudioRunEventStore, StudioRunIndexStore } from "./run-store.js";
 
@@ -36,7 +39,7 @@ const LIVE: ReadonlySet<StudioRunStatus> = new Set<StudioRunStatus>(["running", 
  * Reads one run. While a store read is in flight this server may start or finish the run; then the read is
  * discarded and repeated, and the active projection or stored view is chosen synchronously afterwards.
  */
-export async function readStudioRun(ctx: StudioRunReadContext, runId: string, sink: StudioRunSink): Promise<void> {
+export async function readStudioRun(ctx: StudioRunReadContext, runId: string, sink: StudioRunSink, read: StudioRunRead = "whole"): Promise<void> {
   for (;;) {
     if (deliverActive(ctx.registry, runId, sink)) return;
     const observation = ctx.registry.observeRead(runId);
@@ -47,9 +50,10 @@ export async function readStudioRun(ctx: StudioRunReadContext, runId: string, si
     try {
       record = await ctx.runs.get(runId);
       if (record === undefined && ctx.legacy !== undefined) legacy = await ctx.legacy.get(runId);
+      if (record !== undefined && read === "whole") record = withRecordedEvents(record);
       // The index and the event log are store reads too (awaited since the run store seam), so they sit inside the
       // observed read: the choice below still follows the last await synchronously.
-      view = await studioRunView(ctx.index, runId, record, legacy);
+      view = await studioRunView(ctx.index, runId, record, legacy, read);
       if (view !== undefined) events = await storedEvents(ctx.events, runId, view.source, record ?? legacy);
     } finally { observation.close(); }
     if (deliverActive(ctx.registry, runId, sink)) return;
@@ -73,17 +77,18 @@ export type StudioRunViewSource = "index" | "record" | "legacy";
 
 /** The merged view of one run (marking it interrupted first if its owner is gone), or undefined. */
 export async function studioRunView(
-  index: StudioRunIndexStore, runId: string, record: WorkflowRunRecord | undefined, legacy?: WorkflowRunRecord
+  index: StudioRunIndexStore, runId: string, record: WorkflowRunRecord | undefined, legacy?: WorkflowRunRecord, read: StudioRunRead = "whole"
 ): Promise<{ readonly run: StudioRun; readonly source: StudioRunViewSource } | undefined> {
-  let entry = await index.get(runId);
-  if (entry !== undefined && await recoverInterruptedRun(index, entry)) entry = await index.get(runId);
+  let entry = await readRun(index, runId, read);
+  if (entry !== undefined && await recoverInterruptedRun(index, entry)) entry = await readRun(index, runId, read);
   if (entry !== undefined && (record === undefined || indexLeads(entry, record))) return { run: viewFromIndex(entry, record), source: "index" };
-  if (record !== undefined) return { run: runFromRecord(record), source: "record" };
+  if (record !== undefined) return { run: runFromRecord(withIndexedCheckpoints(record, entry?.checkpoints)), source: "record" };
   return legacy === undefined ? undefined : { run: { ...runFromRecord(legacy), origin: "legacy" }, source: "legacy" };
 }
 
-// A settled run replays its record's events (equal to the log for runs Studio made); an in-flight or
-// interrupted one replays the durable log, which also holds events after its last checkpoint.
+// A settled run replays its record's events (equal to the log for runs Studio made; a very long run's name their checkpoints
+// only, runs/long-run-record.ts); an in-flight or interrupted one replays the durable log, which also holds events after its
+// last checkpoint.
 async function storedEvents(events: StudioRunEventStore, runId: string, source: StudioRunViewSource, record: WorkflowRunRecord | undefined): Promise<readonly JsonObject[]> {
   if (source !== "index") return record?.streamEvents ?? [];
   const logged = await events.list(runId);
@@ -94,8 +99,8 @@ async function storedEvents(events: StudioRunEventStore, runId: string, source: 
 export async function studioRunSummary(
   index: StudioRunIndexStore, runId: string, record: WorkflowRunRecord | undefined, legacy?: WorkflowRunRecord
 ): Promise<StudioRunSummary | undefined> {
-  let entry = await index.get(runId);
-  if (entry !== undefined && await recoverInterruptedRun(index, entry)) entry = await index.get(runId);
+  let entry = await runRow(index, runId);
+  if (entry !== undefined && await recoverInterruptedRun(index, entry)) entry = await runRow(index, runId);
   return listingOf(entry, record, legacy)?.summary;
 }
 
@@ -103,8 +108,8 @@ export async function studioRunSummary(
 export async function studioRunListing(
   index: StudioRunIndexStore, runId: string, record: WorkflowRunRecord | undefined, legacy?: WorkflowRunRecord
 ): Promise<StudioRunListing | undefined> {
-  let entry = await index.get(runId);
-  if (entry !== undefined && await recoverInterruptedRun(index, entry)) entry = await index.get(runId);
+  let entry = await runRow(index, runId);
+  if (entry !== undefined && await recoverInterruptedRun(index, entry)) entry = await runRow(index, runId);
   return listingOf(entry, record, legacy);
 }
 
@@ -115,20 +120,20 @@ export async function studioRunListing(
 export function studioRunSummarySync(
   index: StudioRunIndex, runId: string, record: WorkflowRunRecord | undefined, legacy?: WorkflowRunRecord
 ): StudioRunSummary | undefined {
-  let entry = index.get(runId);
+  let entry = runRowSync(index, runId);
   if (entry?.status === "running") {
     const owner = Object.hasOwn(entry, "owner") ? entry.owner : undefined, at = new Date().toISOString();
     const ended = owner !== undefined && Object.hasOwn(owner, "runtime") && owner.runtime !== undefined
       ? (Object.hasOwn(entry, "id") ? index.endExpiredRevision(entry.id, owner, at) : undefined)
       : studioRunOwnerAlive(entry.owner, studioRunOwnerLeaseSync(index, owner)) ? undefined : index.endGone(entry.id, entry.owner?.attempt, at);
-    if (ended !== undefined) entry = index.get(runId);
+    if (ended !== undefined) entry = runRowSync(index, runId);
   }
   return listingOf(entry, record, legacy)?.summary;
 }
 
 type StudioRunListing = { readonly summary: StudioRunSummary; readonly traceId: string };
 
-function listingOf(entry: StudioRunIndexEntry | undefined, record: WorkflowRunRecord | undefined, legacy?: WorkflowRunRecord): StudioRunListing | undefined {
+function listingOf(entry: StudioRunRow | undefined, record: WorkflowRunRecord | undefined, legacy?: WorkflowRunRecord): StudioRunListing | undefined {
   if (entry !== undefined) {
     return record !== undefined && !indexLeads(entry, record) ? { summary: recordSummary(record), traceId: record.traceId }
       : { summary: entrySummary(entry), traceId: entry.traceId };
@@ -177,7 +182,7 @@ export function runAgentIdentity(workflow: AgentWorkflow): StudioRunListItem["ag
 
 // The index leads while the run is live in Studio's terms, unless core's record has settled past the index's
 // last checkpoint (a process that died between saving the record and settling the index).
-function indexLeads(entry: StudioRunIndexEntry, record: WorkflowRunRecord): boolean {
+function indexLeads(entry: StudioRunRow, record: WorkflowRunRecord): boolean {
   if (!LIVE.has(entry.status)) return false;
   // A cancel is Studio's decision: core's record of the same run says failed (or waiting, claimed by the cancel).
   if (entry.status === "cancelled") return true;
@@ -208,7 +213,7 @@ function viewFromIndex(entry: StudioRunIndexEntry, record: WorkflowRunRecord | u
   };
 }
 
-function entrySummary(entry: StudioRunIndexEntry): StudioRunSummary {
+function entrySummary(entry: StudioRunRow): StudioRunSummary {
   return {
     id: entry.id, workflowId: entry.workflowId, status: entry.status, createdAt: entry.createdAt, updatedAt: entry.updatedAt,
     ...(entry.lastCheckpointId === undefined ? {} : { lastCheckpointId: entry.lastCheckpointId })

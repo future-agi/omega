@@ -2,6 +2,7 @@ import path from "node:path"; import { COMPACT_SUMMARY_FENCE_HEADER, COMPACT_SUM
 import { parseBackgroundExecutionReceipt, type BackgroundExecutionReceipt } from "./background-execution-receipt.js";
 import type {
   AgentSpec,
+  DurableRunPatch,
   DurableRunRecord,
   DurableRunStore,
   JsonObject,
@@ -31,10 +32,16 @@ import {
   type ChatWorkflowCockpitSummary
 } from "./workflow-cockpit-summary.js";
 import { chatStyle, sectionRule } from "./theme.js";
+import { noteDeletedElsewhere, noteOlderWindow, noteTurnsFromAnotherWindow } from "./shared-session.js";
+import { isChatPlanContextMessage } from "./plan-file.js";
+import { isSteerIntoRunningTurn } from "./steer-delivery.js";
+import { mergeTranscript, withRowsWrittenOver, type TranscriptSync } from "./transcript-merge.js";
 import { chatSessionFirstMessage } from "./session-first-message.js";
 import { liveChatSessionRef, resolveLiveChatSessionRecordId } from "./session-switch.js";
 import {
   ChatSessionStoreV2,
+  olderVersionRemovedTurns,
+  olderVersionSavedAt,
   peekChatSessionRecords,
   type ChatSessionIndexEntry,
   type ChatSessionIndexLookup,
@@ -48,6 +55,7 @@ import {
   countTranscriptTurns,
   formatTranscriptTurnCount,
   isCompactionSummaryMessage,
+  opensTranscriptTurn,
   syntheticTurnTag, withTurnOrigin,
   validCompactedTurns,
   type TranscriptTurnCount
@@ -513,17 +521,25 @@ export async function persistTranscriptToRecord(
   history: readonly Message[],
   usage?: ChatUsageAccounting, options?: TranscriptPersistOptions
 ): Promise<TranscriptPersistResult> {
-  const transcript: PersistedTranscriptMessage[] = transcriptMessages(history);
+  const messages = [...history]; // as they are now, whatever the chat does until its turn comes
+  // One save of a record at a time: each one builds on the rows the save before it left.
+  const saves = transcriptSaves(store, recordId);
+  const run = saves.queue.then(() => writeTranscript(store, recordId, { messages, usage, isReplaced: options?.replace === true, deletedAt: options?.deletedAt }, saves));
+  saves.queue = run.then(() => undefined, () => undefined);
+  return run;
+}
+
+async function writeTranscript(
+  store: DurableRunStore,
+  recordId: string,
+  save: TranscriptSave,
+  saves: TranscriptSaves
+): Promise<TranscriptPersistResult> {
   const maxAttempts = 5;
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     try {
-      await store.update(recordId, {
-        metadata: { ...(await keptUnreadMessages(store, recordId, options?.replace === true)),
-          [CHAT_TRANSCRIPT_METADATA_KEY]: transcript as unknown as JsonValue,
-          ...(usage !== undefined ? { [CHAT_USAGE_ACCOUNTING_METADATA_KEY]: usage as unknown as JsonValue } : {})
-        }
-      });
-      noteListIsReadable(store, recordId); return { saved: true };
+      await storeTranscript(store, recordId, save, saves);
+      return { saved: true };
     } catch (error) {
       if (attempt < maxAttempts - 1 && isTransientTranscriptStoreError(error)) {
         const backoffMs = Math.floor((60 * (attempt + 1)) * (0.5 + Math.random()));
@@ -562,7 +578,8 @@ export function restoreBackgroundArtifacts(record: DurableRunRecord): ChatSessio
 export async function persistBackgroundArtifacts(
   store: DurableRunStore,
   recordId: string,
-  artifacts: readonly ChatSessionBackgroundArtifact[]
+  artifacts: readonly ChatSessionBackgroundArtifact[],
+  known?: KnownEntries
 ): Promise<void> {
   const normalized = normalizeBackgroundArtifacts(artifacts);
   try {
@@ -570,9 +587,7 @@ export async function persistBackgroundArtifacts(
     // the runtime's in-memory lanes, restored from THIS record at startup. After a `/resume` switch
     // the redirect would overwrite the switched-to session's own artifacts with this session's list
     // (and orphan this session's results) — the checkpoint stays with the record it belongs to.
-    await store.update(recordId, {
-      metadata: { [CHAT_BACKGROUND_ARTIFACTS_METADATA_KEY]: normalized as unknown as JsonValue }
-    });
+    await storeEntries(store, recordId, CHAT_BACKGROUND_ARTIFACTS_METADATA_KEY, normalized, restoreBackgroundArtifacts, known);
   } catch {
     // Background artifact durability is best-effort; the in-session task result remains available.
   }
@@ -606,16 +621,15 @@ export function restoreBackgroundTaskRecords(
 export async function persistBackgroundTaskRecords(
   store: DurableRunStore,
   recordId: string,
-  records: readonly ChatSessionBackgroundTaskRecord[]
+  records: readonly ChatSessionBackgroundTaskRecord[],
+  known?: KnownEntries
 ): Promise<void> {
   const normalized = normalizeBackgroundTaskRecords(records);
   try {
     // NOT alias-redirected — a session-scoped lane-list snapshot stays with the record it was
     // restored from (see persistBackgroundArtifacts): a post-`/resume` checkpoint must not erase
     // the switched-to session's own persisted lanes.
-    await store.update(recordId, {
-      metadata: { [CHAT_BACKGROUND_TASKS_METADATA_KEY]: normalized as unknown as JsonValue }
-    });
+    await storeEntries(store, recordId, CHAT_BACKGROUND_TASKS_METADATA_KEY, normalized, restoreAsSaved, known);
   } catch {
     // Background task durability is best-effort; the live task list remains available in-session.
   }
@@ -1953,7 +1967,8 @@ export function formatForkReceipt(
 
 export async function updateSessionMetadata(store: DurableRunStore, recordId: string, metadata: JsonObject): Promise<void> {
   try {
-    await store.update(resolveLiveChatSessionRecordId(store, recordId), { metadata });
+    const id = resolveLiveChatSessionRecordId(store, recordId);
+    transcriptSaves(store, id).deletedAt = deletedAtOf(await store.update(id, { metadata })); // this window's own /delete is no news to it
   } catch {
     // Best-effort metadata: the live session state has already changed.
   }
@@ -1993,7 +2008,7 @@ export async function loadSessionTranscript(
   }
   const title = restoreSessionTitle(record);
   const usage = restoreChatUsageAccounting(record), unreadNote = unreadMessagesNote(record);
-  return {
+  const loaded: ChatSessionLoadResult = {
     ok: true,
     history: restoreTranscript(record),
     recordId: record.id,
@@ -2002,6 +2017,22 @@ export async function loadSessionTranscript(
     ...(title !== undefined ? { title } : {}),
     ...(usage !== undefined ? { usage } : {})
   };
+  loadedRecords.set(loaded, record);
+  return loaded;
+}
+
+const loadedRecords = new WeakMap<ChatSessionLoadResult, DurableRunRecord>();
+
+/** `turnsRemovedNote` of a loaded session. */
+export function loadedTurnsRemovedNote(loaded: ChatSessionLoadResult): string | undefined {
+  const record = loadedRecords.get(loaded);
+  return record === undefined ? undefined : turnsRemovedNote(record);
+}
+
+/** `adoptSavedTranscript` for a loaded session: the record exactly as it was read, not as another window left it since. */
+export function adoptLoadedTranscript(store: DurableRunStore, loaded: ChatSessionLoadResult): void {
+  const record = loadedRecords.get(loaded);
+  if (record !== undefined && loaded.ok) adoptSavedTranscript(store, record, loaded.history);
 }
 
 async function boundSessionProjectId(store: DurableRunStore): Promise<string | null | undefined> {
@@ -2164,6 +2195,8 @@ function parseFailedTurn(value: unknown): ChatFailedTurnRecord | undefined {
 export interface TranscriptPersistOptions {
   /** The messages are to be gone (`/delete confirm`): also those that cannot be read. */
   readonly replace?: boolean;
+  /** When the session was deleted, given with `replace`. */
+  readonly deletedAt?: string;
 }
 
 /** Saved messages in a form that this version cannot read, each as it was found. */
@@ -2205,7 +2238,11 @@ async function keptUnreadMessages(
 ): Promise<JsonObject> {
   if (!isReplaced && readableLists.get(store)?.has(recordId) === true) return {};
   const record = await store.get(recordId);
-  const unread = record === undefined ? [] : unreadMessages(record);
+  return record === undefined ? {} : keptUnread(record, isReplaced);
+}
+
+function keptUnread(record: DurableRunRecord, isReplaced: boolean): JsonObject {
+  const unread = unreadMessages(record);
   return unread.length === 0
     ? {}
     : { [CHAT_UNREAD_MESSAGES_METADATA_KEY]: isReplaced ? [] : unread };
@@ -2216,4 +2253,349 @@ export function unreadMessagesNote(record: DurableRunRecord): string | undefined
   return unreadMessages(record).length === 0
     ? undefined
     : "Earlier messages of this session are saved in a form that this version of Omega cannot read, so they are not shown. They stay in the session's file.";
+}
+
+interface TranscriptSave {
+  readonly messages: readonly Message[];
+  readonly usage?: ChatUsageAccounting | undefined;
+  /** Write exactly these rows, without the ones another window added (`/delete confirm`). */
+  readonly isReplaced: boolean;
+  readonly deletedAt?: string | undefined;
+}
+
+interface TranscriptSaves {
+  queue: Promise<void>;
+  /** Absent until this process has loaded or saved the transcript; the first save then writes it whole. */
+  sync?: TranscriptSync | undefined;
+  /** `updatedAt` of the record at that moment. */
+  syncedAt?: string;
+  /** The messages of `sync.mine`. */
+  messages?: readonly Message[];
+  /** When the session was deleted last, as this window knows it. */
+  deletedAt?: string | undefined;
+  /** The session was deleted and has no turn since. An answer that comes now was made from what was deleted. */
+  isEmptied?: boolean;
+  /** This window saved the session. One that only opened it has nothing to put back. */
+  wrote?: boolean;
+}
+
+/** Messages of a session that was deleted while a window still held them. No save writes one of them again. */
+const deletedMessages = new WeakSet<Message>();
+
+interface OpenConversation {
+  readonly history: Message[];
+  readonly onDeleted: () => void;
+}
+
+const openConversations = new WeakMap<DurableRunStore, OpenConversation>();
+
+/** The conversation this window shows and sends. When another window deletes the session, its messages leave it too. */
+export function followDeletion(store: DurableRunStore, history: Message[], onDeleted: () => void): void {
+  openConversations.set(store, { history, onDeleted });
+}
+
+/** This window deletes its session: what it held is not written again, also by a save that is already on its way. */
+export function noteDeletedMessages(messages: readonly Message[]): void {
+  for (const message of messages) deletedMessages.add(message);
+}
+
+const deletedAtOf = (record: DurableRunRecord): string | undefined => {
+  const at = ownField(record.metadata ?? {}, "deletedAt");
+  return typeof at === "string" ? at : undefined;
+};
+
+/** These messages of a deleted session leave the open conversation too. */
+function drop(store: DurableRunStore, messages: readonly Message[]): void {
+  noteDeletedMessages(messages);
+  const open = openConversations.get(store);
+  const left = open?.history.filter((message) => !deletedMessages.has(message));
+  if (open === undefined || left === undefined || left.length === open.history.length) return;
+  open.history.splice(0, open.history.length, ...left);
+  open.onDeleted();
+}
+
+/**
+ * Before a turn or a command reads the conversation: when another window has deleted the session since this one looked
+ * last, all of it is gone here too, but for `asked`, the message that is about to be sent.
+ */
+export async function dropWhatWasDeleted(store: DurableRunStore, startRecordId: string, asked?: Message): Promise<void> {
+  const recordId = resolveLiveChatSessionRecordId(store, startRecordId);
+  const saves = transcriptSaves(store, recordId);
+  if (saves.sync === undefined || !canReadModifyWrite(store)) return;
+  saves.queue = saves.queue.then(async () => {
+    const record = await store.get(recordId).catch(() => undefined);
+    if (record === undefined || deletedAtOf(record) === undefined || deletedAtOf(record) === saves.deletedAt) return;
+    drop(store, [...(saves.messages ?? []), ...(openConversations.get(store)?.history ?? [])].filter((message) => message !== asked));
+    noteDeletedElsewhere(store, recordId);
+    remember(saves, record, [], []);
+    saves.isEmptied = true;
+  });
+  await saves.queue;
+}
+
+/** The answer of a question that went with a deleted session goes too: it can hold the deleted words. */
+function withoutLateAnswer(store: DurableRunStore, saves: TranscriptSaves, own: readonly OwnRow[]): readonly OwnRow[] {
+  if (saves.isEmptied !== true) return own;
+  const first = own.findIndex(({ message }) => opensOwnTurn(message));
+  if (first >= 0) saves.isEmptied = false;
+  const late = own.slice(0, first < 0 ? own.length : first).filter(({ message }) => !isChatPlanContextMessage(message));
+  if (late.length > 0) drop(store, late.map(({ message }) => message));
+  return own.filter((row) => !late.includes(row));
+}
+
+/** Whether a message begins a turn of its own. One sent into a running turn belongs to that turn. */
+const opensOwnTurn = (message: Message): boolean =>
+  opensTranscriptTurn(message) && !(typeof message.content === "string" && isSteerIntoRunningTurn(message.content));
+
+/** What this window knows of the record from here on: its own messages, and where each of them is saved. */
+function remember(saves: TranscriptSaves, record: DurableRunRecord, own: readonly OwnRow[], at: readonly (number | undefined)[], asked?: boolean): void {
+  saves.sync = { mine: own.map(({ text }) => text), at, disk: savedRows(record).map((row) => JSON.stringify(row)), ...(asked !== undefined ? { asked } : {}) };
+  saves.messages = own.map(({ message }) => message);
+  saves.syncedAt = record.updatedAt;
+  saves.deletedAt = deletedAtOf(record);
+}
+
+/** One message of this window as it is saved. */
+interface OwnRow {
+  readonly message: Message;
+  readonly row: JsonValue;
+  readonly text: string;
+}
+
+const ownRows = (messages: readonly Message[]): OwnRow[] =>
+  messages.flatMap((message) => transcriptMessages([message]).map((saved) => {
+    const row = saved as unknown as JsonValue;
+    return { message, row, text: JSON.stringify(row) };
+  }));
+
+const savesByStore = new WeakMap<DurableRunStore, Map<string, TranscriptSaves>>();
+
+function transcriptSaves(store: DurableRunStore, recordId: string): TranscriptSaves {
+  const byRecord = savesByStore.get(store) ?? new Map<string, TranscriptSaves>();
+  savesByStore.set(store, byRecord);
+  const saves = byRecord.get(recordId) ?? { queue: Promise.resolve() };
+  byRecord.set(recordId, saves);
+  return saves;
+}
+
+/** The saved rows that this version can read or leaves out on purpose. The others are kept beside them (`keptUnread`). */
+const savedRows = (record: DurableRunRecord): readonly JsonValue[] => {
+  const raw = record.metadata?.[CHAT_TRANSCRIPT_METADATA_KEY];
+  return Array.isArray(raw) ? raw.filter((row) => !isUnreadRow(row)) : [];
+};
+
+/** One saved row as a chat message; undefined for a row that is not one. */
+const restoreTranscriptRow = (row: JsonValue): Message | undefined =>
+  restoreTranscript({ metadata: { [CHAT_TRANSCRIPT_METADATA_KEY]: [row] } } as unknown as DurableRunRecord)[0];
+
+/**
+ * This chat now continues `record`'s conversation: later saves add to these rows instead of replacing them. `messages`
+ * are the ones the chat holds, one for each row that is a message.
+ */
+export function adoptSavedTranscript(store: DurableRunStore, record: DurableRunRecord, messages: readonly Message[] = restoreTranscript(record)): void {
+  const places = savedRows(record).flatMap((row, index) => (restoreTranscriptRow(row) === undefined ? [] : [index]));
+  const own = messages.flatMap((message, index) => ownRows([message]).map((row) => ({ row, at: places[index] })));
+  const saves = transcriptSaves(store, record.id);
+  remember(saves, record, own.map(({ row }) => row), own.map(({ at }) => at));
+  saves.isEmptied = false; // what was just read is no late answer
+}
+
+/** A store that can change a record from its current content in one step (session-store-v2.ts). */
+type ReadModifyWriteStore = DurableRunStore & {
+  updateFrom(id: string, patch: (current: DurableRunRecord) => DurableRunPatch): Promise<DurableRunRecord>;
+};
+
+const canReadModifyWrite = (store: DurableRunStore): store is ReadModifyWriteStore =>
+  typeof (store as Partial<ReadModifyWriteStore>).updateFrom === "function";
+
+/** Applies what this window changed since its last save to the rows that are saved now. */
+async function storeTranscript(
+  store: DurableRunStore,
+  recordId: string,
+  save: TranscriptSave,
+  saves: TranscriptSaves
+): Promise<void> {
+  const own = withoutLateAnswer(store, saves, ownRows(save.messages.filter((message) => !deletedMessages.has(message))));
+  const usage: JsonObject = {
+    ...(save.usage === undefined ? {} : { [CHAT_USAGE_ACCOUNTING_METADATA_KEY]: save.usage as unknown as JsonValue }),
+    ...(save.deletedAt === undefined ? {} : { deletedAt: save.deletedAt }) // in the same write, so no window sees an emptied chat without it
+  };
+  if (!canReadModifyWrite(store)) {
+    await store.update(recordId, {
+      metadata: { ...(await keptUnreadMessages(store, recordId, save.isReplaced)), ...usage, [CHAT_TRANSCRIPT_METADATA_KEY]: own.map(({ row }) => row) }
+    });
+    noteListIsReadable(store, recordId);
+    return;
+  }
+  const sync = save.isReplaced ? undefined : saves.sync;
+  let at: readonly (number | undefined)[] = own.map((_, index) => index);
+  let asked = true;
+  let isDeleted = false;
+  let isFromAnotherWindow = false;
+  let wasWrittenOver = false;
+  let sessionId: string | undefined;
+  const written = await store.updateFrom(recordId, (current) => {
+    let rows = own.map(({ row }) => row);
+    isDeleted = sync !== undefined && deletedAtOf(current) !== undefined && deletedAtOf(current) !== saves.deletedAt;
+    if (isDeleted) {
+      // What is new here belongs to a turn that began before the deletion was seen, so it can hold the deleted words.
+      rows = [...savedRows(current)];
+    } else if (sync !== undefined) {
+      let disk = savedRows(current);
+      let diskRows = disk.map((row) => JSON.stringify(row));
+      const whole = rowsPutBack(current, saves);
+      if (whole !== undefined) {
+        wasWrittenOver = whole.length > diskRows.length;
+        [disk, diskRows] = [whole.map((row) => JSON.parse(row) as JsonValue), whole];
+      }
+      const merged = mergeTranscript(
+        sync,
+        diskRows,
+        own.map(({ text }) => text),
+        (index) => restoreTranscriptRow(disk[index]!)?.role === "user",
+        (index) => opensOwnTurn(own[index]!.message)
+      );
+      rows = merged.rows.map((row) => ("disk" in row ? disk[row.disk]! : own[row.mine]!.row));
+      at = merged.at;
+      asked = merged.asked;
+      isFromAnotherWindow = merged.foreign.length > 0 || merged.rewrittenElsewhere;
+      sessionId = metadataString(current.metadata, CHAT_SESSION_METADATA_KEY);
+    }
+    return { metadata: { ...keptUnread(current, save.isReplaced), ...usage, [CHAT_TRANSCRIPT_METADATA_KEY]: rows } };
+  });
+  if (isDeleted) {
+    drop(store, save.messages);
+    noteDeletedElsewhere(store, recordId);
+  }
+  if (isDeleted || save.deletedAt !== undefined) saves.isEmptied = true;
+  if (isDeleted) remember(saves, written, [], []);
+  else remember(saves, written, own, at, asked);
+  saves.wrote = true;
+  if (isDeleted) return;
+  if (wasWrittenOver) noteOlderWindow(store, recordId);
+  else if (isFromAnotherWindow && sessionId !== undefined) noteTurnsFromAnotherWindow(store, recordId, sessionId);
+}
+
+/** The saved rows with the ones an older version wrote over; undefined when it changed nothing this window knows. */
+function rowsPutBack(record: DurableRunRecord, saves: TranscriptSaves): string[] | undefined {
+  const older = olderVersionSavedAt(record);
+  if (saves.sync === undefined || saves.syncedAt === undefined || older === undefined || older <= saves.syncedAt) return undefined;
+  const disk = savedRows(record).map((row) => JSON.stringify(row));
+  // `/delete` leaves its time in the record. One this window knows has nothing to do with the rows it holds now.
+  const deletedAt = deletedAtOf(record);
+  const rows = withRowsWrittenOver(saves.sync.disk, disk, {
+    isUser: (row) => restoreTranscriptRow(JSON.parse(row) as JsonValue)?.role === "user",
+    emptied: disk.length === 0 || (deletedAt !== undefined && deletedAt !== saves.deletedAt),
+    // An older version keeps of a row its role, text, author and the turns of a summary, whose text it reads back in quotation marks.
+    sameMessage: (row) => {
+      const { role, content, author } = JSON.parse(row) as Partial<PersistedTranscriptMessage>;
+      return JSON.stringify([role, role === "user" && typeof content === "string" ? fenceRestoredCompactSummary(content) : content, author]);
+    }
+  });
+  return rows.length === disk.length && rows.every((row, index) => row === disk[index]) ? undefined : rows;
+}
+
+/**
+ * The last look when a chat closes, at every session it saved. When an older version saved one after this window, its
+ * save wrote over this window's turns, and they are put back.
+ */
+export async function saveTranscriptsOnClose(store: DurableRunStore): Promise<void> {
+  if (!canReadModifyWrite(store)) return;
+  await Promise.all([...(savesByStore.get(store) ?? [])].map(([recordId, saves]) => {
+    saves.queue = saves.queue.then(async () => {
+      if (saves.sync === undefined || saves.wrote !== true) return;
+      const record = await store.get(recordId).catch(() => undefined);
+      if (record === undefined || rowsPutBack(record, saves) === undefined) return;
+      await writeTranscript(store, recordId, { messages: saves.messages ?? [], isReplaced: false }, saves);
+    });
+    return saves.queue;
+  }));
+}
+
+/** What a chat says when it opens a record that an older version saved over a newer window's turns. */
+export function turnsRemovedNote(record: DurableRunRecord): string | undefined {
+  return olderVersionRemovedTurns(record)
+    ? "An older version of Omega saved this session last. Messages sent from a newer window can be missing here."
+    : undefined;
+}
+
+/** Whether several windows can save into this store, each its own changes. A store in memory has one window. */
+export const isSavedByWindow = canReadModifyWrite;
+
+/** What one window knows of a list that other windows write too: each entry as it read or wrote it last, by its id. */
+export type KnownEntries = Map<string, string>;
+
+const entriesOf = (list: readonly { readonly id: string }[]): KnownEntries =>
+  new Map(list.map((entry) => [entry.id, JSON.stringify(entry)]));
+
+export const knownBackgroundTasks = (records: readonly ChatSessionBackgroundTaskRecord[]): KnownEntries =>
+  entriesOf(normalizeBackgroundTaskRecords(records));
+
+export const knownBackgroundArtifacts = (artifacts: readonly ChatSessionBackgroundArtifact[]): KnownEntries =>
+  entriesOf(normalizeBackgroundArtifacts(artifacts));
+
+const restoreAsSaved = (record: DurableRunRecord): ChatSessionBackgroundTaskRecord[] =>
+  restoreBackgroundTaskRecords(record, { preserveRunning: true });
+
+/** Applies to the saved list what this window changed in it since `known`. Without `known` the list is written whole. */
+async function storeEntries<T extends { readonly id: string }>(
+  store: DurableRunStore,
+  recordId: string,
+  key: string,
+  mine: readonly T[],
+  read: (record: DurableRunRecord) => readonly T[],
+  known: KnownEntries | undefined
+): Promise<void> {
+  const texts = entriesOf(mine);
+  if (known === undefined || !canReadModifyWrite(store)) {
+    await store.update(recordId, { metadata: { [key]: mine as unknown as JsonValue } });
+  } else {
+    await store.updateFrom(recordId, (current) => {
+      const saved = read(current);
+      const own = new Map(mine.map((entry) => [entry.id, entry]));
+      const list = saved.flatMap((entry) => {
+        const here = own.get(entry.id);
+        if (here === undefined) return known.has(entry.id) ? [] : [entry]; // removed here, or started in another window
+        return [known.get(entry.id) === texts.get(entry.id) ? entry : here];
+      });
+      const there = new Set(saved.map(({ id }) => id)); // one of ours that is gone was written over by a window of an older version
+      list.push(...mine.filter(({ id }) => !there.has(id)));
+      return { metadata: { [key]: list as unknown as JsonValue } };
+    });
+  }
+  if (known === undefined) return;
+  known.clear();
+  for (const [id, text] of texts) known.set(id, text);
+}
+
+/** The number a new background task gets in the next window, while several have the chat open. */
+const CHAT_NEXT_BACKGROUND_TASK_METADATA_KEY = "nextBackgroundTask";
+
+/**
+ * A number for a new background task that no saved task has, at least `atLeast`. While another window has the chat open
+ * it is taken in the saved chat, so that two windows never give the same one.
+ */
+export async function freeBackgroundTaskNumber(
+  store: DurableRunStore,
+  recordId: string,
+  atLeast: number,
+  isOpenElsewhere: boolean
+): Promise<number> {
+  const free = (record: DurableRunRecord | undefined): number => {
+    if (record === undefined) return atLeast;
+    const taken = ownField(record.metadata ?? {}, CHAT_NEXT_BACKGROUND_TASK_METADATA_KEY);
+    const saved = restoreAsSaved(record).map(({ id }) => Number(/^bg-(\d{1,9})$/u.exec(id)?.[1] ?? 0) + 1);
+    return [atLeast, isOpenElsewhere && typeof taken === "number" && Number.isSafeInteger(taken) ? taken : 1, ...saved].reduce((most, one) => Math.max(most, one));
+  };
+  try {
+    if (!isOpenElsewhere || !canReadModifyWrite(store)) return free(await store.get(recordId));
+    let number = atLeast;
+    await store.updateFrom(recordId, (current) => {
+      number = free(current);
+      return { metadata: { [CHAT_NEXT_BACKGROUND_TASK_METADATA_KEY]: number + 1 } };
+    });
+    return number;
+  } catch {
+    return atLeast; // the chat is not saved at the moment
+  }
 }

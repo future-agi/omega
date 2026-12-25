@@ -382,6 +382,7 @@ The compose file sets `context: ../../..` relative to its own directory, which i
 | `OMEGA_ROUTER_NODES entry is not name=url: …`, exit 2 | A malformed node entry | Write each entry as `node-id=http://host:port` |
 | `409 {"error":"lease_held","currentOwnerId":…}` | Another node owns the tenant | Send the request to that node, or through the router |
 | `409 {"error":"fenced_out", …}` | This node lost the tenant; its write did not land | Send the request to the current owner |
+| `400 {"error":"bad_request", …}` from the router | The address of the request cannot be read | Check the path; two hex digits follow each `%` |
 | `413 {"error":"payload_too_large", …}` from the router | The body is over `OMEGA_ROUTER_MAX_BODY_BYTES` | Raise the limit, or send less |
 | `502 {"error":"bad_gateway", …}` from the router | Neither the first node nor one other answered | Check that the nodes are up and the router's URLs reach them |
 | `checkAgentDeploymentTarget` grades a node `failed` or `degraded` | No answer within `timeoutMs`, or an answer that misses `expectedStatus` or `expectedBodyContains` | Read the result's `error` or `statusCode`; see [Deployment not ready](../help/troubleshooting/deploy.md#deployment-not-ready-deployment-target-id-health-check-failed) |

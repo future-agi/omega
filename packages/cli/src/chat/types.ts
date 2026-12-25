@@ -44,7 +44,7 @@ export interface ChatCommandIo {
    * command instead, or nothing.
    */
   readonly oneShot?: boolean; /** A lane's own gate cannot ask, but a person is at the chat's terminal: not a headless run. */ readonly operatorOutOfReach?: boolean;
-  /** A message typed before a model was connected: the restarted line-mode chat sends it first (chat-command.ts). */
+  /** The chat sends this first: `--tui "<prompt>"`, or a message typed in line mode before a model was connected. */
   readonly firstMessage?: string;
   /** `--resume <title>` was typed: the word names a saved chat, also at a terminal, and is never the prompt. */
   readonly resumeNamed?: boolean;
@@ -170,6 +170,11 @@ export interface ChatConfirmRequest extends K1DisplayCarrier {
     readonly originalContent: string;
     readonly proposedContent: string;
   };
+  /**
+   * The file lies outside the open folder. `rows` say where and stand on every card, however small; `command` is the short
+   * name for a card that has them. `command` of the request itself names the file by its whole path.
+   */
+  readonly outsideFolder?: { readonly command: string; readonly rows: readonly string[] };
   /** A gate refusal to display instead of the reviewable body, with no approval option. */
   readonly refusalReason?: string;
   /**
@@ -407,6 +412,8 @@ export interface ChatEditSide {
   readonly afterBytes?: Uint8Array;
   readonly beforeMode?: number;
   readonly afterMode?: number;
+  /** One file outside the open folder, changed with a yes of the person to exactly it (outside-file-yes.ts). */
+  readonly outside?: true;
 }
 
 /** A change one of Omega's file tools, or a command such as /save, made (edit-history-recorder.ts). */

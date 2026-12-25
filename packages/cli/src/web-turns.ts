@@ -16,12 +16,15 @@ export interface WebTurns {
   running(): number;
   /** A signal for one request's agent work. It fires when the caller hangs up before the reply is written, and when the server stops. */
   signalFor(res: ServerResponse): AbortSignal;
-  /** Take no new request, give the running ones `graceMs` to finish (less when `now` fires), cancel the rest, and resolve with how many were cancelled once every connection is closed. */
-  stop(server: Server, graceMs?: number, now?: AbortSignal): Promise<number>;
+  /** Agent work that no request waits for, such as an answer of the chat page. It is counted, waited for and cancelled like a request's, and is over at `end`. */
+  detached(): { readonly signal: AbortSignal; readonly end: () => void };
+  /** Take no new request, give the running ones `graceMs` to finish (less when `now` fires), cancel the rest, and resolve with how many were cancelled once every connection is closed. `last` is called after that, for the connections that wait for more. */
+  stop(server: Server, graceMs?: number, now?: AbortSignal, last?: () => void): Promise<number>;
 }
 
 export function createWebTurns(sendMs: number = WEB_STOP_SEND_MS): WebTurns {
-  const open = new Map<AbortController, ServerResponse>();
+  /** The running work, each with whether its answer is written already. */
+  const open = new Map<AbortController, () => boolean>();
   let stopping = false;
   let onIdle: () => void = () => undefined;
   return {
@@ -30,7 +33,7 @@ export function createWebTurns(sendMs: number = WEB_STOP_SEND_MS): WebTurns {
     signalFor(res) {
       const controller = new AbortController();
       if (stopping) controller.abort();
-      open.set(controller, res);
+      open.set(controller, () => res.writableEnded);
       const { socket } = res;
       res.on("close", () => {
         open.delete(controller);
@@ -40,7 +43,19 @@ export function createWebTurns(sendMs: number = WEB_STOP_SEND_MS): WebTurns {
       });
       return controller.signal;
     },
-    async stop(server, graceMs = 0, now) {
+    detached() {
+      const controller = new AbortController();
+      if (stopping) controller.abort();
+      open.set(controller, () => false);
+      return {
+        signal: controller.signal,
+        end() {
+          open.delete(controller);
+          if (open.size === 0) onIdle();
+        },
+      };
+    },
+    async stop(server, graceMs = 0, now, last) {
       stopping = true;
       const closed = new Promise<void>((resolve) => server.close(() => resolve()));
       if (graceMs > 0 && open.size > 0 && now?.aborted !== true) {
@@ -53,8 +68,9 @@ export function createWebTurns(sendMs: number = WEB_STOP_SEND_MS): WebTurns {
           now?.addEventListener("abort", onIdle, { once: true });
         });
       }
-      const cut = [...open].filter(([, res]) => !res.writableEnded);
+      const cut = [...open].filter(([, isWritten]) => !isWritten());
       for (const [controller] of cut) controller.abort();
+      last?.();
       // A client that never reads its answer must not keep the process alive.
       const drop = setTimeout(() => server.closeAllConnections(), sendMs);
       await closed;

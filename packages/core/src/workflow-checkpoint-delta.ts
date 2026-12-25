@@ -35,6 +35,8 @@ export function encodeWorkflowCheckpointDelta(
   if (previous === undefined) return current;
   const prevState = previous.state;
   const currState = current.state;
+  // A delta without an input means "the same as before", so a checkpoint that has none any more is stored whole.
+  if (ownField(prevState, "input") !== undefined && ownField(currState, "input") === undefined) return current;
   const prevNodesRaw = ownField(prevState, "nodes");
   const currNodesRaw = ownField(currState, "nodes");
   const prevStepsRaw = ownField(prevState, "steps");
@@ -133,7 +135,7 @@ export function decodeWorkflowCheckpoints(
     const rawDelta = isJsonObj(state) ? ownField(state, WORKFLOW_CHECKPOINT_DELTA_KEY) : undefined;
     if (!isJsonObj(rawDelta) || ownField(rawDelta, "v") !== 1) {
       if (isJsonObj(state)) {
-        if (Object.hasOwn(state, "input")) accInput = ownField(state, "input");
+        accInput = ownField(state, "input");
         const nodes = ownField(state, "nodes");
         accNodes = isJsonObj(nodes) ? { ...nodes } : {};
         const steps = ownField(state, "steps");

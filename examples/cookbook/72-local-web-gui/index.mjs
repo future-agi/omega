@@ -213,7 +213,7 @@ export async function runWebGuiTour({ model = createModel() } = {}) {
     report.signIn = await signIn(web);
     report.reusedToken = await call(web, { path: web.launchPath, headers: { "x-omega-web-session": "" } });
     const page = await call(web);
-    report.page = { status: page.status, contentType: page.contentType, hasChatForm: page.text.includes("/api/chat") };
+    report.page = { status: page.status, contentType: page.contentType, hasChatForm: page.text.includes("/api/conversation") };
 
     // Two short questions. A task whose tools change something (a file write, a command) also gets an
     // adversarial verifier call on the same model; see the README's limits.

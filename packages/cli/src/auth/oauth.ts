@@ -231,10 +231,10 @@ export async function runStandardOAuthPkceFlow(
   codePromise.catch(() => undefined);
 
   const server = createServer((req, res) => {
-    const reqUrl = new URL(req.url ?? "/", "http://127.0.0.1");
-    if (reqUrl.pathname !== "/callback") {
-      res.writeHead(404, { "content-type": "text/plain" });
-      res.end("Not found");
+    const reqUrl = URL.parse(req.url ?? "/", "http://127.0.0.1");
+    if (reqUrl?.pathname !== "/callback") {
+      res.writeHead(reqUrl === null ? 400 : 404, { "content-type": "text/plain" });
+      res.end(reqUrl === null ? "Bad request" : "Not found");
       return;
     }
     const errParam = reqUrl.searchParams.get("error");

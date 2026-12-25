@@ -32,7 +32,7 @@ const sse = (body: string) => new Response(body, { headers: { "content-type": "t
 // `upgraded` records the question with an entry that names no checkpoint capability (a LangGraph release Omega was not tested
 // with), then serves the same store with one that names them all and reads the native head with it.
 // `cutOff` makes the next attempt's worker exit right after Studio recorded that event (a checkpoint of the graph).
-async function serve(options: { crash?: boolean; cutOff?: "workflow.started" | "workflow.checkpointed"; askAgain?: boolean; native?: () => unknown; upgraded?: () => unknown; asks?: unknown } = {}) {
+async function serve(options: { crash?: boolean; cutOff?: "workflow.started" | "workflow.checkpointed"; askAgain?: boolean; native?: () => unknown; upgraded?: () => unknown; untested?: boolean; asks?: unknown } = {}) {
   const asked = options.asks ?? [{ id: "int-a", value: { question: "Approve A?" } }, { id: "int-b", value: { question: "Approve B?" } }];
   vi.stubEnv("OMEGA_DEPLOY_NAME", "");
   const root = await mkdtemp(path.join(tmpdir(), "studio-bridge-continue-waiting-"));
@@ -84,7 +84,7 @@ async function serve(options: { crash?: boolean; cutOff?: "workflow.started" | "
     return startStudioServer({ devStore, project });
   };
   const { checkpointReplay: _none, ...untested } = ENTRY;
-  let server = await open(options.upgraded === undefined ? ENTRY : untested, options.native);
+  let server = await open(options.upgraded === undefined && options.untested !== true ? ENTRY : untested, options.native);
   cleanups.push(async () => { await server.close(); devStore.close(); });
   let client = new StudioClient({ baseUrl: server.url, token: server.token });
   const thread = await client.createThread({ entryId: ENTRY.id });
@@ -328,5 +328,94 @@ describe("a run cut off by a crash, while the server has LangGraph packages Omeg
     await refusal(served.client.send("POST", `/studio/v1/runs/${served.first.id}/resume`, { checkpointId: served.first.lastCheckpointId, command: { resume: { "int-a": "yes" } } }));
     expect(served.devStore.index.get(served.first.id)!.status).toBe("interrupted");
     expect(await refusal(continueRun(await served.reopen(undefined), served.first.id))).toMatchObject({ status: 409, details: { refusal: "interrupt_pending" } });
+  });
+});
+
+describe("two runs of one thread that wait", () => {
+  type Served = Awaited<ReturnType<typeof serve>>;
+  const row = async ({ client }: Served, runId: string) => {
+    const { interrupts } = await client.send<{ interrupts: Array<{ id: string }> }>("GET", `/studio/v1/interrupts?runId=${runId}`);
+    return `/studio/v1/interrupts/${encodeURIComponent(interrupts[0]!.id)}/resolve`;
+  };
+  const second = async ({ client, thread }: Served) => {
+    const run = await client.send<{ id: string; status: string }>("POST", `/studio/v1/threads/${thread.id}/runs`, { entry: ENTRY.id, input: { message: "second message" } });
+    expect(run.status).toBe("waiting");
+    return run.id;
+  };
+
+  it.each([
+    ["a breakpoint", { breakpoint: "before", node: "done" }, { decision: "continue" }],
+    ["a question", undefined, { decision: "answer", answer: "yes" }]
+  ] as const)("the older one at %s is refused where Omega cannot read the graph's checkpoints, and the newer one goes on", async (_name, asks, decision) => {
+    const served = await serve({ untested: true, ...(asks === undefined ? {} : { asks }) });
+    const newer = await second(served);
+    const sent = served.requests.length;
+    const error = await refusal(served.client.send("POST", await row(served, served.first.id), decision));
+    expect(error).toMatchObject({ status: 409, details: { refusal: "newer_run_on_thread", newerRunId: newer } });
+    expect(error.message).toContain(`Nothing ran. Decide on run ${newer}, or start a new run.`);
+    expect(served.requests).toHaveLength(sent);
+    expect((await served.client.getRun(served.first.id)).status).toBe("waiting");
+    await served.client.send("POST", await row(served, newer), decision);
+    await expect.poll(async () => (await served.client.getRun(newer)).status).toBe("succeeded");
+  });
+
+  it("the older one is refused by resume and by Continue too, and by its name when the thread moved on", async () => {
+    const served = await serve({ untested: true });
+    const newer = await second(served);
+    const refused = { status: 409, details: { refusal: "newer_run_on_thread", newerRunId: newer } };
+    expect(await refusal(resume(served.client, served.first.id, served.first.lastCheckpointId))).toMatchObject(refused);
+    expect(await refusal(continueWith(served.client, served.first.id, { checkpointId: served.first.lastCheckpointId, answer: { interruptId: "int-a", value: "yes" } }))).toMatchObject(refused);
+    const read = await serve({ native: () => ({ checkpointId: "sdk-9", interruptIds: ["int-a", "int-b"] }) });
+    const after = await second(read);
+    expect(await refusal(resume(read.client, read.first.id, read.first.lastCheckpointId))).toMatchObject({ status: 409, details: { refusal: "newer_run_on_thread", newerRunId: after } });
+  });
+
+  it("the older one is refused as a command on the thread too, once the newer one has ended, and keeps waiting", async () => {
+    const served = await serve({ untested: true });
+    const newer = await second(served);
+    const command = (resume: unknown) => served.client.send("POST", `/studio/v1/threads/${served.thread.id}/runs`, { command: { resume } });
+    await served.client.send("POST", await row(served, newer), { decision: "answer", answer: "yes" });
+    await expect.poll(async () => (await served.client.getRun(newer)).status).toBe("succeeded");
+    const sent = served.requests.length;
+    const error = await refusal(command({ "int-a": "yes" }));
+    expect(error).toMatchObject({ status: 409, details: { refusal: "newer_run_on_thread", newerRunId: newer } });
+    expect(error.message).toContain("Nothing ran. Start a new run.");
+    expect(served.requests).toHaveLength(sent);
+    expect((await served.client.getRun(served.first.id)).status).toBe("waiting");
+    const alone = await serve({ untested: true });
+    expect(await alone.client.send("POST", `/studio/v1/threads/${alone.thread.id}/runs`, { command: { resume: { "int-a": "yes" } } })).toMatchObject({ id: alone.first.id, status: "succeeded" });
+  });
+
+  it("a run that was cancelled before it started holds nothing back", async () => {
+    const served = await serve({ untested: true });
+    const later = await served.client.send<{ id: string }>("POST", `/studio/v1/threads/${served.thread.id}/runs`, { entry: ENTRY.id, input: { message: "later" }, afterSeconds: 3600 }, { prefer: "respond-async" });
+    await served.client.send("POST", `/studio/v1/runs/${later.id}/cancel`, {});
+    await expect.poll(async () => (await served.client.getRun(later.id)).status).toBe("cancelled");
+    await served.client.send("POST", await row(served, served.first.id), { decision: "answer", answer: "yes" });
+    await expect.poll(async () => (await served.client.getRun(served.first.id)).status).toBe("succeeded");
+  });
+});
+
+describe("a resume without an answer", () => {
+  it("is refused at a waiting question and names it; nothing is sent and the run keeps waiting", async () => {
+    for (const more of [{}, { metadata: { workflowResumes: {} } }, { input: { message: "first message" } }]) {
+      const { client, first, requests } = await serve();
+      const error = await refusal(client.send("POST", `/studio/v1/runs/${first.id}/resume`, { checkpointId: first.lastCheckpointId, ...more }));
+      expect(error).toMatchObject({ status: 409, details: { refusal: "interrupt_pending", pendingInterruptIds: ["int-a", "int-b"] } });
+      expect(error.message).toContain("this resume carries no answer");
+      expect(error.message).not.toContain("first message");
+      expect(requests).toHaveLength(1);
+      expect((await client.getRun(first.id)).status).toBe("waiting");
+    }
+  });
+
+  it("goes on at a compiled breakpoint, and with an answer in any of its forms at a question", async () => {
+    const at = await serve({ asks: { breakpoint: "before", node: "done" } });
+    expect(await resume(at.client, at.first.id, at.first.lastCheckpointId)).toMatchObject({ status: "succeeded" });
+    for (const answer of [{ command: { resume: { "int-a": "yes" } } }, { metadata: { workflowResumes: { "langgraph:id:int-a": "yes" } } }]) {
+      const served = await serve();
+      expect(await served.client.send("POST", `/studio/v1/runs/${served.first.id}/resume`, { checkpointId: served.first.lastCheckpointId, ...answer }), JSON.stringify(answer)).toMatchObject({ status: "succeeded" });
+      expect(JSON.stringify(served.requests[1]!.resume)).not.toContain("first message");
+    }
   });
 });

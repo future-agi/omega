@@ -2286,7 +2286,7 @@ async function runAgentGoal(
   const approveTool =
     ctx.spec.approvalPolicy.riskyActions === "deny"
       ? denyRiskyToolHandler(ctx.spec.id)
-      : createApprovalBridge(taskCtx).handler;
+      : createApprovalBridge(taskCtx, observations).handler;
 
   // P-14: build the syscall table + effect broker BEFORE the sandbox, so the sandbox's ACTUAL fs/exec effects are
   // brokered through it (real interposition — the effect is gated + receipted, not the tool's self-declared

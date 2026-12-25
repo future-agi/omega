@@ -65,8 +65,7 @@ async function answerCard(
   });
 
   const rendered = output.join("");
-  // "approve" is a yes in other words than the question knows: it is asked for again, and nothing runs.
-  expect(readControlLine).toHaveBeenCalledTimes(answer === "approve" ? 3 : reads);
+  expect(readControlLine).toHaveBeenCalledTimes(reads);
   expect(rendered.split(card.command)).toHaveLength(2);
   expect(rendered).toMatch(new RegExp(`risk\\s*:\\s*${card.risk}`));
   if (card.surface === "lane") {
@@ -95,10 +94,14 @@ describe.each(cards)("$surface quick-pick line card", (card) => {
     expect(result.lines).not.toContain(invalidChoice);
   });
 
-  it.each(["approve", "a", "always", "", undefined, "unlisted input", "yes but not that one", "yy", "3"])(
+  // A wrong key or word is asked for once more. "approve" is a yes in other words than the question knows, and is asked for twice.
+  it.each([
+    ["approve", 3], ["a", 2], ["always", 2], ["yy", 2], ["3", 2],
+    ["", 1], [undefined, 1], ["unlisted input", 1], ["yes but not that one", 1],
+  ])(
     "denies the unlisted answer %j without running the action",
-    async (answer) => {
-      const result = await answerCard(card, answer);
+    async (answer, reads) => {
+      const result = await answerCard(card, answer, false, reads);
       expect.soft(result.approved).toBe(false);
       expect.soft(result.runAction).not.toHaveBeenCalled();
       expect.soft(result.grant).not.toHaveBeenCalled();
@@ -122,7 +125,7 @@ describe.each(cards)("$surface quick-pick line card", (card) => {
   });
 
   it.each(["s", "session"])("rejects %j on a once-only card", async (answer) => {
-    const result = await answerCard(card, answer, true);
+    const result = await answerCard(card, answer, true, 3);
     expect.soft(result.approved).toBe(false);
     expect.soft(result.runAction).not.toHaveBeenCalled();
     expect.soft(result.grant).not.toHaveBeenCalled();

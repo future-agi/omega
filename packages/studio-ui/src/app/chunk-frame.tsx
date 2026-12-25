@@ -4,7 +4,7 @@
 
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactElement, type ReactNode, type Ref, type RefObject } from "react";
 import { Icon } from "../icons/icons.js";
-import { ChunkNote, type ChunkShellState } from "./lazy-chunk.js";
+import { ChunkNote, reloadPage, type ChunkShellState } from "./lazy-chunk.js";
 import { ownsModalFocus } from "./modal-stack.js";
 import { useInitialModalFocus } from "./modal-stack-focus.js";
 import { tabStops, tabTarget, useModalFocus } from "./useModalFocus.js";
@@ -174,10 +174,11 @@ export function useDrawerEscape(close: () => void): void {
 
 /**
  * The line a chunk's shell shows in the place of the sheet's own loading line: the same words, or that it did not load.
- * Without Try again the chunk is trying again by itself (its note says which attempt), so the line offers nothing.
+ * Without Try again the chunk is trying again by itself (its note says which attempt), so the line offers nothing, nor does
+ * it where only a reload helps: the note says that.
  */
 export const chunkLine = (label: string, loading: string, failed: boolean, retry?: ChunkShellState["retry"]): string =>
-  failed ? `${label} did not load.${retry ? " Try again." : ""}` : loading;
+  failed ? `${label} did not load.${retry && retry !== reloadPage ? " Try again." : ""}` : loading;
 
 interface ModalDrawerFrameProps extends RetryProps {
   readonly title: string;
@@ -230,14 +231,15 @@ export function DrawerChunkShell({ title, close, failed, retry }: { readonly tit
 
 /**
  * A chunk's error, the same in every sheet: why the last attempt failed and which it was, and Try again once the
- * automatic attempts are over (during them the note says the chunk is trying again).
+ * automatic attempts are over (during them the note says the chunk is trying again), or Reload the page when the server no
+ * longer has the file.
  */
 let notes = 0;
 export function ChunkRetry({ retry }: RetryProps): ReactElement | null {
   const note = useContext(ChunkNote), [id] = useState(() => `chunk-note-${++notes}`);
   // Polite, so each attempt's note is heard while no Try again (and its description) has focus.
   return retry === undefined && !note ? null : <>{note && <p className="muted" id={id} aria-live="polite">{note}</p>}
-    {retry && <button type="button" className="button" data-variant="primary" data-testid="chunk-retry" aria-describedby={note ? id : undefined} onClick={retry}>Try again</button>}</>;
+    {retry && <button type="button" className="button" data-variant="primary" data-testid="chunk-retry" aria-describedby={note ? id : undefined} onClick={retry}>{retry === reloadPage ? "Reload the page" : "Try again"}</button>}</>;
 }
 
 /** The centered sheet shown while a header panel loads or if its chunk fails. */

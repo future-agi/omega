@@ -20,7 +20,7 @@ import { formatSchemaErrors, validateAgainstSchema } from "./tool-contract.js";
 import { withTraceEventDetail, type TraceEventDetail } from "./trace-detail.js";
 import type {
   JsonObject,
-  JsonValue,
+  JsonValue, ToolCall,
   ToolApprovalDecision,
   ToolDefinition,
   ToolResult,
@@ -57,17 +57,17 @@ export function settleApprovalDecision(
   original: JsonObject,
   decision: ToolApprovalDecision
 ): SettledApprovalDecision {
-  const hasResponse = holdsField(decision, "response"), hasResult = holdsField(decision, "result");
+  assertApprovalDecision(tool, decision); const hasResponse = holdsField(decision, "response"), hasResult = holdsField(decision, "result"), answer = approvalAnswer(ownField(decision, "approved"));
   const response = ownField(decision, "response");
   const result = ownField(decision, "result");
   const edited = hasResponse || hasResult ? undefined : approvalEditedArguments(original, decision);
   const problem = getTrapOnlyDecisionProblem(decision, tool)
     ?? (hasResponse ? approvalResponseProblem(decision, response) : undefined)
-    ?? (hasResult ? approvalResultProblem(tool, decision, result, hasResponse) : undefined)
+    ?? (hasResult ? approvalResultProblem(tool, decision, result, hasResponse) : undefined) ?? (answer === "unclear" ? unclearApprovalProblem(decision) : undefined)
     ?? (edited !== undefined ? editedArgumentsProblem(tool, edited) : undefined); // lead ruling 192 (iii) first
   const resolved: ToolApprovalDecision = {
-    // A refused decision says approved: false; otherwise a truthy approved resolves to true, as before A1.
-    approved: problem === undefined ? (ownField(decision, "approved") as boolean) && true : false, // the decision's fields (its own, its class's or its base's), never Object.prototype's, a Proxy through its descriptors
+    // A refused decision says approved: false; otherwise a clear yes resolves to true, text such as "yes" included (approval-answer.ts).
+    approved: problem === undefined ? (ownField(decision, "approved") as boolean) && answer === "yes" : false, // the decision's fields (its own, its class's or its base's), never Object.prototype's, a Proxy through its descriptors
     ...(problem !== undefined ? { reason: problem } : ownField(decision, "reason") !== undefined ? { reason: ownField(decision, "reason")! } : {}),
     ...(ownField(decision, "reviewerId") !== undefined ? { reviewerId: ownField(decision, "reviewerId")! } : {}),
     ...(ownField(decision, "metadata") !== undefined ? { metadata: ownField(decision, "metadata")! } : {}),
@@ -152,7 +152,7 @@ export function approvalEditedArguments(
   original: JsonObject,
   decision: ToolApprovalDecision
 ): JsonObject | undefined {
-  if (ownField(decision, "approved") !== true || ownField(decision, "arguments") === undefined) return undefined; // never Object.prototype.arguments
+  if (approvalAnswer(ownField(decision, "approved")) !== "yes" || ownField(decision, "arguments") === undefined) return undefined; // never Object.prototype.arguments
   if (!isJsonObject(ownField(decision, "arguments"))) return ownField(decision, "arguments") as JsonObject;
   if (stableJson(ownField(decision, "arguments")) === stableJson(original)) return undefined;
   return JSON.parse(JSON.stringify(ownField(decision, "arguments"))) as JsonObject;
@@ -203,9 +203,9 @@ function getTrapOnlyDecisionProblem(decision: ToolApprovalDecision, tool: ToolDe
   return getTrapOnlyProblem(decision, "approved", "The approval decision", outcome, named)
     ?? getTrapOnlyProblem(decision, "response", "The approval decision", outcome, named)
     ?? getTrapOnlyProblem(decision, "result", "The approval decision", outcome, named)
-    ?? (ownField(decision, "approved") === true || holdsField(decision, "response") || holdsField(decision, "result") ? getTrapOnlyProblem(decision, "arguments", "The approval decision", outcome, named) : undefined);
+    ?? (approvalAnswer(ownField(decision, "approved")) === "yes" || holdsField(decision, "response") || holdsField(decision, "result") ? getTrapOnlyProblem(decision, "arguments", "The approval decision", outcome, named) : undefined);
 }
-import { checkedInputSchema, refusalToolName } from "./registered-tool-name.js";
+import { checkedInputSchema, refusalToolName } from "./registered-tool-name.js"; import { answeredCallMessage } from "./approval-follow-up.js";
 
 /**
  * The journal metadata for a call an approver edited: the arguments as the model read them (already
@@ -267,9 +267,9 @@ export function replayedApprovalEdit(metadata: JsonObject | undefined): { readon
 }
 
 /** The tool message of a replayed call: the same `"approval": "edited"` wrapper as the first run when the step was edited. */
-export function replayedToolMessage(metadata: JsonObject | undefined, payload: JsonValue): JsonValue {
+export function replayedToolMessage(metadata: JsonObject | undefined, payload: JsonValue, userId?: string): JsonValue {
   const edit = journaledApprovalEdit(metadata);
-  return edit === undefined ? payload : editedCallMessage(edit.arguments, payload, edit.reason);
+  return edit === undefined ? ownField(metadata, "reviewerResponded") === true ? answeredCallMessage(payload, metadata, userId) : payload : editedCallMessage(edit.arguments, payload, edit.reason);
 }
 
 /** A reviewer result is content, never edit/trace data. Invalid decisions fail closed without echoing it. */
@@ -409,4 +409,53 @@ export function settleWorkflowApproval(
     ...(hasResponse ? { response: response as string } : {}),
     editTrace
   };
+}
+
+/**
+ * The call a result answers, as it ran, when an approver changed it. `onToolResult` hands a listener the call the model
+ * made, as its documentation says; the managed loop writes a record of what ran and reads it here. The arguments are the
+ * ones the model is told (secrets masked), so a record is the same whether it is written at once or after a restart.
+ */
+const ranCalls = new WeakMap<ToolResult, ToolCall>();
+
+/** Keeps the call that ran beside its result, and returns the result. Without a changed call nothing is kept. */
+export function rememberRanCall(result: ToolResult, ran: ToolCall | undefined): ToolResult {
+  if (ran !== undefined) ranCalls.set(result, ran);
+  return result;
+}
+
+/** The call as it ran, or `undefined` when it ran as the model made it (or did not run). */
+export function ranCallOf(result: ToolResult): ToolCall | undefined {
+  return ranCalls.get(result);
+}
+
+/** The call a replayed step ran, from the edit its journal entry holds; `undefined` for a step nobody changed. */
+export function replayedCall(call: ToolCall, metadata: JsonObject | undefined): ToolCall | undefined {
+  const edit = journaledApprovalEdit(metadata);
+  return edit === undefined ? undefined : { ...call, arguments: edit.arguments };
+}
+
+/** What a replayed answer adds to its result's metadata: that a reviewer answered, and who, as on the first run. */
+export function replayedApprovalAnswer(metadata: JsonObject | undefined): JsonObject {
+  const approval = metadata === undefined ? undefined : ownField(metadata, "approval");
+  if (typeof approval !== "object" || approval === null || Array.isArray(approval) || ownField(approval as JsonObject, "responded") !== true) return {};
+  const reviewerId = ownField(approval as JsonObject, "reviewerId");
+  return { approval: { required: true, approved: false, responded: true, ...(typeof reviewerId === "string" ? { reviewerId } : {}) } };
+}
+
+import { approvalAnswer } from "./approval-answer.js";
+/** Why a decision whose `approved` is neither a yes nor a no refuses the call. It keeps the handler's own reason and never repeats the value. */
+function unclearApprovalProblem(decision: ToolApprovalDecision): string {
+  const reason = ownField(decision, "reason");
+  return "The approval handler answered neither yes nor no, so the call does not run. Return approved: true or approved: false." +
+    (typeof reason === "string" && reason.trim() !== "" ? ` The handler's reason: ${reason}` : "");
+}
+/** A handler that returned `true`, text or nothing gave no decision: the run stops before the tool, as it always did, and says what to return. */
+function assertApprovalDecision(tool: ToolDefinition | undefined, decision: unknown): void {
+  if (decision !== null && (typeof decision === "object" || typeof decision === "function")) return;
+  const returned = decision === undefined ? "nothing" : decision === null ? "null" : `a ${typeof decision}`;
+  throw new TypeError(
+    `The approval handler returned ${returned}${tool === undefined ? "" : ` for ${refusalToolName(tool)}`}, so the tool did not run. ` +
+    "Return an object: { approved: true } or { approved: false }, with an optional reason."
+  );
 }

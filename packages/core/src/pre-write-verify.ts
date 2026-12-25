@@ -1,5 +1,6 @@
 import type { AdversarialVerifier, AdversarialVerifyInput, AdversarialVerifyResult } from "./adversarial-verify.js";
 import { OMEGA_ADVERSARIAL_VERIFY_PROTOCOL } from "./adversarial-verify.js";
+import { approvalFollowUpsOf } from "./approval-follow-up.js";
 import { agentAnswerClaimsStateChange, agentAnswerRefusesTask, agentAnswerRequestsUserInput } from "./agent-task-refusal.js";
 import type { OmegaPreActionAuthorizationInput, OmegaPreActionAuthorizer, OmegaPreActionDecision } from "./pre-action-authorization.js";
 import { maskModelRequestForProvider } from "./provider-secret-mask.js";
@@ -102,6 +103,8 @@ function isMutatingTool(tool: ToolDefinition | undefined, toolName: string, exem
 function formatConversation(messages: readonly Message[] | undefined, maxChars: number): string {
   if (!Array.isArray(messages) || messages.length === 0) return "(none)";
   const lines: string[] = [];
+  const followUps = approvalFollowUpsOf(messages);
+  const toolNames = new Map(messages.flatMap((m) => (m.role === "tool" ? [[m.toolCallId, m.name] as const] : [])));
   for (const m of messages) {
     if (m.role === "system") continue;
     if (m.role === "tool") {
@@ -115,7 +118,15 @@ function formatConversation(messages: readonly Message[] | undefined, maxChars: 
       if (text || calls) lines.push(`[ASSISTANT]: ${text.slice(0, 1500)}${calls}`);
     } else if (m.role === "user") {
       const text = typeof m.content === "string" ? m.content : JSON.stringify(m.content);
-      lines.push(`[USER]: ${text.slice(0, 2000)}`);
+      const about = followUps.get(m);
+      // The answer to one call's approval is no confirmation of another action: it names its call, and as a JSON string it
+      // cannot begin a line of its own that looks like the user's.
+      if (about === undefined) lines.push(`[USER]: ${text.slice(0, 2000)}`);
+      else if (about.decision === "changed") lines.push(`[NOTE FROM OMEGA]: ${JSON.stringify(text.slice(0, 2000))}`);
+      else
+        lines.push(
+          `[ANSWER TO THE APPROVAL OF ${toolNames.get(about.callId) ?? "a call"} (call ${about.callId ?? "unknown"}), for that call only]: ${JSON.stringify(text.slice(0, 2000))}`
+        );
     }
   }
   const joined = lines.join("\n");

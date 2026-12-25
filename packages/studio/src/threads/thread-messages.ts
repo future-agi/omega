@@ -4,6 +4,7 @@
 //   - a run started from a checkpoint of an earlier run (a thread state seed) follows the conversation as it stood at that checkpoint;
 //   - any other run follows the run linked before it.
 import { isJsonObject, StudioProtocolError, type JsonValue, type StudioRunView } from "@omega/studio-protocol";
+import { runRow } from "../runs/run-row.js";
 import type { StudioServerState } from "../routes/route.js";
 import { addRunTurns, hasChatTurns } from "../chat-messages-state.js";
 import { publicCheckpointState } from "../checkpoint-public-state.js";
@@ -62,7 +63,7 @@ async function collectPriors(state: StudioServerState, threadId: string, through
       // The shape of caller-supplied metadata is not evidence of an admitted checkpoint seed.
       const policy = remotePolicies === undefined ? state.devStore.policies.get(id) : await remotePolicies.get(id);
       if (policy !== undefined && ownField(policy, "threadStateSeeded") === true) {
-        const input = (await state.devStore.runStore.index.get(id))?.input;
+        const input = (await runRow(state.devStore.runStore.index, id))?.input;
         const metadata = input === undefined ? undefined : ownField(input, "metadata");
         const seed = metadata === undefined ? undefined : ownField(metadata, "threadState");
         if (isJsonObject(seed)) {

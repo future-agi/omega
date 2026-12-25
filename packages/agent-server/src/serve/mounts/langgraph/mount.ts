@@ -13,7 +13,7 @@ import { carriesMcpServers, parseThreadEventId, STUDIO_DEFAULT_MAX_BODY_BYTES, S
 import type { StudioCheckpointState, StudioEntry, StudioEntryList, StudioPreset, StudioPresetCatalog, StudioRunListItem, StudioRunListPage, StudioRunState, StudioRunView, StudioThread, StudioThreadList, StudioThreadState, StudioThreadStateUpdateResult } from "@omega/studio-protocol";
 import { forwardRequest, originalIdempotencyKeys } from "../../proxy.js";
 import { ensureLangGraphRequestId } from "./request-id.js";
-import { createThreadStreamReplay, createThreadStreamTranslator, fromEventStreamRequest, fromProtocolCommand, isThreadStreamWebSocketPath, noteCommandRun, protocolSse, THREAD_STREAM_UPSTREAM_QUERY, THREAD_STREAM_WEBSOCKET_REFUSAL, type ProtocolCommand, type ThreadStreamFilter } from "./thread-stream.js";
+import { isLangGraphInterruptId, createThreadStreamReplay, createThreadStreamTranslator, fromEventStreamRequest, fromProtocolCommand, isThreadStreamWebSocketPath, noteCommandRun, protocolSse, THREAD_STREAM_UPSTREAM_QUERY, THREAD_STREAM_WEBSOCKET_REFUSAL, type ProtocolCommand, type ThreadStreamFilter } from "./thread-stream.js";
 import { langgraphOpenApiDocument } from "./openapi.js";
 import { forwardTraceContext, receiptActor } from "../studio.js";
 import { ASK_PRINCIPAL_HEADER, serveAskPrincipals } from "../../ask-principal.js";
@@ -320,6 +320,12 @@ function uuidShaped(id: string): boolean {
 function upstreamCode(value: unknown): Pick<LangGraphErrorHint, "code"> {
   const code = field(field(value, "error"), "code");
   return typeof code === "string" && /^[a-z_]{1,64}$/.test(code) && Object.hasOwn(LANGGRAPH_ERROR_DETAILS, code) ? { code } : {};
+}
+
+/** Why Studio refused an answer, when it says that its question does not wait: the text names it, where a bare 409 reads as any conflict. */
+function answerRefusal(value: unknown): LangGraphErrorHint {
+  const refusal = field(field(field(value, "error"), "details"), "refusal");
+  return refusal === "interrupt_already_answered" || refusal === "interrupt_not_pending" ? { code: refusal } : {};
 }
 
 /** Pipes a Studio SSE answer as LangGraph SSE: `metadata` first, every mode frame as `event: <mode>[|<ns>]`, comments kept. */
@@ -696,7 +702,7 @@ async function answer(context: ServeMountContext, admission: LangGraphAdmission)
    * the resume. Nothing waiting is 409; a run of another graph than the assistant's is 409. Studio's resume keeps no
    * Idempotency-Key, so a command start that sends one is refused (422) rather than carried as if a retry were deduplicated.
    */
-  const resumeWith = async (command: LangGraphCommand, entry: string | undefined, follow: "join" | "stream" | undefined): Promise<{ readonly id: string; readonly view: unknown; readonly cursor?: string }> => {
+  const resumeWith = async (command: LangGraphCommand, entry: string | undefined, follow: "join" | "stream" | undefined, asked: readonly string[] = []): Promise<{ readonly id: string; readonly view: unknown; readonly cursor?: string }> => {
     if (Object.hasOwn(context.req.headers, "idempotency-key")) throw new Refusal(422);
     const list = await studio(`/studio/v1/threads/${encodeURIComponent(threadId!)}/runs?status=waiting&limit=1`);
     if (list.status !== 200 || !object(list.value)) throw new Refusal(list.status === 200 ? 502 : list.status);
@@ -707,9 +713,19 @@ async function answer(context: ServeMountContext, admission: LangGraphAdmission)
     if (await context.authorize("POST", `${path}/resume`) !== undefined) throw new Refusal(404);
     if ((command.update !== undefined || command.goto !== undefined) && await context.authorize("POST", `/studio/v1/threads/${encodeURIComponent(threadId!)}/state`) !== undefined) throw new Refusal(403);
     if (follow === "join" && await context.authorize("GET", `${path}/join`) !== undefined) throw new Refusal(404);
+    if (asked.length > 0) {
+      // Questions without a LangGraph interrupt id go out as `<run>:<node>:<superstep>` or `<run>:<seq>:<index>` (thread-stream.ts). Their
+      // answer goes on without an id, so one for a step that waits no more, or for another run, is refused here.
+      const view = await studio(path), steps = field(view.value, "steps");
+      if (view.status !== 200 || !Array.isArray(steps)) throw new Refusal(view.status === 200 ? 502 : view.status);
+      const named = (step: unknown): string => `${waiting.id}:${String(field(step, "nodeId") ?? "step")}:${String(field(step, "superstep") ?? 0)}`;
+      const waits = steps.filter(step => field(step, "status") === "waiting").map(named);
+      const others = asked.filter(id => !waits.includes(id) && !(id.startsWith(`${waiting.id}:`) && /^[0-9]+:[0-9]+$/.test(id.slice(waiting.id.length + 1))));
+      if (others.length > 0) throw new Refusal(409, { code: steps.some(step => others.includes(named(step))) ? "interrupt_already_answered" : "interrupt_not_pending" });
+    }
     const cursor = follow === "stream" ? await lastEventOf(waiting.id) : undefined;
     const resumed = await upstreamCall("POST", `${path}/resume`, { checkpointId: waiting.lastCheckpointId, command: command as Json }, "respond-async");
-    if (resumed.status < 200 || resumed.status >= 300 || !object(resumed.value)) throw new Refusal(resumed.status >= 200 && resumed.status < 300 ? 502 : resumed.status);
+    if (resumed.status < 200 || resumed.status >= 300 || !object(resumed.value)) throw new Refusal(resumed.status >= 200 && resumed.status < 300 ? 502 : resumed.status, answerRefusal(resumed.value));
     return { id: waiting.id, view: resumed.value, ...(cursor === undefined ? {} : { cursor }) };
   };
   /** An id names an entry's implicit assistant first (as Studio's resolver does: an entry id is never shadowed), else a preset. */
@@ -879,12 +895,13 @@ async function answer(context: ServeMountContext, admission: LangGraphAdmission)
     // The interrupt reaches the stream as the run reaches it, a moment before Studio records the run as waiting: while the thread's
     // run is still running, the answer waits for that (bounded), as an answer sent right after `input.requested` must not be lost.
     // It stops when the client leaves, and backs off (100 ms doubling to 1 s), so one answer costs a few reads, not a poll storm.
+    // Only an answer that names its question waits: without an id, one that is sent twice would wait for the next question and answer it.
     const deadline = Date.now() + RESPOND_SETTLE_MS;
     let resumed: Awaited<ReturnType<typeof resumeWith>>;
     for (let delay = 100; ; delay = Math.min(delay * 2, 1000)) {
-      try { resumed = await resumeWith(command, undefined, undefined); break; }
+      try { resumed = await resumeWith(command, undefined, undefined, protocol.interruptIds.filter(id => !isLangGraphInterruptId(id))); break; }
       catch (error) {
-        if (!(error instanceof Refusal) || error.status !== 409 || Date.now() + delay > deadline || context.res.destroyed) throw error;
+        if (!(error instanceof Refusal) || error.status !== 409 || protocol.interruptIds.length === 0 || Date.now() + delay > deadline || context.res.destroyed) throw error;
         const running = await studio(`/studio/v1/threads/${encodeURIComponent(threadId!)}/runs?status=running,queued&limit=1`);
         if (running.status !== 200 || !Array.isArray(field(running.value, "runs")) || (field(running.value, "runs") as unknown[]).length === 0) throw error;
         await new Promise(resolve => setTimeout(resolve, delay));
@@ -1045,7 +1062,11 @@ async function answer(context: ServeMountContext, admission: LangGraphAdmission)
           // An update naming a node the graph does not declare: Studio's 422 carries the refusal; LangGraph answers 400 with a fixed detail.
           const unknownNode = langgraphStateUpdateRefusal(match.route.method, pattern, status, value);
           if (unknownNode !== undefined) throw new Refusal(unknownNode.status, { ...subject, reason: unknownNode.reason });
-          if (status < 200 || status >= 300) throw new Refusal(status === 400 && startsRun && !refusedFileId || unknownCheckpointWrite ? 422 : status, { ...subject, ...upstreamCode(value) });
+          if (status < 200 || status >= 300) {
+            const told = upstreamCode(value), fromCheckpoint = startsRun && body !== undefined && Object.hasOwn(body, "checkpointId");
+            // A state write is refused with this code for other reasons, which its sentence does not fit.
+            throw new Refusal(status === 400 && startsRun && !refusedFileId || unknownCheckpointWrite ? 422 : status, { ...subject, ...(told.code === "checkpoint_not_forkable" && !fromCheckpoint ? {} : told) });
+          }
           if (protocol !== undefined) { const id = createdId(value); noteCommandRun(threadId!, id); protocolAnswer({ run_id: id }); }
           else await translateAnswer(value);
         } catch (error) { reject(error); return; }

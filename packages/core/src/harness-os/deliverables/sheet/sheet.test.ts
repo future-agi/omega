@@ -308,7 +308,12 @@ describe("sheet formula repair", () => {
     // The genuine total is untouched and still computes live.
     const total = ev.rows[3]![1]!;
     expect(total.formula).toBe("SUM(B2:B4)");
-    expect(total.value).toBe(3000); // 1000 + 2000 + 0 (the broken Mar Rev dropped to 0)
+    expect(total.value).toBe(3000); // 1000 + 2000; the note says that the empty Mar Rev is not in it
+    // The cells that could not be calculated are empty, and the line under the table says which and why.
+    expect(n.sheets[0]!.rows.slice(1)).toEqual([["Feb", 2000, null], ["Mar", null, null], ["Total", "=SUM(B2:B4)", null]]);
+    expect(n.sheets[0]!.note).toBe(
+      "Empty because the formula could not be calculated: C3 (it divides by zero), B4 (it uses a function or a name that is not known here), C4 (it uses a function or a name that is not known here), C5 (it points outside the sheet). Sums without these cells: B5."
+    );
     // The rendered HTML is clean of every error token.
     expectNoErrorTokens(renderSheetHtml(n, { theme: "light" }));
   });
@@ -331,6 +336,30 @@ describe("sheet formula repair", () => {
     expect(ev.rows[1]![1]!.formula).toBe("SUM(A2:A3)"); // override rescued, "$" stripped
     expect(ev.rows[1]![1]!.value).toBe(30);
     expectNoErrorTokens(renderSheetHtml(n));
+  });
+
+  it("puts no number in the place of a formula that cannot be calculated, nor of one that needs it", () => {
+    const tab = repairSheetFormulas({
+      name: "Loan",
+      columns: [{ header: "Name", type: "text" }, { header: "Rate", type: "currency" }, { header: "Year", type: "currency" }, { header: "Mean", type: "currency" }],
+      rows: [["A", "=PMT(1,2,3)", "=B2*12", "=AVERAGE(B2:B3)"], ["B", 0, "=B3*12", "=SUM(B2:B3)+C2"]],
+      note: "Rates in euros."
+    });
+    expect(tab.rows).toEqual([["A", null, null, null], ["B", 0, "=B3*12", null]]);
+    expect(tab.note).toBe(
+      "Rates in euros. Empty because the formula could not be calculated: B2 (it uses a function or a name that is not known here), C2 (it needs B2), D2 (it needs B2), D3 (it needs C2)."
+    );
+    expect(repairSheetFormulas(tab)).toEqual(tab);
+    expect(renderSheetHtml(normalizeSheetSpec({ title: "Loan", sheets: [tab] }))).toContain("C2 (it needs B2)");
+  });
+
+  it("names the first cells and the number of the others when many formulas fail", () => {
+    const tab = repairSheetFormulas({ name: "Many", columns: [{ header: "x", type: "number" }], rows: Array.from({ length: 20 }, () => ["=PMT(1)"]) });
+    expect(tab.rows.flat()).toEqual(Array.from({ length: 20 }, () => null));
+    expect(tab.note).toMatch(/A13 \([^)]*\) and 8 more\.$/);
+    expect(repairSheetFormulas({ name: "Two", columns: tab.columns, rows: [["=1+"], ["=A3"]] }).note).toBe(
+      "Empty because the formula could not be calculated: A2 (it cannot be read as a formula), A3 (it needs its own result)."
+    );
   });
 
   it("leaves a fully-valid model untouched (no regression) and is idempotent", () => {

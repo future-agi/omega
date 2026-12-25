@@ -1,4 +1,5 @@
 import { Box, Text, useStdout } from "ink";
+import { cellRows, cellWidth } from "../../cell-width.js";
 import type { WithTheme } from "../types.js";
 import { isJsonReceipt, isJsonReceiptLine } from "../json-receipt.js";
 import { wrapReceiptLine } from "../receipt-layout.js";
@@ -34,15 +35,6 @@ export interface ReceiptBlockProps extends WithTheme {
   readonly fullscreen?: boolean;
 }
 
-function splitLineHard(line: string, width: number): string[] {
-  if (line.length <= width) return [line];
-  const chunks: string[] = [];
-  for (let i = 0; i < line.length; i += width) {
-    chunks.push(line.slice(i, i + width));
-  }
-  return chunks;
-}
-
 export function ReceiptBlock({ theme, text, columns, fullscreen = false }: ReceiptBlockProps) {
   const { stdout } = useStdout();
   const cols = Math.max(MIN_COLUMNS, columns ?? stdout?.columns ?? 80);
@@ -54,8 +46,8 @@ export function ReceiptBlock({ theme, text, columns, fullscreen = false }: Recei
   for (const line of text.split("\n")) {
     if (wholeDocument || isJsonReceiptLine(line)) {
       if (fullscreen) {
-        if (line.length > width) wrappedJsonInFullscreen = true;
-        for (const physical of splitLineHard(line, width)) {
+        if (cellWidth(line) > width) wrappedJsonInFullscreen = true;
+        for (const physical of cellRows(line, width)) {
           rows.push({ text: physical, logical: false });
         }
       } else {

@@ -296,6 +296,24 @@ describe("edit state editor", () => {
     expect(init?.method).toBe("POST");
     expect(h.navigate).toHaveBeenCalledExactlyOnceWith({ kind: "thread", threadId: "thread/one", runId: "run-edited", xray: 0 });
   });
+  it("closes after Continue also when the run goes on before its answer comes", async () => {
+    mount(); change(host!, "state-field-count", "9"); click(host!, "edit-state-save"); await host!.settle();
+    const pending = deferred<Response>(); h.fetch.mockReturnValue(pending.promise);
+    click(host!, "edit-state-continue");
+    // The run's own update comes first, and its values are no longer editable: they leave the drawer, which stays.
+    selected = runFromView(view("running")); host!.render();
+    expect(controls(host!.tree, "edit-state-continue")).toHaveLength(0);
+    pending.resolve(new Response(JSON.stringify({}), { status: 202 })); await host!.settle();
+    expect(h.navigate).toHaveBeenCalledExactlyOnceWith({ kind: "thread", threadId: "thread/one", runId: "run-edited", xray: 0 });
+    expect(h.close).toHaveBeenCalledOnce();
+  });
+  it("leaves another drawer alone when the person closed this one after Continue", async () => {
+    mount(); change(host!, "state-field-count", "9"); click(host!, "edit-state-save"); await host!.settle();
+    const pending = deferred<Response>(); h.fetch.mockReturnValue(pending.promise);
+    click(host!, "edit-state-continue"); host!.unmount();
+    pending.resolve(new Response(JSON.stringify({}), { status: 202 })); await host!.settle();
+    expect(h.close).not.toHaveBeenCalled();
+  });
   it("keeps the actions in a bar that stays in view, with 44 px targets", async () => {
     const { readFileSync } = await import("node:fs");
     const css = readFileSync(new URL("../fork/fork.css", import.meta.url), "utf8");

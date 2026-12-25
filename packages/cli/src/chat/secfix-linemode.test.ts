@@ -63,7 +63,9 @@ it.each(["a", "always"])(
   async (answer) => {
     const card = lineGate("TERMEXEC", answer);
     const decision = await asReader(card.run);
-    expect(card.output()).not.toMatch(/\[a\]|\balways\b/);
+    // The word is named once, as one that does not count.
+    const offered = card.output().replace(`“${answer}” is not an answer here`, "");
+    expect(offered).not.toMatch(/\[a\]|\balways\b/);
     expect(decision.approved, "a lane cannot use the saved-rule token").toBe(false);
     expect(card.answers.commands).toEqual([]);
   },

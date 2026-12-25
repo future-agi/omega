@@ -18,6 +18,7 @@
  * Nothing is written to the other CLI's folders. Re-running an import is idempotent: a session already
  * imported is skipped, and one the user has continued in Omega since is never overwritten.
  */
+import { realpathSync } from "node:fs";
 import path from "node:path";
 import type { AgentSpec, DurableRunRecord, DurableRunStore, JsonObject, JsonValue } from "@omega/core";
 import { nodeScanFs, type ScanFs } from "../import/scan-fs.js";
@@ -60,6 +61,8 @@ export interface ForeignSession {
   readonly messages: readonly ForeignSessionMessage[];
   /** Records in the file that were not a conversation turn (tool calls, meta, unknown or broken lines). */
   readonly skippedRecords: number;
+  /** What the import limits took away: messages cut at their end, and the oldest messages left out. */
+  readonly shortened?: { readonly cut: number; readonly leftOut: number };
 }
 
 export interface ForeignSessionScan {
@@ -90,13 +93,24 @@ export function foreignSessionRoot(
   );
 }
 
+/** The sessions folder when `home` is the tool's own folder (`.codex`, `.claude`) or that sessions folder itself. */
+function ownSessionRoot(source: SessionImportSource, home: string): string | undefined {
+  const [tool, sessions] = source === "claude-code" ? [".claude", "projects"] : [".codex", "sessions"];
+  const given = path.resolve(home);
+  if (path.basename(given) === tool) return path.join(given, sessions);
+  return path.basename(given) === sessions && path.basename(path.dirname(given)) === tool ? given : undefined;
+}
+
 /** Read every session file the source keeps. Never throws and never writes. */
 export function scanForeignSessions(
   source: SessionImportSource,
   options: { readonly home: string; readonly homeExplicit?: boolean; readonly env?: NodeJS.ProcessEnv; readonly fs?: ScanFs }
 ): ForeignSessionScan {
   const fs = options.fs ?? nodeScanFs();
-  const root = foreignSessionRoot(source, options);
+  const usual = foreignSessionRoot(source, options);
+  // The usual place goes first, so a home folder that is itself called `.codex` or `projects` keeps working.
+  const own = fs.isDirectory(usual) ? undefined : ownSessionRoot(source, options.home);
+  const root = own !== undefined && fs.isDirectory(own) ? own : usual;
   if (!fs.isDirectory(root)) {
     return { source, root, found: false, sessions: [], skippedFiles: [] };
   }
@@ -226,9 +240,13 @@ function finishParse(
   if (!messages.some((message) => message.role === "user")) {
     return { reason: messages.length === 0 ? "no conversation turns" : "no user turn" };
   }
-  const kept = messages.slice(-SESSION_IMPORT_MAX_MESSAGES).map((message) => ({
+  const newest = messages.slice(-SESSION_IMPORT_MAX_MESSAGES);
+  const tooLong = (message: ForeignSessionMessage): boolean => message.content.length > SESSION_IMPORT_MAX_MESSAGE_CHARS;
+  const cut = newest.filter(tooLong).length;
+  const leftOut = messages.length - newest.length;
+  const kept = newest.map((message) => ({
     role: message.role,
-    content: message.content.length > SESSION_IMPORT_MAX_MESSAGE_CHARS
+    content: tooLong(message)
       ? `${message.content.slice(0, SESSION_IMPORT_MAX_MESSAGE_CHARS)}\n[truncated on import]`
       : message.content
   }));
@@ -243,7 +261,8 @@ function finishParse(
       ...(title.length > 0 ? { title } : {}),
       ...(meta.startedAt !== undefined ? { startedAt: meta.startedAt } : {}),
       messages: kept,
-      skippedRecords
+      skippedRecords,
+      ...(cut > 0 || leftOut > 0 ? { shortened: { cut, leftOut } } : {})
     }
   };
 }
@@ -292,9 +311,9 @@ export function importedSessionId(source: SessionImportSource, foreignId: string
 
 /** Land the scanned sessions in the store. Never throws; a session that fails to land is reported. */
 export async function importForeignSessions(options: SessionImportOptions): Promise<SessionImportResult> {
-  const here = path.resolve(options.workspaceRoot);
+  const here = realFolder(options.workspaceRoot);
   const matching = options.scan.sessions.filter((session) =>
-    options.all === true || (session.cwd !== undefined && path.resolve(session.cwd) === here)
+    options.all === true || (session.cwd !== undefined && realFolder(session.cwd) === here)
   );
   const skippedRecords = options.scan.sessions.reduce((sum, session) => sum + session.skippedRecords, 0);
   let existing: readonly DurableRunRecord[] = [];
@@ -418,6 +437,20 @@ export function formatSessionImportResult(result: SessionImportResult, sourceLab
   return `${lines.join("\n")}\n`;
 }
 
+/** What the import limits took away from the sessions this import saved (or would save); undefined when nothing. */
+export function formatShortenedSessions(scan: ForeignSessionScan, result: SessionImportResult): string | undefined {
+  const written = new Set(result.landed.filter((row) => row.outcome === "imported" || row.outcome === "updated").map((row) => row.foreignId));
+  const shortened = scan.sessions.filter((session) => written.has(session.foreignId)).flatMap((session) => session.shortened ?? []);
+  if (shortened.length === 0) return undefined;
+  const cut = shortened.reduce((sum, row) => sum + row.cut, 0);
+  const leftOut = shortened.reduce((sum, row) => sum + row.leftOut, 0);
+  const parts = [
+    ...(cut > 0 ? [`${cut} message${cut === 1 ? "" : "s"} longer than ${SESSION_IMPORT_MAX_MESSAGE_CHARS} characters ${cut === 1 ? "is" : "are"} cut at the end`] : []),
+    ...(leftOut > 0 ? [`the ${leftOut} oldest message${leftOut === 1 ? "" : "s"} of sessions with more than ${SESSION_IMPORT_MAX_MESSAGES} ${leftOut === 1 ? "is" : "are"} left out`] : [])
+  ];
+  return `${shortened.length} imported session${shortened.length === 1 ? " is" : "s are"} not complete: ${parts.join(", and ")}. The other tool's files keep everything.\n`;
+}
+
 function listJsonlFiles(fs: ScanFs, root: string, depth: number): string[] {
   const out: string[] = [];
   const walk = (dir: string, left: number): void => {
@@ -447,10 +480,10 @@ function* jsonLines(text: string): Generator<Record<string, unknown> | undefined
   }
 }
 
-/** The text of a message's content: a plain string, or the joined text of the named block types. */
+/** The text of a message's content as it was written: a plain string, or the joined text of the named block types. */
 function blocksText(content: unknown, textTypes: readonly string[]): string | undefined {
   if (typeof content === "string") {
-    return nonEmpty(content.trim());
+    return nonEmpty(content);
   }
   if (!Array.isArray(content)) {
     return undefined;
@@ -461,20 +494,22 @@ function blocksText(content: unknown, textTypes: readonly string[]): string | un
     if (obj === undefined) continue;
     const type = typeof obj.type === "string" ? obj.type : undefined;
     if (type !== undefined && textTypes.includes(type) && typeof obj.text === "string" && obj.text.trim().length > 0) {
-      parts.push(obj.text.trim());
+      parts.push(obj.text);
     }
   }
   return parts.length > 0 ? parts.join("\n\n") : undefined;
 }
 
 /** Lines the first source writes as user turns that the person never typed (command wrappers, interrupts). */
-function isInjectedClaudeCodeText(text: string): boolean {
+function isInjectedClaudeCodeText(content: string): boolean {
+  const text = content.trimStart();
   return /^<(command-name|command-message|command-args|local-command-stdout|local-command-stderr|system-reminder)>/.test(text)
     || text.startsWith("[Request interrupted by user");
 }
 
 /** The preambles the second source sends as user messages (environment, instructions). */
-function isInjectedCodexText(text: string): boolean {
+function isInjectedCodexText(content: string): boolean {
+  const text = content.trimStart();
   return /^<(environment_context|user_instructions|user_shell_command|turn_aborted)>/.test(text) || text.startsWith("# AGENTS.md instructions");
 }
 
@@ -498,6 +533,20 @@ function nonEmpty(value: string | undefined): string | undefined {
 function oneLine(text: string, max: number): string {
   const flat = text.replace(/\s+/g, " ").trim();
   return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
+}
+
+/**
+ * The folder a path leads to, so that a link and what it points at are one folder. A folder that is gone keeps its path,
+ * and so does one on another computer (`\\server\share`): it is compared by its name, and nothing is looked up there.
+ */
+function realFolder(folder: string): string {
+  const absolute = path.resolve(folder);
+  if (/^[\\/]{2}/u.test(folder)) return absolute;
+  try {
+    return realpathSync(absolute);
+  } catch {
+    return absolute;
+  }
 }
 
 function errorText(error: unknown): string {

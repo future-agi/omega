@@ -12,6 +12,7 @@ import {
   constants,
   existsSync,
   lstatSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   statSync,
@@ -24,6 +25,7 @@ import {
   gitActOf,
   type GitWord,
   gitWord,
+  LEFT,
   OVER,
   REPLACES,
   TAGS,
@@ -49,6 +51,8 @@ import type {
 
 /** In an anti-leak policy: whoever asks a person about commands may hand on the git commands of {@link gitWorkOf}. */
 const GIT_WORK: unique symbol = Symbol.for("omega.sandbox.git-work");
+/** Beside it: which files of a project are read without a question. Without it nobody goes to another branch. */
+const GIT_READS: unique symbol = Symbol.for("omega.sandbox.git-reads");
 
 /** What stands before the commands in an entry that is not resolved, for the one who asks a person. */
 export const GIT_CHANGES = "git changes this repository: ";
@@ -69,6 +73,13 @@ export interface GitWorkPart {
   readonly cwd: string;
   /** It runs only when the part before it worked. */
   readonly needsSuccess: boolean;
+  /** The commands in it that take files into git. */
+  readonly takes: readonly GitAct[];
+}
+/** A branch of this computer, and the commit it stood at when somebody looked. */
+export interface GitBranch {
+  readonly name: string;
+  readonly commit: string;
 }
 /** A command whose words take every file but the protected ones: the folder it runs in, from the root, and what it names. */
 export interface GitAdd {
@@ -83,10 +94,14 @@ export interface GitWork {
   readonly commands: readonly string[];
   /** What can be lost, and where it goes. Sentences without a full stop. */
   readonly says: readonly string[];
+  /** The files that hold secrets and that the person was told about. */
+  readonly secrets: readonly string[];
   /** What the result should say when it worked. */
   readonly notes: readonly string[];
   /** The line makes the repository first. */
   readonly makes: boolean;
+  /** The branch that it goes to. */
+  readonly branch?: GitBranch;
   /** Each command of the line that leaves the protected files out. */
   readonly adds: readonly GitAdd[];
   /**
@@ -298,6 +313,8 @@ export interface Protected {
   readonly names: readonly string[];
   /** Whether another file, by its way from the top, holds secrets too. */
   readonly holds: (file: string) => boolean;
+  /** The files that are read without a question. Undefined, or an answer of undefined, when nobody can say which these are. */
+  readonly reads?: () => ((file: string) => boolean) | undefined;
 }
 const NOTHING_PROTECTED: Protected = { paths: [], names: [], holds: () => false };
 
@@ -340,6 +357,8 @@ export function gitWorkOf(
 
   const acts: GitAct[] = [];
   const parts: Part[] = [];
+  /** The steps that only look, print or go to another folder. */
+  const quiet = new Set<Step>();
   /** Each `cd` before the first other command. */
   let waiting: Step[] = [];
   let dir = start;
@@ -349,6 +368,7 @@ export function gitWorkOf(
     const moved = folderAfter(step, dir, top);
     if (moved === null) return undefined;
     if (moved !== undefined) {
+      quiet.add(step);
       if (last === undefined) waiting.push(step);
       else last.steps.push(step);
       if (last?.steps[0]!.before === "&&" && step.before !== "&&") return undefined;
@@ -367,6 +387,7 @@ export function gitWorkOf(
       if (isElsewhere) return undefined;
     } else if (own === undefined && isUnsure(step, argv)) return undefined;
     acts.push(...(own ?? []));
+    if (own !== undefined && inside.length === 0) quiet.add(step);
     // What only looks or prints goes with the git commands before it.
     const joins = step.before === "&&" || last?.steps[0]!.before !== "&&";
     const isGit = inside.length > 0 || (own !== undefined && last?.isGit === true && joins);
@@ -379,19 +400,32 @@ export function gitWorkOf(
   }
   const commands = [...new Set(acts.flatMap(({ name }) => name ?? []))];
   if (commands.length === 0) return undefined;
-  const later = acts.find(({ brings }) => brings);
-  if (later !== undefined)
-    return `Sandbox command is refused: this form of ${later.name} would put another version of files into the folder, and that is not in the chat yet. Say so, and that the person can run this command in a terminal of their own.`;
+  const over = acts.find(({ brings }) => brings);
+  if (over !== undefined && !isAlone(over, steps, quiet)) return notYet(over);
+  let branch: GitBranch | undefined;
   const settings = makes ? [] : settingsOf(top);
   if (settings === undefined) return CANNOT_ASK;
   const goes = wayOf(acts, settings, top);
   if (typeof goes === "string") return legible(goes);
   const says = new Set([...goes, ...acts.flatMap((act) => act.says)]);
   let notes: readonly string[] = [];
+  let secrets: readonly string[] = [COULD_NOT_LOOK];
   if (!makes) {
     const hooks = hooksOf(acts, settings, top);
     const against = objection(hooks, settings, top);
     if (against !== undefined) return legible(against);
+    if (over !== undefined) {
+      branch = branchOf(over.branch!, top);
+      const not = branch === undefined ? undefined : objectionToBranch(branch, secret, top);
+      if (branch === undefined && !isFar(over.branch!, top))
+        return legible(
+          `Sandbox command is refused: there is no branch ${over.branch}. \`git branch --all\` lists the names.`,
+        );
+      if (branch === undefined || not !== undefined)
+        return refusedBranch(not ?? "only the other side has this branch", over, branch);
+      says.add(`this puts the files of the branch ${branch!.name} into this folder`);
+      if (leavesCommits(top)) says.add(LEFT);
+    }
     const words = hookWords(hooks);
     notes = words.notes;
     for (const text of words.says) says.add(text);
@@ -399,10 +433,15 @@ export function gitWorkOf(
       const some = acts.filter(({ name }) => (name === "git add") === isAdd);
       return [...new Set(some.flatMap((act) => secretsTaken(act, secret, top)))];
     };
-    const added = taken(true);
-    const along = taken(false);
+    const staged = acts.flatMap((act) => secretsStaged(act, secret, top));
+    const added = [...new Set([...taken(true), ...staged])];
+    const along = taken(false).filter((file) => !added.includes(file));
+    secrets = [...added, ...along];
     if (added.length > 0) says.add(`this takes ${someOf(added)} into git`);
     if (along.length > 0) says.add(`this takes your changes of ${someOf(along)} along`);
+    const kept = acts.flatMap((act) => ignoredTaken(act, secret, top));
+    if (kept.length > 0)
+      says.add(`this takes ${someOf(kept)} into git, which .gitignore keeps out`);
   }
   // Before there is a repository, git cannot be asked what is new.
   else if (acts.some(({ name }) => name === "git add"))
@@ -410,15 +449,17 @@ export function gitWorkOf(
   for (const command of steps.flatMap((step) => step.commands)) {
     const own = command.act === undefined ? undefined : withWords(command.act, secret, top);
     if (typeof own === "string") return legible(own);
-    command.act = own;
+    command.act = own !== undefined && branch !== undefined ? toBranch(own, branch) : own;
   }
   const short = parts.flatMap((part) => part.steps.map((step) => ({ step, isGit: part.isGit })));
   return {
     parts: parts.map((part) => partOf(part, argv, isLine, top)),
     commands,
     says: [...says].map(legible),
+    secrets,
     notes: notes.map(legible),
     makes,
+    ...(branch === undefined ? {} : { branch }),
     adds: acts
       .filter((act) => act.takesAll && /^git (?:add|checkout|restore)$/.test(act.name ?? ""))
       .map((act) => ({
@@ -454,11 +495,14 @@ function shortOf(steps: readonly Step[], line: string): string {
       else if (at >= 0) keep(at, at + sign.length);
       end = command.end;
       const { act, words, places } = command;
+      const name = act?.name?.slice("git ".length);
       const verb = words.findIndex(
-        (word) => word !== undefined && `git ${word.text}` === act?.name,
+        (word, at) => at > 0 && (word?.text === name || (word?.text === "stage" && name === "add")),
       );
-      if (verb > 0) for (const place of [first, places[verb]!]) keep(...place);
-      else keep(first[0], regExpTest(ONLY_SPEAKS, words[0]?.text ?? "") ? first[1] : end);
+      if (name !== undefined && verb > 0) {
+        keep(...first);
+        for (const [at, letter] of [...name].entries()) kept[places[verb]![0] + at] = letter;
+      } else keep(first[0], regExpTest(ONLY_SPEAKS, words[0]?.text ?? "") ? first[1] : end);
     }
   }
   return kept.join("");
@@ -525,6 +569,11 @@ function partOf(part: Part, argv: readonly string[], isLine: boolean, top: strin
     isGit: part.isGit,
     cwd: path.relative(top, part.cwd) || ".",
     needsSuccess: part.steps[0]!.before === "&&",
+    takes: part.steps.flatMap(({ commands }) =>
+      commands.flatMap(({ act }) =>
+        /^git (?:add|commit|tag)$/.test(act?.name ?? "") ? [act!] : [],
+      ),
+    ),
   };
 }
 
@@ -547,14 +596,32 @@ function namesAnotherComputer(words: readonly (GitWord | undefined)[], dir: stri
 }
 /** What git, or Omega itself, reads of a repository as soon as it starts there. Each can be a link. */
 const READ_FIRST: readonly string[] =
-  "HEAD commondir config config.worktree hooks index info info/attributes info/exclude objects packed-refs refs refs/heads refs/remotes refs/tags".split(
+  "HEAD commondir config config.worktree hooks index info info/attributes info/exclude logs logs/HEAD objects objects/info objects/info/alternates objects/pack packed-refs refs refs/heads refs/remotes refs/tags shallow".split(
     " ",
   );
+/** Folders in `.git` that hold other repositories, or files of git-lfs. */
+const NOT_ITS_OWN = /^(?:lfs|modules|worktrees)$/;
+/** Whether a link anywhere in `.git` leads to another computer: branches, packs and objects can be links too. */
+function hasLinkThere(folder: string): boolean {
+  const waiting = [folder];
+  try {
+    for (const at of waiting)
+      for (const entry of readdirSync(at, { withFileTypes: true })) {
+        const place = path.join(at, entry.name);
+        const isOther = at === folder && regExpTest(NOT_ITS_OWN, entry.name);
+        if (entry.isDirectory() && !isOther) waiting.push(place);
+        else if (entry.isSymbolicLink() && !isOnThisComputer(place)) return true;
+      }
+    return false;
+  } catch {
+    return true; // what cannot be read is not followed
+  }
+}
 const NAMES_A_FILE = /(?:^|\])\s*(?:path|worktree|excludesfile|attributesfile)\s*=\s*(.*)$/i;
 const INCLUDES = /\[\s*include(?:if)?\b/i;
 /**
  * Whether something in `.git` leads git to another computer, by what stands there. Asked before anything in there is read. On Windows an
- * included file counts as well: it can include others, and nobody reads them here.
+ * included file and another store of objects count as well: each can name others, and nobody reads them here.
  */
 function leadsToAnotherComputer(root: string): boolean {
   const folder = path.join(root, ".git");
@@ -574,9 +641,15 @@ function leadsToAnotherComputer(root: string): boolean {
       .map((value) => value.trim().replaceAll('"', "").replaceAll("\\\\", "\\"));
   if (READ_FIRST.some(isAway)) return true;
   const settings = ["config", "config.worktree"].map(textOfFile);
+  const stores = textOfFile("objects/info/alternates").split("\n");
+  const others = stores.filter((row) => row !== "" && !row.startsWith("#"));
   return (
     [textOfFile("commondir").trim(), ...settings.flatMap(named)].some(isAway) ||
-    (process.platform === "win32" && settings.some((text) => regExpTest(INCLUDES, text)))
+    others.some((row) => isAway(path.resolve(folder, "objects", row.replaceAll('"', "")))) ||
+    (process.platform === "win32" &&
+      (others.length > 0 ||
+        settings.some((text) => regExpTest(INCLUDES, text)) ||
+        hasLinkThere(folder)))
   );
 }
 function isFolder(target: string): boolean {
@@ -720,6 +793,17 @@ function withWords(act: GitAct, secret: Protected, root: string): GitAct | strin
   return `Sandbox command is refused: ${folder} may hold a protected file${found === undefined ? "" : ` (${found.split("\0")[0]})`} that these words would take along. Name the files one by one, without a pattern or a folder among them.`;
 }
 
+/** The files and folders that `act` names, for a question to git from the top of the repository; all of it when it names none. */
+function placesOf(act: GitAct, root: string): readonly string[] {
+  if (act.files.length === 0) return [":/"];
+  const under = path.relative(root, act.target).split(path.sep).join("/");
+  return act.files.map(({ text }) => {
+    const place = regExpReplace(path.posix.join(under, text), /\/$/u, "");
+    if (text.startsWith(":") || place === ".") return ":/";
+    const isPlace = isName(text) || isFile(path.resolve(act.target, text));
+    return `:(top${isPlace ? ",literal" : ""})${place}`;
+  });
+}
 /**
  * What a command takes along that holds secrets, by the names of the files. The protected ones are left out of a `git add`; the
  * others are files like any other for the chat, but whoever says yes should know that they go into git.
@@ -730,22 +814,78 @@ function secretsTaken(act: GitAct, secret: Protected, root: string): readonly st
   const isAdd = act.name === "git add";
   const takesNew = act.takesAll && (isAdd ? !has("-u", "--update") : act.name === "git stash");
   if (!(takesNew || isAdd || act.takesKnown)) return [];
-  const under = path.relative(root, act.target).split(path.sep).join("/");
-  const places = act.files.map(({ text }) => {
-    const place = regExpReplace(path.posix.join(under, text), /\/$/u, "");
-    if (text.startsWith(":") || place === ".") return ":/";
-    const isPlace = isName(text) || isFile(path.resolve(act.target, text));
-    return `:(top${isPlace ? ",literal" : ""})${place}`;
-  });
   const which = ["-m", ...(takesNew ? ["-o"] : [])];
   const isForced = isAdd ? has("-f", "--force") : has("-a", "--all");
   const known = takesNew && !isForced ? ["--exclude-standard"] : [];
-  const where = places.length > 0 ? places : [":/"];
+  const where = placesOf(act, root);
   const listed = askWithin(LOOK_MS, root, "ls-files", "-z", ...which, ...known, "--", ...where);
   if (listed === undefined) return [COULD_NOT_LOOK];
   const files = listed.split("\0").filter((file) => file !== "");
   const isClosed = (file: string): boolean => isSecret(path.join(root, file), secret, root);
   return files.filter((file) => (isClosed(file) ? !act.takesAll : secret.holds(file)));
+}
+/** What `git add -f` takes although git ignores it here: somebody kept it out on purpose. */
+function ignoredTaken(act: GitAct, secret: Protected, root: string): readonly string[] {
+  const isForced = act.words.some(({ text }) => /^(?:-f|--force)$/.test(text));
+  if (act.name !== "git add" || !isForced) return [];
+  const args = ["ls-files", "-z", "-o", "-i", "--exclude-standard", "--", ...placesOf(act, root)];
+  const listed = askWithin(LOOK_MS, root, ...args);
+  if (listed === undefined) return ["files (Omega could not look which ones)"];
+  const files = listed.split("\0").filter((file) => file !== "");
+  // The others are named already, or stay out.
+  return files.filter(
+    (file) => !secret.holds(file) && !isSecret(path.join(root, file), secret, root),
+  );
+}
+/** What a commit takes that is not in the words: the secrets that lie in the index already, and a file its text comes from. */
+function secretsStaged(act: GitAct, secret: Protected, root: string): readonly string[] {
+  const isClosed = (file: string): boolean =>
+    secret.holds(file) || isSecret(path.join(root, file), secret, root);
+  const texts = act.texts.flatMap((text) => {
+    const place = path.resolve(act.target, text);
+    const ways = [place, realOf(place)].map((one) =>
+      path.relative(root, one).split(path.sep).join("/"),
+    );
+    return ways.some(isClosed) ? [ways[0]!] : [];
+  });
+  if (act.name !== "git commit") return texts;
+  // With files behind it a commit takes only these, but for `-i`, which takes them beside everything that lies in the index.
+  const isAll = act.words.some(({ text }) => /^(?:-i|--include)$/.test(text));
+  const where = isAll ? [":/"] : placesOf(act, root);
+  const args = [
+    "--cached",
+    "--name-only",
+    "--no-renames",
+    "--no-ext-diff",
+    "--diff-filter=d",
+    "-z",
+  ];
+  const listed = ask(root, "diff", ...args, "--", ...where);
+  if (listed === undefined) return [...texts, COULD_NOT_LOOK];
+  return [...texts, ...listed.split("\0").filter((file) => file !== "" && isClosed(file))];
+}
+const realOf = (place: string): string => {
+  try {
+    return isOnThisComputer(place) ? realpathSync(place) : place;
+  } catch {
+    return place;
+  }
+};
+/** Why a part may not run after all: the parts before it made or staged a secret that nobody was asked about. */
+function unseen(
+  acts: readonly GitAct[],
+  { secrets }: GitWork,
+  secret: Protected,
+  root: string,
+): string | undefined {
+  if (secrets.includes(COULD_NOT_LOOK)) return undefined;
+  for (const act of acts) {
+    const all = [...secretsTaken(act, secret, root), ...secretsStaged(act, secret, root)];
+    const fresh = all.filter((file) => !secrets.includes(file));
+    if (fresh.length > 0)
+      return `Sandbox command is refused: ${act.name} would take ${someOf([...new Set(fresh)])} into git now, and that was not there when the line was looked at. Run it in a call of its own, so that the person is asked.`;
+  }
+  return undefined;
 }
 const COULD_NOT_LOOK = "files that hold secrets, if there are some (Omega could not look),";
 const LOOK_MS = 1_500;
@@ -753,6 +893,147 @@ const someOf = (files: readonly string[]): string =>
   files.length > 3
     ? `${files.slice(0, 3).join(", ")} and ${files.length - 3} more`
     : files.join(", ");
+
+// To another branch -------------------------------------------------------------------------------------------------
+
+/** Whether `over` is the one command of the line that changes something so far, and nothing hides how it ends. */
+const isAlone = (over: GitAct, steps: readonly Step[], quiet: ReadonlySet<Step>): boolean => {
+  const at = steps.findIndex(({ commands }) => commands.some(({ act }) => act === over));
+  const others = steps.flatMap(({ commands }) => commands.flatMap(({ act }) => act?.name ?? []));
+  return (
+    over.branch !== undefined &&
+    others.length === 1 &&
+    steps[at]!.commands.length === 1 &&
+    steps.slice(0, at).every((step) => quiet.has(step)) &&
+    !steps.some(({ hasOr }) => hasOr)
+  );
+};
+const notYet = ({ name }: GitAct): string => {
+  const works =
+    name === "git switch" || name === "git checkout"
+      ? " What works after one yes is `git switch NAME`, for a branch that is on this computer: no option, nothing before it that changes something, no other git command that does, and no `|` or `||`. For everything else say"
+      : " Say";
+  return `Sandbox command is refused: this form of ${name} would put another version of files into the folder, and that is not in the chat yet.${works} so, and that the person can run this command in a terminal of their own.`;
+};
+/** A name that can be typed as it stands: every shell takes it as one plain word. */
+const TYPED_AS_IT_STANDS = /^[A-Za-z0-9][A-Za-z0-9_./-]*$/;
+/** The reason, and the command for the person when the branch has such a name. */
+const refusedBranch = (why: string, { name, branch }: GitAct, to?: GitBranch): string => {
+  const target = to?.name ?? branch ?? "";
+  const how = TYPED_AS_IT_STANDS.test(target)
+    ? `type it in a terminal of their own: \`${name} ${target}\``
+    : "run this command in a terminal of their own.";
+  return `Sandbox command is refused: ${legible(why)}. Say so, and that the person can ${how}`;
+};
+
+/** The commit at the end of a branch, by its whole name: no tag, no commit and no branch of the other side has that name. */
+const tipOf = (name: string, root: string): string | undefined =>
+  ask(root, "show-ref", "--verify", "--hash", "--", `refs/heads/${name}`)?.trim() || undefined;
+/** The branch that `word` names; `-` is the one before this. */
+function branchOf(word: string, root: string): GitBranch | undefined {
+  const name = word === "-" ? ask(root, "check-ref-format", "--branch", "@{-1}")?.trim() : word;
+  const commit = name === undefined || name.startsWith("-") ? undefined : tipOf(name, root);
+  return commit === undefined ? undefined : { name: name!, commit };
+}
+
+/** Whether a remote of the project has a branch of this name. */
+const isFar = (name: string, root: string): boolean =>
+  isName(name) &&
+  (ask(root, "for-each-ref", "--format=%(refname)", `refs/remotes/*/${name}`) ?? "") !== "";
+
+const namesOf = (listed: string | undefined): readonly string[] | undefined =>
+  listed?.split("\0").filter((name) => name !== "");
+/** A name as the disks of macOS and Windows take it: `.OMEGA`, `.omega.` and `.omega` are one file there. */
+const folded = (file: string): string =>
+  regExpReplace(
+    regExpReplace(file.normalize("NFC"), /\p{Default_Ignorable_Code_Point}/gu, ""),
+    /[. ]+(?=\/|$)/gu,
+    "",
+  )
+    .toUpperCase()
+    .toLowerCase();
+/** `OMEGA~1`: Windows opens a file with a long name by such a short one too. */
+const isShort = (file: string): boolean => process.platform === "win32" && /~\d/.test(file);
+/** What git has begun and not ended. */
+const BEGUN = ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG", "rebase-merge"];
+
+/**
+ * Why nobody goes to `branch` from here by a yes. The way is open only when each file that changes is one that git knows, holds
+ * no secrets, and is none that is read without a question, and when nothing that git does not know lies where a file goes.
+ */
+function objectionToBranch(
+  { name, commit }: GitBranch,
+  secret: Protected,
+  root: string,
+): string | undefined {
+  if ([...BEGUN, "rebase-apply"].some((file) => isThere(path.join(root, ".git", file))))
+    return "git is in the middle of a merge, a rebase or the like here";
+  const reads = secret.reads?.();
+  if (reads === undefined)
+    return "Omega cannot tell what the files of another branch would start here: this project has hooks or a setup command of its own, or programs are started from its folder";
+  const args = ["-r", "-z", "--no-renames", "--ignore-submodules=none"];
+  // `:old mode, new mode, old object, new object, letter`, and the name.
+  const rows = ask(root, "diff-tree", ...args, "HEAD", commit, "--")?.split("\0");
+  const fresh = ["--cached", "--diff-filter=D", "--name-only", "--no-renames", "-z", commit, "--"];
+  const added = namesOf(ask(root, "diff-index", ...fresh));
+  if (rows === undefined || added === undefined)
+    return `git gave no answer about what is different in ${name}`;
+  const changed = rows.filter((_row, at) => at % 2 === 1);
+  const isAny = (file: string, is: (file: string) => boolean): boolean =>
+    is(file) || is(folded(file));
+  const isClosed = (file: string): boolean =>
+    secret.holds(file) || isSecret(path.join(root, file), secret, root);
+  const read = changed.filter((file) => isAny(file, reads));
+  if (read.length > 0)
+    return `the branch ${name} has another version of ${someOf(read)}. Omega reads such files without a question, and they can start programs or tell it what to do`;
+  const closed = changed.filter((file) => isShort(file) || isAny(file, isClosed));
+  if (closed.length > 0)
+    return `the branch ${name} has another version of ${someOf(closed)}, and such files hold secrets`;
+  const other = rows.findIndex((row, at) => at % 2 === 0 && /^:(?:160000|\d+ 160000) /.test(row));
+  if (other >= 0)
+    return `${rows[other + 1]} is a repository of its own, with another version there`;
+  const gone = added.flatMap((file) => goneFor(file, root) ?? [file]);
+  return gone.length === 0
+    ? undefined
+    : `git would write over ${someOf([...new Set(gone)])} here, and Omega cannot tell that nothing is lost`;
+}
+/** What goes when `name` is written: what lies there, a repository on the way, or everything in a folder that git does not know. */
+function goneFor(name: string, root: string): readonly string[] | undefined {
+  const parts = name.split("/");
+  for (let length = 1; length <= parts.length; length += 1) {
+    const way = parts.slice(0, length).join("/");
+    const found = lstatSync(path.join(root, way), { throwIfNoEntry: false });
+    if (found === undefined) return [];
+    if (!found.isDirectory()) return [way];
+    if (isThere(path.join(root, way, ".git"))) return [`${way}/`];
+    if (length === parts.length)
+      return namesOf(ask(root, "ls-files", "-z", "-o", "--", `:(top,literal)${way}`));
+  }
+  return [];
+}
+/** Whether no branch is checked out, and no name holds the commits that were made there. */
+function leavesCommits(root: string): boolean {
+  if (ask(root, "symbolic-ref", "-q", "HEAD") !== undefined) return false;
+  const held = ["--branches", "--tags", "--remotes"];
+  return ask(root, "rev-list", "-1", "HEAD", "--not", ...held, "--")?.trim() !== "";
+}
+/** Why nobody goes there after all: the branch is not where it was, or something came in between. */
+function moved(branch: GitBranch | undefined, secret: Protected, root: string): string | undefined {
+  if (branch === undefined) return undefined;
+  const why =
+    tipOf(branch.name, root) === branch.commit
+      ? objectionToBranch(branch, secret, root)
+      : `the branch ${branch.name} moved while Omega looked at it`;
+  return why === undefined ? undefined : `Sandbox command is refused: ${why}. Try it once more.`;
+}
+/** Only to a branch of this computer, and git itself stops where it would write over a file that it ignores. */
+function toBranch(act: GitAct, { name }: GitBranch): GitAct {
+  if (act.branch === undefined) return act;
+  const verb = act.name!.slice("git ".length);
+  const texts = [verb, "--no-overwrite-ignore", "--no-guess", name];
+  const words = [...texts, ...(verb === "checkout" ? ["--"] : [])].map(gitWord);
+  return { ...act, words: [act.words[0]!, ...words] };
+}
 
 // Where it goes ----------------------------------------------------------------------------------------------------
 
@@ -974,6 +1255,18 @@ const gitWorkFlag = (antiLeak: SandboxAntiLeakPolicy | undefined): unknown =>
     ? (antiLeak as { readonly [GIT_WORK]?: unknown })[GIT_WORK]
     : undefined;
 const isEnvFile = (file: string): boolean => path.posix.basename(file) === ".env";
+/** Which files of the project in `root` are read without a question; undefined when nobody says it. */
+function readsIn(
+  antiLeak: SandboxAntiLeakPolicy | undefined,
+  root: string,
+): ((file: string) => boolean) | undefined {
+  const rule: unknown =
+    antiLeak !== undefined && Object.hasOwn(antiLeak, GIT_READS)
+      ? (antiLeak as { readonly [GIT_READS]?: unknown })[GIT_READS]
+      : undefined;
+  const reads: unknown = typeof rule === "function" ? rule(root, isOnThisComputer) : undefined;
+  return typeof reads === "function" ? (file) => reads(file) !== false : undefined;
+}
 
 /** What git runs with there: nothing behind the command, no hook that came in between, and no other repository. */
 const FIXED_SETTINGS: readonly (readonly [string, string])[] = [
@@ -991,8 +1284,13 @@ export function policyForGitWork(
   root: string,
   pushes = false,
 ): LocalSandboxPolicy {
-  const { [GIT_WORK]: _handsOn, ...antiLeak } = { ...policy.antiLeak } as SandboxAntiLeakPolicy & {
+  const {
+    [GIT_WORK]: _handsOn,
+    [GIT_READS]: _reads,
+    ...antiLeak
+  } = { ...policy.antiLeak } as SandboxAntiLeakPolicy & {
     readonly [GIT_WORK]?: unknown;
+    readonly [GIT_READS]?: unknown;
   };
   // A file that a shell reads before the line belongs to the project's own commands, not to git.
   const { BASH_ENV: _bash, ENV: _sh, ...env } = policy.env ?? {};
@@ -1032,6 +1330,7 @@ function protectedBy({ antiLeak }: LocalSandboxPolicy, root: string): Protected 
     paths: paths.map((way) => way.split(path.sep).join("/")),
     names: (antiLeak?.forbiddenNames ?? []).filter((name) => name !== "" && name !== ".git"),
     holds: typeof flag === "function" ? (file) => flag(file) === true : isEnvFile,
+    reads: () => readsIn(antiLeak, root),
   };
 }
 
@@ -1127,6 +1426,18 @@ export class GitWorkRunner {
       const before = all;
       const spent = performance.now() - started;
       const one = ofPart(command, part, index === 0, spent, before?.exitCode ?? 0);
+      if (part.isGit) {
+        const root = real(host.root) ?? host.root;
+        const secret = protectedBy(host.policy, host.root);
+        const found =
+          moved(work.branch, secret, root) ??
+          (before === undefined ? undefined : unseen(part.takes, work, secret, root));
+        if (found !== undefined) {
+          if (before === undefined) throw new Error(legible(found));
+          const line = before.stderr === "" || before.stderr.endsWith("\n") ? "" : "\n";
+          return { ...before, exitCode: 1, stderr: `${before.stderr}${line}${legible(found)}\n` };
+        }
+      }
       try {
         const result = part.isGit
           ? await this.withGit(host, work, (box) => box.run(one))

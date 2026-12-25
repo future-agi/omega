@@ -5,7 +5,7 @@ export {
   type TaskTreeArtifactPendingNodeInput,
   type TaskTreeArtifactPendingSummary,
 } from "./degradation.js";
-export { formatTaskTreeNodeArtifact } from "./format.js";
+export { formatTaskTreeNodeArtifact, taskTreeNodeArtifactAnswer } from "./format.js";
 export {
   missingTaskTreeNodeArtifactRecorderResult,
   taskTreeNodeArtifactFailureAction,

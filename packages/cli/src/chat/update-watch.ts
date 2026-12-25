@@ -26,10 +26,11 @@ import {
 } from "../update/package-manager-update.js";
 import { ownerRunWords } from "../update/other-owner.js";
 import { commandLine, visibleText } from "../update/registry-rollback.js";
-import { isNewerVersion } from "../update/release-source.js";
+import { isNewerVersion, releaseConfigPath } from "../update/release-source.js";
 import {
   persistUpdateCheckState,
   readUpdateCheckState,
+  updateCheckCachePath,
   updateCheckDue,
 } from "../update/start-notice.js";
 import {
@@ -48,6 +49,8 @@ export type UpdateLine = (savedChat: string | undefined) => string;
 export interface UpdateWatch {
   /** A version nobody has named in this window yet. */
   readonly poll: () => UpdateLine | undefined;
+  /** The files that `poll` reads. Without a change of one of them it has to be asked only once an hour. */
+  readonly places?: readonly string[];
 }
 
 export interface UpdateWatchInput {
@@ -78,6 +81,7 @@ export function createUpdateWatch(input: UpdateWatchInput): UpdateWatch {
   const installed = input.installed ?? installedVersion;
   const saidInstalled = new Set<string>();
   return {
+    places: [...installedPlaces(), releaseConfigPath(env), updateCheckCachePath(env)],
     poll: () => {
       const next = installed();
       if (next !== undefined && isNewerVersion(running, next)) {
@@ -130,19 +134,34 @@ export function createUpdateWatch(input: UpdateWatchInput): UpdateWatch {
  * where the package manager keeps each version in a folder of its own (Homebrew, pnpm), it stays, and `/restart` too.
  */
 export function installedVersion(entry: string | undefined = process.argv[1]): string | undefined {
-  if (entry === undefined) return undefined;
   try {
-    let dir = path.dirname(realpathSync(entry));
-    for (let hop = 0; hop < 4; hop += 1, dir = path.dirname(dir)) {
-      const file = path.join(dir, "package.json");
-      if (!existsSync(file)) continue;
-      const { version } = JSON.parse(readFileSync(file, "utf8")) as { readonly version?: unknown };
-      return typeof version === "string" ? version : undefined;
-    }
+    const file = packageFileOf(entry);
+    if (file === undefined) return undefined;
+    const { version } = JSON.parse(readFileSync(file, "utf8")) as { readonly version?: unknown };
+    return typeof version === "string" ? version : undefined;
   } catch {
     // an update is replacing it at this moment: the next look finds it
   }
   return undefined;
+}
+
+function packageFileOf(entry: string | undefined): string | undefined {
+  if (entry === undefined) return undefined;
+  let dir = path.dirname(realpathSync(entry));
+  for (let hop = 0; hop < 4; hop += 1, dir = path.dirname(dir)) {
+    const file = path.join(dir, "package.json");
+    if (existsSync(file)) return file;
+  }
+  return undefined;
+}
+
+/** The file this process was started with, which can be a link to another version later, and the package it lies in. */
+function installedPlaces(entry = process.argv[1]): readonly string[] {
+  try {
+    return [entry, packageFileOf(entry)].filter((place) => place !== undefined);
+  } catch {
+    return entry === undefined ? [] : [entry];
+  }
 }
 
 function canWrite(dir: string, platform: NodeJS.Platform): boolean {

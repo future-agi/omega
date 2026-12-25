@@ -10,6 +10,13 @@ A coding agent with three guards. It works only in a throwaway copy of the proje
 omega hub run coding-agent
 ```
 
+Without the Omega command line, in this folder:
+
+```bash
+npm install
+node main.ts
+```
+
 A scripted model plays the coder. The sandbox copy, the policy, the test run and the promotion are real code, using only Node.
 
 It prints:

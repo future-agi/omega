@@ -242,3 +242,31 @@ describe("approve with edited arguments", () => {
     expect(authorized).toEqual([{ version: "2.4.0", environment: "staging" }]);
   });
 });
+
+describe("approval answers from a form", () => {
+  const answered = (approved: string, rest: object = {}) =>
+    fixture(() => ({ approved, ...rest }) as unknown as ToolApprovalDecision);
+
+  it("a posted no does not run the tool, and a posted yes does", async () => {
+    const no = answered("false", { reason: "Not today." });
+    expect((await no.run()).toolResults[0]).toMatchObject({ ok: false, error: "Not today." });
+    expect(no.ran).toEqual([]);
+    const yes = answered("on");
+    expect((await yes.run()).toolResults[0]).toMatchObject({ ok: true });
+    expect(yes.ran).toEqual([{ version: "2.4.0", environment: "prod" }]);
+  });
+
+  it("an edit posted with a yes in words is what runs", async () => {
+    const f = answered("true", { arguments: { version: "2.4.0", environment: "staging" } });
+    await f.run();
+    expect(f.ran).toEqual([{ version: "2.4.0", environment: "staging" }]);
+  });
+
+  it("a handler that returns true or nothing ends the run before the tool, with what to return", async () => {
+    for (const returned of [true, undefined]) {
+      const f = fixture(() => returned as never);
+      await expect(f.run()).rejects.toThrow("Return an object: { approved: true } or { approved: false }");
+      expect(f.ran).toEqual([]);
+    }
+  });
+});

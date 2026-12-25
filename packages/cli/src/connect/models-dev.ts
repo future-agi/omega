@@ -72,7 +72,7 @@ interface ModelsDevApi {
   readonly [providerId: string]: {
     readonly models?: {
       readonly [modelId: string]: {
-        readonly cost?: { readonly input?: number; readonly output?: number };
+        readonly cost?: { readonly input?: number; readonly output?: number }; readonly status?: string;
       };
     };
   };
@@ -102,7 +102,7 @@ export function foldModelsDevApi(api: ModelsDevApi): Partial<Record<ConnectVendo
         rates[id] = [cost.input, cost.output];
       }
     }
-    out[vendor as ConnectVendor] = { models: ids, rates };
+    const deprecated = ids.filter((id) => ownStatus(models[id]) === "deprecated"); out[vendor as ConnectVendor] = { models: ids, rates, ...(deprecated.length > 0 ? { deprecated } : {}) };
   }
   return out;
 }
@@ -478,3 +478,14 @@ export function sanitizeFirstSeen(value: unknown): Partial<Record<ConnectVendor,
 
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
 import { readFileSync } from "node:fs";
+
+/** The model's own `status` at models.dev ("deprecated", "beta"), never an inherited one. */
+const ownStatus = (model: object | undefined): unknown =>
+  model === undefined ? undefined : Object.getOwnPropertyDescriptor(model, "status")?.value;
+
+/** Whether models.dev marks the model as deprecated: by the freshest list of this process, else by the bundled one. */
+export function isDeprecatedModel(vendor: string, modelId: string): boolean {
+  if (!isConnectVendorKey(vendor)) return false;
+  const list = refreshedCatalog[vendor]?.deprecated ?? MODELS_DEV_SNAPSHOT[vendor]?.deprecated ?? [];
+  return list.includes(modelId);
+}

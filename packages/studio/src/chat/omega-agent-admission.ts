@@ -2,8 +2,8 @@
 // the harness's compactable transcript. Reserve the session synchronously before asynchronous dispatch.
 import { canonicalJson, type AgentWorkflow, type AgentWorkflowRunInput } from "@omega/core";
 import { StudioProtocolError, studioChatTurnOf } from "@omega/studio-protocol";
+import { runRow, type StudioRunRow } from "../runs/run-row.js";
 import type { StudioExecutionContext } from "../run-execution.js";
-import type { StudioRunIndexEntry } from "../runs/run-index.js";
 import type { StudioRunEventStore, StudioRunIndexStore } from "../runs/run-store.js";
 import { StudioChatTree } from "./transcript.js";
 import { omegaAgentHistoryMismatch, omegaAgentLedgerRevision } from "./omega-agent-revision.js";
@@ -22,8 +22,8 @@ export function isOmegaAgentWorkflow(workflow: AgentWorkflow): boolean {
 /** One harness session's durable ledger, independent of which HTTP route originally linked its runs. */
 export async function omegaAgentSessionRuns(
   index: StudioRunIndexStore, events: StudioRunEventStore, workflowId: string, sessionId: string
-): Promise<StudioRunIndexEntry[]> {
-  const rows: StudioRunIndexEntry[] = [];
+): Promise<StudioRunRow[]> {
+  const rows: StudioRunRow[] = [];
   for (const row of await index.list()) {
     if (row.workflowId === workflowId && Object.hasOwn(row.input, "sessionId") && row.input.sessionId === sessionId &&
       await omegaAgentRunWasAdmitted(events, row.id)) rows.push(row);
@@ -105,7 +105,7 @@ export async function omegaAgentExpectedRevision(
   const sessionId = Object.hasOwn(input, "sessionId") ? input.sessionId : undefined;
   // An unnamed run owns a fresh implicit harness session. On resume its own row is the entire ledger,
   // not an empty ledger at revision zero. A named session includes every earlier admitted run as well.
-  const current = options.continuingRunId === undefined ? undefined : await ctx.index.get(options.continuingRunId);
+  const current = options.continuingRunId === undefined ? undefined : await runRow(ctx.index, options.continuingRunId);
   if (options.continuingRunId !== undefined && (current === undefined ||
     current.workflowId !== ctx.fixture.workflow.id || !(await omegaAgentRunWasAdmitted(ctx.events, current.id)))) throw omegaAgentHistoryMismatch();
   const rows = sessionId === undefined ? (current === undefined ? [] : [current]) :

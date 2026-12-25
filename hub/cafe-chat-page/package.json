@@ -1,5 +1,8 @@
 {
   "name": "omega-hub-cafe-chat-page",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "dependencies": {
+    "@omega/core": "npm:@future-agi/omega-core@^1"
+  }
 }

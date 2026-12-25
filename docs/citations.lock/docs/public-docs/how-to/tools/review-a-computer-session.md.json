@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/tools/review-a-computer-session.md": {
-      "packages/computer-use-provider/src/agent.ts:177-188": [{ "text": "function andApprovals(controller: ComputerUseController, policy: ToolApprovalHandler, caller: ToolApprovalHandler): ToolApprovalHandler {", "sha": "ee40cb99be57" }],
+      "packages/computer-use-provider/src/agent.ts:177-188": [{ "text": "function andApprovals(controller: ComputerUseController, policy: ToolApprovalHandler, caller: ToolApprovalHandler): ToolApprovalHandler {", "sha": "1bfcca7c1522" }],
       "packages/computer-use-provider/src/controller.ts:213-222": [{ "text": "recordRefusedCall(tool: string, args: JsonObject, reason: string): void {", "sha": "ba78cc38eadc" }],
       "packages/computer-use-provider/src/controller.ts:348-363": [{ "text": "const event = this.record.append({ kind: \"action\", tool, action, risk: decision.risk,", "sha": "79f5863a27d1" }],
       "packages/computer-use-provider/src/governance.ts:29-36": [{ "text": "export function createComputerUseApprovalHandler(controller: ComputerUseController): ToolApprovalHandler {", "sha": "5a504e31c417" }],

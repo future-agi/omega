@@ -73,6 +73,22 @@ The test builds and deploys the two-node fixture, checks health, and makes a sta
 
 </details>
 
+## A failed run of a TypeScript agent
+
+The run's error names the kind of the error, its code, and the first file and line of your project on its way:
+
+```text
+Agent execution failed: TypeError (src/agent.ts:14)
+```
+
+It never holds the error's own text, which can carry what a user typed.
+
+- **`omega dev`** prints the whole error, with what caused it, in its own terminal (stderr). The values of your project's keys are hidden, as in everything an agent prints there.
+- **`omega serve`** prints one line with the kind, code, file and line. To see the whole error, run the project with `omega dev` and send the same input.
+- **`omega dev --content-lane off`** prints nothing about the failed run.
+
+A process that you start with your own `bridge.command` prints only what you print.
+
 ## Google ADK: runtime-child scope
 
 The recorded checks used a Gemini model stand-in, not the real Gemini service:

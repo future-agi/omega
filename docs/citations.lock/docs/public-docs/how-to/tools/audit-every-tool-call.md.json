@@ -18,8 +18,8 @@
       "packages/core/src/harness-os/syscall/table.ts:129-130": [{ "text": "// Record EVERY decision (allow AND deny) to the shared hash-chained ledger before acting on it.", "sha": "aff762181091" }],
       "packages/core/src/harness-os/syscall/table.ts:224-241": [{ "text": "function mergePolicyWithCapabilities(base: OmegaAccessPolicy, capabilities: CapabilitySet): OmegaAccessPolicy {", "sha": "d7016c118f6b" }],
       "packages/core/src/harness-os/syscall/table.ts:81-173": [{ "text": "/** Construct the syscall table. Thin factory so wiring reads as composition, not construction. */", "sha": "71de502f2002" }],
-      "packages/core/src/runtime.ts:7825-7882": [{ "text": "\"tool-result media is not persisted and cannot be replayed safely.\",", "sha": "52117b087f0f" }],
-      "packages/core/src/runtime.ts:7870-7921": [{ "text": "journalStepId: existing.stepId,", "sha": "5b274c9125ac" }],
+      "packages/core/src/runtime.ts:7825-7882": [{ "text": "\"tool-result media is not persisted and cannot be replayed safely.\",", "sha": "fd22af58b83c" }],
+      "packages/core/src/runtime.ts:7870-7921": [{ "text": "journalStepId: existing.stepId,", "sha": "8e131043c6f6" }],
       "packages/core/src/runtime.ts:7891": [{ "text": "...journaledMiddlewareEdits(existing.metadata), ...(replayedApprovalEdit(existing.metadata)?.trace ?? {})", "sha": "7066b65c24d1" }],
       "packages/core/src/runtime.ts:7891-7901": [{ "text": "...journaledMiddlewareEdits(existing.metadata), ...(replayedApprovalEdit(existing.metadata)?.trace ?? {})", "sha": "053bc045d2c2" }],
       "packages/core/src/types.ts:1891-1910": [{ "text": "export type ToolPermissionSurface =", "sha": "0545faa3cf60" }]

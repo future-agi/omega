@@ -16,6 +16,8 @@ export interface ProviderCredential {
   readonly account?: { readonly id: string; readonly label: string };
   /** For a saved sign-in that goes to a server which a variable names, and not to the provider it was made for. */
   readonly elsewhere?: OtherServer | undefined;
+  /** What was saved with it, such as the company's GitHub that a sign-in was made for. */
+  readonly meta?: Readonly<Record<string, string>> | undefined;
   /** What an earlier chat noted about this entry of connect.json: the provider had ended it. */
   readonly ended?: EndedMark | undefined;
   /** Notes in connect.json that the provider ended this entry, or with undefined that it answers again. */

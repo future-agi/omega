@@ -3,7 +3,9 @@
 import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { FileMemoryStore } from "@omega/core";
 import { changedSince, isIgnoredProjectPath, studioOwnFiles, watchStudioProject, type StudioProjectWatcher } from "./watcher.js";
 
 const cleanups: Array<() => void> = [];
@@ -113,6 +115,36 @@ describe("project watcher", () => {
     for (let tries = 0; tries < 50 && batches.length === 0; tries += 1) await wait(50);
     await wait(200);
     expect(batches).toEqual([["entries/a.ts"]]);
+  });
+
+  it("is not started by a database or a memory file the project's agents write, and still by the files beside them", async () => {
+    const root = realpathSync(mkdtempSync(path.join(tmpdir(), "omega-studio-watch-stores-")));
+    cleanups.push(() => rmSync(root, { recursive: true, force: true }));
+    const data = path.join(root, "data");
+    mkdirSync(data);
+    await wait(100);
+    const batches: string[][] = [];
+    const watcher = watchStudioProject({ root, debounceMs: 200, onChange: (files) => { batches.push([...files]); } });
+    cleanups.push(() => watcher.close());
+    await wait(100);
+    const memory = new FileMemoryStore(path.join(data, "customers.json"));
+    for (const turn of [1, 2]) {
+      // Opened and closed by the turn, as a tool does: SQLite removes the files beside the database again.
+      for (const mode of ["WAL", "DELETE"]) {
+        const db = new DatabaseSync(path.join(data, `${mode}.sqlite`));
+        db.exec(`PRAGMA journal_mode=${mode}; CREATE TABLE IF NOT EXISTS facts (n); INSERT INTO facts VALUES (${turn})`);
+        db.close();
+      }
+      await memory.put({ scope: "global", content: `Fact ${turn}`, tags: [], importance: 0.5 });
+      await memory.search({ text: "Fact", scopes: ["global"] });
+      await wait(700);
+      expect(batches, `turn ${turn}`).toEqual([]);
+    }
+    writeFileSync(path.join(data, "prices.json"), "{}");
+    writeFileSync(path.join(data, "customers.json.ts"), "export {};");
+    for (let tries = 0; tries < 50 && batches.length === 0; tries += 1) await wait(50);
+    await wait(300);
+    expect(batches).toEqual([["data/customers.json.ts", "data/prices.json"]]);
   });
 
   it("takes a file last changed before the worker began loading for no change (a late event of a fresh copy); a gone one is", async () => {

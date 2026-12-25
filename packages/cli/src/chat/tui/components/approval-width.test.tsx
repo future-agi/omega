@@ -10,7 +10,7 @@ const savedCiEnv = vi.hoisted(() => {
 });
 
 import { Terminal } from "@xterm/headless";
-import { Box, cellsAtMost, render as inkRender } from "ink";
+import { Box, cellsAtMost, render as inkRender, useStdout } from "ink";
 import stringWidth from "string-width";
 import type { ReactElement } from "react";
 import { buildTrustCeremony } from "../../directory-trust.js";
@@ -93,9 +93,16 @@ async function screenOf(
     pause() {},
     read: () => null,
   });
+  // Ink holds a frame back for a moment when the one before was slow to draw.
+  let paintPending = (): void => {};
+  const Painter = () => {
+    ({ paintPending } = useStdout());
+    return null;
+  };
   const screen = (content?: ReactElement) => (
     <Box flexDirection="column" height={rows}>
       {content}
+      <Painter />
     </Box>
   );
   const instance = inkRender(screen(), {
@@ -112,6 +119,7 @@ async function screenOf(
     terminal.dispose();
   });
   instance.rerender(screen(tree));
+  paintPending();
   await new Promise<void>((resolve) => terminal.write("", resolve));
   return Array.from(
     { length: rows },

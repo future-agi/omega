@@ -3,7 +3,7 @@
  * pointer is at, read from the commands that moved it, and the window that has the keyboard when an app starts while the person can take over.
  */
 import { ComputerDesktopError } from "./desktop-error.js";
-import { checkFocusAtPersonInput, handBackSignal, personPressSignal } from "./xdotool-input.js";
+import { checkFocusAtPersonInput, handBackSignal, personPressSignal, type FocusCheck } from "./xdotool-input.js";
 
 /** The point the last `mousemove` of an xdotool command chain leaves the pointer at: the one implementation, in the xdotool input module. */
 export { pointerAfter } from "./xdotool-input.js";
@@ -22,6 +22,31 @@ export function activeWindow(code: number | null, stdout: Uint8Array): string | 
 export function windowPid(code: number | null, stdout: Uint8Array): string | undefined {
   const pid = new TextDecoder().decode(stdout).trim();
   return code === 0 && /^\d+$/.test(pid) ? pid : undefined;
+}
+
+/**
+ * Gives the keyboard to the window under the pointer and waits, up to about 0.8 s, until the window manager says that it has it; `$1` is
+ * xdotool. Prints the window's id then. Prints nothing and exits nonzero over anything the window manager does not manage (the wallpaper,
+ * the task bar, an open menu), which has no desktop number, and for a window that does not take the keyboard. A click does the same to the
+ * window it lands in, but only once the window manager has handled it, and keys sent right behind the click do not wait for that.
+ */
+const PICK_WINDOW = [
+  'window=',
+  'for line in $("$1" getmouselocation --shell 2>/dev/null); do case $line in WINDOW=*) window=${line#WINDOW=};; esac; done',
+  '[ -n "$window" ] && "$1" get_desktop_for_window "$window" >/dev/null 2>&1 || exit 3',
+  'looks=0',
+  'until [ "$("$1" getactivewindow 2>/dev/null)" = "$window" ]; do',
+  '  [ "$looks" -lt 30 ] || exit 4',
+  '  [ "$looks" -gt 0 ] || "$1" windowactivate "$window" >/dev/null 2>&1 || exit 4',
+  '  looks=$((looks + 1))',
+  '  sleep 0.02',
+  'done',
+  'echo "$window"'
+].join("\n");
+
+/** The command of {@link PICK_WINDOW}, with the desktop's `xdotool`. */
+export function pickWindowCommand(xdotool: string): readonly string[] {
+  return ["sh", "-c", PICK_WINDOW, "sh", xdotool];
 }
 
 /** The xdotool arguments that print the ids of the visible windows, one per line. */
@@ -258,11 +283,14 @@ export interface FocusGuardHost {
  * Before that press ends it, the guard looks once more, and gives the keyboard back when an app took it since its last look: the viewer
  * holds the press for that look ({@link checkFocusAtPersonInput}), for at most 1 second. This is best effort: when the look or its restore
  * takes longer or fails, the press goes to whichever window has the keyboard then.
+ * When that press is a click and `io.pick` is given, the guard calls it in place of the look: it gives the keyboard to the window under the
+ * pointer and resolves to its id once that window has it, so the keys held behind the click go to the window the person clicked. It
+ * resolves to `undefined` when the pointer is over no window that takes the keyboard; the guard then looks as at any other press.
  */
 export async function startKeepingFocus(
   io: {
     active(): Promise<string | undefined>; start(): Promise<unknown>; restore(window: string | undefined): Promise<unknown>;
-    windows?(): Promise<ReadonlySet<string>>; pid?(window: string): Promise<string | undefined>;
+    windows?(): Promise<ReadonlySet<string>>; pid?(window: string): Promise<string | undefined>; pick?(): Promise<string | undefined>;
   },
   signal: AbortSignal,
   guard?: FocusGuardHost
@@ -297,9 +325,13 @@ export async function startKeepingFocus(
       const own = [handedBack, pressed].filter((one): one is AbortSignal => one !== undefined);
       const persons = new Set([...seen].filter((window) => window !== taken));
       const pid = io.pid;
-      const guardIo = { active: () => io.active(), restore: (window: string | undefined) => io.restore(window), ...(pid === undefined ? {} : { pid: (window: string) => pid.call(io, window) }) };
+      const pick = io.pick;
+      const guardIo = {
+        active: () => io.active(), restore: (window: string | undefined) => io.restore(window),
+        ...(pid === undefined ? {} : { pid: (window: string) => pid.call(io, window) }), ...(pick === undefined ? {} : { pick: () => pick.call(io) })
+      };
       const reason: unknown = signal.reason;
-      const atInput = (check: () => Promise<void>) => checkFocusAtPersonInput(reason, check);
+      const atInput = (check: FocusCheck) => checkFocusAtPersonInput(reason, check);
       const fastUntil = (takenAt ?? Date.now()) + FAST_GUARD_MS;
       // The person's window the guard keeps: a restart after a failed desktop stop keeps the one the guard last kept.
       let person = before;
@@ -331,13 +363,14 @@ export async function startKeepingFocus(
  *
  * Given `atInput`, the guard registers there a check the person's first press waits for: it wakes the guard from its pause for one more
  * look (one that was already running when the check came does not count, so a further look follows it), and resolves after that look and
- * its restore, or once the guard ends. It leaves no timer or listener after the stop, and unregisters the check. Given `keep`, it passes
+ * its restore, or once the guard ends. A check for a click calls `io.pick` in place of the look; the window it gives the keyboard to is the
+ * person's from then on. It leaves no timer or listener after the stop, and unregisters the check. Given `keep`, it passes
  * there each window it takes as the person's, so a guard started again after a failed desktop stop gives the keyboard back to that one.
  */
 async function guardFocus(
-  io: { active(): Promise<string | undefined>; restore(window: string | undefined): Promise<unknown>; pid?(window: string): Promise<string | undefined> },
+  io: { active(): Promise<string | undefined>; restore(window: string | undefined): Promise<unknown>; pid?(window: string): Promise<string | undefined>; pick?(): Promise<string | undefined> },
   persons: ReadonlySet<string>, person: string | undefined, stop: AbortSignal, fastUntil: number, app?: string, personActed?: () => boolean,
-  atInput?: (check: () => Promise<void>) => () => void, keep?: (window: string | undefined) => void
+  atInput?: (check: FocusCheck) => () => void, keep?: (window: string | undefined) => void
 ): Promise<void> {
   // Cache only the fixed pre-start windows and the app. Later windows may come and go indefinitely.
   const pids = new Map<string, string | undefined>();
@@ -358,13 +391,13 @@ async function guardFocus(
     return !(appPid !== undefined && (pid === appPid || others.includes(appPid))) && others.includes(pid);
   };
   // Checks that came before the look that answers them began (`waiting`), and those the running look answers (`answering`).
-  const waiting: (() => void)[] = [];
-  const answering: (() => void)[] = [];
+  const waiting: { readonly answer: () => void; readonly click: boolean }[] = [];
+  const answering: { readonly answer: () => void; readonly click: boolean }[] = [];
   let ended = false;
   const waker: { wake?: (() => void) | undefined } = {};
-  const unregister = atInput?.(() => new Promise<void>((resolve) => {
+  const unregister = atInput?.((press) => new Promise<void>((resolve) => {
     if (ended) return resolve();
-    waiting.push(resolve);
+    waiting.push({ answer: resolve, click: press === "click" });
     waker.wake?.();
   }));
   let last = person;
@@ -377,14 +410,20 @@ async function guardFocus(
   try {
     while (!stop.aborted) {
       if (!relook) {
-        for (const answer of answering.splice(0)) answer();
+        for (const { answer } of answering.splice(0)) answer();
         const fastRemaining = fastUntil - Date.now();
         if (waiting.length === 0) await pause(fastRemaining > 0 ? Math.min(FOCUS_GUARD_POLL_MS, fastRemaining) : IDLE_GUARD_POLL_MS, stop, waker);
         if (stop.aborted) return;
       }
       const again: boolean = relook;
       relook = false;
+      const clicked = waiting.some(({ click }) => click);
       answering.push(...waiting.splice(0));
+      if (clicked && io.pick !== undefined) {
+        const picked = await guarded(io.pick().catch(() => undefined), stop);
+        if (picked === LATE || stop.aborted) return;
+        if (picked !== undefined) { person = picked; last = picked; keep?.(person); continue; }
+      }
       const now = await guarded(io.active().catch(() => undefined), stop);
       if (now === LATE || stop.aborted) return;
       const previous = last;
@@ -408,6 +447,6 @@ async function guardFocus(
   } finally {
     ended = true;
     unregister?.();
-    for (const answer of [...answering.splice(0), ...waiting.splice(0)]) answer();
+    for (const { answer } of [...answering.splice(0), ...waiting.splice(0)]) answer();
   }
 }

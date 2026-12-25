@@ -155,11 +155,14 @@ describe("A1 durable agent tool approval: edit (regression)", () => {
 
 describe("A1 durable agent tool approval: respond (regression)", () => {
   const response = "Use the blue-green script instead.";
+  const read = { approval: "responded", respondedBy: "reviewer", ran: false, note: "This call did not run. The person's words follow as a message.", response };
+  const said = { role: "user", content: response };
 
   it("(e) answers the call with the reviewer's instruction, keeps the text out of the trace and replays without asking again", async () => {
     const r = await decide({ approved: false, response, reviewerId: "ana" } as ToolApprovalDecision);
     expect(r.ran).toEqual([]);
-    expect(toolMessage(r.requests[0])).toEqual({ approval: "responded", respondedBy: "reviewer", response });
+    expect(toolMessage(r.requests[0])).toEqual(read);
+    expect(r.requests[0]?.messages.at(-1)).toMatchObject(said);
     expect(events(r.trace, "tool.approval.resolved")[0]).toMatchObject({ approved: false, responded: true, reviewerId: "ana" });
     expect(events(r.trace, "tool.finished")[0]).toMatchObject({ toolExecuted: false, reviewerResponded: true });
     expect(JSON.stringify(r.trace.events)).not.toContain(response);
@@ -168,7 +171,8 @@ describe("A1 durable agent tool approval: respond (regression)", () => {
     await replay.run({ pendingToolTurn: r.saved });
     expect(asked).toBe(0);
     expect(replay.ran).toEqual([]);
-    expect(toolMessage(replay.requests[0])).toEqual({ approval: "responded", respondedBy: "reviewer", response });
+    expect(toolMessage(replay.requests[0])).toEqual(read);
+    expect(replay.requests[0]?.messages.at(-1)).toMatchObject(said);
   });
 
   it("(f) refuses a respond when allowedDecisions leaves out reject", async () => {

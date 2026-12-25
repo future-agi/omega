@@ -39,7 +39,7 @@
       "packages/core/src/harness-os/tenant-lease/routed-fetch.ts:66-77": [{ "text": "const send = (name: string): Promise<Response> => {", "sha": "9b65cdb34faa" }],
       "packages/core/src/harness-os/tenant-lease/routed-fetch.ts:79-90": [{ "text": "", "sha": "91244f534911" }],
       "packages/core/src/harness-os/tenant-lease/router-upstream.ts:138-140": [{ "text": "upstream.on(\"timeout\", () => {", "sha": "6611bdd2e1ea" }],
-      "packages/core/src/harness-os/tenant-lease/router-upstream.ts:50-146": [{ "text": "export function attemptUpstream(", "sha": "a07879ca57a7" }],
+      "packages/core/src/harness-os/tenant-lease/router-upstream.ts:50-146": [{ "text": "export function attemptUpstream(", "sha": "be455cb94460" }],
       "packages/core/src/harness-os/tenant-lease/router-upstream.ts:64-82": [{ "text": "const request = target.protocol === \"https:\" ? httpsRequest : httpRequest;", "sha": "0e3272df6b91" }],
       "packages/core/src/harness-os/tenant-lease/router.ts:115-163": [{ "text": "export function createTenantRouter(options: TenantRouterOptions): TenantRouter {", "sha": "ed85445f39d1" }],
       "packages/core/src/harness-os/tenant-lease/router.ts:177-259": [{ "text": "async function routeTenant(", "sha": "9d4d4d66bce3" }],

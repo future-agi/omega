@@ -213,7 +213,9 @@ describe("the output a spend budget leaves a model that thinks", () => {
         ),
         false,
       ),
-    ).rejects.toThrow(/No output token fits the remaining USD budget/);
+    ).rejects.toThrow(
+      "Cost limit too low ($0.0001). The next call to c:claude-opus-5-6 could cost more than that. Raise the budget (maxRunUsd) to go on.",
+    );
     expect(sent).toEqual([]);
   });
 
@@ -516,7 +518,7 @@ describe("the output a spend budget leaves a model that thinks", () => {
       agents: [agent({ id: "a", name: "A", instructions: "Answer.", model: `c:${PLAIN}` })],
       spendBudget: usd(0.05),
     } as never);
-    await expect(omega.run("a", "go")).rejects.toThrow("No output token fits"); // all the money, but not after one call
+    await expect(omega.run("a", "go")).rejects.toThrow(/^Cost limit reached \(\$0\.0\d+ of \$0\.05 used\)/); // all the money, but not after one call
     expect(sent.slice(0, 2)).toEqual([1_024, 1_024]);
   });
 

@@ -10,7 +10,7 @@ test("stagedRuntimeLoads takes the files under node_runtime/ as the bridge's own
   try {
     await mkdir(path.join(dir, "node_runtime/adapters"), { recursive: true });
     // The line and the argument are those of a reviewed row; the file nobody named here loads nothing.
-    await writeFile(path.join(dir, "node_runtime/runtime.mjs"), `${"\n".repeat(35)}await import(pathToFileURL(file).href);\n`, "utf8");
+    await writeFile(path.join(dir, "node_runtime/runtime.mjs"), `${"\n".repeat(39)}await import(pathToFileURL(file).href);\n`, "utf8");
     await writeFile(path.join(dir, "node_runtime/adapters/vercel-ai.js"), 'export const load = (r) => r.resolve("ai");\n', "utf8");
     await writeFile(path.join(dir, "node_runtime/new-helper.mjs"), 'import path from "node:path";\nexport const name = path.basename;\n', "utf8");
     await writeFile(path.join(dir, "index.mjs"), 'export const ok = 1;\n', "utf8");

@@ -381,6 +381,21 @@ describe("built-in personal tools", () => {
     }
   });
 
+  it("reads a PDF whose page content is ASCII85 text around DEFLATE, as many report tools write it", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "omega-extract-pdf-ascii85-"));
+    try {
+      await writeFile(path.join(root, "invoice.pdf"), REPORT_PDF);
+      const result = await registerCorePersonalTools().execute("extract_pdf", { path: "invoice.pdf" }, toolContext(new LocalSandbox(root)));
+      expect(result.ok).toBe(true);
+      expect(result.content).toMatchObject({ totalPages: 1, extractedPages: 1, truncated: false });
+      expect(result.content).not.toHaveProperty("ocrRequired");
+      const [page] = (result.content as { pages: { text: string }[] }).pages;
+      expect(page!.text).toBe("Invoice 4711 for Kestrel Logistics\nTotal due: 1,284.50 euros by 31 January");
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it("OCRs image-only PDF pages with the configured vision model and reports its usage", async () => {
     const root = await mkdtemp(path.join(tmpdir(), "omega-extract-pdf-ocr-"));
     try {
@@ -939,3 +954,21 @@ function buildPdf(pages: readonly string[]): Uint8Array {
   pdf += `trailer<</Root 1 0 R/Size ${objects.length + 1}>>\n%%EOF\n`;
   return pdfEncoder.encode(pdf);
 }
+
+/** The content of the page, object 4: `[ /ASCII85Decode /FlateDecode ]`, in lines of 76 characters. */
+const REPORT_CONTENT = [
+  "GarWp9a\\`k'Em@-VjO<<e@ZWX\\.fY,0&HhA9I8+FO<:1*\\#9ZN1,+Vpp]t=;^\"[_GT!:Bj8:heBW",
+  "YDt_JLBJQhlE'i)Zf@\\4n[.ZXb5%iBL9YVV&Wd!3o#/+hPM1c!M9<7e;)tD9oE4q44$<3<OET]-&",
+  ".*=J/.$ZqI8IRj1G@$Yq9k~>"
+].join("\n");
+const REPORT_PDF = [
+  "%PDF-1.3",
+  "1 0 obj\n<<\n/F1 2 0 R\n>>\nendobj",
+  "2 0 obj\n<<\n/BaseFont /Helvetica /Encoding /WinAnsiEncoding /Name /F1 /Subtype /Type1 /Type /Font\n>>\nendobj",
+  "3 0 obj\n<<\n/Contents 4 0 R /MediaBox [ 0 0 595.27 841.89 ] /Parent 6 0 R /Resources <<\n/Font 1 0 R /ProcSet [ /PDF /Text ]\n>> /Rotate 0 /Type /Page\n>>\nendobj",
+  `4 0 obj\n<<\n/Filter [ /ASCII85Decode /FlateDecode ] /Length ${REPORT_CONTENT.length}\n>>\nstream\n${REPORT_CONTENT}endstream\nendobj`,
+  "5 0 obj\n<<\n/Pages 6 0 R /Type /Catalog\n>>\nendobj",
+  "6 0 obj\n<<\n/Count 1 /Kids [ 3 0 R ] /Type /Pages\n>>\nendobj",
+  "trailer\n<<\n/Root 5 0 R /Size 7\n>>",
+  "%%EOF"
+].join("\n");

@@ -185,7 +185,7 @@ export async function startStudioDev(args: StudioDevArgs, options: StudioDevStar
   // Files last changed before the worker began loading them are loaded as they are: a late event for one is no change.
   const loadedSince = Date.now();
   const worker = await StudioWorkerHost.start({
-    target, root, reload: args.reload, ...(deployment.workerEnv === undefined ? {} : { env: deployment.workerEnv }), ...(args.inspectPort === undefined ? {} : { inspectPort: args.inspectPort }),
+    target, root, reload: args.reload, startupMode: "dev", ...(deployment.workerEnv === undefined ? {} : { env: deployment.workerEnv }), ...(args.inspectPort === undefined ? {} : { inspectPort: args.inspectPort }),
     ...(args.pythonDebug === undefined ? {} : { pythonDebug: args.pythonDebug }), contentLane: args.contentLane !== "off"
   });
   let devStore: StudioDevStore | undefined;

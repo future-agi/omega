@@ -102,7 +102,7 @@ import {
   type OmegaWorkerCommandApproval, type OmegaWorkerCommandApproverContext,
   type OmegaWorkerCommandApprovalPolicy
 } from "./worker-command-approval.js";
-import { BASH_READ_SHELLS, guardShellCommandReading, type ShellLineGuardPolicy, type ShellLineReadingPolicy, type ShellLineVerdict } from "./shell-line-guard.js";
+import { BASH_READ_SHELLS, followedLinkTo, guardShellCommandReading, type ShellLineGuardPolicy, type ShellLineReadingPolicy, type ShellLineVerdict } from "./shell-line-guard.js";
 import { lexShellLine, plainText, type ShellToken } from "./shell-line-lexer.js";
 import { GENERIC_LAUNCHERS, isShellProgram, scanShellInvocation, shellProgramName } from "./shell-line-wrappers.js";
 import {
@@ -1152,7 +1152,7 @@ export class LocalSandbox implements Sandbox {
         rule: "forbidden-path",
         requested: [command.command, ...(command.args ?? [])].join(" "),
         matched: verdict.protectedPath.matched,
-        message: protectedPathRefusal(verdict.protectedPath.matched, verdict.protectedPath.inWord, verdict.instead ?? (verdict.protectedPath.readable === true ? READ_IT_WITH : valueOfEnvFile(verdict.protectedPath)))
+        message: followedLinkRefusal(verdict.protectedPath.matched, followedLinkTo(verdict.protectedPath), verdict.instead) ?? protectedPathRefusal(verdict.protectedPath.matched, verdict.protectedPath.inWord, verdict.instead ?? (verdict.protectedPath.readable === true ? READ_IT_WITH : valueOfEnvFile(verdict.protectedPath)))
       }, notify);
     }
     await this.assertPathAntiLeakAllowed("exec", command.cwd ?? ".", cwd, notify);
@@ -2188,11 +2188,11 @@ export class DockerSandbox implements Sandbox {
     const dockerNetwork = ownField(policy, "dockerNetwork"); openWorkspaceAt(path.resolve(ownField(policy, "root") ?? "."));
     if (dockerNetwork !== undefined) {
       resolveDockerNetworkName(dockerNetwork);
-      if (ownField(policy, "network") === "none") {
-        throw new Error("Docker sandbox dockerNetwork cannot be combined with network 'none'.");
+      if (dockerNetworkWord(ownField(policy, "network")) === "none") {
+        throw new Error("Docker sandbox dockerNetwork cannot be combined with network 'none'." + (ownField(policy, "network") === "none" ? "" : ` The network is ${JSON.stringify(ownField(policy, "network"))}, which counts as 'none': leave it out.`));
       }
     }
-    if (ownField(policy, "network") === "egress") {
+    if (dockerNetworkWord(ownField(policy, "network")) === "egress") {
       throw new Error(
         "Docker sandbox network 'egress' is refused: Docker cannot enforce an egress allow-list here, and 'egress' must not " +
           "silently mean full network. Use network 'none' for no network or 'full' for unrestricted network."
@@ -7327,11 +7327,11 @@ function dockerEnvArgs(policy: SandboxPolicy, commandEnv: Record<string, string>
   ];
 }
 
-function dockerNetworkMode(
+import { dockerNetworkWord } from "./docker-network-word.js"; function dockerNetworkMode(
   network: SandboxPolicy["network"] | undefined,
   dockerNetwork: SandboxPolicy["dockerNetwork"] | undefined
 ): string {
-  return dockerNetwork ?? (network === "none" ? "none" : "bridge"); // 'egress' never reaches here: the constructor refuses it.
+  return dockerNetwork ?? (dockerNetworkWord(network) === "none" ? "none" : "bridge"); // 'egress' never reaches here: the constructor refuses it.
 }
 
 function escapeRegExp(value: string): string {
@@ -9207,4 +9207,9 @@ function gitWorkHost(root: string, policy: LocalSandboxPolicy, antiLeak: Sandbox
       ? new SandboxProtectedPathMutationError(error.message, error.protectedPath, all(error.commandResult), error.reverted)
       : error
   };
+}
+
+/** The refusal of a command that goes through a folder and opens what a link there leads to; undefined without one. At the end so that no line above it moves. */
+function followedLinkRefusal(matched: string, link: string | undefined, instead?: string): string | undefined {
+  return link === undefined ? undefined : `Sandbox anti-leak policy forbids command referencing protected path: ${matched}. No word of the command names it: the link ${link} leads there, and the command follows links${instead !== undefined ? `. ${instead}` : ""}`;
 }

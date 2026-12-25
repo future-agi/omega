@@ -23,6 +23,8 @@ afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) awai
 // and still continues a breakpoint, so the `continue` variants pause at a breakpoint and run a real continuation.
 type Pause = boolean | "breakpoint";
 const BREAKPOINT = { breakpoint: "before", node: "review" } as const;
+/** A resume carries the answer to the question it waits at; Continue carries none, it goes on at a breakpoint. */
+const answerFor = (action: "resume" | "continue") => (action === "resume" ? { command: { resume: "yes" } } : {});
 const pauseFor = (action: "resume" | "continue"): Pause => (action === "continue" ? "breakpoint" : true);
 
 async function setup() {
@@ -293,7 +295,7 @@ it.each(["resume", "continue"] as const)("R30-ADMISSION %s waits for cleanup the
     let settled = false;
     const response = decidedFetch(`${s.server.url}/studio/v1/runs/${run.id}/${action}`, { method: "POST", headers: {
       authorization: `Bearer ${s.server.token}`, "content-type": "application/json", prefer: "respond-async"
-    }, body: JSON.stringify({ checkpointId: s.devStore.index.get(run.id)!.lastCheckpointId }) }).finally(() => { settled = true; });
+    }, body: JSON.stringify({ checkpointId: s.devStore.index.get(run.id)!.lastCheckpointId, ...answerFor(action) }) }).finally(() => { settled = true; });
     await new Promise(resolve => setTimeout(resolve, 30));
     expect(settled).toBe(false);
     release();
@@ -323,7 +325,7 @@ it.each(["resume", "continue"] as const)("R30-ACTION-SETTLEMENT async %s refuses
   try {
     const response = await decidedFetch(`${s.server.url}/studio/v1/runs/${run.id}/${action}`, { method: "POST", headers: {
       authorization: `Bearer ${s.server.token}`, "content-type": "application/json", prefer: "respond-async"
-    }, body: JSON.stringify({ checkpointId: run.lastCheckpointId }) });
+    }, body: JSON.stringify({ checkpointId: run.lastCheckpointId, ...answerFor(action) }) });
     expect(response.status).toBe(202);
     await response.json();
     await expect.poll(() => saves).toBe(2);
@@ -366,7 +368,7 @@ for (const action of ["resume", "continue"] as const) {
     let next: Promise<void> | undefined;
     const continuing = decidedFetch(`${s.server.url}/studio/v1/runs/${run.id}/${action}`, { method: "POST", headers: {
       authorization: `Bearer ${s.server.token}`, "content-type": "application/json", prefer: "respond-async"
-    }, body: JSON.stringify({ checkpointId: run.lastCheckpointId }) }).finally(() => { actionSettled = true; });
+    }, body: JSON.stringify({ checkpointId: run.lastCheckpointId, ...answerFor(action) }) }).finally(() => { actionSettled = true; });
     try {
       await expect.poll(() => s.nativeRuns()).toBe(2);
       next = s.api.runOnThread(thread.id, { input: "two", multitaskStrategy: strategy }, { background: true })

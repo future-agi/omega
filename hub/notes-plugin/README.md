@@ -10,6 +10,12 @@ A plugin is a folder with an `omega.plugin.json` that declares what it adds. Thi
 omega hub run notes-plugin
 ```
 
+Without the Omega command line, in this folder:
+
+```bash
+node main.ts
+```
+
 It starts the plugin's server as a child process the way an MCP client does, with the notes file set from the plugin config, saves two notes, lists them and shows the file. No model runs.
 
 It prints:

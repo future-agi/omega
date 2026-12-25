@@ -188,11 +188,11 @@ function emitProxyWarning(message: string): void {
  * Warns once per process when a proxy variable is set and the global dispatcher a model call is about to use is a
  * plain undici `Agent`, which connects directly: Node's default one (started without `NODE_USE_ENV_PROXY`, or older
  * than 22.21), or a plain `Agent` an application set, which looks the same. Node's `EnvHttpProxyAgent`, a `ProxyAgent`
- * and every other dispatcher get no warning. The warning names the variables that are set, never their values, so no
+ * and every other dispatcher get no warning, nor does `NODE_USE_ENV_PROXY=0`, which asks for this. The warning names the variables that are set, never their values, so no
  * proxy URL or credential reaches it.
  */
 function warnIfProxyVariablesIgnored(dispatcher: UndiciDispatcher): UndiciDispatcher {
-  if (warnedProxyVariables) return dispatcher;
+  if (warnedProxyVariables || process.env["NODE_USE_ENV_PROXY"] === "0") return dispatcher;
   // Windows reads environment names without regard to case, so the lower-case names would repeat the upper-case ones.
   const candidates = process.platform === "win32" ? ["HTTPS_PROXY", "HTTP_PROXY"] : ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"];
   const names = candidates.filter((name) => (process.env[name] ?? "") !== "");

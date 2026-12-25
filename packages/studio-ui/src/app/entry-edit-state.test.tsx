@@ -1,13 +1,14 @@
 // Real EntryView action, drawer controller, narrow layout effects, and editor close/save callbacks.
 // The probe leaves unrelated workspace leaves unmounted, like entry-step-focus.test.tsx.
 import { Children, createElement, isValidElement, type ReactElement, type ReactNode } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StudioClient, StudioEntry, StudioRunView, StudioThreadStateUpdateResult } from "@omega/studio-protocol/client";
 import { ActionHost, click, controls } from "../presets/actions.test-helpers.js";
 import { runFromView } from "../run/run-model.js";
 import { StoryColumn, type StoryColumnProps } from "../story/StoryColumn.js";
 import { EntryView } from "./EntryView.js";
 import { RunDrawerHost, type RunDrawerHostProps } from "./run-drawer.js";
+import { loadDrawer } from "./drawer-load.test-helpers.js";
 
 const h = vi.hoisted(() => ({ width: 800, lastRunId: "run-1", navigate: vi.fn(), send: vi.fn(), runId: "run-1", route: { kind: "home" } as Record<string, unknown> }));
 vi.mock("react", async (original) => (await import("../presets/actions.test-helpers.js")).hookReact(await original<typeof import("react")>()));
@@ -84,6 +85,7 @@ function Probe() {
 const entryRoot = () => elements(tree).find((element) => element.props["data-testid"] === "entry-view")!;
 const action = () => propsOf<StoryColumnProps>(tree, StoryColumn).turnActions?.find((item) => item.id === "edit-state");
 const storyHidden = () => elements(tree).find((element) => element.props.className === "story-pane")!.props.hidden;
+beforeAll(() => loadDrawer("edit-state"));
 beforeEach(() => {
   vi.clearAllMocks(); h.width = 800; h.lastRunId = "run-1"; h.runId = "run-1"; h.route = { kind: "home" }; h.send.mockResolvedValue(answer);
   vi.stubGlobal("window", Object.assign(new EventTarget(), { location: new URL("http://studio.test/"), innerHeight: 900 }));

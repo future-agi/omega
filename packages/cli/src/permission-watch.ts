@@ -22,7 +22,8 @@ export class SseDecoder {
   private buffer = "";
 
   push(chunk: string): SseEvent[] {
-    this.buffer += chunk.replace(/\r\n/g, "\n");
+    // The joined text, not the chunk alone: a read can end between the CR and the LF of one line end.
+    this.buffer = (this.buffer + chunk).replace(/\r\n/g, "\n");
     const events: SseEvent[] = [];
     let boundary = this.buffer.indexOf("\n\n");
     while (boundary >= 0) {

@@ -289,8 +289,8 @@ const REFUSAL_MESSAGES: Readonly<
       : "Cannot deploy: a dependency uses a workspace link. Publish it to a reachable registry, update package.json and your lockfile, then deploy again.",
   runtime_alias_dependency: (dep) =>
     dep !== undefined
-      ? `Cannot deploy: ${dep} aliases a package the Omega runtime provides. Depend on that Omega package directly (or remove ${dep}), reinstall, then deploy again.`
-      : "Cannot deploy: a dependency aliases a package the Omega runtime provides. Depend on that Omega package directly, reinstall, then deploy again.",
+      ? `Cannot deploy: ${dep} aliases a package the Omega runtime provides. Depend on Omega's published package instead, such as @future-agi/omega-core (or remove ${dep}), reinstall, then deploy again.`
+      : "Cannot deploy: a dependency aliases a package the Omega runtime provides. Depend on Omega's published package instead, such as @future-agi/omega-core, reinstall, then deploy again.",
   missing_lockfile: (dep, pm) => {
     const cmd = INSTALL_COMMANDS[pm ?? "npm"];
     return dep !== undefined

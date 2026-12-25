@@ -77,7 +77,7 @@ function callTokens(provider: ModelProvider, request: ModelRequest, response: Mo
     if (parts > 0) return parts;
   }
   if (provider.billing === "free") return 0;
-  const input = estimateRequestTokens(request.messages ?? [], 0, request.tools ?? []).inputTokens;
+  const input = estimateRequestTokensFor(request.messages ?? [], 0, request.tools ?? [], provider.requestModel ?? provider.id).inputTokens;
   return input + Math.ceil(textOf(response?.content).length / 4);
 }
 
@@ -149,3 +149,5 @@ function linkedLayer(provider: ModelProvider, budget: SocietyTokenBudget): Model
   return linkWrappedProviderForDetection(budgetLayer(provider, budget), provider);
 }
 import { linkWrappedProviderForDetection } from "./provider-detection-link.js";
+
+const estimateRequestTokensFor: (...input: [...Required<Parameters<typeof estimateRequestTokens>>, model: string]) => ReturnType<typeof estimateRequestTokens> = estimateRequestTokens; // the last one says how an image is counted

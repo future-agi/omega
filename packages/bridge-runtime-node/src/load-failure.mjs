@@ -229,13 +229,61 @@ export function errorLine(error) {
     .filter((part) => part !== undefined)
     .join(": ");
 }
+/** The error behind a frame of runFailure, for tellFailure. */
+const behind = new WeakMap();
 /** The end of a run that failed. */
-export function runFailure(error) {
+export function runFailure(error, code = "adapter_failed") {
   const said = errorLine(error);
-  return {
+  const frame = {
     kind: "error",
     message: `Agent execution failed${said === "" ? "" : `: ${said}`}`,
-    code: "adapter_failed",
+    code,
+  };
+  behind.set(frame, error);
+  return frame;
+}
+/** An error with what caused it, as Node prints it. The fields that it carries (a request, its headers) are left out. */
+function wholeError(error) {
+  const parts = [];
+  for (
+    let each = error, depth = 0;
+    each !== undefined && each !== null && depth < 8;
+    each = each.cause, depth++
+  )
+    parts.push(
+      typeof each.stack === "string" && each.stack !== ""
+        ? each.stack
+        : String(typeof each.message === "string" ? each.message : each),
+    );
+  return parts.join("\ncaused by ").slice(0, 65_536);
+}
+/** An error is the project's own object, and a field of it can throw. */
+export function readable(read) {
+  try {
+    return read();
+  } catch {
+    return undefined;
+  }
+}
+/**
+ * What a failed run says beside its kind: the file and line in the project, and where a person sees the whole error. `log` is for this
+ * process's error output, which the host shows with the project's keys hidden, as all output of an agent: the whole error in the
+ * terminal of a person (`errors` is "whole", omega dev), and never a word of it on a server ("short", omega serve), where it can hold
+ * what somebody typed. With the recording of contents off there is nothing to show.
+ */
+export function tellFailure(frame, { root, entry, errors, contentLane }) {
+  const error = behind.get(frame);
+  if (error === undefined || error === null) return { message: frame.message };
+  const place = readable(() => placeOf(error, root));
+  const line = shown(
+    place === undefined ? frame.message : `${frame.message} (${place.file}:${place.at})`,
+  );
+  const message = line.length > 200 ? frame.message : line;
+  if (!contentLane || (errors !== "whole" && errors !== "short")) return { message };
+  const log = (errors === "whole" && readable(() => wholeError(error))) || message;
+  return {
+    message: `${message}. ${errors === "whole" ? "The whole error is in the terminal of omega dev" : "To see the whole error, run it with omega dev"}.`,
+    log: `omega-bridge: run of ${entry} failed: ${log}\n`,
   };
 }
 /** The key that a model of the AI SDK would stop for: its provider reads the key when it makes the headers of a call, and names it when there is none. */
@@ -249,6 +297,29 @@ export function missingKey(model) {
   } catch (error) {
     return askedFor(error);
   }
+}
+
+/** `ship.libraries` of release/distribution.json, without the scope (tests/load-failure.test.mjs compares the two). */
+const PUBLISHED_LIBRARIES = new Set(
+  (
+    "memory core sdk studio-protocol studio-ui agent-harness bench browser-tools-provider " +
+    "code-worker-adapter gateway model-provider-adapter model-chat-provider " +
+    "model-response-provider realtime-adapter realtime-room-provider realtime-web-provider " +
+    "realtime-telephony-provider robotics-adapter robotics-ros2-provider " +
+    "sandbox-hosted-provider workflow-runtime-adapter workflow-local-provider " +
+    "workflow-graph-provider studio-adapter-omega-agents langchain-adapter " +
+    "computer-use-provider hub bridge-runtime-node studio-adapter-bridge studio agent-server"
+  ).split(" "),
+);
+
+/** The next step for a package that is not there. npm has Omega's under their published names, and somebody else's under the short ones. */
+function installStep(name, file) {
+  const short = /^@omega\/(.+)$/.exec(name)?.[1];
+  if (short === undefined)
+    return `Install ${name} in the project, for example with npm install, then save ${file}.`;
+  return PUBLISHED_LIBRARIES.has(short)
+    ? `Install it in the project with npm install "${name}@npm:@future-agi/omega-${short}@^1", then save ${file}.`
+    : `Omega does not publish ${name}, and a package that npm has under this name is not Omega's. Correct the import in ${file} and save the file.`;
 }
 
 /** What an import names that is not there: a package by its name, or a file of the project. */
@@ -267,7 +338,7 @@ function notThere(error, root) {
       hint: shown(
         name === undefined
           ? `Correct the import in ${file} and save the file.`
-          : `Install ${name} in the project, for example with npm install, then save ${file}.`,
+          : installStep(name, file),
       ),
     };
   }

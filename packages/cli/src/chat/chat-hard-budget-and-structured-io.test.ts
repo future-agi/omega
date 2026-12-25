@@ -422,7 +422,7 @@ describe("chat hard USD spend cap (--max-budget-usd) and structured I/O (--input
     expect(fake.requests()).toBe(1);
     expect(fake.streamed()).toBe(1);
     expect(out.text()).toContain("OMEGA_CHAT_BUDGET_EXCEEDED");
-    expect(out.text()).toContain("Hard spend cap reached");
+    expect(out.text()).toMatch(/Cost limit reached \(\$[\d.]+ of \$[\d.]+ used\), so no further call was sent\./u);
     expect(out.text()).not.toContain("reported no token usage");
   }, 30_000);
 

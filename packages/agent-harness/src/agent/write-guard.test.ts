@@ -60,6 +60,8 @@ async function run(tools: GuardedTool[], responses: ModelResponse[], goal: strin
 const call = (id: string, name: string, args: JsonObject) => ({ content: "", toolCalls: [{ id, name, arguments: args }] });
 const toolTexts = (result: { transcriptRef?: { messages: readonly Message[] } }) =>
   (result.transcriptRef?.messages ?? []).filter((m) => m.role === "tool").map((m) => typeof m.content === "string" ? m.content : JSON.stringify(m.content));
+/** What the model reads for a call a person answered in words. */
+const answered = (response: string): string => JSON.stringify({ approval: "responded", respondedBy: "reviewer", ran: false, note: "This call did not run.", response });
 const report = (result: unknown) => (result as { writeGuard?: ReturnType<ReturnType<typeof createWriteGuard>["report"]> }).writeGuard;
 
 describe("write guard in the harness loop", () => {
@@ -183,6 +185,31 @@ describe("write guard unit", () => {
     u.see([msg("user", "hi"), msg("assistant", "I will call cancel_booking. Proceed?")]);
     await expect(u.by("cancel_booking").execute({ booking_id: "B-100" }, ctx)).rejects.toThrow(/^Refused:/);
     expect(u.guard.report().confirmRefusals).toBe(2);
+  });
+
+  it("the answer to another call's approval is no confirmation, whoever gave it, and does not take back the user's own", async () => {
+    const answer = (content: string): Message => ({ ...msg("user", content), metadata: { omegaApproval: { decision: "answered", callId: "c1" } } });
+    const asked = [msg("user", "Please cancel my booking"), msg("assistant", "I will call cancel_booking for booking B-100. Shall I proceed?")];
+    const cancelling = async (conversation: Message[]) => {
+      const u = unit(); await looked(u);
+      u.see(conversation);
+      return u.by("cancel_booking").execute({ booking_id: "B-100" }, ctx);
+    };
+    await expect(cancelling([...asked, answer("Yes, but without the refund.")])).rejects.toThrow(/^Refused: state this action/);
+    expect(await cancelling([...asked, msg("user", "yes"), answer("No, not that one.")])).toBe("cancelled");
+    // A store that keeps only role and content: the answer is known by the result of its call, right before it.
+    const result = (words: string): Message => ({ role: "tool", toolCallId: "c1", content: answered(words) });
+    await expect(cancelling([...asked, result("Yes."), msg("user", "Yes.")])).rejects.toThrow(/^Refused: state this action/);
+    expect(await cancelling([...asked, result("Yes."), msg("user", "Yes."), msg("user", "Yes.")])).toBe("cancelled");
+    expect(await cancelling([...asked, result("No."), msg("user", "yes")])).toBe("cancelled");
+  });
+
+  it("a value only the answer to an approval named was not looked up", async () => {
+    const u = unit();
+    u.see([{ role: "tool", content: answered("B-100"), toolCallId: "c1" }, msg("user", "B-100")]);
+    await expect(u.by("add_note").execute({ booking_id: "B-100" }, ctx)).rejects.toThrow(/^Refused: booking_id was not returned/);
+    u.see([{ role: "tool", content: JSON.stringify({ approval: "responded", respondedBy: "reviewer", result: { booking_id: "B-100" } }), toolCallId: "c2" }]);
+    expect(await u.by("add_note").execute({ booking_id: "B-100" }, ctx)).toBe("noted");
   });
 
   it("reads a refusal, a hedge or a question as no confirmation, and a plain yes as one", async () => {

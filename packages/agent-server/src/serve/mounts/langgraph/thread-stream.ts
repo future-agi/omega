@@ -34,6 +34,8 @@ export type ProtocolCommand =
 const RUN_START_KEYS = ["assistant_id", "input", "config", "metadata", "langsmith_tracer", "multitask_strategy", "multitaskStrategy", "context"];
 /** A LangGraph interrupt id (32 hex): an answer that names one resumes that interrupt by id (a map), never another one. */
 const LANGGRAPH_INTERRUPT_ID = /^[0-9a-f]{32}$/;
+/** Whether `id` is one of LangGraph's own; any other id names a step of the run. */
+export const isLangGraphInterruptId = (id: string): boolean => /^[0-9a-f]{32}$/.test(id);
 const RESPOND_KEYS = ["namespace", "interrupt_id", "response", "update", "goto", "config", "metadata", "strict_resume"];
 
 /**
@@ -72,6 +74,8 @@ export function fromProtocolCommand(value: unknown): ProtocolCommand {
         return invalid("input.respond responses must list interrupt_id and response");
       }
       const ids = responses.map(entry => own(entry as Json, "interrupt_id") as string);
+      // A list of one is that one response.
+      if (ids.length === 1) return fromProtocolCommand({ id, method, params: { interrupt_id: ids[0], response: own(responses[0] as Json, "response"), ...extra } });
       return { id, method, resume: Object.fromEntries(responses.map(entry => [own(entry as Json, "interrupt_id") as string, own(entry as Json, "response")])), ...extra, interruptIds: ids };
     }
     if (!Object.hasOwn(params, "response")) return invalid("input.respond needs response");
@@ -79,7 +83,8 @@ export function fromProtocolCommand(value: unknown): ProtocolCommand {
     if (response === null || response === undefined) return invalid("input.respond response must not be null");
     if (interruptId !== undefined && interruptId !== null && !text(interruptId)) return invalid("input.respond interrupt_id must be a string");
     // A LangGraph interrupt is answered by its id (Command(resume={id: answer})): with several pending it picks that one, and an id
-    // already answered is refused rather than taken as the answer to the next interrupt. Other ids (an Omega step's) answer the run's one wait.
+    // already answered is refused rather than taken as the answer to the next interrupt. Any other id names a step of the run (mount.ts
+    // resumeWith compares it with what waits), and its answer goes on as it is.
     if (text(interruptId) && LANGGRAPH_INTERRUPT_ID.test(interruptId)) return { id, method, resume: { [interruptId]: response }, ...extra, interruptIds: [interruptId] };
     return { id, method, resume: response, ...extra, interruptIds: text(interruptId) ? [interruptId] : [] };
   }

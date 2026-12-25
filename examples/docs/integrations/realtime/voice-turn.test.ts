@@ -15,13 +15,13 @@ test("the caller's words reach the agent, and its answer comes back as audio", a
   assert.equal(result.audioContentType, "audio/wav");
   assert.equal(result.latencyDecision, undefined, "no latencySlo, no verdict");
   assert.deepEqual(calls.map((c) => [c.api, c.fields]), [
-    ["transcriptions", { file: "<audio/wav audio.wav>", model: "whisper-1", language: "en" }],
+    ["transcriptions", { file: "<audio/wav audio.wav>", model: "gpt-transcribe", "languages[]": "en" }],
     ["speech", { model: "gpt-4o-mini-tts", input: "The Mission branch closes at 6 pm today.", voice: "alloy", response_format: "wav" }]
   ]);
   assert.deepEqual(log.mock.calls.map((c) => c.arguments[0]), [
     `heard: ${QUESTION}`,
     "said: The Mission branch closes at 6 pm today. (40 bytes of audio/wav)",
-    'audio API transcriptions {"file":"<audio/wav audio.wav>","language":"en"}',
+    'audio API transcriptions {"file":"<audio/wav audio.wav>","languages[]":"en"}',
     'audio API speech {"input":"The Mission branch closes at 6 pm today.","voice":"alloy","response_format":"wav"}'
   ]);
 });

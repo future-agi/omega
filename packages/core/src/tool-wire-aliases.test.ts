@@ -290,7 +290,8 @@ describe.each(cases.slice(0, 3))("$label withdrawal alias boundaries", (c) => {
     const notices = (index: number) => {
       const body = bodies[index]!;
       const system = c.label === "OpenAI Responses" ? [body.instructions ?? ""]
-        : c.label === "Chat Completions" ? body.messages?.filter(({ role }) => role === "system").map(({ content }) => content) ?? []
+        // Behind a tool result this server gets a notice in the user turn (chat-message-order.ts).
+        : c.label === "Chat Completions" ? body.messages?.filter(({ role }) => role === "system" || role === "user").map(({ content }) => content) ?? []
           : body.system?.map(({ text }) => text) ?? [];
       return system.flatMap((text) => text.split("\n")).filter((line) => line.startsWith("Tool "));
     };

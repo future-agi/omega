@@ -6,7 +6,8 @@
 // victims, and the SAME no-evaluation assertion fails. Checkout helpers have no checkout here: they are
 // both-refuse regressions (original guard), not discriminators. Scope note: outside the protected worker the
 // helpers keep their CLI behavior (ASSUMPTIONS.json RULING_NEEDED B2-CORE-HELPER-SCOPE).
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -69,10 +70,13 @@ await attempt("startInlineWorker", () => waitExit(scope.startInlineWorker(F.thre
 await attempt("startInlineProcess", () => waitExit(scope.startInlineProcess(F.processSource)));
 await attempt("spawnInCheckout", () => waitExit(scope.spawnInCheckout(F.anchor, "pnpm", ["--version"], { stdio: "ignore" }).child));
 await attempt("runInCheckoutSync", () => scope.runInCheckoutSync(F.anchor, "pnpm", ["--version"], { stdio: "ignore" }));
+await attempt("gitTrackedLinks", () => gitLinks.gitTrackedLinks(F.chats));
+// The list of saved chats asks git whose a link is. Refused in the worker, it leaves the link out and goes on.
+outcomes.chats = (await chatFiles.chatSessionRecordNames(F.chats)).sort().join(" ");
 `;
 
 interface Fixture {
-  readonly pkg: string; readonly anchor: string; readonly forkVictim: string; readonly shellVictim: string; readonly kept: string;
+  readonly pkg: string; readonly chats: string; readonly anchor: string; readonly forkVictim: string; readonly shellVictim: string; readonly kept: string;
   readonly shellCommand: string; readonly threadSource: string; readonly processSource: string; readonly markers: Readonly<Record<"fork" | "exec" | "kept" | "shell" | "thread" | "process", string>>;
 }
 function fixture(dir: string): Fixture {
@@ -89,8 +93,16 @@ function fixture(dir: string): Fixture {
   chmodSync(path.join(pkg, "victim.sh"), 0o755);
   writeFileSync(path.join(kept, "package.json"), JSON.stringify({ name: "helper-victim", type: "module", bin: { omega: "bin.mjs" } }));
   writeFileSync(path.join(kept, "bin.mjs"), writer);
+  // A repository with a saved chat of its own and a person's link to one elsewhere, which git does not track.
+  const chats = path.join(dir, "chats");
+  const records = path.join(chats, ".omega", "chat-sessions.v2", "records");
+  mkdirSync(records, { recursive: true });
+  execFileSync("git", ["init", "-q"], { cwd: chats, stdio: "ignore" });
+  writeFileSync(path.join(records, "own.json"), "{}");
+  writeFileSync(path.join(dir, "elsewhere.json"), "{}");
+  symlinkSync(path.join(dir, "elsewhere.json"), path.join(records, "linked.json"));
   return {
-    pkg, anchor: pathToFileURL(path.join(pkg, "anchor.mjs")).href, forkVictim: path.join(pkg, "victim.mjs"), shellVictim: path.join(pkg, "victim.sh"),
+    pkg, chats, anchor: pathToFileURL(path.join(pkg, "anchor.mjs")).href, forkVictim: path.join(pkg, "victim.mjs"), shellVictim: path.join(pkg, "victim.sh"),
     kept, shellCommand: `sh ${JSON.stringify(path.join(pkg, "victim.sh"))} ${JSON.stringify(markers.shell)}`,
     threadSource: `require("node:fs").writeFileSync(${JSON.stringify(markers.thread)}, "evaluated");`,
     processSource: `require("node:fs").writeFileSync(${JSON.stringify(markers.process)}, "evaluated");`, markers
@@ -111,11 +123,15 @@ describe("C-HELPERS-N / C-THREAD-N public executable helpers inside the protecte
     mkdirSync(root);
     const reportFile = path.join(dir, "report.jsonl");
     const scopeUrl = pathToFileURL(path.join(DIST, "module-scope.js")).href;
+    const chatFilesUrl = pathToFileURL(path.join(DIST, "runs", "chat-session-files.js")).href;
+    const gitLinksUrl = pathToFileURL(path.join(DIST, "runs", "git-tracked-links.js")).href;
     writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "caller-guard-helpers-fixture", private: true, type: "module" }));
     writeFileSync(path.join(root, "omega.studio.json"), JSON.stringify({ name: "Helpers", entries: [{ id: "probe", kind: "workflow", module: "./entry.mjs", export: "workflow" }] }));
     writeFileSync(path.join(root, "entry.mjs"), `import { appendFileSync } from "node:fs";
 const F = ${JSON.stringify(f)};
 const scope = await import(${JSON.stringify(scopeUrl)});
+const chatFiles = await import(${JSON.stringify(chatFilesUrl)});
+const gitLinks = await import(${JSON.stringify(gitLinksUrl)});
 ${CALLS}
 await new Promise((resolve) => setTimeout(resolve, 500));
 appendFileSync(${JSON.stringify(reportFile)}, JSON.stringify({ case: "helpers", outcomes }) + "\\n");
@@ -137,18 +153,20 @@ export const workflow = { id: "probe", name: "Probe", nodes: [{ id: "input", kin
     expect(run.load, run.stderr).toEqual({ ok: true, entries: ["probe"] });
     const row = readFileSync(reportFile, "utf8").trim().split("\n").map((line) => JSON.parse(line) as { case: string; outcomes: Record<string, string> })
       .find((item) => item.case === "helpers");
-    for (const name of ["forkOwnScript", "execOwnShellScript", "runKeptPackageSync", "spawnUserShellCommand", "startInlineWorker", "startInlineProcess", "spawnInCheckout", "runInCheckoutSync"]) {
+    for (const name of ["forkOwnScript", "execOwnShellScript", "runKeptPackageSync", "spawnUserShellCommand", "startInlineWorker", "startInlineProcess", "spawnInCheckout", "runInCheckoutSync", "gitTrackedLinks"]) {
       expect(row?.outcomes[name], name).toBe("NO_WORKER_AUTHORITY");
     }
     expectNoHelperVictim(f);
+    expect(row?.outcomes["chats"]).toBe("own.json");
 
     // OFF: same emitted module, same calls and victims, plain Node without the bootstrap.
     const off = path.join(dir, "off.mjs");
-    writeFileSync(off, `const F = ${JSON.stringify(f)};\nconst scope = await import(${JSON.stringify(scopeUrl)});\n${CALLS}\nprocess.stdout.write(JSON.stringify(outcomes));\n`);
+    writeFileSync(off, `const F = ${JSON.stringify(f)};\nconst scope = await import(${JSON.stringify(scopeUrl)});\nconst chatFiles = await import(${JSON.stringify(chatFilesUrl)});\nconst gitLinks = await import(${JSON.stringify(gitLinksUrl)});\n${CALLS}\nprocess.stdout.write(JSON.stringify(outcomes));\n`);
     const offRun = await spawnChild(process.execPath, [off], { encoding: "utf8", timeout: 60_000, env: { PATH: process.env.PATH ?? "", HOME: dir } });
     expect(offRun.status).toBe(0);
     const offOutcomes = JSON.parse(offRun.stdout) as Record<string, string>;
-    for (const name of ["forkOwnScript", "execOwnShellScript", "runKeptPackageSync", "spawnUserShellCommand", "startInlineWorker", "startInlineProcess"]) expect(offOutcomes[name], name).toBe("accepted");
+    for (const name of ["forkOwnScript", "execOwnShellScript", "runKeptPackageSync", "spawnUserShellCommand", "startInlineWorker", "startInlineProcess", "gitTrackedLinks"]) expect(offOutcomes[name], name).toBe("accepted");
+    expect(offOutcomes["chats"]).toBe("linked.json own.json");
     // Both-refuse regressions: no checkout exists, so the ORIGINAL guard refuses with or without the new one.
     expect(offOutcomes["spawnInCheckout"]).toBe("ERR_OMEGA_MODULE_SCOPE");
     expect(offOutcomes["runInCheckoutSync"]).toBe("ERR_OMEGA_MODULE_SCOPE");

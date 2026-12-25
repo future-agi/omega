@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { LocalSandbox, ToolApprovalRequest } from "@omega/core";
 import { makeChatApproveTool } from "./approval-gate.js";
 import { asBuiltInCall } from "./built-in-request.test-helper.js";
+import { createChatInputCoordinator } from "./terminal-io.js";
 import type { ChatCommandIo } from "./types.js";
 
 const content = (count: number): string =>
@@ -77,6 +78,97 @@ describe("an ordinary file in line mode", () => {
   it("is not written after a no, after another word, or at the end of the input", async () => {
     for (const answers of [["n"], ["no"], [""], ["v"], ["once"], []])
       expect((await write(57, answers)).approved, JSON.stringify(answers)).toBe(false);
+  });
+});
+
+describe("a wrong key or word in line mode", () => {
+  it.each(["x", "v", "ok", "once", "yse", "ok?", "/help"])(
+    "%j writes nothing and is asked for once more, below the change that stands there",
+    async (word) => {
+      const { approved, before } = await write(3, [word, "y"]);
+      expect(approved).toBe(true);
+      expect(before).toHaveLength(2);
+      expect(before[1]).toBe(`“${word}” is not an answer here. Type y for yes, or n for no:\n`);
+    },
+  );
+
+  it("is a no the second time, and after a no or Enter", async () => {
+    for (const second of ["x", "n", ""]) {
+      const { approved, before } = await write(3, ["x", second, "y"]);
+      expect(approved, JSON.stringify(second)).toBe(false);
+      expect(before).toHaveLength(2);
+    }
+  });
+
+  it.each(["no", "nope", "nein", "no??", "noo"])("%j is a no at once", async (word) => {
+    const { approved, before, after } = await write(3, [word, "y"]);
+    expect(approved).toBe(false);
+    expect(before).toHaveLength(1);
+    expect(after).toBe("");
+  });
+
+  it("Enter alone and a sentence are not asked again", async () => {
+    for (const answer of ["", "only the first line"]) {
+      const { approved, before, after } = await write(3, [answer, "y"]);
+      expect(approved, JSON.stringify(answer)).toBe(false);
+      expect(before).toHaveLength(1);
+      expect(after).toBe("Denied: no valid choice entered. The action did not run.\n");
+    }
+  });
+
+  it.each([
+    [["stop", "later"], 1],
+    [["cancel", "later"], 1],
+    [["don't", "later"], 1],
+    [["wait", "later"], 1],
+    [["stop the server first", "later"], 1],
+    [["yse", "yse", "later"], 2],
+  ])("%j: nothing runs, and Omega reads it", async (typed, questions) => {
+    let text = "";
+    const stdin = (async function* () {
+      yield* typed;
+    })();
+    const coordinator = createChatInputCoordinator({
+      color: false,
+      stdin,
+      stdout: {
+        write: (chunk: string) => {
+          text += chunk;
+          return true;
+        },
+      } as unknown as NodeJS.WritableStream,
+    });
+    coordinator.setActiveIterator(stdin);
+    const sandbox = {
+      root: "/fixture",
+      readFile: () => Promise.reject(new Error("ENOENT")),
+    } as unknown as LocalSandbox;
+    const gate = makeChatApproveTool(coordinator.promptIo, true, sandbox, false, () => []);
+    const request: ToolApprovalRequest = asBuiltInCall({
+      id: "approval",
+      callId: "call",
+      toolName: "file_write",
+      arguments: { path: "index.html", content: content(3) },
+      reason: "test",
+    });
+    await expect(gate(request)).resolves.toMatchObject({ approved: false });
+    expect(text.split("is not an answer here")).toHaveLength(questions);
+    expect(text).toContain("Not run. Omega reads what you wrote next.\n");
+    const composer = coordinator.activeLineIterable()[Symbol.asyncIterator]();
+    await expect(composer.next()).resolves.toEqual({ value: typed[0], done: false });
+    await expect(composer.next()).resolves.toEqual({ value: "later", done: false });
+  });
+
+  it("counts no yes that was typed before it was asked again", async () => {
+    const { approved, before } = await write(3, ["x", "y"], { typedAhead: true });
+    expect(approved).toBe(false);
+    expect(before[2]).toContain("Not used: that came before the question could be read.");
+  });
+
+  it("asks again below the whole of a long file, too", async () => {
+    const { approved, before } = await write(321, ["v", "v", "y"]);
+    expect(approved).toBe(true);
+    expect(before[2]).toBe("“v” is not an answer here. Type y for yes, or n for no:\n");
   });
 });
 

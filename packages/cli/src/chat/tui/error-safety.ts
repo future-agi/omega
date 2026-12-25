@@ -295,6 +295,7 @@ function safeApproval(request: TuiApprovalRequest): TuiApprovalRequest {
         : safeApprovalText(request.origin))
     : undefined;
   const executionTarget = request.executionTarget !== undefined ? safeApprovalText(request.executionTarget) : undefined;
+  const standing = request.standing?.map(safeApprovalText);
   const maskedSpans =
     command.maskedSpans +
     risk.maskedSpans +
@@ -302,7 +303,8 @@ function safeApproval(request: TuiApprovalRequest): TuiApprovalRequest {
     (detail?.maskedSpans ?? 0) +
     (kind?.maskedSpans ?? 0) +
     (origin?.maskedSpans ?? 0) +
-    (executionTarget?.maskedSpans ?? 0);
+    (executionTarget?.maskedSpans ?? 0) +
+    (standing ?? []).reduce((sum, line) => sum + line.maskedSpans, 0);
   const totalMaskedSpans = Math.max(request.maskedSpanCount ?? 0, maskedSpans);
   return {
     ...request,
@@ -314,6 +316,7 @@ function safeApproval(request: TuiApprovalRequest): TuiApprovalRequest {
     risk: risk.text,
     ...(origin !== undefined ? { origin: origin.text } : {}),
     ...(executionTarget !== undefined ? { executionTarget: executionTarget.text } : {}),
+    ...(standing !== undefined ? { standing: standing.map(({ text }) => text) } : {}),
     ...(factor !== undefined ? { factor: factor.text } : {}),
     // The card's body (an edit's diff, a server's context line) renders on screen too — it gets the
     // same escape stripping and secret/path redaction as the command above it.

@@ -574,6 +574,21 @@ export class SchedulerService {
       return saved.filter((other) => other.id === task.id);
     });
   }
+
+  /** Neither `tick` nor `settle` has anything to ask the disk for now. */
+  isIdle(now: number): boolean {
+    return this.owed.size === 0 && this.runs.isSettled() && dueTasks(this.tasks, now).length === 0;
+  }
+
+  /** Is there a task that is not over? */
+  hasTasks(): boolean {
+    return this.tasks.some((task) => task.status !== "fired" && task.status !== "cancelled");
+  }
+
+  /** Did another process have a run when the file was last read? Only its end tells that the run was cut off. */
+  othersRun(): boolean {
+    return this.runs.othersRun;
+  }
 }
 
 /** A process that took a run: its pid, and a time at which it was already running (a pid is used again later). */
@@ -622,6 +637,8 @@ export class ScheduledRuns {
   private readonly ran = new Map<string, number>();
   /** Taken tasks that did not run and could not be put back yet. */
   private readonly toPutBack = new Map<string, ScheduledTask>();
+  /** Whether another process had a run when `cutOff` last read the store. */
+  othersRun = false;
   /** The stores this took runs from: when the folder's trust changes, a later settle is given another one. */
   private readonly takenIn = new Set<ScheduledTaskStore>();
 
@@ -704,6 +721,11 @@ export class ScheduledRuns {
       done.every((task) => store.onlyHere?.(task.id) === true));
   }
 
+  /** No run of this process is marked in a store, and nothing waits to be put back. */
+  isSettled(): boolean {
+    return this.toPutBack.size === 0 && this.takenIn.size === 0;
+  }
+
   /** Whether a task in the store still has this process's mark. */
   private marked(store: ScheduledTaskStore): boolean {
     try {
@@ -746,7 +768,7 @@ export class ScheduledRuns {
   cutOff(store: ScheduledTaskStore, now: number, isGone: (owner: ScheduledRunOwner) => boolean): readonly ScheduledTask[] {
     const lost = (task: ScheduledTask): boolean => ownersOf(task).some(isGone);
     try {
-      if (!store.load().some(lost)) return [];
+      const held = store.load(); this.othersRun = held.some((task) => ownersOf(task).some((owner) => !isThisProcess(owner))); if (!held.some(lost)) return [];
     } catch {
       return []; // the file cannot be read: a due task says why it does not start
     }

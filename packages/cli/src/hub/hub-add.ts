@@ -12,7 +12,8 @@
  */
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { LOCK_SCHEMA, filesRootOf, validateEntry, readProseRules, walk, type HubCatalogEntry } from "@omega/hub";
+import { LOCK_SCHEMA, filesRootOf, runEntryFile, validateEntry, readProseRules, walk, type HubCatalogEntry } from "@omega/hub";
+import { entryPackages, isPlainPath, publishedName, startLines } from "./hub-npm.js";
 import { runnerArgv, type HubCheckout } from "./hub-runner.js";
 import type { HubSource } from "./hub-source.js";
 
@@ -33,27 +34,22 @@ export interface HubAddOptions {
   readonly runHint?: string;
 }
 
-/** The `@omega/*` package a specifier belongs to (`@omega/core/testing` -> `@omega/core`). */
-const packageOf = (specifier: string) => specifier.split("/").slice(0, 2).join("/");
-
-/** Packages the target cannot resolve: no `node_modules/<name>` in the target or above it. */
-export function unresolvedPackages(target: string, imports: readonly string[]): string[] {
-  const missing: string[] = [];
-  for (const name of [...new Set(imports.map(packageOf))]) {
-    let dir = path.resolve(target);
-    let found = false;
-    for (;;) {
-      if (existsSync(path.join(dir, "node_modules", name, "package.json"))) {
-        found = true;
-        break;
-      }
-      const parent = path.dirname(dir);
-      if (parent === dir) break;
-      dir = parent;
-    }
-    if (!found) missing.push(name);
-  }
-  return missing;
+/**
+ * How the copied entry starts with plain Node: what it imports that the project does not have yet, and the lines that
+ * install it and start the entry. `lines` is undefined when that needs an Omega checkout, or when no such line can be copied.
+ */
+function nodeStart(target: string, shown: string, entry: HubCatalogEntry, runFile: string | null): { text: string; lines: string | undefined } {
+  const { missing, foreign } = entryPackages(target, entry.imports);
+  const names = [...missing, ...foreign];
+  const lines = startLines(target, names, runFile);
+  const strange = foreign.map((name) => `The package that this project has as ${name} is not Omega's.${lines === undefined ? "" : " The lines below put Omega's in its place."}\n`).join("");
+  const why = names.some((name) => publishedName(name) === undefined) ? "npm does not have all of that, so it starts only in an Omega checkout."
+    : runFile !== null && !isPlainPath(runFile) ? "The name of its main file has signs that a terminal reads in its own way, so there is no line to copy for it." : "";
+  const text = [names.length === 0 ? "" : `It imports ${names.join(", ")}.`, why].filter((part) => part !== "").join(" ");
+  return {
+    text: text === "" ? "" : `${strange}${text}\n`,
+    lines: lines && [`cd ${isPlainPath(shown) ? shown : "FOLDER"}`, ...lines].map((line) => `  ${line}\n`).join("")
+  };
 }
 
 /** Read the lock, or a new one. */
@@ -104,14 +100,12 @@ export async function addCommand(
   writeFileSync(lockPath, `${JSON.stringify(lock, null, 2)}\n`);
   const shown = path.relative(io.cwd, target) || ".";
   out(`Copied ${files.length} file${files.length === 1 ? "" : "s"} of ${entry.id} to ${shown} (recorded in .omega/hub.lock.json).\n`);
-  const missing = unresolvedPackages(target, entry.imports);
-  if (missing.length > 0) {
-    if (checkout) out(`It imports ${missing.join(", ")}. omega hub run ${wordToCopy(entry.id, "ID")} resolves these from your Omega checkout; plain node in ${shown} cannot resolve them until you link the workspace packages into this project.\n`);
-    else out(`It imports ${missing.length === 1 ? "a package" : "packages"} this project cannot resolve yet (${missing.join(", ")}). The installation page names the published packages to use; or run it with omega hub run from an Omega checkout's CLI.\n`);
-  }
+  const node = nodeStart(target, shown, entry, runEntryFile(check.manifest?.run.keyless));
+  out(node.text);
+  if (checkout && node.text !== "") out(`omega hub run ${wordToCopy(entry.id, "ID")} takes that from your Omega checkout.${node.lines === undefined ? "" : " To start it with plain Node instead:"}\n${node.lines ?? ""}`);
   const runHint = options.runHint ?? `omega hub run ${wordToCopy(entry.id, "ID")}${shown === entry.id ? "" : ` (checks ./${wordToCopy(entry.id, "ID")} first, then the copy recorded at ./${shown} in .omega/hub.lock.json)`}`;
   if (!options.install) {
-    out(`Next: ${runHint}\n`);
+    out(checkout || node.lines === undefined ? `Next: ${runHint}\n` : `Next, to start it with plain Node:\n${node.lines}`);
     return 0;
   }
   const install = entry.install;

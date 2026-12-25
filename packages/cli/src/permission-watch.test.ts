@@ -38,6 +38,18 @@ describe("permission watch helpers", () => {
     });
   });
 
+  it("reads the same event wherever a stream with CRLF line ends is cut", () => {
+    const stream = "id: evt_1\r\nevent: permission.prompt\r\ndata: {\"id\":\"evt_1\"}\r\n\r\n";
+    const whole = [{ id: "evt_1", event: "permission.prompt", data: "{\"id\":\"evt_1\"}" }];
+    expect(new SseDecoder().push(stream)).toEqual(whole);
+    for (let cut = 1; cut < stream.length; cut += 1) {
+      const decoder = new SseDecoder();
+      expect([...decoder.push(stream.slice(0, cut)), ...decoder.push(stream.slice(cut))], `cut at ${cut}`).toEqual(whole);
+    }
+    const decoder = new SseDecoder();
+    expect([...stream].flatMap((char) => decoder.push(char))).toEqual(whole);
+  });
+
   it("builds native desktop notification commands without shell interpolation", () => {
     const mac = buildDesktopNotificationCommand({
       title: "Omega \"prompt\"",

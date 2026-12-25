@@ -138,9 +138,9 @@ export function attemptUpstream(
     upstream.on("timeout", () => {
       upstream.destroy(new Error(`upstream timed out after ${timeoutMs}ms`));
     });
-    upstream.on("error", (error) => {
-      resolve({ kind: "failure", detail: error.message });
-    });
+    upstream.on("error", (error) => resolve({ kind: "failure", detail: error.message }));
+    // A node that switches protocols gives neither a response nor an error.
+    upstream.on("upgrade", (_response, socket) => { socket.destroy(); resolve({ kind: "failure", detail: "the node switched protocols" }); });
     upstream.end(body);
   });
 }
@@ -155,12 +155,12 @@ export function relayReply(res: ServerResponse, reply: UpstreamReply, routedTo: 
   }
   headers["x-omega-routed-to"] = routedTo;
   headers["x-omega-route-hops"] = String(hops);
-  res.writeHead(reply.statusCode, headers);
+  passHead(res, reply, headers);
   res.write(reply.peeked);
   if (reply.complete) {
     res.end();
   } else {
-    reply.rest.pipe(res);
+    pipeRest(reply.rest, res);
   }
 }
 
@@ -211,4 +211,22 @@ export function parseRefusal(reply: UpstreamReply): { error: string; currentOwne
   } catch {
     return undefined;
   }
+}
+
+/** Sends the head of a reply. A node may send what node:http does not pass on, such as a status below 100: then the node is let go. */
+function passHead(res: ServerResponse, reply: UpstreamReply, headers: Record<string, string | string[]>): void {
+  try {
+    res.writeHead(reply.statusCode, headers);
+  } catch (error) {
+    reply.rest.destroy();
+    throw error;
+  }
+}
+
+/** Streams the rest of a reply. When one side breaks off the other one ends too, so nobody waits for bytes that never come. */
+function pipeRest(rest: IncomingMessage, res: ServerResponse): void {
+  if (res.destroyed) return void rest.destroy();
+  rest.on("error", () => res.destroy());
+  res.on("close", () => rest.destroy());
+  rest.pipe(res);
 }

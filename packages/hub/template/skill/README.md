@@ -10,6 +10,12 @@
 omega hub run {{id}}
 ```
 
+Without the Omega command line, in this folder:
+
+```bash
+node main.ts
+```
+
 It lists the skills and checks their frontmatter. No model runs.
 
 ## How it works

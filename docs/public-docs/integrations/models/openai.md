@@ -327,7 +327,7 @@ For logprobs, included results and remote MCP servers on the Responses API, see 
 
 <details><summary>Source</summary>
 
-The spend budget's image bound: `packages/core/src/models.ts:2463-2505`, `packages/core/src/image-token-bound.ts:1-60`. The file item: `packages/core/src/models.ts:8492-8505`.
+The spend budget's image bound: `packages/core/src/models.ts:2463-2505`, `packages/core/src/image-token-bound.ts:1-62`. The file item: `packages/core/src/models.ts:8492-8505`.
 
 </details>
 

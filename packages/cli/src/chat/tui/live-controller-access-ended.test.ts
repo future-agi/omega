@@ -543,3 +543,79 @@ describe("a chat on a key, beside the key of another company", () => {
     expect(chat.question()).toBeUndefined();
   }, 150_000);
 });
+
+describe("a chat on a model of this computer", () => {
+  const CLOUD = {
+    GROQ_API_KEY: "fixture-groq-key",
+    GEMINI_API_KEY: "fixture-google-key",
+    OMEGA_MODEL_BASE_URL: "https://gateway.example.test/v1",
+    OMEGA_MODEL_API_KEY: "fixture-gateway-key",
+  };
+  const failing = (status: number) => () =>
+    Response.json({ error: { message: "the model runner has stopped" } }, { status });
+  const lost = (): Response => {
+    throw Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNRESET" } });
+  };
+  const isElsewhere = (request: string) => !/^(?:localhost|127\.0\.0\.1) /u.test(request);
+
+  it.each(
+    [
+      ["ollama", "Ollama", {}],
+      ["ollama", "Ollama", { OLLAMA_API_KEY: "fixture-local-key" }],
+      ["lmstudio", "LM Studio", {}],
+      ["lmstudio", "LM Studio", { LMSTUDIO_API_KEY: "fixture-local-key" }],
+    ].flatMap(([vendor, name, key]) =>
+      [
+        ["503", failing(503)],
+        ["429", failing(429)],
+        ["a cut connection", lost],
+      ].map(([what, server]) => [vendor, key, what, server, name] as const),
+    ) as readonly (readonly [string, NodeJS.ProcessEnv, string, () => Response, string])[],
+  )("%s with %o and %s: nothing leaves, and the question comes", async (vendor, key, what, server, name) => {
+    const chat = await chatOnClaude(server, true, { ...CLOUD, ...key }, "1", vendor);
+    chat.live.submit("message one");
+    await vi.waitFor(() => expect(chat.question()).toBeDefined(), { timeout: 100_000 });
+    expect(chat.asked.length).toBeGreaterThan(0);
+    expect(chat.asked.filter(isElsewhere)).toEqual([]);
+    expect(chat.question()).toMatchObject({ vendor, waits: 1 });
+    const kinds = chat.question()!.choices.map(({ kind }) => kind);
+    expect([kinds.at(0), kinds.includes("go-on"), kinds.at(-1)]).toEqual(["again", true, "not-now"]);
+    const said = what === "429" ? "takes no more requests right now (HTTP 429)" : `does not answer${what === "503" ? " (HTTP 503)" : ""}`;
+    expect(chat.messages.join("\n")).toContain(`${name} ${said}. No other provider was asked.`);
+  }, 150_000);
+
+  it("goes on with the provider that the person agreed to, without another question", async () => {
+    const chat = await chatOnClaude(failing(503), true, CLOUD, "1", "ollama");
+    chat.live.submit("message one");
+    await vi.waitFor(() => expect(chat.question()).toBeDefined(), { timeout: 100_000 });
+    chat.live.agreeToOther!("groq");
+    chat.live.dismissAccessQuestion!();
+    chat.live.submit("message one");
+    await vi.waitFor(() => expect(chat.asked.some(isElsewhere)).toBe(true), { timeout: 100_000 });
+    expect(chat.asked.filter(isElsewhere).every((request) => request.startsWith("api.groq.com "))).toBe(true);
+  }, 240_000);
+
+  it.each([
+    ["nobody can answer", false, {}],
+    ["OMEGA_LOCAL_ONLY is set", true, { OMEGA_LOCAL_ONLY: "1" }],
+  ] as const)("stays without a question where %s", async (_, canAsk, more) => {
+    const env = { ...CLOUD, OLLAMA_API_KEY: "fixture-local-key", ...more };
+    const chat = await chatOnClaude(failing(503), canAsk, env, "1", "ollama");
+    chat.live.submit("message one");
+    await vi.waitFor(
+      () => expect(chat.statuses.some((status) => status.settledTurn === true)).toBe(true),
+      { timeout: 100_000 },
+    );
+    expect(chat.asked.length).toBeGreaterThan(0);
+    expect(chat.asked.filter(isElsewhere)).toEqual([]);
+    expect(chat.question()).toBeUndefined();
+  }, 150_000);
+
+  it("is not asked unasked by a chat on another provider", async () => {
+    const env = { ...CLOUD, OLLAMA_API_KEY: "fixture-local-key" };
+    const chat = await chatOnClaude(failing(503), true, env, "1", "groq");
+    chat.live.submit("message one");
+    await vi.waitFor(() => expect(chat.question()).toBeDefined(), { timeout: 100_000 });
+    expect(new Set(chat.asked)).toEqual(new Set(["api.groq.com 1"]));
+  }, 150_000);
+});

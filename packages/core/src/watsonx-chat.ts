@@ -20,7 +20,7 @@
  * field, so `JSON.stringify` and `util.inspect` of the provider never show it.
  */
 import { maskModelRequestForProvider as maskModelRequestSecrets } from "./provider-secret-mask.js"; import { ChatCompletionsCompatibleProvider, withHiddenSecretFields } from "./models.js";
-import { globalModelFetch } from "./model-http-fetch.js";
+import { globalModelFetch } from "./model-http-fetch.js"; import { shareImageCosts } from "./request-image-tokens.js";
 import { modelServerEndpoints } from "./trace-context/active-embedding-recorder.js";
 import { modelCallDeadlineOptions, type ModelCallDeadlineOptions } from "./model-call-deadline.js";
 import { createIbmIamTokenSource, type IbmIamTokenSource } from "./watsonx-iam.js";
@@ -151,7 +151,7 @@ export class WatsonxChatProvider implements ModelProvider {
     // The inner estimate serializes the body before the transport renames `model` and `tool_choice`
     // and adds the project or space, so those bytes are added here to keep it an upper bound.
     const added = new TextEncoder().encode(JSON.stringify(scope)).byteLength + "_id".length + "_option".length;
-    this.hardBudget = { estimateInputTokens: (request: ModelRequest) => this.inner.hardBudget.estimateInputTokens(request) + added };
+    this.hardBudget = { estimateInputTokens: (request: ModelRequest) => this.inner.hardBudget.estimateInputTokens(request) + added }; shareImageCosts(this.hardBudget, this.inner.hardBudget);
   }
 
   /** The `id` given in the options, or `watsonx:<model>`. */

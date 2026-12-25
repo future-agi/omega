@@ -309,6 +309,17 @@ describe("local trace get of a chat run", () => {
       event("read-done", "chat", 3, "tool.finished", { name: "file_read", callId: "c1", ok: true }),
       event("shell-done", "chat", 4, "tool.finished", { name: "shell", callId: "c2", ok: false })]);
   });
+
+  it("says that a call a person answered instead of approving did not run, and leaves --json as recorded", async () => {
+    // The fields the runtime records for such a call.
+    const data = { name: "shell", callId: "c1", ok: true, reviewerResponded: true, toolExecuted: false };
+    await fixture(async (file) => {
+      const shown = await invoke(["get", "chat", "--trace-file", file]);
+      expect(shown.text).toMatch(/  tool\.finished  shell not run, a person answered instead\n$/);
+      const json = await invoke(["get", "chat", "--trace-file", file, "--json"]);
+      expect(JSON.parse(json.text).events[0].data).toEqual(data);
+    }, [event("answered", "chat", 1, "tool.finished", data)]);
+  });
 });
 
 describe("local trace list and get with no --trace-file", () => {

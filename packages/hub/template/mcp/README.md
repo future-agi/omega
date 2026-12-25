@@ -10,6 +10,12 @@
 omega hub run {{id}}
 ```
 
+Without the Omega command line, in this folder:
+
+```bash
+node main.ts
+```
+
 It starts the server, lists its tools and calls one. No model runs.
 
 ## How it works

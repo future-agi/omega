@@ -10,6 +10,13 @@ A bank's phone line as a voice turn: speech to text, the agent, text to speech. 
 omega hub run bank-voice-line
 ```
 
+Without the Omega command line, in this folder:
+
+```bash
+npm install
+node main.ts
+```
+
 The audio is a stand-in: a recording is the UTF-8 bytes of the words said, and the speech provider in `speech.ts` turns them back into text and speaks the reply the same way, so no audio service is called. A scripted model plays the agent. The voice-turn pipeline, the tools, the confirmation and the cancellation are real.
 
 It prints:
@@ -31,7 +38,7 @@ export OPENAI_API_KEY=...
 omega hub run bank-voice-line --live openai:gpt-6-luna
 ```
 
-Your model plays the agent. The speech stand-in stays; for real audio, replace it with `createOmegaOpenAISpeechProvider` from `@omega/core`. A live run makes at most eight model calls, billed to your account.
+Your model plays the agent. The speech stand-in stays; for real audio, replace it with `createOmegaOpenAISpeechProvider` from `@future-agi/omega-core`. A live run makes at most eight model calls, billed to your account.
 
 ## How it works
 

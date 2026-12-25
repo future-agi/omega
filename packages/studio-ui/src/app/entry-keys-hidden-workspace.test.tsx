@@ -62,7 +62,8 @@ it.each(["stopped", "inert"] as const)("ignores workspace shortcuts when the wor
   try {
     window.history.replaceState(null, "", link);
     await act(async () => { root.render(<ConnectionProvider connection={studio}><App /></ConnectionProvider>); });
-    await act(async () => { await vi.dynamicImportSettled(); });
+    // The agent's view first, then the drawer it opens: each is a chunk of its own.
+    for (let chunk = 0; chunk < 2; chunk += 1) await act(async () => { await vi.dynamicImportSettled(); });
     const compare = host.querySelector('[aria-label="Compare checkpoints across runs"]')!;
     expect(compare).not.toBeNull();
     expect(window.location.hash).toBe(link);

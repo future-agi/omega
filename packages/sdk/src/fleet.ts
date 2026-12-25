@@ -5,6 +5,8 @@
 // and browsers. Secrets (API keys, bearer tokens, webhook signing secrets) are redacted from all
 // thrown errors and details.
 
+import { withRespondEarly } from "./remote/prefer.js";
+
 /** Target routing mode for FleetClient. */
 export type FleetMode = "auto" | "console" | "workspace" | "studio";
 
@@ -45,7 +47,10 @@ export interface FleetClientOptions {
   readonly mode?: FleetMode;
   /** Custom fetch implementation (defaults to globalThis.fetch). */
   readonly fetch?: typeof fetch;
-  /** Default request timeout in milliseconds. Default: 45_000. */
+  /**
+   * Timeout of one request in milliseconds. Default: 45_000. When you set it, it is also how long `invoke`
+   * waits for a run; left out, it waits 10 minutes.
+   */
   readonly timeoutMs?: number;
   /** Maximum bounded retries for idempotent reads and keyed writes on 429/502/503/504/network failures. Default: 2. */
   readonly maxRetries?: number;
@@ -58,6 +63,7 @@ export interface FleetClientOptions {
 /** Per-request options supported across FleetClient methods. */
 export interface FleetRequestOptions {
   readonly signal?: AbortSignal;
+  /** Timeout of the request in milliseconds. For `invoke` it is how long it waits for the run (default: 10 minutes). */
   readonly timeoutMs?: number;
   readonly maxRetries?: number;
   /** Pass a string key or `true` to auto-generate a UUID Idempotency-Key header. */
@@ -135,6 +141,7 @@ export interface FleetRun {
   readonly status: string;
   readonly phase?: string;
   readonly title?: string;
+  /** What the server sent as the run's output, or else the last text the agent wrote. */
   readonly output?: unknown;
   readonly error?: unknown;
   readonly costUsd?: number;
@@ -159,7 +166,14 @@ export interface FleetInvokeOptions extends FleetRequestOptions {
   readonly surface?: FleetSurface;
   readonly modelId?: string;
   readonly mode?: "agent" | "society";
-  /** Poll interval in milliseconds when waiting on an async run. Default: 150. */
+  /** Poll interval in milliseconds when waiting on an async run. Default: 150, and 1_000 after the first 45 seconds. */
+  readonly pollIntervalMs?: number;
+}
+
+/** How `invoke` waits for the run it started. */
+interface RunWaitOptions extends FleetRequestOptions {
+  readonly surface?: FleetSurface;
+  /** Poll interval in milliseconds. Default: 150, and 1_000 after the first 45 seconds. */
   readonly pollIntervalMs?: number;
 }
 
@@ -174,9 +188,9 @@ export interface FleetStreamOptions extends FleetRequestOptions {
   readonly runId?: string;
   /** Resume from a specific SSE event id via Last-Event-ID. */
   readonly lastEventId?: string;
-  /** Max automatic reconnect attempts on mid-stream drops. Default: 3. */
+  /** Max reconnect attempts in a row that bring nothing new, after the connection ended before the run did. Default: 5. */
   readonly maxReconnects?: number;
-  /** Delay before reconnecting in milliseconds. Default: 250. */
+  /** Delay before the first reconnect in milliseconds; each further attempt waits that much longer. Default: 250. */
   readonly reconnectDelayMs?: number;
 }
 
@@ -578,6 +592,9 @@ export class FleetClientError extends Error {
   }
 }
 
+/** The run that an error is about, when it had been started. */
+const startedRuns = new WeakMap<FleetClientError, string>();
+
 /** Type guard for FleetClientError, optionally narrowing by error code. */
 export function isFleetClientError(value: unknown, code?: FleetClientErrorCode): value is FleetClientError {
   return value instanceof FleetClientError && (code === undefined || value.code === code);
@@ -585,12 +602,20 @@ export function isFleetClientError(value: unknown, code?: FleetClientErrorCode):
 
 const DEFAULT_FLEET_URL = "http://127.0.0.1:8787";
 const DEFAULT_TIMEOUT_MS = 45_000;
+const DEFAULT_RUN_WAIT_MS = 600_000;
 const DEFAULT_MAX_RETRIES = 2;
 const DEFAULT_RETRY_BASE_DELAY_MS = 100;
 const MAX_RETRY_DELAY_MS = 5_000;
 const DEFAULT_POLL_INTERVAL_MS = 150;
+const LATER_POLL_INTERVAL_MS = 1_000;
+const DEFAULT_MAX_RECONNECTS = 5;
+/** A stream that stayed open this long was a working connection, also when the agent was silent. */
+const WORKING_CONNECTION_MS = 5_000;
 const RETRYABLE_STATUSES = new Set([429, 502, 503, 504]);
 const FALLBACK_STATUSES = new Set([404, 405, 501]);
+
+/** The run stands still until somebody decides, answers or resumes it: `invoke` returns it, and its stream goes on. */
+const WAITING_RUN_STATUSES = new Set(["waiting_approval", "awaiting_approval", "waiting", "paused"]);
 
 const SETTLED_RUN_STATUSES = new Set([
   "succeeded",
@@ -601,11 +626,9 @@ const SETTLED_RUN_STATUSES = new Set([
   "canceled",
   "cancelled",
   "stopped",
-  "waiting_approval",
-  "awaiting_approval",
-  "waiting",
+  "refused",
   "interrupted",
-  "paused"
+  ...WAITING_RUN_STATUSES
 ]);
 
 const TERMINAL_STREAM_EVENTS = new Set([
@@ -642,6 +665,8 @@ interface InternalRequestInit {
   readonly idempotencyKey?: string | boolean;
   readonly extraSecrets?: readonly string[];
   readonly omitAuth?: boolean;
+  /** Starts a run on Studio and waits for it: the head of the answer names the run, and the body comes when it stops. */
+  readonly startsRun?: boolean;
 }
 
 interface ParsedSseFrame {
@@ -676,6 +701,9 @@ class SseLineParser {
       this.processLine(this.buffer);
       this.buffer = "";
     }
+    // No data yet, or half a JSON object, is an event that the connection cut in two: it comes again whole.
+    const data = this.data.join("\n");
+    if (data.trim() === "" || (/^\s*[{[]/u.test(data) && !isJson(data))) return;
     this.flush();
   }
 
@@ -718,6 +746,208 @@ class SseLineParser {
   }
 }
 
+/** A message of the agent. */
+interface AgentMessage {
+  readonly id: string | undefined;
+  readonly text: string;
+}
+
+/**
+ * The text of the agent's messages, across connections. What the server does not send live is filled in, and what it
+ * sends again is left out: the end of a message can come live after the event that holds it whole, and as live text has
+ * no event id, a new connection begins it again, on some servers with the first message of the run.
+ */
+class StreamText {
+  /** What was handed on of the message that is being written. */
+  private handedOn = "";
+  private messageId: string | undefined;
+  /** The live text that this connection brought under this id, after the messages it is past; undefined before the first one. */
+  private live: string | undefined;
+  /** How much of it belongs to messages that came whole. */
+  private known = 0;
+  /** The live text before the message that is being written. */
+  private before = "";
+  /** The finished messages that the live text may begin with; `live`: some live text came with them or after them. */
+  private front: readonly { readonly text: string; readonly live: boolean }[] = [];
+  /** The finished messages it is past: only a new connection can begin with them again. */
+  private past: typeof this.front = [];
+  /** The messages that came whole. */
+  private readonly finished: AgentMessage[] = [];
+  private anyText = false;
+
+  /** `resumed`: the caller has events from before this stream, so nobody here knows which text is missing until some comes. */
+  constructor(private readonly resumed: boolean) {}
+
+  /** A message is being written: a part of it was handed on, and its end did not come yet. */
+  get open(): boolean {
+    return this.handedOn.trim() !== "";
+  }
+
+  reconnected(): void {
+    this.live = undefined;
+    this.known = 0;
+    this.front = [...this.past, ...this.front];
+    this.past = [];
+  }
+
+  take(event: FleetStreamEvent): FleetStreamEvent[] {
+    const data = isRecord(event.data) ? event.data : {};
+    const message = isRecord(data.message) ? data.message : undefined;
+    if (message !== undefined && (message.role === "agent" || message.role === "assistant")) {
+      const whole = { id: firstString(message, ["id", "messageId"]), text: firstString(message, ["text", "content"]) ?? "" };
+      if (whole.id !== undefined && this.finished.some((each) => each.id === whole.id)) return [event];
+      // Live text that does not begin the message was taken back by the agent, so the message is handed on whole.
+      const missing = this.missing(whole.text) ?? whole.text;
+      const missed = this.resumed && !this.anyText ? "" : missing;
+      const filled = textEvents([{ id: this.open ? this.messageId : whole.id, text: missed }], event.runId, event.agent);
+      if (whole.text !== "") {
+        this.finished.push(whole);
+        this.front = [...this.front, { text: whole.text, live: this.open && missing !== whole.text }];
+        if (this.live !== undefined && this.beyondFront(this.live) === undefined) {
+          // It has text of no message, so from now on it begins with this one.
+          this.live = whole.text.slice(0, whole.text.length - missing.length);
+        }
+      }
+      this.known = this.live?.length ?? 0;
+      this.handedOn = "";
+      this.anyText = true;
+      return [...filled, event];
+    }
+    if (event.text === undefined || event.terminal) return [event];
+
+    const messageId = firstString(data, ["messageId"]);
+    if (messageId !== this.messageId) {
+      // Under another id the live text begins anew, without the messages that came live before.
+      this.front = this.front.filter(({ live }) => !live);
+      this.past = [];
+      if (this.live !== undefined) {
+        this.handedOn = "";
+        this.live = "";
+        this.known = 0;
+      }
+    }
+    this.messageId = messageId;
+    this.anyText = true;
+    if (this.front.length === 0 && this.live === this.handedOn) {
+      // The text goes on where it stopped.
+      this.handedOn += event.text;
+      this.live = this.handedOn;
+      return [event];
+    }
+    this.live = (this.live ?? "") + event.text;
+    if (event.id !== undefined) {
+      this.handedOn += event.text;
+      return [event];
+    }
+    let beyond = this.beyondFront(this.live);
+    if (beyond === undefined && this.handedOn === "" && this.known > 0) {
+      // It goes on with no finished message, so it began anew although the server kept the id.
+      this.before = this.live.slice(0, this.known);
+      this.live = this.live.slice(this.known);
+      this.known = 0;
+      beyond = this.beyondFront(this.live);
+    }
+    this.front = this.front.map(({ text }) => ({ text, live: true }));
+    let open = beyond?.open ?? this.live;
+    if (this.handedOn === "" && open.length < this.live.length) {
+      open = this.live.slice(Math.max(this.known, this.live.length - open.length));
+      this.before = this.live.slice(0, this.live.length - open.length);
+    }
+    if (beyond === undefined || beyond.owed === "") {
+      this.past = [...this.past, ...this.front];
+      this.front = [];
+      this.live = open;
+    }
+    if (this.handedOn.startsWith(open)) return [];
+    // A text that does not begin with the part handed on is another one, and is handed on whole.
+    const fresh = this.missing(open) ?? open;
+    this.handedOn = open;
+    if (fresh === "") return [];
+    return [fresh === event.text ? event : withText(event, fresh)];
+  }
+
+  /**
+   * What is missing when the run is over and its events cannot be read again: the end of the message that was being
+   * written and every later message. Undefined when nobody can know it.
+   */
+  rest(run: FleetRun, agent: string): FleetStreamEvent[] | undefined {
+    const messages = agentMessages(run);
+    const first = messages === undefined ? undefined : this.firstUnfinished(messages);
+    if (messages === undefined || first === undefined) return undefined;
+    const [open, ...later] = messages.slice(first);
+    if (open === undefined) return this.open ? undefined : [];
+    const end = this.missing(open.text);
+    return end === undefined ? undefined : textEvents([{ id: this.open ? this.messageId : open.id, text: end }, ...later], run.id, agent);
+  }
+
+  private firstUnfinished(messages: readonly AgentMessage[]): number | undefined {
+    const last = this.finished.at(-1);
+    if (last === undefined && !this.resumed) return 0;
+    const same = last?.id === undefined ? -1 : messages.findIndex((message) => message.id === last.id);
+    if (same >= 0) return same + 1;
+    const places = messages.flatMap((message, index) => {
+      if (last !== undefined) return message.text === last.text ? [index + 1] : [];
+      return this.open && textAfter(message.text, this.handedOn) !== undefined ? [index] : [];
+    });
+    return places.length === 1 ? places[0] : undefined;
+  }
+
+  /** What the live text has beyond the finished messages it begins with, and what of them it owes; undefined when it begins with none. */
+  private beyondFront(live: string): { readonly open: string; readonly owed: string } | undefined {
+    for (const first of this.front.keys()) {
+      const texts = this.front.slice(first).map(({ text }) => text).join("");
+      const owed = textAfter(texts, live);
+      if (owed !== undefined && owed !== "") return { open: "", owed };
+      const open = textAfter(live, texts);
+      if (open !== undefined) return { open, owed: "" };
+    }
+    return undefined;
+  }
+
+  /**
+   * What the text handed on lacks of its whole message; undefined when it has nothing of it. The server leaves out the
+   * beginning of a live text that repeats the end of the one before it, and text that belongs to no message can stand
+   * before the message.
+   */
+  private missing(whole: string): string | undefined {
+    const rest = textAfter(whole, this.handedOn);
+    if (rest !== undefined) return rest;
+    const told = (this.before + this.handedOn).trimEnd();
+    for (let end = whole.length; end > 0; end -= 1) {
+      if (whole[end - 1] === told.at(-1) && told.endsWith(whole.slice(0, end))) return /\s$/u.test(this.handedOn) ? whole.slice(end).trimStart() : whole.slice(end);
+    }
+    return undefined;
+  }
+}
+
+/** What `text` has after `begun`; undefined when it does not begin with it. The space between the words may differ. */
+function textAfter(text: string, begun: string): string | undefined {
+  if (text.startsWith(begun)) return text.slice(begun.length);
+  let at = 0;
+  for (const char of begun.replace(/\s+/gu, "")) {
+    while (/\s/u.test(text.charAt(at))) at += 1;
+    if (!text.startsWith(char, at)) return undefined;
+    at += char.length;
+  }
+  return /\s$/u.test(begun) ? text.slice(at).trimStart() : text.slice(at);
+}
+
+function textEvents(messages: readonly AgentMessage[], runId: string, agent: string | undefined): FleetStreamEvent[] {
+  return messages
+    .filter(({ text }) => text !== "")
+    .map(({ id, text }) => madeEvent("message_delta", { ...optField("messageId", id), role: "agent", delta: text }, runId, agent));
+}
+
+/** What the agent wrote in a run, one message after the other; undefined when the run does not tell it. */
+function agentMessages(run: FleetRun): readonly AgentMessage[] | undefined {
+  const messages = (run.messages ?? []).flatMap(({ role, content, raw }) =>
+    (role === "agent" || role === "assistant") && typeof content === "string" && content !== "" ? [{ id: firstString(raw, ["id", "messageId"]), text: content }] : []
+  );
+  if (messages.length > 0) return messages;
+  if (typeof run.output === "string") return [{ id: undefined, text: run.output }];
+  return run.messages !== undefined && (run.output ?? undefined) === undefined ? [] : undefined;
+}
+
 /**
  * Ubiquitous client for Omega Fleet across Console (/os/*), Workspace (/workspace/*),
  * and Core Agent Server (/studio/v1/*).
@@ -732,6 +962,7 @@ export class FleetClient {
   private readonly token: string | undefined;
   private readonly fetchImpl: typeof fetch;
   private readonly timeoutMs: number;
+  private readonly callerTimeoutMs: number | undefined;
   private readonly maxRetries: number;
   private readonly retryBaseDelayMs: number;
   private readonly defaultHeaders: Readonly<Record<string, string>>;
@@ -757,6 +988,7 @@ export class FleetClient {
     this.fetchImpl = fetchCandidate;
 
     this.timeoutMs = positiveFinite(options.timeoutMs, DEFAULT_TIMEOUT_MS, "timeoutMs");
+    this.callerTimeoutMs = options.timeoutMs;
     this.maxRetries = nonNegativeInteger(options.maxRetries, DEFAULT_MAX_RETRIES, "maxRetries");
     this.retryBaseDelayMs = nonNegativeFinite(options.retryBaseDelayMs, DEFAULT_RETRY_BASE_DELAY_MS, "retryBaseDelayMs");
     this.defaultHeaders = sanitizeHeaders(options.headers);
@@ -928,21 +1160,54 @@ export class FleetClient {
   /**
    * Invoke a Fleet agent.
    * - Defaults to sync/wait mode (`wait: true`), returning once the run settles (terminal status or waiting_approval).
+   * - Waits 10 minutes, or as long as your own `timeoutMs` says. When the time is up the run goes on: the error names
+   *   it, for `getRun`. A second call starts the work again, unless both calls have the same `idempotencyKey`.
    * - Pass `{ async: true }` or `{ wait: false }` to dispatch and return the run handle immediately.
    */
   async invoke(agent: string, input: string | Record<string, unknown>, options: FleetInvokeOptions = {}): Promise<FleetRun> {
     const agentId = requireNonEmpty(agent, "agent");
     const shouldWait = options.async === true ? false : options.wait !== false;
-    const dispatched = await this.dispatchRun(agentId, input, options, !shouldWait);
-    if (!shouldWait || isSettledStatus(dispatched.run.status)) {
-      return dispatched.run;
+    // Everything the caller set for the call goes with its later requests too, but for the key of the start.
+    const waiting: RunWaitOptions = {
+      ...optField("signal", options.signal),
+      ...optField("headers", options.headers),
+      ...optField("maxRetries", options.maxRetries),
+      ...optField("timeoutMs", options.timeoutMs),
+      ...optField("pollIntervalMs", options.pollIntervalMs)
+    };
+    const startedAt = Date.now();
+    let dispatched: { readonly run: FleetRun; readonly surface: "os" | "workspace" | "studio" };
+    try {
+      dispatched = await this.dispatchRun(agentId, input, options, !shouldWait);
+    } catch (err) {
+      // Studio named the run, and that one request ended before the run did: the rest of the wait reads the run.
+      const lost = err instanceof FleetClientError && (err.code === "timeout" || err.code === "network_error") ? startedRuns.get(err) : undefined;
+      if (lost === undefined || Date.now() - startedAt >= this.waitMs(options)) throw err;
+      const timeoutMs = Math.max(1_000, Math.min(DEFAULT_TIMEOUT_MS, startedAt + this.waitMs(options) - Date.now()));
+      const first = await this.getRun(lost, undefined, { ...reqOpts(waiting), surface: "studio", timeoutMs }).catch((next: unknown) => {
+        // A caller that may start runs and not read them learns how its own request ended.
+        if (next instanceof FleetClientError && (next.status === 401 || next.status === 403)) throw err;
+        return undefined;
+      });
+      return this.pollRun(lost, undefined, { ...waiting, surface: "studio" }, first, startedAt);
     }
-    return this.waitForRun(dispatched.run, agentId, dispatched.surface, options);
+    const { run, surface } = dispatched;
+    if (!shouldWait) return run;
+    const agentOfRun = surface === "os" ? agentId : undefined;
+    if (isSettledStatus(run.status)) return this.withAnswer(run, agentOfRun, { ...waiting, surface });
+    return this.pollRun(run.id, agentOfRun, { ...waiting, surface }, run);
   }
 
   /**
    * Stream live SSE events from a Fleet agent run (`AsyncIterable<FleetStreamEvent>`).
    * Supports `AbortSignal` cancellation and `Last-Event-ID` resumption.
+   *
+   * A connection that ends before the closing event is opened again from the last event id. The text events bring every
+   * message of the agent to its end, one after the other: what the server did not send live comes just before its
+   * `message_complete` event, and text that it sends again is known by its words and left out. The stream ends when the
+   * server says that the run waits for an approval. When the run is over and no closing event comes, the
+   * last event is its `status`. When new attempts bring nothing new, or the rest of the text cannot be read, the error
+   * names the run. Aborting ends the stream, not the run.
    */
   stream(agent: string, input: string | Record<string, unknown>, options: FleetStreamOptions = {}): FleetStream {
     const agentId = requireNonEmpty(agent, "agent");
@@ -971,13 +1236,22 @@ export class FleetClient {
           }
         }
 
-        const maxReconnects = nonNegativeInteger(options.maxReconnects, 3, "maxReconnects");
+        const maxReconnects = nonNegativeInteger(options.maxReconnects, DEFAULT_MAX_RECONNECTS, "maxReconnects");
         const reconnectDelayMs = nonNegativeFinite(options.reconnectDelayMs, 250, "reconnectDelayMs");
+        const runId = currentRunId;
+        const text = new StreamText(options.lastEventId !== undefined);
         let attempt = 0;
-        let ended = false;
+        let connected = false;
+        let delivered = false;
+        let lastFailure: FleetClientError | undefined;
+        /** Set once the run is over: from then on a connection only fetches the events that were missed. */
+        let over: FleetRun | undefined;
 
-        while (!ended && !controller.signal.aborted) {
-          const streamPath = self.streamPathFor(surface, agentId, currentRunId);
+        while (!controller.signal.aborted) {
+          const catchingUp = over !== undefined;
+          // A run that is over has nothing to wait for, also when the server does not answer or holds the connection open.
+          const limit = catchingUp ? AbortSignal.timeout(self.timeoutMs) : undefined;
+          const streamPath = self.streamPathFor(surface, agentId, runId);
           const headers: Record<string, string> = {
             ...self.defaultHeaders,
             ...sanitizeHeaders(options.headers),
@@ -986,111 +1260,128 @@ export class FleetClient {
           if (self.token !== undefined) headers.authorization = `Bearer ${self.token}`;
           if (currentLastEventId !== undefined) headers["last-event-id"] = currentLastEventId;
 
-          let response: Response;
+          const openedAt = Date.now();
+          const resumedAfter = currentLastEventId;
+          let news = false;
+          let failure: FleetClientError | undefined;
+          let response: Response | undefined;
           try {
             response = await self.fetchImpl(self.buildUrl(streamPath), {
               method: "GET",
               headers,
               redirect: "manual",
-              signal: controller.signal
+              signal: limit === undefined ? controller.signal : AbortSignal.any([controller.signal, limit])
             });
           } catch (err) {
             if (controller.signal.aborted) return;
-            if (attempt < maxReconnects) {
-              attempt += 1;
-              await abortableSleep(reconnectDelayMs * attempt, controller.signal);
-              continue;
-            }
-            throw self.wrapTransportError(err, streamPath, []);
+            failure = self.wrapTransportError(err, streamPath, []);
           }
 
-          if (isRedirectResponse(response)) {
+          if (response !== undefined && isRedirectResponse(response)) {
             throw new FleetClientError(response.status, "redirect_refused", "The server redirected the stream request; redirects are not followed.", undefined, { path: streamPath });
           }
 
-          if (!response.ok) {
-            const httpError = self.buildHttpError(response.status, await safeReadText(response), streamPath, []);
-            // In auto mode on first attempt, allow fallback between OS and Workspace stream endpoints.
-            if (attempt === 0 && (options.surface === undefined || options.surface === "auto") && self.mode === "auto" && isFallbackError(httpError)) {
+          if (response !== undefined && !response.ok) {
+            failure = self.buildHttpError(response.status, await safeReadText(response), streamPath, []);
+            // In auto mode before the first connection, allow fallback between OS and Workspace stream endpoints.
+            if (!connected && (options.surface === undefined || options.surface === "auto") && self.mode === "auto" && isFallbackError(failure)) {
               const nextSurface = surface === "os" ? "workspace" : surface === "workspace" ? "studio" : undefined;
               if (nextSurface !== undefined) {
                 surface = nextSurface;
                 continue;
               }
             }
-            if (attempt < maxReconnects && RETRYABLE_STATUSES.has(response.status)) {
-              attempt += 1;
-              await abortableSleep(reconnectDelayMs * attempt, controller.signal);
-              continue;
-            }
-            throw httpError;
-          }
-
-          if (response.body === null) {
-            return;
-          }
-
-          const reader = response.body.getReader();
-          const decoder = new TextDecoder();
-          const queue: FleetStreamEvent[] = [];
-          const parser = new SseLineParser((frame) => {
-            if (frame.id !== undefined) currentLastEventId = frame.id;
-            const parsed = parseStreamFrame(frame, currentRunId!, agentId);
-            queue.push(parsed);
-          });
-
-          let delivered = false;
-          try {
-            for (;;) {
-              const { done, value } = await reader.read();
-              if (done) break;
-              if (value !== undefined) {
-                parser.push(decoder.decode(value, { stream: true }));
-                while (queue.length > 0) {
-                  const ev = queue.shift()!;
-                  delivered = true;
-                  yield ev;
-                  if (ev.terminal) {
-                    ended = true;
-                    break;
+            if (!catchingUp && !RETRYABLE_STATUSES.has(response.status)) throw failure;
+          } else if (response !== undefined) {
+            connected = true;
+            const reader = response.body?.getReader();
+            const decoder = new TextDecoder();
+            const queue: FleetStreamEvent[] = [];
+            const parser = new SseLineParser((frame) => {
+              if (frame.id !== undefined) currentLastEventId = frame.id;
+              queue.push(...text.take(parseStreamFrame(frame, runId, agentId)));
+            });
+            try {
+              for (let open = reader !== undefined; open; ) {
+                let part: { readonly done: boolean; readonly value?: Uint8Array | undefined } = { done: true };
+                try {
+                  part = await reader!.read();
+                } catch (err) {
+                  if (controller.signal.aborted) return;
+                  failure = self.wrapTransportError(err, streamPath, []);
+                }
+                if (part.value !== undefined) parser.push(decoder.decode(part.value, { stream: true }));
+                if (part.done) {
+                  open = false;
+                  if (failure === undefined) {
+                    parser.push(decoder.decode());
+                    parser.finish();
                   }
                 }
-                if (ended) break;
-              }
-            }
-            if (!ended) {
-              parser.push(decoder.decode());
-              parser.finish();
-              while (queue.length > 0) {
-                const ev = queue.shift()!;
-                delivered = true;
-                yield ev;
-                if (ev.terminal) {
-                  ended = true;
-                  break;
+                for (const ev of queue.splice(0)) {
+                  delivered = true;
+                  news ||= ev.text !== undefined;
+                  yield ev;
+                  if (ev.terminal) return;
                 }
               }
-            }
-          } catch (err) {
-            if (controller.signal.aborted) return;
-            if (attempt < maxReconnects) {
-              attempt = delivered ? 1 : attempt + 1;
-              await abortableSleep(reconnectDelayMs * attempt, controller.signal);
-              continue;
-            }
-            throw self.wrapTransportError(err, streamPath, []);
-          } finally {
-            try {
-              await reader.cancel();
-            } catch {
-              // ignore cancel errors on already-closed readers
+            } finally {
+              try {
+                await reader?.cancel();
+              } catch {
+                // ignore cancel errors on already-closed readers
+              }
             }
           }
 
-          if (ended || controller.signal.aborted) return;
-          // Clean EOF without explicit terminal event: if server closed naturally and we already received data,
-          // treat EOF as complete unless caller wants reconnects only on transport drop.
-          return;
+          // The connection ended before the run did, or the server sends no closing event: the run's status decides.
+          if (controller.signal.aborted) return;
+          lastFailure = failure ?? lastFailure;
+          const lasted = Date.now() - openedAt;
+          const refused = response?.ok === false && !RETRYABLE_STATUSES.has(response.status);
+          let run = over;
+          if (!catchingUp) {
+            const read = await self.readStreamedRun(runId, agentId, surface, options.headers, controller.signal);
+            if (controller.signal.aborted) return;
+            if (read === "untold" && failure === undefined) return;
+            if (read !== "untold") run = read;
+            if (run !== undefined && isOverStatus(run.status)) {
+              over = run;
+              attempt = 0;
+            }
+          }
+          const worked = !catchingUp && run !== undefined && response?.ok === true && lasted >= WORKING_CONNECTION_MS;
+          const moved = currentLastEventId !== resumedAfter;
+          if ((news && !catchingUp) || worked || moved) attempt = 0;
+          const usedUp = attempt >= maxReconnects;
+          if (over !== undefined) {
+            // A connection that brought events may have been cut short: only one that brings none has nothing more to give.
+            const complete = catchingUp && (refused || (!moved && (failure === undefined || limit?.aborted === true)));
+            const rest = text.rest(over, agentId);
+            // A server that ended its events by itself gave all it has, unless a message that was cut before is still open.
+            const unread = rest !== undefined ? undefined : failure ?? (text.open ? lastFailure : undefined);
+            // Without an event id the server would send everything again: then the messages of the run give what is missing.
+            if (complete || usedUp || (currentLastEventId === undefined && delivered && unread === undefined)) {
+              if (unread !== undefined) throw self.unreadRun(over, runId, unread);
+              yield* rest ?? [];
+              yield madeEvent("status", { status: over.status }, runId, agentId);
+              return;
+            }
+          } else if (usedUp) {
+            // The server ends the events of a run that waits: its status says what it waits for.
+            if (failure === undefined && run !== undefined && isSettledStatus(run.status)) {
+              yield madeEvent("status", { status: run.status }, runId, agentId);
+              return;
+            }
+            if (failure === undefined && maxReconnects === 0) return;
+            throw self.lostRun(runId, options.runId === undefined, attempt, failure);
+          }
+          // The missed events of a run that is over are fetched at once; every other new attempt waits longer.
+          if (over === undefined || catchingUp) {
+            attempt += 1;
+            await abortableSleep(reconnectDelayMs * attempt, controller.signal);
+          }
+          text.reconnected();
         }
       } finally {
         options.signal?.removeEventListener("abort", onOuterAbort);
@@ -1151,14 +1442,14 @@ export class FleetClient {
     return this.trySurfaces(order, async (surface) => {
       if (surface === "os" && agent !== undefined) {
         const res = await this.requestJson({ method: "GET", path: `/os/agents/${seg(agent)}/runs/${seg(id)}`, ...reqOpts(options) });
-        return normalizeRun(unwrapObject(res, ["run", "conversation", "data"]), "os", agent, id);
+        return runFromReply(res, ["run", "conversation", "data"], "os", agent, id);
       }
       if (surface === "workspace" || (surface === "os" && agent === undefined)) {
         const res = await this.requestJson({ method: "GET", path: `/workspace/conversations/${seg(id)}`, ...reqOpts(options) });
-        return normalizeRun(unwrapObject(res, ["conversation", "run", "data"]), "workspace", agent, id);
+        return runFromReply(res, ["conversation", "run", "data"], "workspace", agent, id);
       }
       const res = await this.requestJson({ method: "GET", path: `/studio/v1/runs/${seg(id)}`, ...reqOpts(options) });
-      return normalizeRun(unwrapObject(res, ["run", "data"]), "studio", agent, id);
+      return runFromReply(res, ["run", "data"], "studio", agent, id);
     });
   }
 
@@ -1401,7 +1692,7 @@ export class FleetClient {
     preferAsync: boolean
   ): Promise<{ readonly run: FleetRun; readonly surface: "os" | "workspace" | "studio" }> {
     const order = this.resolveSurfaceOrder(options.surface, "os");
-    return this.trySurfaces(order, async (surface) => {
+    const start = this.trySurfaces(order, async (surface) => {
       if (surface === "os") {
         const body: Record<string, unknown> = {
           input,
@@ -1410,7 +1701,7 @@ export class FleetClient {
           ...(options.modelId !== undefined ? { modelId: options.modelId } : {})
         };
         const res = await this.requestJson({ method: "POST", path: `/os/agents/${seg(agentId)}/runs`, body, ...reqOpts(options) });
-        return { run: normalizeRun(unwrapObject(res, ["run", "conversation", "data"]), "os", agentId), surface: "os" as const };
+        return { run: runFromReply(res, ["run", "conversation", "data"], "os", agentId), surface: "os" as const };
       }
       if (surface === "workspace") {
         const body: Record<string, unknown> = {
@@ -1423,49 +1714,112 @@ export class FleetClient {
           ...(options.modelId !== undefined ? { modelId: options.modelId } : {})
         };
         const res = await this.requestJson({ method: "POST", path: "/workspace/conversations", body, ...reqOpts(options) });
-        return { run: normalizeRun(unwrapObject(res, ["conversation", "run", "data"]), "workspace", agentId), surface: "workspace" as const };
+        return { run: runFromReply(res, ["conversation", "run", "data"], "workspace", agentId), surface: "workspace" as const };
       }
-      const studioHeaders: Record<string, string> = {
-        ...sanitizeHeaders(options.headers),
-        ...(preferAsync ? { prefer: "respond-async" } : {})
-      };
+      const given = sanitizeHeaders(options.headers);
+      // With an early head Studio names the run at once and still answers with it when it stops, so a caller that may
+      // start runs and not read them gets its answer, and a run that outlasts the request can be read by its id.
+      const studioHeaders = { ...given, prefer: preferAsync ? "respond-async" : withRespondEarly(given.prefer) };
       const body: Record<string, unknown> = {
         entry: agentId,
         input,
         ...(options.metadata !== undefined ? { metadata: options.metadata } : {})
       };
-      const res = await this.requestJson({ method: "POST", path: "/studio/v1/runs", body, ...reqOpts(options), headers: studioHeaders });
-      return { run: normalizeRun(unwrapObject(res, ["run", "data"]), "studio", agentId), surface: "studio" as const };
+      const res = await this.requestJson({ method: "POST", path: "/studio/v1/runs", body, ...reqOpts(options), headers: studioHeaders, startsRun: !preferAsync });
+      return { run: runFromReply(res, ["run", "data"], "studio", agentId), surface: "studio" as const };
+    });
+    return start.catch((err: unknown) => {
+      // No answer came: the server may have started the run all the same.
+      const unanswered = err instanceof FleetClientError && (err.code === "timeout" || err.code === "network_error") && !startedRuns.has(err) && !neverSent(err.cause);
+      throw unanswered ? withWords(err, ` The run may have been started: look with runs(${JSON.stringify(agentId)}). ${STARTS_AGAIN}`) : err;
     });
   }
 
-  private async waitForRun(
-    initial: FleetRun,
+  /** A run that was already over when it was started: that reply has no messages, so they are read once. */
+  private async withAnswer(run: FleetRun, agent: string | undefined, options: RunWaitOptions): Promise<FleetRun> {
+    const studio = Object.hasOwn(options, "surface") && options.surface === "studio";
+    if (studio || run.id === "" || run.output !== undefined || run.messages !== undefined) return run;
+    try {
+      const { output, messages } = await this.getRun(run.id, agent, options);
+      return { ...run, ...optField("output", output), ...optField("messages", messages) };
+    } catch {
+      return run;
+    }
+  }
+
+  /** The run behind a stream that ended: "untold" when this server does not tell its status to this caller, undefined when it could not be asked. */
+  private async readStreamedRun(
+    runId: string,
     agentId: string,
     surface: "os" | "workspace" | "studio",
-    options: FleetInvokeOptions
-  ): Promise<FleetRun> {
-    const pollIntervalMs = positiveFinite(options.pollIntervalMs, DEFAULT_POLL_INTERVAL_MS, "pollIntervalMs");
-    const deadlineMs = Date.now() + (options.timeoutMs ?? this.timeoutMs);
-    let latest = initial;
+    headers: Readonly<Record<string, string>> | undefined,
+    signal: AbortSignal
+  ): Promise<FleetRun | "untold" | undefined> {
+    try {
+      const run = await this.getRun(runId, surface === "os" ? agentId : undefined, { surface, signal, maxRetries: 0, ...optField("headers", headers) });
+      return firstString(run.raw, ["status", "state"]) === undefined ? "untold" : run;
+    } catch (err) {
+      const status = err instanceof FleetClientError ? err.status : null;
+      return status !== null && (status < 500 || status === 501) && !RETRYABLE_STATUSES.has(status) ? "untold" : undefined;
+    }
+  }
 
-    while (!isSettledStatus(latest.status)) {
+  /** The run is over, but the events that hold the rest of its text cannot be read, and nobody here knows what is missing. */
+  private unreadRun(run: FleetRun, runId: string, failure: FleetClientError): FleetClientError {
+    return aboutRun(failure, runId, ` The run is over (${run.status}), but its last events could not be read, so part of its text may be missing: read it with getRun(${JSON.stringify(runId)}).`);
+  }
+
+  private lostRun(runId: string, started: boolean, attempts: number, failure: FleetClientError | undefined): FleetClientError {
+    const lost = failure ?? new FleetClientError(null, "stream_error", `The events of run ${runId} ended before the run did.`);
+    const tried = attempts === 0 ? "" : ` ${attempts} new ${attempts === 1 ? "attempt" : "attempts"} brought nothing new.`;
+    return aboutRun(lost, runId, `${tried} The run may still go on: ${readIt(runId, started)}`);
+  }
+
+  /** How long the caller waits for a run: the timeout of the call, else the client's own, else 10 minutes. */
+  private waitMs(options: FleetRequestOptions): number {
+    return positiveFinite(options.timeoutMs ?? this.callerTimeoutMs, DEFAULT_RUN_WAIT_MS, "timeoutMs");
+  }
+
+  private async pollRun(
+    runId: string,
+    agent: string | undefined,
+    options: RunWaitOptions,
+    started?: FleetRun,
+    startedAt = Date.now()
+  ): Promise<FleetRun> {
+    const callerMs = options.timeoutMs ?? this.callerTimeoutMs;
+    const deadlineMs = startedAt + this.waitMs(options);
+    let surface = Object.hasOwn(options, "surface") ? options.surface : undefined;
+    let latest = started;
+
+    while (latest === undefined || !isSettledStatus(latest.status)) {
+      if (latest !== undefined) {
+        const remaining = deadlineMs - Date.now();
+        if (remaining <= 0) {
+          throw new FleetClientError(
+            null,
+            "timeout",
+            `Timed out waiting for run ${runId} to settle (last status: ${latest.status}). The run goes on: ${readIt(runId, true)} Set timeoutMs to wait longer.`
+          );
+        }
+        const intervalMs = Date.now() - startedAt < DEFAULT_TIMEOUT_MS ? DEFAULT_POLL_INTERVAL_MS : LATER_POLL_INTERVAL_MS;
+        await abortableSleep(Math.min(positiveFinite(options.pollIntervalMs, intervalMs, "pollIntervalMs"), remaining), options.signal);
+      }
       if (options.signal?.aborted) {
         throw new FleetClientError(null, "aborted", "Fleet invoke wait was aborted.");
       }
-      const remaining = deadlineMs - Date.now();
-      if (remaining <= 0) {
-        throw new FleetClientError(null, "timeout", `Timed out waiting for run ${latest.id} to settle (last status: ${latest.status}).`);
+      const requestMs = Math.max(1_000, deadlineMs - Date.now());
+      try {
+        latest = await this.getRun(runId, agent, {
+          ...reqOpts(options),
+          surface: surface ?? "auto",
+          timeoutMs: callerMs === undefined ? Math.min(DEFAULT_TIMEOUT_MS, requestMs) : requestMs
+        });
+        if (Object.hasOwn(latest, "surface")) surface = latest.surface;
+      } catch (err) {
+        if (!(err instanceof FleetClientError)) throw err;
+        throw aboutRun(err, runId, err.code === "timeout" || err.code === "network_error" ? ` The run may still go on: ${readIt(runId, true)}` : "");
       }
-      await abortableSleep(Math.min(pollIntervalMs, remaining), options.signal);
-      if (options.signal?.aborted) {
-        throw new FleetClientError(null, "aborted", "Fleet invoke wait was aborted.");
-      }
-      latest = await this.getRun(latest.id, surface === "os" ? agentId : undefined, {
-        surface,
-        ...(options.signal !== undefined ? { signal: options.signal } : {}),
-        timeoutMs: Math.max(1_000, deadlineMs - Date.now())
-      });
     }
     return latest;
   }
@@ -1920,6 +2274,8 @@ export class FleetClient {
     const maxRetries = canRetry ? nonNegativeInteger(init.maxRetries, this.maxRetries, "maxRetries") : 0;
     const timeoutMs = positiveFinite(init.timeoutMs, this.timeoutMs, "timeoutMs");
     const targetUrl = this.buildUrl(init.path, init.query);
+    /** The run this request started, once the server named it. */
+    let runId: string | undefined;
 
     for (let attempt = 0; ; attempt += 1) {
       if (init.signal?.aborted) {
@@ -1949,8 +2305,13 @@ export class FleetClient {
           );
         }
 
-        const text = await safeReadText(response);
-        if (response.ok) {
+        if (init.startsRun === true) runId = startedRunId(response.headers) ?? runId;
+        // The answer to a start can break off while its run goes on: that is an error, never an empty run.
+        const text = await (init.startsRun === true ? response.text() : safeReadText(response));
+        if (runId !== undefined && !isJson(text)) throw new Error("the answer broke off");
+        // A start that failed after its head was sent has the status of the failure in its body.
+        const status = (init.startsRun === true ? startFailureStatus(text) : undefined) ?? response.status;
+        if (response.ok && status === response.status) {
           if (text.trim().length === 0) return {};
           try {
             return JSON.parse(text) as unknown;
@@ -1959,7 +2320,7 @@ export class FleetClient {
           }
         }
 
-        if (attempt < maxRetries && RETRYABLE_STATUSES.has(response.status)) {
+        if (attempt < maxRetries && RETRYABLE_STATUSES.has(status)) {
           const delayMs = retryDelayMs(attempt, this.retryBaseDelayMs, response.headers.get("retry-after"));
           clearTimeout(timer);
           init.signal?.removeEventListener("abort", onOuterAbort);
@@ -1967,14 +2328,15 @@ export class FleetClient {
           continue;
         }
 
-        throw this.buildHttpError(response.status, text, init.path, extraSecrets);
+        const refused = this.buildHttpError(status, text, init.path, extraSecrets);
+        throw runId === undefined ? refused : aboutRun(refused, runId);
       } catch (err) {
         clearTimeout(timer);
         init.signal?.removeEventListener("abort", onOuterAbort);
 
         if (err instanceof FleetClientError) throw err;
         if (init.signal?.aborted) {
-          throw new FleetClientError(null, "aborted", "Request was aborted.", undefined, { path: init.path, cause: err });
+          throw new FleetClientError(null, "aborted", "Request was aborted.", undefined, { path: init.path, cause: err, ...optField("runId", runId) });
         }
         const timedOut = attemptController.signal.aborted;
         if (attempt < maxRetries) {
@@ -1982,10 +2344,10 @@ export class FleetClient {
           await abortableSleep(delayMs, init.signal);
           continue;
         }
-        if (timedOut) {
-          throw new FleetClientError(null, "timeout", `Request to ${init.path} timed out after ${timeoutMs}ms.`, undefined, { path: init.path, cause: err });
-        }
-        throw this.wrapTransportError(err, init.path, extraSecrets);
+        const failure = timedOut
+          ? new FleetClientError(null, "timeout", `Request to ${init.path} timed out after ${timeoutMs}ms.`, undefined, { path: init.path, cause: err })
+          : this.wrapTransportError(err, init.path, extraSecrets);
+        throw runId === undefined ? failure : aboutRun(failure, runId, ` The run may still go on: ${readIt(runId, true)}`);
       } finally {
         clearTimeout(timer);
         init.signal?.removeEventListener("abort", onOuterAbort);
@@ -2125,6 +2487,67 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function isJson(text: string): boolean {
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The run that Studio names in the head of its answer to a start. */
+function startedRunId(headers: Headers | undefined): string | undefined {
+  // A stand-in for `fetch` in somebody's test may answer without headers.
+  const id = /\/studio\/v1\/runs\/([^/?#]+)$/u.exec(headers?.get("content-location") ?? "")?.[1];
+  if (id === undefined) return undefined;
+  try {
+    return decodeURIComponent(id);
+  } catch {
+    return undefined;
+  }
+}
+
+/** The status in the body of a start that failed after its head was sent: `{ status, error }`. A run's status is a word. */
+function startFailureStatus(text: string): number | undefined {
+  try {
+    const body: unknown = JSON.parse(text);
+    const status = isRecord(body) && isRecord(body.error) && Object.hasOwn(body, "status") ? body.status : undefined;
+    return typeof status === "number" ? status : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The same error, about this run, and with more words when there is something to do. */
+function aboutRun(error: FleetClientError, runId: string, more = ""): FleetClientError {
+  const about = withWords(error, more);
+  startedRuns.set(about, runId);
+  return about;
+}
+
+function withWords(error: FleetClientError, more: string): FleetClientError {
+  const message = more === "" ? error.message : `${error.message.replace(/\.$/u, "")}.${more}`;
+  return new FleetClientError(error.status, error.code, message, error.details, {
+    ...optField("path", error.path),
+    ...optField("cause", error.cause)
+  });
+}
+
+const STARTS_AGAIN = "Calling again starts the work a second time, unless both calls have the same idempotencyKey.";
+
+/** `started`: the call that failed started the run, so the same call would start another one. */
+function readIt(runId: string, started: boolean): string {
+  return `read it with getRun(${JSON.stringify(runId)}).${started ? ` ${STARTS_AGAIN}` : ""}`;
+}
+
+/** No connection to the server: nothing was sent, so nothing was started. */
+function neverSent(error: unknown): boolean {
+  const cause = error instanceof Error ? error.cause ?? error : undefined;
+  const code = isRecord(cause) ? cause.code : undefined;
+  return typeof code === "string" && /^(?:ECONNREFUSED|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH|ENETUNREACH|UND_ERR_CONNECT_TIMEOUT|ERR_(?:TLS|SSL)_.*|UNABLE_TO_.*|.*CERT.*)$/u.test(code);
+}
+
 function isRedirectResponse(response: Response): boolean {
   return response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400);
 }
@@ -2139,6 +2562,10 @@ function isFallbackError(err: unknown): boolean {
 
 function isSettledStatus(status: string): boolean {
   return SETTLED_RUN_STATUSES.has(status.toLowerCase());
+}
+
+function isOverStatus(status: string): boolean {
+  return isSettledStatus(status) && !WAITING_RUN_STATUSES.has(status.toLowerCase());
 }
 
 function isNonNegativeIntString(value: string): boolean {
@@ -2414,22 +2841,47 @@ function extractAgentList(res: unknown, surface: "os" | "workspace" | "studio"):
   );
 }
 
-function normalizeRun(
-  obj: Record<string, unknown>,
+/** The run of a reply that names it. Console and Workspace send its messages beside it: `{ conversation, messages, receipts }`. */
+function runFromReply(
+  res: unknown,
+  keys: readonly string[],
   surface: "os" | "workspace" | "studio",
   fallbackAgent?: string,
   fallbackId?: string
 ): FleetRun {
+  return normalizeRun(unwrapObject(res, keys), surface, fallbackAgent, fallbackId, isRecord(res) ? res.messages : undefined);
+}
+
+/** The last text the agent wrote. */
+function lastAgentText(messages: readonly FleetRunMessage[] | undefined): string | undefined {
+  for (const message of [...(messages ?? [])].reverse()) {
+    if ((message.role === "agent" || message.role === "assistant") && typeof message.content === "string" && message.content.length > 0) {
+      return message.content;
+    }
+  }
+  return undefined;
+}
+
+function normalizeRun(
+  obj: Record<string, unknown>,
+  surface: "os" | "workspace" | "studio",
+  fallbackAgent?: string,
+  fallbackId?: string,
+  messagesBeside?: unknown
+): FleetRun {
   const id = firstString(obj, ["id", "runId", "run_id", "conversationId"]) ?? fallbackId ?? "";
-  const rawMessages = Array.isArray(obj.messages) ? obj.messages.filter(isRecord) : undefined;
+  const messageList = Array.isArray(obj.messages) ? obj.messages : messagesBeside;
+  const rawMessages = Array.isArray(messageList) ? messageList.filter(isRecord) : undefined;
   const messages: FleetRunMessage[] | undefined = rawMessages?.map((m, idx) => ({
     id: firstString(m, ["id", "messageId"]) ?? `msg_${idx + 1}`,
     ...optField("role", firstString(m, ["role"])),
-    ...(m.content !== undefined ? { content: m.content } : {}),
+    ...optField("content", m.content !== undefined ? m.content : m.text),
     ...optField("step", typeof m.step === "number" ? m.step : undefined),
-    ...optField("createdAt", firstString(m, ["createdAt", "created_at"])),
+    ...optField("createdAt", firstString(m, ["createdAt", "created_at", "at"])),
     raw: m
   }));
+  const given = obj.output !== undefined ? obj.output : obj.result;
+  const output = given ?? lastAgentText(messages) ?? given;
   return {
     id,
     ...optField("agent", firstString(obj, ["agent", "agentName", "entryId", "entry"]) ?? fallbackAgent),
@@ -2437,7 +2889,7 @@ function normalizeRun(
     status: firstString(obj, ["status", "state"]) ?? "running",
     ...optField("phase", firstString(obj, ["phase"])),
     ...optField("title", firstString(obj, ["title"])),
-    ...(obj.output !== undefined ? { output: obj.output } : obj.result !== undefined ? { output: obj.result } : {}),
+    ...optField("output", output),
     ...(obj.error !== undefined ? { error: obj.error } : {}),
     ...optField("costUsd", numberOrUndefined(obj.costUsd)),
     ...optField("tokens", numberOrUndefined(obj.tokens)),
@@ -2671,7 +3123,7 @@ function parseStreamFrame(frame: ParsedSseFrame, runId: string, agent: string): 
   const eventType = firstString(obj ?? {}, ["type", "event"]) ?? frame.event;
   const status = firstString(obj ?? {}, ["status"]);
   const text =
-    firstString(obj ?? {}, ["delta", "text", "content", "token", "message"]) ??
+    firstString(obj ?? {}, TEXT_FIELDS) ??
     (typeof parsed === "string" ? parsed : undefined);
   const terminal =
     TERMINAL_STREAM_EVENTS.has(frame.event.toLowerCase()) ||
@@ -2690,6 +3142,20 @@ function parseStreamFrame(frame: ParsedSseFrame, runId: string, agent: string): 
     terminal,
     ...optField("timestamp", firstString(obj ?? {}, ["timestamp", "at"]))
   };
+}
+
+const TEXT_FIELDS = ["delta", "text", "content", "token", "message"] as const;
+
+/** The event with only this part of its text, in `text` and in the field of `data` that holds it. */
+function withText(event: FleetStreamEvent, text: string): FleetStreamEvent {
+  const data = isRecord(event.data) ? event.data : undefined;
+  const field = TEXT_FIELDS.find((key) => data !== undefined && firstString(data, [key]) !== undefined);
+  return { ...event, data: field === undefined ? text : { ...data, [field]: text }, text };
+}
+
+/** An event of the client's own, in the server's form: it closes a gap that a lost connection left. */
+function madeEvent(type: "message_delta" | "status", fields: Record<string, unknown>, runId: string, agent: string | undefined): FleetStreamEvent {
+  return parseStreamFrame({ event: type, data: JSON.stringify({ type, conversationId: runId, ...fields }) }, runId, agent ?? "");
 }
 
 function synthesizeAgentMarkdown(input: FleetWorkforceAgentCreateInput, responsibilities: readonly string[]): string {

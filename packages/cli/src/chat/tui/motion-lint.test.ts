@@ -46,6 +46,8 @@ const TIMER_ALLOWLIST: readonly string[] = [
   "backend-bridge.ts",
   // Non-animation: one wake-up when the prompt cache expires, so the status bar's cold-cache warning shows on time.
   "cache-expiry-clock.ts",
+  // Non-animation: what is typed and not sent is saved a quarter of a second later (SAVE_AFTER_MS), also with motion off.
+  "composer-draft-store.ts",
   "entry.tsx",
   // Non-animation: the last characters of an answer show after a short pause. It must fire with motion off too, or
   // they show only when the next words come.

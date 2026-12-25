@@ -1682,7 +1682,7 @@ async function runSpec(rawArgs: string[]): Promise<void> {
   let mcpApproval: ReturnType<typeof runMcpMod.runMcpApprovalOptions>;
   try { mcpApproval = runMcpMod.runMcpApprovalOptions(args); }
   catch (error) { process.stderr.write(`omega run: ${error instanceof Error ? error.message : String(error)}\n`); process.exitCode = 2; return; }
-  const mcpRefusals = runMcpMod.runMcpRefusalTap(hasFlag(args, "--json")), events = eventMode ? (await import("./event-stream.js")).createEventStream( // mcpRefusals: one stderr line for the first refused call per gated MCP server
+  const mcpRefusals = runMcpMod.runMcpRefusalTap(hasFlag(args, "--json"), undefined, capabilities.tools), events = eventMode ? (await import("./event-stream.js")).createEventStream( // mcpRefusals: one stderr line for the first refused call per gated MCP server
     (line) => { process.stdout.write(line); }, { approvals: mcpApproval !== undefined, recordArguments: process.env.OMEGA_RECORD_TOOL_ARGUMENTS !== "0", refusalReason: (name) => mcpRefusals.reason(name) }
   ) : undefined;
   let eventRunId: string | undefined;
@@ -11084,8 +11084,8 @@ export function typedEchoSegments(args: readonly string[]): string[] {
  *   when a stream ends holding text that could start a saved key (one bounded read; an ordinary word
  *   is then written unchanged); output that does none of these, or ends with nothing held, reads nothing. The read is local and bounded
  *   (readStoredSecretValues: one stat, one read of a regular file of at most 1 MiB, no keychain, prompt, network or
- *   child process). After it, every write stats the store again, and a store written or replaced since (by this
- *   process or another) is read again before the text is masked;
+ *   child process). After it, a write that shows a run of that kind for the first time stats the store again, all others go out at once, and a look beside them
+ *   does so at most once a second; a store that was written or replaced (by this process: known at once) is read again (connectStoreIdentityBesideWrites);
  * - with no store, or no keys in it, no saved key is masked (environment values still are). A store that is there but
  *   cannot be read fails closed (a saved value longer than OUTPUT_MASK_MAX_PATTERN is masked as segments): every
  *   candidate run is shown as [redacted], and one line on standard error per run says so, with a fixed reason;
@@ -11112,7 +11112,7 @@ export async function withTypedEchoMaskedOnOutput<T>(args: readonly string[], ru
   const triggers = byteSpellings(typedEchoSegments(args));
   // One read for both streams; read again when this process wrote the store or its identity changed (one stat).
   let stored: { readonly version: string; readonly spellings: readonly string[]; readonly unreadable: boolean } | undefined; const outerRead = sharedStoreState()[0]; // a nested boundary shares the outer read
-  const version = (): string => `${connectStoreWriteCount()}|${connectStoreIdentity()}`;
+  const identity = connectStoreIdentityBesideWrites(); const version = (isNew?: boolean): string => `${connectStoreWriteCount()}|${identity(isNew)}`;
   const read = (): NonNullable<typeof stored> => {
     const now = version(); if (outerRead !== undefined) { const outer = outerRead(); stored = { version: now, spellings: outer.spellings, unreadable: outer.unreadable }; return stored; }
     if (stored === undefined || stored.version !== now) {
@@ -11132,7 +11132,7 @@ export async function withTypedEchoMaskedOnOutput<T>(args: readonly string[], ru
     gatedFailClosed: (): boolean => read().unreadable,
     // Once either stream has read the store, the other takes its keys up before writing more (review SEC-01).
     gatedLoaded: (): boolean => stored !== undefined || peekSharedStore() !== undefined,
-    // Checked on every write after the read (one stat), so a store written or replaced since is read again.
+    // Checked on every write after the read, so a store written or replaced since is read again (see `identity`).
     gatedVersion: version,
     placeholder: REDACTED_PLACEHOLDER
   };
@@ -11259,7 +11259,7 @@ function noteMaskingFailedClosed(reason: StoredSecretValuesUnreadableReason): vo
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { REDACTED_PLACEHOLDER } from "@omega/core";
 import { environmentSecretValues } from "./connect/known-secret-values.js";
-import { connectStoreIdentity, connectStoreWriteCount, readStoredSecretValues, type StoredSecretValuesUnreadableReason } from "./connect/stored-secret-values.js";
+import { connectStoreIdentityBesideWrites, connectStoreWriteCount, readStoredSecretValues, type StoredSecretValuesUnreadableReason } from "./connect/stored-secret-values.js";
 import { outputSpellingsOf, spelledForms } from "./environment-variable-name.js";
 import { OutputMaskStream, onOutputMaskFailure, onStoreUnreadable, peekSharedStore, restoreSharedStoreState, setSharedStoreReader, sharedStoreState, type OutputMaskFailure } from "./output-mask-stream.js";
 export { OutputMaskStream };

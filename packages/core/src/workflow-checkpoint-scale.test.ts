@@ -123,6 +123,21 @@ describe("workflow thread checkpointer — incremental delta checkpointing, rete
     expect((latest.state.steps as unknown[]).length).toBeGreaterThanOrEqual(20);
   });
 
+  it("gives no checkpoint the input of an earlier one", () => {
+    const saved = [{ input: "first" }, { input: "first" }, {}, {}, { input: null }, {}].map((input, superstep) => ({
+      id: `c${superstep}`,
+      phase: "after_superstep" as const,
+      superstep,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      completedNodeIds: [],
+      scheduledNodeIds: [],
+      matchedEdgeIds: [],
+      nextNodeIds: [],
+      state: { ...input, nodes: { a: superstep }, steps: [] }
+    }));
+    expect(decodeWorkflowCheckpoints(JSON.parse(JSON.stringify(compressWorkflowCheckpoints(saved))))).toEqual(saved);
+  });
+
   it("round-trips delta compression and transparently reads legacy uncompressed checkpoint files", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "omega-cp-legacy-"));
     dirs.push(dir);

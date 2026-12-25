@@ -288,13 +288,13 @@ describe.skipIf(process.platform !== "linux")("real observed worker spawn", () =
   it("holds the REAL worker-main import path until START acknowledgement", async () => {
     const promise = spawnStudioWorker({ ...spawnOptions(), entry: builtWorkerEntry(), env: observedEnv(),
       observation: { ...syntheticOperator(false), generation: 1 } }, (ipc) => ipc.handle("secrets", () => null));
-    // The same workflow throws J06_USER_CONFIG_IMPORTED when imported; a pre-ACK import must NOT win this race.
+    // The same workflow throws J06UserConfigImportedError when imported; a pre-ACK import must NOT win this race.
     await expect(promise).rejects.toThrow(/observation.*(startup|ack|return)/i);
   }, 12000);
   it("positive control reaches the same user/config import after a joined START", async () => {
     const worker = await spawnStudioWorker({ ...spawnOptions(), entry: builtWorkerEntry(), env: observedEnv(),
       observation: { ...syntheticOperator(true), generation: 1 } }, (ipc) => ipc.handle("secrets", () => null));
-    try { expect(JSON.stringify(worker.project.entries)).toContain("J06_USER_CONFIG_IMPORTED");
+    try { expect(JSON.stringify(worker.project.entries)).toContain("J06UserConfigImportedError");
       await worker.ipc.call("shutdown", {});
     } finally { worker.ipc.close(new Error("cleanup")); if (worker.child.connected) worker.child.disconnect(); }
   }, 12000);
@@ -558,10 +558,10 @@ describe.skipIf(process.platform !== "linux")("real StudioWorkerHost first/reloa
   it("two-generation positive control joins distinct children, endpoints, channels and generations", async () => {
     const op = hostOperator(); const host = await observedHost(op);
     try {
-      expect(host.info().state).toBe("ready"); expect(JSON.stringify(host.project.entries)).toContain("J06_USER_CONFIG_IMPORTED");
+      expect(host.info().state).toBe("ready"); expect(JSON.stringify(host.project.entries)).toContain("J06UserConfigImportedError");
       const firstProject = host.project; await host.reload([fixture]);
       expect(host.info().state).toBe("ready"); expect(host.info().generation).toBe(2); expect(host.project).not.toBe(firstProject);
-      expect(JSON.stringify(host.project.entries)).toContain("J06_USER_CONFIG_IMPORTED");
+      expect(JSON.stringify(host.project.entries)).toContain("J06UserConfigImportedError");
       expect(op.attachments).toHaveLength(2); const [first, second] = op.attachments;
       expect(first!.child).not.toBe(second!.child); expect(first!.stream).not.toBe(second!.stream);
       expect(first!.channelId).not.toBe(second!.channelId); expect(first!.identity.generation).toBe(1); expect(second!.identity.generation).toBe(2);

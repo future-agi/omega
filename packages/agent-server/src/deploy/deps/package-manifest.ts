@@ -96,7 +96,7 @@ export function specProblem(name: string, spec: string): string | undefined {
     const version = /^npm:@[^@/\s]+\/[^@\s]+@(.+)$/.exec(spec.trim())?.[1];
     const as = shownPackageName(alias) === alias && version !== undefined && shownSpec(version) !== undefined ? ` "${spec.trim()}",` : "";
     return `${shown} is${as} an alias of ${shownPackageName(alias)}: the runtime provides every ${RUNTIME_PROVIDED_SCOPE}* package and a deploy never fetches ` +
-      `that scope from a registry, so depend on ${shownPackageName(alias)} by its own name (or remove ${shown}), run your package manager's install, then deploy again.`;
+      `that scope from a registry, so depend on Omega's published package instead, such as @future-agi/omega-core (or remove ${shown}), run your package manager's install, then deploy again.`;
   }
   if (spec.startsWith("workspace:")) {
     const link = /^workspace:(?:[*^~]|(.+))$/.exec(spec);

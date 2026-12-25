@@ -2,12 +2,12 @@
 // (build/budgets.mjs), and a person who never opens Projects never fetches them. One module holds all three, so it is one download.
 
 import { lazy, Suspense, type ReactElement } from "react";
+import { importChunk, lazyChunk } from "../app/lazy-chunk.js";
 import type { Navigate } from "../router/useRoute.js";
 
 const load = () => import("./lazy-pages.js");
 const Projects = lazy(() => load().then((module) => ({ default: module.ProjectsScreen })));
 const Project = lazy(() => load().then((module) => ({ default: module.ProjectScreen })));
-const Link = lazy(() => load().then((module) => ({ default: module.RunProjectLink })));
 
 const waiting = <main className="home-page" aria-busy="true"><div className="home-column"><p className="muted" role="status">Loading…</p></div></main>;
 
@@ -17,7 +17,6 @@ export function LazyProjectsScreen({ navigate }: { readonly navigate: Navigate }
 export function LazyProjectScreen({ projectId, navigate }: { readonly projectId: string; readonly navigate: Navigate }): ReactElement {
   return <Suspense fallback={waiting}><Project projectId={projectId} navigate={navigate} /></Suspense>;
 }
-/** The run's project as a link; its code loads when a run record opens, and the link appears once the project is read, as it would anyway. */
-export function LazyRunProjectLink({ runId, label }: { readonly runId: string; readonly label?: string }): ReactElement {
-  return <Suspense fallback={null}><Link runId={runId} {...(label === undefined ? {} : { label })} /></Suspense>;
-}
+/** The run's project as a link; its code loads when a run record opens, and the link appears once the project is read, as it would anyway. When its code does not load, its place says so and the record around it stays. */
+export const LazyRunProjectLink = lazyChunk<{ readonly runId: string; readonly label?: string }>((retry) => importChunk(retry, "lazy-pages", load).then((module) => module.RunProjectLink),
+  { label: "The run's project", whenShown: true, Shell: ({ failed }) => failed ? <span className="muted" role="status">The run&apos;s project did not load.</span> : null });

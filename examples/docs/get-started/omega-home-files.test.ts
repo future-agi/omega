@@ -84,7 +84,9 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("chat/config.ts")]: { writes: ["config.json"], other: ["chat.config.json", "connect.json"] },
   [cli("mcp-command.ts")]: { writes: ["config.json"], other: ["chat.config.json"] },
   // Reads connect.json (connectStorePath in connect/store.ts) to mask saved keys, and writes nothing.
-  [cli("connect/stored-secret-values.ts")]: { writes: [] },
+  // With a profile saved by `omega profiles use` it reads which one that is, too; chat/profiles.ts writes profiles.json.
+  [cli("connect/stored-secret-values.ts")]: { writes: [], other: ["profiles.json"] },
+  [cli("chat/edit-undo-copy.ts")]: { writes: ["undo-copies"], derived: ["<time>-<file>"] },
   // LaunchServices is read only; studio-open.html is written in the project, not the home.
   [cli("dev/dev-open.ts")]: { writes: [], other: ["com.apple.launchservices.secure.plist"] },
   // The fast answers of `omega auth status` and others: it reads which sign-ins and settings are there and writes nothing.

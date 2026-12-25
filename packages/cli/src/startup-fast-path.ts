@@ -452,9 +452,10 @@ export function inspectFastAuthStatus(
 ): FastAuthStatusReport {
   const mainHome = resolveOmegaHome(env, homeDir);
   const omegaHome = savedProfileKeyHome(env, mainHome) ?? mainHome; // keys; everything else stays in the main home
-  // The key variables the person said no to (chat/chat-model-memory.ts).
-  const declined = readJsonFileChecked(path.join(omegaHome, "chat-model-choice.json")).doc?.["refusedEnvKeys"];
-  const declinedKeys: readonly unknown[] = Array.isArray(declined) ? declined : [];
+  // The key variables the person said no to, here or in the default home without a yes here: declinedEnvKeys in chat/chat-model-memory.ts.
+  const answered = (home: string, answer: "envKeys" | "refusedEnvKeys"): readonly unknown[] => { const names = readJsonFileChecked(path.join(home, "chat-model-choice.json")).doc?.[answer]; return Array.isArray(names) ? names : []; };
+  const agreedKeys = answered(omegaHome, "envKeys");
+  const declinedKeys = [...answered(omegaHome, "refusedEnvKeys"), ...answered(resolveOmegaHome({ ...env, OMEGA_PROFILE: "default" }, homeDir), "refusedEnvKeys").filter((name) => !agreedKeys.includes(name))];
   const storePath = path.join(omegaHome, "connect.json");
   const authPath = path.join(mainHome, "auth.json");
   const connectRead = readJsonFileChecked(storePath, { requirePrivatePerms: true });

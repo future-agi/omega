@@ -5,7 +5,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RunDefaultsChip } from "../story/DefaultsChip.js";
-import { deniedNext } from "./Transcript.js";
+import { failedNext, shownError } from "./Transcript.js";
 
 const APPLIED = { provider: "anthropic", betas: [], contextManagement: [], cacheTtl: "1h", serverTools: ["web_search", "web_fetch"], optedOut: [] };
 vi.mock("../connection/ConnectionProvider.js", () => {
@@ -34,9 +34,16 @@ describe("Chat's reply meta line", () => {
   });
 
   it("names the next step under a reply that failed on a denied tool, and nothing under another error", () => {
-    expect(deniedNext("Agent no-search denies web_search, but provider anthropic:claude-sonnet-4-6 searched anyway (its response shows a web search). The run stops."))
+    expect(failedNext("Agent no-search denies web_search, but provider anthropic:claude-sonnet-4-6 searched anyway (its response shows a web search). The run stops."))
       .toBe("Remove web_search from deniedTools, or use a model that does not search.");
-    expect(deniedNext("socket hang up")).toBeUndefined();
-    expect(deniedNext(null)).toBeUndefined();
+    expect(failedNext("socket hang up")).toBeUndefined();
+    expect(failedNext(null)).toBeUndefined();
+  });
+
+  it("says under a reply that stopped at a call without a known end which call it was, and what Retry can do", () => {
+    const error = "Durable tool step tool-1 is started; its external effect is indeterminate, so Omega will not execute it again. The step is a call of place_order, and no saved result says how it ended.";
+    expect(shownError(error)).toBe("place_order may have gone through. Check there first.");
+    expect(failedNext(error)).toContain("Retry can run place_order a second time");
+    expect(shownError("socket hang up")).toBe("socket hang up");
   });
 });

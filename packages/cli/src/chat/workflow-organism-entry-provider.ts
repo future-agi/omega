@@ -24,10 +24,10 @@ export const ORGANISM_ENTRY_TOOL_CALL_ID = "omega-workflow-run-task-tree" as con
 export const ORGANISM_ENTRY_STATUS_TOOL_CALL_ID = "omega-workflow-organism-status" as const;
 export const ORGANISM_ENTRY_WAIT_MS = 1500 as const;
 export const ORGANISM_ENTRY_MAX_STEPS = 6 as const;
-// What a second start or drive of the same tree is answered with. The two sentences stand in a file of their own, because
-// refused-answer.ts has to know them too: they are for the model, and never stand on the screen as Omega's answer.
-// Imported here so that the lines below keep the numbers that the docs cite.
-import { DUPLICATE_DRIVE_TASK_TREE_MESSAGE, DUPLICATE_RUN_TASK_TREE_MESSAGE } from "./task-tree-reminder.js";
+// What a second start or drive of the same tree is answered with. The sentences stand in a file of their own, because
+// refused-answer.ts has to know them too. Imported here so that the lines below keep the numbers that the docs cite.
+import { DUPLICATE_DRIVE_TASK_TREE_MESSAGE, DUPLICATE_RUN_TASK_TREE_MESSAGE, TEAM_FOUND, TEAM_WITHOUT_ANSWER } from "./task-tree-reminder.js";
+import { teamAnswer } from "./team-results.js";
 
 function textOf(content: string | readonly ContentPart[]): string {
   if (typeof content === "string") {
@@ -126,7 +126,7 @@ function responseAfterOrganismEntry(request: ModelRequest, response: ModelRespon
   if (toolCalls.length === response.toolCalls.length) {
     return response;
   }
-  const text = typeof response.content === "string" ? response.content.trim() : "";
+  const text = textOf(response.content).trim();
   if (toolCalls.length > 0) {
     return {
       ...response,
@@ -139,11 +139,11 @@ function responseAfterOrganismEntry(request: ModelRequest, response: ModelRespon
       toolCalls: [],
     };
   }
-  const duplicateMessage = suppress.has("drive_task_tree") && !suppress.has("run_task_tree")
-    ? DUPLICATE_DRIVE_TASK_TREE_MESSAGE
-    : DUPLICATE_RUN_TASK_TREE_MESSAGE;
+  // Nothing is left in it: there is no answer for anybody. The model is asked once more, without the tool that already
+  // ran (requestWithoutSecondStart below), and answers from the result that stands in the conversation.
   return {
-    content: duplicateMessage,
+    ...response,
+    content: "",
     toolCalls: [],
   };
 }
@@ -254,7 +254,14 @@ export function createWorkflowOrganismEntryProvider(provider: ModelProvider): Mo
       }
       const forwarded = requestAfterOrganismEntry(request);
       const response = await provider.generate(projectModelRequestForProviderToolResultMedia(provider, forwarded));
-      return responseAfterOrganismEntry(request, response);
+      const passed = responseAfterOrganismEntry(request, response);
+      if (!isOnlySecondStart(response, passed)) return passed;
+      const again = projectModelRequestForProviderToolResultMedia(provider, requestWithoutSecondStart(forwarded));
+      try {
+        return withBoth(request, response, responseAfterOrganismEntry(request, await provider.generate(again)));
+      } catch (error) {
+        return insteadOfFailing(request, response, error);
+      }
     },
     async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
       const forced = request.runtimeContinuation === "adversarial_verify" ? undefined
@@ -266,38 +273,52 @@ export function createWorkflowOrganismEntryProvider(provider: ModelProvider): Mo
       }
       const forwarded = requestAfterOrganismEntry(request);
       if (provider.stream !== undefined) {
-        const physicalRequest = projectModelRequestForProviderToolResultMedia(provider, forwarded);
-        let emittedContent = false;
+        let said = "";
         let emittedToolCall = false;
-        for await (const event of provider.stream(physicalRequest)) {
-          if (event.kind === "model.stream.delta") {
-            emittedContent = true;
-            yield event;
-            continue;
-          }
-          if (event.kind === "model.stream.tool_call" && event.toolCall?.name === "run_task_tree" && hasRunTaskTreeAlready(request)) {
-            continue;
-          }
-          if (event.kind === "model.stream.tool_call") {
-            emittedToolCall = true;
-            yield event;
-            continue;
-          }
-          if (event.kind === "model.stream.completed") {
-            const response = responseAfterOrganismEntry(request, event.response ?? { content: "" });
-            const text = typeof response.content === "string" ? response.content : "";
-            if (!emittedContent && !emittedToolCall && text.length > 0) {
-              yield { kind: "model.stream.delta", content: text };
+        /** The response that only started the same tree again. The model is asked once more after it. */
+        let first: ModelResponse | undefined;
+        for (let next: ModelRequest | undefined = forwarded; next !== undefined;) {
+          const physicalRequest = projectModelRequestForProviderToolResultMedia(provider, next);
+          next = undefined;
+          const events = provider.stream(physicalRequest);
+          for await (const event of first === undefined ? events : orWhatTheTeamFound(events, request, first, () => said === "" && !emittedToolCall)) {
+            if (event.kind === "model.stream.delta") {
+              said += textOf(event.content ?? "");
+              yield event;
+              continue;
             }
-            yield { kind: "model.stream.completed", response };
-            continue;
+            if (event.kind === "model.stream.tool_call" && isSecondStart(request, event.toolCall?.name)) {
+              continue;
+            }
+            if (event.kind === "model.stream.tool_call") {
+              emittedToolCall = true;
+              yield event;
+              continue;
+            }
+            if (event.kind === "model.stream.completed") {
+              const given = event.response ?? { content: "" };
+              const passed = responseAfterOrganismEntry(request, given);
+              if (first === undefined && said === "" && !emittedToolCall && isOnlySecondStart(given, passed)) {
+                first = given;
+                next = requestWithoutSecondStart(forwarded);
+                continue;
+              }
+              // Words that came in pieces before a second start are the answer.
+              const whole = passed !== given && textOf(passed.content) === "" ? { ...passed, content: said } : passed;
+              const response = first === undefined ? whole : withBoth(request, first, whole);
+              const text = textOf(response.content);
+              if (said === "" && !emittedToolCall && text.length > 0) {
+                yield { kind: "model.stream.delta", content: text };
+              }
+              yield { kind: "model.stream.completed", response };
+              continue;
+            }
+            yield event;
           }
-          yield event;
         }
         return;
       }
-      const response = await provider.generate(projectModelRequestForProviderToolResultMedia(provider, forwarded));
-      const filtered = responseAfterOrganismEntry(request, response);
+      const filtered = await wrapped.generate(request);
       if (typeof filtered.content === "string" && filtered.content.length > 0) {
         yield { kind: "model.stream.delta", content: filtered.content };
       }
@@ -311,4 +332,75 @@ export function createWorkflowOrganismEntryProvider(provider: ModelProvider): Mo
     route: { enumerable: true, configurable: true, get: () => provider.route },
   });
   return keepInternalCallsOnGenerate(provider, wrapped);
+}
+
+/** Whether a call starts or drives a tree that already ran in this turn. */
+function isSecondStart(request: ModelRequest, name: string | undefined): boolean {
+  return (name === "run_task_tree" || name === "drive_task_tree") && hasToolAlready(request, name);
+}
+
+/** The response starts the same tree again and says nothing else: there is no answer in it for anybody. */
+function isOnlySecondStart(response: ModelResponse, passed: ModelResponse): boolean {
+  return (response.toolCalls?.length ?? 0) > 0 && passed.toolCalls?.length === 0 && textOf(passed.content).trim() === "";
+}
+
+/**
+ * The same request once more, without the tools that already ran and with one line that says so. The line stands in this
+ * request only, at the end of the tool result that the model has just read: a message of its own behind a tool result is
+ * refused by some providers, and behind a user message this turn would begin anew (`hasToolAlready`).
+ */
+function requestWithoutSecondStart(request: ModelRequest): ModelRequest {
+  const tools = request.tools.filter((tool) => !isSecondStart(request, tool.name));
+  const line = hasRunTaskTreeAlready(request) ? DUPLICATE_RUN_TASK_TREE_MESSAGE : DUPLICATE_DRIVE_TASK_TREE_MESSAGE;
+  const last = request.messages.at(-1);
+  const messages: Message[] = last?.role === "tool"
+    ? [...request.messages.slice(0, -1), { ...last, content: typeof last.content === "string" ? `${last.content}\n\n[${line}]` : [...last.content, { type: "text", text: `[${line}]` }] }]
+    : [...request.messages, { role: "developer", content: line }];
+  return {
+    ...request,
+    tools: tools.length > 0 ? tools : request.tools, // some providers refuse tool results in a request without tools
+    messages,
+  };
+}
+
+/** The second request failed. The team's result is there, so the person gets it, unless they stopped the turn themselves. */
+function insteadOfFailing(request: ModelRequest, first: ModelResponse, error: unknown): ModelResponse {
+  const response = withBoth(request, first, { content: "" });
+  if (request.signal?.aborted === true || response.content === TEAM_WITHOUT_ANSWER) throw error;
+  return response;
+}
+
+/** The events of the second request; when it fails before it said anything, what the team found in their place. */
+async function* orWhatTheTeamFound(
+  events: AsyncIterable<ModelStreamEvent>,
+  request: ModelRequest,
+  first: ModelResponse,
+  isSilent: () => boolean,
+): AsyncIterable<ModelStreamEvent> {
+  try {
+    yield* events;
+  } catch (error) {
+    if (!isSilent()) throw error;
+    // `withBoth` adds the tokens of the first request to what comes here.
+    yield { kind: "model.stream.completed", response: { content: insteadOfFailing(request, first, error).content } };
+  }
+}
+
+/** The answer to the second request, with the tokens of both. Without one, the person gets what the team found. */
+function withBoth(request: ModelRequest, first: ModelResponse, second: ModelResponse): ModelResponse {
+  const isEmpty = (second.toolCalls?.length ?? 0) === 0 && textOf(second.content).trim() === "";
+  const found = isEmpty ? teamAnswer(request.messages.slice(latestUserMessageIndex(request.messages) + 1)) : undefined;
+  return {
+    ...second,
+    ...(isEmpty ? { content: found === undefined ? TEAM_WITHOUT_ANSWER : `${TEAM_FOUND}\n\n${found}` } : {}),
+    ...(first.usage === undefined && second.usage === undefined ? {} : { usage: added(first.usage, second.usage) as ModelResponse["usage"] & object }),
+  };
+}
+
+/** Two reports of tokens as one: numbers are added up, also inside of details. */
+function added(first: unknown, second: unknown): unknown {
+  if (typeof first === "number" && typeof second === "number") return first + second;
+  if (first === undefined || second === undefined || typeof first !== "object" || typeof second !== "object" || first === null || second === null) return second ?? first;
+  const [a, b] = [new Map(Object.entries(first)), new Map(Object.entries(second))];
+  return Object.fromEntries([...new Set([...a.keys(), ...b.keys()])].map((key) => [key, added(a.get(key), b.get(key))]));
 }

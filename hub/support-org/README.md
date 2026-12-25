@@ -10,6 +10,13 @@ A small support organization on one runtime. A triage agent reads each message a
 omega hub run support-org
 ```
 
+Without the Omega command line, in this folder:
+
+```bash
+npm install
+node main.ts
+```
+
 Scripted models play the three agents. The routing, the refund tool, the approval rule and the conversation file are real code.
 
 It prints:

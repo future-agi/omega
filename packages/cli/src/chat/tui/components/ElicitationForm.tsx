@@ -1,5 +1,6 @@
 import { Box, Text, type Key } from "ink";
 import { useMemo, useRef, useState } from "react";
+import { cellRows } from "../../cell-width.js";
 import type { WithTheme } from "../types.js";
 import { useLiveState } from "../live-state.js";
 import { usePickerInput, type PickerKeyOutcome } from "../picker-input.js";
@@ -162,18 +163,6 @@ export interface ElicitationFormProps extends WithTheme {
   readonly columns?: number;
 }
 
-function wrap(line: string, width: number): string[] {
-  if (line.length <= width) return [line];
-  const out: string[] = [];
-  let rest = line;
-  while (rest.length > width) {
-    out.push(rest.slice(0, width));
-    rest = rest.slice(width);
-  }
-  if (rest.length > 0) out.push(rest);
-  return out;
-}
-
 function displayValue(field: ElicitationField, value: string | boolean): string {
   if (field.kind === "boolean") return value === true ? "[x] yes" : "[ ] no";
   const str = typeof value === "string" ? value : String(value);
@@ -206,7 +195,7 @@ export function ElicitationForm({ theme, request, onSubmit, onDecline, onCancel,
   };
 
   const inner = Math.max(20, columns - 8);
-  const messageLines = useMemo(() => message.split("\n").flatMap((l) => wrap(printableName(l), inner)), [message, inner]);
+  const messageLines = useMemo(() => message.split("\n").flatMap((l) => cellRows(printableName(l), inner)), [message, inner]);
   const errorFor = (name: string): string | undefined => errors.find((error) => error.field === name)?.message;
 
   /** One answer per request: a key behind it in the same read must not answer again. */

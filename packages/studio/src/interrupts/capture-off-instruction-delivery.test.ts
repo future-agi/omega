@@ -38,7 +38,7 @@ async function start(contentLane: StudioContentLane, kind: "tool" | "approval") 
     if (result === undefined) return { content: "", toolCalls: [{ id: "refund-1", name: "refund", arguments: ORIGINAL }] };
     const payload = typeof result.content === "string" ? JSON.parse(result.content) : result.content;
     // This is the provider's actual input, not the message in a trace or Studio view.
-    modelInputs.push({ toolCallId: result.toolCallId, payload });
+    modelInputs.push({ toolCallId: result.toolCallId, payload, behind: messages.at(-1)?.content });
     return ECHO + (payload?.response ?? payload?.arguments?.amount);
   } });
   const desk = agent({ id: "desk", name: "Desk", instructions: "Handle refunds", model: model.id, tools: [refund], memory: false });
@@ -98,7 +98,8 @@ describe.each(["off", "local"] as const)("Studio content capture %s", (lane) => 
     const studio = await start(lane, "tool");
     const resolved = await studio.resolve({ decision: "respond", response: INSTRUCTION });
     expect.soft(studio.modelInputs, "provider input on the turn after Respond").toEqual([{
-      toolCallId: "refund-1", payload: { approval: "responded", respondedBy: "reviewer", response: INSTRUCTION }
+      toolCallId: "refund-1", payload: { approval: "responded", respondedBy: "reviewer", ran: false, note: expect.any(String), response: INSTRUCTION },
+      behind: INSTRUCTION
     }]);
     expect(studio.executions).toEqual([]);
     expect.soft(resolved.interrupt.resolution?.response).toBe(visibleNote);
@@ -110,7 +111,8 @@ describe.each(["off", "local"] as const)("Studio content capture %s", (lane) => 
     const studio = await start(lane, "tool");
     const resolved = await studio.resolve({ decision: "approve", edits: EDITED });
     expect.soft(studio.modelInputs, "provider input on the turn after Edit").toEqual([{
-      toolCallId: "refund-1", payload: { approval: "edited", arguments: EDITED, result: { refunded: EDITED.amount } }
+      toolCallId: "refund-1", payload: { approval: "edited", arguments: EDITED, result: { refunded: EDITED.amount } },
+      behind: expect.stringContaining(`What ran: refund ${JSON.stringify(EDITED)}.`)
     }]);
     expect(studio.executions).toEqual([EDITED]);
     const visibleEdits = lane === "off" ? { amount: EDITED_VALUE_WITHHELD } : EDITED;

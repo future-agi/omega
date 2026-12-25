@@ -27,7 +27,8 @@ beforeAll(async () => {
   await mkdir(SCRATCH, { recursive: true });
   dir = await mkdtemp(path.join(SCRATCH, "langgraph-thread-stream-"));
   await writeFile(path.join(dir, "agent.mjs"), readFileSync(FAKE_BRIDGE, "utf8"));
-  const entries = [{ id: "graph", label: "Graph", framework: "langgraph", state: "native", streams: ["message"], interrupts: true }];
+  const entries = [{ id: "graph", label: "Graph", framework: "langgraph", state: "native", streams: ["message"], interrupts: true },
+    { id: "asks", label: "Asks", framework: "langgraph", state: "native", interrupts: true, pauseMarker: "marked-pause-v1" }];
   await writeFile(path.join(dir, "omega.studio.json"), JSON.stringify({ entries: [], bridge: { command: [process.execPath, "agent.mjs", "--entries", JSON.stringify(entries)] } }));
   server = await startAgentServer({ projectPath: dir, port: 0, token: TOKEN, storePath: path.join(dir, "runs.sqlite"), env: { ...process.env, OMEGA_RUN_SOURCE: "check", OMEGA_DEPLOY_NAME: "" } });
 }, 120_000);
@@ -217,6 +218,33 @@ describe("LangGraph wire: the v3 thread-stream protocol over SSE (commands + str
     expect(JSON.stringify(state.json.values)).toContain("resumed: yes");
   });
 
+  it("ANSWER-TWICE: an answer by an interrupt id that does not wait is a 409 that says so, on a run's command and on input.respond, and the run keeps waiting", async () => {
+    const [first, second] = ["1", "2"].map(digit => digit.repeat(32)) as [string, string];
+    const waits = async (thread: string) => (await call("GET", `/threads/${thread}`)).json.status;
+    const input = { asks: [{ id: first, value: "Go on?" }, { id: second, value: "Pay now?" }] };
+    const answer = (thread: string, id: string) => call("POST", `/threads/${thread}/runs/wait`, { assistant_id: "asks", command: { resume: { [id]: "yes" } } });
+    const answered = "This question has been answered already; another one waits. Nothing ran. Read the thread's state and answer the question that waits by its interrupt id.";
+    const thread = await newThread();
+    expect((await call("POST", `/threads/${thread}/runs/wait`, { assistant_id: "asks", input })).status).toBe(200);
+    expect((await answer(thread, first)).status).toBe(200);
+    const again = await answer(thread, first);
+    expect([again.status, again.json.detail]).toEqual([409, answered]);
+    const responded = await command(thread, "input.respond", { namespace: [], interrupt_id: first, response: "yes" });
+    expect([responded.status, responded.json]).toEqual([200, { type: "error", id: commandId, error: "no_such_interrupt", message: answered }]);
+    const unknown = await command(thread, "input.respond", { namespace: [], interrupt_id: "another-run:agent:0", response: "yes" });
+    expect([unknown.json.error, unknown.json.message]).toEqual(["no_such_interrupt", "No question with this interrupt id waits. Nothing ran. Read the thread's state and answer the question that waits by its interrupt id."]);
+    expect(await waits(thread)).toBe("interrupted");
+    expect((await answer(thread, second)).status).toBe(200);
+    expect(await waits(thread)).toBe("idle");
+
+    // Twice at once: exactly one counts, and the next question stays open.
+    const other = await newThread();
+    await call("POST", `/threads/${other}/runs/wait`, { assistant_id: "asks", input });
+    expect((await Promise.all([answer(other, first), answer(other, first)])).map(item => item.status).sort()).toEqual([200, 409]);
+    expect(await waits(other)).toBe("interrupted");
+    expect((await answer(other, second)).status).toBe(200);
+  });
+
   it("THREAD-STREAM-CANCEL: a run cancelled through the runs cancel route ends with lifecycle failed naming the cancel", async () => {
     const thread = await newThread();
     const stream = await openStream(thread, { channels: ["lifecycle"] });
@@ -320,6 +348,11 @@ describe("the v3 thread-stream translation, as the official clients read it", ()
       .toEqual({ id: 6, method: "input.respond", resume: "yes", interruptIds: ["run:agent:0"] });
     expect(fromProtocolCommand({ id: 7, method: "input.respond", params: { responses: [{ namespace: [], interrupt_id: "a", response: 1 }, { namespace: [], interrupt_id: "b", response: 2 }] } }))
       .toEqual({ id: 7, method: "input.respond", resume: { a: 1, b: 2 }, interruptIds: ["a", "b"] });
+    // A list of one is that one response, whichever kind of id it names.
+    expect(fromProtocolCommand({ id: 8, method: "input.respond", params: { responses: [{ namespace: [], interrupt_id: "run:agent:0", response: "yes" }], update: { note: "n" }, goto: "side" } }))
+      .toEqual({ id: 8, method: "input.respond", resume: "yes", update: { note: "n" }, goto: "side", interruptIds: ["run:agent:0"] });
+    expect(fromProtocolCommand({ id: 9, method: "input.respond", params: { responses: [{ namespace: [], interrupt_id: hex, response: "yes" }] } }))
+      .toEqual({ id: 9, method: "input.respond", resume: { [hex]: "yes" }, interruptIds: [hex] });
   });
 
   it("THREAD-STREAM-MESSAGES: every messages event names its message, a new message closes the one before it, and a pause then a cancel get increasing seqs", () => {

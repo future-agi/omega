@@ -24,7 +24,7 @@ test("a $0.025 cap: two calls go out with shrinking max_tokens, the third is ref
     assert.equal(run.refused.dimension, "usd");
     assert.equal(run.refused.limit, 0.025);
     assert.ok(run.refused.projected > 0.025);
-    assert.equal(run.refused.message, "No output token fits the remaining USD budget $0.025000 before physical attempt on acme:mini.");
+    assert.equal(run.refused.message, "Cost limit reached ($0.003702 of $0.025 used). The next call to acme:mini could cost more than the $0.0213 that is left. Raise the budget (maxRunUsd) to go on.");
     assert.equal(requests.length, 2);
     assert.deepEqual(run.spend.map((item) => item.event), ["reserved", "settled", "reserved", "settled", "blocked"]);
     assert.equal(only(run.spend, "blocked")[0].phase, "preflight");
@@ -53,7 +53,7 @@ test("a $0.025 cap: two calls go out with shrinking max_tokens, the third is ref
     assert.deepEqual(describeCalls(run.spend).map((line) => line.replace(/\$[\d.]+/g, "$")), [
       "call 1: sent with max_tokens 1024, charged $",
       `call 2: sent with max_tokens ${reserved[1].maxOutputTokens}, charged $`,
-      "call 3: refused before dispatch, worst case $: No output token fits the remaining USD budget $ before physical attempt on acme:mini."
+      "call 3: refused before dispatch, worst case $: Cost limit reached ($ of $ used). The next call to acme:mini could cost more than the $ that is left. Raise the budget (maxRunUsd) to go on."
     ]);
   } finally {
     await stop();
@@ -207,7 +207,7 @@ test("node examples/cookbook/09-budget-capped-agent/index.mjs prints both parts"
       "part 1: one run capped at $0.025000",
       "  call 1: sent with max_tokens 1024, charged $0.000594",
       "  call 2: sent with max_tokens 814, charged $0.003108",
-      "  call 3: refused before dispatch, worst case $0.026121: No output token fits the remaining USD budget $0.025000 before physical attempt on acme:mini.",
+      "  call 3: refused before dispatch, worst case $0.026121: Cost limit reached ($0.003702 of $0.025 used). The next call to acme:mini could cost more than the $0.0213 that is left. Raise the budget (maxRunUsd) to go on.",
       "  run stopped with OmegaSpendBudgetExceededError; spent $0.003702",
       "part 2: one ledger, $0.050000, shared by every run",
       "  How long do refunds take? -> charged $0.000384, ledger total $0.000384",

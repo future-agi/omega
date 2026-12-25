@@ -8,11 +8,11 @@
 
 import { claimWaitingWorkflowRun, workflowRunClaimId, releaseWorkflowRunClaim, type WorkflowRunStore } from "@omega/core";
 import { STUDIO_CANCEL_REASON, StudioProtocolError, type StudioCancelAction, type StudioRunStatus, type StudioRunView } from "@omega/studio-protocol";
+import { runRow, type StudioRunRow } from "./run-row.js";
 import type { StudioRunRegistry } from "../active-runs.js";
 import type { StudioServerState } from "../routes/route.js";
 import { readRunView } from "../threads/run-views.js";
 import { recoverInterruptedRun } from "./interrupted-recovery.js";
-import type { StudioRunIndexEntry } from "./run-index.js";
 import type { StudioRunIndexStore } from "./run-store.js";
 import { oweRollback } from "./owed-rollback.js";
 import { existingStudioScheduler } from "./schedule.js";
@@ -74,7 +74,7 @@ export interface StudioCancelContext {
 
 const refuse = (message: string, details?: Record<string, unknown>) => new StudioProtocolError("run_not_cancellable", message, 409, details);
 
-function refuseWaitingOmegaAgent(entry: StudioRunIndexEntry | undefined): void {
+function refuseWaitingOmegaAgent(entry: StudioRunRow | undefined): void {
   if (entry?.status === "waiting" && isOmegaAgentWorkflow(entry.workflow)) {
     throw refuse("This Omega Agents run is waiting for approval. Reject the request in the DECISION panel instead of cancelling to keep the conversation usable.",
       { runId: entry.id, status: entry.status });
@@ -130,11 +130,11 @@ export async function cancelStudioRun(ctx: StudioCancelContext, runId: string, o
     await new Promise((resolve) => setImmediate(resolve));
     // A runner that stopped to wait or pause before the cancel reached it ended its attempt, not its run: the run
     // now rests with no attempt executing, so the cancel ends it below, as it would have a moment later.
-    const after = (await ctx.index.get(runId))?.status;
+    const after = (await runRow(ctx.index, runId))?.status;
     if (after === undefined || !AT_REST.includes(after)) return;
   }
-  let entry = await ctx.index.get(runId);
-  if (entry !== undefined && await recoverInterruptedRun(ctx.index, entry)) entry = await ctx.index.get(runId);
+  let entry = await runRow(ctx.index, runId);
+  if (entry !== undefined && await recoverInterruptedRun(ctx.index, entry)) entry = await runRow(ctx.index, runId);
   if (entry === undefined) {
     const record = await ctx.runs.get(runId);
     if (record === undefined) throw new StudioProtocolError("not_found", `run ${runId} was not found`, 404);
@@ -200,7 +200,7 @@ export async function cancelStudioRunWith(state: StudioServerState, runId: strin
   let late: Promise<void> | undefined;
   // Only admission supplies this guard; explicit user cancels remain available while stopped.
   assertRunning?.();
-  const row = await state.devStore.runStore.index.get(runId);
+  const row = await runRow(state.devStore.runStore.index, runId);
   if (action === "rollback" && row !== undefined && isOmegaAgentWorkflow(row.workflow)) {
     throw refuse("Omega Agents sessions are append-only; cancel with interrupt to keep the turn", { runId });
   }
@@ -215,7 +215,7 @@ export async function cancelStudioRunWith(state: StudioServerState, runId: strin
   const release = scheduler?.holdCancellation(runId);
   try {
     // Reading a run can recover a dead owner; even that must follow the append-only refusal.
-    await readRunView(state, runId);
+    await readRunView(state, runId, "public", "row");
     const queued = await scheduler?.cancel(runId, new Date().toISOString());
     if (queued !== "cancelled") {
       // A rollback waits longer than the process's own 30 s settlement and its client's 35 s answer, so Studio
@@ -265,7 +265,7 @@ const BRIDGE_ROLLBACK_DEADLINE_MS = 45_000;
  * (waiting at an interrupt, paused) or resumed has no executing attempt whose checkpoints its process can restore
  * whole, so it is refused and kept (cancel it with interrupt instead).
  */
-function assertBridgeRollbackable(state: StudioServerState, row: StudioRunIndexEntry): void {
+function assertBridgeRollbackable(state: StudioServerState, row: StudioRunRow): void {
   if (ENDED.includes(row.status)) {
     throw refuse(`Run ${row.id} already ended (${row.status}); only a run that is running or queued can be rolled back.`, { runId: row.id, status: row.status });
   }

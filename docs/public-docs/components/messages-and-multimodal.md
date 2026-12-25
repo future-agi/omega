@@ -698,6 +698,7 @@ A run keeps at most 16 media parts from its tools in the model's view, and 16 Mi
 | What happened | What you get |
 | --- | --- |
 | A part the provider does not take (audio, video or an event on any built-in provider, or a file on a Chat Completions route other than Gemini's and OpenRouter's) | `Model provider <id> does not support required modalities: <list>.`, before the call |
+| The input is a list of chat messages (`role`, `content`), not of parts | `The input is a list of chat messages.`, before the call. Pass the new text as the input and the earlier messages as `history` |
 | A tool emits an image the route cannot carry | `emitMedia` returns `accepted: false` with reason `provider_unsupported`, and the tool result's `metadata.mediaAdmissionOmissionReason` says so |
 | A tool annotated `resultMedia: ["image"]` delivers no image | A failed tool result: `Tool required result media was not delivered: image.` The model sees the failure |
 | Tools emit more than the run's `toolMediaBudget` (16 parts or 16 MiB by default), and no `resultMediaRetention: "recent"` media can make room | `emitMedia` returns `accepted: false` with reason `budget_exceeded` |
@@ -717,7 +718,7 @@ A run keeps at most 16 media parts from its tools in the model's view, and 16 Mi
 > - Anthropic's provider takes only PDF and `text/*` file parts.
 > - A Chat Completions route takes a file part only as a PDF, and only on Gemini's routes and OpenRouter; it sends a tool's image only with `toolResultImageBridge`.
 > - Anthropic's route does not send `imageDetail`.
-> - Under a spend budget in its default `block` mode, the Responses API provider counts each image as an upper bound on its tokens, up to 73,800 when it cannot read the image's size. Anthropic's provider refuses a PDF given by URL, counts an inline PDF as 10,784 tokens per page, and counts an image given by URL as 4,784 tokens.
+> - Under a spend budget in its default `block` mode, every provider counts an image by its size in pixels, as its model counts one of that size at most. A 1280x800 screenshot is 1,334 tokens on Claude, 1,200 on GPT-6 Astra and 2,240 on Gemini 3 and 4. OpenAI lists no count for GPT-6 Luna, GPT-6.1, GPT-6.2 and GPT-6.3, which count 2,460 for it. A model that Omega knows no rule for counts as the dearest one known: 36,835 for it, and 73,800 for an image whose size cannot be read. So does an Azure deployment, whose name does not say which model answers. Each answer corrects this: a model without a rule then counts an image as the most it can have cost in the answers so far, and where an answer shows that an image cost more than its rule says, the answers count from then on, never less than the rule. A name behind which several models answer keeps the dearest count. Anthropic's provider refuses a PDF given by URL, counts an inline PDF as 10,784 tokens per page, and counts an image given by URL as 4,784 tokens.
 
 ## Related
 

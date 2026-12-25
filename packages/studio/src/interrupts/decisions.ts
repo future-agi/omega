@@ -12,6 +12,7 @@ import {
   STUDIO_LOCAL_ACTOR, StudioProtocolError, type StudioInterrupt, type StudioInterruptResolveRequest, type StudioReceipt,
   type StudioInterruptsResolveRequest
 } from "@omega/studio-protocol";
+import { runRow } from "../runs/run-row.js";
 import type { StudioExecution, StudioExecutionRequest } from "../run-execution.js";
 import { admitRunAction, startAdmittedExecution } from "../routes/run-actions.js";
 import { studioServerAuthUser, type ServeAuthUser } from "../receipts/auth-user.js";
@@ -19,6 +20,7 @@ import type { StudioRouteContext, StudioServerState } from "../routes/route.js";
 import type { StudioReceiptLog } from "../receipts/receipt-log.js";
 import { studioRunOwnerAlive, studioRunOwnerLease } from "../runs/interrupted-recovery.js";
 import { assertNativeHeadForResume } from "../runs/continue.js";
+import { refuseOlderRun } from "../runs/newest-run.js";
 import { joinStudioRun } from "../threads/run-join.js";
 import { toolAnswer, toolDecisionSummary, toolResponseOf } from "../tool-approvals/decide.js";
 import { editedArguments, type StudioToolApprovals } from "../tool-approvals/registry.js";
@@ -195,7 +197,8 @@ export class StudioDecisions {
             first.runId,
             admitted.threadId,
             first.checkpointId,
-            expectedIds
+            expectedIds,
+            () => refuseOlderRun(state.devStore, first.runId, admitted.threadId!)
           );
         }
         if (!await this.rows.claimMany(claims, this.now())) refuse("An interrupt changed before the batch could be taken; nothing was decided");
@@ -312,7 +315,7 @@ export class StudioDecisions {
   /** A tool call that waits in another server's attempt can only be decided while that attempt is alive: its owner runs the run and still holds its lease. */
   private async assertRemoteToolWaits(state: StudioServerState, row: StudioInterruptRow): Promise<void> {
     const index = state.devStore.runStore.index;
-    const entry = await index.get(row.runId);
+    const entry = await runRow(index, row.runId);
     const asked = entry?.status === "running" ? studioRunOwnerLease(index, Object.hasOwn(entry, "owner") ? entry.owner : undefined) : undefined;
     const lease = asked === undefined ? undefined : await asked;
     if (entry?.status === "running" && studioRunOwnerAlive(entry.owner, lease)) return;
@@ -369,7 +372,8 @@ export class StudioDecisions {
               row.runId,
               admitted.threadId,
               sent.request.checkpointId,
-              expectedIds
+              expectedIds,
+              () => refuseOlderRun(state.devStore, row.runId, admitted.threadId!)
             );
           }
         }
@@ -434,7 +438,7 @@ async function answerAfterInterrupt(
 
 /** The graph the run runs (its index row's, or its stored record's): which pauses are a bridged LangGraph run's own. */
 export async function workflowOfRun(state: StudioServerState, runId: string): Promise<AgentWorkflow | undefined> {
-  return (await state.devStore.runStore.index.get(runId))?.workflow ?? (await state.devStore.runs.get(runId))?.workflow;
+  return (await runRow(state.devStore.runStore.index, runId))?.workflow ?? (await state.devStore.runs.get(runId))?.workflow;
 }
 
 /** The 409 a decision gets once another one won: it names the winning receipt. */

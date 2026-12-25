@@ -16,7 +16,7 @@
       "packages/memory/src/guards/gate.ts:119-139": [{ "text": "/** Run one detector fail-closed: a crash becomes a `detector-error` finding, never a clean pass. */", "sha": "627ca74716ac" }],
       "packages/memory/src/guards/gate.ts:245-252": [{ "text": "export function createMemoryWriteGate(options: MemoryWriteGateOptions = {}): MemoryWriteGate {", "sha": "6df329de9b76" }],
       "packages/memory/src/guards/gate.ts:254-270": [{ "text": "const redactedClasses = new Set<GuardFindingClass>();", "sha": "8d74a8849f56" }],
-      "packages/memory/src/guards/secret-scan.ts:460-461": [{ "text": "class: \"pii\",", "sha": "e24ffa45085b" }],
+      "packages/memory/src/guards/secret-scan.ts:467-468": [{ "text": "class: \"pii\",", "sha": "e24ffa45085b" }],
       "packages/memory/src/memory-deletion.ts:125-218": [{ "text": "allVerified: failures.length === 0,", "sha": "b6a121fe5953" }],
       "packages/memory/src/memory-deletion.ts:169-177": [{ "text": "* @default 5", "sha": "261b40fe0248" }],
       "packages/memory/src/memory-deletion.ts:194": [{ "text": "readonly cascadedLinkIds: string[];", "sha": "3d73a4d4d12e" }],

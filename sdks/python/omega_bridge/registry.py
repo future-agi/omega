@@ -25,7 +25,7 @@ from types import ModuleType
 from typing import NamedTuple
 
 from omega_bridge import persistence
-from omega_bridge._load_errors import LoadRefused, install_hint, project_file
+from omega_bridge._load_errors import LoadRefused, SourceFolder, install_hint, project_file
 from omega_bridge.project_environment import own_environment
 
 
@@ -359,10 +359,25 @@ def _module_file(root, parts, folders):
     return None
 
 
+def _path_part(part):
+    """A folder or a file of a graph's path: any plain name, never a step out of the project."""
+    return 0 < len(part) <= 255 and part not in (".", "..") and re.search(r"[\\/:\x00-\x1f\x7f]", part) is None
+
+
+class _PathModule(str):
+    """The name under which a file is loaded that no import can name. It is the same in every start: a saved state names a graph's classes by it."""
+
+    def __new__(cls, path):
+        plain = re.sub(r"[^A-Za-z0-9]+", "_", path[2:-3])[:80]
+        return super().__new__(cls, f"omega_graph_{plain}_{hashlib.sha256(path.encode()).hexdigest()[:8]}")
+
+
 def _selected_target(root, target, dotted=False, folders=()):
     require(isinstance(target, str) and target.count(":") == 1)
     path, export = target.split(":")
     require(export.isidentifier() and not export.startswith("_") and not keyword.iskeyword(export))
+    if dotted and path.endswith(".py") and not path.startswith(("./", "/")):
+        path = "./" + path  # "agent/graph.py": LangGraph reads it from the project folder too.
     if path.startswith("./"):
         require(path.endswith(".py"))
         parts = path[2:-3].split("/")
@@ -372,8 +387,10 @@ def _selected_target(root, target, dotted=False, folders=()):
         # Embed selectors stay path-only ("./file.py:fn"); a provider string is not a selector (_embed_provider).
         require(dotted)
         parts = path.split(".")
-    require(all(part.isidentifier() and not keyword.iskeyword(part) for part in parts))
-    file = root.joinpath(*parts).with_suffix(".py") if path.startswith("./") else _module_file(root, parts, folders)
+    spelled = all(part.isidentifier() and not keyword.iskeyword(part) for part in parts)
+    # The path of a graph may hold what no import statement can spell ("./my-agents/tutor.py"): its file is then loaded by its path.
+    require(spelled or (dotted and path.startswith("./") and all(_path_part(part) for part in parts)))
+    file = root / path[2:] if path.startswith("./") else _module_file(root, parts, folders)
     if dotted and (file is None or not (file.exists() or file.is_symlink())):
         # Only this graph is refused: a file that is not there says nothing about the others.
         raise (LoadRefused(f"{path} is not in this project", "Correct the path of this graph in langgraph.json and save.") if path.startswith("./") else
@@ -384,6 +401,8 @@ def _selected_target(root, target, dotted=False, folders=()):
         if directory == root:
             break
         require(not directory.is_symlink() and not (directory / "__init__.py").is_symlink())
+    if not spelled:
+        return _PathModule(path), export, file
     modules = parts[:-1] if parts[-1] == "__init__" else parts
     require(bool(modules))
     return ".".join(modules), export, file
@@ -446,6 +465,7 @@ class _SelectedImports:
 
     def __init__(self):
         self.expected = {}  # Qualified name -> source file, or namespace directory.
+        self.by_path = set()  # Those of them that no finder can find: this object gives the file itself.
         self.active = False  # Only during guard(): a copied-out guard is inert afterwards.
 
     def _check(self, spec, name, expected):
@@ -497,6 +517,12 @@ class _SelectedImports:
         return attrs
 
     def add(self, name, file):
+        if isinstance(name, _PathModule):
+            require(self.expected.setdefault(name, file) == file)
+            self.by_path.add(name)
+            if name in sys.modules:
+                self._cached(name)
+            return
         parts = name.split(".")
         location = file.parent if file.name == "__init__.py" else file.with_suffix("")
         path = None
@@ -520,6 +546,9 @@ class _SelectedImports:
         if not self.active or fullname not in self.expected:
             return None
         require(target is None)
+        if fullname in self.by_path:
+            require(path is None)
+            return importlib.util.spec_from_file_location(fullname, self.expected[fullname])
         # Recheck the actual full name and live __path__ *before* any loader runs,
         # including when a parent initializer imports its child before we get to it.
         spec = self._resolve(fullname, path, preflight=False)
@@ -927,10 +956,14 @@ def selected_catalog(root, config, adapters):
     if index is not None and provider_embed is None:
         imports.add(embed_name, embed_file)
     for _, name, _, file, _ in selectors:
-        folder = _import_folder(name, file)
+        folder = root if isinstance(name, _PathModule) else _import_folder(name, file)
         if folder != root:
             # Right after the project: this source goes before a copy of it that is installed, as in an editable install.
             sys.path.insert(1, str(folder))
+    source = root / "src"
+    if any(file.is_relative_to(source) for _, _, _, file, _ in selectors) and not (source / "__init__.py").exists():
+        # "./src/agent/graph.py" imports its own package as `agent`, also when nobody installed it.
+        SourceFolder.serve(source)
     for _, name, _, file, _ in selectors:
         try:
             imports.add(name, file)

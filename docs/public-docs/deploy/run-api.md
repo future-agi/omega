@@ -7,7 +7,7 @@ The captures below come from `omega serve` on loopback, with a bearer token read
 
 <details><summary>Source</summary>
 
-- Route table: `packages/studio/src/routes/runs.ts:472` (`POST /studio/v1/runs`) and `packages/studio/src/routes/runs.ts:491` (`POST /studio/v1/runs/{runId}/cancel`).
+- Route table: `packages/studio/src/routes/runs.ts:473` (`POST /studio/v1/runs`) and `packages/studio/src/routes/runs.ts:492` (`POST /studio/v1/runs/{runId}/cancel`).
 - Request parser: `packages/studio-protocol/src/thread.ts:504-552`; run request type: `packages/studio-protocol/src/thread.ts:378-440`; parser allowlist and policy keys: `packages/studio-protocol/src/thread.ts:516-521` and `packages/studio-protocol/src/stream-modes.ts:149`.
 - Run record type: `packages/studio-protocol/src/thread.ts:305-337`.
 
@@ -247,7 +247,7 @@ Cancelling a run that is already `cancelled` answers 200 with its record again a
 
 <details><summary>Source</summary>
 
-- Handler, query parsing, body drained, `wait=false` 202: `packages/studio/src/routes/runs.ts:242-272`.
+- Handler, query parsing, body drained, `wait=false` 202: `packages/studio/src/routes/runs.ts:243-273`.
 - `action` and `wait` parsing and defaults: `packages/studio-protocol/src/stream-modes.ts:265-289`.
 - Abort and wait for the step: `packages/studio/src/runs/cancel.ts:103-136`; the 30 second deadline and 503: `packages/studio/src/runs/cancel.ts:89` and `packages/studio/src/runs/cancel.ts:183-189`.
 - A run already `cancelled` returns without error: `packages/studio/src/runs/cancel.ts:143`; an ended run is 409: `packages/studio/src/runs/cancel.ts:148`; the end-before-cancel 409: `packages/studio/src/runs/cancel.ts:232`.

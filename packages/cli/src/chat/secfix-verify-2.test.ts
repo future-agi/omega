@@ -140,7 +140,7 @@ it("writes the same foreground line card for deny, once, and session without con
 
 it("keeps the foreground write diff and default deny", async () => {
   const fixture = producerInput("WRITEADDED", "replacement text");
-  const answers = ["", "once", "yes"];
+  const answers = ["", "once", "", "yes"];
   const readControlLine = vi.fn(async () => answers.shift() ?? "");
   const chunks: string[] = [];
   const io: ChatCommandIo = {
@@ -159,14 +159,19 @@ it("keeps the foreground write diff and default deny", async () => {
     await expect(gate(fixture.request)).resolves.toMatchObject({ approved });
     cards.push(chunks.splice(0).join(""));
   }
-  expect(cards).toEqual([cards[2] + invalidChoiceNotice, cards[2] + invalidChoiceNotice, cards[2]]);
+  const askedOnceMore = "“once” is not an answer here. Type y for yes, or n for no:\n";
+  expect(cards).toEqual([
+    cards[2] + invalidChoiceNotice,
+    cards[2] + askedOnceMore + invalidChoiceNotice,
+    cards[2],
+  ]);
   expect(cards[0]).toContain("┌ edit · fixture.txt · -1 +1");
   expect(cards[0]).toContain("│ - before");
   expect(cards[0]).toContain("│ + replacement text");
   expect(cards[0]).toContain("└ apply this edit? [y]es · [N]o");
   expect(cards[0]).toContain("from · foreground");
   expect(cards[0]).not.toContain("Choice:");
-  expect(readControlLine).toHaveBeenCalledTimes(3);
+  expect(readControlLine).toHaveBeenCalledTimes(4);
 });
 
 it("does not consume a buffered foreground turn as a write confirmation", async () => {

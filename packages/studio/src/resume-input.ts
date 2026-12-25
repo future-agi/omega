@@ -24,6 +24,28 @@ function object(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+const isLangGraphId = (name: string): boolean => /^[0-9a-f]{32}$/u.test(name);
+/**
+ * The key of the pause that `name` names: LangGraph's id of an interrupt (its own test, `is_xxh3_128_hexdigest`), or the id of its
+ * row in Studio's interrupts (`<run>:wait:<key>`, with `#n` when it was asked again); undefined when it is no such id.
+ */
+const pauseKeyOf = (name: string): string | undefined =>
+  isLangGraphId(name) ? `langgraph:id:${name}` : /^[^:]+:wait:(langgraph:.+?)(?:#[0-9]+)?$/u.exec(name)?.[1];
+
+/**
+ * An answer by the id of a question that does not wait: sent twice, or for a question that was never asked here. It must not
+ * become the answer to the question that waits now.
+ */
+function answerForAnother(record: WorkflowRunRecord, ids: readonly string[], waiting: readonly (string | null)[]): never {
+  const metadata = Object.hasOwn(record.input, "metadata") ? record.input.metadata : undefined;
+  const answered = object(metadata) && Object.hasOwn(metadata, "workflowResumes") ? metadata.workflowResumes : undefined;
+  const twice = object(answered) && ids.some((id) => Object.hasOwn(answered, pauseKeyOf(id) ?? `langgraph:id:${id}`));
+  throw new StudioProtocolError("invalid_run",
+    `${twice ? "This question has been answered already; another one waits" : "No question with this interrupt id waits here; another one does"}. Nothing ran. `
+      + "Read the run and answer the question that waits by its own id.",
+    409, { refusal: twice ? "interrupt_already_answered" : "interrupt_not_pending", interruptIds: [...ids], pendingInterruptIds: waiting.flatMap((id) => (id === null ? [] : [id])) });
+}
+
 /** Add unrelated metadata without allowing a resume to replace budgets or original context. */
 function mergeMetadata(base: JsonObject, extra: JsonObject): JsonObject {
   const result: JsonObject = Object.assign(Object.create(null), base);
@@ -222,8 +244,8 @@ function withResumes(record: WorkflowRunRecord, extra: JsonObject, entries: Json
  * (langGraphPausesAt: one per interrupt id, `langgraph:id:<id>`, when the frame or its marker lists ids), so the rows
  * read as answered; its `update`/`goto` go under the checkpoint's command key, which langGraphResumeValue joins into
  * one native Command. With one interrupt pending, `resume` is its answer (sent as a resume map of its id when it has
- * one), or, as in native LangGraph, a map of exactly that id to its answer; with several, a map of their interrupt ids
- * to answers (a subset is allowed).
+ * one), or, as in native LangGraph, a map of that id to its answer; with several, a map of their interrupt ids to answers
+ * (a subset is allowed). An answer by an id that does not wait is refused (409), so one that is sent twice answers once.
  */
 function langGraphCommandResumes(
   record: WorkflowRunRecord, checkpoint: AgentWorkflowCheckpoint, command: StudioLangGraphCommand
@@ -233,14 +255,20 @@ function langGraphCommandResumes(
   const entries: JsonObject = Object.create(null);
   if (Object.hasOwn(command, "resume")) {
     if (pauses.length === 1) {
-      // As native LangGraph reads Command(resume=...): a map whose only key is the pending interrupt's id is a resume
-      // map, so it answers with that id's value; any other value (a map with other keys too) is the answer itself.
+      // As native LangGraph reads Command(resume=...): a map whose only key is the pending interrupt's id, or whose keys all
+      // are interrupt ids, is a resume map, so it answers with that id's value; any other value (a map with other keys too)
+      // is the answer itself. A map of ids without the pending one is for other questions. A pause without an id (an older
+      // bridge) leaves LangGraph's own ids to LangGraph.
       const only = pauses[0]!;
       const answer: JsonValue = command.resume!;
       let value: JsonValue = answer;
-      if (only.id !== null && object(answer) && Object.keys(answer).length === 1 && Object.hasOwn(answer, only.id)) {
-        value = answer[only.id]!;
-        if (value === null) invalid("LangGraph cannot resume an interrupt with null");
+      if (object(answer)) {
+        const names = Object.keys(answer), named = names.map((name) => (only.id === null && isLangGraphId(name) ? undefined : pauseKeyOf(name)));
+        const mine = names.length === 1 && names[0] === only.id ? names[0] : named.includes(undefined) ? undefined : names[named.indexOf(only.key)];
+        if (mine !== undefined) {
+          value = answer[mine]!;
+          if (value === null) invalid("LangGraph cannot resume an interrupt with null");
+        } else if (names.length > 0 && !named.includes(undefined)) answerForAnother(record, names, [only.id]);
       }
       entries[only.key] = value;
     }
@@ -251,8 +279,9 @@ function langGraphCommandResumes(
         throw new StudioProtocolError("invalid_run", `command.resume can answer at most ${COMMAND_RESUME_MAP_MAX} interrupts`, 400, { field: "command.resume" });
       }
       for (const [id, answer] of Object.entries(answers)) {
-        const pause = pauses.find((item) => item.id === id);
-        if (pause === undefined) invalid(`Interrupt ${id} is not pending at this checkpoint`);
+        const pause = pauses.find((item) => item.id === id || item.key === pauseKeyOf(id));
+        if (pause === undefined) answerForAnother(record, [id], pauses.map((item) => item.id));
+        if (Object.hasOwn(entries, pause.key)) invalid(`command.resume answers interrupt ${pause.id} more than once`);
         if (answer === null) invalid("LangGraph cannot resume an interrupt with null");
         entries[pause.key] = answer;
       }

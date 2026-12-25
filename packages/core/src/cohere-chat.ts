@@ -32,7 +32,7 @@ import { rejectNamedToolChoice } from "./named-tool-choice.js";
 import { modelCall, modelCallDeadlineOptions, type ModelCall, type ModelCallDeadlineOptions } from "./model-call-deadline.js";
 import { ModelStreamInterruptedError } from "./model-stream-integrity.js"; import { isLocalModelBaseUrl } from "./model-stream-stall.js";
 import { toolResultMessageToSafeText } from "./model-provider-media.js";
-import { estimateSerializedInputTokensUpperBound } from "./spend-budget.js";
+import { estimateSerializedInputTokensUpperBound } from "./spend-budget.js"; import { withoutBodyImages } from "./request-image-tokens.js";
 import { CohereChatStreamState, cohereResponse } from "./cohere-chat-stream.js";
 import {
   isJsonObject,
@@ -146,8 +146,8 @@ export class CohereChatProvider implements ModelProvider {
     modelServerEndpoints.set(this, parseGenAiServerEndpoint(this.baseUrl()));
     this.fetchImpl = keepModelFetchOnHost(options.fetch ?? globalModelFetch());
     this.hardBudget = {
-      estimateInputTokens: (request: ModelRequest) =>
-        estimateSerializedInputTokensUpperBound(this.body(request, true, nativeToolNames(request.tools, `cohere:${this.id}`)), nativeFramingAllowance(request))
+      estimateInputTokens: (request: ModelRequest) => { const images = withoutBodyImages(this.body(request, true, nativeToolNames(request.tools, `cohere:${this.id}`)), [options.model], this.hardBudget, request);
+        return estimateSerializedInputTokensUpperBound(images.body, nativeFramingAllowance(request)) + images.tokens; }
     };
   }
 

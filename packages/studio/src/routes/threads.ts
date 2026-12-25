@@ -3,6 +3,7 @@
 // calls waiting for a person on every read. Creating one honours `Idempotency-Key`. Deleting one deletes its runs
 // with it, and is refused while one of them executes (a run waiting on a tool call too: its attempt is live).
 
+import { runRow, runRowSync } from "../runs/run-row.js";
 import { revokeThreadShares } from "../shares/share-store.js";
 import { createId, type JsonValue, type WorkflowRunRecord } from "@omega/core";
 import {
@@ -110,7 +111,7 @@ async function createThread(context: StudioRouteContext): Promise<void> {
 
 /** Whether any run linked to the thread recorded this preset id in its input metadata. */
 function threadUsedPreset(state: StudioServerState, threadId: string, presetId: string): boolean {
-  return state.devStore.threads.runsOf(threadId).some((runId) => studioPresetRunOf(state.devStore.index.get(runId)?.input.metadata)?.id === presetId);
+  return state.devStore.threads.runsOf(threadId).some((runId) => studioPresetRunOf(runRowSync(state.devStore.index, runId)?.input.metadata)?.id === presetId);
 }
 
 /** The ids of every thread inside the scope that has a run which used the preset. */
@@ -222,11 +223,11 @@ function threadBusy(state: StudioServerState, thread: Awaited<ReturnType<typeof 
   // sync: runs/multitask.ts busyRunsOf, on the SQLite core (it is async; check() cannot await).
   const busy = state.devStore.threads.runsOf(thread.id).filter((runId) => {
     if (state.reads.registry.active.has(runId) || existingStudioScheduler(state)?.isCancelling(runId) || rollbackOwed(state.reads.registry, runId)) return true;
-    const status = core.get(runId)?.status;
+    const status = runRowSync(core, runId)?.status;
     return status === "running" || status === "queued";
   });
   return busy.length > 0 || studioThreadExecuting(thread.runs)
-    || studioThreadExecuting(runIds.flatMap(id => { const row = core.get(id); return row === undefined ? [] : [row]; })) || waitingApproval;
+    || studioThreadExecuting(runIds.flatMap(id => { const row = runRowSync(core, id); return row === undefined ? [] : [row]; })) || waitingApproval;
 }
 
 /**
@@ -306,7 +307,7 @@ export async function removeThread(
     }
     let bridge = thread.entryId !== null && state.entries.get(thread.entryId)?.kind === BRIDGE_ENTRY_KIND;
     if (thread.entryId !== null && !bridge) for (const id of runIds) {
-      const row = await state.devStore.runStore.index.get(id);
+      const row = await runRow(state.devStore.runStore.index, id);
       if (row !== undefined && isBridgeWorkflow(row.workflow)) { bridge = true; break; }
     }
     const bridgeThreads = bridge ? new BridgeThreadStore(bridgeDataRoot(state.project.root, process.env), thread.entryId!) : undefined;
@@ -462,7 +463,7 @@ async function removeThreadOnUrl(
     }
     let bridge = thread.entryId !== null && state.entries.get(thread.entryId)?.kind === BRIDGE_ENTRY_KIND;
     if (thread.entryId !== null && !bridge) for (const id of runIds) {
-      const row = await state.devStore.runStore.index.get(id);
+      const row = await runRow(state.devStore.runStore.index, id);
       if (row !== undefined && isBridgeWorkflow(row.workflow)) { bridge = true; break; }
     }
     const bridgeThreads = bridge ? new BridgeThreadStore(bridgeDataRoot(state.project.root, process.env), thread.entryId!) : undefined;
@@ -539,7 +540,7 @@ async function keepLatestOnUrl(
     const runIds = facts.runIds;
     if (entryKind === BRIDGE_ENTRY_KIND || entryKind === "omega-agent") return "checkpoint_not_prunable";
     for (const id of runIds) {
-      const row = await state.devStore.runStore.index.get(id);
+      const row = await runRow(state.devStore.runStore.index, id);
       if (row !== undefined && (isBridgeWorkflow(row.workflow) || isOmegaAgentWorkflow(row.workflow))) return "checkpoint_not_prunable";
     }
     const head = await threadHead(state, thread.id);
@@ -586,7 +587,7 @@ async function keepLatest(
     if (updatedBefore !== undefined && !threadOlderThan(state, thread, runIds, updatedBefore)) throw new ThreadChanged();
     const entryKind = thread.entryId === null ? undefined : state.entries.get(thread.entryId)?.kind;
     if (entryKind === BRIDGE_ENTRY_KIND || entryKind === "omega-agent" || runIds.some((id) => {
-      const row = state.devStore.index.get(id);
+      const row = runRowSync(state.devStore.index, id);
       return row !== undefined && (isBridgeWorkflow(row.workflow) || isOmegaAgentWorkflow(row.workflow));
     })) return "checkpoint_not_prunable";
     const head = await threadHead(state, thread.id);
@@ -617,11 +618,11 @@ async function keepLatest(
       const stillEnded = removable.filter((id) => endedNow(state, id));
       for (const id of removable) if (!stillEnded.includes(id)) kept.push(id);
       let trimmed = false;
-      if (wantsTrim && state.devStore.index.get(head.runId)?.owner === undefined) {
+      if (wantsTrim && runRowSync(state.devStore.index, head.runId)?.owner === undefined) {
         const payload = trimmedCoreRecord(db, head.runId, checkpoints.at(-1)!.id);
         if (payload !== false) {
           if (payload !== undefined) db.prepare("UPDATE omega_workflow_runs SET payload_json = ?, checkpoint_count = 1 WHERE id = ?").run(payload, head.runId);
-          trimmed = state.devStore.index.keepLatestCheckpoint(head.runId) || state.devStore.index.get(head.runId) === undefined;
+          trimmed = state.devStore.index.keepLatestCheckpoint(head.runId) || runRowSync(state.devStore.index, head.runId) === undefined;
         }
       }
       return { deleted: state.devStore.deleteRuns(stillEnded, true), trimmed };
@@ -643,7 +644,7 @@ async function keepLatest(
 /** Whether the run has ended and no attempt owns it, read now (inside the prune's transaction). */
 function endedNow(state: StudioServerState, runId: string): boolean {
   if (state.reads.registry.active.has(runId)) return false;
-  const row = state.devStore.index.get(runId);
+  const row = runRowSync(state.devStore.index, runId);
   if (row !== undefined) return ENDED.has(row.status) && row.owner === undefined;
   const core = state.devStore.sqlite.prepare("SELECT status FROM omega_workflow_runs WHERE id = ?").get(runId);
   const status = core === undefined ? undefined : Object.hasOwn(core, "status") ? core.status : undefined;

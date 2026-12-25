@@ -380,7 +380,7 @@ function forwardRequest(
       return;
     }
     sendRequest(request, response, connector, target, reached.kind === "address" ? reached.address : undefined);
-  });
+  }).catch((error: unknown) => endAlone(response, error));
 }
 
 function sendRequest(
@@ -392,18 +392,18 @@ function sendRequest(
 ): void {
   const outgoing = connector.request(target, request.method ?? "GET", endToEndHeaders(request), address);
   outgoing.on("response", (incoming) => {
-    response.writeHead(incoming.statusCode ?? 502, incoming.statusMessage, endToEndRawHeaders(incoming.rawHeaders));
+    if (!passHead(incoming, response)) return;
     incoming.pipe(response);
     incoming.on("error", () => response.destroy());
   });
-  outgoing.on("error", () => {
-    if (response.headersSent) {
-      response.destroy();
-      return;
-    }
+  const unreached = (): void => {
+    if (response.headersSent) return void response.destroy();
     response.writeHead(502, { "content-type": "text/plain; charset=utf-8", connection: "close" });
     response.end("The browser egress proxy could not reach the allowed origin.");
-  });
+  };
+  outgoing.on("error", unreached);
+  // A server that switches protocols gives neither a response nor an error.
+  outgoing.on("upgrade", (_answer, socket) => { socket.destroy(); unreached(); });
   response.on("close", () => {
     if (!response.writableFinished) outgoing.destroy();
   });
@@ -420,12 +420,12 @@ function forwardTunnel(
   track: <T extends Duplex>(socket: T) => T,
   reach: Reach
 ): void {
+  client.on("error", () => client.destroy());
   const authority = parseAuthority(request.url);
   if (authority === undefined) {
     client.end("HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
     return;
   }
-  client.on("error", () => client.destroy());
   client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
   void firstBytes(client, head).then(async (first) => {
     if (first === undefined) {
@@ -433,7 +433,7 @@ function forwardTunnel(
       return;
     }
     const tls = first[0] === 0x16;
-    const target = new URL(`${tls ? "https" : "http"}://${authority.urlHost}:${authority.port}/`);
+    const target = URL.parse(`${tls ? "https" : "http"}://${authority.urlHost}:${authority.port}/`); if (target === null) return void client.destroy();
     if (!permitted(target)) {
       deny(target.href, !tls && /^GET [^\r\n]*\r\n[\s\S]*^upgrade:\s*websocket/imu.test(first.toString("latin1")) ? "websocket" : undefined, true);
       client.destroy();
@@ -468,7 +468,7 @@ function forwardTunnel(
     upstream.pipe(client);
     client.pipe(upstream);
     upstream.resume();
-  });
+  }).catch((error: unknown) => endAlone(client, error));
 }
 
 function forwardUpgrade(
@@ -499,6 +499,10 @@ function forwardUpgrade(
     return connector.openTunnel(host, port, "http", reached.kind === "address" ? reached.address : undefined);
   }).then((socket) => {
     const upstream = track(socket);
+    if (client.destroyed) {
+      upstream.destroy();
+      return;
+    }
     const lines = [`${request.method ?? "GET"} ${target.pathname}${target.search} HTTP/1.1`];
     for (let index = 0; index + 1 < request.rawHeaders.length; index += 2) {
       const name = request.rawHeaders[index]!;
@@ -515,7 +519,32 @@ function forwardUpgrade(
     upstream.resume();
   }, () => {
     client.end("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-  });
+  }).catch((error: unknown) => endAlone(client, error));
+}
+
+/** An error ends the request that caused it, not the process, and whoever runs Omega is told. A client that left is no error. */
+function endAlone(connection: Duplex | ServerResponse, error: unknown): void {
+  if (!connection.destroyed) {
+    const reason = (error instanceof Error ? error.message : String(error)).replace(/\p{Cc}+/gu, " ").slice(0, 300);
+    process.emitWarning(`The browser's proxy could not finish a request: ${reason}`, { code: "OMEGA_REQUEST_FAILED" });
+  }
+  connection.destroy();
+}
+
+/**
+ * Passes on the head of a server's answer. A server may send what node:http does not pass on, such as a status below 100
+ * or a control character in the reason phrase: the browser gets 502 for that request.
+ */
+function passHead(incoming: IncomingMessage, response: ServerResponse): boolean {
+  try {
+    response.writeHead(incoming.statusCode ?? 502, incoming.statusMessage, endToEndRawHeaders(incoming.rawHeaders));
+    return true;
+  } catch {
+    response.writeHead(502, "Bad Gateway", { "content-type": "text/plain; charset=utf-8", connection: "close" });
+    response.end("The browser egress proxy cannot pass on the answer of the allowed origin.");
+    incoming.destroy();
+    return false;
+  }
 }
 
 /** The tunnel's first bytes (TLS ClientHello or a plain-text request line), or undefined on close or timeout. */

@@ -172,10 +172,12 @@ export function FailureCard({ runId, view, agent, failed, rejected, title, canRe
 
   // Enter does the card's primary: it takes focus once it can act (Add a model at once; Retry once its plan is in),
   // unless someone is typing. The box this turn was sent from, untouched since, is not someone typing (send-focus.ts, K5).
+  // After a call without a known end Retry can make it a second time: it is a quiet button there and never takes focus.
+  const leads = filled && cause.kind !== "open-call";
   useEffect(() => {
-    if (!filled || (!canAdd && plan.state !== "ready")) return;
+    if (!leads || (!canAdd && plan.state !== "ready")) return;
     if (!typingIn(document.activeElement)) (canAdd ? addButton : primary).current?.focus({ preventScroll: true });
-  }, [plan.state, filled, canAdd]);
+  }, [plan.state, leads, canAdd]);
 
   // Your code changed since this turn (the dry run says so): the retry runs the new code, and its button says that.
   const newCode = plan.state === "ready" && retriesNewCode(plan.plan);
@@ -213,7 +215,7 @@ export function FailureCard({ runId, view, agent, failed, rejected, title, canRe
               <button ref={addButton} type="button" className="button" data-variant={filled ? "primary" : "secondary"} data-testid="failure-add-model"
                 disabled={asking || busy} aria-busy={asking} onClick={addModel}>Add a model</button>
             )}
-            <button ref={primary} type="button" className="button" data-variant={filled && !canAdd ? "primary" : "secondary"} data-testid="retry-step"
+            <button ref={primary} type="button" className="button" data-variant={leads && !canAdd ? "primary" : "secondary"} data-testid="retry-step"
               disabled={plan.state !== "ready" || busy || refused !== null} title={refused ?? (plan.state === "loading" ? "Working out what a retry runs…" : undefined)} aria-busy={busy} onClick={retry}>
               {retryLabel}
             </button>

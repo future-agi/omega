@@ -4,7 +4,7 @@
   "docs": {
     "examples/cookbook/21-parallel-readonly-research/README.md": {
       "packages/core/src/canonical-agent-controller.ts:173": [{ "text": "return runtime.run(agent, input, runOptions);", "sha": "c3b5d6618142" }],
-      "packages/core/src/framework.ts:1826-1840": [{ "text": "// agent whose tools were rebuilt, as the chat TUI does after an MCP toggle, keeps working). This agent's", "sha": "b22313cdb42b" }],
+      "packages/core/src/framework.ts:1826-1840": [{ "text": "// agent whose tools were rebuilt, as the chat TUI does after an MCP toggle, keeps working). This agent's", "sha": "e10ed78360af" }],
       "packages/core/src/framework.ts:1889-1893": [{ "text": "async run(agentId: AgentId, input: OmegaRunValue, options?: OmegaAppRunOptions): Promise<RunOutput>;", "sha": "b73d8ff9e401" }],
       "packages/core/src/framework.ts:5227-5233": [{ "text": "}", "sha": "bd06c32c8b8d" }],
       "packages/core/src/framework.ts:7727-7735": [{ "text": "return { learning: { mode: \"supervised\", minConfidence: 0.75, promoteAfter: 3, scopes: [\"agent\", \"workspace\"] } };", "sha": "c273c1c9e602" }],

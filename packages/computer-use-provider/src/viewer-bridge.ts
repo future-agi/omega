@@ -850,6 +850,8 @@ export async function openBrowserViewer(options: ViewerBridgeOptions): Promise<B
   const css = onControl === undefined ? PAGE_CSS + NO_CONTROL_NOTE_CSS : PAGE_CSS;
   // Whether the person pressed since the last Take over: only the first press after each one is told.
   let pressed = false;
+  // How many Take overs there were: a connection forgets where the pointer was at each, as the agent may have moved it since.
+  let takeOvers = 0;
   // Each connection's held input: a Hand back forwards it before `onControl` is told, so the agent acts after the person's keys; a connection
   // that ends or a viewer that closes drops it, so a closing viewer types nothing.
   const heldInputs = new Set<{ readonly release: () => void; readonly drop: () => void }>();
@@ -857,11 +859,12 @@ export async function openBrowserViewer(options: ViewerBridgeOptions): Promise<B
    * A press the page's WebSocket relayed: told to `onPersonInput` when it is the first while the person is in control. Returns what the
    * input waits for before it goes to the desktop: the promise `onPersonInput` returned, if it returned a thenable.
    */
-  const personPressed = (): Promise<unknown> | undefined => {
+  const personPressed = (press: "click" | "key"): Promise<unknown> | undefined => {
     if (controlState !== "you" || pressed) return undefined;
     pressed = true;
     try {
-      const told = onPersonInput?.();
+      // The desktops of this package read what the press is: "click" names the window under the pointer, "key" is every other press.
+      const told = (onPersonInput as ((press: "click" | "key") => void | PromiseLike<void>) | undefined)?.(press);
       // A thenable's `then` is called in a later job, and what it throws rejects the promise: either way the input goes on.
       return told !== null && (typeof told === "object" || typeof told === "function") && typeof (told as { then?: unknown }).then === "function"
         ? Promise.resolve(told) : undefined;
@@ -877,7 +880,7 @@ export async function openBrowserViewer(options: ViewerBridgeOptions): Promise<B
   const setControlState = (who: ViewerControl): Promise<ControlAnswer> | undefined => {
     if (who === controlState) return who === "you" ? takingOver : undefined;
     controlState = who;
-    if (who === "you") pressed = false;
+    if (who === "you") { pressed = false; takeOvers += 1; }
     else for (const entry of [...heldInputs]) entry.release();
     const change = (changes += 1);
     let settling: unknown;
@@ -1075,6 +1078,7 @@ export async function openBrowserViewer(options: ViewerBridgeOptions): Promise<B
     let buffered: Buffer = Buffer.alloc(0);
     // The client's VNC bytes, read for the person's presses only; they go to the tunnel unchanged.
     const input = new RfbClientInput();
+    let readFor = takeOvers;
     let finished = false;
     let closing = false;
     // True while the tunnel's stdin has not taken the last write: the socket is paused and no further frame is parsed.
@@ -1258,8 +1262,10 @@ export async function openBrowserViewer(options: ViewerBridgeOptions): Promise<B
           fragmenting = !fin;
           // A pointer move alone (no button held) is not a press: it goes on at once and the focus guard keeps running.
           const before = input.presses;
+          const clicks = input.clicks;
+          if (readFor !== takeOvers) { readFor = takeOvers; input.forgetPoint(); }
           input.read(payload);
-          const pending = input.presses > before ? personPressed() : undefined;
+          const pending = input.presses > before ? personPressed(input.clicks > clicks ? "click" : "key") : undefined;
           if (pending !== undefined) {
             hold(payload, pending);
             // A close frame that came in the same chunk as the press is read during the hold too: the page may send nothing after it.

@@ -42,18 +42,17 @@ async function setup() {
 }
 
 describe("omega hub add hub: from an installed CLI (no Omega checkout)", () => {
-  it("verifies and installs an approved version, records it in the lock, and says that running it needs a checkout", async () => {
+  it("verifies and installs an approved version, records it in the lock, and says how it starts with plain Node", async () => {
     const { hub, env, approved, io } = await setup();
     const add = io();
     expect(await hubCommand(["add", "hub:future-agi/first-agent@1.0.0"], add.io)).toBe(0);
     expect(add.text()).toContain("Verified hub:future-agi/first-agent@1.0.0");
-    expect(add.text()).toContain("Next: omega hub run hub:future-agi/first-agent, from an Omega checkout's CLI (running an entry needs the checkout's runner; this CLI has none)");
+    expect(add.text()).toContain("It imports @omega/core.\nNext, to start it with plain Node:\n  cd first-agent\n  npm install\n  node main.mjs\n");
     expect(existsSync(path.join(hub.work, "first-agent", "main.mjs"))).toBe(true);
     const lock = JSON.parse(readFileSync(path.join(hub.work, ".omega", "hub.lock.json"), "utf8")).entries["first-agent"];
     expect(lock).toMatchObject({ source: "hub:future-agi/first-agent@1.0.0", registry: env.OMEGA_HUB_REGISTRY, version: "1.0.0", digest: approved["first-agent"]?.digest, bundleSha256: approved["first-agent"]?.bundleSha256, tier: "official" });
-    expect(add.text()).toContain("this project cannot resolve yet (@omega/core). The installation page names the published packages to use; or run it with omega hub run from an Omega checkout's CLI.");
     expect(add.text()).not.toMatch(/install (them|@omega)/);
-    expect(add.text()).not.toContain("resolves these from your Omega checkout");
+    expect(add.text()).not.toContain("from your Omega checkout");
     const cached = path.join(env.XDG_CACHE_HOME, "omega", "hub", String(approved["first-agent"]?.digest).slice("sha256:".length), "hub", "first-agent", "main.mjs");
     expect(statSync(cached).mode & 0o222).toBe(0);
   });
@@ -96,7 +95,9 @@ describe("omega hub add hub: from an installed CLI (no Omega checkout)", () => {
     const { io } = await setup();
     const run = io();
     expect(await hubCommand(["run", "hub:future-agi/first-agent@1.0.0"], run.io)).toBe(2);
-    expect(run.text()).toContain("omega hub run: this form requires an Omega checkout");
+    expect(run.text()).toBe(
+      "omega hub run hub:future-agi/first-agent@1.0.0: this command line cannot start it, because running a registry entry needs an Omega checkout. Copy the entry and start it with Node instead: omega hub add hub:future-agi/first-agent@1.0.0 prints the lines.\n"
+    );
     const local = io();
     expect(await hubCommand(["list", "--local"], local.io)).toBe(2);
     expect(local.text()).toContain("omega hub list: this form requires an Omega checkout");

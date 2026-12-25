@@ -33,36 +33,43 @@ class CapturingProvider implements ModelProvider {
   }
 }
 
-class DuplicateRunTaskTreeProvider implements ModelProvider {
-  readonly id = "duplicate-run-tree";
+/** Starts the same tree again, and answers `then` when it is asked once more. */
+class SecondStartProvider implements ModelProvider {
+  readonly id = "second-start";
   readonly supports = ["text"] as const;
-  async generate(): Promise<ModelResponse> {
-    return {
-      content: "",
-      toolCalls: [duplicateRunTaskTreeCall()],
-    };
+  readonly requests: ModelRequest[] = [];
+  constructor(
+    readonly call: ToolCall,
+    readonly then: ModelResponse,
+  ) {}
+  #answer(request: ModelRequest): ModelResponse {
+    this.requests.push(request);
+    const usage = { inputTokens: 100, outputTokens: 10 };
+    return this.requests.length === 1 ? { content: "", toolCalls: [this.call], usage } : { ...this.then, usage };
   }
-  async *stream(): AsyncIterable<ModelStreamEvent> {
-    const toolCall = duplicateRunTaskTreeCall();
-    yield { kind: "model.stream.tool_call", toolCall };
-    yield { kind: "model.stream.completed", response: { content: "", toolCalls: [toolCall] } };
+  async generate(request: ModelRequest): Promise<ModelResponse> {
+    return this.#answer(request);
+  }
+  async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
+    const response = this.#answer(request);
+    for (const toolCall of response.toolCalls ?? []) yield { kind: "model.stream.tool_call", toolCall };
+    if (response.content !== "") yield { kind: "model.stream.delta", content: response.content };
+    yield { kind: "model.stream.completed", response };
   }
 }
 
-class DuplicateDriveTaskTreeProvider implements ModelProvider {
-  readonly id = "duplicate-drive-tree";
-  readonly supports = ["text"] as const;
-  async generate(): Promise<ModelResponse> {
-    return {
-      content: "",
-      toolCalls: [duplicateDriveTaskTreeCall()],
-    };
-  }
-  async *stream(): AsyncIterable<ModelStreamEvent> {
-    const toolCall = duplicateDriveTaskTreeCall();
-    yield { kind: "model.stream.tool_call", toolCall };
-    yield { kind: "model.stream.completed", response: { content: "", toolCalls: [toolCall] } };
-  }
+/** What a person reads and what the turn ends with, by either way of asking. */
+async function askBothWays(call: ToolCall, then: ModelResponse, request: ModelRequest) {
+  const once = new SecondStartProvider(call, then);
+  const response = await createWorkflowOrganismEntryProvider(once).generate(request);
+  const streamed = new SecondStartProvider(call, then);
+  const events: ModelStreamEvent[] = [];
+  for await (const event of createWorkflowOrganismEntryProvider(streamed).stream!(request)) events.push(event);
+  expect(events.filter(({ kind }) => kind === "model.stream.completed")).toEqual([{ kind: "model.stream.completed", response }]);
+  const read = events.flatMap(({ kind, content }) => (kind === "model.stream.delta" ? [content] : [])).join("");
+  expect(read).toBe(response.content);
+  expect(streamed.requests).toEqual(once.requests);
+  return { response, requests: once.requests, events };
 }
 
 function duplicateRunTaskTreeCall(): ToolCall {
@@ -369,12 +376,12 @@ describe("workflow organism entry provider", () => {
     })]);
   });
 
-  it("suppresses a duplicate drive_task_tree request after deterministic continuation", async () => {
-    const provider = createWorkflowOrganismEntryProvider(new DuplicateDriveTaskTreeProvider());
-    const response = await provider.generate(requestWithContinuationControl({ alreadyCalled: true }));
+  it("asks once more when drive_task_tree is driven a second time in one turn", async () => {
+    const { response, requests } = await askBothWays(duplicateDriveTaskTreeCall(), { content: "Part two is open." }, requestWithContinuationControl({ alreadyCalled: true }));
 
-    expect(response.toolCalls).toEqual([]);
-    expect(response.content).toContain("drive_task_tree already continued");
+    expect(response).toMatchObject({ content: "Part two is open." });
+    expect(requests).toHaveLength(2);
+    expect(JSON.stringify(requests[1]!.messages.at(-1))).toContain("drive_task_tree already continued");
   });
 
   it("allows a later scheduled continuation turn after an earlier drive_task_tree in history", async () => {
@@ -408,30 +415,66 @@ describe("workflow organism entry provider", () => {
     )).toBe(false);
   });
 
-  it("suppresses a duplicate run_task_tree request after deterministic organism entry", async () => {
-    const provider = createWorkflowOrganismEntryProvider(new DuplicateRunTaskTreeProvider());
-    const response = await provider.generate(requestWithControl({ alreadyCalled: true }));
+  it("asks once more when the same tree is started a second time, and the answer is the model's", async () => {
+    const request = requestWithControl({ alreadyCalled: true });
+    const { response, requests, events } = await askBothWays(duplicateRunTaskTreeCall(), { content: "The first one splits on commas." }, request);
 
-    expect(response.toolCalls).toEqual([]);
-    expect(response.content).toContain("run_task_tree already started");
+    expect(response).toMatchObject({ content: "The first one splits on commas.", usage: { inputTokens: 200, outputTokens: 20 } });
+    expect(events.some((event) => event.kind === "model.stream.tool_call")).toBe(false);
+    expect(requests).toHaveLength(2);
+    const [first, second] = requests;
+    // The line stands at the end of the tool result: some providers refuse a message of its own there.
+    const [told, before] = [second!.messages.at(-1)!, first!.messages.at(-1)!];
+    expect(second!.messages.slice(0, -1)).toEqual(first!.messages.slice(0, -1));
+    expect(told).toEqual({ ...before, role: "tool", content: expect.stringContaining("run_task_tree already ran in this turn") });
+    expect(String(told.content).startsWith(String(before.content))).toBe(true);
+    expect(second!.tools.length === 0 || second!.tools.length === first!.tools.length || second!.tools.every(({ name }) => name !== "run_task_tree")).toBe(true);
   });
 
-  it("filters duplicate streamed run_task_tree calls after deterministic organism entry", async () => {
-    const provider = createWorkflowOrganismEntryProvider(new DuplicateRunTaskTreeProvider());
-    const events: ModelStreamEvent[] = [];
-    for await (const event of provider.stream!(requestWithControl({ alreadyCalled: true }))) {
-      events.push(event);
-    }
+  it("a second start with words of the model is answered with these words, without another request", async () => {
+    const said = new SecondStartProvider(duplicateRunTaskTreeCall(), { content: "" });
+    said.generate = async (request) => { said.requests.push(request); return { content: "It is done.", toolCalls: [duplicateRunTaskTreeCall()] }; };
+    const response = await createWorkflowOrganismEntryProvider(said).generate(requestWithControl({ alreadyCalled: true }));
+    expect(response).toEqual({ content: "It is done.", toolCalls: [] });
+    expect(said.requests).toHaveLength(1);
+  });
 
-    expect(events.some((event) => event.kind === "model.stream.tool_call")).toBe(false);
-    expect(events).toContainEqual(expect.objectContaining({
-      kind: "model.stream.delta",
-      content: expect.stringContaining("run_task_tree already started"),
-    }));
-    expect(events.at(-1)).toMatchObject({
-      kind: "model.stream.completed",
-      response: { toolCalls: [] },
-    });
+  it("a second request that fails gives the person what the team found, and a stop by the person stays a stop", async () => {
+    const request = requestWithControl({ alreadyCalled: true });
+    const receipt = { ok: true, drive: { steps: [{ result: { result: { node: { title: "Part one" }, elasticResult: { text: "It splits on commas.", deliverable: true } } } }] } };
+    const messages = [...request.messages, { role: "tool" as const, name: "run_task_tree", toolCallId: "t", content: JSON.stringify(receipt) }];
+    const failing = () => {
+      const inner = new SecondStartProvider(duplicateRunTaskTreeCall(), { content: "" });
+      const { generate, stream } = inner;
+      inner.generate = async (one) => { if (inner.requests.length > 0) throw new Error("529 Overloaded"); return await generate.call(inner, one); };
+      inner.stream = async function* (one) { if (inner.requests.length > 0) throw new Error("529 Overloaded"); yield* stream.call(inner, one); };
+      return createWorkflowOrganismEntryProvider(inner);
+    };
+    const read = async (one: ModelRequest) => {
+      const events: ModelStreamEvent[] = [];
+      for await (const event of failing().stream!(one)) events.push(event);
+      return events.at(-1)!.response!;
+    };
+    const whole = await failing().generate({ ...request, messages });
+    expect(whole.content).toBe("The model gave no answer of its own. This is what the team found:\n\n**Part one**\n\nIt splits on commas.");
+    expect(await read({ ...request, messages })).toEqual(whole);
+    const signal = AbortSignal.abort();
+    for (const one of [{ ...request, messages, signal }, request]) {
+      await expect(failing().generate(one)).rejects.toThrow("529");
+      await expect(read(one)).rejects.toThrow("529");
+    }
+  });
+
+  it("gives the person what the team found when the model says nothing at all", async () => {
+    const request = requestWithControl({ alreadyCalled: true });
+    const receipt = { ok: true, drive: { steps: [{ result: { result: { node: { title: "Part one" }, elasticResult: { text: "It splits on commas.", deliverable: true } } } }] } };
+    const messages = [...request.messages, { role: "tool" as const, name: "run_task_tree", toolCallId: "t", content: JSON.stringify(receipt) }];
+    for (const then of [{ content: "" }, { content: "", toolCalls: [duplicateRunTaskTreeCall()] }]) {
+      const { response } = await askBothWays(duplicateRunTaskTreeCall(), then, { ...request, messages });
+      expect(response.content).toBe("The model gave no answer of its own. This is what the team found:\n\n**Part one**\n\nIt splits on commas.");
+    }
+    const { response } = await askBothWays(duplicateRunTaskTreeCall(), { content: "" }, request);
+    expect(response.content).toBe("The team has done its work, but the model gave no answer. Please ask again.");
   });
 
   it("delegates when run_task_tree is not available", async () => {

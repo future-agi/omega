@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/integrations/models/openai.md": {
-      "packages/core/src/image-token-bound.ts:1-60": [{ "text": "/**", "sha": "ce1efb86aff0" }],
+      "packages/core/src/image-token-bound.ts:1-62": [{ "text": "/**", "sha": "c52022d42c4f" }],
       "packages/core/src/model-registry/builtin-models.ts:46-54": [{ "text": "/**", "sha": "f310b3fdb39a" }],
       "packages/core/src/model-registry/transport-flags.ts:82-102": [{ "text": "export function openAiApiSupportsOriginalImageDetail(model: string): boolean {", "sha": "18f94472ab06" }],
       "packages/core/src/models.ts:2463-2505": [{ "text": "constructor(options: StructuredResponsesOptions) {", "sha": "9e47ac4a46cb" }],

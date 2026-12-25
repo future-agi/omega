@@ -12,6 +12,13 @@ After the first question set, `propose` counts tool-error classes and selects pr
 omega hub run self-improving-agent
 ```
 
+Without the Omega command line, in this folder:
+
+```bash
+npm install
+node main.ts
+```
+
 The Hub's keyless runner selects the scripted model. Its responses branch on the predefined instruction strings.
 
 ## Run it with your key

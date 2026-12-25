@@ -28,7 +28,7 @@
  *   line was never checked, so with protected paths set it counts as naming one: the line is refused.
  */
 import { access, constants, lstat, stat } from "node:fs/promises";
-import { tmpdir } from "node:os"; import path from "node:path"; import { askDisk } from "./disk-paths.js"; import { readWindowsPrograms } from "./windows-programs.js"; import { isThisComputer, nativeSpelling, NOTHING_ELSE, pathsOfAddress, temporaryFolders, windowsSpellings, withSlashes, type WindowsSpellings } from "./windows-paths.js";
+import { tmpdir } from "node:os"; import path from "node:path"; import { askDisk } from "./disk-paths.js"; import { readWindowsPrograms, type StartedInText } from "./windows-programs.js"; import { isThisComputer, nativeSpelling, NOTHING_ELSE, pathsOfAddress, temporaryFolders, windowsSpellings, withSlashes, type WindowsSpellings } from "./windows-paths.js";
 import { ownCopy } from "./own-fields.js";
 import type { ShellField } from "./shell-line-expand.js";
 import type { PatternUse, ShellMention } from "./shell-line-mentions.js";
@@ -241,6 +241,11 @@ export class ShellPathTracker {
     }
   }
 
+  /** The folders that the command being read may run in, the likeliest last. */
+  folders(): readonly string[] {
+    return this.commandCwds.length > 0 ? [...this.commandCwds] : (this.only ?? [...this.cwds]);
+  }
+
   /** Where a directory really is: through the host's links, and through the links a container follows. */
   private async realDirectories(directory: string): Promise<string[]> {
     const real = [await this.realPath(directory), await this.policy.directoryOnHost?.(directory)];
@@ -382,15 +387,16 @@ export class ShellPathTracker {
   }
 
   /** What the programs of the line may open on Windows, each with words of its own reading (`windows-programs.ts`). */
-  async readWindowsPrograms(programs: readonly (readonly (string | undefined)[])[], isDirect: boolean, isHandedOn: boolean): Promise<void> {
+  async readWindowsPrograms(programs: readonly (readonly (string | undefined)[])[], isDirect: boolean, isHandedOn: boolean): Promise<readonly StartedInText[]> {
     const { protectedPathOf, protectedTargets = [], protectedNames = [], env = {} } = this.policy;
-    if (!this.onWindows || protectedPathOf === undefined || this.hit !== undefined || programs.length === 0) return;
-    const { matched, questions } = await readWindowsPrograms(programs, isDirect, this.cwds, { env, temp: this.temp, targets: protectedTargets, names: protectedNames.filter((name) => !/[\\/]/.test(name)), protectedPathOf, realPath: this.realPath }, isHandedOn);
+    if (!this.onWindows || protectedPathOf === undefined || this.hit !== undefined || programs.length === 0) return [];
+    const { matched, questions, started } = await readWindowsPrograms(programs, isDirect, this.cwds, { env, temp: this.temp, targets: protectedTargets, names: protectedNames.filter((name) => !/[\\/]/.test(name)), protectedPathOf, realPath: this.realPath }, isHandedOn);
     if (matched !== undefined) {
       if ((await this.policy.mayRead?.(path.resolve(this.policy.root ?? "", matched))) === true) this.report("unresolvable_path_shape", MAY_CHANGE, matched);
       else this.hit = { matched };
     }
     for (const question of questions) this.report("unresolvable_path_shape", question.detail, question.matched);
+    return started;
   }
 
   /** What a full path also names on Windows. */

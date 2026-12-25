@@ -2,7 +2,7 @@ import { redactFindings, scanSecretsAndPii } from "@omega/memory";
 import { builtInToolCallName } from "./built-in-tool-identity.js";
 import { ownField, regExpExec, regExpReplace } from "./own-fields.js";
 import { redactSecretsInJsonValue } from "./secret-redaction.js"; import { markerDetectors, mergedRegionDetectors, type LeafCounter } from "./runtime-tool-result-screen-markers.js";
-import { recordRaisedErrorMessage, toolResultFailure, toolResultModelError } from "./tool-result-failure.js"; import type { JsonValue, ToolCall, ToolDefinition, ToolResult, TraceSink } from "./types.js"; import { traceEvent } from "./tracing.js";
+import { recordRaisedErrorMessage, toolResultFailure, toolResultModelError } from "./tool-result-failure.js"; import { jsonProjection } from "./tool-result-json.js"; import type { JsonValue, ToolCall, ToolDefinition, ToolResult, TraceSink } from "./types.js"; import { traceEvent } from "./tracing.js";
 import { isUntrustedResultScreenOptedOut, notePreRedactedStrings, preRedactedStrings, screenUntrustedToolResult, untrustedResultSource, type UntrustedContentEnvelope } from "./untrusted-tool-result-screen.js";
 /**
  * What the runtime does with a tool's result on its way to the model and the trace: the tool's own
@@ -116,6 +116,9 @@ function formatShellResultForModel(output: JsonValue): JsonValue {
   const scratch = ownField(record, "scratchWriteRefused");
   const scratchMessage = typeof scratch === "object" && scratch !== null && !Array.isArray(scratch) ? ownField(scratch, "message") : undefined;
   if (typeof scratchMessage === "string") parts.push(`[scratch write refused]\n${scratchMessage}`);
+  const broken = ownField(record, "brokenDocument");
+  const brokenMessage = typeof broken === "object" && broken !== null && !Array.isArray(broken) ? ownField(broken, "message") : undefined;
+  if (typeof brokenMessage === "string") parts.push(`[broken document]\n${brokenMessage}`);
   return parts.join("\n");
 }
 
@@ -125,10 +128,10 @@ export function projectToolResultForModel(
   /** `screenUntrusted: false` skips the untrusted-result screen; `rawStringToolResults: true` projects built-in `shell` results to plain text. */
   options?: { readonly screenUntrusted?: boolean; readonly rawStringToolResults?: boolean }
 ): ToolResultProjection {
-  // The tool's own projection first; the untrusted-result screen then reads what it returns, outside the try, so a cycle is not a projection failure.
+  // The tool's own projection first; the untrusted-result screen then reads what it returns, outside the try, so a cycle in a result without a projection is not a projection failure.
   let value = output;
   if (tool?.projectResultForModel !== undefined) try {
-    value = tool.projectResultForModel(output);
+    value = jsonProjection(tool.projectResultForModel(output));
   } catch (error) {
     const message = bound(redactSecretSpans(error instanceof Error ? error.message : String(error)), PROJECTION_ERROR_MAX_CHARS);
     const withheld: JsonValue = {

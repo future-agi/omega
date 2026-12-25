@@ -29,6 +29,8 @@ from omega_bridge.registry import (ContractError, ThreadCopySourceEmpty, UnsafeT
                                    thread_scope, thread_state, content_free_native, valid_checkpoint_namespace, valid_replay_namespace, valid_configurable, valid_recursion_limit, validate_frame, with_own_environment,
                                    _WireNumber, _compact_json_size)
 
+from omega_bridge._secret_text import hide_secrets
+
 PROTOCOL = "omega-bridge/1"
 
 
@@ -306,11 +308,6 @@ SEED_BODY_MAX = 64 * 1048576
 
 
 _ENV_CRED_NAME_RE = re.compile(r"(?:KEY|TOKEN|SECRET|PASSWORD|PASS|AUTH|CREDENTIAL)", re.IGNORECASE)
-_REDACTED_PATTERNS = (
-    re.compile(r"\b(?:sk-(?:ant-|proj-|or-|agentcc-)?[A-Za-z0-9._-]{8,}|AIza[0-9A-Za-z_-]{20,}|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{16,}|xox[baprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16})\b"),
-    re.compile(r"(?i)(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}"),
-    re.compile(r"(?i)\b(api[_-]?key|token|secret|password|passwd|authorization)\s*([=:])\s*([^\s,'\"&;}{]{4,})"),
-)
 _BRIDGE_ERROR_FRAME_MAX = 300
 
 
@@ -336,10 +333,7 @@ def _sanitize_error_text(text):
     cleaned = " ".join(str(text).splitlines()).strip()
     cleaned = re.sub(r"[\x00-\x1f\x7f]", " ", cleaned)
     cleaned = _without_environment(cleaned)
-    cleaned = _REDACTED_PATTERNS[0].sub("[REDACTED]", cleaned)
-    cleaned = _REDACTED_PATTERNS[1].sub(r"\1 [REDACTED]", cleaned)
-    cleaned = _REDACTED_PATTERNS[2].sub(r"\1\2[REDACTED]", cleaned)
-    return cleaned
+    return hide_secrets(cleaned)
 
 
 def _format_exception_detail(exc, max_len=500):
@@ -383,9 +377,48 @@ def _log_execution_error(entry_id, run_id, exc):
     except Exception:
         pass
 
+class Body:
+    """The body of a request as its handler reads it, and how many bytes of it were read."""
+
+    def __init__(self, source):
+        self.source, self.taken = source, 0
+
+    def read(self, size):
+        data = self.source.read(size)
+        self.taken += len(data)
+        return data
+
+    def read1(self, size):
+        data = self.source.read1(size)
+        self.taken += len(data)
+        return data
+
+    def close(self):
+        self.source.close()
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *_):
         pass
+
+    def finish(self):
+        # A body refused unread is read and dropped before the connection closes. Closing with bytes unread resets it, and a
+        # caller that is still sending gets a broken pipe in place of the answer. Ten seconds are enough for a whole body;
+        # `read1` gives back what has come, so the time also ends for a caller that sends a byte now and then.
+        if isinstance(self.rfile, Body):
+            try:
+                left = min(int(self.headers.get("Content-Length", "0")) - self.rfile.taken, SEED_BODY_MAX)
+                deadline = monotonic() + 10
+                if left > 0:
+                    self.connection.settimeout(2)
+                while left > 0 and monotonic() < deadline:
+                    dropped = self.rfile.read1(min(left, 65536))
+                    if not dropped:
+                        break
+                    left -= len(dropped)
+            except (OSError, ValueError):
+                pass  # The caller is gone, or sends nothing more.
+        super().finish()
 
     def reply(self, status, body, content_type="application/json"):
         data = body.encode() if isinstance(body, str) else json.dumps(body, allow_nan=False).encode()
@@ -517,6 +550,7 @@ class Handler(BaseHTTPRequestHandler):
         if not hmac.compare_digest(self.headers.get("Authorization", "").encode(), f"Bearer {TOKEN}".encode()):
             self.reply(401, {"error": "Unauthorized"})
             return False
+        self.rfile = Body(self.rfile)
         return True
 
     def do_GET(self):

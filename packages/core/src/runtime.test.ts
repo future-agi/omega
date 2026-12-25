@@ -2545,7 +2545,7 @@ describe("OmegaRuntime", () => {
     expect(JSON.stringify(trace.events)).not.toContain("settle-hook-private-content");
   });
 
-  it("settles physical execution before post-execution projection can fail", async () => {
+  it("settles physical execution before a result JSON cannot hold becomes a failed call", async () => {
     const lifecycle: string[] = [];
     const circular: Record<string, unknown> = {};
     circular["self"] = circular;
@@ -2568,13 +2568,15 @@ describe("OmegaRuntime", () => {
       )
     });
 
-    await expect(runtime.run(probeAgent("projection-failure"), { input: "go" }, {
+    // The body ran, so the run goes on and the model is told so (tool-result-json.ts); it used to end here.
+    const output = await runtime.run(probeAgent("projection-failure"), { input: "go" }, {
       onToolExecutionStarted: () => { lifecycle.push("start"); },
       onToolExecutionSettled: () => { lifecycle.push("settle"); },
       onToolResult: () => { lifecycle.push("apply"); }
-    })).rejects.toThrow(/circular|cyclic/iu);
+    });
 
-    expect(lifecycle).toEqual(["start", "settle"]);
+    expect(lifecycle).toEqual(["start", "settle", "apply"]);
+    expect(output.toolResults[0]).toMatchObject({ ok: false, error: expect.stringMatching(/ran to its end.*circular/u) });
   });
 
   it("does not emit physical lifecycle hooks when schema validation rejects before the tool body", async () => {

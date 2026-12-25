@@ -146,7 +146,7 @@ describe("the next message after a turn without an answer", () => {
       chat.controller.interrupt();
       await chat.ask("go on", chat.settled);
       expect(at.requests).toHaveLength(before + 1);
-      expect(at.sent()).toContain("[the user stopped this turn before it was answered]");
+      expect(at.sent()).toContain("[the user stopped this turn before it was finished]");
       expect(at.sent()).toContain(RAN);
     } finally {
       await chat.close();

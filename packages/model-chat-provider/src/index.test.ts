@@ -185,7 +185,8 @@ describe("Omega chat model provider", () => {
       modalities: ["text", "image"]
     });
 
-    expect(requestBody?.messages.map((message) => message.role)).toEqual(["assistant", "tool", "user"]);
+    // A server that is not known gets a short assistant message in front of the user turn that holds the picture.
+    expect(requestBody?.messages.map((message) => message.role)).toEqual(["assistant", "tool", "assistant", "user"]);
     expect(JSON.stringify(requestBody?.messages.at(-1))).toContain("PACKAGE_PIXELS");
 
     const textOnly = createOmegaChatModelProvider({

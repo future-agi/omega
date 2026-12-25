@@ -158,7 +158,7 @@ OPENAI_API_KEY=... node --import tsx --experimental-loader ./examples/docs/_shar
 
 ## Answer in the tool's place
 
-A handler can also answer a gated call itself, without the tool running. Return `approved: false` with reviewer text in `response`, or with a structured `result`. The model reads it as the call's tool message. Each is at most 16 KiB, a `result` must match the tool's `outputSchema` when it has one, and a decision carries one of them and no edited `arguments`. This check answers with text, with data, and with a response over the limit:
+A handler can also answer a gated call, without the tool running. Return `approved: false` with text in `response`, or with a structured `result`. The model reads a `response` as a message from the reviewer, and a `result` as the call's tool message. Each is at most 16 KiB, a `result` must match the tool's `outputSchema`, if any, and a decision carries one of them and no edited `arguments`. This check sends text, data, and a response over the limit:
 
 <!-- verified-by: examples/docs/how-to/tools/ht2/answer-in-the-tools-place.test.ts -->
 ```bash
@@ -171,12 +171,12 @@ reviewer -> {"approved":false,"response":"Refunds over $100 go to a manager. Tel
 reviewer -> {"approved":false,"result":{"orderId":"B-2","refundedUsd":0,"status":"queued for manager"}}
 reviewer -> {"approved":false,"response":"<16385 characters>"}
 tool messages the model read:
-  {"approval":"responded","respondedBy":"reviewer","response":"Refunds over $100 go to a manager. Tell the customer to expect a call."}
+  {"approval":"responded","respondedBy":"reviewer","ran":false,"note":"This call did not run. The person's words follow as a message.","response":"Refunds over $100 go to a manager. Tell the customer to expect a call."}
   {"approval":"responded","respondedBy":"reviewer","result":{"orderId":"B-2","refundedUsd":0,"status":"queued for manager"}}
   {"approval":"rejected","reason":"A reviewer response exceeds the 16 KiB UTF-8 limit."}
 ```
 
-The first two calls did not reach `execute`. The third was refused for its size.
+The first two did not reach `execute`; the third was refused for its size.
 
 <details><summary>Source</summary>
 

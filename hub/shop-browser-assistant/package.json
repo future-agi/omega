@@ -1,5 +1,9 @@
 {
   "name": "omega-hub-shop-browser-assistant",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "dependencies": {
+    "@omega/browser-tools-provider": "npm:@future-agi/omega-browser-tools-provider@^1",
+    "@omega/core": "npm:@future-agi/omega-core@^1"
+  }
 }

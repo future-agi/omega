@@ -17,6 +17,7 @@ describe("a step's calls in the step view", () => {
     expect(callsHeading("agent", [model("a"), tool, model("b")])).toBe("LLM calls (2) · and the 1 tool call they asked for");
     expect(callsHeading("agent", [model("a")])).toBe("LLM calls (1)");
     expect(callsHeading("tool", [tool])).toBe("Calls (1)");
+    expect(["agent", "tool"].map((kind) => callsHeading(kind, undefined))).toEqual(["LLM calls", "Calls"]);
   });
 
   const node = (id: string, nodeId: string, kept: boolean, parentId: string | null = `step:${nodeId}:1`) => ({

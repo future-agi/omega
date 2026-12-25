@@ -465,7 +465,7 @@ export function fitApprovalDiff(
       if (last >= 0 && index > last + 1 && line.tone !== "hunk" && !lines.slice(last + 1, index).some((skipped) => skipped.tone === "hunk")) {
         rows.push(APPROVAL_DIFF_GAP_ROW);
       }
-      rows.push(...line.rows);
+      for (const row of line.rows) rows.push(row); // one very long line can have more rows than one call takes
       last = index;
     });
     return rows;

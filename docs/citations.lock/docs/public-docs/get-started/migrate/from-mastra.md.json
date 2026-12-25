@@ -48,7 +48,7 @@
       "packages/core/src/society-runtime.ts:7656-7663": [{ "text": "function memberApprovalRunOptions(approval: SocietyMemberApproval | undefined): Pick<RunAgentOptions, \"approveTool\" | \"approvalRiskThreshold\" | \"approvalRequired\"> {", "sha": "b9e2ecac20df" }],
       "packages/core/src/society-tree.ts:2554-2586": [{ "text": "// Mesh delivery is part of the same canonical tree stream as lifecycle events.", "sha": "d796eda7840e" }],
       "packages/core/src/speech.ts:127-146": [{ "text": "export interface OmegaSpeechProvider {", "sha": "3cdb94254a64" }],
-      "packages/core/src/speech.ts:785-828": [{ "text": "export async function runOmegaVoiceTurn(input: OmegaVoiceTurnInput): Promise<OmegaVoiceTurnResult> {", "sha": "083da272a7e4" }],
+      "packages/core/src/speech.ts:800-843": [{ "text": "export async function runOmegaVoiceTurn(input: OmegaVoiceTurnInput): Promise<OmegaVoiceTurnResult> {", "sha": "083da272a7e4" }],
       "packages/core/src/spend-budget.ts:125-128": [{ "text": "export const OMEGA_KNOWN_MODEL_PRICES: Readonly<Record<string, OmegaModelPrice>> = Object.freeze(Object.fromEntries(", "sha": "5b449f111f96" }],
       "packages/core/src/spend-budget.ts:156-159": [{ "text": "/**", "sha": "518c1137fcdc" }],
       "packages/core/src/tool-skill.ts:138-146": [{ "text": "export interface OmegaToolSkillRecord {", "sha": "ae3a6c4a9489" }],

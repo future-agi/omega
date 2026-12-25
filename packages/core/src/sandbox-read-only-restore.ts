@@ -23,10 +23,15 @@
  *   them; one that escapes both can still write, and only a kernel rule (confinement, a container) stops that.
  * - A restore never follows a link the command planted: when a directory between the root and the
  *   path was replaced by a link or a file, the restore stops and says so.
+ * - The change may be another program's. The restore works in place: what is as it was is not touched, a changed file is
+ *   replaced in one step once its copy is written, and what cannot be removed stays where it is and is named.
  */
-import { chmod, lstat, mkdir, readdir, readFile, readlink, rm, symlink, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { chmod, lstat, mkdir, readdir, readFile, readlink, rename, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
+/** So many characters of a path are named in an error, from its end. */
+const NAME_MAX = 60;
 /** The most file bytes copied before one command: 64 MiB. */
 export const SANDBOX_READ_ONLY_COPY_LIMIT_BYTES = 64 * 1024 * 1024;
 
@@ -44,6 +49,16 @@ interface CopiedEntry {
   readonly link?: string;
 }
 
+/** An entry as the restore sees it: a copied one, or a socket, FIFO or device, which is left alone while it is there. */
+type RestoredEntry = CopiedEntry | { readonly relative: string; readonly kind: "other"; readonly mode: number };
+
+/** The sockets, FIFOs and devices of a copied tree, by its entries. They are no part of the copy. */
+const notCopied = new WeakMap<readonly CopiedEntry[], readonly RestoredEntry[]>();
+
+/** Which file on the disk an entry was, and how many names it had: with a second name it can be written from outside. */
+const onDisk = new WeakMap<CopiedEntry, string>();
+const placeOnDisk = (info: { readonly dev: number; readonly ino: number; readonly nlink: number }): string => `${info.dev}:${info.ino}:${info.nlink}`;
+
 /** A read-only path as it was before a command: its entries, or `missing`, or too large to copy. */
 export type SandboxReadOnlyCopy =
   /** The entries, and the file bytes they hold. */
@@ -58,6 +73,7 @@ export type SandboxReadOnlyCopy =
  */
 export async function copyReadOnlyPath(target: string, budget: { remaining: number }): Promise<SandboxReadOnlyCopy> {
   const entries: CopiedEntry[] = [];
+  const others: RestoredEntry[] = [];
   let bytes = 0;
   const walk = async (absolute: string, relative: string): Promise<"ok" | "too-large"> => {
     const info = await lstat(absolute);
@@ -79,14 +95,19 @@ export async function copyReadOnlyPath(target: string, budget: { remaining: numb
       if (info.size > budget.remaining) return "too-large";
       const content = await readFile(absolute);
       budget.remaining -= content.length;
-      entries.push({ relative, kind: "file", mode, content });
+      const entry: CopiedEntry = { relative, kind: "file", mode, content };
+      onDisk.set(entry, placeOnDisk(info));
+      entries.push(entry);
       return "ok";
     }
-    // A socket, FIFO or device is recorded by mode only; it is not recreated.
+    // It is left alone while it is there; it is not recreated.
+    others.push({ relative, kind: "other", mode });
     return "ok";
   };
   try {
-    return (await walk(target, "")) === "too-large" ? { kind: "too-large", bytes } : { kind: "copied", entries, bytes };
+    if ((await walk(target, "")) === "too-large") return { kind: "too-large", bytes };
+    notCopied.set(entries, others);
+    return { kind: "copied", entries, bytes };
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT" && entries.length === 0) return { kind: "missing" };
     return { kind: "unreadable", error: error instanceof Error ? error.message : String(error) };
@@ -94,9 +115,10 @@ export async function copyReadOnlyPath(target: string, budget: { remaining: numb
 }
 
 /**
- * Puts `target` back as `copy` recorded it: removes what is there now (a link the command planted is
- * removed, never followed), then recreates every entry with its mode. Throws, naming why, when the
- * copy is not usable or a directory between `root` and `target` is no longer a real directory.
+ * Puts `target` back as `copy` recorded it: removes what was not there (a link the command planted is removed, never
+ * followed), and writes back what is gone or different, with its mode. Something that cannot be removed or written back,
+ * such as what belongs to another user, does not stop the rest. Throws, naming why, when anything is not as it was, when
+ * the copy is not usable, or when a directory between `root` and `target` is no longer a real directory.
  */
 export async function restoreReadOnlyPath(root: string, target: string, copy: SandboxReadOnlyCopy): Promise<void> {
   if (copy.kind === "too-large") {
@@ -104,25 +126,93 @@ export async function restoreReadOnlyPath(root: string, target: string, copy: Sa
   }
   if (copy.kind === "unreadable") throw new Error(`it could not be copied before the command: ${copy.error}`);
   await assertRealDirectoriesBetween(root, path.dirname(target));
-  await removeTree(target);
-  if (copy.kind === "missing") return;
-  const directories: CopiedEntry[] = [];
-  for (const entry of copy.entries) {
-    const absolute = entry.relative === "" ? target : path.join(target, entry.relative);
-    if (entry.kind === "directory") {
-      await mkdir(absolute, { mode: 0o700 });
-      directories.push(entry);
-    } else if (entry.kind === "symlink") {
-      await symlink(entry.link!, absolute);
-    } else {
-      // `wx`: create only; an entry that appeared meanwhile is an error, never written through.
-      await writeFile(absolute, entry.content!, { flag: "wx", mode: 0o600 });
-      await chmod(absolute, entry.mode);
-    }
+  const [top, ...below]: RestoredEntry[] = copy.kind === "missing" ? [] : [...copy.entries, ...(notCopied.get(copy.entries) ?? [])];
+  if (top === undefined) return await removeTree(target);
+  const inside = new Map<string, RestoredEntry[]>();
+  for (const entry of below) {
+    const above = path.dirname(entry.relative);
+    const parent = above === "." ? "" : above;
+    const siblings = inside.get(parent);
+    if (siblings === undefined) inside.set(parent, [entry]);
+    else siblings.push(entry);
   }
-  // Directory modes last, deepest first, so a read-only directory does not block its own children.
-  for (const entry of directories.reverse()) {
-    await chmod(entry.relative === "" ? target : path.join(target, entry.relative), entry.mode);
+  const failed: { readonly at: string; readonly error: unknown }[] = [];
+  const attempt = async (at: string, step: () => Promise<void>): Promise<void> => {
+    try {
+      await step();
+    } catch (error) {
+      failed.push({ at: path.relative(root, at), error });
+    }
+  };
+  const putBack = async (entry: RestoredEntry): Promise<void> => {
+    const at = path.join(target, entry.relative);
+    if (entry.kind !== "directory") return await putBackEntry(at, entry);
+    const now = await lstat(at).catch(() => undefined);
+    if (now?.isDirectory() !== true) {
+      await removeTree(at);
+      await mkdir(at, { mode: 0o700 });
+    } else if ((now.mode & 0o700) !== 0o700) {
+      // Another user's folder keeps its mode. Where something in it has to change, that step fails and is named.
+      await chmod(at, 0o700).catch(() => undefined);
+    }
+    const children = inside.get(entry.relative) ?? [];
+    const names = new Set(children.map((child) => path.basename(child.relative)));
+    // What was not there goes first: on a disk that ignores case, a renamed file has both names. A name need not be text.
+    for (const name of await readdir(at, { encoding: "buffer" })) {
+      const extra = Buffer.concat([Buffer.from(at + path.sep), name]);
+      if (!names.has(name.toString())) await attempt(extra.toString(), () => removeTree(extra));
+    }
+    for (const child of children) await attempt(path.join(target, child.relative), () => putBack(child));
+    // Its mode last, so a read-only directory does not block its own children.
+    if (((await lstat(at)).mode & 0o7777) !== entry.mode) await chmod(at, entry.mode);
+  };
+  await putBack(top);
+  const [first] = failed;
+  if (first === undefined) return;
+  const more = failed.length > 1 ? ` and ${failed.length - 1} more` : "";
+  const name = first.at.length > NAME_MAX ? `…${first.at.slice(-NAME_MAX)}` : first.at; // the reason comes after it
+  throw new Error(`not all of ${JSON.stringify(name)}${more} could be removed or written back, the rest is as before the command (${first.error instanceof Error ? first.error.message : String(first.error)})`);
+}
+
+/** Puts one file or link back, unless it is as it was. The copy is written beside it and then takes its place in one step. */
+async function putBackEntry(at: string, entry: RestoredEntry): Promise<void> {
+  const now = await lstat(at).catch(() => undefined);
+  if (entry.kind === "other") {
+    if (now !== undefined && !now.isFile() && !now.isDirectory() && !now.isSymbolicLink()) return;
+    await removeTree(at); // what took its place was not there before
+    throw new Error("a socket, pipe or device cannot be made again");
+  }
+  if (entry.kind === "symlink" && now?.isSymbolicLink() === true && (await readlink(at)) === entry.link) return;
+  // The same text is not enough: a file that shares its place on the disk with another name could still be changed through that.
+  if (entry.kind === "file" && now?.isFile() === true && onDisk.get(entry) === placeOnDisk(now) && (now.mode & 0o7777) === entry.mode && now.size === entry.content!.length && (await readFile(at)).equals(entry.content!)) return;
+  const beside = path.join(path.dirname(at), `.omega-restore-${randomUUID()}`);
+  let gone = false;
+  try {
+    if (entry.kind === "symlink") {
+      await symlink(entry.link!, beside);
+    } else {
+      // `wx`: create only, never written through something that is there.
+      await writeFile(beside, entry.content!, { flag: "wx", mode: 0o600 });
+      await chmod(beside, entry.mode);
+    }
+    // A file or link gives way to the rename, a folder does not.
+    if (now?.isDirectory() === true) {
+      await removeTree(at);
+      gone = true;
+    }
+    await rename(beside, at).catch(async (error: unknown) => {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== "EPERM" && code !== "EACCES") throw error;
+      // Windows renames over no read-only file: it has to go first.
+      await removeTree(at);
+      gone = true;
+      await rename(beside, at);
+    });
+  } catch (error) {
+    // Its only copy stays when what stood there is gone already.
+    if (gone) throw new Error(`its copy stands beside it as ${path.basename(beside)}: ${error instanceof Error ? error.message : String(error)}`);
+    await rm(beside, { force: true });
+    throw error;
   }
 }
 
@@ -146,13 +236,13 @@ async function assertRealDirectoriesBetween(root: string, directory: string): Pr
 }
 
 /** `rm -rf` that also clears directories the command made read-only. */
-async function removeTree(target: string): Promise<void> {
+async function removeTree(target: string | Buffer): Promise<void> {
   try {
     await rm(target, { recursive: true, force: true });
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     if (code !== "EACCES" && code !== "EPERM") throw error;
-    await makeWritable(target);
+    await makeWritable(target.toString());
     await rm(target, { recursive: true, force: true });
   }
 }

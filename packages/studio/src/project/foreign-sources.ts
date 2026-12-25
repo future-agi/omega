@@ -8,7 +8,7 @@ import { resolveInstalledRuntime, withinRoot } from "../worker/installed-runtime
 import { isJsonObject, isStudioForeignSourcePath, parseStudioProjectManifest, STUDIO_ENTRY_ID_PATTERN, STUDIO_PROJECT_MANIFEST_FILE, studioHostEnvNameClass, studioProjectEnvNameProblem, type StudioProjectManifest } from "@omega/studio-protocol";
 import { describeLangGraph, langGraphAuthProblems, langGraphUnsupportedKeyProblem, langGraphCheckpointerTTL, langGraphCheckpointerValid, langGraphEmbedIsPath, langGraphHttpApp, langGraphModuleSpec, langGraphStoreEmbed, PYTHON_BUILD_KEYS, pythonBuildKeyProblem, pythonVersionProblem, validLangGraphStoreTTL, type ForeignGraphDescriptor } from "../langgraph/config.js";
 import { parseLangGraphHttp } from "../langgraph/http-config.js";
-import { explicitExportRequired, invalidLangGraphEnv, LangGraphRefusal, langGraphEnvInputRefusal, notRunnableModule, typeScriptInvalid, unreadableConfig, skippedConfig, skippedConfigLine, unsupportedDependencies, unsupportedNodeVersion, unsupportedSetting, noRunnableGraph, unreadableFile, mixedLanguageGraphs } from "./langgraph-refusal.js";
+import { explicitExportRequired, invalidLangGraphEnv, LangGraphRefusal, langGraphEnvInputRefusal, notRunnableModule, typeScriptInvalid, unreadableConfig, skippedConfig, skippedConfigLine, unsupportedDependencies, unsupportedNodeVersion, unsupportedSetting, noRunnableGraph, unreadableFile, unusableGraph, mixedLanguageGraphs, type UnusableGraph } from "./langgraph-refusal.js";
 import type { StudioSkippedConfig } from "@omega/studio-protocol";
 import { readLangGraphDotenv } from "./langgraph-dotenv.js";
 const relativeTo = (root: string, file: string): string => `./${path.relative(root, file).split(path.sep).join("/")}`;
@@ -200,13 +200,15 @@ export function importedLangGraphBridge(
     const absent: Error[] = [];
     const exists = (file: string): boolean => { try { lstatSync(file); return true; } catch { return false; } };
     const localFolders = (Array.isArray(raw.dependencies) ? raw.dependencies as string[] : []).filter((item) => item.startsWith(".")).map((item) => path.resolve(root, item));
+    // A graph that cannot run as it is written: the reason names it.
+    const unusable = (id: string, kind: UnusableGraph): undefined => { if (skip) onSkipped?.(skippedConfig(unusableGraph(id, kind))); return undefined; };
     for (const id of Object.keys(graphMap)) {
-      if (entryIdExec(id) === null) return undefined;
+      if (entryIdExec(id) === null) return unusable(id, "name");
       // LangGraph's { "path", "description" } graph object selects as its path does; the child reads the description.
       const spec: unknown = graphMap[id];
       if (isJsonObject(spec) && (Object.keys(spec).some((key) => key !== "path" && key !== "description")
         || (Object.hasOwn(spec, "description") && (typeof spec.description !== "string" || spec.description.trim() === ""
-          || spec.description.length > 4096)))) return undefined;
+          || spec.description.length > 4096)))) return unusable(id, "object");
       const target = typeof spec === "string" ? spec : ownString(spec, "path");
       if (target === undefined) return undefined;
       const moduleSpec = langGraphModuleSpec(target);
@@ -223,14 +225,14 @@ export function importedLangGraphBridge(
         continue;
       }
       const colon = target.indexOf(":");
-      if (colon <= 0 || colon !== target.lastIndexOf(":")) return undefined;
-      const selectedModule = target.slice(0, colon);
+      if (colon <= 0 || colon !== target.lastIndexOf(":")) return unusable(id, "export");
+      // LangGraph reads "agent/graph.py" from the project folder as it does "./agent/graph.py".
+      const written = target.slice(0, colon), selectedModule = written.startsWith("./") || written.startsWith("/") ? written : `./${written}`;
       const exported = target.slice(colon + 1);
-      if (!selectedModule.startsWith("./") || !selectedModule.endsWith(".py")) return undefined;
-      if (exported.startsWith("_") || pythonIdentifierExec(exported) === null) return undefined;
-      const parts = selectedModule.slice(2, -3).split("/");
-      if (parts.some((part) => pythonIdentifierExec(part) === null)) return undefined;
-      if (selectedModule === "./__init__.py") return undefined;
+      if (exported.startsWith("_") || pythonIdentifierExec(exported) === null) return unusable(id, "export");
+      // A folder or a file can have any plain name ("./my-agents/tutor.py"): the child loads by its path what no import can name.
+      if (!selectedModule.startsWith("./") || !selectedModule.endsWith(".py") || !selectedModule.slice(2, -3).split("/").every(plainPathPart)
+        || selectedModule === "./__init__.py") return unusable(id, "path");
       if (!exists(path.resolve(root, selectedModule))) {
         absent.push(new Error(`langgraph.json graphs.${id}: ${selectedModule} was not found inside the project.`));
         continue;
@@ -369,6 +371,9 @@ function nodeLangGraphSelections(
   // The bundler excludes the dotenv file referenced by the root langgraph.json.
   const allowed = ["graphs", "$schema", "dependencies", "http", ...(config === "./langgraph.json" ? ["env", "node_version"] : [])];
   for (const key of Object.keys(raw)) {
+    // `langgraph new` writes image_distro into every project. It and api_version shape only the image LangGraph's own platform
+    // builds, and Omega builds none from them: a value langgraph-cli takes is left aside, as for a Python project.
+    if ((key === "image_distro" || key === "api_version") && pythonBuildKeyProblem(key, raw[key]) === undefined) continue;
     if (!allowed.includes(key) && !acceptedSettings.includes(key)) throw unsupportedSetting(key);
   }
   if (Object.hasOwn(raw, "dependencies") && (!atRoot || !Array.isArray(raw.dependencies) || raw.dependencies.length !== 1 || raw.dependencies[0] !== ".")) throw unsupportedDependencies();
@@ -421,6 +426,9 @@ const PYTHON_EXCLUDED = new Set(["venv", "env", "node_modules", "__pycache__", "
 const PYTHON_IDENTIFIER = /^[_\p{ID_Start}][\p{ID_Continue}]*$/u;
 // Capture exec itself: a captured test would still look up the mutable exec method.
 const pythonIdentifierExec = RegExp.prototype.exec.bind(PYTHON_IDENTIFIER);
+const outsideNameExec = RegExp.prototype.exec.bind(/[\\/:\u0000-\u001f\u007f]/u);
+/** A folder or a file of a graph's path, as the Python child takes one (registry.py _path_part): never a step out of the project. */
+const plainPathPart = (part: string): boolean => part !== "" && part !== "." && part !== ".." && part.length <= 255 && outsideNameExec(part) === null;
 const PYTHON_BRIDGE_LAUNCHER_PATHS = [
   "packages/studio-adapter-bridge/dist/runtimes.js",
   "@omega/studio-adapter-bridge/dist/runtimes.js",
@@ -493,6 +501,10 @@ export function isJavaScriptBridge(source: BridgeSource): boolean {
   // The Python discovery bridge is itself started by a Node launcher (runtimes.js), so the launcher alone proves nothing there.
   if (isPythonDiscoveryBridge(source)) return false;
   return isNodeDiscoveryBridge(source) || JAVASCRIPT_LAUNCHERS.test(path.win32.basename(source.argv[0] ?? ""));
+}
+/** The Node runtime that comes with Omega, started by discovery or for a graph of langgraph.json; never a command that a manifest names. */
+export function isOwnNodeRuntime(source: BridgeSource): boolean {
+  return isNodeDiscoveryBridge(source) || (source.argv[0] === "node" && source.argv[2] === "--langgraph" && path.basename(source.argv[1] ?? "") === "runtime.mjs");
 }
 const NODE_EXCLUDED = new Set([...PYTHON_EXCLUDED, "test", "spec", "__tests__"]);
 /** Candidate metadata only; the trusted child owns SDK selection and project imports. */

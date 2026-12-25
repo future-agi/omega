@@ -12,7 +12,9 @@
       "packages/cli/src/dev/dev-start.ts:237": [{ "text": "if (args.tokenFile !== undefined) removeTokenExport = writeStudioTokenFile(args.tokenFile, server.token);", "sha": "6f06f71f9676" }],
       "packages/cli/src/dev/dev-start.ts:245": [{ "text": "for (const step of [() => devRoutes?.stop(), () => server?.close(), () => removeTokenExport?.(), () => runEvents?.stop(), () => devStore?.close(), () => worker.close()]) {", "sha": "72dad7d3b5da" }],
       "packages/cli/src/dev/token-file.ts:15-34": [{ "text": "try { release = acquireStudioExportLock(`${file}.lock`); }", "sha": "7da20c1cc126" }],
-      "packages/cli/src/dev/token-file.ts:62-78": [{ "text": "throw new Error(\"Studio token export changed during publication.\");", "sha": "1817247ce685" }]
+      "packages/cli/src/dev/token-file.ts:62-78": [{ "text": "throw new Error(\"Studio token export changed during publication.\");", "sha": "1817247ce685" }],
+      "packages/studio/src/auth/request-gate.ts:75-79": [{ "text": "private allowedOrigin(origin: string, host: string | undefined): { readonly origin: string; readonly cross: boolean } | undefined {", "sha": "66a53cb1c55b" }],
+      "packages/studio/src/source-edit/routes.ts:32-39": [{ "text": "export function assertStudioSourceRequest(context: StudioRouteContext): void {", "sha": "f63e0769d85a" }]
     }
   }
 }

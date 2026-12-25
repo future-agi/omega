@@ -12,7 +12,8 @@ import {
   providerUsageStatusFromError,
   withoutQuotedText,
 } from "./auth-error-hint.js";
-import type { KeyHomes } from "./key-homes.js";
+import { loadCustomProviders } from "./custom-providers/with-overlay.js";
+import { type KeyHomes, keyHomes } from "./key-homes.js";
 import { managedModelRefusal } from "./managed-settings.js";
 import { chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
 import { type AskedModel, refusedModelAdvice } from "./refused-model-advice.js";
@@ -147,7 +148,10 @@ export function newerAccessText({ vendor, authMode }: Sent, isSentAgain: boolean
     : `${what} This chat uses ${that} from your next message on.`;
 }
 
-/** A key in the environment goes before a saved one, but not before an account: another key is no way on then. */
+/**
+ * A key in the environment or in a `<provider>.key` file goes before a saved one, but not before an account: a key typed here
+ * would not be used then.
+ */
 function firstChoice({ vendor, why }: EndedAccess, sent: Sent | undefined): readonly AccessChoice[] {
   if (why === "no answer" || sent === undefined) return [{ kind: "again", label: "Wait and try again" }];
   const account = accountName(vendor);
@@ -157,7 +161,7 @@ function firstChoice({ vendor, why }: EndedAccess, sent: Sent | undefined): read
       : `Sign in with another ${account} account`;
     return [{ kind: "sign-in", label, account: true }];
   }
-  if (sent.source !== "env")
+  if (sent.source === "store")
     return [{ kind: "sign-in", label: `Enter another ${makerName(vendor)} key`, account: false }];
   return vendor === "anthropic" || isOpenAi(vendor)
     ? [{ kind: "sign-in", label: `Sign in to ${account}`, account: true }]
@@ -176,18 +180,33 @@ export function withEndedAccess<T extends { readonly vendor: string; readonly vi
   });
 }
 
+interface SavedEntry {
+  readonly authMode?: unknown;
+  readonly ended?: Partial<EndedMark>;
+  readonly meta?: Readonly<Record<string, string>>;
+}
+
+/** The entries of connect.json in `home`; none when it cannot be read: the provider's own row says what is wrong with it. */
+function savedIn(home: string): Readonly<Record<string, SavedEntry | undefined>> {
+  try {
+    return JSON.parse(readFileSync(path.join(home, "connect.json"), "utf8")).credentials ?? {};
+  } catch {
+    return {};
+  }
+}
+
+/** What was saved with the entry of `vendor`. */
+function savedMeta(vendor: string, env: NodeJS.ProcessEnv): SavedEntry["meta"] {
+  const { own, base } = keyHomes(env);
+  return (savedIn(own)[vendor] ?? savedIn(base)[vendor])?.meta;
+}
+
 /** What the list says about the saved entries that ended, by vendor. The first of `homes` that has an entry counts. */
 function endedInStore(homes: readonly string[], now = Date.now()): ReadonlyMap<string, string> {
   const words = new Map<string, string>();
   const seen = new Set<string>();
   for (const home of homes) {
-    let saved: Record<string, { authMode?: unknown; ended?: Partial<EndedMark> } | undefined>;
-    try {
-      saved = JSON.parse(readFileSync(path.join(home, "connect.json"), "utf8")).credentials ?? {};
-    } catch {
-      continue; // the provider's own row says what is wrong with the file
-    }
-    for (const [vendor, entry] of Object.entries(saved)) {
+    for (const [vendor, entry] of Object.entries(savedIn(home))) {
       if (seen.has(vendor)) continue;
       seen.add(vendor);
       const why = ACCESS_ENDS.find((end) => end === entry?.ended?.why);
@@ -261,10 +280,24 @@ const isOpenAi = (vendor: string): boolean => vendor === "openai" || vendor === 
 
 function credentialWords(sent: Sent, env: NodeJS.ProcessEnv): string {
   if (sent.authMode === "oauth") return `your ${accountName(sent.vendor)} sign-in`;
-  const variable = sent.source === "env" ? payingCredential(sent.vendor, env)?.envVar : undefined;
+  const variable = sent.source === "env" ? keyPlace(sent, env) : undefined;
   return variable === undefined
     ? `your ${sent.source === "env" ? "" : "saved "}${makerName(sent.vendor)} key`
     : `the key in ${variable}`;
+}
+
+/** The variable or the file that Omega reads a key from; undefined for a saved one, and where nobody knows it. */
+function keyPlace(
+  { vendor, source }: Pick<Sent, "vendor" | "source">,
+  env: NodeJS.ProcessEnv,
+): string | undefined {
+  if (source === "store") return undefined;
+  const paying = payingCredential(vendor, env);
+  if (source === "key-file") return paying?.keyFile;
+  const added = loadCustomProviders(env).find(
+    ({ id }) => id.toLowerCase() === vendor.toLowerCase(),
+  );
+  return paying?.envVar ?? (added?.apiKeyEnv || undefined);
 }
 
 /** One way on after an access ended. */
@@ -311,6 +344,37 @@ export const keptWords = (messages: number): string =>
       ? " Your message is kept."
       : ` Your ${messages} messages are kept.`;
 
+/** ` Your message is back in the input.`, or how many are; nothing when none waited. */
+export const backWords = (messages: number): string =>
+  messages === 0
+    ? ""
+    : messages === 1
+      ? " Your message is back in the input."
+      : ` Your ${messages} messages are back in the input.`;
+
+/**
+ * What to do when the {@link accessChoices} leave a person nothing but "Not now", so that there is nothing to ask: the key
+ * comes from a place that only they can change. Undefined while there is a choice.
+ */
+export function onlyWayOn(
+  { vendor, why }: EndedAccess,
+  sent: Sent,
+  choices: readonly AccessChoice[],
+  env: NodeJS.ProcessEnv,
+): string | undefined {
+  if (choices.some(({ kind }) => kind !== "not-now")) return undefined;
+  const place = keyPlace(sent, env);
+  const key =
+    place === undefined
+      ? `give Omega another ${makerName(vendor)} key`
+      : `put another key in ${place}`;
+  const first =
+    why === "no credit"
+      ? `Add credit there, or ${key}`
+      : `${key.charAt(0).toUpperCase()}${key.slice(1)}`;
+  return `${first} and start Omega again.`;
+}
+
 /** A way on, and what it does to the `messages` that wait for the choice. */
 export function choiceWords({ kind, label }: AccessChoice, messages: number): string {
   if (messages === 0 || kind === "again") return label;
@@ -349,7 +413,8 @@ export function accessChoices(
       const paid = isAccount
         ? `paid with your ${accountName(vendor)} ${vendor === "anthropic" || isOpenAi(vendor) ? "plan" : "sign-in"}`
         : `each request charged to ${credential}`;
-      const server = ownServerHost(vendor, isAccount, env);
+      const meta = paying.source === "store" ? savedMeta(vendor, env) : undefined;
+      const server = ownServerHost(vendor, isAccount, env, meta);
       const label =
         server === undefined
           ? `Go on with ${makerName(vendor)} (${defaultModel}), ${paid}`

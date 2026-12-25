@@ -2,7 +2,7 @@
 // does not run agent entries (they run as a conversation, not a graph).
 
 import { parseAgentSpec, type JsonObject } from "@omega/core";
-import { toolDeclaration } from "../types.js";
+import { toolDeclaration } from "../types.js"; import { reasonOf } from "../module-errors.js";
 import { isRecord, isWorkflowGraph, StudioEntryLoadFailure, type StudioEntryKind } from "./kind.js";
 
 function isAgentLike(value: unknown): boolean {
@@ -19,7 +19,7 @@ export const agentEntryKind: StudioEntryKind = {
     let agent;
     try { agent = parseAgentSpec(omegaAgent?.spec ?? value, context.baseDir !== undefined ? { baseDir: context.baseDir } : undefined); }
     catch (error) {
-      throw new StudioEntryLoadFailure("invalid_entry", `${context.where} is not a valid agent: ${error instanceof Error ? error.message : String(error)}`);
+      const { said, hint } = reasonOf(error, context.baseDir); throw new StudioEntryLoadFailure("invalid_entry", `${context.where} is not a valid agent: ${said}`, hint);
     }
     const tools = Array.isArray(omegaAgent?.tools) ? (omegaAgent.tools as Parameters<typeof toolDeclaration>[0][]).map(toolDeclaration) : [];
     const output = isRecord(omegaAgent?.output) && isRecord(omegaAgent.output.schema) ? omegaAgent.output.schema as JsonObject : undefined;

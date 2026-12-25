@@ -45,6 +45,48 @@ describe("createOmegaOpenAISpeechProvider", () => {
     expect(form.get("file")).toBeInstanceOf(Blob);
   });
 
+  /** What a transcription without a model name sends, one line per request; `answers` gives the status per request. */
+  async function transcriptionRequests(baseUrl: string, answers: readonly number[], options: { readonly transcribeModel?: string; readonly model?: string } = {}) {
+    const sent: string[] = [];
+    const provider = createOmegaOpenAISpeechProvider({
+      baseUrl,
+      ...(options.transcribeModel !== undefined ? { transcribeModel: options.transcribeModel } : {}),
+      fetch: (async (_url: string, init?: RequestInit) => {
+        sent.push([...(init?.body as FormData)].map(([name, value]) => (typeof value === "string" ? `${name}=${value}` : name)).join(" "));
+        const status = answers[sent.length - 1] ?? 500;
+        return new Response(status === 200 ? JSON.stringify({ text: `heard ${sent.length}` }) : `refused ${sent.length}`, { status });
+      }) as unknown as typeof fetch
+    });
+    const answer = await provider
+      .transcribe({ audio: new Uint8Array([1]), language: "en", prompt: "Ana", ...(options.model !== undefined ? { model: options.model } : {}) })
+      .then((result) => result.text, (error: Error) => error.message);
+    return { sent, answer };
+  }
+
+  const newerRequest = "file model=gpt-transcribe languages[]=en prompt=Ana";
+  const whisperRequest = "file model=whisper-1 language=en prompt=Ana";
+
+  it("asks OpenAI's own API for the model that replaces whisper-1", async () => {
+    expect(await transcriptionRequests("https://api.openai.com/v1", [200])).toEqual({ sent: [newerRequest], answer: "heard 1" });
+  });
+
+  it.each([400, 403, 404, 429])("sends whisper-1 as before when OpenAI refuses the newer model with %i", async (status) => {
+    expect(await transcriptionRequests("https://api.openai.com/v1", [status, 200])).toEqual({ sent: [newerRequest, whisperRequest], answer: "heard 2" });
+  });
+
+  it("reports the first refusal when both models are refused, and asks once for a bad key or a server error", async () => {
+    const failed = (status: number) => `Speech provider openai-speech transcribe failed: ${status} refused 1`;
+    expect(await transcriptionRequests("https://api.openai.com/v1", [400, 404])).toEqual({ sent: [newerRequest, whisperRequest], answer: failed(400) });
+    expect(await transcriptionRequests("https://api.openai.com/v1", [401])).toEqual({ sent: [newerRequest], answer: failed(401) });
+    expect(await transcriptionRequests("https://api.openai.com/v1", [500])).toEqual({ sent: [newerRequest], answer: failed(500) });
+  });
+
+  it("keeps whisper-1 on other servers, and a model somebody named everywhere", async () => {
+    expect((await transcriptionRequests("https://speech.example.test/v1", [200])).sent).toEqual([whisperRequest]);
+    expect((await transcriptionRequests("https://api.openai.com/v1", [400], { transcribeModel: "whisper-1" })).sent).toEqual([whisperRequest]);
+    expect((await transcriptionRequests("https://api.openai.com/v1", [400], { model: "my-model" })).sent).toEqual(["file model=my-model language=en prompt=Ana"]);
+  });
+
   it("synthesizes via JSON POST to /audio/speech and returns audio bytes (TTS)", async () => {
     let body: Record<string, unknown> | undefined;
     let url: string | undefined;

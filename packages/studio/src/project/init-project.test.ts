@@ -100,6 +100,7 @@ describe("an omega init project without omega.studio.json (JSON fallback; echo m
     const { project } = await serve(dir);
     const entry = project.entries.find((item) => item.id === "workflow");
     expect(entry?.body).toBeUndefined();
-    expect(entry?.loadError?.message).toContain("tools broke");
+    expect(entry?.loadError?.message).toMatch(/^Entry "workflow": importing \.\/tools\.mjs failed: Error/);
+    expect(entry?.loadError?.hint).toContain("run `node ./tools.mjs`");
   });
 });

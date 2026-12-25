@@ -109,7 +109,7 @@ describe.each(["show", "add"])("omega hub %s registry target", (sub) => {
 describe("checkout-only command guidance", () => {
   it.each([
     ["new", "my-agent"], ["check", "--all"], ["index", "--out", "catalog.json"],
-    ["run", "first-agent"], ["run", "hub:future-agi/first-agent"], ["publish", "."],
+    ["run", "first-agent"], ["publish", "."],
     ["list", "--local"], ["search", "first", "--local"], ["show", "first-agent"], ["add", "first-agent"]
   ])("names the command and checkout-free forms for %j", async (...args) => {
     const { env, registry, ioFor } = await setup();

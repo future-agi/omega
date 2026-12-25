@@ -104,7 +104,7 @@ Per project, under `<workspace>/.omega/`: run stores, chat memory and sessions, 
 
 ## Is omega web safe to expose on a network?
 
-Not by default, and it has a login of one kind only: the one-time address `omega web` prints. The first visit trades its token for a session cookie, and every `/api/` request without that session gets `401`, from loopback too. It also binds to `127.0.0.1` and refuses requests whose `Host` or `Origin` header does not match, which stops other websites. Anyone who can read that address once can sign in, so it is not a user account system. See [Web console security](../deploy/web-gui.md#security).
+Not by default, and it has a login of one kind only: the one-time address `omega web` prints. The first visit trades its token for a session that the page keeps for 8 hours at most, and every `/api/` request without that session gets `401`, from loopback too. It also binds to `127.0.0.1` and refuses requests whose `Host` or `Origin` header does not match, which stops other websites. Anyone who can read that address once can sign in, so it is not a user account system. See [Web console security](../deploy/web-gui.md#security).
 
 ## Can several people share one Telegram bot?
 

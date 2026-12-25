@@ -824,6 +824,14 @@ describe("createHarnessAgent failureCode", () => {
     expect((await handle.runTask({ taskId: "fc-turn", goal: "Loop." })).failureCode).toBe("turn_budget");
   });
 
+  it("codes three replies in a row cut at the output limit as output_limit_repeated", async () => {
+    const provider = scriptedProvider([{ content: "", toolCalls: [{ id: "c1", name: "file_list", arguments: {} }], raw: { finishReason: "length" } }]);
+    const result = await createHarnessAgent({ profile: leanProfile(), provider, sandboxKind: "local" }).runTask({ taskId: "fc-cut", goal: "List." });
+    expect(result.status).toBe("failed");
+    expect(result.failureCode).toBe("output_limit_repeated");
+    expect(result.error).toContain("reached its output limit 3 times in a row");
+  });
+
   it("codes an external abort as aborted", async () => {
     const controller = new AbortController();
     const provider: ModelProvider = { id: "aborting", supports: ["text"], async generate(): Promise<ModelResponse> {

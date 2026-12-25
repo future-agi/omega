@@ -8,22 +8,28 @@
 //   `max_output_tokens`). The stop can cut a call's arguments anywhere, and a cut call can still parse: a
 //   call cut before any argument text arrives as `{}`, and a vendor that parses its own output returns the
 //   part it had. Nothing in the turn proves which calls are whole, so none runs, and the model is asked again.
+//   After MAX_CUT_TOOL_TURNS such turns in a row the run ends: a model that writes one long file sends the same
+//   call again, and it is cut at the same place until the budget is gone.
 //
 // Each call is recorded as not run, with the reason, in `toolResults`, in the transcript and on its
 // `tool.finished` trace event. The runtime loop (runtime.ts) decides what happens after the turn.
 
 import { modelResponseOutputCapStop } from "./model-finish-reason-output-cap.js";
+import { ownField } from "./own-fields.js";
 import type { JsonObject, Message, ModelDecline, ModelResponse, ToolCall, ToolResult } from "./types.js";
 
 /** The error each tool call of a declined turn records. */
 export const DECLINED_TURN_TOOL_CALL_ERROR = "not run: the provider declined this turn";
+
+/** How the error of a call that an output limit cut opens. Saved transcripts hold it, so {@link cutToolTurnsAtEnd} reads it back. */
+const CUT_TOOL_CALL_OPENING = "not run: the provider stopped this turn at its output limit (";
 
 /**
  * The error each tool call of a turn the provider stopped at its output limit records, naming the provider's
  * own stop. The model reads it on its next request.
  */
 export function outputLimitTurnToolCallError(providerStopReason: string): string {
-  return `not run: the provider stopped this turn at its output limit (${providerStopReason}), ` +
+  return `${CUT_TOOL_CALL_OPENING}${providerStopReason}), ` +
     "so its tool calls may be cut short; send them again, fewer or smaller";
 }
 
@@ -107,3 +113,57 @@ export function declineTraceData(decline: ModelDecline): JsonObject {
     ...(decline.category !== undefined ? { category: decline.category } : {})
   };
 }
+
+/** How many replies in a row may be cut at the output limit, with none of their tool calls run, before the run ends. */
+export const MAX_CUT_TOOL_TURNS = 3;
+
+/**
+ * Ends a run whose model was stopped at its output limit {@link MAX_CUT_TOOL_TURNS} times in a row before one tool call was
+ * complete. None of those calls ran. The same request would be cut again, so the error is not retried.
+ */
+export class OmegaOutputLimitRepeatedError extends Error {
+  /** Always `OMEGA_OUTPUT_LIMIT_REPEATED`. */
+  readonly code = "OMEGA_OUTPUT_LIMIT_REPEATED";
+  /** How many replies in a row were cut. */
+  readonly limit = MAX_CUT_TOOL_TURNS;
+  /** The turn of the last cut reply. */
+  readonly turn: number;
+
+  constructor(turn: number) {
+    // Short enough for a list of tasks, which shows 200 characters of an error.
+    super(`The run stopped: the model's reply reached its output limit ${MAX_CUT_TOOL_TURNS} times in a row in the middle of a tool call. ` +
+      "Ask for smaller parts, raise the output limit (maxOutputTokens), or choose another model.");
+    this.name = "OmegaOutputLimitRepeatedError";
+    this.turn = turn;
+  }
+}
+
+/**
+ * The cut tool turns a resumed run already has behind it, so a run that was stopped and taken up again keeps its count.
+ * `messages` is what such a run starts with: the restored transcript, then the run's own input once more. A new input
+ * starts the count again, and so do a plain answer and a turn whose calls ran.
+ */
+export function cutToolTurnsAtEnd(messages: readonly Message[]): number {
+  const input = JSON.stringify(messages.at(-1)?.content);
+  const isInput = (message: Message): boolean => message.role === "user" && JSON.stringify(message.content) === input;
+  const restored = messages.slice(0, -1).reverse();
+  const asked = restored.find((message) => isInput(message) || (message.role === "user" && ownField(message.metadata ?? {}, "runtimeContinuation") === undefined));
+  if (asked === undefined || !isInput(asked)) return 0;
+  let turns = 0;
+  let answered = false;
+  for (const message of restored) {
+    if (message.role === "tool") {
+      if (typeof message.content !== "string" || !message.content.startsWith(CUT_TOOL_MESSAGE_OPENING)) return turns;
+      answered = true;
+    } else if (message.role === "assistant" && answered) {
+      turns += 1;
+      answered = false;
+    } else if (!isInput(message)) {
+      return turns;
+    }
+  }
+  return turns;
+}
+
+/** What `notRunToolMessage` writes for a cut call, up to the provider's own stop reason. */
+const CUT_TOOL_MESSAGE_OPENING = JSON.stringify({ ok: false, error: CUT_TOOL_CALL_OPENING }).slice(0, -2);

@@ -1076,7 +1076,7 @@ export async function resolveConnectBackend(
       : undefined;
     return {
       ok: true,
-      provider: withProviderCredential(routed.provider, source === "local" ? undefined : { vendor, source, authMode: credential.authMode, place, held, ...(credential.authMode === "oauth" ? { elsewhere: otherServerFor(vendor, env, credential.meta), renewalCutOff: () => cutOffRenewals.has(credential) } : { models: async () => await (await import("./model-list-refresh.js")).modelsForKey({ vendor, baseUrl: vendorBaseUrl(vendor, VENDOR_PROFILES[vendor], env, credential), key: credential.secret.reveal() }, env, options.fetch ?? fetch) }), ...(place === "connect" ? endedRecord(store, vendor, credential, held) : {}) }),
+      provider: withProviderCredential(routed.provider, source === "local" ? undefined : { vendor, source, authMode: credential.authMode, place, held, meta: credential.meta, ...(credential.authMode === "oauth" ? { elsewhere: otherServerFor(vendor, env, credential.meta), renewalCutOff: () => cutOffRenewals.has(credential) } : { models: async () => await (await import("./model-list-refresh.js")).modelsForKey({ vendor, baseUrl: vendorBaseUrl(vendor, VENDOR_PROFILES[vendor], env, credential), key: credential.secret.reveal() }, env, options.fetch ?? fetch) }), ...(place === "connect" ? endedRecord(store, vendor, credential, held) : {}) }),
       authMode: credential.authMode,
       source,
       model,
@@ -1191,7 +1191,7 @@ export async function resolveConnectBackend(
         },
       });
       // The provider itself asks before each request whether the account it is about to use is still saved.
-      withProviderCredential(provider, { vendor, source: "store", authMode: primaryAuthMode, place: "accounts", account: candidates[0]!.account, elsewhere: providerCredential(candidates[0]!.provider)?.elsewhere, ...(primaryAuthMode === "apiKey" ? { models: async () => await providerCredential(candidates[0]!.provider)?.models?.() } : {}), held: async () => {
+      withProviderCredential(provider, { vendor, source: "store", authMode: primaryAuthMode, place: "accounts", account: candidates[0]!.account, elsewhere: providerCredential(candidates[0]!.provider)?.elsewhere, meta: providerCredential(candidates[0]!.provider)?.meta, ...(primaryAuthMode === "apiKey" ? { models: async () => await providerCredential(candidates[0]!.provider)?.models?.() } : {}), held: async () => {
         for (const { account, authMode } of candidates) {
           if (await providerAccountHeld(providerStore, account.id, authMode === "oauth" ? undefined : expectedSecrets.get(account.id)?.secret)) return true;
         }

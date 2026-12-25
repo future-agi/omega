@@ -213,7 +213,7 @@ describe("the live activity line in the App", () => {
     await vi.waitFor(
       () =>
         expect(viewport(app.terminal)).toMatch(
-          /! waiting for provider — no data for [23]s\s+\d+s · esc to stop · ↑ to resend/,
+          /! waiting for provider — no data for [23]s\s+\d+s · esc to stop, then ↑ to resend/,
         ),
       { timeout: 5_000 },
     );

@@ -15,8 +15,9 @@
  *      and stay LIVE — the common case is rescued, not dropped.
  *   2. Evaluate, then repair the broken cells LEAF-FIRST: a cell whose error is only inherited from a still-broken
  *      dependency is deferred, so a valid aggregate (`=SUM(B2:B13)`) recovers once its inputs are fixed instead
- *      of being clobbered. A bare range is wrapped in `SUM(...)` (stays live); everything else drops to a plain
- *      literal (`0` for a numeric column, blank for text) — a value, never an error token.
+ *      of being clobbered. A bare range is wrapped in `SUM(...)` (stays live); everything else becomes an empty
+ *      cell: a `0` there would be a number that nobody gave. A formula that needs such a cell becomes empty too; a
+ *      plain sum over it stays. The tab's `note` names the cells and the reasons.
  *   3. A final safety net force-literalizes anything still erroring, so a re-evaluation is provably clean.
  *
  * Formulas that DO compute (Ending MRR, Runway, SUM totals) are never touched — the real computed model stays
@@ -25,10 +26,7 @@
  */
 
 import { columnLetter, evaluateSheet, letterToColumn, type EvaluatedSheet } from "./formula.js";
-import type { CellValue, SheetColumn, SheetTab } from "./types.js";
-
-/** Numeric column families — an uncomputable formula in one is salvaged to `0`, elsewhere to blank. */
-const NUMERIC_TYPES: ReadonlySet<SheetColumn["type"]> = new Set(["number", "currency", "percent", "formula"]);
+import type { CellValue, SheetTab } from "./types.js";
 
 /** An A1 ref/range-endpoint token ("B2", "AA13") anywhere in a formula body. */
 const A1_REF = /([A-Za-z]+)(\d+)/g;
@@ -38,6 +36,18 @@ const RANGE_REF = /([A-Za-z]+\d+):([A-Za-z]+\d+)/g;
 const BARE_RANGE = /^[A-Za-z]+\d+:[A-Za-z]+\d+$/;
 /** Cap enumerated range members for dependency detection (a within-grid range is far smaller than this). */
 const MAX_RANGE_CELLS = 20000;
+/** A plain sum: what it adds up may have a gap, which the note names. */
+const PLAIN_SUM = /\bSUM\([^()]*\)/gi;
+/** So many cells are named in the note. */
+const MAX_NAMED = 12;
+/** What an error token means, for a person. */
+const REASONS: Readonly<Record<string, string>> = {
+  "#NAME?": "it uses a function or a name that is not known here",
+  "#DIV/0!": "it divides by zero",
+  "#CYCLE!": "it needs its own result",
+  "#REF!": "it points outside the sheet",
+  "#VALUE!": "it needs one number and gets several"
+};
 
 /**
  * Return a copy of `tab` whose every formula is guaranteed to evaluate without an error token. Pure: no
@@ -68,6 +78,7 @@ export function repairSheetFormulas(tab: SheetTab): SheetTab {
   // 2. Iteratively repair broken cells (error tokens or dead-column refs), fixing LEAF errors first. Bounded by
   //    the formula count (every pass either literalizes a formula or wraps a bare range, both one-shot).
   const maxPasses = formulaCount + 2;
+  const emptied = new Map<string, string>(); // cell → why it is empty
   for (let pass = 0; pass < maxPasses; pass += 1) {
     const evaluated = evaluateSheet(buildTab(tab, grid, overrides));
     const erroring = erroringAddresses(evaluated, width);
@@ -77,9 +88,11 @@ export function repairSheetFormulas(tab: SheetTab): SheetTab {
         const a1 = `${columnLetter(c)}${r + 2}`;
         const source = formulaSource(grid, overrides, r, c, a1);
         if (source === undefined) continue; // literal cell — never an error token
-        const isError = evaluated.rows[r]?.[c]?.error !== undefined;
+        const token = evaluated.rows[r]?.[c]?.error;
+        const isError = token !== undefined;
         const badColumn = hasInvalidColumn(source, width);
-        if (!isError && !badColumn) continue;
+        const needed = neededEmptyCell(source, emptied);
+        if (!isError && !badColumn && needed === undefined) continue;
         // Defer a cell whose error is only inherited from a still-broken dependency — fix its leaves first.
         if (isError && !badColumn && referencesBroken(source, erroring)) continue;
 
@@ -87,7 +100,8 @@ export function repairSheetFormulas(tab: SheetTab): SheetTab {
         if (wrapped !== undefined && !hasInvalidColumn(wrapped, width)) {
           setFormula(grid, overrides, r, c, a1, wrapped); // rescue: bare range → SUM(range), stays live
         } else {
-          literalize(grid, overrides, r, c, a1, salvage(tab.columns[c]));
+          clearCell(grid, overrides, r, c, a1);
+          emptied.set(a1, needed !== undefined ? `it needs ${needed}` : badColumn ? REASONS["#REF!"]! : reasonOf(token));
         }
         changed = true;
       }
@@ -99,19 +113,53 @@ export function repairSheetFormulas(tab: SheetTab): SheetTab {
   const netEval = evaluateSheet(buildTab(tab, grid, overrides));
   for (let r = 0; r < grid.length; r += 1) {
     for (let c = 0; c < width; c += 1) {
-      if (netEval.rows[r]?.[c]?.error === undefined) continue;
-      literalize(grid, overrides, r, c, `${columnLetter(c)}${r + 2}`, salvage(tab.columns[c]));
+      const token = netEval.rows[r]?.[c]?.error;
+      if (token === undefined) continue;
+      clearCell(grid, overrides, r, c, `${columnLetter(c)}${r + 2}`);
+      emptied.set(`${columnLetter(c)}${r + 2}`, reasonOf(token));
     }
   }
 
   const formulas = Object.fromEntries(overrides);
+  const note = [tab.note, emptyCellsNote(grid, overrides, emptied)].filter((part) => part !== undefined).join(" ");
   return {
     name: tab.name,
     columns: tab.columns,
     rows: grid.map((row) => row.slice()),
     ...(Object.keys(formulas).length > 0 ? { formulas } : {}),
-    ...(tab.note !== undefined ? { note: tab.note } : {})
+    ...(note !== "" ? { note } : {})
   };
+}
+
+function reasonOf(token: string | undefined): string {
+  return REASONS[token ?? ""] ?? "it cannot be read as a formula";
+}
+
+/** The first emptied cell that the formula needs to be right. A plain sum does without: its gap is named in the note. */
+function neededEmptyCell(source: string, emptied: ReadonlyMap<string, string>): string | undefined {
+  if (emptied.size === 0) return undefined;
+  return [...referencedAddresses(source.replace(PLAIN_SUM, "0"))].find((address) => emptied.has(address));
+}
+
+/** One line for the person: which cells are empty and why, and which sums leave them out. */
+function emptyCellsNote(
+  grid: CellValue[][],
+  overrides: Map<string, string>,
+  emptied: ReadonlyMap<string, string>
+): string | undefined {
+  if (emptied.size === 0) return undefined;
+  const sums: string[] = [];
+  for (let r = 0; r < grid.length; r += 1) {
+    for (let c = 0; c < grid[r]!.length; c += 1) {
+      const a1 = `${columnLetter(c)}${r + 2}`;
+      const source = formulaSource(grid, overrides, r, c, a1);
+      if (source !== undefined && [...referencedAddresses(source)].some((address) => emptied.has(address))) sums.push(a1);
+    }
+  }
+  const named = (cells: readonly string[]): string =>
+    cells.length > MAX_NAMED ? `${cells.slice(0, MAX_NAMED).join(", ")} and ${cells.length - MAX_NAMED} more` : cells.join(", ");
+  const empty = named([...emptied].map(([a1, why]) => `${a1} (${why})`));
+  return `Empty because the formula could not be calculated: ${empty}.${sums.length > 0 ? ` Sums without these cells: ${named(sums)}.` : ""}`;
 }
 
 /** The active formula source at (r,c): the A1 override if present, else the inline "=" cell, else undefined. */
@@ -140,17 +188,10 @@ function setFormula(
   else grid[r]![c] = formula;
 }
 
-/** Drop the formula (both an override AND the inline cell) and replace it with a plain literal value. */
-function literalize(
-  grid: CellValue[][],
-  overrides: Map<string, string>,
-  r: number,
-  c: number,
-  a1: string,
-  literal: CellValue
-): void {
+/** Drop a formula that cannot be calculated (both an override AND the inline cell) and leave the cell empty. */
+function clearCell(grid: CellValue[][], overrides: Map<string, string>, r: number, c: number, a1: string): void {
   overrides.delete(a1);
-  grid[r]![c] = literal;
+  grid[r]![c] = null;
 }
 
 /** Assemble a tab for evaluation from the working grid + override map (drops an empty override map). */
@@ -253,9 +294,4 @@ function hasInvalidColumn(source: string, width: number): boolean {
     if (letterToColumn(m[1]!) >= width) return true;
   }
   return false;
-}
-
-/** The plain value a failed formula drops to: `0` for a numeric column, blank for text/date. */
-function salvage(column: SheetColumn | undefined): CellValue {
-  return NUMERIC_TYPES.has(column?.type ?? "text") ? 0 : null;
 }

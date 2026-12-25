@@ -167,6 +167,15 @@ const server = mode !== "serve" && mode !== "bad" ? undefined : createServer(asy
     const carrier = run.resume !== null ? run.resume : run.input;
     const taskScript = carrier !== null && typeof carrier === "object" && Array.isArray(carrier.taskFrames) ? carrier : undefined;
     if (taskScript !== undefined) for (const body of taskScript.taskFrames) send("task", body);
+    // An input with `asks` (a list of {id, value}) asks them one after the other, each under its own interrupt id.
+    const asks = run.input !== null && typeof run.input === "object" && Array.isArray(run.input.asks) ? run.input.asks : undefined;
+    if (asks !== undefined) {
+      const answered = Object.keys(run.resume?.__omega_command__?.resume_map ?? {});
+      const next = asks[Math.max(-1, ...answered.map((id) => asks.findIndex((ask) => ask.id === id))) + 1];
+      if (next === undefined) send("final", { output: "all answered" }); else send("interrupt", { pause: "interrupt", value: [next] });
+      res.end();
+      return;
+    }
     // An input or answer carrying `interruptFrame` sends exactly that interrupt frame body (marked pause frames).
     const scripted = taskScript !== undefined ? (Object.hasOwn(taskScript, "interruptFrame") ? taskScript : undefined) : [run.resume, run.input].find((value) => value !== null && typeof value === "object" && Object.hasOwn(value, "interruptFrame"));
     if (scripted !== undefined) { send("interrupt", scripted.interruptFrame); res.end(); return; }

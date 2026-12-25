@@ -25,7 +25,9 @@ import { sqliteNoticeUsage } from "./run-notice-usage.js";
 import { changes, sqliteTransaction, type SqliteConnection, type SqliteValue } from "../store/sqlite.js";
 import { claimNotice, settleNoticeObligations } from "../store/revision-drain.js";
 import { adoptRevisionQueue, settleRevisionWork } from "../store/revision-work.js";
+import { readOf } from "./run-row.js";
 import type { StudioRunNoticeInsert } from "./run-store-records.js";
+import { deleteRunCheckpoints, rowCheckpoints, selectRuns, writeRunCheckpoints } from "./sqlite-run-checkpoints.js";
 import { copyRuntimeIdentity, ownRuntime, RevisionOwnership, revisionOwner, runtimeKey, type RuntimeIdentity } from "../store/revision-ownership.js";
 
 /** The process and execution attempt that owns a running run. */
@@ -144,7 +146,9 @@ export function revisionDeathProven(): boolean {
 interface StudioCoreOutcome {
   readonly status: "succeeded" | "failed" | "refused";
   readonly stepsJson: string;
-  readonly checkpointsJson: string;
+  readonly checkpoints: readonly AgentWorkflowCheckpoint[];
+  /** The run's row and its earlier checkpoints stay as they are but for what the row itself holds: these are `checkpoints`' other ones. */
+  readonly keepsEarlier: boolean;
   readonly lastCheckpointId: string | null;
   /** When core says the run ended, or undefined when its record says no valid time. */
   readonly endedAt: string | undefined;
@@ -161,9 +165,20 @@ export class StudioRunIndex {
   /** Present only with lease liveness on: a legacy owner's incarnation lease, read inside one SQLite write. */
   get runtimeLeases(): StudioRunIndexOptions["runtimeLeases"] { return this.options.runtimeLeases; }
 
+  /** One run with every checkpoint; asked by `runRowSync` (runs/run-row.ts): without any. */
   get(id: string): StudioRunIndexEntry | undefined {
-    const row = this.db.prepare("SELECT * FROM studio_runs WHERE id = ?").get(id);
-    return row === undefined ? undefined : entryFromRow(row);
+    const how = readOf(arguments);
+    const read = () => this.db.prepare(`${selectRuns(this.db)} WHERE id = ?`).get(id);
+    for (let row = read(); ;) {
+      if (row === undefined) return undefined;
+      if (how === "row") return entryFromRow(row, []);
+      const checkpoints = rowCheckpoints(this.db, id, row);
+      if (checkpoints !== undefined) return entryFromRow(row, checkpoints);
+      // Another process wrote between the two reads, or the stored rows are of a run that an earlier release cut or stored again.
+      const now = read();
+      if (now?.checkpoints_json === row.checkpoints_json) return entryFromRow(row);
+      row = now;
+    }
   }
 
   /** Upgrade a run that cannot pause. Remove its request fallback and live override in the same write,
@@ -180,9 +195,9 @@ export class StudioRunIndex {
     return expected === undefined ? discard() : this.revisionOwnership.withCurrentAdmission(expected.runtime, discard);
   }
 
-  /** Every indexed run, newest first. */
+  /** Every indexed run, newest first, each with the checkpoints of its row: a long run's first and newest (`get` reads them all). */
   list(): StudioRunIndexEntry[] {
-    return this.db.prepare("SELECT * FROM studio_runs ORDER BY created_at DESC, id ASC").all().map(entryFromRow);
+    return this.entries("ORDER BY created_at DESC, id ASC");
   }
 
   /**
@@ -200,9 +215,26 @@ export class StudioRunIndex {
     return new Map(this.db.prepare("SELECT id, attempt FROM studio_runs").all().map((row) => [String(row.id), Number(row.attempt)]));
   }
 
-  /** Runs some process says it is executing right now. */
+  /** Runs some process says it is executing right now, each with the checkpoints of its row, as `list` gives them. */
   running(): StudioRunIndexEntry[] {
-    return this.db.prepare("SELECT * FROM studio_runs WHERE status = 'running'").all().map(entryFromRow);
+    return this.entries("WHERE status = 'running'");
+  }
+
+  /**
+   * The runs' rows, read one by one: SQLite sorts no row it would have to hold whole (one of more than 1 GB fails its query), and
+   * a row that cannot be read is there with its status, owner and times, without its steps and checkpoints. It hides no other run.
+   */
+  private entries(which: string): StudioRunIndexEntry[] {
+    const whole = this.db.prepare("SELECT * FROM studio_runs WHERE id = ?");
+    return this.db.prepare(`SELECT id FROM studio_runs ${which}`).all().flatMap(({ id }) => {
+      try {
+        const row = whole.get(String(id));
+        return row === undefined ? [] : [entryFromRow(row)];
+      } catch {
+        const row = this.db.prepare(`SELECT ${LIGHT_COLUMNS} FROM studio_runs WHERE id = ?`).get(String(id));
+        return row === undefined ? [] : [entryFromRow({ ...row, steps_json: "[]", checkpoints_json: "[]" })];
+      }
+    });
   }
 
   /** Records that `owner` executes the run from now on (a new run, or a resume under a core claim). */
@@ -212,7 +244,7 @@ export class StudioRunIndex {
     this.startMetadataColumn();
     // start_metadata_json is set by the insert, or by a conflict only while it is empty (a run started before the column
     // existed): a resume replaces input_json, and the start metadata stays.
-    this.db.prepare(`
+    this.writeCheckpoints(start.id, start.checkpoints, false, (checkpointsJson) => changes(this.db.prepare(`
       INSERT INTO studio_runs (
         id, workflow_id, status, owner_pid, owner_server, owner_attempt, attempt, execution_id, trace_id,
         created_at, started_at, updated_at, interrupted_at, last_checkpoint_id, core_claim_id,
@@ -234,9 +266,9 @@ export class StudioRunIndex {
       start.executionId, start.traceId, start.createdAt, start.startedAt, now,
       start.checkpoints.at(-1)?.id ?? null, start.coreClaimId ?? null,
       JSON.stringify(start.workflow), JSON.stringify(start.input), json(start.breakpoints),
-      JSON.stringify(start.steps), JSON.stringify(start.checkpoints), runtimeKey(ownRuntime(owner)), runtimeKey(ownIncarnation(owner)),
+      JSON.stringify(start.steps), checkpointsJson, runtimeKey(ownRuntime(owner)), runtimeKey(ownIncarnation(owner)),
       startMetadataJson(start.startMetadata === undefined ? start.input : { metadata: start.startMetadata })
-    );
+    )) > 0);
   }
 
   /** Publishes only a new request's projection at its first event, before any checkpoint or live reply. */
@@ -325,11 +357,24 @@ export class StudioRunIndex {
     attachment.executionId ?? null, attachment.coreClaimId ?? null, json(attachment.breakpoints), id, owner.attempt);
   }
 
-  /** Persists the run as of a checkpoint that just happened. */
+  /** Persists the run as of a checkpoint that just happened: of a long run, only the checkpoints that are not stored yet. */
   checkpoint(id: string, owner: StudioRunOwner, progress: StudioRunProgress): void {
-    this.fenced(id, owner, `UPDATE studio_runs SET last_checkpoint_id = ?, steps_json = ?, checkpoints_json = ?, updated_at = ?
-      WHERE id = ? AND owner_attempt = ?`,
-    progress.checkpoints.at(-1)?.id ?? null, JSON.stringify(progress.steps), JSON.stringify(progress.checkpoints), progress.at, id, owner.attempt);
+    this.writeCheckpoints(id, progress.checkpoints, true, (checkpointsJson) => {
+      this.fenced(id, owner, `UPDATE studio_runs SET last_checkpoint_id = ?, steps_json = ?, checkpoints_json = ?, updated_at = ?
+        WHERE id = ? AND owner_attempt = ?`,
+      progress.checkpoints.at(-1)?.id ?? null, JSON.stringify(progress.steps), checkpointsJson, progress.at, id, owner.attempt);
+      return true;
+    });
+  }
+
+  /** Writes the checkpoints core saved with the row `update` writes: beside the earlier ones stored here, when the record left those here. */
+  private writeSaved(id: string, saved: StudioCoreOutcome, update: (checkpointsJson: string) => boolean): boolean {
+    return saved.keepsEarlier ? update(JSON.stringify(saved.checkpoints)) : this.writeCheckpoints(id, saved.checkpoints, false, update);
+  }
+
+  /** Writes a run's checkpoints with the row `update` writes (runs/sqlite-run-checkpoints.ts), in one write. */
+  private writeCheckpoints(id: string, checkpoints: readonly AgentWorkflowCheckpoint[], grows: boolean, update: (checkpointsJson: string) => boolean): boolean {
+    return writeRunCheckpoints(this.db, id, checkpoints, grows, update, (write) => inOneWrite(this.db, write));
   }
 
   /**
@@ -340,19 +385,24 @@ export class StudioRunIndex {
     const row = this.db.prepare("SELECT checkpoints_json, owner_attempt FROM studio_runs WHERE id = ?").get(id);
     if (row === undefined || row.owner_attempt !== null) return false;
     const checkpoints = JSON.parse(String(row.checkpoints_json)) as AgentWorkflowCheckpoint[];
-    if (checkpoints.length <= 1) return true;
-    return changes(this.db.prepare("UPDATE studio_runs SET checkpoints_json = ?, last_checkpoint_id = ? WHERE id = ? AND owner_attempt IS NULL")
-      .run(JSON.stringify(checkpoints.slice(-1)), checkpoints.at(-1)!.id, id)) === 1;
+    return inOneWrite(this.db, () => {
+      if (checkpoints.length > 1 && changes(this.db.prepare("UPDATE studio_runs SET checkpoints_json = ?, last_checkpoint_id = ? WHERE id = ? AND owner_attempt IS NULL")
+        .run(JSON.stringify(checkpoints.slice(-1)), checkpoints.at(-1)!.id, id)) !== 1) return false;
+      deleteRunCheckpoints(this.db, id);
+      return true;
+    });
   }
 
   /** The attempt ended and core holds the record: the run is no longer owned. */
   settle(id: string, owner: StudioRunOwner, status: StudioRunStatus, progress: StudioRunProgress, notice?: StudioRunNoticeInsert): void {
     this.final(id, progress.at, () => {
-      this.fenced(id, owner, `UPDATE studio_runs SET status = ?, owner_pid = NULL, owner_server = NULL, owner_attempt = NULL, core_claim_id = NULL,
-          last_checkpoint_id = ?, steps_json = ?, checkpoints_json = ?, updated_at = ?
-        WHERE id = ? AND owner_attempt = ?`,
-      status, progress.checkpoints.at(-1)?.id ?? null, JSON.stringify(progress.steps), JSON.stringify(progress.checkpoints), progress.at, id, owner.attempt);
-      return true;
+      return this.writeCheckpoints(id, progress.checkpoints, false, (checkpointsJson) => {
+        this.fenced(id, owner, `UPDATE studio_runs SET status = ?, owner_pid = NULL, owner_server = NULL, owner_attempt = NULL, core_claim_id = NULL,
+            last_checkpoint_id = ?, steps_json = ?, checkpoints_json = ?, updated_at = ?
+          WHERE id = ? AND owner_attempt = ?`,
+        status, progress.checkpoints.at(-1)?.id ?? null, JSON.stringify(progress.steps), checkpointsJson, progress.at, id, owner.attempt);
+        return true;
+      });
     }, undefined, undefined, notice);
   }
 
@@ -409,10 +459,11 @@ export class StudioRunIndex {
         if (this.interruptRow(id, ownerAttempt, at)) ended = "interrupted";
         return ended !== undefined;
       }
-      const changed = changes(this.db.prepare(`UPDATE studio_runs SET status = ?, owner_pid = NULL, owner_server = NULL, owner_attempt = NULL,
+      const changed = this.writeSaved(id, saved, (checkpointsJson) =>
+        changes(this.db.prepare(`UPDATE studio_runs SET status = ?, owner_pid = NULL, owner_server = NULL, owner_attempt = NULL,
           core_claim_id = NULL, last_checkpoint_id = ?, steps_json = ?, checkpoints_json = ?, updated_at = ?
         WHERE id = ? AND status = 'running' AND owner_attempt IS ? AND owner_runtime IS NULL`)
-        .run(saved.status, saved.lastCheckpointId, saved.stepsJson, saved.checkpointsJson, at, id, ownerAttempt ?? null)) === 1;
+          .run(saved.status, saved.lastCheckpointId, saved.stepsJson, checkpointsJson, at, id, ownerAttempt ?? null)) === 1);
       if (changed) {
         ended = saved.status;
         endedAt = saved.endedAt ?? at;
@@ -441,10 +492,11 @@ export class StudioRunIndex {
       const status = cancelled ? "cancelled" : saved?.status ?? "interrupted";
       const key = runtimeKey(expected.runtime);
       const changed = this.final(id, at, () => {
-        if (saved !== undefined) return changes(this.db.prepare(`UPDATE studio_runs SET status = ?, owner_pid = NULL, owner_server = NULL, owner_attempt = NULL,
+        if (saved !== undefined) return this.writeSaved(id, saved, (checkpointsJson) =>
+          changes(this.db.prepare(`UPDATE studio_runs SET status = ?, owner_pid = NULL, owner_server = NULL, owner_attempt = NULL,
             core_claim_id = NULL, last_checkpoint_id = ?, steps_json = ?, checkpoints_json = ?, updated_at = ?
           WHERE id = ? AND status = 'running' AND owner_attempt = ? AND owner_runtime = ?`)
-          .run(saved.status, saved.lastCheckpointId, saved.stepsJson, saved.checkpointsJson, at, id, expected.attempt, key)) === 1;
+            .run(saved.status, saved.lastCheckpointId, saved.stepsJson, checkpointsJson, at, id, expected.attempt, key)) === 1);
         return changes(this.db.prepare(`UPDATE studio_runs SET status = ?, owner_pid = NULL, owner_server = NULL, owner_attempt = NULL,
             interrupted_at = CASE WHEN ? = 'interrupted' THEN ? ELSE interrupted_at END, updated_at = ?
           WHERE id = ? AND status = 'running' AND owner_attempt = ? AND owner_runtime = ?`)
@@ -476,10 +528,11 @@ export class StudioRunIndex {
             interrupted_at = ?, updated_at = ? WHERE id = ? AND status = 'running' AND owner_attempt = ? AND owner_runtime = ?`)
             .run(at, at, id, expected.attempt, key)) === 1) ended = "interrupted";
         } else {
-          if (changes(this.db.prepare(`UPDATE studio_runs SET status = ?, owner_pid = NULL, owner_server = NULL, owner_attempt = NULL,
+          if (this.writeSaved(id, saved, (checkpointsJson) =>
+            changes(this.db.prepare(`UPDATE studio_runs SET status = ?, owner_pid = NULL, owner_server = NULL, owner_attempt = NULL,
             core_claim_id = NULL, last_checkpoint_id = ?, steps_json = ?, checkpoints_json = ?, updated_at = ?
             WHERE id = ? AND status = 'running' AND owner_attempt = ? AND owner_runtime = ?`)
-            .run(saved.status, saved.lastCheckpointId, saved.stepsJson, saved.checkpointsJson, at, id, expected.attempt, key)) === 1) ended = saved.status;
+              .run(saved.status, saved.lastCheckpointId, saved.stepsJson, checkpointsJson, at, id, expected.attempt, key)) === 1)) ended = saved.status;
         }
         return ended !== undefined;
       }, () => saved?.endedAt ?? at, expected.runtime.revision);
@@ -503,7 +556,7 @@ export class StudioRunIndex {
     let row: Record<string, unknown> | undefined;
     let run: unknown;
     try {
-      row = this.db.prepare(`SELECT r.last_checkpoint_id AS last_checkpoint_id, c.status AS status, c.ended_at AS ended_at, c.payload_json AS payload_json
+      row = this.db.prepare(`SELECT r.last_checkpoint_id AS last_checkpoint_id, r.checkpoints_json AS checkpoints_json, c.status AS status, c.ended_at AS ended_at, c.payload_json AS payload_json
         FROM studio_runs AS r JOIN omega_workflow_runs AS c ON c.id = r.id WHERE r.id = ?`).get(id);
       run = row === undefined ? undefined : (JSON.parse(String(row.payload_json)) as { readonly run?: unknown }).run;
     } catch {
@@ -518,9 +571,13 @@ export class StudioRunIndex {
     const checkpointIds = checkpoints.map((checkpoint: unknown) => isObject(checkpoint) && typeof checkpoint.id === "string" ? checkpoint.id : undefined);
     const last = typeof row.last_checkpoint_id === "string" ? row.last_checkpoint_id : undefined;
     if (last !== undefined && !checkpointIds.includes(last)) return undefined;
+    // A record can leave the checkpoints between its first and its second to this index (runs/completed-checkpoints.ts). They fit
+    // the record as they fit the row, and stay unread.
+    const inRow = (JSON.parse(String(row.checkpoints_json)) as readonly unknown[]).map((checkpoint) => isObject(checkpoint) ? checkpoint.id : undefined);
+    const keepsEarlier = checkpoints.length > 1 && inRow.length > 1 && checkpointIds[0] === inRow[0] && checkpointIds[1] === inRow[1];
     const ended = Date.parse(String(row.ended_at));
     return {
-      status, stepsJson: JSON.stringify(steps), checkpointsJson: JSON.stringify(checkpoints), lastCheckpointId: checkpointIds.at(-1) ?? null,
+      status, stepsJson: JSON.stringify(steps), checkpoints: checkpoints as AgentWorkflowCheckpoint[], keepsEarlier, lastCheckpointId: checkpointIds.at(-1) ?? null,
       endedAt: Number.isFinite(ended) ? new Date(ended).toISOString() : undefined
     };
   }
@@ -862,8 +919,12 @@ export function ownIncarnation(owner: Pick<StudioRunOwner, "incarnation"> | unde
   return copyRuntimeIdentity(owner.incarnation);
 }
 
-/** A studio_runs row (SQLite, or the Postgres store's mirror of it) as an index entry. */
-export function entryFromRow(row: Record<string, unknown>): StudioRunIndexEntry {
+/** What says how a run is, without its steps and checkpoints: what `entryFromRow` reads of a row beside them. */
+export const LIGHT_COLUMNS = `id, workflow_id, status, owner_pid, owner_server, owner_attempt, attempt, execution_id, trace_id, created_at, started_at,
+  updated_at, interrupted_at, last_checkpoint_id, core_claim_id, workflow_json, input_json, breakpoints_json, owner_runtime, owner_incarnation`;
+
+/** A studio_runs row (SQLite, or the Postgres store's mirror of it) as an index entry, with `checkpoints` when they are not the row's own. */
+export function entryFromRow(row: Record<string, unknown>, checkpoints?: readonly AgentWorkflowCheckpoint[]): StudioRunIndexEntry {
   const metadata = Object.hasOwn(row, "published_metadata_json") && typeof row.published_metadata_json === "string"
     ? publishedRequestMetadata(JSON.parse(row.published_metadata_json) as JsonObject) : undefined;
   const startMetadata = Object.hasOwn(row, "start_metadata_json") && typeof row.start_metadata_json === "string"
@@ -893,7 +954,7 @@ export function entryFromRow(row: Record<string, unknown>): StudioRunIndexEntry 
     ...(startMetadata === undefined ? {} : { startMetadata }),
     ...(typeof row.breakpoints_json === "string" ? { breakpoints: JSON.parse(row.breakpoints_json) as WorkflowBreakpoints } : {}),
     steps: JSON.parse(String(row.steps_json)) as AgentWorkflowStepResult[],
-    checkpoints: JSON.parse(String(row.checkpoints_json)) as AgentWorkflowCheckpoint[]
+    checkpoints: checkpoints ?? JSON.parse(String(row.checkpoints_json)) as AgentWorkflowCheckpoint[]
   };
 }
 

@@ -11,6 +11,8 @@ const PAIR = /"(--[a-z][a-z-]*)",\s*(`(?:omega:\/\/)?|[A-Za-z][\w.]*\(?)/g;
 const SAFE = ["forwardedId(", "String(", "`omega://"];
 /** The person's own options and lines, Omega's own files, addresses and clock: nothing of a message, a plan or a record. */
 const OWN: Readonly<Record<string, readonly string[]>> = {
+  // No list for a worker: the names of the two options, for the words at a limit.
+  "code-worker-chat-runtime.ts": ["--spend-max-usd tokens"],
   "code-worker-command.ts": [
     "--interactive-session-store storePath",
     "--mailbox-session-id sessionId",

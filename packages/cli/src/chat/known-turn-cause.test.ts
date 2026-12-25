@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { knownChatTurnCause, knownTurnCause } from "./known-turn-cause.js";
 import { buildOneShotTurnFailure } from "./one-shot-turn-failure.js";
+import { formatTuiTurnError } from "./tui/turn-error-copy.js";
 import { renderFailedTurnOutput } from "./turn-output.js";
 
 const cause = (message: string, provider = "openai", untrustedCertificate = false) =>
@@ -57,6 +58,22 @@ describe("the cause of a failed message", () => {
     expect(cause('400 "auto" tool choice requires --enable-auto-tool-choice')?.what).toContain(
       "turned off",
     );
+  });
+
+  it("says of three replies cut in a row what helps, in every form of the chat", () => {
+    // As the core words it: OmegaOutputLimitRepeatedError in runtime-not-run-tool-turn.ts.
+    const message =
+      "The run stopped: the model's reply reached its output limit 3 times in a row in the middle of a tool call. " +
+      "Ask for smaller parts, raise the output limit (maxOutputTokens), or choose another model.";
+    const what = "hree replies in a row were cut off before they were complete.";
+    const helps = ["smaller parts", "--max-output-tokens", "kept", "ADAPTIVE_MAX_TOKENS"];
+    const once = failed(message, { oneShot: true });
+    expect(once.err).toContain(what);
+    for (const text of [formatTuiTurnError(new Error(message)), failed(message).err, once.err])
+      for (const part of [what, ...helps]) expect(text).toContain(part);
+    expect(formatTuiTurnError(new Error(message))).toContain("/model");
+    expect(once.err).toContain("--model");
+    expect(once.err).not.toContain("/model");
   });
 
   it("names a model that takes no such files, and leaves what a script reads as it was", () => {

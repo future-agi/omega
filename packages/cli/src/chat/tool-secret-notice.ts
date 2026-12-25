@@ -1,6 +1,6 @@
 import { redactFindings, scanSecretsAndPii } from "@omega/memory";
 import type { JsonObject, JsonValue, RunOutput, ToolResult } from "@omega/core";
-import stringWidth from "string-width";
+import { cellWidth, cutToCells } from "./cell-width.js";
 
 import { safeTuiText } from "./tui/error-safety.js";
 import { aboutOwnReceipt } from "./tui/plain-screen.js";
@@ -45,24 +45,6 @@ function detectorLabel(id: string): string {
   return id.replace(/^secret\./, "").replace(/[^A-Za-z0-9._-]/g, "");
 }
 
-function columns(text: string): number {
-  return stringWidth(text);
-}
-
-/** `text` cut to at most `max` columns, the cut marked with `…`. */
-function cutToColumns(text: string, max: number): string {
-  if (columns(text) <= max) return text;
-  let out = "";
-  let width = 0;
-  for (const char of text) {
-    const next = columns(char);
-    if (width + next > max - 1) break;
-    out += char;
-    width += next;
-  }
-  return `${out}…`;
-}
-
 /**
  * The one line for a result the secret screen masked, at most {@link TOOL_SECRET_NOTICE_MAX_COLUMNS} columns, or
  * `undefined` when the event says nothing was masked. `target` is cut with `…` to fit; it is expected from
@@ -83,9 +65,9 @@ export function formatToolSecretNotice(event: ToolSecretRedaction, target: strin
   const labels = [...new Set((event.detectors ?? []).filter((id): id is string => typeof id === "string").map(detectorLabel))].filter((label) => label.length > 0);
   const suffix = ` before the model saw it${labels.length > 0 ? ` (${labels.join(", ")})` : ""}`;
   const prefix = `${counted} masked in `;
-  const room = maxColumns - columns(prefix) - columns(suffix);
-  const line = `${prefix}${cutToColumns(target, Math.max(1, room))}${suffix}`;
-  return cutToColumns(line, maxColumns);
+  const room = maxColumns - cellWidth(prefix) - cellWidth(suffix);
+  const line = `${prefix}${cutToCells(target, Math.max(1, room))}${suffix}`;
+  return cutToCells(line, maxColumns);
 }
 
 /** `text` with every secret-shaped span replaced, as core's secret screen replaces it (`redactSecretSpans`). */

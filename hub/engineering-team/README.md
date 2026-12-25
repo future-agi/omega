@@ -10,6 +10,13 @@ A feature request (three small helper functions) goes to a verified task tree. O
 omega hub run engineering-team
 ```
 
+Without the Omega command line, in this folder:
+
+```bash
+npm install
+node main.ts
+```
+
 Scripted models play the three engineers. The task tree, the checks (a real `node` run of each check script), the verified memory and the crash and resume are real.
 
 It prints:

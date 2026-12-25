@@ -875,3 +875,28 @@ describe("argument scope pattern: follow-up (#15711)", () => {
     expect(await covered(c, { version: "9.9.9", environment: "production" })).toBe(false);
   });
 });
+
+describe("a permission decision that is not a boolean", () => {
+  const pending = async () => {
+    const controller = new PermissionController(new InMemoryPermissionStore());
+    const request = await controller.requestFromToolApproval(
+      { id: "approval-1", toolName: "deploy", callId: "call-1", arguments: { version: "1" }, reason: "Ships a version." },
+      { runId: "run-1", sessionId: "session-1", traceId: "trace-1", agent } as unknown as RuntimeContext
+    );
+    return { controller, id: request.id };
+  };
+
+  it("a no in words rejects the request and leaves no grant", async () => {
+    const { controller, id } = await pending();
+    const decided = await controller.decide(id, { approved: "false" as never });
+    expect(decided).toMatchObject({ request: { status: "rejected" }, grants: [] });
+    expect(await controller.store.listGrants()).toEqual([]);
+  });
+
+  it("a yes in words approves it, and anything else is refused with the request still pending", async () => {
+    const { controller, id } = await pending();
+    await expect(controller.decide(id, { approved: {} as never })).rejects.toThrow("Pass approved: true or approved: false.");
+    expect(await controller.store.listRequests({ status: "pending" })).toHaveLength(1);
+    expect((await controller.decide(id, { approved: "yes" as never })).grants).toHaveLength(1);
+  });
+});

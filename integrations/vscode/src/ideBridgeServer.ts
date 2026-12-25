@@ -183,7 +183,13 @@ export async function startIdeBridgeServer(options: {
       sendJson(res, 401, { error: "unauthorized" });
       return;
     }
-    const url = new URL(req.url ?? "/", "http://127.0.0.1");
+    let url: URL;
+    try {
+      url = new URL(req.url ?? "/", "http://127.0.0.1");
+    } catch {
+      sendJson(res, 400, { error: "bad_request" });
+      return;
+    }
     if (req.method === "GET" && url.pathname === "/health") {
       sendJson(res, 200, { ok: true, editor: editorName, workspaceRoot: options.workspaceRoot });
       return;

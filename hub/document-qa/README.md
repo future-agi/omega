@@ -10,6 +10,13 @@ A question-answering agent over four short handbook pages. A `search_docs` tool 
 omega hub run document-qa
 ```
 
+Without the Omega command line, in this folder:
+
+```bash
+npm install
+node main.ts
+```
+
 A scripted model plays the agent. Search uses a small stand-in embedder (word counts and cosine similarity) written in the folder, so no embedding service is needed and the ranking is the same on every run.
 
 It prints:

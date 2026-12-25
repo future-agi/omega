@@ -122,6 +122,15 @@ async function endWith(next: StudioChatView): Promise<void> {
   expect(reply().getAttribute("data-status")).toBe("succeeded");
 }
 
+it("has one main landmark, around the conversation and its message box, for a screen reader to jump to", async () => {
+  view = chatView("running", []);
+  await mount();
+  const landmarks = host!.querySelectorAll("main, [role=main]");
+  expect(landmarks).toHaveLength(1);
+  expect(landmarks[0]!.querySelector('[data-testid="chat-transcript"]')).not.toBeNull();
+  expect(landmarks[0]!.querySelector("textarea")).not.toBeNull();
+});
+
 it("shows and settles tool rows from tool events alone while a non-streaming model's reply is running", async () => {
   window.localStorage.setItem("omega-studio-chat-tool-calls", "shown");
   view = chatView("running", []);

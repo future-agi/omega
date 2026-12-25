@@ -199,7 +199,7 @@ A reply that only hands back the prompt, as a stub's does, is not a verdict: the
 
 <details><summary>Source</summary>
 
-The skeptic's prompt, reply parser and factory (`packages/core/src/adversarial-verify.ts:414-574`). The judgement check keys on text only the prompt contains (`packages/core/src/adversarial-verify-judgement.ts:24-39`). What the runtime sends: at most 20 messages, the newest ones, with up to five of the user's earlier messages in place of the oldest when the transcript is longer (the first one and the newest of the others), and 128 tool observations within 30,000 characters (`packages/core/src/runtime-adversarial-evidence.ts:4-8`, `packages/core/src/runtime-adversarial-evidence.ts:61-93`), plus the tool calls (`packages/core/src/runtime.ts:3309-3344`). The receipts (`packages/core/src/adversarial-verify.ts:186-244`).
+The skeptic's prompt, reply parser and factory (`packages/core/src/adversarial-verify.ts:414-574`). The judgement check keys on text only the prompt contains (`packages/core/src/adversarial-verify-judgement.ts:24-39`). What the runtime sends: at most 20 messages, the newest ones, with up to five of the user's earlier messages in place of the oldest when the transcript is longer (the first one and the newest of the others), and 128 tool observations within 30,000 characters (`packages/core/src/runtime-adversarial-evidence.ts:5-9`, `packages/core/src/runtime-adversarial-evidence.ts:64-97`), plus the tool calls (`packages/core/src/runtime.ts:3309-3344`). The receipts (`packages/core/src/adversarial-verify.ts:186-244`).
 
 </details>
 

@@ -62,8 +62,8 @@ export function studioCapabilities(state: StudioServerState): string[] {
     ["model-key-status", runs],
     // The samples Studio ships, and creating one in an empty project (start-sample/).
     ["samples", true],
-    // A node's own code, read and written from the page: wherever Studio has a worker host, omega dev and omega serve (source-edit/).
-    ["source-edit", state.dev !== undefined]
+    // A node's own code, read and written from the page: omega dev with its worker host, never omega serve (source-edit/).
+    ["source-edit", state.dev !== undefined && state.identity.mode === "dev"]
   ];
   return flags.filter(([name, on]) => on).map(([name]) => name);
 }

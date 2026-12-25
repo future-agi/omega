@@ -5,6 +5,7 @@
 // is the database clock in milliseconds, as SQLite's is.
 
 import { ASKED_RUN_SCHEMA } from "./asked-run-store.js";
+import { RUN_CHECKPOINTS_TABLE } from "./checkpoint-rows.js";
 import { CHAT_STARTS_MIGRATION } from "./postgres-chat-starts-schema.js";
 import { CRONS_MIGRATION } from "./postgres-crons-schema.js";
 import { FORK_COPY_MIGRATION } from "./postgres-fork-copy-schema.js";
@@ -105,6 +106,20 @@ const MIGRATIONS: readonly string[] = [
   ASKED_RUN_SCHEMA
 ];
 
+/**
+ * The earlier checkpoints of a long run, one row each (runs/checkpoint-rows.ts). Not a numbered migration: a release from
+ * before it refuses a schema whose version it does not know, and it can run on this table's database, which it ignores.
+ * Deleting a run deletes its rows, whichever release deletes it.
+ */
+export const RUN_CHECKPOINTS_TABLE_SQL = `CREATE TABLE IF NOT EXISTS ${RUN_CHECKPOINTS_TABLE} (
+     run_id text NOT NULL REFERENCES studio_runs (id) ON DELETE CASCADE,
+     seq integer NOT NULL,
+     checkpoint_id text NOT NULL,
+     next_id text NOT NULL,
+     checkpoint_json text NOT NULL,
+     PRIMARY KEY (run_id, seq)
+   )`;
+
 /** The schema version this code writes. */
 export const POSTGRES_RUN_STORE_SCHEMA_VERSION = MIGRATIONS.length;
 
@@ -112,7 +127,7 @@ export const POSTGRES_RUN_STORE_SCHEMA_VERSION = MIGRATIONS.length;
 export const POSTGRES_RUN_STORE_MIGRATIONS: readonly string[] = Object.freeze([...MIGRATIONS]);
 
 /**
- * Creates `schema` if needed and applies every migration it lacks, in one transaction, holding a session advisory lock
+ * Creates `schema` if needed, applies every migration it lacks and adds the checkpoint rows' table, in one transaction, holding a session advisory lock
  * keyed on the schema so concurrent openers wait for each other. A schema newer than this code is refused.
  */
 export async function migratePostgresRunStore(pool: PostgresPool, schema: string): Promise<void> {
@@ -135,6 +150,7 @@ export async function migratePostgresRunStore(pool: PostgresPool, schema: string
       }
       await client.query(RUN_FEEDBACK_TABLE);
       await client.query(ANNOTATION_QUEUE_TABLES);
+      await client.query(RUN_CHECKPOINTS_TABLE_SQL);
       await client.query("COMMIT");
     } catch (failure) {
       await client.query("ROLLBACK").catch(() => { broken = true; });

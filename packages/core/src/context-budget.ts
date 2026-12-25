@@ -1,4 +1,4 @@
-import { imageDimensionsFromBase64, responsesImageTokenUpperBound } from "./image-token-bound.js";
+import { imageContextTokens, imageDimensionsFromBase64 } from "./image-token-bound.js";
 import type { ContentPart, Message } from "./types.js";
 import { replayedReasoningChars } from "./chat-completions-reasoning.js";
 
@@ -41,7 +41,7 @@ const DEFAULT_TOKENS_PER_CHAR = 0.25;
 const PER_MESSAGE_OVERHEAD = 4; // role/formatting tokens, roughly
 
 export function estimateMessageTokens(message: Message, tokensPerChar = DEFAULT_TOKENS_PER_CHAR): number {
-  return Math.ceil(messageChars(message) * tokensPerChar) + PER_MESSAGE_OVERHEAD;
+  return Math.ceil(messageChars(message, tokensPerChar) * tokensPerChar) + PER_MESSAGE_OVERHEAD;
 }
 
 export function estimateContextTokens(messages: readonly Message[], tokensPerChar = DEFAULT_TOKENS_PER_CHAR): number {
@@ -350,10 +350,10 @@ function contentPartChars(part: ContentPart, tokensPerChar = DEFAULT_TOKENS_PER_
     return part.content.reduce((total, block) => total + block.text.length, part.source.length + part.title.length);
   }
   if (part.type === "image") {
-    // Image bytes are not part of the provider's text prompt. Convert the provider-neutral visual
-    // token bound into the chars/4 estimate so images cannot masquerade as a 32-character URL.
+    // Image bytes are not part of the provider's text prompt. Convert about what a current model counts
+    // for the image into the chars/4 estimate so images cannot masquerade as a 32-character URL.
     const inline = part.url?.startsWith("data:") === true ? part.url : part.data;
-    const visualTokens = responsesImageTokenUpperBound(
+    const visualTokens = imageContextTokens(
       inline === undefined ? undefined : imageDimensionsFromBase64(inline)
     );
     return visualTokens / tokensPerChar;

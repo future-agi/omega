@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -6,7 +6,10 @@ import { resolveProjectId } from "./agent-runtime.js";
 import { findChatSessionRecord, openChatSessionStore, persistTranscript, restoreTranscript } from "./session-controls.js";
 import {
   SESSION_IMPORTED_FROM_METADATA_KEY,
+  SESSION_IMPORT_MAX_MESSAGES,
+  SESSION_IMPORT_MAX_MESSAGE_CHARS,
   formatSessionImportResult,
+  formatShortenedSessions,
   importForeignSessions,
   importedSessionId,
   parseClaudeCodeSessionLog,
@@ -109,6 +112,48 @@ describe("session import parsers", () => {
     expect(legacy.session?.messages).toHaveLength(2);
   });
 
+  it("reads the tool's own folder, or its sessions folder, when that is the home it is given", () => {
+    const root = tempRoot();
+    const home = path.join(root, "home");
+    plantHistories(home, path.join(root, "app"), path.join(root, "other"));
+    for (const [source, own, sessions] of [["codex", ".codex", "sessions"], ["claude-code", ".claude", "projects"]] as const) {
+      const folder = path.join(home, own, sessions);
+      const usual = scanForeignSessions(source, { home });
+      expect(usual.root).toBe(folder);
+      expect(usual.sessions).toHaveLength(2);
+      expect(scanForeignSessions(source, { home: path.join(home, own) })).toEqual(usual);
+      expect(scanForeignSessions(source, { home: folder })).toEqual(usual);
+      // Nothing to read: the folder it names is the one it always looked for.
+      expect(scanForeignSessions(source, { home: path.join(root, "empty", own) })).toMatchObject({ found: false, root: path.join(root, "empty", own, own, sessions) });
+    }
+  });
+
+  it("keeps reading a home folder that has the name of the tool's folders", () => {
+    const root = tempRoot();
+    for (const name of ["projects", "sessions", ".codex", ".claude"]) {
+      const home = path.join(root, name);
+      plantHistories(home, path.join(root, "app"), path.join(root, "other"));
+      expect(scanForeignSessions("codex", { home })).toMatchObject({ found: true, root: path.join(home, ".codex", "sessions") });
+      expect(scanForeignSessions("claude-code", { home })).toMatchObject({ found: true, root: path.join(home, ".claude", "projects") });
+    }
+  });
+
+  it("keeps the spaces and line breaks of a message, and still knows injected text behind them", () => {
+    const codex = parseCodexSessionLog(lines(
+      { type: "session_meta", payload: { id: "cx-spaces" } },
+      { type: "response_item", payload: { type: "message", role: "user", content: [{ type: "input_text", text: "\n  <environment_context>\n</environment_context>" }] } },
+      { type: "response_item", payload: { type: "message", role: "user", content: [{ type: "input_text", text: "    indented:\n\tcode  " }, { type: "input_text", text: "second\n" }] } },
+      { type: "response_item", payload: { type: "message", role: "user", content: [{ type: "input_text", text: " \n" }] } }
+    ), "/h/s.jsonl");
+    expect(codex.session?.messages).toEqual([{ role: "user", content: "    indented:\n\tcode  \n\nsecond\n" }]);
+    expect(codex.session?.title).toBe("indented: code second");
+    const claudeCode = parseClaudeCodeSessionLog(lines(
+      { type: "user", sessionId: "cc-spaces", message: { role: "user", content: "\n<command-name>/clear</command-name>" } },
+      { type: "user", sessionId: "cc-spaces", message: { role: "user", content: "  - a list\n" } }
+    ), "/h/s.jsonl");
+    expect(claudeCode.session?.messages).toEqual([{ role: "user", content: "  - a list\n" }]);
+  });
+
   it("refuses a log with no user turn", () => {
     expect(parseClaudeCodeSessionLog("{bad\n", "/h/x.jsonl")).toEqual({ reason: "no conversation turns" });
     expect(parseCodexSessionLog(lines({ type: "session_meta", payload: { id: "m" } }), "/h/y.jsonl")).toEqual({ reason: "no conversation turns" });
@@ -156,6 +201,80 @@ describe("importForeignSessions", () => {
     const again = await importForeignSessions({ source: "claude-code", scan: scanForeignSessions("claude-code", { home }), store: reopened, projectId, workspaceRoot: workspace });
     expect(again.landed.map((row) => row.outcome)).toEqual(["already-imported"]);
     expect((await reopened.list()).filter((r) => r.metadata?.chatSessionId === importedSessionId("claude-code", "cc-1111"))).toHaveLength(1);
+  });
+
+  it("says what the limits took away from the sessions it saved, and nothing about the others", async () => {
+    const root = tempRoot();
+    const home = path.join(root, "home");
+    const workspace = path.join(root, "app");
+    const other = path.join(root, "other");
+    mkdirSync(workspace, { recursive: true });
+    const dir = path.join(home, ".codex", "sessions");
+    mkdirSync(dir, { recursive: true });
+    const say = (role: "user" | "assistant", text: string) => ({ type: "response_item", payload: { type: "message", role, content: [{ type: role === "user" ? "input_text" : "output_text", text }] } });
+    const long = "x".repeat(SESSION_IMPORT_MAX_MESSAGE_CHARS + 1);
+    const meta = (id: string, cwd: string) => ({ type: "session_meta", payload: { id, cwd } });
+    const many = Array.from({ length: SESSION_IMPORT_MAX_MESSAGES + 3 }, (_, n) => say(n % 2 === 0 ? "user" : "assistant", `m${n}`));
+    writeFileSync(path.join(dir, "rollout-1.jsonl"), lines(meta("long", workspace), say("user", "hi"), say("assistant", long)));
+    writeFileSync(path.join(dir, "rollout-2.jsonl"), lines(meta("many", workspace), ...many));
+    writeFileSync(path.join(dir, "rollout-3.jsonl"), lines(meta("elsewhere", other), say("user", long)));
+    const scan = scanForeignSessions("codex", { home });
+    const store = openChatSessionStore([], workspace);
+    const options = { source: "codex", scan, store, projectId: resolveProjectId([], workspace), workspaceRoot: workspace } as const;
+
+    const first = await importForeignSessions(options);
+    expect(formatShortenedSessions(scan, first)).toBe(
+      "2 imported sessions are not complete: 1 message longer than 20000 characters is cut at the end, and the 3 oldest messages of sessions with more than 400 are left out. The other tool's files keep everything.\n"
+    );
+    // The result is printed with --json: it stays as 1.9.0 printed it.
+    expect(JSON.stringify(first)).not.toContain("shortened");
+    expect(formatShortenedSessions(scan, await importForeignSessions(options))).toBeUndefined();
+  });
+
+  it("finds the sessions of a folder that is reached through a link, from either side", async () => {
+    const root = tempRoot();
+    const folder = path.join(root, "app");
+    const link = path.join(root, "linked-app");
+    mkdirSync(folder, { recursive: true });
+    symlinkSync(folder, link, "dir");
+    for (const [ranIn, importedInto] of [[folder, link], [link, folder]] as const) {
+      const home = path.join(root, `home-${path.basename(ranIn)}`);
+      plantHistories(home, ranIn, path.join(root, "gone"));
+      const result = await importForeignSessions({
+        source: "claude-code",
+        scan: scanForeignSessions("claude-code", { home }),
+        store: openChatSessionStore([], importedInto),
+        projectId: resolveProjectId([], importedInto),
+        workspaceRoot: importedInto,
+        dryRun: true
+      });
+      expect(result.landed.map((row) => row.foreignId)).toEqual(["cc-1111"]);
+      expect(result.otherFolders).toBe(1);
+    }
+  });
+
+  it("compares a folder on another computer by its name and looks nothing up there", async () => {
+    const root = tempRoot();
+    const folder = path.join(root, "app");
+    const link = path.join(root, "linked-app");
+    mkdirSync(folder, { recursive: true });
+    symlinkSync(folder, link, "dir");
+    // Two slashes begin such a name on Windows. Here they lead to the link, which would be followed if it were looked up.
+    const imported = async (ranIn: string) => {
+      const home = path.join(root, `home-${ranIn.length}`);
+      plantHistories(home, ranIn, path.join(root, "gone"));
+      return await importForeignSessions({
+        source: "claude-code",
+        scan: scanForeignSessions("claude-code", { home }),
+        store: openChatSessionStore([], folder),
+        projectId: resolveProjectId([], folder),
+        workspaceRoot: folder,
+        dryRun: true,
+      });
+    };
+    expect((await imported(link)).landed).toHaveLength(1);
+    expect((await imported(`/${link}`)).landed).toHaveLength(0);
+    expect((await imported(`\\\\server\\share\\app`)).landed).toHaveLength(0);
   });
 
   it("never overwrites turns the user added in Omega after importing", async () => {

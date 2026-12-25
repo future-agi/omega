@@ -12,6 +12,7 @@ import { SlashCommandPreviewPanel, slashCommandPreviewPanelRows } from "./SlashC
 import { fuzzyMatch, prefixPositions, recencyOf } from "../slash-fuzzy.js";
 import { SLASH_LISTED_AFTER_1_9_0, SLASH_NAMES_THAT_RAN_ANOTHER } from "../slash-newer-commands.js";
 import { slashArgChoices } from "../slash-args.js";
+import { cellWidth, cutToCells, headOf, padToCells, tailOf } from "../../cell-width.js";
 import type { TuiTheme } from "../theme.js";
 import type { WithTheme } from "../types.js";
 import { resolveOmegaLocale } from "../../locale.js";
@@ -429,26 +430,20 @@ export function truncatePathMiddle(path: string, max: number): string {
   if (max <= 0) {
     return "";
   }
-  if (path.length <= max) {
+  if (cellWidth(path) <= max) {
     return path;
   }
   const cut = (path.endsWith("/") ? path.slice(0, -1) : path).lastIndexOf("/");
   const base = path.slice(cut + 1);
-  if (cut < 0 || base.length + 2 > max) {
-    return max <= 1 ? "…" : `…${path.slice(path.length - (max - 1))}`;
+  if (cut < 0 || cellWidth(base) + 2 > max) {
+    return `…${tailOf(path, max - 1)}`;
   }
-  return `${path.slice(0, max - base.length - 2)}…/${base}`;
+  return `${headOf(path, max - cellWidth(base) - 2)}…/${base}`;
 }
 
 /** Hard one-line truncation with an ellipsis — layout guard for narrow terminals (QA #16). */
 export function truncateToWidth(text: string, max: number): string {
-  if (max <= 0) {
-    return "";
-  }
-  if (text.length <= max) {
-    return text;
-  }
-  return max <= 1 ? "…" : `${text.slice(0, max - 1)}…`;
+  return cutToCells(text, max);
 }
 
 /**
@@ -548,10 +543,10 @@ export function SlashMenu({ theme, entries, selected, columns, maxRows, tabEntri
   // X30 (PAR-03) — a file row takes the whole inner width (paths cut in the middle, the file name kept); a
   // command name keeps its short column. Only a row that has a summary (`dir`) reserves room for one.
   const fileRows = surface === "file";
-  const summaryCells = fileRows ? Math.max(0, ...shown.map((e) => (e.summary.length > 0 ? e.summary.length + 2 : 0))) : 0;
+  const summaryCells = fileRows ? Math.max(0, ...shown.map((e) => (e.summary.length > 0 ? cellWidth(e.summary) + 2 : 0))) : 0;
   // While browsing on a wide terminal the sentences keep one column for the whole list, so they do not jump sideways
   // as it scrolls; every name is shown whole, because it is what a person types.
-  const longestName = Math.max(...(browsing && innerWidth >= 70 ? entries : shown).map((e) => e.name.length));
+  const longestName = Math.max(...(browsing && innerWidth >= 70 ? entries : shown).map((e) => cellWidth(e.name)));
   const nameWidth = fileRows
     ? Math.max(1, Math.min(longestName, innerWidth - 2 - summaryCells))
     : Math.min(surface === "value" ? Math.max(narrow ? 12 : 16, Math.floor(innerWidth * 0.6)) : narrow ? 12 : browsing ? 24 : 16, longestName);
@@ -559,7 +554,7 @@ export function SlashMenu({ theme, entries, selected, columns, maxRows, tabEntri
   // summaries still start at one x. It gives way first as the terminal narrows.
   const hints = surface === "command" && !browsing ? shown.map((entry) => slashMenuArgHint(entry) ?? "") : shown.map(() => "");
   const hintCap = innerWidth >= 90 ? 22 : innerWidth >= 70 ? 16 : innerWidth >= 56 ? 10 : 0;
-  const hintWidth = Math.min(hintCap, Math.max(0, ...hints.map((hint) => hint.length)));
+  const hintWidth = Math.min(hintCap, Math.max(0, ...hints.map((hint) => cellWidth(hint))));
   // QA #16 — the footer degrades gracefully instead of wrapping: full → terse → minimal.
   const footerCandidates = surface === "command" ? [] : footerCandidatesFor(surface, quickPickEnabled);
   const footer = footerCandidates.find((candidate) => candidate.length <= innerWidth) ?? footerCandidates.at(-1);
@@ -585,13 +580,13 @@ export function SlashMenu({ theme, entries, selected, columns, maxRows, tabEntri
       {shown.map((entry, i) => {
         const active = start + i === selected;
         const quickPick = quickPickEnabled ? start + i + 1 : undefined;
-        const truncated = !fileRows && entry.name.length > nameWidth;
+        const truncated = !fileRows && cellWidth(entry.name) > nameWidth;
         const name = fileRows
-          ? truncatePathMiddle(entry.name, nameWidth).padEnd(nameWidth)
-          : truncated ? entry.name.slice(0, nameWidth - 1) + "…" : entry.name.padEnd(nameWidth);
+          ? padToCells(truncatePathMiddle(entry.name, nameWidth), nameWidth)
+          : padToCells(cutToCells(entry.name, nameWidth), nameWidth);
         // Only positions inside the visible text (a cut name keeps its ellipsis plain).
-        const visibleChars = fileRows ? 0 : truncated ? nameWidth - 1 : entry.name.length;
-        const hint = hintWidth > 0 ? truncateToWidth(hints[i] ?? "", hintWidth).padEnd(hintWidth) : "";
+        const visibleChars = fileRows ? 0 : truncated ? headOf(entry.name, nameWidth - 1).length : entry.name.length;
+        const hint = hintWidth > 0 ? padToCells(cutToCells(hints[i] ?? "", hintWidth), hintWidth) : "";
         // Budget the one-line summary against what remains of the row; never let it wrap.
         const used = 2 + nameWidth + (hintWidth > 0 ? 1 + hintWidth : 0) + (quickPick !== undefined ? 2 + String(quickPick).length : 0) + 2;
         const summary = truncateToWidth(`${entry.recent === true ? "recent · " : ""}${slashMenuText(entry)}`, innerWidth - used);

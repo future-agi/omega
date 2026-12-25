@@ -44,16 +44,23 @@ const FIRST: Record<SmallWindowCard, string> = {
   command: "npm install left-pad",
   "long command": "node scripts/step-0.mjs",
   "web page": "https://docs.example.com",
+  "file outside": "-milk",
+  "whole file outside": "whole file replaced, 3 lines go",
   "several files": "one.jpg -> first.jpg",
   "sign-in": "Omega is paused",
 };
 
-async function open(name: SmallWindowCard, rows: number, columns: number) {
+async function open(
+  name: SmallWindowCard,
+  rows: number,
+  columns: number,
+  request: TuiApprovalRequest = cards[name],
+) {
   const onDecide = vi.fn();
   const view = render(
     <ApprovalOverlay
       theme={defaultTuiTheme}
-      request={cards[name]}
+      request={request}
       onDecide={onDecide}
       columns={columns}
       rows={rows}
@@ -101,6 +108,66 @@ it("the browser sign-in card never cuts its address: where it has no room it tak
   expect(card.onDecide.mock.calls).toEqual([["deny"]]);
 });
 
+const OUTSIDE = ["file outside", "whole file outside"] as const;
+
+it.each(
+  OUTSIDE.flatMap((name) =>
+    ROWS.flatMap((rows) => COLUMNS.map((columns) => [name, rows, columns] as const)),
+  ).filter(([name, rows, columns]) => !isTooSmallFor(name, rows, columns)),
+)("%s the open folder: its whole path stands on the card at %ix%i, also behind `v`", async (name, rows, columns) => {
+  const { standing } = cards[name];
+  expect(standing!.at(-1)).toMatch(/^outside the open folder shop: \/.*\/notes\/todo\.txt$/u);
+  const card = await open(name, rows, columns);
+  const isThere = (): void => {
+    for (const line of standing!) expect(card.screen()).toContain(packed(line));
+  };
+  isThere();
+  vi.advanceTimersByTime(2_000);
+  await pause(20);
+  isThere();
+  await card.press("v");
+  isThere();
+});
+
+it.each(OUTSIDE)("%s: an ordinary path has its room in the smallest window", async (name) => {
+  const where = "outside the open folder shop: /Users/ana/notes/todo.txt";
+  const standing = [...cards[name].standing!.slice(0, -1), where];
+  const card = await open(name, 8, 40, { ...cards[name], standing });
+  vi.advanceTimersByTime(2_000);
+  await pause(20);
+  for (const line of standing) expect(card.screen()).toContain(packed(line));
+  expect(card.screen()).not.toContain(packed("window too small"));
+  await card.press("v");
+  // Page by page: a jump to the end leaves lines unread, and then `1` is no yes.
+  for (let page = 0; page < 12 && !card.screen().includes(packed("that is all")); page += 1)
+    await card.press(" ");
+  await card.press("q");
+  await card.press("1");
+  expect(card.onDecide.mock.calls).toEqual([["once"]]);
+}, 30_000);
+
+it("a path without room for all of it takes no yes", async () => {
+  const card = cards["file outside"];
+  const long = `outside the open folder shop: /${"long-folder-name/".repeat(12)}todo.txt`;
+  const small = await open("file outside", 8, 40, { ...card, standing: [long] });
+  await small.press("1");
+  await small.press("2");
+  expect(small.onDecide).not.toHaveBeenCalled();
+  await small.press(String.fromCharCode(27));
+  expect(small.onDecide.mock.calls).toEqual([["deny"]]);
+  cleanup();
+  const large = await open("file outside", 24, 40, { ...card, standing: [long] });
+  expect(large.screen()).toContain(packed(long));
+  await large.press("1");
+  expect(large.onDecide.mock.calls).toEqual([["once"]]);
+});
+
+it("the card of a file outside opens on no", async () => {
+  const card = await open("file outside", 20, 80);
+  await card.press("\r");
+  await vi.waitFor(() => expect(card.screen()).toContain(packed("you said no")));
+});
+
 it("no key is silent: a yes before `v` and an answer inside `v` both say why nothing happened", async () => {
   const card = await open("many lines", 10, 80);
   await card.press("1");
@@ -114,9 +181,14 @@ it("no key is silent: a yes before `v` and an answer inside `v` both say why not
   expect(card.onDecide).not.toHaveBeenCalled();
 });
 
+/** The sign-in address and the long path of a folder for tests have no room there, and then the card takes only a no. */
+function isTooSmallFor(name: SmallWindowCard, rows: number, columns: number): boolean {
+  return rows === 8 && columns === 40 && /sign-in|outside/u.test(name);
+}
+
 describe.each(SMALL_WINDOW_CARDS)("%s", (name) => {
   const sizes = ROWS.flatMap((rows) => COLUMNS.map((columns) => [rows, columns] as const));
-  it.each(sizes.filter(([rows, columns]) => name !== "sign-in" || rows > 8 || columns > 40))(
+  it.each(sizes.filter(([rows, columns]) => !isTooSmallFor(name, rows, columns)))(
     "keeps its choices and its first line on the screen at %ix%i, and counts the rest",
     async (rows, columns) => {
       const card = await open(name, rows, columns);
@@ -130,7 +202,7 @@ describe.each(SMALL_WINDOW_CARDS)("%s", (name) => {
       await card.press("1");
       if (card.onDecide.mock.calls.length === 0) {
         // Something that has to be read has no row here. The card says so, and `v` shows it.
-        const [, counted] = /\+(\d+)lines?,vshows/u.exec(card.screen()) ?? [];
+        const [, counted] = /(?:\+|Pressvfirst,)(\d+)lines?/u.exec(card.screen()) ?? [];
         const said = packed(`Press v first, ${counted} lines are not on the screen`);
         expect(card.screen()).toContain(said.slice(0, 24));
         await card.press("v");

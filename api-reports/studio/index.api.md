@@ -1158,7 +1158,6 @@ class PostgresStudioRunIndexStore implements StudioRunIndexStore {
     endQueuedRevision(runId: string, runtime: RuntimeIdentity, status: "failed" | "cancelled", at: string): Promise<boolean>;
     // (undocumented)
     failQueued(id: string, at: string): Promise<boolean>;
-    // (undocumented)
     get(id: string): Promise<StudioRunIndexEntry | undefined>;
     // (undocumented)
     hasQueuedWork(runId: string): Promise<boolean>;
@@ -1166,7 +1165,6 @@ class PostgresStudioRunIndexStore implements StudioRunIndexStore {
     interrupt(id: string, ownerAttempt: string | undefined, at: string): Promise<boolean>;
     // (undocumented)
     readonly leases: PostgresStudioRuntimeLeases;
-    // (undocumented)
     list(): Promise<StudioRunIndexEntry[]>;
     maskInfoOf(id: string): Promise<{
         readonly scope: string | null;
@@ -3521,7 +3519,6 @@ class StudioRunIndex {
     endOwnedRevision(id: string, owner: StudioRunOwner, at: string, cancelled: boolean): StudioRunStatus | undefined;
     failQueued(id: string, at: string): boolean;
     failWaiting(id: string, at: string): boolean;
-    // (undocumented)
     get(id: string): StudioRunIndexEntry | undefined;
     interrupt(id: string, ownerAttempt: string | undefined, at: string): boolean;
     keepLatestCheckpoint(id: string): boolean;

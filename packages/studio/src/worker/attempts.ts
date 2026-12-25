@@ -10,12 +10,14 @@ import { workerTraceReviewerNotes } from "../runs/executor.js";
 import type { StudioAskedRunRecorder } from "../runs/asked-run-store.js";
 import { ambientBridgeConfigurable } from "@omega/studio-adapter-bridge/ambient-configurable";
 import {
-  createId, type AgentWorkflowRunInput, type AgentWorkflowRunOutput, type AgentWorkflowStreamEvent,
+  createId, type AgentWorkflowCheckpoint, type AgentWorkflowRunInput, type AgentWorkflowRunOutput, type AgentWorkflowStreamEvent,
   type OmegaWorkflowResumeOptions, type OmegaWorkflowRunOptions, type WorkflowBreakpoints, type WorkflowChildCheckpointStore
 } from "@omega/core";
 import { STUDIO_SUBAGENT_EVENT_KIND, StudioProtocolError, type StudioErrorCode } from "@omega/studio-protocol";
 import type { StudioAttemptCallsOption } from "../runs/executor.js";
 import type { StudioAttemptCalls } from "../tool-approvals/attempt-scope.js";
+import { sharingParts } from "../runs/checkpoint-difference.js";
+import { checkpointsInRow, checkpointTexts } from "../runs/checkpoint-rows.js";
 import { applyStudioChildStoreCall } from "./child-store-channel.js";
 import { StudioIpcRemoteError, type StudioIpc } from "./ipc.js";
 import type {
@@ -52,6 +54,29 @@ interface Inflight {
   readonly channel: StudioParentIpc;
   /** The attempt's child checkpoint store, which a worker that cannot open it calls through `childStore`. */
   readonly childStore: WorkflowChildCheckpointStore | undefined;
+  /** The run's own checkpoints as this attempt has them: those it began with, and those its events carried, the last one `newest`. */
+  readonly checkpoints: Map<string, AgentWorkflowCheckpoint>;
+  newest: AgentWorkflowCheckpoint | undefined;
+}
+
+/** The most JSON (in UTF-16 units) of previous checkpoints a resume point carries whole: 64 Mi. The channel's messages are single texts. */
+const PREVIOUS_CHECKPOINTS_MAX = 64 * 1024 * 1024;
+
+/** The resume point as it is sent: a long run's previous checkpoints go as differences, which the worker reads back (worker/exec.ts). */
+function sentResumePoint(from: StudioWorkerResumePoint): StudioWorkerResumePoint {
+  if (!Array.isArray(from.previousCheckpoints) || checkpointsInRow(from.previousCheckpoints, PREVIOUS_CHECKPOINTS_MAX) !== undefined) return from;
+  return { ...from, previousCheckpoints: [], previousCheckpointTexts: checkpointTexts(from.previousCheckpoints) };
+}
+
+/** The run with each checkpoint its worker only named (worker/exec.ts returnableRun) put back. */
+function withCheckpoints(run: AgentWorkflowRunOutput, held: ReadonlyMap<string, AgentWorkflowCheckpoint>): AgentWorkflowRunOutput {
+  if (!Array.isArray(run?.checkpoints) || run.checkpoints.every((checkpoint) => Object.hasOwn(checkpoint, "state"))) return run;
+  return { ...run, checkpoints: run.checkpoints.map((checkpoint) => {
+    if (Object.hasOwn(checkpoint, "state")) return checkpoint;
+    const whole = held.get(checkpoint.id);
+    if (whole === undefined) throw new Error(`The worker named a checkpoint of run ${run.id} that Studio does not have`);
+    return whole;
+  }) };
 }
 
 /** How many settled attempts keep their event hook for a late subagent end. */
@@ -89,6 +114,10 @@ export class StudioRemoteAttempts {
       }
       const runnerEvent = event as unknown as AgentWorkflowStreamEvent;
       if (inflight.runId === undefined && runnerEvent.kind === "workflow.started" && typeof runnerEvent.workflowRunId === "string") inflight.runId = runnerEvent.workflowRunId;
+      if (runnerEvent.checkpoint !== undefined && (runnerEvent.path?.length ?? 0) === 0) {
+        inflight.newest = sharingParts(inflight.newest, runnerEvent.checkpoint);
+        inflight.checkpoints.set(inflight.newest.id, inflight.newest);
+      }
       await inflight.onEvent?.(runnerEvent);
       if (inflight.announce && runnerEvent.kind === "workflow.started") {
         this.onRunStarted({ runId: runnerEvent.workflowRunId, entryId: inflight.entryId, generation: inflight.generation });
@@ -160,7 +189,8 @@ export class StudioRemoteAttempts {
     const childCheckpointsUnreachable = childStore !== undefined && childCheckpointsLocation === undefined;
     const named = Object.hasOwn(attempt.options, "childCheckpointsRunId") ? attempt.options.childCheckpointsRunId : undefined;
     const childCheckpointsRunId = typeof named === "string" && named !== "" ? named : undefined;
-    this.inflight.set(id, { entryId: attempt.entryId, generation, onEvent, breakpoints, announce: attempt.from === undefined, calls: studioCalls, askedRuns: studioAskedRuns, channel: ipc,
+    const checkpoints = new Map((attempt.from?.previousCheckpoints ?? []).map((checkpoint) => [checkpoint.id, checkpoint]));
+    this.inflight.set(id, { entryId: attempt.entryId, generation, onEvent, breakpoints, announce: attempt.from === undefined, calls: studioCalls, askedRuns: studioAskedRuns, channel: ipc, checkpoints, newest: attempt.from?.previousCheckpoints?.at(-1),
       childStore: Object.hasOwn(attempt.options, "childCheckpoints") ? attempt.options.childCheckpoints as WorkflowChildCheckpointStore | undefined : undefined });
     const abort = () => {
       const reason = signal?.reason as unknown;
@@ -183,7 +213,7 @@ export class StudioRemoteAttempts {
           : breakpoints === undefined ? {} : { breakpoints: breakpoints as WorkflowBreakpoints }),
         liveBreakpoints: typeof breakpoints === "function",
         ...(studioCalls !== undefined && Object.hasOwn(studioCalls, "fence") ? { fenced: true } : {}),
-        ...(attempt.from === undefined ? {} : { from: attempt.from }),
+        ...(attempt.from === undefined ? {} : { from: sentResumePoint(attempt.from) }),
         ...(attempt.options.studioSessionRevision === undefined ? {} : { sessionRevision: attempt.options.studioSessionRevision }),
         // Read only when the options hold it themselves, like traceParent: never an inherited value.
         ...(Object.hasOwn(attempt.options, "studioServerAuthUser") && attempt.options.studioServerAuthUser !== undefined
@@ -202,7 +232,7 @@ export class StudioRemoteAttempts {
         ...(bridgeConfigurable === undefined ? {} : { bridgeConfigurable })
       });
       if (signal?.aborted === true) abort();
-      return await running;
+      return withCheckpoints(await running, checkpoints);
     } catch (error) {
       // A protocol error the worker raised keeps its code and status here.
       if (error instanceof StudioIpcRemoteError && error.name === "StudioProtocolError" && error.code !== undefined) {

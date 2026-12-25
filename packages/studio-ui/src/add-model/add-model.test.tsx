@@ -27,8 +27,8 @@ function fakeClient(answer: (method: string, path: string, body: unknown) => unk
 
 describe("the sheet's words and ways", () => {
   it("says what the agent is written for and what is missing, by provider name", () => {
-    expect(needLine("Support", NEED)).toBe("Support is written for vertex:gemini-3.5-flash. Studio found no Google credentials on this machine.");
-    expect(needLine("Support", { ...NEED, provider: null })).toBe("Support is written for vertex:gemini-3.5-flash. Studio found no credentials for it on this machine.");
+    expect(needLine("Support", NEED)).toBe("Support is written for vertex:gemini-3.5-flash. Studio found no Google credentials in the environment it runs in.");
+    expect(needLine("Support", { ...NEED, provider: null })).toBe("Support is written for vertex:gemini-3.5-flash. Studio found no credentials for it in the environment it runs in.");
     // Opened from a failure card whose model refused the credentials found: it never says none were found.
     expect(needLine("Support", { ...NEED, ready: true }, true)).toBe("Support is written for vertex:gemini-3.5-flash. Google refused the credentials Studio found on this machine.");
     expect(needLine("Support", { ...NEED, ready: true, provider: null }, true)).toBe("Support is written for vertex:gemini-3.5-flash. The provider refused the credentials Studio found on this machine.");
@@ -44,10 +44,10 @@ describe("the sheet's words and ways", () => {
     const sheet = initialSheet(NEED);
     expect(phaseLine("checking", NEED)).toBe("Checking…");
     expect(phaseLine(afterKeyCheck(sheet, "refused").phase, NEED)).toBe("Google refused this key.");
-    expect(phaseLine(afterKeyCheck(sheet, "unreachable").phase, NEED)).toBe("Couldn't reach Google. Your key is kept for this session; press Continue to try again.");
-    expect(phaseLine("still-missing", NEED)).toBe("Studio still finds no Google credentials on this machine.");
+    expect(phaseLine(afterKeyCheck(sheet, "unreachable").phase, NEED)).toBe("Couldn't check this key with Google just now. It is kept for this session: press Send anyway to use it, or Continue to check it again.");
+    expect(phaseLine("still-missing", NEED)).toBe("Studio still finds no Google credentials in the environment it runs in.");
     expect(phaseLine("still-missing", { ...NEED, setupNeedsRestart: true }))
-      .toBe("Studio still finds no Google credentials on this machine. What the setup sets is read when omega dev starts: start it again, then open the link it prints.");
+      .toBe("Studio still finds no Google credentials in the environment it runs in. What the setup sets is read when omega dev starts: start it again, then open the link it prints.");
     expect(afterKeyCheck(sheet, "kept").phase).toBe("idle");
   });
 

@@ -7,7 +7,7 @@
  * A phase name is script data: it is written through the card's visible escaping, plus "\n", so the chip stays one
  * line and no control, bidi or zero-width character reaches the terminal.
  */
-import stringWidth from "string-width";
+import { cellWidth } from "./cell-width.js";
 import { escapeOrchestrationScriptText } from "./orchestration-script-escape.js";
 import type { OrchestrationLiveRun, OrchestrationRunRegistry } from "./orchestration-script-registry.js";
 
@@ -38,13 +38,13 @@ function doneCount(run: OrchestrationLiveRun): number {
 
 function fitText(text: string, columns: number, display: (text: string) => string = (value) => value): string {
   const full = display(text);
-  if (stringWidth(full) <= columns) return full;
+  if (cellWidth(full) <= columns) return full;
   if (columns <= 0) return "";
   let left = columns - 1;
   let prefix = "";
   for (const { segment } of graphemes.segment(text)) {
     const visible = display(segment);
-    const width = stringWidth(visible);
+    const width = cellWidth(visible);
     if (width > left) break;
     left -= width;
     prefix += visible;
@@ -68,8 +68,8 @@ export function formatOrchestrationChip(run: OrchestrationLiveRun, nowMs: number
   let stats = [running, ...(queued !== undefined ? [queued] : []), done, failed, elapsed];
   if (columns === undefined || !Number.isFinite(columns)) return [id, `phase ${escapePhase(phase)}`, ...stats].join(separator);
   const width = Math.max(0, Math.floor(columns));
-  const phaseWidth = () => width - stringWidth([id, "phase ", ...stats].join(separator));
-  const minPhaseWidth = Math.min(8, stringWidth(escapePhase(phase)));
+  const phaseWidth = () => width - cellWidth([id, "phase ", ...stats].join(separator));
+  const minPhaseWidth = Math.min(8, cellWidth(escapePhase(phase)));
   for (const secondary of [done, counts.failed > 0 ? queued : failed, counts.failed > 0 ? failed : queued, elapsed]) {
     if (phaseWidth() >= minPhaseWidth) break;
     stats = stats.filter((part) => part !== secondary);

@@ -1,6 +1,7 @@
 import type { JsonObject } from "@omega/core";
 import type { ChatBackgroundTask } from "../background-tasks.js";
 import { advanceTaskTree } from "../task-tree-advance-tool.js";
+import { taskTreeNodeArtifactAnswer } from "../task-tree-node-artifacts/index.js";
 import { inspectTaskTreeStatus } from "../task-tree-status-tool.js";
 import { TaskTreeCancelledError } from "../task-tree-tool.js";
 import type {
@@ -9,6 +10,7 @@ import type {
   TaskTreeDriveRun,
   TaskTreeDriveStopReason,
   TaskTreeDriveStep,
+  TaskTreeEarlierResult,
 } from "./types.js";
 
 export async function driveTaskTree(input: {
@@ -42,7 +44,8 @@ export async function driveTaskTree(input: {
     }
     const stopBefore = stopReasonBeforeAdvance(current);
     if (stopBefore !== undefined) {
-      return driveRun(input.request, initialStatus, current, steps, stopBefore);
+      const run = driveRun(input.request, initialStatus, current, steps, stopBefore);
+      return steps.length === 0 && stopBefore === "complete" ? { ...run, earlierResults: earlierResults(current, tasks) } : run;
     }
 
     const result = await advanceTaskTree({
@@ -90,6 +93,17 @@ export async function driveTaskTree(input: {
   }
 
   return driveRun(input.request, initialStatus, current, steps, stopReasonBeforeAdvance(current) ?? "step_limit");
+}
+
+/** The same tree was done before in this chat. Its results are in the chat's records, but the model may not have them any more. */
+function earlierResults(status: TaskTreeDriveRun["finalStatus"], tasks: readonly ChatBackgroundTask[]): readonly TaskTreeEarlierResult[] {
+  return status.nodes.flatMap(({ id, title, taskId }) => {
+    const task = tasks.find((one) => one.id === taskId);
+    const result = task?.artifact?.result ?? task?.result;
+    const text = result === undefined ? "" : taskTreeNodeArtifactAnswer(result).trim();
+    const completedAt = task?.completedAt ?? task?.artifact?.createdAt;
+    return text === "" ? [] : [{ node: { id, title }, text, ...(completedAt === undefined ? {} : { completedAt }) }];
+  });
 }
 
 function driveRun(

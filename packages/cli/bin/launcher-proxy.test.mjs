@@ -68,6 +68,21 @@ test("requires a configured HTTP(S) proxy and avoids a second re-exec", () => {
   );
 });
 
+test("NODE_USE_ENV_PROXY=0 keeps the proxy off, and no other value does", () => {
+  const restarts = (value) =>
+    shouldReexecWithEnvProxy({
+      version: "22.21.0",
+      env: {
+        HTTPS_PROXY: "http://proxy",
+        ...(value === undefined ? {} : { NODE_USE_ENV_PROXY: value }),
+      },
+      execArgv: [],
+    });
+  assert.equal(restarts("0"), false);
+  // Node itself does not read these as yes. Omega went through the proxy with them and still does.
+  for (const value of [undefined, "", "true", "yes"]) assert.equal(restarts(value), true, value);
+});
+
 test("the source launcher re-execs once and preserves the launcher argv", {
   skip: !nodeSupportsEnvProxy(process.versions.node),
 }, () => {

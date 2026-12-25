@@ -8,6 +8,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { Terminal } from "@xterm/headless";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { loopbackOnlyNodeOptions } from "./loopback-only.test-helper.js";
 
 /**
  * The live activity line and the background tray in a real terminal: the real `omega chat` from this
@@ -246,6 +247,7 @@ function freshMachine(extra: Record<string, string> = {}): {
       HTTP_PROXY: "http://127.0.0.1:9",
       HTTPS_PROXY: "http://127.0.0.1:9",
       NO_PROXY: "127.0.0.1",
+      NODE_OPTIONS: loopbackOnlyNodeOptions(base), // also where Node does not read the proxy variables
       ...extra,
     },
   };
@@ -396,7 +398,7 @@ describe.skipIf(process.platform === "win32")("live activity in a real terminal"
       await session.submit("STALL-ANSWER please");
       await session.until(/no data for [345]s/, "the quiet note", 15_000);
       const stalled = await session.until(
-        /! .*no data for [6-9]s.*esc to stop · ↑ to resend/,
+        /! .*no data for [6-9]s.*esc to stop, then ↑ to resend/,
         "the stall warning",
         15_000,
       );

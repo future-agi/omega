@@ -241,7 +241,7 @@ describe("openrouter: Gemini reservations follow the cache marker", () => {
   it("refuses the same call with a marker on the same budget, before it is sent", async () => {
     const run = budgeted(build, undefined, await smallBudget());
     await expect(run.provider.generate(marked)).rejects.toThrow(
-      /No output token fits the remaining USD budget/,
+      /^Cost limit too low \(\$/,
     );
     expect(run.bodies).toHaveLength(0);
   });

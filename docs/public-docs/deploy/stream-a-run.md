@@ -45,7 +45,7 @@ To stream an [A2A](a2a-endpoint.md) task instead, send `message/stream` to `/a2a
 <details><summary>Source</summary>
 
 - `packages/agent-server/src/serve/mounts/studio.ts:1-5`
-- `packages/studio/src/routes/runs.ts:473-474`
+- `packages/studio/src/routes/runs.ts:474-475`
 - `packages/studio/src/routes/stream.ts:14-18`
 - `packages/studio/src/stream/run-stream.ts:15-55`
 - `packages/studio/src/stream/thread-stream.ts:1-6`

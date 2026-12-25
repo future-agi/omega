@@ -25,7 +25,7 @@ describe("chat-steering — foldSteeringInput", () => {
 
   it("uses the no-output framing when the barge-in preceded any output", () => {
     const folded = foldSteeringInput(userLine, { interruptedTurn: 1, partialChars: 0 });
-    expect(folded).toContain("before you produced any output");
+    expect(folded).toContain("before your answer was finished");
     expect(folded).not.toContain("mid-stream");
   });
 

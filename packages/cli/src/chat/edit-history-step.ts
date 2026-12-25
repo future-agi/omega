@@ -24,6 +24,7 @@ import {
   keptCopyNote,
   landsInWorkspace,
 } from "./edit-undo-copy.js";
+import { changePinned, NotChanged } from "./pinned-file.js";
 import type { ChatEditDelta, ChatEditReply, ChatEditSide } from "./types.js";
 
 /** Files left alone together, and why. `retry`: it can work later. `force`: it can work with --force. */
@@ -36,6 +37,8 @@ export interface LeftFiles {
   readonly at: string;
   /** The person, or something else, deleted that one. */
   readonly gone: boolean;
+  /** They lie outside the open folder. */
+  readonly outside: boolean;
 }
 
 export interface EditStep {
@@ -192,6 +195,8 @@ interface Content {
 interface Track {
   readonly path: string;
   readonly file: string;
+  /** It lies outside the open folder, and the person had allowed the change. */
+  readonly outside: boolean;
   readonly first: Content;
   readonly hashes: Set<string>;
   last: Content;
@@ -221,6 +226,7 @@ function stepGroup(
       force: canForce && !force,
       at,
       gone,
+      outside: edits.every((edit) => edit.outside === true),
     },
   });
   const lost = edits.find((edit) => edit.cannotUndo !== undefined);
@@ -239,6 +245,7 @@ function stepGroup(
     const track = tracks.get(file) ?? {
       path: nameOf(one),
       file,
+      outside: one.outside === true,
       first: from,
       last: from,
       hashes: new Set<string>(),
@@ -248,7 +255,9 @@ function stepGroup(
     track.last = to;
     tracks.set(file, track);
   }
-  const outside = [...tracks.values()].find((one) => !landsInWorkspace(workspaceRoot, one.file));
+  const outside = [...tracks.values()].find(
+    (one) => !one.outside && !landsInWorkspace(workspaceRoot, one.file),
+  );
   if (outside !== undefined) return leave(outside.path, NOT_IN_WORKSPACE);
 
   const files = [...tracks.values()].map((track) => {
@@ -277,7 +286,7 @@ function stepGroup(
   try {
     if (changed !== undefined && !dryRun)
       for (const one of todo)
-        if (one.now.kind !== "none") copies.push(keepCopy(workspaceRoot, one.file));
+        if (one.now.kind !== "none") copies.push(keepCopy(workspaceRoot, one.file, one.outside));
   } catch (error) {
     return leave(changed!, (error as Error).message);
   }
@@ -290,11 +299,13 @@ function stepGroup(
   try {
     for (const one of dryRun ? [] : ordered) {
       touched.push(one);
-      put(one.file, one.last, one.now.kind === "none" || one.first.mode !== one.last.mode);
+      if (one.outside) putOutside(one.file, one.last, one.hash);
+      else put(one.file, one.last, one.now.kind === "none" || one.first.mode !== one.last.mode);
     }
   } catch (error) {
     for (const one of touched) {
       try {
+        if (one.outside) continue; // written whole or not at all
         if (one.now.kind === "none") rmSync(one.file, { force: true });
         else if (one.now.kind === "file") put(one.file, one.now, true);
       } catch {
@@ -352,6 +363,17 @@ function put(file: string, content: Pick<Content, "bytes" | "mode">, setMode: bo
   if (setMode && content.mode !== undefined) chmodSync(file, content.mode);
 }
 
+/** The same for a file outside the open folder: only through its own folder, and only over what was looked at. */
+function putOutside(file: string, content: Pick<Content, "bytes" | "mode">, seen: string): void {
+  changePinned(file, (now) => {
+    if ((now === undefined ? NO_FILE : sha256(now.bytes)) !== seen)
+      throw new NotChanged("it changed just now");
+    if (content.bytes === null) return null;
+    const bytes = typeof content.bytes === "string" ? Buffer.from(content.bytes) : content.bytes;
+    return { bytes, ...(content.mode === undefined ? {} : { mode: content.mode }) };
+  });
+}
+
 const sha256 = (content: string | Uint8Array): string =>
   createHash("sha256").update(content).digest("hex");
 const NO_FILE = "no file";
@@ -388,6 +410,7 @@ export function describeEditStep(command: "undo" | "redo", step: EditStep, asked
       ? forceHint(
           command,
           canForce.some((one) => !one.gone),
+          canForce.every((one) => one.outside),
         )
       : undefined;
   const again = `Run /${command} again for the message ${command === "undo" ? "before" : "after"} it`;

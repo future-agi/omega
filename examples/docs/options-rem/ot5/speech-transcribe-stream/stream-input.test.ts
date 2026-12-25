@@ -33,7 +33,7 @@ test("each field reaches every chunk's request", async (t) => {
 
 test("defaults, audio against audioStream, and neither", async () => {
   const { requests } = await withAudioApi(() => drain(buffered().transcribeStream!({ audio: said("hello") })));
-  assert.deepEqual(requests, [{ fields: { model: "whisper-1" }, file: "audio/wav audio.wav" }],
+  assert.deepEqual(requests, [{ fields: { model: "gpt-transcribe" }, file: "audio/wav audio.wav" }],
     "one request for whole audio; the provider's defaults fill the rest");
   const both = await withAudioApi(() => drain(buffered().transcribeStream!({
     audio: said("ignored"),

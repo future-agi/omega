@@ -10,6 +10,7 @@ import {
   pageDecisionDisplay,
   projectDecisionField,
   projectRedactedDecisionField,
+  redactedPreviewText,
   serializeDecisionDisplayJson,
   serializeDecisionJson,
   type DecisionDisplay,
@@ -542,5 +543,38 @@ describe("K1 decision-surface projection contract", () => {
       expect(pages.map((page) => page.text)).toEqual(["[masked]"]);
       expect(pages.map((page) => page.hasHidden)).toEqual([false]);
     }
+  });
+});
+
+describe("the text of a preview without its map", () => {
+  const pieces = ["a", "word ", "\\", "\t", "\n", "\u0000", "\u200b", "\u202e", "\u00ad", "\ud800", "\udc00", "\u{1f469}\u200d\u{1f467}", "\u{e0041}", "\u4e16", "\u{1d173}"];
+  it("is the same as with it", () => {
+    let state = 7;
+    const next = (below: number): number => (state = (state * 48_271) % 2_147_483_647) % below;
+    const text = (most: number): string => Array.from({ length: next(most) }, () => pieces[next(pieces.length)]!).join("");
+    for (let round = 0; round < 400; round += 1) {
+      const parts = Array.from({ length: 1 + next(4) }, () => [text(12), `S${text(4)}S`, `[${text(3)}]`] as const);
+      let original = "";
+      const redactions = parts.map(([before, secret, replacement]) => {
+        const start = original.length + before.length;
+        original += `${before}${secret}`;
+        return { start, end: original.length, replacement };
+      }).filter(({ start, end }) => !splitsPair(original, start) && !splitsPair(original, end));
+      const withMap = layoutDecisionProjection(projectRedactedDecisionField("f", original, () => redactions), "preview").text;
+      expect(redactedPreviewText(original, redactions), JSON.stringify(original)).toBe(withMap);
+    }
+  });
+  const splitsPair = (text: string, at: number): boolean => /[\ud800-\udbff]/u.test(text[at - 1] ?? "") && /[\udc00-\udfff]/u.test(text[at] ?? "");
+
+  it("refuses the same redactions", () => {
+    for (const spans of [[{ start: 2, end: 1, replacement: "x" }], [{ start: 0, end: 9, replacement: "x" }], [{ start: 0, end: 1, replacement: "" }],
+      [{ start: 1, end: 3, replacement: "x" }, { start: 2, end: 4, replacement: "x" }]]) expectProjectionError(() => redactedPreviewText("abcd", spans));
+  });
+
+  it("is made at once for 900,000 characters", () => {
+    const long = "const value = compute(1); // the quick brown fox\n".repeat(18_000);
+    const from = performance.now();
+    expect(redactedPreviewText(long, [])).toBe(long);
+    expect(performance.now() - from).toBeLessThan(500);
   });
 });

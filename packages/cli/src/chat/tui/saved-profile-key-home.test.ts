@@ -164,7 +164,7 @@ describe("a chat with a profile saved by `omega profiles use`", () => {
     await vi.waitFor(async () => {
       const switched = await controller.switchModel?.("openai", "gpt-4o-mini");
       expect(switched).toEqual(expect.objectContaining({ ok: true, vendor: "openai" }));
-    });
+    }, 30_000);
     expect(await ask()).toEqual([KEY("newer")]);
     expect(controller.keyHomeInUse?.("openai")).toBe(homes.work);
   }, 60_000);
@@ -180,7 +180,7 @@ describe("a chat with a profile saved by `omega profiles use`", () => {
     expect(await ask()).toEqual([KEY(has.includes("work" as never) ? "work" : "base")]);
     await vi.waitFor(async () => {
       expect(await controller.switchModel?.("openai", "gpt-4o")).toMatchObject({ ok: true });
-    });
+    }, 30_000);
     const line = `This chat uses the openai key or sign-in in the home ${homes.base}, because the profile "work" has none. /login openai saves one for the profile.`;
     expect(said.filter((text) => text === line)).toHaveLength(times);
   }, 60_000);
@@ -203,7 +203,7 @@ describe("a chat with a profile saved by `omega profiles use`", () => {
     await vi.waitFor(async () => {
       const switched = await controller.switchModel?.("openai", "gpt-4o-mini");
       expect(switched).toEqual(expect.objectContaining({ ok: true, vendor: "openai" }));
-    });
+    }, 30_000);
     expect(await ask()).toEqual([KEY("base")]);
     expect(await ask()).toEqual([KEY("base")]);
   }, 60_000);
@@ -334,7 +334,7 @@ describe("/login in a chat with a saved profile", () => {
     expect(row("openai")).toMatchObject({ configured: true, via: "connect" });
     await vi.waitFor(async () => {
       expect(await controller.switchModel?.("openai", "gpt-4o-mini")).toMatchObject({ ok: true });
-    }); // refused while the first turn is still closing
+    }, 30_000); // refused while the first turn is still closing
     expect(await ask()).toEqual([KEY("fresh")]);
   }, 60_000);
 

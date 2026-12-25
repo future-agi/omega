@@ -17,6 +17,7 @@
  * Pure and width-parameterised, so it is testable at any terminal width and shared by every receipt
  * surface through one renderer (`components/ReceiptBlock.tsx`) rather than four local patches.
  */
+import { cellWidth, lettersOf } from "../cell-width.js";
 
 /** Below this a "wrap" is meaningless — the caller gets the line back untouched. */
 const MIN_USABLE_WIDTH = 8;
@@ -36,35 +37,9 @@ const INLINE_LABEL_RE = /^([^\s:][^:]{0,38}):[^\S\r\n]/u;
 /** A run of 2+ spaces: how every column-aligned receipt separates its label from its value. */
 const COLUMN_GAP_RE = /[^\S\r\n]{2,}/u;
 
-/**
- * Terminal cell width. Ink measures with `string-width`; this is the same rule for the characters a
- * receipt can hold (ASCII, `·`, box drawing, arrows) and never UNDER-counts a wide glyph, so a
- * wrapped line can not come out wider than the caller's budget.
- */
+/** Terminal cells of a receipt's text; a tab, which has no width of its own, counts as one. */
 export function receiptCellWidth(text: string): number {
-  let width = 0;
-  for (const char of text) {
-    const code = char.codePointAt(0) ?? 0;
-    if (code === 0x200d || (code >= 0xfe00 && code <= 0xfe0f)) continue; // ZWJ + variation selectors
-    width += isWideCodePoint(code) ? 2 : 1;
-  }
-  return width;
-}
-
-/** East-Asian Wide/Fullwidth plus the emoji planes — the only things a terminal paints two cells wide. */
-function isWideCodePoint(code: number): boolean {
-  return (
-    (code >= 0x1100 && code <= 0x115f)
-    || (code >= 0x2e80 && code <= 0xa4cf && code !== 0x303f)
-    || (code >= 0xac00 && code <= 0xd7a3)
-    || (code >= 0xf900 && code <= 0xfaff)
-    || (code >= 0xfe30 && code <= 0xfe6f)
-    || (code >= 0xff00 && code <= 0xff60)
-    || (code >= 0xffe0 && code <= 0xffe6)
-    || (code >= 0x1f300 && code <= 0x1f64f)
-    || (code >= 0x1f900 && code <= 0x1f9ff)
-    || (code >= 0x20000 && code <= 0x3fffd)
-  );
+  return cellWidth(text) + (text.includes("\t") ? text.split("\t").length - 1 : 0);
 }
 
 /** One whitespace-delimited atom plus the whitespace that preceded it (column alignment is content). */
@@ -210,12 +185,16 @@ export function wrapReceiptLine(line: string, width: number): string[] {
     // An atom wider than ANY line (a long path, a signature). Break it where we stand rather than
     // flushing first — flushing would leave the label alone on a line with its value below it.
     let chunk = `${current}${gap}`;
-    for (const char of atom.text) {
-      if (receiptCellWidth(chunk + char) > width && chunk.trimStart().length > 0) {
+    let used = receiptCellWidth(chunk);
+    for (const letter of lettersOf(atom.text)) {
+      const cells = receiptCellWidth(letter);
+      if (used + cells > width && chunk.trimStart().length > 0) {
         out.push(chunk);
         chunk = hangPad;
+        used = receiptCellWidth(chunk);
       }
-      chunk += char;
+      chunk += letter;
+      used += cells;
     }
     current = chunk;
     pending = true;

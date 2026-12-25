@@ -30,8 +30,8 @@ Configure the [definition](#defining-a-tool), [annotations](#annotations), [regi
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `inputSchema` | `"string"` \| `"number"` \| `"integer"` \| `"boolean"` \| `"null"` \| `JsonObject` \| `OmegaJsonSchemaShorthand[]` | No | — | The tool's input as a full JSON Schema or a shorthand: `"string"` for `{ type: "string" }`, a one-item array for an array of that item, or an object map of property shorthands, which becomes an object schema with every key required and no additional properties. A map with a JSON Schema keyword key (`type`, `items`, ...) is read as a finished schema; `{ $params: map }` reads `map` as parameter names. When absent, the tool takes an empty object (`{ type: "object", properties: {}, additionalProperties: false }`). |
-| `execute` | `(input, context) => …` | Yes | — | Runs the tool with the call's arguments and the execution context. A thrown error becomes a failed tool result (`ok: false`) that the model sees; it does not crash the run. |
+| `inputSchema` | `"string"` \| `"number"` \| `"integer"` \| `"boolean"` \| `"null"` \| `JsonObject` \| `OmegaJsonSchemaShorthand[]` | No | — | The tool's input as a full JSON Schema or a shorthand: `"string"` for `{ type: "string" }`, a one-item array for an array of that item, or an object map of property shorthands, which becomes an object schema with every key required and no additional properties. A map with a JSON Schema keyword key (`type`, `items`, ...) is read as a finished schema; `{ $params: map }` reads `map` as parameter names. A Zod schema goes in `schema`, not here. When absent, the tool takes an empty object (`{ type: "object", properties: {}, additionalProperties: false }`). |
+| `execute` | `(input, context) => …` | Yes | — | Runs the tool with the call's arguments and the execution context. A thrown error becomes a failed tool result (`ok: false`) that the model sees; it does not crash the run. A tool that returns nothing gives `null`, and a value JSON cannot write (a BigInt, an object that contains itself) a failed result that says the tool ran. |
 | `name` | `string` | Yes | — | Tool name the model calls it by. It must be unique in a registry; registering a second tool with the same name throws. |
 | `description` | `string` | Yes | — | What the tool does, sent to the model with the schema. The model chooses tools by it. |
 | `annotations` | [`ToolAnnotations`](#annotations) | No | — | Behaviour hints the runtime acts on: read-only, destructive, idempotent, risk level, approval policy and evidence. The approval gate and parallel tool calls read them. |
@@ -56,7 +56,7 @@ The result of `tool()`, and every tool the runtime accepts, is a `ToolDefinition
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:264-275`, `packages/core/src/framework.ts:3383-3413`, `packages/core/src/types.ts:2089-2124`, `packages/core/src/completion-audit.ts:52-58`, `packages/core/src/tool-returns-command.ts:11-20`, `packages/core/src/tools.ts:542-543`, `packages/core/src/tools.ts:633-641`, `packages/core/src/tools.ts:991-1003`, `packages/core/src/workflow-command.ts:178-226`, `packages/core/src/workflow-command.ts:266-275`.
+`packages/core/src/framework.ts:264-275`, `packages/core/src/framework.ts:3383-3413`, `packages/core/src/types.ts:2089-2124`, `packages/core/src/completion-audit.ts:54-60`, `packages/core/src/tool-returns-command.ts:11-20`, `packages/core/src/tools.ts:542-543`, `packages/core/src/tools.ts:633-641`, `packages/core/src/tools.ts:991-1003`, `packages/core/src/workflow-command.ts:178-226`, `packages/core/src/workflow-command.ts:266-275`.
 
 </details>
 
@@ -77,7 +77,7 @@ The result of `tool()`, and every tool the runtime accepts, is a `ToolDefinition
 | `projectResultForModel` | `(output: JsonValue) => JsonValue` | No | — | Optional compact projection used only in the tool-role message sent back to the model. The full tool result remains available to runtime evidence, UI, and callers. |
 | `describeInputError` | `(input, schemaError) => …` | No | — | The tool's own words for a call its `inputSchema` refuses, read when the registry's input validation fails. It gets the call's arguments and the registry's message and returns the error the model reads in its place; `undefined`, a blank or non-string value, a value over 2000 characters, or a throw keeps the registry's message. Set it as the tool's own property. It is not sent to the model and does not change what the schema accepts. |
 | `isAvailable` | `(context) => …` | No | — | Checks whether a run can offer this tool on a model turn or call it as a nested tool step. If set as the tool's own property, only `true` passes the check. A throw or rejection records `hook.failed` with hook `isAvailable`, `errorName`, and, when available, a masked `errorMessage` of at most 200 characters. A direct model call or nested step to a tool withheld for availability returns `ok: false` with `metadata.toolWithdrawn: true` before `beforeTool`, approval or `execute`. The run adds a system notice when it withdraws a prior offer. Workflow tool nodes, MCP server `tools/call` requests and direct registry execution outside a run do not check this property. |
-| `execute` | `(input, context) => …` | Yes | — | Runs the tool with the call's arguments and the execution context. A thrown error becomes a failed tool result (`ok: false`) that the model sees; it does not crash the run. |
+| `execute` | `(input, context) => …` | Yes | — | Runs the tool with the call's arguments and the execution context. A thrown error becomes a failed tool result (`ok: false`) that the model sees; it does not crash the run. A tool that returns nothing gives `null`, and a value JSON cannot write (a BigInt, an object that contains itself) a failed result that says the tool ran. |
 | `isConcurrencySafe` | `(input: JsonObject) => boolean` | No | — | Whether this call may run in a parallel batch, decided from its arguments. It is separate from `readOnly`: `readOnly` says what the tool does, this says whether one call can run beside its siblings. Return `false` to keep a call out of a batch, such as a call to a source that takes one request at a time. `false` only orders the batch: a read that advances a cursor or a session still needs the serial execution-order marker. |
 
 <!-- /fields -->
@@ -164,7 +164,7 @@ These SDK calls are the same in an SDK app you run on your own server. The repla
 
 <details><summary>Source</summary>
 
-Earlier names from replay or a checkpoint: `packages/core/src/runtime.ts:2801-2825`. Route-specific carry, recording and checkpointing: `packages/core/src/tool-wire-aliases.ts:97-131`, `packages/core/src/tool-wire-aliases.ts:133-156`. Allocation and suffixes: `packages/core/src/tool-wire-aliases.ts:175-199`. Regression assertions: JSON replay `packages/core/src/tool-wire-aliases.test.ts:349-370`, full-history handoff `packages/core/src/tool-wire-aliases.test.ts:420-439`, approval `packages/core/src/tool-wire-aliases.test.ts:387-402`.
+Earlier names from replay or a checkpoint: `packages/core/src/runtime.ts:2801-2825`. Route-specific carry, recording and checkpointing: `packages/core/src/tool-wire-aliases.ts:97-131`, `packages/core/src/tool-wire-aliases.ts:133-156`. Allocation and suffixes: `packages/core/src/tool-wire-aliases.ts:175-199`. Regression assertions: JSON replay `packages/core/src/tool-wire-aliases.test.ts:350-371`, full-history handoff `packages/core/src/tool-wire-aliases.test.ts:421-440`, approval `packages/core/src/tool-wire-aliases.test.ts:388-403`.
 
 </details>
 
@@ -188,7 +188,7 @@ Plain `ToolDefinition` objects and `defineTool()` definitions read these three o
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:2089-2124`, `packages/core/src/tools.ts:542-543`, `packages/core/src/tools.ts:633-641`, `packages/core/src/tools.ts:965-969`, `packages/core/src/tools.ts:991-1003`, `packages/core/src/completion-audit.ts:52-58`, `packages/core/src/tool-returns-command.ts:11-20`, `packages/core/src/workflow-command.ts:178-226`, `packages/core/src/workflow-command.ts:266-275`.
+`packages/core/src/types.ts:2089-2124`, `packages/core/src/tools.ts:542-543`, `packages/core/src/tools.ts:633-641`, `packages/core/src/tools.ts:965-969`, `packages/core/src/tools.ts:991-1003`, `packages/core/src/completion-audit.ts:54-60`, `packages/core/src/tool-returns-command.ts:11-20`, `packages/core/src/workflow-command.ts:178-226`, `packages/core/src/workflow-command.ts:266-275`.
 
 </details>
 
@@ -427,7 +427,7 @@ export async function main(signal = new AbortController().signal) {
 3. The run's `metadata`, whole.
 4. The caller sets the identity, the metadata and the signal for each run.
 
-`execute(input, context)` is required. `input` is the arguments after validation, plus `callId`, the id of the model's call. It is an object with no prototype, so a name an `Object.prototype` pollution adds does not read as an argument. It may return a value or a promise, and what it returns must be JSON: it is the result's `content`, and the model reads it serialized.
+`execute(input, context)` is required. `input` is the arguments after validation, plus `callId`, the id of the model's call; a tool with `schema` gets only what the schema gives, and `context.toolCallId` holds the id for both. It is an object with no prototype, so a name an `Object.prototype` pollution adds does not read as an argument. It may return a value or a promise, and what it returns must be JSON: it is the result's `content`, and the model reads it serialized.
 
 A body that throws does not fail the run: the call becomes a failed result, and the model reads the error message ([How it behaves under failure](#how-it-behaves-under-failure)). By default the runtime sets no timeout on a body. Set `toolTimeoutMs` on the runtime (or `createOmega`), or `annotations.timeoutMs` on one tool, and a call still running at that limit becomes a failed result, `Tool <name> timed out after <n> ms.`, with `metadata.timedOut: true` (A configured limit must be a positive finite number; Route B does not reject values above 2 ** 31 - 1. Promise-returning execution is raced against the timer; synchronous execution cannot be interrupted by it, and a body that ignores cancellation can continue.); its `context.signal` is aborted, so a body that passes the signal on stops, and a tool from `importMcpTools` sends the server `notifications/cancelled`. A body that ignores the signal keeps running in the background. When the caller aborts the run, `context.signal` fires too: a body that passes it on stops with an `AbortError`, and the run rejects.
 
@@ -500,7 +500,7 @@ Selection defaults on unless the agent's retrieval policy disables it or selects
 
 <details><summary>Source</summary>
 
-Declaration (`packages/core/src/types.ts:1816-1817`); shell validation, timeout cap and exhausted-budget result (`packages/core/src/baseline-bash-tools.ts:262-284`).
+Declaration (`packages/core/src/types.ts:1816-1817`); shell validation, timeout cap and exhausted-budget result (`packages/core/src/baseline-bash-tools.ts:263-285`).
 
 </details>
 
@@ -508,7 +508,7 @@ Declaration (`packages/core/src/types.ts:1816-1817`); shell validation, timeout 
 
 <details><summary>Source</summary>
 
-Declaration (`packages/core/src/types.ts:1816-1817`); default, validation and command refusal (`packages/core/src/baseline-bash-tools.ts:265-284`).
+Declaration (`packages/core/src/types.ts:1816-1817`); default, validation and command refusal (`packages/core/src/baseline-bash-tools.ts:266-285`).
 
 </details>
 
@@ -516,7 +516,7 @@ Declaration (`packages/core/src/types.ts:1816-1817`); default, validation and co
 
 <details><summary>Source</summary>
 
-Declaration (`packages/core/src/types.ts:1818-1822`); runtime propagation (`packages/core/src/runtime.ts:8184-8185`) and separate result screening (`packages/core/src/runtime.ts:10873-10887`); shell reader (`packages/core/src/baseline-bash-tools.ts:289-301`), saved-copy redaction and write failure (`packages/core/src/command-output-spill.ts:160-182`), and failure notice (`packages/core/src/command-output-spill.ts:106-119`).
+Declaration (`packages/core/src/types.ts:1818-1822`); runtime propagation (`packages/core/src/runtime.ts:8184-8185`) and separate result screening (`packages/core/src/runtime.ts:10873-10887`); shell reader (`packages/core/src/baseline-bash-tools.ts:290-304`), saved-copy redaction and write failure (`packages/core/src/command-output-spill.ts:160-182`), and failure notice (`packages/core/src/command-output-spill.ts:106-119`).
 
 </details>
 
@@ -618,7 +618,7 @@ The runtime builds the context from the run options, and makes up a session id w
 
 ### `projectResultForModel`
 
-An optional function from the tool's result to what the model reads. The caller's `toolResults` keep the full result. [Shape tool results](tools-runtime-controls.md#shape-tool-results) shows it. When it throws, the model reads `{ projectionFailed: true, error }` instead, and the trace records `tool.projection_failed`. A result that the [repeat policy](tools-runtime-controls.md#repeat-policy) answers is not projected.
+An optional function from the tool's result to what the model reads. The caller's `toolResults` keep the full result. [Shape tool results](tools-runtime-controls.md#shape-tool-results) shows it. When it throws, or returns a value JSON cannot write, the model reads `{ projectionFailed: true, error }` instead, and the trace records `tool.projection_failed`. A result that the [repeat policy](tools-runtime-controls.md#repeat-policy) answers is not projected.
 
 ## `annotations`
 
@@ -743,7 +743,7 @@ The approval rule in the runtime and the MCP tool server reads `annotations`, `r
 
 <details><summary>Source</summary>
 
-A call that needs approval, or whose tool is not `readOnly`, has `repeatPolicy` or is marked serial, runs alone (`packages/core/src/runtime.ts:9117-9134`), and `toolConcurrency` sets how many of the rest run at once (`packages/core/src/runtime.ts:9139-9142`, `packages/core/src/runtime.ts:9194`). A tool's `isConcurrencySafe` is declared at `packages/core/src/types.ts:2995-3015` and read once per call in place of `readOnly` at `packages/core/src/runtime.ts:14278-14304`; while results are screened, a tool that is not `readOnly` stays serial (`packages/core/src/run-injection-taint.ts:269-286`); a serial-marked read's result counts against earlier completion evidence (`packages/core/src/runtime.ts:9222-9227`); `shell`'s is at `packages/core/src/baseline-bash-tools.ts:917-924` and `file_read`'s at `packages/core/src/personal-tools.ts:2102-2109`.
+A call that needs approval, or whose tool is not `readOnly`, has `repeatPolicy` or is marked serial, runs alone (`packages/core/src/runtime.ts:9117-9134`), and `toolConcurrency` sets how many of the rest run at once (`packages/core/src/runtime.ts:9139-9142`, `packages/core/src/runtime.ts:9194`). A tool's `isConcurrencySafe` is declared at `packages/core/src/types.ts:2995-3015` and read once per call in place of `readOnly` at `packages/core/src/runtime.ts:14278-14304`; while results are screened, a tool that is not `readOnly` stays serial (`packages/core/src/run-injection-taint.ts:269-286`); a serial-marked read's result counts against earlier completion evidence (`packages/core/src/runtime.ts:9222-9227`); `shell`'s is at `packages/core/src/baseline-bash-tools.ts:921-928` and `file_read`'s at `packages/core/src/personal-tools.ts:2113-2120`.
 
 </details>
 

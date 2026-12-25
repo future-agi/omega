@@ -23,7 +23,7 @@ import { mcpCommand } from "../mcp-command.js";
 import { pluginCommand } from "../plugin-command.js";
 import type { HubAddDelegates } from "./hub-add.js";
 import type { HubCommandIo } from "./hub-command.js";
-import { checkoutRequired, findCheckout, type HubCheckout } from "./hub-runner.js";
+import { checkoutRequired, findCheckout, registryRunRefusal, type HubCheckout } from "./hub-runner.js";
 import { refreshQuietly } from "./registry/blocklist.js";
 import { RegistryClient, RegistryError } from "./registry/client.js";
 import { resolveRegistry, resolveToken } from "./registry/config.js";
@@ -33,7 +33,7 @@ import { loginCommand, logoutCommand } from "./registry/login.js";
 import { outdatedCommand } from "./registry/outdated.js";
 import { publishCommand } from "./registry/publish.js";
 import { registryList, registryShow } from "./registry/read.js";
-import { REF_USAGE, isHubRef, parseHubRef, refProblem } from "./registry/refs.js";
+import { REF_USAGE, formatRef, isHubRef, parseHubRef, refProblem } from "./registry/refs.js";
 import { registryRemix } from "./registry/remix.js";
 import { statusCommand } from "./registry/submissions.js";
 import { readStdinBounded } from "../stdin-input.js";
@@ -77,10 +77,10 @@ export async function registryCommand(sub: string, parse: Parse, io: HubCommandI
   const env = io.env ?? process.env;
   const cwd = io.cwd ?? process.cwd();
   const fetchImpl = io.fetch ?? fetch;
-  const needCheckout = (): HubCheckout | null => {
+  const needCheckout = (refusal?: string): HubCheckout | null => {
     const found = findCheckout(env, io.repoRoot);
     if ("error" in found) {
-      out(checkoutRequired(sub, found.error));
+      out(refusal ?? checkoutRequired(sub, found.error));
       return null;
     }
     return found;
@@ -190,7 +190,7 @@ export async function registryCommand(sub: string, parse: Parse, io: HubCommandI
         client: publicClient, checkout, cwd, env, out, now: io.now ?? (() => new Date().toISOString()), delegates
       });
     }
-    const checkout = needCheckout();
+    const checkout = needCheckout(registryRunRefusal(formatRef(ref)));
     if (!checkout) return 2;
     const live = parsed.values.get("--live");
     const envFile = parsed.values.get("--env-file");

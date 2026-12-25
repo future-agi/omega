@@ -186,7 +186,7 @@ export interface ChatBackgroundTask {
   startedAt: string;
   carriedTurns: number;
   promise: Promise<void>;
-  /** True from the model's last answer until the lane has settled; in this process only. */
+  /** Another open window runs it; in this process only. */ elsewhere?: true; /** True from the model's last answer until the lane has settled; in this process only. */
   answered?: boolean;
   completedAt?: string;
   result?: string;
@@ -242,7 +242,7 @@ export function backgroundTaskAttention(task: ChatBackgroundTask): LaneAttention
   const review = backgroundTaskMergeReview(task);
   const workflowNeedsYou = task.workflowRun?.phase === "waiting" && (task.workflowRun.approvals?.length ?? 0) > 0;
   return laneAttention({
-    status: task.status,
+    status: task.elsewhere === true ? "running" : task.status,
     ...(task.approvalOrigin !== undefined ? { approvalOrigin: task.approvalOrigin } : {}),
     ...(workflowNeedsYou ? { needsYou: true } : {}),
     ...(review !== undefined ? { mergeRequired: review.mergeRequired, mergeReviewed: review.mergeReviewed } : {}),
@@ -543,7 +543,7 @@ export function formatBackgroundTasks(
             : `\n      retry   : ${scriptLaneRetryHint(task) ?? `/resume-task ${task.id}`}`)
         : task.status === "cancelled"
           ? `\n      stopped : ${task.error ?? "cancelled by operator"}`
-        : task.status === "stale"
+        : task.elsewhere === true ? "\n      where   : in another open window of this chat" : task.status === "stale"
           ? `\n      stale   : previous process ended before completion` +
             `\n      resume  : ${scriptLaneRetryHint(task) ?? `/resume-task ${task.id}`}` +
             `\n      cancel  : /cancel-task ${task.id}`
@@ -559,7 +559,7 @@ export function formatBackgroundTasks(
     const bestOf = task.bestOf?.role === "group"
       ? `\n      best-of : ${task.bestOf.tries} attempts · winner ${task.bestOf.winnerId ?? "pending"} · ${task.bestOf.attempts?.filter((attempt) => attempt.passed).length ?? 0} passed`
       : "";
-    return `    ${task.id.padEnd(6)} ${(wait === undefined ? task.status : "waiting").padEnd(7)} ${task.target.padEnd(10)} ${truncateOneLine(task.task, 76)}\n      attention: ${attention.state}${wait === undefined ? "" : `\n      waits   : ${providerWaitText(wait)}`}${tail}${task.status === "running" ? "" : checkoutLine(task, "      checkout: ")}${baseBehind}${bestOf}${source}${receipt}${workflowLaneRows(task)}`;
+    return `    ${task.id.padEnd(6)} ${(wait !== undefined ? "waiting" : task.elsewhere === true ? "running" : task.status).padEnd(7)} ${task.target.padEnd(10)} ${truncateOneLine(task.task, 76)}\n      attention: ${attention.state}${wait === undefined ? "" : `\n      waits   : ${providerWaitText(wait)}`}${tail}${task.status === "running" ? "" : checkoutLine(task, "      checkout: ")}${baseBehind}${bestOf}${source}${receipt}${workflowLaneRows(task)}`;
   }).join("\n");
   const externalRows = externalTasks.map((task) => {
     const id = sanitizeExternalTerminalText(taskSourceItemSnapshot(task).id as string);
@@ -702,7 +702,7 @@ export function backgroundTaskFromRecord(
   record: ChatSessionBackgroundTaskRecord,
   candidateArtifact?: ChatBackgroundArtifact
 ): ChatBackgroundTask {
-  const artifact = candidateArtifact !== undefined && candidateArtifact.taskId === record.id &&
+  const artifact = candidateArtifact !== undefined && candidateArtifact.taskId === record.id && (record.status !== "running" || candidateArtifact.createdAt >= record.startedAt) && // not the answer from before it went on
     candidateArtifact.agent === record.target && candidateArtifact.task === record.task &&
     (record.artifactId === undefined || record.artifactId === candidateArtifact.id) &&
     JSON.stringify(record.origin) === JSON.stringify(candidateArtifact.origin)
@@ -899,7 +899,7 @@ export function formatBackgroundArtifact(task: ChatBackgroundTask | undefined, j
           ""
         ].filter((line) => line.length > 0).join("\n") + "\n";
   }
-  if (task.status === "stale") {
+  if (task.elsewhere === true) return json ? `${stringifyTerminalSafeJson({ task: { protocol: BACKGROUND_LANE_PROTOCOL, ok: false, id: task.id, status: "running", reason: "open_elsewhere", ...scriptFields, ...execution } })}\n` : `\n  ${task.id} is running in another open window of this chat. Follow it there.\n`; if (task.status === "stale") {
     return json
       ? `${stringifyTerminalSafeJson({ task: { protocol: BACKGROUND_LANE_PROTOCOL, ok: false, id: task.id, status: task.status, reason: "stale", resume: scriptLaneRetryHint(task) ?? `/resume-task ${task.id}`, ...scriptFields, ...execution } })}\n`
       : `\n  ${task.id} was started in a previous process and has no completed artifact yet.\n  ${scriptLaneRetryHint(task) !== undefined ? `Retry its step with: ${scriptLaneRetryHint(task)!}` : `Resume it with: /resume-task ${task.id}`}\n${sourceLine}${executionTail}`;
@@ -990,7 +990,7 @@ export function formatBackgroundMergeUnavailable(
   if (task?.status === "running") {
     return `\n  ${task.id} is still running. Use /tasks first, then /merge-task ${task.id}.\n`;
   }
-  if (task?.status === "stale") {
+  if (task?.elsewhere === true) return `\n  ${task.id} is still running in another open window of this chat.\n`; if (task?.status === "stale") {
     return `\n  ${task.id} has no completed artifact yet. Resume it first with /resume-task ${task.id}.\n`;
   }
   if (task?.status === "cancelled") {
@@ -1098,7 +1098,7 @@ function patchLine(task: ChatBackgroundTask, label: string): string {
 /** A settled lane's checkout that is still on disk, with the way to remove it. */
 function checkoutLine(task: ChatBackgroundTask, label: string): string {
   const worktree = backgroundObjectField(task, "worktree");
-  return worktree === undefined || !existsSync(worktree.path) ? "" : `\n${label}${worktree.path} (remove it: ${removeCheckoutCommand(worktree.path)})`;
+  return worktree === undefined || task.elsewhere === true || !existsSync(worktree.path) ? "" : `\n${label}${worktree.path} (remove it: ${removeCheckoutCommand(worktree.path)})`;
 }
 
 /**
@@ -1387,8 +1387,8 @@ function toTeamTask(task: ChatBackgroundTask): ChatTeamTask {
     commands: {
       inspect: `/task ${task.id}`,
       ...(task.status === "done" && task.artifact !== undefined ? { merge: `/merge-task ${task.id}` } : {}),
-      ...(task.status === "running" || task.status === "stale" ? { cancel: `/cancel-task ${task.id}` } : {}),
-      ...(retry !== undefined ? { retry } : task.status === "stale" || task.status === "failed" ? { resume: `/resume-task ${task.id}` } : {})
+      ...(task.elsewhere !== true && (task.status === "running" || task.status === "stale") ? { cancel: `/cancel-task ${task.id}` } : {}),
+      ...(task.elsewhere === true ? {} : retry !== undefined ? { retry } : task.status === "stale" || task.status === "failed" ? { resume: `/resume-task ${task.id}` } : {})
     }
   };
 }
@@ -1410,7 +1410,7 @@ function backgroundTaskCounts(tasks: readonly ChatBackgroundTask[]): {
     cancelled: 0
   };
   for (const task of tasks) {
-    counts[task.status] += 1;
+    counts[task.elsewhere === true ? "running" : task.status] += 1;
   }
   return counts;
 }

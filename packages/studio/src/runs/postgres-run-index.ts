@@ -14,20 +14,23 @@
 import type { JsonObject, WorkflowBreakpoints } from "@omega/core";
 import { publishedRequestMetadata, type StudioRunStatus } from "@omega/studio-protocol";
 import { ownRuntime, revisionOwner, runtimeKey, type RevisionOwnership, type RuntimeIdentity } from "../store/revision-ownership.js";
-import { query, transaction, type PostgresPool, type Transact } from "./postgres-connection.js";
+import { query, transaction, type PostgresPool, type PostgresRows, type Transact } from "./postgres-connection.js";
 import { finalWrite, liveAttempt, PostgresRunEndings, requireLiveLease } from "./postgres-run-endings.js";
 import { lockRevisionDeployment } from "./postgres-revision-lock.js";
 import { PostgresRevisionOwnership } from "./postgres-revision-ownership.js";
 import { appendRunEvent, catchUpRunEvents, completeUnsavedRunEvents } from "./postgres-run-events.js";
 import type { PostgresStudioRunNoticeStore } from "./postgres-run-notices.js";
 import type { StudioRunNoticeInsert } from "./run-store-records.js";
+import { readRunWithCheckpoints, writePostgresRunCheckpoints } from "./postgres-run-checkpoints.js";
+import { checkpointsInRow } from "./checkpoint-rows.js";
 import { PostgresRunRevision, type AdmittedRunRecord, type QueuedRevisionWork } from "./postgres-run-revision.js";
 import type { QueuedRevisionRequest, ThreadAdmissionInput, ThreadAdmissionReservation } from "../store/revision-work.js";
 import { PostgresStudioRuntimeLeases } from "./postgres-runtime-leases.js";
 import {
-  entryFromRow, json, ownIncarnation, startMetadataJson, StudioRunOwnershipLost, type StudioRunAttachment, type StudioRunClaimOptions, type StudioRunIndexEntry,
+  entryFromRow, json, LIGHT_COLUMNS, ownIncarnation, startMetadataJson, StudioRunOwnershipLost, type StudioRunAttachment, type StudioRunClaimOptions, type StudioRunIndexEntry,
   type StudioRunOwner, type StudioRunProgress, type StudioRunStart
 } from "./run-index.js";
+import { readOf } from "./run-row.js";
 import type { StudioGatedRunWrites, StudioRevisionGates, StudioRunIndexStore } from "./run-store.js";
 
 /** Byte order, as SQLite compares text: list order and the change signature do not depend on the database's collation. */
@@ -75,13 +78,34 @@ export class PostgresStudioRunIndexStore implements StudioRunIndexStore {
   /** The managed-revision gates (runs/postgres-revision-ownership.ts), each handing its callback the writes bound to its transaction. */
   readonly revisionGates: StudioRevisionGates;
 
+  /** One run with every checkpoint; asked by `runRow` (runs/run-row.ts): without any. */
   async get(id: string): Promise<StudioRunIndexEntry | undefined> {
+    if (readOf(arguments) === "whole") return this.entry(this.sql, id);
     const row = (await this.sql("SELECT * FROM studio_runs WHERE id = $1", [id])).rows[0];
-    return row === undefined ? undefined : entryFromRow(row);
+    return row === undefined ? undefined : entryFromRow(row, []);
   }
 
+  private async entry(sql: Transact, id: string): Promise<StudioRunIndexEntry | undefined> {
+    const found = await readRunWithCheckpoints(sql, id);
+    return found === undefined ? undefined : entryFromRow(found.row, found.checkpoints);
+  }
+
+  /** Each run with the checkpoints of its row: a long run's first and newest (`get` reads them all). */
   async list(): Promise<StudioRunIndexEntry[]> {
-    return (await this.sql(`SELECT * FROM studio_runs ORDER BY created_at ${C} DESC, id ${C} ASC`)).rows.map(entryFromRow);
+    return this.entries(`ORDER BY created_at ${C} DESC, id ${C} ASC`);
+  }
+
+  /** The runs' rows; when one answer cannot hold them, one by one, and one that cannot be read comes without its steps and checkpoints: it hides no other run. */
+  private async entries(which: string): Promise<StudioRunIndexEntry[]> {
+    try { return (await this.sql(`SELECT * FROM studio_runs ${which}`)).rows.map((row) => entryFromRow(row)); }
+    catch {
+      const entries: StudioRunIndexEntry[] = [];
+      const one = async (columns: string, id: unknown) => (await this.sql(`SELECT ${columns} FROM studio_runs WHERE id = $1`, [id])).rows.map((row) => entryFromRow(row));
+      for (const { id } of (await this.sql(`SELECT id FROM studio_runs ${which}`)).rows) {
+        entries.push(...await one("*", id).catch(() => one(`${LIGHT_COLUMNS}, '[]' AS steps_json, '[]' AS checkpoints_json`, id)));
+      }
+      return entries;
+    }
   }
 
   async changeSignature(): Promise<string> {
@@ -95,18 +119,18 @@ export class PostgresStudioRunIndexStore implements StudioRunIndexStore {
   }
 
   async running(): Promise<StudioRunIndexEntry[]> {
-    return (await this.sql("SELECT * FROM studio_runs WHERE status = 'running'")).rows.map(entryFromRow);
+    return this.entries("WHERE status = 'running'");
   }
 
   async start(start: StudioRunStart, owner: StudioRunOwner | undefined): Promise<void> {
-    await this.locked("start a run", owner, (sql) => this.startRow(sql, start, owner));
+    await this.locked("start a run", owner, (sql) => this.startRow(sql, start, owner), start.checkpoints);
   }
 
-  /** The start's one statement, on the caller's transaction. */
+  /** The start's one statement, and its earlier checkpoints when it has many (a fork's), on the caller's transaction. */
   private async startRow(sql: Transact, start: StudioRunStart, owner: StudioRunOwner | undefined): Promise<void> {
     const status = (Object.hasOwn(start, "status") ? start.status : undefined) ?? "running";
     const now = start.checkpoints.at(-1)?.createdAt ?? start.startedAt;
-    await sql(`
+    await writePostgresRunCheckpoints(sql, start.id, start.checkpoints, false, (checkpointsJson, returning) => sql(`
       INSERT INTO studio_runs (
         id, workflow_id, status, owner_pid, owner_server, owner_attempt, attempt, execution_id, trace_id,
         created_at, started_at, updated_at, interrupted_at, last_checkpoint_id, core_claim_id,
@@ -123,14 +147,15 @@ export class PostgresStudioRunIndexStore implements StudioRunIndexStore {
         workflow_json = excluded.workflow_json, input_json = excluded.input_json,
         breakpoints_json = excluded.breakpoints_json, steps_json = excluded.steps_json, checkpoints_json = excluded.checkpoints_json,
         start_metadata_json = COALESCE(studio_runs.start_metadata_json, excluded.start_metadata_json)
+      ${returning}
     `, [
       start.id, start.workflowId, status, owner?.pid ?? null, owner?.server ?? null, owner?.attempt ?? null,
       start.executionId, start.traceId, start.createdAt, start.startedAt, now,
       start.checkpoints.at(-1)?.id ?? null, start.coreClaimId ?? null,
       JSON.stringify(start.workflow), JSON.stringify(start.input), json(start.breakpoints),
-      JSON.stringify(start.steps), JSON.stringify(start.checkpoints), runtimeKey(ownRuntime(owner)), runtimeKey(ownIncarnation(owner)),
+      JSON.stringify(start.steps), checkpointsJson, runtimeKey(ownRuntime(owner)), runtimeKey(ownIncarnation(owner)),
       startMetadataJson(start.startMetadata === undefined ? start.input : { metadata: start.startMetadata })
-    ]);
+    ]));
     await this.scopeRow(sql, start.id);
   }
 
@@ -229,7 +254,7 @@ export class PostgresStudioRunIndexStore implements StudioRunIndexStore {
   }
 
   async checkpoint(id: string, owner: StudioRunOwner, progress: StudioRunProgress): Promise<void> {
-    await this.live("checkpoint a run", id, owner, (sql) => this.checkpointRow(sql, id, owner, progress));
+    await this.live("checkpoint a run", id, owner, (sql) => this.checkpointRow(sql, id, owner, progress), progress.checkpoints);
   }
 
   /** Records a checkpointed event and advances the run's checkpoint in the same transaction. */
@@ -243,10 +268,12 @@ export class PostgresStudioRunIndexStore implements StudioRunIndexStore {
     });
   }
 
+  /** The run as of its newest checkpoint: of a long run, only the checkpoints that are not stored yet. */
   private checkpointRow(sql: Transact, id: string, owner: StudioRunOwner, progress: StudioRunProgress): Promise<void> {
-    return this.fenced(sql, id, owner, `UPDATE studio_runs SET last_checkpoint_id = $1, steps_json = $2, checkpoints_json = $3, updated_at = $4
+    return writePostgresRunCheckpoints(sql, id, progress.checkpoints, true, (checkpointsJson, returning) =>
+      this.fencedRow(sql, id, owner, `UPDATE studio_runs SET last_checkpoint_id = $1, steps_json = $2, checkpoints_json = $3, updated_at = $4
       WHERE id = $5 AND owner_attempt = $6`,
-    [progress.checkpoints.at(-1)?.id ?? null, JSON.stringify(progress.steps), JSON.stringify(progress.checkpoints), progress.at, id, owner.attempt]);
+      [progress.checkpoints.at(-1)?.id ?? null, JSON.stringify(progress.steps), checkpointsJson, progress.at, id, owner.attempt], returning));
   }
 
   /** The attempt ended: the run is no longer owned, and its notice (queued by this store's run events, or the caller's) joins the same transaction. */
@@ -254,14 +281,15 @@ export class PostgresStudioRunIndexStore implements StudioRunIndexStore {
     await finalWrite(this.pool, this.notices, id, progress.at, async (sql) => {
       await this.settleRow(sql, id, owner, status, progress);
       return true;
-    }, undefined, undefined, notice, this.beforeLive(id, owner));
+    }, undefined, undefined, notice, this.beforeLive(id, owner) ?? (checkpointsInRow(progress.checkpoints) === undefined ? () => Promise.resolve() : undefined));
   }
 
   private settleRow(sql: Transact, id: string, owner: StudioRunOwner, status: StudioRunStatus, progress: StudioRunProgress): Promise<void> {
-    return this.fenced(sql, id, owner, `UPDATE studio_runs SET status = $1, owner_pid = NULL, owner_server = NULL, owner_attempt = NULL, core_claim_id = NULL,
+    return writePostgresRunCheckpoints(sql, id, progress.checkpoints, false, (checkpointsJson, returning) =>
+      this.fencedRow(sql, id, owner, `UPDATE studio_runs SET status = $1, owner_pid = NULL, owner_server = NULL, owner_attempt = NULL, core_claim_id = NULL,
         last_checkpoint_id = $2, steps_json = $3, checkpoints_json = $4, updated_at = $5
       WHERE id = $6 AND owner_attempt = $7`,
-    [status, progress.checkpoints.at(-1)?.id ?? null, JSON.stringify(progress.steps), JSON.stringify(progress.checkpoints), progress.at, id, owner.attempt]);
+      [status, progress.checkpoints.at(-1)?.id ?? null, JSON.stringify(progress.steps), checkpointsJson, progress.at, id, owner.attempt], returning));
   }
 
   /**
@@ -280,10 +308,7 @@ export class PostgresStudioRunIndexStore implements StudioRunIndexStore {
       },
       append: (runId, ownerAttempt, event, approvalDispatch) => appendRunEvent(sql, runId, ownerAttempt, event, approvalDispatch),
       completeUnsaved: (runId, events) => completeUnsavedRunEvents(sql, runId, events),
-      get: async (id) => {
-        const row = (await sql("SELECT * FROM studio_runs WHERE id = $1", [id])).rows[0];
-        return row === undefined ? undefined : entryFromRow(row);
-      },
+      get: (id) => this.entry(sql, id),
       claim: (id, owner, options) => this.claimRow(sql, id, owner, options),
       release: (id, owner, status, interruptedAt, dropCoreClaim) => this.releaseRow(sql, id, owner, status, interruptedAt, dropCoreClaim === true),
       catchUp: (runId, recorded) => catchUpRunEvents(sql, runId, recorded)
@@ -325,10 +350,15 @@ export class PostgresStudioRunIndexStore implements StudioRunIndexStore {
     return this.endings.discardBreakpoints(id, owner, takeLive);
   }
 
+  /** One write on its own, or, when it stores checkpoints beside the run's row (a long run's), a transaction of its statements. */
+  private alone<T>(operation: string, write: (sql: Transact) => Promise<T>, checkpoints: StudioRunProgress["checkpoints"]): Promise<T> {
+    return checkpointsInRow(checkpoints) === undefined ? transaction(this.pool, operation, write) : write(this.sql);
+  }
+
   /** A managed owner's write: the deployment lock first, in the write's own transaction; any other owner's write runs on its own, as before. */
-  private locked<T>(operation: string, owner: StudioRunOwner | undefined, write: (sql: Transact) => Promise<T>): Promise<T> {
+  private locked<T>(operation: string, owner: StudioRunOwner | undefined, write: (sql: Transact) => Promise<T>, checkpoints: StudioRunProgress["checkpoints"] = []): Promise<T> {
     const expected = owner === undefined ? undefined : revisionOwner(owner);
-    if (expected === undefined) return write(this.sql);
+    if (expected === undefined) return this.alone(operation, write, checkpoints);
     return transaction(this.pool, operation, async (sql) => {
       await lockRevisionDeployment(sql, expected.runtime.deploymentId);
       return write(sql);
@@ -346,9 +376,9 @@ export class PostgresStudioRunIndexStore implements StudioRunIndexStore {
   }
 
   /** `locked`, and a managed owner's live lease in the same transaction: no live lease throws StudioRunOwnershipLost and writes nothing. */
-  private live<T>(operation: string, id: string, owner: StudioRunOwner, write: (sql: Transact) => Promise<T>): Promise<T> {
+  private live<T>(operation: string, id: string, owner: StudioRunOwner, write: (sql: Transact) => Promise<T>, checkpoints: StudioRunProgress["checkpoints"] = []): Promise<T> {
     const before = this.beforeLive(id, owner);
-    if (before === undefined) return write(this.sql);
+    if (before === undefined) return this.alone(operation, write, checkpoints);
     return transaction(this.pool, operation, async (sql) => {
       await before(sql);
       return write(sql);
@@ -357,7 +387,13 @@ export class PostgresStudioRunIndexStore implements StudioRunIndexStore {
 
   /** `text` plus the owner's runtime fence; StudioRunOwnershipLost when it changed no row (the SQLite store's `fenced`). */
   private async fenced(sql: Transact, id: string, owner: StudioRunOwner, text: string, values: readonly unknown[]): Promise<void> {
-    const result = await sql(`${text} AND owner_runtime IS NOT DISTINCT FROM $${String(values.length + 1)}`, [...values, runtimeKey(ownRuntime(owner))]);
+    await this.fencedRow(sql, id, owner, text, values, "");
+  }
+
+  /** `fenced`, answering what `returning` names of the row it changed. */
+  private async fencedRow(sql: Transact, id: string, owner: StudioRunOwner, text: string, values: readonly unknown[], returning: string): Promise<PostgresRows> {
+    const result = await sql(`${text} AND owner_runtime IS NOT DISTINCT FROM $${String(values.length + 1)} ${returning}`, [...values, runtimeKey(ownRuntime(owner))]);
     if (result.rowCount !== 1) throw new StudioRunOwnershipLost(id);
+    return result;
   }
 }

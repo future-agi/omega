@@ -750,7 +750,7 @@ A run that only collected tests, skipped every test, ran none or exited with cod
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/profiles.ts:287-294`, `packages/agent-harness/src/agent/create-harness-agent.ts:347-357`, `packages/agent-harness/src/agent/toolkit.ts:59-70`, `packages/core/src/baseline-bash-tools.ts:106-111`, `packages/core/src/baseline-bash-tools.ts:214-224`, `packages/core/src/personal-tools.ts:463-466`, `packages/core/src/personal-tools.ts:1380-1390`, `packages/core/src/command-output-view.ts:12-22`, `packages/core/src/command-output-view.ts:47-51`, `packages/core/src/command-output-spill.ts:94-119`, `packages/core/src/command-output-spill.ts:160-181`.
+`packages/agent-harness/src/agent/profiles.ts:287-294`, `packages/agent-harness/src/agent/create-harness-agent.ts:347-357`, `packages/agent-harness/src/agent/toolkit.ts:59-70`, `packages/core/src/baseline-bash-tools.ts:107-112`, `packages/core/src/baseline-bash-tools.ts:215-225`, `packages/core/src/personal-tools.ts:464-467`, `packages/core/src/personal-tools.ts:1390-1400`, `packages/core/src/command-output-view.ts:12-22`, `packages/core/src/command-output-view.ts:47-51`, `packages/core/src/command-output-spill.ts:94-119`, `packages/core/src/command-output-spill.ts:160-181`.
 
 </details>
 
@@ -1076,7 +1076,7 @@ budget, no prices: budget_exhausted; out.txt not written; tool failures 0; $0.00
     Paid model provider local-model has no valid positive price-table entry
 budget, prices: completed; out.txt written; tool failures 0; $0.00018
 budget, 20 tokens: budget_exhausted; out.txt written; tool failures 0; $0.00006
-    No output token fits the remaining token budget 20 before physical attempt on local-model.
+    Token limit reached (15 of 20 used)
 ```
 
 - **`approval`** is required. `auto-approve` selects full access, so the built-in toolkit tools named above do not request approval; caller-injected tools retain their own policies. `deny-high` keeps the built-in tools' approval requirements and rejects calls that need approval. Tool events are traces, not an approval-decision ledger.

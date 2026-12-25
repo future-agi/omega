@@ -726,6 +726,15 @@ describe("what stays", () => {
     expect(close(tally)).toContain("    the real end");
   });
 
+  it("counts all lines of a long change, not the ones that fit the event", () => {
+    const lines = (count: number): string => Array.from({ length: count }, (_, i) => `+line ${i}`).join("\n");
+    const diff = (count: number): string => `--- /dev/null\n+++ b/long.txt\n@@ -0,0 +1,${count} @@\n${lines(count)}`;
+    const tally = chat({ readOutput: () => diff(3_000) });
+    start(tally);
+    run(tally, { name: "file_write", state: "ok", detail: "long.txt", output: `${diff(970)}\n…(truncated)`, outputPath: "/saved/output.txt" });
+    expect(close(tally)).toContain("+3000 −0");
+  });
+
   it("counts the lines that the engine left out of an output, and says so in plain words", () => {
     const tally = chat();
     start(tally);
@@ -931,7 +940,7 @@ describe("which rows reach the chat", () => {
     browser-grounding-unresolved- browser-profile- cancel-task- candidate-resolution-audit-receipt- candidate-resolution-gate-
     candidate-resolution-presentation-mismatch- candidate-resolution-unresolved- candidate-verify-resolved- cmd- cmd-empty-turn-
     cmd-err- cmd-late- cmd-progress- cmd-stop- completion-red-green- computed-result-fidelity-unresolved- connect- connect-busy-
-    ctx-warn- default-model- deterministic-execution-evidence-unresolved- dream-ready- edited- effort-route- elicit-
+    ctx-warn- default-model- deprecated- deterministic-execution-evidence-unresolved- dream-ready- edited- effort-route- elicit-
     evidence-finalization-deadline- evidence-finalization-unresolved- execution-result-reconciliation-unresolved- external-
     fanout- forge- forge-not-attached- forge-receipt- forge-refused- forget-named-users- forget-undo- goal-busy- goal-done-
     goal-err- goal-esc- goal-start- goal-status- goal-stop- goal-turn- handoff- hooks-config- img- key-home- local-memory-
@@ -944,7 +953,7 @@ describe("which rows reach the chat", () => {
     soc-recap- soc-truth- society-refused- society-verify-unconfined- steer- steer-deferred- stream-withdrawn-
     strict-task-tool-cap-witness- summary-model- sys- sys-demo- sys-hold- sys-keyless- sys-mcp-wait sys-network-none sys-no-held-
     sys-noboot- sys-noboot-err- sys-noboot-late- sys-noboot-refuse- sys-noboot-slow- sys-queue-restored- sys-resume-empty-
-    sys-resumed- sys-retry-fail- sys-retry-ok- sys-retry-start- sys-sanitize- sys-schedules-not-saved- sys-schedules-unreadable
+    sys-resumed- sys-retry-fail- sys-retry-ok- sys-retry-start- sys-sanitize- sys-saved-session- sys-shared-session- sys-schedules-not-saved- sys-schedules-unreadable
     sys-shell-noboot- sys-start-drop- sys-start-err sys-start-fix- sys-stored-choice sys-unread- trust-applied- trust-withheld-
     turn-progress- verified-answer-retry-unresolved-`.split(/\s+/u),
   );

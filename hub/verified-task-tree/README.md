@@ -10,6 +10,13 @@ The goal is the total of purchase order PO-7. A model estimates it, and the tree
 omega hub run verified-task-tree
 ```
 
+Without the Omega command line, in this folder:
+
+```bash
+npm install
+node main.mjs
+```
+
 A scripted model plays the estimator. The tree, the certificates and the organs are real.
 
 It prints:

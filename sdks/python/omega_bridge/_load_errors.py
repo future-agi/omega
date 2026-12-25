@@ -4,6 +4,7 @@ It holds our own words, the kind of the error, files inside the project, line nu
 nothing of the error's own text: that can be a value that the project read (int("...") quotes it, a check lists the settings), and no mask
 finds every one. The whole error is for the person's own terminal: the step says how to see it there.
 """
+from importlib.machinery import PathFinder
 from importlib.util import find_spec
 from opcode import opmap
 from pathlib import Path
@@ -19,6 +20,26 @@ class LoadRefused(ValueError):
     def __init__(self, message, hint=None):
         super().__init__(message)
         self.hint = hint
+
+
+class SourceFolder:
+    """The project's src folder, for a module that nobody else has. Not a place on sys.path: a package there would go before a folder without
+    an __init__.py that stands before it, also when src is the last one."""
+
+    def __init__(self, folder):
+        self.folder = str(folder)
+
+    def find_spec(self, name, path=None, target=None):
+        return PathFinder.find_spec(name, [self.folder]) if path is None else None
+
+    @classmethod
+    def serve(cls, folder):
+        if str(folder) not in cls.served():
+            sys.meta_path.append(cls(folder))
+
+    @classmethod
+    def served(cls):
+        return [finder.folder for finder in sys.meta_path if type(finder) is cls]
 
 
 def project_file(root, name):
@@ -108,12 +129,18 @@ def _run_it(root, error):
         step = step.tb_next
     if step is None or step.tb_frame.f_code.co_name != "<module>":
         return None
-    module = _dotted(step.tb_frame.f_globals.get("__name__"))
-    folders = [folder for folder in dict.fromkeys(project_file(root, entry) for entry in sys.path) if folder is not None]
+    module, file = _dotted(step.tb_frame.f_globals.get("__name__")), project_file(root, step.tb_frame.f_code.co_filename)
+    folders = [folder for folder in dict.fromkeys(project_file(root, entry) for entry in (*sys.path, *SourceFolder.served())) if folder is not None]
     if module is None or not all(re.fullmatch(r"[\w./-]+", folder) for folder in folders):
         return None
+    run = f"import {module}"
+    if Path(file).stem not in (module.rsplit(".", 1)[-1], "__init__"):
+        # A file that no import can name ("my-agents/tutor.py") is loaded by its path.
+        if re.fullmatch(r"[\w ./-]+", file) is None:
+            return None
+        run = f"import runpy; runpy.run_path('{file}')"
     paths = f"import sys; sys.path[1:1] = {folders}; " if folders else ""
-    return f'{_shown(root, sys.executable)} -c "{paths}import {module}"'
+    return f'{_shown(root, sys.executable)} -c "{paths}{run}"'
 
 
 def _place(root, error):

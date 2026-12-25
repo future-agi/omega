@@ -111,7 +111,7 @@ describe("WorkingIndicator as the live activity line", () => {
       const frame = lastFrame() ?? "";
       expect(frame.trim().startsWith("!")).toBe(true);
       expect(frame).toContain("no data for 31s");
-      expect(frame).toContain("esc to stop · ↑ to resend");
+      expect(frame).toContain("esc to stop, then ↑ to resend");
     } finally {
       vi.useRealTimers();
     }

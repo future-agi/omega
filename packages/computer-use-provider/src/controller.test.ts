@@ -162,6 +162,24 @@ describe("ComputerUseController", () => {
     expect(desktop.performed).toEqual([{ type: "key", keys: "ctrl+s" }]);
   });
 
+  it("reads an approver's yes or no in words, and refuses what is neither", async () => {
+    const performed = async (approved: unknown, reason?: string): Promise<number> => {
+      const desktop = new RecordingDesktop();
+      const controller = new ComputerUseController({ desktop, settleMs: 0, policy: { approve: () => ({ approved, ...(reason === undefined ? {} : { reason }) }) as never } });
+      await controller.perform({ type: "key", keys: "super+e" });
+      return desktop.performed.length;
+    };
+    for (const yes of [true, 1, "true", "Yes", " on "]) expect(await performed(yes), JSON.stringify(yes)).toBe(1);
+    for (const no of [false, 0, undefined, null, "", "false", "No", "off"]) {
+      await expect(performed(no), JSON.stringify(no)).rejects.toThrow("refused by the approver");
+    }
+    for (const unclear of ["later", {}, [], 2]) {
+      await expect(performed(unclear, "see the note"), JSON.stringify(unclear)).rejects.toThrow(
+        "the approver answered neither yes nor no; it has to return approved: true or approved: false. Its reason: see the note"
+      );
+    }
+  });
+
   it("records a desktop failure as action.failed and rethrows it", async () => {
     const desktop = new RecordingDesktop();
     desktop.perform = async () => { throw new Error("xdotool exploded"); };

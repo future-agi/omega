@@ -98,7 +98,7 @@ Ctrl+E shows a session's last lines; Esc closes that view first, then the picker
 
 The context options decide what else rides along. Files you pin with `/add` go with every turn until you `/drop` them. `@path` attaches a file to one message. A picture (PNG, JPEG, GIF or WebP), a PDF, a sound or a film of up to 4.5 MB goes as a file to a model that takes it, also in `omega chat "what is in @shot.png"`. Any other model gets the question with the name only and is told that it has not seen the content, and Omega says so in one line; its own tools can still open the file, such as a PDF for its text. The same holds for a file that is too large. A name without a file, as in `save the chart as @out.png`, is ordinary text. A name with spaces goes in quotes: `@"two words.png"`. Project instruction files are read at launch, by `/instructions reload`, and again before the next message after a successful `file_read` or `file_write` on a file the session had not touched, which can change the instruction block without notice. `/compact` trades old turns for a summary when the transcript grows.
 
-In the full-screen chat a message that begins with a clear order, such as "remember that ...", "always use ..." or "from now on answer ...", is saved for later chats in the same project, also when the model does not save it itself. The chat says so in one line. A question and a pasted text are not saved this way. `/forget <words>` removes a saved fact, and `--no-learning` switches this off. What should hold in every project belongs in `~/.omega/AGENTS.md`.
+In the full-screen chat a message that begins with a clear order, such as "remember that ...", "always use ..." or "from now on answer ...", is saved for later chats in the same project, also when the model does not save it itself. The chat says so. A question and a pasted text are not. `/forget <words>` removes a saved fact, and `--no-learning` switches this off. What should hold in every project belongs in `~/.omega/AGENTS.md`.
 
 In the local full-screen TUI, `/learn` and `/correct` submit text as a model message, not a direct convention write. In line mode (`--no-tui`), `/learn` and `/correct` can save project conventions when learning is on; `--no-learning` disables that storage, not all memory. Later recall is not guaranteed. In both surfaces, `/audit <id>` inspects a record; `/rollback <id> --dry-run` previews convention removal without deleting it. Omit `--dry-run` to request removal.
 
@@ -110,19 +110,28 @@ The commands, aliases and usage lines are the chat's own registry, printed by `/
 
 ## Where a session lives
 
-Each session is a file under `.omega/chat-sessions.v2/records/`, with a derived `index.json` beside it. The transcript is written after every turn, atomically and readable only by you (the `.omega/` directory is `0700`; `chat-memory.json` and the session records are `0600`). With `--json`, each turn record on stdout carries every tool call's arguments with secret-named scalar fields and text spans matching `scanSecretsAndPii` secret detectors masked (`--no-record-tool-arguments` keeps the digest only); the session file itself does not store them. A cross-process lock keeps two chats in one directory from overwriting each other. The `.omega/` directory carries its own `.gitignore`, so sessions stay out of your commits.
+Each session is a file under `.omega/chat-sessions.v2/records/`, with a derived `index.json` beside it. The transcript is written after every turn, atomically and readable only by you (the `.omega/` directory is `0700`; `chat-memory.json` and the session records are `0600`). With `--json`, each turn record on stdout carries every tool call's arguments with secret-named scalar fields and text spans matching `scanSecretsAndPii` secret detectors masked (`--no-record-tool-arguments` keeps the digest only); the session file itself does not store them. A cross-process lock keeps two chats in one directory from overwriting each other. Token and cost totals follow the window that saved last. The `.omega/` directory carries its own `.gitignore`, so sessions stay out of your commits.
+
+| One session in two windows | What happens |
+| --- | --- |
+| Both windows save turns. | Each save adds that window's own changes to the rows already on disk, so both windows' turns are kept. A rewind or a `/compact` in one window leaves the other's turns. |
+| You open a session that another running chat has open. | The chat says so. |
+| The session gets turns from the other window. | The chat says so once: `/resume <id>` loads them, `/fork <name>` continues on its own. |
+| One window is an older version of Omega. | It writes its own turns over the others. The newer window puts its turns back with its next save and when it closes. Type `/restart` in the older window while the newer one is open. What the older one saves last stays, and the chat says so. |
+| You use `/delete confirm` in one window. | The other window drops its messages before its next turn or command, and says so. |
+| You use `/rewind` or `/compact` in the older window. | It does not hold while a newer window is open, because its turns come back the same way. Use them in the newer window. `/delete confirm` in the older window does hold. |
 
 Sessions belong to the workspace: `/sessions` lists only this project's.
 
-For recall, the chat also copies each turn's question and answer, and a one-line note of each task, into `.omega/chat-memory.json`. It keeps all of them until you delete them with `omega memory delete <id> --erase` or [`omega memory erase`](../how-to/memory/erase-a-users-data.md); `/forget` looks only at remembered facts. Each write rewrites the file, so writes get slower as it grows. A prompt given on the command line (`omega chat "..."`) also saves a project copy of the question and a record of its actions.
+For recall, the chat also copies each turn's question and answer, and a one-line note of each task, into `.omega/chat-memory.json`. It keeps all of them until you delete them with `omega memory delete <id> --erase` or [`omega memory erase`](../how-to/memory/erase-a-users-data.md); `/forget` looks only at remembered facts. Each write rewrites the file, so a large one is slower. A prompt given on the command line (`omega chat "..."`) also saves a project copy of the question and a record of its actions.
 
 A session record keeps your messages and replies, including personal data as typed. On save, the session store masks known credential patterns and selected credential values of at least eight characters from its environment and connect store. Unknown credentials can remain as typed.
 
 The memory write gate does not screen session records, so a masked-memory notice does not mean a session record was redacted. Records have no size or age limit and stay unless you delete them: `/delete confirm` empties the current session's stored transcript and names the local files that still hold [what you typed](sessions-and-context-details.md#what-a-deleted-chat-leaves) (`/clear` and `/new` do not), or delete the session's file under `.omega/chat-sessions.v2/records/`.
 
-An upgrade from an earlier Omega leaves an older copy in `.omega/chat-sessions.json`; delete it too.
+An upgrade leaves an older copy in `.omega/chat-sessions.json`; delete it too.
 
-If you started chat with `--session-store <path>`, the records are beside that file, in the same name with `.v2/records/` in place of `.json` (for `s.json`, `s.v2/records/`), and `<path>` itself holds only the older copy. There is no setting to turn session saving off, and no memory screening on save, in this release.
+If you started chat with `--session-store <path>`, the records are beside that file, in the same name with `.v2/records/` in place of `.json`, and `<path>` itself holds only the older copy. There is no setting to turn session saving off, and nothing screens memory on save.
 
 <details><summary>Source</summary>
 
@@ -144,7 +153,7 @@ There is no setting to turn it off in this release. Line mode writes no history 
 
 <details><summary>Source</summary>
 
-The file and its limits: `packages/cli/src/chat/tui/input-history-store.ts:18-22`, `packages/cli/src/chat/tui/input-history-store.ts:35-38` and `packages/cli/src/chat/tui/input-history-store.ts:110-147`; `OMEGA_HOME` and `OMEGA_PROFILE` resolve at `packages/cli/src/connect/store.ts:205-210` and `packages/cli/src/connect/store.ts:231-235`. The full-screen interface stores the expanded paste at `packages/cli/src/chat/tui/App.tsx:973-990`, a draft cleared with Ctrl-C at `packages/cli/src/chat/tui/App.tsx:1002-1007` (called at `packages/cli/src/chat/tui/App.tsx:3370-3378`) and the draft left at exit at `packages/cli/src/chat/tui/App.tsx:2755-2766`.
+The file and its limits: `packages/cli/src/chat/tui/input-history-store.ts:18-22`, `packages/cli/src/chat/tui/input-history-store.ts:35-38` and `packages/cli/src/chat/tui/input-history-store.ts:110-147`; `OMEGA_HOME` and `OMEGA_PROFILE` resolve at `packages/cli/src/connect/store.ts:205-210` and `packages/cli/src/connect/store.ts:231-235`. The full-screen interface stores the expanded paste at `packages/cli/src/chat/tui/App.tsx:971-988`, a draft cleared with Ctrl-C at `packages/cli/src/chat/tui/App.tsx:1000-1005` (called at `packages/cli/src/chat/tui/App.tsx:3368-3376`) and the draft left at exit at `packages/cli/src/chat/tui/App.tsx:2753-2764`.
 
 </details>
 
@@ -152,7 +161,7 @@ The file and its limits: `packages/cli/src/chat/tui/input-history-store.ts:18-22
 
 Use `/compact --dry-run` to preview a fold, or `/compact` to summarize older turns. Interactive chat can also fold automatically at 90% context pressure. See [Compact a long chat](compaction.md) for the automatic-fold preference, helper costs and refusal conditions.
 
-After a fold, the resume line counts the turns kept as messages and names the folded ones apart, for example `2 turns restored, 2 summarized`. `/history` shows the summary as one row labelled `summary (turns 1–2)`. Each later question and its reply share one turn number.
+After a fold, the resume line counts the turns kept as messages and names the folded ones apart, for example `2 turns restored, 2 summarized`. `/history` shows the summary as one row labelled `summary (turns 1–2)`. Each later question and its reply share one turn number. `/status` counts all turns of the chat, folded ones too.
 The `session_search` tool reads this project's sessions; `recent: true` lists the latest earlier ones with their summaries and turn counts, and a query of only common words such as "the" is refused with that hint.
 
 ### Read the pressure percentage
@@ -174,11 +183,11 @@ After a fold the adopted summary is the oldest message, so it goes first, and co
 
 In their place the model sees a user message that starts `[EARLIER IN THIS TASK] The oldest part of this conversation was dropped from view to fit the context window.` It lists the tool calls of that part with their outcomes, and the first line of each message of yours. When the first message you wrote is among those left out, it is quoted in front of that note, so a short "Yes, proceed" does not lose the task; your later messages may change or lift any of it. [What the model sees of the messages left out](sessions-and-context-details.md#what-the-model-sees-of-the-messages-left-out) has the details.
 
-If the model loses facts from the summary, run `/compact` again: it folds the summary with the later turns.
+If the model loses facts from the summary, run `/compact` again to fold it with later turns.
 
 <details><summary>Source</summary>
 
-The percentage: `packages/cli/src/chat/auto-compaction.ts:71-89`, `packages/cli/src/chat-command.ts:3584-3585`, `packages/cli/src/chat/tui/context-ledger.ts:187-189`, `packages/core/src/context-budget.ts:39-52`. Dropped history and its note: `packages/core/src/runtime-context-manager.ts:1006-1052`, `packages/core/src/context-view-window.ts:49-66`, `packages/core/src/context-dropped-digest.ts:23`.
+The percentage: `packages/cli/src/chat/auto-compaction.ts:71-89`, `packages/cli/src/chat-command.ts:3589-3590`, `packages/cli/src/chat/tui/context-ledger.ts:187-189`, `packages/core/src/context-budget.ts:39-52`. Dropped history and its note: `packages/core/src/runtime-context-manager.ts:1006-1052`, `packages/core/src/context-view-window.ts:49-66`, `packages/core/src/context-dropped-digest.ts:23`.
 
 </details>
 

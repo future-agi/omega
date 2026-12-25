@@ -47,6 +47,15 @@ describe("envProxyFetch (HTTP_PROXY / HTTPS_PROXY / NO_PROXY)", () => {
     expect(isBypassedByNoProxy(new URL("https://any.example/"), { NO_PROXY: "*" })).toBe(true);
   });
 
+  it("uses no proxy when NODE_USE_ENV_PROXY is 0, and does for every other value", () => {
+    const env = { HTTP_PROXY: "http://proxy.internal:8080", HTTPS_PROXY: "http://proxy.internal:8443" };
+    for (const target of ["http://runs.internal:4395/v1", "https://example.com/page"]) {
+      expect(resolveEnvProxyUrl(target, { ...env, NODE_USE_ENV_PROXY: "0" })).toBeUndefined();
+      for (const value of [undefined, "", "1", "true"])
+        expect(resolveEnvProxyUrl(target, { ...env, NODE_USE_ENV_PROXY: value })?.host).toContain("proxy.internal");
+    }
+  });
+
   it("routes outbound HTTP requests through HTTP_PROXY instead of failing on unresolvable host", async () => {
     let seenUrl = "";
     let seenHost = "";

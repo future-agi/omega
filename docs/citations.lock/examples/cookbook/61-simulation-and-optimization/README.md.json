@@ -15,7 +15,7 @@
       "packages/cli/src/experiment-command.ts:316-317": [{ "text": "} else if (isExperimentBlocked(outcome)) {", "sha": "5bbd769f395c" }],
       "packages/cli/src/experiment-command.ts:353-354": [{ "text": "// Exit 1 when blocked; 0 otherwise (winner always present when not blocked)", "sha": "a0e52d5e796b" }],
       "packages/cli/src/experiment-command.ts:61-76": [{ "text": "function deterministicScoreEvaluator(", "sha": "642015ccf3ff" }],
-      "packages/core/src/agent-contract.ts:1012": [{ "text": "message: `No provider is registered for model '${agent.model}'. Register a provider matching the agent's model id: providers: [model] for createOmega/runAgent, or registry.register(model) on a ProviderRegistry for createAgentContract/OmegaRuntime. runAgent's providerFromModel is consulted only for vendor:model ids when no providers are given.`", "sha": "fcf5c51b3c00" }],
+      "packages/core/src/agent-contract.ts:1012": [{ "text": "message: `No provider is registered for model '${agent.model}'. Register a provider matching the agent's model id: providers: [model] for createOmega/runAgent${providerCallHint(agent.model)}, or registry.register(model) on a ProviderRegistry for createAgentContract/OmegaRuntime. runAgent's providerFromModel is consulted only for vendor:model ids when no providers are given.`", "sha": "f74fa808682e" }],
       "packages/core/src/agent-tool-allowlist.ts:16-22": [{ "text": "export function explicitNoToolsRunOptions(", "sha": "c5fdb38d4efe" }],
       "packages/core/src/experiment.ts:130-133": [{ "text": "export type VariantEvaluator = (", "sha": "cb6ad5f11743" }],
       "packages/core/src/experiment.ts:224-234": [{ "text": "baselineId = \"baseline_synthetic\";", "sha": "67e9807b23b1" }],

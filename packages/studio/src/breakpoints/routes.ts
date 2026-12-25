@@ -3,6 +3,7 @@
 // is refused before anything is stored (`422 breakpoint_unknown_node`); a run that ended is 409.
 
 import type { AgentWorkflow, WorkflowBreakpoints } from "@omega/core";
+import { runRow } from "../runs/run-row.js";
 import { assertAdapterBreakpoints } from "../runs/breakpoint-source.js";
 import { parseJsonBody, readBody } from "../http/body.js";
 import { parseStudioBreakpoints, StudioProtocolError, type StudioRunBreakpoints, type StudioRunStatus } from "@omega/studio-protocol";
@@ -14,13 +15,13 @@ import { assertLiveBreakpoints } from "./live-breakpoints.js";
 const ENDED: ReadonlySet<StudioRunStatus> = new Set<StudioRunStatus>(["succeeded", "failed", "refused", "cancelled"]);
 
 async function workflowOf(state: StudioServerState, runId: string): Promise<AgentWorkflow> {
-  const workflow = (await state.devStore.runStore.index.get(runId))?.workflow ?? (await state.devStore.runs.get(runId))?.workflow;
+  const workflow = (await runRow(state.devStore.runStore.index, runId))?.workflow ?? (await state.devStore.runs.get(runId))?.workflow;
   if (workflow === undefined) throw new StudioProtocolError("not_found", `run ${runId} was not found`, 404);
   return workflow;
 }
 
 async function current(state: StudioServerState, runId: string): Promise<StudioRunBreakpoints> {
-  const breakpoints: WorkflowBreakpoints = state.controls.breakpoints.get(runId) ?? (await state.devStore.runStore.index.get(runId))?.breakpoints ?? {};
+  const breakpoints: WorkflowBreakpoints = state.controls.breakpoints.get(runId) ?? (await runRow(state.devStore.runStore.index, runId))?.breakpoints ?? {};
   return {
     runId, breakpoints: { before: [...(breakpoints.before ?? [])], after: [...(breakpoints.after ?? [])] },
     live: state.reads.registry.active.has(runId)

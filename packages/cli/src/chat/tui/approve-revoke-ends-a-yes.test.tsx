@@ -35,6 +35,8 @@ class Runs implements ModelProvider {
   readonly id = "fixture";
   readonly supports = ["text"] as const;
   private calls = 0;
+  /** The rounds whose command has run. */
+  readonly ran = new Set<string>();
   constructor(private readonly command: string) {}
   async generate(request: ModelRequest): Promise<ModelResponse> {
     if (/skeptic|verifier|monitor|critic/u.test(request.agent.id))
@@ -44,8 +46,10 @@ class Runs implements ModelProvider {
       };
     const heard = JSON.stringify(request.messages);
     const word = [...heard.matchAll(/round (\w+)/gu)].map(([, found]) => found!).at(-1);
-    if (word === undefined || heard.includes(`run-${word}-`))
+    if (word === undefined || heard.includes(`run-${word}-`)) {
+      if (word !== undefined) this.ran.add(word);
       return { content: "FINAL ANSWER: done" };
+    }
     this.calls += 1;
     const call = {
       id: `run-${word}-${this.calls}`,
@@ -89,9 +93,10 @@ it.each([
       sessionId: "ceremony",
       env: process.env,
     });
+    const provider = new Runs(command);
     const controller = createLiveTuiController({
       io: {
-        provider: new Runs(command),
+        provider,
         memory: new InMemoryMemoryStore(),
         workspace,
         env: process.env,
@@ -142,12 +147,21 @@ it.each([
     await shows("2 yes, and");
     await pause(700);
     await send("2");
-    await vi.waitFor(() => expect(settled).toBe(1), { timeout: 30_000 });
+    // A turn reports once that it is over, and so does a command such as /approve.
+    const isOver = (round: string, reports: number): Promise<void> =>
+      vi.waitFor(
+        () => {
+          expect(provider.ran).toContain(round);
+          expect(settled).toBeGreaterThanOrEqual(reports);
+        },
+        { timeout: 30_000 },
+      );
+    await isOver("one", 1);
 
     await send("/approve revoke cargo build\r");
     await shows('Nothing was taken back: no yes in this chat covers "cargo build".');
     await send("round two\r");
-    await vi.waitFor(() => expect(settled).toBe(2), { timeout: 30_000 });
+    await isOver("two", 3);
     expect(cards).toBe(1);
 
     await send(`/approve revoke ${command}\r`);

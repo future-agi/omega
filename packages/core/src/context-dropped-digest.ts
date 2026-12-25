@@ -1,4 +1,4 @@
-import { ownField } from "./own-fields.js"; import type { JsonObject, Message, ToolCall } from "./types.js";
+import { ownField } from "./own-fields.js"; import type { JsonObject, Message, ToolCall } from "./types.js"; import { approvalFollowUpsOf, isApprovalAnswerByAnother } from "./approval-follow-up.js";
 
 /**
  * A record of the actions in the part of a transcript that a context window dropped from view.
@@ -94,11 +94,11 @@ export function droppedContextDigest(dropped: readonly Message[]): Message | und
 /**
  * Whether a message is one of the user's: a `user` message that the runtime, the context manager or the program did not
  * write. The runtime marks its own continuations (`metadata.runtimeContinuation`), a program the messages its user did
- * not say (`isSyntheticTurn`), and a fresh start's brief begins with `[ANCHOR:GOAL]`.
+ * not say (`isSyntheticTurn`), a reviewer other than the user marks an approval's answer, and a fresh start's brief begins with `[ANCHOR:GOAL]`.
  */
 export function isUserTurn(message: Message): boolean {
   if (message.role !== "user") return false;
-  if (message.metadata?.runtimeContinuation !== undefined || message.metadata?.[DROPPED_DIGEST_METADATA_KEY] === true || isSyntheticTurn(message)) return false;
+  if (message.metadata?.runtimeContinuation !== undefined || message.metadata?.[DROPPED_DIGEST_METADATA_KEY] === true || isSyntheticTurn(message) || isApprovalAnswerByAnother(message)) return false;
   return !textOf(message.content).startsWith("[ANCHOR:GOAL]");
 }
 
@@ -112,8 +112,8 @@ function digestMessage(lines: readonly string[]): Message {
  * (past MAX_USER_LINES, the oldest and the newest, with a count of the rest), and what to do about the rest.
  */
 function conversationLines(dropped: readonly Message[]): string[] | undefined {
-  const rows = dropped.filter((message) => isUserTurn(message) || (message.role === "user" && isSyntheticTurn(message))); const users = rows.filter(isUserTurn).length;
-  const said = rows.map((message) => `${isUserTurn(message) ? "" : "(not the user's) "}${clip(firstTextLine(message.content), MAX_USER_LINE_CHARS)}`);
+  const followUps = approvalFollowUpsOf(dropped); const rows = dropped.filter((message) => followUps.get(message)?.decision !== "changed" && (isUserTurn(message) || (message.role === "user" && (isSyntheticTurn(message) || followUps.has(message))))); const users = rows.filter((message) => isUserTurn(message) && followUps.get(message)?.another !== true).length;
+  const said = rows.map((message) => `${followUps.has(message) ? "(answer on an approval) " : isUserTurn(message) ? "" : "(not the user's) "}${clip(firstTextLine(message.content), MAX_USER_LINE_CHARS)}`);
   if (said.length === 0) return undefined;
   const held =
     users < dropped.length

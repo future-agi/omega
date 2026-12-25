@@ -56,6 +56,32 @@ export function collapsePaste(payload: string, draft: string): CollapsedPaste | 
   return { placeholder: tokenFor(label, seq), payload };
 }
 
+/** What a paste puts into the box, and the paste behind the token in it. */
+export interface PasteInsert {
+  readonly text: string;
+  readonly paste?: CollapsedPaste;
+}
+
+/** The first word of a paste when it starts with `/`, with the space or line break after it. */
+const LEADING_COMMAND_RE = /^\s*(\/\S+)\s/;
+
+/**
+ * What `payload` becomes in a box that holds `draft`: a big paste its token, any other paste itself. In an empty box a big
+ * paste that starts with a command keeps that word (`/plan [pasted 900 chars — sent in full]`), so that Enter runs the
+ * command as it does for a short paste. A first word that names no command, such as a path, goes into the token.
+ */
+export function pasteInsert(
+  payload: string,
+  draft: string,
+  isCommand: (name: string) => boolean,
+): PasteInsert {
+  const [head = "", name] = draft.trim() === "" ? regExpExec(LEADING_COMMAND_RE, payload) ?? [] : [];
+  // The full screen answers `/steer` itself, so no list of commands has it.
+  const lead = name !== undefined && (isCommand(name.toLowerCase()) || name.toLowerCase() === "/steer") ? head : "";
+  const paste = collapsePaste(payload.slice(lead.length), draft);
+  return paste === undefined ? { text: payload } : { text: lead + paste.placeholder, paste };
+}
+
 /** The label of a token (`31 lines`), without its number. */
 const TOKEN_LABEL_RE = /^\[pasted (\d+ (?:lines|chars))/;
 

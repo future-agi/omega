@@ -85,6 +85,11 @@ export class SafeZipArchive {
     return this.#entries.has(normalizePackagePart(name, false, this.#label));
   }
 
+  /** Every entry's name, in the order of the ZIP directory. */
+  names(): string[] {
+    return [...this.#entries.keys()];
+  }
+
   readRequired(name: string, maxBytes: number): Uint8Array {
     const label = this.#label;
     const normalized = normalizePackagePart(name, false, label);

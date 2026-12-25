@@ -128,7 +128,8 @@ describe("omega serve in token mode", () => {
   it("advertises the operator's features in /info, and the runtime ones; deploy is not offered from inside a deployment", async () => {
     const info = await call("GET", "/studio/v1/info");
     const capabilities = info.body.capabilities as string[];
-    for (const feature of ["source-edit", "model-keys", "samples", "interrupts", "receipts", "prices", "trace", "run-totals"]) expect(capabilities, feature).toContain(feature);
+    expect(capabilities).not.toContain("source-edit");
+    for (const feature of ["model-keys", "samples", "interrupts", "receipts", "prices", "trace", "run-totals"]) expect(capabilities, feature).toContain(feature);
     expect(capabilities).not.toContain("deploy");
   }, 30_000);
 

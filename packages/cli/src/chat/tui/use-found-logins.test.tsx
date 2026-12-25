@@ -6,11 +6,20 @@ import { render } from "ink-testing-library";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReusableLoginEntry } from "../reusable-login.js";
 import type { TuiModelOption } from "./types.js";
-import { FOUND_LOGIN_LOOK_MS, useFoundLogins, type FoundLoginsHost } from "./use-found-logins.js";
+import {
+  FOUND_LOGIN_LOOK_MS,
+  FOUND_LOGIN_SOON_MS,
+  useFoundLogins,
+  type FoundLoginsHost,
+} from "./use-found-logins.js";
 
 const codex: ReusableLoginEntry = { vendor: "codex", source: "file" };
 const claude: ReusableLoginEntry = { vendor: "claude-code", source: "file" };
 const unchecked: ReusableLoginEntry = { vendor: "claude-code", source: "binary-unchecked" };
+
+/** The disk answers in its own time, also while the clock of the test stands still. */
+const realTimeout = setTimeout;
+const answered = (): Promise<void> => new Promise((resolve) => realTimeout(resolve, 30));
 
 function Probe(host: FoundLoginsHost) {
   const { now, inMenu } = useFoundLogins(host);
@@ -25,7 +34,10 @@ describe("a sign-in finished in another window", () => {
   const say = vi.fn();
   const onStoreChanged = vi.fn();
   const look = async (times = 1): Promise<void> => {
-    await vi.advanceTimersByTimeAsync(FOUND_LOGIN_LOOK_MS * times);
+    for (let time = 0; time < times; time += 1) {
+      await vi.advanceTimersByTimeAsync(FOUND_LOGIN_LOOK_MS);
+      await answered();
+    }
     await vi.advanceTimersByTimeAsync(200);
   };
 
@@ -108,6 +120,26 @@ describe("a sign-in finished in another window", () => {
     rerender(<Probe {...host} menuOpen options={[groq]} />);
     await look();
     expect(say.mock.calls).toEqual([["Groq is connected now: Esc shows it on the start screen."]]);
+    unmount();
+  });
+
+  it("is looked for only when one of its files has changed, and after five minutes every half minute", async () => {
+    const file = path.join(dir, "auth.json");
+    const { lastFrame, unmount } = render(<Probe {...host} places={[file]} />);
+    await answered();
+    await look();
+    read.mockClear();
+    await look(5);
+    expect(read).not.toHaveBeenCalled();
+    writeFileSync(file, "{}");
+    found = [codex];
+    await look();
+    expect(lastFrame()).toBe("now=codex menu=codex");
+    expect(read).toHaveBeenCalledTimes(1);
+    await look(FOUND_LOGIN_SOON_MS / FOUND_LOGIN_LOOK_MS);
+    writeFileSync(file, "{ }");
+    await look(6);
+    expect(read).toHaveBeenCalledTimes(2);
     unmount();
   });
 

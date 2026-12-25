@@ -3,7 +3,7 @@
 // the tail's before-revision would reject every healthy continuation, because execution advances it.
 import { StudioProtocolError, studioChatTurnOf } from "@omega/studio-protocol";
 import type { StudioRunEventStore } from "../runs/run-store.js";
-import type { StudioRunIndexEntry } from "../runs/run-index.js";
+import type { StudioRunRow } from "../runs/run-row.js";
 
 export function omegaAgentHistoryMismatch(): StudioProtocolError {
   return new StudioProtocolError("invalid_run", "Omega Agents conversation history no longer matches its harness session; start a new thread", 409,
@@ -23,7 +23,7 @@ function revision(value: unknown): number | undefined {
  * An interrupt may validate a running tail's admission, but cannot yet know its final revision.
  */
 export async function omegaAgentLedgerRevision(
-  rows: readonly StudioRunIndexEntry[], events: StudioRunEventStore,
+  rows: readonly StudioRunRow[], events: StudioRunEventStore,
   options: { readonly allowRunningTail?: boolean; readonly continuingRunId?: string } = {}
 ): Promise<number | undefined> {
   const positions = [];

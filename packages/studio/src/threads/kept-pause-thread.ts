@@ -5,13 +5,16 @@
 // cancel it (others get the ordinary 404); the id is the server-generated run id, never client-chosen. The child has no
 // principals and cannot enforce this.
 import { claimWaitingWorkflowRun, continueWorkflowRunRecord, saveClaimedWorkflowRun } from "@omega/core";
-import type { BridgeThreadCopyApp } from "@omega/studio-adapter-bridge";
+import { isBridgeWorkflow, type BridgeThreadCopyApp } from "@omega/studio-adapter-bridge";
+import { runRowSync } from "../runs/run-row.js";
 import { sqliteWrite } from "../store/sqlite.js";
 import type { StudioServerState } from "../routes/route.js";
 import { stampedMetadata } from "./thread-stamp.js";
 
 /** The thread id a stateless run's kept pause lives on, only when it is the run's own id or its execution's server-generated id; else undefined. */
 export function keptPauseThreadOf(state: StudioServerState, runId: string): string | undefined {
+  const row = runRowSync(state.devStore.index, runId);
+  if (row === undefined || !isBridgeWorkflow(row.workflow)) return undefined; // only a bridge's child keeps a pause
   const entry = state.devStore.index.get(runId);
   const bridge = entry?.checkpoints.at(-1)?.state.bridge;
   const kept = bridge !== null && typeof bridge === "object" && !Array.isArray(bridge) && Object.hasOwn(bridge, "keptThreadId") ? bridge.keptThreadId : undefined;
@@ -27,7 +30,7 @@ export const KEPT_PAUSE_UNSCOPED = "refused: kept_pause_unscoped";
  * thread-delete route uses, but not its quarantine/fence path), and the run ends failed with the fixed status. Writes no thread row.
  */
 async function refuseKeptPause(state: StudioServerState, runId: string, threadId: string): Promise<void> {
-  const entryId = state.devStore.index.get(runId)?.workflowId ?? state.devStore.threads.linkOf(runId)?.entryId;
+  const entryId = runRowSync(state.devStore.index, runId)?.workflowId ?? state.devStore.threads.linkOf(runId)?.entryId;
   const app = entryId === undefined || entryId === null ? undefined : state.executions.get(entryId)?.fixture.app as unknown as BridgeThreadCopyApp | undefined;
   try { await app?.forgetBridgeThread?.(threadId); } catch { /* The pause then expires with its TTL. */ }
   const store = state.devStore.runs;

@@ -4,7 +4,6 @@ import {
   builtInToolCallName,
   commandsStartedBy,
   commandsWrittenIn,
-  planTerminalExecCommand,
   terminalExecSpawnArgv,
   type CommandsForRules,
   type JsonObject,
@@ -18,6 +17,7 @@ import {
   type ManagedToolPolicy,
 } from "./managed-settings.js";
 import { withPlainProgramNames } from "./program-names.js";
+import { terminalExecPlanOf } from "./terminal-exec-plan.js";
 import { commandLineFromArgs, stringField } from "./utils.js";
 
 const SHELL_TOOL = "shell";
@@ -60,18 +60,8 @@ export async function commandsStartedByCall(
   root: string = process.cwd(),
 ): Promise<CommandsForRules> {
   const line = commandLineFromArgs(call.arguments);
-  const command = stringField(call.arguments, "command");
-  const words = call.arguments["args"];
   // `terminal_exec` starts a program with its arguments where the text needs no shell. Every other tool gets a line.
-  const plan =
-    call.toolName === "terminal_exec" && command !== undefined
-      ? planTerminalExecCommand(
-          command,
-          Array.isArray(words)
-            ? words.filter((word): word is string => typeof word === "string")
-            : [],
-        )
-      : undefined;
+  const plan = call.toolName === "terminal_exec" ? terminalExecPlanOf(call.arguments) : undefined;
   const stdin = stringField(call.arguments, "stdin");
   return commandsStartedBy({
     argv: plan === undefined ? [SHELL, "-lc", line] : terminalExecSpawnArgv(plan, SHELL),

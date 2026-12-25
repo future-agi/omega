@@ -2,13 +2,14 @@
 // changed since, and for each checkpoint whether a run could still be forked from it (reads only).
 
 import type { AgentWorkflow } from "@omega/core";
+import { runRow } from "../runs/run-row.js";
 import { decodePathSegment } from "../http/body.js";
 import type { StudioRoute, StudioServerState } from "../routes/route.js";
 import { readRunView } from "../threads/run-views.js";
 import { computeRunDrift } from "./compare.js";
 
 async function storedGraph(state: StudioServerState, runId: string): Promise<AgentWorkflow | undefined> {
-  return (await state.devStore.runStore.index.get(runId))?.workflow ?? (await state.devStore.runs.get(runId))?.workflow ?? (await state.reads.legacy?.get(runId))?.workflow;
+  return (await runRow(state.devStore.runStore.index, runId))?.workflow ?? (await state.devStore.runs.get(runId))?.workflow ?? (await state.reads.legacy?.get(runId))?.workflow;
 }
 
 /** The run's entry: the one it was started on, else (an older or imported run) the one declaring its workflow id. */

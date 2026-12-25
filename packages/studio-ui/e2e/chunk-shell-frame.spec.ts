@@ -183,6 +183,8 @@ describe.each(viewports)("chunk shell geometry in Chromium at $width × $height"
       await page.locator(S.runMenu).click();
       holdReads = true;
       await page.getByRole("menuitem", { name: item.menu, exact: true }).click();
+      // A sheet asks for its chunk as it opens.
+      await expect.poll(() => chunkRequested, { timeout: 10_000 }).toBe(true);
       const frame = page.locator(item.frame);
       const loadingLine = frame.getByRole("status").filter({ hasText: item.loading });
       await loadingLine.waitFor({ state: "visible" });

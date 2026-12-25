@@ -76,3 +76,21 @@ describe("chat edit diff", () => {
     expect(homeWorkCard).not.toContain("Display masked");
   });
 });
+
+it("says a note about the place once more below a change that is longer than the screen", () => {
+  const card = (count: number): string =>
+    renderEditDiffCard(
+      "/home/ana/todo.txt",
+      { removed: [], added: Array.from({ length: count }, (_, at) => `line ${at}`) },
+      false,
+      false,
+      false,
+      undefined,
+      true,
+      ["outside the open folder shop: /home/ana/todo.txt"],
+    );
+  expect(card(5).split("outside the open folder")).toHaveLength(2);
+  const rows = card(40).trimEnd().split("\n");
+  expect(rows.at(-2)).toContain("outside the open folder shop: /home/ana/todo.txt");
+  expect(rows.at(-1)).toContain("apply this edit?");
+});

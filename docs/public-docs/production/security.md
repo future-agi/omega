@@ -990,7 +990,7 @@ A throwing projection fails closed: the model reads `{ projectionFailed: true, e
 
 <details><summary>Source</summary>
 
-The MCP stdio environment, `buildMcpStdioEnvironment` (`packages/core/src/mcp.ts:1088-1107`, `packages/core/src/mcp.ts:1723-1733`), which leaves out a proxy URL with an `@` (`packages/core/src/mcp.ts:6895-6905`); `importMcpTools` and untrusted annotations (`packages/core/src/mcp.ts:402-435`, `packages/core/src/mcp.ts:3662-3668`); projection failure withholds the result (`packages/core/src/runtime-tool-result-screen.ts:99-148`), then the runtime applies the screen (`packages/core/src/runtime.ts:10835-10887`). The SDK screen is on unless `redactToolResultSecrets` is `false` (`packages/core/src/runtime.ts:2463`); `omega run` enables it (`packages/cli/src/cli-main.ts:1571`), as does chat (`packages/cli/src/chat/omega-runtime.ts:1348`). It matches secret-like field names and secret-shaped spans (`packages/core/src/runtime-tool-result-screen.ts:199-216`). The managed executor separately redacts step evidence (`packages/core/src/harness-os/managed/agent-loop/tool-output.ts:1-52`).
+The MCP stdio environment, `buildMcpStdioEnvironment` (`packages/core/src/mcp.ts:1088-1107`, `packages/core/src/mcp.ts:1723-1733`), which leaves out a proxy URL with an `@` (`packages/core/src/mcp.ts:6895-6905`); `importMcpTools` and untrusted annotations (`packages/core/src/mcp.ts:402-435`, `packages/core/src/mcp.ts:3662-3668`); projection failure withholds the result (`packages/core/src/runtime-tool-result-screen.ts:99-151`), then the runtime applies the screen (`packages/core/src/runtime.ts:10835-10887`). The SDK screen is on unless `redactToolResultSecrets` is `false` (`packages/core/src/runtime.ts:2463`); `omega run` enables it (`packages/cli/src/cli-main.ts:1571`), as does chat (`packages/cli/src/chat/omega-runtime.ts:1353`). It matches secret-like field names and secret-shaped spans (`packages/core/src/runtime-tool-result-screen.ts:202-219`). The managed executor separately redacts step evidence (`packages/core/src/harness-os/managed/agent-loop/tool-output.ts:1-52`).
 
 </details>
 
@@ -1162,7 +1162,7 @@ Every refusal reaches the model as a failed tool result, and the model may try a
 
 <details><summary>Source</summary>
 
-The tenant rule on `search`, and on `list` and `delete` when the call passes an `identity` (`packages/memory/src/stores/memory.ts:330-346`), and the wrapper that applies it to every call (`packages/memory/src/memory-tenant-scoped-store.ts:198-322`); the operation-log digests an erase keeps, HMAC-SHA256 under the store's data key (`packages/memory/src/stores/memory-audit-digests.ts:69-101`); the built-in secret and PII detectors (`packages/memory/src/guards/secret-scan.ts:486-523`); the poison heuristics (`packages/memory/src/guards/poison-heuristics.ts:143-157`); `verifiablyDeleteMemory` (`packages/memory/src/memory-deletion.ts:120-129`).
+The tenant rule on `search`, and on `list` and `delete` when the call passes an `identity` (`packages/memory/src/stores/memory.ts:330-346`), and the wrapper that applies it to every call (`packages/memory/src/memory-tenant-scoped-store.ts:198-322`); the operation-log digests an erase keeps, HMAC-SHA256 under the store's data key (`packages/memory/src/stores/memory-audit-digests.ts:69-101`); the built-in secret and PII detectors (`packages/memory/src/guards/secret-scan.ts:493-530`); the poison heuristics (`packages/memory/src/guards/poison-heuristics.ts:143-157`); `verifiablyDeleteMemory` (`packages/memory/src/memory-deletion.ts:120-129`).
 
 </details>
 

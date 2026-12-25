@@ -17,8 +17,8 @@ Port this project from Mastra to Omega, one working path at a time.
    in the provider/model form. List every entry point that runs an agent or a workflow, and every
    place that loads or searches documents.
 2. Pick one path that works today and has an input whose good output you know.
-3. Port its tools first: each tool id becomes the tool's name; rewrite each Zod schema as JSON
-   Schema. Then port the agent, and change each model string from provider/model to vendor:model
+3. Port its tools first: each tool id becomes the tool's name; keep each Zod schema and pass it
+   as `schema`. Then port the agent, and change each model string from provider/model to vendor:model
    (openai/gpt-6-luna becomes openai:gpt-6-luna).
 4. Write a keyless test with wire replay (withReplay from @omega/core/testing) that asserts the
    tool calls and what the model was shown. Run it, then run the path once on the real model.
@@ -98,7 +98,7 @@ Each row links the Omega page that documents the feature, and the Mastra page it
 
 <details><summary>Source</summary>
 
-A speech provider has `transcribe` and `synthesize` (`packages/core/src/speech.ts:127-146`), and `runOmegaVoiceTurn` transcribes the audio, runs your function and synthesizes its answer (`packages/core/src/speech.ts:785-828`). `DefineAgentOptions` has no voice field (`packages/core/src/framework.ts:306-438`).
+A speech provider has `transcribe` and `synthesize` (`packages/core/src/speech.ts:127-146`), and `runOmegaVoiceTurn` transcribes the audio, runs your function and synthesizes its answer (`packages/core/src/speech.ts:800-843`). `DefineAgentOptions` has no voice field (`packages/core/src/framework.ts:306-438`).
 
 </details>
 
@@ -770,7 +770,7 @@ Suspend and resume, with its test (the example's tool, workflow and `main`, and 
 
 1. List every agent, tool and workflow, with the code that calls it.
 2. Change every model string from `provider/model` to `vendor:model`, and set its key variable where the code runs.
-3. For each tool, rename `id` to `name`, and rewrite its schema as JSON Schema.
+3. For each tool, rename `id` to `name`. Keep its Zod schema and pass it as `schema`, or write it as JSON Schema in `inputSchema`.
 4. Replace the Mastra instance with one app, and each `getAgentById(...).generate` with `app.run`.
 5. Map each memory setup to a policy, and pass `sessionId` and `userId` on each run.
 6. Port each workflow step by step, and each `suspend` to a wait or approval step. Plan every loop first.

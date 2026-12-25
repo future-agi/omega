@@ -16,6 +16,7 @@ import { ownField } from "../own-fields.js";
 import { realExistingPrefix } from "./approval-write-scope.js";
 import { NOT_IN_WORKSPACE, landsInWorkspace } from "./edit-undo-copy.js";
 import { asksAsLane } from "./lane-approval-origin.js";
+import { OUTSIDE_FILE } from "./outside-files.js";
 import { insideBackgroundLane } from "./reduced-run-stop.js";
 import { SHELL_TOOL } from "./tui/red-green-shell.js";
 import type { ChatEditDelta, ChatEditReply, ChatEditSide } from "./types.js";
@@ -247,10 +248,12 @@ function editOf(
 ): ChatEditDelta | undefined {
   const changed = targets.flatMap((_target, at) => (isSame(before[at]!, after[at]!) ? [] : [at]));
   if (changed.length === 0) return undefined;
+  // The person said yes to exactly this file, and /undo takes back what Omega did with it.
+  const outside = field(result?.content, OUTSIDE_FILE) === true;
   const why = changed.flatMap((at) => {
     const held = [before[at]!, after[at]!].find((now) => now.kind === "other");
     if (held?.kind === "other") return [held.why];
-    return landsInWorkspace(workspaceRoot, path.resolve(workspaceRoot, targets[at]!.path))
+    return outside || landsInWorkspace(workspaceRoot, path.resolve(workspaceRoot, targets[at]!.path))
       ? []
       : [NOT_IN_WORKSPACE];
   })[0];
@@ -261,7 +264,10 @@ function editOf(
       ? from.kind === "file" && from.bytes.equals(to.bytes)
       : after[0]!.kind === "none" || isWhatTheToolReplaced(from, result);
   return editWith(
-    changed.map((at) => side(targets[at]!, before[at]!, after[at]!)),
+    changed.map((at) => ({
+      ...side(targets[at]!, before[at]!, after[at]!),
+      ...(outside ? { outside: true as const } : {}),
+    })),
     reply,
     why !== undefined ? { cannotUndo: why } : expected ? {} : { doubt: CHANGED_MEANWHILE },
   );

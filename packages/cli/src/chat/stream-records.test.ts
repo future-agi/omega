@@ -970,3 +970,27 @@ describe("file read line counts", () => {
     expect(toToolResultRecord(toolResult({ name: "file_read", content: page })).summary).toBe("read 2 lines of 3 · next offset 3");
   });
 });
+
+it("a file outside the open folder: the whole sentence stands there, wrapped and not cut", () => {
+  const sentence =
+    '"/home/ana/work/other/src/b.js" lies outside the folder that is open here (/home/ana/work/shop), so this cannot work there and Omega did not ask. ' +
+    "To allow changes in that folder for this chat, type /add-dir --write /home/ana/work/other/src. Or open Omega there.";
+  for (const person of [true, false]) {
+    const card = renderToolResultCard(
+      { id: "a", name: "file_write", ok: false, content: null, error: sentence },
+      { person },
+    );
+    const [, head, ...rows] = card.trimEnd().split("\n");
+    expect(head).toMatch(person ? / Not run \(.+\)$/u : / file_write was not run$/u);
+    // For a person the chat writes a home folder as `~`.
+    expect(rows.map((row) => row.replace(/^ {2}│ /u, "")).join(" ")).toBe(
+      person ? sentence.replaceAll("/home/ana/", "~/") : sentence,
+    );
+    expect(rows.length).toBeGreaterThan(2);
+  }
+  const other = renderToolResultCard(
+    { id: "a", name: "shell", ok: false, content: null, error: sentence },
+    {},
+  );
+  expect(other).toContain("…");
+});

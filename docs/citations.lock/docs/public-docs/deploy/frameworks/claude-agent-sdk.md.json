@@ -5,11 +5,11 @@
     "docs/public-docs/deploy/frameworks/claude-agent-sdk.md": {
       "packages/bridge-runtime-node/src/adapters/claude-agent-sdk.ts:25-83": [{ "text": "const tools = new Set(['Read', 'Edit', 'Write', 'Glob', 'Grep', 'Bash']);", "sha": "bf2c3c561551" }],
       "packages/bridge-runtime-node/src/registry.mjs:103-177": [{ "text": "// A present omega.agents list is authoritative; native find remains unchanged.", "sha": "dbcf9044c835" }],
-      "sdks/python/omega_bridge/bootstrap.py:1543-1564": [{ "text": "threads = {(entry_id, thread_id) for entry_id in entry_ids}", "sha": "5d79c7ba1d52" }],
-      "sdks/python/omega_bridge/bootstrap.py:174-179": [{ "text": "def inject_cancel(run_id, record):", "sha": "b7b77d792e19" }],
-      "sdks/python/omega_bridge/bootstrap.py:509-512": [{ "text": "async def forget(self, thread_id, entry_ids):", "sha": "08eb62093585" }],
-      "sdks/python/omega_bridge/bootstrap.py:954-994": [{ "text": "def cancel(self, *, scoped=False):", "sha": "3722c8441adc" }],
-      "sdks/python/omega_bridge/registry.py:1488-1511": [{ "text": "async def forget_thread(entry, adapter, agent, thread_id, root):", "sha": "fe1e236583bb" }]
+      "sdks/python/omega_bridge/bootstrap.py:1577-1598": [{ "text": "threads = {(entry_id, thread_id) for entry_id in entry_ids}", "sha": "5d79c7ba1d52" }],
+      "sdks/python/omega_bridge/bootstrap.py:176-181": [{ "text": "def inject_cancel(run_id, record):", "sha": "b7b77d792e19" }],
+      "sdks/python/omega_bridge/bootstrap.py:542-545": [{ "text": "async def forget(self, thread_id, entry_ids):", "sha": "08eb62093585" }],
+      "sdks/python/omega_bridge/bootstrap.py:988-1028": [{ "text": "def cancel(self, *, scoped=False):", "sha": "3722c8441adc" }],
+      "sdks/python/omega_bridge/registry.py:1521-1544": [{ "text": "async def forget_thread(entry, adapter, agent, thread_id, root):", "sha": "fe1e236583bb" }]
     }
   }
 }

@@ -20,8 +20,10 @@ import {
 import type { ArtifactFS } from "../../../harness-os-artifact-fs.js";
 import { createArtifactRef, type ArtifactRef } from "../../../harness-os-contracts.js";
 import { OMEGA_SOCIETY_TREE_EVENT_PROTOCOL } from "../../../society-tree.js";
+import { ranCallOf } from "../../../approval-arguments.js";
 import type { JsonObject, JsonValue, ToolCall, ToolResult } from "../../../types.js";
 import { approvalActionHash } from "../approval-action.js";
+import { approvalStepMeta, withApprovalStepMeta } from "./approval-step-meta.js";
 import { appendExecutionMemory } from "../execution-memory.js";
 import type {
   ManagedTaskExecutionContext,
@@ -133,6 +135,8 @@ export async function commitTurnEvidence(params: CommitTurnEvidenceParams): Prom
       continue; // no result recorded (suspended/never-executed) — nothing durable to commit.
     }
     const didNotRun = toolDidNotRun(result);
+    // The record holds what ran: when a person changed the call on its approval, that is not the call the model made.
+    const ran = ranCallOf(result) ?? call;
     const evidenceId = durableToolEvidenceId(result);
     const suppliedDedupeKey = evidenceId === undefined ? durableSuppliedDedupeKey(result) : undefined;
     const dedupeKey = evidenceId ?? suppliedDedupeKey;
@@ -152,7 +156,7 @@ export async function commitTurnEvidence(params: CommitTurnEvidenceParams): Prom
     // Harvest + independently verify a workspace artifact when a WRITER tool named the file it wrote
     // (`path`, or the destination `to` of a move/copy) and succeeded. The shared receipt path is the one the
     // end-of-turn workspace harvest uses too (`artifact-receipt.ts`).
-    const writtenPath = !didNotRun && result.ok && isWriter(call.name) ? writtenPathArg(call.name, call.arguments) : undefined;
+    const writtenPath = !didNotRun && result.ok && isWriter(call.name) ? writtenPathArg(call.name, ran.arguments) : undefined;
     if (writtenPath !== undefined && ctx.artifacts !== undefined) {
       artifactRefs = await withSniffedMediaTypes(
         ctx.artifacts,
@@ -196,27 +200,32 @@ export async function commitTurnEvidence(params: CommitTurnEvidenceParams): Prom
     }
 
     const status: TaskStepResult["status"] = failureReason === undefined ? "passed" : "failed";
+    const decision = approvalStepMeta(call, result);
+    const outcome = decision?.["decision"] === "answered" ? "did not run, a person answered it instead" : status;
     memoryEventIds.push(...appendExecutionMemory(ctx, {
       kind: status === "passed" ? "observe" : "claim",
-      text: `tool ${call.name} (step ${stepIndex}): ${status}${failureReason !== undefined ? ` (${failureReason})` : ""}`,
+      text: `tool ${call.name} (step ${stepIndex}): ${outcome}${failureReason !== undefined ? ` (${failureReason})` : ""}`,
       data: { taskId: ctx.task.id, stepIndex, tool: call.name, status },
       tags: ["managed-agent", "agent-loop", "tool-step", status]
     }));
 
     const capture = captureToolOutput(call.name, result, params.outputBudget);
     const outputTail = capture.tail;
-    const baseResultMeta = resultMetaFrom(result);
+    const baseResultMeta = withApprovalStepMeta(resultMetaFrom(result), decision);
     const resultMeta: JsonObject | undefined =
       suppliedDedupeKey !== undefined
         ? { ...(baseResultMeta ?? {}), suppliedDedupeKey }
         : baseResultMeta;
     const spend = firstOfTurn ? turnSpend : ZERO_SPEND;
-    const command = managedToolCommand(call.name, call.arguments);
+    const asked = managedToolCommand(call.name, call.arguments);
+    const command = ran === call ? asked : managedToolCommand(call.name, ran.arguments);
     const stepResult: TaskStepResult = {
       index: stepIndex,
       ...(evidenceId !== undefined ? { evidenceId } : {}),
+      // The hash stays the one of the call that was asked for: a host counts the steps with this hash to see which
+      // approvals are used up. With the hash of a changed call, a later yes to that same call would count as used.
       actionHash: approvalActionHash(
-        { command: call.name, args: [command[1]] },
+        { command: call.name, args: [asked[1]] },
         { kind: "tool_call", toolName: call.name, arguments: call.arguments }
       ),
       command,

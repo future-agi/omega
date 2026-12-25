@@ -5,7 +5,7 @@ This page says how an approval card of `omega chat` takes your answer, what a ye
 
 ## Answer a card
 
-You can answer in words too. `yes`, `y` or `ok` and Enter allows the call this one time; `no` or `n` and Enter denies it. A yes in other words, such as `yes, please` or `sure`, is no answer yet: the card asks for `1` or Esc. Any other sentence and Enter denies the call and goes to Omega at once, so it can do what you wrote instead. What you type stands on the card, with what Enter will do; Backspace deletes it.
+You can answer in words too. `yes`, `y` or `ok` and Enter allows the call this one time; `no` or `n` and Enter denies it. A yes in other words or with a typing mistake, such as `yes, please`, `sure` or `yse`, is no answer yet: the card asks for `1` or Esc. Any other sentence and Enter denies the call and goes to Omega at once, so it can do what you wrote instead. What you type stands on the card, with what Enter will do; Backspace deletes it.
 
 Enter with nothing typed takes the marked choice, which the last line of the card names. Only a file edit inside the folder opens on yes, because `/undo` takes it back; every other card opens on no. If you press Enter on a no that the card itself had marked, nothing has run yet: press `1` within four seconds to allow the call after all, or Enter to go on.
 
@@ -18,7 +18,7 @@ A sentence you were typing for the chat never answers a card:
 - While a message you began stands in the message line, words do not answer; the digits and Esc do.
 - Pasted text goes into your message, and a key that you hold down counts once.
 
-In line mode, type `o` or `yes` and Enter to allow the call once, `s` where the question offers it for the session, and `d` or `no` to deny. A new or rewritten file is shown whole there, up to 200 changed lines, and `y` writes it. Of a longer one the question shows the first lines and says how many there are; `v` shows all of them and asks again. Any other line denies the call. A sentence goes to Omega next; if you had begun a message before the question came, the line goes back behind it.
+In line mode, type `o` or `yes` and Enter to allow the call once, `s` where the question offers it for the session, and `d` or `no` to deny. A new or rewritten file is shown whole there, up to 200 changed lines, and `y` writes it. Of a longer one the question shows the first lines and says how many there are; `v` shows all of them and asks again. A wrong key, or a yes with a typing mistake such as `yse`, is asked for once more; the second time it denies the call, as Enter alone does at once. Anything else you type, `stop` and `cancel` too, denies the call at once and goes to Omega next; if you had begun a message before the question came, the line goes back behind it.
 
 ## What a yes covers
 
@@ -27,6 +27,7 @@ In line mode, type `o` or `yes` and Enter to allow the call once, `s` where the 
 | A script or tool of the project, such as `npm test`, `pytest`, `make test` or `node app/cli.js` | The same script however it is written (`npm t`, `CI=1 npm test`, `npm test -- a.test.js`). In the folder on the card, and in the folders below it that the project's git tracks, as long as no other `package.json` or settings file lies there: the tests of another package ask once, with their own text. When the script's text or its settings file has changed, the next run asks once and shows both texts. What stands in a script file such as `app/cli.js`, in the tests or in `node_modules` can change without a question | Yes, on a computer that can hold commands inside the folder; it counts in a reduced directory too. Not for a script file |
 | Any other command, and every command on Windows | Exactly the same line. Offered the second time the same line comes. Not for a git command that changes the repository | For `terminal_exec` in a trusted directory |
 | An edit, a new file or a rename | All three, in the folder the card names, also through `touch`, `mkdir`, `cp`, `mv` and output into a new file | No |
+| A change to one file outside the folder | Further changes to exactly this file | No |
 | A search or a web page | Searches, and addresses that a search found, that you typed or that a page linked. An address Omega made up counts only on a site that you or a search named, and only until it has read something of yours | No |
 | Any other tool | The same tool with the same arguments | In a trusted directory |
 
@@ -43,12 +44,23 @@ A company rule, plan mode, hidden characters and input for the command come befo
 | What you do | What it ends |
 | --- | --- |
 | Close Omega, `/new`, `/clear context`, `/resume`, `/cd` or `/approve clear` | Every `2` |
-| `/mode default` | The yes for edits |
+| `/mode default` | The yes for edits, also for a file outside the folder |
 | `/clear` in the full-screen interface, `/model`, `/trust` | Nothing |
 
 An answer counts while the directory's trust and the shell's confinement are at least as good as when you gave it. A background task or a team member has answers of its own.
 
 `/approve <prefix>` covers `terminal_exec` commands that begin with the prefix, in a trusted directory, until you close the chat. A saved exact command matches only itself: `npm install` does not cover `npm install other-pkg`. A rules file is HMAC-chained with a key under your Omega home, so one committed to a repository unlocks nothing.
+
+## One file outside the folder
+
+Omega's file tools work in the open folder and in folders that you added with `/add-dir --write`. For a new file or a change to one file elsewhere, such as `~/notes/todo.txt`, Omega asks you. The card shows the whole path, says where a link leads, and opens on no.
+
+- A yes covers this one change. `2` covers further changes to exactly this file, in this chat; `/approve revoke <file>` takes that back. Deletes, moves and copies outside the folder stay refused.
+- A yes to a change does not let the model read the file. It hears whether the change worked and how many lines changed. To let it read and work there, type `/add-dir --write <folder>`.
+- These ask each time: a text that replaces the whole file (the card says how many lines go), a file that can be started, a file in another project (one with a `.git` or `.omega` folder), and the edits in the table above that always ask.
+- Omega never changes these, and does not ask: files with keys or sign-ins, its own folder, hidden files and folders, `~/Library`, `~/Applications`, `~/bin`, `AppData`, PowerShell profiles, what starts by itself when you sign in, folders in your `PATH`, the home folder of another person, system folders, the top of a disk. The same holds for a file that is no text, is larger than 8 MB, has a second name (a hard link), belongs to another person, may not be changed by you or lies on another computer.
+- `/undo` takes the change back. When the file has changed since, `/undo --force` first keeps a copy in `undo-copies` in Omega's folder in your home, not in the project; copies older than 30 days go when the next one is made.
+- Only you can say yes, at the terminal of this chat. Background agents, `-p`, pipes and `--json` get a refusal, and so does full access, which asks nobody. `/mode auto-edit` asks as well.
 
 ## Lines that only look
 
@@ -60,10 +72,11 @@ In a directory that runs reduced, Omega changes two things when it runs them. Gi
 
 A git command that changes the repository of the open folder asks first, and works after your yes: `add`, `commit`, `branch`, `tag`, `rm`, `mv`, `init`, `fetch` and `push`, `switch -c` and `checkout -b` for a new branch from where you are, and `restore` or `reset` for files, which takes an `add` back. So do `git config` for names, mail addresses and settings that start nothing, and `git remote add` with an ordinary address.
 
-- Commands that put another version of the files into the folder are not in the chat yet: `switch` and `checkout` to another branch, `merge`, `rebase`, `cherry-pick`, `revert`, `pull`, `stash`, and `reset` to another commit. git writes over files that it ignores there, and your own `.env` is one of them. Run these in a terminal of your own; after `switch -c`, go back to `main` there too. The chat gets them next.
+- `git switch NAME` and `git checkout NAME` go to another branch that is on this computer, so after `switch -c` you come back with `git switch main`. The card names the branch, and it asks every time. It works without options, and as the only git command of the line that changes something. Omega refuses it and says why when the other branch has another version of a file that holds secrets, or of one that Omega reads without a question, such as `AGENTS.md`, a file that it takes in with `@`, or a file in `.omega` or `.claude`; when git would write over something that is in no commit, also a file that git ignores; and when the project has hooks in `.omega/hooks.json` or a setup command in `.omega/worktree.json`. Then go there in a terminal of your own.
+- Other commands that put another version of the files into the folder are not in the chat yet: `switch` and `checkout` with options or to a commit, `merge`, `rebase`, `cherry-pick`, `revert`, `pull`, `stash`, and `reset` to another commit. Run these in a terminal of your own. The chat gets them next.
 - For what can lose work, such as `git clean -f`, `git branch -D` or `git restore` of a changed file, the card says what is gone afterwards. These ask under full access too. The card of a push names the address it goes to, and every card says when a command goes to one that is no remote of the project.
-- Each of these commands asks every time; no card offers them for the chat.
-- A protected file stays out of git and as it is: `git add -A`, `git restore .` and `git clean` leave `.env` alone, and the result says so. Other files that hold secrets by their names, such as `prod.env`, `server.key` or a `.env` further down, are named on the card.
+- One yes can hold for the chat, but not on Windows, where every git command asks. It covers the commands that lose nothing, with the remotes of the project. A push and a switch to another branch ask each time, and so does every command that can lose something, that changes a branch or a remote which is there, that goes to an address which is no remote of the project, or that takes a file along that holds secrets or that `.gitignore` keeps out.
+- A protected file stays out of git and as it is: `git add -A`, `git restore .` and `git clean` leave `.env` alone, and the result says so. Other files that hold secrets by their names, such as `prod.env`, `server.key` or a `.env` further down, are named on the card, also when a commit finds them staged already or takes its message from one.
 - Omega starts no hook of your project. Where there is one for a command, such as husky's `pre-commit` for `git commit`, the card says that the project's own checks do not run here, and so does the result. You decide: the command works without them. A command stays refused, and the answer says why, when the repository's own settings name a program for it, when git-lfs has to send large files from its hook, and when a push goes to a folder of this computer, where git would start the hooks of the other repository. Run those in a terminal of your own.
 - A line may mix git with other commands, as in `npm test && git commit -am "…"`. The words of its git commands have to stand there as they are. A line with a variable or a loop around them is refused, and the model is told to write them out.
 - Isolated commands cannot see your ssh keys, your ssh agent and saved sign-ins. There `fetch` and `push` fail for a repository that asks who you are, and the result says so. Run them in a terminal of your own, or start Omega with `OMEGA_SHELL_CONFINEMENT=off`.
@@ -106,6 +119,6 @@ Where commands run without a kernel sandbox, a line can ask too when a variable 
 
 <details><summary>Source</summary>
 
-What a command line is, and why some lines are asked about each time: `packages/cli/src/chat/yes-kinds.ts`, with the closed lists in `packages/cli/src/chat/command-families.ts` and `packages/cli/src/chat/looking-commands.ts`. The answers of a chat: `packages/cli/src/chat/session-tool-approvals.ts`. Edits: `packages/cli/src/chat/edit-yes.ts`. Searches and pages: `packages/cli/src/chat/web-yes.ts` and `packages/cli/src/chat/card-facts.ts`. What Omega changes in a line that runs on an answer: `packages/cli/src/chat/changed-run.ts`. The rule store, its key and its fail-closed checks: `packages/cli/src/chat/approval-rules.ts:9-26`; how a script is written in it: `packages/cli/src/chat/kept-families.ts`. Git commands: tested in `packages/core/src/sandbox-git-work.test.ts`.
+What a command line is, and why some lines are asked about each time: `packages/cli/src/chat/yes-kinds.ts`, with the closed lists in `packages/cli/src/chat/command-families.ts` and `packages/cli/src/chat/looking-commands.ts`. The answers of a chat: `packages/cli/src/chat/session-tool-approvals.ts`. Edits: `packages/cli/src/chat/edit-yes.ts`. One file outside the folder: `packages/cli/src/chat/outside-file-yes.ts`. Searches and pages: `packages/cli/src/chat/web-yes.ts` and `packages/cli/src/chat/card-facts.ts`. What Omega changes in a line that runs on an answer: `packages/cli/src/chat/changed-run.ts`. The rule store, its key and its fail-closed checks: `packages/cli/src/chat/approval-rules.ts:9-26`; how a script is written in it: `packages/cli/src/chat/kept-families.ts`. Git commands: tested in `packages/core/src/sandbox-git-work.test.ts`.
 
 </details>

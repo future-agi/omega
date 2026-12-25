@@ -6,10 +6,10 @@ import type { DrawerProps, DrawerRegistration, MenuItemRegistration } from "../a
 import { importChunk, lazyChunk } from "../app/lazy-chunk.js";
 import { KeyedStoreShell, MemoryShell } from "./memory-frame.js";
 
-const MemoryDrawer = lazyChunk<DrawerProps>((retry) => importChunk(retry, "memorydrawer", () => import("./MemoryDrawer.js")).then((module) => module.MemoryDrawer), { label: "Memory", Shell: MemoryShell });
+const MemoryDrawer = lazyChunk<DrawerProps>((retry) => importChunk(retry, "memorydrawer", () => import("./MemoryDrawer.js")).then((module) => module.MemoryDrawer), { label: "Memory", whenShown: true, Shell: MemoryShell });
 
 /** The keyed store sheet (KeyedStoreSheet.tsx), also opened from the workspace's ⋯ (app/workspace-actions.tsx). */
-export const KeyedStoreSheet = lazyChunk<Pick<DrawerProps, "close">>((retry) => importChunk(retry, "keyedstoresheet", () => import("./KeyedStoreSheet.js")).then((module) => module.KeyedStoreSheet), { label: "Keyed store", Shell: KeyedStoreShell }, { takeFocus: true });
+export const KeyedStoreSheet = lazyChunk<Pick<DrawerProps, "close">>((retry) => importChunk(retry, "keyedstoresheet", () => import("./KeyedStoreSheet.js")).then((module) => module.KeyedStoreSheet), { label: "Keyed store", whenShown: true, Shell: KeyedStoreShell }, { takeFocus: true });
 
 export const memoryDrawer: DrawerRegistration = { id: "memory", label: "Memory", Drawer: MemoryDrawer };
 export const memoryMenuItem: MenuItemRegistration = {

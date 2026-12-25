@@ -57,7 +57,7 @@ mkdir -p /tmp/omega-web-demo
 node packages/cli/dist/index.js web --port 8919 --workspace /tmp/omega-web-demo
 ```
 
-`omega web` prints `Omega Chat web GUI running at http://127.0.0.1:8919/?token=<token>`. Open that address: the first request redirects to `/#s=<session>` with no `Set-Cookie` header, the page clears the fragment via `history.replaceState`, and every `/api/` request sends `x-omega-web-session`. The token works once, and a new start has a new one. Stop it with Ctrl-C. The test runs the same command with `--port 0` and a temporary workspace.
+`omega web` prints `Omega Chat web GUI running at http://127.0.0.1:8919/?token=<token>`. Open that address: the first request redirects to `/#s=<session>` with no `Set-Cookie` header, the page takes the session out of the address, and every `/api/` request sends `x-omega-web-session`. The token works once, and a new start has a new one. Stop it with Ctrl-C. The test runs the same command with `--port 0` and a temporary workspace.
 
 A directory with no trust decision runs reduced, and `omega web` says so on stderr: `omega web: this directory is running REDUCED (directory trust), so commands and network tools ask before they run, and nobody here can answer, so they are refused.` Reads inside the workspace, such as `file_list`, still run; shell commands and web fetches are refused. To lift it, run `omega permissions trust-directory trusted` in `/tmp/omega-web-demo` at a terminal and answer `y`. From the repository root that is `(cd /tmp/omega-web-demo && node "$OLDPWD/packages/cli/dist/index.js" permissions trust-directory trusted)`. Then restart `omega web`. [Directory trust](../../../docs/public-docs/chat/sandbox-and-safety-trust.md#directory-trust) has the details.
 <!-- tab: Your provider -->
@@ -155,7 +155,7 @@ export function chat(web, message, { sessionId = "demo" } = {}) {
 
 <details><summary>Source</summary>
 
-Backend selection (`packages/cli/src/web-command.ts:172-207`); the port check (`packages/cli/src/web-command.ts:1854-1860`); the on-disk store (`packages/cli/src/web-command.ts:1880-1885`).
+Backend selection (`packages/cli/src/web-command.ts:172-207`); the port check (`packages/cli/src/web-command.ts:1858-1864`); the on-disk store (`packages/cli/src/web-command.ts:1884-1889`).
 
 </details>
 
@@ -217,7 +217,7 @@ export async function runWebGuiTour({ model = createModel() } = {}) {
   try {
 ```
 
-The GUI runs agent turns with file, shell and web tools, so neither another page in your browser nor another program on the machine may drive it. Each start prints an address with a one-time token. The first request to that address is answered `303` to `/#s=<session>` with no `Set-Cookie` header (preventing browser cookies from leaking to sibling loopback ports), the page clears the URL fragment with `history.replaceState`, and every `/api/` request without that `x-omega-web-session` header gets `401 {"error":"unauthorized"}`, even from loopback. A wrong token gets the same `401`; a token already used, or older than 10 minutes, gets a fixed `403`, and no answer repeats a token or a session. Before the session check, every request first passes two checks, and a failing request gets `403 {"error":"forbidden","reason":…}` before any route runs:
+The GUI runs agent turns with file, shell and web tools, so neither another page in your browser nor another program on the machine may drive it. Each start prints an address with a one-time token. The first request to that address is answered `303` to `/#s=<session>` with no `Set-Cookie` header (preventing browser cookies from leaking to sibling loopback ports), the page takes it out of the address and keeps it in the browser's storage for this address and port, and every `/api/` request without that `x-omega-web-session` header gets `401 {"error":"unauthorized"}`, even from loopback. A wrong token gets the same `401`; a token already used, or older than 10 minutes, gets a fixed `403`, or the page that says so in a browser, and no answer repeats a token or a session. Before the session check, every request first passes two checks, and a failing request gets `403 {"error":"forbidden","reason":…}` before any route runs:
 
 - **Another site.** A request that carries an `Origin` header must come from `http://<Host>`, the server's own page. A browser sends `Origin` on every cross-origin request, so a `text/plain` form post that needs no CORS preflight is refused too. Requests with no `Origin`, such as `curl`, are allowed.
 - **DNS rebinding.** On a loopback bind, the `Host` header must name `127.0.0.1`, `localhost`, `[::1]` or the bind address. A rebinding page's `Host` is the attacker's own domain, so it is refused even for `GET /`. The port is not checked, so an SSH or editor port-forward to another local port still works.
@@ -243,7 +243,7 @@ The checks (`packages/cli/src/web-command.ts:344-396`) and where every request p
 
 <details><summary>Source</summary>
 
-The built-in agent (`packages/cli/src/web-command.ts:139-151`) and `--spec` (`packages/cli/src/web-agent-spec.ts:31-35`); the host warning (`packages/cli/src/web-command.ts:1856-1862`); the sandbox, its denied commands and paths (`packages/cli/src/web-command.ts:67-94`) and the default workspace (`packages/cli/src/web-command.ts:416`); the shell approval rule (`packages/cli/src/web-approval-gate.ts:106-130`); the verifier skipped for conversational turns and read-only runs (`packages/cli/src/chat/omega-runtime.ts:702-712`, `packages/cli/src/chat/omega-runtime.ts:735-748`); the vendor list (`packages/cli/src/connect/backend.ts:377`); the vendor refusal (`packages/cli/src/web-command.ts:182-196`).
+The built-in agent (`packages/cli/src/web-command.ts:139-151`) and `--spec` (`packages/cli/src/web-agent-spec.ts:31-35`); the host warning (`packages/cli/src/web-command.ts:1860-1866`); the sandbox, its denied commands and paths (`packages/cli/src/web-command.ts:67-94`) and the default workspace (`packages/cli/src/web-command.ts:416`); the shell approval rule (`packages/cli/src/web-approval-gate.ts:106-130`); the verifier skipped for conversational turns and read-only runs (`packages/cli/src/chat/omega-runtime.ts:704-714`, `packages/cli/src/chat/omega-runtime.ts:737-750`); the vendor list (`packages/cli/src/connect/backend.ts:377`); the vendor refusal (`packages/cli/src/web-command.ts:182-196`).
 
 </details>
 

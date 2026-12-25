@@ -74,6 +74,15 @@ export interface TaskTreeDriveRun {
   readonly finalStatus: TaskTreeStatus;
   readonly steps: readonly TaskTreeDriveStep[];
   readonly stopReason: TaskTreeDriveStopReason;
+  /** What the nodes found, when the tree was done already before this run and nobody was started. */
+  readonly earlierResults?: readonly TaskTreeEarlierResult[];
+}
+
+export interface TaskTreeEarlierResult {
+  readonly node: { readonly id: string; readonly title: string };
+  readonly text: string;
+  /** When the node ended (ISO 8601): in a long chat its result can be old. */
+  readonly completedAt?: string;
 }
 
 export type TaskTreeDriveDispatchResolver = (

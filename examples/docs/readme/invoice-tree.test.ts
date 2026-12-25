@@ -139,7 +139,7 @@ test("one budget covers every agent: the call that would pass 20,000 tokens is r
   };
   await assert.rejects(run(expensive), (error: Error) => {
     assert.equal(error.name, "OmegaSpendBudgetExceededError");
-    assert.match(error.message, /remaining token budget 20000 before physical attempt on openai:gpt-6-luna/);
+    assert.match(error.message, /^Token limit reached \([\d,]+ of 20,000 used.*\)\. The next call to openai:gpt-6-luna could use more than the [\d,]+ tokens that are left/);
     return true;
   });
   // Four calls of 5,000 tokens reach the cap; whichever agent asked next, nothing more was sent.

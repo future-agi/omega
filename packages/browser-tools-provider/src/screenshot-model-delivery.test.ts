@@ -85,7 +85,7 @@ describe("what the model receives for a browser screenshot result", () => {
       anthropic: () => new AnthropicMessagesProvider({ id: "h", model: "claude-sonnet-4-6", authMode: "apiKey", token: () => "FAKE", fetch: respond("anthropic") }),
       responses: () => new StructuredResponsesProvider({ id: "h", model: "gpt-5", baseUrl: "https://fixture.invalid/v1", apiKey: "FAKE", fetch: respond("responses") }),
       gemini: () => createVertexGeminiStreamingProvider({ id: "h", project: "fixture", location: "global", model: "gemini-2.5-flash", tokenSource: async () => "FAKE", fetch: respond("gemini") }),
-      chatBridge: () => new ChatCompletionsCompatibleProvider({ id: "h", model: "fixture-vision", baseUrl: "https://fixture.invalid/v1", apiKey: "FAKE", toolResultImageBridge: "user-message", fetch: respond("chat") })
+      chatBridge: () => new ChatCompletionsCompatibleProvider({ id: "h", model: "gpt-5.5", baseUrl: "https://fixture.invalid/v1", apiKey: "FAKE", toolResultImageBridge: "user-message", fetch: respond("chat") })
     } as const;
     let captured: string[] = [];
     function respond(kind: string): typeof fetch {

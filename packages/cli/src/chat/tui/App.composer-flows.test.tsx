@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatApp } from "./App.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
+import { applyKeymapCommand } from "./keymap.js";
 import { createMockTuiController } from "./mock-controller.js";
 import {
   COMPOSER_ALT_ENTER_MS,
@@ -238,7 +239,7 @@ describe("/keys shows the active keymap (flow-keymap-rebind f0000, flow-keymap-c
     await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(""));
   }
 
-  it("after `/keymap set palette ctrl+o`, /keys names ⌃O for the palette and lists ⌃T", async () => {
+  it("after `/keymap set palette ctrl+n`, /keys names ⌃N for the palette and lists ⌃T", async () => {
     const { controller } = recordingController();
     let saved: Readonly<Record<string, string>> = {};
     const keymapStore = { load: () => saved, save: (next: Readonly<Record<string, string>>) => { saved = next; } };
@@ -246,12 +247,41 @@ describe("/keys shows the active keymap (flow-keymap-rebind f0000, flow-keymap-c
       <ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={60} keymapStore={keymapStore} />
     );
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
-    await runSlash(stdin, lastFrame, "/keymap set palette ctrl+o");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/keymap: palette → ctrl\+o/u));
+    await runSlash(stdin, lastFrame, "/keymap set palette ctrl+n");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/keymap: palette → ctrl\+n/u));
     await runSlash(stdin, lastFrame, "/keys");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/⌃O\s+command palette/u));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/⌃N\s+command palette/u));
     expect(lastFrame() ?? "").not.toMatch(/⌃P\s+command palette/u);
     expect(lastFrame() ?? "").toMatch(/⌃T\s+transcript pager/u);
+  });
+
+  const letters = [..."abcdefghijklmnopqrstuvwxyz"].flatMap((letter) => [`ctrl+${letter}`, `meta+${letter}`]);
+  const accepted = letters.filter((chord) => applyKeymapCommand({}, "set", "palette", chord).ok);
+  it.each(accepted)("every key it accepts for the palette opens it and nothing else: %s", async (chord) => {
+    const { controller } = recordingController();
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={60} keymapStore={{ load: () => ({ palette: chord }), save: () => {} }} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await pause(150);
+    const letter = chord.at(-1)!;
+    stdin.write(chord.startsWith("ctrl+") ? String.fromCharCode(letter.charCodeAt(0) & 31) : `\u001b${letter}`);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("←/→ tabs"));
+    stdin.write("\u001b");
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("←/→ tabs"));
+    expect(composerDraft(lastFrame() ?? "")).toBe("");
+  });
+
+  it("refuses ⌃D, which goes on leaving the chat, and saves nothing", async () => {
+    const { controller } = recordingController();
+    const save = vi.fn();
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={60} keymapStore={{ load: () => ({}), save }} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await runSlash(stdin, lastFrame, "/keymap set palette ctrl+d");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("keymap: ctrl+d is reserved (leaves the chat). Free: ctrl+n, ctrl+f"));
+    expect(save).not.toHaveBeenCalled();
   });
 });
 

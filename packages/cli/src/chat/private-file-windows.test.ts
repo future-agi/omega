@@ -64,8 +64,8 @@ vi.mock("./windows-encryption.js", async (original) => {
 const rights = vi.hoisted(() => ({
   shared: new Set<string>(),
   stubborn: false,
-  takeover: true,
-  takeovers: 0,
+  ours: true,
+  ownerChecks: 0,
   checks: 0,
   order: [] as string[],
   renameErrors: [] as string[],
@@ -86,9 +86,9 @@ vi.mock("./windows-access-rights.js", async (original) => {
         for (const entry of [...rights.shared])
           if (realpathSync(entry) === target) rights.shared.delete(entry);
     },
-    takeOwnershipOnWindows: () => {
-      rights.takeovers += 1;
-      return rights.takeover;
+    belongsToPersonOnWindows: () => {
+      rights.ownerChecks += 1;
+      return rights.ours;
     },
   };
 });
@@ -121,8 +121,8 @@ describe.skipIf(process.platform === "win32")("private files on Windows", () => 
     vi.stubEnv("HOME", path.join(root, "Jo Müller"));
     Object.assign(rights, {
       stubborn: false,
-      takeover: true,
-      takeovers: 0,
+      ours: true,
+      ownerChecks: 0,
       checks: 0,
       order: [],
       renameErrors: [],
@@ -202,7 +202,7 @@ describe.skipIf(process.platform === "win32")("private files on Windows", () => 
     expect(message(() => assertMcpTokensCanBeSaved(otherEnv))).toMatch(/Set OMEGA_HOME/u);
     expect(fs.readdirSync(other)).toEqual([]);
     expect(rights.shared.has(other)).toBe(true);
-    expect(rights.takeovers).toBe(0); // a shared folder stays its owner's
+    expect(rights.ownerChecks).toBe(0); // it is refused before its owner matters
   });
 
   it("refuses when the rights cannot be made or proven private, or the folder belongs to somebody else", () => {
@@ -214,9 +214,9 @@ describe.skipIf(process.platform === "win32")("private files on Windows", () => 
 
     const other = path.join(root, "other");
     fs.mkdirSync(other);
-    rights.takeover = false;
+    rights.ours = false;
     expect(message(() => setMcpSecret("FIXTURE", "one", { OMEGA_HOME: other }))).toMatch(
-      /other people/u,
+      /^Windows could not encrypt the credentials, and Omega's home folder belongs to another account.*Set OMEGA_HOME/u,
     );
   });
 
@@ -486,7 +486,7 @@ describe.skipIf(process.platform === "win32")("private files on Windows", () => 
     setMcpToken(token("a"), otherEnv);
     expect(getMcpToken("a", otherEnv)?.accessToken.reveal()).toBe("fixture-a");
     expect(rights.shared.has(other)).toBe(true);
-    expect(rights.takeovers).toBe(0); // the folder stays as it is
+    expect(rights.ownerChecks).toBe(0);
     fs.writeFileSync(mcpTokenStorePath(otherEnv), '{"servers":[]}');
     expect(message(() => getMcpToken("a", otherEnv))).toMatch(/^other people may be able/u);
     expect(message(() => setMcpToken(token("b"), otherEnv))).toMatch(/^other people may be able/u);

@@ -10,6 +10,12 @@ A skill pack is a folder of `SKILL.md` files an agent loads when a task matches.
 omega hub run support-skill-pack
 ```
 
+Without the Omega command line, in this folder:
+
+```bash
+node main.ts
+```
+
 It reads each `SKILL.md`, checks that the name matches the folder and that a description and version exist, and prints the pack. No model runs.
 
 It prints:

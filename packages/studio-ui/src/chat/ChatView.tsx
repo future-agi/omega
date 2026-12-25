@@ -133,7 +133,7 @@ export function ChatView({ route, entryId, navigate, onThreadChange, title, runn
   } : undefined;
   // A conversation picked from the list that lies over the chat closes it; keyboard focus goes to the conversation opened.
   const railOverlays = useMediaQuery(RAIL_OVERLAY_QUERY);
-  const main = useRef<HTMLDivElement>(null);
+  const main = useRef<HTMLElement>(null);
   // Another conversation shows "Opening the conversation…" first, so this view mounts again: focus waits for the route.
   const pick = useCallback<typeof navigate>((...args) => {
     const [to] = args;
@@ -244,7 +244,7 @@ export function ChatView({ route, entryId, navigate, onThreadChange, title, runn
       <ThreadsRail entryId={entryId} currentThreadId={threadId} currentRunId={route.runId ?? keptGraphRun ?? leaf}
         refresh={`${chat.view?.leaf ?? ""}:${chat.view?.activeRunId ?? ""}`} stateless={false}
         navigate={pick} onChange={onThreadChange} openWhenWide {...(phone || railOverlays ? { narrow: true } : {})} />
-      <div className="chat-main" ref={main}>
+      <main className="chat-main" ref={main}>
         <div className="run-bar chat-bar" data-testid="chat-bar">
           <div className="run-bar-main">
             <h1 className="run-title" title={title}>{title}</h1>
@@ -310,7 +310,7 @@ export function ChatView({ route, entryId, navigate, onThreadChange, title, runn
               {appendOnly ? "This Omega Agents entry could not load. Check the project's entry and handle factory."
                 : <>This agent can't chat here: its module exports no <code>app</code> (createOmega) to run it with.</>}
             </p>}
-      </div>
+      </main>
       {drawers.open?.id === CONVERSATION_SUBAGENTS_DRAWER
         ? <ConversationSubagentsDrawer close={drawers.close} entryId={entryId} threadId={threadId} messages={messages} />
         : <RunDrawerHost control={drawers} entryId={entryId} runId={shownRun} threadId={threadId} run={undefined} />}

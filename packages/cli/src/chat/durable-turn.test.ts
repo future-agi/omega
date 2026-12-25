@@ -20,6 +20,7 @@ import {
   pickFailoverProvider,
   parseProviderFailoverChain,
   remoteChatRouteBlockReason,
+  isLocalChatProvider,
   localOnlyChatEnabled,
   type TurnRecoveryInput
 } from "./durable-turn.js";
@@ -189,6 +190,28 @@ describe("privacy-gated provider failover", () => {
       env: { OMEGA_OFFLINE: "1", OMEGA_ALLOW_REMOTE_FAILOVER: "1" },
       isProviderAllowed: () => false,
     })).toBeUndefined();
+  });
+});
+
+describe("a local model", () => {
+  const keyed = (vendor: string): TuiModelOption => ({ ...ollama, vendor, via: "env" });
+  const isHeld = (option: TuiModelOption, env: NodeJS.ProcessEnv = {}) =>
+    pickFailoverProvider({ options: [option, anthropic], currentVendor: option.vendor, currentOption: option, tried: new Set(), env }) === undefined;
+
+  it("is known by its provider, with a key variable and without one", () => {
+    for (const option of [ollama, { ...ollama, vendor: "lmstudio" }, keyed("ollama"), keyed("lmstudio")]) {
+      expect(isLocalChatProvider(option, {})).toBe(true);
+      expect(isHeld(option)).toBe(true);
+      expect(remoteChatRouteBlockReason({ option, env: { OMEGA_LOCAL_ONLY: "1" } })).toBeUndefined();
+    }
+  });
+
+  it("is none on another computer with a key, and none that a program of a company's asks", () => {
+    const env = { OLLAMA_HOST: "https://ollama.example.test" };
+    expect(isLocalChatProvider(keyed("ollama"), env)).toBe(false);
+    expect(remoteChatRouteBlockReason({ option: keyed("ollama"), env: { ...env, OMEGA_LOCAL_ONLY: "1" } })).toContain("Remote chat is disabled");
+    expect(isLocalChatProvider({ ...ollama, vendor: "claude-code", credential: "local-cli" }, {})).toBe(false);
+    expect(isLocalChatProvider(gemini, {})).toBe(false);
   });
 });
 

@@ -290,7 +290,7 @@ function runEffortCommand(input: OperatorControlSlashCommandInput, line: string)
   const profile = route === undefined ? undefined : chatModelEffortProfile(route);
   if (parsedArgs.value.length === 0) {
     if (route !== undefined && profile !== undefined && !parsedArgs.json) {
-      writeOut(input.io, formatChatEffortCard(input.state, profile));
+      writeOut(input.io, formatChatEffortCard(input.state, profile, effortKeptWords(personTypesLines(input.io))));
       return;
     }
     writeOut(input.io, formatOperatorControlReceipt(input, "effort", {
@@ -317,7 +317,7 @@ function runEffortCommand(input: OperatorControlSlashCommandInput, line: string)
   }
   const selection = applyChatEffortSelection(input.state, normalizeChatEffortMode(parsedArgs.value)!, route);
   if (route !== undefined && !parsedArgs.json) {
-    writeOut(input.io, formatModelAwareReceipt(input, [formatChatEffortSelection(selection)]));
+    writeOut(input.io, formatModelAwareReceipt(input, [formatChatEffortSelection(selection, effortKeptWords(personTypesLines(input.io)))]));
     return;
   }
   writeOut(input.io, formatOperatorControlReceipt(input, "effort", {
@@ -549,3 +549,7 @@ function formatOperatorArgumentError(
     ""
   ].join("\n");
 }
+
+// Imported last so the lines above keep their numbers: the docs cite them.
+import { effortKeptWords } from "./model-effort-profile.js";
+import { personTypesLines } from "./own-slash-commands.js";

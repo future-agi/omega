@@ -286,7 +286,7 @@ export function createMcpToolServer(options: McpToolServerOptions): McpToolServe
       if (!approval.approved) return toolError(id, `Tool approval was refused${declaredField(approval, "reason") ? `: ${declaredField(approval, "reason")}` : "."}`);
     }
     const runArguments = editedArguments(approval) ?? input; // an approver's own edit, never Object.prototype.arguments
-    const result = await registry.execute(tool.name, { ...runArguments, callId }, context, { supportsResultMedia: () => false });
+    const result = jsonToolResult(await registry.execute(tool.name, { ...runArguments, callId }, context, { supportsResultMedia: () => false }));
     if (approval === undefined || editedArguments(approval) === undefined) return reply(id, mcpToolResult(result));
     // An edited call tells the client what ran, as the runtime tells the model: the envelope is the result.
     const output = result.ok ? result.content ?? null : { ok: false, error: result.error ?? `Tool ${result.name} failed.` };
@@ -635,3 +635,4 @@ import { ownField } from "./own-fields.js";
 function serverGateOption<K extends "approvalRiskThreshold" | "unannotatedTools">(options: McpToolServerOptions, key: K): McpToolServerOptions[K] | undefined {
   return restrictingField(options, key, "The MCP tool server options");
 }
+import { jsonToolResult } from "./tool-result-json.js";

@@ -17,7 +17,7 @@
 import type { Message } from "@omega/core";
 import { COMPACT_SUMMARY_HEADER, readableCompactSummary } from "../auto-compaction.js"; import { isChatPlanContextMessage } from "../plan-file.js"; import { sanitizeExternalTerminalText } from "../terminal-text-sanitizer.js";
 import { providerFailureWords } from "../auth-error-hint.js";
-import { chatFailedTurnOf } from "../session-controls.js";
+import { chatFailedTurnOf } from "../session-controls.js"; import { withoutTeamResults } from "../team-results.js";
 import type { TuiMessage } from "./types.js";
 
 const STEERING_HEADER_EXACT = new Set([
@@ -87,7 +87,8 @@ export function resumedConversationMessages(messages: readonly Message[], rowTur
     if (message.role === "user" && isRuntimeSteeringText(message.content)) return;
     const failedTurn = chatFailedTurnOf(message);
     const words = failedTurn === undefined ? undefined : providerFailureWords(failedTurn);
-    const text = words === undefined ? message.content : message.content.replace(failedTurn!.error, () => words);
+    const row = message.role === "assistant" ? withoutTeamResults(message.content) : message.content;
+    const text = words === undefined ? row : row.replace(failedTurn!.error, () => words);
     out.push({ id, role: message.role, text, ...(failedTurn !== undefined ? { failedTurn } : {}) });
   });
   return out;

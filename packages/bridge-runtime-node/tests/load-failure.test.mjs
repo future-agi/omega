@@ -1,5 +1,6 @@
 // What is said about a Node project that does not load: the kind of the error with its place, one step, and the key that it asked for by its name.
 // Nothing of the error's own text is said, because it can hold what the project read.
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import path from "node:path";
 import test from "node:test";
@@ -108,6 +109,40 @@ test("a package and a file that are not there", async (t) => {
     )[0],
     "agent.mjs:2 has a syntax error: The requested module './tools.mjs' does not provide an export named 'search'",
   );
+});
+
+// npm has Omega's packages under their published names; the short ones belong to somebody else there.
+test("a package of Omega that is not there", async (t) => {
+  const { names, ship } = JSON.parse(
+    readFileSync(new URL("../../../release/distribution.json", import.meta.url), "utf8"),
+  );
+  // Made here, because a folder of this repository has some of them.
+  const root = await workspace(t);
+  await put(root, "agent.mjs", "");
+  const hint = (name) =>
+    loadFailure(
+      Object.assign(
+        new Error(`Cannot find package '${name}' imported from ${path.join(root, "agent.mjs")}`),
+        { code: "ERR_MODULE_NOT_FOUND" },
+      ),
+      root,
+    ).loadError.hint;
+  assert.equal(
+    hint("@omega/core"),
+    'Install it in the project with npm install "@omega/core@npm:@future-agi/omega-core@^1", then save agent.mjs.',
+  );
+  for (const name of ship.libraries)
+    assert.ok(
+      hint(name).includes(
+        `npm install "${name}@npm:${name.replace("@omega/", `${names.npm}-`)}@^1"`,
+      ),
+      name,
+    );
+  for (const name of [ship.cli, "@omega/no-such-package"])
+    assert.equal(
+      hint(name),
+      `Omega does not publish ${name}, and a package that npm has under this name is not Omega's. Correct the import in agent.mjs and save the file.`,
+    );
 });
 
 test("a key that a library asks for, at the last line of the project", async (t) => {

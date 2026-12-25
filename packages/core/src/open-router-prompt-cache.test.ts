@@ -60,8 +60,12 @@ it("does not add the agent-loop default to a one-shot OpenRouter request", async
 
 it("marks Gemini text parts but leaves other vendors and non-OpenRouter endpoints byte-identical", async () => {
   const selected = "google/gemini-2.5-pro";
-  for (const other of ["openai/gpt-4o", "google/gemma-3-27b-it", "vendor/anthropic/model"]) {
-    expect(await wire(input(["system"]), other)).toBe(expected(other));
+  expect(await wire(input(["system"]), "openai/gpt-4o")).toBe(expected("openai/gpt-4o"));
+  for (const other of ["google/gemma-3-27b-it", "vendor/anthropic/model"]) {
+    // These get their instructions as one message (chat-message-order.ts), and no marker either.
+    const sent = await wire(input(["system"]), other);
+    expect(sent).toBe(await wire(input([]), other));
+    expect(sent).not.toContain("cache_control");
   }
   expect(await wire(input(["system"]), model, "https://proxy.invalid/api/v1")).toBe(expected(model, undefined, false));
   const off = input(["system"]);

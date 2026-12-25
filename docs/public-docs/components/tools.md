@@ -67,9 +67,9 @@ export async function main() {
 
 <!-- annotations -->
 1. The name the model calls the tool by.
-2. Shorthand for a JSON Schema object with one required string property, `sku`, and no other properties.
+2. Shorthand for a JSON Schema object with one required string property, `sku`, and no other properties. To use a Zod schema instead, pass it as `schema`: `tool({ name, description, schema: z.object({ sku: z.string() }), execute })`. `execute` then gets its parsed, typed output.
 3. Annotations tell the runtime how to treat a call. `readOnly` says the tool changes nothing. The model does not see annotations.
-4. `execute` receives the checked arguments and returns a JSON value, which becomes the tool's result.
+4. `execute` receives the checked arguments and returns a JSON value, which becomes the tool's result. A tool that returns nothing has the result `null`.
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/components/tools/smallest-example-output.ts -->
 ```text
@@ -307,7 +307,11 @@ call_3 {"error":"runtime tool allowlist denied","reason":"tool 'refund_order' is
 call_4 {"orderId":"A-1","status":"shipped"}
 ```
 
-The body of `get_order` ran twice, for `A-404` and `A-1`; the call with `orderId: 42` did not reach it. Failures that throw instead of failing one call:
+The body of `get_order` ran twice, for `A-404` and `A-1`; the call with `orderId: 42` did not reach it.
+
+A body that ran but returned a value JSON cannot write, such as a BigInt or an object that contains itself, is a failed call too. Its error says that the tool ran, so the model does not repeat the work. Return `String(value)` for a BigInt.
+
+Failures that throw instead of failing one call:
 
 - **Registering a tool** with a duplicate name in a `ToolRegistry`, or with no `inputSchema`, throws when it is registered.
 - **An agent that names a tool no one registered** stops the run before the first model call.

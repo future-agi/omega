@@ -160,12 +160,13 @@ describe("omega setup in a project whose shell cannot run on this computer", () 
     expect(run.text).not.toContain("Shell commands are refused");
   });
 
-  it("with a model connected already: exit 1 as before, and the command that chats", async () => {
+  it("with a model connected already: exit 0, what does not work, and the command that chats", async () => {
     writeInitProject();
     const run = await setup([], { env: { GROQ_API_KEY: "gsk-fake" } });
-    expect(run.code).toBe(1);
+    expect(run.code).toBe(0);
     expect(run.asked).toEqual([]);
-    expect(run.text).toContain("Not ready to chat");
+    expect(run.text).not.toContain("Not ready to chat");
+    expect(run.text).toContain("Shell commands are refused in this project");
     expect(run.text).toContain(
       "you can still chat, without shell commands: omega chat --backend groq",
     );

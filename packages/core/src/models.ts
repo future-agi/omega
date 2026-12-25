@@ -68,10 +68,10 @@ import {
   providerSupportsToolResultMedia,
   toolResultMessageToSafeText
 } from "./model-provider-media.js";
-import { keyRouteFetch, registerKeyHint, withKeyErrorMessage } from "./model-key-hint.js";
+import { bearerKey, keyForCall, keyRouteFetch, registerKeyHint, withKeyErrorMessage } from "./model-key-hint.js";
 import { cleanMcpApprovalReason } from "./mcp-approval-reason.js";
 import { hostedChatRouteReadsImages, openAiApiRefusesTemperature } from "./model-registry/transport-flags.js"; import { withKnownImageInput } from "./model-registry/route-image-input.js";
-import { imageDimensionsFromBase64, responsesImageTokenUpperBound } from "./image-token-bound.js";
+import { imageDimensionsFromBase64, namesDeployment } from "./image-token-bound.js"; import { imageCounter, withoutBodyImages, type AnsweringModels } from "./request-image-tokens.js";
 import {
   OpenAIResponsesMcpApprovalRequiredError, assertNoDeniedOpenAIResponsesMcpCall, declaresOpenAIResponsesMcpTool, deniedOpenAIResponsesMcpName,
   markOpenAIResponsesMcpCallsRan, mcpApprovalResponseItems, openAIResponsesMcpApprovalRequests, openAIResponsesMcpCalls, openAIResponsesMcpForcedAsk, openAIResponsesMcpListings, openAIResponsesMcpToolsWithDeny,
@@ -91,7 +91,7 @@ import { createOneKeyGatewayReplayScope, isOneKeyResendForbidden, oneKeyGatewayE
 import { modelCall, modelCallDeadlineOptions, type ModelCall } from "./model-call-deadline.js";
 import { isLocalModelBaseUrl } from "./model-stream-stall.js";
 import { registerAnthropicBatchRoute } from "./anthropic-batch-route.js";
-import { ModelStreamInterruptedError, anthropicStreamError, isModelStreamInterruptedError, isStreamTransportCutError, responsesStreamError, sentInsteadOfEvents, streamErrorChunk } from "./model-stream-integrity.js";
+import { ModelStreamInterruptedError, anthropicStreamError, isCutStreamEvent, isModelStreamInterruptedError, isStreamTransportCutError, responsesStreamError, sentInsteadOfEvents, streamErrorChunk } from "./model-stream-integrity.js";
 import { modelProviderStreamIntegrityGate, type ModelProviderStreamIntegrityOptions } from "./model-stream-integrity-kit.js";
 export type { ModelProviderStreamIntegrityOptions, ModelProviderStreamIntegrityWire } from "./model-stream-integrity-kit.js";
 import { createRetryingModelProvider, modelErrorHttpStatus, type ModelRetryOptions } from "./model-retry.js";
@@ -1241,10 +1241,10 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
         if (body.web_search_options !== undefined) {
           throw new Error("Hard budgets cannot price the Chat Completions web_search_options fee (webSearchOptions); drop webSearchOptions or use modelRouter with individually priced providers instead.");
         } }
+        const images = withoutBodyImages(body, imageCountedAs(this, this.options, body), this.hardBudget, request);
         return estimateSerializedInputTokensUpperBound(
-          body,
-          providerFramingAllowance(request)
-        );
+          images.body, providerFramingAllowance(request)
+        ) + images.tokens;
       }
     }; if (options.model.startsWith("google/gemini") && isOpenRouterRoute(options.id, options.baseUrl, ownField(options, "openRouter"))) hardBudgetCacheWriteChecks.set(this.hardBudget, (request) => geminiBodyWritesCache(this.chatBody(chatCompletionsPostUrl(this.options.baseUrl), request, true, this.chatToolNames(request))));
   }
@@ -1665,7 +1665,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
     // body it sends, so a preset or an `extraBody` override cannot bring a marker to a model that does not take it.
     return withOpenRouterCacheBreakpoints(postUrl, request, {
       model: this.options.model,
-      messages: withDeepSeekReasoningField(hasTools && this.replaysReasoning(), this.options, withPdfFileParts(this.options.pdfAsFilePart === true && this.options.pdfAsImageUrl !== true, request.messages, (messages) => messagesToChatCompletionsMessages(
+      messages: inOrderOfServer(this.options, withDeepSeekReasoningField(hasTools && this.replaysReasoning(), this.options, withPdfFileParts(this.options.pdfAsFilePart === true && this.options.pdfAsImageUrl !== true, request.messages, (messages) => messagesToChatCompletionsMessages(
         this.options.pdfAsImageUrl === true ? pdfFilePartsAsImageParts(messages) : messages,
         toolNameForward,
         nativeAudio,
@@ -1678,7 +1678,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
         this.reasoningOrigin(),
         this.options.replayReasoningRecentTurns,
         request.messages
-      ))),
+      ))), request.messages.some(isTurnHint)),
       ...(hasTools
         ? {
             tools: [...toolList.map((tool) => ({
@@ -2526,7 +2526,7 @@ export class StructuredResponsesProvider implements ModelProvider {
           assertHardBudgetPricesOpenRouterPdf(this.id, this.options.baseUrl, request); }
         // Images are counted by a visual-token upper bound, and their bytes are left out of the
         // serialized body. As on the wire, url wins over data when selecting the image to bound.
-        let imageTokens = 0;
+        const images = imageCounter(imageCountedAs(this, this.options), this.hardBudget, request);
         const messages = request.messages.map((message) => {
           if (!Array.isArray(message.content)) return message;
           if (!message.content.some((part) => part.type === "image")) return message;
@@ -2535,8 +2535,8 @@ export class StructuredResponsesProvider implements ModelProvider {
             content: message.content.map((part) => {
               if (part.type !== "image") return part;
               const inline = part.url != null ? (part.url.startsWith("data:") ? part.url : undefined) : part.data;
-              imageTokens += responsesImageTokenUpperBound(
-                inline !== undefined ? imageDimensionsFromBase64(inline) : undefined
+              images.count(
+                inline !== undefined ? imageDimensionsFromBase64(inline) : undefined, part.imageDetail
               );
               const { data: _data, url: _url, ...rest } = part;
               return { ...rest, url: "" };
@@ -2546,7 +2546,7 @@ export class StructuredResponsesProvider implements ModelProvider {
         return estimateSerializedInputTokensUpperBound(
           this.responsesBody({ ...request, messages, truncation: readResponsesTruncation(request) }, true),
           providerFramingAllowance(request)
-        ) + imageTokens;
+        ) + images.tokens();
       }
     };
   }
@@ -4633,8 +4633,8 @@ export class AnthropicMessagesProvider implements ModelProvider {
         const { adaptiveThinking, budgetThinking, configuredMaxTokens } = this.thinkingOf(request);
         return adaptiveThinking || (!budgetThinking && anthropicThinksByDefault(options.model)) ? options.maxTokens ?? configuredMaxTokens : undefined;
       }),
-      // The body counts bytes; images Anthropic fetches and PDF pages it renders are added from
-      // `anthropic-media-token-bound.ts`, and a PDF that cannot be bounded is refused.
+      // The body counts bytes, an image in it by its size in pixels; images Anthropic fetches and PDF pages it renders
+      // are added from `anthropic-media-token-bound.ts`, and a PDF that cannot be bounded is refused.
       estimateInputTokens: (request: ModelRequest) => {
         // Web search costs a fee per search that no price table holds, and both web tools add pages to the input that are
         // unknown before the call; MCP tool listings and results are added to the input by the API the same way. Code execution
@@ -4650,9 +4650,9 @@ export class AnthropicMessagesProvider implements ModelProvider {
           throw new Error(`Hard budgets cannot price Anthropic's fast mode (the request's speed "fast" on ${this.id}): it is billed above the model's standard rate. Send speed "standard" (or leave it unset), or use a soft budget.`);
         }
         assertHardBudgetPricesOpenRouterPdf(this.id, this.baseUrl, request);
-        const body = this.body(request, true);
-        const input = estimateSerializedInputTokensUpperBound(body, providerFramingAllowance(request)) +
-          anthropicMediaTokensBeyondBytes(request) + (request.tools !== undefined && request.tools.length > 0 ? ANTHROPIC_TOOL_PROMPT_TOKENS : 0) +
+        const body = this.body(request, true), images = withoutBodyImages(body, [options.model], this.hardBudget, request);
+        const input = estimateSerializedInputTokensUpperBound(images.body, providerFramingAllowance(request)) +
+          images.tokens + anthropicMediaTokensBeyondBytes(request) + (request.tools !== undefined && request.tools.length > 0 ? ANTHROPIC_TOOL_PROMPT_TOKENS : 0) +
           [...this.toolNameMaps(request.tools).client.values()].reduce((sum, { type }) => sum + (ANTHROPIC_CLIENT_TOOL_PROMPT_TOKENS[type] ?? 0), 0);
         // A request that may reach the compaction trigger can add one pass that reads the whole prompt again and writes a summary
         // (billed, but absent from top-level usage): reserve a second read of the prompt plus the request's output cap as the summary bound.
@@ -7295,13 +7295,13 @@ function buildProviderFromModel(modelSpec: string, options: CreateProviderFromMo
       id: modelSpec,
       model,
       authMode: "apiKey",
-      token: () => apiKey,
+      token: () => keyForCall(apiKey, options, env, ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"], modelSpec),
       ...(customAnthropicBaseUrl ? { baseUrl: customAnthropicBaseUrl } : {}),
       ...native,
       ...deadlines,
       ...providerDefaultsFor(options, ["serverTools", "promptCacheTtl", "contextManagement"]),
       ...(anthropicServerToolsSwitchedOff(env) ? { serverTools: false as const } : {}),
-      ...keyRouteFetch(options.fetch, apiKey === "", modelSpec, ["ANTHROPIC_API_KEY"])
+      ...keyRouteFetch(options.fetch, apiKey === "", modelSpec, ["ANTHROPIC_API_KEY"], () => keyForCall("", options, env, ["ANTHROPIC_API_KEY"], modelSpec))
     })), modelSpec, ["ANTHROPIC_API_KEY"], apiKey !== "");
   }
   const route = Object.hasOwn(MODEL_VENDOR_ROUTES, vendor) ? MODEL_VENDOR_ROUTES[vendor] : undefined;
@@ -7332,13 +7332,13 @@ function buildProviderFromModel(modelSpec: string, options: CreateProviderFromMo
       supportsOriginalImageDetail: openAiApiSupportsOriginalImageDetail(model),
       // The built-in registry marks models that reject `temperature` (400 "Unsupported parameter").
       ...(openAiApiRefusesTemperature(model) ? { supportsTemperature: false } : {}),
-      ...(apiKey !== undefined ? { apiKey } : {}),
+      ...bearerKey(apiKey, options, env, keyEnv, modelSpec),
       ...native,
       ...deadlines, keepsTurnHints: true, // A turn hint stays in `input` where it was shown, so the cached `instructions` prefix holds.
       ...responsesOnlyOptionsSet(options),
       ...reasoning,
       ...providerDefaultsFor(options, ["serviceTier", "reasoningSummary"]),
-      ...keyRouteFetch(options.fetch, apiKey === undefined, modelSpec, keyEnv)
+      ...keyRouteFetch(options.fetch, apiKey === undefined, modelSpec, keyEnv, () => keyForCall("", options, env, keyEnv, modelSpec))
     })), modelSpec, keyEnv, apiKey !== undefined);
   }
   // The registry route's own limits, so a descriptor for this vendor's route wins over the model's
@@ -7351,7 +7351,7 @@ function buildProviderFromModel(modelSpec: string, options: CreateProviderFromMo
     ...vendorChatCompletionsOptions(vendor, model),
     ...(vendor === "openrouter" ? openRouterProviderOption(options.openRouter, env) : {}),
     ...(limits !== undefined ? { limits } : {}),
-    ...(apiKey !== undefined ? { apiKey } : {}),
+    ...bearerKey(apiKey, options, env, keyEnv, modelSpec),
     ...native,
     ...deadlines,
     ...(reasoning.reasoningEffort !== undefined ? { reasoningEffort: reasoning.reasoningEffort } : {}),
@@ -7359,7 +7359,7 @@ function buildProviderFromModel(modelSpec: string, options: CreateProviderFromMo
     ...(hostedChatRouteReadsImages(vendor, model) ? { toolResultImageBridge: "user-message" as const } : {}),
     // Gemini's compatible endpoint reads a PDF sent as an image_url data URL (it refuses a file part).
     ...((vendor === "google" || vendor === "gemini") && hostedChatRouteReadsImages(vendor, model) ? { pdfAsImageUrl: true } : {}),
-    ...keyRouteFetch(options.fetch, apiKey === undefined, modelSpec, keyEnv)
+    ...keyRouteFetch(options.fetch, apiKey === undefined, modelSpec, keyEnv, () => keyForCall("", options, env, keyEnv, modelSpec))
   }), modelSpec, keyEnv, apiKey !== undefined);
 }
 
@@ -9786,7 +9786,7 @@ export async function* readServerSentEventData(
     for (const data of drainSseData(`${buffer}\n\n`, (remaining) => {
       buffer = remaining;
     })) {
-      eventsReceived += 1;
+      if (context !== undefined && isCutStreamEvent(data)) return; eventsReceived += 1;
       yield data;
     }
     if (context?.expected !== undefined && eventsReceived === 0 && signal?.aborted !== true) {
@@ -10730,3 +10730,23 @@ function anthropicFailureMask(response: Response): (text: string) => string {
   const mask = anthropicFailureMasks.get(response) ?? maskKnownCredentialValues;
   return (text) => maskSentHeaders(response, mask(text));
 }
+
+/**
+ * The models by which the images `provider` sends are counted: its model, and the fallbacks and the preset an OpenRouter
+ * body names, which may answer instead; none for OpenRouter's own models, which are routers. An Azure deployment's name is its own.
+ */
+function imageCountedAs(
+  provider: object,
+  options: { readonly model: string; readonly baseUrl?: string },
+  body: JsonObject = {},
+): AnsweringModels {
+  const deployed =
+    namesDeployment.has(provider) ||
+    /\.azure\.(?:com|us|cn)$/.test(baseUrlHostname(options.baseUrl) ?? "");
+  const named = [options.model, body.model, ...(Array.isArray(body.models) ? body.models : [])].filter(
+    (id): id is string => typeof id === "string",
+  );
+  if (body.preset !== undefined || named.some((id) => /^openrouter\/[^/]+$/.test(id) || id.includes("@preset/"))) return [];
+  return deployed ? [undefined] : [...new Set(named)];
+}
+import { inOrderOfServer } from "./chat-message-order.js";

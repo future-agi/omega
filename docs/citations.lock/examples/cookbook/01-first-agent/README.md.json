@@ -3,11 +3,11 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "examples/cookbook/01-first-agent/README.md": {
-      "packages/core/src/agent-contract.ts:1007-1013": [{ "text": "} catch {", "sha": "a35f77153c50" }],
+      "packages/core/src/agent-contract.ts:1007-1013": [{ "text": "} catch {", "sha": "0f8730c8e0a4" }],
       "packages/core/src/agent-contract.ts:482-483": [{ "text": "const errors = contract.issues.filter((issue) => issue.severity === \"error\");", "sha": "5edf5dbab5fc" }],
       "packages/core/src/framework.ts:2982-3007": [{ "text": "* });", "sha": "3d03e88d6eb4" }],
       "packages/core/src/framework.ts:2989-2995": [{ "text": "* ```", "sha": "9914e2282ce9" }],
-      "packages/core/src/framework.ts:3416-3422": [{ "text": "async execute(input, context) {", "sha": "10192d53ea68" }],
+      "packages/core/src/framework.ts:3416-3422": [{ "text": "async execute(input, context) {", "sha": "1847a5ef7013" }],
       "packages/core/src/framework.ts:3476-3482": [{ "text": "*/", "sha": "8be0a0e377e2" }],
       "packages/core/src/framework.ts:5308-5337": [{ "text": "}", "sha": "39586150259d" }],
       "packages/core/src/testing/live-model.ts:126-166": [{ "text": "export function createLiveModel(spec: string, options: CreateLiveModelOptions = {}): ModelProvider {", "sha": "abbb42ccdc3b" }, { "text": "export function createLiveModel(spec: string, options: CreateLiveModelOptions = {}): ModelProvider {", "sha": "abbb42ccdc3b" }],

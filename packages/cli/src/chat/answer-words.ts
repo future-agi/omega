@@ -44,6 +44,103 @@ const NO_WORDS: ReadonlySet<string> = new Set([
   "لا",
 ]);
 
+/** Words that mean: run nothing. They are a no at once, and Omega reads them. */
+const STOP_WORDS: ReadonlySet<string> = new Set([
+  "stop",
+  "stop it",
+  "stop that",
+  "stop please",
+  "please stop",
+  "cancel",
+  "cancel it",
+  "cancel that",
+  "abort",
+  "halt",
+  "quit",
+  "exit",
+  "wait",
+  "don't",
+  "dont",
+  "do not",
+  "don't do it",
+  "dont do it",
+  "never",
+  "nah",
+  "not now",
+  "not yet",
+  "later",
+  "skip",
+  "skip it",
+  "hold on",
+  "no way",
+  "abbrechen",
+  "warte",
+  "arrête",
+  "annuler",
+  "attends",
+  "para",
+  "cancelar",
+  "espera",
+  "стоп",
+  "отмена",
+  "подожди",
+  "रुको",
+  "ruko",
+  "停",
+  "停止",
+  "取消",
+  "やめて",
+  "キャンセル",
+  "중지",
+  "취소",
+  "توقف",
+]);
+
+/** The words of a text without the signs around them, and once more without a last letter that was held too long. */
+function bareWords(text: string): readonly string[] {
+  const words = text
+    .normalize("NFC")
+    .toLowerCase()
+    .replace(/\u2019/gu, "'")
+    .replace(/[^\p{L}\p{M}\p{N}' ]+/gu, " ")
+    .replace(/\s+/gu, " ")
+    .trim();
+  return [words, words.replace(/(\p{L})\1+$/u, "$1")];
+}
+
+/** The whole text is a no, also with a slip in it ("no??", "noo"). Only asked once the text is sent. */
+export const saysNo = (text: string): boolean =>
+  bareWords(text).some((words) => NO_WORDS.has(words));
+
+/** The whole text says that nothing shall run: "stop", "cancel", "don't", "wait!". */
+export const saysStop = (text: string): boolean =>
+  bareWords(text).some((words) => STOP_WORDS.has(words));
+
+const NEAR_YES = ["yes", "yeah", "yep", "yup", "ok", "okay", "sure", "once"] as const;
+
+/** A yes with a slip in it: "yse", "ok?", "yy". Never a yes, but worth asking for once more. */
+export function couldBeYes(text: string): boolean {
+  if (saysNo(text) || saysStop(text)) return false;
+  return bareWords(text).some(
+    (word) =>
+      YES_WORDS.has(word) || (word.length > 1 && NEAR_YES.some((yes) => isOneSlipFrom(word, yes))),
+  );
+}
+
+/** One letter too many, one missing, one wrong, or two that changed places. */
+function isOneSlipFrom(word: string, right: string): boolean {
+  if (Math.abs(word.length - right.length) > 1) return false;
+  let start = 0;
+  while (start < word.length && word[start] === right[start]) start += 1;
+  const [a, b] = [word.slice(start), right.slice(start)];
+  return (
+    a.slice(1) === b.slice(1) ||
+    a.slice(1) === b ||
+    a === b.slice(1) ||
+    (a.length > 1 && a[0] === b[1] && a[1] === b[0] && a.slice(2) === b.slice(2))
+  );
+}
+
 /** `yes` or `no` when the whole text is that word. "ok do this instead" is neither. */
 export function answerInWords(text: string): "yes" | "no" | undefined {
   const words = text
@@ -129,12 +226,16 @@ export interface QuestionLine {
 export interface YesInLine {
   readonly is: (answer: string) => boolean;
   readonly listed: readonly string[];
+  /** What to type, for somebody who typed something else. */
+  readonly keys: string;
 }
 export const QUICK_PICK_QUESTION: YesInLine = {
+  keys: "Type o to allow it once, or d for no:",
   is: (answer) => ["once", "session"].includes(lineChoice(answer) ?? ""),
   listed: ["o", "once", "s", "session"],
 };
 export const YES_OR_NO_QUESTION: YesInLine = {
+  keys: "Type y for yes, or n for no:",
   is: (answer) => ["y", "yes"].includes(answer),
   listed: ["y", "yes"],
 };
@@ -145,12 +246,30 @@ const MESSAGE_KEPT = "Your message is kept. Your answer, please:\n";
 /** A word that the line chat's question does not list ("yes", "1") counts once the question has stood for this long (ms). */
 const LINE_READABLE_MS = 600;
 
+/** Choices that another question has. */
+const OTHER_CHOICE = /^(?:session|always|all)$/iu;
+
+/**
+ * What is said to a wrong key ("x", "3", "/help"), to a choice that this question does not have ("always", "ok" where only y
+ * counts) and to a yes with a slip in it ("yse"), so that it is asked for once more. Undefined for all the rest, which is a
+ * no at once: Enter alone, "stop", and whatever else Omega reads next.
+ */
+export function askOnceMore(answer: string | undefined, { keys }: YesInLine): string | undefined {
+  const said = answer?.trim() ?? "";
+  if (said === "" || saysNo(said) || saysStop(said)) return undefined;
+  const isKey = [...said].length === 1 || /^[/!]/u.test(said) || !/\p{L}/u.test(said);
+  if (!isKey && !OTHER_CHOICE.test(said) && !couldBeYes(said)) return undefined;
+  const shown = /^[\p{L}\p{M}\p{N}\p{P}\p{S} ]{1,16}$/u.test(said) ? `\u201c${said}\u201d` : "That";
+  return `${shown} is not an answer here. ${keys}\n`;
+}
+
 /**
  * The answer to a question of the line chat. When a message was begun before the question, the first line goes on with
  * that message, however late it comes ("only then deplo" and then "y"), and the question is asked again. A yes in a word
  * that does not stand on the question, and that came before the question could be read, is asked for once more, and then
- * it is a no. A yes in other words ("yes, please") is asked for again as well. `shownMore`: the same question stands there
- * a second time with more to read, so a yes that was typed ahead does not count, whatever its word.
+ * it is a no. A yes in other words ("yes, please") is asked for again as well. `again`: the same question stands there a
+ * second time, so a yes that was typed ahead does not count, whatever its word. `ask`: what is said then, in place of the
+ * question itself.
  */
 export async function readableAnswer(
   session: {
@@ -160,10 +279,10 @@ export async function readableAnswer(
   say: (text: string) => void,
   yes: YesInLine,
   render: (origin: string) => void,
-  shownMore = false,
+  { again = false, ask }: { readonly again?: boolean; readonly ask?: string | undefined } = {},
 ): Promise<string | undefined> {
-  let askAgain: string | undefined;
-  for (let asked = shownMore ? 1 : 0; asked < 3; asked += 1) {
+  let askAgain = ask;
+  for (let asked = again ? 1 : 0; asked < 3; asked += 1) {
     const why = askAgain;
     let at = Number.POSITIVE_INFINITY;
     const answer = await session.readLine((origin) => {
@@ -182,7 +301,7 @@ export async function readableAnswer(
       askAgain = "Type yes to allow it, or no:\n";
       continue;
     }
-    if (!early || !yes.is(word) || (!shownMore && yes.listed.includes(word))) return answer;
+    if (!early || !yes.is(word) || (!again && yes.listed.includes(word))) return answer;
     if (askAgain === TOO_EARLY_IN_LINE) return "";
     askAgain = TOO_EARLY_IN_LINE;
   }

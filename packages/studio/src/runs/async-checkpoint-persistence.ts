@@ -20,6 +20,7 @@ import {
   type AgentWorkflowCheckpoint, type AgentWorkflowRunOutput, type AgentWorkflowStepResult, type AgentWorkflowStreamEvent, type JsonObject
 } from "@omega/core";
 import { studioEventFromCore, type StudioRunStatus } from "@omega/studio-protocol";
+import { runRow } from "./run-row.js";
 import { revisionOwner } from "../store/revision-ownership.js";
 import {
   persistedInput, StudioRunRecorder, type StudioRecordedEvent, type StudioRecordedEventResult, type StudioRunAttempt
@@ -30,6 +31,8 @@ import type { StudioLoggedEvent } from "./event-log.js";
 import type { StudioRunOwner } from "./run-index.js";
 import type { StudioGatedRunWrites, StudioRunEventStore, StudioRunIndexStore } from "./run-store.js";
 import { hasSqliteRunCore, sqliteRunCore } from "./sqlite-run-store.js";
+import { sharingParts } from "./checkpoint-difference.js";
+import { trackRecordedProgress } from "./recorded-progress.js";
 
 /** What an attempt needs of its recorder: the SQLite one answers at once, one on an async store with promises. */
 export interface StudioAttemptRecorder {
@@ -75,6 +78,7 @@ export class AsyncStudioRunRecorder implements StudioAttemptRecorder {
     this.steps = [...(base?.steps ?? [])];
     this.checkpoints = [...(base?.checkpoints ?? [])];
     this.durableId = attempt.kind === "new" ? attempt.runId : attempt.kind === "resume" ? attempt.record.id : attempt.runId;
+    this.indexed(0);
     this.direct = {
       start: (start, startOwner) => index.start(start, startOwner),
       attach: (id, attachOwner, attachment) => index.attach(id, attachOwner, attachment),
@@ -84,6 +88,9 @@ export class AsyncStudioRunRecorder implements StudioAttemptRecorder {
   }
 
   get runId(): string | undefined { return this.durableId; }
+
+  /** Says how many of this attempt's checkpoints the run index holds now (runs/recorded-progress.ts). */
+  private indexed(count: number): void { trackRecordedProgress(this, { steps: this.steps, checkpoints: this.checkpoints, indexed: count }); }
 
   /** Logs and indexes one event; rejects (failing the attempt) when it cannot be made durable, and then rejects every later event unwritten. */
   record(event: AgentWorkflowStreamEvent): Promise<StudioRecordedEvent> {
@@ -114,7 +121,7 @@ export class AsyncStudioRunRecorder implements StudioAttemptRecorder {
           const eventId = Object.hasOwn(event, "workflowRunId") ? event.workflowRunId : undefined;
           const id = queuedId ?? eventId;
           // Only a run the index holds as queued transfers ownership; a new run with a preassigned id is admitted normally.
-          if (id !== undefined && (await this.index.get(id))?.status === "queued") {
+          if (id !== undefined && (await runRow(this.index, id))?.status === "queued") {
             return await gates.withQueuedRun(id, owner.runtime, this.queuedPolicy?.(id), write);
           }
         }
@@ -134,7 +141,9 @@ export class AsyncStudioRunRecorder implements StudioAttemptRecorder {
 
   private async recordEvent(event: AgentWorkflowStreamEvent, writes: EventWrites): Promise<StudioRecordedEvent> {
     const compact = studioEventFromCore(event);
-    const json = this.projectEvent?.(compact) ?? compact;
+    const whole = this.projectEvent?.(compact) ?? compact;
+    // This run's checkpoint shares what it has in common with the one before it, here and in every list that keeps it.
+    const json = (event.path?.length ?? 0) > 0 || whole.checkpoint === undefined ? whole : { ...whole, checkpoint: sharingParts(this.checkpoints.at(-1), whole.checkpoint) };
     if (!this.begun) {
       this.durableId = await this.begin(event, writes);
       this.begun = true;
@@ -147,11 +156,12 @@ export class AsyncStudioRunRecorder implements StudioAttemptRecorder {
     const durable = Object.hasOwn(json, "step") || Object.hasOwn(json, "checkpoint")
       ? JSON.parse(JSON.stringify(agentWorkflowStreamEventToJson(event, true))) as JsonObject : json;
     const step = Object.getOwnPropertyDescriptor(durable, "step")?.value as AgentWorkflowStepResult | undefined;
-    const checkpoint = Object.getOwnPropertyDescriptor(durable, "checkpoint")?.value as AgentWorkflowCheckpoint | undefined;
+    const checkpoint = sharingParts(json.checkpoint ?? this.checkpoints.at(-1), Object.getOwnPropertyDescriptor(durable, "checkpoint")?.value as AgentWorkflowCheckpoint | undefined);
     if (step !== undefined) this.steps.push(step);
     if (checkpoint !== undefined && !this.checkpoints.some((item) => item.id === checkpoint.id)) this.checkpoints.push(checkpoint);
     if (json.kind === "workflow.checkpointed" && this.saveCheckpoints) {
       await writes.checkpoint(runId, this.owner, { steps: this.steps, checkpoints: this.checkpoints, at: event.timestamp });
+      this.indexed(this.checkpoints.length);
     }
     return { runId, seq, json };
   }

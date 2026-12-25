@@ -298,7 +298,7 @@ describe("planInstall", () => {
     try { plan(); expect.unreachable(); } catch (error) {
       expect((error as DependencyPlanError).problems).toEqual([
         'omega-core is "npm:@omega/core@0.0.1", an alias of @omega/core: the runtime provides every @omega/* package and a deploy never fetches ' +
-        "that scope from a registry, so depend on @omega/core by its own name (or remove omega-core), run your package manager's install, then deploy again."
+        "that scope from a registry, so depend on Omega's published package instead, such as @future-agi/omega-core (or remove omega-core), run your package manager's install, then deploy again."
       ]);
     }
   });

@@ -82,6 +82,23 @@ describe("createSecondSignal", () => {
     expect(handlers()).toEqual([0, 0]);
   });
 
+  it("handles them for 100 ms after the last command, also when another one ended shortly before", async () => {
+    const handlers = countHandlers();
+    const second = createSecondSignal();
+    second.stopping();
+    await vi.waitFor(() => expect(handlers()).toEqual([0, 0]));
+    const [one, two] = [held(), held()];
+    const first = second.command(one.run);
+    one.finish();
+    await sleep(60);
+    const last = second.command(two.run);
+    const ended = performance.now();
+    two.finish();
+    while (handlers()[1] > 0) await sleep(1);
+    expect(performance.now() - ended).toBeGreaterThanOrEqual(100);
+    await Promise.all([first, last]);
+  });
+
   it.skipIf(process.platform === "win32")(
     "stops handling them once no process is left, before every command's end has been seen",
     async () => {
@@ -282,6 +299,33 @@ describe("createSecondSignal", () => {
         child.kill(signal);
       }
       expect(await exited).toEqual([null, "SIGTERM"]);
+    },
+    15_000,
+  );
+
+  // The handler went in the third turn: the signal comes after that turn's look for signals and before the handler goes.
+  it.skipIf(process.platform === "win32").each([1, 2, 3, 4])(
+    "does not lose a second signal that arrives in turn %i of the event loop after the last command",
+    async (at) => {
+      const source = pathToFileURL(resolve(import.meta.dirname, "../dist/second-signal.js")).href;
+      const script = `
+        const { createSecondSignal } = await import(${JSON.stringify(source)});
+        const second = createSecondSignal();
+        setTimeout(() => process.exit(0), 5_000);
+        second.stopping();
+        while (process.listenerCount("SIGTERM") > 0) await new Promise((done) => setImmediate(done));
+        let turns = 0;
+        const turn = () => {
+          turns += 1;
+          if (turns === ${at}) process.kill(process.pid, "SIGTERM");
+          else setImmediate(turn);
+        };
+        await second.command(async () => turn());`;
+      const child = spawn(process.execPath, ["--input-type=module", "-e", script], {
+        stdio: ["ignore", "ignore", "inherit"],
+      });
+      onTestFinished(() => void child.kill("SIGKILL"));
+      expect(await once(child, "exit")).toEqual([null, "SIGTERM"]);
     },
     15_000,
   );

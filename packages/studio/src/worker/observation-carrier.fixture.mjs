@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
 import { Socket } from "node:net";
 
-if (process.argv[1] !== fileURLToPath(import.meta.url)) throw new Error("J06_USER_CONFIG_IMPORTED");
+if (process.argv[1] !== fileURLToPath(import.meta.url)) throw Object.assign(new Error("imported"), { name: "J06UserConfigImportedError" });
 const p = "omega-studio-ipc/1";
 const carrierFlag = process.argv[2] === "--studio-observation-fd4";
 let socket;

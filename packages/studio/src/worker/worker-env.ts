@@ -12,13 +12,62 @@ export function workerEnvWriteProblem(name: string, _platform: NodeJS.Platform =
 
 const accepted = new Map<string, string | null>();
 
+/**
+ * What core's model routes ask (`packages/core/src/model-key-hint.ts`, the same symbol). A provider made with a key that
+ * one given or forgotten this session took the place of sends the key Studio left there instead, so no worker has to be
+ * started again for it.
+ */
+const SESSION_MODEL_KEYS = Symbol.for("omega.studio.sessionModelKeys");
+
+/** Each variable as Studio left it: what the project started with, then this session's keys. Never what its code wrote there. */
+const left = new Map<string, string>();
+/** What each session key given or forgotten took the place of, oldest first (`""`: nothing). */
+const taken: { readonly name: string; readonly before: string }[] = [];
+/** What the env of omega.studio.json gives, also where the environment the worker was started with won. */
+let projectEnv: ReadonlyMap<string, string> = new Map();
+
+/**
+ * Once the project's env is in place and before its first import: from here on, the providers it makes follow the keys of
+ * this session. `fromProject` is what the env of omega.studio.json gives: a key forgotten this session makes it count again.
+ */
+export function followSessionModelKeys(fromProject: ReadonlyMap<string, string> = new Map()): void {
+  projectEnv = fromProject;
+  left.clear();
+  taken.length = 0;
+  for (const [name, value] of Object.entries(process.env)) if (value !== undefined) left.set(name, value);
+  (globalThis as unknown as Record<symbol, typeof sessionModelKeys>)[SESSION_MODEL_KEYS] = sessionModelKeys;
+}
+
+/** The key a route that reads `names` in this order finds now, and the ones it found before each change of this session. */
+function sessionModelKeys(names: readonly string[]): { readonly now: string; readonly replaced: ReadonlySet<string> } | undefined {
+  const values = new Map(names.map((name) => [name, left.get(name)?.trim() ?? ""]));
+  const found = (): string => [...values.values()].find((value) => value !== "") ?? "";
+  const now = found();
+  const replaced = new Set<string>();
+  for (let index = taken.length - 1; index >= 0; index -= 1) {
+    const { name, before } = taken[index]!;
+    if (!values.has(name)) continue;
+    values.set(name, before.trim());
+    replaced.add(found());
+  }
+  return replaced.size === 0 ? undefined : { now, replaced };
+}
+
 /** Sets (or, with null, removes) variables on `target`. Every name is checked first: a refused one changes nothing. `sessionKeys` admits the exact name AGENTCC_API_KEY, for a message from a session key give or forget. */
 export function applyWorkerEnvValues(values: Readonly<Record<string, string | null>>, target: NodeJS.ProcessEnv = process.env, sessionKeys = false): void {
   for (const name of Object.keys(values)) {
     const problem = workerEnvWriteProblem(name, process.platform, sessionKeys);
     if (problem !== undefined) throw new Error(`The worker refused an env message: ${problem}.`);
   }
-  for (const [name, value] of Object.entries(values)) {
+  const session = sessionKeys && target === process.env;
+  for (const [name, given] of Object.entries(values)) {
+    // null: the key of the session is forgotten and omega dev was started with none, so the project's own one counts.
+    const value = given ?? (session ? projectEnv.get(name) : undefined) ?? null;
+    if (session) {
+      const before = left.get(name) ?? "";
+      if (before !== (value ?? "")) taken.push({ name, before });
+      left.set(name, value ?? "");
+    }
     if (value === null) delete target[name]; else target[name] = value;
     if (target === process.env) accepted.set(name, value);
   }

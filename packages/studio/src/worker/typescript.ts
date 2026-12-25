@@ -2,11 +2,11 @@
 // A project's installed tsx is loader advice only: native-launch.ts never forwards that preload.
 // Startup checks the Node floor for TypeScript entries; load errors name the file and supported ways out.
 
-import { readFileSync, realpathSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import type { StudioEntryLoadError, StudioTypeScriptLoader } from "@omega/studio-protocol";
-import { resolveProjectDependency } from "../module-scope.js";
+import { resolveProjectDependency } from "../module-scope.js"; import { sourceLine, syntaxWords, textOf } from "../project/thrown-error.js";
 
 /** The Node version whose type stripping is on without a flag. */
 export const STUDIO_STRIP_TYPES_NODE = "22.18.0";
@@ -72,9 +72,9 @@ const UNSUPPORTED_TYPESCRIPT = "Studio runs TypeScript with Node's type strippin
 export function typeScriptLoadError(
   error: unknown, entryId: string, where: string, root: string, loader: StudioTypeScriptLoader
 ): StudioEntryLoadError | undefined {
-  const code = (error as NodeJS.ErrnoException | undefined)?.code;
-  const detail = error instanceof Error ? error.message : String(error);
-  const message = detail.split("\n")[0]!.trim();
+  const code = textOf(error, "code");
+  const detail = textOf(error, "message");
+  const message = detail.split("\n")[0]!.trim(), words = syntaxWords(error);
   const at = sourceLine(error, root);
   if (code === "ERR_UNKNOWN_FILE_EXTENSION" && /\.(c|m)?tsx?\b/.test(message)) {
     return {
@@ -89,35 +89,17 @@ export function typeScriptLoadError(
     }
     return {
       code: "module_failed",
-      message: `Entry "${entryId}": ${at ?? where} uses TypeScript that Node's type stripping cannot run: ${message}.`,
+      message: `Entry "${entryId}": ${at ?? where} uses TypeScript that Node's type stripping cannot run${words === "" ? "" : `: ${words}`}.`,
       hint: "Use const objects or a JS build step."
     };
   }
-  if (code === "ERR_INVALID_TYPESCRIPT_SYNTAX" || (error instanceof SyntaxError && at !== undefined)) {
+  // A SyntaxError in other words is no parser's: code of the project threw it, or a JSON text did (project/thrown-error.ts).
+  if (code === "ERR_INVALID_TYPESCRIPT_SYNTAX" || (error instanceof SyntaxError && at !== undefined && words !== "")) {
     return {
       code: "module_failed",
-      message: `Entry "${entryId}": ${at ?? where} has a syntax error: ${message}`,
+      message: `Entry "${entryId}": ${at ?? where} has a syntax error${words === "" ? "" : `: ${words}`}`,
       hint: loader === "none" ? STRIP_TYPES_HELP : "Fix it and save; Studio reloads on its own."
     };
-  }
-  return undefined;
-}
-
-/** `./entries/router.ts:12`, from the first stack line that names a file under the project. */
-function sourceLine(error: unknown, root: string): string | undefined {
-  const stack = error instanceof Error ? error.stack ?? "" : "";
-  let real = root;
-  try { real = realpathSync(root); } catch { /* the given root stands */ }
-  for (const line of stack.split("\n")) {
-    const match = line.match(/^\s*(?:at (?:.*?\()?|)(?:file:\/\/)?((?:[A-Za-z]:[\\/]|\/)[^()\n]+?\.(?:c|m)?[jt]sx?):(\d+)/u);
-    if (match === null) continue;
-    const rawPath = match[1]!;
-    const sourcePath = /^\/[A-Za-z]:[\\/]/u.test(rawPath) ? rawPath.slice(1) : rawPath;
-    for (const base of new Set([root, real])) {
-      const pathApi = /^[A-Za-z]:[\\/]/u.test(sourcePath) || /^[A-Za-z]:[\\/]/u.test(base) ? path.win32 : path;
-      const relative = pathApi.relative(base, sourcePath).split(pathApi.sep).join("/");
-      if (!relative.startsWith("..") && !relative.includes("node_modules/")) return `./${relative}:${match[2]}`;
-    }
   }
   return undefined;
 }

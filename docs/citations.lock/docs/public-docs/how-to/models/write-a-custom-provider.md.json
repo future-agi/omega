@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/models/write-a-custom-provider.md": {
-      "packages/core/src/agent-contract.ts:1007-1013": [{ "text": "} catch {", "sha": "a35f77153c50" }],
+      "packages/core/src/agent-contract.ts:1007-1013": [{ "text": "} catch {", "sha": "0f8730c8e0a4" }],
       "packages/core/src/agent-contract.ts:483": [{ "text": "throw markCoreRefusal(new Error(`Agent contract blocked:\\n${errors.map((issue) => `${issue.path}: ${issue.message}`).join(\"\\n\")}`), \"setup\");", "sha": "4c03806df881" }],
       "packages/core/src/models.ts:6588-6637": [{ "text": "if (isObject(event.usage)) {", "sha": "0ea7757bd23b" }],
       "packages/core/src/models.ts:6606-6629": [{ "text": ".sort((a, b) => a.index - b.index)", "sha": "89b4061d3346" }],
@@ -12,7 +12,7 @@
       "packages/core/src/models.ts:7529-7550": [{ "text": "conformanceKitProtocol: OMEGA_MODEL_PROVIDER_CONFORMANCE_KIT_PROTOCOL,", "sha": "5d46a63d0ede" }],
       "packages/core/src/models.ts:7657-7667": [{ "text": "status,", "sha": "050deebe2075" }],
       "packages/core/src/models.ts:9922-9952": [{ "text": "}", "sha": "a99824b1f29a" }],
-      "packages/core/src/runtime.ts:10537-10540": [{ "text": "const unsupported = unsupportedModalities(provider, requiredModalitiesForRequest(providerRequest));", "sha": "49cd2e114d4b" }],
+      "packages/core/src/runtime.ts:10537-10540": [{ "text": "const unsupported = unsupportedModalities(provider, requiredModalitiesForRequest(providerRequest));", "sha": "e4221fa25853" }],
       "packages/core/src/runtime.ts:7116-7118": [{ "text": "appendAssistantMessage({ role: \"assistant\", content: response.content, toolCalls: responseToolCalls(response, capturedResponseHandoffs)!,", "sha": "bc14046ff9a1" }],
       "packages/core/src/runtime.ts:9093-9101": [{ "text": "const toolMessage: Message =", "sha": "6f91ca2c636d" }],
       "packages/core/src/spend-budget.ts:911-940": [{ "text": "async reserve(provider: ModelProvider, request: ModelRequest): Promise<OmegaSpendReservation> {", "sha": "522f622470f9" }],

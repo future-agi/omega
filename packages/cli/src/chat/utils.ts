@@ -108,8 +108,12 @@ export function excerptLines(text: string | undefined, max: number): string {
   return [...lines.slice(0, max), `…  (${lines.length - max} lines hidden — /verbose to expand)`].join("\n");
 }
 
+/** At most `maxChars` units of `value`, with an ellipsis when cut. An emoji, a flag or an accented letter is never cut in half. */
 export function truncateText(value: string, maxChars: number): string {
-  return value.length <= maxChars ? value : `${value.slice(0, maxChars)}…`;
+  if (value.length <= maxChars) return value;
+  const characters = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+  const end = characters.segment(value.slice(0, maxChars + 1)).containing(maxChars)?.index ?? maxChars;
+  return `${value.slice(0, end)}…`;
 }
 
 export function requiredStringArg(input: JsonObject, key: string): string {

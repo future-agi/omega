@@ -10,6 +10,13 @@ A shop-assistant chat page on `node:http`. The answer streams to the page as ser
 omega hub run web-chat-app
 ```
 
+Without the Omega command line, in this folder:
+
+```bash
+npm install
+node main.ts
+```
+
 The demo starts the server on a free port and plays a customer over HTTP: it asks where an order is, watches the text stream in, asks to cancel, receives the approval card, approves with store credit and reads the result. A scripted model plays the LLM; the streaming, the threads and the approval wait are real.
 
 It prints:
@@ -24,7 +31,7 @@ shop: Order A-1042 is cancelled, and $42.00 is on its way as store credit.
 you: Cancel order A-1043 as well.
 customer: no
 shop: Order A-1043 stays as it is.
-thread kept: 12 messages
+thread kept: 13 messages
 ```
 
 ## Run it with your key

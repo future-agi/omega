@@ -239,7 +239,7 @@ export async function serveMcpHttp(server: McpToolServer, options: McpHttpServeO
   const expected = ownField(options, "authToken") !== undefined ? Buffer.from(ownField(options, "authToken")!) : undefined;
 
   const answer = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
-    if (new URL(request.url ?? "/", "http://localhost").pathname !== endpoint) return plain(response, 404, "Not found.");
+    const url = URL.parse(request.url ?? "/", "http://localhost"); if (url?.pathname !== endpoint) return url === null ? plain(response, 400, "The address of the request cannot be read.") : plain(response, 404, "Not found.");
     const origin = request.headers.origin;
     if (origin !== undefined) {
       if (!origins.has(origin)) return plain(response, 403, "Origin not allowed.");

@@ -10,6 +10,13 @@
 omega hub run {{id}}
 ```
 
+Without the Omega command line, in this folder:
+
+```bash
+npm install
+node main.ts
+```
+
 A scripted model plays the LLM, so the run needs no key and no network.
 
 ## Run it with your key

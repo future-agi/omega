@@ -158,6 +158,8 @@ function KeyForm({ rejected, served, via }: { readonly rejected: boolean; readon
   // Editing the key field takes a stale problem away: what it said was about the key before the edit.
   const [edited, setEdited] = useState(false);
   const [shown, setShown] = useState(false);
+  // A link's key refused while the card was open says so too, whatever was typed or said before it came.
+  useEffect(() => { if (rejected) { setEdited(false); setProblem(undefined); } }, [rejected]);
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => { field.current?.focus(); }, []);
   useEffect(() => { if (sent && rejected) { setProblem(oldKey); field.current?.focus(); } }, [sent, rejected, oldKey]);

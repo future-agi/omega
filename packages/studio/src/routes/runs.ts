@@ -21,6 +21,7 @@ import { studioTracingProjects } from "../projects/store.js";
 import { cancelRuns } from "../runs/bulk-cancel.js";
 import { cancelAffected, controlAnswer, keepRunControl, readRunControlBody, runScopeRecord, settledCancelRefusal, studioRunControlActorOf } from "../runs/run-control.js";
 import { aggregateRunStats, mapStudioRunTotals, readStudioRunAnalytics, studioRunInstant, workerCapacity } from "../runs/run-stats.js";
+import { runRowSync } from "../runs/run-row.js";
 import { sqliteRunCore } from "../runs/sqlite-run-store.js";
 import { sqliteTransaction } from "../store/sqlite.js";
 import { projectRunAsks } from "../threads/run-ask-inspection.js";
@@ -244,7 +245,7 @@ async function cancelRun(context: StudioRouteContext): Promise<void> {
   const { action, wait } = parseStudioCancelRequest(context.url.searchParams);
   // An optional { reason } body (run control); a body that is not one is drained and ignored, as before.
   const { reason } = await readRunControlBody(context, "cancelRun", true);
-  const actor = studioRunControlActorOf(context), from = (await readRunView(context.state, runId)).status;
+  const actor = studioRunControlActorOf(context), from = (await readRunView(context.state, runId, "public", "row")).status;
   const stoppedBy = { stoppedBy: { actor: studioRunRecordActor(studioReceiptActor(context)) } };
   // The answer is the view plus the cancel's run-control record: applied (kept as the run's last control), or noop when it was already cancelled.
   const answer = async (status: 200 | 202, view: StudioRunView) => {
@@ -276,7 +277,7 @@ async function deleteRun(context: StudioRouteContext): Promise<void> {
   await drainRequest(context.req);
   // The delete reads and writes run, link and interrupt rows in one local SQLite transaction; with a run store URL it is one Postgres transaction.
   if (state.devStore.runStoreExternal) return deleteRunOnUrl(context, runId);
-  const external = state.devStore.ownsCoreRecords ? undefined : await readRunView(state, runId);
+  const external = state.devStore.ownsCoreRecords ? undefined : (await readRunView(state, runId, "public", "row")).status;
   // An imported run still has a read-only legacy backing, even when its current origin is local.
   const legacy = await state.reads.legacy?.get(runId);
   const answer = { deleted: runId }, id = createId("receipt");
@@ -286,8 +287,8 @@ async function deleteRun(context: StudioRouteContext): Promise<void> {
       ? state.devStore.sqlite.prepare("SELECT payload_json FROM omega_workflow_runs WHERE id = ?").get(runId) : undefined;
     const record = saved === undefined ? undefined : JSON.parse(String(saved.payload_json)) as WorkflowRunRecord;
     // sync: inside sqliteTransaction; the index read must stay under the same write lock.
-    const indexed = sqliteRunCore(state.devStore.runStore.index, state.devStore.runStore.events).index.get(runId), stored = record ?? legacy;
-    const status = indexed?.status ?? external?.status ?? (stored === undefined ? undefined : runFromRecord(stored).status);
+    const indexed = runRowSync(sqliteRunCore(state.devStore.runStore.index, state.devStore.runStore.events).index, runId), stored = record ?? legacy;
+    const status = indexed?.status ?? external ?? (stored === undefined ? undefined : runFromRecord(stored).status);
     if (status === undefined) throw new StudioProtocolError("not_found", `run ${runId} was not found`, 404);
     if (!["succeeded", "failed", "refused", "cancelled", "interrupted"].includes(status) || state.reads.registry.active.has(runId)) {
       throw new StudioProtocolError("run_not_deletable", "Cancel the run or wait for it to end before deleting it", 409, { status });
@@ -348,13 +349,13 @@ async function deleteRunOnUrl(context: StudioRouteContext, runId: string): Promi
   const { state } = context;
   const { deletion } = state.devStore.records;
   if (deletion === undefined) throw new StudioProtocolError("storage_unavailable", "this run store cannot delete runs", 501);
-  const external = await readRunView(state, runId);
+  const external = (await readRunView(state, runId, "public", "row")).status;
   // An imported run still has a read-only legacy backing, even when its current origin is local.
   const legacy = await state.reads.legacy?.get(runId);
   const answer = { deleted: runId }, id = createId("receipt");
   const runtime = [...state.executions.values()].find((execution) => Object.hasOwn(execution, "runtime") && execution.runtime !== undefined)?.runtime;
   const { link } = await deletion.deleteRun({ runId, at: new Date().toISOString(), ...(runtime === undefined ? {} : { runtime }), check: (facts) => {
-    const status = facts.run?.status ?? external.status;
+    const status = facts.run?.status ?? external;
     if (!DELETABLE.includes(status) || state.reads.registry.active.has(runId)) {
       throw new StudioProtocolError("run_not_deletable", "Cancel the run or wait for it to end before deleting it", 409, { status });
     }

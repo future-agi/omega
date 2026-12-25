@@ -13,6 +13,7 @@ import {
   type RunRecordStatus, type StudioRunControl, type StudioRunControlAnswer, type StudioRunStatus, type StudioRunView
 } from "@omega/studio-protocol";
 import { isBridgeWorkflow } from "@omega/studio-adapter-bridge";
+import { runRow } from "./run-row.js";
 import { isOmegaAgentWorkflow } from "../chat/omega-agent-admission.js";
 import { parseJsonBody, readBody } from "../http/body.js";
 import { studioReceiptActor } from "../receipts/receipt-actor.js";
@@ -256,7 +257,7 @@ export async function pauseStudioRun(state: StudioServerState, runId: string, re
   }
   if (view.status === "waiting") throw notPausable(runId, view.status, "it waits for an answer; answer it, or cancel it with POST /studio/v1/runs/{runId}/cancel.");
   if (view.status === "interrupted") throw notPausable(runId, view.status, "nothing executes it; continue it with POST /studio/v1/runs/{runId}/continue, or cancel it.");
-  const entry = await state.devStore.runStore.index.get(runId);
+  const entry = await runRow(state.devStore.runStore.index, runId);
   const workflow = entry?.workflow;
   if (workflow === undefined || isBridgeWorkflow(workflow) || isOmegaAgentWorkflow(workflow)) {
     throw notPausable(runId, view.status, "its agent runs in its own process, which Studio cannot park at a step boundary; cancel it with POST /studio/v1/runs/{runId}/cancel instead.");

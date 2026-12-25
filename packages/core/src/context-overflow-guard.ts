@@ -1,3 +1,4 @@
+import { approvalFollowUpsOf } from "./approval-follow-up.js";
 import { replayedReasoningChars, withoutChatCompletionsReasoning } from "./chat-completions-reasoning.js";
 import { estimateContextTokens, estimateMessageTokens, estimatePromptOverheadTokens } from "./context-budget.js";
 import { answeredCall, describeToolAction, droppedActionsDigest } from "./context-dropped-digest.js";
@@ -564,13 +565,15 @@ export interface ContextOverflowTrim {
 
 /**
  * Where the own messages of a restored transcript start (a run resumed from a pending tool turn carries its whole
- * transcript): after the last user message the runtime did not add. Messages restored without their metadata move it
+ * transcript): after the last user message the runtime did not add; a person's answer to an approval came during the run
+ * and does not count. Messages restored without their metadata move it
  * later, never earlier, so the history is never taken for the run's own work.
  */
 export function restoredRunStart(transcript: readonly Message[]): number {
+  const followUps = approvalFollowUpsOf(transcript);
   for (let i = transcript.length - 1; i >= 0; i -= 1) {
     const message = transcript[i]!;
-    if (message.role === "user" && message.metadata?.runtimeContinuation === undefined) return i + 1;
+    if (message.role === "user" && message.metadata?.runtimeContinuation === undefined && !followUps.has(message)) return i + 1;
   }
   return transcript.length;
 }

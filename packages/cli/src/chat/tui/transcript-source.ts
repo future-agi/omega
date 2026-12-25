@@ -15,8 +15,9 @@
  *  - `/copy [n]` + `/raw` parsing, copy-target resolution, the OSC-52 escape, the OS clipboard
  *    bridge command table, and TRUE receipt copy for each delivery outcome.
  */
-import stringWidth from "string-width";
+import { regExpTest } from "../../own-fields.js";
 import wrapAnsi from "wrap-ansi";
+import { cellRows, cellWidth, lettersOf, widthMayVary } from "../cell-width.js";
 import {
   codeBlockChooseHeader,
   codeBlockFirstLine,
@@ -438,6 +439,47 @@ export function pagerLines(
   return lines;
 }
 
+/** Printable ASCII: one cell for each character. */
+const PLAIN = /^[\x20-\x7e]*$/u;
+
+function pagerRowsOf(text: string, width: number): string[] {
+  if (!regExpTest(PLAIN, text)) {
+    // wrap-ansi goes by string-width, which is less than terminals need for some scripts.
+    return widthMayVary(text)
+      ? cellRows(text, width)
+      : wrapAnsi(text, width, { hard: true, trim: false, wordWrap: false }).split("\n");
+  }
+  if (text.length <= width) return [text];
+  // The cuts of wrap-ansi for these options, without its measuring of every word: a long word starts a row of its own when that takes fewer rows.
+  const rows: string[] = [];
+  let row = "";
+  const fill = (word: string): void => {
+    let at = Math.max(0, width - row.length);
+    row += word.slice(0, at);
+    for (; at < word.length; at += width) {
+      rows.push(row);
+      row = word.slice(at, at + width);
+    }
+  };
+  for (const [index, word] of text.split(" ").entries()) {
+    if (index > 0) {
+      if (row.length >= width) {
+        rows.push(row);
+        row = "";
+      }
+      row += " ";
+    }
+    const startingHere = 1 + Math.floor((word.length - (width - row.length) - 1) / width);
+    const isFull = row.length >= width && word.length > 0;
+    if (word.length > width ? Math.floor((word.length - 1) / width) < startingHere : isFull) {
+      rows.push(row);
+      row = "";
+    }
+    fill(word);
+  }
+  return [...rows, row];
+}
+
 /** Expand logical pager lines into the physical rows shown by the wrapping pager mode. */
 export function wrapPagerLines(lines: readonly PagerLine[], columns: number): readonly PagerLine[] {
   const width = Math.max(1, Math.floor(columns));
@@ -447,10 +489,7 @@ export function wrapPagerLines(lines: readonly PagerLine[], columns: number): re
       wrapped.push({ ...line, sourceIndex });
       return;
     }
-    const chunks = wrapAnsi(line.text, width, { hard: true, trim: false, wordWrap: false }).split(
-      "\n",
-    );
-    for (const chunk of chunks) {
+    for (const chunk of pagerRowsOf(line.text, width)) {
       wrapped.push({ ...line, text: chunk, sourceIndex });
     }
   });
@@ -468,7 +507,7 @@ export function splitPagerRows(lines: readonly PagerLine[], columns: number): re
 
 /** Return the terminal-cell width of a pager line. */
 export function pagerLineCellWidth(text: string): number {
-  return stringWidth(text);
+  return cellWidth(text);
 }
 
 /** Slice a plain pager line by terminal cells for no-wrap horizontal scrolling. */
@@ -477,8 +516,8 @@ export function pagerLineSlice(text: string, start: number, width: number): stri
   const to = from + Math.max(0, Math.floor(width));
   let cells = 0;
   let result = "";
-  for (const character of text) {
-    const characterWidth = stringWidth(character);
+  for (const character of lettersOf(text)) {
+    const characterWidth = cellWidth(character);
     if (cells + characterWidth <= from) {
       cells += characterWidth;
       continue;
@@ -763,7 +802,7 @@ export function codeBlockReceiptLine(
   if (delivery === "osc52") {
     return `\u2197 sent ${what} via the terminal's OSC-52 escape \u2014 no local clipboard bridge found; terminals that support OSC-52 place it on your clipboard`;
   }
-  return `\u2717 couldn't copy ${what} \u2014 no clipboard bridge (pbcopy/xclip/\u2026) and it exceeds the OSC-52 escape cap (${OSC52_MAX_TEXT_BYTES} bytes)`;
+  return `\u2717 couldn't copy ${what} \u2014 no clipboard bridge (pbcopy/xclip/\u2026) and it exceeds the OSC-52 escape cap (${OSC52_MAX_TEXT_BYTES} bytes); /export reply.md writes this chat to a file, with all of it`;
 }
 
 /** `/copy code [n] --json` — the `omega-chat-copy/v0` receipt with target `code_block`. */
@@ -899,7 +938,7 @@ export function copyReceiptLine(entry: TranscriptEntry, delivery: CopyDelivery):
   if (delivery === "osc52") {
     return `↗ sent ${what} via the terminal's OSC-52 escape — no local clipboard bridge found; terminals that support OSC-52 place it on your clipboard`;
   }
-  return `✗ couldn't copy ${what} — no clipboard bridge (pbcopy/xclip/…) and it exceeds the OSC-52 escape cap (${OSC52_MAX_TEXT_BYTES} bytes)`;
+  return `✗ couldn't copy ${what} — no clipboard bridge (pbcopy/xclip/…) and it exceeds the OSC-52 escape cap (${OSC52_MAX_TEXT_BYTES} bytes); /export reply.md writes this chat to a file, with all of it`;
 }
 
 /** `/raw` receipt — scoped to the surface it really changes (the Ctrl-T pager). */

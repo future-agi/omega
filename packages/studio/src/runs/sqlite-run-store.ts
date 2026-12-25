@@ -10,6 +10,7 @@ import {
   StudioRunIndex, type StudioRunAttachment, type StudioRunClaimOptions, type StudioRunIndexEntry, type StudioRunOwner,
   type StudioRunProgress, type StudioRunStart
 } from "./run-index.js";
+import { readOf, readRun } from "./run-row.js";
 import type { AdoptedRevisionWork, StudioRunEventStore, StudioRunIndexStore, StudioRunStore } from "./run-store.js";
 import type { StudioRuntimeLeases } from "./runtime-leases.js";
 import type { StudioRunNoticeInsert } from "./run-store-records.js";
@@ -32,7 +33,7 @@ export class SqliteStudioRunIndexStore implements StudioRunIndexStore {
   }
 
   get revisionOwnership(): RevisionOwnership { return this.sqlite.revisionOwnership; }
-  get(id: string): Promise<StudioRunIndexEntry | undefined> { return now(() => this.sqlite.get(id)); }
+  get(id: string): Promise<StudioRunIndexEntry | undefined> { const read = readOf(arguments); return now(() => readRun(this.sqlite, id, read)); }
   list(): Promise<StudioRunIndexEntry[]> { return now(() => this.sqlite.list()); }
   changeSignature(): Promise<string> { return now(() => this.sqlite.changeSignature()); }
   attempts(): Promise<Map<string, number>> { return now(() => this.sqlite.attempts()); }

@@ -85,7 +85,7 @@ const decide = (client: StudioClient, runId: string, answer: unknown = "yes") =>
   client.send<{ interrupts: Array<{ id: string }> }>("GET", `/studio/v1/interrupts?runId=${encodeURIComponent(runId)}`).then((list) =>
     client.send("POST", `/studio/v1/interrupts/${encodeURIComponent(list.interrupts[0]!.id)}/resolve`, { decision: "answer", answer }));
 const resume = (client: StudioClient, runId: string, checkpointId: string | null | undefined) =>
-  client.send("POST", `/studio/v1/runs/${encodeURIComponent(runId)}/resume`, { checkpointId });
+  client.send("POST", `/studio/v1/runs/${encodeURIComponent(runId)}/resume`, { checkpointId, command: { resume: "yes" } });
 const continueRun = (client: StudioClient, runId: string) =>
   client.send<{ status: string; output: unknown }>("POST", `/studio/v1/runs/${encodeURIComponent(runId)}/continue`, {});
 async function refusal(promise: Promise<unknown>): Promise<StudioClientError> {

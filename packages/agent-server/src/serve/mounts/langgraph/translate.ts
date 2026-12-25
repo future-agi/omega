@@ -23,6 +23,11 @@ export const LANGGRAPH_ERROR_DETAILS: Readonly<Record<string, string>> = Object.
   thread_busy: "Thread is busy with a run. Wait for it to finish or choose a different multitask strategy.",
   thread_exists: "Thread already exists.",
   run_not_cancellable: "Run is not cancellable.",
+  // Keys of ours, for the refusal of an answer whose question does not wait (mount.ts answerRefusal).
+  interrupt_already_answered: "This question has been answered already; another one waits. Nothing ran. Read the thread's state and answer the question that waits by its interrupt id.",
+  interrupt_not_pending: "No question with this interrupt id waits. Nothing ran. Read the thread's state and answer the question that waits by its interrupt id.",
+  // Only for a run start that names a checkpoint: there the code has this one reason (see mount.ts).
+  checkpoint_not_forkable: "This thread cannot start a run from an earlier checkpoint. Send the run without a checkpoint to go on from the newest state. To go on from that checkpoint, call update_state with its checkpoint_id first, if the graph takes state updates, and then start the run without a checkpoint.",
   agent_messages_before_answer: "Cannot edit agent messages at a checkpoint before the agent answered. Call updateState with the message id and type from getState, without asNode or checkpoint.",
   idempotency_conflict: "Idempotency key was already used with a different request.",
   idempotency_in_flight: "A request with this idempotency key is still in progress.",

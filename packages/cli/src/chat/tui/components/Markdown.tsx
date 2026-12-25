@@ -1,4 +1,5 @@
 import { Box, Text, useStdout } from "ink";
+import { widthMayVary } from "../../cell-width.js";
 import { Fragment, memo, type ReactNode } from "react";
 import type { WithTheme } from "../types.js";
 import { parseTableAt, renderTableLines, fenceBareJson, unwrapMarkdownFence, tintCodeLine, parseFenceOpen, isMatchingFenceClose, BOX_DRAWING_RE, codeBlockWidth, codeLinesWrap, type TintKind, type TableSegmentKind, diffLineKind, type DiffLineKind, annotateDiffLines, parseListItem, isThematicBreak, sanitizeLinkUrl, osc8Link, splitPictures } from "../markdown-format.js";
@@ -349,15 +350,26 @@ export const Markdown = memo(function Markdown({ theme, text, columns }: Markdow
         kind === "header" ? theme.accent : kind === "border" ? theme.border : theme.text;
       rows.push(
         <Box key={`row-${rows.length}`} flexDirection="column">
-          {laid.lines.map((ln, li) => (
-            <Text key={li}>
-              {ln.segments.map((s, si) => (
-                <Text key={si} bold={s.kind === "header"} color={segColor(s.kind)}>
-                  {s.kind === "border" ? s.text : renderInlineMath(theme, s.text)}
-                </Text>
-              ))}
-            </Text>
-          ))}
+          {laid.lines.map((ln, li) => {
+            const parts = ln.segments.map((s, si) => (
+              <Text key={si} bold={s.kind === "header"} color={segColor(s.kind)}>
+                {s.kind === "border" ? s.text : renderInlineMath(theme, s.text)}
+              </Text>
+            ));
+            // Pieces of their own are placed by their column, so the lines of the table stand also where a terminal
+            // draws the text of a cell narrower than it was counted.
+            return ln.segments.some((s) => widthMayVary(s.text)) ? (
+              <Box key={li}>
+                {parts.map((part, si) => (
+                  <Box key={si} flexShrink={0}>
+                    {part}
+                  </Box>
+                ))}
+              </Box>
+            ) : (
+              <Text key={li}>{parts}</Text>
+            );
+          })}
         </Box>
       );
       i = table.next;

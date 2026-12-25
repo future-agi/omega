@@ -1,13 +1,13 @@
 import { useComposerDraft, type ComposerDraft } from "./composer-draft.js";
-import { fileComposerDraftStore, memoryComposerDraftStore, type ComposerDraftStore } from "./composer-draft-store.js";
+import { backgroundComposerDraftStore, memoryComposerDraftStore, type ComposerDraftStore } from "./composer-draft-store.js";
 import { getProviderCredential } from "../../auth/keyring.js";
 import { resolveVendorArgument, unknownVendorMessage, withVendorIds } from "../../connect/vendor-argument.js";
 import { parseAutoModelArgument } from "../auto-model-selector.js";
 import { offlineSlashRefusal } from "./backend-bridge.js";
 import { registerTuiExitEpilogue, waitingCommandsNotRun, type TuiExitSave } from "./exit-epilogue.js";
-import { Box, Text, useApp, useInput, useStdin, useStdout, type DOMElement, type Key } from "ink";
+import { Box, Text, useApp, useInput, useStdin, useStdout, wrapsRows, type DOMElement, type Key } from "ink";
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type RefObject } from "react";
-import { detectReusableLoginEntries, reusableLoginOffer, type ReusableLoginEntry, type ReusableLoginVendor } from "../reusable-login.js";
+import { detectReusableLoginEntries, reusableLoginOffer, reusableLoginPaths, type ReusableLoginEntry, type ReusableLoginVendor } from "../reusable-login.js";
 import { Branding } from "./components/Branding.js";
 import { isClaudeCodeRoute } from "../claude-code-chat-only.js";
 import { TuiCrashBoundary } from "./components/TuiCrashBoundary.js";
@@ -102,7 +102,7 @@ import { checkManagedLoginPolicy, loadManagedSettings, type ManagedLoginMethod }
 import { CONNECT_OAUTH_PROVIDERS, configuredOAuthProviderLabel } from "../../connect/providers.js";
 import { TERMS_DECLINED_LINE, type SubscriptionTermsRequest } from "./oauth-login-relay.js";
 import { createStreamEventBatcher, isLabelOnlyStatusPatch } from "./stream-event-batcher.js";
-import { createTuiSpeechOutput, type TuiSpeechOutput } from "./speech-output.js";
+import { createTuiSpeechOutput, speechFailureLine, type TuiSpeechOutput } from "./speech-output.js";
 import { ApiKeyOverlay } from "./components/ApiKeyOverlay.js";
 import { ProviderKeyOverlay } from "./components/ProviderKeyOverlay.js";
 import { McpSecretOverlay } from "./components/McpSecretOverlay.js";
@@ -135,7 +135,7 @@ import { sessionCostBudgetFromEnv, stepChatEffort } from "../operator-effort.js"
 import { isChatNativeEffortLevel } from "../model-effort-profile.js";
 import { modelAwareSlashArgChoices } from "./effort-slash-args.js";
 import type { ChatSessionSummary } from "../session-controls.js"; import { formatTranscriptTurnCount, resumedTurnCount } from "../transcript-turns.js";
-import { currentLiveChatSessionRef } from "../session-switch.js";
+import { currentLiveChatSessionRef } from "../session-switch.js"; import { olderWindowExitNote } from "../live-sessions.js";
 import { renderKeybindings } from "./keybindings.js";
 import { editLineInEditor, type EditLineInEditorOptions } from "../input-source.js";
 import { clipboardEmptyMessage, readSystemClipboard, type TuiClipboardContent, type TuiClipboardReader } from "./clipboard.js";
@@ -182,7 +182,7 @@ import { slashCommandOpensArgumentComposer } from "./slash-command-preview.js";
 import { parseMcpAddArgs } from "../mcp-add.js";
 import { formatMcpBridgeOfferToolList, mcpBridgeOfferAnswer } from "../mcp-probe.js";
 import { parseScheduleCommand, nextFireOf, scheduledLineRefusal, type ScheduledTask, type ScheduledWorkflowTarget } from "../scheduler.js";
-import { isScheduleDaemonAlive, readScheduleDaemonHeartbeat, resolveScheduleDaemonHeartbeatPath } from "../../schedule-daemon.js";
+import { isScheduleDaemonAlive, readScheduleDaemonHeartbeatLater, resolveScheduleDaemonHeartbeatPath } from "../../schedule-daemon.js";
 import { detectImportSources, describeImportSource } from "../import-config.js";
 import {
   completeTuiOnboardingAfterProviderAuth,
@@ -253,7 +253,7 @@ import {
   tuiSteerOf,
   type TuiSteerController,
 } from "../steer-delivery.js";
-import { collapsePaste, expandPastePlaceholders, pastesIn, renumberPastes, samePastes, type CollapsedPaste } from "./paste-collapse.js";
+import { expandPastePlaceholders, pasteInsert, pastesIn, renumberPastes, samePastes, type CollapsedPaste } from "./paste-collapse.js";
 import { deliverClipboardText } from "../clipboard-delivery.js";
 import { useLiveState } from "./live-state.js";
 import {
@@ -646,10 +646,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       }
       return;
     }
-    void speechOutput.speak(text).catch(() => {
+    void speechOutput.speak(text).catch((error: unknown) => {
       if (!speechNoticeShownRef.current) {
         speechNoticeShownRef.current = true;
-        dispatch({ type: "system", text: "speech output failed; the text reply is still available." });
+        dispatch({ type: "system", text: speechFailureLine(error) });
       }
     });
   };
@@ -722,12 +722,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       const prevCols = prevLiveColsRef.current;
       prevLiveColsRef.current = nextCols;
       // When the terminal narrows in scrollback mode, the 3 full-width composer border/body lines wrap into
-      // extra physical rows that Ink's `log.clear()` (using pre-reflow lineCount) cannot reach, leaving ghost
-      // composer fragments behind. Erase only those extra reflow rows before Ink runs `log.clear()`, never
-      // emitting ESC[3J so scrollback stays completely intact. They are counted from the line below the frame. With
-      // the cursor in the input, Ink clears all that wrapped below it, and going up from there would erase the answer
-      // above.
-      if (!fullscreen && stdout.isTTY && !cursorInInputRef.current && nextCols > 0 && prevCols > nextCols) {
+      // extra physical rows. In a terminal that is known to wrap, Ink counts them itself. In any other one erase
+      // only those extra rows before Ink clears the frame, never emitting ESC[3J. They are counted from the line
+      // below the frame. With the cursor in the input, Ink clears all that wrapped below it, and going up from there
+      // would erase the answer above.
+      if (!wrapsRows && !fullscreen && stdout.isTTY && !cursorInInputRef.current && nextCols > 0 && prevCols > nextCols) {
         const activeRows = firstRunCardActiveRef.current ? 20 : 3;
         const extraRows = Math.min(
           (Math.ceil(prevCols / nextCols) - 1) * activeRows,
@@ -737,11 +736,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           stdout.write(`\r\x1b[2K${"\x1b[1A\x1b[2K".repeat(extraRows)}`);
         }
       }
-      // BUG-019: Recovering from a very narrow shrink (<64 cols, e.g. 40x14 -> 100x30) leaves the
-      // static Welcome Banner permanently truncated/borderless on the visible screen. Redraw the
-      // visible viewport (ESC[2J ESC[H — NEVER ESC[3J so scrollback stays intact) and bump
-      // transcriptKey so the banner renders cleanly at the new width.
-      if (!fullscreen && stdout.isTTY === true && prevCols > 0 && prevCols < 64 && nextCols >= 64) {
+      // BUG-019: in a terminal that may cut its rows off, a window that was narrower than 64 columns leaves the banner
+      // without its right side. Draw what can be seen anew (ESC[2J ESC[H, never ESC[3J). A terminal that is known to wrap
+      // joins the rows again.
+      if (!wrapsRows && !fullscreen && stdout.isTTY === true && prevCols > 0 && prevCols < 64 && nextCols >= 64) {
         stdout.write("\x1b[2J\x1b[H");
         setTranscriptKey((k) => k + 1);
       }
@@ -842,10 +840,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const composerDraftStoreRef = useRef<ComposerDraftStore | undefined>(undefined);
   if (composerDraftStoreRef.current === undefined) {
     composerDraftStoreRef.current = composerDraftStore ?? (workspaceRoot !== undefined
-      ? fileComposerDraftStore(env ?? process.env)
+      ? backgroundComposerDraftStore(env ?? process.env)
       : memoryComposerDraftStore());
   }
-  const draftStore = composerDraftStoreRef.current!;
+  const draftStore = composerDraftStoreRef.current!; useEffect(() => () => draftStore.flush?.(), [draftStore]);
   const draftSessionId = controller.currentSessionId?.() ?? currentLiveChatSessionRef()?.sessionId ?? STARTING_SESSION_ID;
   const draftSessionIdRef = useRef(draftSessionId);
   const persistedDraftRef = useRef<{ readonly draft: ComposerDraft | undefined }>(undefined);
@@ -868,7 +866,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     ...(typedFirst
       ? { initialText: initialDraft }
       : persistedDraftRef.current.draft !== undefined ? { initialDraft: persistedDraftRef.current.draft } : {}),
-    onDraftChange: (draft) => keepDraft(draft),
+    onDraftChange: (draft) => { keepDraft(draft); commandsLook.typed(draft.text); },
   });
   const syncDraftSession = (sessionId: string): void => {
     const previous = draftSessionIdRef.current;
@@ -1043,18 +1041,18 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       setScheduleDaemonArmed(false);
       return;
     }
-    const heartbeatFile = resolveScheduleDaemonHeartbeatPath(workspaceRoot);
+    const heartbeatFile = resolveScheduleDaemonHeartbeatPath(workspaceRoot); let isOpen = true; let isAsking = false;
     const check = () => {
-      try {
-        setScheduleDaemonArmed(isScheduleDaemonAlive(readScheduleDaemonHeartbeat(heartbeatFile), Date.now()));
-      } catch {
-        setScheduleDaemonArmed(false);
-      }
+      if (isAsking) return; // a drive in the network can take a while: no key waits for it
+      isAsking = true;
+      void readScheduleDaemonHeartbeatLater(heartbeatFile).then((beat) => {
+        isAsking = false; if (isOpen) setScheduleDaemonArmed(isScheduleDaemonAlive(beat, Date.now()));
+      });
     };
     check();
-    const timer = setInterval(check, 5_000);
+    const timer = setInterval(check, 30_000);
     if (typeof timer.unref === "function") timer.unref();
-    return () => clearInterval(timer);
+    return () => { isOpen = false; clearInterval(timer); };
   }, [remoteIdentity, workspaceRoot]);
   // Output verbosity (ST4): compact (default) truncates tool output + thinking; verbose shows full.
   // Applies to subsequent output (settled <Static> cards keep their original render).
@@ -1234,7 +1232,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const [launchTrustGate] = useState(() => (launchTrustCeremony !== undefined ? launchTrustAnswerSignal() : undefined));
   const [trustCommand, setTrustCommand] = useState<(TrustCommandCard & { readonly ceremony: TrustCeremonyModel }) | undefined>(undefined);
   const trustCeremony = trustCommand?.ceremony ?? launchTrustCeremony; const trustInventory = useDirectoryTrustInventory(trustCeremonyOpen ? trustCeremony : undefined, env); useFirstRunLoginMenu(autoOpenLoginMenu && state.onboarding && !(trustCeremonyOpen && trustCeremony !== undefined) && controller.signInRefusal === undefined && state.modelOptions.length > 0 && !state.modelOptions.some((option) => option.configured && option.vendor !== "echo"), () => { dispatch({ type: "system", text: [FIRST_RUN_LOGIN_MENU_LINE, dotenvKeyLine(workspaceRoot, env ?? process.env)].filter((line) => line !== undefined).join("\n") }); openLoginMenuUnasked(); }); // what the open card's folder brings; first run with nothing to talk to: the login menu opens by itself, after trust
-  const foundLogins = useFoundLogins({ atLaunch: reusableLogins, read: readFoundLogins, watching: state.onboarding && !trustCeremonyOpen && controller.signInRefusal === undefined, menuOpen: authOverlayOpen, options: state.modelOptions, env, onStoreChanged: () => controller.refreshModelOptions?.(), say: (text) => dispatch({ type: "system", text }) }); const reusableLoginOfferLine = reusableLoginOffer(foundLogins.inMenu.map((entry) => entry.vendor)); // also those finished in another window
+  const foundLogins = useFoundLogins({ atLaunch: reusableLogins, read: readFoundLogins, places: detectReusableLoginsProp === undefined ? reusableLoginPaths().map(({ file }) => file) : undefined, watching: state.onboarding && !trustCeremonyOpen && controller.signInRefusal === undefined, menuOpen: authOverlayOpen, options: state.modelOptions, env, onStoreChanged: () => controller.refreshModelOptions?.(), say: (text) => dispatch({ type: "system", text }) }); const reusableLoginOfferLine = reusableLoginOffer(foundLogins.inMenu.map((entry) => entry.vendor)); // also those finished in another window
   const foundLoginRows = useFoundLoginRows({ found: foundLogins.now, controller, env, say: (text) => dispatch({ type: "system", text }), onStarted: () => { setOnboardingNotice(undefined); dispatch({ type: "onboarding", show: false }); }, onFailed: openLoginMenuUnasked }); // the start screen's rows for these logins
   // Phase MCP 3b — when set, the masked secret overlay is open for this env var.
   const [mcpSecretEnvVar, setMcpSecretEnvVar] = useState<string | undefined>(undefined);
@@ -1961,23 +1959,23 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // The session puts what it has loaded in this place when it has started, which can be after the trust question.
   // Until then a line typed early goes to the right command.
   const loadOwnSlashCommands = (): void => setOwnSlashCommands(remoteIdentity === undefined && workspaceRoot !== undefined ? readOwnSlashCommands(workspaceRoot, env ?? process.env) : undefined); useState(loadOwnSlashCommands);
-  const toldRefused = useRef(new Set<string>()); const answersCommand = useCallback((token: string): boolean => controller.answersSlash?.(token) === true || ownSlashCommands().runs(token), [controller]); // before the session starts, what is on the disk
+  const toldRefused = useRef(new Set<string>()); const answersCommand = useCallback((token: string): boolean => controller.answersSlash?.(token) === true || ownSlashCommands().names().has(token), [controller]); const commandsLook = useCommandsLook(); // before the session starts, what is on the disk
 
   // Load native/backend commands plus trusted project commands. Project metadata is re-read so edits and
   // trust decisions are reflected in both the composer picker and Ctrl-P without restarting the chat.
   useEffect(() => {
     let live = true;
-    let refreshTimer: ReturnType<typeof setInterval> | undefined;
     let lastProjectSignature: string | undefined;
-    const refresh = (baseEntries: readonly TuiSlashCommandInfo[]): void => {
+    const refresh = (baseEntries: readonly TuiSlashCommandInfo[]): readonly string[] => {
+      const places = workspaceRoot === undefined ? [] : [resolveSkillsStorePath(workspaceRoot)];
       const projectEntries = remoteIdentity === undefined
-        ? projectSlashCommandEntries(workspaceRoot, env ?? process.env, new Set(baseEntries.flatMap((entry) => [entry.name, ...(entry.aliases ?? [])])))
+        ? projectSlashCommandEntries(workspaceRoot, env ?? process.env, new Set(baseEntries.flatMap((entry) => [entry.name, ...(entry.aliases ?? [])])), places)
         : [];
       const { read, refused } = ownSlashCommands();
       const own = read();
       for (const text of refused) if (!toldRefused.current.has(text)) { toldRefused.current.add(text); dispatch({ type: "system", text }); }
-      const projectSignature = JSON.stringify([...projectEntries.map((entry) => [entry.name, entry.summary, entry.usage]), ...own.map((entry) => [entry.name, entry.summary])]);
-      if (projectSignature === lastProjectSignature) return;
+      const projectSignature = JSON.stringify([...projectEntries.map((entry) => [entry.name, entry.summary, entry.usage]), ...own.map((entry) => [entry.name, entry.summary]), ...ownSlashCommands().names()]);
+      if (projectSignature === lastProjectSignature) return places;
       lastProjectSignature = projectSignature;
       const entries = [...withOwnSlashCommands(baseEntries, own), ...projectEntries];
       const names = entries.map((entry) => entry.name).sort();
@@ -1996,12 +1994,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             ),
             ...REMOTE_MANAGED_COMMANDS
           ]);
+      return places;
     };
     void allSlashCommandEntries().then((baseEntries) => {
       if (!live) return;
-      refresh(baseEntries);
-      refreshTimer = setInterval(() => refresh(baseEntries), 500);
-      if (typeof refreshTimer.unref === "function") refreshTimer.unref();
+      commandsLook.start(() => refresh(baseEntries));
     }).catch(() => {
       if (live) { dispatch({ type: "system", text: safeTuiError("TUI-PALETTE-001", "Loading the command palette") }); }
     });
@@ -2013,8 +2010,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       setUnlistedCommandTokens((tokens) => tokens ?? []);
       dispatch({ type: "system", text: safeTuiError("TUI-PALETTE-001", "Loading the command list") });
     });
-    return () => { live = false; if (refreshTimer !== undefined) clearInterval(refreshTimer); };
+    return () => { live = false; commandsLook.stop(); };
   }, [remoteIdentity, workspaceRoot, env]);
+  useEffect(() => { commandsLook.look(quickHelpOpen); }, [quickHelpOpen, state.turnsSettled]); // the sheet lists them too
 
   // Best-effort model-list refresh on mount (models.dev plus each connected provider's own list, at most every
   // 6 hours; connect/model-list-refresh.ts) so the picker shows new models without a release. Fire-and-forget:
@@ -2438,7 +2436,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         if (durable && save === "failed") {
           parts.push("session not saved — writing it did not finish, so your last message may be missing when you resume\n");
         } else if (durable && hasSavedTurn && save === "saved") {
-          parts.push(`session saved — resume: omega chat --continue (or --session ${liveSession.sessionId})\n`);
+          parts.push(`session saved — resume: omega chat --continue (or --session ${liveSession.sessionId})\n${olderWindowExitNote(liveSession.sessionId)}`);
         } else if (!durable && hasSavedTurn) {
           parts.push("session not saved — the session store was unavailable this run, so there is nothing to resume\n");
         }
@@ -2901,7 +2899,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     const closed = declineSaved
       ? "setup closed — won't auto-open again (finish anytime: /getstarted)."
       : "setup closed — /getstarted reopens setup anytime.";
-    dispatch({ type: "system", text: `${closed} ${setupRecapModelLine(state.modelOptions, state.status)}` });
+    dispatch({ type: "system", text: `${closed} ${setupRecapModelLine(state.modelOptions, state.status, env ?? process.env)}` });
   };
   // W3-05 — apply the directory trust choice and close the card. Fail-soft: a failed write still closes the overlay
   // (the user is never trapped); a tampered prior log is surfaced by its quarantine.
@@ -3098,12 +3096,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         });
         return;
       }
-      const collapsed = collapsePaste(text, liveInput());
-      if (collapsed !== undefined) {
-        addPaste(collapsed);
+      const landed = pasteInsert(text, liveInput(), (name) => [...commandNames, ...(unlistedCommandTokens ?? [])].includes(name) || answersCommand(name));
+      if (landed.paste !== undefined) {
+        addPaste(landed.paste);
       }
       if (draft.length === 0) notePastedStart(text);
-      composerDraft.edit(`${draft}${lead}${collapsed?.placeholder ?? text}`);
+      composerDraft.edit(`${draft}${lead}${landed.text}`);
       dispatch({ type: "system", text: `✓ clipboard pasted into the prompt (${text.length} chars) — edit it, then ⏎ to send` });
     };
     let content: ReturnType<TuiClipboardReader>;
@@ -4037,6 +4035,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     // submit empties the composer, so the entries are done whether or not their tokens survived
     // editing (a line remembered in token form keeps its own copy for recall).
     const full = rememberInputLine(line);
+    const routed = line.startsWith("/") ? full.trim() : line; // a command reads its arguments, not a paste token
     composerDraft.retainCurrentPastes();
     const pastedStart = pastedStartRef.current; pastedStartRef.current = undefined;
     if (pastedStart !== undefined && pastedStart !== "" && full.trimStart().startsWith(pastedStart)) controller.beginsWithPaste?.(full);
@@ -4209,7 +4208,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     // turn at its next tool boundary rather than queuing a fresh turn. A bare `/talk <role>` (no
     // colon) is NOT a steer — it falls through to the addressee handler below. Idle ⇒ nothing to
     // steer, so it is sent as a normal message.
-    const steerCmd = parseSteerCommand(line);
+    const steerCmd = parseSteerCommand(routed);
     if (steerCmd !== undefined) {
       dispatch({ type: "localEcho", text: line });
       const ack = steerController !== undefined
@@ -4238,7 +4237,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
     // TUI-native slash commands drive React state directly; backend slash commands go through the real
     // registry bridge; everything else is a task for the model. Routing is a pure tested function.
-    routeChatSubmit(line, {
+    routeChatSubmit(routed, {
       help: () => { dispatch({ type: "localEcho", text: line }); dispatch({ type: "system", text: renderTuiHelp(commandEntries) }); },
       trust: (reset) => { dispatch({ type: "localEcho", text: line }); runTrustCommand(reset); },
       modelPicker: (query) => {
@@ -4484,7 +4483,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         pendingTranscriptReloadRef.current = liveSession !== undefined
           ? { sessionId: liveSession.sessionId, settledAtArm: state.turnsSettled, firstReceiptIndex: state.messages.length + 1, hadConversation }
           : undefined;
-        runBackendSlash(command === line ? full : command);
+        runBackendSlash(command === routed ? full : command);
       },
       usage: (_command, text) => {
         dispatch({ type: "localEcho", text: line });
@@ -5632,18 +5631,18 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       },
       backendSlash: (command) => {
         // W1-13 — the backend gets the expanded payload; the echo keeps the short token.
-        dispatch({ type: "localEcho", text: command });
+        dispatch({ type: "localEcho", text: command === routed ? line : command });
         // A manual `/compact` rewrites the shared model history and `/fork` switches the live session
         // into the branch — neither under a running turn (its settle would land in the wrong record).
         const mutation = sessionMutatingBackendSlash(command);
         if (mutation !== undefined && refuseSessionMutationWhileBusy(mutation)) { return; }
-        const payload = command === line ? full : command;
-        lastBackendSlashRef.current = { display: command, payload };
+        const payload = command === routed ? full : command;
+        lastBackendSlashRef.current = { display: command === routed ? line : command, payload };
         runBackendSlash(payload);
       },
       task: (text) => {
         // W1-13 — run/queue/steer the EXPANDED payload; the echo keeps the short token line.
-        sendAsMessage(text, text === line ? full : text);
+        sendAsMessage(text === routed ? line : text, text === routed ? full : text);
       }
     });
   };
@@ -7317,3 +7316,6 @@ import { changesTheState, createStatusFrames } from "./status-frames.js";
 import { isClosingRow, textInRow } from "./terminal-row.js";
 import { copiedWords, stepsClosedNotice, waitingRow, writeWhileItWorks } from "./run-words.js";
 import type { TuiMessage } from "./types.js";
+
+import { resolveSkillsStorePath } from "../skills-registry.js";
+import { useCommandsLook } from "./places-look.js";

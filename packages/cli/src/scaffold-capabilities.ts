@@ -33,7 +33,7 @@ export function scaffoldCapabilitiesManifest(agent: AgentSpec): JsonObject {
           title: descriptor.title,
           readOnly: descriptor.readOnly,
           destructive: false,
-          idempotent: true,
+          idempotent: descriptor.idempotent,
           risk: descriptor.risk,
           approval: { mode: descriptor.approvalMode, reason: descriptor.approvalReason },
           evidence: { required: true, kinds: ["argument_keys", "content_preview"], maxPreviewChars: 1200 },

@@ -51,6 +51,21 @@ function nativeEntry(withChannels = false): StudioProjectEntry {
   };
 }
 
+/** Two waits, one after the other: input -> first (waits) -> second (waits) -> final. */
+function twiceEntry(): StudioProjectEntry {
+  const wait = (id: string) => waitStep(id, { resumeKey: id, config: {} });
+  const definition = defineWorkflow({
+    id: "twice", name: "twice", steps: [inputStep("input"), wait("first"), wait("second"), outputStep("final")],
+    edges: [workflowEdge("input", "first"), workflowEdge("first", "second"), workflowEdge("second", "final")]
+  });
+  const app = createOmega({ providers: [], trace: new InMemoryTraceSink() });
+  const workflow: AgentWorkflow = definition.workflow;
+  return {
+    id: "twice", kind: "workflow", label: "twice", source: { module: "./entries/twice.ts", export: "workflow" },
+    body: { workflow, agents: [], tools: [], fixture: { workflow, app: app as never, definition: definition as never } }
+  };
+}
+
 /** The review's graph: input -> pre -> ask (waits) -> b, c -> post, and an extra node d with an edge into post. */
 function fanEntry(): StudioProjectEntry {
   const definition = defineWorkflow({
@@ -93,7 +108,7 @@ async function serve(options: { readonly serve?: boolean } = {}) {
   const server = await startStudioServer({ devStore, ...(options.serve === true ? { identity: { mode: "serve" as const, deployment: null, authHandlers: false } } : {}), project: {
     root, name: "run-command-simulation", source: "manifest", secretValues: [], entries: [
       { id: steered.id, kind: "bridge", label: steered.label, source: { module: "./omega.studio.json#bridge", export: steered.id }, body },
-      nativeEntry(), nativeEntry(true), fanEntry()
+      nativeEntry(), nativeEntry(true), fanEntry(), twiceEntry()
     ]
   } });
   cleanups.push(async () => { await server.close(); devStore.close(); });
@@ -318,6 +333,45 @@ describe("a thread run with a LangGraph command, on a native workflow entry", ()
     expect(answered.status).toBe(200);
     expect(answered.body).toMatchObject({ id: run.id, status: "succeeded" });
     expect(outputOf(answered.body as unknown as StudioRunView, "ask")).toMatchObject({ resumed: true, value: "yes" });
+  }, 20_000);
+
+  it("refuses an answer by the id of a question that has been answered: sent again, or twice at once, it never answers the next one", async () => {
+    const { client, command, waitingRun } = await serve();
+    const waits = async (threadId: string) => {
+      const { interrupts } = await listInterrupts(client, { status: "pending" });
+      return interrupts.filter((row) => row.threadId === threadId).map((row) => ({ id: row.id, nodeId: row.nodeId }));
+    };
+    const { thread, rows } = await waitingRun("twice", { question: "go on?" });
+    const answer = { resume: { [rows[0]!.id]: { ok: true } } };
+    expect((await command(thread.id, answer)).body).toMatchObject({ status: "waiting" });
+    const [second] = await waits(thread.id);
+    expect(second!.nodeId).toBe("second");
+    const again = await command(thread.id, answer);
+    expect(again.status).toBe(409);
+    expect(again.body.error).toMatchObject({
+      message: expect.stringContaining("This question has been answered already; another one waits. Nothing ran."),
+      details: { refusal: "interrupt_already_answered", interruptIds: [rows[0]!.id], pendingInterruptIds: [second!.id] }
+    });
+    expect(await waits(thread.id)).toEqual([second]);
+    const gone = await command(thread.id, { resume: { [`${second!.id.split(":")[0]}:wait:never-asked`]: "yes" } });
+    expect([gone.status, gone.body.error.details.refusal]).toEqual([409, "interrupt_not_pending"]);
+    expect(await waits(thread.id)).toEqual([second]);
+    const ended = await command(thread.id, { resume: { [second!.id]: { ok: false } } });
+    expect(ended.body).toMatchObject({ status: "succeeded" });
+    expect(outputOf(ended.body as unknown as StudioRunView, "first")).toMatchObject({ value: { ok: true } });
+    expect(outputOf(ended.body as unknown as StudioRunView, "second")).toMatchObject({ value: { ok: false } });
+
+    // Keys that only look like ids are an answer, as before.
+    const tools = await waitingRun("twice", { question: "which tools may run?" });
+    const allowed = { "mcp:tool:search": true, "mcp:tool:pay": false, "approval:v1:x": 1 };
+    for (const resume of [{ "mcp:tool:search": true }, allowed]) expect((await command(tools.thread.id, { resume })).status).toBe(200);
+    expect(outputOf((await client.getRun(tools.run.id)) as unknown as StudioRunView, "second")).toMatchObject({ value: allowed });
+
+    const other = await waitingRun("twice", { question: "go on?" });
+    const both = { resume: { [other.rows[0]!.id]: "yes" } };
+    const answers = await Promise.all([command(other.thread.id, both), command(other.thread.id, both)]);
+    expect(answers.map((item) => item.status).sort()).toEqual([200, 409]);
+    expect((await waits(other.thread.id)).map((row) => row.nodeId)).toEqual(["second"]);
   }, 20_000);
 
   it("takes a goto with resume: the run that carries on runs the goto target beside the waiting node, which resumes with the answer", async () => {

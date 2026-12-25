@@ -219,11 +219,11 @@ export async function prepareBackgroundWorktree(input: {
     safeSession,
     input.taskId
   );
-  if (existsSync(root)) {
+  await mkdir(path.dirname(root), { recursive: true }).catch(() => undefined); // git says why, when it cannot
+  if (!(await mkdir(root).then(() => true, (error: NodeJS.ErrnoException) => error.code !== "EEXIST"))) { // another chat can be making it now
     return { ok: false, reason: "worktree_path_exists" };
   }
   try {
-    await mkdir(path.dirname(root), { recursive: true });
     await execGit(["-C", topLevel, "worktree", "add", "-b", branch, root, startPoint], {
       cwd: topLevel,
       timeoutMs: input.timeoutMs ?? GIT_WORKTREE_ADD_TIMEOUT_MS
@@ -473,7 +473,7 @@ async function gitOutput(
   }
 }
 
-function sanitizeRefPart(value: string): string {
+export function sanitizeRefPart(value: string): string {
   const safe = value
     .trim()
     .replace(/[^a-zA-Z0-9._-]+/g, "-")

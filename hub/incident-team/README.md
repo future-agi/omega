@@ -10,6 +10,13 @@ A team of three (an SRE, a reviewer and a developer) investigates why checkout r
 omega hub run incident-team
 ```
 
+Without the Omega command line, in this folder:
+
+```bash
+npm install
+node main.ts
+```
+
 Scripted models play the planner and the members. Each reply is computed from the request the runtime sent, so a member knows only what the runtime handed it. The society tree, the role bidding, the handoffs, the check and the growth are the real runtime.
 
 It prints:

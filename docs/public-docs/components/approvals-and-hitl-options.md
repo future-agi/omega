@@ -227,8 +227,8 @@ What the handler returns:
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `approved` | `boolean` | Yes | — | `true` runs the tool call; `false` refuses it unless a validated reviewer `response` or `result` is supplied. |
-| `response` | `string` | No | — | Answer this call as the human reviewer and continue without executing the tool. Valid only with `approved: false` and no `arguments`; non-blank text, at most 16 KiB UTF-8. Never included in default traces. |
+| `approved` | `boolean` | Yes | — | `true` runs the tool call; `false` refuses it unless a validated reviewer `response` or `result` is supplied. Text from a form counts as what it says (`"yes"`, `"on"`, `"false"`, `"no"`); any other value refuses the call. |
+| `response` | `string` | No | — | Answer this call as the human reviewer and continue without executing the tool. Valid only with `approved: false` and no `arguments`; non-blank text, at most 16 KiB UTF-8. The model reads it as a message from the reviewer, behind the turn's tool results. Never included in default traces. |
 | `result` | `string` \| `number` \| `boolean` \| `null` \| `JsonValue[]` \| `{ [key: string]: JsonValue }` | No | — | Answer this call as the reviewer with a structured value shaped like the tool's output, and continue without running the tool. Valid only with `approved: false`, no `arguments` and no `response`. It must be a JSON value whose serialized size is at most 16 KiB UTF-8, and it must match the tool's `outputSchema` annotation when the tool has one. Never included in default traces. |
 | `reason` | `string` | No | — | Why. On a refusal it becomes the failed tool result's error message. |
 | `reviewerId` | `string` | No | — | Who decided. Recorded in the trace and on a refused call's result. |
@@ -238,7 +238,7 @@ What the handler returns:
 
 <!-- /fields -->
 
-`ToolApprovalDecision.response` lets a reviewer answer a pending call instead of executing its tool; the model receives an `ok: true` tool result marked as a reviewer response, and default traces omit the response text. It has no default: omit it for ordinary approval or refusal, or supply it when the reviewer can answer directly. It requires `approved: false`, no `arguments`, and non-blank text of at most 16 KiB in UTF-8; an invalid combination or value becomes a refusal with a validation reason, without executing the tool or echoing the text.
+`ToolApprovalDecision.response` lets a reviewer answer a pending call instead of executing its tool; the model receives an `ok: true` tool result that says the call did not run, and then the text as a message of its own. When `reviewerId` is not the run's `userId`, the result says that a reviewer answered and not the user; the model is never told who. Default traces omit the text. It has no default: omit it for ordinary approval or refusal, or supply it when the reviewer can answer directly. It requires `approved: false`, no `arguments`, and non-blank text of at most 16 KiB in UTF-8; an invalid combination or value becomes a refusal with a validation reason, without executing the tool or echoing the text.
 
 <details><summary>Source</summary>
 
@@ -418,7 +418,7 @@ What a reviewer records when they decide a queued request with `controller.appro
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `approved` | `boolean` | Yes | — | `true` approves the request and creates a grant; `false` rejects it. |
+| `approved` | `boolean` | Yes | — | `true` approves the request and creates a grant; `false` rejects it. Text such as `"yes"` or `"false"` counts as what it says; any other value throws. |
 | `reviewerId` | `string` | No | — | Who decided. Recorded on the request and the grant. |
 | `reason` | `string` | No | — | Why. Recorded on the request as its decision reason. |
 | `expiresAt` | `string` | No | — | ISO timestamp after which the grant no longer covers calls. No expiry when absent; a value `Date.parse` cannot read is refused. |

@@ -139,6 +139,24 @@ describe("a line of git commands with a path on another computer", () => {
     ["one for a branch", config(`[includeIf "onbranch:main"]\n\tpath=../${AWAY}/settings\n`)],
     ["a work tree", config(`[core]\n\tworktree = ../${AWAY}\n`)],
     ["a list of ignored files", config(`[core]\n\texcludesFile = ../${AWAY}/settings\n`)],
+    [
+      "another store of objects",
+      (): void =>
+        writeFileSync(
+          path.join(root, ".git", "objects", "info", "alternates"),
+          `# of another\n../../${AWAY}/objects\n`,
+        ),
+    ],
+    [
+      "one by its whole path",
+      (): void => {
+        const there = path.join(root, AWAY, "objects");
+        writeFileSync(path.join(root, ".git", "objects", "info", "alternates"), `"${there}"\n`);
+      },
+    ],
+    ["a linked list of such stores", link("objects/info/alternates")],
+    ["linked packs", link("objects/pack")],
+    ["a linked history of the branches", link("logs/HEAD")],
     ["linked settings", link("config")],
     ["a linked HEAD", link("HEAD")],
     ["linked refs", link("refs")],
@@ -170,7 +188,7 @@ describe("a line of git commands with a path on another computer", () => {
       workOf(line);
       expect(looksThere(), line).toEqual([]);
     }
-    expect(workOf("git checkout other")).toEqual(workOf("git checkout main~1"));
+    expect(workOf("git checkout other")).toContain("Sandbox command is refused");
   });
 
   it("follows no `.git` that is a link to there, at the top or below", () => {
@@ -194,6 +212,28 @@ describe("a line of git commands with a path on another computer", () => {
     } finally {
       spy.mockRestore();
     }
+  });
+
+  it.each([
+    [
+      "another store of objects, which can name others",
+      (): void =>
+        writeFileSync(path.join(root, ".git", "objects", "info", "alternates"), "../../sub\n"),
+    ],
+    ["a linked branch", link("refs/heads/other")],
+    ["a linked pack", link("objects/pack/x.pack")],
+    ["a linked mark of a merge", link("MERGE_HEAD")],
+  ])("starts no git on Windows with %s", (_name, change) => {
+    git("branch", "other");
+    change();
+    looked.length = 0;
+    const spy = vi.spyOn(process, "platform", "get").mockReturnValue("win32");
+    try {
+      for (const line of LINES) expect(workOf(line), line).toBeUndefined();
+    } finally {
+      spy.mockRestore();
+    }
+    expect(looksThere()).toEqual([]);
   });
 
   it("says that hooks which lie there do not run, and does not look at them", () => {

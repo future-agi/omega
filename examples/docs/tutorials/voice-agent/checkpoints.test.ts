@@ -70,7 +70,7 @@ test("step 2: the caller's words reach the agent, and its answer comes back as a
   assert.equal(new TextDecoder().decode(turn.responseAudio), MISSION_ANSWER);
   assert.equal(turn.latencyDecision, undefined);
   assert.deepEqual(calls.map((call) => [call.api, call.fields, call.authorization]), [
-    ["transcriptions", { file: "<audio/wav audio.wav>", model: "whisper-1", language: "en" }, "Bearer <redacted>"],
+    ["transcriptions", { file: "<audio/wav audio.wav>", model: "gpt-transcribe", "languages[]": "en" }, "Bearer <redacted>"],
     ["speech", { model: "gpt-4o-mini-tts", input: MISSION_ANSWER, voice: "alloy", response_format: "wav" }, "Bearer <redacted>"]
   ]);
   assert.deepEqual(lines(log), [`heard: ${MISSION}`, `said: ${MISSION_ANSWER} (41 bytes of audio/wav)`]);
@@ -196,7 +196,7 @@ test("each Checkpoint block prints exactly what the page shows", async (t) => {
     "2": [
       `heard: ${MISSION}`,
       `said: ${MISSION_ANSWER} (41 bytes of audio/wav)`,
-      'audio API transcriptions {"file":"<audio/wav audio.wav>","language":"en"}',
+      'audio API transcriptions {"file":"<audio/wav audio.wav>","languages[]":"en"}',
       `audio API speech {"input":"${MISSION_ANSWER}","voice":"alloy","response_format":"wav"}`
     ],
     "3": [

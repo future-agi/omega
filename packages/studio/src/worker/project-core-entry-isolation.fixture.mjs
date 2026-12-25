@@ -183,8 +183,8 @@ async function main() {
       } else {
         assert.equal(failed.loadError?.code, "module_failed");
         assert.match(failed.loadError.message, /^Entry "directory": importing \.\/directory failed:/);
-        assert.match(failed.loadError.message, /Directory import .* is not supported/);
-        assert.equal(failed.loadError.hint, null);
+        assert.match(failed.loadError.message, /ERR_UNSUPPORTED_DIR_IMPORT$/);
+        assert.match(failed.loadError.hint, /^An import names a folder\./);
       }
     });
     return;

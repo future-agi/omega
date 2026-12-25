@@ -9,7 +9,7 @@ import {
 } from "../../session-search.js";
 import { orderResumableSessions } from "../../session-switch.js";
 import { replaceControlCharsWithSpaces } from "../../terminal-text-sanitizer.js";
-import { receiptCellWidth } from "../receipt-layout.js";
+import { cellWidth, cutToCells, padToCells } from "../../cell-width.js";
 import { modelPickerAction } from "./ModelPicker.js";
 import { parseMouseEvent } from "../mouse.js";
 import { filterChunkText, usePickerInput } from "../picker-input.js";
@@ -107,29 +107,6 @@ const SESSION_PICKER_CURRENT_MARK = "● current";
 /** The current session's mark when the terminal is too narrow for the id column. */
 const SESSION_PICKER_CURRENT_MARK_NARROW = "●";
 
-/** Cut `text` to `max` terminal cells, the last one an ellipsis when anything was cut. */
-function truncateCells(text: string, max: number): string {
-  if (receiptCellWidth(text) <= max) {
-    return text;
-  }
-  let out = "";
-  let used = 0;
-  for (const char of text) {
-    const width = receiptCellWidth(char);
-    if (used + width > max - 1) {
-      break;
-    }
-    out += char;
-    used += width;
-  }
-  return `${out}…`;
-}
-
-/** Pad `text` with spaces to `width` terminal cells. */
-function padCells(text: string, width: number): string {
-  return text + " ".repeat(Math.max(0, width - receiptCellWidth(text)));
-}
-
 /** Turns and server-reported usage for one row; never invents a 0-turn count. */
 function turnsLabel(session: Pick<ChatSessionSummary, "turns" | "turnsUnknown" | "usage">): string {
   const parts: string[] = [];
@@ -176,7 +153,7 @@ export function sessionPickerRowTexts(
   const turns = visible.map(turnsLabel);
   const suffixes = visible.map((s, i) => (s.current ? SESSION_PICKER_CURRENT_MARK : labels[i] ?? shortSessionId(s.id)));
   const summaries = visible.map(sessionSummaryText);
-  const widest = (values: readonly string[]): number => values.reduce((max, value) => Math.max(max, receiptCellWidth(value)), 0);
+  const widest = (values: readonly string[]): number => values.reduce((max, value) => Math.max(max, cellWidth(value)), 0);
   const ageWidth = widest(ages);
   const turnsWidth = widest(turns);
   const suffixWidth = widest(suffixes);
@@ -189,17 +166,17 @@ export function sessionPickerRowTexts(
   if (budget < SESSION_PICKER_SUMMARY_MIN) {
     showSuffix = false;
     // The current session keeps its mark ("  ●") when the id column goes.
-    const narrowMark = visible.some((s) => s.current) ? 2 + receiptCellWidth(SESSION_PICKER_CURRENT_MARK_NARROW) : 0;
+    const narrowMark = visible.some((s) => s.current) ? 2 + cellWidth(SESSION_PICKER_CURRENT_MARK_NARROW) : 0;
     budget = columns - fixed - narrowMark;
     floor -= narrowMark;
   }
   budget = Math.max(floor, Math.min(SESSION_PICKER_SUMMARY_MAX, budget));
-  const cut = summaries.map((summary) => truncateCells(summary, budget));
+  const cut = summaries.map((summary) => cutToCells(summary, budget));
   const summaryWidth = widest(cut);
   return visible.map((s, i) => ({
-    age: padCells(ages[i] ?? "", ageWidth),
-    summary: padCells(cut[i] ?? "", summaryWidth),
-    turns: padCells(turns[i] ?? "", turnsWidth),
+    age: padToCells(ages[i] ?? "", ageWidth),
+    summary: padToCells(cut[i] ?? "", summaryWidth),
+    turns: padToCells(turns[i] ?? "", turnsWidth),
     suffix: showSuffix ? suffixes[i] ?? "" : s.current ? SESSION_PICKER_CURRENT_MARK_NARROW : ""
   }));
 }

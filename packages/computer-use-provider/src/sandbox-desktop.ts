@@ -403,6 +403,11 @@ export class SandboxComputerDesktop implements ComputerDesktop {
       pid: async (window) => {
         const result = await this.run("xdotool", ["getwindowpid", window], undefined, undefined, { allowFailure: true });
         return windowPid(result.exitCode, result.stdout);
+      },
+      pick: async () => {
+        const [shell, ...args] = pickWindowCommand("xdotool");
+        const result = await this.run(shell!, args, undefined, undefined, { allowFailure: true });
+        return activeWindow(result.exitCode, result.stdout);
       }
     }, signal, this.focusGuards.host());
   }
@@ -636,4 +641,4 @@ export class SandboxComputerDesktop implements ComputerDesktop {
 }
 
 // Imports are hoisted; this one sits here so the change leaves every cited line above where it was.
-import { activeWindow, focusArguments, FocusGuards, pointerAfter, startKeepingFocus, VISIBLE_WINDOWS_ARGUMENTS, visibleWindows, windowPid } from "./desktop-state.js";
+import { activeWindow, focusArguments, FocusGuards, pickWindowCommand, pointerAfter, startKeepingFocus, VISIBLE_WINDOWS_ARGUMENTS, visibleWindows, windowPid } from "./desktop-state.js";

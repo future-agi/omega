@@ -46,7 +46,10 @@ afterEach(() => { vi.unstubAllEnvs(); });
 /** The digests printed at 92d890d09 (before the fix). */
 const DIGESTS: Record<string, string> = {
   approvalRule: "68dada54182a8cf9b2ea8171eba06ea1b2a963ddcc95a322e30fbe78f8a964aa",
-  decisions: "7284ccc94df6bf2482fe9c8fdc5c87094d8bc604c80a9d96e6eb588faba4d03a",
+  // Re-recorded for approval answers other than true and false: 60 of 400 lines differ, all with `approved: 1` and edited
+  // `arguments`. The edit was dropped and the original arguments ran; now the edit is checked and applied (24 lines), or
+  // refused when it is not an object (20) or does not match the input schema (16). Before: 7284ccc9.
+  decisions: "adf8e39167793ccd4d386ac33fa5f201e8c0c01da5b5a566af483afbae73653e",
   schema: "1fef8b6125bdca1d64c0fbbbed28f0f0aa30e8895173f2471460f3bd5791731e",
   // Re-recorded at port round 4b. toolInputs and shapes: only fetch_url lines changed (4 of 300, 2 of 360), port 4a's
   // fetch_url (L02-F01, in 7368f77b2: "resolves the host where the agent runs, and connects directly") with the

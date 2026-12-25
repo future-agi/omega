@@ -705,13 +705,13 @@ function isFailedStatus(status: unknown): boolean {
   return lower === "error" || lower === "failed";
 }
 
-/** `  file_read`, `  file_read ok` or `  shell failed` after a tool step's kind; empty for any other event. */
+/** `  file_read`, `  file_read ok`, `  shell failed` or `  shell not run, a person answered instead` after a tool step's kind; else empty. */
 function toolStepLabel(event: TraceEvent, shown: (value: string, max: number) => string = traceText): string {
   if (!event.kind.startsWith("tool.")) return "";
   const name = stringValue(dataField(event.data, "name"));
   if (name === undefined) return "";
   const ok = dataField(event.data, "ok");
-  const outcome = event.kind === "tool.finished" && typeof ok === "boolean" ? (ok ? " ok" : " failed") : "";
+  const outcome = event.kind === "tool.finished" && typeof ok === "boolean" ? (!ok ? " failed" : dataField(event.data, "reviewerResponded") === true ? " not run, a person answered instead" : " ok") : "";
   return `  ${shown(name, 80)}${outcome}`;
 }
 

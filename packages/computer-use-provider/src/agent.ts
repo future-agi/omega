@@ -179,7 +179,7 @@ function andApprovals(controller: ComputerUseController, policy: ToolApprovalHan
     const first = await policy(request, context);
     if (!first.approved) return first;
     const second = await caller(request, context);
-    if (second.approved) return { ...second, reason: second.reason ?? first.reason ?? "approved" };
+    if (approvalAnswer(second.approved) === "yes") return { ...second, reason: second.reason ?? first.reason ?? "approved" };
     const reason = second.reason ?? "refused by the caller's approveTool";
     controller.forgetApprovedCall(request.callId);
     controller.recordRefusedCall(request.toolName, request.arguments, reason);
@@ -190,4 +190,4 @@ function andApprovals(controller: ComputerUseController, policy: ToolApprovalHan
 // PPOLL-DOCKER-DEFAULTS: `desktop` is read by core's `ownField` rule (own-options.ts), held by the
 // options themselves or through their own class or base object; a Proxy is read through descriptors, not its get trap.
 // Imports are hoisted; this one sits here so the change leaves every cited line above where it was.
-import { ownOption } from "./own-options.js";
+import { ownOption } from "./own-options.js"; import { approvalAnswer } from "./approval-answer.js";

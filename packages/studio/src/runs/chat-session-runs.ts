@@ -10,16 +10,16 @@
 // a trace, feedback, project or schedule filter, a thread's run list, or a caller with an authorization scope (the front's
 // thread or project scope header) lists no session because a session has none of those.
 
-import { readdir, readFile, stat } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { StudioProtocolError, STUDIO_RUN_LIST_INCLUDE_CHAT, type StudioChatSessionRunListItem, type StudioRunListItem, type StudioRunListPage } from "@omega/studio-protocol";
 import { decodePathSegment } from "../http/body.js";
 import { currentReplyRedactor, type StudioReply } from "../http/reply.js";
 import type { StudioRoute, StudioRouteContext } from "../routes/route.js";
 import { studioRunProjectScope, studioThreadScope } from "../threads/thread-stamp.js";
+import { CHAT_SESSION_RECORDS, chatSessionRecordNames } from "./chat-session-files.js";
 
-/** The folder `omega chat` keeps its session records in, under the project. */
-export const CHAT_SESSION_RECORDS = path.join(".omega", "chat-sessions.v2", "records");
+export { CHAT_SESSION_RECORDS } from "./chat-session-files.js";
 /** The newest session records read for one list: a bound on the files one request opens. */
 export const CHAT_SESSION_RUNS_MAX = 1000;
 /** A record file larger than this is not read for the list (a session is a few kilobytes to a few megabytes). */
@@ -49,9 +49,7 @@ export function chatSessionRun(record: unknown): StudioChatSessionRunListItem | 
 /** The project's saved chat sessions as run list items, newest start first; none when the folder holds none. */
 export async function readChatSessionRuns(projectRoot: string): Promise<StudioChatSessionRunListItem[]> {
   const records = path.join(projectRoot, CHAT_SESSION_RECORDS);
-  let names: string[];
-  try { names = (await readdir(records)).filter((name) => name.endsWith(".json")); }
-  catch { return []; }
+  const names = await chatSessionRecordNames(projectRoot);
   const dated: Array<{ readonly name: string; readonly modified: number }> = [];
   for (const name of names) {
     try {
@@ -234,9 +232,7 @@ export async function readChatSessionTranscript(
     throw new StudioProtocolError("invalid_request", "sessionId is not a chat session id", 400, { field: "sessionId" });
   }
   const records = path.join(projectRoot, CHAT_SESSION_RECORDS);
-  let names: string[];
-  try { names = (await readdir(records)).filter((name) => name.endsWith(".json")); }
-  catch { throw new StudioProtocolError("not_found", "chat session not found", 404); }
+  const names = await chatSessionRecordNames(projectRoot);
   const dated: Array<{ readonly name: string; readonly modified: number }> = [];
   for (const name of names) {
     try {

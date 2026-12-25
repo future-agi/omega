@@ -26,7 +26,7 @@ import { declareToolWireAliasRoute } from "./tool-wire-aliases.js";
 import { bedrockConverseBody, bedrockToolAliasRules, bedrockModelTraits, bedrockPromptCacheOneHour, bedrockPromptCacheSupport, bedrockToolNameMaps, type BedrockModelTraits } from "./bedrock-converse.js";
 import { projectModelRequestForProviderToolResultMedia } from "./model-provider-media.js";
 import { nativeFramingAllowance } from "./provider-framing.js";
-import { estimateSerializedInputTokensUpperBound } from "./spend-budget.js";
+import { estimateSerializedInputTokensUpperBound } from "./spend-budget.js"; import { withoutBodyImages } from "./request-image-tokens.js";
 import type { JsonObject, JsonValue, ModelProvider, ModelRequest, ModelResponse, ModelStreamEvent } from "./types.js";
 
 /** Same as `DEFAULT_MODEL_REQUEST_TIMEOUT_MS` in `models.ts` (a test keeps them equal). */
@@ -207,9 +207,9 @@ export class BedrockConverseProvider implements ModelProvider {
       throw new TypeError(`Model provider ${this.id} promptCacheTtl "1h" is not available on this model: it caches for five minutes.`);
     }
     this.hardBudget = {
-      estimateInputTokens: (request: ModelRequest) =>
-        estimateSerializedInputTokensUpperBound(this.body(request, false), framingAllowance(request)) +
-        (request.tools !== undefined && request.tools.length > 0 ? BEDROCK_TOOL_PROMPT_TOKENS : 0)
+      estimateInputTokens: (request: ModelRequest) => { const images = withoutBodyImages(this.body(request, false), [options.model], this.hardBudget, request);
+        return estimateSerializedInputTokensUpperBound(images.body, framingAllowance(request)) + images.tokens +
+          (request.tools !== undefined && request.tools.length > 0 ? BEDROCK_TOOL_PROMPT_TOKENS : 0); }
     };
   }
 

@@ -5,6 +5,7 @@
 import { assertWorkflowBreakpoints, WorkflowBreakpointError, type AgentWorkflow, type WorkflowBreakpoints, type WorkflowBreakpointsSource } from "@omega/core";
 import { StudioProtocolError } from "@omega/studio-protocol";
 import { bridgeBreakpointFields, bridgeBreakpointNodes, isBridgeWorkflow } from "@omega/studio-adapter-bridge";
+import { runRow } from "./run-row.js";
 import { isOmegaAgentWorkflow } from "../chat/omega-agent-admission.js";
 import type { StudioRunOwner } from "./run-index.js";
 import type { StudioRunIndexStore } from "./run-store.js";
@@ -66,7 +67,7 @@ async function staleStoredBreakpoints(
 ): Promise<boolean> {
   if (!supportsStudioBreakpoints(workflow)) return true;
   if (!isBridgeWorkflow(workflow)) return false;
-  const indexed = (await ctx.index.get(runId))?.breakpoints;
+  const indexed = (await runRow(ctx.index, runId))?.breakpoints;
   const source = ctx.breakpoints?.forAttempt({ runId, ...(indexed === undefined ? {} : { stored: indexed }) }) ?? indexed;
   try { bridgeBreakpointFields(workflow, typeof source === "function" ? source() : source); } catch { return true; }
   return false;

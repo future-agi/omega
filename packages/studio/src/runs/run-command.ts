@@ -6,11 +6,12 @@
 // the goto targets next (decision-goto.ts). A native goto adds its targets to the step that resumes the waiting node; without `resume` it runs them and the run waits at the same interrupt again.
 
 import type { AgentWorkflow, JsonObject, JsonValue } from "@omega/core";
+import { runRowSync } from "./run-row.js";
 import type { StudioInterruptDecisionRequest } from "../interrupts/decisions.js";
 import {
   StudioProtocolError, type StudioInterrupt, type StudioLangGraphCommand
 } from "@omega/studio-protocol";
-import { BRIDGE_ENTRY_KIND } from "@omega/studio-adapter-bridge";
+import { BRIDGE_ENTRY_KIND, type BridgePendingInterruptsApp } from "@omega/studio-adapter-bridge";
 import { checkNativeGoto } from "../interrupts/decision-goto.js";
 import { startDecisionUpdate } from "../interrupts/decision-update.js";
 import { studioReceiptActor } from "../receipts/receipt-actor.js";
@@ -20,6 +21,8 @@ import { idempotencyFingerprint, idempotencyKeyOf } from "../threads/idempotency
 import { clientGone, joinStudioRun } from "../threads/run-join.js";
 import { answerStudioRun, prefersAsync, prefersEarly, startedHead, threadFromState, waitingRequest } from "../threads/run-start.js";
 import { readRunViewWithRecord } from "../summary/run-record.js";
+import { assertNativeHeadForResume } from "./continue.js";
+import { refuseOlderRun } from "./newest-run.js";
 import { declaredChannels, repeatedWithoutReducer, repeatedWithoutReducerRefusal } from "./update-pairs.js";
 
 /**
@@ -110,6 +113,10 @@ async function dispatch(
     const waiting = background ? undefined : waitingRequest(context);
     try {
       const admitted = await admitRunAction(state, runId, "resume", context);
+      try {
+        await assertNativeHeadForResume(admitted.context.fixture.app as BridgePendingInterruptsApp | undefined, admitted.context.fixture.workflow,
+          await state.devStore.runStore.index.get(runId), runId, threadId, checkpointId, [], () => refuseOlderRun(state.devStore, runId, threadId));
+      } catch (error) { admitted.release?.(); throw error; }
       took({ how: "resume", release });
       const execution = startAdmittedExecution(admitted.context, { kind: "resume", runId, request: { checkpointId, command, ...(unfingerprinted ? { allowUnfingerprintedCheckpoint: true } : {}) } }, admitted.release,
         { onRunId: (id) => { started(id); waiting?.follow(id); announce(id); } });
@@ -149,6 +156,7 @@ async function dispatch(
     }
     return carried.runId;
   }
+  refuseAnotherQuestions(state, threadId, pending, command.resume as JsonValue);
   const answers = answersFor(pending, command.resume as JsonValue);
   took({ how: "decision" });
   const actor = studioReceiptActor(context);
@@ -168,6 +176,24 @@ async function dispatch(
     await joinStudioRun(state, outcome.runId, clientGone(context.res));
   }
   return outcome.runId;
+}
+
+/**
+ * With one interrupt waiting, any object is its answer (answersFor), except one whose keys all are ids of other interrupts: that
+ * answer was sent twice, or is for a question that is gone, and must not answer the one that waits now. A key is such an id when an
+ * interrupt has it, or when it begins with a run of this thread; how a key looks says nothing (`mcp:tool:search` is an answer).
+ */
+function refuseAnotherQuestions(state: StudioServerState, threadId: string, pending: readonly StudioInterrupt[], resume: JsonValue): void {
+  if (pending.length !== 1 || typeof resume !== "object" || resume === null || Array.isArray(resume)) return;
+  const only = pending[0]!, ids = Object.keys(resume), { interrupts } = state.controls;
+  if (ids.length === 0 || ids.length > 256 || Object.hasOwn(resume, only.id)) return;
+  const runs = state.devStore.threads.runsOf(threadId), rows = ids.map((id) => interrupts.store.get(id));
+  if (!ids.every((id, index) => rows[index] !== undefined || runs.some((runId) => id.startsWith(`${runId}:`)))) return;
+  const twice = rows.some((row) => row !== undefined && row.status !== "pending" && interrupts.view(row).threadId === threadId);
+  throw new StudioProtocolError("invalid_run",
+    `${twice ? "This question has been answered already; another one waits" : "No question with this interrupt id waits here; another one does"}. Nothing ran. `
+      + "Read the run and answer the question that waits by its own id.",
+    409, { refusal: twice ? "interrupt_already_answered" : "interrupt_not_pending", interruptIds: ids, pendingInterruptIds: [only.id] });
 }
 
 /**
@@ -204,7 +230,7 @@ function updateWrite(
 async function graphOf(context: StudioRouteContext, entryId: string | null, runId: string): Promise<AgentWorkflow> {
   const { state } = context;
   const current = entryId === null ? undefined : state.executions.get(entryId)?.fixture.workflow;
-  const ran = current ?? state.devStore.index.get(runId)?.workflow ?? (await state.devStore.runs.get(runId))?.workflow;
+  const ran = current ?? runRowSync(state.devStore.index, runId)?.workflow ?? (await state.devStore.runs.get(runId))?.workflow;
   if (ran === undefined) throw new StudioProtocolError("entry_unavailable", `Run ${runId}'s graph is not available here, so a goto cannot be checked`, 409, { runId });
   return ran;
 }

@@ -589,7 +589,7 @@ describe("omega code-worker reads every flag in the space form, and reads or ref
       "--spend-output-per-million-usd"
     ]);
     // GATE-CMP-018, measured: `--spend-max-tokens=11` blocks exactly like `--spend-max-tokens 11`, in every alias.
-    const blocked = "No output token fits the remaining token budget 11 before physical attempt on echo.";
+    const blocked = "Token limit too low (11). The next call to echo could use more than that. Raise the budget (--spend-max-tokens) to go on.";
     for (const subcommand of [...SPEND_READERS.chat!, ...SPEND_READERS.continue!]) {
       expect(await outcome(echoChat(subcommand, "--spend-max-tokens", "11"))).toEqual({ error: blocked, out: "" });
       expect(await outcome(echoChat(subcommand, "--spend-max-tokens=11"))).toEqual({ error: blocked, out: "" });

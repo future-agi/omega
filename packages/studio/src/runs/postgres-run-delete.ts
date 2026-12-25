@@ -117,6 +117,7 @@ export async function deleteRunRows(sql: Transact, runIds: readonly string[], ke
   if (!keepNotices) await sql("DELETE FROM studio_run_notices WHERE run_id = ANY($1::text[])", [ids]);
   await sql("DELETE FROM studio_run_webhooks WHERE run_id = ANY($1::text[])", [ids]);
   await sql("DELETE FROM studio_run_policies WHERE run_id = ANY($1::text[])", [ids]);
+  // Its earlier checkpoints (studio_run_checkpoints) go with the row they belong to.
   await sql("DELETE FROM studio_runs WHERE id = ANY($1::text[])", [ids]);
   await sql("DELETE FROM studio_run_links WHERE run_id = ANY($1::text[])", [ids]);
   // A fork and a thread copy write each run's graph and lineage in the run store (postgres-run-lineage.ts): they go with the run.

@@ -4,6 +4,7 @@
 // arrows still move between cards and Alt+Shift+M reaches Monitor from an ask box.
 
 import { useEffect, useRef, type RefObject } from "react";
+import { keysReach } from "../app/modal-stack.js";
 import { touchFirst } from "../input/touch-first.js";
 
 const CARD = ".agent-card";
@@ -42,7 +43,7 @@ export function useHomeKeys(root: RefObject<HTMLElement | null>, second: boolean
     if (element === null) return;
     let pendingG = false;
     const onKey = (event: KeyboardEvent) => {
-      if (event.metaKey || event.ctrlKey) return;
+      if (event.metaKey || event.ctrlKey || !keysReach()) return;
       const target = event.target;
       if (!(target instanceof Element)) return;
       const inside = element.contains(target);
