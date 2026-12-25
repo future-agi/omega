@@ -11,7 +11,7 @@
 
 import { refusedOnAttempt } from "../connection/caller-may.js";
 import { useComposerRefusal } from "../input/composer-refusal.js";
-import { carryText } from "../input/carried-text.js";
+import { heldText, holdText, type HeldText } from "../input/carried-text.js";
 import { lazy, Suspense, useEffect, useRef, useState, type ReactElement } from "react";
 import type { StudioClient, StudioEntry, StudioEntryRunRequest, StudioRunOptions } from "@omega/studio-protocol/client";
 import type { JsonValue } from "@omega/studio-protocol";
@@ -26,7 +26,7 @@ import { useDevState } from "../drift/DevEvents.js";
 import { releaseBootShell } from "../app/boot-shell.js";
 import { HOME_ORIENTATION_KEY, STUDIO_GUIDE_URL } from "../app/help-content.js";
 import type { Navigate } from "../router/useRoute.js";
-import { agentPurpose, entryInput, exampleTexts, textInput } from "./agent-input.js";
+import { agentPurpose, entryInput, exampleTexts, textInput, type AgentInput } from "./agent-input.js";
 import { AgentCard } from "./AgentCard.js";
 import { EmptyProject } from "./EmptyProject.js";
 const LazyStartFromSample = lazy(() => import("./StartFromSample.js").then((module) => ({ default: module.StartFromSample })));
@@ -59,19 +59,15 @@ interface PendingSend {
   reviewOnly?: boolean;
   problem?: HomeProblem;
 }
-interface HomeDraft {
-  readonly entry: Pick<StudioEntry, "id" | "label">;
-  readonly identity: SendIdentity;
-  text: string;
-}
-interface HomeBook { readonly sends: PendingSend[]; readonly drafts: HomeDraft[]; readonly listeners: Set<() => void> }
+interface HomeBook { readonly sends: PendingSend[]; readonly drafts: HeldText[]; readonly listeners: Set<() => void> }
 // Keep original receipts/input through navigation and identity changes, but only a CURRENT identity can block Home.
-// Drafts live here, not in cards that may unmount while reaccepting a connection or reading replacement entries.
+// Drafts live here, not in cards that may unmount while reaccepting a connection or reading replacement entries. They are the
+// page's unsent text (input/carried-text.ts): the box an agent opens with takes its card's, and hands back what it did not send.
 // Page-lifetime memory only. Neither retained drafts nor review-only sends are automatically replayed.
 const homeBooks = new WeakMap<object, HomeBook>();
 function bookFor(connection: object): HomeBook {
   let book = homeBooks.get(connection);
-  if (book === undefined) { book = { sends: [], drafts: [], listeners: new Set() }; homeBooks.set(connection, book); }
+  if (book === undefined) { book = { sends: [], drafts: heldText(connection), listeners: new Set() }; homeBooks.set(connection, book); }
   return book;
 }
 function changed(book: HomeBook): void { for (const listener of book.listeners) listener(); }
@@ -117,6 +113,8 @@ export function HomeScreen({ navigate, beforeSend, onHelp }: { readonly navigate
     mounted.current = true;
     const update = () => refreshSends((value) => value + 1);
     book.listeners.add(update);
+    // The box this page came back from hands its text back as it closes, after this page was first drawn.
+    if (book.drafts.length > 0) update();
     return () => { mounted.current = false; book.listeners.delete(update); };
   }, [book]);
   const [historyEntry, setHistoryEntry] = useState<string | undefined>();
@@ -152,12 +150,11 @@ export function HomeScreen({ navigate, beforeSend, onHelp }: { readonly navigate
   };
   const labels = new Map(home.entries.state === "ready" ? home.entries.value.map((entry) => [entry.id, entry.label]) : []);
 
-  const writeDraft = (entry: StudioEntry, text: string) => {
+  // What a card holds is for a new conversation; text typed in one that exists waits in its own box.
+  const cardDraft = (entryId: string) => book.drafts.find((draft) => draft.identity === identity && draft.thread === undefined && draft.entry.id === entryId);
+  const writeDraft = (entry: StudioEntry, text: string, shape: AgentInput) => {
     if (!mounted.current || !sendIdentityCurrent(connection, identity)) return;
-    const index = book.drafts.findIndex((draft) => draft.identity === identity && draft.entry.id === entry.id);
-    if (text === "") { if (index >= 0) book.drafts.splice(index, 1); }
-    else if (index >= 0) book.drafts[index]!.text = text;
-    else book.drafts.push({ entry: { id: entry.id, label: entry.label }, identity, text });
+    holdText(connection, identity, { id: entry.id, label: entry.label }, undefined, text === "" ? undefined : { text, input: shape.kind === "text" ? textInput(shape, text) : text });
     changed(book);
   };
 
@@ -173,8 +170,8 @@ export function HomeScreen({ navigate, beforeSend, onHelp }: { readonly navigate
       return;
     }
     const send: PendingSend = held ?? { entry, input, asked, chat, intent: createConversationIntent(), identity, busy: false };
-    const submittedDraft = book.drafts.find((draft) => draft.identity === identity && draft.entry.id === entry.id && draft.text.trim() === asked);
-    const submittedText = submittedDraft?.text;
+    const card = cardDraft(entry.id);
+    const submittedText = card !== undefined && card.text.trim() === asked ? card.text : undefined;
     if (held === undefined) book.sends.push(send);
     send.busy = true;
     changed(book);
@@ -189,10 +186,7 @@ export function HomeScreen({ navigate, beforeSend, onHelp }: { readonly navigate
         asked, `${entry.label} chat`, send.intent, current));
       if (!current()) throw new Error(SEND_CHANGED);
       forgetConfirmed(book, send);
-      if (submittedDraft !== undefined && submittedDraft.text === submittedText) {
-        const index = book.drafts.indexOf(submittedDraft);
-        if (index >= 0) book.drafts.splice(index, 1);
-      }
+      if (submittedText !== undefined && cardDraft(entry.id)?.text === submittedText) holdText(connection, identity, entry, undefined, undefined);
       opening.current = identity; // Close the accepted send until navigation unmounts Home, including queued Enter events.
       navigate({ kind: "thread", threadId: started.threadId, runId: started.runId, xray: 0 });
     } catch (error) {
@@ -256,13 +250,14 @@ export function HomeScreen({ navigate, beforeSend, onHelp }: { readonly navigate
   const savedDrafts = book.drafts.filter((draft) =>
     (draft.identity !== identity || !live || !agents.some((entry) => entry.id === draft.entry.id))
     && !book.sends.some((send) => send.identity === draft.identity && send.entry.id === draft.entry.id && send.asked === draft.text.trim()));
+  const wordsOf = (draft: HeldText) => draft.text !== "" ? draft.text : draft.raw ?? JSON.stringify(draft.input, null, 2);
   const draftReview = savedDrafts.length === 0 ? null : (
     <section className="home-section" data-testid="home-draft-review" aria-label="Saved input">
       {savedDrafts.map((draft, index) => <div className="home-send-problem" key={index}>
         <p>{draft.identity.label} · {draft.entry.label}</p>
-        {live ? <details><summary>Saved input</summary><textarea aria-label="Saved input" readOnly rows={3} value={draft.text}
+        {live ? <details><summary>Saved input</summary><textarea aria-label="Saved input" readOnly rows={3} value={wordsOf(draft)}
           style={{ width: "100%", boxSizing: "border-box", resize: "vertical" }} /></details>
-          : <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{draft.text}</pre>}
+          : <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{wordsOf(draft)}</pre>}
       </div>)}
     </section>
   );
@@ -366,17 +361,13 @@ export function HomeScreen({ navigate, beforeSend, onHelp }: { readonly navigate
                     return (
                       <div key={entry.id} className="agent-slot">
                         <AgentCard
-                          entry={entry} draft={{ text: book.drafts.find((draft) => draft.identity === identity && draft.entry.id === entry.id)?.text ?? "",
-                            onChange: (text) => writeDraft(entry, text) }} shape={shape} purpose={agentPurpose(entry)} examples={exampleTexts(entry, schemas, shape)}
+                          entry={entry} draft={{ text: cardDraft(entry.id)?.text ?? "",
+                            onChange: (text) => writeDraft(entry, text, shape) }} shape={shape} purpose={agentPurpose(entry)} examples={exampleTexts(entry, schemas, shape)}
                           last={home.last.get(entry.id)} asked={home.asked?.get(entry.id)} now={home.now} sending={sending === entry.id} live={live} known={home.known}
                           schemaState={schemaRead?.state ?? "loading"} schemaProblem={schemaRead?.state === "failed" ? schemaRead.message : undefined}
                           onAsk={(input, asked) => void ask(entry, input, asked, chat)}
-                          onOpen={() => {
-                            // What was typed on the card goes with the person into the conversation.
-                            const typed = book.drafts.find((draft) => draft.identity === identity && draft.entry.id === entry.id)?.text ?? "";
-                            if (typed.trim() !== "") { carryText(entry.id, typed, shape.kind === "text" ? textInput(shape, typed) : typed); writeDraft(entry, ""); }
-                            navigate({ kind: "entry", entryId: entry.id, runId: undefined, xray: 0 });
-                          }}
+                          // What was typed on the card waits in the drafts for the box the agent opens with.
+                          onOpen={() => navigate({ kind: "entry", entryId: entry.id, runId: undefined, xray: 0 })}
                         />
                         {problem?.entryId === entry.id && sendIdentityCurrent(connection, problem.identity) && (
                           <p className="problem" role="alert">{problem.refused === true || problem.stopped === true ? "" : problem.rejected ? "Send rejected: " : "Send not confirmed: "}{problem.text}</p>

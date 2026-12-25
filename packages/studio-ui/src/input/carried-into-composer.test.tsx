@@ -1,17 +1,21 @@
 // @vitest-environment jsdom
-// What a person typed on an agent's card on Home and took along with Open is in the box the agent opens with: Chat's message
-// box, the workspace's message box, the text field of its form, or its JSON box; once, and only for that agent.
+// What a person typed for an agent and did not send (on its card on Home, in Chat, in the workspace) is in the box the agent
+// opens with: Chat's message box, the workspace's message box, the text field of its form, or its JSON box; only for that agent
+// and conversation. A box that closes hands back what it still holds, and nothing that was sent.
 import { act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Composer as ChatComposer } from "../chat/Composer.js";
-import { carryText } from "./carried-text.js";
+import type { SendIdentity } from "../home/send-identity.js";
+import { heldText, holdText } from "./carried-text.js";
 import { Composer } from "./Composer.js";
 
+const page = vi.hoisted(() => ({ connection: {} as object, identity: { label: "Shop" } }));
 vi.mock("../connection/ConnectionProvider.js", () => ({
-  useOptionalConnection: () => undefined,
-  useConnection: () => undefined,
+  useOptionalConnection: () => ({ connection: page.connection }),
+  useConnection: () => ({ connection: page.connection }),
 }));
+vi.mock("../home/send-identity.js", () => ({ captureSendIdentity: () => page.identity }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement | undefined;
 let root: Root | undefined;
@@ -21,7 +25,27 @@ const close = () => {
   root = undefined;
   host = undefined;
 };
-afterEach(close);
+afterEach(() => {
+  close();
+  page.connection = {};
+});
+const typedOnCard = (entryId: string, words: string, input: unknown = words) =>
+  holdText(
+    page.connection,
+    page.identity as SendIdentity,
+    { id: entryId, label: entryId },
+    undefined,
+    { text: words, input: input as string },
+  );
+const type = async (id: string, value: string) => {
+  const field = host!.querySelector<HTMLTextAreaElement | HTMLInputElement>(
+    `[data-testid="${id}"]`,
+  )!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value")!.set!.call(field, value);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+};
 const mount = async (element: ReactElement) => {
   host = document.createElement("div");
   document.body.append(host);
@@ -32,14 +56,19 @@ const mount = async (element: ReactElement) => {
 };
 const box = (id: string) =>
   host!.querySelector<HTMLTextAreaElement>(`[data-testid="${id}"]`)?.value;
-const chat = (entryId: string) => (
+const chat = (
+  entryId: string,
+  onSend: () => Promise<boolean> = async () => true,
+  thread?: string,
+) => (
   <ChatComposer
     entryId={entryId}
+    thread={thread}
     title="Support"
     answering={false}
     sending={false}
     problem={undefined}
-    onSend={async () => true}
+    onSend={onSend}
     onStop={() => undefined}
   />
 );
@@ -59,48 +88,124 @@ const workspace = (entryId: string, schema: Record<string, unknown> | null) => (
 );
 const text = { type: "string" };
 
+const ROUTER = { type: "object", properties: { question: text }, required: ["question"] };
+const SEARCH = {
+  type: "object",
+  properties: { query: text, limit: { type: "integer" } },
+  required: ["query"],
+};
+const fields = () =>
+  [...host!.querySelectorAll<HTMLInputElement>("input, textarea")].map((field) => field.value);
+
 describe("text typed on Home and taken along with Open", () => {
-  it("is in Chat's message box, once, and not in another agent's", async () => {
-    carryText("support", "Where is order A-1042?");
+  it("is in Chat's message box, and not in another agent's", async () => {
+    typedOnCard("support", "Where is order A-1042?");
     await mount(chat("other"));
     expect(box("chat-input")).toBe("");
     close();
     await mount(chat("support"));
     expect(box("chat-input")).toBe("Where is order A-1042?");
-    close();
-    await mount(chat("support"));
-    expect(box("chat-input")).toBe("");
+    expect(heldText(page.connection)).toEqual([]);
   });
 
   it("is in the workspace's message box", async () => {
-    carryText("router", "Is it late?", { question: "Is it late?" });
-    await mount(
-      workspace("router", {
-        type: "object",
-        properties: { question: text },
-        required: ["question"],
-      }),
-    );
+    typedOnCard("router", "Is it late?", { question: "Is it late?" });
+    await mount(workspace("router", ROUTER));
     expect(box("composer-message")).toBe("Is it late?");
   });
 
   it("is in the text field of a form", async () => {
-    carryText("search", "red lamps", { query: "red lamps" });
-    await mount(
-      workspace("search", {
-        type: "object",
-        properties: { query: text, limit: { type: "integer" } },
-        required: ["query"],
-      }),
-    );
-    expect(
-      [...host!.querySelectorAll<HTMLInputElement>("input, textarea")].map((field) => field.value),
-    ).toContain("red lamps");
+    typedOnCard("search", "red lamps", { query: "red lamps" });
+    await mount(workspace("search", SEARCH));
+    expect(fields()).toContain("red lamps");
   });
 
   it("is in the JSON box of an agent that declares no input, as the input the card would have sent", async () => {
-    carryText("flow", "hello there");
+    typedOnCard("flow", "hello there");
     await mount(workspace("flow", null));
     expect(box("run-input")).toBe('"hello there"');
+  });
+});
+
+describe("a box that closes with text in it", () => {
+  const held = () =>
+    heldText(page.connection).map(({ text: words, input, thread }) => ({ words, input, thread }));
+
+  it("hands it back for the next box, from Chat to the workspace and back, changed or not", async () => {
+    typedOnCard("router", "Is it late?", { question: "Is it late?" });
+    await mount(chat("router"));
+    await type("chat-input", "Is it very late?");
+    close();
+    expect(held()).toEqual([
+      { words: "Is it very late?", input: "Is it very late?", thread: undefined },
+    ]);
+    await mount(workspace("router", ROUTER));
+    expect(box("composer-message")).toBe("Is it very late?");
+    close();
+    expect(held()).toEqual([
+      { words: "Is it very late?", input: { question: "Is it very late?" }, thread: undefined },
+    ]);
+    await mount(chat("router"));
+    expect(box("chat-input")).toBe("Is it very late?");
+  });
+
+  it("keeps it for the conversation it was typed in", async () => {
+    await mount(chat("support", undefined, "t1"));
+    await type("chat-input", "and the second parcel?");
+    close();
+    await mount(chat("support"));
+    expect(box("chat-input")).toBe("");
+    close();
+    await mount(chat("support", undefined, "t1"));
+    expect(box("chat-input")).toBe("and the second parcel?");
+  });
+
+  it("hands back a form as it stands, also one that is not complete, and the exact text of the JSON box", async () => {
+    typedOnCard("search", "red lamps", { query: "red lamps" });
+    await mount(workspace("search", SEARCH));
+    close();
+    expect(held()).toEqual([
+      { words: "red lamps", input: { query: "red lamps" }, thread: undefined },
+    ]);
+    await mount(workspace("search", SEARCH));
+    expect(fields()).toContain("red lamps");
+    close();
+    page.connection = {};
+    await mount(workspace("flow", null));
+    await type("run-input", '{"topic": "refu');
+    close();
+    await mount(workspace("flow", null));
+    expect(box("run-input")).toBe('{"topic": "refu');
+  });
+
+  it("hands back nothing that was sent, and a message that did not go after the box had closed", async () => {
+    let answer: (went: boolean) => void = () => undefined;
+    const send = () =>
+      new Promise<boolean>((resolve) => {
+        answer = resolve;
+      });
+    for (const went of [true, false]) {
+      await mount(chat("support", send));
+      await type("chat-input", "Where is it?");
+      await act(async () => {
+        host!.querySelector<HTMLButtonElement>('[data-testid="chat-send"]')!.click();
+      });
+      close();
+      expect(held()).toEqual([]);
+      await act(async () => {
+        answer(went);
+      });
+      expect(held().map(({ words }) => words)).toEqual(went ? [] : ["Where is it?"]);
+    }
+  });
+
+  it("holds nothing for an untouched box", async () => {
+    await mount(workspace("search", SEARCH));
+    close();
+    await mount(workspace("flow", null));
+    close();
+    await mount(chat("support"));
+    close();
+    expect(held()).toEqual([]);
   });
 });

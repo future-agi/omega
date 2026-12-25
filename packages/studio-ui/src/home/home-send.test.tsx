@@ -327,14 +327,23 @@ describe("Home send events", () => {
 });
 
 describe("Home Open keeps what was typed", () => {
-  it("carries the typed question into the agent's conversation and clears the card's draft", async () => {
-    const { takeCarried } = await import("../input/carried-text.js");
+  it("leaves the typed question for the box the agent opens with, and shows what that box hands back", async () => {
+    const { holdText, takeText } = await import("../input/carried-text.js");
+    const { captureSendIdentity } = await import("./send-identity.js");
+    const connection = h.connection as unknown as Parameters<typeof captureSendIdentity>[0];
+    const identity = captureSendIdentity(connection);
     editDraft("Where is order A-1042?");
     const card = render().find((node) => node.type === AgentCard)!;
     (card.props.onOpen as () => void)();
     expect(h.navigate).toHaveBeenCalledWith({ kind: "entry", entryId: "support", runId: undefined, xray: 0 });
-    expect(takeCarried("support")?.text).toBe("Where is order A-1042?");
+    const taken = takeText(connection, identity, "support", undefined);
+    expect(taken).toMatchObject({ text: "Where is order A-1042?", input: "Where is order A-1042?" });
     expect(draftText()).toBe("");
+    const entry = { id: "support", label: "Support" };
+    holdText(connection, identity, entry, "thread_1", { text: "for a conversation that exists", input: "for a conversation that exists" });
+    expect(draftText()).toBe("");
+    holdText(connection, identity, entry, undefined, { text: "Where is order A-1043?", input: "Where is order A-1043?" });
+    expect(draftText()).toBe("Where is order A-1043?");
   });
 });
 

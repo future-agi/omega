@@ -344,7 +344,7 @@ function BridgeComposer({ threadId, title, entry, navigate, route }: {
   }, [connection, answering, navigate, threadId]);
   return (
     <>
-      <Composer images title={title} answering={answering !== undefined} sending={sending} problem={problem} onSend={send} onStop={stop}
+      <Composer images entryId={entry?.id} thread={threadId} title={title} answering={answering !== undefined} sending={sending} problem={problem} onSend={send} onStop={stop}
         onStopAndUndo={undoOffered ? undo : undefined} />
       {problem === PAUSED_COPY && pausedAt !== undefined && (
         <p className="chat-note"><button type="button" className="link-button" onClick={() => navigate(pauseRoute(threadId, pausedAt))}

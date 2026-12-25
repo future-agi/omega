@@ -1,5 +1,5 @@
 // Two things between Home, Chat and Graph, in a real browser against the built omega dev: what was typed on an agent's card is in
-// the message box after Open, and a reply with a heading, a list and bold words looks the same in Chat as in Graph, while the
+// the message box after Open, and goes with the person through Back, Forward and Chat | Graph until it is sent; and a reply with a heading, a list and bold words looks the same in Chat as in Graph, while the
 // person's own message stays as it was typed. Function models only.
 import { rm } from "node:fs/promises";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -36,7 +36,7 @@ describe.each(e2eEngines())("Home, Chat and Graph in %s", (engine) => {
     await browser?.close();
   });
 
-  it("text typed on a card is in the box after Open, by the button and by the name, and is not left behind", async () => {
+  it("text typed on a card is in the box after Open, by the button and by the name, back on the card after Back, and in the box again", async () => {
     const watched = await watchedContext(browser, { viewport: { width: 1440, height: 900 } });
     const page = await watched.context.newPage();
     try {
@@ -48,11 +48,27 @@ describe.each(e2eEngines())("Home, Chat and Graph in %s", (engine) => {
       ] as const) {
         await card(page, entry).getByTestId("ask-box").fill(`A question for ${entry} by ${way}`);
         await card(page, entry).getByTestId(way).click();
-        await expect
-          .poll(() => page.getByTestId(box).inputValue(), { timeout: 15_000 })
-          .toBe(`A question for ${entry} by ${way}`);
+        const typed = `A question for ${entry} by ${way}`;
+        const inBox = (id: string) =>
+          expect.poll(() => page.getByTestId(id).inputValue(), { timeout: 15_000 }).toBe(typed);
+        const onCard = () =>
+          expect.poll(() => card(page, entry).getByTestId("ask-box").inputValue());
+        await inBox(box);
         await page.goBack();
-        await expect.poll(() => card(page, entry).getByTestId("ask-box").inputValue()).toBe("");
+        await onCard().toBe(typed);
+        await page.goForward();
+        await inBox(box);
+        if (box === "chat-input") {
+          await page.getByTestId("mode-graph").click();
+          await inBox("composer-message");
+          await page.getByTestId("mode-chat").click();
+          await inBox(box);
+        }
+        // Sent, it is nowhere any more.
+        await page.getByTestId(box).press("Enter");
+        await expect.poll(() => page.getByTestId(box).inputValue(), { timeout: 15_000 }).toBe("");
+        await page.goto(`${server.url}/#/`);
+        await onCard().toBe("");
       }
       expect([watched.errors, watched.violations, watched.elsewhere]).toEqual([[], [], []]);
     } finally {
