@@ -1,6 +1,9 @@
 import { readFileSync } from "node:fs";
+import type { ModelRequest } from "@omega/core";
 import { describe, expect, it } from "vitest";
 import { codeWorkerMailboxRuntimeSessionIdFromArgs } from "./code-worker-mailbox-bridge.js";
+import { codeWorkerProofInputPlan } from "./code-worker-proof-inputs.js";
+import { codeWorkerProviderFromArgs } from "./code-worker-provider-setup.js";
 import { normalizeCodeWorkerServerUrl } from "./code-worker-server-access.js";
 import { createGitLabOAuthFetch } from "./connect/gitlab-token-exchange.js";
 import { ollamaHostBaseUrl } from "./connect/ollama-host.js";
@@ -106,4 +109,57 @@ describe("cli linear edge trims", () => {
     expect(long.url).toBe(`${longUrl}/api/v4/ai/third_party_agents/direct_access`);
     expect(long.ms).toBeLessThan(BOUND_MS);
   });
+
+  it("the proof plan's release server keeps its value, and a long run of slashes costs no backtracking", () => {
+    const releaseServerUrl = (url: string) =>
+      codeWorkerProofInputPlan({ args: ["--release-server", url], baseDir: "/work" })
+        .releaseServerUrl;
+    expect(releaseServerUrl("http://release.local//")).toBe("http://release.local");
+    const url = `http://release.local${"/".repeat(RUN)}x`;
+    const long = timed(() => releaseServerUrl(url));
+    expect(long.value).toBe(url);
+    expect(long.ms).toBeLessThan(BOUND_MS);
+  });
+
+  it("the code-worker Anthropic route sends to the same URL, and a long --base-url run of slashes costs no backtracking", async () => {
+    const requested = async (
+      baseUrl: string,
+    ): Promise<{ readonly url: string | undefined; readonly ms: number }> => {
+      let url: string | undefined;
+      const fetchImpl = (async (input: RequestInfo | URL) => {
+        url ??=
+          typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+        throw new Error("stub: no model call");
+      }) as typeof fetch;
+      const start = performance.now();
+      const provider = await codeWorkerProviderFromArgs(
+        ["--provider", "anthropic", "--model", "claude-sonnet-4-6", "--base-url", baseUrl],
+        { env: { ANTHROPIC_API_KEY: "k" }, fetch: fetchImpl },
+      );
+      const ms = performance.now() - start;
+      const request: ModelRequest = {
+        agent: {
+          id: "a",
+          name: "A",
+          instructions: "Answer.",
+          model: "claude-sonnet-4-6",
+        } as ModelRequest["agent"],
+        messages: [{ role: "user", content: "hi" }],
+        tools: [],
+        modalities: ["text"],
+      };
+      await provider.generate(request).catch(() => undefined);
+      return { url, ms };
+    };
+    expect((await requested("https://proxy.example/v1//")).url).toBe(
+      "https://proxy.example/v1/messages",
+    );
+    const longUrl = `https://proxy.example${"/".repeat(RUN)}x`;
+    const long = await requested(longUrl);
+    expect(long.url).toBe(`${longUrl}/v1/messages`);
+    expect(long.ms).toBeLessThan(BOUND_MS);
+  });
 });
+
+// The `repl` record save's --server read (code-worker-repl-command.ts codeWorkerReplServerUrlFromArgs) is reached only
+// through the interactive REPL, so it has no case here; it is the same withoutTrailingSlashes call as the reads above.

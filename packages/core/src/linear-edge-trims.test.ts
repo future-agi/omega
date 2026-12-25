@@ -27,11 +27,15 @@ function timed<T>(run: () => T): { readonly value: T; readonly ms: number } {
   return { value, ms: performance.now() - start };
 }
 
-const REQUEST: ModelRequest = {
+const PLAIN_REQUEST: ModelRequest = {
   agent: { id: "a", name: "A", instructions: "Answer.", model: "m" } as ModelRequest["agent"],
   messages: [{ role: "user", content: "hi" }],
   tools: [],
   modalities: ["text"],
+};
+
+const REQUEST: ModelRequest = {
+  ...PLAIN_REQUEST,
   responseFormat: {
     type: "json_schema",
     name: "o",
@@ -51,7 +55,7 @@ async function requestedUrls(
     throw new Error("stub: no model call");
   }) as typeof fetch;
   await build(stub)
-    .generate({ ...REQUEST, responseFormat: undefined })
+    .generate(PLAIN_REQUEST)
     .catch(() => undefined);
   return urls;
 }
