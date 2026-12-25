@@ -39,6 +39,8 @@ export interface DevState {
 /** A worker restart: a file save (`files`) or the worker exiting on its own (`crash`), from its first sign to the new worker. */
 export interface WorkerRestart {
   readonly reason: "files" | "crash";
+  /** The changed files that began it, relative to the project (a save; absent for a crash). */
+  readonly files?: readonly string[];
   /** When omega dev saw the change (`studio.worker.reloading`) or the exit (`studio.worker.exited`). */
   readonly from: string;
   /** When a new worker loaded the project, or failed to; undefined while it is still on its way. */
@@ -84,7 +86,7 @@ export function initialDevState(worker: StudioWorkerInfo | null | undefined): De
 /** `live`: the event happened while the page was watching (it was not replayed on connect). */
 export function applyDevEvent(state: DevState, event: StudioDevEvent, live: boolean): DevState {
   switch (event.kind) {
-    case "studio.worker.reloading": return { ...state, reloading: true, restarts: restartBegan(state.restarts, "files", event.at, event.graceMs ?? 0) };
+    case "studio.worker.reloading": return { ...state, reloading: true, restarts: restartBegan(state.restarts, "files", event.at, event.graceMs ?? 0, event.files) };
     case "studio.worker.exited": return { ...state, restarts: restartBegan(state.restarts, "crash", event.at, 0) };
     case "studio.worker.reloaded": return {
       ...state, generation: Math.max(state.generation, event.generation), reloading: false, problem: undefined, failure: undefined,
@@ -100,13 +102,13 @@ export function applyDevEvent(state: DevState, event: StudioDevEvent, live: bool
 
 /**
  * A restart begins: kept once (a stream opened again replays it), and a second save while one is on its way is the same
- * restart (the new worker loads both).
+ * restart (the new worker loads both); it keeps the files that began it.
  */
-export function restartBegan(restarts: readonly WorkerRestart[], reason: WorkerRestart["reason"], at: string, graceMs: number): readonly WorkerRestart[] {
+export function restartBegan(restarts: readonly WorkerRestart[], reason: WorkerRestart["reason"], at: string, graceMs: number, files?: readonly string[]): readonly WorkerRestart[] {
   if (restarts.some((item) => item.reason === reason && item.from === at)) return restarts;
   const last = restarts.at(-1);
   if (last !== undefined && last.to === undefined && last.reason === reason) return restarts;
-  return [...restarts, { reason, from: at, to: undefined, withinMs: graceMs + WORKER_START_MS }].slice(-RESTARTS_KEPT);
+  return [...restarts, { reason, ...(files === undefined || files.length === 0 ? {} : { files }), from: at, to: undefined, withinMs: graceMs + WORKER_START_MS }].slice(-RESTARTS_KEPT);
 }
 
 /**

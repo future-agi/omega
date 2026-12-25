@@ -278,7 +278,7 @@ export async function startStudioDev(args: StudioDevArgs, options: StudioDevStar
   const watcher: StudioProjectWatcher | undefined = args.reload === "off" ? undefined : watchStudioProject({
     root: watched, since: loadedSince, ignoredFiles: [args.storePath, studioAuditLocation(args.storePath), args.legacyStorePath, args.tokenFile],
     ignore: insideStoreSidecars(watched, args.storePath), // The store's sidecars (traces, datasets, experiments), written beside it.
-    onChange: (files) => worker.reload(files)
+    onChange: withoutReloadLoops(watched, (files) => worker.reload(files), (line) => options.print?.(line))
   });
   let resolveWait!: () => void;
   let rejectWait!: (error: unknown) => void;
@@ -529,3 +529,4 @@ function insideDirectory(root: string, directory: string): (relative: string) =>
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { stopHandling } from "../second-signal.js";
+import { withoutReloadLoops } from "./reload-guard.js";
