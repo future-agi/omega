@@ -4,7 +4,7 @@
 
 The package scan finds names that start with `OMEGA_`, `OTEL_`, `GOOGLE_`, `TELEGRAM_` or `ROS_`, or end in `_API_KEY`, plus the `AICORE_*`, `AWS_*`, `AZURE_*`, `DAYTONA_*`, `E2B_*`, `FI_*`, `HTTPS_*`, `HTTP_*`, `NO_*`, `OPENAI_*`, `WATSONX_*` names described here. It covers `packages/*/src/**/*.ts` except tests (`*.test.ts`), the terminal UI (`packages/cli/src/chat/tui/`), unpublished internal packages and the generated models.dev catalog snapshot (`packages/core/src/model-registry/models-dev-providers.ts`). See [models.dev providers](../integrations/models/models-dev.md) for each catalog provider's key and URL variables. The scan also covers the `OMEGA_HARBOR_*` route switches in `integrations/harbor/omega-entry.mjs`.
 
-The scan found 704 variables: 533 with a description here and 171 without one. 6 more described variables are read only by examples under `examples/`; their rows cite those reads and name `examples` as the package.
+The scan found 705 variables: 533 with a description here and 172 without one. 6 more described variables are read only by examples under `examples/`; their rows cite those reads and name `examples` as the package.
 
 **Read at** cites the lines that read the variable, at most 3, one per file first. A read is `process.env.X`, `env.X`, `env["X"]`, a destructured `process.env`, `hostVariable("X")` (which reads a host variable only when the environment holds it), or `env[ALIAS]` or `hostVariable(ALIAS)` where `ALIAS` is a constant set to `"X"` in the same file. Some variables are only ever **named**: a lookup table holds the name as a string (for example `apiKeyEnv: "OPENAI_API_KEY"`) and generic code reads `env[entry.apiKeyEnv]`. For those, the column says "named only" and cites where the name appears.
 
@@ -664,7 +664,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 
 ## Undocumented
 
-171 variables the scan found without a description.
+172 variables the scan found without a description.
 
 | Variable | Read at | Package |
 | --- | --- | --- |
@@ -687,7 +687,8 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_ACP_MODEL` | `packages/agent-server/src/acp-server.ts:1399`, `packages/cli/src/ide-command.ts:627`, `packages/cli/src/ide-command.ts:648` | `@omega/agent-server`, `@omega/cli` |
 | `OMEGA_ALLOW_REMOTE_FAILOVER` | named only: `packages/cli/src/chat/durable-turn.ts:265` | `@omega/cli` |
 | `OMEGA_ANTHROPIC_NATIVE` | `packages/cli/src/chat/gateway-billed-cost.ts:526` | `@omega/cli` |
-| `OMEGA_APEX_FALSIFIER` | `packages/cli/src/chat/headless-contract-verifier.ts:23`; named at `packages/cli/src/chat/headless-contract-verifier.ts:18` | `@omega/cli` |
+| `OMEGA_APEX` | `packages/cli/src/delegated-work-lane-runner.ts:172` | `@omega/cli` |
+| `OMEGA_APEX_FALSIFIER` | `packages/cli/src/chat/headless-contract-verifier.ts:23`, `packages/cli/src/delegated-work-lane-runner.ts:171`; named at `packages/cli/src/chat/headless-contract-verifier.ts:18` | `@omega/cli` |
 | `OMEGA_APEX_FILE_STDIO` | `packages/core/src/sandbox.ts:8909` | `@omega/core` |
 | `OMEGA_APEX_PRUNER` | `packages/core/src/runtime.ts:4558` | `@omega/core` |
 | `OMEGA_APEX_STAGNATION_PIVOT` | `packages/core/src/runtime.ts:4558` | `@omega/core` |

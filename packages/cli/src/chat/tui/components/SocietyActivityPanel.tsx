@@ -18,7 +18,7 @@ import { Box, Text } from "ink";
 import type { WithTheme } from "../types.js";
 import { TUI_SPINNER_FRAMES } from "../theme.js";
 import { DEFAULT_MOTION_LEVEL, subscribeMotion, type MotionLevel } from "../motion.js";
-import type { SocietyStatus, SocietyTree, SocietyTreeAgent, SocietyTreeNode } from "../../../society/contract.js";
+import type { SocietyRegionLeaseSummary, SocietyStatus, SocietyTree, SocietyTreeAgent, SocietyTreeNode } from "../../../society/contract.js";
 
 /** Cap on FINISHED agents shown per team — running/failed are always shown; extra done collapse to "+K more". */
 const DONE_CAP = 4;
@@ -311,6 +311,7 @@ export function SocietyActivityPanel({ theme, tree, frames = TUI_SPINNER_FRAMES,
   // Root agents draw first, so the shared row budget fills from the top of the tree before child branches.
   const { visible: rootAgents, hiddenDone: rootHidden, hiddenRunning: rootHiddenRunning, hiddenFailed: rootHiddenFailed } = partitionAgents(root.agents, undefined, rowBudget);
   const rootLabelWidth = Math.min(MAX_LABEL, rootAgents.reduce((w, a) => Math.max(w, a.label.length), 0));
+  const leaseTag = formatSocietyLeaseTag(tree.regionLeases);
 
   return (
     <Box flexDirection="column">
@@ -321,6 +322,7 @@ export function SocietyActivityPanel({ theme, tree, frames = TUI_SPINNER_FRAMES,
         {counts.total > 0 && counts.done > 0 && counts.running > 0
           ? <Text color={theme.dim}>{`  ·  ${counts.done} done`}</Text> : null}
         {totalElapsed !== undefined ? <Text color={theme.dim}>{`  ·  ${fmtDuration(totalElapsed)}`}</Text> : null}
+        {leaseTag !== undefined ? <Text color={(tree.regionLeases?.conflicts ?? 0) > 0 || (tree.regionLeases?.violations ?? 0) > 0 ? theme.danger : theme.dim}>{`  ·  ${leaseTag}`}</Text> : null}
       </Box>
       {/* The goal. */}
       <Box>
@@ -353,4 +355,16 @@ export function SocietyActivityPanel({ theme, tree, frames = TUI_SPINNER_FRAMES,
       ) : null}
     </Box>
   );
+}
+
+/**
+ * Format compact file-region lease telemetry for the `SocietyActivityPanel` header (`leases: N active, M conflicts`).
+ * Returns `undefined` when no multi-agent workspace leases have been active so the default HUD stays uncluttered.
+ */
+export function formatSocietyLeaseTag(leases?: SocietyRegionLeaseSummary): string | undefined {
+  if (leases === undefined) return undefined;
+  const violations = leases.violations ?? 0;
+  if (leases.active <= 0 && leases.conflicts <= 0 && violations <= 0) return undefined;
+  const base = `leases: ${leases.active} active, ${leases.conflicts} conflicts`;
+  return violations > 0 ? `${base}, ${violations} violations` : base;
 }

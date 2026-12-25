@@ -12404,6 +12404,9 @@ export type AttachedToolOrigin = {
 export function attachFutureAgiTracing(sink: TraceSink, env?: Env_3): TraceSink;
 
 // @public
+export function attachSocietyRegionLeaseRuntime<T extends object>(target: T, runtime: SocietyRegionLeaseRuntime): T;
+
+// @public
 export interface AttemptOutcome {
     readonly approachSignature: string;
     readonly failure?: string;
@@ -25959,6 +25962,24 @@ export function createSocietyRateGovernor(options: {
 export function createSocietyReceiptCarryLedger(prior?: unknown): SocietyReceiptCarryLedger;
 
 // @public
+export function createSocietyRegionLeaseRuntime(input: CreateSocietyRegionLeaseRuntimeInput): SocietyRegionLeaseRuntime;
+
+// @public
+export interface CreateSocietyRegionLeaseRuntimeInput {
+    // (undocumented)
+    readonly meshBus?: SocietyMeshBus;
+    // (undocumented)
+    readonly onViolation?: (info: {
+        readonly agentId: string;
+        readonly result: DiffBoundaryCheckResult;
+    }) => void;
+    // (undocumented)
+    readonly options?: SocietyRegionLeaseOptions;
+    // (undocumented)
+    readonly roster: readonly string[];
+}
+
+// @public
 export function createSocietyRunLimiter(size: number, options?: SocietyRunLimiterOptions): SocietyRunLimiter;
 
 // @public
@@ -34414,6 +34435,16 @@ interface Extracted {
 }
 
 // @public
+export interface ExtractedToolRegionClaim {
+    // (undocumented)
+    readonly endLine: number;
+    // (undocumented)
+    readonly path: string;
+    // (undocumented)
+    readonly startLine: number;
+}
+
+// @public
 export function extractHttpErrorStatus(error: unknown): number | undefined;
 
 // @public
@@ -34459,6 +34490,9 @@ export function extractSkillCandidate(trajectory: VerifiedTrajectoryRecord, opts
     readonly name?: string;
     readonly minExamples?: number;
 }): SkillCandidate | undefined;
+
+// @public
+export function extractToolRegionClaims(toolName: string, args: unknown): readonly ExtractedToolRegionClaim[];
 
 // @public
 export function extractTraceContext(headers: TraceContextHeaderSource): TraceContext;
@@ -37025,6 +37059,12 @@ export function formatOmegaSecretLeasePolicyEvaluation(evaluation: OmegaSecretLe
 export function formatOmegaShellArgv(argv: readonly string[]): string;
 
 // @public
+export function formatRegionLeaseConflictError(conflict: RegionConflict): string;
+
+// @public
+export function formatRegionLeaseSummary(stats: Pick<SocietyRegionLeaseStats, "active" | "conflicts" | "violations">): string;
+
+// @public
 export function formatSchemaErrors(errors: readonly SchemaValidationError[], subject?: string): string;
 
 // @public
@@ -38223,6 +38263,12 @@ export function getAgentImprovementHistory(input: AgentImprovementHistoryInput):
 // @public
 export function getAgentProcessTree(kernel: AgentProcessKernel, id: string): AgentProcessTreeNode;
 
+// @public
+export function getAttachedSocietyRegionLeaseOptions(options: object | undefined): SocietyRegionLeaseOptions | undefined;
+
+// @public
+export function getAttachedSocietyRegionLeaseRuntime(target: object | undefined): SocietyRegionLeaseRuntime | undefined;
+
 // @public (undocumented)
 export function getBuiltInPersonalTool(id: string): BuiltInPersonalToolDefinition | undefined;
 
@@ -38249,6 +38295,9 @@ export function getOmegaSchemaArtifactDefinition(kind: OmegaSchemaArtifactKind):
 
 // @public
 export function getPreviousState<State extends JsonValue = JsonValue>(): State | undefined;
+
+// @public
+export function getSocietyRegionLeaseStats(result: object | undefined): SocietyRegionLeaseStats | undefined;
 
 // @public
 export function getStreamWriter(name?: string): StreamWriter;
@@ -80813,6 +80862,9 @@ export interface RecordManager {
 }
 
 // @public
+export function recordSocietyRegionLeaseStats<T extends object>(result: T, stats: SocietyRegionLeaseStats): T;
+
+// @public
 export interface RecordSpendInput {
     readonly costUsd?: number;
     readonly realtimeMinutes?: number;
@@ -93588,6 +93640,63 @@ export interface SocietyReceiptCarryLedger {
 
 // @public
 export function societyReceiptCarryToJson(value: SocietyReceiptCarry): JsonObject;
+
+// @public
+export interface SocietyRegionLeaseOptions {
+    readonly coordinator?: FileRegionLeaseCoordinator;
+    readonly enabled?: boolean;
+    readonly onEvent?: (event: SocietyRegionLeaseTelemetryEvent) => void;
+    readonly protocol?: RegionLeaseProtocol;
+}
+
+// @public
+export interface SocietyRegionLeaseRuntime {
+    buildPromptForMember(agentId: string, peerIds: readonly string[]): string;
+    // (undocumented)
+    readonly coordinator: FileRegionLeaseCoordinator;
+    // (undocumented)
+    readonly meshBus: SocietyMeshBus;
+    // (undocumented)
+    readonly protocol: RegionLeaseProtocol;
+    releaseAgent(agentId: string): number;
+    stats(): SocietyRegionLeaseStats;
+    verifyUnifiedDiffBeforeMerge(agentId: string, unifiedDiff: string): DiffBoundaryCheckResult;
+    wrapWorkspaceTools(agentId: string, tools: readonly ToolDefinition[]): readonly ToolDefinition[];
+}
+
+// @public
+export interface SocietyRegionLeaseStats {
+    // (undocumented)
+    readonly active: number;
+    // (undocumented)
+    readonly conflicts: number;
+    // (undocumented)
+    readonly grants: number;
+    // (undocumented)
+    readonly releases: number;
+    // (undocumented)
+    readonly violations: number;
+}
+
+// @public
+export interface SocietyRegionLeaseTelemetryEvent {
+    // (undocumented)
+    readonly agentId: string;
+    // (undocumented)
+    readonly conflict?: RegionConflict;
+    // (undocumented)
+    readonly endLine?: number;
+    // (undocumented)
+    readonly kind: "acquired" | "conflict" | "violation" | "released";
+    // (undocumented)
+    readonly path?: string;
+    // (undocumented)
+    readonly releasedCount?: number;
+    // (undocumented)
+    readonly startLine?: number;
+    // (undocumented)
+    readonly violationCount?: number;
+}
 
 // @public
 export interface SocietyRemoteControl {
@@ -106469,6 +106578,9 @@ export function withSemanticIndex(store: WorkflowStore, options: SemanticWorkflo
 
 // @public
 export function withSemanticResponseCache(provider: ModelProvider, cache: SemanticResponseCacheStore, options: SemanticResponseCacheOptions): ModelProvider;
+
+// @public
+export function withSocietyRegionLeases<T extends object>(options: T, regionLeases: SocietyRegionLeaseOptions): T;
 
 // @public
 export function withSpecialistRoles(formation: SocietyFormationRecord, specialistRoles: readonly SocietyRole[] | undefined): SocietyFormationRecord;
