@@ -68,7 +68,7 @@ export function EmptyProject({ project, found = [], skipped = [], start }: {
           ))}
           <p>Studio opens Omega projects, and a LangGraph project whose root <code>langgraph.json</code> names Python <code>./file.py:graph</code> graphs
             or JavaScript or TypeScript graphs. It also finds Python agents made with OpenAI Agents, CrewAI and other frameworks in the project's files,
-            once their packages are installed.</p>
+            once their packages are installed. An OpenAI Agents project also needs <code>OPENAI_API_KEY</code> set where you start <code>omega dev</code>.</p>
           <details className="not-yet" data-testid="not-yet">
             <summary>What Studio can't do yet</summary>
             <ul className="not-yet-list">

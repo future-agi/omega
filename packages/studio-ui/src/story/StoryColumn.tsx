@@ -7,6 +7,7 @@
 // it shows comes and goes there without moving anything, wherever the reader is.
 
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type ReactElement, type ReactNode } from "react";
+import { keysReach } from "../app/modal-stack.js";
 import type { StudioCheckpoint, StudioGraphDocument, StudioInterrupt } from "@omega/studio-protocol/client";
 import { useMediaQuery } from "../app/hooks.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
@@ -24,8 +25,7 @@ import { useAgentLastInput } from "../input/useAgentLastInput.js";
 import { composerRefusal } from "../input/composer-refusal.js";
 import { readerLine } from "../chat/viewer-words.js";
 import { occurrenceStep, recordOccurrence } from "../node-panel/node-record.js";
-import type { GraphRoute } from "../router/routes.js";
-import { routeHash, STEP_TABS } from "../router/routes.js";
+import { routeHash, STEP_TABS, type GraphRoute } from "../router/routes.js";
 import { stepCheckpoints, type RunModel } from "../run/run-model.js";
 import { awaitsBridgeAnswer, isRunExecuting } from "../run/status.js";
 import { bridgedPause, pausedWhere } from "../interrupts/paused-nodes.js";
@@ -334,7 +334,7 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
   graphRef.current = graph;
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || !keysReach()) return;
       const target = event.target as HTMLElement | null;
       if (target !== null && target.closest("input, textarea, select, [contenteditable=true], [role=dialog]") !== null) return;
       // With State and Diff open, d is theirs (state/PanelTabs.tsx).

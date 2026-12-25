@@ -16,6 +16,7 @@
 // load (`canTry` false), a past step keeps its name and its calls and offers no Try this call.
 
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { keysReach } from "../app/modal-stack.js";
 import type { StudioGraphDocument, StudioNodeCall, StudioRunStarter, StudioTraceModelCall } from "@omega/studio-protocol/client";
 import { StartedByLine } from "../run/StartedBy.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
@@ -436,7 +437,7 @@ function CallingParts({ run, node, nodeId, record, child, cancelled, openRunCall
     if (onTry === undefined || last === undefined) return;
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
-      if (event.defaultPrevented || event.key !== "p" || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.defaultPrevented || event.key !== "p" || event.metaKey || event.ctrlKey || event.altKey || !keysReach(box.current)) return;
       if (target !== null && target.closest("input, textarea, select, [contenteditable=true]") !== null) return;
       event.preventDefault();
       onTry(last.call.callId);
