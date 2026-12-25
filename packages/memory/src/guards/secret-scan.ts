@@ -244,6 +244,14 @@ const jwtDetector: GuardDetector = {
   }
 };
 
+// The patterns of the detectors below stand here and not where they are used: each evaluation of a literal builds a new
+// pattern, and with it a new guarded copy (own-fields.ts). A scan runs on every text of every step.
+const CARD_NUMBER =
+  /(?:(?<![\d-])|(?<=[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}-)(?=(?:3[47](?:[ -]?\d){13}|(?:4\d|5[1-5]|2[2-7]|35|6[0245])(?:[ -]?\d){14})(?![\dA-Za-z-])))(?<!(?=[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}(?![0-9a-fA-F]))[0-9a-fA-F-]{0,35})(?:\d[ -]?){12,18}\d(?![\d-])/g;
+const SPACES_AND_DASHES = /[ -]/g;
+const NOT_A_DIGIT = /\D/g;
+const PEM_PRIVATE_KEY = /-----BEGIN ([A-Z ]*)PRIVATE KEY-----(?:[\s\S]*?-----END \1PRIVATE KEY-----|[\s\S]*$)/g;
+
 /**
  * Credit-card detector: digit runs (optionally space/dash separated) of 13-19 digits that pass
  * Luhn, which keeps ordinary long ids/order numbers from flagging. A run that starts inside a UUID is not a card; right after `<uuid>-`, only one with a card's length and first digits is.
@@ -253,12 +261,12 @@ export const creditCardDetector: GuardDetector = {
   class: "pii",
   scan(text: string): readonly GuardFinding[] {
     const findings: GuardFinding[] = [];
-    for (const match of regExpMatchAll(text, /(?:(?<![\d-])|(?<=[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}-)(?=(?:3[47](?:[ -]?\d){13}|(?:4\d|5[1-5]|2[2-7]|35|6[0245])(?:[ -]?\d){14})(?![\dA-Za-z-])))(?<!(?=[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}(?![0-9a-fA-F]))[0-9a-fA-F-]{0,35})(?:\d[ -]?){12,18}\d(?![\d-])/g)) {
+    for (const match of regExpMatchAll(text, CARD_NUMBER)) {
       const raw = match[0];
       if (match.index === undefined) {
         continue;
       }
-      const digits = regExpReplace(raw, /[ -]/g, "");
+      const digits = regExpReplace(raw, SPACES_AND_DASHES, "");
       if (!luhnValid(digits)) {
         continue;
       }
@@ -282,8 +290,7 @@ const pemPrivateKeyDetector: GuardDetector = {
   class: "secret",
   scan(text: string): readonly GuardFinding[] {
     const findings: GuardFinding[] = [];
-    const pattern = /-----BEGIN ([A-Z ]*)PRIVATE KEY-----(?:[\s\S]*?-----END \1PRIVATE KEY-----|[\s\S]*$)/g;
-    for (const match of regExpMatchAll(text, pattern)) {
+    for (const match of regExpMatchAll(text, PEM_PRIVATE_KEY)) {
       if (match.index === undefined) {
         continue;
       }
@@ -447,7 +454,7 @@ const phoneNumberDetector: GuardDetector = {
       if (match.index === undefined || raw.length === 0) {
         continue;
       }
-      const digits = regExpReplace(raw, /\D/g, "");
+      const digits = regExpReplace(raw, NOT_A_DIGIT, "");
       const isDoubleZero = raw.startsWith("00");
       const effectiveDigits = isDoubleZero ? digits.length - 2 : digits.length;
       if (effectiveDigits < 8 || effectiveDigits > 15) {
