@@ -392,16 +392,17 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
   }
   steps -= held;
   const shownKey = plan.shown.map(({ version }) => version.runId).join("|");
-  const { onScroll, follow, newSteps, following, holdAt } = useStoryFollow(scroller, steps, held, shownKey, plan.shown.length, anyRunning);
+  const { onScroll, follow, newSteps, waiting, following, holdAt } = useStoryFollow(scroller, steps, held, shownKey, plan.shown.length, anyRunning);
   // The turn picked (the route's run) is shown, and marked (TurnView); the newest one by following the end again.
   const picked = route.runId !== undefined && plan.shown.some(({ version }) => version.runId === route.runId) ? route.runId : undefined;
   useShowPicked(scroller, picked, holdAt, picked !== undefined && picked === last?.version.runId, follow);
   // Back to following from the pill: a decision that waits there takes focus then, so `a` and `r` work on what is seen.
+  // The pill that says it waits is asked for that card, so it takes focus from a message being written too (its text stays).
   const followFromPill = () => {
     follow();
     const box = scroller.current;
     const active = document.activeElement;
-    if (box !== null && (active === null || active === document.body || !active.closest("input, textarea, select, [contenteditable=true]"))) {
+    if (box !== null && (waiting || active === null || active === document.body || !active.closest("input, textarea, select, [contenteditable=true]"))) {
       waitingCard(box)?.focus({ preventScroll: true });
     }
   };
@@ -545,7 +546,7 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
             coming or going it moves nothing, for a reader at the end or one scrolled up (§6.4 "Reloading"). */}
         <div className="story-end" data-testid="story-end" role="status" aria-live="polite"><ReloadLine /></div>
       </div>
-      {!replacing && <NewStepsPill count={newSteps} onFollow={followFromPill} />}
+      {!replacing && <NewStepsPill count={newSteps} waiting={waiting} onFollow={followFromPill} />}
       {/* The composer is absent when the agent cannot run here (calm rule 5), and its place says why: never a silent gap. */}
       {!canRun && props.agentReading !== true && (loadProblem !== undefined || plan.shown.length > 0) && (
         <CannotRunBar load={loadProblem} reason={props.cannotRunReason} hadTurns={plan.shown.length > 0}
