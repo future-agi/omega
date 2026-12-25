@@ -1,4 +1,4 @@
-import { lstatSync, readFileSync, realpathSync } from 'node:fs';
+import { lstatSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { createRequire, findPackageJSON, registerHooks, stripTypeScriptTypes } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -6,9 +6,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 // LangGraph.js projects are TypeScript ESM: a module imports its sibling `./state.js` while the file on disk is state.ts,
 // and imports types by name without `type` (`import { RunnableConfig } ...`), which Node's own type stripping would fail on
 // at link time. So the project's .ts/.mts/.cts files are compiled in memory with esbuild (types and unused imports dropped,
-// enums and parameter properties lowered; no type checking, nothing written to disk). An installation without esbuild (the npm
-// package) uses the `typescript` the project itself has, in the same way, and Node's own compiler only where there is none:
-// that one leaves an import of a type standing, so there it has to be written `import type`. And a relative specifier Node
+// enums and parameter properties lowered; no type checking, nothing written to disk). The npm package holds no esbuild: there the
+// TypeScript compiler that Omega ships does the same. Node's own compiler is the last way, where neither is found: it leaves an
+// import of a type standing, so there it has to be written `import type`. And a relative specifier Node
 // cannot resolve gets the TypeScript file that stands behind it. Only the project's own files are looked up or compiled:
 // never through a link, never node_modules, never outside the project, and the lookup runs only after Node's own failed.
 const swaps = [['.js', ['.ts']], ['.mjs', ['.mts']], ['.cjs', ['.cts']]];
@@ -27,35 +27,39 @@ function esbuild() {
   }
   return compiler;
 }
-const projectCompilers = new Map();
-/** The `typescript` the file's own project resolves, or null; one that has no transpileModule is not used. */
-function projectTypeScript(file) {
-  const folder = path.dirname(file);
-  if (!projectCompilers.has(folder)) {
-    let found = null;
-    try {
-      const typescript = createRequire(file)('typescript');
-      if (typeof typescript.transpileModule === 'function') found = typescript;
-    } catch { /* not installed */ }
-    projectCompilers.set(folder, found);
+let compilerOfOmega;
+/** The TypeScript compiler Omega brings: typescript.mjs beside this file in the npm package (packages/cli/scripts/bundle.mjs writes it), else the checkout's. */
+function ownTypeScript() {
+  if (compilerOfOmega === undefined) {
+    compilerOfOmega = null;
+    const load = createRequire(import.meta.url);
+    for (const name of ['./typescript.mjs', 'typescript']) {
+      try {
+        const found = load(name), typescript = found.default ?? found;
+        if (typeof typescript.transpileModule === 'function') { compilerOfOmega = typescript; break; }
+      } catch { /* not there */ }
+    }
   }
-  return projectCompilers.get(folder);
+  return compilerOfOmega;
 }
-// The settings of a project's tsconfig.json that change what its code does when it runs. No other one is taken.
-const RUNTIME_SETTINGS = ['experimentalDecorators', 'emitDecoratorMetadata', 'useDefineForClassFields'];
+const isFile = file => { try { return statSync(file).isFile(); } catch { return false; } };
 const projectSettings = new Map();
-/** Those settings, from the nearest tsconfig.json inside the project and what it extends, read with the project's own typescript; none without one. */
-function settingsOf(typescript, file, root) {
+/**
+ * What the project's tsconfig.json says that changes what its code does when it runs: decorators, and whether a class field is
+ * defined or set (a target before ES2022 sets it). From the nearest one inside the project and what that extends; no other setting is taken.
+ */
+function settingsOf(file, root) {
   const folder = path.dirname(file);
   if (!projectSettings.has(folder)) {
-    const found = {};
+    const found = {}, typescript = ownTypeScript();
     try {
-      const config = typescript?.findConfigFile(folder, name => inside(name, root) && typescript.sys.fileExists(name), 'tsconfig.json');
+      const config = typescript?.findConfigFile(folder, name => inside(name, root) && isFile(name), 'tsconfig.json');
       if (config !== undefined) {
-        const { config: raw = {} } = typescript.readConfigFile(config, typescript.sys.readFile);
-        // Its list of files is not wanted: an empty one also keeps the project from being searched.
-        const { options } = typescript.parseJsonConfigFileContent({ ...raw, files: [], include: [], references: [] }, typescript.sys, path.dirname(config));
-        for (const name of RUNTIME_SETTINGS) if (typeof options[name] === 'boolean') found[name] = options[name];
+        const readFile = name => { try { return readFileSync(name, 'utf8'); } catch { return undefined; } };
+        const host = { useCaseSensitiveFileNames: true, fileExists: isFile, readFile, readDirectory: () => [], realpath: realpathSync, getCurrentDirectory: () => root };
+        const { options } = typescript.parseJsonConfigFileContent(typescript.readConfigFile(config, readFile).config ?? {}, host, path.dirname(config));
+        for (const name of ['experimentalDecorators', 'emitDecoratorMetadata', 'useDefineForClassFields']) if (typeof options[name] === 'boolean') found[name] = options[name];
+        if (options.target < typescript.ScriptTarget.ES2022) found.useDefineForClassFields ??= false;
       }
     } catch { /* a tsconfig.json that cannot be read decides nothing */ }
     projectSettings.set(folder, found);
@@ -90,9 +94,9 @@ function moduleFormat(file, given) {
 export function compileTypeScript(file, format, root) {
   const source = readFileSync(file, 'utf8');
   if (source.length > 4194304) throw Object.assign(new Error('typescript_invalid'), { code: 'ERR_OMEGA_TYPESCRIPT' });
-  const bundler = esbuild(), typescript = projectTypeScript(file), settings = settingsOf(typescript, file, root);
-  // esbuild writes no decorator metadata: a project that asks for it is compiled with its own typescript.
-  if (bundler !== null && settings.emitDecoratorMetadata !== true) {
+  const bundler = esbuild(), typescript = ownTypeScript(), settings = settingsOf(file, root);
+  // esbuild writes no decorator metadata, so a project that asks for it is compiled with TypeScript.
+  if (bundler !== null && !(settings.emitDecoratorMetadata === true && typescript !== null)) {
     const { experimentalDecorators, useDefineForClassFields } = settings;
     try {
       return bundler.transformSync(source, { loader: 'ts', format: format === 'commonjs' ? 'cjs' : 'esm', target: 'node22', sourcefile: file, sourcemap: 'inline', logLevel: 'silent', tsconfigRaw: { compilerOptions: { experimentalDecorators, useDefineForClassFields } } }).code;

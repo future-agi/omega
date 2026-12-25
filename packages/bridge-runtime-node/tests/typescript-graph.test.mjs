@@ -79,18 +79,19 @@ test('a TypeScript module that does not compile is one fixed load error, not a s
   });
 });
 
-// The npm package holds no esbuild. This copy of the module finds none either, only what the project has installed.
-test('without esbuild the project\'s own typescript compiles it: imports of types without `type` load, a broken file is refused', async t => {
+/** The module as an installation holds it, outside the repository, whose node_modules has esbuild and TypeScript: with `compiler`, TypeScript beside it, as the npm package has it. */
+async function installed(t, compiler) {
   const { mkdtemp, readFile, rm } = await import('node:fs/promises');
-  // Outside the repository, whose node_modules holds both.
-  const base = realpathSync(await mkdtemp(join(tmpdir(), 'omega-no-esbuild-')));
+  const base = realpathSync(await mkdtemp(join(tmpdir(), 'omega-installed-')));
   t.after(() => rm(base, { recursive: true, force: true }));
-  const installed = join(base, 'installed'), root = join(base, 'project');
-  await put(installed, 'typescript-resolution.mjs', await readFile(join(packageRoot, 'src/typescript-resolution.mjs'), 'utf8'));
-  const { compileTypeScript, installTypeScriptResolution } = await import(pathToFileURL(join(installed, 'typescript-resolution.mjs')).href);
-  await put(root, 'package.json', '{"type":"module"}');
-  await put(root, 'src/types.ts', 'export interface Config { value: number }\nexport type State = { value: number };\n');
-  await put(root, 'src/agent.ts', [
+  await put(base, 'omega/typescript-resolution.mjs', await readFile(join(packageRoot, 'src/typescript-resolution.mjs'), 'utf8'));
+  if (compiler) await put(base, 'omega/typescript.mjs', `export { default } from ${JSON.stringify(pathToFileURL(realpathSync(join(packageRoot, '../../node_modules/typescript/lib/typescript.js'))).href)};\n`);
+  return { root: join(base, 'project'), ...await import(pathToFileURL(join(base, 'omega/typescript-resolution.mjs')).href) };
+}
+const typeImports = {
+  'package.json': '{"type":"module"}',
+  'types.ts': 'export interface Config { value: number }\nexport type State = { value: number };\n',
+  'agent.ts': [
     'import { Config } from "./types.js"; // Config is only a type',
     'import { State as Kept } from "./types.js";',
     'enum Mode { A, B }',
@@ -98,43 +99,55 @@ test('without esbuild the project\'s own typescript compiles it: imports of type
     'const start: Kept = { value: 7 };',
     'export const graph = { mode: Mode.B, value: new Holder(start).config.value };',
     ''
-  ].join('\n'));
-  await put(root, 'src/plain.cts', 'import fs = require("node:fs");\nexport const kind: string = typeof fs.readFileSync;\n');
-  await put(root, 'src/broken.ts', 'export const graph = ;\n');
-  assert.match(compileTypeScript(join(root, 'src/agent.ts'), 'module', root), /from "\.\/types\.js"/, 'Node\'s own compiler keeps the import');
-  await mkdir(join(root, 'node_modules'), { recursive: true });
-  await symlink(realpathSync(join(packageRoot, '../../node_modules/typescript')), join(root, 'node_modules/typescript'), 'dir');
-  await mkdir(join(root, 'other'), { recursive: true });
-  for (const file of ['agent.ts', 'types.ts', 'plain.cts', 'broken.ts']) await put(root, `other/${file}`, await readFile(join(root, 'src', file), 'utf8'));
-  assert.throws(() => compileTypeScript(join(root, 'other/broken.ts'), 'module', root), { code: 'ERR_OMEGA_TYPESCRIPT', message: 'typescript_invalid' });
+  ].join('\n'),
+  'plain.cts': 'import fs = require("node:fs");\nexport const kind: string = typeof fs.readFileSync;\n',
+  'broken.ts': 'export const graph = ;\n'
+};
+
+test('the npm package, which has no esbuild, loads imports of types without `type`; the project needs no typescript', async t => {
+  const { root, compileTypeScript, installTypeScriptResolution } = await installed(t, true);
+  for (const [name, text] of Object.entries(typeImports)) await put(root, name, text);
+  assert.throws(() => compileTypeScript(join(root, 'broken.ts'), 'module', root), { code: 'ERR_OMEGA_TYPESCRIPT', message: 'typescript_invalid' });
   installTypeScriptResolution(root);
-  assert.deepEqual((await import(pathToFileURL(join(root, 'other/agent.ts')).href)).graph, { mode: 1, value: 7 });
-  assert.equal((await import(pathToFileURL(join(root, 'other/plain.cts')).href)).default.kind, 'function');
+  assert.deepEqual((await import(pathToFileURL(join(root, 'agent.ts')).href)).graph, { mode: 1, value: 7 });
+  assert.equal((await import(pathToFileURL(join(root, 'plain.cts')).href)).default.kind, 'function');
 });
 
-// Decorators do another thing when they run, by a setting of the project's tsconfig.json: the two that decide are read from it.
-for (const compiler of ['esbuild', 'the project\'s typescript']) {
-  test(`a project's decorators run as its tsconfig.json says, compiled with ${compiler}`, async t => {
-    const { mkdtemp, readFile, rm } = await import('node:fs/promises');
-    const base = realpathSync(await mkdtemp(join(tmpdir(), 'omega-decorators-')));
-    t.after(() => rm(base, { recursive: true, force: true }));
-    const root = join(base, 'project');
-    await put(join(base, 'installed'), 'typescript-resolution.mjs', await readFile(join(packageRoot, 'src/typescript-resolution.mjs'), 'utf8'));
-    const { installTypeScriptResolution } = await import(compiler === 'esbuild' ? resolutionUrl : pathToFileURL(join(base, 'installed/typescript-resolution.mjs')).href);
+test('with Node\'s own compiler alone such an import stays, and the module does not load', async t => {
+  const { root, compileTypeScript, installTypeScriptResolution } = await installed(t, false);
+  for (const [name, text] of Object.entries(typeImports)) await put(root, name, text);
+  assert.match(compileTypeScript(join(root, 'agent.ts'), 'module', root), /import \{ Config \} from "\.\/types\.js"/);
+  installTypeScriptResolution(root);
+  await assert.rejects(import(pathToFileURL(join(root, 'agent.ts')).href));
+});
+
+// The same source does another thing by a setting of the project's tsconfig.json: decorators, and what a class field sees.
+for (const compiler of ['esbuild', 'the TypeScript of the npm package']) {
+  test(`decorators and class fields run as the project's tsconfig.json says, compiled with ${compiler}`, async t => {
+    const { root, ...own } = await installed(t, true);
+    const { installTypeScriptResolution } = compiler === 'esbuild' ? await import(resolutionUrl) : own;
     await put(root, 'package.json', '{"type":"module"}');
-    await mkdir(join(root, 'node_modules'), { recursive: true });
-    await symlink(realpathSync(join(packageRoot, '../../node_modules/typescript')), join(root, 'node_modules/typescript'), 'dir');
     await put(root, 'base.json', '{ "compilerOptions": { "experimentalDecorators": true } }\n');
     await put(root, 'old/tsconfig.json', '{ // decorators as they were before the standard\n  "extends": "../base.json", "include": ["**/*"] }\n');
     await put(root, 'meta/tsconfig.json', '{ "extends": "../base.json", "compilerOptions": { "emitDecoratorMetadata": true } }\n');
-    const source = 'const seen: unknown[] = [];\nconst kinds: string[] = [];\n(Reflect as any).metadata = (key: string) => { kinds.push(key); return () => undefined; };\n' +
+    await put(root, 'es2021/tsconfig.json', '{ "compilerOptions": { "target": "ES2021" } }\n');
+    const decorated = 'const seen: unknown[] = [];\nconst kinds: string[] = [];\n(Reflect as any).metadata = (key: string) => { kinds.push(key); return () => undefined; };\n' +
       'function note(...given: unknown[]): any { seen.push(typeof given[1]); }\nclass Shop { @note open(day: string): void {} }\nexport const graph = { seen, kinds, name: new Shop().constructor.name };\n';
-    for (const folder of ['old', 'new', 'meta']) await put(root, `${folder}/agent.ts`, source);
+    const field = 'class Pair { twice = this.n * 2; constructor(private n: number) {} }\nexport const graph = new Pair(5).twice;\n';
+    const injected = 'const seen: unknown[] = [];\nconst inject = (name: string) => (_target: unknown, _key: unknown, index: number) => { seen.push(name, index); };\n' +
+      'class Shop { constructor(@inject("db") readonly db: unknown) {} }\nexport const graph = { seen, db: new Shop(1).db };\n';
+    for (const folder of ['old', 'new', 'meta']) await put(root, `${folder}/agent.ts`, decorated);
+    await put(root, 'old/injected.ts', injected);
+    await put(root, 'es2021/agent.ts', field);
+    await put(root, 'new/field.ts', field);
     installTypeScriptResolution(root);
-    const run = async folder => (await import(pathToFileURL(join(root, folder, 'agent.ts')).href)).graph;
-    assert.deepEqual(await run('old'), { seen: ['string'], kinds: [], name: 'Shop' }, 'the old kind is given the name of the method');
-    assert.deepEqual(await run('new'), { seen: ['object'], kinds: [], name: 'Shop' }, 'the standard kind is given a context');
-    assert.deepEqual((await run('meta')).kinds, ['design:type', 'design:paramtypes', 'design:returntype']);
+    const run = async file => (await import(pathToFileURL(join(root, file)).href)).graph;
+    assert.deepEqual(await run('old/agent.ts'), { seen: ['string'], kinds: [], name: 'Shop' }, 'the old kind is given the name of the method');
+    assert.deepEqual(await run('new/agent.ts'), { seen: ['object'], kinds: [], name: 'Shop' }, 'the standard kind is given a context');
+    assert.deepEqual((await run('meta/agent.ts')).kinds, ['design:type', 'design:paramtypes', 'design:returntype']);
+    assert.deepEqual(await run('old/injected.ts'), { seen: ['db', 0], db: 1 });
+    assert.equal(await run('es2021/agent.ts'), 10, 'set after the parameter property');
+    assert.ok(Number.isNaN(await run('new/field.ts')), 'defined before it, as the standard says');
   });
 }
 
