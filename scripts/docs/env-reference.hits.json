@@ -2,16 +2,16 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5630,
-    "variables": 705,
+    "filesScanned": 5633,
+    "variables": 707,
     "documented": 533,
-    "undocumented": 172,
+    "undocumented": 174,
     "namedOnly": 301,
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 147,
-    "readSites": 832,
-    "namedSites": 918
+    "readSites": 855,
+    "namedSites": 919
   },
   "describedButNotFound": [
     "OMEGA_CODE_WORKER_OAUTH_CLIENT_ID",
@@ -2924,6 +2924,9 @@
       ],
       "reads": [
         "packages/cli/src/chat/headless-contract-verifier.ts:23",
+        "packages/cli/src/chat/operator-apex.ts:19",
+        "packages/cli/src/chat/operator-apex.ts:30",
+        "packages/cli/src/chat/operator-apex.ts:38",
         "packages/cli/src/delegated-work-lane-runner.ts:171"
       ],
       "named": [
@@ -2938,7 +2941,8 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/core/src/sandbox.ts:8909"
+        "packages/core/src/omega-apex-organs.ts:380",
+        "packages/core/src/sandbox.ts:8910"
       ],
       "named": [],
       "literals": []
@@ -2947,10 +2951,12 @@
       "group": "Undocumented",
       "documented": false,
       "packages": [
+        "@omega/cli",
         "@omega/core"
       ],
       "reads": [
-        "packages/core/src/runtime.ts:4558"
+        "packages/cli/src/chat/operator-apex.ts:31",
+        "packages/core/src/omega-apex-organs.ts:376"
       ],
       "named": [],
       "literals": []
@@ -2959,10 +2965,12 @@
       "group": "Undocumented",
       "documented": false,
       "packages": [
+        "@omega/cli",
         "@omega/core"
       ],
       "reads": [
-        "packages/core/src/runtime.ts:4558"
+        "packages/cli/src/chat/operator-apex.ts:32",
+        "packages/core/src/omega-apex-organs.ts:377"
       ],
       "named": [],
       "literals": []
@@ -3614,6 +3622,21 @@
       ],
       "literals": []
     },
+    "OMEGA_CHAT_SESSION": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/cli",
+        "@omega/core"
+      ],
+      "reads": [
+        "packages/core/src/omega-apex-organs.ts:375"
+      ],
+      "named": [
+        "packages/cli/src/chat-command.ts:4405"
+      ],
+      "literals": []
+    },
     "OMEGA_CHAT_SESSION_MAX_AGE_DAYS": {
       "group": "Undocumented",
       "documented": false,
@@ -3704,11 +3727,21 @@
         "@omega/core"
       ],
       "reads": [
+        "packages/cli/src/chat/operator-apex.ts:16",
+        "packages/cli/src/chat/operator-apex.ts:29",
+        "packages/cli/src/chat/operator-apex.ts:35",
+        "packages/cli/src/chat/operator-apex.ts:36",
+        "packages/cli/src/chat/operator-apex.ts:63",
+        "packages/cli/src/chat/operator-apex.ts:90",
+        "packages/cli/src/chat/operator-apex.ts:93",
+        "packages/cli/src/chat/operator-apex.ts:108",
+        "packages/cli/src/chat/operator-apex.ts:111",
         "packages/cli/src/chat/tool-surface.ts:197",
         "packages/cli/src/chat/tool-surface.ts:226",
         "packages/core/src/baseline-bash-tools.ts:928",
         "packages/core/src/omega-apex-organs.ts:325",
-        "packages/core/src/sandbox.ts:8912"
+        "packages/core/src/omega-apex-organs.ts:371",
+        "packages/core/src/sandbox.ts:8913"
       ],
       "named": [
         "packages/cli/src/chat/tool-surface.ts:18"
@@ -6795,10 +6828,13 @@
       "group": "Undocumented",
       "documented": false,
       "packages": [
+        "@omega/cli",
         "@omega/core"
       ],
       "reads": [
-        "packages/core/src/runtime.ts:4558"
+        "packages/cli/src/chat/operator-apex.ts:33",
+        "packages/cli/src/chat/operator-apex.ts:39",
+        "packages/core/src/omega-apex-organs.ts:378"
       ],
       "named": [],
       "literals": []
@@ -7807,6 +7843,19 @@
       "named": [
         "packages/cli/src/chat/sandbox-policy.ts:96"
       ],
+      "literals": []
+    },
+    "OMEGA_SHELL_FILE_STDIO": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/core"
+      ],
+      "reads": [
+        "packages/core/src/omega-apex-organs.ts:380",
+        "packages/core/src/sandbox.ts:8910"
+      ],
+      "named": [],
       "literals": []
     },
     "OMEGA_SHELL_KERNEL_READABLE": {
@@ -9046,11 +9095,13 @@
         "@omega/core"
       ],
       "reads": [
+        "packages/cli/src/chat/operator-apex.ts:16",
         "packages/cli/src/chat/tool-surface.ts:197",
         "packages/cli/src/chat/tool-surface.ts:226",
         "packages/core/src/baseline-bash-tools.ts:928",
         "packages/core/src/omega-apex-organs.ts:326",
-        "packages/core/src/sandbox.ts:8912"
+        "packages/core/src/omega-apex-organs.ts:371",
+        "packages/core/src/sandbox.ts:8913"
       ],
       "named": [
         "packages/cli/src/chat/tool-surface.ts:19"

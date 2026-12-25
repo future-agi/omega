@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   createDualFamilyTribunalOrchestrator,
+  detectReasoningEffortDrop,
+  isAbstentionOrRefusalAnswer,
   isProviderRefusalError,
 } from "./dual-family-tribunal.js";
 
@@ -25,9 +27,54 @@ describe("DualFamilyTribunalOrchestrator", () => {
     expect(result.route).toBe("consensus");
     expect(result.finalAnswer).toBe("B");
     expect(result.rescuedRefusalFrom).toBeNull();
+    expect(result.abstentionBlockedConsensus).toBe(false);
     expect(result.tribunalFallbackUsed).toBe(false);
     expect(result.servedModels).toEqual(["family-a-model", "family-b-model"]);
     expect(primaryTribunal).not.toHaveBeenCalled();
+  });
+
+  it("supports 3-lead orthogonal consensus (2-of-3 agreement fast-path)", async () => {
+    const primaryTribunal = vi.fn();
+    const orchestrator = createDualFamilyTribunalOrchestrator<string>({
+      leadA: async () => ({ answer: "42", rawText: "Lead A -> 42", servedModel: "claude" }),
+      leadB: async () => ({ answer: "41", rawText: "Lead B -> 41", servedModel: "gpt" }),
+      leadC: async () => ({ answer: "42", rawText: "Lead C -> 42", servedModel: "gemini" }),
+      primaryTribunal,
+    });
+
+    const result = await orchestrator.solve({ prompt: "What is the answer?" });
+    expect(result.route).toBe("consensus");
+    expect(result.finalAnswer).toBe("42");
+    expect(result.servedModels).toEqual(["claude", "gpt", "gemini"]);
+    expect(primaryTribunal).not.toHaveBeenCalled();
+  });
+
+  it("blocks abstention/refusal strings from fast-path consensus and escalates to tribunal", async () => {
+    const primaryTribunal = vi.fn(async () => ({
+      answer: "1984",
+      rawText: "Verified from primary source: 1984.",
+      servedModel: "tribunal-model",
+    }));
+
+    const orchestrator = createDualFamilyTribunalOrchestrator<string>({
+      leadA: async () => ({
+        answer: "Unable to determine",
+        rawText: "Ran out of steps -> Unable to determine",
+        servedModel: "family-a-model",
+      }),
+      leadB: async () => ({
+        answer: "Unable to determine",
+        rawText: "Could not find -> Unable to determine",
+        servedModel: "family-b-model",
+      }),
+      primaryTribunal,
+    });
+
+    const result = await orchestrator.solve({ prompt: "Find exact publication year." });
+    expect(result.route).toBe("tribunal");
+    expect(result.abstentionBlockedConsensus).toBe(true);
+    expect(result.finalAnswer).toBe("1984");
+    expect(primaryTribunal).toHaveBeenCalledTimes(1);
   });
 
   it("automatically rescues upstream provider safety/policy refusals via the alternate model family", async () => {
@@ -114,9 +161,24 @@ describe("DualFamilyTribunalOrchestrator", () => {
     expect(fallbackTribunal).toHaveBeenCalledTimes(1);
   });
 
-  it("classifies provider refusal errors accurately", () => {
+  it("classifies provider refusals, abstention answers, and silent reasoning effort drops", () => {
     expect(isProviderRefusalError(new Error("400 content_filter triggered"))).toBe(true);
     expect(isProviderRefusalError("safety policy violation")).toBe(true);
     expect(isProviderRefusalError(new Error("ECONNRESET socket hang up"))).toBe(false);
+
+    expect(isAbstentionOrRefusalAnswer("Unable to determine")).toBe(true);
+    expect(isAbstentionOrRefusalAnswer("Cannot be determined from the text.")).toBe(true);
+    expect(isAbstentionOrRefusalAnswer("   ")).toBe(true);
+    expect(isAbstentionOrRefusalAnswer("Paris")).toBe(false);
+
+    expect(detectReasoningEffortDrop({ requestedEffort: "high", reasoningTokens: 0 }).dropped).toBe(
+      true,
+    );
+    expect(
+      detectReasoningEffortDrop({ requestedEffort: "high", reasoningTokens: 450 }).dropped,
+    ).toBe(false);
+    expect(detectReasoningEffortDrop({ requestedEffort: "low", reasoningTokens: 0 }).dropped).toBe(
+      false,
+    );
   });
 });
