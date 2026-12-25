@@ -5,7 +5,7 @@
 // checkpoint at that step, else the last checkpoint before it.
 
 import type { StudioCheckpoint, StudioGraphNode, StudioRunView } from "@omega/studio-protocol/client";
-import { graphPass } from "../run/graph-steps.js";
+import { graphPass, hasGraphSteps } from "../run/graph-steps.js";
 import type { RunModel } from "../run/run-model.js";
 import type { NodeStatus } from "../run/status.js";
 import { recordedStatus } from "../story/step-rows.js";
@@ -32,7 +32,7 @@ export function occurrenceStep(view: StudioRunView | undefined, checkpoints: rea
   const records = view?.steps.filter((step) => step.nodeId === nodeId) ?? [];
   const record = records[occurrence - 1];
   const next = records[occurrence];
-  if (record === undefined || next === undefined) return undefined;
+  if (record === undefined || next === undefined || hasGraphSteps(view)) return undefined;
   const index = checkpoints.findIndex((checkpoint) => checkpoint.superstep >= record.superstep && checkpoint.superstep < next.superstep);
   return index < 0 ? undefined : index;
 }

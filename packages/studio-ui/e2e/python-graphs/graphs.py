@@ -74,6 +74,18 @@ def boom(state):
 fails = build([(START, "classify"), ("classify", "boom"), ("boom", "finish"), ("finish", END)], classify=classify, boom=boom, finish=finish).compile()
 
 
+def wait_short(state):
+    time.sleep(6)
+    return {"notes": ["waited"]}
+
+
+# A loop, and then a step that takes a while: a pass can be opened while the run goes on.
+_slow_loop = build([(START, "draft"), ("draft", "check")], draft=draft, check=check, wait_short=wait_short)
+_slow_loop.add_conditional_edges("check", lambda s: "wait_short" if s["round"] >= 2 else "draft", ["draft", "wait_short"])
+_slow_loop.add_edge("wait_short", END)
+slow_loop = _slow_loop.compile()
+
+
 def wait_long(state):
     time.sleep(25)
     return {"notes": ["waited"]}

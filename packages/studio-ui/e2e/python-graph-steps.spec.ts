@@ -180,7 +180,7 @@ describe.skipIf(VENV === "").each(e2eEngines())(
         await both(async () => {
           await expect.poll(() => words(page, "step-did")).toMatch(returned);
           expect(await words(page, "step-why")).toMatch(given);
-          expect(await words(page, "step-view-meta")).toContain(`run ${nth} of 3`);
+          await expect.poll(() => words(page, "step-view-meta")).toContain(`run ${nth} of 3`);
         });
         await closeStep();
       };
@@ -281,6 +281,20 @@ describe.skipIf(VENV === "").each(e2eEngines())(
           __end__: "not-run",
         }),
       );
+    }, 90_000);
+
+    it("keeps a pass open that was opened while the run went on", async () => {
+      await open("slow_loop");
+      await startRun(page, CLAIM);
+      await statuses({ check: "done", wait_short: "running" });
+      await row("check", 1);
+      const first = async () => {
+        await expect.poll(() => words(page, "step-did")).toContain("checked 1");
+        await expect.poll(() => words(page, "step-view-meta")).toContain("run 1 of 2");
+      };
+      await first();
+      await waitForRunStatus(page, "succeeded");
+      await both(first);
     }, 90_000);
 
     it("tells a step named agent from the graph as a whole", async () => {

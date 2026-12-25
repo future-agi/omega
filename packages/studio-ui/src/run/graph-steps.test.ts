@@ -5,7 +5,7 @@ import type { StudioGraphDocument, StudioRunView } from "@omega/studio-protocol/
 import { describe, expect, it, vi } from "vitest";
 import type { StudioConnection } from "../connection/connection.js";
 import { mapMoment } from "../graph/map-moment.js";
-import { startedPass } from "../node-panel/node-record.js";
+import { occurrenceStep, startedPass } from "../node-panel/node-record.js";
 import { runLine } from "../story/run-line.js";
 import { endSteps, stepCount, stepRows } from "../story/step-rows.js";
 import { shownInput } from "../story/shown-input.js";
@@ -450,6 +450,14 @@ describe("the run while it goes on", () => {
     ).toBe(7);
     // Opened in the middle of a run: nothing is there twice before the stream has told of it.
     expect(withLiveGraph(running, [], tasksOf(frames)).steps).toEqual([]);
+  });
+  it("has the same address for a pass as after its end: its number, never one of the saved points", () => {
+    const going = withLiveGraph(running, live.executions!, tasksOf(frames)),
+      saved = [0, 1, 2, 3].map((superstep) => ({ ...view.checkpoints[0]!, superstep }));
+    for (const now of [going, shown("loop")]) {
+      expect(occurrenceStep(now, saved, "draft", 1)).toBeUndefined();
+      expect(graphPass(now, "draft", 1)).toBe(1);
+    }
   });
 });
 

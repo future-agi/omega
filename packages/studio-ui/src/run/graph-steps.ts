@@ -444,6 +444,10 @@ export function askingNode(
   return (before.at(-1) ?? waited[0])?.nodeId ?? nodeId;
 }
 
+/** The run is shown with the steps of a graph that ran in its own process, while it goes on or after it: no saved point is one of theirs. */
+export const hasGraphSteps = (view: StudioRunView | undefined): boolean =>
+  view?.steps.some((step) => graphStepValues(step) !== undefined) === true;
+
 /** Which run of its node a step of such a graph is, for the page's address: its newest has none, as with Studio's own steps. */
 export function graphPass(
   view: StudioRunView | undefined,
@@ -451,7 +455,5 @@ export function graphPass(
   occurrence: number,
 ): number | undefined {
   const records = view?.steps.filter((step) => step.nodeId === nodeId) ?? [];
-  return occurrence < records.length && graphStepValues(records[occurrence - 1]) !== undefined
-    ? occurrence
-    : undefined;
+  return occurrence < records.length && hasGraphSteps(view) ? occurrence : undefined;
 }
