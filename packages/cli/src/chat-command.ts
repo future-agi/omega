@@ -4267,13 +4267,21 @@ import { askedModel, refusedModelAdvice } from "./chat/refused-model-advice.js";
 import { forkEndedFold } from "./chat/compaction-fork.js";
 import { ciEnvironment } from "./chat/ci-environment.js";
 import { plainNamesNotice, withPlainNames } from "./chat-command/plain-names.js";
+import { parseTribunalLaunchArgs } from "./chat/prewrite-tribunal-wiring.js";
 
 function parseToolSurfaceLaunchArgs(args: readonly string[]): {
   readonly mode?: "core" | "lean" | "apex" | "full";
   readonly apex?: boolean;
+  readonly tribunalSpec?: string | undefined;
+  readonly fallbackModel?: string | undefined;
   readonly strippedArgs: readonly string[];
   readonly error?: string;
 } {
+  const tribunalParsed = parseTribunalLaunchArgs(args);
+  if (tribunalParsed.error !== undefined) {
+    return { strippedArgs: tribunalParsed.strippedArgs, error: tribunalParsed.error };
+  }
+  args = tribunalParsed.strippedArgs;
   const stripped: string[] = [];
   let mode: "core" | "lean" | "apex" | "full" | undefined;
   let apex = false;
@@ -4310,9 +4318,9 @@ function parseToolSurfaceLaunchArgs(args: readonly string[]): {
 
 function applyToolSurfaceLaunchEnv(
   io: ChatCommandIo,
-  launch: { readonly mode?: "core" | "lean" | "apex" | "full"; readonly apex?: boolean }
+  launch: { readonly mode?: "core" | "lean" | "apex" | "full"; readonly apex?: boolean; readonly tribunalSpec?: string | undefined; readonly fallbackModel?: string | undefined }
 ): ChatCommandIo {
-  if (launch.mode === undefined && launch.apex !== true) return io;
+  if (launch.mode === undefined && launch.apex !== true && launch.tribunalSpec === undefined && launch.fallbackModel === undefined) return io;
   return {
     ...io,
     env: {
@@ -4327,7 +4335,9 @@ function applyToolSurfaceLaunchEnv(
           }
         : launch.mode !== undefined
           ? { OMEGA_CHAT_TOOL_SURFACE: launch.mode }
-          : {})
+          : {}),
+      ...(launch.tribunalSpec !== undefined ? { OMEGA_TRIBUNAL_MODELS: launch.tribunalSpec } : {}),
+      ...(launch.fallbackModel !== undefined ? { OMEGA_FALLBACK_MODEL: launch.fallbackModel } : {})
     }
   };
 }

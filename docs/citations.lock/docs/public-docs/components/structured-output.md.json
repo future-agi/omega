@@ -10,7 +10,7 @@
       "packages/core/src/framework.ts:181-196": [{ "text": "* A structured-output contract: the JSON Schema a reply must match, and an optional parser for the", "sha": "ccd59ab039c7" }],
       "packages/core/src/framework.ts:1862-1879": [{ "text": "* user, org, workspace and metadata. A session does not replay earlier turns by itself; enable", "sha": "1c83c652a851" }],
       "packages/core/src/framework.ts:1887-1893": [{ "text": "*/", "sha": "424b0e3e0ccc" }],
-      "packages/core/src/framework.ts:1890-1912": [{ "text": "async run(", "sha": "e9d423f68ef8" }],
+      "packages/core/src/framework.ts:1890-1912": [{ "text": "async run(", "sha": "060049820ea6" }],
       "packages/core/src/framework.ts:2015-2017": [{ "text": "break;", "sha": "41e080c39931" }],
       "packages/core/src/framework.ts:2020-2022": [{ "text": "const handoffPayload = ownField(handoff, \"payload\");", "sha": "4f6195b05b9d" }],
       "packages/core/src/framework.ts:2034-2037": [{ "text": "break;", "sha": "7172ad722621" }],

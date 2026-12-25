@@ -134,6 +134,10 @@ export type TuiWorkflowStatus = ChatWorkflowStatus;
 export interface TuiStatus {
   /** The id the session runs (`claude-fable-5-2`); the picker's current marker and the prices read it. */
   readonly model: string;
+  /** Active --tribunal / /tribunal specification when multi-family consensus/adjudication is on. */
+  readonly tribunal?: string | undefined;
+  /** Active --fallback-model / /fallback cross-family refusal-rescue model when configured. */
+  readonly fallbackModel?: string | undefined;
   /**
    * The name typed for the session's model and the id it named (`--model fable`, `/model fable`). The HUD shows it
    * beside {@link model} while that id is current: `fable-5-2 (from fable)`.

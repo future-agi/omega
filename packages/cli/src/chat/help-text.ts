@@ -101,6 +101,8 @@ export function chatHelpText(): string {
     ...helpOption("--output-schema <file>", "Validate each final assistant answer against this JSON Schema file; fail closed on mismatch (exit 2)."),
     ...helpOption("--atif-path <file>", "Write an ATIF-v1.8 trajectory.json file (or set OMEGA_ATIF_PATH)."),
     ...helpOption("--effort <level>", "Initial reasoning effort (low|medium|high|xhigh|max|default). Alias: --reasoning-effort."),
+    ...helpOption("--tribunal <models>", "Enable 2- or 3-lead cross-family consensus & adversarial tribunal (modelA,modelB[,modelC][,judge]; or OMEGA_TRIBUNAL_MODELS)."),
+    ...helpOption("--fallback-model <model>", "Cross-family fallback model for automatic upstream provider-refusal rescue (or OMEGA_FALLBACK_MODEL)."),
     ...helpOption("--context-window <n>", "Override model context window tokens (or set OMEGA_CONTEXT_WINDOW)."),
     ...helpOption("--max-output-tokens <n>", "Output limit of a run with one message (sent as 2048 or more). None for a ChatGPT sign-in. OMEGA_MAX_OUTPUT_TOKENS also works in any gateway chat."), ...helpOption("--text-tool-calling", "Let a model with unknown tool support call tools as text; no streaming."),
     ...helpOption("--plain", "Plain text: no markdown or syntax rendering (the default off a terminal)."),

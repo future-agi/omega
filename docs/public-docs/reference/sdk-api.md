@@ -18,7 +18,7 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 
 ## `@omega/sdk` value exports
 
-`@omega/sdk` is a thin facade: most of its names are re-exports from `@omega/core`. The list is `PUBLIC_SDK_VALUE_EXPORTS` (`packages/sdk/src/surface.ts:100`), and `packages/sdk/src/surface.test.ts` checks that the facade exports exactly these 33 names. The SDK's types are not listed here.
+`@omega/sdk` is a thin facade: most of its names are re-exports from `@omega/core`. The list is `PUBLIC_SDK_VALUE_EXPORTS` (`packages/sdk/src/surface.ts:117`), and `packages/sdk/src/surface.test.ts` checks that the facade exports exactly these 43 names. The SDK's types are not listed here.
 
 | Export | Kind | Summary | Imported from | Declared at |
 | --- | --- | --- | --- | --- |
@@ -55,6 +55,16 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 | `traced` | function | Wraps `fn` so each call records one span (name, kind, input, output, duration, status, error) to the active sink, nested under the traced call that made it. | `./tracing/traced.js` | `packages/sdk/src/tracing/traced.ts:214` |
 | `withTraceSink` | function | Runs `fn` with `sink` as the sink of every traced call made under it, however deep and however async. | `./tracing/traced.js` | `packages/sdk/src/tracing/traced.ts:48` |
 | `wrapOpenAI` | function | Wraps an OpenAI-compatible client (any object with `chat.completions.create`; no `openai` package is needed) so each chat completion records one `llm` span with the model, token usage, the request messages and the answer text, and an ERROR span with the error's type and status when the call fails. | `./tracing/traced.js` | `packages/sdk/src/tracing/traced.ts:271` |
+| `DualFamilyTribunalOrchestrator` | class | Runs two or three independent model-family solvers in parallel with consensus fast-path, abstention guard, cross-family refusal fallback, and fresh-context adversarial adjudication. | `@omega/core` | `packages/core/src/dual-family-tribunal.ts:292` |
+| `FileRegionLeaseCoordinator` | class | Deterministic, atomic coordinator for multi-agent file-region leases. | `@omega/core` | `packages/core/src/society-region-lease.ts:360` |
+| `PolicyPreMutationVerifier` | class | Composable verifier enforcing pre-mutation invariants, escalation guards, confirmation framing, completion gating, and grounded reply audits. | `@omega/core` | `packages/core/src/policy-prewrite-verifier.ts:478` |
+| `RegionLeaseProtocol` | class | High-level 3-phase File-Region Lease Protocol orchestrator pairing a `FileRegionLeaseCoordinator` with any `RegionLeaseTransport` (in-memory, `SocietyMeshBus`, Redis, or Swarm Board). | `@omega/core` | `packages/core/src/society-region-lease.ts:684` |
+| `createDualFamilyTribunalOrchestrator` | function | Creates a DualFamilyTribunalOrchestrator instance. | `@omega/core` | `packages/core/src/dual-family-tribunal.ts:490` |
+| `createPolicyPreMutationVerifier` | function | Creates a PolicyPreMutationVerifier instance. | `@omega/core` | `packages/core/src/policy-prewrite-verifier.ts:713` |
+| `detectReasoningEffortDrop` | function | Detects silent reasoning effort drops where a high/xhigh/max reasoning request returned zero reasoning tokens. | `@omega/core` | `packages/core/src/dual-family-tribunal.ts:184` |
+| `ensurePendingExecutionFraming` | function | Appends pending-execution confirmation framing if not already present. | `@omega/core` | `packages/core/src/policy-prewrite-verifier.ts:466` |
+| `isAbstentionOrRefusalAnswer` | function | Returns true when a candidate answer is an empty string, abstention, or refusal phrase that must never short-circuit into fast-path consensus. | `@omega/core` | `packages/core/src/dual-family-tribunal.ts:158` |
+| `isProviderRefusalError` | function | Returns true when an error or message indicates an upstream provider safety or policy refusal. | `@omega/core` | `packages/core/src/dual-family-tribunal.ts:139` |
 
 ### Other `@omega/sdk` entry points
 
@@ -71,7 +81,7 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 
 | Import path | Summary | Source | Values |
 | --- | --- | --- | --- |
-| `@omega/core` | The package root. | `packages/core/src/index.ts` | 6883 |
+| `@omega/core` | The package root. | `packages/core/src/index.ts` | 6885 |
 | `@omega/core/agent-contract` | No module comment. Values include `OMEGA_AGENT_CONTRACT_POLICIES`, `assertAgentContractPolicy`, `assertAgentContractReady`, `createAgentContract`, `createAgentContractVersion` and 10 more. | `packages/core/src/agent-contract.ts` | 15 |
 | `@omega/core/schema` | JSON Schemas and runtime validators for Omega's portable documents: the agent spec, the Agent Interaction Protocol documents, and the runtime-adapter documents. | `packages/core/src/schema.ts` | 15 |
 | `@omega/core/schema-versioning` | Schema versions for Omega's portable artifacts, and migration plans for artifacts written against an older, newer or missing version. | `packages/core/src/schema-versioning.ts` | 15 |

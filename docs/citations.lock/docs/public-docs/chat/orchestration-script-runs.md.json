@@ -23,7 +23,7 @@
       "packages/cli/src/chat/approval-gate.ts:691-698": [{ "text": "const loadedManaged = loadManagedSettings(io.env ?? process.env);", "sha": "31eca780ed21" }],
       "packages/cli/src/chat/approval-gate.ts:699-718": [{ "text": "const toolTargetLine = commandLineFromArgs(request.arguments) ?? stringField(request.arguments, \"path\") ?? undefined;", "sha": "637b27ac106b" }],
       "packages/cli/src/chat/approval-gate.ts:819-824": [{ "text": "const pathArg = stringField(request.arguments, \"path\") ?? \"\";", "sha": "0bf8e5c92bed" }],
-      "packages/cli/src/chat/approval-risk-gloss.ts:66-71": [{ "text": "case \"orchestration_script\":", "sha": "e02f6db7e8d6" }],
+      "packages/cli/src/chat/approval-risk-gloss.ts:66-71": [{ "text": "// surface is that this consent never approves a lane's edit or command.", "sha": "cd60720604f3" }],
       "packages/cli/src/chat/backend-resolution.ts:119-121": [{ "text": "return cred !== undefined && !isUnusedClaudeToken(vendor, cred.authMode);", "sha": "034383e407e1" }],
       "packages/cli/src/chat/backend-resolution.ts:398-402": [{ "text": "// `chat.config.json` backend (which reaches here as an argument), or a canonical `--model provider/...`", "sha": "a7031d8060df" }],
       "packages/cli/src/chat/background-runtime.ts:1722-1729": [{ "text": "try {", "sha": "4644e8498206" }],

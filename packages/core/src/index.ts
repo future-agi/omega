@@ -1591,3 +1591,10 @@ export {
   type TribunalSolverFn,
   type TribunalTaskInput,
 } from "./dual-family-tribunal.js";
+
+export {
+  detectReasoningEffortDrop,
+  isAbstentionOrRefusalAnswer,
+  type ReasoningEffortDropInput,
+  type ReasoningEffortDropSignal,
+} from "./dual-family-tribunal.js";

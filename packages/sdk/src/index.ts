@@ -424,3 +424,23 @@ export { PUBLIC_SDK_VALUE_EXPORTS } from "./surface.js";
 // ── In-process tracing: `traced(fn)` spans and a wrapper for OpenAI-style clients, recorded to a sink you set (no server). ──
 export { traced, setTraceSink, withTraceSink, wrapOpenAI } from "./tracing/traced.js";
 export type { TracedKind, TracedOptions, WrapOpenAIOptions } from "./tracing/traced.js";
+
+// ── Cognitive verification & multi-family tribunal primitives ──
+export {
+  DualFamilyTribunalOrchestrator,
+  FileRegionLeaseCoordinator,
+  PolicyPreMutationVerifier,
+  RegionLeaseProtocol,
+  createDualFamilyTribunalOrchestrator,
+  createPolicyPreMutationVerifier,
+  detectReasoningEffortDrop,
+  ensurePendingExecutionFraming,
+  isAbstentionOrRefusalAnswer,
+  isProviderRefusalError,
+  type DualFamilyTribunalOptions,
+  type DualFamilyTribunalResult,
+  type PolicyPreMutationVerifierOptions,
+  type ReasoningEffortDropInput,
+  type ReasoningEffortDropSignal,
+} from "@omega/core";
+export type { OmegaTribunalConfig } from "@omega/core/framework";

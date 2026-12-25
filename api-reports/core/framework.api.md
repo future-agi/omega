@@ -2016,6 +2016,28 @@ interface CommunicationTraceSummaryOptions {
 }
 
 // @public
+interface CompletionGateInput {
+    // (undocumented)
+    readonly containsCompletionCall: boolean;
+    // (undocumented)
+    readonly currentStep: number;
+    // (undocumented)
+    readonly maxSteps: number;
+    // (undocumented)
+    readonly verifiedOnce: boolean;
+}
+
+// @public
+interface CompletionGateResult {
+    // (undocumented)
+    readonly hold: boolean;
+    // (undocumented)
+    readonly prompt?: string;
+    // (undocumented)
+    readonly reason: string;
+}
+
+// @public
 interface ComposableToolDescriptor {
     readonly capabilityTags: readonly string[];
     readonly description: string;
@@ -5035,6 +5057,48 @@ interface MonitorThresholds {
 }
 
 // @public
+interface MutationAuditResult {
+    // (undocumented)
+    readonly allowed: boolean;
+    // (undocumented)
+    readonly invariantViolations: readonly MutationInvariantViolation[];
+    // (undocumented)
+    readonly matchedEvidenceQuotes: readonly string[];
+    // (undocumented)
+    readonly reason: string;
+    // (undocumented)
+    readonly source: "disallowed_condition_guard" | "invariant_rule" | "auditor" | "auditor_ungrounded_override" | "allow_default";
+    // (undocumented)
+    readonly ungroundedBlockOverridden: boolean;
+}
+
+// @public
+interface MutationInvariantRule {
+    readonly check: (proposal: MutationProposal) => string | null | undefined;
+    // (undocumented)
+    readonly id: string;
+}
+
+// @public
+interface MutationInvariantViolation {
+    // (undocumented)
+    readonly message: string;
+    // (undocumented)
+    readonly ruleId: string;
+}
+
+// @public
+interface MutationProposal {
+    // (undocumented)
+    readonly args: Readonly<Record<string, unknown>>;
+    readonly disallowedConditionRequested?: boolean;
+    readonly evidenceCorpus?: string;
+    readonly explicitAlternativeConsent?: boolean;
+    // (undocumented)
+    readonly toolName: string;
+}
+
+// @public
 interface NoOpReceipt {
     // (undocumented)
     readonly action: "compact" | "continue" | "spawnSubAgent" | "escalate";
@@ -5293,14 +5357,22 @@ export interface OmegaAppHandoffResume {
 // @public
 export interface OmegaAppOptions extends Omit<OmegaRuntimeOptions, "providers" | "tools"> {
     readonly agents?: readonly OmegaAgentLike[];
+    // (undocumented)
+    readonly apex?: boolean | undefined;
     readonly askAgents?: false | AskAgentAppOptions;
     readonly controller?: OmegaAppControllerOptions;
     readonly defaultAgent?: AgentId;
+    // (undocumented)
+    readonly fallbackModel?: string | ModelProvider | undefined;
+    // (undocumented)
+    readonly preMutationVerifier?: PolicyPreMutationVerifier | PolicyPreMutationVerifierOptions | undefined;
     readonly providers?: ProviderRegistry | readonly ModelProvider[];
     readonly threadHistoryMode?: "summary" | "full";
     readonly threadMutations?: boolean;
     readonly threadStore?: ThreadStore;
     readonly tools?: ToolRegistry | readonly ToolDefinition[] | LiveToolSource;
+    // (undocumented)
+    readonly tribunal?: OmegaTribunalConfig | undefined;
     readonly workflowNodeCache?: WorkflowNodeCache | false;
 }
 
@@ -6839,6 +6911,13 @@ export interface OmegaTraceTrendLearningOptions extends TraceLearningTrendOption
 }
 
 // @public
+export interface OmegaTribunalConfig {
+    readonly adjudicator?: string | ModelProvider | undefined;
+    readonly equivalence?: ((a: string, b: string) => boolean) | undefined;
+    readonly models: readonly [string | ModelProvider, string | ModelProvider] | readonly [string | ModelProvider, string | ModelProvider, string | ModelProvider];
+}
+
+// @public
 export interface OmegaWaitWorkflowStepOptions extends OmegaWorkflowStepOptions, OmegaWorkflowStepExpiryOptions {
     readonly reason?: string;
     readonly resumeKey?: string;
@@ -7105,6 +7184,18 @@ type OutputTruncation = {
 // @public (undocumented)
 export function parseFrameworkBundleManifest(value: unknown): OmegaFrameworkBundleManifest;
 
+// @public
+interface PendingConfirmationCheckResult {
+    // (undocumented)
+    readonly claimsAlreadyCompleted: boolean;
+    // (undocumented)
+    readonly hasPendingExecutionStatement: boolean;
+    // (undocumented)
+    readonly valid: boolean;
+    // (undocumented)
+    readonly violations: readonly string[];
+}
+
 // @public (undocumented)
 type PidAdvisoryKind = "autonomous_execution" | "truncation_break" | "stall_recovery" | "incremental_checkpoint" | "final_verification" | "convergence" | "wrapup";
 
@@ -7230,6 +7321,25 @@ interface PidTurnObservation {
     readonly verifiedCheckpoint?: boolean;
 }
 
+// @public
+class PolicyPreMutationVerifier {
+    constructor(options?: PolicyPreMutationVerifierOptions);
+    auditMutation(proposal: MutationProposal): Promise<MutationAuditResult>;
+    auditReply(input: ReplyAuditInput): Promise<ReplyAuditResult>;
+    evaluateCompletionGate(input: CompletionGateInput): CompletionGateResult;
+    evaluatePendingConfirmationFraming(draftProposal: string): PendingConfirmationCheckResult;
+}
+
+// @public
+interface PolicyPreMutationVerifierOptions {
+    readonly invariantRules?: readonly MutationInvariantRule[];
+    readonly minEvidenceLength?: number;
+    readonly minRemainingStepsForCompletionGate?: number;
+    readonly preReplyAuditor?: PreReplyAuditorFn;
+    readonly preWriteAuditor?: PreWriteAuditorFn;
+    readonly requireGroundedEvidence?: boolean;
+}
+
 // @public (undocumented)
 type PostgresThreadOperation = "initialize" | "append" | "load" | "popLast" | "clear";
 
@@ -7265,6 +7375,13 @@ export class PostgresThreadStoreError extends Error {
     readonly code: "database_error" | "corrupt_message";
     readonly sqlState?: string;
 }
+
+// @public
+type PreReplyAuditorFn = (input: {
+    readonly proposedReply: string;
+    readonly trigger: ReplyAuditTrigger;
+    readonly evidenceCorpus: string;
+}) => Promise<string> | string;
 
 // @public (undocumented)
 interface PressureAssessment {
@@ -7394,6 +7511,9 @@ interface PressureSignals {
     // (undocumented)
     readonly turnBudgetConsumed: number;
 }
+
+// @public
+type PreWriteAuditorFn = (proposal: MutationProposal) => Promise<string> | string;
 
 // @public
 type ProposedToolInputSchema = JsonObject & {
@@ -7534,6 +7654,35 @@ interface RememberReceipt {
     readonly protocol: typeof OMEGA_EMBODIED_MEMORY_LOOP_PROTOCOL;
     readonly reinforced: boolean;
 }
+
+// @public
+interface ReplyAuditInput {
+    // (undocumented)
+    readonly evidenceCorpus?: string;
+    // (undocumented)
+    readonly hasMutatingCallsThisTurn: boolean;
+    // (undocumented)
+    readonly hasToolEvidence: boolean;
+    // (undocumented)
+    readonly proposedReply: string;
+}
+
+// @public
+interface ReplyAuditResult {
+    // (undocumented)
+    readonly accepted: boolean;
+    // (undocumented)
+    readonly matchedEvidenceQuotes: readonly string[];
+    // (undocumented)
+    readonly reason: string;
+    // (undocumented)
+    readonly trigger: ReplyAuditTrigger | null;
+    // (undocumented)
+    readonly ungroundedRefuteOverridden: boolean;
+}
+
+// @public
+type ReplyAuditTrigger = "user_tool_instruction" | "refusal_or_impossibility" | "concrete_confirmation_proposal" | "post_action_or_state_claim" | "closing_claim";
 
 // @public
 interface ResolvedBiasGuardConfig {

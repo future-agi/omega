@@ -13,9 +13,17 @@ import { AgentProcessResult } from '@omega/core/harness-os-sdk';
 import { AgentSpec } from '@omega/core';
 import { AgentVerifyInput } from '@omega/core/harness-os-sdk';
 import { ContainerSandboxOptions } from '@omega/core/harness-os-sdk';
+import { createDualFamilyTribunalOrchestrator } from '@omega/core';
 import { createOmega } from '@omega/core/framework';
+import { createPolicyPreMutationVerifier } from '@omega/core';
 import { DefineAgentOptions } from '@omega/core';
 import { defineHarness } from '@omega/core/harness-os-sdk';
+import { detectReasoningEffortDrop } from '@omega/core';
+import { DualFamilyTribunalOptions } from '@omega/core';
+import { DualFamilyTribunalOrchestrator } from '@omega/core';
+import { DualFamilyTribunalResult } from '@omega/core';
+import { ensurePendingExecutionFraming } from '@omega/core';
+import { FileRegionLeaseCoordinator } from '@omega/core';
 import { GovernedCommandResult } from '@omega/core/harness-os-sdk';
 import { GovernedCommandSpec } from '@omega/core/harness-os-sdk';
 import { GraduationOptions } from '@omega/core/harness-os-sdk';
@@ -27,7 +35,9 @@ import { HarnessPromotionPolicy } from '@omega/core/harness-os-sdk';
 import { HarnessSandboxKind } from '@omega/core/harness-os-sdk';
 import { HarnessSdkError } from '@omega/core/harness-os-sdk';
 import { HarnessSdkErrorCode } from '@omega/core/harness-os-sdk';
+import { isAbstentionOrRefusalAnswer } from '@omega/core';
 import { isHarnessSdkError } from '@omega/core/harness-os-sdk';
+import { isProviderRefusalError } from '@omega/core';
 import { isRealtimeRoomError } from '@omega/core/harness-os-realtime-rooms';
 import type { JsonObject } from '@omega/core';
 import type { JsonValue } from '@omega/core';
@@ -37,7 +47,10 @@ import { MemoryView } from '@omega/core/harness-os-sdk';
 import { MemoryViewConfig } from '@omega/core/harness-os-sdk';
 import { OmegaAgent } from '@omega/core';
 import { OmegaAppOptions } from '@omega/core';
+import { OmegaTribunalConfig } from '@omega/core/framework';
 import { OutputTruncation } from '@omega/core';
+import { PolicyPreMutationVerifier } from '@omega/core';
+import { PolicyPreMutationVerifierOptions } from '@omega/core';
 import { RealtimeRoomError } from '@omega/core/harness-os-realtime-rooms';
 import { RealtimeRoomErrorCode } from '@omega/core/harness-os-realtime-rooms';
 import { RealtimeRoomEvent } from '@omega/core/harness-os-realtime-rooms';
@@ -45,6 +58,9 @@ import { RealtimeRoomParticipant } from '@omega/core/harness-os-realtime-rooms';
 import { RealtimeRoomProvider } from '@omega/core/harness-os-realtime-rooms';
 import { RealtimeRoomSession } from '@omega/core/harness-os-realtime-rooms';
 import { RealtimeRoomTurn } from '@omega/core/harness-os-realtime-rooms';
+import { ReasoningEffortDropInput } from '@omega/core';
+import { ReasoningEffortDropSignal } from '@omega/core';
+import { RegionLeaseProtocol } from '@omega/core';
 import { runAgent } from '@omega/core/framework';
 import { RunControlRecord } from '@omega/core';
 import { RunOutput } from '@omega/core';
@@ -192,10 +208,14 @@ class ControlPlaneError extends Error {
     readonly timedOut: boolean;
 }
 
+export { createDualFamilyTribunalOrchestrator }
+
 // @public
 export function createFleetClient(options?: FleetClientOptions): FleetClient;
 
 export { createOmega }
+
+export { createPolicyPreMutationVerifier }
 
 // @public
 export function createRunStreamStore(client: RemoteClientLike, options?: RunStreamStoreOptions): RunStreamStore;
@@ -1228,6 +1248,16 @@ interface DeploymentVulnerabilityFinding {
 // @public
 type DeploymentVulnerabilitySeverity = (typeof DEPLOYMENT_VULNERABILITY_SEVERITIES)[number];
 
+export { detectReasoningEffortDrop }
+
+export { DualFamilyTribunalOptions }
+
+export { DualFamilyTribunalOrchestrator }
+
+export { DualFamilyTribunalResult }
+
+export { ensurePendingExecutionFraming }
+
 // @public
 export function evaluate(options: EvaluateOptions): Promise<EvaluateResult>;
 
@@ -1370,6 +1400,8 @@ export type EvaluatorReturn = number | boolean | {
     readonly score: number | boolean;
     readonly comment?: string;
 }[];
+
+export { FileRegionLeaseCoordinator }
 
 // @public
 export interface FleetAgent {
@@ -2225,10 +2257,14 @@ export { HarnessSdkError }
 
 export { HarnessSdkErrorCode }
 
+export { isAbstentionOrRefusalAnswer }
+
 // @public
 export function isFleetClientError(value: unknown, code?: FleetClientErrorCode): value is FleetClientError;
 
 export { isHarnessSdkError }
+
+export { isProviderRefusalError }
 
 export { isRealtimeRoomError }
 
@@ -2302,7 +2338,13 @@ export { OmegaAgent }
 
 export { OmegaAppOptions }
 
+export { OmegaTribunalConfig }
+
 export { OutputTruncation }
+
+export { PolicyPreMutationVerifier }
+
+export { PolicyPreMutationVerifierOptions }
 
 // @public (undocumented)
 interface ProjectBundle {
@@ -2328,7 +2370,7 @@ export class PromptCompileError extends Error {
 }
 
 // @public
-export const PUBLIC_SDK_VALUE_EXPORTS: readonly ["Client", "DeploymentClient", "DeploymentClientError", "FleetClient", "FleetClientError", "HarnessSdkError", "RealtimeRoomError", "RemoteAgentError", "RemoteDefaultSetError", "SandboxError", "agent", "asTool", "connect", "compilePrompt", "createFleetClient", "createOmega", "createRunStreamStore", "defineHarness", "evaluate", "isFleetClientError", "isHarnessSdkError", "isRealtimeRoomError", "isRemoteAgentError", "PromptCompileError", "regionalBaseUrl", "remoteGraph", "runAgent", "setTraceSink", "tool", "toManagedAgentSpec", "traced", "withTraceSink", "wrapOpenAI"];
+export const PUBLIC_SDK_VALUE_EXPORTS: readonly ["Client", "DeploymentClient", "DeploymentClientError", "FleetClient", "FleetClientError", "HarnessSdkError", "RealtimeRoomError", "RemoteAgentError", "RemoteDefaultSetError", "SandboxError", "agent", "asTool", "connect", "compilePrompt", "createFleetClient", "createOmega", "createRunStreamStore", "defineHarness", "evaluate", "isFleetClientError", "isHarnessSdkError", "isRealtimeRoomError", "isRemoteAgentError", "PromptCompileError", "regionalBaseUrl", "remoteGraph", "runAgent", "setTraceSink", "tool", "toManagedAgentSpec", "traced", "withTraceSink", "wrapOpenAI", "DualFamilyTribunalOrchestrator", "FileRegionLeaseCoordinator", "PolicyPreMutationVerifier", "RegionLeaseProtocol", "createDualFamilyTribunalOrchestrator", "createPolicyPreMutationVerifier", "detectReasoningEffortDrop", "ensurePendingExecutionFraming", "isAbstentionOrRefusalAnswer", "isProviderRefusalError"];
 
 export { RealtimeRoomError }
 
@@ -2344,8 +2386,14 @@ export { RealtimeRoomSession }
 
 export { RealtimeRoomTurn }
 
+export { ReasoningEffortDropInput }
+
+export { ReasoningEffortDropSignal }
+
 // @public
 export function regionalBaseUrl(region: string, env?: Readonly<Record<string, string | undefined>>): string;
+
+export { RegionLeaseProtocol }
 
 // @public
 export interface RemoteAgentClient<S extends JsonObject = JsonObject> {
