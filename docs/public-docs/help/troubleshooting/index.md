@@ -3,7 +3,7 @@
 
 Find the page for the error on your screen. Paste the message into search (`/` or ⌘K): every entry is headed by the exact text it explains, and shows the cause, the fix and a tested example.
 
-For `TUI-TURN-001` with "An exact deterministic answer cannot settle without successful local-executor evidence" or "Message stopped: you declined the script", see [When an exact answer is withheld](../../chat/orchestration-script-runs.md#when-an-exact-answer-is-withheld). For an orchestration script that reads `network_disabled` or "This script uses the network", see [Network access is off](../../chat/orchestration-script-runs.md#network-access-is-off).
+For "An exact answer comes only from a calculation that ran, and none did" or "Message stopped: you declined the script", see [When an exact answer is withheld](../../chat/orchestration-script-runs.md#when-an-exact-answer-is-withheld). For an orchestration script that reads `network_disabled` or "This script uses the network", see [Network access is off](../../chat/orchestration-script-runs.md#network-access-is-off).
 
 Start with `omega doctor`, which checks Node.js, keys, MCP servers and configuration in one go ([Diagnostics](diagnostics.md)).
 

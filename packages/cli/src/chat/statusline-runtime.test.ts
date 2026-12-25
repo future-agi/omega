@@ -190,7 +190,7 @@ describe("chat turn statusline runtime", () => {
     expect(failed.text()).toBe("  1 background task needs attention · /status for details\n");
   });
 
-  it("keeps the full telemetry line on a live terminal in verbose mode and for recovery states", () => {
+  it("keeps the full telemetry line on a live terminal in verbose mode only", () => {
     const verboseState = createDefaultChatOperatorState();
     verboseState.verboseMode = true;
     const verbose = capture();
@@ -211,8 +211,8 @@ describe("chat turn statusline runtime", () => {
       responseStatus: "blocked",
       responseDetail: "failed",
       readiness: "blocked"
-    })).toBe(true);
-    expect(recovery.text()).toContain("status=recovery/failed");
+    })).toBe(false);
+    expect(recovery.text()).toBe("");
   });
 
   it("does not render in json mode or when the operator disables statusline", () => {

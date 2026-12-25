@@ -1,5 +1,6 @@
 import type { Message, RunInput } from "@omega/core";
 import {
+  agentWorkLeftToModel,
   decideOrganismWorkflowChoice,
   type OrganismWorkflowChoice,
 } from "./organism-workflow-choice.js";
@@ -45,6 +46,8 @@ export interface ChatWorkflowRunInputOptions {
   readonly preferredOrganismTaskTreeRoute?: ChatWorkflowTaskTreeRoute;
   /** Opt-in signal auto-routing (`OMEGA_CHAT_ORGANISM_AUTO=1`); off means only explicit asks route organism. */
   readonly organismAutoRoute?: boolean;
+  /** A person types this chat: without the opt-in above, words alone start no agents (`modelDecides`). */
+  readonly personAtTerminal?: boolean;
 }
 
 export interface ChatWorkflowRunInput {
@@ -60,6 +63,7 @@ export function buildChatWorkflowRunInput(options: ChatWorkflowRunInputOptions):
   const choice = decideOrganismWorkflowChoice({
     text: options.routeText,
     autoRoute: options.organismAutoRoute === true,
+    modelDecides: options.personAtTerminal === true && options.organismAutoRoute !== true,
   });
   const route = resolveChatWorkflowTurnRoute({
     override: options.override ?? "auto",
@@ -92,7 +96,7 @@ export function buildChatWorkflowRunInput(options: ChatWorkflowRunInputOptions):
     }
     return chatWorkflowTurnRouteControlMessage(route, choice, { text: options.routeText, workspaceRoot: options.workspaceRoot });
   })();
-  const statusControl = routeControl === undefined
+  const statusControl = routeControl === undefined && !agentWorkLeftToModel(choice)
     ? chatWorkflowStatusInspectionControlMessage(options.routeText)
     : undefined;
   const history: Message[] = routeControl !== undefined

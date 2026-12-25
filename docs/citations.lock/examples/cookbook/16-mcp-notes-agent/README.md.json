@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "examples/cookbook/16-mcp-notes-agent/README.md": {
-      "packages/cli/src/chat/config.ts:1040-1058": [{ "text": "// SECURITY FLOOR (S0): MCP servers are spawned as local processes with the user's privileges on chat", "sha": "de4929a3e876" }],
+      "packages/cli/src/chat/config.ts:1043-1061": [{ "text": "// SECURITY FLOOR (S0): MCP servers are spawned as local processes with the user's privileges on chat", "sha": "de4929a3e876" }],
       "packages/cli/src/chat/mcp-bridge.ts:1392": [{ "text": "const resolvedEnv = server.env ? resolvePlaceholderEnv(server.env, env, secretLookup) : undefined;", "sha": "f71457bc3562" }],
       "packages/cli/src/chat/mcp-bridge.ts:1476-1510": [{ "text": "/**", "sha": "c7c5370b0562" }],
       "packages/cli/src/chat/mcp-bridge.ts:689": [{ "text": "namePrefix: `${serverName}_`,", "sha": "b0911cf76398" }],

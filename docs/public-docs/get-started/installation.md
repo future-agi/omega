@@ -276,7 +276,7 @@ One `omega chat --backend echo` turn writes only `.omega/chat-memory.json*`, `.o
 
 <details><summary>Source</summary>
 
-Credentials are written with mode `0600` in a `0700` directory (`packages/cli/src/connect/store.ts:132-135`). `OMEGA_HOME` replaces `~/.omega` (`packages/cli/src/connect/store.ts:198-203`). The directory-trust files live under that home (`packages/cli/src/chat/directory-trust.ts:115-126`). The `omega doctor --fix` command backs up the project chat config before writing if it exists; otherwise it creates a project override without a `.bak` copy (`packages/cli/src/doctor/fixes.ts:37-51`).
+Credentials are written with mode `0600` in a `0700` directory (`packages/cli/src/connect/store.ts:140-143`). `OMEGA_HOME` replaces `~/.omega` (`packages/cli/src/connect/store.ts:206-211`). The directory-trust files live under that home (`packages/cli/src/chat/directory-trust.ts:115-126`). The `omega doctor --fix` command backs up the project chat config before writing if it exists; otherwise it creates a project override without a `.bak` copy (`packages/cli/src/doctor/fixes.ts:37-51`).
 
 </details>
 
@@ -333,13 +333,13 @@ Future AGI tracing is configured only by both keys (`packages/core/src/futureagi
 
 ## If something goes wrong
 
-- A build or install error: [Install and build](../help/troubleshooting/install-and-build.md).
-- `omega doctor` reports a failed check: [Diagnostics](../help/troubleshooting/diagnostics.md).
+- A build or install error, an old version: [Install and build](../help/troubleshooting/install-and-build.md).
+- A failed `omega doctor` check: [Diagnostics](../help/troubleshooting/diagnostics.md).
 - A run fails with `Model provider … failed: 401`: [Models and keys](../help/troubleshooting/models-and-keys.md).
 
 ## Related
 
-- [Quickstart](quickstart.md): first agent, no key, then on a real model.
-- [The omega CLI](cli.md): what each command is for.
+- [Quickstart](quickstart.md): first agent, no key, then a real model.
+- [The omega CLI](cli.md): what each command does.
 - [Project structure](project-structure.md): an agent as files, from `omega init`.
 - [Supported environments](../reference/supported-environments.md): Node versions and operating systems.

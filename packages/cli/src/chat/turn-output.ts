@@ -14,7 +14,7 @@ import {
   renderSentinelCard,
   toToolResultRecord
 } from "./stream-records.js";
-import { chatOutputColumns, indentSubsequentLines, isInteractiveChatIo, writeBesideAnswer } from "./terminal-io.js";
+import { chatOutputColumns, indentSubsequentLines, isInteractiveChatIo, speaksToPerson, writeBesideAnswer } from "./terminal-io.js";
 import type {
   ChatCommandIo,
   ChatLearnedRecord,
@@ -73,6 +73,8 @@ export interface ChatSuccessfulTurnCost {
 export interface RenderFailedTurnOutputInput {
   readonly io: ChatCommandIo;
   readonly json: boolean;
+  /** `/verbose` is on: the rows for support are printed too. */
+  readonly verbose?: boolean;
   readonly turn: number;
   readonly line: string; readonly sessionId?: string;
   readonly message: string; /** What the turn failed with. */ readonly error?: unknown; /** What refused the call, when that is a model server of this computer: "nothing is listening at …". */ readonly notRunning?: string | undefined;
@@ -128,6 +130,8 @@ export interface ChatTurnFailureRecovery {
 export interface RenderSuccessfulTurnOutputInput {
   readonly io: ChatCommandIo;
   readonly json: boolean;
+  /** `/verbose` is on: the rows about Omega's own receipts are printed too. */
+  readonly verbose?: boolean;
   readonly isTty: boolean;
   readonly turnRich: boolean;
   readonly turnLiveStream: boolean;
@@ -241,7 +245,7 @@ export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void
   const style = chatStyleFor(input.io);
   const columns = chatOutputColumns(input.io) ?? 80;
   const named = isInteractiveChatIo(input.io) ? refusedModel : undefined;
-  const script = !isInteractiveChatIo(input.io), full = !script && isContextWindowFullError(input.message); const refused = !script && !full && isAuthError(input.message); const account = script || full || refused || named !== undefined ? undefined : accountFailureLines(input.message); const secondary = [ // a full chat is named, with what to do; every other cause stays withheld
+  const script = !isInteractiveChatIo(input.io), full = !script && isContextWindowFullError(input.message); const refused = !script && !full && isAuthError(input.message); const account = script || full || refused || named !== undefined ? undefined : accountFailureLines(input.message); const secondary = speaksToPerson(input.io, input.verbose) ? recovery.failure.retried ? [style.muted(`  Tried ${recovery.failure.attempts} times.`)] : [] : [ // a full chat is named, with what to do; every other cause stays withheld
     ...(full || named !== undefined ? [] : ["  Details withheld."]),
     `  State: ${formatFailureState(recovery.failure)}`
   ].flatMap((line) => wrapReceiptLine(line, columns)).map((line) => style.muted(line));
@@ -366,7 +370,7 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
   if (afterEdit !== undefined && input.io.oneShot === true) writeBesideAnswer(input.io, `  ${sanitizeExternalTerminalText(formatCommandsAfterEdit(afterEdit))}\n`);
   if (input.run.stopReason === "turn_limit") writeBesideAnswer(input.io, "  stopped: the turn used every round --max-turns allows; raise --max-turns to give it more\n");
   if (input.refused !== undefined && input.refused.length > 0) writeOut(input.io, reducedRunRefusalLine(input.refused));
-  for (const notice of toolSecretNoticeLines(input.run, input.traceEvents ?? [], 2)) writeOut(input.io, `  ${notice}\n`); renderMemoryMaskedNotice(input, memoriesMasked); const remembered = formatRememberSecretsNotice(input.run.toolResults); if (remembered !== undefined) writeOut(input.io, `  ${remembered}\n`);
+  for (const notice of toolSecretNoticeLines(input.run, input.traceEvents ?? [], 2, speaksToPerson(input.io, input.verbose))) writeOut(input.io, `  ${notice}\n`); renderMemoryMaskedNotice(input, memoriesMasked); const remembered = formatRememberSecretsNotice(input.run.toolResults); if (remembered !== undefined) writeOut(input.io, `  ${remembered}\n`);
   writeNotSaved(input.io, effectiveMemoryWarning);
   writeNotSaved(input.io, effectiveSessionWarning);
   renderRecallCards(input);

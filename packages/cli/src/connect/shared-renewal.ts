@@ -57,6 +57,14 @@ function isSameSignIn(
   );
 }
 
+/** True when `stored` is the sign-in `held` came from, renewed or not, and not one made anew, also for the same account. */
+export function isThisSignIn(stored: ConnectCredential, held: ConnectCredential): boolean {
+  return (
+    isSameSignIn(stored, held, held.secret.reveal()) &&
+    stored.meta?.[SIGN_IN_ID] === held.meta?.[SIGN_IN_ID]
+  );
+}
+
 /** True when both are known and are not the same. */
 function differ(a: string | undefined, b: string | undefined): boolean {
   return a !== undefined && b !== undefined && a !== b;

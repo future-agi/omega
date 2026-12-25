@@ -304,6 +304,8 @@ async function runTuiTask(envelope, options) {
   ];
 
   const childEnv = {
+    // A measured run keeps the checks of a finished answer; an ordinary chat runs none (packages/cli/src/chat/answer-checks.ts).
+    OMEGA_CHAT_ANSWER_CHECKS: "on",
     ...process.env,
     TERM: "xterm-256color",
     OMEGA_HOME: homePath,

@@ -46,7 +46,7 @@ describe("story: classified turn errors in the transcript", () => {
     );
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     await submitPlain(stdin, lastFrame, "need a real next step");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("[TUI-TURN-001]"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type /login"));
     const frame = lastFrame() ?? "";
     expect(frame).toContain("rejected the current credential");
     expect(frame).toContain("/login");
@@ -75,7 +75,7 @@ describe("story: classified turn errors in the transcript", () => {
     expect(frame).toContain("/model");
     expect(frame).toContain("omega models");
     expect(frame).toContain("gpt-9");
-    expect(frame).toContain("[TUI-TURN-001]");
+    expect(frame).not.toContain("[TUI-TURN-001]");
   });
 
   it("a sandbox denial names the block and points at /sandbox", async () => {
@@ -119,9 +119,9 @@ describe("story: classified turn errors in the transcript", () => {
     );
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     await submitPlain(stdin, lastFrame, "retry the provider");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Details withheld."));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Message failed"));
     const frame = lastFrame() ?? "";
-    expect(frame).toContain("Details withheld.");
+    expect(frame).not.toContain("Details withheld.");
     expect(frame).not.toContain("upstream refused");
     expect(frame).not.toContain(SECRET);
     expect(frame).not.toContain("/Users/alice/.omega/connect.json");

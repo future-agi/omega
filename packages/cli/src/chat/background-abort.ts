@@ -76,11 +76,11 @@ export function formatInterruptSalvageNote(counts: InterruptSalvageCounts): stri
     segments.push(`kept ${counts.keptToolResults} finished tool result${counts.keptToolResults === 1 ? "" : "s"}`);
   }
   if (counts.discardedInFlightCalls > 0) {
-    segments.push(`discarded ${counts.discardedInFlightCalls} in-flight call${counts.discardedInFlightCalls === 1 ? "" : "s"}`);
+    segments.push(`stopped ${counts.discardedInFlightCalls} running tool call${counts.discardedInFlightCalls === 1 ? "" : "s"}`);
   }
   if ((counts.discardedCompletedCalls ?? 0) > 0) {
     const count = counts.discardedCompletedCalls ?? 0;
-    segments.push(`discarded ${count} completed-but-uncommitted result${count === 1 ? "" : "s"}`);
+    segments.push(`dropped ${count} result${count === 1 ? "" : "s"} that came too late`);
   }
   segments.push("your next message steers from here.");
   return `⊘ interrupted — ${segments.join(" · ")}`;

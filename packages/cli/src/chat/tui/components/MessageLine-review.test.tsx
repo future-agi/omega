@@ -24,7 +24,7 @@ it("does not wrap ordinary output merely containing recovery", () => {
   expect(frame(output, "shell", "ok")).not.toContain("ordinary-output-tail");
 });
 
-it("shows the allowlist code and full next step at 80 columns", () => {
+it("shows the full next step at 80 columns", () => {
   const name = "run_orchestration_script";
   const error = `tool '${name}' is not permitted for agent 'main' (not in its runtime tool allowlist).`;
   const { output } = previewToolResult({
@@ -36,7 +36,8 @@ it("shows the allowlist code and full next step at 80 columns", () => {
     metadata: { runtimeToolDenied: true },
   });
   const card = frame(output);
-  expect(card).toContain("[TUI-TOOL-008]");
+  expect(output).toContain("[TUI-TOOL-008]");
+  expect(card).not.toContain("[TUI-TOOL-008]");
   expect(card).toContain(
     "Type /tools to see the session's tool inventory, then ask for the task using a tool this run permits.",
   );

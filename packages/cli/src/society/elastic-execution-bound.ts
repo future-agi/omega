@@ -9,6 +9,9 @@ export function elasticToolCallAllowanceAvailable(budget: RuntimeToolCallBudget 
   } catch { return false; }
 }
 
+/** How long an elastic team works when its caller names no time, as every one of a chat does. */
+export const ELASTIC_TEAM_DEADLINE_MS = 120_000;
+
 /** One deadline/caller boundary for the complete fork-join execution, including awaited stages. */
 export function createElasticExecutionBound(caller: AbortSignal | undefined, durationMs: number, label = "elastic society") {
   if (!Number.isFinite(durationMs) || durationMs < 0) throw new RangeError("Elastic deadline must be a finite non-negative duration.");

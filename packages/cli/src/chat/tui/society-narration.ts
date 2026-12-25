@@ -126,7 +126,7 @@ export function formatSocietyRunTruthLine(
 ): string {
   const agents = truth.agentsStarted;
   const head = agents === 0
-    ? "Team finished — no member lane reported running; this answer came from a single agent."
+    ? "Team finished — no member reported running; this answer came from a single agent."
     : agents === 1
       ? "Team finished — 1 agent ran (no fan-out on this turn)."
       : `Team finished — ${agents} agents ran.`;

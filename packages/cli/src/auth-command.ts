@@ -2961,11 +2961,11 @@ function otherSignInLine(vendor: ConnectVendor): string {
 /**
  * Omega keeps one credential per vendor. Before a sign-in or a key takes the place of an account, or an account that of a
  * key, one line says so and how to keep both: a profile has its own credential store. A new API key over an old one is the
- * usual way to change a key and says nothing.
+ * usual way to change a key and says nothing, nor does a new sign-in over one that the provider has ended.
  */
 async function noteReplacedCredential(io: AuthCommandIo, store: OmegaConnectStore, vendor: ConnectVendor, incoming: "account sign-in" | "API key"): Promise<void> {
   const stored = (await store.load().catch(() => undefined))?.credentials[vendor];
-  if (stored === undefined || (stored.authMode !== "oauth" && incoming === "API key")) return;
+  if (stored === undefined || stored.ended !== undefined || (stored.authMode !== "oauth" && incoming === "API key")) return;
   const what = stored.authMode === "oauth" ? "an account sign-in" : "an API key";
   writeErr(
     io,

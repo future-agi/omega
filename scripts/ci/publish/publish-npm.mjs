@@ -14,14 +14,21 @@
 // a partial publish); with any other integrity it is refused. npm has no pending trusted publisher: one can
 // be added only to a package that exists, so the script refuses when a package of the plan is not on npm
 // yet, naming the owner's one-time bootstrap (docs/maintainers/CI-SECURITY.md, owner step 4).
+//
+// npm shows a large package only minutes after it took the upload, and a small one sooner. A package that npm
+// shows before the core library it needs cannot be installed, so the core library goes first, and the run waits
+// until npm shows it before it uploads anything that needs another package of the release. The CLI needs none and
+// does not wait. The wait has a limit and never fails the run: after it the rest is published anyway.
 // Exit 0 all published; 1 refused or a publish failed; 2 usage.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { parseFlags, REPO_ROOT, sha256File } from "./lib.mjs";
-import { packageDocument } from "./npm-upload.mjs";
+import { packageDocument, RETRY } from "./npm-upload.mjs";
+import { coreLibrary } from "./plan.mjs";
 
 const HERE = join(REPO_ROOT, "scripts", "ci", "publish");
 const TOKEN_VARIABLES = ["NODE_AUTH_TOKEN", "NPM_TOKEN", "NPM_CONFIG__AUTH", "NPM_CONFIG__AUTHTOKEN", "npm_config__auth", "npm_config__authToken"];
@@ -34,6 +41,9 @@ export function environmentRefusals(env) {
   if (!env.ACTIONS_ID_TOKEN_REQUEST_URL || !env.ACTIONS_ID_TOKEN_REQUEST_TOKEN) reasons.push("this job has no OIDC endpoint (id-token: write), so trusted publishing cannot authenticate");
   return reasons;
 }
+
+/** How long one run waits for npm in all, and how often it looks. The job itself may take 30 minutes. */
+export const WAIT = { limitMs: 15 * 60 * 1000, everyMs: 15 * 1000 };
 
 /** Whether the installed libnpmpublish is the one package.json pins. */
 function assertPinnedLibrary() {
@@ -83,6 +93,78 @@ export async function decideAll(items, read) {
   return items.map((item) => ({ ...item, action: decide(item, documents.get(item.published)) }));
 }
 
+/** npm's document of a package as `npm install` reads it, asked once and briefly: untilShown asks again. */
+export function shownDocument(name, fetchImpl = fetch) {
+  const asInstalled = (url, init) => fetchImpl(url, { ...init, headers: { accept: "application/vnd.npm.install-v1+json" }, signal: AbortSignal.timeout(20_000) });
+  return packageDocument(name, { retry: { ...RETRY, retries: 0 }, fetchImpl: asInstalled });
+}
+
+/**
+ * Waits until npm shows every one of `items`, for `limitMs` at most. An unclear answer counts as "not yet".
+ * It never throws, because these packages are uploaded already: resolves to whether npm shows them all.
+ */
+export async function untilShown(items, read, { limitMs, everyMs, now = Date.now, pause = sleep, log = console.log } = WAIT) {
+  const names = (list) => list.map((item) => `${item.published}@${item.version}`).join(", ");
+  const start = now();
+  let hidden = items;
+  for (let look = 0; ; look += 1) {
+    const documents = await Promise.all(hidden.map((item) => Promise.resolve(item.published).then(read).catch(() => null)));
+    hidden = hidden.filter((item, i) => !Object.hasOwn(documents[i]?.versions ?? {}, item.version));
+    const passed = now() - start;
+    if (hidden.length === 0) {
+      log(`publish-npm: npm shows ${names(items)} after ${Math.round(passed / 1000)} s`);
+      return true;
+    }
+    if (passed + everyMs > limitMs) {
+      log(`publish-npm: npm does not show ${names(hidden)} after ${Math.round(passed / 1000)} s; going on. What needs it cannot be installed until npm does`);
+      return false;
+    }
+    if (look === 0) log(`publish-npm: waiting until npm shows ${names(hidden)}, ${Math.round(limitMs / 60_000)} minutes at most`);
+    await pause(everyMs);
+  }
+}
+
+/**
+ * Uploads every item of the plan that npm does not show yet, in the plan's order. Once the core library is
+ * uploaded, the first item that needs another package of the release waits until npm shows the core library
+ * and what this run uploaded before it.
+ *
+ * A failed upload ends the run until the core library is up. After it, it holds back only what needs the failed
+ * package, and the run ends red with every name: in a run that is started again, npm refuses a package it has
+ * taken and does not show yet, such as the CLI, and the libraries must still get there.
+ */
+export async function publishAll(items, core, { upload, wait, log = console.log }) {
+  const again = "run the job again once the cause is fixed and npm shows what is uploaded: only what it shows is skipped";
+  const uploaded = [];
+  const missing = new Map();
+  let unseen = [];
+  let coreIsUp = false;
+  for (const item of items) {
+    const label = `${item.published}@${item.version}`;
+    const lacks = item.needs.filter((name) => missing.has(name));
+    if (item.action === "skip") log(`publish-npm: ${label} is already on npm with these bytes; skipped`);
+    else if (lacks.length > 0) missing.set(item.published, `${label} was left out because it needs ${lacks.join(" and ")}`);
+    else {
+      if (unseen.length > 0 && item.needs.length > 0) {
+        await wait(unseen);
+        unseen = [];
+      }
+      try {
+        await upload(item);
+        uploaded.push(item);
+      } catch (error) {
+        if (!coreIsUp) throw new Error(`${error.message}; ${again}`);
+        missing.set(item.published, error.message);
+      }
+    }
+    if (item.published === core) {
+      coreIsUp = true;
+      unseen = [...uploaded];
+    }
+  }
+  if (missing.size > 0) throw new Error(`${[...missing.values()].join("; ")}; ${again}`);
+}
+
 /**
  * The environment of npm-upload.mjs. The provenance statement is built from the runner's own variables
  * (GITHUB_REPOSITORY_ID, GITHUB_WORKFLOW_REF, RUNNER_ENVIRONMENT and more), so every GITHUB_*, RUNNER_*
@@ -119,18 +201,16 @@ async function main() {
       const sha256 = sha256File(tarballOf(item));
       if (sha256 !== item.sha256) throw new Error(`${item.tarball} has sha256 ${sha256}; the plan says ${item.sha256}`);
     }
-    for (const item of await decideAll(plan.npm, packageDocument)) {
+    const upload = (item) => {
       const label = `${item.published}@${item.version}`;
-      if (item.action === "skip") {
-        console.log(`publish-npm: ${label} is already on npm with these bytes; skipped`);
-        continue;
-      }
       uploads += 1;
       const args = [join(HERE, "npm-upload.mjs"), "--tarball", tarballOf(item), "--integrity", item.integrity];
       const result = spawnSync(process.execPath, args, { env: uploadEnvironment(process.env, home), stdio: ["ignore", "inherit", "inherit"] });
-      if (result.status !== 0) throw new Error(`publishing ${label} failed; run the job again once the cause is fixed: what is on npm already is skipped`);
+      if (result.status !== 0) throw new Error(`publishing ${label} failed`);
       console.log(`publish-npm: published ${label} with provenance`);
-    }
+    };
+    const wait = (items) => untilShown(items, (name) => shownDocument(name));
+    await publishAll(await decideAll(plan.npm, packageDocument), coreLibrary(plan.names), { upload, wait });
   } catch (error) {
     console.error(`publish-npm: ${error.message}${uploads === 0 ? "; nothing was published" : ""}`);
     process.exitCode = 1;

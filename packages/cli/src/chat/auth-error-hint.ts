@@ -309,7 +309,7 @@ function providerDisplayText(text: string, maxChars: number): string {
 }
 
 /** Extract only a provider's reason field; never render a request or the raw error envelope. */
-function providerReasonExcerpt(message: string): string {
+export function providerReasonExcerpt(message: string): string {
   const start = message.indexOf("{");
   const end = message.lastIndexOf("}");
   if (start >= 0 && end > start) {
@@ -849,6 +849,13 @@ export function accountFailureLines(message: string): readonly [cause: string, f
   if (![revoked, auth, usage, quota, copilot, forbidden].some((known) => known === headline)) return undefined;
   const cause = headline.slice("Message failed: ".length);
   return [`${cause.charAt(0).toUpperCase()}${cause.slice(1)}`, fix];
+}
+
+/** Which failure of the account behind a request `message` is, or undefined for one that is not about the account. */
+export function accountFailureKind(message: string) {
+  const [headline] = decorateTurnError(message).split("\n");
+  const kinds = ["revoked", "auth", "usage", "quota", "copilot", "entitlement"] as const;
+  return kinds.find((kind) => CLASSIFIED_TURN_FAILURE_HEADLINES[kind] === headline);
 }
 
 /** The variable that gives a model call more time, when `message` is the failure of one of Omega's own time limits (core names the option in it). */

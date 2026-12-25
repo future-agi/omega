@@ -155,6 +155,7 @@ import {
 } from "./chat/command-palette.js";
 import { chatHelpText } from "./chat/help-text.js";
 import {
+  type ChatTyping,
   createChatBufferedLineQueueController,
   lineSource
 } from "./chat/input-source.js";
@@ -305,7 +306,7 @@ import { goesOnElsewhere, onPreviousDefault, resolveAutoModelBackend } from "./c
 import { canChatOn, type ConnectVendor } from "./connect/store.js";
 import { profileConnectStore } from "./chat/profiles.js";
 import { createChatToolRuntime } from "./chat/tool-runtime.js";
-import { fullAccessApprovesPageSave } from "./chat/fetched-page-save-consent.js";
+import { mayKeepFetchedPage } from "./chat/fetched-page-save-consent.js";
 import { readUnconfinedAnswer } from "./chat/plugin-confinement.js";
 import { buildChatWorkflowRunInput } from "./chat/workflow-run-input.js";
 import { operatorRouteOptsIntoSignalRouting, organismSignalAutoRouteEnabled } from "./chat/organism-workflow-choice.js";
@@ -546,6 +547,11 @@ export async function chatCommand(
       if (!await setupForHeldMessage(held, launch.args, sessionIo)) return 1;
       exitCode = await runChatCommand(launch.args, { ...sessionIo, firstMessage: held }, setup, promptText);
     }
+    for (let again = setup.signIn; again !== undefined; again = setup.signIn) {
+      setup.signIn = undefined;
+      const next = await signInAgain(again, launch.args, sessionIo); setup.kept = next.kept;
+      exitCode = await runChatCommand(next.args, next.io, setup, promptText);
+    }
   } finally {
     await setup.release?.();
   }
@@ -556,6 +562,10 @@ interface ChatSetupRelease {
   release?: (() => Promise<void>) | undefined;
   /** A message typed with no model connected: the chat ended so setup can run, and starts again with it. */
   heldMessage?: string | undefined;
+  /** The provider ended the sign-in or key, and the person signs in again: the chat ended so that can run, and goes on. */
+  signIn?: SignInAgain | undefined;
+  /** The messages that were not sent before that sign-in. */
+  kept?: KeptMessages | undefined;
 }
 
 /** The body of {@link chatCommand}. It hands the caller the release of what setup holds, and clears it once the loop's own cleanup takes over. */
@@ -778,6 +788,7 @@ async function runChatCommand(
       process.stderr.write(`omega chat: ${trustArgv.notice}\n`);
     }
     if (trustCeremonyNeededAfterArgv(trustArgv, { workspaceRoot: trustWorkspaceRoot, env: trustEnv })
+      && setup.kept === undefined // asked already: the chat only stood aside for a sign-in
       && lineModeTrustCardAsks(io, { json: hasFlag(args, "--json"), oneShot })) {
       const write = (text: string): void => writeOut(io, text);
       await runLineModeTrustCard({
@@ -1090,7 +1101,7 @@ async function runChatCommand(
         provider: reasoningProvider,
         browserDismissConsent: ["1", "true", "yes", "on"].includes((io.env ?? process.env).OMEGA_BROWSER_DISMISS_CONSENT?.trim().toLowerCase() ?? ""),
         browserConfirm: () => (request) => requestChatConfirmation(promptIo, isTty && !json, request), // read when asked: the prompt is built after the runtime
-        pageSavePreapproved: (path) => fullAccessApprovesPageSave({ path, mode: refusedTeamChanges.permissionMode(operatorState.permissionMode), profile: promptIo.getPermissionProfile(), env: io.env ?? process.env }),
+        mayKeepPage: (path) => { const mode = refusedTeamChanges.permissionMode(operatorState.permissionMode); return mayKeepFetchedPage({ path, mode, profile: promptIo.getPermissionProfile(), env: io.env ?? process.env, changesRefused: refusedTeamChanges.refused() && mode !== "auto-edit", personIsThere: promptIo.confirm !== undefined || hasInteractiveApprovalInput(promptIo, isTty && !json) }); },
         getSessionSpend: () => sessionSpend,
         config,
         workspaceRoot,
@@ -1660,7 +1671,7 @@ async function runChatCommand(
     model: activeProviderId,
     tools,
     // MCP servers are operator-enabled; Omega MCP v3.1 smart routing auto-defers >12 MCP tools behind tool_search unless opted out.
-    oneShot,
+    oneShot, personAtTerminal: person,
     alwaysVisibleToolNames: [
       ...(toolRuntime.mcpSmartRouting?.active === true
         ? [...toolRuntime.mcpSmartRouting.eagerToolNames, "tool_search"] // the only way to the withheld ones, also in one-shot mode
@@ -2434,6 +2445,7 @@ async function runChatCommand(
     return true;
   };
   let lineToPutBack: string | undefined; const takeDraft = (): string | undefined => { if (lineToPutBack === undefined || rulesInUse.refusal(lineInnerProvider) !== undefined) return undefined; const draft = lineToPutBack; lineToPutBack = undefined; return draft; }; // a message that was not sent: while its model is refused the line stays free for /model
+  let typing = (): ChatTyping => ({ begun: "" }); // at a terminal
   // The terminal line editor writes redraws directly to stdout; do not mount it on a protocol stream.
   inputCoordinator.setActiveIterator(lineSource(eventsOutput === undefined ? io : { ...io, isTty: false }, completionSource, {
     history: restoredInputHistory,
@@ -2443,6 +2455,7 @@ async function runChatCommand(
     bufferedLineQueue,
     deferBufferedLines: true,
     onPhysicalSubmission: inputCoordinator.stampPhysicalSubmission,
+    watchTyping: (read) => { typing = read; },
     takeDraft
   })[Symbol.asyncIterator](), () => bufferedLineQueue.dequeue());
   // A turn's loop pass ends when the loop asks for the next line; after a signal, no line is read.
@@ -2471,6 +2484,10 @@ async function runChatCommand(
     if (json) process.stderr.write(summary); else writeOut(io, summary);
   };
   // set when the operator's input ends (end of piped stdin), not on /exit or a signal.
+  let accessQuestion: LineAccessQuestion | undefined; // after a sign-in, key or plan ended (chat/line-access-ended.ts)
+  let endedCredential: ProviderCredential | undefined; // the one that connect.json has noted as ended, until it answers
+  let newerTakenFor: string | undefined; // the message that is sent again with a newer sign-in or key, until an answer comes
+  const nextLines = [...setup.kept?.waiting ?? []], notSentYet = setup.kept?.refused; setup.kept = undefined; // what an answer to that question runs and sends
   let operatorInputEnded = false; const sayUpdateLine = json || !isTty ? undefined : lineModeUpdates(io, workspaceRoot, () => { const chat = liveChatSessionRef(sessionStore); return turn > 0 && !sessionRecord.id.startsWith("chat-ephemeral-") ? chat?.sessionId ?? sessionId : undefined; });
   const chatTurnLines = (async function* endTurnPasses(): AsyncGenerator<{
     rawLine: string; origin: "schedule" | "operator";
@@ -2478,10 +2495,23 @@ async function runChatCommand(
     let lastWasScheduled = false;
     try {
       if (io.firstMessage !== undefined) {
-        writeOut(io, `\nyou\n  ${io.firstMessage}\n`);
+        if (io.firstMessage !== SEND_AGAIN) writeOut(io, `\nyou\n  ${io.firstMessage}\n`);
         yield { rawLine: io.firstMessage, origin: "operator" };
       }
       while (!stopping) {
+        // The question is over once the chat has another connection than the one that ended.
+        if (accessQuestion !== undefined && providerCredential(lineInnerProvider) !== accessQuestion.sent) {
+          const { lines, note } = sentAfterQuestion(accessQuestion);
+          accessQuestion = undefined; nextLines.push(...lines); writeOut(io, note);
+        } else if (accessQuestion?.goesOn === true && nextLines.length === 0) {
+          accessQuestion = { ...accessQuestion, goesOn: false }; writeOut(io, NOT_CONNECTED);
+        }
+        const next = nextLines.shift();
+        if (next !== undefined) {
+          if (!next.startsWith("/")) writeOut(io, `\nyou\n  ${next}\n`);
+          yield { rawLine: next, origin: "operator" };
+          continue;
+        }
         // Give buffered operator input a slot between scheduled turns without waiting for new input.
         const scheduled = lastWasScheduled && bufferedLineQueue.size() > 0 ? undefined : scheduledPrompts.shift();
         if (scheduled !== undefined) {
@@ -2505,6 +2535,20 @@ async function runChatCommand(
   })();
   // With no model at all, a person's first message leads into setup and is sent afterwards, instead of being echoed. Not when setup cannot read the saved keys.
   const holdsKeylessMessage = keylessFallback && !await (await import("./chat-command/env-key-question.js")).noteClosedSavedKeys(io) && person && io.firstMessage === undefined && !hasFlag(args, "--no-onboarding");
+  const isMessageLine = (line: string): boolean => !/^\s*(?:$|[/!])/u.test(line) && ![CHAT_COMMAND_QUIT_COMMANDS, CHAT_COMMAND_STOP_COMMANDS].some((words) => words.has(line.trim().toLowerCase()));
+  const askAccess = async (ended: EndedAccess, sent: ProviderCredential, refused?: string): Promise<void> => {
+    accessQuestion = await lineAccessQuestion(ended, sent, refused, () => {
+      const queued = bufferedLineQueue.removeMatching(isMessageLine);
+      queued.forEach(activeTurnCommands.noteLineDequeued);
+      return { lines: [...nextLines.splice(0), ...queued], begun: typing().begun };
+    }, io.env ?? process.env);
+    writeOut(io, lineAccessText(ended, accessQuestion));
+  };
+  if (person && !oneShot && !keylessFallback && io.provider === undefined) {
+    const sent = providerCredential(lineInnerProvider), ended = endedBefore(sent, io.env ?? process.env);
+    if (sent !== undefined && ended !== undefined) { endedCredential = sent; await askAccess(ended, sent, notSentYet); }
+    else lineToPutBack = notSentYet;
+  }
   let jsonlLineNumber = 0;
   const emitHardBudgetStop = (budgetErr: { readonly message: string; readonly budgetUsd: number; readonly spentUsd: number }): void => {
     hardBudgetExitCode = CHAT_HARD_BUDGET_EXIT_CODE;
@@ -2586,6 +2630,29 @@ async function runChatCommand(
           writeOut(io, "\n  stopped by operator. Transcript and project memory are preserved.\n");
         }
         break;
+      }
+
+      if (accessQuestion !== undefined && isMessageLine(line) && !typedAfterQuestion(accessQuestion, line, typing().sentAt)) {
+        accessQuestion = { ...accessQuestion, waiting: [...accessQuestion.waiting, line], begun: "" };
+        writeOut(io, BEGUN_BEFORE);
+        continue;
+      }
+      const choice = typedAccessChoice(accessQuestion, line);
+      if (choice !== undefined && accessQuestion !== undefined) {
+        const { sent, refused, waiting } = accessQuestion;
+        if (choice.kind === "go-on") {
+          accessQuestion = { ...accessQuestion, goesOn: true };
+          nextLines.push(`/model ${choice.vendor}/${choice.model}`);
+          continue;
+        }
+        accessQuestion = undefined;
+        if (choice.kind === "sign-in") {
+          setup.signIn = { vendor: sent.vendor, account: choice.account, sessionId: liveChatSessionRef(sessionStore)?.sessionId ?? sessionId, kept: { refused, waiting } };
+          break;
+        }
+        const kept = [...(refused === undefined ? [] : [refused]), ...waiting];
+        if (kept.length > 0) lineToPutBack = kept.join("\n");
+        continue;
       }
 
       // X4: a `!command` line is a quick-shell action — routed through the protection gate + sandbox,
@@ -2688,6 +2755,7 @@ async function runChatCommand(
     const ruleRefusal = operatorInput && usingReadline && !autoModelMode && slashTurnInput === undefined ? rulesInUse.refusal(lineInnerProvider) : undefined;
     if (ruleRefusal !== undefined) { writeOut(io, `\n  ${ruleRefusal} Then your message is on the input line again.\n\n`); lineToPutBack = [lineToPutBack, line].filter((kept) => kept !== undefined).join("\n"); continue; }
     if (operatorInput) lineToPutBack = undefined;
+    if (accessQuestion !== undefined) { nextLines.push(...accessQuestion.waiting); accessQuestion = undefined; } // this message goes to a model
     // Phase 2B capture: detect a correction/convention signal on this turn. A `/correct`·`/learn`
     // command or a natural lead-in (`always …`/`from now on …`/`remember: …`) yields the convention
     // text; everything else is a normal turn (`undefined`). The model still sees the readable line
@@ -2770,7 +2838,7 @@ async function runChatCommand(
         writeOut(io, `${notice}\n`);
       }
       // S5: print cognition header on the live-streaming real-TTY path ONLY (never in tests/pipes, nor a one-shot's turn).
-      if (turnLiveStream && io.oneShot !== true) {
+      if (turnLiveStream && io.oneShot !== true && operatorState.verboseMode) {
         const color = io.color ?? (isTty && process.env.NO_COLOR === undefined);
         writeOut(io, renderCognitionHeader(lastCognitionClass, { color }) + "\n");
       }
@@ -2899,7 +2967,7 @@ async function runChatCommand(
       routeText: slashTurnInput === undefined ? prompt : line,
       backgroundMerge: turnBackgroundMerge !== undefined,
       override: workflowRouteState.getMode(),
-      societyRoutesViaTaskTree: true,
+      societyRoutesViaTaskTree: true, personAtTerminal: person,
       organismAutoRoute: organismSignalAutoRouteEnabled(io.env ?? process.env) ||
         operatorRouteOptsIntoSignalRouting(workflowRouteState.getMode()),
       sessionId: liveSessionId,
@@ -3327,8 +3395,20 @@ async function runChatCommand(
         turnApprovalsAsked = 0;
         turnApprovalsGranted = 0;
         turnApprovalsDenied = 0;
+        const asked = askedModel(activeProvider, { model, provider: askedBackend }, io.env ?? process.env), sent = providerCredential(lineInnerProvider), ended = person && !oneShot && reducedStop === undefined ? endedAccess(runError, sent, asked) : undefined;
+        const unanswered = person && !oneShot ? renewalUnanswered(runError, sent) : undefined;
         if (reducedStop !== undefined) renderReducedRunStop({ io: legacyRecordIo, json, turn, line, sessionId: liveSessionId, stop: reducedStop });
-        else renderFailedTurnOutput({ io: legacyRecordIo, json, turn, line, sessionId: liveSessionId, error: runError, message: json || !isInteractiveChatIo(io) ? message : failedTurnMessage(runError), notRunning: localServerNotRunning(runError)?.what, untrustedCertificate: isTlsCertificateVerificationError(runError), askedWaitMs: namedWaitMs(runError), ...(streamed.trim().length > 0 && isAnswerCutError(runError) ? { answerCut: true } : {}), ...(initiator !== undefined ? { initiator } : {}), attempt, maxAttempts, asked: askedModel(activeProvider, { model, provider: askedBackend }, io.env ?? process.env), ...(oneShot ? { oneShot: oneShotFailureContext(cfgArgs, model, liveSessionId, sessionRecord.id) } : {}) });
+        else if (ended !== undefined && sent !== undefined) {
+          const typed = /^\/(?:retry|again|rerun|regenerate)\b/u.test(line) ? prompt : line, refused = operatorInput && streamed.length === 0 && toolCalls.length === 0 ? typed : undefined;
+          if (newerTakenFor !== typed && await sent.hasNewer?.().catch(() => false) === true) { // signed in again meanwhile, in another window say
+            writeOut(io, `\n  ${newerAccessText(sent, refused !== undefined)}\n`);
+            if (refused !== undefined) { newerTakenFor = refused; nextLines.unshift(SEND_AGAIN); }
+          } else {
+            if (ended.mark !== undefined && sent.markEnded !== undefined) { endedCredential = sent; await sent.markEnded(ended.mark).catch(() => false); }
+            await askAccess(ended, sent, refused);
+          }
+        } else if (unanswered !== undefined) writeOut(io, `\n  ${unanswered}\n\n`);
+        else renderFailedTurnOutput({ io: legacyRecordIo, json, verbose: operatorState.verboseMode, turn, line, sessionId: liveSessionId, error: runError, message: json || !isInteractiveChatIo(io) ? message : failedTurnMessage(runError), notRunning: localServerNotRunning(runError)?.what, untrustedCertificate: isTlsCertificateVerificationError(runError), askedWaitMs: namedWaitMs(runError), ...(streamed.trim().length > 0 && isAnswerCutError(runError) ? { answerCut: true } : {}), ...(initiator !== undefined ? { initiator } : {}), attempt, maxAttempts, asked: askedModel(activeProvider, { model, provider: askedBackend }, io.env ?? process.env), ...(oneShot ? { oneShot: oneShotFailureContext(cfgArgs, model, liveSessionId, sessionRecord.id) } : {}) });
         legacyTurnAwaitingRecord = undefined;
       }
       if (autoModelMode && rulesRefusedErrorIn(runError) === undefined && namesModelRefusal(message)) autoModelRefusals.add(askedBackend, model);
@@ -3443,7 +3523,7 @@ async function runChatCommand(
 
     // S5 Glass Mind — update lastRunOutput for /why (item 2+3). Updated only on success so /why
     // always attributes the most recent COMPLETED run, not an interrupted or errored one.
-    lastTurnFailed = false; turnsAnswered += 1;
+    lastTurnFailed = false; turnsAnswered += 1; newerTakenFor = undefined; if (endedCredential !== undefined && endedCredential === providerCredential(lineInnerProvider)) { await endedCredential.markEnded?.(undefined).catch(() => false); endedCredential = undefined; }
     lastRunOutput = run;
 
     // Phase 2B capture→promote→store: if this turn carried a correction AND learning is enabled,
@@ -3613,6 +3693,7 @@ async function runChatCommand(
     else renderSuccessfulTurnOutput({
       io: legacyRecordIo,
       json,
+      verbose: operatorState.verboseMode,
       isTty,
       turnRich,
       turnLiveStream,
@@ -4231,3 +4312,6 @@ import { savedKeyPlaces, SignedOutProviders } from "./chat/tui/signed-out-provid
 import { namedWaitMs } from "./chat/asked-wait.js";
 import { unreadMessagesNote } from "./chat/session-controls.js";
 import { toolsCountedInWindow } from "./chat/tool-surface.js";
+import { hasInteractiveApprovalInput } from "./chat/approval-gate.js"; // last, so no line above moves
+import { endedAccess, type EndedAccess, endedBefore, newerAccessText, renewalUnanswered, SEND_AGAIN } from "./chat/ended-access.js";
+import { BEGUN_BEFORE, NOT_CONNECTED, type KeptMessages, type LineAccessQuestion, lineAccessQuestion, lineAccessText, sentAfterQuestion, signInAgain, type SignInAgain, typedAccessChoice, typedAfterQuestion } from "./chat/line-access-ended.js";

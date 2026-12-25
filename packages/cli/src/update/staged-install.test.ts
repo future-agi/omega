@@ -67,7 +67,7 @@ function install(
   npm: (stagingPrefix: string, env: NodeJS.ProcessEnv) => string | undefined | void,
   seams: StagedInstallSeams = {},
   env: NodeJS.ProcessEnv = process.env,
-  options: { readonly acceptMissing?: boolean } = {},
+  options: { readonly acceptMissing?: boolean; readonly backTo?: string } = {},
 ): ReturnType<typeof installStagedNpm> {
   return installStagedNpm({
     ...options,
@@ -129,6 +129,36 @@ describe("installing a new version beside the installed one", () => {
       replaced: false,
     });
     expectOldCopy(same);
+  });
+
+  it("never puts an older version in the installed one's place, unless a person goes back to it", async () => {
+    const at = installed();
+    for (const [given, backTo] of [
+      ["0.9.0", undefined],
+      ["1.0.0-rc.1", undefined],
+      ["0.8.0", "0.9.0"],
+    ] as const) {
+      const options = backTo === undefined ? {} : { backTo };
+      expect(
+        await install(at.prefix, (staging) => writeNpmInstall(staging, given), {}, process.env, options),
+      ).toEqual({
+        ok: false,
+        reason: `npm gave omega ${given}, which is older than the installed 1.0.0`,
+        oldCopyKept: true,
+        npmFailed: false,
+        older: given,
+      });
+      expectOldCopy(at);
+    }
+    const back = await install(
+      at.prefix,
+      (staging) => writeNpmInstall(staging, "0.9.0"),
+      {},
+      process.env,
+      { backTo: "0.9.0" },
+    );
+    expect(back).toEqual({ ok: true, version: "0.9.0", replaced: true });
+    expect(run(at.bin, "--version")).toBe("0.9.0");
   });
 
   it("keeps the installed copy when the new one reports its version but its chat does not load", async () => {
@@ -386,11 +416,6 @@ describe("installing a new version beside the installed one", () => {
     });
     expect(half).toMatchObject({ ok: false, reason: `${live} was changed while this ran` });
     expect(existsSync(path.join(live, "omega-launch.cjs"))).toBe(true);
-    // An older version than the installed one is fine when nothing changed: that is what a rollback installs.
-    const back = installed();
-    expect(
-      await install(back.prefix, (staging) => writeNpmInstall(staging, "0.9.0")),
-    ).toMatchObject({ ok: true, version: "0.9.0" });
   });
 
   it("does not replace an omega command that npm did not make", async () => {

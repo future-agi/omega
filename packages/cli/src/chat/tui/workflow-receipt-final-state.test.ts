@@ -95,7 +95,7 @@ describe("settled footer after a task-tree turn", () => {
 
     const chip = workflowReceiptHudChip(receipt);
     expect(chip.label).toBe("blocked · /task-tree --json");
-    expect(workflowReceiptSettledLine(receipt)?.label).toMatch(/^blocked · /u);
+    expect(workflowReceiptSettledLine(receipt)?.label).toMatch(/^the plan is blocked · /u);
   });
 
   it("keeps in progress for lanes that are genuinely still running", () => {

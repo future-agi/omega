@@ -17,7 +17,7 @@ import {
   toolCallRecordsFromModelStreamEvent,
   toolResultForStdout,
 } from "../chat/stream-records.js";
-import { isInteractiveChatIo, writeBesideAnswer } from "../chat/terminal-io.js";
+import { isInteractiveChatIo, speaksToPerson, writeBesideAnswer } from "../chat/terminal-io.js";
 import { replacedChangeNotice } from "../chat/tui/tool-output-preview.js";
 import type { ChatCommandIo, ChatToolCallRecord } from "../chat/types.js";
 import { contentToText, writeOut } from "../chat/utils.js";
@@ -175,7 +175,7 @@ export async function runChatCommandTurnRuntime(
           } else if (event.kind === "model.requested") {
             if (repairTurn !== undefined && typeof event.data.turn === "number" && event.data.turn > repairTurn) {
               input.activity.stop();
-              writeOut(input.io, "  Check objected; starting a repair round.\n");
+              writeOut(input.io, speaksToPerson(input.io, input.verboseTools) ? "  Checking the answer once more.\n" : "  Check objected; starting a repair round.\n");
               repairTurn = undefined;
             }
             presentedTextInModelCall = false;
@@ -270,7 +270,7 @@ export async function runChatCommandTurnRuntime(
           if (event.kind === "model.stream.delta") input.held?.hold();
           handleStreamRender(event, input.io, (text) => {
             streamed += text; printed ||= input.held === undefined && (!input.turnRich || input.turnLiveStream);
-          }, input.turnRich, input.turnLiveStream);
+          }, input.turnRich, input.turnLiveStream, speaksToPerson(input.io, input.verboseTools));
           if (event.kind === "model.stream.tool_call" && input.held !== undefined) { input.held.pass(); printed = true; }
           if (event.kind === "model.stream.retracted") {
             // A held rejection retracts before the repair request is assembled. Keep a neutral
@@ -301,7 +301,7 @@ export async function runChatCommandTurnRuntime(
           if (!input.json) {
             modelActivityActive = false;
             input.activity.stop();
-            writeOut(input.io, renderToolResultCard(shown, { verbose: input.verboseTools }));
+            writeOut(input.io, renderToolResultCard(shown, { verbose: input.verboseTools, person: speaksToPerson(input.io, input.verboseTools) }));
             // Only a person's chat says it on screen; a script's output stays as it was, and the model is told either way.
             const replaced = isInteractiveChatIo(input.io) && input.io.oneShot !== true ? replacedChangeNotice(result.content, "line") : undefined;
             if (replaced !== undefined) writeOut(input.io, `  ${replaced}\n`);

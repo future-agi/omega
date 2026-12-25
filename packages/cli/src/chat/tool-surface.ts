@@ -33,7 +33,7 @@ export interface ChatToolSurface {
    */
   readonly mcpToolNames?: ReadonlySet<string>;
   /** Why this mode was chosen, for receipts and tests. */
-  readonly reason: string;
+  readonly reason: string; /** No word of a message loads agent tools: the model finds them with `tool_search`. */ readonly modelDecides?: boolean; /** A person types this chat: its prompt holds the facts about agents. A script's stays without them. */ readonly personAtTerminal?: boolean;
 }
 
 /**
@@ -193,7 +193,7 @@ export interface ResolveChatToolSurfaceInput {
    * True for non-interactive one-shot headless invocations (`omega chat "<prompt>"`), which default
    * to the minimal-entropy `"lean"` engineering surface unless `OMEGA_CHAT_TOOL_SURFACE=core|full`.
    */
-  readonly oneShot?: boolean;
+  readonly oneShot?: boolean; /** A person types this chat; `OMEGA_CHAT_ORGANISM_AUTO=1` opts back into words. */ readonly personAtTerminal?: boolean;
   /**
    * Set when the assembly must keep its exact inventory: Terminal-Bench release and benchmark hard
    * isolation publish that inventory in receipts and parity attestations.
@@ -207,7 +207,7 @@ export function resolveChatToolSurface(input: ResolveChatToolSurfaceInput): Chat
   }
   const explicit = input.env[CHAT_TOOL_SURFACE_ENV]?.trim().toLowerCase();
   if (explicit === "full") {
-    return { mode: "full", deferred: new Set(), reason: `${CHAT_TOOL_SURFACE_ENV}=full` };
+    return { mode: "full", deferred: new Set(), reason: `${CHAT_TOOL_SURFACE_ENV}=full`, ...(input.personAtTerminal === true ? { personAtTerminal: true } : {}) };
   }
   const names = new Set(input.tools.map((tool) => tool.name));
   const useLean = explicit === "lean" || (input.oneShot === true && explicit !== "core");
@@ -218,7 +218,7 @@ export function resolveChatToolSurface(input: ResolveChatToolSurfaceInput): Chat
   const deferred = new Set([...names].filter((name) => !visible.has(name)));
   return {
     mode: useLean ? "lean" : "core",
-    deferred,
+    deferred, ...(input.personAtTerminal === true && !organismSignalAutoRouteEnabled(input.env) ? { modelDecides: true } : {}), ...(input.personAtTerminal === true ? { personAtTerminal: true } : {}),
     mcpToolNames: new Set<string>(),
     reason: useLean ? "minimal-entropy headless engineering surface" : "default core coding surface"
   };
@@ -280,3 +280,11 @@ export const CHAT_TOOL_SEARCH_OPTIONS: ToolSearchToolOptions = Object.freeze({
 export function searchableChatTool(tool: Pick<ToolDefinition, "name" | "description" | "inputSchema">): SearchableTool {
   return { name: tool.name, description: tool.description, inputSchema: tool.inputSchema };
 }
+
+/** What each tool that starts agents says first: an order is its work, a question about agents is not. */
+export const STARTS_AGENTS =
+  "Starts agents. Use it for work the person wants done, such as \"use the society to compare these five libraries\"; " +
+  "a question about agents, teams or their limits is answered in words, without this tool. ";
+
+// Imported last (imports are hoisted), so the lines above keep their numbers (docs cite them).
+import { organismSignalAutoRouteEnabled } from "./organism-workflow-choice/auto-route.js";

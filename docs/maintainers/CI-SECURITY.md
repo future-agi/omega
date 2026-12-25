@@ -286,7 +286,12 @@ Then:
    each package. It refuses, with nothing published, when a package does not exist on npm yet, when npm
    holds the version with other bytes, when a higher release is already published, and when any answer is
    unclear. A version npm holds with the same bytes is skipped, so a run that stopped half way is run again.
-   Then it starts `npm-upload.mjs` once per package, in the plan's order.
+   Then it starts `npm-upload.mjs` once per package, in the plan's order: the core library first, then the
+   CLI and the few libraries that need no other package of the release, then the rest. Before the rest it
+   waits until npm shows the core library, 15 minutes at most, because npm shows a large package only minutes
+   after the upload and nothing that needs it can be installed before. At the limit it says so in the log and
+   goes on. An upload that fails after the core library holds back only what needs that package, and the job
+   ends red. Run it again when npm shows what is uploaded: npm refuses a version it has taken already.
 
 ### The npm upload without the npm program
 

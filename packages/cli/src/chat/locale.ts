@@ -230,7 +230,7 @@ const COPY: Readonly<Record<OmegaLocale, LocaleCopy>> = {
     commandError: "hit an error.",
     recovery: {
       model: "Fix: type /model to pick one, or run `omega models` to see the catalog.",
-      sandbox: "Fix: type /sandbox to see what's allowed, or /mode to change permission posture.",
+      sandbox: "Fix: type /sandbox to see what's allowed, or /mode to change what Omega may do.",
       auth: "Fix: type /login to sign in again or choose an API key.",
       network: "Fix: check your internet connection and retry.",
       usage: "Try /help {token} for usage.",

@@ -1,9 +1,9 @@
 /**
- * Full access and the page a web fetch saves. `web_fetch` keeps the whole response as a file in the workspace, and that
- * save asks on its own, after the approval gate has let the call through. It asked in full access too, so a session
- * started with `--dangerously-allow-all-tools` waited on a card nobody was there to answer.
+ * The page a web fetch keeps. `web_fetch` keeps the whole response as a file of Omega's own in the workspace. That used to
+ * bring a card of its own after the one about the web page, with the size and a hash of the page in its text, so "always"
+ * never counted for the next page.
  */
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { InMemoryMemoryStore, type ToolCall } from "@omega/core";
@@ -16,7 +16,6 @@ import type { TuiEventHandlers, TuiStatus } from "./tui/types.js";
 import type { ChatConfirmRequest } from "./types.js";
 
 const FULL_ACCESS = "--dangerously-allow-all-tools";
-const SAVE = "web_fetch_artifact_write";
 const cleanup: string[] = [];
 
 beforeEach(() => {
@@ -56,8 +55,8 @@ function savedPages(workspace: string): readonly string[] {
   }
 }
 
-const servePage = (async () =>
-  new Response(JSON.stringify({ value: 42 }), {
+const servePage = (async (url: string | URL | Request) =>
+  new Response(JSON.stringify({ value: 42, page: String(url) }), {
     status: 200,
     headers: { "content-type": "application/json" },
   })) as typeof fetch;
@@ -95,11 +94,15 @@ function pageReader(tool: "web_fetch" | "web_fetch_many" = "web_fetch") {
   };
 }
 
-/** The full-screen chat. A save card is recorded and declined; every other card is approved. */
-async function fullScreenChat(args: readonly string[], tool?: "web_fetch" | "web_fetch_many") {
-  const workspace = trustedWorkspace();
+/** The full-screen chat. Every card is recorded and gets `answer`. */
+async function fullScreenChat(
+  args: readonly string[],
+  tool?: "web_fetch" | "web_fetch_many",
+  answer: "once" | "session" | "always" = "once",
+  workspace = trustedWorkspace(),
+) {
   const model = pageReader(tool);
-  const saveCards: string[] = [];
+  const cards: string[] = [];
   const statuses: Partial<TuiStatus>[] = [];
   const controller = createLiveTuiController({
     io: {
@@ -122,8 +125,8 @@ async function fullScreenChat(args: readonly string[], tool?: "web_fetch" | "web
       statuses.push(status);
     },
     onApproval: (request) => {
-      if (request.factor === SAVE) saveCards.push(request.command);
-      controller.resolveApproval(request.id, request.factor === SAVE ? "deny" : "once");
+      cards.push(request.command);
+      controller.resolveApproval(request.id, answer);
     },
     onModelOptions: () => {},
     onExit: () => {},
@@ -134,7 +137,7 @@ async function fullScreenChat(args: readonly string[], tool?: "web_fetch" | "web
     statuses.filter((status) => status.busy === false && status.settledTurn === true).length;
   return {
     controller,
-    saveCards,
+    cards,
     workspace,
     async turn(text: string): Promise<void> {
       const before = settled();
@@ -148,15 +151,15 @@ async function fullScreenChat(args: readonly string[], tool?: "web_fetch" | "web
   };
 }
 
-describe("the page a web fetch saves, in full access", () => {
+describe("the page a web fetch keeps", () => {
   it.each(["web_fetch", "web_fetch_many"] as const)(
-    "the full-screen chat saves what %s read without a card",
+    "full access keeps what %s read without a card",
     async (tool) => {
       const chat = await fullScreenChat([FULL_ACCESS], tool);
       try {
         await chat.turn("read the page");
-        expect(chat.saveCards).toEqual([]);
-        expect(savedPages(chat.workspace)).toHaveLength(1);
+        expect(chat.cards).toEqual([]);
+        expect(savedPages(chat.workspace)).toHaveLength(tool === "web_fetch" ? 1 : 2);
       } finally {
         await chat.close();
       }
@@ -164,55 +167,126 @@ describe("the page a web fetch saves, in full access", () => {
     60_000,
   );
 
-  it("follows /mode: the next save asks in the default mode and not in full access", async () => {
+  it.each(["once", "session", "always"] as const)(
+    "two pages, each allowed with %s: the only cards are those about the web pages",
+    async (answer) => {
+      const chat = await fullScreenChat([], undefined, answer);
+      try {
+        await chat.turn("read the first page");
+        await chat.turn("read the second page");
+        expect(chat.cards).toHaveLength(answer === "session" ? 1 : 2); // both pages lie on one host
+        for (const card of chat.cards) expect(card).toContain("(web_fetch) url=");
+        expect(savedPages(chat.workspace)).toHaveLength(2);
+      } finally {
+        await chat.close();
+      }
+    },
+    120_000,
+  );
+
+  it("plan mode reads a page and does not keep it, without a card for that", async () => {
     const chat = await fullScreenChat([]);
     try {
-      await chat.turn("read the first page");
-      expect(chat.saveCards).toHaveLength(1);
+      chat.controller.setPermissionMode?.("plan");
+      await chat.turn("read the page");
+      for (const card of chat.cards) expect(card).toContain("(web_fetch) url=");
       expect(savedPages(chat.workspace)).toEqual([]);
-      chat.controller.setPermissionMode?.("full-access");
-      await chat.turn("read the second page");
-      expect(chat.saveCards).toHaveLength(1);
-      expect(savedPages(chat.workspace)).toHaveLength(1);
-      chat.controller.setPermissionMode?.("default");
-      await chat.turn("read the third page");
-      expect(chat.saveCards).toHaveLength(2);
     } finally {
       await chat.close();
     }
-  }, 120_000);
+  }, 60_000);
+
+  it("a link in the place of the folder: the page is not kept, and nothing is written behind it", async () => {
+    const workspace = trustedWorkspace();
+    const elsewhere = tempDir("elsewhere");
+    symlinkSync(elsewhere, path.join(workspace, ".omega-artifacts"));
+    const chat = await fullScreenChat([FULL_ACCESS], undefined, "once", workspace);
+    try {
+      await chat.turn("read the page");
+      expect(chat.cards).toEqual([]);
+      expect(readdirSync(elsewhere)).toEqual([]);
+    } finally {
+      await chat.close();
+    }
+  }, 60_000);
 
   it.each([
-    { label: "full access saves it unasked", args: [FULL_ACCESS], asked: 0, saved: 1 },
-    { label: "the default mode asks", args: [], asked: 1, saved: 0 },
+    { label: "full access keeps it", args: [FULL_ACCESS], person: true, saved: 1 },
+    { label: "the default mode keeps it", args: [], person: true, saved: 1 },
+    { label: "with nobody at the chat it is not kept", args: [], person: false, saved: 0 },
+    { label: "but in full access it is", args: [FULL_ACCESS], person: false, saved: 1 },
   ])(
     "line mode: $label",
-    async ({ args, asked, saved }) => {
+    async ({ args, person, saved }) => {
+      vi.stubEnv("OMEGA_WEB_FETCH_ALLOWED_DOMAINS", "fixture.example");
       const workspace = trustedWorkspace();
       const model = pageReader();
       model.ask();
-      const saveCards: string[] = [];
+      const cards: string[] = [];
       async function* lines(): AsyncIterable<string> {
         yield "read the page";
         yield "/exit";
       }
       await chatCommand(["--json", "--model", "fixture", "--session", "page-save", ...args], {
         stdout: { write: () => true },
-        isTty: true,
+        isTty: person,
         provider: model.provider,
         workspace,
         env: process.env,
         stdin: lines(),
         fetch: servePage,
-        confirm: async (request: ChatConfirmRequest) => {
-          if (request.factor !== SAVE) return true;
-          saveCards.push(request.command);
-          return false;
-        },
+        ...(person
+          ? {
+              confirm: async (request: ChatConfirmRequest) => {
+                cards.push(request.command);
+                return true;
+              },
+            }
+          : {}),
       });
-      expect(saveCards).toHaveLength(asked);
+      expect(cards).toEqual([]); // the host is on the list of allowed ones, so the web asks nothing either
       expect(savedPages(workspace)).toHaveLength(saved);
     },
     60_000,
   );
+});
+
+describe("a model's own write in that folder", () => {
+  it.each([
+    ["file_write", { path: ".omega-artifacts/web-fetch/page.html", content: "x" }],
+    ["shell", { command: "echo x > .omega-artifacts/web-fetch/page.html" }],
+  ] as const)("%s asks as before, and a no writes nothing", async (tool, args) => {
+    const workspace = trustedWorkspace();
+    let calls = 0;
+    const cards: string[] = [];
+    async function* lines(): AsyncIterable<string> {
+      yield "write the file";
+      yield "/exit";
+    }
+    await chatCommand(["--json", "--model", "fixture", "--session", "own-write"], {
+      stdout: { write: () => true },
+      isTty: true,
+      provider: functionModel({
+        id: "fixture",
+        stream: true,
+        respond(request) {
+          if (request.agent.id !== "omega-chat") return "VERDICT: CORRECT";
+          calls += 1;
+          return calls === 1
+            ? { toolCalls: [{ id: "write-1", name: tool as ToolCall["name"], arguments: { ...args } }] }
+            : "done";
+        },
+      }),
+      workspace,
+      env: process.env,
+      stdin: lines(),
+      fetch: servePage,
+      confirm: async (request: ChatConfirmRequest) => {
+        cards.push(request.command);
+        return false;
+      },
+    });
+    expect(cards).toHaveLength(1);
+    expect(savedPages(workspace)).toEqual([]);
+  }, 60_000);
 });

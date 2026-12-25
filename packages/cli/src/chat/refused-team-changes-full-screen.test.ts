@@ -210,7 +210,7 @@ async function turn(input: {
       live!.resolveApproval(
         request.id,
         answered &&
-          !(input.fetchCard === "once" && !request.command.startsWith("write fetched response"))
+          input.fetchCard !== "once"
           ? "deny"
           : "once",
       );
@@ -289,7 +289,7 @@ describe("after the no at the change card of a team inside a task tree", () => {
     90_000,
   );
 
-  it("a fetched page is not saved in the folder without a yes, in full access", async () => {
+  it("a fetched page is not kept in the folder, and brings no card for that, in full access", async () => {
     const got = await turn({
       mode: "full-access",
       team: "deny",
@@ -299,7 +299,7 @@ describe("after the no at the change card of a team inside a task tree", () => {
     expect({
       asked: got.after.some((each) => each.startsWith("write fetched response")),
       saved: got.has(".omega-artifacts/web-fetch"),
-    }).toEqual({ asked: true, saved: false });
+    }).toEqual({ asked: false, saved: false });
   }, 90_000);
 
   it("one line says it, with the folder of the team's files", async () => {

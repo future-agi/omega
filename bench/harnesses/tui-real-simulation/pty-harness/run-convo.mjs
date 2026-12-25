@@ -236,6 +236,8 @@ function setupCommands() {
 }
 function childEnv() {
   const env = { ...(isolation?.env ?? process.env), TERM: "xterm-256color" };
+  // A measured run keeps the checks of a finished answer; an ordinary chat runs none (packages/cli/src/chat/answer-checks.ts).
+  env.OMEGA_CHAT_ANSWER_CHECKS ??= "on";
   env.PYTHONNOUSERSITE = process.env.PYTHONNOUSERSITE ?? "1";
   if (process.env.TUI_SIM_KEEP_PYTHONPATH !== "1") {
     delete env.PYTHONPATH;

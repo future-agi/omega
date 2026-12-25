@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/production/security.md": {
       "packages/cli/src/chat/agent-runtime.ts:198-199": [{ "text": "const CHAT_SEARCH_MAX_FILES = 5_000;", "sha": "35147559461e" }],
-      "packages/cli/src/chat/omega-runtime.ts:1301": [{ "text": "...(executedVerifierTaskEligibilityEnabled", "sha": "23c9bd0e0482" }],
+      "packages/cli/src/chat/omega-runtime.ts:1302": [{ "text": "...(executedVerifierTaskEligibilityEnabled", "sha": "23c9bd0e0482" }],
       "packages/cli/src/chat/privacy-surface.ts:130-176": [{ "text": "", "sha": "37cfd030118f" }],
       "packages/cli/src/chat/privacy-surface.ts:32-54": [{ "text": "const AUTOMATIC_NETWORK_CHECKS = [", "sha": "a1155b06093d" }],
       "packages/cli/src/cli-main.ts:1571": [{ "text": "if (command === \"evaluators\") {", "sha": "064b9284e9fd" }],

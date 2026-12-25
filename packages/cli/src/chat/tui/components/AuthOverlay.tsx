@@ -223,8 +223,18 @@ export interface AuthOverlayProps extends WithTheme {
   readonly columns?: number; /** The home of a saved profile, when keys are stored there. */ readonly keyHome?: string;
 }
 
+/** The login menu, or the `picked` method of it at once, for a person who has chosen it on another card. */
+export function AuthOverlay({ picked, ...menu }: AuthOverlayProps & { readonly picked?: AuthMethod | undefined }) {
+  return picked === undefined ? <AuthMenu {...menu} /> : <PickedMethod take={() => menu.onChoose(picked)} />;
+}
+
+function PickedMethod({ take }: { readonly take: () => void }) {
+  useEffect(take, []);
+  return null;
+}
+
 /** A bordered "Log in / add a provider" menu — pick a method or choose an OAuth provider. */
-export function AuthOverlay({
+function AuthMenu({
   theme,
   onChoose,
   onCancel,

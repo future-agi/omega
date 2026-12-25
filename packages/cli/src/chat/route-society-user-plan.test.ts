@@ -845,7 +845,7 @@ describe("SURF-13: a capability question with a trailing clause is not a launch"
 describe("SURF-14: 'default' names only the auto route", () => {
   it("describes every route, and no route but auto as a default", () => {
     expect(["auto", "direct", "organism", "society", "elastic"].map((mode) => describeChatWorkflowRouteOverride(mode as "auto"))).toEqual([
-      "auto - answers directly; the task tree or team runs only when you ask for it (OMEGA_CHAT_ORGANISM_AUTO=1 routes complex work automatically)",
+      "auto - answers directly; the model starts agents when you ask for them or the work needs them (OMEGA_CHAT_ORGANISM_AUTO=1 routes complex work automatically)",
       "direct - single-agent route",
       "organism - full Omega task tree; its society steps run as an elastic team",
       "society - fixed-society route for explicit delegated teams",

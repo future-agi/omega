@@ -135,7 +135,7 @@ export function formatTuiTurnError(error: unknown): string {
   if (isSandboxError(cause)) {
     return `${addDiagnostic([
       SANDBOX_TURN_HEADLINE,
-      "Fix: type /sandbox to see what's allowed, or /mode to change permission posture.",
+      "Fix: type /sandbox to see what's allowed, or /mode to change what Omega may do.",
       `details: ${cause}`,
       `[${TUI_TURN_CODE}]`
     ].join("\n"))}`;

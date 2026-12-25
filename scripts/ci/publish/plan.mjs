@@ -22,21 +22,35 @@ function heldBy(patterns, name) {
   return patterns.some((pattern) => (pattern.endsWith("/*") ? name.startsWith(pattern.slice(0, -1)) : name === pattern));
 }
 
-/** Libraries before what depends on them; the CLI last. Throws on a dependency cycle. Pure. */
-export function publishOrder(packages) {
+/** The published name of the core library, which most other packages of a release need. */
+export const coreLibrary = (names) => `${names.npm}-core`;
+
+/** The packages of this release that an install of `item` takes from npm. Pure. */
+const neededBy = (item, names) => Object.keys(item.dependencies ?? {}).filter((dep) => names.has(dep)).sort();
+
+/**
+ * Libraries before what depends on them: `first` with what it needs, then what needs nothing of this release (the
+ * CLI, which holds what it runs on, at the front), then the rest. Throws on a dependency cycle. Pure.
+ */
+export function publishOrder(packages, first) {
   const names = new Set(packages.map((item) => item.published));
   const done = new Set();
   const order = [];
   const visit = (item, path) => {
     if (done.has(item.published)) return;
     if (path.includes(item.published)) throw new Error(`dependency cycle: ${[...path, item.published].join(" -> ")}`);
-    for (const dep of Object.keys(item.dependencies ?? {}).filter((dep) => names.has(dep)).sort()) {
+    for (const dep of neededBy(item, names)) {
       visit(packages.find((other) => other.published === dep), [...path, item.published]);
     }
     done.add(item.published);
     order.push(item);
   };
-  const sorted = [...packages].sort((a, b) => (a.kind === "cli") - (b.kind === "cli") || a.published.localeCompare(b.published));
+  const rank = (item) => {
+    if (item.published === first) return 0;
+    const alone = neededBy(item, names).length === 0;
+    return item.kind === "cli" ? (alone ? 1 : 4) : alone ? 2 : 3;
+  };
+  const sorted = [...packages].sort((a, b) => rank(a) - rank(b) || a.published.localeCompare(b.published));
   for (const item of sorted) visit(item, []);
   return order;
 }
@@ -87,7 +101,9 @@ export function buildPlan({ releaseDir, version, distribution, sourceSha, readTa
   const pypiDir = join(releaseDir, "pypi");
   if (existsSync(pypiDir) && readdirSync(pypiDir).length > 0) problems.push("Unexpected artifacts in the pypi directory; the publish plan accepts npm artifacts only");
   if (problems.length > 0) return { problems };
-  return { problems, plan: { schemaVersion: 1, version, sourceCommit: manifest.sourceCommit, names, npm: publishOrder(npm).map(({ dependencies, ...rest }) => rest), pypi } };
+  const inRelease = new Set(npm.map((item) => item.published));
+  const planned = publishOrder(npm, coreLibrary(names)).map(({ dependencies, ...rest }) => ({ ...rest, needs: neededBy({ dependencies }, inRelease) }));
+  return { problems, plan: { schemaVersion: 1, version, sourceCommit: manifest.sourceCommit, names, npm: planned, pypi } };
 }
 
 export function tarManifest(file) {

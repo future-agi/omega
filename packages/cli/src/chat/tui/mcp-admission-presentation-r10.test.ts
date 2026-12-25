@@ -212,7 +212,8 @@ for (const kind of ["reconnect", "probe"] as const) {
       await submitCommand(view, command);
       await vi.waitFor(() => expect(rejected, "case command refusal reaches real App catch").toBe(true), { timeout: 30_000 });
       const { safeTuiError } = await import("./error-safety.js");
-      const ordinaryText = kind === "reconnect" ? safeTuiError("TUI-MCP-004", "MCP reconnect") : safeTuiError("TUI-MCP-003", "MCP probe");
+      const { screenFailure } = await import("./plain-screen.js");
+      const ordinaryText = screenFailure(kind === "reconnect" ? safeTuiError("TUI-MCP-004", "MCP reconnect") : safeTuiError("TUI-MCP-003", "MCP probe"));
       // Wait for either old or new command response, not for a later ordinary turn.
       const screen = () => (view.lastFrame() ?? "").replace(/\s+/g, " ");
       await vi.waitFor(() => expect(screen().includes(refusalText) || screen().includes(ordinaryText), "case command response rendered").toBe(true));

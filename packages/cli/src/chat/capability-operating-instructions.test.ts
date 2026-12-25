@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
-import type { ToolDefinition } from "@omega/core";
+import { describe, expect, it, vi } from "vitest";
+import { OMEGA_FAN_OUT_MAX_CONCURRENCY, OMEGA_SOCIETY_FAN_OUT_CONCURRENCY_ENV, resolveSocietyFanOutConcurrency, type ToolDefinition } from "@omega/core";
+import { ELASTIC_TEAM_DEADLINE_MS } from "../society/elastic-execution-bound.js";
+import { modelElasticConcurrency, TASK_TREE_MODEL_MAX_CONCURRENT } from "./task-tree-elastic/input.js";
 import {
   chatCapabilityOperatingInstructions,
   loadedCapabilityInstructionLines,
@@ -390,6 +392,32 @@ describe("capability operating instructions", () => {
     expect(text).not.toContain("drive a REAL web browser");
     expect(text).not.toContain("Use `safety_status`");
     expect(chatCapabilityOperatingInstructions([tool("file_read")])).not.toContain("# Tools");
+  });
+
+  it("tells an agent that can start agents the real limits, from where each is set, once", () => {
+    vi.stubEnv(OMEGA_SOCIETY_FAN_OUT_CONCURRENCY_ENV, undefined);
+    const base = [tool("file_read"), tool("tool_search")];
+    const deferred = chatCapabilityOperatingInstructions(base, { organismRoute: false, deferredToolNames: ["run_task_tree"] });
+    for (const text of [deferred, chatCapabilityOperatingInstructions([...base, tool("run_task_tree")])]) {
+      expect(text.match(/^# Agents$/gmu)).toHaveLength(1);
+      expect(text).toContain("Neither background agents nor team members have a fixed limit: a team of 2,000 is allowed.");
+      expect(text).toContain(`${modelElasticConcurrency(undefined)} unless you pass \`maxConcurrent\`, here at most ${TASK_TREE_MODEL_MAX_CONCURRENT}`);
+      expect(text).toContain(`a team's time in the chat (${ELASTIC_TEAM_DEADLINE_MS / 1000} seconds)`);
+      expect(text).toContain("The person raises that most with OMEGA_SOCIETY_FAN_OUT_CONCURRENCY=<n> before `omega chat` (32 at most, the chat does not start with more), and you then pass `maxConcurrent`");
+    }
+    // The most that the text names is what the chat starts with, and one more is refused.
+    vi.stubEnv(OMEGA_SOCIETY_FAN_OUT_CONCURRENCY_ENV, String(OMEGA_FAN_OUT_MAX_CONCURRENCY));
+    expect(resolveSocietyFanOutConcurrency(process.env)).toBe(OMEGA_FAN_OUT_MAX_CONCURRENCY);
+    expect(() => resolveSocietyFanOutConcurrency({ [OMEGA_SOCIETY_FAN_OUT_CONCURRENCY_ENV]: String(OMEGA_FAN_OUT_MAX_CONCURRENCY + 1) })).toThrow();
+    expect(chatCapabilityOperatingInstructions([tool("run_task_tree")])).toContain("(3 unless you pass `maxConcurrent`, here at most 32)");
+    vi.unstubAllEnvs();
+    // The prompt of a script does without them.
+    expect(chatCapabilityOperatingInstructions(base, { deferredToolNames: ["run_task_tree"], agentFacts: false })).not.toContain("# Agents");
+    // A member, a background agent and a one-shot run start none, and a loaded tool does not say it again.
+    expect(chatCapabilityOperatingInstructions(base, { organismRoute: false })).not.toContain("# Agents");
+    expect(loadedCapabilityInstructionLines({
+      baseNames: new Set(["file_read"]), loadedNames: new Set(["run_task_tree"]), organismRoute: true,
+    })).not.toContain("# Agents");
   });
 
   it("does not claim the whole capability stack when the organs are deferred", () => {

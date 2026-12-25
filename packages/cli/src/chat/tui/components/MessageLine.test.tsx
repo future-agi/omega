@@ -254,7 +254,7 @@ describe("MessageLine — tool card (ST2b/ST2c)", () => {
     expect(lastFrame() ?? "").toContain("on remote workspace https://workspace.example");
   });
 
-  it("renders status-organ JSON as a readable capability board instead of raw payload", () => {
+  it("with /verbose, renders status-organ JSON as a readable capability board instead of raw payload", () => {
     const output = JSON.stringify({
       organism: {
         fullCapabilityVisible: true,
@@ -279,6 +279,7 @@ describe("MessageLine — tool card (ST2b/ST2c)", () => {
     const { lastFrame } = render(
       <MessageLine
         theme={defaultTuiTheme}
+        outputMax={1000}
         message={{ id: "status-1", role: "tool", text: "", tool: { name: "organism_status", state: "ok", output } }}
       />
     );

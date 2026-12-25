@@ -200,11 +200,12 @@ function routes(file: string, ...uses: readonly string[]): readonly string[] {
 // Each exact path, enclosing declaration and use is counted. Moving a raw adapter outside its
 // current bridge, adding a second use of it, or replacing a safe destination fails this inventory.
 const permitted: readonly string[] = [
+  // `watchTyping` reads no input: it tells the chat what stands on the line, and when the last one was sent.
   // Ruling 1: the line-source sites moved from chatCommand to runChatCommand as a pure move (same lineSource, single reader).
   ...routes(
     `${cli}chat-command.ts`,
     "module | lineSource | ImportSpecifier lineSource",
-    "runChatCommand | lineSource | lineSource(eventsOutput === undefined ? io : { ...io, isTty: false }, completionSource, { history: restoredInputHistory, multiline: false, onBufferedLine: activeTurnCommands.onBufferedLine, onInterrupt: interruptRunningWork, bufferedLineQueue, deferBufferedLines: true, onPhysicalSubmission: inputCoordinator.stampPhysicalSubmission, takeDraft })",
+    "runChatCommand | lineSource | lineSource(eventsOutput === undefined ? io : { ...io, isTty: false }, completionSource, { history: restoredInputHistory, multiline: false, onBufferedLine: activeTurnCommands.onBufferedLine, onInterrupt: interruptRunningWork, bufferedLineQueue, deferBufferedLines: true, onPhysicalSubmission: inputCoordinator.stampPhysicalSubmission, watchTyping: (read) => { typing = read; }, takeDraft })",
     "runChatCommand | onPhysicalSubmission | PropertyAssignment onPhysicalSubmission",
     "runChatCommand | stampPhysicalSubmission | PropertyAssignment inputCoordinator.stampPhysicalSubmission",
   ),

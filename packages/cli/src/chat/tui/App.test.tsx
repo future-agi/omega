@@ -303,7 +303,7 @@ describe("ChatApp (Ink integration)", () => {
     const frame = lastFrame() ?? "";
     // Default: no ops-console panel under the reply — just one plain line with one next command.
     expect(frame).not.toContain("◇ how this ran");
-    expect(frame).toContain("in progress · /workflow elastic · /verbose for the full report");
+    expect(frame).toContain("the plan is not finished yet · /verbose for the full report");
     expect(frame).not.toContain("task-tree");
     expect(frame).not.toContain("classifier");
 
@@ -318,6 +318,26 @@ describe("ChatApp (Ink integration)", () => {
       expect(verboseFrame).toContain("plan       called · route auto (compat) · drive · background-started");
       expect(verboseFrame).toContain("readiness  /workflow elastic");
     });
+  });
+
+  it("does not draw the settled line of an earlier plan under a message that failed", async () => {
+    let handlers: TuiEventHandlers | undefined;
+    const controller: ChatTuiController = {
+      start(h) { handlers = h; h.onStatus({ statusLabel: "ready", busy: false }); },
+      stop() { handlers = undefined; },
+      submit() {},
+      interrupt() {},
+      resolveApproval() {},
+    };
+    const { lastFrame } = render(<ChatApp controller={controller} initialStatus={{ ...STATUS, workflowReceipt: workflowReceipt() }} columns={110} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("the plan is not finished yet"));
+    handlers!.onStatus({ busy: true, statusLabel: "thinking" });
+    await pause(60);
+    handlers!.onMessage({ id: "sys-1", role: "system", text: "Message failed.\n[TUI-TURN-001]" });
+    handlers!.onStatus({ busy: false, statusLabel: "failed" });
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    expect(lastFrame() ?? "").toContain("Message failed.");
+    expect(lastFrame() ?? "").not.toContain("the plan is not finished yet");
   });
 
   it("keeps model-steering receipts out of the compact transcript; /verbose shows them", async () => {
@@ -1146,7 +1166,7 @@ describe("ChatApp (Ink integration)", () => {
       expect(frame).toContain("OpenAI is not configured");
       expect(frame).toContain("log in before");
       expect(frame).toContain("switching to it.");
-      expect(frame).toContain("TUI-PROVIDER-001");
+      expect(frame).not.toContain("TUI-PROVIDER-001");
     });
   });
 });
@@ -1823,7 +1843,7 @@ describe("ChatApp mounts with an injected backend bridge", () => {
       />
     );
     await submitSlashLine(stdin, lastFrame, "/status");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("TUI-BRIDGE-002"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("The backend command couldn't complete."));
     expect(lastFrame() ?? "").not.toContain(secret);
     expect(lastFrame() ?? "").not.toContain("/Users/alice/.omega/connect.json");
   });

@@ -3,6 +3,7 @@ import type { JsonObject, JsonValue, RunOutput, ToolResult } from "@omega/core";
 import stringWidth from "string-width";
 
 import { safeTuiText } from "./tui/error-safety.js";
+import { aboutOwnReceipt } from "./tui/plain-screen.js";
 import { toolDisplayName } from "./tui/tool-format.js";
 
 /**
@@ -162,13 +163,14 @@ export function takeToolSecretNotice(result: ToolResult, args: unknown, events: 
 
 /**
  * Line mode's lines for a turn (`turn-output.ts`): one per tool result the screen masked, in the run's order, each at
- * most {@link TOOL_SECRET_NOTICE_MAX_COLUMNS} columns with its `indent`. None without the turn's trace events.
+ * most {@link TOOL_SECRET_NOTICE_MAX_COLUMNS} columns with its `indent`. None without the turn's trace events. For a `person`
+ * the ones that only name a field of Omega's own receipts are left out.
  */
-export function toolSecretNoticeLines(run: Pick<RunOutput, "toolResults" | "messages">, events: readonly ToolSecretTraceEvent[], indent = 0): string[] {
+export function toolSecretNoticeLines(run: Pick<RunOutput, "toolResults" | "messages">, events: readonly ToolSecretTraceEvent[], indent = 0, person = false): string[] {
   if (events.length === 0) return [];
   return run.toolResults.flatMap((result) => {
     const notice = toolSecretNotice(result, toolCallArguments(run.messages, result.id), events, TOOL_SECRET_NOTICE_MAX_COLUMNS - indent);
-    return notice === undefined ? [] : [notice];
+    return notice === undefined || (person && aboutOwnReceipt(result.name, notice)) ? [] : [notice];
   });
 }
 

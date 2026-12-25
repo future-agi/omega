@@ -1,9 +1,9 @@
 import { hasAny } from "./patterns.js";
 
 /**
- * An explicit request is the user asking for Omega's orchestration machinery by name. In the default
- * `/workflow auto` route it is the ONLY way a chat turn reaches the governed task tree, so it must stay
- * narrow. A mention counts when all of these hold:
+ * An explicit request is the user asking for Omega's orchestration machinery by name. In a script on the
+ * default `/workflow auto` route it reaches the governed task tree, so it must stay narrow; where a person
+ * types, the model decides (`modelDecides`). A mention counts when all of these hold:
  *
  * - an orchestration noun sits next to an orchestration verb or preposition ("use the task tree",
  *   "put this in background lanes", "split this across agents", "use the society");

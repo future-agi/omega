@@ -10,6 +10,7 @@ import {
   societyMemberToolEventToToolResult,
 } from "../chat/elastic-member-tool-events.js";
 import { renderToolResultCard, toolResultForStdout } from "../chat/stream-records.js";
+import { speaksToPerson } from "../chat/terminal-io.js";
 import { formatTaskTreePlanBeforeDispatch, type TaskTreePlanObserver } from "../chat/task-tree-plan-origin.js";
 import type { ChatCommandIo } from "../chat/types.js";
 import { writeOut } from "../chat/utils.js";
@@ -166,7 +167,7 @@ export function createChatCommandMemberToolBridge(): ChatCommandMemberToolBridge
         const shown = toolResultForStdout(input.io, result, input.json);
         if (!input.json) {
           input.activity.stop();
-          writeOut(input.io, renderToolResultCard(shown, { verbose: input.verboseTools }));
+          writeOut(input.io, renderToolResultCard(shown, { verbose: input.verboseTools, person: speaksToPerson(input.io, input.verboseTools) }));
           input.activity.set({
             phase: "composing",
             detail: event.subtask,
@@ -182,7 +183,7 @@ export function createChatCommandMemberToolBridge(): ChatCommandMemberToolBridge
         const shown = toolResultForStdout(input.io, result, input.json);
         if (!input.json) {
           input.activity.stop();
-          writeOut(input.io, renderToolResultCard(shown, { verbose: input.verboseTools }));
+          writeOut(input.io, renderToolResultCard(shown, { verbose: input.verboseTools, person: speaksToPerson(input.io, input.verboseTools) }));
           input.activity.set({
             phase: "composing",
             detail: event.objective,

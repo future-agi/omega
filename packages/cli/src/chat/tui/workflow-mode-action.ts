@@ -93,7 +93,7 @@ export function renderWorkflowModeInspect(current: ChatWorkflowRouteOverride | u
     "workflow routing — how the next task runs",
     `  ${workflowModeCurrentLine(current)}`,
     `  options: ${workflowModeOptionsLine()}`,
-    "  default: answers directly; the task tree or team runs only when you ask for it",
+    "  default: answers directly; the model starts agents when you ask for them or the work needs them",
     "  full Omega: /workflow organism for governed task distribution, /workflow elastic for adaptive parallel society",
     "  modes:",
     ...workflowModeGuideLines(current).map((line) => `  ${line}`),

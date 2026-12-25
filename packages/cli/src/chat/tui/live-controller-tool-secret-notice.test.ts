@@ -147,6 +147,15 @@ describe("the TUI line under a tool card when the secret screen masked its resul
     expect(leakedPieces(transcript)).toEqual([]);
   }, 60_000);
 
+  it("a masked field of Omega's own receipt is told only with /verbose", async () => {
+    const { provider } = scripted({ id: "call-status-1", name: "workflow_status", arguments: {} });
+    const { messages } = await drive(provider);
+    const lines = messages.filter((message) => message.id.startsWith("tool-secret-call-status-1"));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({ verboseOnly: true });
+    expect(lines[0]!.text).toContain("secret-named field");
+  }, 60_000);
+
   it("(ii) two tokens in one line count as two secrets", async () => {
     await writeFile(path.join(workspace, "handbook.md"), `deploy ${token(BODY)} and backup ${token(SECOND_BODY)}\n`);
     const { provider, requests } = scripted({ id: "call-read-2", name: "file_read", arguments: { path: "handbook.md" } });

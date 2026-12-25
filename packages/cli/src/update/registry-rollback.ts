@@ -224,6 +224,7 @@ export async function rollbackRegistryInstall(input: {
     packageName: entry.packageName,
     env,
     acceptMissing: true,
+    backTo: entry.version,
     ...(input.seams === undefined ? {} : { seams: input.seams }),
     runNpm: (stagingPrefix, npmEnv) => {
       try {

@@ -73,7 +73,7 @@ describe("UX-007 failure hierarchy", () => {
     const text = chunks.join("");
     const lines = text.trimEnd().split("\n").filter(Boolean);
     expect(lines.slice(0, 2)).toEqual(["  Turn failed.", "  Use /retry --json to preview the last request."]);
-    expect(text.split("\n")).toContain("  Details withheld.");
+    expect(lines).toHaveLength(2);
     expect(text).not.toMatch(/\u001b|\/login|internet|localhost|nothing was changed/i);
     expect(lines.every((line) => receiptCellWidth(line) <= columns)).toBe(true);
     expect(text.match(/\/retry/g)).toHaveLength(1);

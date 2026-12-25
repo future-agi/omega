@@ -107,11 +107,11 @@ describe("X-6 (d) society run truth", () => {
     expect(line).not.toContain("the settled tree lists");
   });
 
-  it("says so when no member lane ever reported running", () => {
+  it("says so when no member ever reported running", () => {
     const line = formatSocietyRunTruthLine(observe([
       { kind: "plan", nodeId: "root", title: "do the thing" },
     ]));
-    expect(line).toContain("no member lane reported running");
+    expect(line).toContain("no member reported running");
     expect(line).toContain("single agent");
   });
 

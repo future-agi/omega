@@ -277,7 +277,7 @@ describe("sandbox QC 2 & 3: refused tool rows keep the full refusal code and nex
     };
     return {
       message,
-      expectedHeadline: `Tool run_orchestration_script was refused and did not run. [${code}]`,
+      expectedHeadline: `Run Orchestration Script was refused and did not run. [${code}]`,
       expectedBody: messageText,
     };
   }

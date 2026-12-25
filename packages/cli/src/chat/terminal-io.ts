@@ -445,6 +445,14 @@ export function isInteractiveChatIo(io: ChatCommandIo): boolean {
   return io.isTty ?? isChatOutputTty(io);
 }
 
+/**
+ * True when the line chat writes for a person who did not ask for details: plain words, no notes for the model. A script's
+ * output (a pipe, `-p`, `--json`) and `/verbose` keep every row 1.x prints.
+ */
+export function speaksToPerson(io: ChatCommandIo, verbose = false): boolean {
+  return !verbose && io.oneShot !== true && isInteractiveChatIo(io);
+}
+
 export function chatOutputColumns(io: ChatCommandIo): number | undefined {
   if (typeof io.stdout?.columns === "number") {
     return io.stdout.columns;

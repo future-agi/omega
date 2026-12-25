@@ -38,6 +38,7 @@ import path from "node:path";
 import { pathSegment } from "../path-segment.js";
 import { regExpExec } from "../own-fields.js";
 import { autoUpdateLockPath, isPidAlive } from "./auto-update.js";
+import { isNewerVersion } from "./release-source.js";
 import { lossWithout } from "./start-notice.js";
 
 /** What the registry says a published version holds, without its dependencies. */
@@ -73,6 +74,8 @@ export type StagedInstallResult =
       readonly reason: string;
       /** False only when the old copy could not be put back; `reason` then says where it is. */
       readonly oldCopyKept: boolean;
+      /** The version npm gave, when it is older than the installed one: it never takes its place. */
+      readonly older?: string;
       /** npm itself failed, so running its command by hand shows the reason. */
       readonly npmFailed: boolean;
       /** The optional package npm left out, when that is the reason. */
@@ -597,13 +600,18 @@ export async function installStagedNpm(input: {
   readonly beforeSwap?: () => string | undefined;
   /** Go on when npm left out an optional package the installed copy has: a person asked for this version. */
   readonly acceptMissing?: boolean;
+  /** The version a person goes back to. Any other version older than the installed one is refused. */
+  readonly backTo?: string;
   readonly seams?: StagedInstallSeams;
 }): Promise<StagedInstallResult> {
   const { prefix, packageName, env, runNpm } = input;
   const seams = input.seams ?? {};
   const live = npmPackageDir(prefix, packageName);
   const bin = path.join(prefix, "bin", "omega");
-  const refuse = (reason: string, npmFailed = false): StagedInstallResult => ({
+  const refuse = (
+    reason: string,
+    npmFailed = false,
+  ): Extract<StagedInstallResult, { readonly ok: false }> => ({
     ok: false,
     reason,
     oldCopyKept: !keepStaging,
@@ -631,7 +639,17 @@ export async function installStagedNpm(input: {
     const binTarget = linkText(stagedBin);
     if (name !== packageName || typeof version !== "string" || binTarget === undefined)
       return refuse(`npm finished, but did not install ${packageName} with an omega command`);
-    if (version === manifestOf(live).version) return { ok: true, version, replaced: false };
+    const installed = manifestOf(live).version;
+    if (version === installed) return { ok: true, version, replaced: false };
+    if (
+      typeof installed === "string" &&
+      version !== input.backTo &&
+      isNewerVersion(version, installed)
+    )
+      return {
+        ...refuse(`npm gave omega ${version}, which is older than the installed ${installed}`),
+        older: version,
+      };
     const oldTarget = linkText(bin);
     if (
       oldTarget === undefined

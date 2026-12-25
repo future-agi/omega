@@ -864,6 +864,7 @@ describe("request paths in the source", () => {
     "trace-ship.ts": ["${path}/studio/v1/${suffix}", "runs/${encodeURIComponent(run.id)}/trace"],
     "update/github-release-source.ts": ["${cleanBase}/${rawFile}"],
     "update/package-manager-update.ts": [
+      "https://registry.npmjs.org/${encodeURIComponent(packageName)}",
       "https://registry.npmjs.org/${encodeURIComponent(pkg)}/latest",
     ],
     "update/release-source.ts": ['${baseUrl.replace(/\\/+$/, "")}/${channel}/latest.json'],

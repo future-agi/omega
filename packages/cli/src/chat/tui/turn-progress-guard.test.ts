@@ -11,6 +11,33 @@ import {
   isImplementationTask,
 } from "./turn-progress-guard.js";
 
+describe("commands that only look something up", () => {
+  const shell = (command: string, ok = true) => ({ name: "shell", ok, content: { exitCode: ok ? 0 : 1, evidence: { commandLine: ["bash", "-lc", command] } } });
+  const after = (...results: Parameters<ReturnType<typeof createImplementationProgressGuard>["observe"]>[0][]) => {
+    const guard = createImplementationProgressGuard("count the words in notes.txt");
+    for (const result of results) guard.observe(result);
+    return guard.readCommands();
+  };
+
+  it("counts them until anything else runs", () => {
+    expect(after()).toBe(0);
+    expect(after(shell("wc -l notes.txt"), shell("ls -la | head -3"), shell("git status"))).toBe(3);
+    expect(after(shell("ls"), shell("touch made.txt"), shell("ls"))).toBeUndefined();
+    expect(after(shell("ls"), { name: "file_write", ok: true, readOnly: false })).toBeUndefined();
+    expect(after(shell("ls"), { name: "file_read", ok: true, readOnly: true })).toBe(1);
+  });
+
+  it("does not count a command that writes, builds, tests, failed or left no record", () => {
+    for (const command of [
+      "echo hi > a.txt", "cat a > b", "sort -o a.txt a.txt", "sort --output=a.txt b.txt", "find . -delete", "find . -exec rm {} +",
+      "git log --output=x", "git add .", "git commit -m x", "uniq a b", "xxd -r a b", "rg --pre ./x y", "cat <(touch x)", "ls $(touch x)",
+      "ls && touch x", "ls; npm test", "npm test", "cargo build", "tsc --noEmit", "python3 -c 'print(1)'", "A=1 ls", "sed -i s/a/b/ x", "tee a", "",
+    ]) expect(after(shell(command)), command).toBeUndefined();
+    expect(after(shell("ls", false))).toBeUndefined();
+    expect(after({ name: "shell", ok: true, detail: "ls" })).toBeUndefined();
+  });
+});
+
 describe("implementation turn progress guard", () => {
   it("activates for implementation work but not explanation or browser-only tasks", () => {
     expect(isImplementationTask("Fix this issue in the prepared repository and run the tests")).toBe(true);

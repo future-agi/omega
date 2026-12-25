@@ -8,6 +8,7 @@ import { plainTuiTheme } from "../theme.js";
 import type { TuiMessage } from "../types.js";
 import { previewToolResult } from "../tool-output-preview.js";
 import { formatTuiTurnError } from "../turn-error-copy.js";
+import { screenFailure } from "../plain-screen.js";
 import { LOAD_SKILL_TRUST_HINT } from "../../learned-skills-loader.js";
 import { APPROVAL_CHOSE_DENY_MARK, APPROVAL_NO_ANSWER_MARK } from "../../approval-decline-copy.js";
 import { PLAN_MODE_REFUSAL_PREFIX } from "../../operator-state.js";
@@ -67,11 +68,12 @@ describe("refusal and failure tool cards wrap at the terminal edge", () => {
           const lines = frame.split("\n").filter((line) => line.length > 0);
           expect(Math.max(...lines.map((line) => line.length))).toBeLessThanOrEqual(columns);
           const borders = lines.filter((line) => /[╭╰]/u.test(line));
-          expect(borders).toHaveLength(2);
+          // A failure with one plain cause is a line without a box; a refusal keeps its box.
+          const boxed = code !== "TUI-TOOL-001";
+          expect(borders).toHaveLength(boxed ? 2 : 0);
           expect(borders.every((line) => /^  [╭╰]─+[╮╯]$/u.test(line))).toBe(true);
-          const rows = innerRows(frame);
-          // Every character of the card text, in order: no line cut at the edge, no word dropped.
-          expect(squash(rows.join(""))).toContain(squash(text));
+          // Every character of the text for the person, in order: no line cut at the edge, no word dropped.
+          expect(squash(boxed ? innerRows(frame).join("") : frame)).toContain(squash(boxed ? screenFailure(text) : error));
           expect(await softWrapped(frame, columns)).toBe(false);
         });
       }
@@ -109,6 +111,6 @@ describe("refusal and failure tool cards wrap at the terminal edge", () => {
     const frame = renderToString(<MessageLine theme={plainTuiTheme} message={{ id: "turn", role: "system", text }} columns={80} />, { columns: 80 });
     const lines = frame.split("\n");
     expect(Math.max(...lines.map((line) => line.length))).toBeLessThanOrEqual(80);
-    expect(squash(frame)).toContain(squash(text));
+    expect(squash(frame)).toContain(squash(screenFailure(text)));
   });
 });

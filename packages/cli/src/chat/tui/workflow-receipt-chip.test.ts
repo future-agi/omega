@@ -172,7 +172,7 @@ describe("workflow receipt HUD chip", () => {
   });
 
   it("promotes merge-pending work as ONE needs-action command", () => {
-    expect(workflowReceiptHudChip(receipt({
+    const pending = receipt({
       routeMode: "organism",
       taskTreeRoute: "elastic",
       source: "classifier",
@@ -190,10 +190,12 @@ describe("workflow receipt HUD chip", () => {
           mergeRequestTool: "request_background_merge",
         },
       },
-    }))).toEqual({
+    });
+    expect(workflowReceiptHudChip(pending)).toEqual({
       label: "needs action · /merge-task bg-implement",
       tone: "warn",
     });
+    expect(workflowReceiptSettledLine(pending)?.label).toBe("background changes are ready · /merge-task bg-implement brings them in · /verbose for the full report");
   });
 
   it("keeps plain done labels for completed plans with archived next actions", () => {

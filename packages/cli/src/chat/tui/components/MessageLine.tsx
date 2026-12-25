@@ -4,7 +4,7 @@ import { summarizeToolProgressGroup } from "../tool-progress.js";
 import type { TuiMessage, WithTheme } from "../types.js";
 import { Markdown } from "./Markdown.js";
 import { osc8Link, looksLikeDiff, summarizeDiff, diffFileStateLabel, prepareToolDiff, type DiffSummary, type DiffFileState, type DiffAnnotatedLine } from "../markdown-format.js";
-import { toolDisplayName } from "../tool-format.js";
+import { screenFailure, screenNotice, screenToolDetail, screenToolLine, screenToolName, screenToolOutcome, type ScreenToolLine } from "../plain-screen.js";
 import { deriveTuiToolState, isRefusedLookup } from "../tool-result-status.js";
 import { statusToolCardDetail } from "../../status-tool-card-summary.js";
 import { toolCardBody, isOmegaWireEnvelope, formatToolOutput } from "../tool-card-body.js";
@@ -63,10 +63,7 @@ function isActionableToolRow(line: string): boolean {
 }
 
 function displayToolDetail(name: string, detail: string | undefined): string | undefined {
-  if (/(?:^|_)(?:society|workflow|organism|memory|tooling|framework|harness|component|realtime|safety|reality|process)_status$/u.test(name)) {
-    return undefined;
-  }
-  return cleanToolDetail(detail);
+  return screenToolDetail(name, cleanToolDetail(detail));
 }
 
 function pluralizeLabel(label: string, count: number): string {
@@ -77,7 +74,7 @@ function pluralizeLabel(label: string, count: number): string {
 function summarizeToolRun(tools: readonly { readonly name: string }[]): string {
   const counts = new Map<string, number>();
   for (const tool of tools) {
-    const label = toolDisplayName(tool.name).toLowerCase();
+    const label = screenToolName(tool.name).toLowerCase();
     counts.set(label, (counts.get(label) ?? 0) + 1);
   }
   const parts = [...counts.entries()]
@@ -228,7 +225,24 @@ function statusToolBoardLines(name: string, output: string): readonly string[] {
 function statusToolBoardTitle(name: string): string {
   // Just the humanized name — "System status", not "Organism Status board" (internal names never
   // headline a transcript card, and "board" is chrome the reader doesn't need).
-  return toolDisplayName(name);
+  return screenToolName(name);
+}
+
+/** One call as one line without a box: what it does, how it ended, how long it took. */
+function ToolLine({ theme, tool, line }: WithTheme & { readonly tool: NonNullable<TuiMessage["tool"]>; readonly line: ScreenToolLine }) {
+  const failed = tool.state === "failed";
+  return (
+    <Box marginLeft={BODY_INDENT}>
+      <Text wrap="wrap">
+        <Text color={failed ? theme.danger : theme.success} bold>{failed ? "✗ " : "✓ "}</Text>
+        <Text color={theme.accent} bold>{screenToolName(tool.name)}</Text>
+        {line.detail !== undefined ? <Text color={theme.muted}>{` · ${line.detail}`}</Text> : null}
+        {line.outcome !== undefined ? <Text color={failed ? theme.danger : theme.muted}>{` · ${line.outcome}`}</Text> : null}
+        {tool.elapsedMs !== undefined ? <Text color={theme.dim} dimColor>{`  ${fmtElapsed(tool.elapsedMs)}`}</Text> : null}
+        {tool.executionTarget !== undefined ? <Text color={theme.dim}>{` · on remote workspace ${tool.executionTarget}`}</Text> : null}
+      </Text>
+    </Box>
+  );
 }
 
 /**
@@ -391,13 +405,14 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
         </Text>
         {group.map((tool, index) => {
           const detail = displayToolDetail(tool.name, tool.detail);
+          const outcome = screenToolOutcome(tool.name, tool.summary);
           return (
             <Box key={index} paddingLeft={2}>
               <Text wrap="truncate-end">
                 <Text color={theme.dim}>{"› "}</Text>
-                <Text color={theme.accent}>{toolDisplayName(tool.name)}</Text>
+                <Text color={theme.accent}>{screenToolName(tool.name)}</Text>
                 {detail !== undefined ? <Text color={theme.muted}>{` ${detail}`}</Text> : null}
-                {tool.summary !== undefined ? <Text color={theme.dim} dimColor>{` · ${tool.summary}`}</Text> : null}
+                {outcome !== undefined ? <Text color={theme.dim} dimColor>{` · ${outcome}`}</Text> : null}
                 {tool.executionTarget !== undefined ? <Text color={theme.dim}>{` · on remote workspace ${tool.executionTarget}`}</Text> : null}
               </Text>
             </Box>
@@ -420,6 +435,8 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
     const refusal = refused ? refusalCardFields(receiptObject) : undefined;
     const statusColor = failed ? theme.danger : refused ? theme.warn : theme.success;
     const verboseCard = outputMax > TOOL_OUTPUT_MAX;
+    const line = verboseCard || refused ? undefined : screenToolLine(message.tool);
+    if (line !== undefined) return <ToolLine theme={theme} tool={message.tool} line={line} />;
     const rawOutput = message.tool.output ?? "";
     // D — the FULL receipt when the controller condensed the body; the body itself otherwise (and for
     // every transcript written before `raw` existed, so resumed sessions render exactly as before).
@@ -462,7 +479,8 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
           : toolCardBody(rawOutput, message.tool.summary);
     // Structured tool output is formatted only at this render boundary. The message and pager still retain
     // `tool.output`, so `/raw` and copy preserve the exact bytes returned by the tool.
-    const displayBody = asDiff || statusBoard.length > 0 ? body.text : formatToolOutput(body.text);
+    const proseFailure = !asDiff && isProseFailureCard(failed, message.tool, body.text);
+    const displayBody = asDiff || statusBoard.length > 0 ? body.text : proseFailure && !verboseCard ? screenFailure(body.text) : formatToolOutput(body.text);
     const out = asDiff || statusBoard.length > 0 ? undefined
       : verboseCard ? truncateBlock(displayBody, outputMax) : compactToolBlock(displayBody, outputMax);
     // Tints are computed over the WHOLE body so a hunk that starts above the fold is still followed correctly.
@@ -470,7 +488,7 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
     const sandboxUnavailable = failed && message.tool.name === "run_orchestration_script"
       && (message.tool.detail === "sandbox_unavailable" || body.text.startsWith("refused · sandbox_unavailable"));
     const hasBody = refusal !== undefined || statusBoard.length > 0 || (diff !== undefined ? diff.rows.length > 0 : out!.lines.length > 0);
-    const bodyWrap = fullscreen || (out !== undefined && isProseFailureCard(failed, message.tool, body.text)) ? "wrap" : "truncate-end";
+    const bodyWrap = fullscreen || proseFailure ? "wrap" : "truncate-end";
     return (
       <Box flexDirection="column" marginTop={1} marginLeft={BODY_INDENT}
         {...(columns !== undefined ? { width: Math.max(1, columns - BODY_INDENT) } : {})}>
@@ -480,7 +498,7 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
               the long nested-member objective and expanded Static cards beyond the terminal. */}
           <Text wrap="wrap">
             <Text color={statusColor} bold>{failed ? "✗ " : refused ? "○ " : "✓ "}</Text>
-            <Text color={theme.accent} bold>{toolDisplayName(message.tool.name)}</Text>
+            <Text color={theme.accent} bold>{screenToolName(message.tool.name)}</Text>
             {message.tool.detail !== undefined && message.tool.detail.length > 0 ? (
               <Text color={theme.muted}>{` · ${message.tool.detail}`}</Text>
             ) : null}
@@ -500,7 +518,7 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
             <Box paddingLeft={OUTPUT_INDENT} flexDirection="column">
               <Text color={theme.muted} wrap="wrap">{refusal.cause}</Text>
               <Text color={theme.muted} wrap="wrap">{`Next: ${refusal.next}`}</Text>
-              <Text color={theme.dim} dimColor>{refusal.code}</Text>
+              {verboseCard ? <Text color={theme.dim} dimColor>{refusal.code}</Text> : null}
             </Box>
           ) : diff !== undefined && diffSummary !== undefined ? (
             <>
@@ -572,7 +590,7 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
   // color washed out system notices/errors on dark themes). Layout belongs to ReceiptBlock: one
   // `<Text wrap="wrap">` here let Ink re-wrap already-aligned receipts to column 2 and cut JSON
   // mid-key (OMEGA-QA-001 / OMEGA-QA-009 / OMEGA-QA-010).
-  return <ReceiptBlock theme={theme} text={message.text} {...(columns !== undefined ? { columns } : {})} {...(fullscreen ? { fullscreen: true } : {})} />;
+  return <ReceiptBlock theme={theme} text={screenNotice(message, outputMax > TOOL_OUTPUT_MAX)} {...(columns !== undefined ? { columns } : {})} {...(fullscreen ? { fullscreen: true } : {})} />;
 });
 
 // sbqc2: the advice under "Ran and was stopped: network is off" is the next step, so it wraps between words.

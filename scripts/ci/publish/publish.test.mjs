@@ -15,7 +15,7 @@ import { buildSteps, REQUIRED, shippedLibraries } from "./build.mjs";
 import { MAX_MAJOR, plannedVersionOf, pushRelease, refusals, releasePlanAt, shouldSkipPushRelease } from "./guard.mjs";
 import { loadPublishPolicy, REPO_ROOT } from "./lib.mjs";
 import { buildPlan, publishOrder, tarManifest } from "./plan.mjs";
-import { decide, decideAll, environmentRefusals, uploadEnvironment } from "./publish-npm.mjs";
+import { decide, decideAll, environmentRefusals, publishAll, shownDocument, untilShown, uploadEnvironment, WAIT } from "./publish-npm.mjs";
 import { approvalProblems, environmentProblems, verifyApproval } from "./verify-approval.mjs";
 
 const POLICY = loadPublishPolicy();
@@ -453,6 +453,23 @@ test("publish order follows dependencies and refuses a cycle", () => {
   assert.throws(() => publishOrder([{ ...a }, { ...b, dependencies: { a: "1" } }]), /cycle/);
 });
 
+test("the core library goes first with what it needs, then what needs nothing of the release, the CLI at its front", () => {
+  const item = (kind, published, ...needs) => ({ published, kind, dependencies: Object.fromEntries(needs.map((name) => [name, "1"])) });
+  const libraries = [item("library", "o-alone"), item("library", "o-core", "o-memory", "left-pad"), item("library", "o-memory"), item("library", "o-app", "o-core"), item("library", "o-sdk", "o-core")];
+  const order = (cli) => publishOrder([cli, ...libraries], "o-core").map((one) => one.published);
+  assert.deepEqual(order(item("cli", "o", "left-pad")), ["o-memory", "o-core", "o", "o-alone", "o-app", "o-sdk"]);
+  assert.deepEqual(order(item("cli", "o", "o-core")), ["o-memory", "o-core", "o-alone", "o-app", "o-sdk", "o"], "a CLI that needs a library goes last");
+});
+
+test("the plan says which packages of the release an install of each one takes from npm", () => {
+  const sdk = { published: "@futureagi/omega-sdk", kind: "library", inner: { name: "@futureagi/omega-sdk", version: "1.2.3", dependencies: { "@futureagi/omega-core": "1.2.3", "left-pad": "1.0.0" } } };
+  const cli = { ...CLI, inner: { name: CLI.published, version: "1.2.3" } };
+  withRelease({ packages: [cli, sdk, CORE] }, (dir) => {
+    const { plan } = buildPlan({ releaseDir: dir, version: "1.2.3", distribution: DIST, sourceSha: SHA, readTarManifest: tarManifest });
+    assert.deepEqual(plan.npm.map((item) => [item.published, item.needs]), [[CORE.published, []], [CLI.published, []], [sdk.published, [CORE.published]]]);
+  });
+});
+
 test("npm publishing refuses a stored token and a job without OIDC", () => {
   const oidc = { ACTIONS_ID_TOKEN_REQUEST_URL: "https://token.actions.test", ACTIONS_ID_TOKEN_REQUEST_TOKEN: "x" };
   assert.deepEqual(environmentRefusals(oidc), []);
@@ -512,6 +529,95 @@ test("npm publishing never moves npm's latest to a pre-release or back to an old
   for (const higher of ["1.2.4", "1.10.0", "2.0.0"]) assert.throws(() => decide(ITEM, ON_NPM({ [higher]: "x" })), new RegExp(`although ${higher} is already published`));
   assert.equal(decide(ITEM, ON_NPM({ "1.2.2": "x", "1.1.9": "x", "0.9.9": "x", "9.0.0-rc.1": "x" })), "publish");
   assert.equal(decide(ITEM, { versions: { "2.0.0": { deprecated: "published by mistake", dist: {} } } }), "publish");
+});
+
+const PLANNED = { "o-memory": [], "o-core": ["o-memory"], o: [], "o-hub": [], "o-app": ["o-core"], "o-sdk": ["o-core"] };
+
+/** A plan as decideAll returns it. `held` names what npm holds already; the rest is to be uploaded. */
+const decided = (...held) => Object.entries(PLANNED).map(([published, needs]) => ({ published, version: "1.2.3", needs, action: held.includes(published) ? "skip" : "publish" }));
+
+/** Runs publishAll and returns what happened, in order. */
+async function published(items, { fails = [], core = "o-core" } = {}) {
+  const events = [];
+  const upload = async (item) => {
+    if (fails.includes(item.published)) throw new Error(`publishing ${item.published} failed`);
+    events.push(item.published);
+  };
+  const wait = async (sent) => events.push(`wait for ${sent.map((item) => item.published).join(" and ")}`);
+  const again = "; run the job again once the cause is fixed and npm shows what is uploaded: only what it shows is skipped";
+  await publishAll(items, core, { upload, wait, log: () => {} }).catch((error) => {
+    assert.ok(error.message.endsWith(again), error.message);
+    events.push(`RED: ${error.message.slice(0, -again.length)}`);
+  });
+  return events;
+}
+
+test("npm publishing waits once for the core library, before the first package that needs one; the CLI does not wait", async () => {
+  assert.deepEqual(await published(decided()), ["o-memory", "o-core", "o", "o-hub", "wait for o-memory and o-core", "o-app", "o-sdk"]);
+  assert.deepEqual(await published(decided(), { core: "o-gone" }), ["o-memory", "o-core", "o", "o-hub", "o-app", "o-sdk"], "a plan without a core library");
+});
+
+test("until the core library is up a failed upload ends the run; after it, it holds back only what needs the package", async () => {
+  assert.deepEqual(await published(decided(), { fails: ["o-memory"] }), ["RED: publishing o-memory failed"]);
+  assert.deepEqual(await published(decided(), { fails: ["o-core"] }), ["o-memory", "RED: publishing o-core failed"]);
+  const chain = [...decided(), { published: "o-ui", version: "1.2.3", needs: ["o-core", "o-app"], action: "publish" }, { published: "o-end", version: "1.2.3", needs: ["o-ui"], action: "publish" }];
+  const red = "RED: publishing o-app failed; o-ui@1.2.3 was left out because it needs o-app; o-end@1.2.3 was left out because it needs o-ui";
+  assert.deepEqual(await published(chain, { fails: ["o-app"] }), ["o-memory", "o-core", "o", "o-hub", "wait for o-memory and o-core", "o-sdk", red]);
+  assert.deepEqual(await published(decided(), { fails: ["o-app", "o-sdk"] }), ["o-memory", "o-core", "o", "o-hub", "wait for o-memory and o-core", "RED: publishing o-app failed; publishing o-sdk failed"]);
+});
+
+test("a run that is started again brings up the libraries although npm refuses the CLI it has taken and does not show yet", async () => {
+  assert.deepEqual(await published(decided("o-memory", "o-core", "o-hub"), { fails: ["o"] }), ["o-app", "o-sdk", "RED: publishing o failed"]);
+});
+
+test("a run that is started again waits only for what it uploads itself", async () => {
+  assert.deepEqual(await published(decided("o-memory", "o-core", "o")), ["o-hub", "o-app", "o-sdk"], "npm showed the core library already");
+  assert.deepEqual(await published(decided("o-memory", "o-hub", "o-app")), ["o-core", "o", "wait for o-core", "o-sdk"]);
+  assert.deepEqual(await published(decided("o-app", "o-sdk")), ["o-memory", "o-core", "o", "o-hub"], "nothing is left that needs it");
+  assert.deepEqual(await published(decided(...Object.keys(PLANNED))), []);
+});
+
+/** Waits for the first two items of a plan on a clock of its own. `shownAt` says after how many seconds npm shows a package. */
+async function waited(shownAt, options = {}) {
+  let time = 0;
+  const lines = [];
+  const read = async (name) => {
+    if (options.unclear?.(time / 1000)) throw new Error("could not tell what npm holds");
+    return ON_NPM({ "1.2.2": "x", ...(time / 1000 >= shownAt[name] ? { "1.2.3": "y" } : {}) });
+  };
+  const pause = async (ms) => {
+    time += ms;
+  };
+  const all = await untilShown(decided().slice(0, 2), options.read ?? read, { ...WAIT, now: () => time, pause, log: (line) => lines.push(line) });
+  return { all, seconds: time / 1000, lines };
+}
+
+test("the wait ends as soon as npm shows every package, and an unclear answer is only a no", async () => {
+  assert.deepEqual(await waited({ "o-memory": 0, "o-core": 0 }), { all: true, seconds: 0, lines: ["publish-npm: npm shows o-memory@1.2.3, o-core@1.2.3 after 0 s"] });
+  const late = await waited({ "o-memory": 423, "o-core": 492 }, { unclear: (second) => second < 60 });
+  assert.deepEqual([late.all, late.seconds], [true, 495]);
+  assert.deepEqual(late.lines, ["publish-npm: waiting until npm shows o-memory@1.2.3, o-core@1.2.3, 15 minutes at most", "publish-npm: npm shows o-memory@1.2.3, o-core@1.2.3 after 495 s"]);
+});
+
+test("the wait has a limit, says what npm does not show, and never fails the run", async () => {
+  const end = "after 900 s; going on. What needs it cannot be installed until npm does";
+  const never = await waited({ "o-memory": 30, "o-core": Number.POSITIVE_INFINITY });
+  assert.deepEqual([never.all, never.seconds, never.lines.at(-1)], [false, 900, `publish-npm: npm does not show o-core@1.2.3 ${end}`]);
+  const reads = [async () => null, async () => ({}), () => Promise.reject(new Error("HTTP 503")), () => { throw new Error("no network"); }];
+  for (const read of reads) assert.deepEqual([(await waited({}, { read })).all, (await waited({}, { read })).seconds], [false, 900]);
+});
+
+test("the wait reads npm's document as npm install does, once per look", async () => {
+  const asked = [];
+  const answer = (status, body) => async (url, init) => {
+    asked.push([String(url), init.headers.accept, init.signal instanceof AbortSignal]);
+    return new Response(JSON.stringify(body), { status });
+  };
+  const document = { name: "@futureagi/omega-core", versions: { "1.2.3": {} } };
+  assert.deepEqual(await shownDocument("@futureagi/omega-core", answer(200, document)), document);
+  await assert.rejects(shownDocument("@futureagi/omega-core", answer(503, {})), /HTTP 503/);
+  const once = ["https://registry.npmjs.org/@futureagi%2fomega-core", "application/vnd.npm.install-v1+json", true];
+  assert.deepEqual(asked, [once, once]);
 });
 
 test("the upload gets the runner's facts and no other variable", () => {

@@ -27,6 +27,9 @@ import {
 } from "./workflow-task-tree-execution-capabilities.js";
 import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 import { forgeToolCardSummary } from "./forge-surface.js"; import { loadSkillTrustRefusal } from "./load-skill-trust-refusal.js"; import { toolAllowlistRefusal } from "./tool-allowlist-refusal.js";
+import { isOwnTool, screenCause, screenToolDetail, screenToolName, screenToolOutcome } from "./tui/plain-screen.js";
+import { salientToolDetail } from "./tui/tool-format.js";
+import { summarizeToolResult } from "./tui/tool-result-summary.js";
 import { releasedWorktreeContinuation } from "./background-continue-presentation.js"; import { withoutScriptLines } from "./approval-decline-copy.js";
 
 export function handleStreamRender(
@@ -34,7 +37,8 @@ export function handleStreamRender(
   io: ChatCommandIo,
   onText: (text: string) => void,
   rich = false,
-  liveStream = false
+  liveStream = false,
+  person = false
 ): void {
   if (event.kind === "model.stream.delta" && event.content !== undefined) {
     const text = contentToText(event.content);
@@ -51,7 +55,7 @@ export function handleStreamRender(
     return;
   }
   if (event.kind === "model.stream.tool_call" && event.toolCall) {
-    writeOut(io, renderToolCallCard(event.toolCall));
+    writeOut(io, renderToolCallCard(event.toolCall, person));
   }
   // A stalled model stream sent once more (the stream-idle guard): show its status line.
   const stallStatus = modelStreamStallStatusOf(event);
@@ -64,9 +68,14 @@ const TOOL_CARD_ERROR_LINES = 4;
 
 export interface ToolResultRenderOptions {
   readonly verbose?: boolean;
+  /** A person reads this row at a terminal (`speaksToPerson`): it names what Omega's own tools do instead of their receipt. */
+  readonly person?: boolean;
 }
 
-function renderToolCallCard(call: ToolCall): string {
+function renderToolCallCard(call: ToolCall, person: boolean): string {
+  if (person && isOwnTool(call.name)) {
+    return renderBulletLine([screenToolName(call.name), screenToolDetail(call.name, salientToolDetail(call.arguments))].filter((part) => part !== undefined).join(" · "));
+  }
   const target = toolCallTarget(call);
   if (call.name === "file_read" || call.name === "file_list") {
     return renderBulletLine(`${call.name === "file_list" ? "list" : "read"} ${target}`.trim());
@@ -118,7 +127,16 @@ export function renderToolResultCard(result: ToolResult, options: ToolResultRend
     // Directory trust withheld a project skill: a refusal with its code, cause and next step, not a failure.
     const trust = loadSkillTrustRefusal(result.name, result.error, "line"); if (trust !== undefined) return [renderBoundedLine("\n  ↳ ", `${result.name} did not load that skill [${trust.code}]`), renderBoundedLine("  │ ", trust.cause), renderBoundedLine("  │ ", `Next: ${trust.next}`)].join("\n") + "\n";
     const notInSession = toolAllowlistRefusal(result.name, result.error); if (notInSession !== undefined) return [renderBoundedLine("\n  ↳ ", `${result.name} was not run [${notInSession.code}]`), renderBoundedLine("  │ ", notInSession.cause), renderBoundedLine("  │ ", `Next: ${notInSession.next}`)].join("\n") + "\n";
-    return renderFailedToolResult(result.name, result.error ?? "denied by sandbox", options);
+    return options.person === true
+      ? renderFailedToolResult(screenToolName(result.name), screenCause(result.error ?? "denied by sandbox"), options)
+      : renderFailedToolResult(result.name, result.error ?? "denied by sandbox", options);
+  }
+  if (options.person === true && isOwnTool(result.name)) {
+    const outcome = screenToolOutcome(result.name, summarizeToolResult(result.name, result.content));
+    return outcome === undefined ? "" : ` → ${outcome}\n`;
+  }
+  if (options.person === true && (isElasticMemberToolResultName(result.name) || isSocietyMemberToolResultName(result.name))) {
+    return renderBulletLine(screenToolName(result.name));
   }
   const content = isJsonObject(result.content) ? result.content : {};
   const continuationRefusal = releasedWorktreeContinuation(result.name, content);

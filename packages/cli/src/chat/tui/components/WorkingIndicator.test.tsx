@@ -103,7 +103,8 @@ describe("WorkingIndicator as the live activity line", () => {
     try {
       const at = Date.now();
       const { lastFrame } = render(<WorkingIndicator theme={defaultTuiTheme} activity={() => base({ busySince: at, lastDataAt: at, labelSince: at })} />);
-      await vi.advanceTimersByTimeAsync(16_000);
+      // Half a second after the tick of the 16th second, so that its line is drawn on a busy machine too.
+      await vi.advanceTimersByTimeAsync(16_500);
       expect(lastFrame() ?? "").toContain("no data for 16s");
       expect(lastFrame() ?? "").toContain("esc to interrupt");
       await vi.advanceTimersByTimeAsync(15_000);

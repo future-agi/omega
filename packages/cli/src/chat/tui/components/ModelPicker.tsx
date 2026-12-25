@@ -137,7 +137,7 @@ export function ModelPickerRow({ theme, option, index, active, showNumber = true
   const marker = option.configured ? "●" : "○";
   const markerColor = option.configured ? theme.success : isLocal ? theme.muted : theme.dim;
   const detail = modelPickerDetail(option);
-  const detailColor = option.configured ? theme.muted : isLocal ? theme.muted : theme.warn;
+  const detailColor = option.ended !== undefined ? theme.warn : option.configured ? theme.muted : isLocal ? theme.muted : theme.warn;
   const pointer = active ? "▸ " : "  ";
   const num = showNumber ? `${index + 1}. ` : "";
 

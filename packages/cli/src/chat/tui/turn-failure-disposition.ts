@@ -32,7 +32,7 @@ export const HOST_REJECTED_ANSWER_HEADLINE =
 export const SCRIPT_DECLINED_ANSWER_HEADLINE =
   "Message stopped: you declined the script, so it did not run and no computed answer was given.";
 
-const EXACT_ANSWER_WITHHELD_REASON = "An exact deterministic answer cannot settle without successful local-executor evidence.";
+const EXACT_ANSWER_WITHHELD_REASON = "An exact answer comes only from a calculation that ran, and none did.";
 
 const TUI_TURN_CODE = "TUI-TURN-001";
 

@@ -12,6 +12,8 @@ import {
   type RedGreenReproducer,
   type RedGreenVoid,
 } from "./red-green-evidence.js";
+import { OBSERVATIONAL_CACHE_WRITE_TOOLS } from "../interactive-verification.js";
+import { commandText, SHELL_TOOL, shellCommandOnlyLooks } from "./red-green-shell.js";
 
 export {
   implementationActionClauseCount,
@@ -110,6 +112,8 @@ export interface ImplementationProgressGuard {
    * posture — context for the skeptic, never a waiver.
    */
   redGreenReproducer(): RedGreenReproducer | undefined;
+  /** How many commands of the turn only looked something up (`wc -l notes.txt`); undefined once anything else than reading ran. */
+  readCommands(): number | undefined;
   /** Workspace keys the turn's recognised writers named, for the skeptic's diff. */
   touchedPaths(): readonly string[];
   snapshot(): {
@@ -163,11 +167,17 @@ export function createImplementationProgressGuard(
   let completionContinuationIssued = false;
   let completionAuditToolResults = 0;
   let toolResultsWithoutMutation = 0;
+  let readCommands: number | undefined = 0;
   const satisfiedByRedGreen = (): boolean => proportional && redGreen.evidence() !== undefined;
 
   return {
     observe(result) {
       const observation = redGreen.record(result);
+      if (SHELL_TOOL.test(result.name)) {
+        // The recorded command line only: `detail` is display text and can be cut.
+        const looked = result.ok && shellCommandOnlyLooks(commandText({ name: result.name, ok: true, content: result.content }));
+        readCommands = looked && readCommands !== undefined ? readCommands + 1 : undefined;
+      } else if (result.readOnly !== true && !OBSERVATIONAL_CACHE_WRITE_TOOLS.has(result.name)) readCommands = undefined;
       if (!enabled) return undefined;
       if (completionContinuationIssued) {
         completionAuditToolResults += 1;
@@ -265,6 +275,9 @@ export function createImplementationProgressGuard(
     },
     redGreenReproducer() {
       return redGreen.reproducer();
+    },
+    readCommands() {
+      return readCommands;
     },
     touchedPaths() {
       return redGreen.touchedPaths();

@@ -1,7 +1,7 @@
 /**
- * Signal auto-routing opt-in. By default only an explicit orchestration request ("use the task
- * tree", "background lanes", "use the society", "split this across agents") routes a chat turn to
- * the governed organism task tree; the complexity signals are still computed and receipted as
+ * Signal auto-routing opt-in. By default only a script's explicit orchestration request ("use the
+ * task tree", "background lanes", "use the society", "split this across agents") routes a chat turn
+ * to the governed organism task tree; the complexity signals are still computed and receipted as
  * telemetry. `OMEGA_CHAT_ORGANISM_AUTO=1` restores the older contract where two or more signals
  * alone escalate the turn.
  */

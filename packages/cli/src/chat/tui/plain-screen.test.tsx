@@ -1,0 +1,541 @@
+// The default view speaks to a person: this file draws every card and notice kind Omega writes itself and looks for words of
+// the code, the planner and support. `/verbose` still shows them.
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { render } from "ink-testing-library";
+import ts from "typescript";
+import { describe, expect, it } from "vitest";
+import { declinedWriteRefusalReason, declineReasonForModel } from "@omega/core";
+import { approvalDeclineReason, sandboxPolicyRefusalReason } from "../approval-decline-copy.js";
+import { renderToolResultCard } from "../stream-records.js";
+import { formatInterruptSalvageNote } from "../background-abort.js";
+import { PLAN_MODE_REFUSAL_PREFIX } from "../operator-state.js";
+import { approvalHeadline } from "./components/approval-card-text.js";
+import { MessageLine } from "./components/MessageLine.js";
+import { safeTuiError } from "./error-safety.js";
+import { runningToolsPhrase } from "./live-activity.js";
+import { formatSocietyRunTruthLine } from "./society-narration.js";
+import { StreamingAssistant } from "./components/StreamingAssistant.js";
+import { defaultTuiTheme } from "./theme.js";
+import { wordsNotForThePerson } from "./plain-screen-words.test-helper.js";
+import { formatTodoLine, todoModelFromSocietyTree } from "./todo-feed.js";
+import { buildTranscriptEntries, pagerLines } from "./transcript-source.js";
+import { salientToolCallDetail } from "./tool-format.js";
+import { previewToolResult } from "./tool-output-preview.js";
+import { deriveToolResultState } from "./tool-result-status.js";
+import { summarizeToolResult } from "./tool-result-summary.js";
+import { formatWorkedSeparator } from "./turn-summary.js";
+import { formatTuiStartupException, formatTuiTurnError } from "./turn-error-copy.js";
+import { exactAnswerWithheldError, formatTuiTurnFailure } from "./turn-failure-disposition.js";
+import type { TuiMessage } from "./types.js";
+
+const VERBOSE_ROWS = 1000;
+function screenOf(message: TuiMessage, verbose = false): string {
+  const app = render(
+    <MessageLine
+      theme={defaultTuiTheme}
+      message={message}
+      columns={100}
+      {...(verbose ? { outputMax: VERBOSE_ROWS } : {})}
+    />,
+  );
+  const frame = app.lastFrame() ?? "";
+  app.unmount();
+  return frame;
+}
+const notice = (text: string, id = "sys-1"): TuiMessage => ({ id, role: "system", text });
+
+/** A card built the way the live controller builds it. */
+function card(
+  name: string,
+  content: unknown,
+  options: { readonly args?: object; readonly error?: string } = {},
+): TuiMessage {
+  const ok = options.error === undefined;
+  const result = {
+    id: name,
+    name,
+    ok,
+    content,
+    ...(ok ? {} : { error: options.error }),
+  } as Parameters<typeof previewToolResult>[0];
+  const summary = ok ? summarizeToolResult(name, content, true) : undefined;
+  const detail = salientToolCallDetail(name, options.args ?? {});
+  return {
+    id: `card-${name}`,
+    role: "tool",
+    text: detail,
+    tool: {
+      name,
+      state: deriveToolResultState(result),
+      detail,
+      elapsedMs: 1500,
+      ...(summary !== undefined ? { summary } : {}),
+      ...previewToolResult(result, summary),
+    },
+  };
+}
+
+const NOTE_FOR_THE_MODEL =
+  "Use society_status for society/tool posture, then ground completion claims in workflow_status and task-tree receipts.";
+const LANES = {
+  background: { available: true },
+  society: { available: true },
+  direct: { available: true },
+};
+const STATUS_RECEIPT = {
+  ok: true,
+  protocol: "omega-chat-status-tool/v0",
+  taskDistribution: {
+    threeLaneBreakdown: true,
+    lanes: { background: true, society: true, direct: true },
+  },
+  latestWorkflow: {
+    present: true,
+    organismEvidence: { routes: "missing" },
+    taskTree: { preflightAudit: { nextActions: ["Call run_task_tree first."] } },
+  },
+  organism: { fullCapabilityVisible: true, threeLaneToolsReady: true },
+  lanes: LANES,
+  nextActions: [
+    NOTE_FOR_THE_MODEL,
+    "do not claim full Omega organism lane coverage until direct lane evidence is present",
+  ],
+};
+const STATUS_TOOLS = [
+  "society",
+  "workflow",
+  "organism",
+  "memory",
+  "tooling",
+  "framework",
+  "harness",
+  "component",
+  "realtime",
+  "safety",
+].map((name) => `${name}_status`);
+
+const SEARCH_RECEIPT = {
+  ok: true,
+  query: "agents",
+  count: 2,
+  results: [
+    {
+      name: "run_task_tree_society",
+      score: 5,
+      description: "Run a society over one task-tree node.",
+    },
+    { name: "organism_status", score: 4, description: "Inspect organism posture." },
+  ],
+};
+
+const RUN = "omega-chat-task-tree-run/v0",
+  DRIVE = "omega-chat-task-tree-drive/v0",
+  STEP = "omega-chat-task-society/v0";
+const drive = (stopReason: string, more: object = {}) => ({
+  ok: stopReason !== "step_failed",
+  protocol: DRIVE,
+  stopReason,
+  executes: true,
+  ...more,
+});
+const plan = (stopReason: string, more: object = {}) => ({
+  ok: true,
+  protocol: RUN,
+  stopReason,
+  executes: true,
+  ...more,
+});
+const PLAN_CARDS: readonly TuiMessage[] = [
+  card("run_task_tree", plan("single_path", { executes: false }), {
+    args: { task: "tidy two files" },
+  }),
+  ...["waiting_or_running", "merge_pending", "complete", "blocked", "idle", "step_limit"].flatMap(
+    (stop) => [
+      card(
+        "run_task_tree",
+        plan(`drive_${stop}`, { drive: drive(stop, { complete: stop === "complete" }) }),
+        { args: { task: "tidy two files" } },
+      ),
+      card("drive_task_tree", drive(stop, { complete: stop === "complete" }), {
+        args: { route: "auto", waitMs: 300, maxSteps: 1 },
+      }),
+    ],
+  ),
+  card(
+    "drive_task_tree",
+    { ...drive("step_failed"), reason: "tool_budget_exhausted" },
+    { args: { route: "auto" } },
+  ),
+  card("run_task_tree_society", {
+    ok: true,
+    protocol: STEP,
+    executes: true,
+    node: { id: "task-tree:society:compare" },
+  }),
+  card(
+    "plan_task_tree",
+    { ok: true, protocol: "omega-chat-task-plan/v0", nodes: [] },
+    { args: { task: "tidy two files" } },
+  ),
+  card("inspect_task_tree", {
+    ok: false,
+    error: "inspect_task_tree could not find a latest task-tree receipt.",
+  }),
+  card("task_tree_receipts", {
+    ok: true,
+    protocol: "omega-chat-task-receipts/v0",
+    receipts: [],
+    items: [{ id: "task-tree:1" }],
+  }),
+  card(
+    "start_background_task",
+    { ok: true, id: "bg-1", status: "running" },
+    { args: { agent: "researcher", task: "look at a.txt" } },
+  ),
+  card("inspect_background_tasks", { ok: true, protocol: "omega-chat-background/v0", tasks: [] }),
+];
+
+const OWN_CARDS: readonly TuiMessage[] = [
+  ...STATUS_TOOLS.map((name) => card(name, STATUS_RECEIPT)),
+  card("tool_search", SEARCH_RECEIPT, { args: { query: "agents" } }),
+  ...PLAN_CARDS,
+];
+
+const WRONG_CALL =
+  "Invalid input for run_task_tree: input.full_organism is not an allowed property. Fix the arguments and call the tool again.";
+const COMMAND = "this high-risk command (writes_workspace_file)";
+/** The refusals of a command as the program writes them for the model. */
+const REFUSALS: readonly string[] = [
+  ...(["denied", "interrupted", "timed_out", undefined] as const).map((cause) =>
+    declineReasonForModel(
+      approvalDeclineReason(
+        COMMAND,
+        cause,
+        "Declined: high-risk command not confirmed (writes_workspace_file).",
+      ),
+      ["/work/a.txt"],
+      "/work",
+    ),
+  ),
+  approvalDeclineReason("this low-risk command (unconfined_shell)", "denied", ""),
+  declinedWriteRefusalReason(["/work/a.txt"], "/work"),
+  sandboxPolicyRefusalReason(
+    "Sandbox anti-leak policy forbids command referencing protected path: .git",
+  ),
+];
+const FAILED_CARDS: readonly TuiMessage[] = [
+  card("run_task_tree", undefined, { error: WRONG_CALL, args: { task: "tidy two files" } }),
+  card("edit_file", undefined, {
+    error:
+      "Invalid input for edit_file: input.old_string is not an allowed property. Fix the arguments and call the tool again.",
+    args: { path: "a.txt" },
+  }),
+  card("file_read", undefined, {
+    error: "No such file or directory: nope.txt",
+    args: { path: "nope.txt" },
+  }),
+  card("edit_file", undefined, {
+    error: declineReasonForModel(
+      approvalDeclineReason("the edit to a.txt", "denied", ""),
+      ["/work/a.txt"],
+      "/work",
+    ),
+  }),
+  ...REFUSALS.map((error) => card("shell", undefined, { error })),
+  card("edit_file", undefined, { error: `${PLAN_MODE_REFUSAL_PREFIX} is on` }),
+  card("edit_file", undefined, { error: "Tool call skipped: no calls left." }),
+  card("shell", undefined, { error: "Sandbox command is denied by policy: rm" }),
+];
+
+const provider = (status: number, message: string) =>
+  Object.assign(new Error(`Model provider claude-opus-5-6 failed: ${status} ${message}`), {
+    status,
+  });
+const NOTICES: readonly TuiMessage[] = [
+  ...[
+    provider(401, "OAuth access token has been revoked."),
+    provider(403, "forbidden"),
+    provider(404, "model not found: x"),
+    provider(400, "bad request"),
+    provider(402, "insufficient credits"),
+    provider(429, "rate limited"),
+    provider(503, "overloaded"),
+    new Error("fetch failed: ECONNREFUSED"),
+    new Error("operation not permitted by the sandbox"),
+    new Error("prompt is too long"),
+    new Error(
+      "Adversarial verification rejected the final solution after 2 repair retries: no test was run",
+    ),
+  ].map((error) => notice(formatTuiTurnError(error))),
+  notice(formatTuiTurnFailure(exactAnswerWithheldError({}))),
+  notice(
+    "The unfinished reply was taken back (nonterminal_verifier_response).",
+    "stream-withdrawn-1",
+  ),
+  ...[
+    "EACCES: permission denied",
+    "ENOSPC: no space left on device",
+    "ENOENT: no such file",
+    "something else",
+  ].map((text) => notice(formatTuiStartupException(new Error(text)))),
+  notice(safeTuiError("TUI-PAGER-001", "Opening the transcript")),
+  notice(safeTuiError("TUI-PROVIDER-001", "Model switch", new Error("no key"))),
+  notice(
+    formatInterruptSalvageNote({
+      keptToolResults: 2,
+      discardedInFlightCalls: 1,
+      discardedCompletedCalls: 2,
+    }),
+  ),
+  notice(
+    formatSocietyRunTruthLine({
+      planned: true,
+      agentsStarted: 0,
+      agentsFinished: 0,
+      agentsFailed: 0,
+      meshMessages: 0,
+      rollups: 0,
+    }),
+  ),
+  notice(formatWorkedSeparator({ elapsedMs: 34_000, tools: 1, agents: 0 }) ?? "", "worked-1"),
+];
+
+const wordsOn = (messages: readonly TuiMessage[]): readonly string[] =>
+  messages.flatMap((message) => {
+    const found = wordsNotForThePerson(screenOf(message));
+    return found.length === 0
+      ? []
+      : [`${message.tool?.name ?? message.text.split("\n", 1)[0]}: ${found.join(", ")}`];
+  });
+
+describe("the default view holds no words for the model, the planner or support", () => {
+  it("a call of one of Omega's own tools is one line without a box", () => {
+    expect(wordsOn(OWN_CARDS)).toEqual([]);
+    for (const message of OWN_CARDS)
+      expect(screenOf(message).trim().split("\n"), message.tool?.name).toHaveLength(1);
+    expect(screenOf(card("society_status", STATUS_RECEIPT)).trim()).toBe("✓ Agent status  (1.5s)");
+    expect(
+      screenOf(card("tool_search", SEARCH_RECEIPT, { args: { query: "agents" } })).trim(),
+    ).toBe("✓ Tool search · agents · 2 matches  (1.5s)");
+    expect(
+      screenOf(
+        card(
+          "run_task_tree",
+          plan("drive_waiting_or_running", { drive: drive("waiting_or_running") }),
+          { args: { task: "tidy two files" } },
+        ),
+      ).trim(),
+    ).toBe("✓ Plan tasks · tidy two files · still working  (1.5s)");
+  });
+
+  it("a failed call says what happened to the person, not to the model", () => {
+    expect(wordsOn(FAILED_CARDS)).toEqual([]);
+    expect(screenOf(FAILED_CARDS[0]!).trim()).toBe(
+      "✗ Plan tasks · tidy two files · did not run, Omega filled in the request wrongly  (1.5s)",
+    );
+    expect(screenOf(FAILED_CARDS[2]!).trim()).toBe(
+      "✗ Read · nope.txt · No such file or directory: nope.txt  (1.5s)",
+    );
+    // The person's own no: what happened and how to allow it, without what the model may not try instead.
+    expect(
+      screenOf(FAILED_CARDS[3]!)
+        .replace(/[│╭╮╰╯─\s]+/gu, " ")
+        .trim(),
+    ).toMatch(
+      /^✗ Edit \(1\.5s\) Edit was declined — you chose deny on its approval card\. It did not run and nothing was changed\. Ask again to bring the prompt back, then .+ to allow it\.$/u,
+    );
+  });
+
+  it("a refused call in the line chat, too", () => {
+    const rows = REFUSALS.map((error) =>
+      renderToolResultCard({ id: "1", name: "shell", ok: false, content: null, error } as never, {
+        person: true,
+      }),
+    );
+    expect(rows.flatMap((row) => wordsNotForThePerson(row))).toEqual([]);
+    expect(rows.map((row) => row.trim().slice("↳ Shell failed: ".length))).toEqual([
+      "you declined it, so it did not run",
+      "its question got no answer, so it did not run",
+      "its question got no answer, so it did not run",
+      "Declined: high-risk command not confirmed.",
+      "you declined it, so it did not run",
+      "you declined this change earlier, so it did not run",
+      "Sandbox anti-leak policy forbids command referencing protected path: .git",
+    ]);
+  });
+
+  it("a notice or error card keeps the cause and the next step only", () => {
+    expect(wordsOn(NOTICES)).toEqual([]);
+    expect(
+      screenOf(NOTICES[0]!)
+        .trim()
+        .split("\n")
+        .map((line) => line.trim()),
+    ).toEqual([
+      "Message failed: the AI provider rejected the current credential.",
+      "Fix: type /login to sign in again or choose an API key.",
+    ]);
+  });
+
+  it("the plan's steps and the question before a plan are in plain words", () => {
+    expect(wordsNotForThePerson(approvalHeadline("orchestration"))).toEqual([]);
+    const node = (id: string, title: string, childIds: string[] = []) =>
+      [id, { id, title, childIds, agents: [], status: "running" }] as const;
+    const tree = {
+      rootId: "root",
+      nodes: new Map([
+        node("root", "goal", ["a", "b"]),
+        node("a", "Map capability stack"),
+        node("b", "Map runtime organs"),
+      ]),
+    };
+    const line = formatTodoLine(todoModelFromSocietyTree(tree as never)!);
+    expect(wordsNotForThePerson(line)).toEqual([]);
+    expect(line).toContain("List what Omega can use here");
+  });
+
+  it("the running line names what is done", () => {
+    const names = [...STATUS_TOOLS, "tool_search", "run_task_tree", "inspect_background_tasks"];
+    expect(
+      names.flatMap((name) =>
+        wordsNotForThePerson(runningToolsPhrase([{ id: "1", name, state: "running" }]) ?? ""),
+      ),
+    ).toEqual([]);
+    expect(runningToolsPhrase([{ id: "1", name: "society_status", state: "running" }])).toBe(
+      "checking its own state",
+    );
+  });
+
+  it("the rows drawn while a turn runs", () => {
+    const { lastFrame, unmount } = render(
+      <StreamingAssistant
+        theme={defaultTuiTheme}
+        streamingText=""
+        tools={[
+          { id: "1", name: "drive_task_tree", state: "running", detail: "route=auto waitMs=300" },
+        ]}
+        settledRun={[
+          { name: "task_tree_receipts", state: "ok", detail: "", summary: "node result recorded" },
+        ]}
+      />,
+    );
+    const frame = lastFrame() ?? "";
+    unmount();
+    expect(wordsNotForThePerson(frame)).toEqual([]);
+    expect(frame).toContain("Continue plan");
+    expect(frame).toContain("✓ Check plan · one step finished");
+  });
+
+  it("names a remembered fact without its field name", () => {
+    expect(salientToolCallDetail("remember", { fact: "the build uses pnpm" })).toBe(
+      "the build uses pnpm",
+    );
+  });
+
+  it("the notices written in the chat's own files hold none either", () => {
+    const here = path.dirname(fileURLToPath(import.meta.url));
+    const found: string[] = [];
+    const texts = (node: ts.Node, out: string[]): string[] => {
+      if (
+        ts.isStringLiteral(node) ||
+        ts.isNoSubstitutionTemplateLiteral(node) ||
+        ts.isTemplateHead(node) ||
+        ts.isTemplateMiddle(node) ||
+        ts.isTemplateTail(node)
+      )
+        out.push(node.text);
+      ts.forEachChild(node, (child) => {
+        texts(child, out);
+      });
+      return out;
+    };
+    let notices = 0;
+    for (const file of readdirSync(here).filter(
+      (name) => /\.tsx?$/u.test(name) && !name.includes(".test"),
+    )) {
+      const source = readFileSync(path.join(here, file), "utf8");
+      if (!source.includes('"system"')) continue;
+      const visit = (node: ts.Node): void => {
+        if (ts.isObjectLiteralExpression(node)) {
+          const own = (key: string) =>
+            node.properties.find(
+              (item): item is ts.PropertyAssignment =>
+                ts.isPropertyAssignment(item) && item.name.getText() === key,
+            )?.initializer;
+          const text = own("text");
+          if (
+            text !== undefined &&
+            [own("role"), own("type")].some((value) => value?.getText() === '"system"') &&
+            !node.getText().includes("verboseOnly")
+          ) {
+            notices += 1;
+            const words = wordsNotForThePerson(
+              texts(text, [])
+                .join(" ")
+                .replace(/\[TUI-[A-Z]+-\d{3}\]/gu, ""),
+            ); // drawing leaves the code out
+            if (words.length > 0) found.push(`${file}: ${words.join(", ")}`);
+          }
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(
+        ts.createSourceFile(
+          file,
+          source,
+          ts.ScriptTarget.Latest,
+          true,
+          file.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+        ),
+      );
+    }
+    expect(notices).toBeGreaterThan(500);
+    expect(found).toEqual([]);
+  });
+});
+
+describe("/verbose keeps everything technical", () => {
+  it("status, plan and search cards", () => {
+    expect(screenOf(card("society_status", STATUS_RECEIPT), true)).toContain("three-lane");
+    const waiting = screenOf(
+      card(
+        "run_task_tree",
+        plan("drive_waiting_or_running", { drive: drive("waiting_or_running") }),
+      ),
+      true,
+    );
+    expect(waiting).toContain("Stop: drive_waiting_or_running");
+    const search = screenOf(card("tool_search", SEARCH_RECEIPT), true);
+    expect(search).toContain("run_task_tree_society");
+    expect(search).toContain("organism_status");
+  });
+
+  it("codes, the diagnosis row and the reason of a failed call", () => {
+    const failed = screenOf(NOTICES[0]!, true);
+    expect(failed).toContain("Diagnosis: route=claude-opus-5-6");
+    expect(failed).toContain("[TUI-TURN-001]");
+    expect(screenOf(FAILED_CARDS[0]!, true)).toContain("[TUI-TOOL-001]");
+  });
+
+  it("the pager (Ctrl-T) keeps the whole text of a failure in every view", () => {
+    const { entries } = buildTranscriptEntries([NOTICES[0]!], undefined);
+    const text = pagerLines(entries, false)
+      .map((line) => line.text)
+      .join("\n");
+    expect(text).toContain("Diagnosis: route=claude-opus-5-6");
+    expect(text).toContain("[TUI-TURN-001]");
+  });
+
+  it("the worked line says how to leave the detailed view, not how to enter it", () => {
+    expect(screenOf(NOTICES.at(-1)!)).toContain("/verbose for the receipt");
+    expect(screenOf(NOTICES.at(-1)!, true)).toContain("/verbose hides the details");
+  });
+
+  it("the output of a person's own command is never changed", () => {
+    expect(screenOf(notice("found\n[TUI-TURN-001]", "sh-1"))).toContain("[TUI-TURN-001]");
+    expect(screenOf(notice("found\n[TUI-TURN-001]", "cmd-1"))).toContain("[TUI-TURN-001]");
+    expect(screenOf(notice("/x failed. [TUI-COMMAND-001]", "cmd-err-1"))).not.toContain("[TUI-");
+  });
+});
