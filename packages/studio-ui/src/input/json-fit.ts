@@ -7,10 +7,15 @@ import type { InputSchema } from "./composer-shape.js";
 import { formFromSchema, type FormField } from "./form-schema.js";
 import { valueProblems } from "./form-value.js";
 
-/** The declared schema as fields to check an input against; undefined with no schema, or one a form cannot read. */
-export function schemaField(schema: InputSchema | null): FormField | undefined {
+/**
+ * The declared schema as fields to check an input against; undefined with no schema, or one a form cannot read. `partial`: a
+ * LangGraph graph starts with a part of its state, and its schema lists what its steps write as required too, so no field is asked for.
+ */
+export function schemaField(schema: InputSchema | null, partial = false): FormField | undefined {
   const form = schema === null ? undefined : formFromSchema(schema, true);
-  return form?.ok === true ? form.field : undefined;
+  if (form?.ok !== true) return undefined;
+  const { field } = form;
+  return partial && field.kind === "object" ? { ...field, properties: field.properties.map((property) => ({ ...property, required: false })) } : field;
 }
 
 /** The hint for a schema of fields: "Support takes an object with order_id, note (optional)." */

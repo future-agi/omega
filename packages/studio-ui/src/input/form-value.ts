@@ -285,7 +285,10 @@ export function textPath(field: FormField): string | undefined {
 export function inputSketch(field: FormField): Json {
   if (field.kind !== "object") return standIn(field);
   const required = field.properties.filter((property) => property.required);
-  return Object.fromEntries((required.length > 0 ? required : field.properties).map((property) => [property.key, standIn(property.field)]));
+  const asked = required.length > 0 ? required : field.properties;
+  // Nothing says what a field without a control looks like, so the sketch leaves it out while it has another.
+  const known = asked.filter((property) => property.field.kind !== "json");
+  return Object.fromEntries((known.length > 0 ? known : asked).map((property) => [property.key, standIn(property.field)]));
 }
 
 function standIn(field: FormField): Json {

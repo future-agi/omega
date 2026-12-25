@@ -32,6 +32,7 @@ import { useCancelKey } from "./useCancelKey.js";
 import { takeCarried } from "./carried-text.js";
 import { useMessageBox } from "./useMessageBox.js";
 import { useRecall } from "./useRecall.js";
+import { useLangGraphEntry } from "../interrupts/langgraph-entry.js";
 import "./input.css";
 import { STATELESS_NOTE } from "./stateless-words.js";
 import { touchFirst } from "./touch-first.js";
@@ -140,11 +141,13 @@ function ComposerEditor({ entryId, agent, schema, lastInput, example, where, pha
   const shape = messageAgent && schema === null ? PLAIN_MESSAGE_SHAPE : composerShape(schema, lastInput);
   const plain = shape.kind === "message" && shape.plain === true;
   // What the JSON box is checked against and its hint names: the declared schema's fields (any shape of composer).
-  const checked = schemaField(schema);
+  // A LangGraph graph starts with any part of its state.
+  const graphState = useLangGraphEntry() === true;
+  const checked = schemaField(schema, graphState);
   const field: FormField | undefined = shape.kind === "form" ? checked : undefined;
   // Where a sentence typed in the JSON box goes, and the mode that takes it as it is (none with no schema). A form's
   // example is a sketch of the fields it asks for.
-  const home = textHome(shape.kind === "message" && !plain ? shape.key : undefined, field, undefined, lastInput);
+  const home = textHome(shape.kind === "message" && !plain ? shape.key : undefined, field, field === undefined && graphState && lastInput === undefined ? { messages: [{ role: "user", content: "…" }] } : undefined, lastInput);
   const textAt = field === undefined ? undefined : textPath(field);
   const textMode: Mode | undefined = shape.kind === "message" ? "message" : textAt !== undefined ? "form" : undefined;
   const initial: Mode = shape.kind === "message" ? "message" : field !== undefined ? "form" : "raw";
@@ -268,6 +271,7 @@ function ComposerEditor({ entryId, agent, schema, lastInput, example, where, pha
         return;
       }
       value = result.value;
+      if (graphState && JSON.stringify(value) === "{}") { setEditing(true); setProblem("Fill in at least one field."); return; }
     } else {
       try { value = JSON.parse(raw) as Json; } catch (error) {
         // Said at the box, and the box takes focus back: the fix is typed there.

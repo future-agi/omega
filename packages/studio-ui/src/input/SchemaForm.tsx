@@ -4,7 +4,7 @@
 // and a problem shows under the field it concerns. Optional fields say so; nothing is greyed out. In the composer
 // (`collapseOptional`, STUDIO-10X §6.4) the top level's optional fields wait behind "+ N optional", so a form at rest
 // asks only for what the agent needs; one that holds a value of its own (typed, or recalled from the last input) or a
-// problem is never hidden.
+// problem is never hidden, and a form that needs nothing shows them all.
 
 import { useRef, useState, type ReactElement } from "react";
 import { Icon } from "../icons/icons.js";
@@ -45,14 +45,15 @@ function ObjectFields(props: SchemaFormProps & { readonly field: Extract<FormFie
   // A field once shown stays shown while this form lives: clearing a recalled value never makes it vanish under the cursor.
   const kept = useRef(new Set<string>());
   for (const property of field.properties) if (!property.required && optionalShown(property.field, draft, problems)) kept.current.add(property.key);
-  const hidden = collapseOptional && !more
-    ? field.properties.filter((property) => !property.required && !kept.current.has(property.key)) : [];
   const optional = field.properties.filter((property) => !property.required).length;
+  const folds = collapseOptional && optional < field.properties.length;
+  const hidden = folds && !more
+    ? field.properties.filter((property) => !property.required && !kept.current.has(property.key)) : [];
   return (
     <div className="form-fields">
       {field.properties.filter((property) => !hidden.includes(property))
         .map((property) => <Field key={property.key} {...props} field={property.field} required={property.required} />)}
-      {collapseOptional && (hidden.length > 0 || more) && (
+      {folds && (hidden.length > 0 || more) && (
         <button type="button" className="text-button form-optional-toggle" aria-expanded={more} data-testid="form-optional-toggle"
           onClick={() => setMore(!more)}>
           {more ? `Hide ${optional} optional` : `+ ${hidden.length} optional`}
