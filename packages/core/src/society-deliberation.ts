@@ -228,9 +228,7 @@ export interface PatchSynthesizerInput {
 }
 
 /** Synthesizer that merges verified strengths of top patches to satisfy all peer test suites. */
-export type PatchSynthesizerFn = (
-  input: PatchSynthesizerInput,
-) => Promise<
+export type PatchSynthesizerFn = (input: PatchSynthesizerInput) => Promise<
   Omit<PatchProposal, "memberId" | "model" | "family"> & {
     readonly memberId?: string;
     readonly model?: string;
