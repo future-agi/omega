@@ -665,7 +665,7 @@ function forwardMemberEvent(options: RunSocietyTreeOptions, nodeId: string, e: S
   } else if (e.kind === "member.delta") {
     recordTreeEvent(options, { kind: "agent.task.progress" as SocietyTreeEventKind, nodeId, metadata: { memberId: e.memberId, subtaskId: e.subtaskId, ...task, length: e.text.length } }, { text: e.text });
   } else {
-    recordTreeEvent(options, { kind: "agent.task.completed" as SocietyTreeEventKind, nodeId, metadata: { memberId: e.memberId, subtaskId: e.subtaskId, ...task, ok: e.ok, summary: e.summary } });
+    recordTreeEvent(options, { kind: "agent.task.completed" as SocietyTreeEventKind, nodeId, metadata: { memberId: e.memberId, subtaskId: e.subtaskId, ...task, ok: e.ok, summary: e.summary, ...(e.checked === false ? { checked: false } : {}) } });
   }
 }
 

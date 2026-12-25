@@ -38,11 +38,22 @@ describe("Branding (UXC-4 + FUT-1 — futuristic session welcome)", () => {
     const withQs = render(<Branding theme={defaultTuiTheme} model="m" sandbox={false} columns={72} />).lastFrame() ?? "";
     expect(withQs).toContain("try");
     expect(withQs).toContain("explain this repo"); // a plain ask anyone can imitate
-    expect(withQs).toContain("@api.ts");           // a file-scoped edit example
+    expect(withQs).toContain("find a small bug and fix it"); // an edit, in any project
+    expect(withQs).not.toMatch(/@\w/);             // no file: the project may not have it
     expect(withQs).toContain("! npm test");        // a shell run
     const noQs = render(<Branding theme={defaultTuiTheme} model="m" sandbox={false} quickStart={false} columns={72} />).lastFrame() ?? "";
     expect(noQs).not.toContain("explain this repo"); // compact mode (e.g. fullscreen w/ a conversation) omits it
     expect(noQs).toContain("/help commands");        // ...but keeps the tip line
+  });
+
+  it.each([80, 110])("with no model connected, says so and how to connect one in place of the examples (%i columns)", (columns) => {
+    const { lastFrame } = render(<Branding theme={defaultTuiTheme} model="echo" sandbox={true} columns={columns} noModel />);
+    const lines = (lastFrame() ?? "").split("\n");
+    expect(lines.filter((line) => line.includes("no AI model connected yet — /login connects one (about a minute)"))).toHaveLength(1);
+    expect(lines.join("\n")).not.toContain("explain this repo");
+    // The rows of an 80x24 screen are spoken for by the folder trust card: the box is no taller than with the examples.
+    const usual = render(<Branding theme={defaultTuiTheme} model="m" sandbox={true} columns={columns} />).lastFrame() ?? "";
+    expect(lines.length).toBeLessThanOrEqual(usual.split("\n").length);
   });
 
   it("renders a skin's rebranded mark + wordmark instead of the canonical Ω OMEGA (T2)", () => {

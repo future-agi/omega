@@ -30,11 +30,13 @@ omega doctor --json
 
 Each check has an `id`, what it `expected`, what it `measured`, a `status` of `ok`, `warn` or `fail`, and a `fixCommand` when there is one. The report names the vendors you connected and your chat backend and model, counts your MCP servers, and names a server only when its entry has a problem. The credential check lists vendor names rather than credential values. Other checks include configuration text; inspect the report before sharing it. The `omega doctor --fix` command can repair the chat configuration, keeping a `.bak` copy if the project file exists or creating a project override without a backup otherwise.
 
+`omega doctor --online` also sends each API key to its own vendor and says whether it is accepted. For every provider that you added yourself it asks the server for its list of models, which costs nothing, and writes one line to standard error: that it answers, that it refused the key and where to correct it, or that it cannot be reached. The report on standard output and the exit code do not change for these providers.
+
 In these docs `omega` is the CLI built in your checkout ([Installation](../get-started/installation.md#check-your-setup)).
 
 <details><summary>Source</summary>
 
-The checks and what each one measures: `packages/cli/src/doctor/checks.ts:76-358`. The report and its exit code: `packages/cli/src/doctor/doctor-command.ts:166-174` and `packages/cli/src/doctor/doctor-command.ts:203-271`. The repair and its conditional `.bak` copy: `packages/cli/src/doctor/fixes.ts:31-51`.
+The checks and what each one measures: `packages/cli/src/doctor/checks.ts:76-364`. The report and its exit code: `packages/cli/src/doctor/doctor-command.ts:166-174` and `packages/cli/src/doctor/doctor-command.ts:203-271`. The repair and its conditional `.bak` copy: `packages/cli/src/doctor/fixes.ts:31-51`.
 
 </details>
 

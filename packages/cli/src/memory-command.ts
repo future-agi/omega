@@ -827,12 +827,13 @@ async function memoryDelete(args: string[], io: MemoryCommandIo): Promise<number
       ...(reason !== undefined ? { reason } : {}),
       ...(requestedBy !== undefined ? { requestedBy } : {})
     });
-    const { receipt, receiptJson, lines, kept } = await eraseOriginalFilesOfRecord(erased, before, rawStore, storePathFromArgs(args), store === rawStore);
+    const { receipt, receiptJson, lines, kept, backupLines } = await eraseOriginalFilesOfRecord(erased, before, rawStore, storePathFromArgs(args), store === rawStore);
     // `--receipt-out` keeps the erasure proof as a file an auditor can archive. A receipt there that failed stays while a
     // copy is left: an erase that finds nothing under the id is no answer to it.
     const receiptOut = valueAfter(args, "--receipt-out");
     const written = receiptOut === undefined ? undefined : await writeDeletionReceipt(receiptOut, receiptJson, store === rawStore ? rawStore : undefined);
     if (written?.kept !== undefined) (io.stderr ?? process.stderr).write(`${written.kept}\n`);
+    for (const line of backupLines) (io.stderr ?? process.stderr).write(`${line}\n`);
     output(io, args, {
       store: storePathFromArgs(args),
       receipt: receiptJson,
@@ -840,8 +841,8 @@ async function memoryDelete(args: string[], io: MemoryCommandIo): Promise<number
     }, [...lines, ...(written !== undefined && written.kept === undefined ? [`receipt written to ${receiptOut}`, ...(written.note !== undefined ? [written.note] : [])] : [])]);
     return kept ? 3 : memoryDeleteEraseExitCode(receipt);
   }
-  const deleted = await store.delete(id);
-  output(io, args, { store: storePathFromArgs(args), id, deleted }, [`memory ${id} ${deleted ? "deleted" : store !== rawStore && seen !== undefined ? memoryDeleteKeptReason(seen, tenancy) : "not found"}`]); return 0; // a plain delete exits 0, an unknown id included
+  const text = await textForBackups(rawStore, id), deleted = await store.delete(id), backups = tellBackupCopies(deleted, id, text, io);
+  output(io, args, { store: storePathFromArgs(args), id, deleted, ...backups }, [`memory ${id} ${deleted ? "deleted" : store !== rawStore && seen !== undefined ? memoryDeleteKeptReason(seen, tenancy) : "not found"}`]); return 0; // a plain delete exits 0, an unknown id included
 }
 
 async function memoryBlock(args: string[], io: MemoryCommandIo): Promise<number> {
@@ -3519,10 +3520,11 @@ async function memoryDeleteAcrossTenants(
   io: MemoryCommandIo
 ): Promise<void> {
   const actor = { userId: valueAfter(args, "--requested-by")! };
-  const deleted = await store.delete(id, { ...(Object.keys(tenant).length > 0 ? { identity: tenant } : {}), allTenants: true, actor });
+  const text = await textForBackups(store, id), deleted = await store.delete(id, { ...(Object.keys(tenant).length > 0 ? { identity: tenant } : {}), allTenants: true, actor });
+  const backups = tellBackupCopies(deleted, id, text, io);
   const found = deleted || (await store.list()).some((record) => record.id === id);
   const outcome = deleted ? "deleted across tenants" : found ? "not deleted: it is not the named tenant's in any organization" : "not found";
-  output(io, args, { store: storePathFromArgs(args), id, deleted, allTenants: true }, [`memory ${id} ${outcome}`]);
+  output(io, args, { store: storePathFromArgs(args), id, deleted, allTenants: true, ...backups }, [`memory ${id} ${outcome}`]);
 }
 
 /**
@@ -3906,6 +3908,19 @@ function memoryDeleteEraseExitCode(receipt: Pick<Awaited<ReturnType<typeof verif
   return receipt.deleted ? 3 : 1;
 }
 
+/** The record as it is before a plain delete, read only when a copy from before an upgrade has to be searched for its text. */
+async function textForBackups(store: FileMemoryStore, id: string): Promise<MemoryRecord | undefined> {
+  return hasMemoryBackups() ? (await store.list(undefined, { allTenants: true })).find((record) => record.id === id) : undefined;
+}
+
+/** Names on stderr the copies that still hold a deleted memory, and answers the field for `--json`. The exit status stays a delete's. */
+function tellBackupCopies(deleted: boolean, id: string, before: MemoryRecord | undefined, io: MemoryCommandIo): ReturnType<typeof backupCopiesBody> {
+  const left = backupCopiesLeft(deleted ? [before ?? { id }] : []);
+  for (const line of left.lines) (io.stderr ?? process.stderr).write(`${line}\n`);
+  return backupCopiesBody(left);
+}
+
+import { backupCopiesBody, backupCopiesLeft, hasMemoryBackups } from "./memory-backup-copies.js";
 import { ownField } from "./own-fields.js";
 import { eraseOriginalFilesOfRecord, memoryEraseRecordKind, writeDeletionReceipt } from "./memory-erase-command.js";
 

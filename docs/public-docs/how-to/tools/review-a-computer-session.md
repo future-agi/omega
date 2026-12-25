@@ -119,7 +119,7 @@ export async function main(model: ModelProvider = scriptedEditor(), desktop = ne
 
 <details><summary>Source</summary>
 
-The event kinds (`packages/computer-use-provider/src/session-record.ts:23-31`) and the screenshot reference (`packages/computer-use-provider/src/session-record.ts:34-46`). `append` numbers each event (`packages/computer-use-provider/src/session-record.ts:154-181`), and `appendScreenshot` stores the image and records its size and SHA-256 (`packages/computer-use-provider/src/session-record.ts:184-200`). `events`, `subscribe` and `screenshot(id)` are `packages/computer-use-provider/src/session-record.ts:202-216`; `formatComputerUseEvent` is `packages/computer-use-provider/src/session-record.ts:223-235`. A refusal by the approval handler, the pre-action authorizer or a caller's `approveTool` is recorded by `recordRefusedCall` (`packages/computer-use-provider/src/governance.ts:29-36`, `packages/computer-use-provider/src/governance.ts:62-73`, `packages/computer-use-provider/src/agent.ts:177-188`, `packages/computer-use-provider/src/controller.ts:213-222`).
+The event kinds (`packages/computer-use-provider/src/session-record.ts:23-31`) and the screenshot reference (`packages/computer-use-provider/src/session-record.ts:34-46`). `append` numbers each event (`packages/computer-use-provider/src/session-record.ts:154-181`), and `appendScreenshot` stores the image and records its size and SHA-256 (`packages/computer-use-provider/src/session-record.ts:184-200`). `events`, `subscribe` and `screenshot(id)` are `packages/computer-use-provider/src/session-record.ts:202-216`; `formatComputerUseEvent` is `packages/computer-use-provider/src/session-record.ts:223-235`. A refusal by the approval handler, the pre-action authorizer or a caller's `approveTool` is recorded by `recordRefusedCall` (`packages/computer-use-provider/src/governance.ts:29-36`, `packages/computer-use-provider/src/governance.ts:62-73`, `packages/computer-use-provider/src/agent.ts:177-188`, `packages/computer-use-provider/src/controller.ts:215-224`).
 
 </details>
 
@@ -169,7 +169,7 @@ The directory store and its file names (`packages/computer-use-provider/src/sess
 
 <details><summary>Source</summary>
 
-The controller records the action, then takes no screenshot after it during a take-over or with `screenshotAfterAction` off, and does not catch a failed capture (`packages/computer-use-provider/src/controller.ts:348-363`). The directory store's id check (`packages/computer-use-provider/src/session-record.ts:114`).
+The controller records the action, then takes no screenshot after it during a take-over or with `screenshotAfterAction` off, and does not catch a failed capture (`packages/computer-use-provider/src/controller.ts:356-371`). The directory store's id check (`packages/computer-use-provider/src/session-record.ts:114`).
 
 </details>
 

@@ -1,7 +1,7 @@
 {
   "flags": {
     "--api-key": "Store a vendor API key in `~/.omega/connect.json`, or sign in to the Future AGI AI Gateway with `--gateway-url`.",
-    "--key": "The API key itself. Without it, a hidden prompt asks for it.",
+    "--key": "The API key itself. It stays in the shell's history, and others can see it; without it, a hidden prompt asks for the key.",
     "--oauth": "Sign in with OAuth / subscription for supported providers (`openai`, `github-copilot`, `xai`, `opencode`, `huggingface`, `moonshot`, `openrouter`, `google`; `claude --oauth` delegates to your local Claude Code CLI). Refuses unsupported vendors with exit code 2.",
     "--device": "Force headless device-code or manual code-paste OAuth flow (auto-defaulted over SSH, CI, and containers).",
     "--headless": "Alias for `--device`.",

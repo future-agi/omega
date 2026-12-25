@@ -123,6 +123,23 @@ describe("selector failure provenance on Route B", () => {
     expect(shared.reservedSnapshot().totalTokens).toBe(0); expect(outer.reservedSnapshot().totalTokens).toBe(0);
   });
 
+  it.each([
+    ["no budget", undefined, [4096, 4096, 4096]],
+    ["a small budget", { mode: "block", maxRunTokens: 6000, reserveOutputTokens: 2048 }, [256, 256, 256]]
+  ] as const)("a failed selection on a model that thinks unasked never costs the turn (%s)", async (_name, spendBudget, limits) => {
+    const memory = new InMemoryMemoryStore({ embedder: null, lexical: false });
+    for (let i = 0; i < 12; i += 1) await memory.put({ scope: "workspace", workspaceId: "w", content: `orbit ledger note ${i}`, tags: [], importance: 0.5 });
+    const sent: (number | undefined)[] = [];
+    const provider: ModelProvider = { ...physical(async (given) => {
+      if (!selection(given)) return { content: "answer", usage: { inputTokens: 10, outputTokens: 1 } };
+      sent.push(given.maxOutputTokens);
+      throw new ModelProviderHttpError("overloaded", 503);
+    }), route: { providerId: "anthropic", endpointId: "api", modelId: "claude-opus-5-6" } as never };
+    const app = createOmega({ providers: [provider], memory, agents: [agent], defaultAgent: agent.id, ...(spendBudget === undefined ? {} : { spendBudget }) });
+    expect((await app.run("orbit ledger", { workspaceId: "w" })).content).toBe("answer");
+    expect(sent).toEqual(limits);
+  });
+
   it("keeps dispatched-then-cancelled selector attempts conservatively charged on both ledgers", async () => {
     const controller = new AbortController(); const reason = new Error("synthetic dispatched cancellation");
     const generate = vi.fn(async () => { controller.abort(reason); throw reason; });

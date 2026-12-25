@@ -11,7 +11,7 @@ import {
 } from "@omega/core";
 import { assertHeldSecretAdmission } from "../connect/known-secret-values.js";
 import { toToolResultRecord } from "./stream-records.js";
-import type { ChatToolCallRecord, ChatToolResultRecord } from "./types.js";
+import type { ChatToolCallRecord, ChatToolResultRecord } from "./types.js"; import { unfinishedTurnSteps } from "./unfinished-turn-steps.js";
 import { withAnswerCaveat } from "./answer-caveat.js";
 import { isQuestionOnlyUserInput } from "./question-only.js";
 import { saveFailureReason } from "./save-failure.js";
@@ -35,7 +35,7 @@ export interface InterruptedTurnCheckpointInput {
   readonly sessionStore: DurableRunStore;
   readonly sessionRecordId: string;
   readonly userContent: string;
-  readonly assistantContent: string; readonly userId?: string;
+  readonly assistantContent: string; readonly userId?: string; readonly toolCalls?: readonly ChatToolCallRecord[]; readonly toolResults?: readonly ToolResult[];
   /** The user row is already present when replacing an assistant response. */
   readonly reuseExistingUser?: boolean;
 }
@@ -154,13 +154,14 @@ export async function checkpointInterruptedTurn(input: InterruptedTurnCheckpoint
   appendUserRow(input.history, input.userContent, input);
   // Stopped before any text: no answer row, as in the full-screen chat.
   if (input.assistantContent.trim().length > 0) input.history.push({ role: "assistant", content: input.assistantContent });
+  input.history.push(...unfinishedTurnSteps(input.toolCalls ?? [], input.toolResults ?? []));
   await persistTranscript(input.sessionStore, input.sessionRecordId, input.history);
 }
 
 export async function checkpointFailedTurn(input: FailedTurnCheckpointInput): Promise<void> {
   const failedTurn = await createFailedTurnRecord(input);
   appendUserRow(input.history, input.userContent, input);
-  input.history.push(failedTurnMessage(failedTurn));
+  input.history.push(failedTurnMessage(failedTurn), ...unfinishedTurnSteps(input.toolCalls ?? [], input.toolResults ?? []));
   await persistTranscript(input.sessionStore, input.sessionRecordId, input.history);
 }
 

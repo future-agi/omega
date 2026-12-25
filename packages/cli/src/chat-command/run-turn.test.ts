@@ -109,7 +109,7 @@ describe("chat command turn runtime", () => {
       maxRetries: 3,
       resends: {
         listen: (listener) => {
-          sendAgain = (error) => listener.waiting(1, error);
+          sendAgain = (error) => listener.waiting(1, error, 500);
           return () => undefined;
         },
       },
@@ -121,22 +121,26 @@ describe("chat command turn runtime", () => {
         return makeRunOutput();
       },
     });
-    return { line: /↻ transient error \((.*)\); retrying 1\/3…/su.exec(text())?.[1], updates };
+    const line = isTty ? /↻ (.*); trying again in 0\.5s \(retry 1 of 3\)/su : /↻ transient error \((.*)\); retrying 1\/3…/su;
+    return { line: line.exec(text())?.[1], updates };
   };
   const WEB_PAGE = "Model provider bedrock:amazon.nova-lite-v1:0 failed: 502 <html><body>Bad</body></html>";
   const REFUSED = `Model provider m1 failed: 503 ${JSON.stringify({ error: { message: "slow" } })}`;
 
   it("names a web page in the reply when a request inside the turn is sent again", async () => {
-    const detail = "502 with a web page in place of an answer";
+    const detail = "the model provider answered 502 with a web page in place of an answer";
     const { line, updates } = await sentAgain(WEB_PAGE, true, true);
     expect(line).toBe(detail);
     expect(updates).toContainEqual({ phase: "retrying", attempt: 2, detail });
   });
 
-  it.each([true, false])("prints 1.9.0's words for it on a script's stdout (inside one run: %s)", async (inside) => {
+  it.each([true, false])("prints 1.9.0's words for it on a script's stdout, and our own at a terminal (inside one run: %s)", async (inside) => {
     expect((await sentAgain(REFUSED, false, inside)).line).toBe(REFUSED.slice(0, 60));
     expect((await sentAgain(WEB_PAGE, false, inside)).line).toBe(WEB_PAGE.slice(0, 60));
-    expect((await sentAgain(REFUSED, true, inside)).line).toBe("503 slow");
+    // A terminal gets words of our own: the provider's can be long, and can hold part of a key.
+    expect((await sentAgain(REFUSED, true, inside)).line).toBe(
+      "the model provider has a server error",
+    );
   });
 
   it.each([true, false])("masks a key the provider repeats in it (terminal: %s)", async (isTty) => {

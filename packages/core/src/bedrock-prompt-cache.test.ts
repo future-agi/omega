@@ -281,3 +281,32 @@ describe("Bedrock prompt caching: named breakpoints on the merged default", () =
     for (const response of [defaults, placed, optOut, claude]) expect(response).not.toHaveProperty("metadata");
   });
 });
+
+describe("the pinned files of a chat on Bedrock", () => {
+  const pin: Message = { role: "user", content: "Pinned context:\nline 1", metadata: { omegaContextPinned: true, omegaSyntheticTurn: "pinned-context" } };
+  const [system, ...turns] = messages;
+  const points = (sent: unknown): number => JSON.stringify(sent).split("cachePoint").length - 1;
+
+  it("end with a cachePoint of their own in every turn", () => {
+    const first = body(request({ messages: [system!, pin, turns[0]!] }));
+    expect(first.messages[0].content).toEqual([{ text: pin.content }, POINT, { text: "First question." }, POINT]);
+    const later = body(request({ messages: [system!, pin, ...turns] }), { promptCacheTtl: "1h" });
+    expect(later.messages[0].content).toEqual([{ text: pin.content }, POINT_1H, { text: "First question." }]);
+    expect([points(first), points(later)]).toEqual([4, 4]);
+  });
+
+  it("stand in front of all that changes: what the chat says for one turn goes with the question, not in the system prompt", () => {
+    const note: Message = { role: "system", content: "Counters 7", metadata: { omegaTurnHint: true, omegaSyntheticTurn: "turn-context" } };
+    const sent = body(request({ messages: [system!, pin, turns[0]!, turns[1]!, note, turns[2]!] }));
+    expect(sent.system).toEqual([{ text: "Be brief." }, POINT]);
+    expect(sent.messages.map(({ role }: { role: string }) => role)).toEqual(["user", "assistant", "user"]);
+    expect(sent.messages[2].content).toEqual([{ text: "<system-reminder>\nCounters 7\n</system-reminder>" }, { text: "Second question." }, POINT]);
+    // Without pinned files it stays where it was.
+    expect(body(request({ messages: [system!, turns[0]!, turns[1]!, note, turns[2]!] })).system).toEqual([{ text: "Be brief.\n\nCounters 7" }, POINT]);
+  });
+
+  it("get one point when nothing follows them, and none when caching is off", () => {
+    expect(body(request({ messages: [system!, pin] })).messages[0].content).toEqual([{ text: pin.content }, POINT]);
+    expect(points(body(request({ messages: [system!, pin, ...turns], promptCache: { breakpoints: [] } })))).toBe(0);
+  });
+});

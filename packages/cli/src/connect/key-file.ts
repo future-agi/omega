@@ -72,3 +72,16 @@ export async function readProviderKeyFile(
   }
   return undefined;
 }
+
+/** The key files of a provider in `dir` that hold a key, the one in use first. Their paths only, never what is in them. */
+export async function providerKeyFiles(
+  dir: string,
+  providerId: string,
+  aliases: readonly string[] = []
+): Promise<readonly string[]> {
+  const found: string[] = [];
+  for (const name of providerKeyFileNames(providerId, aliases)) {
+    if ((await readProviderKeyFile(dir, path.basename(name, ".key"))) !== undefined) found.push(path.join(dir, name));
+  }
+  return found;
+}

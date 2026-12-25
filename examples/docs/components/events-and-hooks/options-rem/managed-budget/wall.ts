@@ -1,5 +1,5 @@
-// ManagedBudget: perTask limits one task; the wall-time limit counts from when the task was
-// created, so a resumed task has only what is left of it.
+// ManagedBudget: perTask limits one task; the wall-time limit counts the time the task works, so time
+// in the queue or paused is not lost, and a resumed task has what its earlier work left of it.
 import { createProviderFromModel, tool } from "@omega/core";
 import {
   createAgentLoopExecutor,
@@ -34,8 +34,8 @@ export async function main(newContext: NewContext) {
   const now = new Date().toISOString();
   const twoMinutesAgo = new Date(Date.now() - 120_000).toISOString();
   return {
-    fresh: await drive({ perTask: { maxWallMs: 60_000 } }, now), // (1)
-    late: await drive({ perTask: { maxWallMs: 60_000 } }, twoMinutesAgo), // (2)
-    monthlyOnly: await drive({ monthly: { maxWallMs: 60_000 } }, twoMinutesAgo) // (3)
+    waited: await drive({ perTask: { maxWallMs: 60_000 } }, twoMinutesAgo), // (1)
+    tooLong: await drive({ perTask: { maxWallMs: 1 } }, now), // (2)
+    monthlyOnly: await drive({ monthly: { maxWallMs: 1 } }, now) // (3)
   };
 }

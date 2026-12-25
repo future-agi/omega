@@ -118,7 +118,7 @@ describe("output truncation recovery respects hard spend budgets and byte caps",
             usage: { inputTokens: 10, outputTokens: 20, totalTokens: 30 },
           }
         : {
-            content: "complete answer",
+            content: ", now complete",
             raw: { finish_reason: "stop" },
             usage: { inputTokens: 10, outputTokens: 10, totalTokens: 20 },
           },
@@ -140,7 +140,7 @@ describe("output truncation recovery respects hard spend budgets and byte caps",
 
     const output = await runtime.run(agent, { input: "Explain" });
     expect(requests).toHaveLength(2);
-    expect(output.content).toBe("complete answer");
+    expect(output.content).toBe("partial answer, now complete");
     expect(output.outputTruncation).toBeUndefined();
   });
 

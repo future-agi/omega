@@ -91,6 +91,13 @@ describe("fullscreenWindow (R3 scroll, row-granular since F35)", () => {
     expect(estimateMessageLines(grouped(20))).toBe(12);
   });
 
+  it("estimateMessageLines: a picture takes its rows", () => {
+    const picture = { id: 1, columns: 20, rows: 9 };
+    const card: TuiMessage = { id: "t", role: "tool", text: "", tool: { name: "view_image", state: "ok" } };
+    expect(estimateMessageLines({ ...card, tool: { ...card.tool!, picture } })).toBe(estimateMessageLines(card) + 9);
+    expect(estimateMessageLines({ ...msg("p", "[image: a.png]"), picture })).toBe(estimateMessageLines(msg("p", "[image: a.png]")) + 9);
+  });
+
   it("accounts for wrapping when estimating a narrow fullscreen window", () => {
     const messages = [
       msg("short", "short"),

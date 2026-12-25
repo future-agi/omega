@@ -170,7 +170,7 @@ The step's test checks what the model read back: three tables, with 4, 4 and 8 r
 
 <details><summary>Source</summary>
 
-A tool with annotations but no `risk`, `destructive` or `approval` needs no decision, unless the run's `approvalRequired` hook adds one: `packages/core/src/runtime.ts:11796-11829`, `packages/core/src/runtime.ts:10921`. A call to a tool without `readOnly: true` runs alone, and calls run one at a time unless `toolConcurrency` is above 1: `packages/core/src/runtime.ts:8728-8777`, `packages/core/src/runtime.ts:8779-8785`, `packages/core/src/runtime.ts:1888`. `runAgent` builds the provider from the model string when no providers are given: `packages/core/src/framework.ts:2989-2999`.
+A tool with annotations but no `risk`, `destructive` or `approval` needs no decision, unless the run's `approvalRequired` hook adds one: `packages/core/src/runtime.ts:11866-11899`, `packages/core/src/runtime.ts:10991`. A call to a tool without `readOnly: true` runs alone, and calls run one at a time unless `toolConcurrency` is above 1: `packages/core/src/runtime.ts:8792-8841`, `packages/core/src/runtime.ts:8843-8849`, `packages/core/src/runtime.ts:1888`. `runAgent` builds the provider from the model string when no providers are given: `packages/core/src/framework.ts:2989-2999`.
 
 </details>
 
@@ -302,7 +302,7 @@ The test checks the exact failed result the model received on its second request
 
 <details><summary>Source</summary>
 
-A body that throws becomes a result with `ok: false` and the error's message: `packages/core/src/tools.ts:955-991`. The model receives `{ ok: false, error }` as the tool message: `packages/core/src/runtime.ts:8612-8619`.
+A body that throws becomes a result with `ok: false` and the error's message: `packages/core/src/tools.ts:955-991`. The model receives `{ ok: false, error }` as the tool message: `packages/core/src/runtime.ts:8676-8683`.
 
 </details>
 
@@ -405,7 +405,7 @@ An approval decides whether a call runs, not what it does. The reviewer sees the
 
 <details><summary>Source</summary>
 
-The per-call approval mode asks for every call, with the policy's `reason`: `packages/core/src/runtime.ts:11814-11817`. A refusal becomes a failed result whose content is `{ approval: "rejected", reason }`, and the body does not run: `packages/core/src/runtime.ts:11915-11936`, `packages/core/src/runtime.ts:7775-7789`.
+The per-call approval mode asks for every call, with the policy's `reason`: `packages/core/src/runtime.ts:11884-11887`. A refusal becomes a failed result whose content is `{ approval: "rejected", reason }`, and the body does not run: `packages/core/src/runtime.ts:11985-12006`, `packages/core/src/runtime.ts:7839-7853`.
 
 </details>
 
@@ -471,7 +471,7 @@ The step's tests check the turn cap, by replaying a model that asks for a query 
 
 <details><summary>Source</summary>
 
-The default of 8 turns: `packages/core/src/runtime.ts:2368`. The final request adds the finalization instruction and sets `toolChoice: "none"`: `packages/core/src/runtime.ts:5161-5172`, `packages/core/src/runtime.ts:5303-5307`. One retry, then `OmegaFinalResponseRequiredError`: `packages/core/src/runtime.ts:6165-6173`.
+The default of 8 turns: `packages/core/src/runtime.ts:2368`. The final request adds the finalization instruction and sets `toolChoice: "none"`: `packages/core/src/runtime.ts:5165-5176`, `packages/core/src/runtime.ts:5307-5311`. One retry, then `OmegaFinalResponseRequiredError`: `packages/core/src/runtime.ts:6185-6193`.
 
 </details>
 

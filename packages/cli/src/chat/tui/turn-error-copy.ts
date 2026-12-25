@@ -484,7 +484,8 @@ export function formatTuiToolNotRun(toolName: string, error: string, content?: u
   if (SANDBOX_DENIED_RE.test(error)) {
     const readGrantHelps = SANDBOX_READ_OUTSIDE_RE.test(error) && !WRITING_OR_COMMAND_TOOL_RE.test(toolName);
     return [
-      `Tool ${toolName} was blocked by the sandbox — a policy rule refused it before any approval prompt, so you were not asked and it did not run. [${TUI_TOOL_SANDBOX_CODE}]`,
+      // Only the gate's own refusal comes before any card. The sandbox can also refuse after the operator said yes.
+      `Tool ${toolName} was blocked by the sandbox — a policy rule refused it${error.endsWith(SANDBOX_REFUSED_BEFORE_PROMPT) ? " before any approval prompt, so you were not asked and it did not run" : ", which an approval cannot change, and it did not run"}. [${TUI_TOOL_SANDBOX_CODE}]`,
       detail,
       `Nothing failed and nothing was changed. Type /sandbox to see what this session may read, write and run${readGrantHelps ? ", or /sandbox-add-read-dir <path> to grant a directory it may read" : ""}.`
     ].join("\n");
@@ -498,7 +499,7 @@ export function formatTuiToolNotRun(toolName: string, error: string, content?: u
       `Tool ${toolName} was not run — ${network[1] === "none" ? "the sandbox network is off" : "the sandbox limits commands to an allowed list of hosts"}, and this computer can't enforce that for a command. [${TUI_TOOL_NETWORK_RULE_CODE}]`,
       safeTuiDetailText(why),
       ...(fix.length > 0 ? [`Fix: ${safeTuiDetailText(fix.join(" Fix: "), Number.POSITIVE_INFINITY)}`] : []),
-      "Nothing failed and nothing was changed. Start the chat with --sandbox-network full to run commands without this rule."
+      "Nothing failed and nothing was changed. Start the chat with --sandbox-network full to run commands without this rule; that does not lift a rule of managed settings or of this project."
     ].join("\n");
   }
   const managedHook = error.startsWith(MANAGED_HOOK_REFUSAL_PREFIX);

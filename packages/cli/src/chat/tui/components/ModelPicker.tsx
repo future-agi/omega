@@ -218,10 +218,10 @@ export interface ModelPickerProps extends WithTheme {
   /**
    * F31 — Enter (or a click / quick-pick) on the model that is ALREADY current. The list opens with its
    * highlight there, so this is what a confirm-on-open means: keep it. It never reaches `onSelectModel`
-   * (a rebind is not free and the switch path saves the choice for the project) and never opens the
-   * expensive-pick confirm. Absent → the picker just closes via `onCancel`.
+   * (a rebind is not free; the host saves the choice without one) and never opens the expensive-pick
+   * confirm. `sessionOnly` is the scope on screen, as for a switch. Absent → the picker just closes via `onCancel`.
    */
-  readonly onKeep?: (vendor: string, modelId: string) => void;
+  readonly onKeep?: (vendor: string, modelId: string, sessionOnly?: boolean) => void;
   /**
    * W3-10 — the operator's OWN metered token volume (last-7-day slice). When provided, each model row
    * shows a projected `≈ $/day` and an expensive pick asks to confirm with a did-you-mean cheaper
@@ -442,7 +442,9 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
     // name a dated release of an alias, and the provider's own error explains a real refusal.
     if (catalog.find((row) => row.id === modelId)?.managedPolicyReason !== undefined) return;
     if (isCurrentModel(vendor, modelId)) {
-      if (onKeep !== undefined) { onKeep(vendor, modelId); } else { onCancel?.(); }
+      if (onKeep === undefined) onCancel?.();
+      else if (positionRef.current.sessionOnly === true) onKeep(vendor, modelId, true);
+      else onKeep(vendor, modelId);
       return;
     }
     if (isCustomModelEntry(modelId)) { selectModel(vendor, modelId); return; }

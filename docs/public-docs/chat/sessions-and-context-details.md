@@ -23,7 +23,7 @@ The file list: `packages/cli/src/instruction-files.ts:32` and `:355`; the limits
 
 ## Add files to the context, and teach conventions
 
-`/add` pins a file to every turn and `@path` attaches one to a single message. On the echo backend the reply repeats what the model was sent, so this transcript shows exactly how the files arrive. A convention taught with `/learn` in one session is listed by `/learned` in the next:
+`/add` pins a file to every turn and `@path` attaches one to a single message. On the echo backend the reply repeats your message as the model got it, so this transcript shows how a mentioned file arrives. A convention taught with `/learn` in one session is listed by `/learned` in the next:
 
 <!-- verified-by: examples/docs/chat/ch1/context.test.ts -->
 ```bash
@@ -37,7 +37,7 @@ $ omega chat --backend echo --json    # first session
 > /add README.md
   pinned README.md (editable)
 > @README.md what does this say?
-  the reply (echo repeats what the model was sent):
+  the reply (echo repeats your message as the model got it):
   | Echo: @README.md what does this say?
   |
   | Referenced files:
@@ -46,13 +46,6 @@ $ omega chat --backend echo --json    # first session
   | Issues invoices every Monday.
   |
   | </file>
-  |
-  | Pinned context:
-  | <pinned-file path="README.md" mode="editable">
-  | # Billing service
-  | Issues invoices every Monday.
-  |
-  | </pinned-file>
 > /learn always use pnpm, never npm
   learned: always use pnpm, never npm
 $ omega chat --backend echo --json    # a new session in the same project
@@ -62,7 +55,7 @@ $ omega chat --backend echo --json    # a new session in the same project
   1 record (1 convention) · scopes project 1 / session 0 · search yes · ops yes · rollback yes · no secret reads · no model turn · no network
 ```
 
-The mentioned file arrives in a `<file>` block and the pinned one in a `<pinned-file>` block after your message. The learned convention went through the memory gate ("promote") and is stored for the project, not the session, so the second session sees it. The question is not stored: a turn that only asks stays in the session transcript and writes no project note, so the project holds one record, the convention. Memory is scoped to the project and fails closed: one project's memory is not used to answer in another.
+The mentioned file arrives in a `<file>` block after your message. The pinned one is not in the echo: it goes ahead of the conversation, in a text that starts `Pinned context:` and holds one `<pinned-file>` block per file. On Chat Completions routes that text opens the first user message, and what chat adds for one turn goes inside your message in a `<system-reminder>` block, because some of these servers refuse a system message after an answer. The learned convention went through the memory gate ("promote") and is stored for the project, not the session, so the second session sees it. The question is not stored: a turn that only asks stays in the session transcript and writes no project note, so the project holds one record, the convention. Memory is scoped to the project and fails closed: one project's memory is not used to answer in another.
 
 With `--json`, `/learned` and `/memory` each print one record on stdout instead of the rendered text. Both carry `protocol` (`omega-chat-memory-transparency/v0`), `command` (`learned` or `memory`), `projectId`, `sessionId`, `agentId`, `modelTurn` (`false`), a `scope` object (`projectId`, `sessionId`, `agentId`, `records`, `isolation: "fail-closed"`), a `source` object and a `safety` object (`writes`, `startsServer`, `readsSecrets`, `liveNetwork`, `modelTurn`, all `false`). The rest differs:
 
@@ -77,7 +70,7 @@ The word "project" is a display label, not a separate scope. `scopes.visible` is
 
 <details><summary>Source</summary>
 
-`/add`, `@path` and `/learn` are registry commands ([Slash commands](slash-commands.md)); the `@` prefix is `packages/cli/src/chat/tui/keybindings.ts:75-81`. The memory store path is `packages/cli/src/chat-command.ts:1127-1155`. The `/memory` record states the scope and `"isolation": "fail-closed"` (`omega-chat-memory-transparency/v0`), which `context.test.ts` pins. The `workspace` to `project` label is `MemoryScopeStatus` and `scopeLabel` in `packages/cli/src/chat/memory-transparency-surface.ts:111-117`, `:988-992` and `:1995-1998`; the `scope` object is at `:1135-1142`.
+`/add`, `@path` and `/learn` are registry commands ([Slash commands](slash-commands.md)); the `@` prefix is `packages/cli/src/chat/tui/keybindings.ts:75-81`. The memory store path is `packages/cli/src/chat-command.ts:1141-1169`. The `/memory` record states the scope and `"isolation": "fail-closed"` (`omega-chat-memory-transparency/v0`), which `context.test.ts` pins. The `workspace` to `project` label is `MemoryScopeStatus` and `scopeLabel` in `packages/cli/src/chat/memory-transparency-surface.ts:111-117`, `:988-992` and `:1995-1998`; the `scope` object is at `:1135-1142`.
 
 </details>
 
@@ -94,7 +87,7 @@ The estimate leaves out recalled memory, skills and other text the runtime adds 
 
 ## When old messages drop
 
-A long chat can leave old messages out of a request, with or without a fold. With organs on (the default; `--lean` or `--organs lean` turns them off), the context manager limits the history in each request to 60% of what its context window leaves after the instructions and tool schemas. This usually starts near 60% on the chat percentage. When the history passes that limit, the request leaves out the oldest messages, so that the rest fits half of it.
+A long chat can leave old messages out of a request, with or without a fold. With organs on (the default; `--lean` or `--organs lean` turns them off), the context manager limits the history in each request to 60% of what its context window leaves after the instructions, the tool schemas and the files you pinned. Pinned files are not left out this way. This usually starts near 60% on the chat percentage. When the history passes that limit, the request leaves out the oldest messages, so that the rest fits half of it.
 
 After a fold the adopted summary is the oldest message, so it goes first. Its window falls back to 180,000 tokens, not 128,000. They stay in the session history, and chat prints no line for the cut.
 
@@ -104,7 +97,7 @@ For a dropped summary that line is `[Earlier conversation summary — reference 
 
 <details><summary>Source</summary>
 
-The percentage: `packages/cli/src/chat/auto-compaction.ts:73-91`, `packages/cli/src/chat-command.ts:3502-3503`, `packages/cli/src/chat/tui/context-ledger.ts:187-189`, `packages/core/src/context-budget.ts:39-52`. Dropped history and its note: `packages/core/src/runtime-context-manager.ts:1006-1052`, `packages/core/src/context-view-window.ts:49-66`, `packages/core/src/context-dropped-digest.ts:23`.
+The percentage: `packages/cli/src/chat/auto-compaction.ts:73-91`, `packages/cli/src/chat-command.ts:3519-3520`, `packages/cli/src/chat/tui/context-ledger.ts:187-189`, `packages/core/src/context-budget.ts:39-52`. Dropped history and its note: `packages/core/src/runtime-context-manager.ts:1006-1053`, `packages/core/src/context-view-window.ts:49-67`, `packages/core/src/context-dropped-digest.ts:25`.
 
 </details>
 
@@ -132,6 +125,21 @@ The line is `anotherChatNotice` in `packages/cli/src/chat/live-sessions.ts`, and
 
 </details>
 
+## Send a prompt to an open chat
+
+`omega chat send --session <id> "<prompt>"` hands a prompt to a full-screen chat that is open on this machine. `omega sessions message <session-id> --text <message>` sends a message to a chat started with `--session-messaging`. The chat takes either only from a program that can write in its Omega home, which the sandbox keeps the chat's own commands from.
+
+- **Refused, with the reason,** where the chat cannot tell its own commands from you: on a Linux host without user namespaces in a chat started in the folder that holds the Omega home, such as `~`, or in a folder inside that home, and on a Linux host that gives the shell no isolation, where `omega doctor sandbox` says what is missing. The same holds where a link leads to the Omega home and a command could replace it.
+- **Not on Windows:** `omega chat send` does not reach an open chat there. The command says so and ends with exit code 1. Start the chat with `--session-messaging` and use `omega sessions message` instead.
+- **A command can send prompts to the chat** with `OMEGA_SHELL_CONFINEMENT=off`, or in a chat started with full access in a Linux container. A command of another chat can too, if that chat lets it write in this Omega home.
+- **Not covered:** on a Linux host without user namespaces a command can still reach services that run as you, such as Docker, and work it hands them runs outside the sandbox.
+
+<details><summary>Source</summary>
+
+The check is `packages/cli/src/chat/tui/operator-channel.ts`, and the refusal is `packages/cli/src/chat/chat-send-refusal.ts`.
+
+</details>
+
 ## What the model sees after a restart
 
 A resumed session is more than its transcript. This example runs a scripted model behind `--backend gateway`, so the requests the chat really sends can be read. In the first process the user states a release rule and the model saves it with the chat's `remember` tool. The second process resumes with `--continue` and asks about it:
@@ -151,13 +159,13 @@ second process (--continue):
   reply: On Fridays, after the smoke test.
 what the model received on the second process's first request:
   system prompt, from AGENTS.md: Use pnpm, never npm.
-  system prompt, recalled memory: - [mem:<id>] [workspace] recorded-at=<time> Releases ship on Fridays after the smoke test.
   user: Releases ship on Fridays after the smoke test. Remember that.
   assistant: Noted: releases ship on Fridays.
   user: When do we ship?
+  behind that message, recalled memory: - [mem:<id>] [workspace] recorded-at=<time> Releases ship on Fridays after the smoke test.
 ```
 
-The second process's first request carried four things: the project's `AGENTS.md` in the system prompt, the remembered fact recalled from project memory with its scope and time, the restored turns from the first process, and the new question. The scripted model is test code, not a product feature: `examples/docs/chat/ch1/scripted-model.ts` starts an OpenAI-compatible endpoint on `127.0.0.1` that answers `Remember that` with a `remember` tool call and `When do we ship` with the sentence above. To run the whole example yourself, from the repository root, with no key and no network beyond loopback:
+The second process's first request carried four things: the project's `AGENTS.md` in the system prompt, the restored turns from the first process, the new question, and behind it the remembered fact recalled from project memory with its scope and time. The scripted model is test code, not a product feature: `examples/docs/chat/ch1/scripted-model.ts` starts an OpenAI-compatible endpoint on `127.0.0.1` that answers `Remember that` with a `remember` tool call and `When do we ship` with the sentence above. To run the whole example yourself, from the repository root, with no key and no network beyond loopback:
 
 <!-- verified-by: examples/docs/chat/ch1/context-across-sessions.test.ts -->
 ```bash
@@ -176,6 +184,6 @@ Other copies of a text are not checked, and while one is live an erase of the ot
 
 <details><summary>Source</summary>
 
-The request bodies are what the chat sent to the endpoint; `context-across-sessions.test.ts` asserts the `## AGENTS.md` block and the fact in the first system message. The `remember` tool and the recalled memory block come from the chat's governed memory (`/memory`), and the restored turns from `--continue` (`packages/cli/src/chat-command.ts:598-608`).
+The request bodies are what the chat sent to the endpoint; `context-across-sessions.test.ts` asserts the `## AGENTS.md` block in the first system message and the fact behind the new question. The `remember` tool and the recalled memory block come from the chat's governed memory (`/memory`), and the restored turns from `--continue` (`packages/cli/src/chat-command.ts:598-608`).
 
 </details>

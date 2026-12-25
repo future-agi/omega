@@ -66,6 +66,8 @@ export function createAgentMemoryRecall(options: AgentMemorySelectionRecordOptio
   readonly provider?: ModelProvider;
   readonly signal?: AbortSignal;
   readonly selectorTimeoutMs?: number;
+  /** A spend budget counts this run: an attempt that fails is charged its whole output limit, so the small limit goes first. */
+  readonly budgeted?: boolean;
   readonly onEvent?: (event: MemorySelectionFailureEvent) => void;
   /** The run's model policy, reapplied to every attempt; a refusal is never retried unfiltered. */
   readonly beforeModel?: (request: ModelRequest) => Promise<ModelRequest>;
@@ -125,7 +127,9 @@ export function createAgentMemoryRecall(options: AgentMemorySelectionRecordOptio
           // The fast cap is the default for every route except a reasoning route, which needs the producer's generic
           // output headroom (the allowlist is exempt from the request check: its thinking-off control is pinned).
           // A capped call that stopped on the output limit is retried once uncapped (the selector's own second attempt).
-          const capped = reasoning.fastCap && !capStopped && !gatewayCutProviders.has(provider) && (reasoning.allowlisted || !memorySelectionRequestThinks(modelRequest));
+          // A model that thinks unasked would often be cut there and paid for twice, so it gets the headroom at once.
+          const headroom = reasoning.thinksUnasked && options.budgeted !== true;
+          const capped = reasoning.fastCap && !headroom && !capStopped && !gatewayCutProviders.has(provider) && (reasoning.allowlisted || !memorySelectionRequestThinks(modelRequest));
           if (capped) modelRequest = { ...modelRequest, maxOutputTokens: Math.min(256, modelRequest.maxOutputTokens!) };
           // A hook may edit in place. Give it attempt-private objects so neither a retry's original
           // prompt nor the selector's agent/signal/output bounds can be rewritten through aliases.

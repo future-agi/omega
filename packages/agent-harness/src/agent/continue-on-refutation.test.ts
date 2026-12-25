@@ -205,6 +205,17 @@ describe("organs.adversarialVerify.continueOnRefutation", () => {
     expect(manifest.organs.find((organ) => organ.id === "adversarialVerify")?.config).toMatchObject({ continueOnRefutation: false });
   });
 
+  it("the exhaustion of executed checks enters the organ manifest only when declared", () => {
+    const configOf = (exhaustion?: "deliver_refuted") => {
+      const adversarialVerify = { mode: "executed_spec", maxRetries: 1, isolationUnavailable: "abstain", ...(exhaustion !== undefined ? { exhaustion } : {}) } as const;
+      const composition = createHarnessRuntimeComposition({ profile: fullProfile({ organs: { ...fullProfile().organs, adversarialVerify } }) });
+      const manifest = composition.createResolvedRuntimeManifest({ ...manifestFacts, runtimeOrgans: composition.buildOrgans({ provider: echo, env: {}, fetchImpl }) });
+      return manifest.organs.find((organ) => organ.id === "adversarialVerify")?.config;
+    };
+    expect(configOf("deliver_refuted")).toMatchObject({ exhaustion: "deliver_refuted" });
+    expect(configOf()).not.toHaveProperty("exhaustion");
+  });
+
   it("off ({ maxContinuations: 0 }) still works and delivers after the repair round (control)", async () => {
     const p = probe(["VERDICT: WRONG\nFLAW: still wrong"]);
     const profile = fullProfile({ organs: withSkeptic(continueOnRefutation(0)) });

@@ -86,10 +86,12 @@ describe("CogneeCompat (Drop-in Cognee ECL + Memify without graph paywalls)", ()
     expect(proceduralHits.length).toBeGreaterThanOrEqual(1);
     expect(proceduralHits[0]!.text).toContain("VegaCluster");
 
-    // 5. Prune cryptographically erases the dataset
+    // 5. Prune erases the dataset
     const pruned = await cognee.prune({ datasetName: "infra_ops" });
-    expect(pruned.erasedCount).toBeGreaterThanOrEqual(3);
-    expect(pruned.cryptographicErasure).toBe(true);
+    // memify() merged a summary away; its text stays in the change history, so the answer is not a full success.
+    expect(pruned).toMatchObject({ verified: false, cryptographicErasure: false });
+    expect(pruned.unfinished!.every(({ recordDeleted }) => recordDeleted)).toBe(true);
+    expect(pruned.erasedCount + pruned.unfinished!.length).toBeGreaterThanOrEqual(3);
 
     const afterPrune = await cognee.search({
       queryText: "HeliosBucket",

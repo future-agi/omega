@@ -54,7 +54,7 @@ export const NATIVE_VENDOR_MODEL_HINT = "A vendor Omega routes natively (cohere,
 
 /**
  * The refusal of a `--backend` name: `<lead> "<name>" <source>, so nothing was run. Closest: ... Known: ...[ <hint>]`, the
- * name shown only when it is a word near a known backend, else `the --backend name given (not shown)`.
+ * name shown unless it may be a key, else `the --backend name given (not shown)`.
  */
 export function unknownBackendMessage(input: {
   readonly lead: string;

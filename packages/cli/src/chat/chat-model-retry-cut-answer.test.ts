@@ -135,10 +135,23 @@ describe("a script asks again for an answer that broke off part-way", { timeout:
         await counted.line(["--max-retries", "3"]);
         expect(counted.sent()).toBe(4);
       }
-      // It is no endless chain.
+    }
+  });
+  it("an answer that goes silent twice in a row ends the message, as a silence of minutes each time", async () => {
+    const stall = "stall after text";
+    for (const vendor of ["openrouter", "anthropic"] as const) {
       const silent = world(vendor, [stall]);
-      await silent.line([]);
-      expect(silent.sent()).toBeLessThanOrEqual(5);
+      const { err } = await silent.line([]);
+      expect(silent.sent(), vendor).toBe(2);
+      expect(err).toContain("The provider stopped answering twice");
+      const counted = world(vendor, [stall]);
+      await counted.line(["--max-retries", "3"]);
+      expect(counted.sent(), `${vendor}, a number`).toBe(4);
+      for (const between of [503, 429, "drop after text"] as const) {
+        const chat = world(vendor, [stall, between, stall, "whole"]);
+        expect((await chat.line([])).out, `${vendor}: ${between} in between`).toContain(WHOLE);
+        expect(chat.sent()).toBe(4);
+      }
     }
   });
 });

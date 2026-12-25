@@ -3361,6 +3361,7 @@ interface EventPart extends ContentPartBase {
 
 // @public
 interface ExecutedSpecAdversarialVerifyRuntimeOptions {
+    readonly exhaustion?: AdversarialVerifyExhaustionPolicy;
     readonly isolationUnavailable?: "abstain" | "block";
     readonly maxRetries?: number;
     readonly mode: "executed_spec";
@@ -8255,6 +8256,11 @@ interface SandboxBoundedListEntriesOptions extends SandboxListEntriesOptions {
 
 // @public
 interface SandboxCommandInspection {
+    readonly filledIn?: readonly {
+        readonly words: readonly (string | undefined)[];
+        readonly at: readonly number[];
+        readonly files: readonly string[];
+    }[];
     readonly refusal?: string;
     readonly requiresApproval?: string;
     readonly unresolved: readonly SandboxCommandUnresolved[];

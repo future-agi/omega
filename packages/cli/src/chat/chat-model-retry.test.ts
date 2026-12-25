@@ -28,6 +28,12 @@ describe("a script asks again for an answer that broke off part-way", { timeout:
           }
           const chat = world(vendor, [cut, cut, cut, "whole"]);
           const { code, out, err } = await ask(chat, []);
+          // Without a number, an answer that goes silent twice in a row ends the message.
+          if (cut === "stall after text") {
+            expect([chat.sent(), code, out.includes(WHOLE)]).toEqual([2, 1, false]);
+            expect(chat.waits.map(Math.round)).toEqual([500]);
+            return;
+          }
           expect(chat.sent()).toBe(4);
           expect(code).toBe(0);
           expect(out).toContain(WHOLE);
@@ -40,7 +46,7 @@ describe("a script asks again for an answer that broke off part-way", { timeout:
           for (const replies of [
             [503, cut, 500],
             [cut, 503],
-            ["end after headers", cut, cut, 429],
+            ["end after headers", ...(cut === "stall after text" ? [cut] : [cut, cut]), 429],
           ] as const) {
             const chat = world(vendor, replies);
             expect((await ask(chat, [])).code).toBe(1);

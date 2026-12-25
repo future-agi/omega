@@ -21,7 +21,7 @@ import { recordedRevisionDigest, REVISION_DIGEST_ENV, revisionCodeDigest } from 
 import { STUDIO_PROJECT_MANIFEST_FILE, type StudioDeployPhase, type StudioEntryList } from "@omega/studio-protocol";
 import { BRIDGE_DEPLOY_DECLARED_ENV_VARIABLE } from "@omega/studio-adapter-bridge";
 import { mintServeToken, SERVE_TOKEN_ENV, serveTokenDigest, writeServeTokenFile,
-  mintRevisionControlCredential, PLATFORM_CREDENTIAL_DIGEST_ENV, REVISION_CONTROL_DIGEST_ENV, revisionControlDigest } from "../serve/token.js";
+  mintRevisionControlCredential, REVISION_CONTROL_DIGEST_ENV, revisionControlDigest } from "../serve/token.js";
 import { bundledLine, bundleProject, type ProjectBundle } from "./bundle.js";
 import { dockerOk, spawnDocker, type DockerResult, type DockerRunner } from "./docker-runner.js";
 import { RUN_STORE_COPY_DIR, runStoreCopy } from "./run-store-copy.js";
@@ -620,7 +620,7 @@ export async function rollbackLocalDocker(options: LocalDockerDeployOptions & { 
  * The rollback, under the caller's deploy lock. `same` (rotate-token, local-docker-rotate-token.ts) serves the LIVE
  * revision again in a new container, so a fresh `docker run` carries the current token's digest.
  */
-export async function rollbackLocked(config: LocalDockerDeployOptions & { readonly revision: number; readonly carriedPlatformCredentialDigest?: string }, root: string, name: string, same = false): Promise<LocalRollback> {
+export async function rollbackLocked(config: LocalDockerDeployOptions & { readonly revision: number; readonly carriedPlatformDigests?: Readonly<Record<string, string>> }, root: string, name: string, same = false): Promise<LocalRollback> {
     const n = config.revision;
     const record = readLocalRecord(root, name), chosen = record?.revisions.find((item) => item.revision === n);
     if (record === undefined || record.current === null) throw new LocalDeployError(`${name} has no live revision to roll back from; deploy it again.`);
@@ -3059,14 +3059,12 @@ function recordReleaseFailure(root: string, record: LocalDeploymentRecord | unde
 }
 
 /**
- * rotate-token only (`same`, local-docker-rotate-token.ts): the live container's platform credential digest, carried to the
- * new container of the same revision unchanged. It is a reserved name, so it is neither a setting nor a secret of the deploy;
- * like a secret it goes on argv by name, its value through docker's own environment. Empty for any other deploy.
+ * rotate-token only (`same`, local-docker-rotate-token.ts): the live container's platform digests by name, carried to the new
+ * container of the same revision unchanged. The names are reserved, so they are neither settings nor secrets of the deploy;
+ * like a secret each goes on argv by name, its value through docker's own environment. Empty for any other deploy.
  */
 function carriedPlatformEnv(options: object, same: boolean): Record<string, string> {
-  const value = same && Object.hasOwn(options, "carriedPlatformCredentialDigest")
-    ? (options as { readonly carriedPlatformCredentialDigest?: unknown }).carriedPlatformCredentialDigest : undefined;
-  return typeof value === "string" ? { [PLATFORM_CREDENTIAL_DIGEST_ENV]: value } : {};
+  return same && Object.hasOwn(options, "carriedPlatformDigests") ? { ...(options as { readonly carriedPlatformDigests?: Readonly<Record<string, string>> }).carriedPlatformDigests } : {};
 }
 
 /**

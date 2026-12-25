@@ -10,7 +10,7 @@ import { CLAIM, MODEL, responder } from "./qualification-replies.ts";
 import { main } from "./qualification.ts";
 
 export const EXPECTED = [
-  "notice: _Verification notice — derived by the Omega runtime from this run's own receipts, not written by...",
+  "notice: _Note: the team's work for this answer could not be confirmed, so check the answer before you rely on it._",
   `model's answer: ${CLAIM}`,
   "after a compaction and a resume: 1 failed delegation",
   "a run without delegation results: no notice"
@@ -22,10 +22,10 @@ test("the runtime qualifies an answer its own tool results contradict", async (t
   assert.deepEqual(log.mock.calls.map((call) => call.arguments[0]), EXPECTED);
   assert.equal(requests.length, 2);
   const content = String(result.run.content);
-  assert.match(content, /a delegation in this run reported that it did not succeed/);
   assert.ok(content.endsWith(`\n\n${CLAIM}`), "the notice goes in front, the answer follows");
-  const meta = result.run.metadata?.["societyAnswerQualification"] as { failedDelegations: number };
+  const meta = result.run.metadata?.["societyAnswerQualification"] as { failedDelegations: number; notice: string };
   assert.equal(meta.failedDelegations, 1);
+  assert.match(meta.notice, /a delegation in this run reported that it did not succeed/);
   const last = result.run.messages.filter((m) => m.role === "assistant").at(-1);
   assert.equal(last?.content, CLAIM, "the transcript keeps what the model said");
 });

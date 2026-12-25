@@ -249,6 +249,34 @@ describe("held-stream turn activity", () => {
     } finally { out.activity.stop(); }
   });
 
+  it.each([
+    { how: "a reply that stalled", metadata: { code: "MODEL_STREAM_STALLED", status: "sent again" }, printed: "First. Last." },
+    { how: "a reply the runtime changed", metadata: { reason: "canonical_response_changed", verdict: "replaced" }, printed: "First. Draft. Last." },
+    { how: "a reply that wrote it all again", metadata: { reason: "output_truncation", verdict: "replaced" }, turn: 0, printed: "Draft. Last." },
+  ])("keeps the right text of a held answer after $how is withdrawn", async ({ metadata, turn = 1, printed }) => {
+    const out = capture();
+    const held = holdAnswer(out.io);
+    try {
+      const completed = await turnRuntime.runChatCommandTurnRuntime({
+        ...options, ...out, io: held.io, held, json: false, controller: new AbortController(),
+        run: async (hooks) => {
+          const say = (at: number, content: string) => hooks.onModelStreamEvent({ kind: "model.stream.delta", content }, { runId: "run", turn: at });
+          hooks.onTraceEvent(traceEvent("trace", "run", "model.requested", { turn: 0 }));
+          say(0, "First. ");
+          hooks.onTraceEvent(traceEvent("trace", "run", "model.requested", { turn: 1 }));
+          say(1, "Draft. ");
+          hooks.onModelStreamEvent({ kind: "model.stream.retracted", metadata }, { runId: "run", turn });
+          say(1, "Last.");
+          return result;
+        },
+      });
+      expect(completed.runError).toBeUndefined();
+      const before = out.text();
+      held.accept();
+      expect(out.text().slice(before.length)).toBe(printed);
+    } finally { out.activity.stop(); }
+  });
+
   it("does not emit activity, repair notices, or extra stream events in JSON mode", async () => {
     const out = capture(80, true);
     const events: ModelStreamEvent[] = [

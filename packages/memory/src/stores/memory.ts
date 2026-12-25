@@ -1,5 +1,5 @@
 import { mkdir, readFile, readlink, rename, rmdir, stat, unlink } from "node:fs/promises";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto"; import { refuseReplacedRootSync, storeRootPin, type StoreDirectoryPin } from "../store-file-write.js";
 import { hostname } from "node:os";
 import { memoryCallerQueryCopy, memoryCallerQueryTenancy, memoryRecapTenancyOf, predicatePairCaller } from "./memory-tenant-gate.js";
 import { applyBoundedLiveWindow, defineFindLiveProperty, MEMORY_FIND_LIVE_SYMBOL, validateBoundedLivePageOptions, type MemoryBoundedLiveQuery } from "./bounded-find-live.js";
@@ -2985,7 +2985,7 @@ function checkDreamRollbackIds(patch: DreamRollbackStorePatch): void {
     this.recordOperation("snapshot.restore", {
       ...(entry.actor !== undefined ? { actor: entry.actor } : {}),
       before: memoryVersionSnapshotToJson(before),
-      after: erasureMirrorIncomingScrub(memorySnapshotBundleToJson(scrubErasedIdsFromIncoming(entry.bundle, erasureRestoreEntryScrubIds(this, this.records, this.operations, before, entry.bundle, scrubIds))), unscrubbed, bundle), // v3.8 H3 (item 4/5, fi-security 3a107e45 Q1): the restore row holds each carried entry as the guarded incoming scrub left it; re-sealed when the bundle did not vouch for its records' orgs; C4: scrubbed of erased ids as the stored copy is
+      after: memoryRestoredSnapshotToJson(entry.bundle), // re-sealed when the bundle did not vouch for its records' orgs
       ...erasureRestorePlacesAudit(erasureRestoreRelandedAudit(memoryAdministratorWriteAudit(bundle.records, this.tenancy, entry.metadata ?? entry.actor?.metadata), relanded), placed) // multi-tenant: + the global records' ids; v3.8 H2 (R-5): + the ids whose holder it replaced
     });
     scrubErasedIdsFromLastSnapshotEntry(this.operations, scrubIds, undefined, erasureLastSnapshotScrubbable(this, this.records, this.operations)); if (allowErased) forgetMemoryHeldErasedIds(this, this.erasedPlaces, bundle.records.map((record) => record.id)); return restored; // review SEC-1: the entry's `before` was read before the lock (or an await); an id erased since then leaves it here
@@ -3169,7 +3169,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
   // Ids erased from this store (id -> ISO time): the tombstone list persisted in the document, carried by our export bundles, refused on import.
   private erased = new Map<string, string>(); private erasedPlaces = new Map<string, ErasureIdentity>(); private erasedCounted = new Set<string>(); private erasedCounts = new Map<string, number>(); private dreamErased = new Set<string>(); // v3 F2: the places of the erased ids, written with the document and carried with every state of it; v3.8 H6 (review #18593 N-1): the erased ids a tenant view's erase listed, written with the document (no scrub writes their entries)
 
-  constructor(private readonly filePath: string, private readonly options: FileMemoryStoreOptions & MemoryLocalLexicalOptions & MemoryReadLogOptions & MemoryTombstoneRetentionOptions = {}) { validateMemoryTombstoneRetention(options); filePath = pinStoreFilePath(filePath); Object.defineProperty(this, "filePath", { value: filePath, writable: true, enumerable: true, configurable: true }); // the operator-configured root (it may be a symlink) is resolved once, here; every write below is named from this path and checked to lie in it
+  constructor(private readonly filePath: string, private readonly options: FileMemoryStoreOptions & MemoryLocalLexicalOptions & MemoryReadLogOptions & MemoryTombstoneRetentionOptions = {}) { validateMemoryTombstoneRetention(options); filePath = pinStoreFilePath(filePath); Object.defineProperty(this, "filePath", { value: filePath, writable: true, enumerable: true, configurable: true }); this.rootPin = storeRootPin(path.dirname(filePath)); // the operator-configured root (it may be a symlink) is resolved once, here; every write below is named from this path and checked to lie in it
     this.recallCandidateLimit = resolveMemoryRecallCandidateLimit(options); this.automaticRecordLimit = resolveAutomaticRecordLimit(options); this.automaticRecordLogText = resolveAutomaticRecordLogText(options);
     const readLog = resolveFileMemoryReadLog(options); // own data only; ON unless `readLog: false`; OFF on an encrypted store, where an opt-in throws (end of this file)
     if (readLog !== undefined) this.readLog = new MemoryReadLogSidecar(`${filePath}.reads.jsonl`, readLog.maxEntries, filePath);
@@ -3224,7 +3224,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
       (opts !== undefined && ownField(opts, "deduplicate") === true)
       || (this.options !== undefined && ownField(this.options, "deduplicateOnPut") === true);
     let puts: FileMemoryPreparedPut[] = []; const change = (again = false): void => { for (const put of puts) if (!again || !this.records.has(put.saved.id)) this.applyPut(put); };
-    const prepare = async (): Promise<typeof change> => { await this.load(); puts = records.map((record) => createMemoryRecord(record, this.options)).map((saved) => ({ saved: this.sharedPuts.inOrder(saved), opts, shouldDeduplicate })); return change; }; // every record is screened before one is written
+    const prepare = async (): Promise<typeof change> => { await this.load(); const made = records.map((record) => createMemoryRecord(record, this.options)); const { createdAt, updatedAt } = this.sharedPuts.inOrder(made[0]!); puts = made.map((saved) => ({ saved: { ...saved, createdAt, updatedAt }, opts, shouldDeduplicate })); return change; }; // every record is screened before one is written; records of one call have one time, so a long document does not end ahead of the clock
     if (shouldDeduplicate || (opts != null && (ownField(opts, "signal") !== undefined || ownField(opts, "lockTimeoutMs") !== undefined))) { await prepare(); await this.flush(change, opts); } else await this.sharedPuts.put(prepare);
     boundedIndexByStore.delete(this);
     return puts.map((put) => put.deduplicated ?? put.saved);
@@ -3981,7 +3981,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
     this.recordOperation("snapshot.restore", {
       ...(entry.actor !== undefined ? { actor: entry.actor } : {}),
       before: memoryVersionSnapshotToJson(before),
-      after: erasureMirrorIncomingScrub(memorySnapshotBundleToJson(scrubErasedIdsFromIncoming(entry.bundle, erasureRestoreEntryScrubIds(this, this.records, this.operations, before, entry.bundle, scrubIds), memoryFileCipherDigester(this.cipher))), unscrubbed, bundle), // v3.8 H3 (item 4/5, 3a107e45 Q1): as the in-memory store; re-sealed when the bundle did not vouch for its records' orgs; C4: scrubbed of erased ids as the stored copy is
+      after: memoryRestoredSnapshotToJson(entry.bundle), // re-sealed when the bundle did not vouch for its records' orgs
       // An operator reading the audit trail must be able to tell a routine restore from one that
       // recovered an unreadable document, because only the second means bytes were lost.
       ...erasureRestorePlacesAudit(erasureRestoreRelandedAudit(memoryAdministratorWriteAudit(bundle.records, this.tenancy, priorDocumentUnreadable || entry.metadata !== undefined
@@ -4011,7 +4011,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
    * another writer's records only after writing itself. The check is one `stat`; the file is re-read
    * only when its size or mtime changed.
    */
-  private async load(): Promise<void> {
+  private async load(): Promise<void> { this.refuseReplacedRoot("read");
     if (this.loaded) {
       const stamp = await this.fileStamp();
       if (stamp !== this.writtenStamp) {
@@ -4079,7 +4079,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
       ...(replaceDocument === undefined ? {} : { replaceDocument }),
       ...(readFirst === undefined ? {} : { readFirst })
     }));
-    await mkdir(path.dirname(this.filePath), { recursive: true, mode: 0o700 });
+    this.refuseReplacedRoot("write"); await mkdir(path.dirname(this.filePath), { recursive: true, mode: 0o700 });
     const { serialized, adoptions, publishedStamp } = await withMemoryFileDispatchTurn(this.filePath, (remainingMs) =>
       this.flushWithinDispatchTurn(apply, Object.freeze(ownCopy({ ...captured, lockTimeoutMs: remainingMs }))), captured);
     const stamp = await this.stampForContents(serialized);
@@ -4095,7 +4095,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
     let serialized: string | undefined, texts: ReadonlyMap<string, string> | undefined;
     const replaceDocument = ownField(options, "replaceDocument"), readFirst = ownField(options, "readFirst");
     const signal = ownField(options, "signal"), lockTimeoutMs = ownField(options, "lockTimeoutMs");
-    await writeFileExclusively(this.filePath, async () => {
+    await writeFileExclusively(this.filePath, async () => { this.refuseReplacedRoot("write"); // the directory is held by now
       // `restoreSnapshot` REPLACES the document: merging would resurrect the records it removed (with `readFirst` it
       // reads the document only to compare it, then replaces it). Every other mutation is additive and must merge.
       if (replaceDocument !== true || readFirst === true) {
@@ -4143,13 +4143,13 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
   }
 
   /** The document as parsed JSON: a sealed file is opened with the store's key, a clear-text one read as it is. */
-  private async readDocumentJson(): Promise<unknown> { return this.cipher.parse(await this.readDocumentText()); } private readonly checked = new CheckedMemoryFile(); private readonly sharedPuts = new SharedMemoryPuts((apply, options) => this.flush(apply, options), MEMORY_FILE_LOCK_TIMEOUT_MS); private async readDocumentText(): Promise<string> {
-    refuseLinkedDocument(this.filePath); return readStoreDocumentNoFollow(this.filePath); // a link at the document name is refused, not followed (a hard link too, R6 P1-1); an empty file is a new store; anything else is opened or refused
+  private async readDocumentJson(): Promise<unknown> { return this.cipher.parse(await this.readDocumentText()); } private readonly checked = new CheckedMemoryFile(); private readonly sharedPuts = new SharedMemoryPuts((apply, options) => this.flush(apply, options), MEMORY_FILE_LOCK_TIMEOUT_MS); private readonly rootPin: StoreDirectoryPin | undefined; private refuseReplacedRoot(operation: "read" | "write"): void { refuseReplacedRootSync(path.dirname(this.filePath), this.rootPin, operation); } private async readDocumentText(): Promise<string> {
+    refuseLinkedDocument(this.filePath); const text = await readStoreDocumentNoFollow(this.filePath); this.refuseReplacedRoot("read"); return text; // a link at the document name is refused, not followed (a hard link too, R6 P1-1); an empty file is a new store; anything else is opened or refused
   }
 
   /** The store's data key as base64, for backup (`omega memory key export`). Throws when the store has no key yet. */
   async exportEncryptionKey(): Promise<string> {
-    return this.cipher.exportKey();
+    this.refuseReplacedRoot("read"); return this.cipher.exportKey();
   }
 
   private fileState(): FileMemoryState {
@@ -4196,7 +4196,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
    * cached vectors. A read (on a stamp change) yields to any adoption made while it read; the flush's merge, under the
    * lock, is `authoritative`, so a slower read of an older document can never become the base the flush writes from.
    */
-  private async mergeExternalWrites(options: { readonly authoritative?: boolean } = {}): Promise<void> {
+  private async mergeExternalWrites(options: { readonly authoritative?: boolean } = {}): Promise<void> { this.refuseReplacedRoot("read");
     const adoptions = this.adoptions;
     const stamp = await this.fileStamp();
     if (stamp !== undefined && stamp === this.writtenStamp && this.adoptions === adoptions) {
@@ -14784,7 +14784,7 @@ export interface MemorySnapshotUnsealedOrg {
 }
 
 /**
- * What a store records on a restore's `snapshot.restore` entry: its actor, its metadata, and the bundle as its `after`.
+ * What a store records on a restore's `snapshot.restore` entry: its actor, its metadata, and `memoryRestoredSnapshotToJson(bundle)` as its `after`.
  * `bundle` is the restored bundle; one whose fingerprint did not cover `orgId` and whose records name an organization
  * is re-sealed as `sha256-v3` (the same content, a fingerprint that covers each record's `orgId` as the check above
  * accepted it, and the `memb_` id that fingerprint gives), so the log never keeps an organization nothing vouches for.
@@ -16228,7 +16228,7 @@ import { memoryRecordCanonicalDigest } from "./memory-store-write-gate.js";
 import { installMemoryTombstones, validateMemoryTombstoneRetention, type MemoryTombstoneRetentionOptions, type MemoryTombstoneStore } from "./memory-tombstones.js";
 export interface InMemoryMemoryStore extends MemoryTombstoneStore {}
 export interface FileMemoryStore extends MemoryTombstoneStore {}
-installMemoryTombstones(InMemoryMemoryStore, FileMemoryStore, { forgetRollbackRecord: forgetConsolidationRollbackRecord, redactOperationAt: (operations, index, id, audit, digester) => redactOperationContentAt(operations as MemoryOperation[], index, id, audit, digester) });
+const { aroundSetErase } = installMemoryTombstones(InMemoryMemoryStore, FileMemoryStore, { forgetRollbackRecord: forgetConsolidationRollbackRecord, redactOperationAt: (operations, index, id, audit, digester) => redactOperationContentAt(operations as MemoryOperation[], index, id, audit, digester) });
 export { DEFAULT_MEMORY_TOMBSTONE_RETENTION_MS, MEMORY_TOMBSTONE_SIDECAR_SUFFIX, MemoryTombstoneErasedError, MemoryTombstoneParkedConflictError, MemoryTombstoneRestorePartialError, MemoryTombstoneUnsupportedError, supportsMemoryTombstones, clearDamagedSidecars, damagedSidecarsPresent } from "./memory-tombstones.js";
 export type { MemoryRecordTombstone, MemoryTombstoneOptions, MemoryTombstonePurgeOptions, MemoryTombstoneRetentionOptions, MemoryTombstoneStore } from "./memory-tombstones.js";
 
@@ -16809,17 +16809,6 @@ function erasureLastSnapshotScrubbable(store: object, live: ReadonlyMap<string, 
 }
 
 /**
- * The ids of `ids` a restore may scrub out of the `snapshot.restore` entry it logs next (`before`, and the bundle as its `after`): each one
- * {@link erasureSnapshotEntryWritable} accepts for that entry, unscrubbed, as the last entry of `operations`. The others keep their copies there (counted).
- */
-function erasureRestoreEntryScrubIds(store: object, live: ReadonlyMap<string, unknown>, operations: readonly MemoryOperation[], before: MemoryVersionSnapshot, bundle: MemorySnapshotBundle, ids: ReadonlySet<string>): Set<string> {
-  if (ids.size === 0) return new Set();
-  const entry = { kind: "snapshot.restore", before: memoryVersionSnapshotToJson(before), after: memorySnapshotBundleToJson(bundle) } as unknown as MemoryOperation;
-  const writable = erasureLastSnapshotScrubbable(store, live, [...operations, entry]);
-  return new Set([...ids].filter((id) => writable(id)));
-}
-
-/**
  * The ids an in-memory store's erases named that it holds no live record for, held by the store object (not on its log or its bytes), as a file store holds
  * its erased list. A restore or an import into the store scrubs them out of what it brings in, through {@link erasureIncomingGuard}; an id with no place
  * is then counted, never written (0537f419 V3/V5). An erase the store's tenant guard refuses names none.
@@ -16849,27 +16838,6 @@ function memoryHeldErasedIds(store: object): string[] {
 /** The restore entry's audit metadata, plus the ids whose holder the restore replaced in place (`MEMORY_RESTORE_RELANDED_KEY`); unchanged when there are none. */
 function erasureRestoreRelandedAudit(audit: { readonly metadata?: JsonObject }, relanded: readonly string[]): { readonly metadata?: JsonObject } {
   return relanded.length === 0 ? audit : { metadata: { ...(audit.metadata ?? {}), [MEMORY_RESTORE_RELANDED_KEY]: [...relanded] } };
-}
-
-/**
- * v3.8 H3 (items 4 and 5, fi-security 3a107e45 Q1): the restore's own `snapshot.restore` row (`after`, the bundle as JSON) with each embedded
- * log entry that the restore's GUARDED incoming scrub rewrote (`unscrubbed` -> `scrubbed`, matched by entry id and by bytes: the row's copy must equal the
- * incoming entry as given) replaced by the scrubbed entry. The row then holds the erased record's own proven-place copies exactly as the stored log does
- * (scrubbed), and every entry the guard left (another organization's, an unproven one) byte-identical, as given. No entry is rewritten here that the
- * guarded scrub did not rewrite.
- */
-function erasureMirrorIncomingScrub<T>(after: T, unscrubbed: { readonly operations?: readonly unknown[] }, scrubbed: { readonly operations?: readonly unknown[] }): T {
-  try {
-    const json = (value: unknown): unknown => JSON.parse(JSON.stringify(value)) as unknown, idOf = (value: unknown): unknown => value !== null && typeof value === "object" ? ownField(value, "id") : undefined;
-    const given = new Map<unknown, unknown>(), changed = new Map<unknown, unknown>();
-    for (const op of unscrubbed.operations ?? []) if (typeof idOf(op) === "string") given.set(idOf(op), json(op));
-    for (const op of scrubbed.operations ?? []) { const id = idOf(op); if (typeof id === "string" && given.has(id) && !isDeepStrictEqual(json(op), given.get(id))) changed.set(id, json(op)); }
-    const operations: unknown = after !== null && typeof after === "object" ? ownField(after as object, "operations") : undefined;
-    if (changed.size === 0 || !Array.isArray(operations)) return after;
-    return { ...(after as object), operations: operations.map((op: unknown) => { const id = idOf(op); return changed.has(id) && isDeepStrictEqual(json(op), given.get(id)) ? changed.get(id) : op; }) } as T;
-  } catch {
-    return after;
-  }
 }
 
 /** v3.8 H6 (review #18593 N-1): the erased ids a document marks `counted` (listed by a tenant view's erase; no scrub writes their entries), tolerant of absence and of malformed entries (those mark nothing). */
@@ -18509,43 +18477,41 @@ import { PinnedStoreFile } from "../pinned-store-file.js"; import { HeldStoreDir
 
 // ---- many records erased in one change (appended, so that no line above moves) ----
 
-const ERASE_RECORDS: unique symbol = Symbol.for("omega.memory.erase-records") as never;
-
 /**
  * Erases the records `ids` from `store` with their operation-log text and their links, as `delete(id, { redactContent: true })` and
  * `redactMemoryOperations(id, { includeLinks: true })` do for one, and answers the ids that were there. A `FileMemoryStore` makes it one
- * change: it writes its file once, so a process that is stopped leaves every record or none. A store that has no such call deletes
- * them one at a time.
+ * change: it writes its file once, so a process that is stopped leaves every record or none. Another store, and a file store with
+ * a `delete` of the caller's own in front of it, deletes them one at a time.
  */
 export async function eraseMemoryRecords(store: MemoryStore, ids: readonly string[]): Promise<readonly string[]> {
   const wanted = [...new Set(ids)];
   if (wanted.length === 0) return [];
-  const together = (store as { readonly [ERASE_RECORDS]?: unknown })[ERASE_RECORDS];
-  if (typeof together === "function") return await (together as (this: MemoryStore, ids: readonly string[]) => Promise<readonly string[]>).call(store, wanted);
+  const deletes = new CallsForRecords(store, "delete", wanted.length, memoryEraseTogether);
+  if (deletes.known) return [...await memoryEraseTogether.get(deletes.first as object)!(store, wanted)];
   const erased: string[] = [];
   for (const id of wanted) {
-    if (await store.delete(id, { redactContent: true })) erased.push(id);
+    if (await deletes.next(id, { redactContent: true })) erased.push(id);
     if (supportsMemoryOperationRedaction(store)) await store.redactMemoryOperations(id, { includeLinks: true });
   }
   return erased;
 }
 
-/** {@link eraseMemoryRecords} for a file store: everything in one locked write. */
-async function eraseFileMemoryRecords(this: FileMemoryStore, ids: readonly string[]): Promise<readonly string[]> {
+/** {@link eraseMemoryRecords} for a file store: everything in one locked write. An id with no live record is left to its own `delete`. `links: "keep"` leaves the links that name them. */
+async function eraseFileMemoryRecords(this: FileMemoryStore, ids: readonly string[], links: "cut" | "keep"): Promise<ReadonlySet<string>> {
   const calls = new Map(ids.map((id) => [id, memoryAuditedDeleteCall(undefined, this["tenancy"], id)]));
-  return await runMemoryErasureCall(async () => {
+  return await runMemoryErasureCall(() => aroundSetErase(this, async () => {
     await this["load"]();
-    if (!ids.some((id) => this["records"].has(id))) return [];
+    if (!ids.some((id) => this["records"].has(id))) return new Set();
     const key = await memoryFileAnchorKey(this["cipher"]);
-    let erased: string[] = [];
+    let erased: ReadonlySet<string> = new Set();
     const linkEntries = new Map<string, number>(); // per erased id: the entries of its links, each link with the id that comes first in `ids`, as one delete after another counts them
     await this["flush"](() => {
-      const records = this["records"], links = this["links"], operations = this["operations"], at = new Date().toISOString();
+      const records = this["records"], operations = this["operations"], at = new Date().toISOString();
       const gone = new Set<string>();
       linkEntries.clear();
       for (const [id, call] of calls) {
         const existing = records.get(id);
-        if (existing === undefined || !memoryDeleteCallMayDelete(call, existing)) continue;
+        if (existing === undefined || !memoryDeleteCallMayDelete(call, existing) || !dreamMayChange("erase", existing, undefined, records)) continue;
         records.delete(id); this["recallPool"].remove(id); gone.add(id);
         // On the erased list, the text of the id leaves the whole operation log in this same write.
         this["erased"].set(id, at); noteErasedRecordPlace(this, existing, true); noteFileErasureCount(this, id);
@@ -18553,11 +18519,12 @@ async function eraseFileMemoryRecords(this: FileMemoryStore, ids: readonly strin
           ...memoryDeleteAuditEntry(call), memoryId: id, loggedOrg: memoryLoggedOrg(existing), ...redactMemoryOperationContent({ before: memoryRecordToJson(existing) })
         });
       }
-      const order = new Map([...gone].map((id, index) => [id, index])), cut = new Map([...links.values()].filter((link) => gone.has(link.sourceId) || gone.has(link.targetId)).map(({ id, sourceId, targetId }) => [id, (order.get(sourceId) ?? Infinity) <= (order.get(targetId) ?? Infinity) ? sourceId : targetId]));
+      const order = new Map([...gone].map((id, index) => [id, index])), held = this["links"], naming = links === "keep" ? [] : [...held.values()].filter((link) => gone.has(link.sourceId) || gone.has(link.targetId));
+      const cut = new Map(naming.map(({ id, sourceId, targetId }) => [id, (order.get(sourceId) ?? Infinity) <= (order.get(targetId) ?? Infinity) ? sourceId : targetId]));
       if (cut.size > 0) {
         for (const [linkId, owner] of cut) {
-          linkEntries.set(owner, (linkEntries.get(owner) ?? 0) + 1); this["recordOperation"]("link.delete", { linkId, ...redactMemoryOperationContent({ before: memoryLinkToJson(links.get(linkId)!) }, memoryErasedDigester(key)) });
-          links.delete(linkId);
+          linkEntries.set(owner, (linkEntries.get(owner) ?? 0) + 1); this["recordOperation"]("link.delete", { linkId, ...redactMemoryOperationContent({ before: memoryLinkToJson(held.get(linkId)!) }, memoryErasedDigester(key)) });
+          held.delete(linkId);
         }
         redactAndReanchor(operations, () => {
           let redacted = 0;
@@ -18569,18 +18536,17 @@ async function eraseFileMemoryRecords(this: FileMemoryStore, ids: readonly strin
           return redacted;
         }, (metadata) => this["recordOperation"]("record.delete", { metadata }), chainReanchorReasonOf(undefined), key);
       }
-      erased = [...gone];
+      erased = gone;
     });
     for (const [id, count] of linkEntries) countErasureRedactions(this, id, count);
     // After the write, as one delete does it: the rollback before-images, the read log, then the receipts that quote a record.
     for (const id of erased) forgetErasedRollbackRecord(this, id);
-    if (erased.length > 0) await this["readLog"]?.erase(new Set(erased));
+    if (erased.size > 0) await this["readLog"]?.erase(erased);
     for (const id of erased) await notifyMemoryErasureListeners(this, id, this["filePath"], this);
     return erased;
-  });
+  }));
 }
 
-Object.defineProperty(FileMemoryStore.prototype, ERASE_RECORDS, { configurable: true, writable: true, value: eraseFileMemoryRecords });
 import { countErasureRedactions, runMemoryErasureCall } from "./memory-tombstones.js";
 /** Whether the text holds a model control marker: `<|`, then any characters but `>`, then `|>`. */
 function holdsControlMarker(content: string): boolean {
@@ -18634,6 +18600,37 @@ async function putFileMemoryRecords(store: FileMemoryStore, given: readonly Omit
 // record at a time. A document's chunks are never automatic records: their metadata holds the ingest fields.
 registerMemoryPutMany(FileMemoryStore.prototype.put, (store) => (store as FileMemoryStore)["automaticRecordLimit"] !== undefined ? undefined
   : (records) => putFileMemoryRecords(store as FileMemoryStore, records));
+
+/**
+ * The `after` of a restore's `snapshot.restore` log entry: which snapshot was restored (the bundle's id and fingerprint, and its version
+ * snapshot's), when it was exported, and the id of each record with the ids and scope that place it. No text, and none of the bundle's
+ * log: a bundle carries every earlier entry, so an entry that held the bundle would hold the whole history again at each restore.
+ * Keep the bundle itself to restore it again.
+ */
+export function memoryRestoredSnapshotToJson(bundle: MemorySnapshotBundle): JsonObject {
+  const { records: _records, blocks: _blocks, ...snapshot } = memoryVersionSnapshotToJson(bundle.snapshot);
+  return {
+    id: bundle.id,
+    fingerprint: bundle.fingerprint,
+    ...(bundle.fingerprintVersion !== undefined ? { fingerprintVersion: bundle.fingerprintVersion } : {}),
+    exportedAt: bundle.exportedAt,
+    snapshot: { ...snapshot, records: bundle.snapshot.records.map((ref) => ({ kind: ref.kind, id: ref.id })) }, // the kind marks a reference, which an erase finds
+    records: bundle.records.map((record) => {
+      const held = memorySnapshotRecordToJson(record);
+      return Object.fromEntries(MEMORY_PLACE_FIELDS.flatMap((field) => { const value = ownField(held, field); return value === undefined ? [] : [[field, value]]; }));
+    }),
+    ...(bundle.metadata !== undefined ? { metadata: bundle.metadata } : {})
+  };
+}
+
+/** The fields of a record that name it and say whose it is: what a restore's log entry keeps of each record. */
+const MEMORY_PLACE_FIELDS = ["id", "scope", "orgId", "ownerId", "workspaceId", "agentId", "sessionId"] as const;
+
+// Several records erased in one write of the file (eraseFileMemoryRecords).
+import { CallsForRecords } from "../internal/calls-for-records.js";
+import { memoryEraseSteps, memoryEraseTogether } from "./memory-shared-puts.js";
+memoryEraseTogether.set(FileMemoryStore.prototype.delete, async (store, ids, links = "cut") => await eraseFileMemoryRecords.call(store as FileMemoryStore, ids, links));
+memoryEraseSteps.add(FileMemoryStore.prototype.deleteLink).add(FileMemoryStore.prototype.redactMemoryOperations);
 
 // Declared last so the lines above keep their numbers (docs cite them).
 /**

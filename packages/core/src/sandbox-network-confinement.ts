@@ -59,7 +59,7 @@ export type SandboxNetworkMechanism = "macos-seatbelt" | "linux-network-namespac
 /**
  * - `unrestricted`: `full`; nothing is enforced.
  * - `enforced`: the mechanism holds for every command.
- * - `refused`: no mechanism on this host; every command is refused before it starts.
+ * - `refused`: no mechanism on this host; every command is refused before it starts, except a built-in search on Linux.
  */
 export type SandboxNetworkEnforcement = "unrestricted" | "enforced" | "refused";
 

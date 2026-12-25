@@ -448,7 +448,7 @@ export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6
   };
   const run = await runAgent(lead, "Is 2.4.0 ready to ship?");
   const [notice, answer] = String(run.content).split("\n\n"); // (2)
-  console.log(`notice: ${notice?.slice(0, 96)}...`);
+  console.log(`notice: ${notice}`);
   console.log(`model's answer: ${answer}`);
 
   const failed = JSON.stringify({ ok: false, executionSucceeded: false });
@@ -475,17 +475,17 @@ export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/gaps/gap-talk/society/qualification-output.ts -->
 ```text
-notice: _Verification notice — derived by the Omega runtime from this run's own receipts, not written by...
+notice: _Note: the team's work for this answer could not be confirmed, so check the answer before you rely on it._
 model's answer: The team confirmed 2.4.0 is ready to ship.
 after a compaction and a resume: 1 failed delegation
 a run without delegation results: no notice
 ```
 
-The notice is built from counts only, not from tool text, and the result's `metadata.societyAnswerQualification` holds the same record. The transcript keeps the model's words. A run whose tool results carry no receipts and no failed delegation is left exactly as it was. `delegate_to_society` returns these shapes, and so can any tool of yours; see [Let a model delegate](../how-to/multi-agent/let-a-model-delegate.md).
+The sentence names the member and its part when `delegate_to_society` says whose they are, as short plain words, with a file's name set as code; the text of any other tool never reaches it. A part that a later hand-off of the same run finished is not named any more, when that hand-off asked for the same work: the same text, scope, role and success criterion, and the same work in every lane it waits for. The `task` of the two hand-offs is not compared, as the members of such lanes do not see it: put what tells the work apart, such as the name of the supplier, into the lane's `goal`. When something else in the run was refused or not confirmed, such as a second hand-off or another tool's delegation, the same sentence says so after the named part. When nothing failed and every open receipt is one the host could not check (`checked: false`), the sentence says only how many results those are, and the record has the count as `uncheckedCriteria`; those receipts still count in `unverifiedCriteria`. The result's `metadata.societyAnswerQualification` holds the full record: the counts, `notice` with the full finding in words, and `answerNotice` with the sentence. The transcript keeps the model's words. A run whose tool results carry no receipts and no failed delegation is left exactly as it was. `delegate_to_society` returns these shapes, and so can any tool of yours; see [Let a model delegate](../how-to/multi-agent/let-a-model-delegate.md).
 
 <details><summary>Source</summary>
 
-`societyAnswerQualification` (`packages/core/src/society-answer-qualification.ts:531-588`); the two encodings of a failed delegation (`packages/core/src/society-answer-qualification.ts:273-277`); the runtime prepends the notice (`packages/core/src/runtime.ts:9814-9817`, `packages/core/src/society-answer-qualification.ts:614-625`); the carry (`packages/core/src/society-receipt-carry.ts:97-210`).
+`societyAnswerQualification` (`packages/core/src/society-answer-qualification.ts:836-900`); the two encodings of a failed delegation (`packages/core/src/society-answer-qualification.ts:467-471`); the runtime prepends the notice (`packages/core/src/runtime.ts:9877-9880`, `packages/core/src/society-answer-qualification.ts:928-940`); the carry (`packages/core/src/society-receipt-carry.ts:97-210`).
 
 </details>
 
@@ -699,7 +699,7 @@ Fitness rises from 0.33 to 0.67 to 1 because each move puts a task with a member
 
 <details><summary>Source</summary>
 
-Bid failures (`packages/core/src/society-emergence.ts:335-346`); `seedSociety` checks (`packages/core/src/society-evolution.ts:276-298`); admission refusals (`packages/core/src/specialist-admission.ts:202-249`); retirement refusals (`packages/core/src/specialist-admission.ts:294-300`); receipts that fail verification (`packages/core/src/society-answer-qualification.ts:208-214`).
+Bid failures (`packages/core/src/society-emergence.ts:335-346`); `seedSociety` checks (`packages/core/src/society-evolution.ts:276-298`); admission refusals (`packages/core/src/specialist-admission.ts:202-249`); retirement refusals (`packages/core/src/specialist-admission.ts:294-300`); receipts that fail verification (`packages/core/src/society-answer-qualification.ts:401-407`).
 
 </details>
 
@@ -713,7 +713,7 @@ Bid failures (`packages/core/src/society-emergence.ts:335-346`); `seedSociety` c
 > - A member with no outcomes in a round counts as fitness 0 and can be flagged as the weakest.
 > - With a `lessonEvidenceGate`, the returned lessons carry the gate's verdict, while the society's own knowledge ledger keeps them as proposals.
 > - Only `runSocietyTree` with `specialistAdmission` calls `admitSpecialist`, and no engine calls `planElasticScaling`; otherwise you call them.
-> - The answer notice counts receipts, not dispatched members, so a member that did not run is not in its total.
+> - The counts on the record are of receipts, not of dispatched members, so a member that did not run is not in the total. The sentence above the answer still names its part.
 
 ## Related
 

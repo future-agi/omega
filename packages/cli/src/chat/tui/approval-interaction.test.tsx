@@ -326,6 +326,145 @@ describe("ChatApp approval interaction", () => {
     expect(lastFrame() ?? "").toContain("Stopping the turn");
   });
 
+  describe("Ctrl-S at a card does what it does without one", () => {
+    const steered = (options: { readonly canSteer?: boolean; readonly resolve?: () => Promise<void> } = {}) => {
+      const harness = approvalHarness(options.resolve ?? (() => Promise.resolve()));
+      const steer = vi.fn((_text: string) => ({ registered: true, receipt: "↪ steering in" }));
+      const view = render(
+        <ChatApp
+          controller={Object.assign(harness.controller, {
+            steer,
+            steerMember: vi.fn(),
+            takePendingSteers: () => [],
+            canSteerNow: () => options.canSteer ?? true,
+          })}
+          initialStatus={STATUS}
+          columns={110}
+          rows={40}
+        />
+      );
+      const open = async (...cards: TuiApprovalRequest[]): Promise<void> => {
+        await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("type a task"));
+        harness.setBusy(true);
+        for (const card of cards) harness.emit(card);
+        await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("rm -rf tmp"));
+        await settleInkInput();
+      };
+      return { ...harness, ...view, steer, open };
+    };
+    const lane: TuiApprovalRequest = { ...REMOTE_REQUEST, id: "ap-2", command: "pnpm publish", origin: "background lane bg-1 · Coder", backgroundTask: "bg-1" };
+
+    it("sends the kept text to the turn and denies the turn's cards, never another task's, and approves nothing", async () => {
+      const h = steered();
+      await h.open(REMOTE_REQUEST, lane, { ...REMOTE_REQUEST, id: "ap-3", command: "pnpm install" });
+      h.stdin.write("leave tmp alone");
+      await vi.waitFor(() => expect(h.lastFrame() ?? "").toContain("leave tmp alone"));
+      h.stdin.write("\u0013");
+
+      await vi.waitFor(() => expect(h.steer).toHaveBeenCalledExactlyOnceWith("leave tmp alone", "leave tmp alone"));
+      await vi.waitFor(() => expect(h.resolveApproval.mock.calls).toEqual([["ap-1", "deny"], ["ap-3", "deny"]]));
+      await vi.waitFor(() => expect(h.lastFrame() ?? "").not.toContain("rm -rf tmp"));
+      expect(h.lastFrame() ?? "").toContain("approval denied (ctrl-s) — nothing ran");
+      expect(h.lastFrame() ?? "").toContain("pnpm publish");
+      expect(h.lastFrame() ?? "").not.toContain("kept for your message");
+      expect(h.interrupt).not.toHaveBeenCalled();
+    });
+
+    it("with nothing typed says so and leaves the card", async () => {
+      const h = steered();
+      await h.open(REMOTE_REQUEST);
+      h.stdin.write("\u0013");
+      await vi.waitFor(() => expect(h.lastFrame() ?? "").toContain("nothing to steer with"));
+      expect(h.lastFrame() ?? "").toContain("rm -rf tmp");
+      expect(h.steer).not.toHaveBeenCalled();
+      expect(h.resolveApproval).not.toHaveBeenCalled();
+    });
+
+    it("beside work that takes no message queues the text and leaves the card", async () => {
+      const h = steered({ canSteer: false });
+      await h.open(REMOTE_REQUEST);
+      h.stdin.write("then run the tests");
+      await vi.waitFor(() => expect(h.lastFrame() ?? "").toContain("then run the tests"));
+      h.stdin.write("\u0013");
+      await vi.waitFor(() => expect(h.lastFrame() ?? "").toContain("queued as your next turn"));
+      expect(h.lastFrame() ?? "").toContain("rm -rf tmp");
+      expect(h.steer).not.toHaveBeenCalled();
+      expect(h.resolveApproval).not.toHaveBeenCalled();
+    });
+
+    it("while an approval is on its way does nothing, so it never says that a step was denied which may run", async () => {
+      const h = steered({ resolve: () => new Promise<void>(() => {}) });
+      await h.open(REMOTE_REQUEST);
+      await new Promise((resolve) => setTimeout(resolve, 700)); // the card's keys count once it could be read
+      h.stdin.write("1");
+      await vi.waitFor(() => expect(h.lastFrame() ?? "").toContain("Submitting once"));
+      h.stdin.write("\u0013");
+      await settleKey();
+      expect(h.lastFrame() ?? "").toContain("Submitting once");
+      expect(h.lastFrame() ?? "").not.toContain("approval denied");
+      expect(h.steer).not.toHaveBeenCalled();
+      expect(h.resolveApproval.mock.calls).toEqual([["ap-1", "once"]]);
+    });
+
+    it("in the whole-request view of a card sends the text and denies the card", async () => {
+      const h = steered();
+      const detail = Array.from({ length: 60 }, (_, n) => `line ${n}`).join("\n");
+      await h.open({ ...REMOTE_REQUEST, detail });
+      h.stdin.write("stop");
+      await vi.waitFor(() => expect(h.lastFrame() ?? "").toContain("kept for your message"));
+      h.stdin.write("\u000f");
+      await vi.waitFor(() => expect(h.lastFrame() ?? "").toContain("back to the choice"));
+      h.stdin.write("\u0013");
+      await vi.waitFor(() => expect(h.resolveApproval.mock.calls).toEqual([["ap-1", "deny"]]));
+      expect(h.steer).toHaveBeenCalledOnce();
+    });
+  });
+
+  it.each([
+    ["turn", {}],
+    ["background task", { origin: "background lane bg-1 · Coder", backgroundTask: "bg-1" }],
+  ])("Ctrl-C while an approval is on its way stops the %s and does not say that nothing ran", async (what, lane) => {
+    const harness = approvalHarness(() => new Promise<void>(() => {}));
+    const { stdin, lastFrame } = render(
+      <ChatApp controller={Object.assign(harness.controller, { cancelBackgroundTask: vi.fn() })} initialStatus={STATUS} columns={110} rows={40} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    harness.setBusy(true);
+    harness.emit({ ...REMOTE_REQUEST, ...lane });
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("rm -rf tmp"));
+    await new Promise((resolve) => setTimeout(resolve, 700)); // the card's keys count once it could be read
+    stdin.write("1");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Submitting once"));
+    stdin.write("\u0003");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain(`the step may have started. Stopping the ${what}.`));
+    expect(lastFrame() ?? "").not.toContain("nothing ran");
+  });
+
+  it.each([true, false])("Ctrl-C at a background task's card stops that task and nothing else (a turn runs beside it: %s)", async (busy) => {
+    const cancelBackgroundTask = vi.fn();
+    const harness = approvalHarness(() => Promise.resolve());
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={Object.assign(harness.controller, { cancelBackgroundTask })} initialStatus={STATUS} columns={110} rows={30} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    harness.setBusy(busy);
+    harness.emit({ ...REMOTE_REQUEST, origin: "background lane bg-1 · Coder", backgroundTask: "bg-1" });
+    harness.emit({ ...REMOTE_REQUEST, id: "ap-2", command: "pnpm publish" });
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("1 of 2"));
+    // The key line may wrap inside the card.
+    expect((lastFrame() ?? "").replace(/[\s║]+/g, " ")).toContain("ctrl-c deny + stop the task");
+    await settleInkInput();
+
+    stdin.write("\u0003");
+    await vi.waitFor(() => expect(cancelBackgroundTask).toHaveBeenCalledExactlyOnceWith("bg-1"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("rm -rf tmp"));
+    expect(lastFrame() ?? "").toContain("Stopping the background task");
+    // The other card is not this task's: it stays, and the turn goes on.
+    expect(lastFrame() ?? "").toContain("pnpm publish");
+    expect(harness.interrupt).not.toHaveBeenCalled();
+    expect(harness.resolveApproval.mock.calls).toEqual([["ap-1", "deny", "interrupted"]]);
+  });
+
   // Review finding — with no turn busy (an idle slash command raised the cards) there is no interrupt
   // to deny the queued cards, so dismissing them left their requests pending with nobody able to answer,
   // and the transcript claimed a turn was being stopped when none was.

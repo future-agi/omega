@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { memoryPutManyOf } from "./stores/memory-put-many.js";
+import { memoryPutsFor } from "./stores/memory-put-many.js";
 import { SharedMemoryPuts } from "./stores/memory-shared-puts.js";
 import { FileMemoryStore } from "./stores/memory.js";
 
@@ -25,6 +25,12 @@ const note = (content: string) => ({
   tags: [],
   importance: 0.5,
 });
+/** Records of one call in the store's one-save form. */
+const putMany = async (store: FileMemoryStore, records: readonly ReturnType<typeof note>[]) => {
+  const saved = await memoryPutsFor(store, Math.max(records.length, 1)).putMany?.(records);
+  if (saved === undefined) throw new Error("the store has no one-save form");
+  return saved;
+};
 const names = (count: number, of = "record"): string[] =>
   Array.from({ length: count }, (_, index) => `${of} ${String(index).padStart(3, "0")}`);
 const onDisk = async () => (await new FileMemoryStore(file).list()).map((one) => one.content);
@@ -53,6 +59,16 @@ describe("the time of a record", () => {
     expect(listed).toEqual(saved);
     const newestFirst = [...listed].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     expect(newestFirst).toEqual([...saved].reverse());
+  });
+  it("is one time for all records of one call, so a long document does not end ahead of the clock", async () => {
+    const store = new FileMemoryStore(file);
+    const chunks = await putMany(store, names(300, "chunk").map(note));
+    const after = await store.put(note("after"));
+    expect(new Set(times(chunks))).toEqual(new Set([0]));
+    expect(chunks.every((record) => record.updatedAt === record.createdAt)).toBe(true);
+    expect(times([after])).toEqual([1]);
+    expect(await onDisk()).toEqual([...names(300, "chunk"), "after"]);
+    expect(await putMany(store, [])).toEqual([]);
   });
   it("is that of the clock when it was set back by more than a day", async () => {
     const store = new FileMemoryStore(file);
@@ -172,16 +188,16 @@ describe("records put at the same time in one store", () => {
 });
 
 describe("several records in one write (memory-put-many.ts) beside single ones", () => {
-  it("lie in the order of the calls, each with a later time than the one before it", async () => {
+  it("lie in the order of the calls, each call with a later time than the one before it", async () => {
     const store = new FileMemoryStore(file);
     const [first, batch, last] = await Promise.all([
       store.put(note("first")),
-      memoryPutManyOf(store)!([note("chunk 1"), note("chunk 2")]),
+      putMany(store, [note("chunk 1"), note("chunk 2")]),
       store.put(note("last")),
     ]);
-    const saved = [first, ...batch, last];
     expect(await onDisk()).toEqual(["first", "chunk 1", "chunk 2", "last"]);
-    const times = saved.map((record) => Date.parse(record.createdAt));
+    expect(batch[1]!.createdAt).toBe(batch[0]!.createdAt);
+    const times = [first, batch[0]!, last].map((record) => Date.parse(record.createdAt));
     expect(times.every((time, index) => index === 0 || time > times[index - 1]!)).toBe(true);
     expect(writesOf(store)).toBeLessThanOrEqual(2);
   });
@@ -199,7 +215,7 @@ describe("several records in one write (memory-put-many.ts) beside single ones",
     };
     const [, batch] = await Promise.all([
       store.put(note("first")),
-      memoryPutManyOf(store)!([note("chunk 1"), note("chunk 2")]),
+      putMany(store, [note("chunk 1"), note("chunk 2")]),
       store.put(note("last")),
     ]);
     expect(failed).toBe(true);

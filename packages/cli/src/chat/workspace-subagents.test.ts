@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { withBuiltInToolIdentity, type AgentSpec, type Message, type RunOutput, type ToolDefinition } from "@omega/core";
-import { buildChatSubAgent } from "./subagents.js";
+import { buildChatSubAgent, READY_MADE_SUBAGENTS } from "./subagents.js";
 import { createTeamSlashCommands } from "./team-surface.js";
 import { chatSubagentsFor, loadWorkspaceSubagents } from "./workspace-subagents.js";
 import { discoverAgentFileInventory } from "./file-backed-inventory.js";
@@ -47,6 +47,7 @@ const TOOLS = [
   { name: "grep", annotations: withBuiltInToolIdentity("grep", { readOnly: true }) },
   { name: "file_write", annotations: { readOnly: false } }
 ] as unknown as ToolDefinition[];
+const READY_MADE = ["tutor", "writer", "design-reviewer", "data-helper"];
 const BASE = { id: "omega-chat", name: "Omega", instructions: "main", model: "echo" } as AgentSpec;
 
 describe("workspace subagents from .omega/agents", () => {
@@ -60,7 +61,7 @@ describe("workspace subagents from .omega/agents", () => {
       ".claude/agents/writer.md": "---\nname: writer\n---\nWrite things."
     });
     const ids = chatSubagentsFor(root).map((agent) => agent.id);
-    expect(ids).toEqual(["researcher", "coder", "auditor", "reviewer"]);
+    expect(ids).toEqual(["researcher", "coder", ...READY_MADE, "auditor", "reviewer"]);
     const auditor = loadWorkspaceSubagents(root).find((agent) => agent.id === "auditor")!;
     expect(auditor).toMatchObject({ scope: "read-only", source: "workspace", path: path.join(".omega", "agents", "auditor.json") });
     const reviewer = loadWorkspaceSubagents(root).find((agent) => agent.id === "reviewer")!;
@@ -81,21 +82,47 @@ describe("workspace subagents from .omega/agents", () => {
     process.env.OMEGA_HOME = env.OMEGA_HOME; // the inventory reads the trust log of process.env
     try {
       // No decision recorded: an undecided directory is reduced, so the spec is not admitted (as CLAUDE.md is not folded).
-      expect(chatSubagentsFor(root, { env }).map((agent) => agent.id)).toEqual(["researcher", "coder"]);
+      expect(chatSubagentsFor(root, { env }).map((agent) => agent.id)).toEqual(["researcher", "coder", ...READY_MADE]);
       recordDirectoryTrustDecision({ workspaceRoot: root, decision: "reduced", sessionId: "s1", env });
-      expect(chatSubagentsFor(root, { env }).map((agent) => agent.id)).toEqual(["researcher", "coder"]);
-      expect(chatSubagentsFor(root).map((agent) => agent.id)).toEqual(["researcher", "coder"]);
+      expect(chatSubagentsFor(root, { env }).map((agent) => agent.id)).toEqual(["researcher", "coder", ...READY_MADE]);
+      expect(chatSubagentsFor(root).map((agent) => agent.id)).toEqual(["researcher", "coder", ...READY_MADE]);
       expect(discoverAgentFileInventory(root).rows.find((row) => row.id === "reviewer")?.launchable).toBe(false);
       recordDirectoryTrustDecision({ workspaceRoot: root, decision: "trusted", sessionId: "s2", env });
-      expect(chatSubagentsFor(root, { env }).map((agent) => agent.id)).toEqual(["researcher", "coder", "reviewer"]);
+      expect(chatSubagentsFor(root, { env }).map((agent) => agent.id)).toEqual(["researcher", "coder", ...READY_MADE, "reviewer"]);
     } finally {
       if (prior === undefined) delete process.env.OMEGA_HOME;
       else process.env.OMEGA_HOME = prior;
     }
   });
 
-  it("a workspace with no .omega/agents has only the built-ins", () => {
-    expect(chatSubagentsFor(workspace({})).map((agent) => agent.id)).toEqual(["researcher", "coder"]);
+  it("a workspace with no .omega/agents has the built-ins and the ready-made roles", () => {
+    expect(chatSubagentsFor(workspace({})).map((agent) => agent.id)).toEqual(["researcher", "coder", ...READY_MADE]);
+  });
+
+  it("gives each ready-made role the tools for its job: only the writer edits files, and no role has a shell", () => {
+    const tools = [
+      ...TOOLS,
+      ...["file_list", "find_files", "edit_file", "shell"].map((name) => ({ name, annotations: withBuiltInToolIdentity(name, { readOnly: name === "file_list" || name === "find_files" }) }))
+    ] as unknown as ToolDefinition[];
+    const reads = ["file_read", "grep", "file_list", "find_files"];
+    const roles = chatSubagentsFor(workspace({})).slice(2).map((role) => {
+      const built = buildChatSubAgent(role, BASE, tools).spec;
+      expect(built.instructions).toBe(role.instructions);
+      return [built.id, built.tools];
+    });
+    expect(roles).toEqual([
+      ["chat-sub-tutor", reads],
+      ["chat-sub-writer", ["file_read", "grep", "file_write", "file_list", "find_files", "edit_file"]],
+      ["chat-sub-design-reviewer", reads],
+      ["chat-sub-data-helper", reads]
+    ]);
+  });
+
+  it("the project's own role takes the place of a ready-made one with its id, only in a trusted directory", () => {
+    const files = { ".omega/agents/writer.json": spec({ id: "writer", name: "House writer" }) };
+    const writers = (root: string) => chatSubagentsFor(root).filter((agent) => agent.id === "writer");
+    expect(writers(trustedWorkspace(files))).toMatchObject([{ name: "House writer", source: "workspace", scope: "read-only" }]);
+    expect(writers(workspace(files))).toEqual(READY_MADE_SUBAGENTS.filter((role) => role.id === "writer"));
   });
 
   it("a spec's tools list narrows the chat tools and cannot add one; no list means read-only", () => {
@@ -139,11 +166,11 @@ describe("workspace subagents from .omega/agents", () => {
     expect(out).toContain("Reviewer");
 
     out = "";
-    await commands.delegate.run("/delegate writer draft it", {} as never);
-    expect(out).toContain("No sub-agent 'writer'. Available: researcher, coder, reviewer.");
+    await commands.delegate.run("/delegate auditor draft it", {} as never);
+    expect(out).toContain("No sub-agent 'auditor'. Available: researcher, coder, tutor, writer, design-reviewer, data-helper, reviewer.");
   });
 
-  it("/agents, /society, /society plan and /society form report the same roster, workspace specs included", async () => {
+  it("/agents and /society list every role; /society plan and /society form keep to the built-in and workspace agents", async () => {
     const root = trustedWorkspace({ ".omega/agents/reviewer.json": spec({ id: "reviewer", name: "Reviewer", tools: ["file_read"] }) });
     let out = "";
     const commands = createTeamSlashCommands({
@@ -171,10 +198,11 @@ describe("workspace subagents from .omega/agents", () => {
     expect(reader).toMatchObject({ scope: "read-only", toolNames: ["file_read", "grep"], source: "workspace" });
     expect(buildChatSubAgent(reader, BASE, TOOLS).spec.tools).toEqual(["file_read", "grep"]);
 
+    const EVERY_ROLE = ["researcher", "coder", ...READY_MADE, "reviewer"];
     const ROSTER = ["researcher", "coder", "reviewer"];
     const [agents, society] = commands.roster;
-    expect((await run(agents!, "/agents --json")).agents!["commandReference"]).toMatchObject({ validAgentIds: ROSTER });
-    expect((await run(society!, "/society --json")).society!["commandReference"]).toMatchObject({ validAgentIds: ROSTER });
+    expect((await run(agents!, "/agents --json")).agents!["commandReference"]).toMatchObject({ validAgentIds: EVERY_ROLE });
+    expect((await run(society!, "/society --json")).society!["commandReference"]).toMatchObject({ validAgentIds: EVERY_ROLE });
 
     const plan = (await run(society!, "/society plan --json")).societyPlan!;
     expect(plan["validAgentIds"]).toEqual(ROSTER);
@@ -188,8 +216,8 @@ describe("workspace subagents from .omega/agents", () => {
     expect(new Set(roles.map((role) => role.roleId)).size).toBe(ROSTER.length);
     expect(form["commandReference"]).toMatchObject({ validAgentIds: ROSTER });
 
-    expect((await run(commands.delegate, "/delegate writer draft it --json")).delegate).toMatchObject({ available: ROSTER });
-    expect((await run(commands.delegate, "/delegate --json")).commandError).toMatchObject({ validAgentIds: ROSTER });
+    expect((await run(commands.delegate, "/delegate auditor draft it --json")).delegate).toMatchObject({ available: EVERY_ROLE });
+    expect((await run(commands.delegate, "/delegate --json")).commandError).toMatchObject({ validAgentIds: EVERY_ROLE });
   });
 
   it("the /agents inventory reads the directory-trust log of the environment it is given", () => {
@@ -200,7 +228,7 @@ describe("workspace subagents from .omega/agents", () => {
     process.env.OMEGA_HOME = workspace({}); // a different home, where the directory is trusted
     recordDirectoryTrustDecision({ workspaceRoot: root, decision: "trusted", sessionId: "s2", env: process.env });
     try {
-      expect(chatSubagentsFor(root, { env }).map((agent) => agent.id)).toEqual(["researcher", "coder"]);
+      expect(chatSubagentsFor(root, { env }).map((agent) => agent.id)).toEqual(["researcher", "coder", ...READY_MADE]);
       expect(discoverAgentFileInventory(root, { env }).rows.find((row) => row.id === "reviewer")?.launchable).toBe(false);
     } finally {
       if (prior === undefined) delete process.env.OMEGA_HOME;

@@ -4,7 +4,7 @@ import type { ComputerAction } from "./actions.js";
 import { ComputerDesktopError } from "./desktop-error.js";
 import * as machine from "./machine-desktop.js";
 import { SandboxComputerDesktop, type SandboxExec } from "./sandbox-desktop.js";
-import { TEST_PNG } from "./test-desktop.test-support.js";
+import { openedApp, TEST_PNG } from "./test-desktop.test-support.js";
 
 /**
  * While the person holds control in the browser viewer, the agent's desktop input is refused before it reaches the desktop;
@@ -131,8 +131,8 @@ describe("desktop input while the person is in control", () => {
 
     run.calls.length = 0;
     expect(Array.from(await run.desktop.performAndCapture(openApp))).toEqual(Array.from(TEST_PNG));
-    expect(run.calls[0]).toEqual({ command: "xdotool", args: expect.arrayContaining(["exec"]) as unknown as string[] });
-    expect(run.calls.map(call => call.command)).toEqual(["xdotool", "scrot", "cat"]);
+    expect(openedApp(run.calls[0]!.args)).toBeDefined();
+    expect(run.calls.map(call => call.command)).toEqual(["sh", "scrot", "cat"]);
     expect(unconfirmed(run.desktop)).toBe(false);
   });
 

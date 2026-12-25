@@ -871,7 +871,7 @@ export interface MemoryTombstoneInstallHooks {
 }
 
 /** Add the tombstone API to `InMemoryMemoryStore` and `FileMemoryStore`. Called once, from the end of `memory.ts`. */
-export function installMemoryTombstones(inMemory: Ctor, file: Ctor, hooks: MemoryTombstoneInstallHooks = {}): void {
+export function installMemoryTombstones(inMemory: Ctor, file: Ctor, hooks: MemoryTombstoneInstallHooks = {}): { readonly aroundSetErase: AroundSetErase } {
   const retentions = new WeakMap<object, number>();
   const retentionOf = (store: StoreInternals): number => {
     let ms = retentions.get(store);
@@ -1597,7 +1597,7 @@ export function installMemoryTombstones(inMemory: Ctor, file: Ctor, hooks: Memor
         await this.redactMemoryOperations(id);
         if (layerErased) await ((this as unknown as Record<symbol, ((targetId: string) => Promise<void>) | undefined>)[Symbol.for("omega.memory.tombstoneLayerNotifyErase")])?.(id); return true;
     };
-  }
+  } return { aroundSetErase: async (given, erase) => await setEraseSteps(given as StoreInternals, erase, conformSidecar, removeListedLeftovers) };
 }
 
 /** Review SEC-2: whether `id` is on the store's erased list (a `FileMemoryStore` keeps one; an in-memory store has none). */
@@ -2781,6 +2781,28 @@ function memoryDeleteOptionsAtCall(options: MemoryDeleteOptions | undefined, fil
   for (const key of fileStore ? ["redactContent", "signal", "lockTimeoutMs"] : ["redactContent"]) hold(copy, key, () => { copy[key] = (options as Held)[key]; });
   if (erasureCallViaTenantView(options)) copy[ERASURE_TENANT_REDACTION_GUARD] = true;
   return Object.freeze(copy) as MemoryDeleteOptions;
+}
+
+/** Runs `erase`, one write that removes several records and answers their ids, with what the `delete` of one id does around its write. */
+type AroundSetErase = (store: object, erase: () => Promise<ReadonlySet<string>>) => Promise<ReadonlySet<string>>;
+
+async function setEraseSteps(
+  store: StoreInternals,
+  erase: () => Promise<ReadonlySet<string>>,
+  conformSidecar: (store: StoreInternals, removeLeftovers: boolean, scrub: boolean) => Promise<void>,
+  removeListedLeftovers: (store: StoreInternals) => Promise<void>
+): Promise<ReadonlySet<string>> {
+  bindReadLogErasedCheck(store);
+  const tolerated = tolerateDamagedSidecar(store); // an erase runs without a damaged sidecar, and its receipts say so
+  return await runWithDeferredReceiptScrubs(async () => {
+    try {
+      const erased = await erase();
+      await conformSidecar(store, false, true); // and the read log, where an erase that was killed left an id
+      // An older parked copy of a record that was live goes too: its text would stay in the sidecar.
+      if (listedLeftovers(store, tolerantEntries(store)).length > 0) await removeListedLeftovers(store);
+      return erased;
+    } finally { tolerated(); }
+  });
 }
 
 /** @internal For a receipt call whose record goes with others in one write: pins the document as the call's own delete would. */

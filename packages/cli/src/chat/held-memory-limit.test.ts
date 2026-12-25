@@ -84,12 +84,13 @@ describe("a chat and the turns of an earlier release", () => {
     expect(kept).toEqual([FACT, ...Array.from({ length: 9 }, (_, n) => `question ${n + 1}`)]);
   }, 60_000);
 
-  it("lets `omega memory erase` reach every turn, the oldest too", async () => {
+  it("lets `omega memory erase` reach every turn, the oldest too, and name the copy of the upgrade", async () => {
     trust();
     await upgradeChatMemoryFile(file, env, () => undefined);
     await createChatMemoryStore(file, env).put(turn(9));
     vi.stubEnv("OMEGA_HOME", env.OMEGA_HOME);
     const out: string[] = [];
+    const err: string[] = [];
     const code = await memoryCommand(
       [
         ...["erase", "--workspace-id", "w", "--store", file, "--json"],
@@ -97,10 +98,13 @@ describe("a chat and the turns of an earlier release", () => {
       ],
       {
         stdout: { write: (chunk: string) => out.push(chunk) },
+        stderr: { write: (chunk: string) => err.push(chunk) },
         stdin: (async function* () {})(),
       },
     );
-    expect(code).toBe(0);
+    expect(code).toBe(3); // the copy that the upgrade made still holds the turns from before it
+    const [folderOfCopy] = readdirSync(path.join(top, "home", "backups"));
+    expect(err.join("")).toContain(path.join(top, "home", "backups", folderOfCopy!));
     expect(readdirSync(path.join(top, "receipts"))).toHaveLength(TURNS + 2);
     expect(await heads(new FileMemoryStore(file))).toEqual([]);
   }, 60_000);

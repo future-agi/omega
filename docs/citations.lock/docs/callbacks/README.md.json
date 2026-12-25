@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/callbacks/README.md": {
+      "packages/core/src/harness-os/managed/agent-loop/activity.ts:132": [{ "text": "export function redactActivityPayload(value: JsonObject, toolName = \"\"): JsonObject {", "sha": "229e28e42834" }],
+      "packages/core/src/harness-os/managed/agent-loop/activity.ts:139": [{ "text": "if (key === \"callId\") continue;", "sha": "41be9ed2d6a7" }],
+      "packages/core/src/harness-os/managed/agent-loop/executor.ts:2454-2461": [{ "text": "? { envPassthrough: ctx.spec.sandboxPolicy.envPassthrough }", "sha": "b589124eaa2b" }],
+      "packages/core/src/harness-os/managed/agent-loop/executor.ts:386": [{ "text": "narrate: ManagedRuntimeNarrationEmitter | undefined", "sha": "d7c27a61cf72" }],
+      "packages/core/src/harness-os/managed/agent-loop/observation-kinds.ts:146": [{ "text": "const SHOW_DEGRADED = new Set<TraceEventKind>(MANAGED_OBSERVATION_SHOW_DEGRADED_KINDS);", "sha": "08b5884439ac" }],
+      "packages/core/src/harness-os/managed/agent-loop/observation-kinds.ts:47": [{ "text": "export const MANAGED_OBSERVATION_SHOW_KINDS: readonly TraceEventKind[] = Object.freeze([", "sha": "98c97f9a26b4" }],
+      "packages/core/src/harness-os/managed/agent-loop/observation-spine.test.ts:216-230": [{ "text": "it(\"counts a delta's characters without ever carrying one of them\", () => {", "sha": "3275777d5db7" }],
+      "packages/core/src/harness-os/managed/agent-loop/observations.ts:144": [{ "text": "* absent means UNKNOWN and must render as unknown, never as a plausible guess.", "sha": "f5903eb1a680" }],
+      "packages/core/src/harness-os/managed/agent-loop/observations.ts:251-257": [{ "text": "const deferred = options.dispatch === \"deferred\";", "sha": "ff3290b563ea" }],
+      "packages/core/src/harness-os/managed/agent-loop/observations.ts:336": [{ "text": "};", "sha": "df3982fd6101" }],
+      "packages/core/src/harness-os/managed/agent-loop/observations.ts:444-456": [{ "text": "chain.push(frame);", "sha": "ca043a405705" }],
+      "packages/core/src/harness-os/managed/agent-loop/observations.ts:57-73": [{ "text": "", "sha": "e359ee4043ca" }],
+      "packages/core/src/harness-os/managed/agent-loop/observations.ts:96": [{ "text": "* tie at millisecond resolution (a measured chat run produced a tool start and its result in the SAME", "sha": "be9ce125a15d" }],
+      "packages/core/src/harness-os/managed/types.ts:991-1008": [{ "text": "readonly decidedAt: string;", "sha": "ab0c84080f32" }],
+      "packages/core/src/streaming.ts:286": [{ "text": "raw = event.raw;", "sha": "b38b43e331db" }],
+      "packages/core/src/streaming.ts:380-386": [{ "text": "// The forced tool a newer Claude model was only offered and did not call.", "sha": "005f6c28c88c" }, { "text": "// The forced tool a newer Claude model was only offered and did not call.", "sha": "005f6c28c88c" }],
+      "packages/core/src/types.ts:2547-2737": [{ "text": "export type TraceEventKind =", "sha": "26ce19c8fa67" }],
+      "packages/core/src/types.ts:2641": [{ "text": "| ModelStreamEventKind", "sha": "6c448a3f4471" }],
+      "packages/core/src/types.ts:735-759": [{ "text": "export type ModelStreamEventKind =", "sha": "387547c9e3b3" }]
+    }
+  }
+}

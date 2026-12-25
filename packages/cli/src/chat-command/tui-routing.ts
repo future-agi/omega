@@ -209,6 +209,7 @@ export async function maybeRunChatTui(
     else writeOut(io, refusal.message);
     return refusal.exitCode;
   }
+  if (process.stdin.isTTY !== true) return refuseTuiWithoutTerminal(args, io);
   // React and Ink load with their production builds; see react-production-load.ts.
   const { runChatTui } = await loadWithProductionReact(() => import("../chat/tui/entry.js"));
   return await runChatTui(args, io);
@@ -357,3 +358,14 @@ export function chatArgsWithResume(
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { protectingFlagUsage, protectingFlagValueRefusal } from "./protecting-flag-values.js";
+
+/**
+ * `--tui` in a script, a pipe or CI: the full screen reads keys from standard input, so without a terminal there it
+ * could only crash. Standard output does not count: a full screen whose output is piped still runs.
+ */
+function refuseTuiWithoutTerminal(args: readonly string[], io: ChatCommandIo): 1 {
+  const message = "omega chat did not start: --tui opens the full screen, which needs a terminal, and standard input is not one. Nothing was sent. Leave out --tui to get the answer as text: omega chat \"your message\"";
+  if (hasFlag(args, "--json")) writeOut(io, `${JSON.stringify({ ok: false, error: message })}\n`);
+  (io.stderr ?? process.stderr).write(`${message}\n`);
+  return 1;
+}

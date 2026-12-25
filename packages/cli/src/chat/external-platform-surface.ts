@@ -1306,14 +1306,14 @@ const EXTERNAL_PLATFORM_WORKFLOW_PLAN_SPECS: Readonly<Record<string, ExternalPla
 
 const CLAUDE_CODE_COMMAND_PARITY_ROWS: readonly ExternalPlatformParityRowSpec[] = [
   { externalCommand: "/add-dir", omegaCommand: "/sandbox-add-read-dir <path>", coverage: "native-alias", note: "extra working-directory intent is a native alias for explicit session read-root control" },
-  { externalCommand: "/agent", omegaCommand: "/agent [main|researcher|coder]", coverage: "native", note: "singular agent lane selector is native and no-turn" },
+  { externalCommand: "/agent", omegaCommand: "/agent [main|<role>]", coverage: "native", note: "singular agent lane selector is native and no-turn" },
   { externalCommand: "/advisor", omegaCommand: "/models --json | /agents --json | /plan <goal>", coverage: "posture", note: "not available in this release: no hosted advisor backend; the local model, agent, effort and plan commands run here" },
   { externalCommand: "/agents", omegaCommand: "/agents --json", coverage: "native", note: "agent roster and lane posture are native chat receipts" },
   { externalCommand: "/apps", omegaCommand: "/apps --json", coverage: "native", note: "app integration posture is native capability inspection" },
   { externalCommand: "/approve", omegaCommand: "/approve <command-prefix>", coverage: "native", note: "session approval prefixes are explicit local safety controls" },
   { externalCommand: "/archive", omegaCommand: "/archive [--json]", coverage: "native", note: "session archive is a native lifecycle control" },
   { externalCommand: "/autofix-pr", omegaCommand: "/pr-comments --json | /code-review [scope] | /test | /lint", coverage: "posture", note: "hosted PR autofix requires backend support and stays hidden from end-user slash UX" },
-  { externalCommand: "/background", omegaCommand: "/background [researcher|coder] <task>", coverage: "workflow-equivalent", note: "Omega launches bounded local background lanes instead of detaching the whole session" },
+  { externalCommand: "/background", omegaCommand: "/background [role] <task>", coverage: "workflow-equivalent", note: "Omega launches bounded local background lanes instead of detaching the whole session" },
   { externalCommand: "/batch", omegaCommand: "/agents --json | /background coder <task> | /tasks --json", coverage: "posture", note: "not available in this release: no hosted batch orchestration; /background and /tasks run here" },
   { externalCommand: "/branch", omegaCommand: "/fork [session-id]", coverage: "native", note: "branching the conversation is /fork; Omega's /branch <name> makes a governed git branch and points to /fork" },
   { externalCommand: "/btw", omegaCommand: "/btw <question>", coverage: "native", note: "side question answered from the current context; the exchange is not added to the conversation" },
@@ -3066,7 +3066,7 @@ function parityEquivalent(row: ExternalPlatformParityRow): ExternalPlatformParit
   return { externalCommand: row.externalCommand, servedBy: row.omegaCommand };
 }
 
-/** `1 equivalent (/background, served by /background [researcher|coder] <task>)`: counted apart from `covered`. */
+/** `1 equivalent (/background, served by /background [role] <task>)`: counted apart from `covered`. */
 function formatParityEquivalents(receipt: Pick<ExternalPlatformParityCoverage, "workflowEquivalent" | "equivalents">): string {
   const served = receipt.equivalents.map((row) => `${row.externalCommand}, served by ${row.servedBy}`).join("; ");
   return `${receipt.workflowEquivalent} equivalent${served.length > 0 ? ` (${served})` : ""}`;

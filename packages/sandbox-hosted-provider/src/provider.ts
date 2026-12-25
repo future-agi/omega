@@ -41,10 +41,12 @@ import type { HostedBackend } from "./backend.js";
 import { HostedSandboxError } from "./errors.js";
 import {
   confinedRealPaths,
+  filePermissions,
   deleteConfined,
   listConfined,
   readConfined,
   runPlain,
+  setFilePermissions,
   writeConfined,
   type WorkspaceFileContext
 } from "./files.js";
@@ -140,9 +142,19 @@ export class HostedSandboxProvider implements SandboxProvider {
     };
     this.owned.set(rootDir, workspace);
     try {
-      for (const [relative, content] of Object.entries(ownField(spec, "files") ?? {})) {
+      const files = Object.entries(ownField(spec, "files") ?? {});
+      const fileModes = ownField(spec, "fileModes") ?? {};
+      const modes = new Map<string, number>();
+      for (const [relative] of files) {
+        const mode = Object.hasOwn(fileModes, relative) ? fileModes[relative] : undefined;
+        if (mode === undefined) continue;
+        if (!Number.isInteger(mode) || mode < 0 || mode > 0o777) throw new SandboxError("invalid_workspace", `Invalid permission mode for '${relative}'.`);
+        modes.set(relative, mode);
+      }
+      for (const [relative, content] of files) {
         await writeConfined(this.context(workspace, sandboxId), relative, typeof content === "string" ? new TextEncoder().encode(content) : content);
       }
+      await setFilePermissions(this.context(workspace, sandboxId), modes);
     } catch (error) {
       await this.destroyWorkspace(workspace).catch(() => undefined);
       throw error;
@@ -290,7 +302,11 @@ export class HostedSandboxProvider implements SandboxProvider {
       }
     }
     const refs: ArtifactRef[] = [];
-    for (const real of (await confinedRealPaths(ctx, candidates.slice(0, maxFiles)))) {
+    const found = await confinedRealPaths(ctx, candidates.slice(0, maxFiles));
+    // One more request, so only for a snapshot, which asks for what the files alone do not say.
+    const modes = ownField(options, "onWorkspaceTree") === undefined ? [] : await filePermissions(ctx, found);
+    for (const [index, real] of found.entries()) {
+      const mode = modes[index];
       const relative = real.slice(workspace.rootDir.length + 1);
       refs.push(
         await artifactFs.put(await this.backend.readFile(ctx.sandboxId, real), {
@@ -299,6 +315,7 @@ export class HostedSandboxProvider implements SandboxProvider {
           metadata: {
             workspaceId: workspace.id,
             relativePath: relative,
+            ...(mode === undefined ? {} : { mode }),
             ...(ownField(options, "label") === undefined || ownField(options, "label")!.length === 0 ? {} : { sourceLabel: ownField(options, "label")! })
           }
         })

@@ -406,7 +406,9 @@ describe("a line past the guard's limits, with paths to protect", () => {
     "%s, then a protected file: refused",
     async (name) => {
       const sandbox = local(protectedPaths);
-      const refusal = /forbids command referencing protected path/u;
+      // Either the file is found, or the line is not run because a part of it was not checked.
+      const refusal =
+        /forbids command referencing protected path|names more paths or directories than can be checked/u;
       await expect(sandbox.run(command(lines[name]!))).rejects.toThrow(refusal);
       expect((await sandbox.inspectCommand(command(lines[name]!))).refusal).toMatch(refusal);
       const docker = new DockerSandbox({

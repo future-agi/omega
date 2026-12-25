@@ -248,6 +248,8 @@ export async function codeWorkerCommand(
   const refused = codeWorkerSubcommandArgumentProblem(command, rest);
   if (refused !== undefined) return codeWorkerRefusedArgumentsExit(refused);
 
+  if (["chat", "run", "ask", "prototype", "repl", "shell", "terminal", "interactive"].includes(command)) writeUnknownShellConfinement("code-worker", rest);
+
   if (command === "chat" || command === "run" || command === "ask" || command === "prototype") {
     resolveSurfaceShellConfinement(rest); return codeWorkerChat(rest, io); // a bad --confine-shell exits 2 before the run
   }
@@ -2285,7 +2287,7 @@ code-worker daemon is a first-class bounded watch process for hosted or local na
 }
 
 // `--confine-shell` (audit L05-F18). Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.
-import { resolveSurfaceShellConfinement } from "./shell-confinement-flag.js";
+import { resolveSurfaceShellConfinement, writeUnknownShellConfinement } from "./shell-confinement-flag.js";
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskCaughtErrorText, maskEchoedField, maskEchoedValue } from "./environment-variable-name.js";

@@ -83,8 +83,8 @@ export async function runLead({ tool = createSocietyTool(), lead = scriptedModel
 }
 
 // 4. Fan-out admission. The model must name 2-8 lanes, each with a specialist role, a scope and a
-//    success criterion that quotes the exact text a member's tools should return. One tool instance
-//    admits one delegation. The scripted lead sends five proposals, one per turn.
+//    success criterion that quotes the exact text a member's tools should return. A second
+//    delegation runs when it is a different one. The scripted lead sends five proposals, one per turn.
 export const lane = (id, goal, extra = {}) => ({
   id,
   goal,
@@ -101,7 +101,7 @@ export const PROPOSALS = [
   ["a role outside the specialist set", { task: TASK, children: [lane("pricing", "Read the pricing page", { role: "researcher" }), lane("limits", "Read the limits page")] }],
   ["a criterion with no quoted text", { task: TASK, children: [lane("pricing", "Read the pricing page", { successCriterion: "a thorough summary" }), lane("limits", "Read the limits page")] }],
   ["two valid lanes", { task: TASK, children: [lane("pricing", "Read the pricing page"), lane("limits", "Read the limits page")] }],
-  ["a second delegation", { task: TASK, children: [lane("pricing", "Read the pricing page"), lane("limits", "Read the limits page")] }]
+  ["the same proposal again", { task: TASK, children: [lane("pricing", "Read the pricing page"), lane("limits", "Read the limits page")] }]
 ];
 
 export async function runAdmissionDrill({ worker = scriptedModel({ id: "scripted-members", turns: [() => "pricing.md: Starter $10/month", () => "limits.md: Starter 3 seats"] }) } = {}) {

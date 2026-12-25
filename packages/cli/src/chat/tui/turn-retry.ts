@@ -404,7 +404,7 @@ export function formatTransportRetryStatus(wait: TurnRetryWait): string {
   return `↻ reconnecting ${wait.retry}/${wait.maxRetries} — ${wait.reason}, waiting ${formatDelaySeconds(wait.delayMs)}`;
 }
 
-function formatDelaySeconds(ms: number): string {
+export function formatDelaySeconds(ms: number): string {
   return `${(Math.max(0, ms) / 1000).toFixed(1).replace(/\.0$/, "")}s`;
 }
 

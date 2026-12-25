@@ -443,7 +443,7 @@ export async function startGatewayDeviceAuth(
   if (res.status === 401 || res.status === 404 || res.status === 405) {
     throw new Error(
       `Gateway device login is not available on ${base} (HTTP ${res.status}). ` +
-        `Create a Gateway API key in Future AGI (AI Gateway > API Keys) and run: omega login --api-key <key> --gateway-url ${base}`
+        `Create a Gateway API key in Future AGI (AI Gateway > API Keys) and run this, which asks for it: omega login gateway --key-stdin --gateway-url ${base}`
     );
   }
   if (!res.ok) {

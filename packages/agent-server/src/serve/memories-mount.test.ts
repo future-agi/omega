@@ -1,9 +1,10 @@
 // Behavioral RED: imports exist at base; the unconfigured route answers 404.
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
-import { InMemoryMemoryStore, type MemoryStore } from "@omega/core";
+import { FileMemoryStore, InMemoryMemoryStore, type MemoryStore } from "@omega/core";
 import { StudioDevStore } from "@omega/studio";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { startAgentServer, type AgentServerHandle, type AgentServerOptions } from "./agent-server.js";
@@ -624,5 +625,67 @@ describe("Mem0 memory routes slice 2 RED", () => {
     ] as const) expect((await server.call(method, route, body)).status).toBe(403);
     expect(policy).not.toHaveBeenCalled();
     for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+  });
+});
+
+describe("DELETE erases a memory", () => {
+  const MARK = "zebra drawer";
+  const place = async () => await mkdtemp(path.join(directory, "erase-"));
+const filesWith = async (folder: string) => {
+    const names = (await readdir(folder, { withFileTypes: true })).filter(entry => entry.isFile()).map(entry => entry.name);
+    const texts = await Promise.all(names.map(name => readFile(path.join(folder, name), "latin1")));
+    return names.filter((_name, index) => texts[index]!.includes(MARK));
+  };
+
+  it.each([["off", { encryption: false as const }], ["on", {}]])("leaves no text of it or of its earlier versions, with encryption %s", async (_name, options) => {
+    const folder = await place();
+    const store = new FileMemoryStore(path.join(folder, "memory.json"), { tenancy: "multi-tenant", ...options });
+    const server = await serve({ omegaMemoryStore: store, storePath: path.join(folder, "store.sqlite") });
+    const id = await add(server, { text: `the ${MARK}`, metadata: { note: MARK } });
+    const other = await add(server, { text: "a red folder" });
+    expect((await server.call("PUT", `${ROOT}/${id}`, { text: `not the ${MARK}` })).status).toBe(200);
+    expect((await server.call("GET", `${ROOT}/${id}/history`)).body).toHaveLength(2);
+    expect(JSON.stringify(await store.listOperations())).toContain(MARK);
+    expect(await server.call("DELETE", `${ROOT}/${id}`)).toEqual({ status: 200, body: { deleted: true } });
+    expect(JSON.stringify([await store.list(undefined, { allTenants: true }), await store.listOperations()])).not.toContain(MARK);
+    expect((await server.call("DELETE", `${ROOT}/${id}`)).status).toBe(404);
+    expect((await server.call("GET", `${ROOT}/${other}`)).body.memory).toBe("a red folder");
+    expect(await filesWith(folder)).toEqual([]);
+    await server.close();
+    expect(await filesWith(folder)).toEqual([]);
+  });
+
+  it("is no success while another connection keeps the old rows in the log, does not wait for it, and can be finished", async () => {
+    const folder = await place();
+    const server = await serve({ storePath: path.join(folder, "store.sqlite") });
+    const id = await add(server, { text: `the ${MARK}`, metadata: { note: MARK } });
+    const reader = new DatabaseSync(server.storePath);
+    reader.exec("BEGIN");
+    reader.prepare("SELECT count(*) FROM serve_mem0_items").get();
+    const started = performance.now();
+    expect(await server.call("DELETE", `${ROOT}/${id}`)).toEqual({ status: 200,
+      body: { deleted: true, erased: false, unfinished: [{ id, reason: expect.stringContaining("database") }] } });
+    expect(performance.now() - started).toBeLessThan(2_000);
+    expect((await server.call("GET", `${ROOT}/${id}`)).status).toBe(404);
+    expect((await server.call("GET", `${ROOT}?user_id=alice`)).body).toEqual({ count: 0, results: [] });
+    reader.exec("COMMIT");
+    reader.close();
+    expect(await server.call("DELETE", `${ROOT}/${id}`)).toEqual({ status: 200, body: { deleted: true } });
+    expect(await filesWith(folder)).toEqual([]);
+    expect((await server.call("DELETE", `${ROOT}/${id}`)).status).toBe(404);
+  });
+
+  it("says so when the store cannot clean its history, and a later DELETE finishes it", async () => {
+    const store = new InMemoryMemoryStore({ tenancy: "multi-tenant" }), server = await serve({ omegaMemoryStore: store });
+    const id = await add(server, { text: `the ${MARK}` });
+    Object.defineProperty(store, "redactMemoryOperations", { value: undefined, configurable: true });
+    const unfinished = { deleted: true, erased: false, unfinished: [{ id, reason: expect.any(String) }] };
+    expect(await server.call("DELETE", `${ROOT}/${id}`)).toEqual({ status: 200, body: unfinished });
+    expect((await server.call("GET", `${ROOT}/${id}`)).status).toBe(404);
+    expect(await server.call("DELETE", `${ROOT}?user_id=alice`)).toEqual({ status: 200, body: { ...unfinished, deleted: 1 } });
+    delete (store as { redactMemoryOperations?: unknown }).redactMemoryOperations;
+    expect(await server.call("DELETE", `${ROOT}/${id}`)).toEqual({ status: 200, body: { deleted: true } });
+    expect(JSON.stringify(await store.listOperations())).not.toContain(MARK);
+    expect((await server.call("DELETE", `${ROOT}/${id}`)).status).toBe(404);
   });
 });

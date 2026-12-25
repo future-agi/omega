@@ -40,6 +40,16 @@ The per-call allowance is resolved in this order:
 4. If no valid limit was declared and `capabilities.reasoning.value` is `yes`, 8,192 combined tokens.
 5. Otherwise, 1,024 tokens. An unknown capability is not treated as reasoning support.
 
+A Claude model that thinks by default (Claude 5 and later) or has `thinkingEffort` set, on the Anthropic Messages
+provider, gets more when neither 1 nor 2 is set, because its thinking counts toward the limit: up to the limit the
+provider sends without a budget, which is 32,000 unless you set `maxTokens`. One call holds at most a quarter of what
+is left of the budget. Up to 8,192 tokens it may hold more, as long as a next small call still fits. A call
+that starts at the same time and would find too little left waits for a running call to end, for two minutes at most
+and never past the `deadline` of its run. A call that breaks off after it was sent, or
+finishes without a usage report, counts with all it held; later calls of that budget then hold at most 4,096 tokens. When
+about 3,000 tokens or fewer are left, steps 3 to 5 apply, and if a model that thinks by default then uses
+them all without an answer, the run ends and names the budget.
+
 In hard (`block`) mode, the remaining token/USD budget may lower **any** allowance, and a call that
 cannot afford one output token is refused. Reasoning headroom does not increase the run's spend ceiling
 or override an explicit cap. Declare a lower route limit or set `reserveOutputTokens` if an
@@ -70,18 +80,26 @@ if (process.argv[1] === import.meta.filename) await main();
 Provider APIs commonly share one generated-token cap between thought and answer. More headroom
 reduces starvation; it cannot guarantee a complete answer, especially near the run's hard ceiling.
 For separate thinking-budget controls supported by a provider, see
-[model parameters](../how-to/models/set-model-parameters.md). No automatic continuation is purchased
-when a nonempty text answer is cut short.
+[model parameters](../how-to/models/set-model-parameters.md).
+
+When a run offers tools and a text answer is cut short, the model is asked to go on exactly where it
+stopped, at most twice per run and only while the turns, model calls and spend budget leave room.
+The answer is all parts joined in order: `RunOutput.content`, the streamed deltas and the transcript
+hold it once. If a part repeats the end of the one before by 40 characters or more, exactly, the
+repeat is left out. If a JSON answer was cut and the model writes the whole value again, that value is
+the answer. If the model calls a tool instead, the first part stays as text before that step. If a
+reply that should go on is empty, the model gets one final call, without tools, to go on; when that
+one is empty too, the text so far is the answer and is marked as cut.
 
 An output-limit stop (`length`, `MAX_TOKENS`, `max_tokens`, `max_output_tokens`) is explicit:
 
 - `RunOutput.outputTruncation` is `{ reason: "output_limit", providerStopReason: <verbatim stop> }`;
-  `content` is still the exact partial answer. The TypeScript SDK returns the same field.
+  `content` is still the partial answer, all of its parts joined. The TypeScript SDK returns the same field.
 - Runtime and durable `run.finished` receipts carry `outputTruncated: true` and `outputTruncation`;
   the durable run's stored `output` retains it. `succeeded` means execution returned normally, **not**
   that the answer is complete. Runtime result metadata also carries the flag for existing consumers.
 - Stream JSON summaries, turn records, and workflow turn receipts retain the structured outcome.
-  Plain CLI, line chat and TUI show **truncated: output limit**, including after streamed text.
+  Plain CLI, line chat and TUI show **truncated: output limit** and a line that says how to get the rest, including after streamed text.
 - The detector follows single and nested core `modelRouter` envelopes. Tools from a capped turn
   remain not-run even if their arguments parse successfully. A recovered later answer is not marked
   truncated merely because an earlier tool turn was cut.
@@ -142,9 +160,10 @@ compaction:
 
 | Key | What it holds |
 | --- | --- |
-| `providers.<id>` | `baseUrl` (`https://`, or `http://` to `localhost`, `127.0.0.1` or `::1` only), `auth`, optional `label`, `headers` and `defaultModel`. The id may not be a built-in vendor id, nor `gateway`, `vertex`, `echo`, `injected` or `claude-code`, which name Omega's own chat backends. |
+| `providers.<id>` | `baseUrl` (`https://`, or `http://` to `localhost`, `127.0.0.1` or `::1` only), `auth`, optional `label`, `headers`, `defaultModel` and `capabilities`. The id may not be a built-in vendor id, nor `gateway`, `vertex`, `echo`, `injected` or `claude-code`, which name Omega's own chat backends. |
 | `providers.<id>.auth` | `{ "env": "NAME" }` (the key stays in that environment variable), `{ "credential": "<account id>" }` (a key in Omega's secret store, written by `omega providers add … --key-stdin`), or `"none"` for a keyless local server. Never the key itself. |
-| `providers.<id>.headers` | Extra request headers. A value is a string or `{ "env": "NAME" }`; a credential header (`Authorization`, `X-Api-Key`, …) or a value shaped like a key must use `{ "env": "NAME" }`. |
+| `providers.<id>.headers` | Extra request headers. A value is a string or `{ "env": "NAME" }`; a credential header (`Authorization`, `X-Api-Key`, …) or a value shaped like a key must use `{ "env": "NAME" }`. `omega chat` (full screen and line mode) and `omega run --backend <id>` send them. The provider list of `OMEGA_PROVIDERS_FILE` has no `headers`; one written there is ignored. `omega code-worker` ignores providers of your own: it reaches such an endpoint with `--base-url` and `--api-key-env`, without extra headers. `--backend gateway` has no setting for headers. |
+| `providers.<id>.capabilities` | For a strict endpoint: `tokenParameter` (`max_tokens`, `max_completion_tokens` or `max_output_tokens`), `reasoningField` (`reasoning_effort`, `reasoning` or `none`), `temperature`, `toolChoice` and `strictTools`. `omega provider check <id> --live` prints the line when the endpoint refuses a parameter by name. |
 | `models[]` | `id` and `provider` (a built-in vendor such as `openai`, or a provider above), then any of `name`, `contextWindow`, `maxOutputTokens`, `pricing` (`input` and `output` in USD per 1M tokens; absent means "price unknown"; in your own file, `omega chat` [counts it](../production/cost-and-budgets.md#costs-in-the-terminal-chat) for a model with no list price), `capabilities` (`tools`, `vision`, `reasoning`: `true` or the effort levels from `none` to `max`, `fast`: `true` or `{ "variant": "<model id>", "tier": "<service tier>" }`), `defaultEffort`, `hidden` and `compaction`. An entry for a catalog model changes only the fields it sets. |
 | `hide[]` | `provider/model` or a bare model id; `*` matches any run of characters. An entry's own `hidden: false` shows it again. |
 | `compaction` | `autoCompactPercent` (default 90), `forecastPercent` (default 70, below the first), `strategy`, `keepRecentTurns`, `fastModel` and `cacheFork`. `summarize` (the default) folds older turns into a summary and keeps the last few messages as written; `keep-recent` keeps the last `keepRecentTurns` turns (default 4) as written; `tool-gist` folds like `summarize` and keeps a one-line gist of each tool result (the tool, what it ran on, the outcome). In the full-screen chat, `fastModel` names another model of the active provider that writes the summary only; line mode, `--json` and a chat with `--max-budget-usd` always use the active model. The active model also writes it when the managed policy refuses that model, its window is too small or its call fails, and the receipt says why; when a call through the Future AGI gateway fails after it may have reached the model, it does so only after your next message or `/compact`. `cacheFork: false` makes an automatic fold always send its own summary request, instead of first trying a fork of the session's last request on a route that caches prompts (default `true`; see [Compact a long chat](../chat/compaction.md)). A typed `/compact --keep-recent <n>` still wins for that fold, and a model's own `compaction` wins over this one. |

@@ -12,6 +12,7 @@
  */
 import { constants, type BigIntStats } from "node:fs";
 import {
+  chmod,
   lstat,
   link,
   mkdtemp,
@@ -32,7 +33,6 @@ import type { FileHandle } from "node:fs/promises";
 import { createHash, randomBytes } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
-import { mkdirInside, readFileInside, replaceFileInside } from "../../confined-file-io.js";
 import { createId } from "../../id.js";
 import type { ArtifactFS } from "../../harness-os-artifact-fs.js";
 import type { ArtifactRef } from "../../harness-os-contracts.js";
@@ -47,6 +47,7 @@ import {
   type SandboxWorkspaceSpec
 } from "./types.js";
 import { collectedArtifactMetadata } from "../sandbox/collect-metadata.js";
+import { readWorkspaceTreeFile, seedWorkspace, walkWorkspaceTree, type SeedWorkspaceOptions, type WorkspaceLinkPlace } from "../sandbox/workspace-tree.js";
 import { regExpReplace, regExpTest } from "../../own-fields.js"; import type { ContainerWorkspaceRemovalPreparation, ContainerWorkspaceRemovalTarget } from "./types.js"; import { ownCopy, ownField, ownJsonCopy } from "../../own-fields.js"; import type { ContainerWorkspaceAllocationCut } from "./types.js"; import { observeWorkspaceCapabilityResolution } from "./workspace-capability-observation.js";
 const DEFAULT_MAX_COLLECT_FILES = 1000;
 const VERIFICATION_COPY_BUFFER_BYTES = 64 * 1024;
@@ -525,18 +526,20 @@ export async function createHostWorkspace(params: {
   return workspace;
 }
 
+/** Links in a workspace are made and followed inside the container, where the image has its programs. */
+const CONTAINER_LINK_PLACE: WorkspaceLinkPlace = { roots: [CONTAINER_WORKSPACE_MOUNT], imageInterpreters: true };
+
 /** Seed caller files only after durable ownership has made every failure recoverable. */
 export async function seedHostWorkspace(
   workspace: SandboxWorkspace,
-  files: Readonly<Record<string, string | Uint8Array>>
+  files: Readonly<Record<string, string | Uint8Array>>,
+  options: Omit<SeedWorkspaceOptions, "refuse" | "linkPlace"> = {}
 ): Promise<void> {
-  for (const [relPath, content] of Object.entries(files)) {
-    const rootDir = workspace.rootDir;
-    const resolved = resolveInsideRoot(rootDir, relPath);
-    // Level by level and through the pinned parent: a link planted in the workspace is refused, never written through.
-    await mkdirInside(rootDir, path.dirname(resolved), { strict: true });
-    await replaceFileInside(rootDir, resolved, (handle) => handle.writeFile(typeof content === "string" ? Buffer.from(content, "utf8") : content));
-  }
+  await seedWorkspace(workspace.rootDir, files, {
+    ...options,
+    linkPlace: CONTAINER_LINK_PLACE,
+    refuse: (code, message) => new ContainerSandboxError(code, message)
+  });
 }
 
 /**
@@ -867,19 +870,22 @@ export async function collectWorkspaceArtifacts(
   const root = path.resolve(workspace.rootDir);
   const realRoot = await realpath(root).catch(() => root);
   const maxFiles = positiveOr(options.maxFiles, DEFAULT_MAX_COLLECT_FILES);
-  const matched = await resolveArtifactMatches(root, patterns, maxFiles);
+  const onWorkspaceTree = ownField(options, "onWorkspaceTree");
+  const walk = onWorkspaceTree === undefined ? undefined : await walkWorkspaceTree(realRoot, maxFiles, CONTAINER_LINK_PLACE);
+  const matched = await resolveArtifactMatches(walk === undefined ? root : realRoot, patterns, maxFiles, walk?.files);
   const refs: ArtifactRef[] = [];
   for (const filePath of matched) {
-    // Read through a descriptor proven to be under the root: a path swapped after matching is refused.
-    const bytes = await readFileInside(realRoot, filePath);
+    const { bytes, mode, modifiedMs } = await readWorkspaceTreeFile(realRoot, filePath);
     const relative = path.relative(realRoot, filePath) || path.basename(filePath);
+    if (walk !== undefined) walk.tree.modifiedTimes[relative.split(path.sep).join("/")] = modifiedMs;
     const ref = await artifactFs.put(bytes, {
       kind: "file",
       label: relative,
-      metadata: collectedArtifactMetadata(workspace.id, relative, options) as JsonObject
+      metadata: { ...collectedArtifactMetadata(workspace.id, relative, options), mode } as JsonObject
     });
     refs.push(ref);
   }
+  if (walk !== undefined) onWorkspaceTree?.(walk.tree);
   return refs;
 }
 
@@ -1060,6 +1066,7 @@ async function removeQuarantinedWorkspacePortable(
     throw new ContainerSandboxError("unsafe_destroy", "Workspace trash pathname changed before portable removal.");
   }
   await assertContainerWorkspaceDeletionCapability(capability);
+  await makeReadOnlyFoldersWritable(trashPath);
   try {
     await rm(trashPath, { recursive: true, force: false, maxRetries: 2, retryDelay: 25 });
   } catch (error) {
@@ -1088,6 +1095,7 @@ async function removeDirectoryContentsByDescriptor(directory: FileHandle, rootMo
         throw new ContainerSandboxError("unsafe_destroy", "Workspace trash contains a nested mount boundary.");
       }
       if (opened.isDirectory() && !opened.isSymbolicLink()) {
+        await makeReadOnlyFolderWritable(fdPath(child.fd), opened);
         await removeDirectoryContentsByDescriptor(child, rootMountId, afterEntryRemoval);
         const after = await lstatIfPresent(entryPath);
         if (after === undefined || !sameFilesystemNode(opened, after)) {
@@ -1911,7 +1919,7 @@ function assertDestroyable(resolved: string, baseDir: string): void {
   }
 }
 
-async function resolveArtifactMatches(root: string, patterns: readonly string[], maxFiles: number): Promise<string[]> {
+async function resolveArtifactMatches(root: string, patterns: readonly string[], maxFiles: number, walked?: readonly string[]): Promise<string[]> {
   const out: string[] = [];
   const seen = new Set<string>();
   const add = (candidate: string): void => {
@@ -1920,7 +1928,7 @@ async function resolveArtifactMatches(root: string, patterns: readonly string[],
       out.push(candidate);
     }
   };
-  let tree: string[] | undefined;
+  let tree: readonly string[] | undefined = walked;
   for (const pattern of patterns) {
     if (!pattern || pattern.trim().length === 0) {
       continue;
@@ -1933,7 +1941,7 @@ async function resolveArtifactMatches(root: string, patterns: readonly string[],
       for (const filePath of tree) {
         const relative = path.relative(root, filePath).split(path.sep).join("/");
         if (regex.test(relative)) {
-          const safe = await confineToRoot(root, filePath);
+          const safe = walked !== undefined ? filePath : await confineToRoot(root, filePath);
           if (safe !== undefined) {
             add(safe);
           }
@@ -2016,7 +2024,7 @@ function globToRegExp(pattern: string): RegExp {
     }
   }
   out += "$";
-  return new RegExp(out);
+  return new RegExp(out, "s"); // a name can hold a line break
 }
 
 async function isFile(target: string): Promise<boolean> {
@@ -2549,4 +2557,23 @@ export type CleanupContainerWorkspaceDeletionCapability = VerifiedContainerWorks
 };
 function isCleanupDeletionCapability(capability: VerifiedContainerWorkspaceDeletionCapability): capability is CleanupContainerWorkspaceDeletionCapability {
   return cleanupDeletionCapabilities.has(capability);
+}
+
+/**
+ * Give the owner write on a folder that a program made read-only (`chmod 555`, as the Go module cache does), so its
+ * entries can be removed. A folder nobody can read stays as it is: that needs the installed removal preparation.
+ */
+async function makeReadOnlyFolderWritable(folder: string, info: BigIntStats): Promise<void> {
+  // A folder of another user refuses the change; removing its entries then says why.
+  if ((info.mode & 0o700n) === 0o500n) await chmod(folder, Number(info.mode & 0o777n) | 0o200).catch(() => undefined);
+}
+
+/** The same for every folder below `folder`, where folders cannot be reached through a descriptor. Links are not followed. */
+async function makeReadOnlyFoldersWritable(folder: string): Promise<void> {
+  const info = await lstat(folder, { bigint: true });
+  if (!info.isDirectory()) return;
+  await makeReadOnlyFolderWritable(folder, info);
+  for (const entry of await readdir(folder, { withFileTypes: true }).catch(() => [])) {
+    if (entry.isDirectory()) await makeReadOnlyFoldersWritable(path.join(folder, entry.name));
+  }
 }

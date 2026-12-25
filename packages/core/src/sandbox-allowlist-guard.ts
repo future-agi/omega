@@ -226,7 +226,7 @@ export function allowlistEnvironmentHazard(name: string, value: string): string 
 /** The directories a program name is resolved against when the guard sets PATH: Debian's default order. */
 export const DEFAULT_PINNED_PATH: readonly string[] = ["/usr/local/sbin", "/usr/local/bin", "/usr/sbin", "/usr/bin", "/sbin", "/bin"];
 
-function insideDirectory(root: string, candidate: string): boolean {
+export function insideDirectory(root: string, candidate: string): boolean {
   const relative = path.relative(root, candidate);
   return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
 }

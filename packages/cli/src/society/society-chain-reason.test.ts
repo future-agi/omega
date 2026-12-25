@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import { EchoModelProvider, createRecordedWorkerProvider, type JsonValue, type ModelProvider, type ToolExecutionContext } from "@omega/core";
 import { createMockEmergenceProvider } from "@omega/core/testing";
 import { runSociety } from "./run-society.js";
+import { PLAIN_CHAIN_WITHOUT_REASON_NOTE, PLAIN_PLAN_SUBSTITUTED_NOTE } from "./plain-team-notes.js";
 import { runSocietyChatTurn, SOCIETY_CHAIN_WITHOUT_REASON_NOTE, SOCIETY_PLAN_SUBSTITUTED_NOTE } from "./society-turn.js";
 import { createCooperativeDelegateSocietyTool } from "../chat/delegate-society-wiring.js";
 import type { SocietyEvent } from "./contract.js";
@@ -82,8 +83,14 @@ describe("a fixed-society chat turn whose planner gave a chain without its reaso
     expect(result.planSubstituted).toBe(true);
     expect(result.deliverable).not.toBe(false);
     expect(result.execution?.outcome).toBe("returned");
-    expect(SOCIETY_CHAIN_WITHOUT_REASON_NOTE).toContain("without the planner's reason");
+    expect(SOCIETY_CHAIN_WITHOUT_REASON_NOTE).toBe("_Note: the plan that came back was a chain (each step waiting on the one before it) without the planner's reason why its steps could not run side by side, so it was not used._");
     expect(result.text.endsWith(`${SOCIETY_PLAN_SUBSTITUTED_NOTE}\n\n${SOCIETY_CHAIN_WITHOUT_REASON_NOTE}`)).toBe(true);
+  });
+
+  it("for a person at a terminal, carries both notes in plain words", async () => {
+    const result = await runSocietyChatTurn({ text: "summarize the release notes", provider: planningProvider(chainPlan()), depth: 0, plainNotes: true });
+    expect(result.text.endsWith(`${PLAIN_PLAN_SUBSTITUTED_NOTE}\n\n${PLAIN_CHAIN_WITHOUT_REASON_NOTE}`)).toBe(true);
+    expect(PLAIN_CHAIN_WITHOUT_REASON_NOTE).toContain("gave no reason, so it was not used");
   });
 
   it("with its reason, carries neither note", async () => {

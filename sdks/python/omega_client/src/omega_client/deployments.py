@@ -35,7 +35,7 @@ _IMAGE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]*@sha256:[a-f0-9]{64}")
 _RESERVED = frozenset(("OMEGA_SERVE_TOKEN", "OMEGA_DEPLOY_NAME", "OMEGA_DEPLOY_REVISION", "OMEGA_DEPLOY_PUBLIC_ORIGIN",
                        "OMEGA_RUN_EVENTS_URL", "OMEGA_RUN_EVENTS_KEY_ID", "OMEGA_RUN_EVENTS_SECRET_FILE",
                        "OMEGA_RUN_EVENTS_SECRET", "OMEGA_PLATFORM_CREDENTIAL_DIGEST", "OMEGA_REVISION_CONTROL_DIGEST",
-                       "OMEGA_LAYOUT_H_CHILD_IDENTITY"))
+                       "OMEGA_SERVE_PLATFORM_TOKEN_DIGEST", "OMEGA_LAYOUT_H_CHILD_IDENTITY"))
 _PROXY_NAMES = frozenset(("http_proxy", "https_proxy", "no_proxy", "all_proxy"))
 _STATUSES = ("queued", "building", "deploying", "live", "failed")
 _REFUSALS = {400: ("bad_request", ": it did not accept the request."), 401: ("unauthorized", ": the token was not accepted."),

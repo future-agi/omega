@@ -73,7 +73,7 @@ const searchText = new WeakMap<readonly string[], ReadonlySet<number>>();
 /**
  * `args` of a search, with its pattern and its glob marked as text, so that the sandbox's command check does not read them
  * as files the search opens. The caller must keep what the search shows inside the sandbox's rules. The mark belongs to
- * this array: a command a model writes never has one, and a command built anew from the words loses it.
+ * this array: a command a model writes never has one, and a command built anew from the words loses it. See also {@link isBuiltInSearch}.
  */
 export function withSearchText(args: string[]): string[] {
   const text = new Set<number>();
@@ -256,4 +256,14 @@ export function ownListItems<T>(list: Iterable<T>): T[] {
   const array = list as readonly T[];
   for (let index = 0; index < array.length; index += 1) if (capturedHasOwn(array, index)) items.push(array[index] as T);
   return items;
+}
+
+/**
+ * Whether `command` is a search of the built-in `grep` or `find_files`: its arguments went through {@link withSearchText}.
+ * Except on Windows it also runs where the host cannot hold the network setting (`sandbox-search-process.ts`), so only a `bash`
+ * script of Omega's own that reads files may be marked, with every value from the model passed as an argument.
+ */
+export function isBuiltInSearch(command: SandboxRunCommand): boolean {
+  const args = ownField(command, "args");
+  return args !== undefined && searchText.has(args);
 }

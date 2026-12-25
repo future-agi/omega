@@ -2455,14 +2455,14 @@ export interface CogneeCompatOptions {
 
 // @public
 export interface CogneePruneResult {
-    // (undocumented)
-    readonly cryptographicErasure: true;
+    readonly cryptographicErasure: boolean;
     // (undocumented)
     readonly datasetName: string;
-    // (undocumented)
     readonly erasedCount: number;
     // (undocumented)
     readonly protocol: typeof OMEGA_COGNEE_COMPAT_PROTOCOL;
+    readonly unfinished?: readonly MemoryErasureUnfinished[];
+    readonly verified?: boolean;
 }
 
 // @public
@@ -5339,6 +5339,12 @@ export function erasedRecordPlace(store: unknown, id: string): ErasureIdentity |
 
 // @public
 export function eraseMemoryRecords(store: MemoryStore, ids: readonly string[]): Promise<readonly string[]>;
+
+// @public
+export function eraseOwnedMemories(store: MemoryStore, identity: MemoryScopeIdentity, select: readonly string[] | ((record: MemoryRecord) => boolean), options?: {
+    readonly remote?: boolean;
+    readonly copyLeft?: MemoryCopyLeft;
+}): Promise<OwnedMemoryErasure[]>;
 
 // @public
 export function eraseRegisteredRemoteMirrors(store: MemoryStore, input: {
@@ -11217,6 +11223,13 @@ export interface MemoryConversationTurn {
 }
 
 // @public
+export type MemoryCopyLeft = (erased: {
+    readonly id: string;
+    readonly content?: string;
+    readonly owner: MemoryScopeIdentity;
+}) => string | undefined | Promise<string | undefined>;
+
+// @public
 export interface MemoryCoveragePlan {
     readonly facets?: readonly MemoryQueryFacet[];
     readonly poolSize: number;
@@ -11690,6 +11703,14 @@ export function memoryErasedDigester(dataKey: Buffer | undefined): MemoryErasedD
 
 // @public
 export type MemoryErasedDigestField = "beforeSha256" | "afterSha256" | "metadataSha256" | "payloadSha256" | "actorAgentIdSha256" | "actorUserIdSha256" | "contentSha256" | "fingerprint";
+
+// @public
+export interface MemoryErasureUnfinished {
+    readonly reason: string;
+    readonly recordDeleted: boolean;
+    // (undocumented)
+    readonly recordId: string;
+}
 
 // @public
 export interface MemoryEvalCorpusItem {
@@ -14146,6 +14167,9 @@ export function memoryRestCyclePressureToJson(pressure: MemoryRestCyclePressure)
 
 // @public
 export function memoryRestoreBundle(given: MemorySnapshotBundle, options: MemorySnapshotRestoreOptions, log: (entry: MemoryRestoreRefusalEntry) => void | Promise<void>): Promise<MemorySnapshotBundle>;
+
+// @public
+export function memoryRestoredSnapshotToJson(bundle: MemorySnapshotBundle): JsonObject;
 
 // @public
 export interface MemoryRestoreRefusalEntry {
@@ -17252,6 +17276,7 @@ export class OmegaMemoryMcpServer {
 
 // @public
 export interface OmegaMemoryMcpServerOptions {
+    readonly copyLeft?: MemoryCopyLeft;
     readonly defaultTenant?: LivingTenantBinding;
     readonly maxContentBytes?: number;
     readonly maxHttpBodyBytes?: number;
@@ -17658,6 +17683,19 @@ export interface OutcomeFeedbackEvent {
     readonly recordId: string;
     // (undocumented)
     readonly timestamp?: string;
+}
+
+// @public
+export interface OwnedMemoryErasure {
+    readonly erased: boolean;
+    readonly reason?: string;
+    readonly recordDeleted: boolean;
+    // (undocumented)
+    readonly recordId: string;
+    // (undocumented)
+    readonly remoteDetail?: string;
+    readonly remoteResidual?: boolean;
+    readonly verified: boolean;
 }
 
 // @public
@@ -19293,6 +19331,9 @@ export interface RemoteMemoryMirror {
     readonly label: string;
 }
 
+// @internal
+export function remoteMemoryMirrorCount(store: MemoryStore): number;
+
 // @public
 export interface RemoteMemoryMirrorErasureResult {
     // (undocumented)
@@ -20915,12 +20956,12 @@ export interface SupermemoryForgetInput {
 export interface SupermemoryForgetResult {
     // (undocumented)
     readonly containerTag: string;
-    // (undocumented)
-    readonly cryptographicErasure: true;
-    // (undocumented)
+    readonly cryptographicErasure: boolean;
     readonly erased: boolean;
-    // (undocumented)
     readonly erasedCount: number;
+    readonly reason?: string;
+    readonly unfinished?: readonly MemoryErasureUnfinished[];
+    readonly verified?: boolean;
 }
 
 // @public
@@ -21343,6 +21384,9 @@ export function temporalVisibilityOfMetadata(metadata: JsonObject | undefined, a
 
 // @public
 export type TemporalVisibilityReason = "visible" | "untimed-visible" | "not-yet-valid" | "no-longer-valid" | "not-yet-known" | "no-longer-believed";
+
+// @public
+export function tenantViewTenancy(store: MemoryStore, options: MemoryTenancyOptions | undefined): MemoryTenancy;
 
 // @public
 export function textConnector(): MemorySourceConnector;
@@ -21792,6 +21836,9 @@ export interface TypingPassInput {
         readonly kind: string;
     }[];
 }
+
+// @public
+export function unfinishedErasures(erasures: readonly OwnedMemoryErasure[]): MemoryErasureUnfinished[];
 
 // @public
 export function unregisterRemoteMemoryMirror(store: MemoryStore, mirror: RemoteMemoryMirror): void;

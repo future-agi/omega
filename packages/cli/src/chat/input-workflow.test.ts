@@ -482,3 +482,51 @@ describe("an Omega shell command typed into the chat", () => {
     }
   });
 });
+
+describe("how a `!` line ended", () => {
+  const ran = (result: object | Error, options: { readonly approve?: boolean; readonly command?: string } = {}) => {
+    const run = async () => {
+      if (result instanceof Error) throw result;
+      return { stdout: "", stderr: "", exitCode: 0, timedOut: false, ...result };
+    };
+    return handleQuickShell({
+      command: options.command ?? "echo hi",
+      sandbox: { run } as unknown as LocalSandbox,
+      io: { stdout: capture().stdout },
+      json: false,
+      escalation: () => (options.approve === undefined ? undefined : "needs_approval"),
+      confirm: async () => options.approve === true
+    });
+  };
+
+  it("tells the caller only when it did not end well", async () => {
+    expect(await ran({})).toBeUndefined();
+    expect(await ran({ exitCode: 7 })).toBe("exit 7");
+    expect(await ran({ exitCode: 1, timedOut: true, signal: "SIGTERM" })).toBe("timed out");
+    expect(await ran({ exitCode: 1, signal: "SIGKILL" })).toBe("killed by SIGKILL");
+    expect(await ran({ exitCode: 1, cancelled: true })).toBe("stopped");
+    expect(await ran({}, { command: "help" })).toBeUndefined();
+  });
+
+  it("says that a declined line did not run", async () => {
+    expect(await ran({}, { approve: false })).toBe("did not run");
+  });
+
+  it("does not claim that a line never ran when the sandbox reports an error", async () => {
+    expect(await ran(new Error("connection lost"))).toBe("failed");
+  });
+
+  it.skipIf(process.platform === "win32")("tells a line the local sandbox refuses from one that ran and failed", async () => {
+    const cwd = await mkdtemp(path.join(tmpdir(), "omega-line-end-"));
+    try {
+      const sandbox = new LocalSandbox(chatSandboxPolicy(cwd));
+      const end = (command: string) =>
+        handleQuickShell({ command, sandbox, io: { stdout: capture().stdout }, json: false, escalation: () => undefined, confirm: async () => true });
+      expect(await end("touch .git/config")).toBe("did not run");
+      expect(await end("ls no-such-file")).toMatch(/^exit [1-9]/u);
+      expect(await end("echo hi")).toBeUndefined();
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+});

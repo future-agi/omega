@@ -9,7 +9,7 @@
 // and why in its own record (`approval` on its `studio.tool.started`, calls/step-hooks.ts), a test's run included.
 
 import { AsyncLocalStorage } from "node:async_hooks";
-import { createId, type JsonObject, type ToolApprovalDecision, type ToolApprovalHandler } from "@omega/core";
+import { createId, type JsonObject, type ToolApprovalDecision, type ToolApprovalHandler, type ToolCall } from "@omega/core";
 import { studioToolTag, type StudioToolCallApproval, type StudioToolTag } from "@omega/studio-protocol";
 
 /** One tool call that waits for a person, as it crosses to whoever answers it. Only JSON. */
@@ -64,6 +64,8 @@ interface AttemptScope {
   readonly nodeOfCall: Map<string, string>;
   /** Tool call ids to who approved them, until the call's record takes it. */
   readonly approvals: Map<string, StudioToolCallApproval>;
+  /** The approved tool calls whose arguments the person changed (`editKey`), until the call's record takes it. */
+  readonly edited: Set<string>;
   readonly toolSchema: (name: string) => JsonObject | undefined;
 }
 
@@ -71,12 +73,20 @@ const scopes = new AsyncLocalStorage<AttemptScope>();
 
 /** Runs one attempt with its channel; `toolSchema` names a tool's argument schema for the typed form. */
 export function runInStudioAttempt<T>(calls: StudioAttemptCalls, toolSchema: (name: string) => JsonObject | undefined, run: () => T): T {
-  return scopes.run({ calls, nodeOfCall: new Map(), approvals: new Map(), toolSchema }, run);
+  return scopes.run({ calls, nodeOfCall: new Map(), approvals: new Map(), edited: new Set(), toolSchema }, run);
 }
 
-/** Records which step planned a tool call (called from the attempt's agent step hooks). */
-export function noteToolCallStep(callId: string, nodeId: string): void {
-  scopes.getStore()?.nodeOfCall.set(callId, nodeId);
+/**
+ * One call of one runtime run. The call id alone is not enough: some providers number the calls of each turn from 0,
+ * so a sub-agent's call, or a later one, can have the id of a changed call that never started. Lengths keep keys apart.
+ */
+const editKey = (runId: string, callId: string, toolName: string): string => `${runId.length}:${runId}:${callId.length}:${callId}:${toolName}`;
+
+/** Records which step planned a tool call (called from the attempt's agent step hooks). A new call was not changed yet. */
+export function noteToolCallStep(call: ToolCall, nodeId: string, runId: string | undefined): void {
+  const scope = scopes.getStore();
+  scope?.nodeOfCall.set(call.id, nodeId);
+  if (runId !== undefined) scope?.edited.delete(editKey(runId, call.id, call.name));
 }
 
 /** Who approved this call of the attempt and why, once (the call's record keeps it); undefined when it did not ask. */
@@ -87,12 +97,17 @@ export function takeToolCallApproval(callId: string): StudioToolCallApproval | u
   return approval;
 }
 
+/** Whether the person who approved this call of the run changed its arguments, once (the call's record keeps it). */
+export function takeToolCallEdit(runId: string | undefined, call: ToolCall): boolean {
+  return runId !== undefined && scopes.getStore()?.edited.delete(editKey(runId, call.id, call.name)) === true;
+}
+
 /**
  * The runtime's `approveTool` under Studio: outside a Studio attempt it refuses (nobody is there to ask); inside
  * one it asks the attempt's person and returns their decision. The runtime checks edited arguments against the
  * tool's schema again and tells the model what ran.
  */
-export const studioApproveTool: ToolApprovalHandler = async (request) => {
+export const studioApproveTool: ToolApprovalHandler = async (request, context) => {
   const scope = scopes.getStore();
   if (scope === undefined) return { approved: false, reason: "No Omega Studio run is waiting on this call, so nobody can approve it." };
   const ask: StudioToolAsk = {
@@ -111,14 +126,23 @@ export const studioApproveTool: ToolApprovalHandler = async (request) => {
   const answer = await scope.calls.askTool(ask);
   const reason = Object.hasOwn(answer, "reason") ? answer.reason : undefined;
   const reviewerId = Object.hasOwn(answer, "reviewerId") ? answer.reviewerId : undefined;
+  // Only there when the person changed the arguments they were asked about (registry.ts `editedArguments`).
+  const edits = Object.hasOwn(answer, "arguments") ? answer.arguments : undefined;
   if (answer.approved && reviewerId !== undefined && reviewerId !== "") {
     scope.approvals.set(request.callId, { reviewerId, reason: reason ?? null });
+    // A project's own wrapper can leave the context out: the reply then shows what the model asked for.
+    const runId = ownField(context ?? {}, "runId");
+    if (typeof runId === "string") {
+      const key = editKey(runId, request.callId, request.toolName);
+      if (edits === undefined) scope.edited.delete(key); // an earlier call with this id
+      else scope.edited.add(key);
+    }
   }
   const decision: ToolApprovalDecision = {
     approved: answer.approved,
     ...(reason === undefined ? {} : { reason }),
     ...(reviewerId === undefined ? {} : { reviewerId }),
-    ...(Object.hasOwn(answer, "arguments") && answer.arguments !== undefined ? { arguments: answer.arguments } : {}),
+    ...(edits === undefined ? {} : { arguments: edits }),
     ...(!answer.approved && Object.hasOwn(answer, "response") && typeof answer.response === "string" ? { response: answer.response } : {})
   };
   return decision;

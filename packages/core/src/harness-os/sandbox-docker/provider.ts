@@ -520,13 +520,14 @@ export class ContainerSandboxProvider
         await this.allocationCheckpoint?.("after-registered");
         this.created.set(record.id, record);
         this.workspaceAdmissions.set(record.id, new WorkspaceAdmission());
-        let index = 0;
-        for (const [name, content] of Object.entries(ownCopy(spec.files ?? {}))) {
-          state = await ledger.assertOwner(state);
-          await seedHostWorkspace(workspace, { [name]: content });
-          await this.allocationCheckpoint?.(`after-seed:${String(index)}` as `after-seed:${number}`);
-          index += 1;
-        }
+        await seedHostWorkspace(workspace, ownCopy(spec.files ?? {}), {
+          fileModes: spec.fileModes,
+          directoryModes: spec.directoryModes,
+          modifiedTimes: spec.modifiedTimes,
+          links: spec.links,
+          beforeFile: async () => { state = await ledger.assertOwner(state); },
+          afterFile: async (index) => { await this.allocationCheckpoint?.(`after-seed:${String(index)}` as `after-seed:${number}`); }
+        });
         state = await ledger.append(state, { kind: "returned" });
         // Durable returned does not assert delivery. In particular a SIGKILL here leaves a recoverable returned row.
         await this.allocationCheckpoint?.("after-returned");

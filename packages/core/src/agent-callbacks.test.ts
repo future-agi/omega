@@ -2099,8 +2099,8 @@ describe("agent callback receipt integrity", () => {
       }, input, options);
 
       expect(output.content).toBe(baseline.content);
-      expect(output.content).toContain("Verification notice");
-      expect(output.content).toContain("is UNSUPPORTED as a whole");
+      expect(output.content).toBe(`_Note: the team's work for this answer could not be confirmed, so check the answer before you rely on it._\n\n${success}`);
+      expect(String((output.metadata?.societyAnswerQualification as JsonObject)["notice"])).toContain("is UNSUPPORTED as a whole");
       expect(output.metadata?.societyAnswerQualification).toEqual(baseline.metadata?.societyAnswerQualification);
       expect(output.messages.at(-1)?.content).toBe(success);
       expect(output.toolResults).toEqual([]);

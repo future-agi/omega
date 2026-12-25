@@ -1,9 +1,13 @@
 import { AgentProcessError } from "./errors.js";
-import type { AgentProcessKernelSnapshot } from "./snapshot.js";
-import type { AgentProcessKernel, AgentProcessTransition } from "./types.js";
+import {
+  AGENT_PROCESS_SNAPSHOT_VERSION,
+  OMEGA_AGENT_PROCESS_KERNEL_SNAPSHOT_PROTOCOL,
+  type AgentProcessKernelSnapshot
+} from "./snapshot.js";
+import type { AgentProcessKernel, AgentProcessRecord, AgentProcessTransition } from "./types.js";
 
 interface ProcessTransactionParticipant {
-  stage(): { kernel: AgentProcessKernel; publish(): void };
+  stage(): { kernel: AgentProcessKernel; snapshot(): AgentProcessKernelSnapshot; publish(): void };
   notify(transition: AgentProcessTransition): void;
 }
 
@@ -16,11 +20,34 @@ export function registerProcessTransaction(kernel: AgentProcessKernel, participa
   participants.set(kernel, participant);
 }
 
+const liveRecords = new WeakMap<AgentProcessKernelSnapshot, readonly AgentProcessRecord[]>();
+
+/**
+ * A snapshot that shares the table's own records: a copy of every record cost time for every event ever recorded. Only
+ * for a store that turns them into text at once. Whoever keeps or edits a snapshot needs `snapshotKernel()`.
+ */
+export function createSaveSnapshot(capturedAt: string, records: readonly AgentProcessRecord[]): AgentProcessKernelSnapshot {
+  const snapshot: AgentProcessKernelSnapshot = {
+    protocol: OMEGA_AGENT_PROCESS_KERNEL_SNAPSHOT_PROTOCOL,
+    version: AGENT_PROCESS_SNAPSHOT_VERSION,
+    capturedAt,
+    processes: records
+  };
+  liveRecords.set(snapshot, records);
+  return snapshot;
+}
+
+/** The records of a snapshot from `createSaveSnapshot`, for reading only; undefined for any other snapshot. */
+export function liveSnapshotRecords(snapshot: AgentProcessKernelSnapshot): readonly AgentProcessRecord[] | undefined {
+  return liveRecords.get(snapshot);
+}
+
 /** Stage without changing the live table; persist before publishing either records or transitions. */
 export function transactAgentProcessKernel<T>(
   kernel: AgentProcessKernel,
   mutate: (staged: AgentProcessKernel) => T,
-  persist: (snapshot: AgentProcessKernelSnapshot) => void
+  persist: (snapshot: AgentProcessKernelSnapshot) => void,
+  shareRecords = false
 ): T {
   const participant = participants.get(kernel);
   if (participant === undefined) {
@@ -39,7 +66,7 @@ export function transactAgentProcessKernel<T>(
     }
     staged.kernel.onTransition((transition) => transitions.push(transition));
     result = mutate(staged.kernel);
-    persist(staged.kernel.snapshotKernel());
+    persist(shareRecords ? staged.snapshot() : staged.kernel.snapshotKernel());
     staged.publish();
   } finally {
     active.delete(kernel);

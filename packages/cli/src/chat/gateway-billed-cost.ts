@@ -263,13 +263,13 @@ export async function withGatewayRunBilling<T>(run: () => Promise<T>): Promise<T
  */
 export function openGatewayCallBilling(): {
   readonly run: <T>(work: () => T) => T;
-  readonly billed: () => boolean;
+  readonly billed: () => number;
   readonly attach: (usage: object) => void;
 } {
   const tally: GatewayRunTally = { calls: [], run: runTallies.getStore() };
   return {
     run: (work) => runTallies.run(tally, work),
-    billed: () => tally.calls.length > 0,
+    billed: () => tally.calls.length,
     attach: (usage) => { if (tally.calls.length > 0) tallyByRunUsage.set(usage, tally); },
   };
 }

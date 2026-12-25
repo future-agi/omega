@@ -1,5 +1,8 @@
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { assessModelSwitchCost, modelSwitchedLine, parseTuiModelPickerQuery, startTuiModelSwitch, typedModelName } from "./model-switch-action.js";
+import { assessModelSwitchCost, modelSwitchedLine, parseTuiModelPickerQuery, saveKeptModel, startTuiModelSwitch, typedModelName } from "./model-switch-action.js";
 import type { UsageVolume } from "../model-cost.js";
 
 describe("startTuiModelSwitch", () => {
@@ -232,5 +235,37 @@ describe("modelSwitchedLine", () => {
     expect(line("openrouter", "openai/gpt-4o", "openrouter")).toBe("✓ model → openrouter/openai/gpt-4o");
     expect(line("openai", "gpt-5.5", "openai", true)).toBe("✓ model → gpt-5.5 (saved for this project)");
     expect(line("echo", "echo", "openai")).toBe("✓ model → echo");
+  });
+});
+
+describe("saveKeptModel", () => {
+  const switchModel = vi.fn(async () => ({ ok: true as const, vendor: "openai", model: "gpt-4o", providerId: "gpt-4o" }));
+  const inUse = { vendor: "openai", providerId: "gpt-4o" };
+  const saved = (...args: [Parameters<typeof saveKeptModel>[0], Parameters<typeof saveKeptModel>[1], string]) => {
+    const root = mkdtempSync(path.join(tmpdir(), "omega-kept-model-"));
+    const file = path.join(root, ".omega", "chat.config.json");
+    try {
+      const result = saveKeptModel(...args, "gpt-4o", root);
+      const written = existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as { backend?: string; model?: string }) : undefined;
+      return { result, ...(written !== undefined ? { backend: written.backend, model: written.model } : {}) };
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  };
+
+  it("saves the model in use without a switch, and turns automatic model choice off as a pick does", () => {
+    const setAutoModel = vi.fn();
+    expect(saved({ switchModel, setAutoModel }, inUse, "openai")).toEqual({ result: true, backend: "openai", model: "gpt-4o" });
+    expect(setAutoModel).not.toHaveBeenCalled();
+    expect(saved({ switchModel, setAutoModel }, { ...inUse, autoModel: true }, "openai").result).toBe(true);
+    expect(setAutoModel).toHaveBeenCalledWith(false);
+    expect(switchModel).not.toHaveBeenCalled();
+  });
+
+  it("writes nothing in a demo, with no model connected, or for another provider's row", () => {
+    expect(saved({ switchModel, signInRefusal: "demo" }, inUse, "openai")).toEqual({ result: false });
+    expect(saved({}, inUse, "openai")).toEqual({ result: false });
+    expect(saved({ switchModel }, { ...inUse, keylessFallback: true }, "openai")).toEqual({ result: false });
+    expect(saved({ switchModel }, inUse, "openrouter")).toEqual({ result: false });
   });
 });

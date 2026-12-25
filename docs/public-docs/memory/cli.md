@@ -123,7 +123,7 @@ Every public command: omega help --all
 
 <details><summary>Source</summary>
 
-The default store paths are `packages/cli/src/memory-command.ts:149-151`, and every subcommand opens its store through `storePathFromArgs`, `packages/cli/src/memory-command.ts:2195-2201`. The list flags are parsed by `flagList`, `packages/cli/src/memory-command.ts:2942-2947`. `omega chat` opens `.omega/chat-memory.json` by default, `packages/cli/src/chat-command.ts:1296-1306`.
+The default store paths are `packages/cli/src/memory-command.ts:149-151`, and every subcommand opens its store through `storePathFromArgs`, `packages/cli/src/memory-command.ts:2196-2202`. The list flags are parsed by `flagList`, `packages/cli/src/memory-command.ts:2943-2948`. `omega chat` opens `.omega/chat-memory.json` by default, `packages/cli/src/chat-command.ts:1310-1320`.
 
 </details>
 
@@ -725,7 +725,7 @@ The CLI works on a file store only: no flag selects another backend. To run thes
 
 <details><summary>Source</summary>
 
-None of `explainMemoryRecall`, `createMemoryPromotionQueue`, `buildMemoryContradictionQueue`, `ingestMemoryDocument`, `planSupersession` or `createManagedMemoryService` is referenced under `packages/cli/src` or `packages/sdk/src`, `createMemoryEventLog` is called there only by `event-log verify`, and `repairMemoryEventLog` only by `event-log repair` (`packages/cli/src/memory-event-log-command.ts`), and the query `search` builds sets `asOf` only when `--as-of` is given, `packages/cli/src/memory-command.ts:655-671`. Every other subcommand opens `new FileMemoryStore(path)`, `packages/cli/src/memory-command.ts:2195-2197`.
+None of `explainMemoryRecall`, `createMemoryPromotionQueue`, `buildMemoryContradictionQueue`, `ingestMemoryDocument`, `planSupersession` or `createManagedMemoryService` is referenced under `packages/cli/src` or `packages/sdk/src`, `createMemoryEventLog` is called there only by `event-log verify`, and `repairMemoryEventLog` only by `event-log repair` (`packages/cli/src/memory-event-log-command.ts`), and the query `search` builds sets `asOf` only when `--as-of` is given, `packages/cli/src/memory-command.ts:655-671`. Every other subcommand opens `new FileMemoryStore(path)`, `packages/cli/src/memory-command.ts:2196-2198`.
 
 </details>
 
@@ -820,7 +820,7 @@ A block write whose content is longer than the block limit is refused too, with 
 
 <details><summary>Source</summary>
 
-A thrown error is printed on stderr with exit status 1 by `packages/cli/src/index.ts:159-164`. The scope refusals are built in `packages/cli/src/memory-scope-binding.ts:79-108` and `packages/cli/src/memory-scope-binding.ts:222-247`, and rendered as JSON under `--json` by `packages/cli/src/memory-command.ts:3025-3045`. The `rest-cycle` exit statuses are `packages/cli/src/memory-command.ts:1578-1621` and, for a plan that does not match the store, `packages/cli/src/memory-command.ts:1644-1652`. The watch mode exit statuses and cleanup are in `packages/cli/src/memory-command.ts:1494-1561`. `lessons sweep` and `purge-expired` exit 1 when a record fails, `packages/cli/src/memory-command.ts:1224` and `packages/cli/src/memory-command.ts:1246`.
+A thrown error is printed on stderr with exit status 1 by `packages/cli/src/index.ts:159-164`. The scope refusals are built in `packages/cli/src/memory-scope-binding.ts:79-108` and `packages/cli/src/memory-scope-binding.ts:222-247`, and rendered as JSON under `--json` by `packages/cli/src/memory-command.ts:3026-3046`. The `rest-cycle` exit statuses are `packages/cli/src/memory-command.ts:1579-1622` and, for a plan that does not match the store, `packages/cli/src/memory-command.ts:1645-1653`. The watch mode exit statuses and cleanup are in `packages/cli/src/memory-command.ts:1495-1562`. `lessons sweep` and `purge-expired` exit 1 when a record fails, `packages/cli/src/memory-command.ts:1225` and `packages/cli/src/memory-command.ts:1247`.
 
 </details>
 

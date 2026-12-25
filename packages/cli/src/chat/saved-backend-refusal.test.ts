@@ -57,6 +57,7 @@ describe("a saved backend that no longer exists", () => {
         saveUser({ backend: "goneuser" });
       },
       ".omega/chat.config.json",
+      "holefx",
     ],
     [
       "the user file, with a project file that names none",
@@ -65,20 +66,20 @@ describe("a saved backend that no longer exists", () => {
         saveUser({ chat: { backend: "goneuser" } });
       },
       "~/.omega/config.json",
+      "goneuser",
     ],
-  ])("%s is named, with the two ways on", async (_name, save, file) => {
+  ])("%s is named, with the two ways on", async (_name, save, file, backend) => {
     save();
     const { session, card, record } = await refused([]);
     expect(session).toContain(
-      `it has no backend: the backend name saved in ${file} (not shown), so nothing was run.`,
+      `it has no backend "${backend}" (the backend saved in ${file}), so nothing was run.`,
     );
     expect(session).toContain(
       `Pass --backend <name> for this launch, or change "backend" in ${file}.`,
     );
-    expect(card).toContain(`no backend: the backend name saved in ${file} (not shown)`);
+    expect(card).toContain(`no backend named "${backend}"`);
     expect(card).toContain(`saved in  ${file}   (change "backend" there)`);
-    expect(record).toMatchObject({ backend: `the backend name saved in ${file} (not shown)` });
-    expect(`${session}${card}${JSON.stringify(record)}`).not.toMatch(/holefx|goneuser/);
+    expect(record).toMatchObject({ backend });
   });
 
   it("a user file outside the home directory is named by its variable, never by its absolute path", async () => {
@@ -103,8 +104,8 @@ describe("a saved backend that no longer exists", () => {
   it("a --backend that is unknown is not blamed on the file, saved or not", async () => {
     saveProject({ backend: "holefx" });
     const { session, card } = await refused(["--backend", "othergone"]);
-    expect(session).toContain("the --backend name given (not shown)");
-    expect(card).toContain("no backend: the backend name given (not shown)");
+    expect(session).toContain('no backend "othergone" (--backend)');
+    expect(card).toContain('no backend named "othergone"');
     expect(`${session}${card}`).not.toContain("chat.config.json");
   });
 });

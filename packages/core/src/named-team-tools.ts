@@ -203,6 +203,7 @@ export function namedTeamTools(options: NamedTeamToolsOptions): ToolDefinition[]
         });
         return out({
           status: result.status, teamRevision: result.teamRevision ?? null, runId: result.runId, output: result.output,
+          ...(result.leftOutParts !== undefined ? { leftOutParts: result.leftOutParts } : {}),
           ...(result.pendingApproval !== undefined ? { pendingApproval: result.pendingApproval } : {}),
         });
       },

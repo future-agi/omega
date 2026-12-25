@@ -188,7 +188,8 @@ export function replyFor(messages: readonly ChatMessage[]): { step: ScriptedStep
       break;
     }
   }
-  const user = last >= 0 ? messages[last]!.text : "";
+  // The chat puts what it recalls behind the words, as a reminder: only the words choose the answer.
+  const user = last >= 0 ? messages[last]!.text.replace(/\n\n<system-reminder>[\s\S]*?<\/system-reminder>/g, "") : "";
   const entry = REPLIES.find(([key]) => user.includes(key));
   if (entry === undefined) return { step: say(NO_REPLY), matched: null };
   const done = messages.slice(last + 1).filter((m) => m.role === "assistant").length;

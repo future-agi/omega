@@ -1148,7 +1148,7 @@ Fields: `task`, `members`, `run`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/harness-os/sandbox/types.ts`; reached from `createContainerSandboxProvider().collectArtifacts(options) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `maxFiles`, `rejectSymlinks`, `label`.
+Fields: `maxFiles`, `rejectSymlinks`, `onWorkspaceTree`, `label`.
 
 ## CollectiveKnowledgeLedgerOptions
 
@@ -2600,13 +2600,13 @@ Fields: `instruction`, `stance`, `deliverableContext`, `model`, `execute`, `chec
 
 Import from `@future-agi/omega-agent-harness`; declared in `packages/agent-harness/src/agent/profiles.ts`; reached from `OrganToggles.adversarialVerify (documented by a fields region)`.
 
-Fields: `mode`, `isolationUnavailable`, `maxRetries (from AdversarialVerifyConfigBase)`, `onError (from AdversarialVerifyConfigBase)`.
+Fields: `mode`, `isolationUnavailable`, `exhaustion`, `maxRetries (from AdversarialVerifyConfigBase)`, `onError (from AdversarialVerifyConfigBase)`.
 
 ## ExecutedSpecAdversarialVerifyRuntimeOptions
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/adversarial-verify.ts`; reached from `GovernedBrowserRunOptions.adversarialVerify`.
 
-Fields: `mode`, `maxRetries`, `onError`, `isolationUnavailable`, `officialGraderAuthority`.
+Fields: `mode`, `maxRetries`, `exhaustion`, `onError`, `isolationUnavailable`, `officialGraderAuthority`.
 
 ## ExperienceReadFilter
 
@@ -7334,7 +7334,7 @@ Fields: `approvedBaseDir`, `ownershipScope`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/harness-os/sandbox/types.ts`; reached from `createContainerSandboxProvider().createWorkspace(spec) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `label`, `prefix`, `baseDir`, `files`, `fileModes`, `ownershipScope`.
+Fields: `label`, `prefix`, `baseDir`, `files`, `fileModes`, `directoryModes`, `modifiedTimes`, `links`, `ownershipScope`.
 
 ## SapAiCoreChatProviderOptions
 

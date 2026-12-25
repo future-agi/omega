@@ -249,7 +249,7 @@ export function buildOrgans(options: BuildOrgansOptions): OrganWiring {
           maxRetries: adversarialVerify.maxRetries,
           ...(adversarialVerify.onError !== undefined
             ? { onError: adversarialVerify.onError }
-            : {}),
+            : {}), ...(adversarialVerify.exhaustion !== undefined ? { exhaustion: adversarialVerify.exhaustion } : {}),
           // The organ declaration owns the fail-open/fail-closed posture. A caller may restate it,
           // but a caller that CONTRADICTS it is refused rather than silently winning: that is how the
           // safety gate used to be flipped by a rename.

@@ -5,7 +5,7 @@ import { ComputerDesktopError } from "./desktop-error.js";
 import type { ComputerViewerEndpoint } from "./desktop.js";
 import { guardInputWhilePersonInControl } from "./machine-desktop.js";
 import { SandboxComputerDesktop, type SandboxExec } from "./sandbox-desktop.js";
-import { TEST_PNG } from "./test-desktop.test-support.js";
+import { openedApp, TEST_PNG } from "./test-desktop.test-support.js";
 import { PersonControl } from "./xdotool-input.js";
 
 /**
@@ -42,11 +42,8 @@ async function rig(options: { viewer?: boolean } = {}) {
   let nextId = 200;
   const ok: ExecResult = { exitCode: 0, stdout: new Uint8Array(), stderr: "" };
   const exec: SandboxExec = async (command, args) => {
-    if (command === "cat" || command === "sh") return { ...ok, stdout: TEST_PNG };
-    if (command !== "xdotool") return ok;
-    if (args[0] === "getdisplaygeometry") return { ...ok, stdout: new TextEncoder().encode("1280 800\n") };
-    if (args[0] === "exec") {
-      const app = args.slice(1);
+    const app = openedApp(args);
+    if (app !== undefined) {
       display.started.push(app);
       display.events.push(`start ${app[0]}`);
       if (display.mapAfterMs !== undefined) {
@@ -55,6 +52,9 @@ async function rig(options: { viewer?: boolean } = {}) {
       }
       return ok;
     }
+    if (command === "cat" || command === "sh") return { ...ok, stdout: TEST_PNG };
+    if (command !== "xdotool") return ok;
+    if (args[0] === "getdisplaygeometry") return { ...ok, stdout: new TextEncoder().encode("1280 800\n") };
     if (args[0] === "getactivewindow") {
       display.events.push("read");
       await display.beforeRead();

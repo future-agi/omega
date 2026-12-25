@@ -116,7 +116,7 @@ export class RemoteSandbox implements Sandbox {
 
   /**
    * What `run(command)` would do, without sending anything: the refusal it would throw before the machine, verbatim, else
-   * nothing unresolved, because the machine is the isolation boundary: path rules are read on the command text only. The same
+   * the parts of the line its checks could not read, in `unresolved`, as the Docker sandbox lists them (`run` sends such a line). The same
    * checks as `run`, in its order and no others: the allow and deny list on the program name, the line checks (`antiLeak`, then
    * `commandApproval`), the command's and the policy's `maxOutputBytes`, a disposed sandbox, and a policy field only the local
    * and docker sandboxes apply. It never asks `commandApprover` or the run's approval gate: a line the approver would decide is
@@ -128,12 +128,12 @@ export class RemoteSandbox implements Sandbox {
       this.assertCommandAllowed(this.policy, command.command);
       // run's line checks, at the same point in run's order; asking nobody and reporting nothing.
       const found: unknown = await this.linePreflight?.(this.policy, command, { ask: false, report: false });
-      const requiresApproval = typeof found === "object" && found !== null ? ownField(found, "requiresApproval") : undefined;
+      const [requiresApproval, unresolved] = typeof found === "object" && found !== null ? [ownField(found, "requiresApproval"), ownField(found, "unresolved")] : [];
       effectiveSandboxMaxOutputBytes(ownField(command, "maxOutputBytes"), ownField(this.policy, "maxOutputBytes"));
       // What `sandbox()` refuses before the factory runs, without calling it: that call would start the machine.
       if (this.disposed) throw new Error("Remote sandbox is disposed.");
       assertNoHostOnlyFields(this.policy);
-      return { unresolved: [], ...(typeof requiresApproval === "string" ? { requiresApproval } : {}) };
+      return { unresolved: Array.isArray(unresolved) ? unresolved as SandboxCommandInspection["unresolved"] : [], ...(typeof requiresApproval === "string" ? { requiresApproval } : {}) };
     } catch (error) {
       return { refusal: error instanceof Error ? error.message : String(error), unresolved: [] };
     }

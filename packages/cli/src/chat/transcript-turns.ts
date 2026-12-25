@@ -10,7 +10,7 @@
 import type { JsonObject, Message } from "@omega/core";
 import { COMPACT_SUMMARY_HEADER } from "./auto-compaction.js";
 import { isChatPlanContextMessage } from "./plan-file.js";
-import { ownField } from "../own-fields.js";
+import { ownField } from "../own-fields.js"; import { isGoalIterationPrompt } from "./goal-loop.js";
 import { isRuntimeSteeringText, resumedConversationMessages } from "./tui/resumed-transcript.js";
 import { chatFailedTurnOf, failedTurnCard } from "./session-controls.js";
 import { turnFailureHeadline } from "./tui/notify-policy.js";
@@ -56,6 +56,19 @@ export function isRuntimeGeneratedUserMessage(message: Message): boolean {
     }
   }
   return typeof message.content === "string" && isRuntimeSteeringText(message.content);
+}
+
+/** The row `/plan run` saves for each step it runs (plan-surface.ts). */
+const PLAN_STEP_ROW = /^\[plan step [^\]\n]{1,64}\] /u;
+
+/**
+ * True for a `role: "user"` row that Omega wrote: a note to the model, or the question of a turn that Omega started
+ * itself (a goal iteration, a plan step). A `/compact` summary row is not a note, it has its own label.
+ */
+export function isNoteFromOmega(message: Message): boolean {
+  if (message.role !== "user" || isCompactionSummaryMessage(message)) return false;
+  return isRuntimeGeneratedUserMessage(message)
+    || (typeof message.content === "string" && (isGoalIterationPrompt(message.content) || PLAN_STEP_ROW.test(message.content)));
 }
 
 export function opensTranscriptTurn(message: Message): boolean {

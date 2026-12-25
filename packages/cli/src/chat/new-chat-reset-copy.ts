@@ -23,11 +23,14 @@ export function formatChatResetOutcomeLines(
   if (reset === undefined || reset.kind === "reused") {
     return [`  ${headline} Project memory is preserved; this session transcript was reset.`];
   }
+  const kept = reset.preserved === undefined
+    ? []
+    : [`  Previous conversation kept as ${reset.preserved.sessionId} (${formatTurns(reset.preserved.turns)})`
+        + ` — /resume ${reset.preserved.sessionId} returns to it.`];
   if (reset.kind === "fresh" || reset.kind === "carried") {
     return [
       `  ${headline} Project memory is preserved${reset.kind === "carried" ? " and the reviewed brief was carried forward" : ""}.`,
-      `  Previous conversation kept as ${reset.preserved.sessionId} (${formatTurns(reset.preserved.turns)})`
-        + ` — /resume ${reset.preserved.sessionId} returns to it.`,
+      ...(kept.length > 0 ? kept : ["  The previous conversation has no saved record that can be read, so /resume cannot return to it."]),
       `  New turns save in ${reset.sessionId}.`
     ];
   }
@@ -35,7 +38,8 @@ export function formatChatResetOutcomeLines(
   // very next line. Say what actually happened: the in-process conversation was cleared.
   return [
     `  ${headline} Project memory is preserved; this conversation was cleared in memory.`,
-    `  Not saved durably (${reset.reason}) — no session record on disk was changed.`
+    `  Not saved durably (${reset.reason}) — no session record on disk was changed.`,
+    ...kept
   ];
 }
 
@@ -51,11 +55,11 @@ export function chatResetOutcomeJson(
       reset: {
         mode: reset.kind,
         sessionId: reset.sessionId,
-        preservedSessionId: reset.preserved.sessionId,
-        preservedTurns: reset.preserved.turns,
-        preservedTranscript: true,
+        ...(reset.preserved === undefined
+          ? { preservedTranscript: false }
+          : { preservedSessionId: reset.preserved.sessionId, preservedTurns: reset.preserved.turns, preservedTranscript: true }),
         ...(reset.kind === "carried" ? { brief: reset.brief } : {}),
-        resume: `/resume ${reset.preserved.sessionId}`
+        ...(reset.preserved === undefined ? {} : { resume: `/resume ${reset.preserved.sessionId}` })
       }
     };
   }

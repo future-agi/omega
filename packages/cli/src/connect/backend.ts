@@ -1829,7 +1829,7 @@ function buildProvider(
     baseUrl: compatBaseUrl,
     apiKey: credential.secret.reveal(),
     ...chatCompletionsTransportFlags(routeCapabilities),
-    ...vendorToolChoiceNoneOptions(vendor),
+    ...vendorToolChoiceNoneOptions(vendor), ...vendorTurnHintOptions(vendor),
       ...(options.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: options.firstByteTimeoutMs } : {}),
       ...(options.streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs: options.streamIdleTimeoutMs } : {}),
     ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}), ...(gitlabApiKeyFetch !== undefined ? { fetch: gitlabApiKeyFetch } : {})
@@ -1852,7 +1852,7 @@ function buildProvider(
 export { DEFAULT_MODELS, API_KEY_ENV };
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { ownField, regExpTest } from "../own-fields.js";
+import { ownField, regExpTest } from "../own-fields.js"; import { vendorTurnHintOptions } from "./vendor-turn-hints.js";
 // The stream first-byte pause for the pre-header retry wait in fetchWithRefresh.
 import { pauseModelStreamFirstByte } from "@omega/core";
 // The GitHub Copilot OAuth route sends chat requests with a Copilot API token exchanged for the stored GitHub token.

@@ -26,6 +26,10 @@ const STATED_CONTRACT = {
   sizeLimits: []
 };
 
+const BROKEN = "broken.mjs";
+const BROKEN_TASK = `Write /app/${BROKEN}. Acceptance: \`node ${BROKEN}\` must print total=42.`;
+const BROKEN_CONTRACT = { ...STATED_CONTRACT, deliverables: [BROKEN], statedCheck: { ...STATED_CONTRACT.statedCheck, command: `node ${BROKEN}` } };
+
 /** Answers the agent with "Done." and the executed-spec verifier's extraction call with `contract`. */
 class ContractProvider implements ModelProvider {
   readonly id = "docker-observation-model";
@@ -79,8 +83,8 @@ beforeAll(async () => {
     }
     if (args[0] === "start") {
       const container = containers.get(args.at(-1) ?? "");
-      // The verifier's shell: every named deliverable exists, and a stated check prints its pass marker.
-      return ok(container?.command.includes("OMEGA_V_OK") ? "OMEGA_EXISTS\nOMEGA_V_OK\n" : "OMEGA_EXISTS\n");
+      // The verifier's shell: every named deliverable exists, and a stated check prints its pass marker, but for the broken one.
+      return ok(container?.command.includes("OMEGA_V_OK") && !container.command.includes(BROKEN) ? "OMEGA_EXISTS\nOMEGA_V_OK\n" : "OMEGA_EXISTS\n");
     }
     if (args[0] === "container" && args[1] === "inspect" && args[2] === "--format") {
       const container = containers.get(args.at(-1) ?? "");
@@ -110,13 +114,13 @@ afterAll(async () => {
   await rm(fixtureRoot, { recursive: true, force: true });
 });
 
-async function runInDockerVerifier(task: string, contract: object): Promise<RunOutput> {
+async function runInDockerVerifier(task: string, contract: object, exhaustion?: "deliver_refuted"): Promise<RunOutput> {
   const root = path.join(fixtureRoot, `workspace-${Math.random().toString(36).slice(2)}`);
   await mkdir(root);
   const sandbox = new DockerSandbox({ mode: "docker", image: "unused:test", root });
   return runAgent({ name: "A", instructions: "Answer.", model: "docker-observation-model" }, task, {
     providers: [new ContractProvider(contract)],
-    adversarialVerify: { mode: "executed_spec", maxRetries: 0 },
+    adversarialVerify: { mode: "executed_spec", maxRetries: 0, ...(exhaustion !== undefined ? { exhaustion } : {}) },
     executedVerifierSandboxFactory: () => sandbox
   } as never);
 }
@@ -125,6 +129,12 @@ describe("the Docker-observed executed-spec acceptance (verify LOW-7)", () => {
   it("an acceptance receipted abstained (decisive_check) records no observed acceptance", async () => {
     const output = await runInDockerVerifier(WEAK_TASK, WEAK_CONTRACT);
     expect(output.metadata?.adversarialVerification).toMatchObject({ status: "abstained", capability: "decisive_check", mode: "executed_spec" });
+    expect(getObservedExecutedSpecAcceptance(output)).toBeUndefined();
+  });
+
+  it("an answer delivered although its check failed in the container records no observed acceptance", async () => {
+    const output = await runInDockerVerifier(BROKEN_TASK, BROKEN_CONTRACT, "deliver_refuted");
+    expect(output.metadata?.adversarialVerification).toMatchObject({ status: "refuted", mode: "executed_spec" });
     expect(getObservedExecutedSpecAcceptance(output)).toBeUndefined();
   });
 

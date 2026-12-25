@@ -8,6 +8,7 @@
  */
 
 import { createHash } from "node:crypto";
+import { canonicalJson } from "./canonical-json.js";
 import type { ToolCall, ToolResult } from "./types.js";
 
 const HTTP_READ_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
@@ -498,5 +499,50 @@ export class RuntimeToolGuidanceTracker {
           `Do not re-call it unchanged; use the existing result and proceed to the next required step.`
       };
     }
+  }
+}
+
+/** Most calls one attempt remembers, 16 bytes each. A call that finds the memory full counts as new, never as a stall. */
+export const MAX_REMEMBERED_CALLS = 10_000;
+
+/**
+ * The calls that succeeded in the current attempt, by tool name and arguments, so a run that does the same kind of step
+ * for many different things (one mail to each customer) makes progress also when every answer reads the same. It keeps
+ * hashes, never arguments. A call that only varies a counter or a time stamp is new each time: the run's own turn, token
+ * and cost limits end such a loop.
+ */
+export class SuccessfulCallMemory {
+  private readonly seen = new Set<string>();
+
+  constructor(private readonly limit = MAX_REMEMBERED_CALLS) {}
+
+  /** Records a turn's calls. True when one of them succeeded and was not made before, with these arguments, in this attempt. */
+  observeTurn(items: readonly ObservedToolCallOutcome[]): boolean {
+    let isNew = false;
+    for (const { call, result, repeatSuppressed } of items) {
+      if (repeatSuppressed === true || toolResultLooksLikeError(result)) continue;
+      const key = callKey(call.name, call.arguments);
+      if (key !== undefined && this.seen.has(key)) continue;
+      isNew = true;
+      if (key !== undefined && this.seen.size < this.limit) this.seen.add(key);
+    }
+    return isNew;
+  }
+
+  /** A fresh start begins a new attempt. */
+  clear(): void {
+    this.seen.clear();
+  }
+}
+
+/** The order of keys does not matter, at any depth. Undefined for arguments JSON cannot hold: such a call counts as new. */
+function callKey(name: string, args: unknown): string | undefined {
+  try {
+    return createHash("sha256")
+      .update(canonicalJson([name, args ?? {}]))
+      .digest("base64")
+      .slice(0, 22);
+  } catch {
+    return undefined;
   }
 }

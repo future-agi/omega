@@ -215,6 +215,38 @@ describe("GATE-CMP-021 fan-out admission and dispatch agree about what a plan is
     expect(dispatched).toEqual([]);
   });
 
+  it("admits lanes that differ only in words outside a-z, in a number or in a sign", async () => {
+    const lane = (id: string, goal: string): DelegateSocietyFanOutChildInput => ({
+      id, goal, role: "explore", independent: true, scope: ["logs"], dependsOn: [],
+      successCriterion: 'the directory listing tool output contains exactly "release.log"',
+    });
+    for (const children of [
+      [lane("first", "東京のログを調べる"), lane("second", "大阪のログを調べる")],
+      [lane("first", "Проверь журнал: Север"), lane("second", "Проверь журнал: Юг")],
+      [lane("first", "Read the log of 5 May"), lane("second", "Read the log of 6 May")],
+      [lane("first", "Read the log of grade A"), lane("second", "Read the log of grade A-")],
+      // The lane's own id is the name of its work.
+      ["first", "second"].map((id) => ({ ...lane(id, "Read the log"), successCriterion: `exactly "${id}"` })),
+    ]) {
+      const { tool, dispatched } = harness();
+      const output = asObject(await tool.execute!({ task: "read the logs", children } as JsonObject, CTX));
+      expect(asObject(output["admission"]!)).toMatchObject({ decision: "fan_out", admittedChildCount: 2 });
+      expect(dispatched.map((ran) => ran.subtaskId).sort()).toEqual(["first", "second"]);
+    }
+  });
+
+  it("admits the same check before and after a repair, for the second waits for the repair", async () => {
+    const children: DelegateSocietyFanOutChildInput[] = [
+      { ...cloneChild(1), id: "check" },
+      { ...cloneChild(2), id: "repair", goal: "Say what the release log lacks", independent: false, dependsOn: ["check"] },
+      { ...cloneChild(3), id: "check-again", independent: false, dependsOn: ["repair"] },
+    ];
+    const { tool, dispatched } = harness();
+    const output = asObject(await tool.execute!({ task: "audit the release log", children } as JsonObject, CTX));
+    expect(asObject(output["admission"]!)).toMatchObject({ decision: "fan_out", admittedChildCount: 3 });
+    expect(dispatched.map((lane) => lane.subtaskId)).toEqual(["check", "repair", "check-again"]);
+  });
+
   it("still admits and runs lanes that only LOOK alike, so the gate is not a blanket refusal", async () => {
     // Same authored sentence, different shard and a criterion of its own. The dispatcher keeps these,
     // so admission must keep them too — a gate that rejected them would break real shard fan-out.

@@ -39,6 +39,7 @@
 
 import type { JsonObject, JsonValue, TraceEvent, TraceEventKind, TraceSink } from "../../../types.js";
 import { createId } from "../../../id.js";
+import { ownField } from "../../../own-fields.js";
 import { redactActivityPayload } from "./activity.js";
 import { readGatewayAdmissionRefusal } from "../../../gateway-admission-refusal.js";
 import {
@@ -310,7 +311,9 @@ export function createManagedObservationTrace(
     // `content` is replaced by it, so both must be lifted before `boundData` runs.
     const callId = readString(data, "callId");
     const textChars = readTextChars(data);
-    const target = callId === undefined ? undefined : targets.get(callId);
+    // A replayed call that a person had edited did not act on the target its plan registered: unknown, not a guess.
+    const replayedEdit = kind === "tool.replayed" && ownField(data, "argumentsEdited") === true;
+    const target = callId === undefined || replayedEdit ? undefined : targets.get(callId);
     const bounded = boundData(data, maxDataBytes, kind);
     const turn = readTurn(data);
     deliver({

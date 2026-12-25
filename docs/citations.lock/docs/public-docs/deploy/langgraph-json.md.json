@@ -17,7 +17,7 @@
       "packages/agent-server/src/serve/auth/langgraph-auth.ts:55-77": [{ "text": "/** Starts the worker for a selection importedLangGraphAuth returned, in `root`. */", "sha": "048eefe52ff1" }],
       "packages/agent-server/src/serve/auth/project-auth.ts:42-66": [{ "text": "* Trusted host deployment code, loaded before worker/server resources; not a worker isolation boundary. A `.py` policy", "sha": "6229f41246b1" }],
       "packages/agent-server/src/serve/disabled-groups.ts:18-36": [{ "text": "/**", "sha": "29a43cdfa600" }],
-      "packages/agent-server/src/serve/front-server.ts:367-372": [{ "text": "// Canonicalize the public control aliases before mount selection and authorization, without changing req.", "sha": "390a8820f5cd" }],
+      "packages/agent-server/src/serve/front-server.ts:368-373": [{ "text": "// Canonicalize the public control aliases before mount selection and authorization, without changing req.", "sha": "390a8820f5cd" }],
       "packages/agent-server/src/serve/mounts/custom-langgraph-app.ts:14-86": [{ "text": "// Beyond the custom mounts' reserved namespaces, the root app must also leave these to the mounts and launcher that answer them;", "sha": "f554c3f0da81" }],
       "packages/agent-server/src/serve/mounts/custom-langgraph-app.ts:20-32": [{ "text": "/** The app a runnable Python langgraph.json names; Studio already checked its selector and file. Imports nothing. */", "sha": "ba88ca00d892" }],
       "packages/agent-server/src/serve/mounts/custom.ts:20": [{ "text": "const RESERVED = [\"studio\", \"health\", \"metrics\", \"mcp\", \"a2a\", \"docs\", \"openapi\", \"openapi.json\", \"threads\", \"runs\", \"crons\", \"store\", \"assistants\", \"assets\", \"index.html\"];", "sha": "13877ece992e" }],

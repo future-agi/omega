@@ -455,13 +455,13 @@ export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition
           }
         }
         const files = await eraseForgottenFiles(erased, deps.memory, deps.files);
-        if ([...files.receipts.values()].flat().some((file) => file.erased !== true)) unverified.add("original file kept"); if (files.copyLines.length > 0) unverified.add("shared brain copy kept");
+        if ([...files.receipts.values()].flat().some((file) => file.erased !== true)) unverified.add("original file kept"); if (files.copyLines.length > 0) unverified.add("shared brain copy kept"); if (files.backupLines.length > 0) unverified.add("upgrade backup kept");
         forgotten = forgotten.map((item, index) => {
           const { id } = erased[index]!, mediaFiles = files.receipts.get(id);
           return { ...item, verified: item.verified && !files.kept.has(id), ...(mediaFiles !== undefined ? { mediaFiles } : {}) };
         });
         const stillStored = await stillStoredCopies(context, erased), rest =
-          `${stillStored.length > 0 ? FORGET_STILL_STORED_NOTE : ""}${files.copyLines.length > 0 ? ` Tell them this too: ${files.copyLines.map((line) => line.trim()).join("; ")}` : ""}`;
+          `${stillStored.length > 0 ? FORGET_STILL_STORED_NOTE : ""}${files.copyLines.length + files.backupLines.length > 0 ? ` Tell them this too: ${[...files.copyLines, ...files.backupLines].map((line) => line.trim()).join("; ")}` : ""}`;
         const done = { forgotten: forgotten.length, erased: erased.map((record) => record.content), proof: forgotten, ...(stillStored.length > 0 ? { stillStored } : {}) };
         if (failed.length > 0) {
           return {
@@ -476,8 +476,8 @@ export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition
 }
 
 /** Why a forget receipt is not verified, as the model reads it: a fixed label with no path, id or text. */
-type ForgetUnverifiedCause = "file residual" | "audit residual" | "verification failed" | "original file kept" | "shared brain copy kept";
-const FORGET_UNVERIFIED_ORDER: readonly ForgetUnverifiedCause[] = ["file residual", "audit residual", "verification failed", "original file kept", "shared brain copy kept"];
+type ForgetUnverifiedCause = "file residual" | "audit residual" | "verification failed" | "original file kept" | "shared brain copy kept" | "upgrade backup kept";
+const FORGET_UNVERIFIED_ORDER: readonly ForgetUnverifiedCause[] = ["file residual", "audit residual", "verification failed", "original file kept", "shared brain copy kept", "upgrade backup kept"];
 
 /** The causes that keep one receipt from being verified (none for a verified receipt). */
 function forgetUnverifiedCausesOf(receipt: Awaited<ReturnType<typeof verifiablyDeleteMemory>>): ForgetUnverifiedCause[] {

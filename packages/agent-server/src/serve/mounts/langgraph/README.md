@@ -159,10 +159,11 @@ readinessProbe: { httpGet: { path: "/ok?check_db=1", port: 8080 } }
   same origin policy, CORS, authentication, auth action table decision, thread stamp,
   thread scope, caller-id create lock and per-user Idempotency-Key scoping as the
   Studio route.
-- `x-api-key` is accepted only as the serve bearer. Alone, it is checked as
+- `x-api-key` is accepted only as the serve bearer or the platform's own token. Alone, it is checked as
   `Bearer <key>`. Beside `Authorization`, the two must carry the same token (compared
   as SHA-256 digests in constant time), or the request is refused with 401. With custom
-  authentication, the hook receives the headers unchanged.
+  authentication, the hook receives the headers unchanged, but for a header that holds the
+  platform's own token, which is removed.
 - `x-api-key` is never forwarded upstream (proxy.ts). It is allowed in CORS request
   headers but never exposed. Core's `SENSITIVE_FIELD_NAMES` redacts it.
 - Dispatch credentials (`omega-dispatch.*`, in either header) are refused with 401.

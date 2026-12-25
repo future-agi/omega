@@ -9,7 +9,7 @@
 // the token itself out of the project's reach; `omega deploy` gives its containers the digest.
 
 import { createHash, randomBytes } from "node:crypto";
-import { chmodSync, closeSync, constants, fsyncSync, lstatSync, openSync, readFileSync, statSync, writeFileSync, writeSync, mkdirSync } from "node:fs";
+import { chmodSync, closeSync, constants, fsyncSync, lstatSync, openSync, readFileSync, rmSync, statSync, writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { isStudioToken } from "@omega/studio-protocol";
 
@@ -130,11 +130,15 @@ function createServeTokenFile(file: string, token: string): boolean {
     throw error;
   }
   try {
-    writeSync(fd, `${token}\n`);
+    writeFileSync(fd, `${token}\n`);
     fsyncSync(fd);
-  } finally {
+  } catch (error) {
+    // A full disk, for example: an empty or cut file would be read, and refused, by every later start.
     closeSync(fd);
+    rmSync(file, { force: true });
+    throw error;
   }
+  closeSync(fd);
   return true;
 }
 
@@ -175,12 +179,12 @@ export function checkPlatformCredentialDigest(digest: string, others: readonly s
 
 /**
  * A copy of `env` without the server's own credentials: the serve token, the revision control digest, the platform
- * credential digest, the dispatch verification keys and the run store mask key (OMEGA_RUN_STORE_MASK_KEY). The project's worker and a manifest Python policy's worker start
+ * credential digest, the platform token digest, the dispatch verification keys and the run store mask key (OMEGA_RUN_STORE_MASK_KEY). The project's worker and a manifest Python policy's worker start
  * from this copy (a LangGraph `auth.path` worker drops every OMEGA_* variable instead, auth/langgraph-auth.ts).
  */
 export function withoutServerCredentials(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const copy = { ...env };
-  for (const name of Object.keys(copy)) if (name.toUpperCase() === "OMEGA_DISPATCH_PUBLIC_KEYS" || name.toUpperCase() === "OMEGA_RUN_STORE_MASK_KEY") delete copy[name];
+  for (const name of Object.keys(copy)) if (name.toUpperCase() === "OMEGA_DISPATCH_PUBLIC_KEYS" || name.toUpperCase() === "OMEGA_RUN_STORE_MASK_KEY" || name.toUpperCase() === SERVE_PLATFORM_TOKEN_DIGEST_ENV) delete copy[name];
   delete copy[SERVE_TOKEN_ENV];
   delete copy[REVISION_CONTROL_DIGEST_ENV];
   delete copy[PLATFORM_CREDENTIAL_DIGEST_ENV];
@@ -195,4 +199,27 @@ export function withoutServerCredentials(env: NodeJS.ProcessEnv): NodeJS.Process
 export function checkRevisionControlDigest(controlDigest: string, serveToken: string): void {
   const serve = isServeTokenDigest(serveToken) ? serveToken.toLowerCase() : serveTokenDigest(serveToken);
   if (controlDigest.trim().toLowerCase() === serve) throw new Error(`${REVISION_CONTROL_DIGEST_ENV} must differ from the serve token's digest.`);
+}
+
+/** The variable that holds the digest of the platform's own token, `sha256:<64 hex digits>`: a second bearer beside the serve token. */
+export const SERVE_PLATFORM_TOKEN_DIGEST_ENV = "OMEGA_SERVE_PLATFORM_TOKEN_DIGEST";
+
+/**
+ * The digest of the platform's own token from `env`, or undefined when the variable is not set. A value that is empty or
+ * not `sha256:<64 hex digits>` is refused, and so is one equal to `others`, the other credential digests this server
+ * holds, so one token cannot pass for two callers. Both messages are fixed and name no value.
+ */
+export function servePlatformTokenDigest(env: Readonly<NodeJS.ProcessEnv>, others: readonly (string | undefined)[]): string | undefined {
+  const given = Object.hasOwn(env, SERVE_PLATFORM_TOKEN_DIGEST_ENV) ? env[SERVE_PLATFORM_TOKEN_DIGEST_ENV] : undefined;
+  if (given === undefined) return undefined;
+  const digest = given.trim().toLowerCase();
+  if (!isServeTokenDigest(digest)) {
+    throw new ServeTokenError(`${SERVE_PLATFORM_TOKEN_DIGEST_ENV} must be sha256:<64 hex digits>, the digest of the platform's own token. ` +
+      "Make one with omega serve token --file <path>, or remove the variable.");
+  }
+  if (others.some((other) => other?.trim().toLowerCase() === digest)) {
+    throw new ServeTokenError(`${SERVE_PLATFORM_TOKEN_DIGEST_ENV} must differ from every other credential digest this server holds. ` +
+      "Give the platform a token of its own, or remove the variable.");
+  }
+  return digest;
 }

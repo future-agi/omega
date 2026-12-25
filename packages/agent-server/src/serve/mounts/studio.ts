@@ -21,7 +21,7 @@ export function receiptActor(principal: ServePrincipal | undefined): string | un
 export function receiptActor(principal: ServePrincipal | undefined): string | undefined {
   if (principal === undefined) return undefined;
   if (principal.kind === "token") return "token";
-  // The platform's service identity (project authentication only) has its own actor, never the operator's "token" or a user's.
+  // The platform's service identity has its own actor, never the operator's "token" or a user's.
   if (principal.kind === "service") return "service";
   if (principal.kind === "dispatch") return `dispatch.v1.${Buffer.from(JSON.stringify(principal.id.slice(9))).toString("base64url")}`;
   const id = principal.id;

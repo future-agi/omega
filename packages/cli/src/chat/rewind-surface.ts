@@ -1,6 +1,7 @@
 import type { Message } from "@omega/core";
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import { regExpTest } from "../own-fields.js";
+import { isUnfinishedTurnNote } from "./unfinished-turn-steps.js";
 import type {
   RewindCheckpointStore,
   RewindDiffSummary,
@@ -277,13 +278,16 @@ function parseRewindArgs(line: string, globalJson: boolean): ParsedRewindArgs {
   };
 }
 
+/** The list of finished steps behind a stopped or failed turn is a user row too, and part of that turn. */
+const beginsTurn = (row: Message | undefined): boolean => row?.role === "user" && !isUnfinishedTurnNote(row);
+
 function previewRewindConversation(history: readonly Message[], turnsToRemove: number): RewindResult {
   let removedTurns = 0;
   let removedMessages = 0;
   let end = history.length;
   while (removedTurns < turnsToRemove && end > 0) {
     let start = end - 1;
-    while (start >= 0 && history[start]?.role !== "user") {
+    while (start >= 0 && !beginsTurn(history[start])) {
       start -= 1;
     }
     if (start < 0) {
@@ -301,7 +305,7 @@ function rewindConversation(history: Message[], turnsToRemove: number): RewindRe
   let removedMessages = 0;
   while (removedTurns < turnsToRemove && history.length > 0) {
     let start = history.length - 1;
-    while (start >= 0 && history[start]?.role !== "user") {
+    while (start >= 0 && !beginsTurn(history[start])) {
       start -= 1;
     }
     if (start < 0) {

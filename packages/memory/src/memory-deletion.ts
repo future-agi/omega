@@ -239,7 +239,7 @@ export async function verifiablyDeleteMemory(
   store: MemoryStore,
   recordId: string,
   options: VerifiableDeleteOptions = {}
-): Promise<MemoryDeletionReceipt> { return receiptOfErase(store, recordId, options); } /** One record's receipt; with `set`, the record goes with the others of the set in one write, and everything else is as for one. */ async function receiptOfErase(store: MemoryStore, recordId: string, options: VerifiableDeleteOptions, set?: MemorySetErase): Promise<MemoryDeletionReceipt> { return serializeMemoryErase(store, recordId, () => receiptOverHardlinkedRead(recordId, options, () => runMemoryErasureCall(async (): Promise<MemoryDeletionReceipt> => { // R6 F-C: the identity pins this erase makes are its own, and go when it ends
+): Promise<MemoryDeletionReceipt> { return receiptOfErase(store, recordId, options, eraseCalls(store)); } /** One record's receipt, by way of `calls`; with `set`, the record goes with the others of the set in one write, and everything else is as for one. */ async function receiptOfErase(store: MemoryStore, recordId: string, options: VerifiableDeleteOptions, calls: EraseCalls, set?: MemorySetErase): Promise<MemoryDeletionReceipt> { return serializeMemoryErase(store, recordId, () => receiptOverHardlinkedRead(recordId, options, () => runMemoryErasureCall(async (): Promise<MemoryDeletionReceipt> => { // R6 F-C: the identity pins this erase makes are its own, and go when it ends
   const now = options.now ?? (() => new Date().toISOString());
   const cascadeLinks = options.cascadeLinks ?? true;
   const redactAuditContent = options.redactAuditContent ?? true;
@@ -265,7 +265,7 @@ export async function verifiablyDeleteMemory(
   const erasedInSet = set !== undefined && await set.erased(recordId, referencingLinkIds);
   if (cascadeLinks && connector !== undefined) {
     for (const linkId of referencingLinkIds) {
-      if (erasedInSet ? set!.ownsLink(linkId, recordId) : await connector.deleteLink(linkId)) {
+      if (erasedInSet ? set!.ownsLink(linkId, recordId) : await calls.deleteLink.next(linkId)) {
         cascadedLinkIds.push(linkId);
       }
     }
@@ -274,7 +274,7 @@ export async function verifiablyDeleteMemory(
   }
 
   // Delete the record, redacting the delete-op audit content unless told otherwise.
-  const viewMark = tenantViewDeleteMark(); const deleted = erasedInSet || await store.delete(recordId, { redactContent: redactAuditContent }); erasureViewRefusal(store, tenantViewDeletedSince(recordId, viewMark)); await eraseOwnScopeDerivedFacts(store, target, redactAuditContent, connector !== undefined, singleOrg); // P1-10: facts derived from the erased record, its own tenant and scope only
+  const viewMark = tenantViewDeleteMark(); const deleted = erasedInSet || await calls.delete.next(recordId, { redactContent: redactAuditContent }) as boolean; erasureViewRefusal(store, tenantViewDeletedSince(recordId, viewMark)); await eraseOwnScopeDerivedFacts(store, target, redactAuditContent, connector !== undefined, singleOrg); // P1-10: facts derived from the erased record, its own tenant and scope only
   // prune persisted session-digest records referencing the erased turn so quoted text is gone on disk/store.
   const digestPrune = deleted || target !== undefined
     ? await pruneSessionDigestsForErasedRecord(store, recordId, {
@@ -837,7 +837,7 @@ export async function verifiablyDeleteMemories(
   recordIds: readonly string[],
   options: VerifiableDeleteOptions = {}
 ): Promise<MemorySetDeletionReceipt[]> {
-  const ids = [...new Set(recordIds)], oneWrite = erasesInOneWrite(store, ids, options);
+  const ids = [...new Set(recordIds)], calls = await askForSetErase(store, ids, options);
   const requested = new Set(ids);
   const connector = isMemoryConnector(store) ? store : undefined;
   const before = new Map<string, MemoryRecord>(); // the caller's view of the requested records before the erase, compared in memory only
@@ -847,8 +847,8 @@ export async function verifiablyDeleteMemories(
   for (const [index, recordId] of ids.entries()) {
     const target = before.get(recordId), content = target === undefined ? undefined : contentString(target.content);
     if (content !== undefined && ids.some((other, at) => at > index && before.has(other) && (contentString(before.get(other)!.content) === content || recordHoldsText(before.get(other)!, content)))) copyHeldInSet.set(recordId, await captureErasureCopyScope(store, recordId));
-    if (!oneWrite) receipts.set(recordId, await verifiablyDeleteMemory(store, recordId, options));
-  } if (oneWrite) for (const [recordId, receipt] of await receiptsOfSetErase(store, ids, options)) receipts.set(recordId, copyHeldInSet.has(recordId) && receipt.verified ? { ...receipt, setErase: true } : receipt);
+    if (!calls.oneWrite) receipts.set(recordId, await receiptOfErase(store, recordId, options, calls));
+  } if (calls.oneWrite) for (const [recordId, receipt] of await receiptsOfSetErase(store, ids, options, calls)) receipts.set(recordId, copyHeldInSet.has(recordId) && receipt.verified ? { ...receipt, setErase: true } : receipt);
   for (const [recordId, copy] of copyHeldInSet) {
     const first = receipts.get(recordId)!;
     if (connector === undefined || copy?.mac === undefined || !setEraseCopySignature(first, options)) continue;
@@ -993,17 +993,43 @@ export async function recheckMemoryDeletionReceipt(store: MemoryStore, receipt: 
 }
 
 // ---- a set erase in one write of the file ----
-import { eraseMemoryRecords } from "./stores/memory.js";
+import { CallsForRecords } from "./internal/calls-for-records.js";
+import { eraseWithReceipts } from "./internal/erase-with-receipts.js";
+import { memoryEraseSteps, memoryEraseTogether } from "./stores/memory-shared-puts.js";
 import { pinMemoryErasureDocument } from "./stores/memory-tombstones.js";
 
 /** Records erased in one write: fewer than the documents one process keeps pinned for its receipts. */
 const SET_ERASE_RECORDS = 2_000;
 
-/** Whether a set erase can go in one write: the file store itself (a view or a wrapper has rules of its own for a delete), and the full erase. */
-function erasesInOneWrite(store: MemoryStore, ids: readonly string[], options: VerifiableDeleteOptions): boolean {
-  return ids.length > 1 && store instanceof FileMemoryStore && options.redactAuditContent !== false && options.cascadeLinks !== false
-    && store.delete === FileMemoryStore.prototype.delete && store.deleteLink === FileMemoryStore.prototype.deleteLink
-    && store.redactMemoryOperations === FileMemoryStore.prototype.redactMemoryOperations;
+/** The store's `delete` and `deleteLink` for the records of one request, each asked for as often as an erase one by one asks. */
+interface EraseCalls { readonly delete: CallsForRecords; readonly deleteLink: CallsForRecords }
+
+/** With `records` and `links` the calls for so many are asked for now, else each when it is called. */
+function eraseCalls(store: MemoryStore, records = 0, links = 0): EraseCalls {
+  return {
+    delete: new CallsForRecords(store, "delete", records, memoryEraseTogether),
+    deleteLink: new CallsForRecords(store, "deleteLink", links, memoryEraseSteps)
+  };
+}
+
+/**
+ * Asks `store` for the calls a set erase needs. `oneWrite`: the set can go in one write, because it is the full erase and each call is the file store's own.
+ * A `delete`, `deleteLink` or `redactMemoryOperations` of the caller's own (a wrapper, a subclass, a `Proxy` around the function, a spy) has rules of its
+ * own: it is then called for each record, as in {@link verifiablyDeleteMemory}. So is the `delete` of every other store, and of a tenant view.
+ */
+async function askForSetErase(store: MemoryStore, ids: readonly string[], options: VerifiableDeleteOptions): Promise<EraseCalls & { readonly oneWrite: boolean }> {
+  if (ids.length < 2 || !(store instanceof FileMemoryStore) || options.redactAuditContent === false || options.cascadeLinks === false) return { ...eraseCalls(store), oneWrite: false };
+  const links = await linksOfAny(store, new Set(ids));
+  const calls = eraseCalls(store, ids.length, links);
+  const oneWrite = links !== undefined && calls.delete.known && (links === 0 || calls.deleteLink.known) && memoryEraseSteps.has(store.redactMemoryOperations);
+  return { ...calls, oneWrite };
+}
+
+/** How many links name one of `ids`; `undefined` when the store cannot read them: each erase then says so on its own receipt. */
+async function linksOfAny(store: FileMemoryStore, ids: ReadonlySet<string>): Promise<number | undefined> {
+  try {
+    return (await store.listLinks()).filter(({ sourceId, targetId }) => ids.has(sourceId) || ids.has(targetId)).length;
+  } catch { return undefined; }
 }
 
 /** What the receipts of one set share: each reads what it needs, waits for the one write, and verifies in its turn. */
@@ -1045,14 +1071,14 @@ class MemorySetErase {
   }
 
   /** The write is done and `gone` went with it. */
-  written(gone: readonly string[]): void { this.gone = new Set(gone); }
+  written(gone: ReadonlySet<string>): void { this.gone = gone; }
   go(id: string): void { this.turns.get(id)?.go(this.gone.has(id)); }
   fail(error: unknown): void { for (const { fail } of this.turns.values()) fail(error); }
 }
 
 /** The receipts of `ids`, each made as {@link verifiablyDeleteMemory} makes one, around one write per {@link SET_ERASE_RECORDS} records. */
-async function receiptsOfSetErase(store: MemoryStore, ids: readonly string[], options: VerifiableDeleteOptions): Promise<ReadonlyMap<string, MemoryDeletionReceipt>> {
-  const receipts = new Map<string, MemoryDeletionReceipt>();
+async function receiptsOfSetErase(store: MemoryStore, ids: readonly string[], options: VerifiableDeleteOptions, calls: EraseCalls): Promise<ReadonlyMap<string, MemoryDeletionReceipt>> {
+  const receipts = new Map<string, MemoryDeletionReceipt>(), eraseTogether = memoryEraseTogether.get(calls.delete.first as object)!;
   for (let start = 0; start < ids.length; start += SET_ERASE_RECORDS) {
     const chosen = ids.slice(start, start + SET_ERASE_RECORDS), set = new MemorySetErase(store, chosen), running = new Map<string, Promise<MemoryDeletionReceipt>>();
     try {
@@ -1060,12 +1086,12 @@ async function receiptsOfSetErase(store: MemoryStore, ids: readonly string[], op
       // holds its record's turn until the write, so every set takes the turns in the same order, whatever order it was given: two sets
       // that share records then never wait for each other.
       for (const id of [...chosen].sort()) {
-        const arrived = set.arrival(id), receipt = receiptOfErase(store, id, options, set);
+        const arrived = set.arrival(id), receipt = receiptOfErase(store, id, options, calls, set);
         receipt.catch(() => undefined); // awaited below
         running.set(id, receipt);
         await Promise.race([arrived, receipt]); // a receipt that ends here refused the file: its record is not erased
       }
-      set.written(await eraseMemoryRecords(store, set.waiting));
+      set.written(await eraseTogether(store, set.waiting));
       for (const [id, receipt] of running) {
         set.go(id);
         receipts.set(id, await receipt);
@@ -1078,6 +1104,17 @@ async function receiptsOfSetErase(store: MemoryStore, ids: readonly string[], op
   }
   return receipts;
 }
+
+eraseWithReceipts.set(verifiablyDeleteMemories, async (store, recordIds, options = {}) => {
+  const ids = [...new Set(recordIds)], calls = await askForSetErase(store, ids, options);
+  const together = new Map(calls.oneWrite ? await receiptsOfSetErase(store, ids, options, calls) : []);
+  const receipts: MemoryDeletionReceipt[] = [];
+  for (const id of recordIds) {
+    receipts.push(together.get(id) ?? await receiptOfErase(store, id, options, calls));
+    together.delete(id); // the next position with this id looks for it again
+  }
+  return receipts;
+});
 
 /** Whether `record` holds `text` in its content, a tag or its metadata: the same text, or a longer one with it inside. */
 function recordHoldsText(record: MemoryRecord, text: string): boolean {
@@ -1141,3 +1178,8 @@ async function ownerRule(store: MemoryStore, recordId: string, receipt: MemoryDe
   };
 }
 import { memoryStoreOwnerMarker } from "./stores/memory-audit-digests.js";
+
+/** How many remote mirrors an erase in `store` also asks. @internal */
+export function remoteMemoryMirrorCount(store: MemoryStore): number {
+  return collectRemoteMirrors(store).length;
+}

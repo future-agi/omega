@@ -37,7 +37,10 @@ import { resolveSlashMenuEnter } from "./tui/slash-menu-enter.js";
 import { computeSlashMenus } from "./tui/slash-menu-state.js";
 import { SLASH_NAMES_AFTER_1_9_0, SLASH_NAMES_THAT_RAN_ANOTHER } from "./tui/slash-newer-commands.js";
 import { adoptSavedTranscript, CHAT_TRANSCRIPT_METADATA_KEY, restoreTranscript } from "./session-controls.js";
-import { liveChatSessionRef } from "./session-switch.js";
+import { buildReviewPrompt } from "./prompt-workflow-surface.js";
+import { liveChatSessionRef, switchLiveChatSession } from "./session-switch.js";
+import { ChatSessionStoreV2 } from "./session-store-v2.js";
+import { persistTranscript } from "./session-controls.js";
 import { pendingChatRelaunch, takeChatRelaunch } from "./chat-relaunch.js";
 import { createChatHardBudgetController } from "./hard-budget.js";
 import { CHAT_RESTART_ENV, readRestartNote } from "./restart-note.js";
@@ -415,14 +418,14 @@ describe("true status: chat surfaces state their true status", () => {
     expect(dispatchBehaviour(runtime, "/deep-research")).toBe("runs");
     expect(receipt.workflowEquivalent).toBe(2);
     expect(receipt.equivalents).toEqual([
-      { externalCommand: "/background", servedBy: "/background [researcher|coder] <task>" },
+      { externalCommand: "/background", servedBy: "/background [role] <task>" },
       { externalCommand: "/deep-research", servedBy: "/deep-research <question>" }
     ]);
     expect([receipt.covered, receipt.total, receipt.missing]).toEqual([67, 108, 39]); // /cd is native now
     expect(receipt.coverageRule).toBe(
       "covered counts native and native-alias rows whose command runs in this chat; a workflow-equivalent row is counted apart, as an equivalent, never as covered; guidance-only and not-available rows are missing"
     );
-    const equivalent = "2 equivalent (/background, served by /background [researcher|coder] <task>; /deep-research, served by /deep-research <question>)";
+    const equivalent = "2 equivalent (/background, served by /background [role] <task>; /deep-research, served by /deep-research <question>)";
     await runtime.registry.dispatch("/platforms --parity", runtime.context);
     await runtime.registry.dispatch("/platforms", runtime.context);
     const text = out.text();
@@ -3358,6 +3361,52 @@ describe("chat slash-command composition", () => {
     });
   });
 
+  describe("/delete confirm in a chat that began on a full disk, and so has no record", () => {
+    const setup = async () => {
+      const workspaceRoot = tempWorkspace();
+      const store = new ChatSessionStoreV2(path.join(workspaceRoot, "chat-sessions.json"));
+      const agent = { id: "fixture-agent", name: "Fixture Agent", instructions: "", model: "fixture-model" };
+      const before = [{ role: "user", content: "before" }, { role: "assistant", content: "ok" }];
+      const first = await store.create({ agent, input: { input: "", sessionId: "chat-first", workspaceId: "project-fixture" }, metadata: { chatSessionId: "chat-first", projectId: "project-fixture", transcript: before } });
+      const out = capture();
+      const runtime = createChatSlashComposition({ ...fixtureInput({ out, workspaceRoot }), sessionStore: store, sessionId: "chat-first", sessionRecord: first });
+      switchLiveChatSession(store, { sessionId: "chat-second", recordId: "chat-unsaved-second" });
+      const nextTurnIsSaved = async () => {
+        expect(await persistTranscript(store, first.id, [{ role: "user", content: "after" }, { role: "assistant", content: "ok" }])).toMatchObject({ saved: true });
+        expect((await store.list()).map((record) => record.metadata?.["chatSessionId"]).sort()).toEqual(["chat-first", liveChatSessionRef(store)!.sessionId].sort());
+        expect(await store.get(first.id)).toMatchObject({ metadata: { transcript: before } });
+      };
+      return { store, out, runtime, nextTurnIsSaved };
+    };
+
+    it("saves the later turns in a new chat when there is room again", async () => {
+      const { store, runtime, nextTurnIsSaved } = await setup();
+      await expect(runtime.registry.dispatch("/delete confirm", runtime.context)).resolves.toBe(true);
+      expect(liveChatSessionRef(store)!.recordId).not.toBe("chat-unsaved-second");
+      await nextTurnIsSaved();
+    });
+
+    it("saves the later turns when the disk was still full at the delete", async () => {
+      const { runtime, nextTurnIsSaved } = await setup();
+      const hooks = globalThis as Record<symbol, unknown>, name = Symbol.for("omega.fileStoreLock.hooks");
+      hooks[name] = { beforeTake: () => Promise.reject(Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" })) };
+      try {
+        await expect(runtime.registry.dispatch("/delete confirm", runtime.context)).resolves.toBe(true);
+      } finally {
+        delete hooks[name];
+      }
+      await nextTurnIsSaved();
+    });
+
+    it("stays the same chat when the delete was refused", async () => {
+      const { store, out, runtime } = await setup();
+      store.deleteRecord = () => Promise.reject(Object.assign(new Error("EACCES: permission denied, mkdir"), { code: "EACCES" }));
+      await expect(runtime.registry.dispatch("/delete confirm", runtime.context)).resolves.toBe(true);
+      expect(out.text()).toContain("could not be removed: permission denied (EACCES)");
+      expect(liveChatSessionRef(store)).toEqual({ sessionId: "chat-second", recordId: "chat-unsaved-second" });
+    });
+  });
+
   it("threads latest workflow receipt into composed /archive and /delete without queuing a model turn", async () => {
     const out = capture();
     let modelRuns = 0;
@@ -5316,6 +5365,19 @@ describe("chat slash-command composition", () => {
       blocker: "needs setup: next action Inspect /getstarted --json before claiming setup readiness.",
       last: { available: true },
     });
+  });
+
+  it("ticks the getting-started rows from this chat's history and lanes", async () => {
+    const out = capture();
+    const input = fixtureInput({ out });
+    input.history.push({ role: "user", content: buildReviewPrompt("") }, { role: "assistant", content: "No findings." });
+    const runtime = createChatSlashComposition(input);
+
+    await expect(runtime.registry.dispatch("/getstarted ready", runtime.context)).resolves.toBe(true);
+
+    expect(out.text()).toContain("✓ Finish and review the unit");
+    expect(out.text()).toContain("○ Run work with a team");
+    expect(out.text()).toContain("○ Keep lessons for the next project");
   });
 
   it("threads latest workflow receipt into composed /memory status without queuing a model turn", async () => {

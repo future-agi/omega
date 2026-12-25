@@ -153,10 +153,11 @@ const PLACES: Readonly<Record<string, Place>> = {
     1,
     "exempt: reads the provider's declaration for a release contract; sends nothing",
   ],
-  "providers/providers-command.ts > check": [
-    1,
-    "exempt: checks a key by listing models; no model is called",
-  ],
+  // --live asks before the key is read; without it nothing is sent.
+  "providers/providers-command.ts > check": [1, "checked"],
+  "providers/custom-provider-check.ts > openAsChat": [1, "passes"],
+  "providers/custom-provider-check.ts > showCustomProviderHeaders": [1, "exempt: sends nothing"],
+  "providers/custom-provider-check.ts > tryCustomProvider": [1, "checked"],
 };
 
 /**

@@ -4,9 +4,9 @@
   "docs": {
     "docs/public-docs/integrations/memory/mongodb.md": {
       "packages/core/src/contexts.ts:242-254": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/core/src/runtime.ts:10133-10197": [{ "text": "// An automatic write the screen refuses is skipped (traced), never failing a completed run.", "sha": "7fb43d9884be" }],
-      "packages/core/src/runtime.ts:11166": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, pack === undefined || (recallPlacementIs(agent, \"turn\") && pack === contextPack) ? \"\" : renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "5fdc9d0f669a" }],
-      "packages/core/src/runtime.ts:12363-12375": [{ "text": "function automaticConversationWriteScope(policy: AgentSpec[\"memory\"], runScope: RunScope): MemoryScope {", "sha": "b756bb002b52" }],
+      "packages/core/src/runtime.ts:10203-10267": [{ "text": "// An automatic write the screen refuses is skipped (traced), never failing a completed run.", "sha": "7fb43d9884be" }],
+      "packages/core/src/runtime.ts:11236": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, pack === undefined || (recallPlacementIs(agent, \"turn\") && pack === contextPack) ? \"\" : renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "5fdc9d0f669a" }],
+      "packages/core/src/runtime.ts:12433-12445": [{ "text": "function automaticConversationWriteScope(policy: AgentSpec[\"memory\"], runScope: RunScope): MemoryScope {", "sha": "b756bb002b52" }],
       "packages/memory/src/backends/memory-mongodb-client.ts:221": [{ "text": "});", "sha": "29576b54e255" }],
       "packages/memory/src/backends/memory-mongodb-client.ts:283-300": [{ "text": "parseBooleanQueryParam(parsed.searchParams.get(\"tlsAllowInvalidCertificates\")) === true", "sha": "c5eeae7df40f" }],
       "packages/memory/src/backends/memory-mongodb-client.ts:32-38": [{ "text": "*", "sha": "3432f6dbc48c" }],

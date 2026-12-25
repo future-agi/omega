@@ -22,6 +22,7 @@ import { randomUUID } from "node:crypto";
 import { lstatSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { collapseTerminalProgressAndRepeats } from "./salience-output-compressor.js";
+import { editedCallMessage } from "./approval-arguments.js";
 import { ownField } from "./own-fields.js";
 import { withBuiltInToolIdentity } from "./built-in-tool-identity.js";
 import { isPathInsideRoot } from "./path-containment.js";
@@ -328,6 +329,7 @@ async function executeVerifierTool(
       : PROBE_COMMAND_TIMEOUT_MS;
     let approvedCommand = command;
     let approvedCwd = cwd;
+    let approvalReason: unknown;
     if (approveShellProbe !== undefined) {
       const decision = await approveShellProbe({
         id: call.id,
@@ -360,8 +362,14 @@ async function executeVerifierTool(
           }
           approvedCwd = editedCwd.trim();
         }
+        approvalReason = ownField(decision, "reason");
       }
     }
+    // A person ran another command than the one asked for: the verifier is told, so it does not judge by a check that never ran.
+    const ranOutput = (output: JsonObject): string => JSON.stringify(
+      approvedCommand === command && approvedCwd === cwd ? output
+        : editedCallMessage({ command: approvedCommand, cwd: approvedCwd, timeoutMs }, output, typeof approvalReason === "string" ? approvalReason : undefined)
+    );
     try {
       const res = await sandbox.run({
         command: "bash",
@@ -370,14 +378,14 @@ async function executeVerifierTool(
         timeoutMs,
         signal
       });
-      return JSON.stringify({
+      return ranOutput({
         ok: res.exitCode === 0,
         exitCode: res.exitCode,
         stdout: clipOutput(res.stdout),
         stderr: clipOutput(res.stderr)
       });
     } catch (error) {
-      return JSON.stringify({
+      return ranOutput({
         ok: false,
         error: error instanceof Error ? error.message : String(error)
       });

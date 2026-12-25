@@ -306,6 +306,11 @@ const DA_REPLY_EVENT = /^\x1b\[[?>][0-9;]*c$/;
 const DA_REPLY_STRIPPED = /^\[[?>][0-9;]*c$/;
 /** The OSC introducer as Ink emits it: its own event, ESC attached. */
 const OSC_OPEN_EVENT = "\x1b]";
+/** The DCS introducer, which opens the terminal's answer to a question for its name (`ESC P >|kitty(0.43.1) ESC \`). */
+const DCS_OPEN_EVENT = "\x1bP";
+/** The start of a name answer, and one whose ESC Ink delivered alone. */
+const NAME_PAYLOAD_START = ">|";
+const NAME_STRIPPED_START = "P>|";
 /** String Terminator (`ESC \`) as Ink emits it: its own event. */
 const ST_EVENT = "\x1b\\";
 /** The start of an OSC reply's payload: the command number and its `;` (`11;` for a background answer). */
@@ -319,6 +324,12 @@ const OSC_STRIPPED_START = /^\]\d+;/;
 const OSC_REPLY_MAX = 64;
 /** What ends a payload: BEL and the 8-bit String Terminator end the reply; a line break cuts it. */
 const OSC_PAYLOAD_END = /[\x07\x9c\r\n]/;
+
+/** Who asked the terminal for its name, and takes the answer. */
+export interface TerminalNameReply {
+  readonly expected: () => boolean;
+  readonly answered: (name: string) => void;
+}
 
 export interface TerminalReplyFilter {
   /**
@@ -348,13 +359,20 @@ export interface TerminalReplyFilter {
  *
  * Pure state machine; `now` is injectable for tests.
  */
-export function createTerminalReplyFilter(options: { readonly windowMs?: number; readonly now?: () => number; readonly onAttributes?: (reply: string) => void } = {}): TerminalReplyFilter {
+export function createTerminalReplyFilter(options: { readonly windowMs?: number; readonly now?: () => number; readonly onAttributes?: (reply: string) => void; readonly nameReply?: TerminalNameReply } = {}): TerminalReplyFilter {
   const now = options.now ?? (() => Date.now());
   const closesAt = now() + (options.windowMs ?? TERMINAL_REPLY_WINDOW_MS);
   /** `open`: `ESC ]` seen, payload not yet; `body`: inside the payload; `esc`: a lone ESC inside it. */
   let state: "idle" | "open" | "body" | "esc" = "idle";
   let swallowed = 0;
   let typed = false;
+  /** The answer to the question for the terminal's name, while it is being read. */
+  let name: string | undefined;
+  const finish = (): void => {
+    state = "idle";
+    if (name !== undefined) options.nameReply?.answered(name.slice(NAME_PAYLOAD_START.length));
+    name = undefined;
+  };
   const armed = (): boolean => !typed || now() < closesAt;
   const deliver = (event: string): string => {
     typed = true;
@@ -369,10 +387,12 @@ export function createTerminalReplyFilter(options: { readonly windowMs?: number;
     const end = event.search(OSC_PAYLOAD_END);
     if (swallowed + (end >= 0 ? end : event.length) > OSC_REPLY_MAX) {
       state = "idle";
+      name = undefined;
       return deliver(event);
     }
+    if (name !== undefined) name += end >= 0 ? event.slice(0, end) : event;
     if (end >= 0) {
-      state = "idle";
+      finish();
       const cut = event[end] === "\r" || event[end] === "\n";
       const rest = event.slice(cut ? end : end + 1);
       return rest.length > 0 ? deliver(rest) : undefined;
@@ -388,6 +408,12 @@ export function createTerminalReplyFilter(options: { readonly windowMs?: number;
         return void options.onAttributes?.(event);
       }
       if (state === "idle") {
+        if (options.nameReply?.expected() === true && (event === DCS_OPEN_EVENT || event.startsWith(NAME_STRIPPED_START))) {
+          name = "";
+          swallowed = 0;
+          state = "open";
+          return event === DCS_OPEN_EVENT ? undefined : payload(event.slice(1));
+        }
         if (!armed()) {
           return deliver(event);
         }
@@ -403,18 +429,19 @@ export function createTerminalReplyFilter(options: { readonly windowMs?: number;
         return DA_REPLY_STRIPPED.test(event) ? void options.onAttributes?.(event) : deliver(event);
       }
       if (state === "esc") {
-        state = "idle"; // the lone ESC was the first half of a split terminator, or the reply is over
+        finish(); // the lone ESC was the first half of a split terminator, or the reply is over
         return event.startsWith("\\") ? (event.length > 1 ? deliver(event.slice(1)) : undefined) : deliver(event);
       }
       if (event === ST_EVENT) {
-        state = "idle";
+        finish();
         return undefined;
       }
       if (state === "body" && event === REPLY_ESC) {
         state = "esc";
         return undefined;
       }
-      if (event.startsWith(REPLY_ESC) || (state === "open" && !OSC_PAYLOAD_START.test(event))) {
+      if (event.startsWith(REPLY_ESC) || (state === "open" && !(name === undefined ? OSC_PAYLOAD_START.test(event) : event.startsWith(NAME_PAYLOAD_START)))) {
+        name = undefined;
         state = "idle"; // not a reply after all: deliver this event as it is
         return deliver(event);
       }

@@ -75,7 +75,7 @@ const STATISTICAL_DEFINITION_LABELS: Readonly<Record<StatisticalDefinition, stri
 
 export function statisticalDefinitionFromTask(taskText: string): StatisticalDefinition | undefined {
   const affirmativeTask = String(taskText ?? "").replace(
-    /\b(?:not|rather\s+than|instead\s+of|do\s+not\s+use|don't\s+use)\s+(?:one\s+)?(?:population|sample|unbiased|overall|pooled|combined|group(?:ed|wise))?\s*(?:standard\s+deviation|std\.?\s*dev(?:iation)?|variance|median)\b/giu,
+    /\b(?:not|rather\s+than|instead\s+of|do\s+not\s+use|don't\s+use)\s+(?:one\s+)?(?:(?:population|sample|unbiased|overall|pooled|combined|group(?:ed|wise))\s*)?(?:standard\s+deviation|std\.?\s*dev(?:iation)?|variance|median)\b/giu,
     "",
   );
   const matches = STATISTICAL_DEFINITION_PATTERNS

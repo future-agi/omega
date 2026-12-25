@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ChatCompletionsCompatibleProvider } from "@omega/core";
 import type { Message, ModelProvider, ModelRequest, ModelStreamEvent, ModelToolSchema } from "@omega/core";
 import { CHAT_AGENT_ID } from "./agent-runtime.js";
 import {
@@ -175,6 +176,87 @@ describe("chat tool surface: discovery", () => {
     expect(systemText(shaped)).toBe("SYSTEM");
     expect(loadedGuidanceText(shaped)).toContain("# Loaded tools");
     expect(loadedGuidanceText(shaped)).toContain("Use `safety_status`");
+  });
+
+  it.each([true, undefined] as const)(
+    "sends the guidance at the end of the result that loaded the tool, not as a system message (keepsTurnHints: %s)",
+    async (keepsTurnHints) => {
+      const bodies: { messages: { role: string; content: string }[] }[] = [];
+      const provider = createDeferredToolsProvider(new ChatCompletionsCompatibleProvider({
+        id: "fixture",
+        model: "fixture",
+        baseUrl: "https://chat.test/v1",
+        apiKey: "k",
+        ...(keepsTurnHints ? { keepsTurnHints } : {}),
+        fetch: async (_url, init) => {
+          bodies.push(JSON.parse(String(init?.body)));
+          return Response.json({ id: "c", choices: [{ index: 0, message: { content: "ok" } }] });
+        },
+      }), surface);
+      const result = JSON.stringify({ ok: true, results: [{ name: "safety_status", score: 4 }] });
+      const found: Message[] = [
+        { role: "user", content: "What is the approval posture?" },
+        { role: "assistant", content: "", toolCalls: [{ id: "s1", name: "tool_search", arguments: { query: "approval" } }] },
+        { role: "tool", name: "tool_search", toolCallId: "s1", content: result },
+      ];
+      await provider.generate(request(found));
+      // A tool the message itself names is loaded before any call.
+      await provider.generate(request([{ role: "user", content: "run safety_status" }]));
+      const [searched, named] = bodies.map(({ messages }) => messages);
+      expect(searched!.map(({ role }) => role)).toEqual(["system", "user", "assistant", "tool"]);
+      expect(searched![0]!.content).toBe("SYSTEM");
+      expect(searched![3]!.content.startsWith(`${result}\n\n<system-reminder>\n# Loaded tools\n`)).toBe(true);
+      expect(named!.map(({ role }) => role)).toEqual(["system", "user"]);
+      expect(named![1]!.content.startsWith("run safety_status\n\n<system-reminder>\n# Loaded tools\n")).toBe(true);
+    },
+  );
+
+  it("keeps the guidance behind the result that loaded the tool while the turn goes on", () => {
+    const turn: Message[] = [
+      { role: "user", content: "What is the approval posture?" },
+      { role: "assistant", content: "", toolCalls: [{ id: "s1", name: "tool_search", arguments: { query: "approval" } }] },
+      { role: "tool", name: "tool_search", toolCallId: "s1", content: JSON.stringify({ ok: true, results: [{ name: "safety_status", score: 4 }] }) },
+    ];
+    const step = (n: number): Message[] => [
+      { role: "assistant", content: "", toolCalls: [{ id: `r${n}`, name: "file_read", arguments: { path: `f${n}` } }] },
+      { role: "tool", name: "file_read", toolCallId: `r${n}`, content: `file ${n}` },
+    ];
+    const hint: Message = { role: "system", content: "A hint of this step." };
+    const chat = { ...surface };
+    const at = (messages: Message[]): number =>
+      shapeChatToolSurfaceRequest(request(messages), chat).messages.findIndex(({ content }) => String(content).startsWith("# Loaded tools"));
+    // Index 0 is the system prompt, so the search result is message 3. A step's hint stays behind the guidance.
+    expect(at([...turn, hint])).toBe(4);
+    for (let n = 1; n <= 6; n += 1) {
+      turn.push(...step(n));
+      expect(at([...turn, hint])).toBe(4);
+      // A side request of the same chat in between does not move it.
+      expect(at([{ role: "user", content: `run safety_status ${n}` }])).toBe(2);
+    }
+    // The message it stood behind is gone, as after a compact: behind the newest one, and it stays there.
+    const later: Message[] = [{ role: "user", content: "Check safety_status again." }];
+    expect(at(later)).toBe(2);
+    expect(at([...later, ...step(7)])).toBe(2);
+  });
+
+  it("does not put the guidance between two results of one step when call ids repeat", () => {
+    const found = JSON.stringify({ ok: true, results: [{ name: "safety_status", score: 4 }] });
+    const search = { id: "call_0", name: "tool_search", arguments: { query: "approval" } };
+    const result: Message = { role: "tool", name: "tool_search", toolCallId: "call_0", content: found };
+    const first: Message[] = [
+      { role: "user", content: "What is the approval posture?" },
+      { role: "assistant", content: "", toolCalls: [search] },
+      result,
+    ];
+    const chat = { ...surface };
+    const roles = (messages: Message[]): string[] => shapeChatToolSurfaceRequest(request(messages), chat).messages.map(({ role }) => role);
+    expect(roles(first)).toEqual(["system", "user", "assistant", "tool", "developer"]);
+    const again: Message[] = [
+      { role: "assistant", content: "", toolCalls: [search, { id: "call_1", name: "file_read", arguments: { path: "a" } }] },
+      result,
+      { role: "tool", name: "file_read", toolCallId: "call_1", content: "a" },
+    ];
+    expect(roles([...first, ...again])).toEqual(["system", "user", "assistant", "tool", "assistant", "tool", "tool", "developer"]);
   });
 
   it("recovers offered names from a clipped tool_search result", () => {
