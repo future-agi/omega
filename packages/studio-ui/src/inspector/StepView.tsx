@@ -100,6 +100,8 @@ export interface StepViewProps {
   readonly openFork: ((index: number, nodeId: string | undefined) => void) | undefined;
   /** Reruns the selected whole turn from its stored input; absent when the page cannot start a run. */
   readonly runAgain?: ((runId: string) => void) | undefined;
+  /** Opens the whole state after a step (its index), with what changed in it: State and Diff, beside the map. */
+  readonly openState?: ((index: number) => void) | undefined;
   /** Opens every call at once (a link that asked for the step's calls, `tab=calls`). */
   readonly callsOpen?: boolean;
   /** Opens another run at this step's calls (the run a version took this step from). */
@@ -214,7 +216,7 @@ function TryHost({ run, graph, nodeId, name, entryId, agent, callId, pick, close
   );
 }
 
-function StepPage({ run, graph, nodeId, stepIndex, entryId, route, readOnly, visible = true, where, close, openFork, runAgain, callsOpen = false, openRunCalls, moreMenu = [], onTry, tryOff, tryRefusal, tryShown, scrollTo, child, time }: StepViewProps & {
+function StepPage({ run, graph, nodeId, stepIndex, entryId, route, readOnly, visible = true, where, close, openFork, openState, runAgain, callsOpen = false, openRunCalls, moreMenu = [], onTry, tryOff, tryRefusal, tryShown, scrollTo, child, time }: StepViewProps & {
   readonly onTry: ((callId: string) => void) | undefined; readonly tryShown: boolean; readonly scrollTo: string | undefined;
   /** Why this caller may not try a call (null: it may, or the page offers no try). */
   readonly tryOff: string | null; readonly tryRefusal: string | undefined;
@@ -288,12 +290,16 @@ function StepPage({ run, graph, nodeId, stepIndex, entryId, route, readOnly, vis
     && nodeForkPoints(run, nodeId, node.kind, checkpoint).replay < 0 ? () => runAgain(run.runId) : undefined;
   const compareHere = run !== undefined && after !== undefined && afterIndex > 0
     ? () => openCompare({ left: { runId: run.runId, checkpointId: checkpoints[afterIndex - 1]!.id }, right: { runId: run.runId, checkpointId: after.id } }) : undefined;
+  // The first step's saved point too: it holds what the run was given.
+  const stateAt = run === undefined || record === undefined || child !== undefined ? -1
+    : stepCheckpoints(run).findIndex((item) => item.phase === "after_superstep" && item.superstep === record.superstep);
   const pointKey = after === undefined ? undefined : `${run?.runId}:${after.id}`;
   const changesShown = pointKey !== undefined && changesOf === pointKey;
   const changed = after !== undefined && (diffState(checkpoints[afterIndex - 1]?.state, after.state)?.length ?? 0) > 0;
   const menu: StepMenuItem[] = [
     ...(changed ? [{ id: "changes", label: changesShown ? "Hide what changed in this step" : "Show what changed in this step", testId: "step-view-changes", select: () => setChangesOf(changesShown ? undefined : pointKey) }] : []),
     ...(compareHere === undefined ? [] : [{ id: "compare", label: "Compare before and after", testId: "step-view-compare", select: compareHere }]),
+    ...(stateAt < 0 || openState === undefined ? [] : [{ id: "state", label: "Show the whole state after this step", testId: "step-view-state", select: () => openState(stateAt) }]),
     ...(record === undefined ? [] : [{ id: "raw", label: raw ? "Hide raw events" : "Show raw events", testId: "step-view-raw-toggle", select: () => setRaw(!raw) }]),
     ...(gear ? [{ id: "settings", label: settings ? "Hide settings for this step" : "Settings for this step", testId: "step-view-settings", select: () => setSettings(!settings) }] : []),
     ...(readOnly ? [] : moreMenu)

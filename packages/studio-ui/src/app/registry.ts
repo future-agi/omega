@@ -49,6 +49,8 @@ export interface PanelProps {
   /** The panel tab the URL names, if any. */
   readonly tab: PanelTab | undefined;
   readonly selectTab: (tab: PanelTab) => void;
+  /** Moves the step panel to another step (its index). */
+  readonly selectStep?: (index: number) => void;
   /** No run actions (an entry that cannot run). */
   readonly readOnly: boolean;
   readonly onRun: (input: unknown) => void;
