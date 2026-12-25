@@ -41,10 +41,31 @@ function projectTypeScript(file) {
   }
   return projectCompilers.get(folder);
 }
-function transpile(typescript, file, source, format) {
+// The settings of a project's tsconfig.json that change what its code does when it runs. No other one is taken.
+const RUNTIME_SETTINGS = ['experimentalDecorators', 'emitDecoratorMetadata', 'useDefineForClassFields'];
+const projectSettings = new Map();
+/** Those settings, from the nearest tsconfig.json inside the project and what it extends, read with the project's own typescript; none without one. */
+function settingsOf(typescript, file, root) {
+  const folder = path.dirname(file);
+  if (!projectSettings.has(folder)) {
+    const found = {};
+    try {
+      const config = typescript?.findConfigFile(folder, name => inside(name, root) && typescript.sys.fileExists(name), 'tsconfig.json');
+      if (config !== undefined) {
+        const { config: raw = {} } = typescript.readConfigFile(config, typescript.sys.readFile);
+        // Its list of files is not wanted: an empty one also keeps the project from being searched.
+        const { options } = typescript.parseJsonConfigFileContent({ ...raw, files: [], include: [], references: [] }, typescript.sys, path.dirname(config));
+        for (const name of RUNTIME_SETTINGS) if (typeof options[name] === 'boolean') found[name] = options[name];
+      }
+    } catch { /* a tsconfig.json that cannot be read decides nothing */ }
+    projectSettings.set(folder, found);
+  }
+  return projectSettings.get(folder);
+}
+function transpile(typescript, file, source, format, settings) {
   const { ModuleKind, ScriptTarget, DiagnosticCategory } = typescript;
   const { outputText, diagnostics } = typescript.transpileModule(source, { fileName: file, reportDiagnostics: true, compilerOptions: {
-    module: format === 'commonjs' ? ModuleKind.CommonJS : ModuleKind.ESNext, target: ScriptTarget.ES2022, esModuleInterop: true,
+    ...settings, module: format === 'commonjs' ? ModuleKind.CommonJS : ModuleKind.ESNext, target: ScriptTarget.ES2022, esModuleInterop: true,
     inlineSourceMap: true, inlineSources: true
   } });
   if (diagnostics?.some(item => item.category === DiagnosticCategory.Error)) throw Object.assign(new Error('typescript_invalid'), { code: 'ERR_OMEGA_TYPESCRIPT' });
@@ -65,21 +86,22 @@ function moduleFormat(file, given) {
   const text = readFileSync(file, 'utf8');
   return !/^\s*(?:import|export)\b/m.test(text) && /\b(?:require\s*\(|module\.exports|exports\.)/.test(text) ? 'commonjs' : 'module';
 }
-/** The module text of one TypeScript file, or an ERR_OMEGA_TYPESCRIPT error whose message is a fixed code. */
-export function compileTypeScript(file, format) {
+/** The module text of one TypeScript file of the project at `root`, or an ERR_OMEGA_TYPESCRIPT error whose message is a fixed code. */
+export function compileTypeScript(file, format, root) {
   const source = readFileSync(file, 'utf8');
   if (source.length > 4194304) throw Object.assign(new Error('typescript_invalid'), { code: 'ERR_OMEGA_TYPESCRIPT' });
-  const bundler = esbuild();
-  if (bundler !== null) {
+  const bundler = esbuild(), typescript = projectTypeScript(file), settings = settingsOf(typescript, file, root);
+  // esbuild writes no decorator metadata: a project that asks for it is compiled with its own typescript.
+  if (bundler !== null && settings.emitDecoratorMetadata !== true) {
+    const { experimentalDecorators, useDefineForClassFields } = settings;
     try {
-      return bundler.transformSync(source, { loader: 'ts', format: format === 'commonjs' ? 'cjs' : 'esm', target: 'node22', sourcefile: file, sourcemap: 'inline', logLevel: 'silent' }).code;
+      return bundler.transformSync(source, { loader: 'ts', format: format === 'commonjs' ? 'cjs' : 'esm', target: 'node22', sourcefile: file, sourcemap: 'inline', logLevel: 'silent', tsconfigRaw: { compilerOptions: { experimentalDecorators, useDefineForClassFields } } }).code;
     } catch (error) {
       if (error?.code === 'ERR_OMEGA_TYPESCRIPT') throw error;
       throw Object.assign(new Error('typescript_invalid'), { code: 'ERR_OMEGA_TYPESCRIPT' });
     }
   }
-  const typescript = projectTypeScript(file);
-  if (typescript !== null) return transpile(typescript, file, source, format);
+  if (typescript !== null) return transpile(typescript, file, source, format, settings);
   if (typeof stripTypeScriptTypes === 'function') {
     try {
       return stripTypeScriptTypes(source, { mode: 'transform', sourceUrl: file });
@@ -106,7 +128,7 @@ export function installTypeScriptResolution(projectRoot) {
       const file = fileURLToPath(url), root = [...roots].find(item => inside(file, item));
       if (root === undefined || file.split(path.sep).includes('node_modules') || !regular(file, root)) return nextLoad(url, context);
       const format = moduleFormat(file, context.format);
-      return { format, source: compileTypeScript(file, format), shortCircuit: true };
+      return { format, source: compileTypeScript(file, format, root), shortCircuit: true };
     },
     resolve(specifier, context, nextResolve) {
       try { return nextResolve(specifier, context); } catch (error) {

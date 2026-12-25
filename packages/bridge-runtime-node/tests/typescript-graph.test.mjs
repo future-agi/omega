@@ -101,16 +101,42 @@ test('without esbuild the project\'s own typescript compiles it: imports of type
   ].join('\n'));
   await put(root, 'src/plain.cts', 'import fs = require("node:fs");\nexport const kind: string = typeof fs.readFileSync;\n');
   await put(root, 'src/broken.ts', 'export const graph = ;\n');
-  assert.match(compileTypeScript(join(root, 'src/agent.ts'), 'module'), /from "\.\/types\.js"/, 'Node\'s own compiler keeps the import');
+  assert.match(compileTypeScript(join(root, 'src/agent.ts'), 'module', root), /from "\.\/types\.js"/, 'Node\'s own compiler keeps the import');
   await mkdir(join(root, 'node_modules'), { recursive: true });
   await symlink(realpathSync(join(packageRoot, '../../node_modules/typescript')), join(root, 'node_modules/typescript'), 'dir');
   await mkdir(join(root, 'other'), { recursive: true });
   for (const file of ['agent.ts', 'types.ts', 'plain.cts', 'broken.ts']) await put(root, `other/${file}`, await readFile(join(root, 'src', file), 'utf8'));
-  assert.throws(() => compileTypeScript(join(root, 'other/broken.ts'), 'module'), { code: 'ERR_OMEGA_TYPESCRIPT', message: 'typescript_invalid' });
+  assert.throws(() => compileTypeScript(join(root, 'other/broken.ts'), 'module', root), { code: 'ERR_OMEGA_TYPESCRIPT', message: 'typescript_invalid' });
   installTypeScriptResolution(root);
   assert.deepEqual((await import(pathToFileURL(join(root, 'other/agent.ts')).href)).graph, { mode: 1, value: 7 });
   assert.equal((await import(pathToFileURL(join(root, 'other/plain.cts')).href)).default.kind, 'function');
 });
+
+// Decorators do another thing when they run, by a setting of the project's tsconfig.json: the two that decide are read from it.
+for (const compiler of ['esbuild', 'the project\'s typescript']) {
+  test(`a project's decorators run as its tsconfig.json says, compiled with ${compiler}`, async t => {
+    const { mkdtemp, readFile, rm } = await import('node:fs/promises');
+    const base = realpathSync(await mkdtemp(join(tmpdir(), 'omega-decorators-')));
+    t.after(() => rm(base, { recursive: true, force: true }));
+    const root = join(base, 'project');
+    await put(join(base, 'installed'), 'typescript-resolution.mjs', await readFile(join(packageRoot, 'src/typescript-resolution.mjs'), 'utf8'));
+    const { installTypeScriptResolution } = await import(compiler === 'esbuild' ? resolutionUrl : pathToFileURL(join(base, 'installed/typescript-resolution.mjs')).href);
+    await put(root, 'package.json', '{"type":"module"}');
+    await mkdir(join(root, 'node_modules'), { recursive: true });
+    await symlink(realpathSync(join(packageRoot, '../../node_modules/typescript')), join(root, 'node_modules/typescript'), 'dir');
+    await put(root, 'base.json', '{ "compilerOptions": { "experimentalDecorators": true } }\n');
+    await put(root, 'old/tsconfig.json', '{ // decorators as they were before the standard\n  "extends": "../base.json", "include": ["**/*"] }\n');
+    await put(root, 'meta/tsconfig.json', '{ "extends": "../base.json", "compilerOptions": { "emitDecoratorMetadata": true } }\n');
+    const source = 'const seen: unknown[] = [];\nconst kinds: string[] = [];\n(Reflect as any).metadata = (key: string) => { kinds.push(key); return () => undefined; };\n' +
+      'function note(...given: unknown[]): any { seen.push(typeof given[1]); }\nclass Shop { @note open(day: string): void {} }\nexport const graph = { seen, kinds, name: new Shop().constructor.name };\n';
+    for (const folder of ['old', 'new', 'meta']) await put(root, `${folder}/agent.ts`, source);
+    installTypeScriptResolution(root);
+    const run = async folder => (await import(pathToFileURL(join(root, folder, 'agent.ts')).href)).graph;
+    assert.deepEqual(await run('old'), { seen: ['string'], kinds: [], name: 'Shop' }, 'the old kind is given the name of the method');
+    assert.deepEqual(await run('new'), { seen: ['object'], kinds: [], name: 'Shop' }, 'the standard kind is given a context');
+    assert.deepEqual((await run('meta')).kinds, ['design:type', 'design:paramtypes', 'design:returntype']);
+  });
+}
 
 for (const extension of ['ts', 'mts', 'cts']) {
   test(`selectLangGraph accepts a .${extension} module and reports a missing export as before`, async t => {

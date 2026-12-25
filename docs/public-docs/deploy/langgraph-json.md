@@ -19,7 +19,7 @@ Each runnable graph becomes an entry named by its graph ID and runs in a separat
 
 A malformed descriptor, such as a numeric value or an empty export after `:`, rejects the whole config. After descriptor validation, Studio root discovery can report an execution-selection or child-load failure separately from valid entries. Local Docker preflight rejects the project if it finds a refused selector; fix or remove each refused selector before retrying.
 
-The Node bridge compiles TypeScript in memory without type-checking, with esbuild or, in the npm package, with your project's own `typescript`, and does not apply `tsconfig.json` aliases such as `paths`. When the selected entry is `.ts`, `.mts` or `.cts`, a relative `./state.js` import can resolve to `state.ts` if `state.js` is missing. For a JavaScript entry, emit `state.js` or select a TypeScript entry instead.
+The Node bridge compiles TypeScript in memory without type-checking, with esbuild or, in the npm package, with your project's own `typescript`, and does not apply `tsconfig.json` aliases such as `paths`. From the nearest `tsconfig.json` it takes three settings that change what the code does when it runs, `experimentalDecorators`, `emitDecoratorMetadata` and `useDefineForClassFields`, if your project has `typescript` installed. A `.tsx` file is not loaded. When the selected entry is `.ts`, `.mts` or `.cts`, a relative `./state.js` import can resolve to `state.ts` if `state.js` is missing. For a JavaScript entry, emit `state.js` or select a TypeScript entry instead.
 
 For Python, a root `langgraph.json` can select 1–64 graphs. Use `./<module>.py:<export>` with Python identifiers in the path and a public export. Do not select `./__init__.py`. A graph may also use a dotted module location or an object with `path` and an optional `description`.
 
@@ -32,7 +32,7 @@ Each selected graph becomes a Studio entry. The config accepts `$schema`, valid 
 - Generated source pointer and JSON-only reader: `packages/studio/src/project/foreign-sources.ts:18-35`.
 - Normal manifest parsing and foreign-source records: `packages/studio-protocol/src/manifest.ts:204-229`.
 - Existing assertions for metadata-only import and output symlinks: `packages/cli/src/deploy-import.test.ts:29-60`; `packages/cli/src/deploy-import.test.ts:77-102`.
-- Imported TypeScript selection: `packages/cli/src/deploy-import.test.ts:150-155`. TypeScript loading and import fallback: `packages/bridge-runtime-node/src/registry.mjs:171-185`; `packages/bridge-runtime-node/src/typescript-resolution.mjs:111-125`.
+- Imported TypeScript selection: `packages/cli/src/deploy-import.test.ts:150-155`. TypeScript loading and import fallback: `packages/bridge-runtime-node/src/registry.mjs:171-185`; `packages/bridge-runtime-node/src/typescript-resolution.mjs:133-147`.
 - Python graph eligibility for deployment: `packages/studio/src/project/foreign-sources.ts:146-190`; `packages/studio/src/project/foreign-sources.ts:197-230`.
 - JavaScript config validation and per-entry refusals: `packages/studio/src/langgraph/config.ts:267-285`; `packages/studio/src/project/foreign-sources.ts:250-257`; `packages/studio/src/project/foreign-sources.ts:376-404`; `packages/studio/src/project/manifest.ts:89-94`.
 - Docker refusal: `packages/agent-server/src/deploy/project-check.ts:117-118`; `packages/agent-server/src/deploy/project-check.ts:146`.

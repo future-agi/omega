@@ -97,7 +97,7 @@ langgraph.json env names the dotenv file <path>, which a local Docker bundle doe
 
 <details><summary>Source</summary>
 
-- Image tag and Node launcher: `packages/agent-server/src/deploy/dockerfile.ts:13-14`; `packages/agent-server/src/deploy/dockerfile.ts:122-157`; `packages/agent-server/src/deploy/runtime-image.ts:158`. The Node bridge in the npm package: `packages/cli/scripts/bundle.mjs:681-706`. Its TypeScript compiler: `packages/bridge-runtime-node/src/typescript-resolution.mjs:69-85`.
+- Image tag and Node launcher: `packages/agent-server/src/deploy/dockerfile.ts:13-14`; `packages/agent-server/src/deploy/dockerfile.ts:122-157`; `packages/agent-server/src/deploy/runtime-image.ts:158`. The Node bridge in the npm package: `packages/cli/scripts/bundle.mjs:681-706`. Its TypeScript compiler: `packages/bridge-runtime-node/src/typescript-resolution.mjs:90-107`.
 - Settings, refusal messages and bridge lookup: `packages/studio/src/project/foreign-sources.ts:264-277`; `packages/studio/src/project/foreign-sources.ts:351-390`; `packages/studio/src/project/langgraph-refusal.ts:7-8`; `packages/studio/src/project/langgraph-refusal.ts:25-46`.
 - Dotenv preflight and bundle exclusion: `packages/agent-server/src/deploy/project-check.ts:78-89`; `packages/agent-server/src/deploy/project-check.ts:165-179`; `packages/agent-server/src/deploy/bundle.ts:138-163`.
 - Shell values and passthrough policy: `packages/studio/src/boundary/protected-project-loader.ts:478-490`; `packages/studio-adapter-bridge/src/process.ts:1002-1019`.
