@@ -11,6 +11,7 @@
 // would say "Saved for next run" says the reason instead, once, in the run ability's one sentence (caller-may.ts).
 
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactElement, type ReactNode } from "react";
+import { keysReach } from "../app/modal-stack.js";
 import { getRunBreakpoints, setRunBreakpoints, type StudioBreakpoints, type StudioGraphDocument, type StudioRunBreakpoints } from "@omega/studio-protocol/client";
 import { useConnection } from "../connection/ConnectionProvider.js";
 import { maxBodyBytes } from "../connection/request-limit.js";
@@ -151,7 +152,7 @@ export function useEntryBreakpoints({ entryId, graph, liveRunId, selectedNodeId 
   useEffect(() => {
     const keys = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
-      if (selectedNodeId === undefined || event.metaKey || event.ctrlKey || event.altKey || event.key.toLowerCase() !== "b") return;
+      if (selectedNodeId === undefined || event.metaKey || event.ctrlKey || event.altKey || event.key.toLowerCase() !== "b" || !keysReach()) return;
       if (target !== null && (target.isContentEditable || /^(input|textarea|select)$/i.test(target.tagName))) return;
       event.preventDefault();
       toggle(selectedNodeId, event.shiftKey ? "after" : "before");

@@ -334,7 +334,8 @@ export function StateValues({ checkpoint, nodeId, choices, choose, threadId, run
     const savedBreakpoints = breakpoints?.sendable();
     try {
       await connection.call((api) => api.continueRun(answer.run.id, savedBreakpoints === undefined ? {} : { breakpoints: savedBreakpoints }, { background: true }));
-      if (active.current) open(answer); else navigate({ kind: "thread", threadId: answer.run.threadId ?? threadId, runId: answer.run.id, xray: 0 });
+      // The run's own updates can take these values away before the answer, as on save: the drawer is still open then.
+      if (active.current || drawerMounted.current) open(answer); else navigate({ kind: "thread", threadId: answer.run.threadId ?? threadId, runId: answer.run.id, xray: 0 });
     } catch (error) {
       if (active.current) setProblem(refusedOnAttempt(error, "run", connection.info) ?? `Could not continue: ${error instanceof Error ? error.message : String(error)}`);
     } finally { if (active.current) setContinuing(false); }

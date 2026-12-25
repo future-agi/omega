@@ -20,6 +20,7 @@ import { turnsOf } from "../story/turn-model.js";
 import { HomeScreen } from "../home/HomeScreen.js";
 import { LazyProjectScreen, LazyProjectsScreen } from "../projects/ProjectScreens.js";
 import { LazyRunsScreen } from "../runs/registrations.js";
+import { runsFilterOf } from "../router/routes.js";
 import { useRoute } from "../router/useRoute.js";
 import { useScreen } from "../router/useScreen.js";
 import { useTheme } from "../theme/theme.js";
@@ -195,7 +196,7 @@ export function App(): ReactElement {
           {screen.kind === "home" && <HomeScreen navigate={navigate} beforeSend={models.gate.beforeSend} onHelp={openHelp} />}
           {screen.kind === "projects" && <LazyProjectsScreen navigate={navigate} />}
           {screen.kind === "project" && <LazyProjectScreen key={screen.projectId} projectId={screen.projectId} navigate={navigate} />}
-          {screen.kind === "runs" && <LazyRunsScreen navigate={navigate} {...(screen.project === undefined ? {} : { project: screen.project })} {...(screen.status === undefined ? {} : { status: screen.status })} />}
+          {screen.kind === "runs" && <LazyRunsScreen navigate={navigate} {...runsFilterOf(screen)} />}
           {screen.kind === "graph" && (
             <EntryScreen key={screen.entryId} route={screen.route} entryId={screen.entryId} navigate={navigate} theme={theme.resolved}
               onThreadChange={bumpThreads} onEntry={nameEntry} onHelp={openHelp} />
