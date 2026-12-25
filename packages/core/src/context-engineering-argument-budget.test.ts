@@ -72,7 +72,7 @@ describe("relevance-path message token accounting", () => {
     expect(assembled.engaged).toBe(true);
     expect(assembled.budgetTokens).toBe(600);
     expect(assembled.turnMessages[0]).toEqual({ role: "system", content: "sys" });
-    expect(assembled.turnMessages.slice(2)).toEqual([earlier, recent]);
+    expect(assembled.turnMessages.slice(-2)).toEqual([earlier, recent]);
     expect(assembled.turnMessages.at(-1)).toBe(recent);
     expect(assembled.evictedCount).toBeGreaterThan(0);
     expect(estimateContextTokens(assembled.turnMessages)).toBeLessThanOrEqual(600);

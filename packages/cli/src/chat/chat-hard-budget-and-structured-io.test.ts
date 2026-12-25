@@ -626,6 +626,104 @@ describe("chat hard USD spend cap (--max-budget-usd) and structured I/O (--input
     expect(badOut.text()).toContain("OMEGA_INPUT_JSONL_INVALID");
   }, 15_000);
 
+  const keeper = JSON.stringify({ title: "The keeper", items: ["one", "two"] });
+  const cutKeeper = '{"title":"The keeper of the light","items":["one","tw';
+  const keeperSchema = {
+    type: "object",
+    required: ["title", "items"],
+    additionalProperties: false,
+    properties: { title: { type: "string" }, items: { type: "array", items: { type: "string" } } },
+  };
+  const silent = { content: "" };
+  const thought = { content: "", reasoning: "Hm.", metadata: { thinkingOnly: true } };
+  it.each([
+    ["goes on with it", ['{"title":"The keeper","items":["one","tw'], ['o"]}']],
+    ["writes it again in other words", [cutKeeper], [keeper]],
+    [
+      "writes it again after a cut between two items",
+      ['{"title":"The keeper","items":["one",'],
+      [keeper],
+    ],
+    [
+      "writes it after a sentence that was cut",
+      ["First I look at what the keeper of the light wr"],
+      [keeper],
+    ],
+    ["writes it after a cut right behind an opening code fence", ["```json\n"], [keeper]],
+    ["sends an empty reply and then writes it again", [cutKeeper], [silent, keeper]],
+    [
+      "sends an empty reply and then goes on with it",
+      ['{"title":"The keeper","items":["one","tw'],
+      [silent, 'o"]}'],
+    ],
+    [
+      "sends an empty reply after two cuts",
+      ['{"title":"The keeper of the li', 'ght","items":["o'],
+      [silent, keeper],
+    ],
+    [
+      "only thinks three times before it writes it again",
+      [cutKeeper],
+      [thought, thought, thought, keeper],
+    ],
+    [
+      "answers true after a sentence that was cut",
+      ["I think that the"],
+      ["true"],
+      { type: "boolean" },
+    ],
+    [
+      "answers a number after a sentence that was cut",
+      ["Let me count them: one, two"],
+      ["42"],
+      { type: "integer" },
+    ],
+  ] as [string, string[], (string | ModelResponse)[], object?][])(
+    "accepts an --output-schema answer cut at the output limit when the model %s",
+    async (_how, cuts, rest, schema = keeperSchema) => {
+      const dir = makeTempDir();
+      const schemaPath = path.join(dir, "answer.schema.json");
+      writeFileSync(schemaPath, JSON.stringify(schema), "utf8");
+      const replies = [...cuts, ...rest].map(
+        (reply, index): ModelResponse => ({
+          ...(typeof reply === "string" ? { content: reply } : reply),
+          raw: { finish_reason: index < cuts.length ? "length" : "stop" },
+        }),
+      );
+      let calls = 0;
+      const provider: ModelProvider = {
+        id: "schema-mock",
+        supports: ["text"],
+        async generate(): Promise<ModelResponse> {
+          return replies[calls++]!;
+        },
+      };
+      const out = captureOutput();
+      const code = await chatCommand(
+        [
+          "--model",
+          "schema-mock",
+          "--output-schema",
+          schemaPath,
+          "--no-tui",
+          "--json",
+          "--workspace",
+          dir,
+          "--no-learning",
+          "return the title",
+        ],
+        { stdout: out.stdout, provider, env: { ...process.env, OMEGA_HOME: dir } },
+      );
+      expect(out.text()).not.toContain("OMEGA_OUTPUT_SCHEMA_MISMATCH");
+      expect(code).toBe(0);
+      expect(calls).toBe(replies.length);
+      expect(JSON.parse(out.text().trim().split("\n").at(-1)!).content).toBe(
+        schema === keeperSchema ? keeper : rest.at(-1),
+      );
+    },
+    15_000,
+  );
+
   it("validates final answers against --output-schema and fails closed (exit 2) on mismatch", async () => {
     const dir = makeTempDir();
     const schemaPath = path.join(dir, "answer.schema.json");

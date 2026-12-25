@@ -2,7 +2,7 @@ import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseAgentSpec } from "@omega/core";
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
-import { CHAT_SUBAGENTS, type ChatSubAgentDescriptor } from "./subagents.js";
+import { CHAT_SUBAGENTS, READY_MADE_SUBAGENTS, type ChatSubAgentDescriptor } from "./subagents.js";
 import { installedPluginRoots } from "../plugin-runtime-roots.js";
 import { regExpTest } from "../own-fields.js";
 
@@ -146,9 +146,10 @@ export function loadWorkspaceSubagents(workspaceRoot: string, io: WorkspaceSubag
   return admitted;
 }
 
-/** The built-in subagents followed by the workspace's admitted ones. */
+/** The built-in subagents, the ready-made roles, then the workspace's admitted ones; a workspace role replaces the ready-made one with its id. */
 export function chatSubagentsFor(workspaceRoot: string, io: WorkspaceSubagentIo = {}): readonly ChatSubAgentDescriptor[] {
-  return [...CHAT_SUBAGENTS, ...loadWorkspaceSubagents(workspaceRoot, io)];
+  const own = loadWorkspaceSubagents(workspaceRoot, io);
+  return [...CHAT_SUBAGENTS, ...READY_MADE_SUBAGENTS.filter((role) => !own.some((agent) => agent.id === role.id)), ...own];
 }
 
 function readPluginMarkdownAgent(file: string, pluginId: string, readFile: (file: string) => string): ChatSubAgentDescriptor | undefined {

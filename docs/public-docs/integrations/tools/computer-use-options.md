@@ -156,6 +156,8 @@ export async function main(image = "omega-computer-use:local") {
 | `provider_cannot_host_desktop` | the sandbox provider starts a new container for each command | starts with `Use createMachineDesktop` |
 | `exec_timed_out` | a command on the desktop passed its time limit | `the sandbox exec timed out` |
 | `wait_timeout` | `waitForStill` or `waitForWindow` did not see what it waited for by `timeoutMs` | `the screen did not stay still for <stableMs> ms within <timeoutMs> ms. Check that nothing on the screen keeps changing, or raise timeoutMs.` |
+| `app_not_installed` | `perform` with `open_app` or `open_url` when the desktop does not have the app's program; nothing was started | `'editor' was not opened: its program 'xedit' is not installed in this desktop. Apps that can be opened here: terminal, calculator.` |
+| `app_start_failed` | `perform` with `open_app` or `open_url` when the program ended with an error before it showed a window | `'editor' did not open: its program 'xedit' ended with exit status 1 before it showed a window. Apps that can be opened here: terminal, calculator.` |
 | `not_found`, `unconfirmed`, `too_large`, `invalid_path`, `link`, `not_regular_file`, `failed` | a file transfer, as a `ComputerFileTransferError`, a `ComputerDesktopError` too | fixed text per reason |
 | `provision_failed`, `pool_exhausted`, `no_capacity`, `driver_unavailable` and the other machine codes | Core's machine plane refused for another cause | `the desktop machine could not be started (<code>); the cause holds the detail` |
 

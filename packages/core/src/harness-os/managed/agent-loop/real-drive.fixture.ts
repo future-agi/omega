@@ -66,7 +66,16 @@ export function realFileAndTerminalTools(): ToolDefinition[] {
     .filter((tool) => TOOL_NAMES.has(tool.name));
 }
 
-export async function realLocalDrive(input: { readonly tenant: string; readonly goal: string; readonly store?: ArtifactFS }): Promise<RealDrive> {
+export async function realLocalDrive(input: {
+  readonly tenant: string;
+  readonly goal: string;
+  readonly store?: ArtifactFS;
+  /** Host methods to replace. With a `requestApproval`, the agent's policy asks a person about risky actions. */
+  readonly host?: Partial<Pick<ManagedTaskExecutionContext, "requestApproval" | "beginStep">> & {
+    /** Runs before a step is recorded; a throw is a host that went away at that moment. */
+    readonly beforeCommit?: (step: TaskStepResult) => void;
+  };
+}): Promise<RealDrive> {
   const provider = new LocalSandboxProvider({ baseDir: await scratchDir(`omega-drive-${input.tenant}-`) });
   const workspace = await provider.createWorkspace();
   const hostStateDir = await scratchDir(`omega-drive-state-${input.tenant}-`);
@@ -106,7 +115,7 @@ export async function realLocalDrive(input: { readonly tenant: string; readonly 
     accountId: task.ownerAccountId,
     memoryScope: { protocol: "omega-memory-scope-ref/v0", id: `scope-${input.tenant}`, scope: "process", agentId: task.agentId },
     sandboxPolicy: { kind: "local" },
-    approvalPolicy: { riskyActions: "deny" }
+    approvalPolicy: { riskyActions: input.host?.requestApproval === undefined ? "deny" : "require_approval" }
   });
   let memorySequence = 0;
   let receiptSequence = 0;
@@ -141,8 +150,10 @@ export async function realLocalDrive(input: { readonly tenant: string; readonly 
       }
     },
     promoteWork: () => undefined,
-    requestApproval: async () => ({ status: "approved" }),
+    requestApproval: input.host?.requestApproval ?? (async () => ({ status: "approved" })),
+    ...(input.host?.beginStep === undefined ? {} : { beginStep: input.host.beginStep }),
     commitStep: async (step: TaskStepResult) => {
+      input.host?.beforeCommit?.(step);
       if (step.index !== committed.length) throw new Error(`non-contiguous step index ${step.index} after ${committed.length}`);
       committed.push(step);
     },

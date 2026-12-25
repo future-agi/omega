@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TraceEvent } from "@omega/core";
 import { chatCommand } from "../chat-command.js";
 import {
@@ -18,6 +18,8 @@ type AtifPriceUsage = NonNullable<AtifRecorderOptions["priceUsage"]>;
 
 describe("atif-trajectory", () => {
   let workspace: string;
+  // The first chat of a program loads the browser tools. That is most of the first run's time, so it is not part of a test.
+  beforeAll(async () => void (await import("@omega/browser-tools-provider")), 60_000);
   beforeEach(() => {
     workspace = mkdtempSync(join(tmpdir(), "omega-atif-unit-"));
     vi.stubEnv("HOME", workspace);

@@ -1,7 +1,7 @@
 // A keyless orchestration-script walkthrough: a loopback scripted model asks chat to run `return 1;`.
 // The result line is suitable for the orchestration-script sandbox page's command example.
 import { cleanEnv, omega, records, sandbox } from "./chat-cli.ts";
-import { gatewayEnv, startScriptedModel } from "./scripted-model.ts";
+import { gatewayEnv, startScriptedModel, withoutReminders } from "./scripted-model.ts";
 
 const PROMPT = "Run the orchestration script";
 const SCRIPT = "return 1;";
@@ -19,7 +19,7 @@ function toolResult(model: Awaited<ReturnType<typeof startScriptedModel>>): Reco
   for (const request of [...model.requests].reverse()) {
     for (const message of [...request.messages].reverse()) {
       if (message.role !== "tool") continue;
-      const content = typeof message.content === "string" ? message.content : "";
+      const content = typeof message.content === "string" ? withoutReminders(message.content) : "";
       try {
         const parsed: unknown = JSON.parse(content);
         if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) && "status" in parsed) {

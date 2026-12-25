@@ -17,6 +17,7 @@ import { COMPUTER_MAX_URL_CHARS, ComputerActionError, MAX_HOLD_KEY_SECONDS, pars
 import type { ComputerActionOutcome, ComputerUseController } from "./controller.js";
 import { computerActionRisk } from "./policy.js";
 import { describeComputerAction } from "./session-record.js";
+import { ownOption } from "./own-options.js";
 import { redactTypedAction } from "./typed-text.js";
 
 /** The generic tool names, in the order {@link createComputerUseTools} returns them. */
@@ -88,6 +89,15 @@ export function createComputerUseTools(controller: ComputerUseController, option
   const x = (value: unknown) => px(value, screen.width);
   const y = (value: unknown) => px(value, screen.height);
   const parse = (raw: unknown): ComputerAction => parseComputerAction(raw, screen);
+  const openApp = () => {
+    const apps = controller.openableApps;
+    const description = apps.length === 0
+      ? "Start one of the desktop's apps by id. None can be opened here: no app's program is installed in this desktop."
+      : `Start one of the desktop's allowed apps by id: ${apps.join(", ")}. Take a screenshot afterwards to find its window.`;
+    // A missing program leaves the words, never the schema's choice: it may have been installed since the last look, and the desktop names one that is not there.
+    const complete = apps.length > 0 && controller.desktop.apps.every((app) => apps.includes(app));
+    return { description, properties: { app: { type: "string", ...(complete ? { enum: [...apps] } : {}) } } };
+  };
 
   const baseSpecs: readonly ToolSpec[] = [
     {
@@ -180,8 +190,9 @@ export function createComputerUseTools(controller: ComputerUseController, option
     {
       name: "computer_open_app",
       title: "Open an app",
-      description: `Start one of the desktop's allowed apps by id: ${controller.desktop.apps.join(", ") || "none"}. Take a screenshot afterwards to find its window.`,
-      properties: { app: { type: "string", enum: [...controller.desktop.apps] } },
+      // Read each time the tool is shown: an agent's tools are built before its desktop starts and says which programs it has.
+      get description() { return openApp().description; },
+      get properties() { return openApp().properties; },
       required: ["app"],
       riskiest: { type: "open_app", app: "app" },
       toAction: (args) => parse({ type: "open_app", app: args.app })
@@ -252,7 +263,10 @@ export function createComputerUseTools(controller: ComputerUseController, option
       extendedSpecs.push({
         name: "computer_open_url",
         title: "Open a URL",
-        description: "Open an http or https address in the desktop's browser app. Other schemes (file, javascript, data) and addresses with a user name or password are refused. Take a screenshot afterwards to see the page.",
+        get description() {
+          return "Open an http or https address in the desktop's browser app. Other schemes (file, javascript, data) and addresses with a user name or password are refused. Take a screenshot afterwards to see the page." +
+            (canOpenBrowser(controller) ? "" : " It cannot open one now: the browser's program is not installed in this desktop.");
+        },
         properties: { url: { type: "string", minLength: 1, maxLength: COMPUTER_MAX_URL_CHARS } },
         required: ["url"],
         riskiest: { type: "open_url", url: "https://example.com/" },
@@ -274,8 +288,8 @@ export function createComputerUseTools(controller: ComputerUseController, option
     controller.registerTool(spec.name, (args) => [spec.toAction(args)]);
     return defineTool<JsonObject, JsonValue>({
       name: spec.name,
-      description: spec.description,
-      inputSchema: { type: "object", properties: spec.properties, required: [...spec.required], additionalProperties: false },
+      get description() { return spec.description; },
+      get inputSchema(): JsonObject { return { type: "object", properties: spec.properties, required: [...spec.required], additionalProperties: false }; },
       annotations: {
         title: spec.title,
         readOnly: spec.readOnly === true,
@@ -313,6 +327,12 @@ export function createComputerUseTools(controller: ComputerUseController, option
       }
     });
   });
+}
+
+/** Whether the browser app is one the desktop can open, as far as it says ({@link ComputerDesktop.openableApps}). */
+function canOpenBrowser(controller: ComputerUseController): boolean {
+  const browser = ownOption(controller.desktop, "browserApp");
+  return browser === undefined || !controller.desktop.apps.includes(browser) || controller.openableApps.includes(browser);
 }
 
 /** An argument the call itself carries, read once; inherited properties do not count. */
@@ -353,6 +373,7 @@ export function deliverComputerOutcome(
     screen: `${screen.width}x${screen.height}`
   };
   if (outcome.activeWindow !== undefined) result.activeWindow = outcome.activeWindow;
+  if (outcome.note !== undefined) result.note = outcome.note;
   if (outcome.png === undefined || outcome.screenshot === undefined) return result;
   result.screenshot = {
     seq: outcome.screenshot.seq,

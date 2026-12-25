@@ -1,6 +1,6 @@
 // Tutorial "Build a supervisor with specialist agents", step 3: the lead's model names the lanes
-// itself, and the tool admits or refuses the proposal before any member runs. One tool object
-// admits one delegation.
+// itself, and the tool admits or refuses the proposal before any member runs. Each new
+// proposal is a new delegation; one that succeeded is not run twice in one run.
 import {
   createDelegateSocietyTool,
   createOmega,

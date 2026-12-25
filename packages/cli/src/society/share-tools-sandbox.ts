@@ -43,7 +43,7 @@ import {
   type SandboxRunCommand,
   type SandboxShellConfinement
 } from "@omega/core";
-import { confinedScriptNodeCommand, confinedSourceNodeCommand } from "@omega/studio";
+import { confinedScriptNodeCommand, confinedSourceNodeCommand } from "@omega/studio/module-scope";
 import { guardCompileCacheFrom } from "../chat/compile-cache-guard.js"; import { CHAT_DENIED_COMMANDS } from "../chat/sandbox-policy.js";
 import { SOCIETY_SHARE_TOOLS_PROTECTED_HOME_PATHS } from "./protected-home-paths.js";
 

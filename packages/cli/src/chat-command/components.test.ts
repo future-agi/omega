@@ -115,6 +115,28 @@ describe("unknown chat launch flags fail closed (QA #6 class, mcp-command's patt
     expect(out).toContain("did you mean --model?");
   });
 
+  it.each([[["--tui"]], [["--tui", "--no-tui"]], [["--tui", "--demo"]], [["--tui", "--json"]]])(
+    "maybeRunChatTui refuses %j when standard input is not a terminal",
+    async (args) => {
+      let out = "";
+      let err = "";
+      const io = {
+        stdout: { write: (value: string) => { out += value; return true; } },
+        stderr: { write: (value: string) => { err += value; return true; } },
+      };
+      const before = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
+      Object.defineProperty(process.stdin, "isTTY", { value: undefined, configurable: true });
+      try {
+        expect(await maybeRunChatTui(args, io)).toBe(1);
+      } finally {
+        if (before === undefined) Reflect.deleteProperty(process.stdin, "isTTY");
+        else Object.defineProperty(process.stdin, "isTTY", before);
+      }
+      expect(err).toMatch(/^omega chat did not start: --tui opens the full screen, which needs a terminal.*\n$/u);
+      expect(out).toBe(args.includes("--json") ? `${JSON.stringify({ ok: false, error: err.trim() })}\n` : "");
+    },
+  );
+
   it("does not suggest an unrelated --rsi flag for --lsp", () => {
     const copy = formatUnknownChatTuiFlagError(["--lsp"]);
     expect(copy).toContain("unknown flag --lsp");

@@ -16,7 +16,7 @@ import {
  * A managed task context with no-op durable ports. `spec` adds to or replaces fields of the agent
  * spec (such as `allowedTools`, `budget` or `metadata`), and `ports` adds to or replaces fields of
  * the context itself (such as `modelAttemptCount` or the spend reservation ports). `createdAt` is
- * when the task was created; a `perTask.maxWallMs` deadline counts from it.
+ * when the task was created.
  */
 export async function managedTaskContext(
   goal: string,

@@ -355,6 +355,10 @@ export function namedTeamLoader(store: NamedTeamStore, scope: NamedTeamScope, re
     input.signal?.throwIfAborted();
     const record = await store.get(scope, teamId, revision === undefined ? {} : { revision });
     if (record === undefined) return undefined;
-    return { id: record.id, name: record.name, revision: String(record.revision), members: record.members };
+    return {
+      id: record.id, name: record.name, revision: String(record.revision), members: record.members,
+      ...(record.description !== undefined ? { description: record.description } : {}),
+      ...(record.metadata !== undefined ? { metadata: record.metadata } : {}),
+    };
   };
 }

@@ -74,14 +74,7 @@ export interface ExecutedLane {
  * by the name. A lane the run did not record resolves to `undefined`, never to a guess.
  */
 export function executedLanes(root: NodeResult): ExecutedLane[] {
-  const objectiveByLane = new Map<string, string>();
-  const collect = (node: NodeResult): void => {
-    for (const dispatched of node.runResult.dispatchedSubtasks ?? []) {
-      objectiveByLane.set(`${node.runResult.societyId}\0${dispatched.id}`, dispatched.objective);
-    }
-    for (const child of node.subResults.values()) collect(child);
-  };
-  collect(root);
+  const objectiveByLane = dispatchedObjectives(root);
 
   return completedMemberResults(root).filter((member) => member["status"] === "succeeded").map((member): ExecutedLane => {
     const societyId = typeof member["societyId"] === "string" ? member["societyId"] : "";
@@ -122,7 +115,8 @@ function memberFailure(content: unknown, subtaskId: string, memberId: string): s
  *
  * A member whose work threw still sends a response (its artifact is the runtime's failure marker), so
  * it is listed with status "failed" and the error it reported, never as "succeeded". Every other
- * response is "succeeded".
+ * response is "succeeded". A member the host did not start because its task includes writing
+ * (`MemberWriteRefusedError`) also has `refused: true`.
  */
 export function completedMemberResults(root: NodeResult): JsonObject[] {
   const results = new Map<string, JsonObject>();
@@ -137,7 +131,7 @@ export function completedMemberResults(root: NodeResult): JsonObject[] {
       const error = memberFailure(message.content, subtaskId, memberId);
       results.set(key, error === undefined
         ? { societyId, memberId, subtaskId, status: "succeeded" }
-        : { societyId, memberId, subtaskId, status: "failed", error });
+        : { societyId, memberId, subtaskId, status: "failed", error, ...(ownField(message.metadata, "refused") === true ? { refused: true } : {}) });
     }
     for (const child of node.subResults.values()) visit(child);
   };
@@ -163,6 +157,7 @@ export function collectDecompositionDiagnostics(root: NodeResult): JsonObject[] 
         code: diagnostic.code,
         message: diagnostic.message,
         ...(diagnostic.subtaskId !== undefined ? { subtaskId: diagnostic.subtaskId } : {}),
+        ...(diagnostic.runsAs !== undefined ? { runsAs: diagnostic.runsAs } : {}),
       });
     }
     for (const child of node.subResults.values()) walk(child);
@@ -211,3 +206,105 @@ export function collectCriterionChecks(root: NodeResult): JsonObject[] {
   walk(root);
   return [...collected.values()];
 }
+
+/** Every planned lane of a tree result with the objective it was dispatched with, by `societyId\0subtaskId`. */
+function dispatchedObjectives(root: NodeResult): Map<string, string> {
+  const objectiveByLane = new Map<string, string>();
+  const collect = (node: NodeResult): void => {
+    for (const dispatched of node.runResult.dispatchedSubtasks ?? []) {
+      objectiveByLane.set(`${node.runResult.societyId}\0${dispatched.id}`, dispatched.objective);
+    }
+    for (const child of node.subResults.values()) collect(child);
+  };
+  collect(root);
+  return objectiveByLane;
+}
+
+/** The first line of what a part was asked to do, as a result shows it. */
+const firstLine = (words: string): string => (words.trim().split("\n")[0] ?? "").slice(0, 200);
+
+/** One lane as the lead wrote it for a hand-off. */
+export interface PlannedLane {
+  readonly id: string;
+  readonly dependsOn: readonly string[];
+}
+/**
+ * What tells the work of each lane that the lead wrote apart from other work, by lane: its text, scope, role and success
+ * criterion, and the same of every lane it waits for, whose ids say nothing about their work. A lane that nobody wrote a
+ * row for has none.
+ */
+export function workKeys(root: NodeResult, planned: readonly PlannedLane[]): Map<string, string> {
+  const keys = new Map<string, string>();
+  if (root.runResult.planSubstituted === true) return keys;
+  const objectives = dispatchedObjectives(root);
+  const rows = new Map(planned.map((row) => [row.id, row]));
+  const laneFor = (id: string): string => laneIn(root, id);
+  // The admission refuses a plan that goes in a circle, so this ends.
+  const keyOf = (id: string): string => {
+    const lane = laneFor(id);
+    const known = keys.get(lane);
+    if (known !== undefined) return known;
+    const { id: _id, dependsOn = [], ...row } = rows.get(id) ?? { id };
+    const work = JSON.stringify(ownJsonCopy([objectives.get(lane) ?? null, row, dependsOn.map(keyOf)]));
+    const key = createHash("sha256").update(work).digest("hex").slice(0, 16);
+    if (rows.has(id)) keys.set(lane, key);
+    return key;
+  };
+  for (const id of rows.keys()) keyOf(id);
+  return keys;
+}
+/** The lane of a part of the plan that the lead wrote. */
+export const laneIn = (root: NodeResult, id: string): string => `${root.runResult.societyId}\0${id}`;
+
+/**
+ * The `work` keys of the lanes this hand-off finished, of those the lead wrote. An open part of an earlier hand-off with
+ * the same key in `unconfirmedParts` is finished with that. A key that also stands for an open lane here is left out.
+ * `earlier` holds, by lane id, the key that the work of helpers which are sent again had in their first delegation.
+ */
+export function finishedWork(
+  root: NodeResult,
+  confirmed: readonly JsonObject[],
+  planned: readonly PlannedLane[],
+  earlier: ReadonlyMap<string, string> = new Map(),
+): string[] {
+  const settled = new Set(confirmed.map(laneOf));
+  const own = workKeys(root, planned);
+  const works = [...own, ...[...earlier].map(([id, work]) => [laneIn(root, id), work] as const).filter(([lane]) => own.has(lane))];
+  const open = new Set(works.flatMap(([lane, work]) => (settled.has(lane) ? [] : [work])));
+  return [...new Set(works.map(([, work]) => work))].filter((work) => !open.has(work));
+}
+const laneOf = (member: JsonObject): string => `${String(ownField(member, "societyId"))}\0${String(ownField(member, "subtaskId"))}`;
+
+/**
+ * The planned parts of a delegation that nobody finished or that could not be confirmed, in plan order: the
+ * member's name (left out when nobody worked on the part, or its name is not known), the first line of what it was
+ * asked to do, `failed`, `not_run` or `unconfirmed`, and the `work` key of a lane the lead wrote. `confirmed` are the members whose part stands. In front
+ * of them stand `goals`, each once: what was not confirmed as a whole, whatever its members did.
+ */
+export function unconfirmedParts(
+  root: NodeResult,
+  confirmed: readonly JsonObject[],
+  members: readonly JsonObject[],
+  names: ReadonlyMap<string, string>,
+  goals: readonly string[] = [],
+  planned: readonly PlannedLane[] = []
+): JsonObject[] {
+  const settled = new Set(confirmed.map(laneOf));
+  const works = workKeys(root, planned);
+  const byLane = new Map(members.map((member) => [laneOf(member), member]));
+  const lanes = [...dispatchedObjectives(root)].filter(([lane]) => !settled.has(lane)).map(([lane, objective]): JsonObject => {
+    const member = byLane.get(lane);
+    const name = member === undefined ? undefined : names.get(String(ownField(member, "memberId")));
+    return {
+      ...(name !== undefined ? { member: name } : {}),
+      part: firstLine(objective),
+      status: member === undefined ? "not_run" : ownField(member, "status") === "failed" ? "failed" : "unconfirmed",
+      ...(works.has(lane) ? { work: works.get(lane)! } : {}),
+    };
+  });
+  return [...[...new Set(goals)].map((goal) => ({ part: firstLine(goal), status: "unconfirmed" })), ...lanes];
+}
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { createHash } from "node:crypto";
+import { ownField, ownJsonCopy } from "./own-fields.js";

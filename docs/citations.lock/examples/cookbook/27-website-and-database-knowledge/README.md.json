@@ -4,9 +4,9 @@
   "docs": {
     "examples/cookbook/27-website-and-database-knowledge/README.md": {
       "packages/core/src/contexts.ts:215-254": [{ "text": "const searchLimit = () => {", "sha": "e60d2e1c07fd" }],
-      "packages/core/src/runtime.ts:10181-10184": [{ "text": "const automaticMemoryWrites = agent.memory?.enabled === true;", "sha": "69e6504f5592" }],
-      "packages/core/src/runtime.ts:10218": [{ "text": "if (automaticMemoryWrites && agent.memory?.writeAssistantMessages && finalResponse) {", "sha": "cc989aaf587c" }],
-      "packages/core/src/runtime.ts:11166": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, pack === undefined || (recallPlacementIs(agent, \"turn\") && pack === contextPack) ? \"\" : renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "5fdc9d0f669a" }],
+      "packages/core/src/runtime.ts:10251-10254": [{ "text": "// stores nothing, whatever its write flags say.", "sha": "f9c3cbee0abc" }],
+      "packages/core/src/runtime.ts:10288": [{ "text": "", "sha": "e3b0c44298fc" }],
+      "packages/core/src/runtime.ts:11236": [{ "text": "systemPrompt: \"\", messages: [], contextPack, capturePack, ...(refreshBlocks ? { refreshBlocks } : {}),", "sha": "3a086d1b7509" }],
       "packages/memory/src/ingest/connector-crawl.ts:105-109": [{ "text": "/**", "sha": "c8aff34b8b3c" }],
       "packages/memory/src/ingest/connector-crawl.ts:117-119": [{ "text": "export const DEFAULT_CRAWL_MAX_PAGES = 50;", "sha": "1c9480fe82a4" }],
       "packages/memory/src/ingest/connector-crawl.ts:17-22": [{ "text": "* ## What it does NOT do, said plainly", "sha": "a7f9a4cba783" }],

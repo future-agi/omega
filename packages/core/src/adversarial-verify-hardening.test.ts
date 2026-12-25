@@ -101,12 +101,74 @@ describe("createModelAdversarialVerifier", () => {
         verifierError: "Error"
       });
     }
-    // A reply with words but no verdict is still the verifier's own refutation, under either policy.
+    // A reply with words but neither a verdict nor a flaw is not a call that failed: it is still not accepted
+    // under either policy (a hard gate stops on it), and typed as no judgement, so nobody reads it as a flaw.
     for (const onError of ["accept", "block"] as const) {
       const words = await createModelAdversarialVerifier({ generate: async () => "Looks fine to me, null aside.", onError }).verify(input);
-      expect(words).toMatchObject({ accept: false, verdict: "uncertain" });
-      expect(words.verificationUnavailable).toBeUndefined();
+      expect(words).toMatchObject({ accept: false, verdict: "uncertain", verificationUnavailable: "verifier_judgement" });
+      expect(words.verifierError).toBeUndefined();
     }
+  });
+
+  it("reads a verdict written with quotes or emphasis, and a flaw without a verdict word", async () => {
+    const read = async (reply: string) => await createModelAdversarialVerifier({ generate: async () => reply }).verify(input);
+    for (const reply of ["**VERDICT:** CORRECT", "**Verdict: correct**", "- `VERDICT`: `CORRECT`", '{"verdict":"CORRECT"}', '{ "verdict" : "correct", "flaw": null }']) {
+      expect(await read(reply), reply).toMatchObject({ accept: true, verdict: "likely_correct" });
+      expect((await read(reply)).verificationUnavailable, reply).toBeUndefined();
+    }
+    for (const reply of ["**VERDICT:** WRONG\nFLAW: off by one", '{"verdict":"WRONG"}', "VERDICT: CORRECT\nFLAW: x\nVERDICT: **WRONG**"]) {
+      expect(await read(reply), reply).toMatchObject({ accept: false, verdict: "likely_wrong" });
+      expect((await read(reply)).verificationUnavailable, reply).toBeUndefined();
+    }
+    // A rejection in other words is still one, so the agent gets its repair round.
+    for (const reply of ["VERDICT: INCORRECT", "VERDICT: FAILED", "Verdict - wrong", "### Verdict\n\n**Not correct**"]) {
+      expect(await read(reply), reply).toMatchObject({ accept: false });
+      expect((await read(reply)).verificationUnavailable, reply).toBeUndefined();
+    }
+    for (const reply of ["VERDICT", "VERDICT: CORRECTNESS is hard to judge", "My verdict: the answer looks fine."]) {
+      expect(await read(reply), reply).toMatchObject({ accept: false, verificationUnavailable: "verifier_judgement" });
+    }
+    // Marks around the words never make a pass of a sentence, a choice of verdicts, or a reply that names a flaw.
+    for (const reply of [
+      "**Verdict:** Correct rounding was not applied.",
+      "**Verdict:** correct\nFLAW: the second file is empty",
+      '{"verdict":"CORRECT","flaw":"the second file is empty"}',
+      "I will reply VERDICT: `CORRECT` or `WRONG` after the check.",
+      "**Verdict:** correct\n**Verdict:** uncertain",
+      "**Verdict:** CORRECT\n**Issue:** the total is 41, not 42",
+      "**Verdict:** CORRECT\n- FLAWED LOGIC: the tax is added twice",
+      "**Verdict:** CORRECT\nFlaw: none\nFlaw: the second file is empty",
+      "**Verdict:** CORRECT\nFlaw: none of the files was written",
+      "**Verdict:** CORRECT\nFlaw: N/A - all good but the total",
+      '{"verdict":"CORRECT","flaw":"the second file is empty","confidence":0.9}',
+      '{"verdict":"CORRECT","issues":["the second file is empty"],"flaw":null}',
+      '{\n  "verdict": "CORRECT",\n  "flaws": [\n    "the second file is empty"\n  ]\n}'
+    ]) {
+      expect(await read(reply), reply).toMatchObject({ accept: false });
+      if (/flaw|issue/i.test(reply)) expect((await read(reply)).verificationUnavailable, reply).toBeUndefined();
+    }
+    // A list of the verdicts to choose from is no verdict.
+    for (const reply of ['I must answer with VERDICT: "CORRECT", "WRONG" or "UNCERTAIN".', 'My "verdict": "CORRECT", "WRONG" or "UNCERTAIN".']) {
+      expect(await read(reply), reply).toMatchObject({ accept: false, verificationUnavailable: "verifier_judgement" });
+    }
+    // A flaw field or line that says there is none is no flaw, wherever it stands.
+    for (const reply of [
+      '{"verdict":"CORRECT","flaw":null,"confidence":0.9}',
+      '{"flaw":null,"verdict":"CORRECT"}',
+      '{"verdict":"CORRECT","flaws":[],"issues":[],"summary":"it holds"}',
+      '{\n  "verdict": "CORRECT",\n  "flaw_found": false\n}',
+      "**Verdict:** CORRECT\nFlaw: None found in the code.",
+      "**Verdict:** CORRECT\nFLAW: N/A - all good",
+      "**Verdict:** CORRECT\nIssues found: none\n- Error handling: covered"
+    ]) {
+      expect(await read(reply), reply).toMatchObject({ accept: true, verdict: "likely_correct" });
+    }
+    expect(await read("**Verdict:** correct\n**Flaw:** none found")).toMatchObject({ accept: true });
+    // The plain form is read as it always was.
+    expect(await read("VERDICT: CORRECT, as far as the output shows\nFLAW: none")).toMatchObject({ accept: true });
+    const flaw = await read("FLAW: the file was never written");
+    expect(flaw).toMatchObject({ accept: false, refutation: "the file was never written" });
+    expect(flaw.verificationUnavailable).toBeUndefined();
   });
 
   it("the prompt sent is built from the input: task, claim, evidence and an empty claim notice", async () => {

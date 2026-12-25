@@ -1941,6 +1941,7 @@ export async function webCommand(args: readonly string[]): Promise<number> {
   }
   const mind = mindDir !== undefined && mindDir.length > 0 ? openMind(mindDir, mindIndex >= 0) : undefined;
   let handle: WebChatServerHandle;
+  writeUnknownShellConfinement("web", args);
   const second = createSecondSignal();
   try {
     handle = await createWebChatServer({
@@ -2012,7 +2013,7 @@ import type { SandboxShellConfinementMode } from "@omega/core";
 import os from "node:os";
 import path from "node:path";
 import { CHAT_FORBIDDEN_NAMES, CHAT_HOME_SECRET_DIRS, chatOmegaVaultPaths, CHAT_READ_ONLY_NAMES, kernelReadableReads, resolveChatShellConfinement } from "./chat/sandbox-policy.js";
-import { resolveSurfaceShellConfinement, shellConfinementFlagProblem } from "./shell-confinement-flag.js";
+import { resolveSurfaceShellConfinement, shellConfinementFlagProblem, writeUnknownShellConfinement } from "./shell-confinement-flag.js";
 
 export interface CreateWebChatServerOptions {
   /**
@@ -2042,10 +2043,10 @@ function webShellUnconfined(workspaceRoot: string, options: CreateWebChatServerO
   return mode !== "off" && chatShellUnconfined(webSandbox(workspaceRoot, mode));
 }
 
-/** Whether no kernel sandbox holds the shell here although nobody asked for that, by chat's own check. */
+/** Whether no kernel sandbox holds the shell here, by chat's own check: the host has none, or confinement is turned off. */
 function webShellWithoutKernel(workspaceRoot: string, options: CreateWebChatServerOptions): boolean {
   const mode = webShellConfinement(options);
-  return mode !== "off" && !chatShellConfined(webSandbox(workspaceRoot, mode));
+  return !chatShellConfined(webSandbox(workspaceRoot, mode));
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.

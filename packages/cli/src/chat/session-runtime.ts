@@ -29,7 +29,6 @@ import {
 import { rememberSessionRecord } from "./session-record-recovery.js";
 import { pruneChatSessionsAtLaunch } from "./session-retention.js";
 import type { ChatSessionRoute } from "./session-route.js";
-import { sessionNotSavedNotice } from "./save-failure.js";
 import type { ChatCommandIo, ChatResumeRecord, ChatStartupNoticeRecord } from "./types.js";
 import {
   latestAssistantMessageText,
@@ -42,7 +41,7 @@ export { persistTranscriptToRecord, restoreChatUsageAccounting };
 import { restoreRsiAgentSpec } from "./rsi-session.js";
 import { countTranscriptTurns, failedTurnsFields, summarizedTurnsFields, type TranscriptTurnCount } from "./transcript-turns.js";
 import { createPrefixedIdentifier } from "../identifiers.js";
-import { isInteractiveChatIo } from "./terminal-io.js"; import { valueAfter, writeOut } from "./utils.js";
+import { isInteractiveChatIo, writeBesideAnswer } from "./terminal-io.js"; import { valueAfter, writeOut } from "./utils.js";
 
 export const CHAT_EXECUTION_COMPOSITION_ATTESTATION_METADATA_KEY =
   "executionCompositionAttestation" as const;
@@ -138,7 +137,7 @@ export interface RenderChatSessionStartOptions {
   /** An older version wrote over turns of this session (session-controls.ts `turnsRemovedNote`). */
   readonly turnsRemovedNote?: string | undefined;
   /** Why this session has no saved record (save-failure.ts); printed before the first turn. */
-  readonly notSavedReason?: string | undefined;
+  readonly notSavedNotice?: string | undefined;
 }
 
 function withIncognitoSessionWrites(store: DurableRunStore, isIncognito: () => boolean): DurableRunStore {
@@ -428,15 +427,13 @@ export function renderChatSessionStart(options: RenderChatSessionStartOptions): 
         ...(options.keylessFallback === true ? { keylessFallback: true } : {}),
         ...(options.requestedModel !== undefined ? { requestedModel: options.requestedModel } : {}),
         ...(options.io.oneShot === true ? { oneShot: true } : {}), ...(isInteractiveChatIo(options.io) ? {} : { script: true }),
-        ...(options.notSavedReason !== undefined ? { unsaved: true } : {})
+        ...(options.notSavedNotice !== undefined ? { unsaved: true } : {})
       })
     );
     for (const note of options.mcpNotes) {
       writeOut(options.io, `${note}\n`);
     }
-    if (options.notSavedReason !== undefined) {
-      writeOut(options.io, `  ${sessionNotSavedNotice(options.notSavedReason)}\n`);
-    }
+    if (options.notSavedNotice !== undefined) writeBesideAnswer(options.io, `  ${options.notSavedNotice}\n`);
     if (options.openElsewhereNote !== undefined) writeOut(options.io, `  ${options.openElsewhereNote}\n`);
     if (options.turnsRemovedNote !== undefined) writeOut(options.io, `  ${options.turnsRemovedNote}\n`);
     if (resumedSomething(options)) {

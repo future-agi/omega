@@ -8,7 +8,7 @@
       "packages/core/src/framework.ts:5501-5513": [{ "text": "instructions: appendOutputContract(agent.instructions, output),", "sha": "f7395ae86a5d" }],
       "packages/core/src/models.ts:562-603": [{ "text": "/**", "sha": "76c6a260befd" }],
       "packages/core/src/models.ts:971-981": [{ "text": "if (!Number.isSafeInteger(value) || value <= 0) {", "sha": "2df1268d142d" }],
-      "packages/core/src/runtime.ts:10567-10570": [{ "text": "const unsupported = unsupportedModalities(provider, requiredModalitiesForRequest(providerRequest));", "sha": "49cd2e114d4b" }],
+      "packages/core/src/runtime.ts:10637-10640": [{ "text": "}", "sha": "3f8f39859b35" }],
       "packages/core/src/testing/scripted-model.ts:81-168": [{ "text": "/**", "sha": "4fee9fa63b7e" }]
     }
   }

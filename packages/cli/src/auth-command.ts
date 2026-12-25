@@ -406,6 +406,7 @@ export async function authCommand(args: readonly string[], io: AuthCommandIo): P
     if (sub === "logout") {
       const code = await authLogout(io, store, env, rest);
       if (code === 0 && (hasFlag(rest, "--all") || resolveVendorArgument(rest, undefined, env).kind !== "unknown")) noteHome(hasFlag(rest, "--all") ? [...new Set([store.dir, connectHomeDir(env)])] : [store.dir]);
+      if (code === 0) await noteKeyFilesLeft(rest, io.store === undefined && hasFlag(rest, "--all") ? [...new Set([store.dir, connectHomeDir(env)])] : [store.dir], env, io.stderr ?? process.stderr);
       return code;
     }
     if (sub === "login") {
@@ -469,7 +470,7 @@ function formatUnknownFlagForError(flag: string): string {
   return "(not shown)";
 }
 
-async function readAllStdinBytes(): Promise<string> {
+export async function readAllStdinBytes(): Promise<string> {
   const chunks: Buffer[] = [];
   for await (const chunk of process.stdin) {
     chunks.push(Buffer.from(chunk));
@@ -819,7 +820,7 @@ function vendorMaybe(args: readonly string[]): ConnectVendor | undefined {
 
 function loginHelp(): string {
   return [
-    "omega login [<vendor>] [--api-key | --oauth | --reuse] [--key <value>] [--resource <name>] [--device | --headless | --browser] [--enterprise-url <url>] [--account <account>] [--accept-subscription-terms] [--yes]",
+    "omega login [<vendor>] [--api-key | --oauth | --reuse] [--key-stdin | --key <value>] [--resource <name>] [--device | --headless | --browser] [--enterprise-url <url>] [--account <account>] [--accept-subscription-terms] [--yes]",
     "",
     "The quick way to connect a model. With no arguments it offers a choice:",
     "  1) Claude subscription — sign in via your local Claude Code (`claude`) for `omega chat --backend claude-code` and code-worker",
@@ -828,7 +829,7 @@ function loginHelp(): string {
     "  4) Sign in with OAuth / subscription — Claude Pro/Max, ChatGPT, GitHub Copilot, xAI, OpenCode, Hugging Face, Qwen Code, Kimi, OpenRouter, Google, Vertex AI, GitLab Duo, Snowflake Cortex, Poe",
     "  5) Other vendor API key — any supported model provider",
     "",
-    "  omega login [--device | --api-key <key>] [--gateway-url <url>]  sign in to Future AGI AI Gateway (stores in ~/.omega/auth.json; default: device-code)\n  omega login --provider <id> [--api-key <k> | --oauth | --device] [--base-url <url>]  multi-provider keyring login",
+    "  omega login [--device | gateway --key-stdin] [--gateway-url <url>]  sign in to Future AGI AI Gateway (stores in ~/.omega/auth.json; default: device-code; --key-stdin asks for the key with hidden input, or reads it from a pipe)\n  omega login --provider <id> [--api-key <k> | --oauth | --device] [--base-url <url>]  multi-provider keyring login",
     "  omega login claude        open the Anthropic Console's API-keys page, then paste the key (hidden prompt)",
     "  omega login claude --oauth",
     "  omega login --reuse",
@@ -838,7 +839,7 @@ function loginHelp(): string {
     `                            OAuth / subscription sign-in for: ${CONNECT_OAUTH_VENDORS.join(", ")} (vertex uses --adc)`,
     "                            (auto-defaults to device-code / code-paste over SSH, CI, and containers;",
     "                            GitHub Copilot supports --enterprise-url <url> or GH_HOST; Snowflake Cortex accepts --account <account> or SNOWFLAKE_ACCOUNT)",
-    "  omega login <vendor> --api-key [--key <value>]   store an API key (else a hidden paste prompt)",
+    "  omega login <vendor> --api-key [--key-stdin]   store an API key: asked for with hidden input, or piped in with --key-stdin",
     "  omega login --pair        pair a headless box (SSH/CI): approve from another Omega install that shares this $OMEGA_HOME",
     "",
     "More model vendors (API key — `omega login <vendor> --api-key`, then `omega chat --backend <vendor>`):",
@@ -1885,7 +1886,7 @@ async function authLogin(
     }
   } else if (key === undefined) {
     if (io.prompt === undefined && io.isTty === false) {
-      writeErr(io, `No API key provided. Pass --key-stdin or --key <value>, or run interactively.\n`);
+      writeErr(io, `No API key provided. Pipe it in with --key-stdin, or run this in a terminal, which asks for it with hidden input.\n`);
       return 1;
     }
     const local = LOCAL_SERVER_VENDORS.includes(vendor);
@@ -2569,10 +2570,11 @@ async function reuseForeignCredential(
 
 function authHelp(): string {
   return [
-    "omega auth <login|status|logout> [--<vendor>] [--api-key|--oauth|--reuse] [--key <value>]",
+    "omega auth <login|status|logout> [--<vendor>] [--api-key|--oauth|--reuse] [--key-stdin | --key <value>]",
     "",
-    "  login   --<vendor> --api-key             store a vendor API key",
-    "          --key <value>                    provide the key inline (else a hidden paste prompt)",
+    "  login   --<vendor> --api-key             store a vendor API key, asked for with hidden input",
+    "          --key-stdin                      read the key from a pipe, for a script",
+    "          --key <value>                    the key itself; it stays in the shell's history, and others can see it",
     "          --oauth                          OAuth / subscription sign-in for supported vendors:",
     `                                           ${CONNECT_OAUTH_VENDORS.join(", ")}`,
     "          --device | --headless            force headless device-code or code-paste OAuth flow",
@@ -2878,6 +2880,18 @@ async function signOutStore(rest: readonly string[], env: NodeJS.ProcessEnv, per
   return keyStoreFor(named.kind === "vendor" ? named.vendor : "anthropic", env);
 }
 
+/** After a sign-out: names the key files that Omega goes on reading, after the variable that comes first. Omega did not write them, so it does not delete them. */
+async function noteKeyFilesLeft(rest: readonly string[], homes: readonly string[], env: NodeJS.ProcessEnv, stderr: { write(text: string): unknown }): Promise<void> {
+  const named = resolveVendorArgument(rest, undefined, env);
+  const vendors = hasFlag(rest, "--all") ? CONNECT_VENDORS : named.kind === "vendor" ? [named.vendor] : named.kind === "none" ? ["anthropic" as const] : [];
+  for (const vendor of vendors) {
+    const files = (await Promise.all(homes.map((home) => providerKeyFiles(home, vendor, VENDOR_PROFILES[vendor]?.aliases ?? [])))).flat();
+    const variable = files.length === 0 ? undefined : vendorEnvApiKey(vendor, env)?.envVar;
+    if (variable !== undefined) stderr.write(`omega: ${variable} is set in the environment, so Omega goes on using its key for ${vendor}. Unset it to stop that.\n`);
+    for (const file of files) stderr.write(`omega: ${keyFileLeftNote(vendor, file, false, variable)}\n`);
+  }
+}
+
 /** The terms were accepted before the profile had its own sign-ins: the same person is not asked again, and `store` notes it. */
 async function acceptedInMainHome(store: OmegaConnectStore, vendor: ConnectVendor, env: NodeJS.ProcessEnv): Promise<boolean> {
   const homes = savedProfileHomes(env);
@@ -2899,6 +2913,8 @@ function backupsHome(store: OmegaConnectStore, env: NodeJS.ProcessEnv): string {
   return store.dir === savedProfileHomes(env)?.own ? store.dir : connectHomeDir(env);
 }
 import { keyStoreFor, keyStores, noteSavedProfileHome, savedKeyStore, savedProfileHomes } from "./chat/key-stores.js";
-import { holdsKeyFor } from "./chat/key-homes.js";
+import { holdsKeyFor, keyFileLeftNote } from "./chat/key-homes.js";
 import { takeBackEnvKeys } from "./chat/unnamed-model.js";
 import { defaultAtStart } from "./chat/start-default-model.js";
+import { providerKeyFiles } from "./connect/key-file.js";
+import { VENDOR_PROFILES } from "./connect/vendor-metadata.js";

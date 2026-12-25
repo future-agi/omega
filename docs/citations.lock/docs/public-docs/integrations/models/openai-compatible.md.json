@@ -11,12 +11,12 @@
       "packages/core/src/models.ts:1122-1123": [{ "text": "* provider.", "sha": "16c0c5af0a72" }],
       "packages/core/src/models.ts:1161": [{ "text": "}", "sha": "d10b36aa74a5" }],
       "packages/core/src/models.ts:1243-1290": [{ "text": "get toolResultMedia(): readonly [\"image\"] | undefined {", "sha": "85824a5ba202" }],
-      "packages/core/src/models.ts:1608-1730": [{ "text": "private chatBody(postUrl: string, request: ModelRequest, stream = false, names?: ToolWireNameMaps): JsonObject {", "sha": "ae0e8cd896ad" }],
+      "packages/core/src/models.ts:1608-1730": [{ "text": "private chatBody(postUrl: string, request: ModelRequest, stream = false, names?: ToolWireNameMaps): JsonObject {", "sha": "700ff12b21b0" }],
       "packages/core/src/models.ts:1712-1717": [{ "text": "...(() => {", "sha": "2da1cb34da4b" }],
-      "packages/core/src/models.ts:8277-8297": [{ "text": "role: \"assistant\",", "sha": "580fbf54d8f4" }],
+      "packages/core/src/models.ts:8294-8314": [{ "text": "role: \"assistant\",", "sha": "580fbf54d8f4" }],
       "packages/core/src/models.ts:929-940": [{ "text": "/**", "sha": "370ad267906f" }],
       "packages/core/src/models.ts:941-946": [{ "text": "/**", "sha": "6bc3d8c74469" }],
-      "packages/core/src/runtime.ts:5419-5426": [{ "text": "const pidCap = pidDecision?.maxOutputTokens;", "sha": "1cc31a18067f" }]
+      "packages/core/src/runtime.ts:5423-5430": [{ "text": "// to its own per-call allowance instead of treating it as a caller override.", "sha": "2f97d69a3614" }]
     }
   }
 }

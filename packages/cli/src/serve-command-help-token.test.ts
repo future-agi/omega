@@ -15,4 +15,8 @@ describe("omega serve --help: which requests need the bearer token (site gate CD
     expect(help).toContain(approved);
     expect(help).not.toContain("Every request but GET /health");
   });
+
+  it("names the variable that holds the platform's own token digest", () => {
+    expect(serveHelp()).toContain("OMEGA_SERVE_PLATFORM_TOKEN_DIGEST may hold the digest of a second token");
+  });
 });

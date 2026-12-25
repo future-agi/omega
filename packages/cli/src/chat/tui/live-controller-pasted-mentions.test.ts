@@ -127,7 +127,8 @@ describe("a pasted log that contains @words and image paths", () => {
     expect(JSON.parse(sent)).toContain(log);
     expect(sent).not.toContain("CONTENT-OF-NOTES");
     expect(sent).not.toContain("Referenced files");
-    expect(notices).not.toMatch(/included|image/u);
+    // Each notice about an attachment begins with this arrow; the chat's start line may say "included", too.
+    expect(notices).not.toMatch(/↳|image/u);
   }, 30_000);
 
   it("still attaches the file typed next to it", async () => {

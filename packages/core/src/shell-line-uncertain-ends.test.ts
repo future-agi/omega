@@ -74,6 +74,16 @@ it.each([
   expect(grade(line).decision).toBe("allowed");
 });
 
+it("is not allowed past a rule in a script whose signs a line writes with a backslash", async () => {
+  const sandbox = new LocalSandbox({ mode: "local", root: tmpdir(), commandDenylist: ["touch"] });
+  const script = "echo ${x:-{} # } $'\\c'; touch mark";
+  for (const shell of ["zsh", "bash"]) {
+    const line = `${shell} -c ${script.replace(/\W/g, "\\$&")}`;
+    const { refusal } = await sandbox.inspectCommand({ command: "bash", args: ["-c", line] });
+    expect([shell, refusal]).not.toEqual([shell, undefined]);
+  }
+});
+
 it("matches a deny rule with a command of the simpler reading, where the two differ", () => {
   const line = "${x:-`# }`\ntouch mark}";
   expect(grade(line, { deny: ["touch"] }).decision).toBe("denied");
@@ -121,6 +131,10 @@ describe("a sum in the old form", () => {
     'echo $[ "$a" * 2 ]',
     "echo $[ a[1] + $(echo 1) * $((2 | 3)) ]",
     "echo $[ $[ 1 + 2 ] * 3 ]",
+    "echo $[ (${a} - 1) ]",
+    "echo $[ (${x:-1} + 1) ]",
+    "echo $[ (`echo 3` - start) / 60 ]",
+    "echo $[ ((${a} + 1) * 3) / 2 ]",
     'x=$[ $a * 2 ]; echo "$x"',
     "if [ $[ i & 1 ] = 0 ]; then echo a; fi",
   ])("is judged as before: %j", (line) => {

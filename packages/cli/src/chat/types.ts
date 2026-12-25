@@ -122,6 +122,8 @@ export interface ChatConfirmRequest extends K1DisplayCarrier {
    * or matches a durable "always" rule for it: lanes deliberately do not consult those rules.
    */
   readonly origin?: string;
+  /** The id of the background task that asks, such as `bg-1`: Ctrl-C at its card stops that task. */
+  readonly backgroundTask?: string;
   /**
    * What KIND of action this card is about, for surfaces that render one (the TUI headline and body).
    * Omitted ⇒ a command line. `orchestration` = Omega planning/dispatching a task tree (`command` is a

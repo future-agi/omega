@@ -73,7 +73,7 @@ describe("omega mcp command", () => {
     await mkdir(path.dirname(cfg()), { recursive: true });
     await writeFile(cfg(), "\n");
     expect(await mcpCommand(["add", "files", "true", "--scope", "project"], io())).toBe(0);
-    expect(JSON.parse(await readFile(cfg(), "utf8"))).toEqual({ mcpServers: [{ name: "files", command: "true" }] });
+    expect(JSON.parse(await readFile(cfg(), "utf8"))).toEqual({ _configVersion: 1, mcpServers: [{ name: "files", command: "true" }] });
   });
 
   it("persists --cwd for a local server and rejects it for a remote server", async () => {

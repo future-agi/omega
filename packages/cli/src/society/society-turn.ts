@@ -596,7 +596,7 @@ async function runBoundedSocietyChatTurn(input: SocietyChatTurnInput, bound: Ela
   // The note on a substituted turn's answer. Such a turn wrote nothing to the brain (above): the lanes that ran
   // were the runtime's own, not a plan for this request.
   if (result.planSubstituted === true) {
-    finalText = `${finalText}\n\n${SOCIETY_PLAN_SUBSTITUTED_NOTE}${result.chainWithoutReason === true ? `\n\n${SOCIETY_CHAIN_WITHOUT_REASON_NOTE}` : ""}`;
+    finalText = `${finalText}\n\n${input.plainNotes === true ? PLAIN_PLAN_SUBSTITUTED_NOTE : SOCIETY_PLAN_SUBSTITUTED_NOTE}${result.chainWithoutReason === true ? `\n\n${input.plainNotes === true ? PLAIN_CHAIN_WITHOUT_REASON_NOTE : SOCIETY_CHAIN_WITHOUT_REASON_NOTE}` : ""}`;
   }
   const settledTree: SocietyTree = finalText === finalTree.final ? finalTree : { ...finalTree, final: finalText };
 
@@ -631,7 +631,7 @@ export function societyForgeGuidance(feedback: string | undefined): string {
 }
 
 // Display cuts are masked as cut. Imported last (hoisted) so the lines above keep their numbers.
-import { cutForDisplay } from "../display-cut.js";
+import { cutForDisplay } from "../display-cut.js"; import { PLAIN_CHAIN_WITHOUT_REASON_NOTE, PLAIN_PLAN_SUBSTITUTED_NOTE } from "./plain-team-notes.js";
 
 /**
  * The second note a fixed-society turn adds after `SOCIETY_PLAN_SUBSTITUTED_NOTE` when the plan that came back was a chain
@@ -774,4 +774,10 @@ import { createSocietyPlanLog, societyStoppedInstruction, societyUnfinishedNote,
 export interface SocietyChatTurnInput {
   /** Tools every member built from `provider` gets, as `SocietyRunOptions.memberTools`. Not used with a `workerExecutor`. */
   readonly memberTools?: SocietyRunOptions["memberTools"];
+}
+
+/** Declared here so the cited lines above keep their numbers. */
+export interface SocietyChatTurnInput {
+  /** A person reads the answer at a terminal: its notes are the plain ones (`plain-team-notes.ts`). Unset, they keep their fixed words, which a script may look for. */
+  readonly plainNotes?: boolean;
 }

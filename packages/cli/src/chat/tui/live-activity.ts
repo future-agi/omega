@@ -546,6 +546,7 @@ export function formatTurnSettle(settle: TurnSettle): string {
     return settle.reason !== undefined
       ? `■ stopped at the ${settle.reason} after ${took}`
       : `■ interrupted after ${took}`;
+  if (settle.reason === "did not run") return "✗ did not run";
   if (settle.outcome === "failed")
     return `✗ failed after ${took}${settle.reason !== undefined ? ` — ${settle.reason}` : ""}`;
   const parts = [`✓ done in ${took}`];

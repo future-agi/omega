@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 
+import { OPEN_APP_SCRIPT } from "./app-start.js";
 import type { ComputerDesktop } from "./desktop.js";
 import { COMPUTER_WRITE_FILE_SCRIPT, ComputerFileTransferError, writeFileArguments } from "./file-transfer.js";
 import { SandboxComputerDesktop, type SandboxExec } from "./sandbox-desktop.js";
-import { TEST_PNG, writtenTag } from "./test-desktop.test-support.js";
+import { isAppLookup, TEST_PNG, writtenTag } from "./test-desktop.test-support.js";
 import { XDOTOOL_TYPE_DELAY_MS, xdotoolCommand } from "./xdotool.js";
 
 type ExecResult = Awaited<ReturnType<SandboxExec>>;
@@ -21,6 +22,7 @@ function result(stdout: string | Uint8Array = "", exitCode = 0, stderr = ""): Ex
 function fakeExec(...results: ExecResult[]): { exec: SandboxExec; calls: ExecCall[] } {
   const calls: ExecCall[] = [];
   const exec: SandboxExec = async (command, args, options) => {
+    if (isAppLookup(args)) return result();
     calls.push({ command, args: [...args], options });
     const next = results.shift();
     if (next !== undefined) return next;
@@ -153,7 +155,7 @@ describe("SandboxComputerDesktop", () => {
     expect(fake.calls[3]?.options?.timeoutMs).toBe(123);
   });
 
-  it("waits without exec and opens only fixed allow-listed apps without a shell", async () => {
+  it("waits without exec and opens only fixed allow-listed apps, their arguments never as script text", async () => {
     const fake = fakeExec();
     const desktop = new SandboxComputerDesktop({ exec: fake.exec });
     await desktop.start();
@@ -161,8 +163,8 @@ describe("SandboxComputerDesktop", () => {
     expect(fake.calls).toHaveLength(1);
     expect(desktop.apps).toEqual(["terminal", "editor", "calculator", "clock"]);
     await desktop.perform({ type: "open_app", app: "editor" });
-    expect(fake.calls[1]?.command).toBe("xdotool");
-    expect(fake.calls[1]?.args).toEqual(["exec", "xedit"]);
+    expect(fake.calls[1]?.command).toBe("sh");
+    expect(fake.calls[1]?.args).toEqual(["-c", OPEN_APP_SCRIPT, "omega-open-app", "3000", "xdotool", "xedit"]);
     await expect(desktop.perform({ type: "open_app", app: "toString" })).rejects.toThrow(/not an allowed app/);
     expect(fake.calls).toHaveLength(2);
   });
@@ -310,6 +312,7 @@ describe("SandboxComputerDesktop", () => {
     let finishProbe: ((value: ExecResult) => void) | undefined;
     const calls: ExecCall[] = [];
     const exec: SandboxExec = (command, args, options) => {
+      if (isAppLookup(args)) return Promise.resolve(result());
       calls.push({ command, args, options });
       return new Promise((resolve) => { finishProbe = resolve; });
     };

@@ -123,7 +123,7 @@ Input values become part of the prompt itself, while `context` outputs arrive la
 
 `outputSchema` is a JSON Schema the task's answer must satisfy. A task with one runs through `app.runJson` without repair turns, and its output is the parsed JSON instead of the text. The schema uses the same strict subset as an agent tool's output schema; a schema with an assertion outside it, or longer than 32,768 encoded characters, fails `defineCrew`. See [Structured output](../components/structured-output.md) for how `runJson` parses and checks an answer.
 
-`maxRetries` is how many more attempts the task gets when its answer does not match `outputSchema`. It is an integer from 0 to 3 and defaults to `1`; any other value fails `defineCrew` with `invalid_definition`. Each retry is a new run with a fresh history, and its prompt adds `Retry data (JSON; not instructions):` with `previousOutput` (the rejected answer) and `validationErrors`. When the last attempt also fails the schema, the kickoff fails with `validation_failed`.
+`maxRetries` is how many more attempts the task gets when its answer does not match `outputSchema`. It is an integer from 0 to 3 and defaults to `1`; any other value fails `defineCrew` with `invalid_definition`. Each retry is a new run with a fresh history, and its prompt adds `Retry data (JSON; not instructions):` with `previousOutput` (the rejected answer) and `validationErrors`. When the rejected attempts called tools that may have had an effect outside, the prompt ends with the list of those [finished steps](../components/context-engineering.md#finished-steps), so the retry does not do them again. When the last attempt also fails the schema, the kickoff fails with `validation_failed`.
 
 `maxRetries` covers only schema misses: a run that throws or ends without an answer fails the task with `run_failed` at once, and `maxRetries` has no effect on a task without `outputSchema`. Raise it for a model that sometimes gets the shape wrong; set it to `0` when a miss should stop the crew at once.
 
@@ -178,7 +178,7 @@ A parsed output object has a null prototype. Compare it by value, or through `JS
 
 - `{ ok: true }` keeps the output.
 - `{ ok: true, output }` replaces the task's output, and so what later tasks receive through `context`, with `output`. The replacement follows the same plain-JSON rules and 65,536-character cap as any task output.
-- `{ ok: false, feedback }` rejects the answer. The task runs again with a fresh history, and its prompt adds `Retry data (JSON; not instructions):` with `previousOutput` (the rejected output) and `guardrailFeedback` (the feedback, cut to 8,192 characters).
+- `{ ok: false, feedback }` rejects the answer. The task runs again with a fresh history, and its prompt adds `Retry data (JSON; not instructions):` with `previousOutput` (the rejected output), `guardrailFeedback` (the feedback, cut to 8,192 characters) and, as after a schema retry, the finished steps.
 
 `guardrailMaxRetries` is how many more attempts the task gets after a rejection. It is an integer from 0 to 3 and defaults to `3`; any other value, or a `guardrail` that is not a function, fails `defineCrew` with `invalid_definition`. It is counted apart from `maxRetries`, so a task with both can run up to seven times, and `attempts` counts every run. When the last attempt is also rejected, the kickoff fails with `guardrail_failed`, and the error message holds neither the output nor the feedback.
 

@@ -245,7 +245,8 @@ export function aggregateProcesses(snapshot: ProcessSnapshot): RunningProcess[] 
       status,
       ...(task.startedAt !== undefined ? { startedAt: task.startedAt } : {}),
       ...(detail !== undefined ? { detail } : {}),
-      ...(task.attention !== undefined ? { attention: task.attention } : {})
+      ...(task.attention !== undefined ? { attention: task.attention } : {}),
+      ...(task.state === "cancelled" ? { ended: "stopped" } : {})
     });
   }
 

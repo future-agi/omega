@@ -7,13 +7,13 @@
       "packages/core/src/framework.ts:2987-3006": [{ "text": "* );", "sha": "ce80c1a08ff2" }],
       "packages/core/src/models.ts:1468-1488": [{ "text": "", "sha": "81cfc5e12354" }],
       "packages/core/src/models.ts:2964-2977": [{ "text": "if (this.bodyOptions.background) throw new TypeError(`Model provider ${this.id} cannot stream with background: true; use generate().`);", "sha": "bbf10a313637" }],
-      "packages/core/src/runtime.ts:10572-10574": [{ "text": "if (this.streaming === \"required\" && !isStreamingModelProvider(provider)) {", "sha": "0f5f9af429e4" }],
-      "packages/core/src/runtime.ts:10739-10745": [{ "text": "await trace.record(traceEvent(context.traceId, context.runId, event.kind, {", "sha": "a9ffc62c18f5" }],
+      "packages/core/src/runtime.ts:10642-10644": [{ "text": "", "sha": "04f2772d6f2b" }],
+      "packages/core/src/runtime.ts:10809-10815": [{ "text": "try {", "sha": "81b9e697d4e3" }],
       "packages/core/src/runtime.ts:2361-2363": [{ "text": "/** The resolved `adversarialVerify` option; see {@link OmegaRuntimeOptions.adversarialVerify}. */", "sha": "2206f93ce9e1" }],
       "packages/core/src/runtime.ts:2384": [{ "text": "readonly pressure: RuntimePressure | undefined;", "sha": "57f4691f3e7b" }],
-      "packages/core/src/runtime.ts:5622-5625": [{ "text": "// `block` (default) throws OmegaSpendBudgetExceededError; `warn` only traces. Absent a policy", "sha": "b9be658b1206" }],
-      "packages/core/src/runtime.ts:8602-8611": [{ "text": "let result: ToolResult; defineRunTranscript(toolContext, toolTurnTranscript);", "sha": "1e1c1babbb61" }],
-      "packages/core/src/runtime.ts:9821-9825": [{ "text": "regionKey: observed.selectedRegionKey,", "sha": "5e598c227421" }],
+      "packages/core/src/runtime.ts:5627-5630": [{ "text": "// may proceed. Actual/reconstructed usage is accrued after the response and before acceptance.", "sha": "8ad047dd32c7" }],
+      "packages/core/src/runtime.ts:8666-8675": [{ "text": "};", "sha": "ed66c09e54f9" }],
+      "packages/core/src/runtime.ts:9884-9888": [{ "text": "turn,", "sha": "6e9414bf49b1" }],
       "packages/core/src/streaming.ts:45-151": [{ "text": "/**", "sha": "a16106f771c8" }],
       "packages/core/src/vertex-gemini-stream.ts:320-323": [{ "text": "const { deltas, reasoning } = state.acceptChunk(chunk);", "sha": "4f1d973a2220" }]
     }

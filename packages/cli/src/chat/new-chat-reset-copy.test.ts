@@ -26,6 +26,12 @@ describe("chat reset receipt copy (OMEGA-QA-044)", () => {
     expect(text).toContain("New turns save in chat-new");
   });
 
+  it("does not promise a way back to a conversation without a saved record", () => {
+    const reset = { kind: "fresh", sessionId: "chat-new", recordId: "rec-new" } as const;
+    expect(formatChatResetOutcomeLines("New chat context started.", reset).join("\n")).toContain("/resume cannot return to it");
+    expect(chatResetOutcomeJson(reset)).toEqual({ reset: { mode: "fresh", sessionId: "chat-new", preservedTranscript: false } });
+  });
+
   it("pluralizes the preserved turn count", () => {
     const many = formatChatResetOutcomeLines("x", {
       kind: "fresh", sessionId: "s", recordId: "r", preserved: { sessionId: "p", turns: 3 }
@@ -36,8 +42,12 @@ describe("chat reset receipt copy (OMEGA-QA-044)", () => {
   it("does not claim a reset it could not durably make", () => {
     const text = formatChatResetOutcomeLines("New chat context started.", {
       kind: "in-memory-only",
-      reason: "session_record_unavailable"
+      reason: "session_record_unavailable",
+      sessionId: "n",
+      recordId: "chat-unsaved-1",
+      preserved: { sessionId: "p", turns: 2 }
     }).join("\n");
+    expect(text).toContain("/resume p returns to it");
     // Saying "transcript was reset" and "no session record on disk was changed" in one receipt
     // contradicts itself; only the second is true here.
     expect(text).not.toContain("this session transcript was reset");
@@ -68,7 +78,7 @@ describe("chat reset receipt copy (OMEGA-QA-044)", () => {
         resume: "/resume p"
       }
     });
-    expect(chatResetOutcomeJson({ kind: "in-memory-only", reason: "session_create_failed" })).toEqual({
+    expect(chatResetOutcomeJson({ kind: "in-memory-only", reason: "session_create_failed", sessionId: "n", recordId: "chat-unsaved-1" })).toEqual({
       reset: { mode: "in-memory-only", reason: "session_create_failed", durable: false }
     });
   });

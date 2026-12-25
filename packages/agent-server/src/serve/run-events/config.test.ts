@@ -83,7 +83,7 @@ describe("the run events wiring", () => {
   it("names the four variables a deployment reserves for it, which a deploy refuses as a setting or a secret", () => {
     expect(RUN_EVENTS_ENV_NAMES).toEqual(["OMEGA_RUN_EVENTS_URL", "OMEGA_RUN_EVENTS_KEY_ID", "OMEGA_RUN_EVENTS_SECRET_FILE", "OMEGA_RUN_EVENTS_SECRET"]);
     expect(RESERVED_ENV_NAMES).toEqual(["OMEGA_SERVE_TOKEN", "OMEGA_DEPLOY_NAME", "OMEGA_DEPLOY_REVISION", "OMEGA_DEPLOY_PUBLIC_ORIGIN", ...RUN_EVENTS_ENV_NAMES,
-      "OMEGA_PLATFORM_CREDENTIAL_DIGEST", "OMEGA_REVISION_CONTROL_DIGEST"]);
+      "OMEGA_PLATFORM_CREDENTIAL_DIGEST", "OMEGA_REVISION_CONTROL_DIGEST", "OMEGA_SERVE_PLATFORM_TOKEN_DIGEST"]);
     for (const name of RUN_EVENTS_ENV_NAMES) expect(deployEnvNameProblem(name), name).toBe(`${name} is set by the deployment itself; it cannot be a setting or a secret.`);
   });
 

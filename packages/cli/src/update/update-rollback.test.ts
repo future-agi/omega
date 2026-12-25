@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { runUpdateCommand } from "./update-command.js";
-import { readUpdateCheckState } from "./start-notice.js";
+import { persistUpdateCheckState, readUpdateCheckState } from "./start-notice.js";
 
 const SWAP_SCRIPT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "scripts", "apply-bundle-swap.sh");
 const HELD = /@omega\/[a-z0-9-]+/u; // a third party holds the @omega scope on npm: no output names a package there
@@ -134,6 +134,7 @@ describe("omega update rollback on a source checkout undoes the last `omega upda
     expect(recordPath(repo.clone)).toBe(path.join(repo.clone, ".git", "omega-update-rollback.json"));
     expect(git(repo.clone, ["status", "--porcelain"])).toBe("");
 
+    persistUpdateCheckState({ lastCheck: 5, behind: 0 }, env);
     const rollback = captureIo(env);
     expect(await runUpdateCommand(["rollback"], rollback.io, checkout(repo.clone), seams), rollback.text()).toBe(0);
     expect(git(repo.clone, ["rev-parse", "HEAD"])).toBe(repo.first);
@@ -142,7 +143,7 @@ describe("omega update rollback on a source checkout undoes the last `omega upda
     expect(git(repo.clone, ["status", "--porcelain"])).toBe("");
     expect(rollback.text()).toContain(`rolled back ${repo.second.slice(0, 7)} → ${repo.first.slice(0, 7)} on ${repo.branch}`);
     expect(rebuilt).toEqual([repo.clone, repo.clone]);
-    expect(readUpdateCheckState(env)).toMatchObject({ behind: 1 });
+    expect(readUpdateCheckState(env)).toMatchObject({ lastCheck: 5, behind: 1 }); // a rollback asks no server, so it is no check
 
     const again = captureIo(env);
     expect(await runUpdateCommand(["rollback"], again.io, checkout(repo.clone), seams), again.text()).toBe(0);
@@ -488,6 +489,7 @@ describe("omega update rollback on install.sh's bundle puts back the copy `omega
       expect(versionOf(bundle.pkgDir)).toBe("0.2.0");
       expect(versionOf(bundle.keptDir)).toBe("0.1.0");
 
+      persistUpdateCheckState({ lastCheck: 5, latestVersion: "0.2.0", updateAvailable: false }, env);
       const rollback = captureIo(env);
       expect(await runUpdateCommand(["rollback"], rollback.io, { kind: "npm-bundle", version: "0.2.0" }, runningFrom(bundle)), rollback.text()).toBe(0);
       expect(rollback.text()).toContain(`rolled back omega 0.2.0 → 0.1.0 in ${bundle.installDir}.`);
@@ -496,7 +498,7 @@ describe("omega update rollback on install.sh's bundle puts back the copy `omega
       expect(existsSync(path.join(bundle.pkgDir, "chunks", "build-0.1.0.mjs"))).toBe(true);
       expect(versionOf(bundle.keptDir)).toBe("0.2.0");
       // The notice offers the release rolled back from again; the receipt, the link and nothing else beside the install changed.
-      expect(readUpdateCheckState(env)).toMatchObject({ latestVersion: "0.2.0", updateAvailable: true });
+      expect(readUpdateCheckState(env)).toMatchObject({ lastCheck: 5, latestVersion: "0.2.0", updateAvailable: true });
       expect(readFileSync(path.join(bundle.installDir, ".omega-install-owner"), "utf8")).toBe(owner);
       expect(execFileSync(process.execPath, [path.join(bundle.installDir, "node_modules", ".bin", "omega")], { encoding: "utf8" })).toBe("0.1.0\n");
       expect(readdirSync(path.dirname(bundle.pkgDir)).sort()).toEqual([".cli.previous", "cli"]);

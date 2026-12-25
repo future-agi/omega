@@ -951,7 +951,7 @@ export async function prepareChatTuiLaunch(
       // First run with nothing to talk to: the login menu opens by itself once trust is answered.
       ...(launchAutoOpensLoginMenu({ onboarding, args, env: io.env ?? process.env, savedRoute: config })
         ? { autoOpenLoginMenu: true }
-        : {}),
+        : {}), ...(initialStatus.keylessFallback === true && remoteWorkspace === undefined && !chatRouteNamed(args, io.env ?? process.env) ? { launchedWithoutModel: true } : {}),
       ...(trustCeremony !== undefined ? { trustCeremony } : {}),
       workspaceRoot: path.resolve(workspaceRoot),
       speechArgs: cfgArgs,
@@ -1031,7 +1031,7 @@ function relaunchChatAfterTuiExit(): number | undefined {
  */
 export function trackTuiLiveSession(controller: ChatTuiController, workspaceRoot: string, env: NodeJS.ProcessEnv, sayOtherChat = false): void {
   const controlSocket = operatorSocketPath(env);
-  const live = registerLiveSession({ sessionId: controller.currentSessionId?.() ?? "starting", workspace: workspaceRoot, surface: "fullscreen", env, controlSocket, messaging: liveSessionMessagingEnabled(env) });
+  const live = registerLiveSession({ sessionId: controller.currentSessionId?.() ?? "starting", workspace: workspaceRoot, surface: "fullscreen", env, controlSocket, messaging: liveSessionMessagingEnabled(env), messageRefusal: () => controller.externalRefusal?.() });
   live.onMessage((message) => {
     // The path for text from outside the composer: it shows the message in the chat. What it refuses goes to submit, which says why.
     const text = `[message from session ${message.fromSessionId}]\n${message.text}`;
@@ -1044,7 +1044,7 @@ export function trackTuiLiveSession(controller: ChatTuiController, workspaceRoot
     : createOperatorChannel({
         env,
         sessionId: () => controller.currentSessionId?.(),
-        submit: (text) => controller.submitExternal!(text)
+        submit: (text) => controller.submitExternal!(text), refusal: () => { const why = controller.externalRefusal?.(); return why === null ? "the chat is not ready for a prompt: it is starting, waits for its setup, or has no working model. Look at its window" : why; }
       });
   // The text of a deleted session leaves the live entry too, where `omega sessions inspect` reads it.
   controller.subscribeSessionDeleted?.((event) => {

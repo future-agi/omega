@@ -644,10 +644,10 @@ describe("corrupt chat.config.json is never silently rebuilt (finding 6)", () =>
     expect(readFileSync(path.join(path.dirname(file), quarantined[0]!), "utf8")).toBe(CORRUPT);
   });
 
-  it("readChatConfigFileForWrite: missing → {}, valid object → parsed, non-object JSON also refuses", () => {
+  it("readChatConfigFileForWrite: missing → a new file with its version, valid object → parsed, non-object JSON also refuses", () => {
     const workspace = makeWorkspace();
     const file = projectChatConfigPath(workspace);
-    expect(readChatConfigFileForWrite(file)).toEqual({});
+    expect(readChatConfigFileForWrite(file)).toEqual({ _configVersion: 1 });
     mkdirSync(path.dirname(file), { recursive: true });
     writeFileSync(file, JSON.stringify({ chat: { backend: "echo" } }), "utf8");
     expect(readChatConfigFileForWrite(file)).toEqual({ chat: { backend: "echo" } });

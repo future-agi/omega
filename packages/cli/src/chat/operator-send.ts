@@ -1,9 +1,10 @@
+import { unlinkSync, writeFileSync } from "node:fs";
 import { createConnection } from "node:net";
 import path from "node:path";
 import { listLiveSessions } from "./live-sessions.js";
 import { liveSessionsDir } from "./live-sessions.js";
 import { storableSessionName } from "./session-name.js";
-import { OPERATOR_CHANNEL_PROTOCOL } from "./tui/operator-channel.js";
+import { OPERATOR_CHANNEL_PROTOCOL, operatorProofFile } from "./tui/operator-channel.js";
 
 export interface ChatSendCommandIo {
   readonly stdout?: { write(text: string): unknown };
@@ -17,6 +18,7 @@ interface ChatSendResponse {
   readonly sessionId?: string;
   readonly turnId?: string;
   readonly requestId?: string;
+  readonly proof?: string;
   readonly error?: string;
 }
 
@@ -130,9 +132,15 @@ function sendOperatorRequest(socketPath: string, text: string): Promise<ChatSend
     const socket = createConnection(socketPath);
     let buffer = "";
     let settled = false;
+    let proofFile: string | undefined;
     const finish = (response: ChatSendResponse): void => {
       if (settled) return;
       settled = true;
+      try {
+        if (proofFile !== undefined) unlinkSync(proofFile);
+      } catch {
+        /* the chat removed it */
+      }
       socket.destroy();
       resolve(response);
     };
@@ -151,10 +159,11 @@ function sendOperatorRequest(socketPath: string, text: string): Promise<ChatSend
       buffer += typeof chunk === "string" ? chunk : chunk.toString("utf8");
       const newline = buffer.indexOf("\n");
       if (newline < 0) return;
-      clearTimeout(timeout);
+      const line = buffer.slice(0, newline);
+      buffer = buffer.slice(newline + 1);
       let parsed: unknown;
       try {
-        parsed = JSON.parse(buffer.slice(0, newline));
+        parsed = JSON.parse(line);
       } catch {
         finish({ ok: false, error: "the TUI returned an invalid acknowledgement" });
         return;
@@ -163,11 +172,37 @@ function sendOperatorRequest(socketPath: string, text: string): Promise<ChatSend
         finish({ ok: false, error: "the TUI returned an invalid acknowledgement" });
         return;
       }
-      finish(parsed as ChatSendResponse);
+      const response = parsed as ChatSendResponse;
+      const proof = Object.hasOwn(response, "proof") ? response.proof : undefined;
+      if (proofFile !== undefined || typeof proof !== "string" || !/^[0-9a-f]{32}$/.test(proof)) {
+        clearTimeout(timeout);
+        finish(response);
+        return;
+      }
+      // The chat asks for this file because a command it runs could connect too, but cannot write here.
+      const file = operatorProofFile(socketPath, proof);
+      try {
+        writeFileSync(file, "", { flag: "wx", mode: 0o600 });
+      } catch {
+        clearTimeout(timeout);
+        finish({
+          ok: false,
+          error: `the chat takes prompts only from a program that can write in ${path.dirname(socketPath)}, and this one cannot. A command that a chat runs is kept from it`,
+        });
+        return;
+      }
+      proofFile = file;
+      socket.write("\n");
     });
     socket.on("error", () => {
       clearTimeout(timeout);
-      finish({ ok: false, error: `could not reach the TUI operator channel at ${socketPath}` });
+      finish({
+        ok: false,
+        error:
+          process.platform === "win32" // the channel is a socket file, which Node cannot open there
+            ? "this does not reach an open chat on Windows; start the chat with `--session-messaging` and use `omega sessions message <session-id> --text <message>`"
+            : `could not reach the TUI operator channel at ${socketPath}`,
+      });
     });
     socket.on("close", () => {
       if (!settled) {

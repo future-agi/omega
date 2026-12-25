@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/deploy/frameworks/langgraph-js.md": {
       "packages/agent-server/src/deploy/bundle.ts:138-163": [{ "text": "(parts.length > 0 && (fileExclusion(parts.at(-1)!) !== undefined || directoryExclusion(parts.at(-1)!) !== undefined));", "sha": "be64066a0f97" }],
-      "packages/agent-server/src/deploy/dockerfile.ts:114-149": [{ "text": "const source = options.source ?? \"checkout\";", "sha": "dcd5191b7739" }],
+      "packages/agent-server/src/deploy/dockerfile.ts:122-157": [{ "text": "const source = options.source ?? \"checkout\";", "sha": "7804044cab82" }],
       "packages/agent-server/src/deploy/dockerfile.ts:13-14": [{ "text": "/** The tag the local runtime image gets unless --runtime-image names another. */", "sha": "040c0b10c71f" }],
       "packages/agent-server/src/deploy/local-docker.ts:2144-2151": [{ "text": "const raw = `${output.stdout}${output.stderr}`;", "sha": "1a63d6b7520b" }],
       "packages/agent-server/src/deploy/local-langgraph-js.live.test.ts:60-70": [{ "text": "async function call(deployed: Deployed, method: string, route: string, body?: unknown): Promise<{ status: number; value: any }> {", "sha": "3b0eefb224ae" }],
@@ -14,9 +14,9 @@
       "packages/agent-server/src/deploy/project-check.ts:165-179": [{ "text": "function checkLocalLangGraphEnv(root: string): void {", "sha": "43cbd28fa40e" }],
       "packages/agent-server/src/deploy/project-check.ts:78-89": [{ "text": "export function checkDeployProject(projectPath: string, buildOverrides?: BuildOverrides, options: DeployProjectCheckOptions = {}): DeployProject {", "sha": "7a6da9e97dcb" }],
       "packages/agent-server/src/deploy/stages/node-dependencies.ts:13-41": [{ "text": "/** The command the builder runs: a frozen, production-only install with the plan's manager and version (or `npm install --omit=dev` when unlocked). */", "sha": "d163b676b78b" }],
-      "packages/agent-server/src/serve/front-server.ts:1490-1504": [{ "text": "async function projectPrincipal(", "sha": "b67c0f9f6cf7" }],
-      "packages/agent-server/src/serve/front-server.ts:493-498": [{ "text": "if (access === \"public\") {", "sha": "ebb933540621" }],
-      "packages/agent-server/src/serve/front-server.ts:516-524": [{ "text": "const principal: ServePrincipal | undefined = credential === \"refused\" ? undefined : dispatch?.principal ?? (options.authenticate === undefined", "sha": "4dd29e1baf00" }],
+      "packages/agent-server/src/serve/front-server.ts:1519-1530": [{ "text": "async function projectPrincipal(", "sha": "9be0e8fbb239" }],
+      "packages/agent-server/src/serve/front-server.ts:501-506": [{ "text": "if (access === \"public\") {", "sha": "5403fac7bd76" }],
+      "packages/agent-server/src/serve/front-server.ts:524-532": [{ "text": "const principal: ServePrincipal | undefined = credential === \"refused\" ? undefined : dispatch?.principal ?? (options.authenticate === undefined", "sha": "d279673db35c" }],
       "packages/agent-server/src/serve/health.ts:79-104": [{ "text": "toolJournal?: { readonly required: boolean }", "sha": "7be9685d0ecd" }],
       "packages/agent-server/src/serve/mounts/langgraph/mount.ts:1218-1221": [{ "text": "// update_state answers LangGraph's `{checkpoint}` of the new state; a read answers the state itself.", "sha": "f739177b04db" }],
       "packages/agent-server/src/serve/mounts/langgraph/mount.ts:1233-1269": [{ "text": "{", "sha": "5fad3e0b1d0f" }],

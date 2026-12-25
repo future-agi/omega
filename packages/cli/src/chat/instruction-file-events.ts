@@ -65,8 +65,13 @@ export class InstructionFileEvents {
     if (!this.records.has(sessionId) && this.store && this.workspace) {
       const live = liveChatSessionRef(this.store);
       if (live?.sessionId === sessionId) {
-        const record = await this.store.get(live.recordId);
-        if (record) this.restore(sessionId, record, this.store, this.workspace);
+        // A folder that cannot be written has no saved touches to read, and that must not end the turn.
+        const record = await this.store.get(live.recordId).catch(() => undefined);
+        if (record) {
+          const before = this.sessions.get(sessionId) ?? [];
+          this.restore(sessionId, record, this.store, this.workspace);
+          for (const file of before) this.sessions.get(sessionId)?.add(file);
+        }
       }
     }
     const paths = this.sessions.get(sessionId);

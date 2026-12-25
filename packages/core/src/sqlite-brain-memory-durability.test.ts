@@ -37,6 +37,45 @@ describe("SqliteBrainMemoryBackend durability, limits and invalid input", () => 
     opened.splice(opened.indexOf(backend), 1);
   }
 
+  describe("a removed memory leaves the files", () => {
+    const files = (file: string) => [file, `${file}-wal`].filter((f) => existsSync(f)).map((f) => readFileSync(f).toString("latin1")).join("");
+    it.each([
+      ["forget by id", (b: SqliteBrainMemoryBackend) => b.forget("gone")],
+      ["forget by a test", (b: SqliteBrainMemoryBackend) => b.forget((r) => r.id === "gone")],
+      ["decay", async (b: SqliteBrainMemoryBackend) => (await b.decay()).includes("gone")]
+    ])("%s: no text in the database or its log, open or closed", async (_name, remove) => {
+      const file = await dbPath(), a = await open(file, { strengthFloor: 0.3 });
+      await a.store({ id: "keep", content: "kept fact", importance: 1 });
+      await a.store({ id: "gone", content: "harbour lantern fact", tags: ["harbourtag"], importance: 0 });
+      expect(files(file)).toContain("harbour lantern fact");
+      expect(await remove(a)).toBe(true);
+      expect(a.physicalErasureResidual()).toBe(false);
+      expect(files(file)).not.toMatch(/harbour/);
+      close(a);
+      expect(files(file)).not.toMatch(/harbour/);
+      expect(files(file)).toContain("kept fact");
+    });
+
+    it("says so while a reader keeps the log, and the next forget clears it", async () => {
+      const file = await dbPath(), a = await open(file);
+      await a.store({ id: "gone", content: "harbour lantern fact" });
+      const { DatabaseSync } = await import("node:sqlite");
+      const reader = new DatabaseSync(file);
+      try {
+        reader.exec("BEGIN");
+        reader.prepare("SELECT COUNT(*) FROM memories").get();
+        expect(await a.forget("gone")).toBe(true);
+        expect(a.physicalErasureResidual()).toBe(true);
+        reader.exec("COMMIT");
+        expect(await a.forget("gone")).toBe(false);
+        expect(a.physicalErasureResidual()).toBe(false);
+        expect(files(file)).not.toMatch(/harbour/);
+      } finally {
+        reader.close();
+      }
+    });
+  });
+
   describe("restart durability", () => {
     it("every operation survives a restart: forget, decay prunes, reinforcement, associations, metadata, embeddings", async () => {
       const file = await dbPath();

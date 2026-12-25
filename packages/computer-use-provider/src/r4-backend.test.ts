@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { DockerDesktop } from "./docker-desktop.js";
 import { SandboxComputerDesktop } from "./sandbox-desktop.js";
+import { isAppLookup } from "./test-desktop.test-support.js";
 
 // A stateful fake display behind each real adapter, as in r3-backend-input.test.ts, plus:
 // - "ack <line>" is logged when a deferred acknowledgement resolves, so ordering is asserted against
@@ -67,7 +68,7 @@ async function desktopFor(backend: Backend, fake: ReturnType<typeof display>) {
         }
         if (argv[1] !== "exec") return ok;
         const rest = argv.slice(argv.indexOf(NAME) + 1);
-        if (rest[0] === "test") return ok;
+        if (rest[0] === "test" || isAppLookup(rest)) return ok;
         if (rest[0] !== "/usr/bin/xdotool") {
           fake.log.push(rest[0] === "sh" ? "sh" : rest[0]!);
           // The viewer's first command stores its password and prints the private directory; the later `sh` commands (the port probe) fail.

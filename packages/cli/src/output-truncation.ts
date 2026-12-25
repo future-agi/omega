@@ -5,7 +5,7 @@ export function outputTruncationNotice(output: Pick<RunOutput, "outputTruncation
   const cut = output?.outputTruncation;
   if (cut === undefined) return "";
   if (cut.reason === "byte_limit") return `Output cut at ${cut.limitBytes} bytes (of ${cut.originalBytes})`;
-  return cut.reason === "output_limit" ? "truncated: output limit" : "";
+  return cut.reason === "output_limit" ? "truncated: output limit\nThis answer is not complete. For the rest, ask to go on from its last line, or ask for less at a time." : "";
 }
 
 /** For final plain/TUI presentation. JSON keeps content and the structured outcome separate. */

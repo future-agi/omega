@@ -1,5 +1,5 @@
 // chat/sessions-and-context "What the model sees after a restart": the resumed session's first request
-// carries AGENTS.md, the fact the model saved with `remember`, the restored turns and the new message.
+// carries AGENTS.md, the restored turns, the new message and behind it the fact the model saved with `remember`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { AGENTS_MD, FACT, main } from "./context-across-sessions.ts";
@@ -16,12 +16,14 @@ test("instructions, memory and the restored transcript reach the model after --c
     "  reply: On Fridays, after the smoke test.",
     "what the model received on the second process's first request:",
     "  system prompt, from AGENTS.md: Use pnpm, never npm.",
-    "  system prompt, recalled memory: - [mem:<id>] [workspace] recorded-at=<time> Releases ship on Fridays after the smoke test.",
     "  user: Releases ship on Fridays after the smoke test. Remember that.",
     "  assistant: Noted: releases ship on Fridays.",
-    "  user: When do we ship?"
+    "  user: When do we ship?",
+    "  behind that message, recalled memory: - [mem:<id>] [workspace] recorded-at=<time> Releases ship on Fridays after the smoke test."
   ]);
   const system = textOf(resumed.messages[0]!.content);
   assert.ok(system.includes(`## AGENTS.md\nSource: AGENTS.md\n${AGENTS_MD}`));
-  assert.ok(system.includes(FACT));
+  const asked = textOf(resumed.messages.at(-1)!.content);
+  assert.ok(asked.startsWith("When do we ship?\n\n<system-reminder>\n<recalled-memory>\n"));
+  assert.ok(asked.includes(FACT));
 });

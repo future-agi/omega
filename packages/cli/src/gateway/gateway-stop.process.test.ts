@@ -172,7 +172,9 @@ async function startWorld(mcp?: "deaf" | "silent") {
         const text =
           typeof last?.content === "string" ? last.content : JSON.stringify(last?.content);
         const answer = (): void => {
-          const content = `re:${/one|two|six/u.exec(text)?.[0]}${model.padding}`; // the user's words come first; recalled context may follow
+          // The newest words come last: a message whose turn was given up stands before them. Recalled context follows as a reminder.
+          const words = text.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/gu, "");
+          const content = `re:${words.match(/one|two|six/gu)?.at(-1)}${model.padding}`;
           if (request.stream !== true)
             return json(res, {
               id: "r",

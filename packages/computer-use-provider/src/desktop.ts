@@ -76,7 +76,7 @@ export interface ComputerDesktop {
   /** Carries out one input action, `wait`, `open_app` or `open_url`. Releases scoped input before settling, even on abort. */
   perform(
     action: Exclude<ComputerAction, { readonly type: "screenshot" | "cursor_position" | "zoom" }>,
-    options?: { readonly signal?: AbortSignal }
+    options?: ComputerPerformOptions
   ): Promise<void>;
   /** The title of the window that has the keyboard focus, when there is one. */
   activeWindowTitle(): Promise<string | undefined>;
@@ -162,6 +162,20 @@ export function checkDesktopPath(path: string): string {
     throw new Error(`desktop paths must be absolute with no '..' segment; got ${JSON.stringify(path)}`);
   }
   return path;
+}
+
+/** Options for {@link ComputerDesktop.perform}. */
+export interface ComputerPerformOptions {
+  /** Cancels pending input or a key hold; what was pressed is released first. */
+  readonly signal?: AbortSignal;
+  /** Told, before the call resolves, what a person or a model should know about an action that worked: an app that started and has no window yet. */
+  readonly onNote?: (note: string) => void;
+}
+
+/** What a desktop can open: added to {@link ComputerDesktop} here so the lines above stay as they are. */
+export interface ComputerDesktop {
+  /** The ids, among {@link ComputerDesktop.apps}, of the apps whose program the desktop has, looked up when it starts. Optional: without it every app counts. */
+  readonly openableApps?: readonly string[];
 }
 
 /** The browser address of a viewer: added to {@link ComputerViewerEndpoint} here so the lines above stay as they are. */

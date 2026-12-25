@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/how-to/memory/erase-a-users-data.md": {
       "packages/cli/src/memory-command.ts:762-806": [{ "text": "]", "sha": "6d6bea45fea0" }],
-      "packages/core/src/runtime.ts:9793-9806": [{ "text": "}", "sha": "93013242c919" }],
+      "packages/core/src/runtime.ts:9856-9869": [{ "text": "break;", "sha": "ffe47939bed0" }],
       "packages/memory/src/memory-deletion.ts:125-177": [{ "text": "allVerified: failures.length === 0,", "sha": "9c33a4e218dd" }],
       "packages/memory/src/memory-deletion.ts:148-195": [{ "text": "readonly redactAuditContent?: boolean;", "sha": "b698d423fde2" }, { "text": "readonly redactAuditContent?: boolean;", "sha": "b698d423fde2" }],
       "packages/memory/src/memory-deletion.ts:184-193": [{ "text": "readonly found: boolean;", "sha": "8fdda20fc427" }],
@@ -20,7 +20,7 @@
       "packages/memory/src/stores/memory.ts:3524-3534": [{ "text": "}, signal === undefined ? {} : { signal }), pickQuery === query ? undefined : query.limit);", "sha": "e8aef464035f" }],
       "packages/memory/src/stores/memory.ts:3594-3601": [{ "text": "return false;", "sha": "f44acead4c1a" }],
       "packages/memory/src/stores/memory.ts:3608-3620": [{ "text": "await this.load(); if (!memoryDeleteCallMayDelete(call, this.records.get(id)) || (dreamOfThisWrite() !== undefined && !this.records.has(id))) return false; // an identity-scoped call stops here alike for an absent id and another tenant's, with no lock taken", "sha": "53aff2a63ad4" }],
-      "packages/memory/src/stores/memory.ts:4089-4099": [{ "text": "/** Publish and reconcile while holding the outer dispatch -> publication lease. */", "sha": "91850e096820" }]
+      "packages/memory/src/stores/memory.ts:4089-4099": [{ "text": "/** Publish and reconcile while holding the outer dispatch -> publication lease. */", "sha": "89a60105ab6b" }]
     }
   }
 }

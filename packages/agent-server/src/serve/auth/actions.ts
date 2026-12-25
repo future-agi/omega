@@ -755,14 +755,15 @@ export function serveWithPriceWriteAllowance(handlers: ServeAuthHandlers | undef
 }
 
 /**
- * The platform's service identity, on a deployment with project authentication only (fi-security GAP16 ruling r2). The
- * serve bearer alone identifies the platform endpoint and grants no principal. This identity needs, on one request, that
- * bearer in `Authorization` and the platform credential (held by EE and given to no user or tenant) in
+ * The platform's service identity. Without project authentication it is the caller that presents the platform's own token
+ * (its digest in OMEGA_SERVE_PLATFORM_TOKEN_DIGEST); the serve token is `{ kind: "token" }`, as before. With project
+ * authentication (fi-security GAP16 ruling r2) either bearer alone identifies the platform endpoint and grants no
+ * principal: this identity then needs, on one request, one of the two bearers in `Authorization` and the platform credential (held by EE and given to no user or tenant) in
  * `x-omega-platform-authorization`, matched against the digest the deployment is configured with
  * (OMEGA_PLATFORM_CREDENTIAL_DIGEST), and no `x-omega-project-authorization`. It names the platform's own calls (Console
  * reads, checks, replica lookup, cron wake), not a user: it has no id and the project's `authenticate` is not asked. The
  * project's authorization handlers still decide every protected request it makes, so a project that refuses
- * `kind: "service"` breaks those calls. Without project authentication the serve token is `{ kind: "token" }`, as before.
+ * `kind: "service"` breaks those calls.
  */
 export interface ServeServicePrincipal {
   readonly kind: "service";

@@ -37,7 +37,7 @@ export function createAgentControlSlashCommand<Ctx>(
 ): ChatSlashCommand<Ctx> {
   return {
     name: "/agent",
-    summary: "show or choose a lane, or create one \u2014 /agent [main|researcher|coder|new <description>]",
+    summary: "show or choose a lane, or create one \u2014 /agent [main|<role>|new <description>]",
     acceptsArgs: true,
     source: "builtin",
     run: (line) => runAgentCommand(input, line)
@@ -135,7 +135,8 @@ async function runNewAgentCommand(
   try {
     const descriptor = writeWorkspaceSubagent(draft);
     const roster = input.subagents as ChatSubAgentDescriptor[];
-    if (!roster.some((agent) => agent.id === descriptor.id)) roster.push(descriptor);
+    const readyMade = roster.findIndex((agent) => agent.id === descriptor.id); // the user's own role takes the place of a ready-made one
+    roster.splice(readyMade === -1 ? roster.length : readyMade, 1, descriptor);
     input.state.activeAgent = descriptor.id;
     writeOut(input.io, formatAgentCreationReceipt({
       created: true,

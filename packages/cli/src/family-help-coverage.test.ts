@@ -176,7 +176,7 @@ describe("family help parser", () => {
     // `omega login claude` is a VENDOR, and the family says so one line above.
     const shape = parseFamilyHelp(
       [
-        "omega login [claude|anthropic|openai] [--api-key | --reuse | --oauth] [--key <value>]",
+        "omega login [claude|anthropic|openai] [--api-key | --reuse | --oauth] [--key-stdin | --key <value>]",
         "  omega login claude        open the Anthropic Console's API-keys page, then paste the key (hidden prompt)"
       ].join("\n"),
       ["login"]

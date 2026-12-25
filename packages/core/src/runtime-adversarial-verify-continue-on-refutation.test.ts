@@ -182,10 +182,10 @@ describe("adversarialVerify.continueOnRefutation", () => {
     const verifier: AdversarialVerifier = { async verify() { calls += 1; return unjudged; } };
     const out = await runtimeWith({ provider, trace, verifier, option: continueOnRefutation(2) })
       .run(agent, { input: "do it", sessionId: "refcont-abstained" });
-    // 1 answer + 1 repair (maxRetries), then delivered; no continuation.
-    expect(provider.requests).toHaveLength(2);
-    expect(calls).toBe(2);
-    expect(out.content).toBe("answer attempt 2");
+    // Delivered at once: no repair round, no continuation.
+    expect(provider.requests).toHaveLength(1);
+    expect(calls).toBe(1);
+    expect(out.content).toBe("answer attempt 1");
     expect(out.metadata?.adversarialVerification).toMatchObject({ status: "abstained", capability: "verifier_judgement" });
     expect(kinds(trace, "model.adversarial_verify.continued")).toHaveLength(0);
     expect(kinds(trace, "model.adversarial_verify.exhausted").map((event) => event.data)).toEqual([

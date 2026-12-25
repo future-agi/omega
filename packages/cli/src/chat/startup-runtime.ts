@@ -320,7 +320,7 @@ export function buildChatStartupActionableFailure(input: {
   // The key is there and the vendor's address is not (providers/resolve-selection.ts): the sentence names what to set, and a key or a sign-in would not help.
   if (/^endpoint_not_configured: /u.test(detail)) return { summary: `${input.backend} could not start — ${leadingSentence(detail.replace(/^endpoint_not_configured: /u, ""))}`, fixes: [{ label: "next", text: "set the address in this shell, then start omega chat again" }] };
   // `claude-code/opus` on a provider with only its own models (`startsAnotherWayRefusal`): the flags that start it are the fix.
-  const [, noSuchModel, flags] = /^(.+ has no \S+, so nothing was sent)\. .+ starts with `(.+)`\.$/u.exec(detail) ?? [];
+  const [, noSuchModel, flags] = (detail.length > 4_096 ? null : /^(.+ has no \S+, so nothing was sent)\. .+ starts with `(.+)`\.$/u.exec(detail)) ?? [];
   if (noSuchModel !== undefined) return { summary: noSuchModel, fixes: [{ label: "next", text: `start again with ${flags}` }] };
   // The resolved backend is the echo placeholder here, so "echo could not start" would name a backend
   // the operator never asked for; the problem is the missing backend, and the fix is to name one.
@@ -443,7 +443,7 @@ export async function resolveChatStartupRuntime(
   if (!backend.ok) {
     // `--model openai/gpt-4o-mini` with no --backend asks for openai, and OMEGA_CHAT_LIVE the gateway: name it, never
     // the echo placeholder.
-    const setupBackend = chatProviderBackendId(isGatewayEndpointMissing(backend.message) ? "gateway" : requestedChatBackend(cfgArgs));
+    const setupBackend = failedStartBackend(backend.message, isGatewayEndpointMissing(backend.message) ? "gateway" : requestedChatBackend(cfgArgs));
     // cfgArgs holds the saved model when it belongs to this backend. The resolver reads `auto` and "" as no model.
     const defaultModel = customProviderDefaultModel(setupBackend, profileResolution.env) ?? chatProviderDefaultModel(setupBackend);
     const typedModel = valueAfter(cfgArgs, "--model")?.trim() || defaultModel;
@@ -748,9 +748,9 @@ export function chatStartupFailureExitCode(context: Pick<ChatStartupFailureConte
 }
 
 /**
- * A backend name as a startup card or its `--json` record shows it: `shown(name)` when the name is
- * within a typo of a known backend (one the user added counts when `from` has the environment), else `notShown(...)`, so
- * a key or a passphrase given as `--backend`, or saved as the backend, is never repeated.
+ * A backend name as a startup card or its `--json` record shows it: `shown(name)` unless the name
+ * may be a key (`shownProviderName`), else `notShown(...)`, so a key given as `--backend`, or saved as the backend,
+ * is never repeated.
  */
 export function chatBackendNameForCard(backend: string, shown: (name: string) => string, notShown: (text: string) => string, from: { readonly env?: NodeJS.ProcessEnv; readonly savedIn?: string } = {}): string {
   const { savedIn } = from, name = shownProviderName(backend, knownBackends(from.env));
@@ -810,3 +810,12 @@ import { currentRegistryFileProblem } from "../connect/model-registry-problem.js
 import type { ChatModelRoute } from "./backend-resolution.js";
 import type { ManagedLoginMethod } from "./managed-settings.js";
 import { typedOverSignInLine } from "./saved-payer.js";
+
+/**
+ * The backend of a start that failed, by its id. An unknown name that is not shown stays as typed: in lower case it would
+ * no longer look like the key it may be.
+ */
+function failedStartBackend(detail: string, asked: string | undefined): string {
+  const hidden = asked !== undefined && UNKNOWN_BACKEND_DETAIL.test(detail) && shownProviderName(asked, []) === undefined;
+  return hidden ? asked : chatProviderBackendId(asked);
+}

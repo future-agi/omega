@@ -49,14 +49,14 @@ test("step 3: the lead's approveTool approves the delegation and nothing else th
   }
 });
 
-test("a failed lane: executionSucceeded is false, and the lead's answer carries the runtime's notice", async (t) => {
+test("a failed lane: executionSucceeded is false, and one sentence above the lead's answer says which part is missing", async (t) => {
   t.mock.method(console, "log", () => {});
   const { result } = await withRoutedReplay(MODEL, responder("limits"), () => delegate(QUESTION));
   assert.equal(result.result.toolResults[0]!.ok, true, "the tool call itself counts as ok");
   assert.equal(result.delegation?.executionSucceeded, false);
   assert.equal(result.delegation?.completedMemberCount, 1);
   assert.match(result.delegation?.answerConstraint ?? "", /^This delegation did NOT succeed: 1 member lane failed: limits \(/);
-  assert.ok(String(result.result.content).startsWith("_Verification notice — derived by the Omega runtime"));
+  assert.match(String(result.result.content), /^_Note: .+ did not finish the part ".+", so it may be missing from this answer\._\n\n/);
   assert.ok(String(result.result.content).endsWith("The research did not finish."));
 });
 

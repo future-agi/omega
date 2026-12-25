@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { MemorySnapshotBundle } from "@omega/memory";
 import { SqliteMemoryStore } from "./index.js";
+import { restoreEntriesHoldTheBundle } from "./restore-entry-holds-bundle.fixture.js";
 
 // Erased-sweep r4 (P2-3, P2-1). The erase's sweep of the log and of the snapshot entries covers only the listed ids that hold no live
 // record: a live record whose id sits on the erased list (a legacy or hand-edited list row, or an id erased under another organization and
@@ -36,6 +37,7 @@ async function scratch<T>(run: (dir: string) => Promise<T>): Promise<T> {
 describe("an erase sweeps only the listed ids that hold no live record (erased-sweep r4, P2-3)", () => {
   for (const tenancy of ["single-org", "multi-tenant"] as const) {
     it(`${tenancy}: a live record whose id is on the list keeps its snapshot content and log rows when an unrelated record is erased`, { timeout: 60_000 }, async () => {
+      restoreEntriesHoldTheBundle();
       await scratch(async (dir) => {
         const orgs = ORGS[tenancy];
         const store = await SqliteMemoryStore.open(join(dir, "mem.db"), { tenancy });

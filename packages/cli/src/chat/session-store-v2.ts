@@ -216,7 +216,7 @@ export async function refuseLinkedChatSessionStore(root: string): Promise<void> 
   }
 }
 
-export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLookup, ChatSessionRecordDeletion, ChatSessionRetentionStore, ChatSessionIndexLookup {
+export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLookup, ChatSessionRecordDeletion, ChatSessionRetentionStore, ChatSessionIndexLookup, ChatSessionUnusedRemoval {
   private readonly legacyPath: string;
   private readonly root: string;
   private readonly recordsDir: string;
@@ -233,6 +233,10 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
   /** The record file this store wrote last: its masked text and the values it was masked with (see {@link holdsMetadata}). */
   private lastRecordWrite: { readonly filePath: string; readonly text: string; readonly values: readonly string[] } | undefined;
 
+  /** Where the chats are, for a message about a store that cannot be written. */
+  get folder(): string {
+    return this.root;
+  }
   constructor(storePath: string, options: ChatSessionStoreV2Options = {}) {
     this.legacyPath = path.resolve(storePath);
     this.root = chatSessionStoreV2Root(storePath);
@@ -269,7 +273,7 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
   }
 
   /** Remove one record, its derived index row, and any legacy copy left by migration. */
-  async deleteRecord(id: string): Promise<boolean> {
+  private async deleteRecordUnderLock(id: string): Promise<boolean> {
     await this.ensureReady();
     return withFileStoreLock(this.indexPath, STORE_NAME, async () => {
       let removed = false;
@@ -290,7 +294,7 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
       }
       const legacy = await readJsonArray(this.legacyPath);
       if (legacy !== undefined) {
-        const kept = legacy.filter((row) => row === null || typeof row !== "object" || Array.isArray(row) || (row as Record<string, unknown>)["id"] !== id);
+        const kept = legacy.filter((row) => !isRowOf(row, id));
         if (kept.length !== legacy.length) {
           await this.writeJsonAtomic(this.legacyPath, kept);
           removed = true;
@@ -803,6 +807,27 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     await rm(this.searchIndexPath, { force: true });
   }
 
+  /** Remove one record as {@link deleteRecordUnderLock} does, also on a disk with no room for the lock. */
+  async deleteRecord(id: string): Promise<boolean> {
+    const recordFile = path.join(this.recordsDir, chatSessionRecordFileName(id)), existed = await fileExists(recordFile);
+    try {
+      return await this.deleteRecordUnderLock(id);
+    } catch (error) {
+      if (!needsRoom(error)) throw error;
+      // The lock and the index need room, taking the files away does not, and it frees some for them.
+      await refuseLinkedChatSessionStore(this.root);
+      await this.removeTracesLocked(new Set([id]));
+      await rm(recordFile, { force: true });
+      noteDeletedRecords(this.root, [id]);
+      const removed = await this.deleteRecordUnderLock(id).catch(async (again: unknown) => {
+        // Another window can have saved it again since, and the old one-file store can still hold it.
+        if (await fileExists(recordFile) || (await readJsonArray(this.legacyPath))?.some((row) => isRowOf(row, id)) === true) throw again;
+        return false;
+      });
+      return existed || removed;
+    }
+  }
+
   /** The record with what names its project when the write below masks the project id. */
   private async withProjectKey(record: DurableRunRecord): Promise<DurableRunRecord> {
     const values = await this.currentSecretValues();
@@ -910,6 +935,18 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     return text;
   }
 
+  /** Remove record `id` when it holds no message and nothing was saved in it since it was created; every other record stays. */
+  async removeUnused(id: string): Promise<void> {
+    await this.ensureReady();
+    await withFileStoreLock(this.indexPath, STORE_NAME, async () => {
+      const file = chatSessionRecordFileName(id);
+      const record = await this.readRecordFile(file);
+      if (record?.id !== id || record.updatedAt !== record.createdAt || indexedTranscript(record).length > 0) return;
+      await rm(path.join(this.recordsDir, file), { force: true });
+      await this.reconcileIndexLocked();
+    });
+  }
+
   /**
    * Masks `texts` before the record write that will hold them, a few milliseconds at a time, so that write finds them
    * done. `next` runs before every slice; false ends the work. Nothing is written, and a failure only ends it: the write
@@ -993,6 +1030,11 @@ function isWordCharCode(code: number): boolean {
     code === 46 ||
     code === 45
   );
+}
+
+/** Capability probe: take back a record nothing was saved in since it was created. */
+export interface ChatSessionUnusedRemoval {
+  removeUnused(id: string): Promise<void>;
 }
 
 const SEARCH_GRAM_LENGTH = 3;
@@ -1230,6 +1272,15 @@ async function readJsonArray(filePath: string): Promise<unknown[] | undefined> {
   } catch (error) {
     return isMissingFileError(error) ? undefined : undefined;
   }
+}
+
+function needsRoom(error: unknown): boolean {
+  const code = error instanceof Error ? (error as NodeJS.ErrnoException).code : undefined;
+  return code === "ENOSPC" || code === "EDQUOT";
+}
+
+function isRowOf(row: unknown, id: string): boolean {
+  return row !== null && typeof row === "object" && !Array.isArray(row) && (row as Record<string, unknown>)["id"] === id;
 }
 
 /** Remove a session record when the backing store supports the v2 deletion capability. */

@@ -3,12 +3,13 @@
 // revision is served again by a NEW container through the existing paths, never a new orchestration. Unmanaged: the
 // rollback path for the live revision (rollbackLocked, same revision). Managed: the managed restore path
 // (restorePreviousBoot, a fenced bootstrap of the live revision from its own configuration). The platform credential
-// digest (OMEGA_PLATFORM_CREDENTIAL_DIGEST) is independent of the token, so both paths keep it as the live container has it.
+// digest (OMEGA_PLATFORM_CREDENTIAL_DIGEST) and the platform token digest (OMEGA_SERVE_PLATFORM_TOKEN_DIGEST) are independent
+// of the token, so both paths keep them as the live container has them.
 import { randomBytes } from "node:crypto";
 import { chmodSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { STUDIO_PROJECT_MANIFEST_FILE } from "@omega/studio-protocol";
-import { mintServeToken, PLATFORM_CREDENTIAL_DIGEST_ENV, REVISION_CONTROL_DIGEST_ENV, serveTokenDigest } from "../serve/token.js";
+import { mintServeToken, PLATFORM_CREDENTIAL_DIGEST_ENV, REVISION_CONTROL_DIGEST_ENV, SERVE_PLATFORM_TOKEN_DIGEST_ENV, serveTokenDigest } from "../serve/token.js";
 import { dockerOk, spawnDocker, type DockerRunner } from "./docker-runner.js";
 import { CONTAINER_STOP_TIMEOUT_S } from "./dockerfile.js";
 import { assertLocalNamespaceOwner, managedBootProven, readTokenFile } from "./local-docker-ops.js";
@@ -51,19 +52,19 @@ function writeTokenAtomically(file: string, token: string): void {
   } finally { rmSync(temporary, { force: true }); }
 }
 
-/** The value of the platform credential digest in a container's env (`NAME=value` pairs; the last one wins), if any. */
-function platformDigestIn(env: readonly string[]): string | undefined {
-  const pair = env.filter((item) => item.slice(0, item.indexOf("=")) === PLATFORM_CREDENTIAL_DIGEST_ENV).at(-1);
-  return pair === undefined ? undefined : pair.slice(pair.indexOf("=") + 1);
+/** The platform's digests in a container's env (`NAME=value` pairs; the last one of a name wins), by name. */
+function platformDigestsIn(env: readonly string[]): Record<string, string> {
+  return Object.fromEntries(env.map((item): [string, string] => [item.slice(0, item.indexOf("=")), item.slice(item.indexOf("=") + 1)])
+    .filter(([name]) => name === PLATFORM_CREDENTIAL_DIGEST_ENV || name === SERVE_PLATFORM_TOKEN_DIGEST_ENV));
 }
 
 /**
- * Refuses a new token whose digest equals the platform credential digest the container keeps: the server would not start
+ * Refuses a new token whose digest equals a platform digest the container keeps: the server would not start
  * with the two equal. A fixed reason that names no value; checked before anything changes.
  */
-function refuseEqualPlatformDigest(token: string, platform: string | undefined): void {
-  if (platform !== undefined && platform.trim().toLowerCase() === serveTokenDigest(token)) {
-    throw new LocalDeployError(`The new access token's digest equals ${PLATFORM_CREDENTIAL_DIGEST_ENV}; the token was not rotated and nothing was changed. Run the command again.`);
+function refuseEqualPlatformDigest(token: string, platform: Readonly<Record<string, string>>): void {
+  for (const [name, digest] of Object.entries(platform)) if (digest.trim().toLowerCase() === serveTokenDigest(token)) {
+    throw new LocalDeployError(`The new access token's digest equals ${name}; the token was not rotated and nothing was changed. Run the command again.`);
   }
 }
 
@@ -124,7 +125,7 @@ export async function rotateLocalDockerToken(options: LocalRotateTokenOptions): 
       if (liveEntry === undefined) throw new LiveRevisionUnproven(`The token of ${name} was not rotated: revision ${revision} has no recorded entry, so nothing was stopped.`, revision);
       await refuseUnprovenReuse(docker, root, name, record.prefix, liveEntry, "rotate");
       const next = mintServeToken();
-      refuseEqualPlatformDigest(next, platformDigestIn(await envOf(["container", "inspect", "--format", "{{json .Config.Env}}", oldId])));
+      refuseEqualPlatformDigest(next, platformDigestsIn(await envOf(["container", "inspect", "--format", "{{json .Config.Env}}", oldId])));
       const restore = (token: string) => restorePreviousBoot(docker, root, name, oldId, owner, token,
         readLocalRecord(root, name)!.managed!.receipt.committedAdmissionGeneration, releaseMs, timeoutMs, { generation: localRecordGeneration(readLocalRecord(root, name)) });
       log(`Stopping revision ${revision} (it drains: in-flight runs get ${recordDrainTimeoutS(record) ?? CONTAINER_STOP_TIMEOUT_S} s)`);
@@ -151,7 +152,7 @@ export async function rotateLocalDockerToken(options: LocalRotateTokenOptions): 
     }
     // Unmanaged: the live container's settings and secrets carry over (read by id; the image's own env and the token
     // variables the deployment sets itself, the token digest among them, are not carried), values through docker's environment only.
-    // The platform credential digest is reserved too, yet independent of the token: it carries over unchanged, beside the secrets.
+    // The platform's digests are reserved too, yet independent of the token: they carry over unchanged, beside the secrets.
     const inspected: unknown = JSON.parse(await dockerOk(docker, ["container", "inspect", "--format", '{"id":{{json .Id}},"labels":{{json .Config.Labels}}}', live.container]));
     const containerId = controlField(inspected, "id"), labels = controlField(inspected, "labels");
     if (typeof containerId !== "string" || !/^[0-9a-f]{64}$/.test(containerId) || controlField(labels, LABELS.name) !== name ||
@@ -166,13 +167,13 @@ export async function rotateLocalDockerToken(options: LocalRotateTokenOptions): 
       if (!imageEnv.has(pair) && key !== REVISION_CONTROL_DIGEST_ENV && deployEnvNameProblem(key) === undefined) secrets[key] = pair.slice(pair.indexOf("=") + 1);
     }
     // One the image itself sets reaches the new container from the image; only a value the container was given is carried.
-    const platform = platformDigestIn(containerEnv), carried = platformDigestIn(containerEnv.filter((pair) => !imageEnv.has(pair)));
+    const platform = platformDigestsIn(containerEnv), carried = platformDigestsIn(containerEnv.filter((pair) => !imageEnv.has(pair)));
     const next = mintServeToken();
     refuseEqualPlatformDigest(next, platform);
     writeTokenAtomically(tokenFile, next);
     try {
       const served = await rollbackLocked({ projectPath: root, name, revision, prefix: record.prefix, docker, secrets, healthTimeoutMs: timeoutMs,
-        portReleaseMs: releaseMs, log, ...(carried === undefined ? {} : { carriedPlatformCredentialDigest: carried }) }, root, name, true);
+        portReleaseMs: releaseMs, log, carriedPlatformDigests: carried }, root, name, true);
       log(`Revision ${revision} serves the new token at ${served.url}`);
       return result(served.container, false);
     } catch (error) {

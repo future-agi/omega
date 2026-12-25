@@ -53,7 +53,7 @@ In `default` and `auto-edit`, the compact [approval card](orchestration-script-r
 
 <details><summary>Source</summary>
 
-Approval requirements: `packages/cli/src/chat/orchestration-script-approval.ts:23-44` and `packages/cli/src/chat/orchestration-script-approval.ts:55-58`. Plan mode: `packages/cli/src/chat/approval-gate.ts:579-581` and `packages/cli/src/chat/approval-gate.ts:719-726`. Scan findings: `packages/cli/src/chat/orchestration-script-scan.ts:294-300` and `packages/cli/src/chat/orchestration-script-tool.ts:252-260`.
+Approval requirements: `packages/cli/src/chat/orchestration-script-approval.ts:23-44` and `packages/cli/src/chat/orchestration-script-approval.ts:55-58`. Plan mode: `packages/cli/src/chat/approval-gate.ts:580-582` and `packages/cli/src/chat/approval-gate.ts:720-727`. Scan findings: `packages/cli/src/chat/orchestration-script-scan.ts:294-300` and `packages/cli/src/chat/orchestration-script-tool.ts:252-260`.
 
 Plan-mode display: `packages/cli/src/chat/tui/turn-error-copy.ts:430-435`. Live phase: `packages/cli/src/chat/orchestration-script-chip.ts:55-65`, `packages/cli/src/chat/orchestration-script-slash.ts:439-447` and `packages/cli/src/chat/orchestration-script-registry.ts:119-129`. Settled phase history: `packages/cli/src/chat/orchestration-script-phase.ts:39-49` and `packages/cli/src/chat/orchestration-script-tool.ts:387-403`.
 
@@ -118,7 +118,7 @@ The child runs only inside an OS sandbox, `bwrap` or Docker on Linux; with none,
 >
 > - The tool waits up to `waitMs` (at most ten minutes). An elapsed wait returns `paused` with `wait_elapsed` and lanes still running. A stopped turn also returns `paused`; see [Resume a failed or paused orchestration script](orchestration-script-run-checks.md#resume-a-failed-or-paused-orchestration-script) for either case. A sandbox watchdog instead fails the run with `sandbox_timeout`.
 >
-> - Only read-only agents can be called. In the full-screen terminal the roster is the built-in agents; line mode adds the workspace agents.
+> - Only read-only agents can be called. In the full-screen terminal the roster is the built-in agents; line mode adds the workspace agents. [Ready-made roles](background-tasks.md#ready-made-roles) are never in it.
 >
 > - A crash of the child process fails the run. Check the journal before relaunching.
 >

@@ -81,6 +81,9 @@ const TIMER_ALLOWLIST: readonly string[] = [
   // Non-animation: the deadline on a turn's pre-model waits (@file reads, memory recall), which must
   // fire with motion off so a slow backend cannot hold the turn before the model is asked.
   "turn-await.ts",
+  // Non-animation: how long a client that sends a prompt to an open chat has to prove that it is the user's own
+  // (OPERATOR_PROOF_MS). The connection must also close with motion off.
+  "operator-channel.ts",
   // Non-animation: counts the time in which the app was reading keys, for the prompts and for the trust card's
   // Enter. The motion clock ticks slower at reduced and off, which would refuse an Enter the person meant.
   "reading-clock.ts",

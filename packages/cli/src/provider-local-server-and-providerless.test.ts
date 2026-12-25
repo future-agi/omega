@@ -1,6 +1,6 @@
 // Follow-up of lead ruling 497 (PROVIDER-UNKNOWN-REFUSE-b-e, approved 2026-10-26). At 44601f5ac8:
 // - A. `omega setup --provider ollama` or `lmstudio` (and `omega connect`, `onboard`, `onboarding`) with `--add` or `--force` and no
-//   terminal exited 2 naming `omega login <vendor> --api-key --key <key>`, though a local model server needs no key. It still exits 2,
+//   terminal exited 2 naming `omega login <vendor> --api-key --key-stdin`, though a local model server needs no key. It still exits 2,
 //   now naming where to start that server and the chat command; with neither flag it exits 0, nothing stored, with the same pointer.
 // - B. `omega code-worker eval` (`evaluate`, `score`) runs no model and never reads `--provider`: it ignored the flag, or read the
 //   name after it as the record id. Now `--provider` in any form is refused with exit 2 before anything runs, naming eval, never
@@ -187,7 +187,7 @@ const asked = (vendor: (typeof LOCAL)[number], flags: string): string =>
   `${vendor} is a local model server and needs no key. ${START[vendor]}\n`;
 const noTerminal = (vendor: ConnectVendor): string =>
   `omega setup --provider ${vendor} asks for the ${vendor} key in a terminal, and there is none here, so nothing was stored. ` +
-  `Store it with: omega login ${vendor} --api-key --key <key>\n`;
+  `Pipe it in to: omega login ${vendor} --api-key --key-stdin\n`;
 const FLAG_SETS = [["--add"], ["--force"], ["--add", "--force"], ["--force", "--add"]];
 
 /** The top-level words `runMain` sends to `setupCommand`, read from its dispatch. */
@@ -262,7 +262,7 @@ describe("A: setup and connect --provider ollama|lmstudio name the local server 
     const far = ["qvxlmor", "tzwpka"].join("-");
     const unknown = await omega(["setup", "--provider", far, "--add"]);
     expect([unknown.exit, unknown.stdout, unknown.network]).toEqual([2, "", []]);
-    expect(unknown.stderr).toMatch(/^Unsupported vendor: the --provider name given \(not shown\)\./);
+    expect(unknown.stderr).toMatch(/^Unsupported vendor 'qvxlmor-tzwpka'\./);
     const missing = await omega(["setup", "--provider", "--add"]);
     expect([missing.exit, missing.stderr]).toEqual([2, "omega setup: --provider needs a vendor name after it, such as openai, so nothing was run. Leave it out to choose one, or run: omega setup --provider <vendor>\n"]);
     for (const headless of [["--json"], ["--dry-run"], ["--answers", "{}"]]) {

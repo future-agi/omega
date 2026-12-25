@@ -68,7 +68,7 @@ export async function createAndUpdate(store: InMemoryNamedTeamStore) {
 
 ### Run a stored revision
 
-`namedTeamLoader(store, scope)` is a `loadTeam` for `runNamedTeam`. It reads once and sets the snapshot's `revision` to the stored number as a string, so `teamRevision` in the result names the revision that ran. A run keeps the roster it loaded: an update while the run waits for an approval does not change it.
+`namedTeamLoader(store, scope)` is a `loadTeam` for `runNamedTeam`. It reads once and sets the snapshot's `revision` to the stored number as a string, so `teamRevision` in the result names the revision that ran. A run keeps the roster it loaded: an update while the run waits for an approval does not change it. The snapshot also carries the stored `description` and `metadata`, so `metadata: { lead: "critic" }` says who joins the parts ([The lead of a named team](../../orchestration/handoffs-and-teams.md#the-lead-of-a-named-team)).
 
 <!-- include: examples/docs/how-to/multi-agent/store-a-named-team.ts#L34-L57 -->
 ```ts

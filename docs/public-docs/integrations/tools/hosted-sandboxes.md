@@ -122,7 +122,7 @@ That command runs the code against a fake Daytona server on localhost, so it nee
 
 A live run of the example on Daytona, with a real key, printed the same three lines in 5.3 s, creating and deleting one sandbox. The key-gated test that runs the conformance kit on the real service is `packages/sandbox-hosted-provider/src/daytona.live.test.ts`; its last run passed 10 of 10 cases: the sandbox was ready 1.6 s after the create call, the ten cases took 10 s, and a list by label afterwards showed no sandbox left. Run it with `( set -a; . <your keys file>; set +a; pnpm --filter ./packages/sandbox-hosted-provider exec vitest run daytona.live )`.
 
-The create call and its fields, `ttlMinutes` and the idle backstops (`packages/sandbox-hosted-provider/src/daytona.ts:136-154`); command execution through the toolbox URL (`packages/sandbox-hosted-provider/src/daytona.ts:180-198`); the script that restores stdin, separate streams, the timeout and the output cap (`packages/sandbox-hosted-provider/src/shell.ts:96-123`); one machine per provider and the delete in `close` (`packages/sandbox-hosted-provider/src/provider.ts:306-319`).
+The create call and its fields, `ttlMinutes` and the idle backstops (`packages/sandbox-hosted-provider/src/daytona.ts:136-154`); command execution through the toolbox URL (`packages/sandbox-hosted-provider/src/daytona.ts:180-198`); the script that restores stdin, separate streams, the timeout and the output cap (`packages/sandbox-hosted-provider/src/shell.ts:96-123`); one machine per provider and the delete in `close` (`packages/sandbox-hosted-provider/src/provider.ts:323-336`).
 
 </details>
 
@@ -323,7 +323,7 @@ Every machine the package makes is labelled `omega.owner=omega-sandbox-hosted` (
 | `apiKey` | `string` | `DAYTONA_API_KEY` or `E2B_API_KEY` | The key. |
 | `snapshot` | `string` | Daytona's default | Daytona: the image to boot, by snapshot name. |
 | `dockerfile` | `string` | none | Daytona: build the machine from this Dockerfile text. |
-| `template` | `string` | `base` | E2B: the template id or alias. |
+| `template` | `string` | `base` | E2B: the template id or alias. Commands run as `user`, which also owns the files Omega writes. |
 | `resources` | `{ cpu, memoryGiB, diskGiB }` | the service's | Daytona: size of the machine. |
 | `env` | `Record<string, string>` | none | Variables set in the machine at creation. |
 | `ttlMinutes` / `timeoutSec` | `number` | 60 / 1800 | The lifetime ceiling (Daytona / E2B). |

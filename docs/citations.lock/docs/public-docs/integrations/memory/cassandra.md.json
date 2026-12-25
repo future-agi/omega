@@ -5,8 +5,8 @@
     "docs/public-docs/integrations/memory/cassandra.md": {
       "examples/docs/integrations/memory/m06/cassandra.docker.test.ts:38-54": [{ "text": "test(", "sha": "12321d92bbb7" }],
       "packages/core/src/contexts.ts:241-253": [{ "text": "// A store that is down must not take the run with it: recall degrades to nothing, and the detail says why.", "sha": "970659a5d6f6" }],
-      "packages/core/src/runtime.ts:10133-10197": [{ "text": "// An automatic write the screen refuses is skipped (traced), never failing a completed run.", "sha": "7fb43d9884be" }],
-      "packages/core/src/runtime.ts:11166": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, pack === undefined || (recallPlacementIs(agent, \"turn\") && pack === contextPack) ? \"\" : renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "5fdc9d0f669a" }],
+      "packages/core/src/runtime.ts:10203-10267": [{ "text": "}", "sha": "62a1d0f7c0ab" }],
+      "packages/core/src/runtime.ts:11236": [{ "text": "systemPrompt: \"\", messages: [], contextPack, capturePack, ...(refreshBlocks ? { refreshBlocks } : {}),", "sha": "3a086d1b7509" }],
       "packages/memory/src/backends/memory-cassandra-client.ts:36-51": [{ "text": "* What this deliberately is: enough of protocol v4 to run the driver's statement set (DDL,", "sha": "ea35cc4d0407" }],
       "packages/memory/src/backends/memory-cassandra-client.ts:43-51": [{ "text": "* Stated limits, decided rather than discovered: no PREPARE (unprepared QUERY only — the all-text", "sha": "a601f38bfbb8" }],
       "packages/memory/src/backends/memory-cassandra-client.ts:492-544": [{ "text": "/** A refused handshake leaves a connection no statement can use. Reject what is pending with the", "sha": "ab855ebedc4b" }],

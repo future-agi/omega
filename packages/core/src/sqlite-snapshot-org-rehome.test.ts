@@ -84,7 +84,7 @@ describe("SqliteMemoryStore: a sha256-v2 bundle's orgIds are untrusted", () => {
     await store.restoreSnapshot(v2, { orgId: "acme" });
     expect(await orgs(store)).toEqual({ "Acme invoices close on the 25th.": "acme" });
     const after = (await store.listOperations({ kind: "snapshot.restore" })).at(-1)!.after as unknown as MemorySnapshotBundle;
-    expect([after.fingerprintVersion, after.fingerprint === memorySnapshotBundleFingerprint(after), after.id === v2.id]).toEqual(["sha256-v3", true, false]);
+    expect([after.fingerprintVersion, after.fingerprint === memorySnapshotBundleFingerprint({ ...v2, fingerprintVersion: "sha256-v3" }), after.id === v2.id]).toEqual(["sha256-v3", true, false]);
   });
 });
 

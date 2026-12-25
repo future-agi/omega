@@ -28,6 +28,7 @@ import {
   updateInstructionFor,
   type InstallMethod
 } from "./update-command.js";
+import { checkUpdateCache } from "../doctor/checks.js";
 import { runDoctorCommand } from "../doctor/doctor-command.js";
 import { DEFAULT_RELEASE_BASE_URL, resolveReleaseSource, type LatestManifest } from "./release-source.js";
 import { runPrivacyCommand } from "../chat/privacy-surface.js";
@@ -916,6 +917,29 @@ describe("W-047 — no upstream branch in a source checkout", () => {
     }
   });
 
+  it("records that nothing was checked and when a check last got an answer, and on a detached HEAD says what works", async () => {
+    const repo = repoWithoutUpstream();
+    try {
+      const env = tempHomeEnv();
+      let err = "";
+      const io = { ...captureOut(env).io, stderr: { write: (value: string) => { err += value; return true; } } };
+      await runUpdateCommand(["--check"], io, { kind: "git-checkout", root: repo });
+      expect(readUpdateCheckState(env)?.notChecked).toEqual({ why: "no-upstream" });
+      expect(err).toBe("");
+      persistUpdateCheckState({ lastCheck: 5, behind: 0 }, env); // a check that got an answer
+      expect(readUpdateCheckState(env)?.notChecked).toBeUndefined();
+      gitQuiet(repo, ["checkout", "--detach"]);
+      const { io: plain, text } = captureOut(env);
+      expect(await runUpdateCommand(["--check"], { ...plain, stderr: io.stderr }, { kind: "git-checkout", root: repo })).toBe(1);
+      expect(text()).toBe("omega update — no upstream branch is set (e.g. `git branch --set-upstream-to=origin/<branch>`).\n");
+      expect(err).toContain(`git -C ${repo} switch main`);
+      await runUpdateCommand(["--check"], io, { kind: "git-checkout", root: repo }); // a second try keeps the time of the real check
+      expect(readUpdateCheckState(env)?.notChecked).toEqual({ why: "no-branch", last: 5 });
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
   it("the detached background refresh (spawned with --background) still exits 0", async () => {
     const repo = repoWithoutUpstream();
     try {
@@ -969,5 +993,81 @@ describe("F-058 — update-check cadence + privacy disclosure", () => {
     } finally {
       rmSync(workspaceRoot, { recursive: true, force: true });
     }
+  });
+});
+
+describe("the update row of omega doctor after a try", () => {
+  const NPM = { kind: "npm-registry", packageName: "@future-agi/omega", version: "0.0.1" } as const;
+  const LAST = { lastCheck: Date.now() - 3 * 3_600_000, latestVersion: "0.1.5", updateAvailable: true };
+  const failed = (why: string): string => `checked 3h ago · the last try could not check: ${why}`;
+  const noAnswer = failed("the update server gave no usable answer");
+  const badSetting = failed("a release server setting cannot be used");
+  const download = (answer: () => Response): typeof fetch => async (input) =>
+    String(input).endsWith(".tgz") ? answer() : new Response(MANIFEST_BODY, { status: 200 });
+  const unreachable: typeof fetch = async () => { throw new Error("connect ECONNREFUSED 127.0.0.1:9"); };
+  interface Try {
+    readonly env?: NodeJS.ProcessEnv;
+    readonly method?: InstallMethod;
+    readonly fetchImpl?: typeof fetch;
+    readonly notOwned?: true;
+    readonly last?: object;
+  }
+
+  /** Runs `omega update` on an install last checked three hours ago; the state it leaves, and doctor's row for it. */
+  async function after(args: readonly string[], { env: more, method = BUNDLE, fetchImpl = unreachable, notOwned, last = LAST }: Try) {
+    const env = { ...tempHomeEnv(), OMEGA_RELEASE_BASE_URL: "https://r.example", ...more };
+    persistUpdateCheckState(last, env);
+    const { installDir } = installShLayout();
+    try {
+      await runUpdateCommand(args, captureOut(env).io, method, {
+        installDir,
+        fetchLatestVersion: async () => undefined,
+        waitForLauncherExit: async () => true,
+        otherBundleProcesses: () => undefined, // the daily check then only looks
+        bundleSeams: {
+          fetchImpl,
+          checkInstallOwner: () => (notOwned ? { ok: false, reason: "there is no receipt" } : { ok: true, installRoot: installDir }),
+          computeSha256: () => "a".repeat(64),
+          applySwap: async () => { throw new Error("EACCES: permission denied, rename"); }
+        }
+      });
+    } finally {
+      rmSync(path.dirname(path.dirname(installDir)), { recursive: true, force: true });
+    }
+    const state = readUpdateCheckState(env);
+    return { state, row: checkUpdateCache({ exists: true, parsed: { ...state } }, Date.now()).measured };
+  }
+
+  it.each<[string, readonly string[], Try]>([
+    ["the download fails", ["--yes"], { fetchImpl: download(() => new Response("", { status: 503 })) }],
+    ["the swap fails", ["--yes"], { fetchImpl: download(() => new Response("x")) }],
+    ["the download of an automatic update fails", ["--auto"], { fetchImpl: download(() => new Response("", { status: 503 })) }]
+  ])("counts the check when %s after it", async (_name, args, one) => {
+    expect((await after(args, one)).row).toBe("checked just now");
+  });
+
+  it.each([["--yes"], ["--auto"]])("leaves all as it was when omega update %s is refused before anything is asked", async (flag) => {
+    expect((await after([flag], { notOwned: true })).state).toEqual(LAST);
+  });
+
+  it.each<[string, readonly string[], Try, string]>([
+    ["--yes without an answer", ["--yes"], {}, noAnswer],
+    ["--check without an answer", ["--check"], {}, noAnswer],
+    ["--check with an HTTP error", ["--check"], { fetchImpl: async () => new Response("", { status: 500 }) }, noAnswer],
+    ["the daily check of a bundle beside processes it cannot tell", ["--check", "--background"], {}, noAnswer],
+    ["an address that is none", ["--check"], { env: { OMEGA_RELEASE_BASE_URL: "nonsense" } }, badSetting],
+    ["--check with a release key that is none", ["--check"], { env: { OMEGA_RELEASE_PUBLIC_KEY: "junk" } }, badSetting],
+    ["--yes with a release key that is none", ["--yes"], { env: { OMEGA_RELEASE_PUBLIC_KEY: "junk" } }, badSetting],
+    ["the daily check with a release key that is none", ["--check", "--background"], { env: { OMEGA_RELEASE_PUBLIC_KEY: "junk" } }, badSetting],
+    ["no release server", ["--check"], { env: { OMEGA_RELEASE_BASE_URL: undefined } }, failed("no release server is configured")]
+  ])("says why it could not check: %s", async (_name, args, one, row) => {
+    expect((await after(args, one)).row).toBe(row);
+  });
+
+  it("the daily check of an npm install takes the day, but does not count as a check without an answer", async () => {
+    const last = Date.now() - 48 * 3_600_000;
+    const { state } = await after(["--check", "--background"], { method: NPM, last: { lastCheck: last } });
+    expect(state).toMatchObject({ notChecked: { why: "unreachable", last } });
+    expect(state?.lastCheck).toBeGreaterThan(last);
   });
 });

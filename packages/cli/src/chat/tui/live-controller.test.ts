@@ -9730,7 +9730,7 @@ describe("live TUI controller (real runtime turn)", () => {
     await controller.start(c.handlers);
     expect(c.messages).toHaveLength(1);
     const card = c.messages[0]!.text;
-    expect(card).toContain("no backend: the backend name given (not shown)"); // "bogus" is near no backend
+    expect(card).toContain('no backend named "bogus"');
     expect(card).toContain("openai");
     expect(card).toContain("TUI-STARTUP-001");
     expect(card.split("\n").length).toBeLessThanOrEqual(6);

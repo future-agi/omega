@@ -278,4 +278,22 @@ describe("omega chat --output-schema", () => {
       calls: 2,
     });
   });
+
+  it("shows no part of a known value in what JSON.parse says of the answer", () => {
+    const value = ["zqxwlo", "Vkjhqw", "Xzpvkq", "Jwxyzq"].join("");
+    vi.stubEnv("VAULT_API_KEY", value);
+    try {
+      for (const answer of [`${value} is it`, `{"a":1} ${value}`, value]) {
+        const check = validateJsonAgainstOutputSchema(answer, { type: "object" });
+        const errors = check.ok ? "" : check.errors.join("; ");
+        expect(errors).toMatch(/^Output is not valid JSON \(.+\)\.$/u);
+        for (let at = 0; at + 3 <= value.length; at += 1)
+          expect(errors).not.toContain(value.slice(at, at + 3));
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    const other = validateJsonAgainstOutputSchema("river", { type: "object" });
+    expect(other).toMatchObject({ ok: false, errors: [expect.stringContaining('"river"')] });
+  });
 });

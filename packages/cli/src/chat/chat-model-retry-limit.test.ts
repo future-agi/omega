@@ -63,6 +63,19 @@ describe("--max-retries is the most one request is sent again", { timeout: 60_00
     const failing = await world("openrouter", [500]).line(["--max-retries", "1"], ["hello"]);
     expect(failing.out).toContain("retry budget exhausted after 2/2 attempts");
   });
+  it("a script is told on stderr why, and the wait that really follows, also after a cut answer", async () => {
+    const chat = world("openrouter", ["drop after text", 503, 500, "whole"]);
+    const { err } = await chat.line([]);
+    const said = [
+      ...err.matchAll(/^omega chat: (.*); trying again in ([\d.]+)s \(retry (\d) of 3\)$/gmu),
+    ];
+    expect(said.map(([, , wait]) => Number(wait) * 1000)).toEqual(chat.waits);
+    expect(said.map(([, why, , retry]) => [retry, why])).toEqual([
+      ["1", "the answer broke off"],
+      ["2", "the model provider is busy (503)"],
+      ["3", "the model provider has a server error (500)"],
+    ]);
+  });
   it("--json --events writes one run.retry record for each resend", async () => {
     const { out } = await world("openrouter", [500, 503, "whole"]).line(["--json", "--events"]);
     const records = out

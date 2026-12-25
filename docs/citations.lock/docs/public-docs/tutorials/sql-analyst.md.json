@@ -4,19 +4,19 @@
   "docs": {
     "docs/public-docs/tutorials/sql-analyst.md": {
       "packages/core/src/framework.ts:2989-2999": [{ "text": "* ```", "sha": "6237f4160371" }],
-      "packages/core/src/runtime.ts:10921": [{ "text": "return toolApprovalReason(tool, this.approvalRiskThreshold, this.unannotatedTools) ?? this.approvalRequired?.(tool, call);", "sha": "d4af17aa4c19" }],
-      "packages/core/src/runtime.ts:11796-11829": [{ "text": "function toolApprovalReason(", "sha": "f2b9ad0f57f5" }],
-      "packages/core/src/runtime.ts:11814-11817": [{ "text": "if (approvalPolicyField(policy, \"mode\") === \"always\") {", "sha": "4e4af5e69486" }],
-      "packages/core/src/runtime.ts:11915-11936": [{ "text": "function rejectedToolResult(call: ToolCall, decision: ToolApprovalDecision): ToolResult {", "sha": "55ef13c9b991" }],
+      "packages/core/src/runtime.ts:10991": [{ "text": "private toolApprovalPolicy(tool: ToolDefinition | undefined, call: ToolCall) {", "sha": "1cc16ef29495" }],
+      "packages/core/src/runtime.ts:11866-11899": [{ "text": "", "sha": "05db2a55dcfb" }],
+      "packages/core/src/runtime.ts:11884-11887": [{ "text": "}", "sha": "28bd650bd14a" }],
+      "packages/core/src/runtime.ts:11985-12006": [{ "text": "", "sha": "d05f811abfd3" }],
       "packages/core/src/runtime.ts:1888": [{ "text": "* Release policy checked against each agent's contract before the first model call. A refusal fails", "sha": "b6a4db50ae37" }],
       "packages/core/src/runtime.ts:2368": [{ "text": "/** The resolved `dualProcess` option; see {@link OmegaRuntimeOptions.dualProcess}. */", "sha": "556c96fa18a2" }],
-      "packages/core/src/runtime.ts:5161-5172": [{ "text": "// own router if the caller also configured dual-process, or default to a safe neutral signal.", "sha": "f66c21c84630" }],
-      "packages/core/src/runtime.ts:5303-5307": [{ "text": "turn,", "sha": "e504f7bf3d7e" }],
-      "packages/core/src/runtime.ts:6165-6173": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "927e44a9a4be" }],
-      "packages/core/src/runtime.ts:7775-7789": [{ "text": "idempotencyKey,", "sha": "2f8488d07fe6" }],
-      "packages/core/src/runtime.ts:8612-8619": [{ "text": "taskId: journalExecution.taskId,", "sha": "69e94ed73e47" }],
-      "packages/core/src/runtime.ts:8728-8777": [{ "text": "...(runCall === call ? {} : { toolSuspensionArguments: runCall.arguments })", "sha": "48f19b7962cf" }],
-      "packages/core/src/runtime.ts:8779-8785": [{ "text": "const checkedWrappedArguments = new Set<string>([canonicalJson(runCall.arguments)]);", "sha": "7f3230f8dd6d" }],
+      "packages/core/src/runtime.ts:5165-5176": [{ "text": "// own router if the caller also configured dual-process, or default to a safe neutral signal.", "sha": "f66c21c84630" }],
+      "packages/core/src/runtime.ts:5307-5311": [{ "text": "await inputTrace.record(traceEvent(traceId, runId, \"runtime.tool_guidance\", {", "sha": "09ca95bbae46" }],
+      "packages/core/src/runtime.ts:6185-6193": [{ "text": ");", "sha": "830e5915505d" }],
+      "packages/core/src/runtime.ts:7839-7853": [{ "text": "reason,", "sha": "ebdbb065af69" }],
+      "packages/core/src/runtime.ts:8676-8683": [{ "text": "await journalExecution.store.save({", "sha": "d3e07ecc09eb" }],
+      "packages/core/src/runtime.ts:8792-8841": [{ "text": "// The reviewed arguments it was approved with, which its resume runs with again.", "sha": "a84a2e3447c2" }],
+      "packages/core/src/runtime.ts:8843-8849": [{ "text": "// the pre-action authorizer. A refusal is a failed tool result and the tool does not run.", "sha": "850f9817a733" }],
       "packages/core/src/tools.ts:955-991": [{ "text": "const failed: ToolResult = {", "sha": "b088897c6098" }]
     }
   }

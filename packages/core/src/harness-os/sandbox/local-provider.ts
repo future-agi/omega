@@ -17,7 +17,6 @@ import { openSessionLoopbackTransport } from "./session-transport.js";
 import { containSessionTaskScopes, createSessionTaskScope, projectGuardianSelection, SESSION_TASK_NOT_DISPATCHED } from "./session-task-scope.js";
 import { SESSION_TASK_GUARDIAN } from "./session-task-script.js";
 import { SessionWorkspaceError, type ExistingSessionWorkspaceSpec, type SessionWorkspaceMachineIdentity, type SessionWorkspaceInspection, type WorkspaceDirectoryListing, type WorkspaceFileRead, type WorkspaceFileWrite, type WorkspaceTaskExecutionScope } from "./session-workspace.js";
-import { readFileInside } from "../../confined-file-io.js";
 import { createId } from "../../id.js";
 import type { ArtifactFS } from "../../harness-os-artifact-fs.js";
 import type { ArtifactRef, GroundTruthCommandEvidence } from "../../harness-os-contracts.js";
@@ -76,8 +75,10 @@ import {
   resolveArtifactMatches,
   resolveExistingInsideRoot,
   resolveInsideRoot,
-  sanitizePrefix
+  sanitizePrefix,
+  symlinkRefusal
 } from "./workspace.js";
+import { readWorkspaceTreeFile, seedWorkspace, walkWorkspaceTree } from "./workspace-tree.js";
 import {
   createLocalWorkspaceOwnership,
   removeLocalWorkspaceOwnership,
@@ -202,16 +203,14 @@ export class LocalSandboxProvider
     };
     this.created.set(resolvedRoot, ownership);
     try {
-      for (const [relPath, content] of Object.entries(spec.files ?? {})) {
-        const mode = spec.fileModes !== undefined && Object.hasOwn(spec.fileModes, relPath) ? spec.fileModes[relPath] : undefined;
-        if (mode !== undefined && (typeof mode !== "number" || !Number.isInteger(mode) || mode < 0 || mode > 0o777)) {
-          throw new SandboxError("invalid_workspace", `Invalid permission mode for '${relPath}'.`);
-        }
-        const resolved = resolveInsideRoot(resolvedRoot, relPath);
-        await mkdir(path.dirname(resolved), { recursive: true });
-        await writeFile(resolved, typeof content === "string" ? Buffer.from(content, "utf8") : content);
-        if (mode !== undefined) await chmod(resolved, mode);
-      }
+      await seedWorkspace(resolvedRoot, spec.files ?? {}, {
+        fileModes: spec.fileModes,
+        directoryModes: spec.directoryModes,
+        modifiedTimes: spec.modifiedTimes,
+        links: spec.links,
+        linkPlace: { roots: [resolvedRoot], imageInterpreters: false },
+        refuse: (code, message) => new SandboxError(code, message)
+      });
       return workspace;
     } catch (error) {
       await this.destroyWorkspace(workspace).catch(() => undefined);
@@ -646,7 +645,14 @@ export class LocalSandboxProvider
     // reported relative path is clean on platforms where the temp dir is itself a symlink.
     const realRoot = await realpath(root).catch(() => root);
     const maxFiles = positiveOr(options.maxFiles, DEFAULT_MAX_COLLECT_FILES);
-    const matched = await resolveArtifactMatches(root, patterns, maxFiles, ownField(options, "rejectSymlinks") === true);
+    const rejectSymlinks = ownField(options, "rejectSymlinks") === true;
+    // An attached project is the user's own folder: it is only read through its pinned root, below.
+    const onWorkspaceTree = workspace.projectAttachment ? undefined : ownField(options, "onWorkspaceTree");
+    // Windows needs a special right to make a link, so there a link still ends the collection.
+    const walk = onWorkspaceTree === undefined ? undefined
+      : await walkWorkspaceTree(realRoot, maxFiles, { roots: [realRoot, root], imageInterpreters: false },
+        rejectSymlinks && process.platform === "win32" ? symlinkRefusal : undefined);
+    const matched = await resolveArtifactMatches(walk === undefined ? root : realRoot, patterns, maxFiles, rejectSymlinks, walk?.files);
     if (workspace.projectAttachment) await this.inspectSessionWorkspace(workspace);
     const refs: ArtifactRef[] = [];
     for (const filePath of matched) {
@@ -654,10 +660,20 @@ export class LocalSandboxProvider
       // Attached projects can be replaced while glob matching runs. Read through
       // the pinned root descriptor, with the same bounded file policy as the viewer.
       let bytes: Uint8Array;
+      let mode: number | undefined;
       try {
-        bytes = workspace.projectAttachment
-          ? (await this.readWorkspaceFile(workspace, relative)).content : await readFileInside(realRoot, filePath);
+        if (workspace.projectAttachment) bytes = (await this.readWorkspaceFile(workspace, relative)).content;
+        else {
+          const file = await readWorkspaceTreeFile(realRoot, filePath);
+          ({ bytes, mode } = file);
+          if (walk !== undefined) walk.tree.modifiedTimes[relative.split(path.sep).join("/")] = file.modifiedMs;
+        }
       } catch (error) {
+        // A file its own rights close to everybody does not stop the collection of all others.
+        if (walk !== undefined && (error as NodeJS.ErrnoException).code === "EACCES") {
+          walk.tree.leftOut.push({ path: relative.split(path.sep).join("/") });
+          continue;
+        }
         if (error instanceof SandboxError || error instanceof SessionWorkspaceError) throw error;
         throw new SandboxError("invalid_workspace", `Failed to read artifact '${relative}': ${error instanceof Error ? error.message : String(error)}`, { cause: error });
       }
@@ -666,13 +682,12 @@ export class LocalSandboxProvider
         label: relative,
         metadata: {
           ...collectedArtifactMetadata(workspace.id, relative, options),
-          // Project attachments retain their descriptor-confined read path; do
-          // not add a host-path stat for those user-owned workspaces.
-          ...(workspace.projectAttachment ? {} : { mode: (await lstat(filePath)).mode & 0o777 })
+          ...(mode !== undefined ? { mode } : {})
         } as JsonObject
       });
       refs.push(ref);
     }
+    if (walk !== undefined) onWorkspaceTree?.(walk.tree);
     return refs;
   }
 

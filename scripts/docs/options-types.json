@@ -500,8 +500,8 @@
     ]
   },
   "counts": {
-    "types": 1728,
-    "fields": 14019
+    "types": 1738,
+    "fields": 14077
   },
   "types": [
     {
@@ -965,6 +965,29 @@
         "passed",
         "strongVerified",
         "strongChecksExpected"
+      ]
+    },
+    {
+      "id": "ActionEpisodeInput",
+      "name": "ActionEpisodeInput",
+      "module": "@omega/memory",
+      "declaredIn": "packages/memory/src/living/action-ledger.ts",
+      "reachedFrom": "new ActionEpisodeLedger().recordEpisode(input) (@omega/memory API used on a docs page)",
+      "fields": [
+        "episodeId",
+        "goal",
+        "actions",
+        "errors",
+        "resolution",
+        "outcome",
+        "outcomeScore",
+        "sessionId",
+        "startedAt",
+        "finishedAt",
+        "tags",
+        "recalledPlaybookIds",
+        "environmentContext",
+        "metadata"
       ]
     },
     {
@@ -4610,6 +4633,43 @@
       ]
     },
     {
+      "id": "CogneeAddOptions",
+      "name": "CogneeAddOptions",
+      "module": "@omega/memory",
+      "declaredIn": "packages/memory/src/compat/cognee.ts",
+      "reachedFrom": "new CogneeCompat().add(options) (@omega/memory API used on a docs page)",
+      "fields": [
+        "datasetName",
+        "tenant",
+        "tags"
+      ]
+    },
+    {
+      "id": "CogneeCompatOptions",
+      "name": "CogneeCompatOptions",
+      "module": "@omega/memory",
+      "declaredIn": "packages/memory/src/compat/cognee.ts",
+      "reachedFrom": "CogneeCompat(options) (@omega/memory API used on a docs page)",
+      "fields": [
+        "defaultTenant",
+        "now"
+      ]
+    },
+    {
+      "id": "CogneeSearchOptions",
+      "name": "CogneeSearchOptions",
+      "module": "@omega/memory",
+      "declaredIn": "packages/memory/src/compat/cognee.ts",
+      "reachedFrom": "new CogneeCompat().search(options) (@omega/memory API used on a docs page)",
+      "fields": [
+        "queryText",
+        "queryType",
+        "datasetName",
+        "limit",
+        "tenant"
+      ]
+    },
+    {
       "id": "CohereChatProviderOptions",
       "name": "CohereChatProviderOptions",
       "module": "@omega/core",
@@ -4669,6 +4729,7 @@
       "fields": [
         "maxFiles",
         "rejectSymlinks",
+        "onWorkspaceTree",
         "label"
       ]
     },
@@ -11138,6 +11199,7 @@
       "fields": [
         "mode",
         "isolationUnavailable",
+        "exhaustion",
         {
           "name": "maxRetries",
           "from": "AdversarialVerifyConfigBase",
@@ -11159,6 +11221,7 @@
       "fields": [
         "mode",
         "maxRetries",
+        "exhaustion",
         "onError",
         "isolationUnavailable",
         "officialGraderAuthority"
@@ -15783,6 +15846,21 @@
         "readOnly",
         "allowDelete",
         "includeEmail"
+      ]
+    },
+    {
+      "id": "ListActionEpisodesOptions",
+      "name": "ListActionEpisodesOptions",
+      "module": "@omega/memory",
+      "declaredIn": "packages/memory/src/living/action-ledger.ts",
+      "reachedFrom": "new ActionEpisodeLedger().listEpisodes(options) (@omega/memory API used on a docs page)",
+      "fields": [
+        "limit",
+        "outcome",
+        "since",
+        "until",
+        "sessionId",
+        "tag"
       ]
     },
     {
@@ -37223,6 +37301,9 @@
         "baseDir",
         "files",
         "fileModes",
+        "directoryModes",
+        "modifiedTimes",
+        "links",
         "ownershipScope"
       ]
     },
@@ -39436,6 +39517,73 @@
         "allowDelete",
         "readOnlyRpc",
         "baseUrl"
+      ]
+    },
+    {
+      "id": "SupermemoryAddInput",
+      "name": "SupermemoryAddInput",
+      "module": "@omega/memory",
+      "declaredIn": "packages/memory/src/compat/supermemory.ts",
+      "reachedFrom": "new SupermemoryCompat().add(input) (@omega/memory API used on a docs page)",
+      "fields": [
+        "content",
+        "containerTag",
+        "customId",
+        "kind",
+        "metadata",
+        "tags",
+        "importance"
+      ]
+    },
+    {
+      "id": "SupermemoryCompatOptions",
+      "name": "SupermemoryCompatOptions",
+      "module": "@omega/memory",
+      "declaredIn": "packages/memory/src/compat/supermemory.ts",
+      "reachedFrom": "SupermemoryCompat(options) (@omega/memory API used on a docs page)",
+      "fields": [
+        "orgId",
+        "agentId",
+        "now"
+      ]
+    },
+    {
+      "id": "SupermemoryForgetInput",
+      "name": "SupermemoryForgetInput",
+      "module": "@omega/memory",
+      "declaredIn": "packages/memory/src/compat/supermemory.ts",
+      "reachedFrom": "new SupermemoryCompat().forget(input) (@omega/memory API used on a docs page)",
+      "fields": [
+        "id",
+        "containerTag"
+      ]
+    },
+    {
+      "id": "SupermemoryProfileInput",
+      "name": "SupermemoryProfileInput",
+      "module": "@omega/memory",
+      "declaredIn": "packages/memory/src/compat/supermemory.ts",
+      "reachedFrom": "new SupermemoryCompat().profile(input) (@omega/memory API used on a docs page)",
+      "fields": [
+        "containerTag",
+        "q",
+        "limit",
+        "threshold"
+      ]
+    },
+    {
+      "id": "SupermemorySearchInput",
+      "name": "SupermemorySearchInput",
+      "module": "@omega/memory",
+      "declaredIn": "packages/memory/src/compat/supermemory.ts",
+      "reachedFrom": "new SupermemoryCompat().search(input) (@omega/memory API used on a docs page)",
+      "fields": [
+        "q",
+        "containerTag",
+        "containerTags",
+        "limit",
+        "threshold",
+        "retrieval"
       ]
     },
     {

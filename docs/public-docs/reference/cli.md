@@ -178,13 +178,13 @@ Source: `omega help --all`.
 ### `omega login`
 
 ```text
-omega login <vendor> --api-key [--key <value>]  store a model API key (vendors: anthropic, openai, openai-chatgpt, google, groq, openrouter, poe, xai,
-    deepseek, mistral, qwen, moonshot, zai, nvidia, together, fireworks, cerebras, perplexity, huggingface, baseten, nebius, upstage, ai21, siliconflow,
-    sarvam, deepinfra, sambanova, aimlapi, clova, featherless, telnyx, apertis, doubleword, github-copilot, snowflake-cortex, opencode, azure, gitlab,
-    digitalocean; ollama and lmstudio are local model servers and need no key)
-omega login [--device | --api-key <key>] [--gateway-url <url>] [--json]
+omega login <vendor> --api-key [--key-stdin]  store a model API key (vendors: anthropic, openai, openai-chatgpt, google, groq, openrouter, poe, xai, deepseek,
+    mistral, qwen, moonshot, zai, nvidia, together, fireworks, cerebras, perplexity, huggingface, baseten, nebius, upstage, ai21, siliconflow, sarvam,
+    deepinfra, sambanova, aimlapi, clova, featherless, telnyx, apertis, doubleword, github-copilot, snowflake-cortex, opencode, azure, gitlab, digitalocean;
+    ollama and lmstudio are local model servers and need no key)
+omega login [--device | gateway --key-stdin | --api-key <key>] [--gateway-url <url>] [--json]
 omega login --provider <id> [options]
-omega login [claude|anthropic|openai] [--api-key | --reuse | --oauth] [--key <value>]
+omega login [claude|anthropic|openai] [--api-key | --reuse | --oauth] [--key-stdin | --key <value>]
 ```
 
 Source: `omega help --all`.
@@ -259,7 +259,7 @@ Source: `omega help --all`.
 
 ```text
 omega auth status                               show configured model credentials without printing secrets
-omega auth <login|status|logout> [--<vendor>] [--api-key|--oauth|--reuse] [--key <value>]
+omega auth <login|status|logout> [--<vendor>] [--api-key|--oauth|--reuse] [--key-stdin | --key <value>]
 omega auth <list|providers|switch|remove|refresh> [provider] [--json]
 ```
 
@@ -272,8 +272,10 @@ Aliases: `omega providers`.
 ```text
 omega provider <list|catalog|add|edit|rotate|remove|default|capabilities|check>
 omega provider edit <accountId> [--label <name>] [--endpoint <id>]   change an account label or endpoint in place
-omega provider rotate <accountId> [--key-stdin]   check and replace an account's stored API key
-omega provider check <vendor>/<model> [--live]   the key a route binds; --live asks the vendor (active, refused or unreachable)
+omega provider rotate <accountId> [--key-stdin] [--allow-unverified]  check and replace an account's stored API key; the flag saves one that the vendor
+    rejects
+omega provider check <vendor>/<model> [--live] [--show-headers]  the key a route binds, also for a provider of your own; --live asks the vendor (active,
+    refused or unreachable); --show-headers lists the headers sent, values hidden
 omega provider add --openai-compatible <base-url> [--id <id>] [--auth-env NAME|--key-stdin|--keyless] [--header Name=Value|Name=env:VAR] [--discover]
     [--project] [--json]  a custom endpoint in ~/.omega/models.json
 omega provider confirm <id> --base-url <address> [--json]   use a provider of this project's .omega/models.json; the address must be the file's
@@ -343,7 +345,7 @@ Source: `omega help --all`.
 Aliases: `omega upgrade`.
 
 ```text
-omega update [--check] [--yes]                  update this CLI in place (also: omega upgrade)
+omega update [--check] [--yes] [--json]         update this CLI in place (also: omega upgrade); --json goes with --check
 omega update rollback                           put back the version the last update replaced
 ```
 

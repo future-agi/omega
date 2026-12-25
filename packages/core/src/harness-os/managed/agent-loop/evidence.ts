@@ -19,6 +19,7 @@ import {
 } from "../../../delegate-society-tool.js";
 import type { ArtifactFS } from "../../../harness-os-artifact-fs.js";
 import { createArtifactRef, type ArtifactRef } from "../../../harness-os-contracts.js";
+import { ownField } from "../../../own-fields.js";
 import { OMEGA_SOCIETY_TREE_EVENT_PROTOCOL } from "../../../society-tree.js";
 import type { JsonObject, JsonValue, ToolCall, ToolResult } from "../../../types.js";
 import { approvalActionHash } from "../approval-action.js";
@@ -29,6 +30,7 @@ import type {
   TaskStepResult
 } from "../types.js";
 import { managedToolCommand } from "./activity.js";
+import { ranCallOf } from "./ran-call.js";
 import { collectedRelativePath, verifyAndPromoteWorkspaceArtifact } from "./artifact-receipt.js";
 import { captureToolOutput, type ToolOutputCaptureBudget } from "./tool-output.js";
 import { sniffMediaType } from "./workspace-artifacts/media-type.js";
@@ -127,11 +129,14 @@ export async function commitTurnEvidence(params: CommitTurnEvidenceParams): Prom
   let index = params.nextIndex;
   let firstOfTurn = true;
 
-  for (const call of turnCalls) {
-    const result = resultsByCallId.get(call.id);
+  for (const proposed of turnCalls) {
+    const result = resultsByCallId.get(proposed.id);
     if (result === undefined) {
       continue; // no result recorded (suspended/never-executed) — nothing durable to commit.
     }
+    // The step names what ran. A call nobody changed is taken from the model's message, as it always was.
+    const edited = editedByReviewer(result) ? ranCallOf(result) : undefined;
+    const call = edited ?? proposed;
     const didNotRun = toolDidNotRun(result);
     const evidenceId = durableToolEvidenceId(result);
     const suppliedDedupeKey = evidenceId === undefined ? durableSuppliedDedupeKey(result) : undefined;
@@ -206,18 +211,23 @@ export async function commitTurnEvidence(params: CommitTurnEvidenceParams): Prom
     const capture = captureToolOutput(call.name, result, params.outputBudget);
     const outputTail = capture.tail;
     const baseResultMeta = resultMetaFrom(result);
-    const resultMeta: JsonObject | undefined =
-      suppliedDedupeKey !== undefined
-        ? { ...(baseResultMeta ?? {}), suppliedDedupeKey }
-        : baseResultMeta;
+    const editedMeta: JsonObject = {
+      ...(suppliedDedupeKey !== undefined ? { suppliedDedupeKey } : {}),
+      // What the model proposed stays beside what ran, reduced by the same redactor.
+      ...(edited !== undefined ? { approvalEdit: { proposed: managedToolCommand(proposed.name, proposed.arguments)[1] } } : {})
+    };
+    const resultMeta = Object.keys(editedMeta).length > 0 ? { ...(baseResultMeta ?? {}), ...editedMeta } : baseResultMeta;
     const spend = firstOfTurn ? turnSpend : ZERO_SPEND;
     const command = managedToolCommand(call.name, call.arguments);
     const stepResult: TaskStepResult = {
       index: stepIndex,
       ...(evidenceId !== undefined ? { evidenceId } : {}),
+      // The identity the approval was given under, so always the proposed call: a host counts committed steps by
+      // this hash to know which approvals are used up. An edited step under its new arguments' hash would use up
+      // the next approval of a call the model itself makes with those arguments, and the run would ask forever.
       actionHash: approvalActionHash(
-        { command: call.name, args: [command[1]] },
-        { kind: "tool_call", toolName: call.name, arguments: call.arguments }
+        { command: proposed.name, args: [command[1]] },
+        { kind: "tool_call", toolName: proposed.name, arguments: proposed.arguments }
       ),
       command,
       status,
@@ -249,6 +259,13 @@ export async function commitTurnEvidence(params: CommitTurnEvidenceParams): Prom
   }
 
   return { committed, nextIndex: index };
+}
+
+/** True when a person changed the call's arguments when approving it. The runtime sets this mark, by key only. */
+function editedByReviewer(result: ToolResult): boolean {
+  const approval = ownField(result.metadata ?? {}, "approval") ?? {};
+  const changed = ownField(approval, "changedArgumentKeys");
+  return ownField(approval, "argumentsEdited") === true && Array.isArray(changed) && changed.length > 0;
 }
 
 /** True when a tool result came from middleware, a wrapper, a reviewer response, or repeat suppression without executing the tool. */

@@ -257,7 +257,7 @@ describe("the /login --json catalogue names the Anthropic commands for what they
       "omega auth login --digitalocean --oauth",
       "omega auth login --poe --oauth"
     ]);
-    expect(auth.commands.gateway).toBe("omega login --api-key <key> --gateway-url <url>");
+    expect(auth.commands.gateway).toBe("omega login gateway --key-stdin --gateway-url <url>");
     expect(auth.commands.reuse).toEqual([
       "omega auth login --openai --reuse",
       "omega auth login --opencode --reuse",

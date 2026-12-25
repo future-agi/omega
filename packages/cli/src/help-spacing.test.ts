@@ -73,7 +73,7 @@ describe("the glued-description check", () => {
       "  omega setup                            connect a model (guided first-run)",
       '  omega run --spec omega.agent.json --input "do the thing" [options]',
       "  omega gateway --platform telegram --allow <userId> [--allow <userId>…]",
-      "  omega login [claude|anthropic|openai] [--api-key | --reuse | --oauth] [--key <value>]",
+      "  omega login [claude|anthropic|openai] [--api-key | --reuse | --oauth] [--key-stdin | --key <value>]",
       "  omega login claude --oauth | omega login --reuse",
       "       omega simulate keep no result store, so save their --json output to a file.",
       "omega — terminal-first agent framework"
@@ -124,8 +124,8 @@ describe("the glued-description check", () => {
 
   it("folding a long usage line keeps two spaces before its description", () => {
     const vendors = Array.from({ length: 30 }, (_, index) => `vendor-${index}`).join(", ");
-    const [first] = wrapHelpLine(`  omega login <vendor> --api-key [--key <value>]  store a model API key (vendors: ${vendors})`);
-    expect(first).toMatch(/^ {2}omega login <vendor> --api-key \[--key <value>\] {2}store a model API key/u);
+    const [first] = wrapHelpLine(`  omega login <vendor> --api-key [--key-stdin]  store a model API key (vendors: ${vendors})`);
+    expect(first).toMatch(/^ {2}omega login <vendor> --api-key \[--key-stdin\] {2}store a model API key/u);
     expect(gluedDescription(first!)).toBeUndefined();
   });
 });

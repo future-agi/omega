@@ -96,13 +96,13 @@ import {
 import { tmpdir } from "node:os";
 import type { Duplex } from "node:stream";
 import path from "node:path";
-import { isPathInsideRoot } from "./path-containment.js"; import { askDisk, lookupSpelling, openWorkspaceAt } from "./disk-paths.js";
+import { isPathInsideRoot } from "./path-containment.js"; import { askDisk, lookupSpelling, openedSpelling, openWorkspaceAt } from "./disk-paths.js";
 import {
   formatOmegaShellArgv,
   type OmegaWorkerCommandApproval, type OmegaWorkerCommandApproverContext,
   type OmegaWorkerCommandApprovalPolicy
 } from "./worker-command-approval.js";
-import { BASH_READ_SHELLS, guardShellCommandReading, type ShellLineGuardPolicy, type ShellLineReadingPolicy, type ShellLineVerdict } from "./shell-line-guard.js";
+import { BASH_READ_SHELLS, guardShellCommandReading, type ShellFilledIn, type ShellLineGuardPolicy, type ShellLineReadingPolicy, type ShellLineVerdict } from "./shell-line-guard.js";
 import { lexShellLine, plainText, type ShellToken } from "./shell-line-lexer.js";
 import { GENERIC_LAUNCHERS, isShellProgram, scanShellInvocation, shellProgramName } from "./shell-line-wrappers.js";
 import {
@@ -339,12 +339,12 @@ export interface SandboxAntiLeakPolicy {
    * to repository history size.
    */
   readonly commandMutationMetadataOnlyPaths?: readonly string[];
-  /**
-   * Called synchronously with every violation, before the operation throws, so a caller can collect
+  /** Called synchronously with every violation, before the operation throws, so a caller can collect
    * violations across the {@link Sandbox} interface (see `createSandboxAntiLeakViolationCollector`).
-   * Errors it throws are ignored, so they cannot hide the violation.
-   */
-  readonly onViolation?: (violation: SandboxAntiLeakViolation) => void; /** What may be read although `forbiddenPaths` or `forbiddenNames` refuses it, in a local sandbox: file reads and lists, searches, and commands, by the rule of `readOnlyNames`. A name (`.env.local`, `.env.*`) counts for `forbiddenNames`, in every folder. An entry with a `/` is one path from the root, or an absolute one, and counts for both lists; `./.env` is the root's own file. The file tools refuse to change it. A link is judged by where it leads. */ readonly allowedReads?: readonly string[]; /** One sentence added to a read or list that is refused, given the protected path, such as how to allow it. For a command, ask `inspectCommand` with that path. */ readonly readRefusalHint?: (protectedPath: string) => string | undefined;
+   * Errors it throws are ignored, so they cannot hide the violation. */
+  readonly onViolation?: (violation: SandboxAntiLeakViolation) => void;
+  /** What may be read although `forbiddenPaths` or `forbiddenNames` refuses it, in a local sandbox: file reads and lists, searches, and commands, by the rule of `readOnlyNames`. A name (`.env.local`, `.env.*`) counts for `forbiddenNames`, in every folder. An entry with a `/` is one path from the root, or an absolute one, and counts for both lists; `./.env` is the root's own file. The file tools refuse to change it. A link is judged by where it leads. */ readonly allowedReads?: readonly string[];
+  /** One sentence added to a read or list that is refused, given the protected path, such as how to allow it. For a command, ask `inspectCommand` with that path. */ readonly readRefusalHint?: (protectedPath: string) => string | undefined;
 }
 
 export type SandboxAntiLeakOperation = "read" | "write" | "exec" | "list";
@@ -1099,16 +1099,17 @@ export class LocalSandbox implements Sandbox {
    * command it would start — what the shell-line guard could not resolve statically. The same
    * {@link preflightCommand} both paths call, so an approval gate that asks this first can never
    * disagree with the sandbox. Violations found here are not reported to `onViolation`: nothing ran.
-   * With `allowedReads`: what it would do if `antiLeak.allowedReads` listed these too.
+   * With `allowedReads`: what it would do if `antiLeak.allowedReads` listed these too. With `filledIn: true`: also the words that
+   * the shell fills in first, as {@link SandboxCommandInspection.filledIn}.
    */
-  async inspectCommand(command: SandboxRunCommand, allowedReads: readonly string[] = []): Promise<SandboxCommandInspection> {
+  async inspectCommand(command: SandboxRunCommand, allowedReads: readonly string[] = [], tell: { readonly filledIn?: boolean } = {}): Promise<SandboxCommandInspection> {
     if (allowedReads.length > 0) {
       const antiLeak = { ...this.antiLeak, allowedReads: [...(ownFieldOf(this.antiLeak, "allowedReads") ?? []), ...allowedReads] };
-      return (Object.create(this, { antiLeak: { value: antiLeak } }) as LocalSandbox).inspectCommand(command);
+      return (Object.create(this, { antiLeak: { value: antiLeak } }) as LocalSandbox).inspectCommand(command, [], tell);
     }
     try {
-      const { unresolved, requiresApproval, unfinished } = await this.preflightCommand(ownRunCommand(command), false); if (unfinished !== undefined && !this.mayStartUncheckedLine(false)) throw new Error(unfinished);
-      return { unresolved: unfinished === undefined ? unresolved : [{ factor: "line_not_fully_checked", detail: unfinished }, ...unresolved], ...(requiresApproval !== undefined ? { requiresApproval } : {}) };
+      const { unresolved, requiresApproval, unfinished, filledIn } = await this.preflightCommand(ownRunCommand(command), false, tell.filledIn === true); if (unfinished !== undefined && !this.mayStartUncheckedLine(false)) throw new Error(unfinished);
+      return { unresolved: unfinished === undefined ? unresolved : [{ factor: "line_not_fully_checked", detail: unfinished }, ...unresolved], ...(requiresApproval !== undefined ? { requiresApproval } : {}), ...(filledIn.length > 0 ? { filledIn } : {}) };
     } catch (error) {
       return { refusal: error instanceof Error ? error.message : String(error), unresolved: [] };
     }
@@ -1122,7 +1123,7 @@ export class LocalSandbox implements Sandbox {
    */
   private async preflightCommand(
     command: SandboxRunCommand,
-    notify: boolean
+    notify: boolean, tellFilledIn = false
   ): Promise<{
     readonly cwd: string;
     readonly env: NodeJS.ProcessEnv;
@@ -1130,6 +1131,7 @@ export class LocalSandbox implements Sandbox {
     readonly shell: SandboxShellConfinement;
     readonly proxyPort?: number;
     readonly requiresApproval?: string; readonly unfinished?: string;
+    readonly filledIn: readonly ShellFilledIn[];
   }> {
     const pathDirectories = this.allowlistPathDirectories(command);
     assertSandboxCommandAllowed(this.policy, command.command, (program) => this.asksInsteadOfRefusing(program), pathDirectories);
@@ -1138,8 +1140,8 @@ export class LocalSandbox implements Sandbox {
     const unconfined = this.shellConfinement.requested !== "required" ? undefined
       : this.shellConfinement.active ? requiredLinuxMountRefusal(this.shellConfinement) : sandboxShellConfinementUnavailableError(this.shellConfinement);
     if (unconfined !== undefined) throw unconfined;
-    // The same for the network: `none` or `egress` never runs with the network on a host that cannot hold it.
-    if (this.network.enforcement === "refused") {
+    // The same for the network: `none` or `egress` never runs with the network on a host that cannot hold it. Only a built-in search runs, and not on Windows, see below.
+    if (this.network.enforcement === "refused" && (process.platform === "win32" || !isBuiltInSearch(command))) {
       throw sandboxNetworkRefusedError(this.network);
     }
     const cwd = this.resolveInsideRoot(command.cwd ?? ".");
@@ -1156,9 +1158,10 @@ export class LocalSandbox implements Sandbox {
     // A confined command cannot create `$HOME/.npm`, so npm's cache goes in the private temp directory.
     if (shell.active && directory !== undefined) applySandboxNpmCache(env, { tempDirectory: directory, writableRoots: shell.writableRoots });
     this.currentTempDirectory = directory;
-    const proxyPort = await this.applyEgressProxy(env);
+    const proxyPort = await this.applyEgressProxy(env); if (this.network.enforcement === "refused" && !restrictSearchEnvironment(env, [this.root, ...this.fileToolReadRoots(), ...(ownField(this.policy, "extraWritablePaths") ?? [])])) throw sandboxNetworkRefusedError(this.network);
     const programs: (readonly (string | undefined)[])[] = [];
-    const verdict = await this.guardCommandLine(command, cwd, env, (words) => programs.push(words), pathDirectories);
+    const filled = new Map<string, ShellFilledIn>();
+    const verdict = await this.guardCommandLine(command, cwd, env, (words) => programs.push(words), pathDirectories, tellFilledIn ? (each) => filled.set(JSON.stringify(each), each) : undefined);
     if (verdict?.denied !== undefined) {
       const via = verdict.denied.via !== undefined ? ` (${verdict.denied.via})` : "";
       throw new Error(`Sandbox command is denied by policy: ${verdict.denied.program}${via}`);
@@ -1178,7 +1181,7 @@ export class LocalSandbox implements Sandbox {
     }
     await this.assertPathAntiLeakAllowed("exec", command.cwd ?? ".", cwd, notify);
     await programApproval?.stillApproved?.(); // an approval from the run's gate ends with the gate and covers only the cwd and env it was asked about
-    return { cwd, env, unresolved: verdict?.unresolved ?? [], ...(verdict?.unfinished !== undefined ? { unfinished: verdict.unfinished } : {}), shell, ...(proxyPort !== undefined ? { proxyPort } : {}), ...(programApproval?.requiresApproval !== undefined ? { requiresApproval: programApproval.requiresApproval } : {}) };
+    return { cwd, env, filledIn: withoutPathsIn(directory, [...filled.values()]), unresolved: verdict?.unresolved ?? [], ...(verdict?.unfinished !== undefined ? { unfinished: verdict.unfinished } : {}), shell, ...(proxyPort !== undefined ? { proxyPort } : {}), ...(programApproval?.requiresApproval !== undefined ? { requiresApproval: programApproval.requiresApproval } : {}) };
   }
 
   /**
@@ -1215,7 +1218,7 @@ export class LocalSandbox implements Sandbox {
     args: readonly string[],
     env: NodeJS.ProcessEnv
   ): { readonly command: string; readonly args: readonly string[]; readonly env?: NodeJS.ProcessEnv; readonly watchSockets?: readonly string[]; readonly unixSocketsBlocked?: boolean } {
-    refuseReplacedReadableDirectories(ownField(this.policy, "kernelReadableProtectedIdentities")); const networkRules = seatbeltNetworkRules(this.network, proxyPort);
+    refuseReplacedReadableDirectories(ownField(this.policy, "kernelReadableProtectedIdentities")); const networkRules = seatbeltNetworkRules(this.network, proxyPort); if (this.network.enforcement === "refused") args = withoutStartupFiles(args); // a built-in search
     if (shell.active && shell.mechanism === "macos-seatbelt") {
       if (networkRules.length === 0) return applySandboxShellConfinement(shell, command, args);
       return { command: MACOS_SEATBELT_EXECUTABLE, args: ["-p", `${shell.profile!}\n${networkRules.join("\n")}`, command, ...args] };
@@ -1324,7 +1327,8 @@ export class LocalSandbox implements Sandbox {
     cwd: string,
     env: NodeJS.ProcessEnv,
     onProgram: (words: readonly (string | undefined)[]) => void,
-    pathDirectories: readonly string[] | undefined
+    pathDirectories: readonly string[] | undefined,
+    onFilledIn: ((command: ShellFilledIn) => void) | undefined
   ): Promise<ShellLineVerdict | undefined> {
     const denylist = ownField(this.policy, "commandDenylist") ?? [];
     const allowlist = ownField(this.policy, "commandAllowlist") ?? [];
@@ -1342,7 +1346,7 @@ export class LocalSandbox implements Sandbox {
     const verdict = await this.computeGuardVerdict(command, cwd, env, denylist, forbidden, (words, wrapped) => {
       programs.push({ words, wrapped });
       onProgram(words);
-    }, (program) => asked.push(program), (detail) => constructs.push(detail));
+    }, (program) => asked.push(program), (detail) => constructs.push(detail), onFilledIn);
     // A denied program keeps its own refusal; the walk stopped there, so the program list is partial.
     if (verdict.denied === undefined && DOCKER_CLI_RUNNER_SANDBOXES.has(this)) {
       // DockerSandbox's own docker CLI argv: the agent's command inside it was judged before it was wrapped.
@@ -1448,7 +1452,8 @@ export class LocalSandbox implements Sandbox {
     forbidden: readonly string[],
     onProgram: (words: readonly (string | undefined)[], wrapped: boolean) => void,
     onAsked: (program: string) => void,
-    onUnresolvableConstruct: (detail: string) => void
+    onUnresolvableConstruct: (detail: string) => void,
+    onFilledIn: ((command: ShellFilledIn) => void) | undefined
   ): Promise<ShellLineVerdict> {
     const protectedTargets: { path: string; matched: string }[] = [];
     const allowed = await allowedReadsOf(this.root, this.antiLeak); for (const entry of forbidden) {
@@ -1474,6 +1479,7 @@ export class LocalSandbox implements Sandbox {
       },
       onProgram,
       onUnresolvableConstruct,
+      ...(onFilledIn !== undefined ? { onFilledIn } : {}),
       ...(command.signal !== undefined ? { signal: command.signal } : {}),
       ...(stdin !== undefined ? { stdin } : {}),
       ...(forbidden.length > 0 || protectedNamesOf(this.antiLeak).length > 0
@@ -1484,7 +1490,7 @@ export class LocalSandbox implements Sandbox {
             ...(protectsGitRepository(this.root, forbidden) ? { protectedGitDirectory: path.join(this.root, ".git") } : {})
           }
         : {})
-    }), ({ realPath }) => (forbidden.length > 0 || protectedNamesOf(this.antiLeak).length > 0 ? commandPathRules(this.root, forbidden, this.antiLeak, realPath, allowed) : {}));
+    }), (reads) => (forbidden.length > 0 || protectedNamesOf(this.antiLeak).length > 0 ? commandPathRules(this.root, forbidden, this.antiLeak, reads, allowed) : {}));
   }
 
   /** Reads a UTF-8 file inside the root (or an allowed read-only root). Throws for a path outside allowed roots or one `antiLeak` forbids. */
@@ -1990,8 +1996,8 @@ export class LocalSandbox implements Sandbox {
     const listed = listedPaths(this.root, ownFieldOf(this.antiLeak, "forbiddenPaths") ?? []);
     const unmentioned = withoutSearchText(command, verdict?.unmentioned);
     const read = unmentioned === undefined ? undefined : commandPathTokenCandidates({ ...command, command: unmentioned[0]!, args: unmentioned.slice(1) }, false); const unread = withoutSearchText(command, verdict?.unread), notRead = unread === undefined ? undefined : commandPathTokenCandidates({ ...command, command: unread[0]!, args: unread.slice(1) }, false), asked = new Set((verdict?.unresolved ?? []).map((entry) => entry.path));
-    const allowed = await allowedReadsOf(this.root, this.antiLeak); await checkReadingOnce(async ({ realPath }) => { const { protectedPathOf, mayRead } = commandPathRules(this.root, ownFieldOf(this.antiLeak, "forbiddenPaths") ?? [], this.antiLeak, realPath, allowed); for (const [candidate, inWord] of commandPathTokenCandidates(command)) {
-      const resolved = this.resolveCommandPathToken(candidate, cwd);
+    const allowed = await allowedReadsOf(this.root, this.antiLeak); await checkReadingOnce(async (reads) => { const { protectedPathOf, mayRead } = commandPathRules(this.root, ownFieldOf(this.antiLeak, "forbiddenPaths") ?? [], this.antiLeak, reads, allowed); for (const [candidate, inWord] of commandPathTokenCandidates(command)) for (const spelling of new Set([candidate, openedSpelling(candidate)])) {
+      const resolved = await this.resolveCommandPathToken(spelling, cwd, reads);
       if (resolved === undefined) continue;
       const forbidden = await protectedPathOf(resolved);
       const onlyMentioned = read?.has(candidate) === false && (inWord || !listed.includes(forbidden ?? ""));
@@ -2019,12 +2025,12 @@ export class LocalSandbox implements Sandbox {
     } });
   }
 
-  private resolveCommandPathToken(candidate: string, cwd: string): string | undefined {
+  private async resolveCommandPathToken(candidate: string, cwd: string, reads: PathReads): Promise<string | undefined> {
     if (!candidate || candidate.startsWith("-") || candidate.includes("*") || candidate.includes("?") || candidate.includes("$")) {
       return undefined;
     }
     const resolved = path.isAbsolute(candidate) ? path.resolve(candidate) : path.resolve(cwd, candidate);
-    if (!isNamedInsideRoot(this.root, resolved)) {
+    if (!(await isNamedInside(reads, this.root, resolved))) {
       return undefined;
     }
     return resolved;
@@ -6941,7 +6947,7 @@ async function assertDockerCommandLineNotDenied(
     ...(forbidden.length > 0 || names.length > 0 ? { protectedTargets: await dockerProtectedTargets(root, forbidden, containerRoot), protectedPaths: listedPaths(root, forbidden), protectedNames: [...forbiddenNamesInCommands(names), ...forbidden] } : {}),
     ...(command.signal !== undefined ? { signal: command.signal } : {}),
     ...(stdin !== undefined ? { stdin } : {})
-  }), (reads) => (forbidden.length > 0 || names.length > 0 ? containerPathsOnHost(commandPathRules(root, forbidden, ownField(policy, "antiLeak"), reads.realPath), root, containerRoot, reads) : {}));
+  }), (reads) => (forbidden.length > 0 || names.length > 0 ? containerPathsOnHost(commandPathRules(root, forbidden, ownField(policy, "antiLeak"), reads), root, containerRoot, reads) : {}));
   if (verdict.denied !== undefined) {
     const via = verdict.denied.via !== undefined ? ` (${verdict.denied.via})` : "";
     throw new Error(`Sandbox command is denied by policy: ${verdict.denied.program}${via}`);
@@ -7756,39 +7762,39 @@ async function matchAntiLeakPath(
   if ((!protectedPaths || protectedPaths.length === 0) && names.length === 0) {
     return undefined;
   }
-  const resolvedCandidates = await antiLeakResolvedPathCandidates(root, resolved);
+  return checkComparing(async (reads) => { const resolvedCandidates = await antiLeakResolvedPathCandidates(root, resolved, reads);
   for (const entry of protectedPaths ?? []) {
     if (!entry) {
       continue;
     }
     const protectedAbsolute = path.resolve(root, entry);
-    const protectedCandidates = await antiLeakResolvedPathCandidates(root, protectedAbsolute);
+    const protectedCandidates = await antiLeakResolvedPathCandidates(root, protectedAbsolute, reads);
     for (const resolvedCandidate of resolvedCandidates) {
       for (const protectedCandidate of protectedCandidates) {
-        if ((isNamedInsideRoot(protectedCandidate, resolvedCandidate) && !allowedPath(allowed, protectedCandidate, resolvedCandidate))
-          || (includeDescendants && isNamedInsideRoot(resolvedCandidate, protectedCandidate))) {
+        if ((await isNamedInside(reads, protectedCandidate, resolvedCandidate) && !allowedPath(allowed, protectedCandidate, resolvedCandidate))
+          || (includeDescendants && await isNamedInside(reads, resolvedCandidate, protectedCandidate))) {
           return relativeToRoot(root, protectedAbsolute);
         }
       }
     }
   }
-  return names.length === 0 ? undefined : protectedNameOf(await antiLeakResolvedPathCandidates(root, root), resolvedCandidates, createForbiddenNameTest(names), allowed);
+  return names.length === 0 ? undefined : protectedNameOf(await antiLeakResolvedPathCandidates(root, root, reads), resolvedCandidates, createForbiddenNameTest(names), reads, allowed); }, (matched) => matched !== undefined);
 }
 
 /**
  * {@link matchAntiLeakPath} for many paths in one guard walk: the protected paths' own candidates are
- * resolved once (not per path), and each path's verdict is remembered. Same answers, same order. `real` reads each path once.
+ * resolved once (not per path), and each path's verdict is remembered. Same answers, same order. `reads` reads each path once.
  */
-function antiLeakPathMatcher(root: string, protectedPaths: readonly string[], names: readonly string[], real: PathLookup<string>, allowed?: AllowedReads): (resolved: string) => Promise<string | undefined> {
+function antiLeakPathMatcher(root: string, protectedPaths: readonly string[], names: readonly string[], reads: PathReads, allowed?: AllowedReads): (resolved: string) => Promise<string | undefined> {
   let protectedCandidates: Promise<Array<{ readonly matched: string; readonly candidates: readonly string[] }>> | undefined;
   const verdicts = new Map<string, Promise<string | undefined>>(); let roots: Promise<string[]> | undefined;
   const forbiddenName = createForbiddenNameTest(names);
   const match = async (resolved: string): Promise<string | undefined> => {
     protectedCandidates ??= Promise.all(protectedPaths.filter((entry) => entry).map(async (entry) => {
       const protectedAbsolute = path.resolve(root, entry);
-      return { matched: relativeToRoot(root, protectedAbsolute), candidates: await antiLeakResolvedPathCandidates(root, protectedAbsolute, real) };
+      return { matched: relativeToRoot(root, protectedAbsolute), candidates: await antiLeakResolvedPathCandidates(root, protectedAbsolute, reads) };
     }));
-    const resolvedCandidates = await antiLeakResolvedPathCandidates(root, resolved, real);
+    const resolvedCandidates = await antiLeakResolvedPathCandidates(root, resolved, reads);
     for (const entry of await protectedCandidates) {
       for (const resolvedCandidate of resolvedCandidates) {
         for (const protectedCandidate of entry.candidates) {
@@ -7798,8 +7804,8 @@ function antiLeakPathMatcher(root: string, protectedPaths: readonly string[], na
         }
       }
     }
-    const named = names.length === 0 ? undefined : protectedNameOf(await (roots ??= antiLeakResolvedPathCandidates(root, root, real)), resolvedCandidates, forbiddenName, allowed);
-    return named ?? ((await cannotBeResolved(resolved, real)) ? UNRESOLVED : undefined);
+    const named = names.length === 0 ? undefined : await protectedNameOf(await (roots ??= antiLeakResolvedPathCandidates(root, root, reads)), resolvedCandidates, forbiddenName, reads, allowed);
+    return named ?? ((await cannotBeResolved(resolved, reads.realPath)) ? UNRESOLVED : undefined);
   };
   return (resolved) => {
     let verdict = verdicts.get(resolved);
@@ -7811,13 +7817,26 @@ function antiLeakPathMatcher(root: string, protectedPaths: readonly string[], na
   };
 }
 
-async function antiLeakResolvedPathCandidates(root: string, resolved: string, realPath: PathLookup<string> = realpathIfExists): Promise<string[]> {
-  const candidates = new Set<string>([lookupSpelling(resolved) ?? resolved]);
-  const real = await realPath(resolved);
+/** The same commands without the words and files in `directory`, which is the command's own. */
+function withoutPathsIn(directory: string | undefined, commands: readonly ShellFilledIn[]): ShellFilledIn[] {
+  if (directory === undefined) return [...commands];
+  const elsewhere = (word = ""): boolean => {
+    const named = path.isAbsolute(word) ? word : word.slice(word.indexOf("=") + 1); // `of=FILE`, `--out=FILE`
+    return !path.isAbsolute(named) || !isPathInsideRoot(directory, path.resolve(named));
+  };
+  return commands.flatMap(({ words, at, files }) => {
+    const left = { words, at: at.filter((index) => elsewhere(words[index])), files: files.filter(elsewhere) };
+    return left.at.length > 0 || left.files.length > 0 ? [left] : [];
+  });
+}
+
+async function antiLeakResolvedPathCandidates(root: string, resolved: string, reads = new PathReads(false)): Promise<string[]> {
+  const candidates = new Set<string>([lookupSpelling(resolved) ?? resolved]), opened = openedSpelling(resolved); if (opened !== resolved) for (const each of await antiLeakResolvedPathCandidates(root, opened, reads)) candidates.add(each);
+  const real = await reads.realPath(resolved);
   if (real !== undefined) {
     candidates.add(real);
   } else {
-    const potential = await realpathWithNearestExistingAncestor(root, resolved, realPath);
+    const potential = await realpathWithNearestExistingAncestor(root, resolved, reads);
     if (potential !== undefined) {
       candidates.add(potential);
     }
@@ -7825,21 +7844,21 @@ async function antiLeakResolvedPathCandidates(root: string, resolved: string, re
   return [...candidates];
 }
 
-async function realpathWithNearestExistingAncestor(root: string, resolved: string, realPath: PathLookup<string>): Promise<string | undefined> {
+async function realpathWithNearestExistingAncestor(root: string, resolved: string, reads: PathReads): Promise<string | undefined> {
   let current = resolved;
   const suffix: string[] = [];
-  if (isNamedInsideRoot(root, resolved) && resolved.slice(root.length).split(path.sep).length > 16) {
+  if (await isNamedInside(reads, root, resolved) && resolved.slice(root.length).split(path.sep).length > 16) {
     // Many directories, such as the slashes of an inline script or a file in a very deep folder: start from the first
     // missing one, so that not each of them is read. Reading one costs more the deeper it is.
-    const end = await endOfFirstMissingDirectory(root, resolved, realPath);
+    const end = await endOfFirstMissingDirectory(root, resolved, reads.realPath);
     // With none missing, only the last name can be: the walk below reads it and its directory.
     if (end !== undefined) {
       current = resolved.slice(0, end);
       suffix.push(resolved.slice(end + 1));
     }
   }
-  while (isNamedInsideRoot(root, current)) {
-    const real = await realPath(current);
+  while (await isNamedInside(reads, root, current)) {
+    const real = await reads.realPath(current);
     if (real !== undefined) {
       return path.join(real, ...suffix);
     }
@@ -7903,7 +7922,7 @@ void executedVerificationAttemptOptionFieldsComplete;
 // PPOLL-SANDBOX: the request, the policy and the host variables are read as their owners hold them (sandbox-request.ts).
 // Imports are hoisted; they sit here so the change leaves every earlier line where it was.
 import { ownCopy, ownField } from "./own-fields.js";
-import { childEnvironment, hostVariable, ownFieldOf, ownOptionCopy, ownRunCommand, withoutSearchText, type EveryField } from "./sandbox-request.js";
+import { childEnvironment, hostVariable, isBuiltInSearch, ownFieldOf, ownOptionCopy, ownRunCommand, withoutSearchText, type EveryField } from "./sandbox-request.js"; import { restrictSearchEnvironment, withoutStartupFiles } from "./sandbox-search-process.js";
 import type { FileHandle } from "node:fs/promises";
 
 // Source-root lease parents. Another process that releases its last lease removes the shared parents once they are
@@ -7987,9 +8006,9 @@ const REMOTE_VIRTUAL_ROOT = "/omega-remote-workspace";
  * `onViolation` fires as in Docker. The approver is called with a copy of the policy's fields as `this`. `run` passes no `options` (ask and
  * report); `inspectCommand` passes `{ ask: false, report: false }`, as Docker's inspection does: the approver and the run's gate are never
  * asked, a line the gate would be asked about comes back in `requiresApproval`, and `onViolation` is not called. Only an own `false` turns
- * either off.
+ * either off. What the guard could not read comes back in `unresolved`, by Docker's rule; `run` ignores it.
  */
-async function assertRemoteCommandLinePolicy(policy: SandboxPolicy, command: SandboxRunCommand, options?: RemoteSandboxLinePreflightOptions): Promise<RemoteSandboxLinePreflightResult> {
+async function assertRemoteCommandLinePolicy(policy: SandboxPolicy, command: SandboxRunCommand, options?: RemoteSandboxLinePreflightOptions): Promise<RemoteSandboxLinePreflightResult & Partial<Pick<DockerPreflightResult, "unresolved">>> {
   const ask = options === undefined || ownField(options, "ask") !== false;
   const report = options === undefined || ownField(options, "report") !== false;
   const wide = policy as LocalSandboxPolicy;
@@ -7999,13 +8018,13 @@ async function assertRemoteCommandLinePolicy(policy: SandboxPolicy, command: San
   if (antiLeak === undefined && commandApproval === undefined && programLists === undefined) return {};
   command = ownRunCommand(command);
   assertSandboxForbiddenCommandTokens(antiLeak, command, report);
-  const { requiresApproval } = await assertDockerCommandLineNotDenied({
+  const { requiresApproval, unresolved } = await assertDockerCommandLineNotDenied({
     mode: "docker", image: "remote", root: REMOTE_VIRTUAL_ROOT, ...programLists,
     ...(antiLeak !== undefined ? { antiLeak } : {}),
     ...(commandApproval !== undefined ? { commandApproval } : {}),
     ...(commandApprover !== undefined ? { commandApprover } : {})
   }, command, { ask, report });
-  return requiresApproval !== undefined ? { requiresApproval } : {};
+  return { unresolved, ...(requiresApproval !== undefined ? { requiresApproval } : {}) };
 }
 
 // The host Docker CLI receives literal argv, including container env assignments and commands.
@@ -8238,7 +8257,7 @@ function dockerHostValueCarried(policy: SandboxPolicy, key: string): boolean {
 import { PODMAN_STEERING_ENVIRONMENT } from "./container-runtime-trust.js"; // Podman's own names steer it the same way.
 const DOCKER_CLI_STEERING_ENVIRONMENT = /^(?:HOME|PATH|TMPDIR|TMP|TEMP|DOCKER_\w*|GO(?:DEBUG|GC|MAXPROCS|MEMLIMIT|TRACEBACK)|(?:HTTPS?|ALL|NO)_PROXY|SSL_CERT_(?:FILE|DIR))$/i;
 import { regExpTest } from "./own-fields.js";
-import { cannotBeResolved, checkReadingOnce, LONGEST_PATH, PathReads, UNRESOLVED, type PathLookup } from "./path-lookups.js";
+import { cannotBeResolved, checkComparing, checkReadingOnce, LONGEST_PATH, PathReads, UNRESOLVED, type PathLookup } from "./path-lookups.js";
 
 /** Run `docker create` with {@link dockerHostValues}: its env file is mode 0600 in a new 0700 directory, gone after the call. */
 async function runWithDockerHostValues(docker: DockerCli, hostValues: DockerHostValues, command: SandboxRunCommand): Promise<SandboxCommandResult> {
@@ -8347,7 +8366,7 @@ import { createForbiddenNameTest, forbiddenNamesInCommands } from "./forbidden-n
 async function searchProtectionOf(root: string, searchRoot: string, forbiddenPaths: readonly string[] | undefined, names: readonly string[], allowed?: AllowedReads): Promise<SandboxSearchProtection | undefined> {
   const entries = (forbiddenPaths ?? []).filter((entry) => entry);
   if (entries.length === 0 && names.length === 0) return undefined;
-  const matches = antiLeakPathMatcher(root, entries, names, realpathIfExists, allowed); // files may change while the caller keeps this
+  const matches = antiLeakPathMatcher(root, entries, names, new PathReads(false), allowed); // files may change while the caller keeps this
   const searchRoots = await antiLeakResolvedPathCandidates(root, searchRoot);
   const excluded = new Map<string, SandboxProtectedSearchPath>();
   await Promise.all(entries.map(async (entry) => {
@@ -8400,10 +8419,10 @@ function protectedNamesOf(antiLeak: SandboxAntiLeakPolicy | undefined): readonly
 }
 
 /** The outermost part of a path below the root that has a forbidden name, relative to the root. `roots` and `candidates` are both as written and with links resolved. */
-function protectedNameOf(roots: readonly string[], candidates: readonly string[], forbidden: (name: string) => boolean, allowed?: AllowedReads): string | undefined {
+async function protectedNameOf(roots: readonly string[], candidates: readonly string[], forbidden: (name: string) => boolean, reads: PathReads, allowed?: AllowedReads): Promise<string | undefined> {
   for (const candidate of candidates) {
     for (const root of roots) {
-      if (!isNamedInsideRoot(root, candidate)) continue;
+      if (!(await isNamedInside(reads, root, candidate))) continue;
       const inside = path.relative(root, candidate), parts = path.isAbsolute(inside) ? [] : inside.split(path.sep); // absolute: another name of the disk; the real path is compared as well
       const at = parts.findIndex((part, index) => forbidden(part) && allowed?.name(part) !== true && !allowedPath(allowed, path.join(root, ...parts.slice(0, index + 1)), candidate));
       if (at !== -1) return parts.slice(0, at + 1).join(path.sep);
@@ -8424,24 +8443,24 @@ function protectedPathRefusal(matched: string, inWord = false, instead?: string)
  * {@link antiLeakPathMatcher} for the words of a command: a forbidden name counts when the folder it would be in exists, since
  * the end of a URL or the middle of a sed script is not a path.
  */
-function commandPathMatcher(root: string, protectedPaths: readonly string[], names: readonly string[], real: PathLookup<string>, allowed?: AllowedReads): (resolved: string) => Promise<string | undefined> {
-  const listed = antiLeakPathMatcher(root, protectedPaths, [], real, allowed);
+function commandPathMatcher(root: string, protectedPaths: readonly string[], names: readonly string[], reads: PathReads, allowed?: AllowedReads): (resolved: string) => Promise<string | undefined> {
+  const listed = antiLeakPathMatcher(root, protectedPaths, [], reads, allowed);
   if (names.length === 0) return listed;
-  const any = antiLeakPathMatcher(root, protectedPaths, forbiddenNamesInCommands(names), real, allowed);
+  const any = antiLeakPathMatcher(root, protectedPaths, forbiddenNamesInCommands(names), reads, allowed);
   return async (resolved) => {
     const matched = await any(resolved);
     if (matched === undefined) return undefined; // almost every word, after one look at the disk
-    return await listed(resolved) ?? (await real(path.dirname(path.join(root, matched))) !== undefined ? matched : undefined);
+    return await listed(resolved) ?? (await reads.realPath(path.dirname(path.join(root, matched))) !== undefined ? matched : undefined);
   };
 }
 
 type CommandPathRules = Required<Pick<ShellLineGuardPolicy, "protectedPathOf">> & Pick<ShellLineGuardPolicy, "mayRead">;
 
 /** {@link commandPathMatcher} for everything `antiLeak` protects, and which of those paths a command may read. */
-function commandPathRules(root: string, forbidden: readonly string[], antiLeak: SandboxAntiLeakPolicy | undefined, real: PathLookup<string>, allowed?: AllowedReads): CommandPathRules {
-  const protectedPathOf = commandPathMatcher(root, forbidden, protectedNamesOf(antiLeak), real);
+function commandPathRules(root: string, forbidden: readonly string[], antiLeak: SandboxAntiLeakPolicy | undefined, reads: PathReads, allowed?: AllowedReads): CommandPathRules {
+  const protectedPathOf = commandPathMatcher(root, forbidden, protectedNamesOf(antiLeak), reads);
   if (readOnlyNamesOf(antiLeak).length === 0 && allowed === undefined) return { protectedPathOf };
-  const unreadable = commandPathMatcher(root, forbidden, forbiddenNamesOf(antiLeak), real, allowed);
+  const unreadable = commandPathMatcher(root, forbidden, forbiddenNamesOf(antiLeak), reads, allowed);
   return { protectedPathOf, mayRead: async (resolved) => (await unreadable(resolved)) === undefined };
 }
 
@@ -8845,6 +8864,11 @@ class AntiLeakContentWalk {
  */
 function isNamedInsideRoot(root: string, resolved: string): boolean {
   return liesBelowByName(root, resolved) || isPathInsideRoot(root, resolved);
+}
+
+/** {@link isNamedInsideRoot} for a check that reads each path once. */
+async function isNamedInside(reads: PathReads, root: string, resolved: string): Promise<boolean> {
+  return liesBelowByName(root, resolved) || await reads.inside(root, resolved);
 }
 
 /** Whether `resolved` is `root` or below it as the two are written; no link is followed, and Windows does not tell upper and lower case apart. */

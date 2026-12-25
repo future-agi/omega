@@ -56,7 +56,7 @@ export async function seedShop(store: FileMemoryStore) {
 
 <details><summary>Source</summary>
 
-The automatic write of a user message: `packages/core/src/runtime.ts:9793-9806`.
+The automatic write of a user message: `packages/core/src/runtime.ts:9856-9869`.
 
 </details>
 
@@ -270,7 +270,7 @@ The request and answer types: `packages/studio-protocol/src/memory-project.ts`. 
 
 ## Limits
 
-This procedure covers one store, not snapshots, exports, backups, derived records or data owned by another tenant. Read [what erasure does and does not reach](../../memory/erasure-and-retention-mechanics.md#what-erasure-does-and-does-not-reach) before promising removal.
+This procedure covers one store, not snapshots, exports, backups, upgrade copies, derived records or another tenant's data. Read [what erasure does and does not reach](../../memory/erasure-and-retention-mechanics.md#what-erasure-does-and-does-not-reach) before promising removal.
 
 ## If something goes wrong
 

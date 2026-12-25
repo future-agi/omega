@@ -184,7 +184,7 @@ function widthAbove1(width: number | undefined): width is number {
  * unless the width is a whole number above 1. Members that are models are told elsewhere in the prompt that they
  * cannot read or write files, so their rules speak of sections, not files, and have no rule about installing.
  */
-function partsRuleLines(width: number | undefined, canExecute: boolean): string[] {
+function partsRuleLines(width: number | undefined, canExecute: boolean, team = false): string[] {
   if (!widthAbove1(width)) return [];
   return [
     `- Up to ${width} members work at the same time. Plan PARTS first: pieces of the deliverable that can be made ` +
@@ -192,7 +192,7 @@ function partsRuleLines(width: number | undefined, canExecute: boolean): string[
       "A part never depends on another part.",
     "- Each part is done whole by its owner: it explores, makes and checks its own piece. Do not split one piece of " +
       "work into explore / implement / review steps across members.",
-    "- Every member can do every kind of work; a member's role is a point of view, not a limit.",
+    ...(team ? [] : ["- Every member can do every kind of work; a member's role is a point of view, not a limit."]),
     canExecute
       ? "- Name in each part's objective the files or sections it alone writes. Two parts never write the same file."
       : "- Name in each part's objective the sections it alone writes. Two parts never write the same section.",
@@ -233,9 +233,10 @@ export function societyPlannerSystemPrompt(
   options: SocietyPlannerPromptOptions = {},
 ): string {
   const canExecute = memberExecution === "executor";
+  const team = namedTeamPlanOf(options);
   const roster = members.length === 0
     ? ["(no members listed)"]
-    : members.map((member) => [
+    : team !== undefined ? namedTeamRosterLines(team, members) : members.map((member) => [
       `- id=${oneLine(member.id)}`,
       `role: ${oneLine(member.role)}${typeof member.roleDescription === "string" && member.roleDescription.trim().length > 0 ? ` (${oneLine(member.roleDescription)})` : ""}`,
       ...(typeof member.capabilities === "string" && member.capabilities.trim().length > 0 ? [`capabilities: ${oneLine(member.capabilities)}`] : []),
@@ -250,29 +251,30 @@ export function societyPlannerSystemPrompt(
     "THE MEMBERS",
     ...roster,
     "",
+    ...(team !== undefined ? NAMED_TEAM_SPLIT : [
     "The caller has already decided this work runs as a society, so DO decompose it. Each subtask must be a",
     "MATERIALLY DIFFERENT piece of work with its own deliverable; never restate the overall goal in more than one",
     "subtask, and never tell two subtasks apart only by a number. If you truly cannot find two different pieces of",
-    "work, answer {\"mode\": \"single\"}.",
+    "work, answer {\"mode\": \"single\"}."]),
     "",
     "RULES",
     "- Plan only work the members can do as described above.",
     ...(canExecute ? [] : [NO_EXECUTION_RULE]),
     KIND_TEXT,
     "- \"owner\" is the id of the member who should do the subtask, from THE MEMBERS above.",
-    "- Give every subtask a concrete success criterion that the member's own written answer can meet.", ...GOAL_SIZE_RULES,
+    "- Give every subtask a concrete success criterion that the member's own written answer can meet.", ...(team !== undefined ? namedTeamPlannerRules(team) : [...GOAL_SIZE_RULES,
     "- id must be \"subtask-N\" (N from 1); dependsOn lists the ids that must finish first; list subtasks so that",
-    "  dependencies come first; the first subtask(s) have an empty dependsOn; most goals need no more than 6 subtasks, a goal with more separate parts gets one for each.",
+    "  dependencies come first; the first subtask(s) have an empty dependsOn; most goals need no more than 6 subtasks, a goal with more separate parts gets one for each."]),
     ...(options.hasIntegrator === true
       ? ["- A dedicated integrating step will synthesize the final answer from the subtasks' outputs, so do not add a final package-only subtask that merely summarizes prior outputs; assign members directly to the core substantive deliverables."]
       : []),
-    ...partsRuleLines(options.maxConcurrentSubtasks, canExecute),
+    ...partsRuleLines(options.maxConcurrentSubtasks, canExecute, team !== undefined),
     "",
     "Respond with JSON only:",
     "{\"mode\":\"society\",\"rationale\":\"<why>\",\"subtasks\":[{\"id\":\"subtask-1\",\"objective\":\"<what to do>\",",
     "\"role\":\"<explore|implement|test|fix|package|review>\",\"owner\":\"<member id>\",\"dependsOn\":[],",
     "\"successCriterion\":\"<how to tell it is done>\"}]}",
-    ...(widthAbove1(options.maxConcurrentSubtasks) ? [CHAIN_FORMAT_LINE] : []),
+    ...(widthAbove1(options.maxConcurrentSubtasks) ? [CHAIN_FORMAT_LINE] : []), ...(team !== undefined ? namedTeamFormatLines(team) : []),
   ].join("\n");
 }
 
@@ -343,8 +345,8 @@ function replyObject(text: string): Record<string, unknown> | undefined {
 function ownersFromReply(reply: Record<string, unknown> | undefined, memberIds: ReadonlySet<string>): Map<string, string> {
   const owners = new Map<string, string>();
   const rows = reply?.["subtasks"];
-  for (const row of Array.isArray(rows) ? rows : []) {
-    const r = row as { id?: unknown; owner?: unknown };
+  for (const row of rowsWithOwnIds(Array.isArray(rows) ? rows : []).rows) {
+    const r = (row ?? {}) as { id?: unknown; owner?: unknown };
     if (typeof r.id === "string" && typeof r.owner === "string" && memberIds.has(r.owner.trim())) {
       owners.set(r.id, r.owner.trim());
     }
@@ -414,10 +416,10 @@ export async function decomposeSocietyGoal(input: DecomposeSocietyGoalInput): Pr
   const {
     members = [], memberExecution = "model", plannedOwners, maxConcurrentSubtasks, onPlanShape, fixedPlan, hasIntegrator, requireChainReason, model, ...tbInput
   } = input;
-  const replies: string[] = [];
+  const replies: string[] = [], team = namedTeamPlanOf(input);
   const promptOptions: SocietyPlannerPromptOptions = {
     ...(maxConcurrentSubtasks !== undefined ? { maxConcurrentSubtasks } : {}),
-    ...(hasIntegrator === true ? { hasIntegrator: true } : {}),
+    ...(hasIntegrator === true ? { hasIntegrator: true } : {}), ...withNamedTeamPlan(team),
   };
   const system = societyPlannerSystemPrompt(members, memberExecution, promptOptions);
   const decomposition = await decomposeTbTask({
@@ -455,7 +457,8 @@ export async function decomposeSocietyGoal(input: DecomposeSocietyGoalInput): Pr
   }
 
   const memberIds = new Set(members.map((member) => member.id));
-  const owners = ownersFromReply(reply, memberIds);
+  if (team !== undefined) recordNamedTeamPlan(team, reply, decomposition.subtasks);
+  const owners = team === undefined ? ownersFromReply(reply, memberIds) : team.owners;
   const canExecute = memberExecution === "executor";
   // Mark, never rewrite: the plan's objectives are returned exactly as planned (see the module comment).
   for (const subtask of decomposition.subtasks) {
@@ -549,7 +552,12 @@ export interface DecomposeSocietyGoalInput {
 
 // Imported last (imports are hoisted) so the cited line numbers above are unchanged.
 import { spendBudgetLedgerForProvider } from "./spend-budget.js";
+import { rowsWithOwnIds } from "./planned-row-ids.js";
 import { generateViaStream } from "./streaming.js";
+import {
+  NAMED_TEAM_SPLIT, namedTeamFormatLines, namedTeamPlannerRules, namedTeamPlanOf, namedTeamRosterLines, recordNamedTeamPlan,
+  withNamedTeamPlan,
+} from "./named-team-plan.js";
 
 /**
  * Planner rules that keep a small goal small and every named item covered: a five-bullet goal gets a bullet per

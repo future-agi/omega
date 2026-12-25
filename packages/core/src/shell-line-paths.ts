@@ -30,9 +30,10 @@
 import { access, constants, lstat, stat } from "node:fs/promises";
 import path from "node:path"; import { askDisk } from "./disk-paths.js";
 import { ownCopy } from "./own-fields.js";
-import type { ShellField } from "./shell-line-expand.js";
+import type { ShellField, ShellPiece } from "./shell-line-expand.js";
+import { ShellFolders } from "./shell-line-folders.js";
 import type { PatternUse, ShellMention } from "./shell-line-mentions.js";
-import { expandGlobOnDisk, fieldGlobSegments, literalSegments, matchGlobSegment, normalizeGlobSegments, patternCouldReference, procLinkPaths, procLinkPatterns, type GlobBudget, type GlobSegment } from "./shell-line-glob.js";
+import { expandGlobOnDisk, fieldGlobSegments, literalSegments, matchGlobSegment, normalizeGlobSegments, patternCouldReference, procLinkPaths, procLinkPatterns, type FieldGlob, type GlobBudget, type GlobSegment } from "./shell-line-glob.js";
 import { LONGEST_PATH, type PathLookup, type PathReads } from "./path-lookups.js";
 import { shellProgramName } from "./shell-line-wrappers.js";
 import type { SandboxCommandUnresolved } from "./types.js";
@@ -42,17 +43,45 @@ export interface ShellFieldInfo {
   /** The exact text when the field has no wildcard and no unknown part. */
   readonly literal?: string;
   readonly unknown: boolean;
+  /** Set when the field has groups such as `@(a|b)`, see {@link FieldGlob}. */
+  readonly groups?: FieldGlob["groups"];
 }
 
 export function shellFieldInfo(field: ShellField): ShellFieldInfo {
   const unknown = field.pieces.some((piece) => piece.kind === "unknown");
-  if (unknown || fieldGlobSegments(field.pieces) !== undefined) return { field, unknown };
+  const glob = unknown ? undefined : fieldGlobSegments(field.pieces);
+  if (unknown || glob !== undefined) return { field, unknown, ...(glob?.groups !== undefined ? { groups: glob.groups } : {}) };
   return { field, literal: field.pieces.map((piece) => (piece.kind === "lit" ? piece.text : "")).join(""), unknown: false };
+}
+
+/** Whether the word holds a group such as `@(a|b)`: with `extglob` on it is a file name pattern. */
+export function hasPatternGroup(field: ShellField): boolean {
+  const text = field.pieces.map((piece) => (piece.kind === "lit" && (piece.glob || piece.text === "") ? piece.text : " ")).join("");
+  return /[?*+@!]\(/.test(text);
+}
+
+/** What stands between the brackets and bars of the groups in a word: a shell without `extglob`, and `[[ ]]` or `case`, make no file names of the whole. */
+export function partsOfPattern({ field }: ShellFieldInfo): ShellFieldInfo[] {
+  const parts: ShellPiece[][] = [[]];
+  for (const piece of field.pieces) {
+    const texts = piece.kind === "lit" && piece.glob ? piece.text.split(/[|()]/) : undefined;
+    if (texts === undefined) parts[parts.length - 1]!.push(piece);
+    else texts.forEach((text, index) => {
+      if (index > 0) parts.push([]);
+      if (text !== "") parts[parts.length - 1]!.push({ kind: "lit", text, glob: true });
+    });
+  }
+  return parts.filter((pieces) => pieces.length > 0).map((pieces) => shellFieldInfo({ pieces, unstable: false }));
 }
 
 /** A word that reaches the program exactly as given (a direct argv entry: no shell, no globbing). */
 export function literalShellField(text: string): ShellFieldInfo {
   return { field: { pieces: [{ kind: "lit", text, glob: false }], unstable: false }, literal: text, unknown: false };
+}
+
+/** The word as it is written, with `*` for what is not known. */
+function literalText(field: ShellFieldInfo): string {
+  return field.field.pieces.map((piece) => (piece.kind === "lit" ? piece.text : "*")).join("");
 }
 
 export interface ShellPathPolicy {
@@ -85,11 +114,7 @@ const SHELL_STATE_PROGRAMS = new Set(["cd", "pushd", "popd", "builtin", "command
  * followed from every directory before it, so the set can double per hop; past this the guard gives up on the line.
  */
 const MAX_DIRECTORIES = 1_024;
-/** A longer path may be on disk although it cannot be looked up. */
-const LONGEST_NOT_THERE = 2_000;
-/** What a refusal names when the guard gave up: the part of the line it did not check may name any protected path. */
-const UNCHECKED = "unknown, because the line names more paths or directories than can be checked (split it into shorter commands)";
-
+const TOO_LARGE_A_GLOB = "a glob too large to expand in advance";
 /** Leaves the reading of a line, or of the part of it with very many words, that has cost too much. */
 export class ReadingStopped extends Error {}
 
@@ -97,30 +122,42 @@ export class ReadingStopped extends Error {}
 const MAY_CHANGE = "the command names this protected path, which may be read, and it is not known to leave it unchanged";
 
 export class ShellPathTracker {
-  private readonly cwds = new Set<string>();
-  /** Where those of {@link cwds} are that are not on disk: how deep below which directory ({@link isAnother}). */
-  private readonly notThere = new Set<string>();
-  /** Everything the policy lists, as written and as it really is ({@link isAnother}). */
-  private kept: Promise<string[][]> | undefined;
-  /** How many of {@link cwds} are the directory the line starts in, as given and as it really is. */
-  private startsIn = 0;
+  /** The directories the line may be in, and where the shell stands. */
+  readonly folders: ShellFolders;
   /** Where the current command's program moves to (`-C DIR`): its operands resolve from there too. */
   private commandCwds: string[] = [];
-  private cwdUnknown = false;
   /** Where the shell is after a plain `cd DIR` that is the line's first command, until something may move it again. */
   private only: string[] | undefined;
   private walked = false;
   /** bash's leading-dot rule is off (`shopt -s dotglob`, `GLOBIGNORE`): `*` may match `.env`. */
   globRelaxed = false;
-  /** The literal words already checked from the directories the line may be in: a loop's repeated words cost one check. */
-  private readonly checked = new Set<string>();
-  /** The first protected path found, or {@link UNCHECKED} once the guard gave up on a line that has paths to protect. `inWord`: read out of a longer word ({@link namedPlaces}). */
-  hit: { readonly matched: string; readonly inWord?: boolean; /** Read out of a quoted pattern that also matches it. */ readonly byPattern?: boolean; /** Matched by a pattern with a part that counts as a `*` ({@link FieldGlob}). */ readonly widened?: boolean; /** It may be read, by a command that only reads. */ readonly readable?: boolean } | undefined;
+  /** The line may turn `dotglob` on, or set GLOBIGNORE: a pattern with groups finds names with a leading `.` too. {@link globRelaxed} is set for any `shopt`. */
+  dotGlob = false;
+  /** The literal words already checked, and from which directories: a loop's repeated words cost one check for each. */
+  private readonly checked = new Map<string, Set<string>>();
+  /** Whether a part of the line was left unchecked, and then as much of the rest read as before: nothing more is looked at. */
+  private left = false;
+  private over = false;
+  /** The first protected path found. `inWord`: read out of a longer word ({@link namedPlaces}). */
+  private found: { readonly matched: string; readonly inWord?: boolean; /** Read out of a quoted pattern that also matches it. */ readonly byPattern?: boolean; /** Matched by a pattern with a part that counts as a `*` ({@link FieldGlob}). */ readonly widened?: boolean; /** It may be read, by a command that only reads. */ readonly readable?: boolean } | undefined;
+  /** Set once a loop runs over the files a pattern with a group may find: a path the line names from there on is one it may name, which this is told instead. */
+  mayFind: (() => void) | undefined;
+  get hit(): ShellPathTracker["found"] {
+    return this.found;
+  }
+  set hit(hit: ShellPathTracker["found"]) {
+    if (hit !== undefined && this.mayFind !== undefined) this.mayFind();
+    else this.found = hit;
+  }
   /**
-   * The line's ONE budget of filesystem work: directory entries a glob lists, and every path resolved or checked. Past
-   * it nothing more is looked at, and the guard gives up on the line ({@link giveUp}).
+   * The line's ONE budget of paths resolved or checked. Past it nothing more is looked at, and the guard gives up on
+   * the line ({@link giveUp}). What its patterns list is counted beside it: past that limit a pattern is asked about.
    */
   private budget: GlobBudget;
+  /** The same for what is read again ({@link ShellFolders.readsAgain}). */
+  private readonly againBudget: GlobBudget;
+  /** The same for a line that may be in many directories ({@link ShellFolders.wide}). */
+  private readonly wideBudget: GlobBudget;
   /** The same for {@link tryMany}, and whether it is in use. */
   private readonly manyBudget: GlobBudget;
   private many = false;
@@ -128,7 +165,7 @@ export class ShellPathTracker {
   readonly realPath: PathLookup<string>;
   private readonly policy: ShellPathPolicy;
 
-  constructor(given: ShellPathPolicy, private readonly report: Report, reads: PathReads) {
+  constructor(given: ShellPathPolicy, private readonly report: Report, reads: PathReads, private readonly leave: (detail: string) => void) {
     this.realPath = reads.realPath;
     const { protectedPathOf, directoryOnHost } = given;
     // no prototype, like the policy it is given: a field nobody set stays unset
@@ -137,96 +174,97 @@ export class ShellPathTracker {
       ...(protectedPathOf !== undefined ? { protectedPathOf: reads.once(protectedPathOf) } : {}),
       ...(directoryOnHost !== undefined ? { directoryOnHost: reads.once(directoryOnHost) } : {})
     });
-    const budget = (): GlobBudget => ownCopy<GlobBudget>({ entries: 0, maxEntries: 20_000, realPath: this.realPath, ...(policy.signal !== undefined ? { signal: policy.signal } : {}), ...(policy.directoryOnHost !== undefined ? { directoryOnHost: policy.directoryOnHost } : {}) });
+    const listed = { cost: 0 };
+    const budget = (): GlobBudget => ownCopy<GlobBudget>({ entries: 0, maxEntries: 20_000, listed, named: 0, realPath: this.realPath, ...(policy.signal !== undefined ? { signal: policy.signal } : {}), ...(policy.directoryOnHost !== undefined ? { directoryOnHost: policy.directoryOnHost } : {}) });
     this.budget = budget();
     this.manyBudget = budget();
+    this.againBudget = ownCopy<GlobBudget>({ ...budget(), maxEntries: 50_000 });
+    this.wideBudget = ownCopy<GlobBudget>({ ...budget(), maxEntries: 100_000 });
+    this.folders = new ShellFolders({
+      targets: (base, text) => this.physical(fromDirectory(base, text)),
+      real: (folder) => this.realDirectories(folder),
+      ...(policy.directoryOnHost !== undefined ? { onHost: policy.directoryOnHost } : {})
+    });
   }
   /**
    * What is looked up from here on is counted apart from the rest of the line, and running out leaves the reading
    * ({@link ReadingStopped}). The caller ends it: `whole` false puts the directories back to what they were.
    */
   tryMany(): (whole: boolean) => void {
-    const { budget, startsIn, commandCwds, cwdUnknown, only, walked } = this;
-    const cwds = [...this.cwds];
+    const { budget, commandCwds, only, walked } = this;
+    const folders = this.folders.state();
     this.budget = this.manyBudget;
     this.many = true;
     return (whole) => {
       this.budget = budget;
       this.many = false;
       if (whole) return;
-      this.cwds.clear();
-      for (const directory of cwds) this.cwds.add(directory);
-      Object.assign(this, { startsIn, commandCwds, cwdUnknown, only, walked });
+      this.folders.undo(folders);
+      Object.assign(this, { commandCwds, only, walked });
     };
   }
 
-  /** The rest of the line goes unchecked: report it, and refuse it when there are paths to protect (fail closed). */
+  /**
+   * A part of the line goes unchecked. With paths to protect the line is left ({@link leave}): a person is asked, and it does not run where
+   * nobody can be. As much again is read of the rest, so that a protected path in it is found all the same.
+   */
   private giveUp(detail: string): void {
     if (this.many) throw new ReadingStopped();
     this.report("unresolvable_path_shape", detail);
-    if (this.policy.protectedPathOf !== undefined) this.hit ??= { matched: UNCHECKED };
+    if (this.folders.readsAgain) { this.folders.stop(); return; } // it was read whole before
+    if (this.folders.moved && !this.folders.narrowed) { // what is left is read from the line's own directory, this word again
+      this.folders.narrow();
+      this.budget.entries = 0;
+      return;
+    }
+    if (this.policy.protectedPathOf === undefined) return;
+    if (this.left) this.over = true;
+    this.left = true;
+    this.leave(detail);
+    this.budgetNow.entries = 0;
+  }
+
+  /** Nothing more is looked up. */
+  private get done(): boolean {
+    return this.hit !== undefined || this.over;
+  }
+
+  private get budgetNow(): GlobBudget {
+    if (this.many) return this.budget;
+    return this.folders.readsAgain ? this.againBudget : this.folders.wide ? this.wideBudget : this.budget;
   }
 
   /** Spend `count` steps of the budget; false, and the guard gives up, once it is spent. */
   private spend(count: number): boolean {
-    this.budget.entries += count;
-    if (this.budget.entries <= this.budget.maxEntries) return true;
+    const budget = this.budgetNow;
+    budget.entries += count;
+    if (budget.entries <= budget.maxEntries) return true;
     this.giveUp("more paths than the guard reads for one line");
     return false;
   }
 
-  /** {@link expandGlobOnDisk} within the line's budget. A cancelled command is not refused: it never runs. */
-  private async expand(base: string, segments: readonly GlobSegment[]): Promise<string[] | "overflow"> {
-    const matches = await expandGlobOnDisk(base, segments, !this.globRelaxed, this.budget);
-    if (matches === "overflow") {
-      const detail = "a glob too large to expand in advance";
-      if (this.policy.signal?.aborted === true) this.report("unresolvable_path_shape", detail);
-      else this.giveUp(detail);
-    }
-    return matches;
+  /** Whether only a pattern that starts with a `.` finds a name that does. */
+  private leadingDot({ groups }: FieldGlob): boolean {
+    return groups === undefined ? !this.globRelaxed : !this.dotGlob;
   }
 
-  async addCwd(directory: string, from?: string): Promise<void> {
-    if (this.cwds.has(directory) || (from !== undefined && (await this.isAnother(directory, from)))) return;
-    if (this.cwds.size >= MAX_DIRECTORIES) { this.giveUp("more directory changes than the guard follows"); return; }
-    if (!this.spend(1)) return;
-    this.cwds.add(directory);
-    for (const real of await this.realDirectories(directory)) this.cwds.add(real);
-    this.startsIn ||= this.cwds.size;
+  /** {@link expandGlobOnDisk} within the line's budget. A pattern past it is asked about; the paths it may name are still compared. */
+  private async expand(base: string, segments: readonly GlobSegment[], leadingDot: boolean): Promise<string[] | "overflow"> {
+    const matches = await expandGlobOnDisk(base, segments, leadingDot, this.budgetNow);
+    if (matches === "overflow") this.report("unresolvable_path_shape", TOO_LARGE_A_GLOB);
+    if (matches !== "unread") return matches;
+    this.giveUp(TOO_LARGE_A_GLOB);
+    return "overflow";
   }
 
-  /**
-   * Whether `directory`, reached by a `cd` from `from`, is one more of those that count as one: neither is on disk, and one as deep below
-   * the same directory on disk is followed already. A path from either is the same once its `..` lead out, and before that it names nothing
-   * that is there. One that is protected, or may have something protected below it, always counts by itself.
-   */
-  private async isAnother(directory: string, from: string): Promise<boolean> {
-    const { protectedPathOf, protectedTargets, protectedNames, root } = this.policy;
-    if (protectedPathOf === undefined || protectedTargets === undefined || root === undefined || this.policy.directoryOnHost !== undefined || directory.length > LONGEST_NOT_THERE) return false;
-    if ((await this.realPath(from)) !== undefined || (await this.realPath(directory)) !== undefined) return false;
-    let top = directory;
-    let depth = 1;
-    for (; (await this.realPath(path.dirname(top))) === undefined; depth += 1) {
-      if (path.dirname(top) === top) return false;
-      top = path.dirname(top);
-    }
-    const listed = [...protectedTargets.map((entry) => entry.path), ...(protectedNames ?? []).map((name) => path.resolve(root, name))];
-    const kept = await (this.kept ??= Promise.all(listed.map(async (entry) => [entry, await this.throughLinks(entry)])));
-    for (const each of [top, await this.throughLinks(top)]) if (kept.flat().some((entry) => entry === each || entry.startsWith(each + path.sep))) return false;
-    for (const each of [directory, path.join(directory, "x")]) if ((await protectedPathOf(each)) !== undefined) return false;
-    const place = `${depth}:${path.dirname(top)}`;
-    if (this.notThere.has(place)) return true;
-    this.notThere.add(place);
-    return false;
+  /** The directory the line starts in. */
+  async start(directory: string): Promise<void> {
+    await this.folders.start(directory);
   }
 
-  /** Where a path is once the links on its way are followed; the part that is not on disk stays as it is. */
-  private async throughLinks(given: string): Promise<string> {
-    for (let at = given; ; at = path.dirname(at)) {
-      const real = await this.realPath(at);
-      if (real !== undefined) return path.join(real, path.relative(at, given));
-      if (path.dirname(at) === at) return given;
-    }
+  /** Whether it matters where the shell goes: there are paths to protect, and none was found yet. */
+  get follows(): boolean {
+    return this.policy.protectedPathOf !== undefined && !this.done;
   }
 
   /** Where a directory really is: through the host's links, and through the links a container follows. */
@@ -237,20 +275,28 @@ export class ShellPathTracker {
 
   /**
    * Check one expanded field, the way the file it names would be opened. `opened`: a redirect target,
-   * which bash opens exactly as written. `excluded`: an exclusion operand ({@link exclusionOperands}). `git`: a word of a command
+   * which bash opens exactly as written. `excluded`: an exclusion operand ({@link exclusionOperands}). `entered`: the folder of a `cd`. `git`: a word of a command
    * that {@link readsGitObjects}. `mention`: a word that names no file the command reads ({@link mentionedWords}); it counts only
    * when it is itself one of the policy's `protectedPaths`. `patterns`: whether the program expands it ({@link patternUse}).
    * `reads`: the command only reads what the word names ({@link readWords}). `inText`: a
    * word out of a message or a here-document, which counts only for a name protected in every folder. The file of a build secret is judged so too: a build can copy
    * it from its folder anyway.
    */
-  async check(field: ShellFieldInfo, options: { readonly opened?: boolean; readonly excluded?: boolean; readonly git?: boolean; readonly mention?: ShellMention | undefined; readonly patterns?: PatternUse; readonly inText?: boolean; readonly reopens?: boolean; readonly reads?: boolean; readonly changes?: boolean; readonly readableOnly?: boolean } = {}): Promise<void> {
+  async check(field: ShellFieldInfo, options: { readonly opened?: boolean; readonly entered?: boolean; readonly excluded?: boolean; readonly git?: boolean; readonly mention?: ShellMention | undefined; readonly patterns?: PatternUse; readonly inText?: boolean; readonly reopens?: boolean; readonly reads?: boolean; readonly changes?: boolean; readonly readableOnly?: boolean } = {}): Promise<void> {
+    const { full, narrowed } = this.folders;
+    await this.checkOnce(field, options);
+    if ((!full && this.folders.full) || (!narrowed && this.folders.narrowed)) await this.checkOnce(field, options);
+  }
+
+  private async checkOnce(field: ShellFieldInfo, options: Parameters<ShellPathTracker["check"]>[1] & object): Promise<void> {
     const protectedPathOf = this.policy.protectedPathOf;
-    if (protectedPathOf === undefined || this.hit !== undefined) return;
+    if (protectedPathOf === undefined || this.done) return;
     if (field.unknown) { this.report("unresolvable_path_shape", "a word whose value is known only when the line runs"); return; }
     if (field.literal !== undefined) {
-      const seen = `${options.mention}:${options.git === true}:${options.opened === true}:${options.excluded === true}:${options.patterns}:${options.inText === true}:${options.reads === true}:${options.changes === true}:${options.readableOnly === true}:${field.literal}`;
-      if (this.commandCwds.length === 0 && this.checked.has(seen)) return;
+      const seen = `${options.entered === true}:${options.mention}:${options.git === true}:${options.opened === true}:${options.excluded === true}:${options.patterns}:${options.inText === true}:${options.reads === true}:${options.changes === true}:${options.readableOnly === true}:${this.elsewhere}:${this.folders.unknown}:${field.literal}`;
+      const checked = this.checked.get(seen) ?? new Set<string>();
+      const from = this.commandCwds.length === 0 ? [...this.folders.current(field.literal)].filter((directory) => !checked.has(directory)) : [...this.folders.current(field.literal), ...this.commandCwds];
+      if (from.length === 0) return;
       const equals = field.literal.indexOf("=");
       const glued = /^-[^-]/.test(field.literal) ? field.literal.slice(2) : "";
       const candidates = [field.literal.startsWith("-") ? "" : field.literal, equals > 0 ? field.literal.slice(equals + 1) : "", glued];
@@ -263,10 +309,11 @@ export class ShellPathTracker {
       const secret = options.mention === "loads" ? (/(?:^|[=,])(?:source|src)=([^,]*)/.exec(field.literal)?.[1] ?? "") : ""; // `docker build --secret id=ID,src=FILE`
       const places = new Set([...named, ...inGit, ...candidates.flatMap(namedPlaces), ...quoted, secret].filter((entry) => entry.length > 0));
       for (const candidate of places) {
-        for (const absolute of await this.resolve(candidate, inGit.has(candidate) || (options.git === true && named.includes(candidate)))) {
+        for (const absolute of await this.resolve(candidate, inGit.has(candidate) || (options.git === true && named.includes(candidate)), from)) {
           if (!this.spend(1)) return;
           const matched = await protectedPathOf(absolute);
           if (matched === undefined || ((options.reads === true || options.mention === "loads") && (await this.policy.mayRead?.(absolute)) === true)) continue;
+          if (options.entered === true && this.isNoFolder(absolute, candidate)) continue;
           if (options.readableOnly === true && (await this.policy.mayRead?.(absolute)) !== true) continue;
           if (named.includes(candidate) && !path.basename(candidate).startsWith(".") && (await this.realPath(absolute)) === undefined) continue; // a pattern finds only what is there
           if ((options.inText === true || candidate === secret) && (this.policy.protectedPaths?.includes(matched) ?? true)) continue;
@@ -294,29 +341,32 @@ export class ShellPathTracker {
         }
       }
       if (options.mention !== "text" && reach.some((each) => each.asks)) this.report("unresolvable_path_shape", "a quoted pattern that may match a protected path, which the program it is given may expand");
-      if (this.commandCwds.length === 0) this.checked.add(seen);
+      if (this.commandCwds.length === 0) for (const directory of from) checked.add(directory);
+      this.checked.set(seen, checked);
       return;
     }
     const glob = fieldGlobSegments(field.field.pieces);
     if (glob === undefined) return;
-    if (!glob.absolute && this.cwdUnknown) this.report("unresolvable_path_shape", "a relative path after a cd the guard cannot follow");
-    const reading = { ...options, widened: glob.widened === true };
-    const cwds = [...this.cwds, ...this.commandCwds];
+    if (!glob.absolute && this.folders.unknown) this.report("unresolvable_path_shape", this.folders.why);
+    const reading = { ...options, widened: glob.widened === true, leadingDot: this.leadingDot(glob) };
+    const cwds = [...this.folders.current(literalText(field)), ...this.commandCwds];
     for (const base of glob.absolute ? ["/"] : cwds) {
-      if (await this.checkGlob(base, glob.segments, protectedPathOf, reading)) return;
+      const [from, up] = this.outOfNew(base, glob.segments);
+      if (await this.checkGlob(from, glob.segments.slice(up), protectedPathOf, reading)) return;
       const absolute = glob.absolute ? glob.segments : [...literalSegments(base), ...glob.segments];
       for (const spelling of this.linked(procLinkPatterns(absolute, cwds))) if (await this.checkGlob("/", spelling, protectedPathOf, reading)) return;
-      if (this.hit !== undefined) return;
+      if (this.done) return;
     }
   }
 
   /**
    * Check the glob, expanded from `base` and read as a pattern, for a protected path (recorded as the hit). True when
-   * nothing more of the word needs checking: it names one, or it is too large to expand.
+   * nothing more of the word needs checking.
    */
-  private async checkGlob(base: string, segments: readonly GlobSegment[], protectedPathOf: (absolutePath: string) => Promise<string | undefined>, options: { readonly reads?: boolean; readonly changes?: boolean; readonly widened: boolean }): Promise<boolean> {
+  private async checkGlob(base: string, segments: readonly GlobSegment[], protectedPathOf: (absolutePath: string) => Promise<string | undefined>, options: { readonly reads?: boolean; readonly changes?: boolean; readonly widened: boolean; readonly leadingDot: boolean }): Promise<boolean> {
     const widened = options.widened ? { widened: true } : {};
-    const matches = await this.expand(base, segments); // a match costs no more than the entry it was read from
+    if (!this.spend(1)) return true;
+    const matches = await this.expand(base, segments, options.leadingDot);
     if (matches !== "overflow") for (const match of matches) {
       for (const absolute of await this.physical(match)) {
         const matched = await protectedPathOf(absolute);
@@ -327,12 +377,23 @@ export class ShellPathTracker {
         this.hit = { matched, ...widened, ...(readable ? { readable } : {}) };
         return true;
       }
-      if (this.hit !== undefined) return true;
+      if (this.done) return true;
     }
     const pattern = normalizeGlobSegments(base, segments);
-    const target = (this.policy.protectedTargets ?? []).find((entry) => patternCouldReference(pattern, entry.path, !this.globRelaxed));
+    const target = (this.policy.protectedTargets ?? []).find((entry) => patternCouldReference(pattern, entry.path, options.leadingDot));
     if (target !== undefined) this.hit = { matched: target.matched, ...widened };
-    return target !== undefined || matches === "overflow";
+    return this.done;
+  }
+
+  /** Where a pattern read from `base` starts, and how many `..` lead there: a folder the line makes is not on disk yet. */
+  private outOfNew(base: string, segments: readonly GlobSegment[]): readonly [from: string, up: number] {
+    let from = base;
+    let up = 0;
+    while (this.folders.isNew(from) && segments[up]?.length === 2 && segments[up]!.every((token) => token.kind === "char" && token.ch === ".")) {
+      from = path.dirname(from);
+      up += 1;
+    }
+    return [from, up];
   }
 
   /** What a path or glob also names through `/proc` links, each at a step of the budget; past it the guard gives up. */
@@ -342,17 +403,23 @@ export class ShellPathTracker {
     return [];
   }
 
+  /** A `cd` to a file reads nothing. One that is named from the folder the line starts in counts all the same. */
+  private isNoFolder(absolute: string, text: string): boolean {
+    return this.folders.isFile(absolute) && !this.folders.first.some((folder) => path.resolve(folder, text) === absolute);
+  }
+
   /** The values `for x in WORD` gives `x`: the literal, or what bash's glob expands to. */
   async loopValues(field: ShellFieldInfo): Promise<string[] | undefined> {
     if (field.literal !== undefined) return [field.literal];
     const glob = field.unknown ? undefined : fieldGlobSegments(field.field.pieces);
     if (glob === undefined || field.field.pieces.some((piece) => piece.kind === "digits")) return undefined;
     const found = new Set<string>();
-    for (const base of glob.absolute ? ["/"] : [...this.cwds]) {
-      const matches = await this.expand(base, glob.segments);
+    for (const base of glob.absolute ? ["/"] : this.folders.current(literalText(field))) {
+      const [from, up] = this.outOfNew(base, glob.segments);
+      const matches = await this.expand(from, glob.segments.slice(up), this.leadingDot(glob));
       if (matches === "overflow") return undefined;
       if (matches.length === 0) found.add(field.field.pieces.map((piece) => (piece.kind === "lit" ? piece.text : "")).join(""));
-      for (const match of matches) found.add(glob.absolute ? match : match.slice(base.length + (base.endsWith(path.sep) ? 0 : 1)));
+      for (const match of matches) found.add(glob.absolute ? match : "../".repeat(up) + match.slice(from.length + (from.endsWith(path.sep) ? 0 : 1)));
     }
     return [...found];
   }
@@ -363,9 +430,10 @@ export class ShellPathTracker {
    * (`cd nested && git commit`), which starts where the shell is: after a plain first `cd DIR`, only there.
    */
   possibleCwds(command = false): readonly string[] | undefined {
-    if (this.cwdUnknown) return undefined;
+    if (this.folders.unknown) return undefined;
     if (command && this.only !== undefined) return this.only;
-    return this.spend(this.cwds.size) ? [...this.cwds] : undefined;
+    const directories = [...this.folders.current()];
+    return this.spend(directories.length) ? directories : undefined;
   }
 
   /**
@@ -376,11 +444,12 @@ export class ShellPathTracker {
    */
   async enterCommand(fields: readonly ShellFieldInfo[]): Promise<boolean> {
     this.commandCwds = [];
-    if (this.policy.protectedPathOf === undefined || this.hit !== undefined) return false;
+    if (this.policy.protectedPathOf === undefined || this.done) return false;
     const at = fields.findIndex((field) => field.literal !== undefined && CHDIR_PROGRAMS.has(programOf(field.literal)));
     if (at < 0) return false;
     const sudo = fields.some((field) => field.literal !== undefined && programOf(field.literal) === "sudo");
-    let bases = [...this.cwds];
+    const here = this.folders.current(`./${fields.map((field) => field.literal ?? "").join("/")}`);
+    let bases = [...here];
     for (let i = at + 1; i < fields.length; i += 1) {
       const word = fields[i]!.literal ?? "";
       const long = /^--([a-z-]+)(?:=(.*))?$/su.exec(word);
@@ -406,7 +475,7 @@ export class ShellPathTracker {
       }
       bases = [...next];
     }
-    this.commandCwds = bases.filter((base) => !this.cwds.has(base));
+    this.commandCwds = bases.filter((base) => !here.has(base));
     return this.commandCwds.length > 0;
   }
 
@@ -416,32 +485,25 @@ export class ShellPathTracker {
   }
 
   /**
-   * After `cd DIR` / `pushd DIR`, later relative paths may resolve from DIR too. Called for every command of the line.
-   * `plain`: the command certainly runs, once, in this shell, with no assignment or redirect of its own; when it is the
-   * line's first command and reads `cd DIR` into a directory that exists, the shell is in DIR afterwards.
+   * Called for every command of the line. `plain`: the command certainly runs, once, in this shell, with no assignment or
+   * redirect of its own; when it is the line's first command and reads `cd DIR` into a directory that exists, the shell is in
+   * DIR afterwards ({@link only}). Where else it may be is told by {@link folders}.
    */
-  async trackCd(fields: readonly ShellFieldInfo[], home: string | undefined, cdPathSet: boolean, plain = false): Promise<void> {
+  async trackCd(fields: readonly ShellFieldInfo[], home: string | undefined, plain: boolean): Promise<void> {
     const first = !this.walked;
     this.walked = true;
     const program = fields[0]?.literal;
     if (fields.length > 0 && (program === undefined || SHELL_STATE_PROGRAMS.has(program))) this.only = undefined;
-    let i = program === "builtin" || program === "command" ? 1 : 0;
-    const name = fields[i]?.literal;
-    if ((name !== "cd" && name !== "pushd") || this.policy.protectedPathOf === undefined || this.hit !== undefined) return;
-    this.checked.clear(); // a word may name another file from the new directory
-    i += 1;
+    if (!first || !plain || program !== "cd" || !this.follows) return;
+    let i = 1;
     while (fields[i]?.literal?.startsWith("-") === true && fields[i]!.literal !== "-") i += 1;
     const target = fields[i];
-    if (target?.literal === "-") return; // a directory the set already holds
     const text = target === undefined ? home : target.literal;
-    if (text === undefined || cdPathSet) this.cwdUnknown = true;
-    if (text === undefined) return;
-    for (const base of [...this.cwds]) for (const directory of await this.physical(fromDirectory(base, text))) await this.addCwd(directory, base);
     const options = fields.slice(1, i).map((field) => field.literal ?? "");
-    if (!first || !plain || name !== "cd" || fields.length !== i + 1 || !options.every((option) => PLAIN_CD_OPTIONS.has(option))) return;
+    if (text === undefined || text === "-" || fields.length !== i + 1 || !options.every((option) => PLAIN_CD_OPTIONS.has(option))) return;
     if (this.policy.directoryOnHost !== undefined) return; // whether a container's cd succeeds is not read from the host
-    const base = [...this.cwds][0]!; // the line's own directory: nothing ran before this cd
-    if (!(await enters(path.resolve(base, text)))) return; // the cd fails and the shell stays
+    const [base] = this.folders.current(); // the line's own directory: nothing ran before this cd
+    if (base === undefined || !(await enters(path.resolve(base, text)))) return; // the cd fails and the shell stays
     this.only = [];
     for (const directory of [path.resolve(base, text), await physical(base, text, this.realPath)]) {
       this.only.push(directory, (await this.realPath(directory)) ?? directory);
@@ -453,26 +515,30 @@ export class ShellPathTracker {
    * they count once the line may be in another one, when they are absolute, and in a container, whose words have no other scan.
    */
   private quotedPlaces(text: string): string[] {
-    const elsewhere = this.policy.directoryOnHost !== undefined || this.cwds.size > this.startsIn || this.commandCwds.length > 0;
-    return codePathPieces(text).filter((piece) => elsewhere || path.isAbsolute(piece));
+    return codePathPieces(text).filter((piece) => this.elsewhere || path.isAbsolute(piece));
+  }
+
+  private get elsewhere(): boolean {
+    return this.policy.directoryOnHost !== undefined || this.folders.moved || this.commandCwds.length > 0;
   }
 
   /** The folders above the directories the line may be in, up to the workspace. */
-  private foldersAbove(): string[] {
+  private foldersAbove(from: readonly string[]): string[] {
     const root = this.policy.root;
     const out = new Set<string>();
-    if (root !== undefined) for (let directory of this.cwds) {
+    if (root !== undefined) for (let directory of from) {
       while (directory !== root && directory.startsWith(root.endsWith(path.sep) ? root : `${root}${path.sep}`)) out.add(directory = path.dirname(directory));
     }
     return [...out];
   }
 
-  /** Every absolute path a word can name (`above`: also from the {@link foldersAbove}): from each possible cwd, lexically, through symlinked `..` and through `/proc` links. */
-  private async resolve(candidate: string, above = false): Promise<string[]> {
-    if (!path.isAbsolute(candidate) && this.cwdUnknown) this.report("unresolvable_path_shape", "a relative path after a cd the guard cannot follow");
+  /** Every absolute path a word can name (`above`: also from the {@link foldersAbove}): from each directory of `from`, lexically, through symlinked `..` and through `/proc` links. */
+  private async resolve(candidate: string, above: boolean, from: readonly string[]): Promise<string[]> {
+    if (!path.isAbsolute(candidate) && this.folders.unknown) this.report("unresolvable_path_shape", this.folders.why);
     const out = new Set<string>();
-    const cwds = [...this.cwds, ...this.commandCwds, ...(above ? this.foldersAbove() : [])];
-    for (const base of path.isAbsolute(candidate) ? ["/"] : cwds) {
+    const higher = above ? this.foldersAbove([...this.folders.current()]) : [];
+    const cwds = [...this.folders.current(candidate), ...this.commandCwds, ...higher];
+    for (const base of path.isAbsolute(candidate) ? ["/"] : [...from, ...higher]) {
       const spelling = fromDirectory(base, candidate);
       for (const each of [spelling, ...this.linked(procLinkPaths(spelling, cwds))]) for (const absolute of await this.physical(each)) out.add(absolute);
     }
@@ -671,7 +737,8 @@ function patternReach(pattern: string, names: readonly string[]): { readonly pla
     for (const [index, part] of parts.entries()) {
       if (index < first) continue;
       const last = index === parts.length - 1;
-      const glob = fieldGlobSegments([{ kind: "lit", text: part, glob: true }])?.segments[0];
+      // A program that is given a pattern does not know groups such as `@(a|b)`.
+      const glob = fieldGlobSegments(part.split(/([(\\])/).map((text) => ({ kind: "lit", text, glob: text !== "(" && text !== "\\" })))?.segments[0];
       const matches = (name: string): boolean => (glob === undefined ? name === part : matchGlobSegment(glob, name, false, true));
       const matched = names.filter((name) => !(last && name === ".git") && matches(name));
       if (!/^.?[*?[]/su.test(part)) matched.forEach((name) => reached.add(name));

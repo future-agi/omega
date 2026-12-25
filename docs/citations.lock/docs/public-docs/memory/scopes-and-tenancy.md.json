@@ -17,7 +17,7 @@
       "packages/core/src/harness-os/contracts/refs.ts:44-95": [{ "text": "export function createAgentProcessRef(input: AgentProcessRefInput): AgentProcessRef {", "sha": "c3375a4fcc88" }],
       "packages/core/src/harness-os/contracts/refs.ts:62-77": [{ "text": "export function createArtifactRef(input: ArtifactRefInput): ArtifactRef {", "sha": "3aa79d689251" }],
       "packages/core/src/harness-os/contracts/refs.ts:79-95": [{ "text": "export function createRealtimeSessionRef(input: RealtimeSessionRefInput): RealtimeSessionRef {", "sha": "0b44fb639771" }],
-      "packages/core/src/harness-os/managed/agent-loop/executor.ts:1279-1319": [{ "text": "function trustedWorkspaceRunContext(ctx: ManagedTaskExecutionContext): Pick<RunInput, \"userId\" | \"metadata\"> {", "sha": "66bbe4984b06" }],
+      "packages/core/src/harness-os/managed/agent-loop/executor.ts:1282-1322": [{ "text": "function trustedWorkspaceRunContext(ctx: ManagedTaskExecutionContext): Pick<RunInput, \"userId\" | \"metadata\"> {", "sha": "66bbe4984b06" }],
       "packages/core/src/harness-os/managed/spec.ts:90-99": [{ "text": "*/", "sha": "3c87e5fe91dd" }],
       "packages/core/src/harness-os/managed/task-tenancy.ts:111-132": [{ "text": "export interface ManagedTaskOwnerInput {", "sha": "0e7085a3b500" }],
       "packages/core/src/harness-os/managed/task-tenancy.ts:147-231": [{ "text": "export function namedCallerTenant(input: ManagedTaskOwnerInput): string | undefined {", "sha": "602dc4e5d3f6" }],

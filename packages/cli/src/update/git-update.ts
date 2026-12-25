@@ -79,3 +79,7 @@ export function checkBehind(cwd: string): number | undefined {
   gitFetch(cwd);
   return behindCount(cwd);
 }
+/** False on a detached HEAD, where there is no branch that could have an upstream. */
+export function isOnBranch(cwd: string): boolean {
+  return git(["symbolic-ref", "--quiet", "HEAD"], cwd) !== undefined;
+}

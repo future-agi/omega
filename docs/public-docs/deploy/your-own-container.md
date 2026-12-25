@@ -34,7 +34,7 @@ Install system dependencies into the image before recording its digest. Combinin
 
 - `packages/agent-server/src/deploy/container-dockerfile.ts:7-48`: Build-list refusals, reserved paths, runtime copying and non-root checks.
 - `packages/agent-server/src/deploy/local-images.ts:111-116`: Project builds select the container composition.
-- `packages/agent-server/src/deploy/dockerfile.ts:170-193`: Project bundle and service command.
+- `packages/agent-server/src/deploy/dockerfile.ts:178-201`: Project bundle and service command.
 - `packages/studio-adapter-bridge/src/process.ts:847-860`: Explicit process launch without a shell.
 - `packages/studio-adapter-bridge/fixtures/container-go/main.go:51-61`: The root-only fixture's exit behavior.
 

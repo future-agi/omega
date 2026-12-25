@@ -123,7 +123,7 @@ export function createModelCallMeter(options: ModelCallMeterOptions): ModelCallM
     let finished = false;
     return {
       run: billing.run,
-      billed: billing.billed,
+      billed: () => billing.billed() > 0,
       finish(
         reported: ModelUsage | undefined,
         completed: boolean,
@@ -134,17 +134,12 @@ export function createModelCallMeter(options: ModelCallMeterOptions): ModelCallM
         finished = true;
         // The Future AGI gateway charges for an answer that broke off: the prompt and what it had sent. The Anthropic
         // API has told the prompt's tokens by then, and not yet those of the answer.
-        const probable =
-          lost !== undefined && billing.billed() && isFutureAgiRoute(leaf)
-            ? probableUsage(request, lost.characters)
+        const broken =
+          lost !== undefined && billing.billed() > 0 && isFutureAgiRoute(leaf)
+            ? brokenAnswerUsage(request, lost.characters, reported)
             : undefined;
-        const estimated =
-          probable !== undefined &&
-          (reported === undefined || (reported.outputTokens ?? 0) < probable.outputTokens);
         // A gateway can bill a call whose tokens it does not report: its cost still counts.
-        const usage = estimated
-          ? { ...probable, ...inputOf(reported) }
-          : (reported ?? (billing.billed() ? {} : undefined));
+        const usage = broken?.usage ?? reported ?? (billing.billed() > 0 ? {} : undefined);
         if (usage === undefined) {
           if (completed) options.onCall?.(undefined, pricing);
           return;
@@ -155,7 +150,7 @@ export function createModelCallMeter(options: ModelCallMeterOptions): ModelCallM
         const call: ModelCallRecord = {
           usage: own,
           completed,
-          ...(estimated ? { estimated } : {}),
+          ...(broken?.estimated === true ? { estimated: true } : {}),
           ...identity,
           ...(leaf.id !== context.providerId ? { otherProvider: true as const } : {}),
           ...servedModel(response),
@@ -292,27 +287,42 @@ export function createModelCallMeter(options: ModelCallMeterOptions): ModelCallM
 /**
  * Reads the events of one call from above every retry, for a budget or a sum there: `silentUsage` gives what the
  * request that went silent probably used, at the event that says it is sent once more. The gateway charges for a
- * request it had begun to answer; for any other one there is no usage to give.
+ * request it had begun to answer; for any other one there is no usage to give. `lostUsage` gives the same for a call that
+ * failed after the gateway had begun to answer. A call that was stopped here is none.
  */
 export function createSilenceReading(
   provider: ModelProvider,
   request: ModelRequest,
 ): {
   readonly run: <T>(step: () => T) => T;
-  readonly silentUsage: (event: ModelStreamEvent) => ReturnType<typeof probableUsage> | undefined;
+  readonly silentUsage: (event: ModelStreamEvent) => ProbableUsage | undefined;
+  readonly lostUsage: () => ProbableUsage | undefined;
 } {
-  let billing = openGatewayCallBilling();
+  // One tally for the whole call: a reading below this one keeps it as its parent.
+  const billing = openGatewayCallBilling();
+  let before = 0;
   let characters = 0;
+  let reported = createStreamUsageReading();
+  const used = (): ProbableUsage => {
+    const { usage } = brokenAnswerUsage(request, characters, reported.usage());
+    const { inputTokens = 0, totalTokens = 0 } = withCallTotal(usage);
+    return { inputTokens, outputTokens: totalTokens - inputTokens };
+  };
   return {
     run: (step) => billing.run(step),
     silentUsage(event) {
       if (event.kind === "model.stream.raw") characters += partLength(event.raw);
-      if (!isSecondRequest(event, provider)) return undefined;
-      const usage = billing.billed() ? probableUsage(request, characters) : undefined;
-      billing = openGatewayCallBilling();
+      if (!isSecondRequest(event, provider)) return void reported.accept(event);
+      const usage = billing.billed() > before ? used() : undefined;
+      before = billing.billed();
       characters = 0;
+      reported = createStreamUsageReading();
       return usage;
     },
+    lostUsage: () =>
+      isFutureAgiRoute(provider) && billing.billed() > before && request.signal?.aborted !== true
+        ? used()
+        : undefined,
   };
 }
 
@@ -335,15 +345,25 @@ function inputOf(usage: ModelUsage | undefined): Partial<ModelUsage> {
   };
 }
 
-/** What an answer that broke off after `characters` probably used, at about four characters a token. */
-function probableUsage(
+interface ProbableUsage {
+  readonly inputTokens: number;
+  readonly outputTokens: number;
+}
+
+/**
+ * What an answer that broke off after `characters` used: what the vendor `reported` when that covers the part that came,
+ * else an estimate, at about four characters a token.
+ */
+function brokenAnswerUsage(
   request: ModelRequest,
   characters: number,
-): { readonly inputTokens: number; readonly outputTokens: number } {
-  return {
-    inputTokens: expectedInputTokens(request),
-    outputTokens: Math.ceil(characters / 4),
-  };
+  reported: ModelUsage | undefined,
+): { readonly usage: ModelUsage; readonly estimated: boolean } {
+  const outputTokens = Math.ceil(characters / 4);
+  if (reported !== undefined && (reported.outputTokens ?? 0) >= outputTokens)
+    return { usage: reported, estimated: false };
+  const inputTokens = expectedInputTokens(request);
+  return { usage: { inputTokens, outputTokens, ...inputOf(reported) }, estimated: true };
 }
 
 /** Errors a call threw without usage. Shared by every meter: usage found on one of them later is not a call's. */

@@ -37,3 +37,23 @@ describe("demo entry: the first frame is already labelled", () => {
     await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0));
   });
 });
+
+describe("a launch with no AI model connected: the first frame can say so", () => {
+  const launchedWithoutModel = async (args: readonly string[], extra: NodeJS.ProcessEnv = {}): Promise<boolean | undefined> => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "tui2-entry-")); roots.push(root);
+    const workspace = path.join(root, "ws"); mkdirSync(workspace);
+    const exit = vi.spyOn(process, "exit").mockClear().mockImplementation((() => undefined) as never);
+    await runChatTui(args, { workspace, env: { HOME: path.join(root, "home"), OMEGA_HOME: path.join(root, "omega"), OMEGA_BRAIN_DIR: path.join(root, "brain"), ...extra } });
+    await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0));
+    const boundary = painted.at(-1) as ReactElement<{ readonly children?: ReactElement<{ readonly launchedWithoutModel?: boolean }> }>;
+    return boundary.props.children?.props.launchedWithoutModel;
+  };
+  it("with nothing to talk to", async () => {
+    expect(await launchedWithoutModel([])).toBe(true);
+  });
+  it("not when the arguments or the environment name a model route, nor in the demo", async () => {
+    expect(await launchedWithoutModel(["--backend", "echo"])).toBeUndefined();
+    expect(await launchedWithoutModel([], { OMEGA_CHAT_LIVE: "1", OMEGA_MODEL_BASE_URL: "http://127.0.0.1:9/v1" })).toBeUndefined();
+    expect(await launchedWithoutModel(["--demo"])).toBeUndefined();
+  });
+});

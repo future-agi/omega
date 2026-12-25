@@ -34,13 +34,13 @@
       "packages/browser-tools-provider/src/origin-policy-proxy.ts:362-365": [{ "text": "if (!permitted(target)) {", "sha": "9f2ff047e4c5" }, { "text": "if (!permitted(target)) {", "sha": "9f2ff047e4c5" }],
       "packages/core/src/personal-tools.ts:221-227": [{ "text": "surfaces: [\"browser\", \"network\", \"screen\"],", "sha": "e16c2823a61b" }],
       "packages/core/src/personal-tools.ts:226-227": [{ "text": "approval: { mode: \"on-risk\", reason: \"Browser control can use logged-in sessions and external services.\" },", "sha": "42283b24344f" }],
-      "packages/core/src/runtime.ts:11545-11566": [{ "text": "", "sha": "86acbd9cfa9e" }],
-      "packages/core/src/runtime.ts:11796-11829": [{ "text": "function toolApprovalReason(", "sha": "f2b9ad0f57f5" }, { "text": "function toolApprovalReason(", "sha": "f2b9ad0f57f5" }],
+      "packages/core/src/runtime.ts:11615-11636": [{ "text": "}", "sha": "8626911a31e6" }],
+      "packages/core/src/runtime.ts:11866-11899": [{ "text": "", "sha": "05db2a55dcfb" }, { "text": "", "sha": "05db2a55dcfb" }],
       "packages/core/src/runtime.ts:2460": [{ "text": "this.approvalRiskThreshold = runtimeGateOption(options, \"approvalRiskThreshold\") ?? \"high\";", "sha": "cc2d202d1b3f" }, { "text": "this.approvalRiskThreshold = runtimeGateOption(options, \"approvalRiskThreshold\") ?? \"high\";", "sha": "cc2d202d1b3f" }],
-      "packages/core/src/runtime.ts:7721-7776": [{ "text": "taskId: journalTaskId,", "sha": "6490eefb31a2" }],
-      "packages/core/src/runtime.ts:7790-7838": [{ "text": "// Never restart a completed physical step. Only a safe media replay gets a companion", "sha": "773bcf43e69e" }],
-      "packages/core/src/runtime.ts:7825-7882": [{ "text": "\"tool-result media is not persisted and cannot be replayed safely.\",", "sha": "52117b087f0f" }],
-      "packages/core/src/types.ts:2835-2843": [{ "text": "* Anthropic's API and the provider sets neither `toolSearch` nor `toolChoiceControls`. Read only from own fields, and", "sha": "b673190a4785" }]
+      "packages/core/src/runtime.ts:7785-7840": [{ "text": "let idempotencyKey = runtimeToolJournalIdempotencyKey({", "sha": "faafcdb100f4" }],
+      "packages/core/src/runtime.ts:7854-7902": [{ "text": "let existing = await runtimeToolJournalEntryForRun({ entry: await journalStore.get(idempotencyKey), identity: journalIdentity, taskId: journalTaskId, epochId: journalEpochId, idempotencyKey, refused: (fields) => this.trace.record(traceEvent(traceId, runId, \"tool.finished\", { name: call.name, callId: call.id, ok: false, ...fields })) }); // an entry that records other ids than the run's throws", "sha": "342135e7250e" }],
+      "packages/core/src/runtime.ts:7889-7946": [{ "text": "`Durable execution of non-read-only tool '${call.name}' is blocked because its required ` +", "sha": "a39aaffb5d50" }],
+      "packages/core/src/types.ts:2843-2851": [{ "text": "* Anthropic's API and the provider sets neither `toolSearch` nor `toolChoiceControls`. Read only from own fields, and", "sha": "b673190a4785" }]
     }
   }
 }

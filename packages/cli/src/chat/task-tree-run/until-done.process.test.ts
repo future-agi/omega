@@ -250,6 +250,10 @@ const textOf = (message: { content?: unknown } | undefined): string => {
   return "";
 };
 
+/** What was sent or returned, without the reminders (recalled memory, notes of the turn) that the request adds behind it. */
+const ownTextOf = (message: { content?: unknown } | undefined): string =>
+  textOf(message).replace(/\n*<system-reminder>\n[\s\S]*<\/system-reminder>\s*$/u, "");
+
 const isInlineReminderMessage = (message: { role?: string; content?: unknown }): boolean => {
   if (message.role !== "user") return false;
   const text = textOf(message).trim();
@@ -277,10 +281,10 @@ async function startScriptedModel(rules: readonly ScriptedRule[]): Promise<{ rea
       }
       const request: ScriptedRequest = {
         text: messages.map(textOf).join("\n"),
-        lastUser: users.length > 0 ? textOf(users[users.length - 1]) : "",
+        lastUser: users.length > 0 ? ownTextOf(users[users.length - 1]) : "",
         toolResults: results.length,
         toolResultsSinceUser: messages.slice(lastUserIndex + 1).filter((m) => m.role === "tool").length,
-        toolResultTexts: results.map(textOf),
+        toolResultTexts: results.map(ownTextOf),
       };
       const rule = rules.find((candidate) => candidate.when(request));
       const reply: ScriptedReply = rule !== undefined ? rule.reply(request) : { text: "Done." };

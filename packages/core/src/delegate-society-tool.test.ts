@@ -1090,7 +1090,7 @@ describe("delegate-society-tool fan-out admission rejection messages", () => {
       admissionChild(1),
     ]);
     expect(reason).toBe("uncheckable-criterion");
-    expect(message).toContain("Child lane-1 declared a successCriterion the host verifier cannot check");
+    expect(message).toContain("Child lane-1 declared a successCriterion that quotes nothing to check");
   });
 });
 

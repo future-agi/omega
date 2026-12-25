@@ -75,10 +75,10 @@ export interface ModelSkepticAdversarialVerifyConfig extends AdversarialVerifyCo
    * - `deliver_refuted` (default): return the answer with a `refuted` receipt (surfaced as
    *   `AgentTaskResult.verification`). The skeptic runs nothing; its verdict is one model's opinion.
    *   Measured on 2026-10-15/16, 55–91% of its post-repair rejections were code that passed every
-   *   benchmark test, and on GSM8K it erased 54 of grok-4.20's 100 answers. A skeptic whose last
-   *   model call failed (a provider error, a timeout, a refused spend budget) judged nothing, so that
-   *   answer arrives with an `abstained` receipt instead, or with the `refuted` receipt an earlier
-   *   check gave it when the repair resubmitted it unchanged.
+   *   benchmark test, and on GSM8K it erased 54 of grok-4.20's 100 answers. A skeptic whose
+   *   model call failed (a provider error, a timeout, a refused spend budget) or gave no verdict judged
+   *   nothing, so that answer arrives at once with an `abstained` receipt instead, or with the `refuted`
+   *   receipt an earlier check gave it when the repair resubmitted it unchanged.
    * - `fail_closed`: discard the answer and fail the run. Use it only where an unconfirmed answer
    *   must never count; executed-spec verification is the posture for that.
    */
@@ -109,12 +109,12 @@ export interface ExecutedSpecAdversarialVerifyConfig extends AdversarialVerifyCo
    *   - `block`   — an unavailable verifier refutes the turn (release/benchmark posture).
    *   - `abstain` — the run proceeds UNVERIFIED and its record must say so.
    *
-   * This is a required field, not a default, precisely because it used to be INFERRED from
-   * `profile.id`: a profile rename (e.g. alpha-parity → managed-v1) silently flipped a safety gate
-   * from fail-closed to fail-open. Every executed-spec profile must now state its own posture in
-   * code you can grep, and {@link HarnessExecutedVerificationIdentity} must agree with it.
+   * Required, not a default: it used to be INFERRED from `profile.id`, so a rename silently flipped a
+   * safety gate to fail-open. {@link HarnessExecutedVerificationIdentity} must agree with it.
    */
   readonly isolationUnavailable: "abstain" | "block";
+  /** What happens when the retries run out and a check still fails: `fail_closed` (default) fails the run; `deliver_refuted` returns the answer with a `refuted` receipt, or an `abstained` one when its checks could not be written or run. */
+  readonly exhaustion?: "fail_closed" | "deliver_refuted";
 }
 
 export type AdversarialVerifyConfig =
@@ -692,7 +692,7 @@ export interface SocietyConfig {
    * unset, core assigns the part as it assigns a planned one. Unset, the planner plans the task as before.
    *
    * The list fails the task with a RangeError before the society plans or calls a model when it is empty, when a part's
-   * goal is blank, when two goals are the same once case and punctuation are ignored (core would run only the first),
+   * goal is blank, when two goals for one member are the same part to core's `dedupeSubtasksByObjective`, which would run only the first,
    * when an owner is not one of the team's candidates, or when it has more parts than `SocietyConfig.maxSubtaskRuns`
    * (default 20). "verified" mode ignores it.
    */

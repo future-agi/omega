@@ -5,8 +5,8 @@
  * - chat's own shell: the session's tool runtime offers chat's shell tools (`shell`, `terminal_exec`) and runs them on
  *   this host ({@link chatOwnShellOnHost}), AND this host gives that shell no Linux mount namespace (the answer
  *   `omega doctor sandbox` prints as its `chat's shell` row: restricted unprivileged user namespaces, as on Ubuntu 24.04
- *   by default). Its commands then run without filesystem isolation: a change to a protected path is found after a
- *   command, not stopped, and the home credential stores stay readable.
+ *   by default). A change to a protected path is then found after a command, not stopped, and the home credential stores
+ *   stay readable. Landlock can still keep a command's writes in the workspace; the clause says which of the two it is.
  * - the workspace's project: the host cannot confine a local sandbox with `network: "none"`
  *   (`describeSandboxNetworkNoneHost`: restricted unprivileged user namespaces, no mechanism on Windows), AND the
  *   workspace's agent spec (`omega.agent.json`, which `omega init` and the personal-agent templates write) sets a sandbox
@@ -22,7 +22,7 @@
  */
 import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
-import type { SandboxMountNamespaceReport, SandboxNetworkNoneHostReport } from "@omega/core";
+import type { SandboxMountNamespaceReport, SandboxNetworkNoneHostReport, SandboxShellConfinementMode } from "@omega/core";
 import { ownField } from "../own-fields.js";
 
 /** Chat's own shell tools: the built-in tools that run a command line on the session's sandbox. */
@@ -50,7 +50,19 @@ export interface ChatOwnShell {
   /** The report `omega doctor sandbox` prints as its `chat's shell` row; undefined off Linux or with confinement off. */
   readonly mountNamespace: () => SandboxMountNamespaceReport | undefined;
   /** The same live report used by the shell runtime, including non-Linux write confinement availability. */
-  readonly confinement?: () => { readonly shell: { readonly requested?: string; readonly writeConfinement: "enforced" | "unenforced"; readonly mountNamespace?: SandboxMountNamespaceReport } };
+  readonly confinement?: () => ChatShellConfinement;
+  /** Whether the session's mode asks before a command where the shell is not isolated: false in full access and plan mode. */
+  readonly asks?: boolean;
+}
+
+/** The part of a sandbox's confinement report that the line reads. */
+export interface ChatShellConfinement {
+  readonly shell: {
+    readonly requested?: SandboxShellConfinementMode;
+    readonly writeConfinement: "enforced" | "unenforced";
+    readonly mountNamespace?: SandboxMountNamespaceReport;
+  };
+  readonly network?: { readonly enforcement: string };
 }
 
 /**
@@ -58,6 +70,15 @@ export interface ChatOwnShell {
  * lets no command run unasked, so the clause says why nothing auto-runs.
  */
 export const CHAT_SHELL_UNCONFINED_CLAUSE = "the shell tool runs without filesystem isolation, so every command asks first";
+
+/** The clause where Landlock keeps a command's writes in the workspace and only the mount namespace is missing. */
+export const CHAT_SHELL_READS_UNCONFINED_CLAUSE = "shell commands can write only in the workspace, but they can read your other files, saved keys included, so every command asks first";
+/** The clause where confinement is set to `required` and this host lacks a part of it: the sandbox starts no command. */
+export const CHAT_SHELL_REQUIRED_REFUSED_CLAUSE = "shell confinement is set to required and this host cannot give all of it, so every shell command is refused";
+/** The clause where the session's network rule cannot be kept on this host: the sandbox starts no command. */
+export const CHAT_SHELL_NETWORK_REFUSED_CLAUSE = "this host cannot keep the session's network rule, so every shell command is refused";
+/** The end of a shell clause, left out where the session's mode does not ask. */
+const CHAT_SHELL_ASKS = ", so every command asks first";
 
 /** The cause and the clause where the mount namespace is there and only Landlock is missing: stores are hidden, writes are not confined. */
 export const CHAT_LANDLOCK_OFF_CAUSE = "Landlock is off: it needs python3 and a kernel that has it";
@@ -177,22 +198,38 @@ export function chatSandboxStartLine(workspaceRoot: string, host: ChatSandboxNet
   if (project === undefined && !shellOnHost) return undefined;
   const confinement = shellOnHost ? shell.confinement?.() : undefined;
   const mountNamespace = confinement?.shell.mountNamespace ?? (shellOnHost ? shell.mountNamespace() : undefined);
-  return chatSandboxLineFor(project, project === undefined ? undefined : host(project), mountNamespace, scriptsLauncher, shellWritesUnconfinedByHost(confinement));
+  return chatSandboxLineFor(project, project === undefined ? undefined : host(project), mountNamespace, scriptsLauncher, shellWritesUnconfinedByHost(confinement), { ...confinement, ...(shell?.asks === undefined ? {} : { asks: shell.asks }) });
 }
+
+/** The clause for chat's own shell on a host that does not isolate it fully: what a command can reach, and whether it asks. */
+function chatShellClause(mountNamespace: SandboxMountNamespaceReport | undefined, state: ChatShellState): string {
+  if (state.shell?.requested === "required") return CHAT_SHELL_REQUIRED_REFUSED_CLAUSE;
+  if (ownField(state, "network")?.enforcement === "refused") return CHAT_SHELL_NETWORK_REFUSED_CLAUSE;
+  // Without a mount namespace every command asks; on the other two hosts a command is asked about for what it does.
+  if (mountNamespace === undefined) return CHAT_SHELL_NO_KERNEL_SANDBOX_CLAUSE;
+  if (mountNamespace.enforced) return CHAT_SHELL_WRITES_UNCONFINED_CLAUSE;
+  const clause = state.shell?.writeConfinement === "enforced" ? CHAT_SHELL_READS_UNCONFINED_CLAUSE : CHAT_SHELL_UNCONFINED_CLAUSE;
+  return state.asks === false ? clause.slice(0, -CHAT_SHELL_ASKS.length) : clause;
+}
+
+/** What the shell clause depends on besides the mount namespace. */
+type ChatShellState = Partial<ChatShellConfinement> & Pick<ChatOwnShell, "asks">;
 
 /**
  * The line for a known project sandbox, host report and chat shell mount namespace (pass it only where the session runs
  * chat's own shell on this host); undefined where neither clause applies. The cause is the host report's where the
  * project's clause applies, the mount namespace probe's otherwise. `scriptsLauncher` is the launcher this session's code
  * scripts would really use ({@link chatCodeScriptsLauncher}); the code scripts clause is said only where it is `docker`.
- * Left out (code scripts off, or a caller that does not know), the line says nothing about scripts.
+ * Left out (code scripts off, or a caller that does not know), the line says nothing about scripts. `shell` is what the
+ * shell's own report says about its writes; left out, the clause claims no confinement.
  */
 export function chatSandboxLineFor(
   project: ChatProjectNetworkSandbox | undefined,
   report: SandboxNetworkNoneHostReport | undefined,
   chatShellMountNamespace?: SandboxMountNamespaceReport,
   scriptsLauncher?: ChatCodeScriptsLauncher,
-  shellWriteUnconfined = false
+  shellWriteUnconfined = false,
+  shell: ChatShellState = {}
 ): string | undefined {
   const projectClause = project !== undefined && report !== undefined && !report.enforceable ? chatProjectSandboxOutcome(project, report) : undefined;
   const shellUnconfined = shellWriteUnconfined || (chatShellMountNamespace !== undefined && !chatShellMountNamespace.enforced);
@@ -204,7 +241,7 @@ export function chatSandboxLineFor(
       : "no filesystem confinement";
   // Code scripts run in Docker only where they are switched on for the session and the launcher choice picked Docker.
   const scriptsInDocker = shellUnconfined && scriptsLauncher === "docker";
-  const clauses = [...(shellUnconfined ? [chatShellMountNamespace === undefined ? CHAT_SHELL_NO_KERNEL_SANDBOX_CLAUSE : chatShellMountNamespace.enforced ? CHAT_SHELL_WRITES_UNCONFINED_CLAUSE : CHAT_SHELL_UNCONFINED_CLAUSE] : []), ...(scriptsInDocker ? [CHAT_CODE_SCRIPTS_DOCKER_CLAUSE] : []), ...(projectClause !== undefined ? [projectClause] : [])];
+  const clauses = [...(shellUnconfined ? [chatShellClause(chatShellMountNamespace, shell)] : []), ...(scriptsInDocker ? [CHAT_CODE_SCRIPTS_DOCKER_CLAUSE] : []), ...(projectClause !== undefined ? [projectClause] : [])];
   return `Sandbox: restricted on this host (${cause}): ${clauses.join("; ")}. Details: ${CHAT_SANDBOX_DETAILS_COMMAND}`;
 }
 
@@ -238,6 +275,7 @@ export async function chatSessionSandboxStartLine(
   const getConfinement = shell?.confinement;
   const once: ChatOwnShell | undefined = shell === undefined ? undefined : {
     onHost: shell.onHost,
+    ...(shell.asks === undefined ? {} : { asks: shell.asks }),
     mountNamespace: () => (asked ??= { report: shell.mountNamespace() }).report,
     ...(getConfinement === undefined ? {} : { confinement: () => (confinementAsked ??= { report: getConfinement() }).report })
   };

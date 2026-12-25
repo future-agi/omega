@@ -151,6 +151,7 @@ The sweep also runs by itself. After a run's automatic memory writes (an agent w
 | The store's embedding, BM25 and graph indexes | Not used for the record after erasure |
 | A `snapshot.create` or `snapshot.restore` audit entry | Raw connectors redact the containing snapshots when they hold the erased record or a referencing link; record-only tenant redaction keeps unrelated content. On the in-memory and file stores every object inside the entry that carries the erased id, a version ref included, keeps only the id and a `redacted` mark (no tags, fingerprint, scope, kind or metadata), as a redacted `record.put` does, and a later `exportSnapshot()` carries that form; a tombstone's redaction of the operation log does the same. An erase writes an entry's copies of the erased id only when the entry was logged while the erased record held the id and each whole record copy in it has the erased record's place: a known `orgId` that is equal (or no `orgId` on either, in a store set up for one tenant whose records and log carry none), the same owner (an empty `ownerId` is no owner), scope and bound id. Otherwise the entry is left as it is and counted (`verified: false`). `SqliteMemoryStore` rewrites a snapshot row's copies in place and does not reduce the row as a whole |
 | Snapshot bundles, exports and backups made before the erasure | Kept: a copy is a copy. The store that erased the record lists its id as erased and refuses to import or restore a bundle that holds it (see [Erased ids and bundles](#erased-ids-and-bundles)). `InMemoryMemoryStore` holds that list on the store object, so a new store object restores such a bundle and the record is live again. A restore, import or consolidation rollback of a bundle that does not hold the erased record as a record (it was deleted before the export) scrubs every erased id out of the bundle's log entries and links before it stores or logs them, so the erased text stays out of the store and its `snapshot.restore` entry. A backup you made outside Omega stays yours to purge |
+| The copy `omega` made of a memory file before an upgrade encrypted it (`backups/upgrade-*` in the Omega home) | Kept. `verifiablyDeleteMemory` does not know it; the `omega` commands and the chat read it, name the file, and are not verified while it holds the text or cannot be read. Remove the file to complete the erase; it holds every memory of that time. `omega memory erase` looks for the records it finds in the store, so once the store holds none of a user, check that folder yourself |
 | The governed event log | Not touched: the function takes a record store. `log.erase(eventId, …)` erases an event from the log's file (see [Erasing an event-log entry](#erasing-an-event-log-entry)) |
 | Other stores, such as a separate learning store or another backend | Not touched |
 | Traces, application logs, and model providers that received the text | Not touched |
@@ -172,9 +173,26 @@ When another connection's read blocks the WAL checkpoint, `SqliteMemoryStore` an
 
 <details><summary>Source</summary>
 
-The index, its `secure-delete` flag and the open rebuild: `packages/core/src/sqlite.ts:2800-2821`. The open rebuild and its clear of the marker: `packages/core/src/sqlite.ts:4010-4021`. The index-dirty marker: `packages/core/src/sqlite.ts:4023-4055`. The check while the marker is set: `packages/core/src/sqlite.ts:4067-4074`. The boundary-key check (its JSDoc lists the calls that make it): `packages/core/src/sqlite.ts:4076-4094`. The redacting delete: `packages/core/src/sqlite.ts:420-444`. `redactMemoryOperations`: `packages/core/src/sqlite.ts:461-464`. The tenant view's redaction guard: `packages/core/src/sqlite.ts:3911-3914`. The checkpoint retry: `packages/core/src/sqlite.ts:3985-4008` and `packages/memory/src/backends/memory-sqlite-vector.ts:445-468`. The residual in the report: `packages/memory/src/memory-deletion.ts:197-198`.
+The index, its `secure-delete` flag and the open rebuild: `packages/core/src/sqlite.ts:2800-2821`. The open rebuild and its clear of the marker: `packages/core/src/sqlite.ts:3985-3996`. The index-dirty marker: `packages/core/src/sqlite.ts:3998-4030`. The check while the marker is set: `packages/core/src/sqlite.ts:4042-4049`. The boundary-key check (its JSDoc lists the calls that make it): `packages/core/src/sqlite.ts:4051-4069`. The redacting delete: `packages/core/src/sqlite.ts:420-444`. `redactMemoryOperations`: `packages/core/src/sqlite.ts:461-464`. The tenant view's redaction guard: `packages/core/src/sqlite.ts:3911-3914`. The checkpoint retry: `packages/core/src/sqlite-wal-checkpoint.ts:7-42` and `packages/memory/src/backends/memory-sqlite-vector.ts:445-468`. The residual in the report: `packages/memory/src/memory-deletion.ts:197-198`.
 
 </details>
+
+### What a forget answers
+
+The MCP tool `omega_forget`, `SupermemoryCompat.forget` and `forgetAll`, `CogneeCompat.prune`, `ActionEpisodeLedger.eraseEpisode` and `DELETE /v1/memories` erase through one function, `eraseOwnedMemories(store, identity, select)`. It erases only records the identity owns, calls `verifiablyDeleteMemories`, and answers per memory:
+
+| Field | Meaning |
+| --- | --- |
+| `erased` | The record is gone, and so is its text in the change history. A store that offers no change history confirms the record alone: `verified` is then `false` and `reason` says so |
+| `verified` | `erased`, and no remote copy and no other stored memory of the same owner is known to hold the text. For a TrajectDB copy it rests on that server's own answer |
+| `recordDeleted` | Given when `erased` is `false`: whether the record itself is gone |
+| `reason` | What is not confirmed, with no text of the memory |
+| `unfinished` | `forgetAll`, `prune` and `DELETE /v1/memories`: the memories whose erase is not confirmed, one by one |
+| `cryptographicErasure` | Always `false`. The word means that data became unreadable because its key was destroyed. An erase removes the text and destroys no key |
+
+An unknown id and another tenant's id get the same answer. Forgetting an id again finishes an erase that a failing store or a remote copy did not confirm, and removes the text a `delete` with `redactContent: true` left in the history. It changes nothing while another memory, or the history of one, holds the same text: forget that memory too, or erase all of them with `forgetAll`. `eraseEpisode` answers only `true` (confirmed) or `false`.
+
+Two cases stay `erased: false`. In a store organizations share, a link that names the record is kept, because a tenant view does not remove links. A memory that a plain `delete` or a dream removed earlier keeps its text in the history when the record named an organization, because the store then holds no proof of whose it was. In a store organizations share, an entry like that can also keep later forgets in the same scope at `erased: false`, although their own text is gone. In a store with `tenancy: "single-org"` that proof does not tell organizations apart, so give each organization its own store, or use `"multi-tenant"`.
 
 ### Open known limits of the erase guard
 
@@ -305,7 +323,7 @@ export async function main() {
 1. A snapshot bundle, taken before the erasure.
 2. The store refuses the restore and writes nothing, because the bundle holds a record it erased. `FileMemoryStore` and `SqliteMemoryStore` refuse it the same way. A restore of a bundle that does not hold the record scrubs the erased ids out of it.
 3. `allowErased: true` brings the record back on purpose and takes its id off the erased list.
-4. The record restored this way is live again, and its log entries hold its text.
+4. The record restored this way is live again, so the store holds its text. The log entry of the restore names the record and holds no text.
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/memory/erasure-and-retention/snapshot-keeps-content.ts -->
 ```text
@@ -313,7 +331,7 @@ receipt verified: true, residual: false
 phone number in the earlier snapshot: true
 restore refused: true, record live after the refusal: false
 record back after a restore with allowErased: true
-phone number in the operation log after that restore: true
+phone number in the operation log after that restore: false
 ```
 
 Keep personal data you may have to erase out of the event log, and delete or re-export snapshots and backups after an erasure.

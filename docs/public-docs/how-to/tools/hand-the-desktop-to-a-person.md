@@ -78,7 +78,7 @@ export async function handBack(agent: ComputerUseAgent, model: ModelProvider) {
 
 <details><summary>Source</summary>
 
-`takeOver` and `handBack` call the controller's `startTakeover` and `endTakeover` (`packages/computer-use-provider/src/agent.ts:132-133`). `startTakeover` refuses new actions at once, starts the desktop if it is not running (`packages/computer-use-provider/src/controller.ts:396`), records `takeover.started` and opens the viewer when the desktop has one (`packages/computer-use-provider/src/controller.ts:369-419`); `endTakeover` closes it and records `takeover.ended` (`packages/computer-use-provider/src/controller.ts:422-433`). The policy denies every action during a take-over (`packages/computer-use-provider/src/policy.ts:112-114`), and a refused call is recorded by the gate that refused it (`packages/computer-use-provider/src/governance.ts:29-36`, `packages/computer-use-provider/src/governance.ts:62-73`). The viewer endpoint and its password (`packages/computer-use-provider/src/desktop.ts:11-20`); the Docker desktop's viewer listens on `127.0.0.1` (`packages/computer-use-provider/src/vnc-tunnel.ts:164`).
+`takeOver` and `handBack` call the controller's `startTakeover` and `endTakeover` (`packages/computer-use-provider/src/agent.ts:132-133`). `startTakeover` refuses new actions at once, starts the desktop if it is not running (`packages/computer-use-provider/src/controller.ts:404`), records `takeover.started` and opens the viewer when the desktop has one (`packages/computer-use-provider/src/controller.ts:377-427`); `endTakeover` closes it and records `takeover.ended` (`packages/computer-use-provider/src/controller.ts:430-441`). The policy denies every action during a take-over (`packages/computer-use-provider/src/policy.ts:112-114`), and a refused call is recorded by the gate that refused it (`packages/computer-use-provider/src/governance.ts:29-36`, `packages/computer-use-provider/src/governance.ts:62-73`). The viewer endpoint and its password (`packages/computer-use-provider/src/desktop.ts:11-20`); the Docker desktop's viewer listens on `127.0.0.1` (`packages/computer-use-provider/src/vnc-tunnel.ts:164`).
 
 </details>
 
@@ -120,7 +120,7 @@ Events #6 and #8 are the two screenshots taken after hand-back. Between #2 and #
 
 <details><summary>Source</summary>
 
-`perform` checks control again after the approver answers and before each step (`packages/computer-use-provider/src/controller.ts:254-276`), and takes no screenshot after an action a take-over interrupted (`packages/computer-use-provider/src/controller.ts:346-354`). `takeoverActive` is `packages/computer-use-provider/src/controller.ts:125-128`.
+`perform` checks control again after the approver answers and before each step (`packages/computer-use-provider/src/controller.ts:261-283`), and takes no screenshot after an action a take-over interrupted (`packages/computer-use-provider/src/controller.ts:354-362`). `takeoverActive` is `packages/computer-use-provider/src/controller.ts:127-130`.
 
 </details>
 
@@ -132,7 +132,7 @@ Events #6 and #8 are the two screenshots taken after hand-back. Between #2 and #
 
 <details><summary>Source</summary>
 
-`agent.close()` calls the controller's `stop` (`packages/computer-use-provider/src/agent.ts:134`), and `stop` ends any take-over before it stops the desktop (`packages/computer-use-provider/src/controller.ts:435-451`); `openViewer` is optional on a desktop (`packages/computer-use-provider/src/desktop.ts:118-119`).
+`agent.close()` calls the controller's `stop` (`packages/computer-use-provider/src/agent.ts:134`), and `stop` ends any take-over before it stops the desktop (`packages/computer-use-provider/src/controller.ts:443-459`); `openViewer` is optional on a desktop (`packages/computer-use-provider/src/desktop.ts:118-119`).
 
 </details>
 

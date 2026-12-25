@@ -204,7 +204,7 @@ describe("omega setup (non-interactive pointer)", () => {
     const text = out.text();
     expect(text).toContain("omega setup is interactive — run it in a terminal.");
     // login reads the key only from --key (a bare value after --api-key is ignored), and a bare `omega chat` stays on echo.
-    expect(text).toContain("Non-interactive: omega login <vendor> --api-key --key <key>, then omega chat --backend <vendor>.");
+    expect(text).toContain("Non-interactive: pipe the key in to omega login <vendor> --api-key --key-stdin, then omega chat --backend <vendor>.");
     expect(text).toMatch(/Local model servers, no key needed: ollama, lmstudio/u);
     expect(text.split("\n").find((line) => line.startsWith("Vendors: "))?.split("Local model servers")[0]).not.toMatch(/ollama|lmstudio/u);
     expect(text).toContain("Vendors: ");
@@ -265,7 +265,7 @@ describe("omega setup ends with the model and the one next command", () => {
     expect(text).toContain("omega login opencode --reuse");
     expect(text).toContain("omega login claude");
     expect(text).toContain("omega login --reuse");
-    expect(text).toContain("omega login --api-key <key> --gateway-url <url>");
+    expect(text).toContain("omega login gateway --key-stdin --gateway-url <url>");
     expect(text).not.toMatch(/research[- ]only/iu);
     expect(text).not.toContain("API keys are the supported path");
     expect(text).not.toContain("recommended, fully supported");

@@ -3687,6 +3687,9 @@ export function memoryRestCyclePressureToJson(pressure: MemoryRestCyclePressure)
 export function memoryRestoreBundle(given: MemorySnapshotBundle, options: MemorySnapshotRestoreOptions, log: (entry: MemoryRestoreRefusalEntry) => void | Promise<void>): Promise<MemorySnapshotBundle>;
 
 // @public
+export function memoryRestoredSnapshotToJson(bundle: MemorySnapshotBundle): JsonObject;
+
+// @public
 export interface MemoryRestoreRefusalEntry {
     // (undocumented)
     readonly actor?: MemoryOperationActor;

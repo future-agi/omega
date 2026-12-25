@@ -903,6 +903,8 @@ class InputCapturingProvider implements ModelProvider {
   readonly id = "fixture-capture";
   readonly supports = ["text"] as const;
   lastUserInput = "";
+  /** The first user message of the last request. Pinned files stand there. */
+  firstUserInput = "";
   lastSystemInput = "";
   lastReasoningEffort: string | undefined;
   readonly userInputs: string[] = [];
@@ -922,6 +924,7 @@ class InputCapturingProvider implements ModelProvider {
     const users = request.messages.filter((m) => m.role === "user");
     const last = users.at(-1);
     this.lastUserInput = typeof last?.content === "string" ? last.content : "";
+    this.firstUserInput = typeof users[0]?.content === "string" ? users[0].content : "";
     this.userInputs.push(this.lastUserInput);
   }
   async generate(request: ModelRequest): Promise<ModelResponse> {
@@ -7252,7 +7255,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
     expect(autonomy.autonomy.organs.societyDelegation).toBe(true);
     expect(autonomy.autonomy.safety.sandbox).toBe(true);
     expect(society.society.autonomousTool).toBe("delegate_to_society");
-    expect(society.society.manualSubagents.map((agent) => agent.id)).toEqual(["researcher", "coder"]);
+    expect(society.society.manualSubagents.map((agent) => agent.id)).toEqual(["researcher", "coder", "tutor", "writer", "design-reviewer", "data-helper"]);
   });
 
   it("/agents --json and /society --json emit inline structured records without model turns", async () => {
@@ -7326,8 +7329,8 @@ describe("chatCommand (X7 /init + command palette)", () => {
       };
     };
     expect(agents.agents.autonomousSocietyTool).toBe(true);
-    // A valid .omega/agents spec joins the roster after the built-ins (workspace-subagents.ts).
-    expect(agents.agents.roster.map((agent) => agent.id)).toEqual(["researcher", "coder", "chat-loop-reviewer"]);
+    // A valid .omega/agents spec joins the roster after the built-ins and the ready-made roles (workspace-subagents.ts).
+    expect(agents.agents.roster.map((agent) => agent.id)).toEqual(["researcher", "coder", "tutor", "writer", "design-reviewer", "data-helper", "chat-loop-reviewer"]);
     expect(agents.agents.roster[0]?.route).toBe("/delegate researcher <task>");
     expect(agents.agents.fileInventory.counts).toMatchObject({ files: 2, accepted: 1, markdownOnly: 1 });
     expect(agents.agents.fileInventory.rows).toEqual(expect.arrayContaining([
@@ -7371,14 +7374,14 @@ describe("chatCommand (X7 /init + command palette)", () => {
     // The command reference names the same roster, workspace spec included.
     expect(agents.agents.commandReference).toMatchObject({
       protocol: "omega-chat-team-command-reference/v0",
-      validAgentIds: ["researcher", "coder", "chat-loop-reviewer"],
+      validAgentIds: ["researcher", "coder", "tutor", "writer", "design-reviewer", "data-helper", "chat-loop-reviewer"],
       safeNextCommands: ["/agents --json", "/society --json", "/tasks --json"]
     });
     expect(society.society.autonomousTool).toBe("delegate_to_society");
-    expect(society.society.manualSubagents.map((agent) => agent.id)).toEqual(["researcher", "coder", "chat-loop-reviewer"]);
+    expect(society.society.manualSubagents.map((agent) => agent.id)).toEqual(["researcher", "coder", "tutor", "writer", "design-reviewer", "data-helper", "chat-loop-reviewer"]);
     expect(society.society.commandReference).toMatchObject({
       protocol: "omega-chat-team-command-reference/v0",
-      validAgentIds: ["researcher", "coder", "chat-loop-reviewer"],
+      validAgentIds: ["researcher", "coder", "tutor", "writer", "design-reviewer", "data-helper", "chat-loop-reviewer"],
       safeNextCommands: ["/agents --json", "/society --json", "/tasks --json"]
     });
     expect(out.text()).toContain("Command not run: /agents only accepts --json.");
@@ -12606,8 +12609,9 @@ describe("chatCommand (X7 /init + command palette)", () => {
     });
     expect(out.text()).toContain("pinned context");
     expect(out.text()).toContain("Dropped pin.txt");
-    expect(provider.lastUserInput).toContain("READ_ONLY_MARKER_456");
-    expect(provider.lastUserInput).toContain('mode="read-only"');
+    expect(provider.firstUserInput).toContain("READ_ONLY_MARKER_456");
+    expect(provider.firstUserInput).toContain('mode="read-only"');
+    expect(provider.firstUserInput).not.toContain("PINNED_MARKER_123");
     expect(provider.lastUserInput).not.toContain("PINNED_MARKER_123");
   });
 
@@ -12659,8 +12663,8 @@ describe("chatCommand (X7 /init + command palette)", () => {
       expect.objectContaining({ path: "resume-ro.txt", mode: "read-only" })
     ]));
     expect(parsed.context.budget.pinnedContexts).toBe(2);
-    expect(provider.lastUserInput).toContain("RESUME_PIN_MARKER");
-    expect(provider.lastUserInput).toContain("RESUME_RO_MARKER");
+    expect(provider.firstUserInput).toContain("RESUME_PIN_MARKER");
+    expect(provider.firstUserInput).toContain("RESUME_RO_MARKER");
   });
 
   it("context controls accept inline JSON without extra model turns", async () => {
@@ -14200,7 +14204,8 @@ describe("chatCommand (X3 @file mentions)", () => {
     workspace = mkdtempSync(path.join(tmpdir(), "omega-chat-x3-"));
   });
   afterEach(() => {
-    rmSync(workspace, { recursive: true, force: true });
+    // Windows keeps a folder for a moment after the last program in it has ended.
+    rmSync(workspace, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   });
 
   it("resolves @file into governed context the model sees, and shows an included notice", async () => {
@@ -16655,8 +16660,8 @@ describe("chatCommand (Phase 3B recovery — transient retry)", () => {
     // 0 since c54a7151: "ping" is conversation, so the model skeptic abstains (see above).
     expect(provider.modelSkepticVerifications).toBe(0);
     const text = out.text();
-    const transientLine = "↻ transient error (503 Service Unavailable); retrying 1/3";
-    const retryFrame = "[retrying] turn 1 retrying provider request 0s | status=retrying | queue=0/0next/0cmd | attempt=2/4 | 503 Service Unavailable";
+    const transientLine = "↻ the model provider has a server error; trying again in 0.5s (retry 1 of 3)";
+    const retryFrame = "[retrying] turn 1 retrying provider request 0s | status=retrying | queue=0/0next/0cmd | attempt=2/4 | the model provider has a server error";
     const nextWaitingFrame = "[queued] turn 1 queued: waiting for model 0s | status=queued | queue=0/0next/0cmd | model=fixture-transient";
     const recoveredReply = "all good now";
     const transientAt = text.indexOf(transientLine);

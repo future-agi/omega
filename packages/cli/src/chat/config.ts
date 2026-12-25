@@ -6,7 +6,7 @@ import { registerHeldSecretValues } from "../connect/known-secret-values.js";
 import { chatProviderBackendId, chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
 import { isOmegaDefaultModel, oldDefaultModel } from "./old-default-models.js";
 import { onlyAnotherVendorServes, recordLeftOutModel } from "./saved-model-other-vendor.js";
-import { applyConfigMigrations, CONFIG_VERSION_KEY, CURRENT_CONFIG_VERSION } from "./config-migrations.js"; import { projectConfigHold } from "../project-data-gate.js";
+import { applyConfigMigrations, CONFIG_VERSION_KEY, CURRENT_CONFIG_VERSION, newConfigFile } from "./config-migrations.js"; import { projectConfigHold } from "../project-data-gate.js";
 import { appendConfigHistory, loadConfigHistory, recordConfigWrite } from "./config-forensics.js";
 import { ensurePrivateOmegaDir } from "./omega-dir.js";
 import { ensureOmegaDirGitignoreFor } from "./omega-dir-gitignore.js";
@@ -1506,8 +1506,8 @@ export function resolveChatProfileEnvironment(
 }
 
 /**
- * Read a chat config file for a read-merge-write. A MISSING or blank file yields `{}` (a fresh write is
- * fine); a file that EXISTS but does not parse as a JSON object is quarantined (copied
+ * Read a chat config file for a read-merge-write. A MISSING or blank file yields a new document that holds
+ * its version only; a file that EXISTS but does not parse as a JSON object is quarantined (copied
  * byte-for-byte to `chat.config.json.corrupt-<timestamp>`) and the write is REFUSED with a loud
  * error — silently rebuilding from `{}` would destroy every setting in the file over one bad byte.
  * The corrupt original stays in place, so every writer keeps refusing until it is repaired or
@@ -1515,12 +1515,12 @@ export function resolveChatProfileEnvironment(
  */
 export function readChatConfigFileForWrite(file: string, keepCopy = true): Record<string, unknown> {
   if (!existsSync(file)) {
-    return {};
+    return newConfigFile();
   }
   let reason = "";
   try {
     const text = readTextFileSync(file);
-    if (text.trim() === "") return {}; // an empty file (`touch config.json`) holds no setting that could be lost
+    if (text.trim() === "") return newConfigFile(); // an empty file (`touch config.json`) holds no setting that could be lost
     const parsed = parseJsonText(text);
     if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
       return parsed as Record<string, unknown>;

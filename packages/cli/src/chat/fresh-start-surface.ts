@@ -1,3 +1,4 @@
+import { isUnfinishedTurnNote } from "./unfinished-turn-steps.js";
 import {
   buildFreshStartBrief,
   type AgentSpec,
@@ -127,8 +128,9 @@ export function createFreshStartSlashCommand<Ctx>(
         sessionId: fork.sessionId,
         recordId: fork.durableRunId,
       });
+      const steps = input.history.filter(isUnfinishedTurnNote);
       input.history.length = 0;
-      input.history.push(seed);
+      input.history.push(seed, ...steps);
       await persistTranscript(input.sessionStore, fork.durableRunId, input.history);
       await input.afterFreshStart(1);
       writeOut(

@@ -27,6 +27,7 @@ const reseal = (r: Record<string, unknown>, over: Record<string, unknown>): Reco
     protocol: t.protocol, status: t.status, societyId: t.societyId, subtaskId: t.subtaskId, assignee: t.assignee,
     attempt: t.attempt, successCriterion: t.successCriterion, criterionSha256: t.criterionSha256,
     artifactSha256: t.artifactSha256, evidenceSha256: t.evidenceSha256, evidence: t.evidence, reason: t.reason,
+    ...(t.checked === false ? { checked: false } : {}),
   });
   return { ...t, receiptId: `sha256:${sha(payload)}` };
 };
@@ -113,6 +114,30 @@ describe("createSocietyCriterionReceipt / verifySocietyCriterionReceipt", () => 
       { evidence: [ev("r1", "bash", H2)] }, { receiptId: `sha256:${H2}` }, { criterionSha256: H2 }, { evidenceSha256: H2 },
     ];
     for (const t of tampers) expect(verifySocietyCriterionReceipt({ ...r, ...t })).toBe(false);
+  });
+  it("a receipt can say that its criterion was not checked, and only an unverified one", () => {
+    const r = createSocietyCriterionReceipt(fields({ status: "unverified", checked: false }));
+    expect(r.checked).toBe(false);
+    expect(verifySocietyCriterionReceipt(JSON.parse(JSON.stringify(r)))).toBe(true);
+    expect(r.receiptId).not.toBe(createSocietyCriterionReceipt(fields({ status: "unverified" })).receiptId);
+    expect(createSocietyCriterionReceipt(fields({ checked: false }))).toEqual(createSocietyCriterionReceipt(fields()));
+    const { checked: _checked, ...removed } = r;
+    for (const forged of [removed, { ...r, checked: true }, { ...r, checked: undefined }, { ...r, status: "verified" },
+      { ...createSocietyCriterionReceipt(fields({ status: "unverified" })), checked: false },
+      { ...createSocietyCriterionReceipt(fields()), checked: false }]) {
+      expect(verifySocietyCriterionReceipt(forged)).toBe(false);
+    }
+  });
+  it("a re-sealed verified receipt that also says not checked is rejected", () => {
+    const open = createSocietyCriterionReceipt(fields({ status: "unverified", checked: false })) as unknown as Record<string, unknown>;
+    expect(verifySocietyCriterionReceipt(reseal(open, {}))).toBe(true);
+    expect(verifySocietyCriterionReceipt(reseal(open, { status: "verified" }))).toBe(false);
+  });
+
+  it("a receipt without it keeps the exact bytes older versions wrote and read", () => {
+    const r = createSocietyCriterionReceipt(fields({ status: "unverified" }));
+    expect(r).not.toHaveProperty("checked");
+    expect(reseal({ ...r }, {})).toEqual(r);
   });
   it("the reseal helper itself yields a valid receipt (so the cases below isolate one check each)", () => {
     const r = createSocietyCriterionReceipt(fields());

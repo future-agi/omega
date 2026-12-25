@@ -127,7 +127,8 @@ function toolCardFromEvent(tool: TuiTool): TuiToolCard {
     ...(tool.executionTarget !== undefined ? { executionTarget: tool.executionTarget } : {}),
     ...(diffSummary !== undefined ? { diffSummary } : {}),
     ...(diffTruncated ? { diffTruncated: true } : {}),
-    ...(diffTotalLines !== undefined ? { diffTotalLines } : {})
+    ...(diffTotalLines !== undefined ? { diffTotalLines } : {}),
+    ...(tool.picture !== undefined ? { picture: tool.picture } : {})
   };
 }
 
@@ -234,7 +235,8 @@ export function applyTuiEvent(state: TuiAppState, event: TuiEvent): TuiAppState 
       if (eventTool.state === "ok" || eventTool.state === "failed") {
         const remaining = tools.filter((t) => t.id !== eventTool.id);
         const card = toolCardFromEvent(eventTool);
-        if (eventTool.state === "ok" && classifyToolProgressCategory(card) !== "other") {
+        // A card with a picture stands alone: a group is one line for each tool.
+        if (eventTool.state === "ok" && card.picture === undefined && classifyToolProgressCategory(card) !== "other") {
           return { ...state, tools: remaining, toolRun: [...state.toolRun, card] };
         }
         const flushed = flushToolRun(state);
@@ -248,7 +250,7 @@ export function applyTuiEvent(state: TuiAppState, event: TuiEvent): TuiAppState 
     case "status": {
       // A settle frame BUMPS the completion counter (the drain trigger) instead of parking a sticky
       // flag in `status` — later partial frames must not read as fresh completions.
-      const { settledTurn, sessionReady, ...statusPatch } = event.status;
+      const { settledTurn, sessionReady, commandEnd: _shownByTheActivityLine, ...statusPatch } = event.status;
       return {
         ...state,
         status: { ...state.status, ...statusPatch },
